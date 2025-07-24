@@ -1,2 +1,4 @@
 /env
 /notebooks/sim_output
+/.virtual_documents/notebooks
+/notebooks/.ipynb_checkpoints

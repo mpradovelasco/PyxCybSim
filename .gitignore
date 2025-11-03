@@ -2,3 +2,4 @@
 /experiments/sim_output
 /.virtual_documents/experiments
 /experiments/.ipynb_checkpoints
+*_checkpoints/

@@ -2,4 +2,8 @@
 /experiments/sim_output
 /.virtual_documents/experiments
 /experiments/.ipynb_checkpoints
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
 *_checkpoints/

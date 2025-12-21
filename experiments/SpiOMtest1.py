@@ -2,15 +2,24 @@
 from OMPython import OMCSessionZMQ
 import os
 import matplotlib.pyplot as plt
-import numpy as np  # Para posibles modelos Python
+import numpy as np
 from pathlib import Path
 import sys
 
-# Defino el root
-PROJECT_ROOT = Path("C:/DESARROLLOYDATOS/Areas/ProyectosNoFinanciados/PKMetrics")
-sys.path.append(str(PROJECT_ROOT))
+# Unidades (estilo CybSim) con pint
+from ownSetting.units import ureg
+
+# ----------------------------
+# Root del proyecto (robusto)
+# ----------------------------
+# Si el proyecto está instalado (pip install -e .), no necesitas tocar sys.path.
+# Si ejecutas este script "suelto", aseguramos que la raíz esté en sys.path.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 # Ruta a CybSim
-CybSim_ROOT = "C:/DESARROLLOYDATOS/Areas/ProyectosNoFinanciados/CybSim/lib/CybSim"
+CybSim_ROOT = Path(r"C:/DESARROLLOYDATOS/Areas/ProyectosNoFinanciados/CybSim/lib/CybSim").resolve()
 
 # Carpeta de salida
 output_dir = PROJECT_ROOT / "experiments" / "sim_output"
@@ -130,5 +139,4 @@ def clean_space(full=False):
 
 # Uso
 clean_space(True)
-
 

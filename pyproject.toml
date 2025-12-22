@@ -17,6 +17,9 @@ dependencies = [
   "OMPython"
 ]
 
+[project.optional-dependencies]
+excel = ["openpyxl"]
+
 [tool.setuptools]
 include-package-data = true
 

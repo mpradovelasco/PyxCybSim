@@ -43,6 +43,11 @@ def lti_convolve_discrete(
     -------
     y : (len(t),) ndarray
         Output samples.
+
+    Notes
+    -----
+    Assumes u is piecewise-constant on [t[k], t[k+1]) with value u[k].
+    Therefore, for y[i] = y(t[i]), the discrete approximation uses k = 0..i-1 with weights Δt[k]=t[k+1]-t[k].
     """
     t = strip_units_array(t).astype(float)
     u = strip_units_array(u).astype(float)
@@ -53,14 +58,21 @@ def lti_convolve_discrete(
         raise ValueError("u must have the same length as t.")
     if len(t) == 0:
         return np.array([], dtype=float)
-
-    dt = np.diff(t, prepend=t[0])
+    if len(t) == 1:
+        return np.zeros_like(t, dtype=float)
+    if np.any(np.diff(t) < 0):
+        raise ValueError("t must be nondecreasing.")
+    
+    # segment widths: Δt[k] = t[k+1]-t[k], last is 0 because there's no interval after t[-1]
+    dt = np.zeros_like(t, dtype=float)
+    dt[:-1] = np.diff(t)
+    
     y = np.zeros_like(t, dtype=float)
 
     # O(N^2) reference implementation; adequate for moderate N (e.g., dt=0.05 up to 72 h)
     for i, ti in enumerate(t):
         acc = 0.0
-        for j in range(i + 1):
+        for j in range(i): # i = 0..i-1
             tau = ti - t[j]
             H = expm(K * tau) @ B
             acc += float(C @ H) * u[j] * dt[j]

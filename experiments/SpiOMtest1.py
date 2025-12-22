@@ -29,7 +29,7 @@ print(f"Folder created: {output_dir}")
 omc = OMCSessionZMQ()
 
 # Cargar el paquete completo
-archivo = CybSim_ROOT + "/package.mo"
+archivo = (CybSim_ROOT / 'package.mo').resolve().as_posix()
 omc.sendExpression(f'loadFile("{archivo}")')
 
 # Verificar que se cargó
@@ -37,7 +37,7 @@ print(omc.sendExpression("getClassNames()"))
 
 # %%
 # Cambiar directorio de trabajo de OpenModelica
-output_dir_OM = os.path.abspath(output_dir).replace("\\","/")
+output_dir_OM = (output_dir).resolve().as_posix()
 omc.sendExpression(f'cd("{output_dir_OM}")')
 
 # Simular un modelo dentro del paquete

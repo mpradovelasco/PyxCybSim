@@ -51,8 +51,14 @@ def make_ev_dataset(
     # Input into depot state (mass rate into depot). Impulse at t=0: u[0] = D/dt
     B_ext = np.zeros((4, 1)); B_ext[3, 0] = 1.0
     u = np.zeros_like(t); u[0] = D_mg / dt_h
-
+    #u[1] = D_mg / dt_h   # en vez de u[0] 
+    #print("D_mg:", D_mg, "V1_L:", V1_L, "ka1_h:", ka1_h, "dt_h:", dt_h, "t_end_h:", t_end_h)
+    #print("u[0:5]:", u[:5], "max(u):", float(np.max(u)))
+    
     c = lti_convolve_discrete(K_ext, B_ext, C_ext, t, u)
+    
+    #print("c[0:5]:", c[:5], "max(c):", float(np.max(c)))
+    
     return t, c
 
 def make_iv_dataset(

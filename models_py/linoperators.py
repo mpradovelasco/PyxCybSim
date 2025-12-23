@@ -62,6 +62,10 @@ def lti_convolve_discrete(
         return np.zeros_like(t, dtype=float)
     if np.any(np.diff(t) < 0):
         raise ValueError("t must be nondecreasing.")
+
+    # Aseguro que B es columna y C es fila
+    B = np.asarray(B, dtype=float).reshape(-1, 1)
+    C = np.asarray(C, dtype=float).reshape(1, -1)
     
     # segment widths: Δt[k] = t[k+1]-t[k], last is 0 because there's no interval after t[-1]
     dt = np.zeros_like(t, dtype=float)
@@ -75,6 +79,36 @@ def lti_convolve_discrete(
         for j in range(i): # i = 0..i-1
             tau = ti - t[j]
             H = expm(K * tau) @ B
-            acc += float(C @ H) * u[j] * dt[j]
+            acc += (C @ H).item() * u[j] * dt[j]
         y[i] = acc
     return y
+
+def one_u(m: int, idx: int) -> np.ndarray:
+    """
+    Vector unitario canónico 1_u en R^m que selecciona el canal de entrada de fármaco, idx.
+    Para fármacos administrados en solo un compartimento.
+
+    Uso típico:
+    m = B.shape[1]          # número de entradas
+    u_idx = 0               # canal activo
+    u_dir = one_u(m, u_idx)
+    Vss = Vss_general(K, B, C, one_u=u_dir)
+
+    Parameters
+    ----------
+    m : int
+        Número total de entradas (dimensión del espacio de entrada).
+    idx : int
+        Índice del canal de entrada (0-based).
+
+    Returns
+    -------
+    one_u : (m,1) ndarray
+        Vector unitario con one_u[idx] = 1.
+    """
+    if not (0 <= idx < m):
+        raise ValueError(f"idx must satisfy 0 <= idx < m (got idx={idx}, m={m})")
+
+    e = np.zeros((m, 1), dtype=float)
+    e[idx, 0] = 1.0
+    return e

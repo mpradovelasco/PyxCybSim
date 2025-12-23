@@ -1,4 +1,12 @@
-# %%
+# %% Celda para autoreload
+# Importante aplicar esto si estamos modificando módulos en desarrollo, para forzar a Python a actualizar
+# Cargo extensión de IPython que permite recargar módulos cuando cambian en disco
+%load_ext autoreload 
+# Modo automático. Antes de ejecutar cada celda comprueba si los módulos han cambiado
+%autoreload 2 
+
+# %% Cabecera script Python 
+
 from OMPython import OMCSessionZMQ
 import os
 import matplotlib.pyplot as plt
@@ -65,7 +73,7 @@ plt.show()
 # Ejecución de código externo sin import como módulo
 
 # Ruta a archivo
-archivo = PROJECT_ROOT / "genScripts" / "example.py"
+archivo = (PROJECT_ROOT / "genScripts" / "example.py").resolve()
 
 # Equivalente a %run -i
 exec(open(archivo).read())
@@ -75,7 +83,7 @@ print(floatExample)  # confirmo que almacena variables del script
 # Ejecución de código externo sin import como módulo
 
 # Ruta a archivo
-archivo = PROJECT_ROOT / "genScripts" / "example.py"
+archivo = (PROJECT_ROOT / "genScripts" / "example.py").resolve()
 
 # Para aislar variables, pero aquí hay que capturar la salida si se necesita
 import subprocess
@@ -90,7 +98,7 @@ print(floatExample) # la variable la almacena cualquiera de las dos llamadas
 # Ejecución de código externo sin import como módulo
 
 # Ruta a archivo
-archivo = PROJECT_ROOT / "genScripts" / "example.py"
+archivo = (PROJECT_ROOT / "genScripts" / "example.py").resolve()
 
 # Devuelve las variables como diccionario
 import runpy
@@ -98,45 +106,17 @@ globals_dict = runpy.run_path(archivo)
 print(globals_dict["floatExample"])
 
 # %% 
-# Limpiar espacio de trabajo 
-# Si se llama clean_space(True) limpia todo excepto builtins y esta función
+from modules_py import clean_space, detect_frontend
+# Limpiar datos
 
-# limpieza.py
-def clean_space(full=False):
-    """
-    Limpia el espacio de trabajo de forma segura.
-    
-    Parámetros:
-    - full=False: Borra solo variables de datos (no funciones, clases, módulos)
-    - full=True:  Borra TODO excepto variables críticas de sistema
-    """
-    # Variables que SIEMPRE se protegen (Spyder, IPython, Python)
-    protected_always = {
-        '__name__', '__file__', '__doc__', '__package__',
-        '__loader__', '__spec__', '__builtins__',
-        '__spyder_builtins__',  # ← ¡CRÍTICO PARA SPYDER!
-        'In', 'Out', '_', '__', '___', 'exit', 'quit',
-        'get_ipython', 'clean_space'  # ← Mantiene la función
-    }
+detect_frontend()
+clean_space(full=False)
 
-    # Si full=True, solo protege lo esencial
-    if full:
-        protected = protected_always.copy()
-    else:
-        # Si full=False, protege también funciones, clases, módulos
-        protected = protected_always | {
-            name for name in globals()
-            if callable(globals()[name]) or isinstance(globals()[name], (type, type(globals())))
-        }
+#%%
+from modules_py import clean_space, detect_frontend
+# Limpiar datos más funciones / clases / módulos 
 
-    # Borra todo lo que no esté protegido
-    for name in list(globals().keys()):
-        if name not in protected:
-            del globals()[name]
+detect_frontend()
+clean_space(full=True) 
 
-    modo = "COMPLETO" if full else "SELECTIVO (solo datos)"
-    print(f"Espacio de trabajo limpio → MODO {modo}")
-
-# Uso
-clean_space(True)
 

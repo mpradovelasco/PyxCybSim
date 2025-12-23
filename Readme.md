@@ -2,33 +2,78 @@
 
 Project utilities for PK modeling and metrics.
 
-## Installation
+# PKMetrics – Environment setup (Windows / Conda)
 
-PKMetrics is designed to be used in an existing Python/Conda environment (e.g. `om_env`).
+This project uses **Conda environments created by prefix** (not by name).
 
-From the project root (where `pyproject.toml` is located):
+PKMetrics itself is **not included in the YAML files** and must be installed **after** environment creation.
 
-### Base installation (core functionality)
+------
 
-Installs PKMetrics in editable mode (recommended for development and notebooks):
+## 1. Base execution environment (Jupyter / OpenModelica)
 
-```
-pip install -e .
-```
-
-### Optional features
-
-Some features require additional optional dependencies. These are provided as *extras*.
-
-#### Excel export support
-
-To enable export to Excel (`.xlsx` files):
+### Create environment (change C:\DESARROLLOYDATOS\Areas\Working\Python by wished path )
 
 ```
-pip install -e ".[excel]"
+conda env create -f om_env.yml --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\om_env_clean
+
+conda config --append envs_dirs C:\DESARROLLOYDATOS\Areas\Working\Python
 ```
 
-(Requires `openpyxl`.)
+### Activate
+
+```
+conda activate om_env
+```
+
+### Register Jupyter kernel
+
+```
+python -m ipykernel install --user --name om_env --display-name "Python (om_env)"
+```
+
+### Install PKMetrics (editable)
+
+```
+cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
+python -m pip install -e ".[excel]"
+```
+
+### Launch JupyterLab
+
+```
+jupyter lab
+```
+
+------
+
+## 2. IDE environment (Spyder)
+
+### Create spyder_env and install Spyder (use 6.0.x due to compatibility issues of 6.1.x)
+
+```
+conda create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\spyder_env -c conda-forge --override-channels --solver=classic python=3.12 "spyder=6.0.*" "spyder-kernels=3.0.*" -y
+```
+
+### Activate
+
+```
+conda activate om_env
+```
+
+### Install PKMetrics (editable)
+
+```
+cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
+python -m pip install -e ".[excel]"
+```
+
+### Launch Spyder
+
+```
+conda activate spyder_env
+spyder
+```
 
 ### Notes
 

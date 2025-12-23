@@ -58,7 +58,7 @@ conda create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\spyder_env -c con
 ### Activate
 
 ```
-conda activate om_env
+conda activate spyder_env
 ```
 
 ### Install PKMetrics (editable)
@@ -71,7 +71,6 @@ python -m pip install -e ".[excel]"
 ### Launch Spyder
 
 ```
-conda activate spyder_env
 spyder
 ```
 

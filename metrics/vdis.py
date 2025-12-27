@@ -6,29 +6,118 @@ from __future__ import annotations
 import numpy as np
 from numpy.linalg import inv, eig
 
-def Vss_general(K: np.ndarray, B: np.ndarray, C: np.ndarray, one_u=None) -> float:
-    """
-    Vss = (1^T (-K^{-1}) B) / (C (-K^{-1}) B), para un sistema LTI estable (sin depot).
-    Asume entrada escalar (B nx1) y salida escalar (C 1xn). (Se puede usar con K_ext y C_ext también.)
+from models_py.linoperators import one_u
 
-    Ampliación para corresponder exactamente con doc metricas:
-    Vss = (1^T (-K^{-1}) B 1_u) / (C (-K^{-1}) B 1_u)
-    K: (n,n), B: (n,m) o (n,1), C: (1,n)
-    one_u: (m,) o (m,1). Si m=1, puede omitirse (equivale a 1).
 
-    Si m=1, one_u se asume implícitamente en Vss.
+def Vss_general(
+    K: np.ndarray,
+    B: np.ndarray,
+    C: np.ndarray,
+    *,
+    u: np.ndarray | None = None,
+    j: int | None = None,
+    eps: float = 1e-12
+) -> float:
     """
+    Vss para un sistema LTI estable en espacio de estados:
+
+        x'(t) = K x(t) + B u(t)
+        y(t)  = C x(t)          (salida escalar)
+
+    Definición (direccional):
+        Vss(u) = (1^T (-K^{-1}) B û) / (C (-K^{-1}) B û),
+        con û = u / ||u||_2
+
+    Caso canal (entrada unitaria en el canal j):
+        Vss_channel(j) = Vss(u = e_j)
+
+    Parámetros
+    ----------
+    K : (n,n) ndarray
+        Matriz del sistema (debe ser Hurwitz/estable para que exista K^{-1} y las métricas sean finitas).
+        Puede ser una K “extendida” que incluya un depot (p.ej., absorción oral) siempre que el sistema
+        completo sea estable. En ese caso, B y C deben ser coherentes con la definición de entrada/salida
+        deseada (p.ej., salida = concentración en central).
+    B : (n,m) ndarray o (n,) ndarray
+        Matriz de entrada. Si se pasa (n,), se interpreta como (n,1).
+    C : (1,n) ndarray o (n,) ndarray
+        Matriz de salida escalar. Si se pasa (n,), se interpreta como (1,n).
+    u : (m,1) ndarray o (m,) ndarray, opcional
+        Vector de entrada real (define la dirección). Se normaliza internamente.
+    j : int, opcional
+        Índice 0-based del canal de entrada (construye û = e_j).
+    eps : float
+        Umbral numérico.
+
+    Restricciones
+    -------------
+    - Debe proporcionarse exactamente uno de {u, j}.
+    - C debe ser (1,n) (salida escalar).
+
+    Retorna
+    -------
+    float
+        Valor de Vss.
+    """
+    if (u is None) == (j is None):
+        raise ValueError("Provide exactly one of {u, j}")
+
+    K = np.asarray(K, dtype=float)
+    B = np.asarray(B, dtype=float)
+    C = np.asarray(C, dtype=float)
+
     n = K.shape[0]
-    if one_u is None:
-        # entrada escalar por defecto
-        one_u = np.array([1.0])
-    one_u = np.asarray(one_u, dtype=float).reshape(-1, 1)   # (m,1)
-    
-    G0 = -inv(K) @ B  # (n,m) o (n,1)
-    num = (np.ones((1, n)) @ G0 @ one_u).item()             # escalar
-    den = (C @ G0 @ one_u).item()                           # escalar
-    
-    return num/den
+    if K.shape != (n, n):
+        raise ValueError("K must be (n,n)")
+
+    if B.ndim == 1:
+        B = B.reshape(-1, 1)
+    if B.shape[0] != n:
+        raise ValueError("B must have n rows")
+
+    m = B.shape[1]
+
+    if C.ndim == 1:
+        C = C.reshape(1, -1)
+    if C.shape != (1, n):
+        raise ValueError("C must have shape (1,n)")
+
+    # Dirección de entrada uhat (m,1)
+    if j is not None:
+        if not (0 <= j < m):
+            raise ValueError(f"j must satisfy 0 <= j < {m}")
+        uhat = np.zeros((m, 1), dtype=float)
+        uhat[j, 0] = 1.0
+    else:
+        u = np.asarray(u, dtype=float)
+        if u.ndim == 1:
+            u = u.reshape(-1, 1)
+        if u.shape != (m, 1):
+            raise ValueError(f"u must have shape (m,1) with m={m}")
+        nu = float(np.linalg.norm(u, ord=2))
+        if nu <= eps:
+            raise ValueError("u has (near) zero norm; direction undefined")
+        uhat = u / nu
+
+    G0 = -inv(K) @ B                      # (n,m)
+    num = (np.ones((1, n)) @ G0 @ uhat).item()
+    den = (C @ G0 @ uhat).item()
+
+    if abs(den) <= eps:
+        raise ZeroDivisionError("Denominator is (near) zero")
+
+    return num / den
+
+
+def Vss_channel(K: np.ndarray, B: np.ndarray, C: np.ndarray, j: int, *, eps: float = 1e-12) -> float:
+    """
+    Wrapper de conveniencia: Vss_channel(j) = Vss_general(..., j=j).
+
+    Uso:
+        Vss_j = Vss_channel(K, B, C, j=0)
+    """
+    return Vss_general(K, B, C, j=j, eps=eps)
+
 
 def Vz_no_flip(K: np.ndarray, C: np.ndarray) -> float:
     """

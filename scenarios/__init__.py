@@ -1,5 +1,9 @@
 # scenarios/__init__.py
 
 # API pública mínima (reexport opcional)
+from .datasets import make_ev_dataset, make_iv_dataset, dataset_to_dataframe, generate_and_save_ev_datasets
+__all__ = ["make_ev_dataset", "make_iv_dataset", "dataset_to_dataframe", "generate_and_save_ev_datasets"]
 
-__all__ = []
+from .montecarlo import random_metzler_stable
+__all__.append("random_metzler_stable")
+

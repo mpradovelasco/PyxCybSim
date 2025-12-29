@@ -230,7 +230,7 @@ def is_hurwitz(K: np.ndarray, tol: float = 1e-12) -> bool:
 
 def make_rhs(K: np.ndarray, B: np.ndarray, u: Any, *, eps: float = 1e-12) -> Callable[[np.ndarray, float], np.ndarray]:
     """
-    Fábrica de RHS compatible con scipy.integrate.odeint, sin usar args:
+    Fábrica (wrapper) de RHS compatible con scipy.integrate.odeint, sin usar args:
 
         dA/dt = K A + B u(t)
 

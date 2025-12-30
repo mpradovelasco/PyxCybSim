@@ -17,6 +17,22 @@ import numpy as np
 from ownSetting.units import strip_units_array, is_quantity, as_quantity, ureg
 
 
+def _validate_time_conc(t: np.ndarray, c: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    t = np.asarray(t, dtype=float).ravel()
+    c = np.asarray(c, dtype=float).ravel()
+
+    if t.size != c.size:
+        raise ValueError(f"t and c must have the same length. Got {t.size} and {c.size}.")
+    if t.size < 2:
+        raise ValueError("t and c must contain at least 2 samples.")
+    if not np.all(np.isfinite(t)) or not np.all(np.isfinite(c)):
+        raise ValueError("t and c must be finite (no NaN/Inf).")
+    dt = np.diff(t)
+    if not np.all(dt > 0):
+        raise ValueError("t must be strictly increasing (monotonic).")
+
+    return t, c
+
 def _poly_int_linear(alpha: float, beta: float, t0: float, t1: float, m: int) -> float:
     """
     Integral_{t0}^{t1} t^m * (alpha + beta*t) dt  (exact for integer m>=0)
@@ -112,6 +128,9 @@ def _exp_tail(t: np.ndarray, c: np.ndarray, moment_order: int = 0, tail_fraction
 
     For integer m>=0 (closed-form):
       tail_m = c_last * Σ_{r=0}^m [ m!/(m-r)! * t_last^(m-r) / lambda^(r+1) ].
+    
+    In the case of c with zeros at the end, (LLOQ, truncate,...) only the las positive
+    phase is rescued.
     """
     m = int(moment_order)
     if m < 0 or m != moment_order:
@@ -119,17 +138,29 @@ def _exp_tail(t: np.ndarray, c: np.ndarray, moment_order: int = 0, tail_fraction
 
     n = len(t)
     tail_idx = int(tail_fraction * n)
-    tt = t[tail_idx:]
-    cc = c[tail_idx:]
-    msk = cc > 0
+
+    # 1) Recorta ceros/negativos finales: define el último punto válido para terminal
+    valid = (c > 0) & np.isfinite(c) & np.isfinite(t)
+    if not np.any(valid):
+        return 0.0
+
+    last = np.max(np.where(valid)[0])
+
+    # 2) Cola candidata: desde tail_idx hasta 'last' (terminal), y sólo puntos válidos
+    i0 = min(tail_idx, last)  # por si last cae antes del tail_idx
+    tt = t[i0:last + 1]
+    cc = c[i0:last + 1]
+    msk = (cc > 0) & np.isfinite(cc) & np.isfinite(tt)
     tt = tt[msk]
     cc = cc[msk]
-    if len(cc) < 3:
+
+    # 3) Necesitas puntos suficientes y variedad temporal
+    if tt.size < 3 or np.allclose(tt, tt[0]):
         return 0.0
 
     slope, intercept = np.polyfit(tt, np.log(cc), 1)
     lamb = -slope
-    if lamb <= 0:
+    if lamb <= 0 or not np.isfinite(lamb):
         return 0.0
 
     clast = float(cc[-1])
@@ -141,6 +172,7 @@ def _exp_tail(t: np.ndarray, c: np.ndarray, moment_order: int = 0, tail_fraction
     s = 0.0
     for r in range(0, m + 1):
         s += fact_m / math.factorial(m - r) * (tlast ** (m - r)) / (lamb ** (r + 1))
+        
     return float(clast * s)
 
 
@@ -167,8 +199,10 @@ def moment(
     t_is_q = is_quantity(t)
     c_is_q = is_quantity(c)
 
-    t_arr = strip_units_array(t).astype(float)
-    c_arr = strip_units_array(c).astype(float)
+    t_arr = strip_units_array(t)
+    c_arr = strip_units_array(c)
+    
+    t_arr, c_arr = _validate_time_conc(t_arr, c_arr) # assure 1D, t monotonic, and equal lenghts, Nan/Inf
 
     m0 = _luld_segments(t_arr, c_arr, moment_order=moment_order)
     if tail:

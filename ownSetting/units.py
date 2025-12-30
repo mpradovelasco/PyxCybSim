@@ -13,10 +13,10 @@ from __future__ import annotations
 from typing import Any, Optional
 import numpy as np
 
-import pint
+from pint import UnitRegistry
 
 # Single shared registry for the project
-ureg = pint.UnitRegistry(autoconvert_offset_to_baseunit=True)
+ureg = UnitRegistry(autoconvert_offset_to_baseunit=True)
 Q_ = ureg.Quantity
 
 # Convenience units
@@ -25,9 +25,10 @@ liter = ureg.liter
 milligram = ureg.milligram
 
 def is_quantity(x: Any) -> bool:
-    return isinstance(x, pint.Quantity)
+    # Duck-typing: robusto a distintas clases Quantity de pint/facets
+    return hasattr(x, "magnitude") and hasattr(x, "units") and hasattr(x, "to")
 
-def as_quantity(x: Any, unit) -> pint.Quantity:
+def as_quantity(x: Any, unit) -> Quantity:
     """Return x as a Quantity in the given unit (if x is already a Quantity, convert)."""
     if is_quantity(x):
         return x.to(unit)
@@ -39,8 +40,42 @@ def magnitude_in(x: Any, unit) -> Any:
     # For numpy arrays, pint stores magnitude as ndarray
     return q.magnitude
 
-def strip_units_array(x: Any) -> np.ndarray:
-    """If x is a Quantity array, return its magnitude as ndarray; else return np.asarray(x)."""
+def strip_units_array(x):
+    """
+    Return magnitudes (float/ndarray float) from x.
+    Accepts:
+      - pint.Quantity scalar
+      - array-like of numbers
+      - array-like of pint.Quantity with convertible units (e.g., mg and g)
+    Noto:
+        It is allowed using lists that are converted. In the case of lists (or iterables) with
+     heterogeneous types an exception raises.
+    Raises:
+      ValueError if units are not convertible (incompatible dimensions)
+      TypeError  if input is not numeric nor Quantity-like
+    """
+    # Scalar Quantity (robusto)
     if is_quantity(x):
-        return np.asarray(x.magnitude)
-    return np.asarray(x)
+        return x.magnitude
+
+    arr = np.asarray(x)
+
+    # Empty array
+    if arr.size == 0:
+        return arr.astype(float, copy=False)
+
+    # Object array potentially containing Quantities
+    if arr.dtype == object and is_quantity(arr.flat[0]):
+        ref_units = arr.flat[0].units
+        try:
+            mags = [q.to(ref_units).magnitude for q in arr.flat]
+        except Exception as e:
+            raise ValueError(f"Non-convertible or heterogeneous units in array: {e}")
+        return np.asarray(mags, dtype=float).reshape(arr.shape)
+
+    # Pure numeric array-like
+    try:
+        return arr.astype(float, copy=False)
+    except Exception as e:
+        raise TypeError(f"Input is not numeric and not a pint.Quantity array: {e}")
+

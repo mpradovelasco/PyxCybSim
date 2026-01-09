@@ -48,8 +48,7 @@ def strip_units_array(x):
       - array-like of numbers
       - array-like of pint.Quantity with convertible units (e.g., mg and g)
     Noto:
-        It is allowed using lists that are converted. In the case of lists (or iterables) with
-     heterogeneous types an exception raises.
+        It is allowed using lists that are converted. In the case of lists (or iterables) with heterogeneous types an exception raises.
     Raises:
       ValueError if units are not convertible (incompatible dimensions)
       TypeError  if input is not numeric nor Quantity-like
@@ -58,14 +57,15 @@ def strip_units_array(x):
     if is_quantity(x):
         return x.magnitude
 
-    arr = np.asarray(x)
+    # --- IMPORTANT: do not let numpy coerce a list of Quantities to float ---
+    arr = np.asarray(x, dtype=object)
 
-    # Empty array
+    # Empty arrayS
     if arr.size == 0:
-        return arr.astype(float, copy=False)
+        return np.asarray(arr, dtype=float)
 
-    # Object array potentially containing Quantities
-    if arr.dtype == object and is_quantity(arr.flat[0]):
+    # Array-like of Quantities (all elements)
+    if all(is_quantity(q) for q in arr.flat):
         ref_units = arr.flat[0].units
         try:
             mags = [q.to(ref_units).magnitude for q in arr.flat]
@@ -75,7 +75,7 @@ def strip_units_array(x):
 
     # Pure numeric array-like
     try:
-        return arr.astype(float, copy=False)
+        return np.asarray(x, dtype=float)
     except Exception as e:
         raise TypeError(f"Input is not numeric and not a pint.Quantity array: {e}")
-
+        

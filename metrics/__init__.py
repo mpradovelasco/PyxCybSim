@@ -1,7 +1,28 @@
 # metrics/__init__.py
 
 # API pública mínima (reexport opcional)
-from .vdis import Vss_general, Vss_channel, Vz_no_flip, Vz_flip_from_extended, detect_flipflop, AUC_AUMC_impulse_spectral
-__all__ = ["Vss_general", "Vss_channel", "Vz_no_flip", "Vz_flip_from_extended", "detect_flipflop", "AUC_AUMC_impulse_spectral"]
+from .vdis import (
+    Vss_general_matrix, 
+    Vss_channel_matrix, 
+    Vz_no_flipflop_matrix, 
+    Vz_flipflop_matrix, 
+    detect_flipflop_matrix, 
+    AUC_AUMC_impulse_matrix, 
+    Vss_mamillary_pure,
+    Vss_mamillary_padm,
+    Vss_mamillary_pelim,
+)
+__all__ = [
+    "Vss_general_matrix", 
+    "Vss_channel_matrix", 
+    "Vz_no_flipflop_matrix", 
+    "Vz_flipflop_matrix", 
+    "detect_flipflop_matrix", 
+    "AUC_AUMC_impulse_matrix", 
+    "Vss_mamillary_pure",
+    "Vss_mamillary_padm",
+    "Vss_mamillary_pelim",
+]
+
 from .moments import auc, aumc
 __all__.extend(["auc","aumc"])

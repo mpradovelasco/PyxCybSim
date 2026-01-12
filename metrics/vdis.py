@@ -1,24 +1,36 @@
 """
 metrics.vdis.py
-Métricas Vss y Vz para sistemas LTI generales 3-comp y extensión con depot (4º estado).
+Métricas Vss, Vz, CL y CLz para sistemas LTI generales (y formas cerradas mamilares).
+
+Convenciones clave:
+- K usa la convención del documento: k_{i->j} = K[j,i]  (fila=destino, columna=origen).
+- La salida asociada a C es SIEMPRE la concentración central: c_p(t) = A_c(t)/V1, por tanto C no se pasa como argumento: se construye internamente con V1 y central_idx.
+- j (canal de entrada) es SIEMPRE 1-based en todas las funciones.
+- u define sólo dirección de combinación de canales (su módulo se cancela); se normaliza internamente.
+
+Notas:
+- Índices de compartimentos (central_idx, adm_idxs) son 1-based.
+- K,B y V1 pueden venir con unidades (pint); se “strip” para cálculo numérico.
 """
 from __future__ import annotations
 import numpy as np
 from numpy.linalg import eig, solve
 
-from ownSetting.units import strip_units_array, is_quantity  # is_quantity = duck-typing
+from ownSetting.units import strip_units_array, is_quantity  # is_quantity: duck-typing
 
+
+# -----------------------------------------------------------------------------
+# Helpers básicos
+# -----------------------------------------------------------------------------
 def _as_2d_col(x: np.ndarray) -> np.ndarray:
     x = np.asarray(x, dtype=float)
-    if x.ndim == 1:
-        return x.reshape(-1, 1)
-    return x
+    return x.reshape(-1, 1) if x.ndim == 1 else x
+
 
 def _as_2d_row(x: np.ndarray) -> np.ndarray:
     x = np.asarray(x, dtype=float)
-    if x.ndim == 1:
-        return x.reshape(1, -1)
-    return x
+    return x.reshape(1, -1) if x.ndim == 1 else x
+
 
 def _sanitize_KBC(K, B=None, C=None):
     K = np.asarray(strip_units_array(K), dtype=float)
@@ -40,357 +52,639 @@ def _sanitize_KBC(K, B=None, C=None):
     return tuple(out)
 
 
-def Vss_general(
+def _C_central_conc_row(n: int, V1: float, central_idx0: int) -> np.ndarray:
+    """C para concentración central: y = A_c/V1."""
+    V1 = float(strip_units_array(V1))
+    if not np.isfinite(V1) or V1 <= 0:
+        raise ValueError("V1 must be finite and > 0.")
+    if not (0 <= central_idx0 < n):
+        raise ValueError(f"central_idx out of range. Must be in [1, {n}].")
+    C = np.zeros((1, n), dtype=float)
+    C[0, central_idx0] = 1.0 / V1
+    return C
+
+
+def _u_direction(B: np.ndarray, u: np.ndarray | None, j1: int | None, *, eps: float) -> np.ndarray:
+    """Devuelve û (m,1). j1 es 1-based. Normaliza para estabilidad numérica."""
+    m = B.shape[1]
+    if (u is None) == (j1 is None):
+        raise ValueError("Specify exactly one of {u, j}.")
+    if u is None:
+        j0 = int(j1) - 1
+        if j0 < 0 or j0 >= m:
+            raise ValueError(f"j out of range. Must be in [1, {m}].")
+        uhat = np.zeros((m, 1), dtype=float)
+        uhat[j0, 0] = 1.0
+        return uhat
+
+    u_arr = np.asarray(strip_units_array(u), dtype=float)
+    u_vec = _as_2d_col(u_arr)
+    if u_vec.shape != (m, 1):
+        raise ValueError(f"u must have shape (m,1) with m={m}.")
+    nu = float(np.linalg.norm(u_vec, ord=2))
+    if not np.isfinite(nu) or nu <= eps:
+        raise ValueError("u has ~0 norm; undefined direction.")
+    return u_vec / nu
+
+
+# -----------------------------------------------------------------------------
+# Convención CybSimPKMetrics: k_{i->j} = K[j,i]
+# -----------------------------------------------------------------------------
+def _k_rate(K: np.ndarray, i_from: int, j_to: int) -> float:
+    """Rate k_{i->j} con convención del documento."""
+    return float(K[j_to, i_from])
+
+
+def _check_K_convention_doc(
+    K: np.ndarray,
+    *,
+    eps: float = 1e-12,
+    allow_positive_colsum: bool = False,
+) -> np.ndarray:
+    """Chequea: Metzler, diagonal <=0 y sumas de columna <=0. Devuelve k0_i = -sum_j K[j,i]."""
+    (K,) = _sanitize_KBC(K)
+    off = K.copy()
+    np.fill_diagonal(off, 0.0)
+    if np.min(off) < -eps:
+        raise ValueError("K is not Metzler (negative off-diagonals).")
+    if np.max(np.diag(K)) > eps:
+        raise ValueError("K has positive diagonal entries; expected <= 0.")
+    colsum = np.sum(K, axis=0)
+    if (not allow_positive_colsum) and np.max(colsum) > eps:
+        raise ValueError("K violates mass balance: some column sum is positive.")
+    k0 = -colsum
+    k0[np.abs(k0) < eps] = 0.0
+    return k0
+
+
+def _check_mammillary_structure_doc(K: np.ndarray, c: int, *, eps: float = 1e-12) -> None:
+    """Mamilar: no hay transferencia periférico-periférico."""
+    (K,) = _sanitize_KBC(K)
+    n = K.shape[0]
+    for i in range(n):
+        for j in range(n):
+            if i != j and i != c and j != c:
+                if K[i, j] > eps:  # rate j->i
+                    raise ValueError("Not mammillary: peripheral-peripheral transfer detected.")
+
+
+# -----------------------------------------------------------------------------
+# Vss (general)
+# -----------------------------------------------------------------------------
+def Vss_general_matrix(
     K: np.ndarray,
     B: np.ndarray,
-    C: np.ndarray,
+    V1: float,
     *,
+    central_idx: int = 1,   # 1-based (estado central)
     u: np.ndarray | None = None,
-    j: int | None = None,
-    eps: float = 1e-12
+    j: int | None = 1,   # 1-based canal si u es None
+    eps: float = 1e-12,
 ) -> float:
-    """
-    Vss para un sistema LTI estable en espacio de estados:
-        x'(t) = K x(t) + B u(t)
-        y(t)  = C x(t)          (salida escalar)
-    Definición (direccional):
-        Vss(u) = (1^T (-K^{-1}) B û) / (C (-K^{-1}) B û),
-        con û = u / ||u||_2
-    Caso canal (entrada unitaria en el canal j):
-        Vss_channel(j) = Vss(u = e_j)
-    Parámetros
-    ----------
-    K : (n,n) ndarray
-        Matriz del sistema (debe ser Hurwitz/estable para que exista K^{-1} y las métricas sean finitas).
-        Puede ser una K “extendida” que incluya un depot (p.ej., absorción oral) siempre que el sistema
-        completo sea estable. En ese caso, B y C deben ser coherentes con la definición de entrada/salida
-        deseada (p.ej., salida = concentración en central).
-    B : (n,m) ndarray o (n,) ndarray
-        Matriz de entrada. Si se pasa (n,), se interpreta como (n,1).
-    C : (1,n) ndarray o (n,) ndarray
-        Matriz de salida escalar. Si se pasa (n,), se interpreta como (1,n).
-    u : (m,1) ndarray o (m,) ndarray, opcional
-        Vector de entrada real (define la dirección). Se normaliza internamente.
-    j : int, opcional
-        Índice 0-based del canal de entrada (construye û = e_j).
-    eps : float
-        Umbral numérico.
-    Restricciones
-    -------------
-    - Debe proporcionarse exactamente uno de {u, j}.
-    - C debe ser (1,n) (salida escalar).
-    Retorna
-    -------
-    float
-        Valor de Vss.
-    """
-    K, B, C = _sanitize_KBC(K, B, C)
-    n, m = B.shape
+    r"""Vss general (calculo matricial).
 
-    # Dirección uhat
-    if u is None:
-        if j is None:
-            j = 0
-        if not (0 <= j < m):
-            raise ValueError(f"j must satisfy 0 <= j < {m}")
-        uhat = np.zeros((m, 1), dtype=float)
-        uhat[j, 0] = 1.0
-    else:
-        u = np.asarray(strip_units_array(u), dtype=float)
-        u = _as_2d_col(u)
-        if u.shape != (m, 1):
-            raise ValueError(f"u must have shape (m,1) with m={m}")
-        nu = float(np.linalg.norm(u, ord=2))
-        if nu <= eps:
-            raise ValueError("u has (near) zero norm; direction undefined")
-        uhat = u / nu
-    # Computa -K^{-1} (B uhat) sin invertir K
-    w = B @ uhat                      # (n,1)
-    x = solve(K, w)                   # K x = w  -> x = K^{-1} w
-    g = -x                            # g = -K^{-1} w
+    Con entrada en la dirección û:
+        g = -K^{-1} B û
+        Vss = (1^T g) / (C g),   C = e_c^T / V1
+    """
+    K, B = _sanitize_KBC(K, B)
+    n, _ = B.shape
+    c0 = int(central_idx) - 1
+    C = _C_central_conc_row(n, V1, c0)
+
+    uhat = _u_direction(B, u, j, eps=eps)
+    w = B @ uhat
+    g = -solve(K, w)
 
     num = float((np.ones((1, n)) @ g).item())
     den = float((C @ g).item())
-    if abs(den) <= eps:
-        raise ZeroDivisionError("Denominator is (near) zero")
-    return num / den
+    if not np.isfinite(den) or abs(den) <= eps:
+        raise ZeroDivisionError("Denominator ~0 or non-finite (AUC).")
+    Vss = num / den
+    if not np.isfinite(Vss) or Vss <= 0:
+        raise ValueError(f"Non-physical Vss: {Vss}.")
+    return Vss
 
 
-def Vss_channel(
+def Vss_channel_matrix(
     K: np.ndarray,
     B: np.ndarray,
-    C: np.ndarray,
-    j: int | None = None,
+    V1: float,
+    j: int = 1,
     *,
-    eps: float = 1e-12
-    ) -> float:
-    """
-    Wrapper: Vss_channel(j) = Vss_general(..., j=j).
-    Uso:
-        Vss_j = Vss_channel(K, B, C, j=0)
-    """
-    return Vss_general(K, B, C, j=j, eps=eps)
+    central_idx: int = 1,
+    eps: float = 1e-12,
+) -> float:
+    """Wrapper: Vss del canal j (1-based)."""
+    return Vss_general_matrix(K, B, V1, central_idx=central_idx, j=j, eps=eps)
 
 
-def Vz_no_flip(
+# -----------------------------------------------------------------------------
+# Vz (modo terminal)
+# -----------------------------------------------------------------------------
+def Vz_no_flipflop_matrix(
     K: np.ndarray,
     Vc: float,
     *,
-    central_idx: int = 1,   # 1-based dentro del sistema PK
+    central_idx: int = 1,   # 1-based
     eps: float = 1e-12,
     imag_tol: float = 1e-10,
-    ) -> float:
+    require_real_terminal: bool = True,
+) -> float:
+    """Vz (sin flip-flop) a partir del modo terminal del sistema.
+
+    Definición (modo terminal):
+        Vz = Vc * (1^T v_z) / (e_c^T v_z)
+    donde v_z es el autovector derecho asociado al autovalor con menor tasa positiva
+    (lambda = -Re(w) > 0). Para modelos PK compartimentales se espera w real.
     """
-    Sin flip-flop (eliminación terminal; no hay depot o ka > lambda_z del núcleo).
-    Se asume salida plasmática:
-        c_p = A_c / Vc
-    donde A_c es el estado "central" (parametrizable).
-    Para el modo terminal (lambda_z), con autovector derecho v_z:
-        Vz = (A_tot / c_p) = Vc * (1^T v_z) / (e_c^T v_z)
-    Selección de lambda_z:
-        lambda_z = mínima tasa de decaimiento positiva (lam = -Re(w) > 0),
-        priorizando autovalores casi reales si es posible.
-    Devuelve
-    --------
-    Vz : float
-        Volumen terminal del sistema PK.
-        Emplea las mismas unidades usadas por Vc.
-    """
-    # Elimina unidades de Vc si las lleva
-    Vc = float(strip_units_array(Vc))
+    Vc = strip_units_array(Vc)
     if not np.isfinite(Vc) or Vc <= 0:
-        raise ValueError("Vc debe ser finito y > 0.")
-    # Sanitiza K (y unidades si aplica)
+        raise ValueError("Vc must be finite and > 0.")
     (K,) = _sanitize_KBC(K)
-    if K.shape[0] < 1:
-        raise ValueError("K debe tener al menos dimensión 1.")
     n = K.shape[0]
-    # central_idx es 1-based
-    c = int(central_idx) - 1
-    if c < 0 or c >= n:
-        raise ValueError(f"central_idx fuera de rango. Debe estar en [1, {n}].")
+    c0 = int(central_idx) - 1
+    if c0 < 0 or c0 >= n:
+        raise ValueError(f"central_idx out of range. Must be in [1, {n}].")
+    # Spectral modes 
+    w, Vr = eig(K)                      # possibly complex (numerics)
+    lam = -w.real                       # decay rates
+    cand = np.where(lam > eps)[0]
+    if cand.size == 0:
+        raise ValueError("No positive decay rates found (unstable system?).")
+    # Prefer (near-)real modes; otherwise either error (PK-consistent) or fallback.
+    cand_real = cand[np.abs(w[cand].imag) <= imag_tol]
+    if cand_real.size > 0:
+        cand_use = cand_real
+    else:
+        if require_real_terminal:
+            raise ValueError(
+                "No (near-)real decaying eigenvalue found for terminal mode. "
+                "Vz is not well-defined for a genuinely complex terminal mode."
+            )
+        cand_use = cand
+    idx = cand_use[np.argmin(lam[cand_use])]
+    v = Vr[:, idx]
+    # If eigenvalue is near real, drop residual imaginary part of eigenvector.
+    if abs(w[idx].imag) <= imag_tol:
+        v = v.real
 
-    # Autovalores/autovectores del sistema PK (sin depot)
-    w, V = eig(K)          # w: autovalores, V: autovectores (columnas)
-    lam = -w.real          # tasas de decaimiento
-    # Candidatos físicos: lam > 0 y (si es posible) autovalor casi real
-    mask = (lam > eps) & (np.abs(w.imag) <= imag_tol)
-    if not np.any(mask):
-        mask = (lam > eps)
-    if not np.any(mask):
-        raise ValueError("No positive decay rates found (system may be unstable)")
-    idxs = np.where(mask)[0] # Como el primer y único array (elemento de la tupla devuelta)
-    idx = idxs[np.argmin(lam[idxs])]   # lambda_z = mínima positiva
-    v = V[:, idx].real                 # usamos parte real (debería ser real si el modo es real)
-    # Fija signo positivo como criterio para vz pero no afecta a Vz (tenemos libertad sobre la escala de eigvec)
-    if v[c] < 0:
+    # Final computation (eq 62)
+    vc = float(np.real(v[c0]))
+    if not np.isfinite(vc) or abs(vc) <= eps:
+        raise ValueError("Terminal eigenvector has ~0 central component.")
+    # Fix sign so central component is positive (Vz invariant to scaling/sign).
+    if vc < 0:
         v = -v
-    den = float(v[c])
-    if not np.isfinite(den) or abs(den) <= eps:
-        raise ValueError("Denominador v_z[central] ~ 0: no se puede calcular Vz de forma estable.")
-    num = float(np.sum(v))
-    if not np.isfinite(num):
-        raise ValueError("Numerador no finito al sumar v_z.")
-
-    Vz = Vc * (num / den)
+        vc = -vc
+    Vz = Vc * float(np.sum(np.real(v))) / vc
     if not np.isfinite(Vz) or Vz <= 0:
-        raise ValueError(f"Vz no físico o no finito: Vz={Vz}. Revisa convención de signos/estructura.")
+        raise ValueError(f"Non-physical Vz: {Vz}.")
     return Vz
 
 
-def Vz_flip_from_extended(
+def Vz_flipflop_matrix(
     K_ext: np.ndarray,
     Vc: float,
     *,
-    central_idx: int = 1,  # 1-based dentro del sistema PK (sin depot)
+    central_idx: int = 1,          # 1-based dentro del bloque PK (excluye depot)
+    depot_idx: int | None = None,  # 1-based; por defecto: último estado
     eps: float = 1e-12,
     rcond: float = 1e-12,
     check_structure: bool = True,
 ) -> float:
     """
-    Flip-flop (ka domina) usando la propiedad (E2), con depot único al FINAL:
-        A_ext = [A_sys; A_d]
-        dA_sys/dt = K A_sys + k_a1 * A_d * e_c
-        dA_d/dt   = -ka * A_d
-    Se asume salida plasmática:
-        c_p = A_c / Vc
-    donde A_c es el estado "central" dentro del sistema PK.
-    Propiedad (E2):
-        v_sys ∝ (K + ka I)^(-1) e_c
-    Entonces:
-        Vz = Vc * (1^T v_sys) / (e_c^T v_sys)
-           = Vc * sum(w) / w[c]
-    donde:
-        w = (K + ka I)^(-1) e_c
+    Vz en flip-flop (ka domina) para un sistema extendido con UN depot.
+
+    Estructura (tras reordenar si es necesario para poner el depot al final):
+        dA_sys/dt = K A_sys + (ka * A_d) e_c
+        dA_d/dt   = -ka A_d
+    Salida:
+        c_p = A_c / Vc  (A_c es el estado central dentro de A_sys)
+    Propiedad (tipo E2 del documento):
+        w ∝ (K + ka I)^(-1) e_c
+        Vz = Vc * (1^T w) / w_c
+    donde w_c es el componente central de w. Este Vz es el del sistema PK (sin incluir depot).
+
     Parámetros
     ----------
     K_ext : (n+1, n+1) ndarray
-        Matriz extendida, depot al final.
+        Matriz extendida (PK + depot), en cualquier orden.
     Vc : float
-        Volumen central para convertir A_c -> c_p = A_c/Vc.
-    central_idx : int, default=1
-        Índice 1-based del compartimento central dentro de A_sys.
-        (Por defecto 1 => el primer estado del sistema PK.)
+        Volumen central (convierte A_c -> c_p = A_c/Vc).
+    central_idx : int
+        Índice 1-based del estado central dentro del BLOQUE PK (no debe apuntar al depot).
+        Nota: si depot_idx no está al final y se reordena, este índice se ajusta internamente.
+    depot_idx : int | None
+        Índice 1-based del depot en K_ext (por defecto el último).
     eps : float
-        Tolerancia numérica.
+        Tolerancia numérica para positividad/ceros.
     rcond : float
         Tolerancia para lstsq/pinv.
     check_structure : bool
-        Verificación suave de estructura del depot.
+        Si True, verifica que la última fila corresponde a dA_d/dt = -ka A_d tras reordenar.
     Devuelve
     --------
     Vz : float
-        Volumen terminal del sistema PK (sin incluir depot).
-        Emplea las mismas unidades usadas por Vc.
-     Nota: se llama a _sanitize_KBC para:
-      - convertir a float
-      - validar forma cuadrada
-      - strip_units_array si existieran unidades en K_ext
+        Volumen terminal del sistema PK (excluyendo depot), en unidades de Vc.
     """
-    # Elimina unidades de Vc si las lleva
-    Vc = float(strip_units_array(Vc))
+    Vc = strip_units_array(Vc)
     if not np.isfinite(Vc) or Vc <= 0:
-        raise ValueError("Vc debe ser finito y > 0.")
-    # Sanitiza K_ext (y unidades si aplica)
-    (K_ext,) = _sanitize_KBC(K_ext)
-    if K_ext.shape[0] < 2:
-        raise ValueError("K_ext debe tener al menos dimensión 2 (1 PK + 1 depot).")
-    if not np.isfinite(Vc) or Vc <= 0:
-        raise ValueError("Vc debe ser finito y > 0.")
+        raise ValueError("Vc must be finite and > 0.")
+    (Kext,) = _sanitize_KBC(K_ext)
+    n_ext = Kext.shape[0]
+    if n_ext < 2:
+        raise ValueError("K_ext must have at least dimension 2 (PK + depot).")
+    # 0-based indices in the EXTENDED system
+    d0 = (n_ext - 1) if depot_idx is None else (int(depot_idx) - 1)
+    if d0 < 0 or d0 >= n_ext:
+        raise ValueError(f"depot_idx out of range. Must be in [1, {n_ext}].")
+    c0 = int(central_idx) - 1
+    if c0 < 0 or c0 >= n_ext:
+        raise ValueError(f"central_idx out of range for extended system. Must be in [1, {n_ext}].")
+    if c0 == d0:
+        raise ValueError("central_idx cannot point to the depot state.")
 
-    n_ext = K_ext.shape[0]
+    # Reorder to place depot at the end (clarity + consistent block extraction)
+    if d0 != n_ext - 1:
+        # permutation p: remove depot position and append it at the end
+        p = list(range(n_ext))
+        p.pop(d0)
+        p.append(d0)
+        # update central index after moving depot:
+        # removing an element before c0 shifts c0 left by 1
+        if c0 > d0:
+            c0 -= 1
+        Kext = Kext[np.ix_(p, p)]
+        d0 = n_ext - 1  # depot now at the end by construction
+    # Now depot is last; PK block is first n_sys states
     n_sys = n_ext - 1
-    # central_idx es 1-based (solo dentro del sistema PK)
-    c = int(central_idx) - 1
-    if c < 0 or c >= n_sys:
-        raise ValueError(f"central_idx fuera de rango. Debe estar en [1, {n_sys}].")
-
-    # Extrae bloques asumiendo depot al final
-    K = K_ext[:n_sys, :n_sys]
-    ka = -float(K_ext[-1, -1])  # porque dAd/dt = -ka Ad
+    if c0 < 0 or c0 >= n_sys:
+        raise ValueError(f"central_idx must refer to PK block (1..{n_sys}) after reordering.")
+    K = Kext[:n_sys, :n_sys]
+    ka = -float(Kext[-1, -1])  # dA_d/dt = -ka A_d
     if not np.isfinite(ka) or ka <= eps:
-        raise ValueError(f"ka inválido extraído de K_ext[-1,-1]: ka={ka}")
-    
+        raise ValueError(f"Invalid ka extracted from K_ext[-1,-1]: ka={ka}")
     if check_structure:
-        # Última fila debería ser ~ [0 ... 0  -ka]
-        last_row = K_ext[-1, :]
+        last_row = Kext[-1, :]
         if np.linalg.norm(last_row[:-1], ord=np.inf) > 1e-8 * max(1.0, abs(last_row[-1])):
             raise ValueError(
-             "Estructura inesperada: la última fila no parece corresponder a un depot al final "
-             "(debería ser ~0 excepto el último elemento)."
+                "Unexpected depot structure: last row should be ~0 except last entry (-ka)."
             )
-    # w = (K + ka I)^(-1) e_c
+
+    # Solve (K + ka I) w = e_c
     A = K + ka * np.eye(n_sys)
     e_c = np.zeros((n_sys,), dtype=float)
-    e_c[c] = 1.0
-    # Resolución robusta de A w = e_c
+    e_c[c0] = 1.0
     try:
-        w = np.linalg.solve(A, e_c)  
+        w = np.linalg.solve(A, e_c)
     except np.linalg.LinAlgError:
-        w = np.linalg.lstsq(A, e_c, rcond=rcond)[0] # Si falla da la solución de mínima norma
-    den = float(w[c])
-    # Si ha fallado pese a todo (mal condicionamiento, etc), calculamos pseudo inversa 
+        w = np.linalg.lstsq(A, e_c, rcond=rcond)[0]
+    den = float(w[c0])
     if not np.isfinite(den) or abs(den) <= eps:
         w = (np.linalg.pinv(A, rcond=rcond) @ e_c)
-        den = float(w[c])
+        den = float(w[c0])
         if not np.isfinite(den) or abs(den) <= eps:
-            raise ValueError("Denominador w[central] ~ 0: no se puede calcular Vz de forma estable.")
-
-    # Calculo final
+            raise ValueError("Denominator w[central] ~0: cannot compute Vz stably.")
+    # Fix sign so den>0 (Vz invariant to scaling/sign of w)
+    if den < 0:
+        w = -w
+        den = -den
     num = float(np.sum(w))
     if not np.isfinite(num):
-        raise ValueError("Numerador no finito al sumar w.")
+        raise ValueError("Non-finite numerator sum(w).")
     Vz = Vc * (num / den)
     if not np.isfinite(Vz) or Vz <= 0:
-        raise ValueError(f"Vz no físico o no finito: Vz={Vz}. Revisa convención de signos/estructura.")
-
+        raise ValueError(f"Non-physical Vz: {Vz}. Check K_ext/sign convention/structure.")
     return Vz
 
 
-def _convert_quantity_array(Q, target_unit):
+# -----------------------------------------------------------------------------
+# AUC/AUMC (salida central)
+# -----------------------------------------------------------------------------
+def AUC_AUMC_impulse_matrix(
+    K: np.ndarray,
+    B: np.ndarray,
+    V1: float,
+    *,
+    central_idx: int = 1,   # 1-based
+    u: np.ndarray | None = None,
+    j: int | None = None,   # 1-based
+    eps: float = 1e-12,
+) -> tuple[float, float]:
     """
-    Convierte un array (dtype object) de pint quantities a target_unit.
-    Si no es object/Quantity, lo devuelve tal cual.
+    (AUC, AUMC) de respuesta a impulso de 0 a infinito sobre concentración central.
+
+    Se introduce en este módulo porque se basa en el calculo canónico, sobre
+    la estructura matricial, en vez de usar valores muestreados de la señal.
     """
-    arr = np.asarray(Q)
-    if arr.size == 0:
-        return arr
-    if arr.dtype == object and is_quantity(arr.flat[0]):
-        return np.asarray([q.to(target_unit) for q in arr.flat], dtype=object).reshape(arr.shape)
-    if is_quantity(Q):
-        return Q.to(target_unit)
-    return Q
+    K, B = _sanitize_KBC(K, B)
+    n, _ = B.shape
+    c0 = int(central_idx) - 1
+    C = _C_central_conc_row(n, V1, c0)
+    uhat = _u_direction(B, u, j, eps=eps)
+
+    Bu = B @ uhat
+    X = solve(K, Bu)              # K^{-1} B uhat
+    AUC = float((C @ (-X)).item())
+
+    Y = solve(K, X)               # K^{-2} B uhat
+    AUMC = float((C @ Y).item())
+    return AUC, AUMC
 
 
-def detect_flipflop(K_core, ka, *, rate_unit=None, eps=1e-12) -> bool:
+# -----------------------------------------------------------------------------
+# Vss mamilar (formas cerradas)
+# -----------------------------------------------------------------------------
+def Vss_mamillary_pure(
+    K: np.ndarray,
+    V1: float,
+    *,
+    central_idx: int = 1,   # 1-based
+    eps: float = 1e-12,
+    check_structure: bool = False,
+    check_convention: bool = True,
+) -> float:
+    """ 
+    Vss for mamillary systems with administration and elimination only in central.
+    
+    Vss = V1*(1 + sum_{i!=c} k_{c->i}/k_{i->c}).
+    Note:
+     1. The equation can be applied even if administration an elimination are
+    applied in non central compartment, but the result will be only an estimation.
+     2. Peripheral compartments must be connected to central and allow transfer mass 
+     to central (on the contrary the system has drug traps in peripheral and
+     Vss -> infinite)
     """
-    Output
-     Boolean, ka, lambdamin (equal units)
-     Boolean =True si hay flip-flop: ka < lambda_z(core), comparando en la MISMA unidad.
-    Regla:
-      - Si rate_unit is None:
-          * Si K_core y ka son magnitudes (sin unidades): se asume misma unidad implícita.
-          * Si ambos son Quantities: se convierte K_core a la unidad de ka.
-          * Si hay mezcla Quantity/no-Quantity: error (ambigüedad).
-      - Si rate_unit is not None:
-          convierte las Quantities disponibles a rate_unit; lo numérico se asume ya en rate_unit.
-    """
-    K_arr = np.asarray(K_core)
+    V1 = strip_units_array(V1)
+    (K,) = _sanitize_KBC(K)
+    n = K.shape[0]
+    c0 = int(central_idx) - 1
+    k0 = _check_K_convention_doc(K, eps=eps) if check_convention else -np.sum(K, axis=0)
+    if k0[c0] <= eps:
+        raise ValueError("PK system requires central elimination k_{c0} > 0.")
+    if check_structure:
+        _check_mammillary_structure_doc(K, c0, eps=eps)
+    # Computing Vss
+    s = 0.0
+    for i in range(n):
+        if i == c0:
+            continue
+        k_c_i = _k_rate(K, c0, i)
+        k_i_c = _k_rate(K, i, c0)
+        if k_i_c <= eps:
+            raise ValueError("Some peripheral acts as trap k_{i->c} = 0 and Vss is not finite.")
+        s += k_c_i / k_i_c
+    Vss = V1 * (1.0 + s)
+    if not np.isfinite(Vss) or Vss <= 0:
+        raise ValueError(f"Non-physical Vss: {Vss}.")
+    return Vss
 
-    K_has_units = ((K_arr.dtype == object and K_arr.size > 0 and is_quantity(K_arr.flat[0])) or 
-        is_quantity(K_core))
+
+def Vss_mamillary_padm(
+    K: np.ndarray,
+    V1: float,
+    *,
+    central_idx: int = 1,   # 1-based
+    adm_idxs: list[int] | None = None,   # 1-based periféricos con administración
+    eps: float = 1e-12,
+    check_structure: bool = False,
+    check_convention: bool = True,
+) -> float:
+    """
+    Vss for mamillary systems with elimination only in central but with peripheral 
+    (and central) administration.
+
+    Note:
+     1. The equation can be applied even if elimination are applied in non central 
+     compartment, but the result will be only an estimation.
+     2. Peripheral compartments must be connected to central and allow transfer mass 
+     to central (on the contrary the system has drug traps in peripheral and
+     Vss -> infinite)
+    
+    """
+    V1 = strip_units_array(V1)
+    (K,) = _sanitize_KBC(K)
+    n = K.shape[0]
+    c0 = int(central_idx) - 1
+    k0 = _check_K_convention_doc(K, eps=eps) if check_convention else -np.sum(K, axis=0)
+    if check_structure:
+        _check_mammillary_structure_doc(K, c0, eps=eps)
+    adm_set: set[int] = set()
+    if adm_idxs:
+        for jj in adm_idxs:
+            j0 = int(jj) - 1
+            if j0 == c0:
+                continue
+            if j0 < 0 or j0 >= n:
+                raise ValueError(f"adm_idxs contains out-of-range index: {jj}")
+            adm_set.add(j0)
+    k_c_0 = float(k0[c0])
+    if k_c_0 <= eps:
+        raise ValueError("PK system requires central elimination k_{c0} > 0.")
+    s = 0.0
+    for i in range(n):
+        if i == c0:
+            continue
+        k_c_i = _k_rate(K, c0, i)
+        k_i_c = _k_rate(K, i, c0)
+        if k_i_c <= eps:
+            raise ValueError("Some peripheral acts as trap k_{i->c} = 0 and Vss is not finite.")
+        if i in adm_set:
+            s += (k_c_i / k_i_c) * (k_c_0 / k_i_c)
+        else:
+            s += (k_c_i / k_i_c)
+
+    Vss = V1 * (1.0 + s)
+    if not np.isfinite(Vss) or Vss <= 0:
+        raise ValueError(f"Non-physical Vss: {Vss}.")
+    return Vss
+
+
+def Vss_mamillary_pelim(
+    K: np.ndarray,
+    V1: float,
+    *,
+    central_idx: int = 1,   # 1-based
+    eps: float = 1e-12,
+    check_structure: bool = False,
+    check_convention: bool = True,
+) -> float:
+    """
+    Vss for mamillary systems with administration only in central but with peripheral 
+    (and central) elimination.
+
+    Note:
+     1. The equation can be applied even if administration is applied in non central 
+     compartment, but then the result will be only an estimation.
+     2. Peripheral compartments must be connected to central and allow transfer mass 
+     to central (on the contrary the system has drug traps in peripheral and
+     Vss -> infinite)
+    """
+    V1 = strip_units_array(V1)
+    (K,) = _sanitize_KBC(K)
+    n = K.shape[0]
+    c0 = int(central_idx) - 1
+    k0 = _check_K_convention_doc(K, eps=eps) if check_convention else -np.sum(K, axis=0)
+    if np.sum(k0) <= eps:
+        raise ValueError("PK system requires a positive net elimination rate.")
+    if check_structure:
+        _check_mammillary_structure_doc(K, c0, eps=eps)
+    s = 0.0
+    for i in range(n):
+        if i == c0:
+            continue
+        k_c_i = _k_rate(K, c0, i)
+        k_i_c = _k_rate(K, i, c0)
+        k_i_0 = float(k0[i])
+        den = k_i_c + k_i_0
+        if den <= eps:
+            raise ValueError("Some peripheral acts as trap k_{i->c}+k_{i0} = 0 and Vss is not finite.")
+        s += k_c_i / den
+    Vss = V1 * (1.0 + s)
+    if not np.isfinite(Vss) or Vss <= 0:
+        raise ValueError(f"Non-physical Vss: {Vss}.")
+    return Vss
+
+
+# -----------------------------------------------------------------------------
+# CL y CLz (salida central)
+# -----------------------------------------------------------------------------
+def CL_general_matrix(
+    K: np.ndarray,
+    B: np.ndarray,
+    V1: float,
+    *,
+    central_idx: int = 1,   # 1-based
+    u: np.ndarray | None = None,
+    j: int | None = None,   # 1-based
+    eps: float = 1e-12,
+) -> float:
+    """CL sistémico con salida central. CL = Dose/AUC (módulo de u se cancela)."""
+    K, B = _sanitize_KBC(K, B)
+    n, _ = B.shape
+    c0 = int(central_idx) - 1
+    C = _C_central_conc_row(n, V1, c0)
+
+    uhat = _u_direction(B, u, j, eps=eps)
+    Bu = B @ uhat
+
+    AUC = float(-(C @ solve(K, Bu))[0, 0])
+    if not np.isfinite(AUC) or abs(AUC) <= eps:
+        raise ValueError(f"AUC non-finite or ~0 (AUC={AUC}).")
+
+    Dose = float(np.sum(Bu))
+    if not np.isfinite(Dose) or Dose <= 0:
+        raise ValueError(f"Non-physical effective dose (Dose={Dose}).")
+
+    CL = Dose / AUC
+    if not np.isfinite(CL) or CL <= 0:
+        raise ValueError(f"Non-physical CL: {CL}.")
+    return CL
+
+
+def CLz_general_matrix(
+    K: np.ndarray,
+    V1: float,
+    *,
+    central_idx: int = 1,   # 1-based
+    eps: float = 1e-12,
+    imag_tol: float = 1e-10,
+    check_convention: bool = True,
+) -> float:
+    r"""CLz usando sólo el modo terminal (autovector derecho).
+
+    CLz = V1 * \sum_i k_{i0} * (v_{z,i} / v_{z,c})
+    """
+    (K,) = _sanitize_KBC(K)
+    n = K.shape[0]
+    c0 = int(central_idx) - 1
+    k0 = _check_K_convention_doc(K, eps=eps) if check_convention else -np.sum(K, axis=0)
+
+    wvals, Vr = eig(K)
+    lam = -wvals.real
+    mask = (lam > eps) & (np.abs(wvals.imag) <= imag_tol)
+    if not np.any(mask):
+        mask = (lam > eps)
+    if not np.any(mask):
+        raise ValueError("No positive decay rates found (unstable system?).")
+
+    idxs = np.where(mask)[0]
+    idx = idxs[np.argmin(lam[idxs])]
+    v = Vr[:, idx]
+    if abs(wvals[idx].imag) <= imag_tol:
+        v = v.real
+
+    vc = float(np.real(v[c0]))
+    if not np.isfinite(vc) or abs(vc) <= eps:
+        raise ValueError("Terminal eigenvector has ~0 central component.")
+    if vc < 0:
+        v = -v
+        vc = -vc
+
+    v_ratio = np.real(v) / vc
+    CLz = float(strip_units_array(V1)) * float(np.dot(k0.reshape(-1), v_ratio.reshape(-1)))
+    if not np.isfinite(CLz) or CLz <= 0:
+        raise ValueError(f"Non-physical CLz: {CLz}.")
+    return CLz
+
+
+def clearances_general_matrix(
+    K: np.ndarray,
+    B: np.ndarray,
+    V1: float,
+    *,
+    central_idx: int = 1,
+    u: np.ndarray | None = None,
+    j: int | None = None,   # 1-based
+    eps: float = 1e-12,
+    imag_tol: float = 1e-10,
+    check_convention: bool = True,
+) -> tuple[float, float]:
+    """Devuelve (CL, CLz) con salida central."""
+    CL = CL_general_matrix(K, B, V1, central_idx=central_idx, u=u, j=j, eps=eps)
+    CLz = CLz_general_matrix(K, V1, central_idx=central_idx, eps=eps, imag_tol=imag_tol, check_convention=check_convention)
+    return CL, CLz
+
+
+# -----------------------------------------------------------------------------
+# Flip-flop detector (con soporte opcional de unidades)
+# -----------------------------------------------------------------------------
+def _convert_quantity_array(X, target_unit):
+    if not is_quantity(X):
+        return X
+    X = np.asarray(X, dtype=object)
+    out = np.empty_like(X, dtype=object)
+    it = np.nditer(X, flags=["multi_index", "refs_ok"], op_flags=["readonly"])
+    for a in it:
+        out[it.multi_index] = a.item().to(target_unit)
+    return out
+
+
+def detect_flipflop_matrix(K_core, ka, *, eps: float = 1e-12, rate_unit=None):
+    """Flip-flop si ka < min lambda_pos(K_core). Devuelve (is_flipflop, ka_num, lambda_min_num)."""
+    K_core_has_units = is_quantity(K_core)
     ka_has_units = is_quantity(ka)
 
     if rate_unit is None:
-        # (A) Ambos sin unidades: usar magnitudes directamente
-        if (not K_has_units) and (not ka_has_units):
-            K_core_u = K_core
-            ka_u = ka
-        # (B) Ambos con unidades: convertir K_core a unidades de ka
-        elif K_has_units and ka_has_units:
+        if (not K_core_has_units) and (not ka_has_units):
+            K_core_u, ka_u = K_core, ka
+        elif K_core_has_units and ka_has_units:
             target = ka.units
-            K_core_u = _convert_quantity_array(K_core, target)
-            ka_u = ka
-        # (C) Mezcla: ambigüedad
+            K_core_u, ka_u = _convert_quantity_array(K_core, target), ka
         else:
-            raise TypeError(
-                "rate_unit is None but inputs mix Quantity and non-Quantity. "
-                "Provide rate_unit (e.g. 1/ureg.hour) or pass both with units."
-            )
+            raise TypeError("Mixed Quantity/non-Quantity inputs. Provide rate_unit or pass both with units.")
     else:
-        # Convertir Quantities a rate_unit; lo demás se asume ya en rate_unit
         K_core_u = _convert_quantity_array(K_core, rate_unit)
         ka_u = ka.to(rate_unit) if ka_has_units else ka
 
-    # Strip a magnitudes (floats)
     K_num = np.asarray(strip_units_array(K_core_u), dtype=float)
     ka_num = float(strip_units_array(ka_u))
 
-    # Autovalores de K (tasas = -Re(λ))
     w, _ = eig(K_num)
     lam = -w.real
     lam_pos = lam[lam > eps]
     if lam_pos.size == 0:
-        raise ValueError("Core system has no positive decay rates (may be unstable).")
+        raise ValueError("Core system has no positive decay rates (unstable?).")
 
     return (ka_num < float(np.min(lam_pos))), ka_num, float(np.min(lam_pos))
-    
-
-def AUC_AUMC_impulse_spectral(K: np.ndarray, B: np.ndarray, C: np.ndarray):
-    """
-    Devuelve (AUC, AUMC) de la respuesta a impulso del sistema (para y = C A), usando 
-    algebra matricial.
-    AUC  = C (-K^{-1}) B
-    AUMC = C (K^{-2}) B = C (K^{-1}(K^{-1}B))
-    """
-    K, B, C = _sanitize_KBC(K, B, C)
-
-    X = solve(K, B)          # K X = B  -> X = K^{-1} B
-    AUC = float((C @ (-X)).item())
-
-    Y = solve(K, X)          # Y = K^{-1} X = K^{-2} B
-    AUMC = float((C @ Y).item())
-
-    return AUC, AUMC
-
-

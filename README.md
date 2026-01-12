@@ -12,10 +12,10 @@ PKMetrics itself is **not included in the YAML files** and must be installed **a
 
 ## 1. Base execution environment (Jupyter / OpenModelica)
 
-### Create environment (change C:\DESARROLLOYDATOS\Areas\Working\Python by wished path )
+### Create environment (change C:\DESARROLLOYDATOS\Areas\Working\Python by wished path and assure access to om_env.yml)
 
 ```
-conda env create -f om_env.yml --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\om_env_clean
+conda env create -f om_env.yml --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\om_env
 
 conda config --append envs_dirs C:\DESARROLLOYDATOS\Areas\Working\Python
 ```
@@ -32,7 +32,7 @@ conda activate om_env
 python -m ipykernel install --user --name om_env --display-name "Python (om_env)"
 ```
 
-### Install PKMetrics (editable)
+### Install PKMetrics (editable) (change the path of PKMetrics to your own path)
 
 ```
 cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
@@ -49,7 +49,9 @@ jupyter lab
 
 ## 2. IDE environment (Spyder)
 
-### Create spyder_env and install Spyder (use 6.0.x due to compatibility issues of 6.1.x)
+### Create spyder_env and install Spyder (use 6.0.x due to compatibility issues of 6.1.x) 
+
+Desde el entorno base:
 
 ```
 conda create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\spyder_env -c conda-forge --override-channels --solver=classic python=3.12 "spyder=6.0.*" "spyder-kernels=3.0.*" -y
@@ -78,5 +80,4 @@ spyder
 
 - Extras are **not installed by default**.
 - If an optional dependency is already installed in the environment, reinstalling the extra is **not required**.
-- When updating the code on another machine, re-running `pip install -e .` is sufficient unless new dependencies have been added.
 

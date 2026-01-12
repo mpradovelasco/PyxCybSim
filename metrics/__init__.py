@@ -11,6 +11,9 @@ from .vdis import (
     Vss_mamillary_pure,
     Vss_mamillary_padm,
     Vss_mamillary_pelim,
+    CL_general_matrix,
+    CLz_general_matrix,
+    clearances_general_matrix,
 )
 __all__ = [
     "Vss_general_matrix", 
@@ -22,6 +25,9 @@ __all__ = [
     "Vss_mamillary_pure",
     "Vss_mamillary_padm",
     "Vss_mamillary_pelim",
+    "CL_general_matrix",
+    "CLz_general_matrix",
+    "clearances_general_matrix",
 ]
 
 from .moments import auc, aumc

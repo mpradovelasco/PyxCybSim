@@ -227,17 +227,21 @@ def Vz_no_flipflop_matrix(
     v = Vr[:, idx]
     # If eigenvalue is near real, drop residual imaginary part of eigenvector.
     if abs(w[idx].imag) <= imag_tol:
-        v = v.real
+        v = v.real # Remove noise from image part
+    else:
+        # Only reachable when require_real_terminal=False and no near-real modes exist.
+        # Avoid silently mixing complex arithmetic downstream.
+        v = np.real(v)  # Project only to Real
 
     # Final computation (eq 62)
-    vc = float(np.real(v[c0]))
+    vc = float(v[c0])
     if not np.isfinite(vc) or abs(vc) <= eps:
         raise ValueError("Terminal eigenvector has ~0 central component.")
     # Fix sign so central component is positive (Vz invariant to scaling/sign).
     if vc < 0:
         v = -v
         vc = -vc
-    Vz = Vc * float(np.sum(np.real(v))) / vc
+    Vz = Vc * float(np.sum(v)) / vc
     if not np.isfinite(Vz) or Vz <= 0:
         raise ValueError(f"Non-physical Vz: {Vz}.")
     return Vz
@@ -560,7 +564,12 @@ def CL_general_matrix(
     j: int | None = None,   # 1-based
     eps: float = 1e-12,
 ) -> float:
-    """CL sistémico con salida central. CL = Dose/AUC (módulo de u se cancela)."""
+    """
+    CL sistémico con respecto al central compartment. 
+    
+    Use equation (351) and thus it considers the input structure B and u. u affects as vector.
+    In the case of u = None, then the j channel is used as input.
+    """
     K, B = _sanitize_KBC(K, B)
     n, _ = B.shape
     c0 = int(central_idx) - 1
@@ -568,12 +577,12 @@ def CL_general_matrix(
 
     uhat = _u_direction(B, u, j, eps=eps)
     Bu = B @ uhat
-
-    AUC = float(-(C @ solve(K, Bu))[0, 0])
+    # AUC impulse from 0 to infinite
+    AUC = -(C @ solve(K, Bu))[0, 0]  # dimension (1,1)
     if not np.isfinite(AUC) or abs(AUC) <= eps:
         raise ValueError(f"AUC non-finite or ~0 (AUC={AUC}).")
 
-    Dose = float(np.sum(Bu))
+    Dose = np.sum(Bu)
     if not np.isfinite(Dose) or Dose <= 0:
         raise ValueError(f"Non-physical effective dose (Dose={Dose}).")
 
@@ -591,39 +600,55 @@ def CLz_general_matrix(
     eps: float = 1e-12,
     imag_tol: float = 1e-10,
     check_convention: bool = True,
+    require_real_terminal: bool = True,
 ) -> float:
     r"""CLz usando sólo el modo terminal (autovector derecho).
 
-    CLz = V1 * \sum_i k_{i0} * (v_{z,i} / v_{z,c})
+    CLz = V1 * \sum_i k_{i0} * (v_{z,i} / v_{z,c})   (eq 70)
+    Para modelos PK compartimentales, el modo terminal relevante debe ser (casi) real.
     """
     (K,) = _sanitize_KBC(K)
     n = K.shape[0]
     c0 = int(central_idx) - 1
+    if c0 < 0 or c0 >= n:
+        raise ValueError(f"central_idx out of range. Must be in [1, {n}].")
     k0 = _check_K_convention_doc(K, eps=eps) if check_convention else -np.sum(K, axis=0)
-
     wvals, Vr = eig(K)
     lam = -wvals.real
-    mask = (lam > eps) & (np.abs(wvals.imag) <= imag_tol)
-    if not np.any(mask):
-        mask = (lam > eps)
-    if not np.any(mask):
+    cand = np.where(lam > eps)[0]
+    if cand.size == 0:
         raise ValueError("No positive decay rates found (unstable system?).")
-
-    idxs = np.where(mask)[0]
-    idx = idxs[np.argmin(lam[idxs])]
+    # Prefer near-real candidates
+    cand_real = cand[np.abs(wvals[cand].imag) <= imag_tol]
+    if cand_real.size == 0:
+        if require_real_terminal:
+            raise ValueError(
+                "No (near-)real decaying eigenvalue found for terminal mode; "
+                "CLz not well-defined for a genuinely complex terminal mode."
+            )
+        cand_use = cand
+    else:
+        cand_use = cand_real
+    # eigenvector z
+    idx = cand_use[np.argmin(lam[cand_use])]
     v = Vr[:, idx]
+
+    # En modo near-real, eliminamos residuo imaginario de una vez
     if abs(wvals[idx].imag) <= imag_tol:
         v = v.real
-
-    vc = float(np.real(v[c0]))
+    else:
+        # Si hemos llegado aquí es porque require_real_terminal=False y no había near-real.
+        # En ese caso no “proyectamos” silenciosamente a real: lo hacemos explícito.
+        v = np.real(v)
+    # Final equation
+    vc = float(v[c0])
     if not np.isfinite(vc) or abs(vc) <= eps:
         raise ValueError("Terminal eigenvector has ~0 central component.")
-    if vc < 0:
+    if vc < 0:   # fija signo (invariante)
         v = -v
         vc = -vc
-
-    v_ratio = np.real(v) / vc
-    CLz = float(strip_units_array(V1)) * float(np.dot(k0.reshape(-1), v_ratio.reshape(-1)))
+    v_ratio = v / vc
+    CLz = strip_units_array(V1) * np.dot(k0, v_ratio)
     if not np.isfinite(CLz) or CLz <= 0:
         raise ValueError(f"Non-physical CLz: {CLz}.")
     return CLz

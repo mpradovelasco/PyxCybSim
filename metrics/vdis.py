@@ -170,7 +170,7 @@ def Vss_channel_matrix(
     K: np.ndarray,
     B: np.ndarray,
     V1: float,
-    j: int = 1,
+    j: int = 1, # 1-based canal si u es None
     *,
     central_idx: int = 1,
     eps: float = 1e-12,
@@ -373,7 +373,7 @@ def AUC_AUMC_impulse_matrix(
     *,
     central_idx: int = 1,   # 1-based
     u: np.ndarray | None = None,
-    j: int | None = None,   # 1-based
+    j: int | None = 1,   # 1-based canal si u es None
     eps: float = 1e-12,
 ) -> tuple[float, float]:
     """
@@ -456,16 +456,46 @@ def Vss_mamillary_padm(
     check_convention: bool = True,
 ) -> float:
     """
-    Vss for mamillary systems with elimination only in central but with peripheral 
-    (and central) administration.
-
-    Note:
-     1. The equation can be applied even if elimination are applied in non central 
-     compartment, but the result will be only an estimation.
-     2. Peripheral compartments must be connected to central and allow transfer mass 
-     to central (on the contrary the system has drug traps in peripheral and
-     Vss -> infinite)
-    
+    Compute Vss for mamillary PK systems with elimination in the central compartment
+    and administration in peripheral compartments (and optionally central).
+    Parameters
+    ----------
+    K : np.ndarray
+        Micro-rate constant matrix following the internal PK convention.
+    V1 : float
+        Central compartment volume.
+    central_idx : int, optional (1-based)
+        Index of the central compartment. Default is 1.
+    adm_idxs : list[int] or None, optional (1-based)
+        Indices of compartments with drug administration. These are interpreted
+        as *peripheral* administration compartments. If the central compartment
+        is included, it is silently ignored.
+    eps : float, optional
+        Numerical tolerance for zero checks.
+    check_structure : bool, optional
+        If True, check that the system has a mamillary structure.
+    check_convention : bool, optional
+        If True, check that the K matrix follows the expected sign convention.
+    Notes
+    -----
+    1. The equation is exact for mamillary systems with elimination only in the
+       central compartment. If elimination occurs in non-central compartments,
+       the result should be interpreted as an approximation.
+    2. All peripheral compartments must be connected to the central compartment
+       with a positive return rate (k_{i->c} > 0). Otherwise, the system contains
+       drug traps and Vss diverges to infinity.
+    3. Central administration does not need to be specified in `adm_idxs`. The
+       central compartment defines the reference scale of Vss and its contribution
+       is already included in the base term of the formula.
+    Returns
+    -------
+    float
+        Steady-state volume of distribution Vss.
+    Raises
+    ------
+    ValueError
+        If the system is non-physical (e.g., no central elimination, peripheral
+        traps, or non-finite Vss).
     """
     V1 = strip_units_array(V1)
     (K,) = _sanitize_KBC(K)
@@ -561,7 +591,7 @@ def CL_general_matrix(
     *,
     central_idx: int = 1,   # 1-based
     u: np.ndarray | None = None,
-    j: int | None = None,   # 1-based
+    j: int | None = 1,   # 1-based canal si u es None
     eps: float = 1e-12,
 ) -> float:
     """
@@ -661,7 +691,7 @@ def clearances_general_matrix(
     *,
     central_idx: int = 1,
     u: np.ndarray | None = None,
-    j: int | None = None,   # 1-based
+    j: int | None = 1,   # 1-based canal si u es None
     eps: float = 1e-12,
     imag_tol: float = 1e-10,
     check_convention: bool = True,

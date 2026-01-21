@@ -28,7 +28,7 @@ simulation. This engine computes these metrics by default.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Tuple
+from typing import Any, Callable, Dict, Tuple
 
 import numpy as np
 
@@ -91,28 +91,92 @@ def _build_u_series(regimen: DoseRegimen, t: np.ndarray, *, route: str) -> np.nd
     return u
 
 
-def _simulate_zoh(K: np.ndarray, B: np.ndarray, x0: np.ndarray, u: np.ndarray, dt: float) -> np.ndarray:
-    """Discrete simulation with constant dt and u[k] per step."""
+def _simulate_zoh(K: np.ndarray, B: np.ndarray, x0: np.ndarray, U: np.ndarray, dt: float) -> np.ndarray:
+    """Discrete simulation with constant dt and piecewise-constant inputs.
+
+    Parameters
+    ----------
+    K:
+        State matrix (n, n).
+    B:
+        Input matrix (n, m). If passed as (n,), it must be pre-sanitized to (n, 1).
+    x0:
+        Initial state (n,).
+    U:
+        Input samples per interval, shape (n_steps, m). U[k] is applied on [t_k, t_{k+1}).
+    dt:
+        Step size (hours).
+    """
     Ad, Bd = _zoh_discretize(K, B, dt)
-    n_steps = u.size
-    n = K.shape[0]
+    U = np.asarray(U, dtype=float)
+    if U.ndim == 1:
+        U = U.reshape(-1, 1)
+    n_steps = int(U.shape[0])
+    n = int(K.shape[0])
     X = np.zeros((n_steps + 1, n), dtype=float)
-    X[0] = x0
+    X[0] = np.asarray(x0, dtype=float).reshape(-1)
     for k in range(n_steps):
-        X[k + 1] = Ad @ X[k] + (Bd @ np.asarray([[u[k]]])).ravel()
+        X[k + 1] = Ad @ X[k] + (Bd @ U[k].reshape(-1, 1)).ravel()
     return X
 
 
-def _simulate_odeint(K: np.ndarray, B: np.ndarray, x0: np.ndarray, t: np.ndarray, u: np.ndarray) -> np.ndarray:
-    """Continuous simulation using odeint with piecewise-constant u."""
+def _simulate_odeint(K: np.ndarray, B: np.ndarray, x0: np.ndarray, t: np.ndarray, U: np.ndarray) -> np.ndarray:
+    """Continuous simulation using odeint with piecewise-constant input U."""
     dt = float(t[1] - t[0])
+    U = np.asarray(U, dtype=float)
+    if U.ndim == 1:
+        U = U.reshape(-1, 1)
+    n_steps = int(U.shape[0])
 
     def rhs(x, tt):
-        k = int(min(max(np.floor((tt - t[0]) / dt), 0), u.size - 1))
-        return (K @ x + B.reshape(-1) * u[k]).astype(float)
+        k = int(min(max(np.floor((tt - t[0]) / dt), 0), n_steps - 1))
+        return (K @ x + (B @ U[k].reshape(-1, 1)).ravel()).astype(float)
 
-    X = odeint(rhs, x0, t)
+    X = odeint(rhs, np.asarray(x0, dtype=float), t)
     return np.asarray(X, dtype=float)
+
+
+def _sanitize_B(B: np.ndarray, *, n: int) -> np.ndarray:
+    """Sanitize B using the same convention as models_py.linoperators.make_rhs.
+
+    - If B is (n,), interpret as (n, 1).
+    - Else require B to be (n, m).
+    """
+    B = np.asarray(B, dtype=float)
+    if B.ndim == 1:
+        if B.size != n:
+            raise ValueError(f"B has shape {(B.shape,)} but expected (n,) with n={n}")
+        return B.reshape(n, 1)
+    if B.ndim != 2 or B.shape[0] != n:
+        raise ValueError(f"B must have shape (n,m) with n={n}; got {B.shape}")
+    return B
+
+
+def _build_U_from_callable(
+    u: Callable[[float], Any],
+    t: np.ndarray,
+    *,
+    m: int,
+) -> np.ndarray:
+    """Evaluate user callable u(t) on a uniform grid to form U[k] on intervals.
+
+    Validation policy:
+    - Validate the output length only on the first evaluation (assume stable thereafter).
+    - Accept outputs shaped as (m,), (m,1) or (1,m).
+    """
+    t = np.asarray(t, dtype=float)
+    n_steps = int(t.size - 1)
+    U = np.zeros((n_steps, int(m)), dtype=float)
+    first = True
+    for k in range(n_steps):
+        ut = np.asarray(u(float(t[k])))
+        ut = ut.reshape(-1)
+        if first:
+            if ut.size != int(m):
+                raise ValueError(f"u(t) returned length {ut.size}, expected m={m}")
+            first = False
+        U[k, : min(ut.size, int(m))] = ut[: int(m)]
+    return U
 
 
 def _compute_lti_metrics(K: np.ndarray, B: np.ndarray, C: np.ndarray, *, ka_h: float | None = None) -> Dict[str, Any]:
@@ -157,16 +221,28 @@ def simulate_case(
     options = dict(options or {})
     method = options.get("method", "zoh")  # "zoh" or "odeint"
 
-    # Route selection: explicit option takes precedence, otherwise infer from regimen.
-    route_opt = options.get("route", None)
-    if route_opt is not None:
-        route = str(route_opt).upper()
+    # General input mode: user supplies u(t)->(m,). In this mode we must use the
+    # *non-depot* model (core) and treat the route as general.
+    u_opt = options.get("u", None)
+    use_callable_u = u_opt is not None
+
+    # Route selection.
+    # - If u(t) is provided: force core (no-depot) model; route becomes "GEN".
+    # - Else: keep existing EV/IV behavior.
+    if use_callable_u:
+        route = "GEN"
+        build_route = "IV"  # use the non-depot variant exposed by adapters
     else:
-        routes = {e.route.upper() for e in regimen.events}
-        route = (next(iter(routes)) if len(routes) == 1 else "EV")
-        route = route.upper()
-    if route not in {"EV", "IV"}:
-        raise ValueError("route must be 'EV' or 'IV'")
+        route_opt = options.get("route", None)
+        if route_opt is not None:
+            route = str(route_opt).upper()
+        else:
+            routes = {e.route.upper() for e in regimen.events}
+            route = (next(iter(routes)) if len(routes) == 1 else "EV")
+            route = route.upper()
+        if route not in {"EV", "IV"}:
+            raise ValueError("route must be 'EV' or 'IV'")
+        build_route = route
 
     # Resolve observables: if none specified, take adapter defaults.
     obs_keys = tuple(sampling.observables)
@@ -175,10 +251,18 @@ def simulate_case(
     adapter.validate_observables(obs_keys)
 
     # Build model-dependent LTI spec
-    spec = adapter.build_lti(params=dict(case.params), route=route)
+    spec = adapter.build_lti(params=dict(case.params), route=build_route)
     K = np.asarray(spec.K, dtype=float)
-    B = np.asarray(spec.B, dtype=float)
     x0 = np.asarray(spec.x0, dtype=float)
+
+    # Resolve B with same conventions as models_py.linoperators.make_rhs:
+    # - if (n,), treat as (n,1)
+    # - allow override via engine options
+    B_raw = options.get("B", None)
+    if B_raw is None:
+        B_raw = spec.B
+    B = _sanitize_B(B_raw, n=int(K.shape[0]))
+
     C_map = dict(spec.C_map)
 
     # time grid (uniform)
@@ -186,14 +270,20 @@ def simulate_case(
     if t.size < 2:
         raise ValueError("t_end_h too small for dt_h")
 
-    # input u(t) (mg/h)
-    u = _build_u_series(regimen, t, route=route)
+    # Input: either user-supplied callable u(t)->(m,) or protocol-derived scalar input.
+    if use_callable_u:
+        if not callable(u_opt):
+            raise TypeError("options['u'] must be callable: u(t)->(m,) or (m,1)")
+        U = _build_U_from_callable(u_opt, t, m=int(B.shape[1]))
+    else:
+        u1 = _build_u_series(regimen, t, route=route)
+        U = u1.reshape(-1, 1)
 
     # simulate
     if method == "zoh":
-        X = _simulate_zoh(K, B, x0, u, float(dt_h))
+        X = _simulate_zoh(K, B, x0, U, float(dt_h))
     elif method == "odeint":
-        X = _simulate_odeint(K, B, x0, t, u)
+        X = _simulate_odeint(K, B, x0, t, U)
     else:
         raise ValueError("method must be 'zoh' or 'odeint'")
 

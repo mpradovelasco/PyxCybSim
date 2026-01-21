@@ -111,6 +111,56 @@ def _single_run(outdir: Path, *, route: str) -> None:
     save_mat(path=str(outdir / "results.mat"), results=results)
 
 
+def _single_run_callable_u(outdir: Path) -> None:
+    """Single run with a general user-defined input u(t) (callable).
+
+    This uses the *non-depot* LTI model and injects an external rate directly,
+    so it can be compared against the EV (depot) case.
+
+    The chosen test input is a simple exponential:
+        u(t) = dose * ka_eff * exp(-ka_eff * t)
+    with ka_eff = ka * F, so that \int_0^\infty u(t) dt = dose.
+    """
+    outdir.mkdir(parents=True, exist_ok=True)
+    base = _baseline_params_straube_lti()
+    case = CaseSpec(case_id="single_GEN_u", params=base)
+
+    t_end_h = 60.0 * 24.0
+    dt_h = 1.0 / 12.0
+    sampling = _make_sampling(t_end_h)
+
+    # Empty regimen: all dosing is encoded in u(t)
+    regimen = DoseRegimen([])
+
+    dose_mg = 150.0
+    ka_per_h = float((base["ka"] * base["F"]).to(1 / ureg.h).magnitude)
+
+    def u(t_h: float) -> np.ndarray:
+        return np.array([dose_mg * ka_per_h * np.exp(-ka_per_h * float(t_h))], dtype=float)
+
+    results = run_many(
+        [case],
+        engine="python_lti",
+        adapter=ADAPTER,
+        regimen=regimen,
+        sampling=sampling,
+        t_end_h=t_end_h,
+        dt_h=dt_h,
+        parallel=False,
+        engine_options={"u": u, "method": "zoh"},
+    )
+    wide = to_wide_dataframe(results)
+    long = to_long_dataframe(results)
+    conc_pknca, dose_pknca = to_pknca_frames(results, regimen=DoseRegimen.single_bolus(amount=dose_mg, route="IV", time=0.0), conc_observables=("D_c",))
+
+    save_csv(wide, str(outdir / "wide.csv"))
+    save_csv(long, str(outdir / "long.csv"))
+    save_csv(conc_pknca, str(outdir / "pknca_conc.csv"))
+    save_csv(dose_pknca, str(outdir / "pknca_dose.csv"))
+    save_excel(path=str(outdir / "datasets.xlsx"), wide=wide, long=long, conc_pknca=conc_pknca, dose_pknca=dose_pknca)
+    save_mat(path=str(outdir / "results.mat"), results=results)
+
+
 def _sweep_ev(outdir: Path) -> None:
     outdir.mkdir(parents=True, exist_ok=True)
     base = _baseline_params_straube_lti()
@@ -355,6 +405,7 @@ def main() -> None:
     root = Path("experiments")
     _single_run(root / "out_lti_single_EV", route="EV")
     _single_run(root / "out_lti_single_IV", route="IV")
+    _single_run_callable_u(root / "out_lti_single_GEN_u")
     _sweep_ev(root / "out_lti_sweep_EV")
     _sweep_iv(root / "out_lti_sweep_IV")
     print("Done. Check experiments/out_lti_* folders.")

@@ -106,6 +106,67 @@ def _single_run(outdir: Path, *, route: str) -> None:
     save_mat(path=str(outdir / "results.mat"), results=res)
 
 
+def _single_run_callable_u(outdir: Path) -> None:
+    """Single run with a general user-defined input u(t) (callable).
+
+    Uses the *non-depot* NL model and injects an external molar rate directly
+    through the engine wrapper: x' = f(x,t) + B u(t).
+
+    Test input is exponential (molar) with ka_eff=ka*F:
+        u(t) = dose_mg * ka_eff * exp(-ka_eff t) * (mol/mg)
+    so that \int_0^\infty u(t)dt equals the initial dose in mol.
+    """
+    outdir.mkdir(parents=True, exist_ok=True)
+    base = _baseline_params_straube_nl()
+    case = CaseSpec(case_id="single_GEN_u", params=base)
+
+    t_end_h = 60.0 * 24.0
+    dt_h = 1.0 / 12.0
+    sampling = _make_sampling(t_end_h)
+
+    # Empty regimen: all dosing is encoded in u(t)
+    regimen = DoseRegimen([])
+
+    dose_mg = 150.0
+    ka_eff_h = float((base["ka"] * base["F"]).to(1 / ureg.h).magnitude)
+    MWD_g_per_mol = float(base["MWD"].to(ureg.g / ureg.mol).magnitude)
+    mol_per_mg = 1.0 / (MWD_g_per_mol * 1000.0)
+
+    def u(t_h: float) -> np.ndarray:
+        rate_mg_per_h = dose_mg * ka_eff_h * np.exp(-ka_eff_h * float(t_h))
+        return np.array([rate_mg_per_h * mol_per_mg], dtype=float)
+
+    # IV (non-depot) Straube NL state is (MD, MR, MDR, MDP) in mol.
+    B = np.array([1.0, 0.0, 0.0, 0.0], dtype=float)
+
+    res = run_many(
+        [case],
+        engine="python_nl",
+        adapter=ADAPTER,
+        regimen=regimen,
+        sampling=sampling,
+        t_end_h=t_end_h,
+        dt_h=dt_h,
+        parallel=False,
+        engine_options={"u": u, "B": B, "dose_mg": dose_mg},
+    )
+
+    wide = to_wide_dataframe(res)
+    long = to_long_dataframe(res)
+    # Provide a nominal dose frame for pknca export (for apples-to-apples comparison)
+    conc_pknca, dose_pknca = to_pknca_frames(
+        res,
+        regimen=DoseRegimen.single_bolus(amount=dose_mg, route="IV", time=0.0),
+        conc_observables=("D_c",),
+    )
+    save_csv(wide, str(outdir / "wide.csv"))
+    save_csv(long, str(outdir / "long.csv"))
+    save_csv(conc_pknca, str(outdir / "pknca_conc.csv"))
+    save_csv(dose_pknca, str(outdir / "pknca_dose.csv"))
+    save_excel(path=str(outdir / "datasets.xlsx"), wide=wide, long=long, conc_pknca=conc_pknca, dose_pknca=dose_pknca)
+    save_mat(path=str(outdir / "results.mat"), results=res)
+
+
 def _sweep_ev(outdir: Path) -> None:
     outdir.mkdir(parents=True, exist_ok=True)
     base = _baseline_params_straube_nl()
@@ -340,6 +401,7 @@ def main() -> None:
     root = Path("experiments")
     _single_run(root / "out_nl_single_EV", route="EV")
     _single_run(root / "out_nl_single_IV", route="IV")
+    _single_run_callable_u(root / "out_nl_single_GEN_u")
     _sweep_ev(root / "out_nl_sweep_EV")
     _sweep_iv(root / "out_nl_sweep_IV")
     print("Done. Check experiments/out_nl_* folders.")

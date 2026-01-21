@@ -32,6 +32,7 @@ uses different names, set `output_vars` and/or add a custom reader.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from scenarios import DoseRegimen, DoseEvent, SamplingSpec, recommended_sampling_single_dose
@@ -40,8 +41,38 @@ from scenarios.run import run_case
 from scenarios.collect import to_wide_dataframe, save_csv
 
 
+@dataclass(frozen=True)
+class OM_PKmetricsOne_Adapter:
+    """Minimal Modelica adapter for the OpenModelica engine.
+
+    Edit `output_var_map` if the MAT variable names differ from the observable keys.
+    """
+
+    name: str = "OM_PKmetricsOne.biCmpPK"
+    modelica_class: str = "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
+    output_var_map: dict[str, str] = None  # type: ignore
+
+    def __post_init__(self):
+        # Provide a default identity mapping when None (dataclass is frozen).
+        if self.output_var_map is None:
+            object.__setattr__(self, "output_var_map", {})
+
+    def default_observables(self) -> tuple[str, ...]:
+        return ("D_c", "D_p", "DR_c")
+
+    def validate_observables(self, keys) -> None:
+        allowed = set(self.default_observables())
+        bad = [k for k in keys if k not in allowed]
+        if bad:
+            raise ValueError(f"Unsupported observables for {self.name}: {bad}")
+
+
 def main() -> None:
-    model = "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
+    adapter = OM_PKmetricsOne_Adapter(
+        # If your MAT variable names differ from the observable keys, set a map here.
+        # Example: {"D_c": "C_D_c", "D_p": "C_D_p", "DR_c": "C_DR_c"}
+        output_var_map={},
+    )
 
     # Single bolus example (route string must match your model meaning)
     regimen = DoseRegimen.single_bolus(amount=150.0, route="EV", time=0.0)
@@ -59,7 +90,7 @@ def main() -> None:
     r = run_case(
         case,
         engine="openmodelica",
-        model=model,
+        adapter=adapter,
         regimen=regimen,
         sampling=sampling,
         t_end_h=t_end_h,
@@ -67,8 +98,7 @@ def main() -> None:
         engine_options={
             "workdir": str(outdir),
             "override": {"ka": 0.31},
-            # If your MAT variable names are not exactly D_c/D_p/DR_c, adapt here
-            "output_vars": ["time", "D_c", "D_p", "DR_c"],
+            # Use env var CYBSIM_ROOT or pass "cybsim_root" here.
         },
     )
 

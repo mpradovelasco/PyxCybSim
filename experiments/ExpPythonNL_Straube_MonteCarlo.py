@@ -17,6 +17,8 @@ from pathlib import Path
 
 from ownSetting.units import ureg
 
+from models_py.models.straube_tmdd import StraubeTMDDAdapter
+
 from scenarios import (
     DoseRegimen,
     SamplingSpec,
@@ -28,6 +30,9 @@ from scenarios import (
     save_mat,
 )
 from scenarios.designs import mc_design
+
+
+ADAPTER = StraubeTMDDAdapter()
 
 
 def _baseline() -> dict:
@@ -72,7 +77,7 @@ def main() -> None:
     res = run_many(
         cases,
         engine="python_nl",
-        model="Straube",
+        adapter=ADAPTER,
         regimen=regimen,
         sampling=sampling,
         t_end_h=t_end_h,

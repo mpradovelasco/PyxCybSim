@@ -53,7 +53,6 @@ class CaseSpec:
     meta:
         Free-form dict for experiment bookkeeping.
     """
-
     case_id: str
     params: Dict[str, Any]
     meta: Dict[str, Any] | None = None

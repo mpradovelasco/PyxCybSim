@@ -21,7 +21,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Sequence
-
 import numpy as np
 
 from ownSetting.units import magnitude_in, ureg
@@ -52,7 +51,6 @@ class DoseEvent:
     route:
         High-level route string, e.g. "EV" or "IV".
     """
-
     time_h: float
     amount_mg: float
     duration_h: float = 0.0
@@ -78,8 +76,7 @@ class DoseEvent:
 
 @dataclass
 class DoseRegimen:
-    """A dose regimen as an ordered list of events."""
-
+    """A dose regimen as an ordered list of dose events."""
     events: list[DoseEvent] = field(default_factory=list)
 
     def sorted(self) -> "DoseRegimen":
@@ -105,19 +102,15 @@ class SamplingSpec:
     times_h:
         Sampling times in hours.
     observables:
-        Names of observables to extract (engine-dependent).
-        For Straube models we use:
-          - "D_c"  : drug concentration in central (mg/L)
-          - "D_p"  : drug concentration in peripheral (mg/L)
-          - "DR_c" : complex concentration in central as drug mass (mg/L)
-          - "R_c"  : free IgE concentration in central (nM) [nonlinear only]
+        Observable keys to extract. These keys are defined by the selected model adapter.
+        This layer is model-agnostic; experiments should choose observables explicitly
+        (often using adapter.default_observables()).
     """
-
     times_h: np.ndarray
-    observables: tuple[str, ...] = ("D_c", "D_p", "DR_c")
+    observables: tuple[str, ...] = ()
 
     @staticmethod
-    def from_iterable(times: Iterable[Any], observables: Sequence[str] = ("D_c", "D_p", "DR_c")) -> "SamplingSpec":
+    def from_iterable(times: Iterable[Any], observables: Sequence[str] = ()) -> "SamplingSpec":
         t = np.asarray([as_hours(x) for x in times], dtype=float)
         if t.ndim != 1 or t.size == 0:
             raise ValueError("times must be a non-empty 1D iterable")
@@ -156,7 +149,6 @@ def recommended_sampling_single_dose(
     Rationale (practical):
     - More points early to capture Cmax and the rising phase.
     - Sufficient late points to estimate terminal slope (lambda_z) and extrapolate.
-
     This does not try to infer lambda_z; it is a reasonable default.
     Users can (and should) override with explicit sampling when needed.
     """

@@ -10,46 +10,38 @@ Key constraints (per project requirements)
 - Each worker evaluates *one* case and returns its result.
 - Parallelization uses process-based execution (safe for SciPy/OM).
 - Engines are selected by string identifiers.
+
+Clean API
+---------
+The runner is model-agnostic. Model-specific behavior is injected via a
+``ModelAdapter`` object (see ``models_py.interfaces``).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, Sequence
+from typing import Any, Dict, List, Optional
+
+import traceback
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import numpy as np
 
-from concurrent.futures import ProcessPoolExecutor, as_completed
-from .engines import ENGINE_REGISTRY
 from .designs import CaseSpec
 from .protocols import DoseRegimen, SamplingSpec
+from .engines import ENGINE_REGISTRY
 
 
 @dataclass
 class ResultCase:
-    """Standard output of a case execution.
-
-    Attributes
-    ----------
-    case_id:
-        Identifier of the case.
-    params:
-        Parameters used.
-    t_sample_h:
-        Sampling times (hours), 1D.
-    y:
-        Dict mapping observable name -> sampled values (1D arrays).
-    metrics:
-        Dict mapping metric name -> scalar values.
-    meta:
-        Engine/model specific metadata.
-    """
+    """Standard output of a case execution."""
     case_id: str
     params: Dict[str, Any]
     t_sample_h: np.ndarray
     y: Dict[str, np.ndarray]
     metrics: Dict[str, Any]
     meta: Dict[str, Any]
+
 
 @dataclass(frozen=True)
 class FailedCase:
@@ -65,7 +57,7 @@ def run_case(
     case: CaseSpec,
     *,
     engine: str,
-    model: str,
+    adapter: Any,
     regimen: DoseRegimen,
     sampling: SamplingSpec,
     t_end_h: float,
@@ -74,15 +66,13 @@ def run_case(
 ) -> ResultCase:
     """Run a single case using the selected engine."""
     engine_options = dict(engine_options or {})
-
     try:
         simulate_case = ENGINE_REGISTRY[engine]
     except KeyError as e:
         raise ValueError(f"Unknown engine '{engine}'") from e
-
     return simulate_case(
         case,
-        model=model,
+        adapter=adapter,
         regimen=regimen,
         sampling=sampling,
         t_end_h=t_end_h,
@@ -93,12 +83,12 @@ def run_case(
 RunManyOut = ResultCase | FailedCase
 
 def run_many(
-    cases: List["CaseSpec"],
+    cases: List[CaseSpec],
     *,
     engine: str,
-    model: str,
-    regimen: "DoseRegimen",
-    sampling: "SamplingSpec",
+    adapter: Any,
+    regimen: DoseRegimen,
+    sampling: SamplingSpec,
     t_end_h: float,
     dt_h: float,
     engine_options: Dict[str, Any] | None = None,
@@ -106,32 +96,18 @@ def run_many(
     n_workers: int | None = None,
     fail_fast: bool = False,
 ) -> List[RunManyOut]:
-    """
-    Run multiple cases, optionally in parallel, preserving the input order.
-
-    - Each worker runs exactly one case.
-    - Output list has same length and order as `cases`.
-    - On error, returns a FailedCase entry (unless fail_fast=True).
-
-    Notes
-    -----
-    case.meta is expected to possibly contain:
-      - "route": "EV" | "IV" | ...
-      - "design": "oat" | "grid2d" | "grid3d" | "mc" | ...
-    """
+    """Run multiple cases, optionally in parallel, preserving the input order."""
     engine_options = dict(engine_options or {})
-
-    # Preallocate result slots to preserve order
     out: List[Optional[RunManyOut]] = [None] * len(cases)
 
-    # Fast path: sequential (keeps order naturally)
+    # Fast path: sequential
     if not parallel or (n_workers == 1) or len(cases) <= 1:
         for i, case in enumerate(cases):
             try:
                 out[i] = run_case(
                     case,
                     engine=engine,
-                    model=model,
+                    adapter=adapter,
                     regimen=regimen,
                     sampling=sampling,
                     t_end_h=t_end_h,
@@ -145,7 +121,7 @@ def run_many(
                 design = meta.get("design", None)
                 print(
                     f"[run_many] ERROR case_id={case.case_id!r} "
-                    f"engine={engine!r} model={model!r} "
+                    f"engine={engine!r} adapter={getattr(adapter, 'name', None)!r} "
                     f"route={route!r} design={design!r} "
                     f"params={case.params}"
                 )
@@ -159,10 +135,9 @@ def run_many(
                     error_msg=str(e),
                     traceback_str=tb,
                 )
-        # out is fully populated
         return [x for x in out if x is not None]
 
-    # Parallel path: preserve order by tracking index
+    # Parallel path
     with ProcessPoolExecutor(max_workers=n_workers) as ex:
         fut_to_idx: Dict[Any, int] = {}
         for i, case in enumerate(cases):
@@ -170,7 +145,7 @@ def run_many(
                 run_case,
                 case,
                 engine=engine,
-                model=model,
+                adapter=adapter,
                 regimen=regimen,
                 sampling=sampling,
                 t_end_h=t_end_h,
@@ -191,12 +166,11 @@ def run_many(
                 design = meta.get("design", None)
                 print(
                     f"[run_many] ERROR case_id={case.case_id!r} "
-                    f"engine={engine!r} model={model!r} "
+                    f"engine={engine!r} adapter={getattr(adapter, 'name', None)!r} "
                     f"route={route!r} design={design!r} "
                     f"params={case.params}"
                 )
                 if fail_fast:
-                    # Re-raise with context; traceback printed from main process is usually enough.
                     raise
                 out[i] = FailedCase(
                     case_id=case.case_id,
@@ -206,5 +180,5 @@ def run_many(
                     error_msg=str(e),
                     traceback_str=tb,
                 )
-    # Ensure all slots filled (should be)
+
     return [x for x in out if x is not None]

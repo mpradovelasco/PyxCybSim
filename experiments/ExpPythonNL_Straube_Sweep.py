@@ -26,6 +26,8 @@ import matplotlib.pyplot as plt
 
 from ownSetting.units import ureg
 
+from models_py.models.straube_tmdd import StraubeTMDDAdapter
+
 from scenarios import (
     DoseRegimen,
     SamplingSpec,
@@ -40,6 +42,9 @@ from scenarios import (
 )
 from scenarios.designs import CaseSpec, one_at_a_time_design, sweep_around_center, grid_design
 from scenarios.plots import heatmap_with_contours, colored_time_profiles, scatter3d, surface3d
+
+
+ADAPTER = StraubeTMDDAdapter()
 
 
 def _make_sampling(t_end_h: float) -> SamplingSpec:
@@ -81,7 +86,7 @@ def _single_run(outdir: Path, *, route: str) -> None:
     res = run_many(
         [case],
         engine="python_nl",
-        model="Straube",
+        adapter=ADAPTER,
         regimen=regimen,
         sampling=sampling,
         t_end_h=t_end_h,
@@ -125,7 +130,7 @@ def _sweep_ev(outdir: Path) -> None:
         res = run_many(
             cases,
             engine="python_nl",
-            model="Straube",
+            adapter=ADAPTER,
             regimen=regimen,
             sampling=sampling,
             t_end_h=t_end_h,
@@ -156,7 +161,7 @@ def _sweep_ev(outdir: Path) -> None:
     res3 = run_many(
         cases_3d,
         engine="python_nl",
-        model="Straube",
+        adapter=ADAPTER,
         regimen=regimen,
         sampling=sampling,
         t_end_h=t_end_h,
@@ -187,7 +192,7 @@ def _sweep_ev(outdir: Path) -> None:
         res = run_many(
             cases,
             engine="python_nl",
-            model="Straube",
+            adapter=ADAPTER,
             regimen=regimen,
             sampling=sampling,
             t_end_h=t_end_h,
@@ -215,7 +220,7 @@ def _sweep_ev(outdir: Path) -> None:
     all_res = run_many(
         all_cases,
         engine="python_nl",
-        model="Straube",
+        adapter=ADAPTER,
         regimen=regimen,
         sampling=sampling,
         t_end_h=t_end_h,
@@ -257,7 +262,7 @@ def _sweep_iv(outdir: Path) -> None:
         res = run_many(
             cases,
             engine="python_nl",
-            model="Straube",
+            adapter=ADAPTER,
             regimen=regimen,
             sampling=sampling,
             t_end_h=t_end_h,
@@ -285,7 +290,7 @@ def _sweep_iv(outdir: Path) -> None:
         res = run_many(
             cases,
             engine="python_nl",
-            model="Straube",
+            adapter=ADAPTER,
             regimen=regimen,
             sampling=sampling,
             t_end_h=t_end_h,
@@ -312,7 +317,7 @@ def _sweep_iv(outdir: Path) -> None:
     all_res = run_many(
         all_cases,
         engine="python_nl",
-        model="Straube",
+        adapter=ADAPTER,
         regimen=regimen,
         sampling=sampling,
         t_end_h=t_end_h,

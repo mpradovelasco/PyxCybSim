@@ -7,7 +7,7 @@ Simulation engines.
 
 Engines implement a single function:
 
-    simulate_case(case: CaseSpec, model: str, regimen: DoseRegimen, sampling: SamplingSpec,
+    simulate_case(case: CaseSpec, adapter: Any, regimen: DoseRegimen, sampling: SamplingSpec,
                   t_end_h: float, dt_h: float, options: dict) -> ResultCase
 
 The runner (scenarios.run) dispatches to engines by name.

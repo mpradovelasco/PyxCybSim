@@ -9,7 +9,7 @@ Requirements
 
 Model interface
 ---------------
-Currently supports model="LTIStraube" (linear surrogate of Straube TMDD).
+This engine consumes a ModelAdapter providing an LTI representation.
 The mapping from parameters to matrices is implemented in
 `models_py.models.straube_tmdd.build_lti_core_matrices` and depot extension helpers.
 
@@ -137,82 +137,49 @@ def _compute_lti_metrics(K: np.ndarray, B: np.ndarray, C: np.ndarray, *, ka_h: f
 def simulate_case(
     case: CaseSpec,
     *,
-    model: str,
+    adapter: Any,
     regimen: DoseRegimen,
     sampling: SamplingSpec,
     t_end_h: float,
     dt_h: float,
     options: Dict[str, Any] | None = None,
 ) -> ResultCase:
-    """Simulate one case for the LTI surrogate."""
+    """Simulate one case for an LTI surrogate.
+
+    Parameters
+    ----------
+    adapter:
+        Model adapter implementing ``build_lti`` and declaring observables.
+    """
+    if adapter is None:
+        raise ValueError("python_lti engine requires 'adapter' (ModelAdapter)")
+
     options = dict(options or {})
     method = options.get("method", "zoh")  # "zoh" or "odeint"
 
-    if model != "LTIStraube":
-        raise ValueError("python_lti engine currently supports model='LTIStraube' only")
-
-    # parameters (pint expected for dimensional)
-    p = dict(case.params)
-    route = str(options.get("route", "EV")).upper()
+    # Route selection: explicit option takes precedence, otherwise infer from regimen.
+    route_opt = options.get("route", None)
+    if route_opt is not None:
+        route = str(route_opt).upper()
+    else:
+        routes = {e.route.upper() for e in regimen.events}
+        route = (next(iter(routes)) if len(routes) == 1 else "EV")
+        route = route.upper()
     if route not in {"EV", "IV"}:
         raise ValueError("route must be 'EV' or 'IV'")
 
-    from models_py.models.straube_tmdd import StraubeParams, build_lti_core_matrices, extend_lti_with_depot
+    # Resolve observables: if none specified, take adapter defaults.
+    obs_keys = tuple(sampling.observables)
+    if len(obs_keys) == 0:
+        obs_keys = tuple(adapter.default_observables())
+    adapter.validate_observables(obs_keys)
 
-    sp = StraubeParams(
-        kon=p.get("kon", StraubeParams().kon),
-        koff=p.get("koff", StraubeParams().koff),
-        keD=p.get("keD", StraubeParams().keD),
-        keDR=p.get("keDR", StraubeParams().keDR),
-        keR=p.get("keR", StraubeParams().keR),
-        ksyn=p.get("ksyn", StraubeParams().ksyn),
-        Rb=p.get("Rb", StraubeParams().Rb),
-        Vc=p.get("Vc", StraubeParams().Vc),
-        Vp=p.get("Vp", StraubeParams().Vp),
-        Q=p.get("Q", StraubeParams().Q),
-        ka=p.get("ka", StraubeParams().ka),
-        F=float(p.get("F", StraubeParams().F)),
-        MWD=p.get("MWD", StraubeParams().MWD),
-        MWR=p.get("MWR", StraubeParams().MWR),
-    )
-
-    Kc, Bc, Cc, meta_core = build_lti_core_matrices(
-        kon=sp.kon,
-        koff=sp.koff,
-        keD=sp.keD,
-        keDR=sp.keDR,
-        Rb=sp.Rb,
-        Q=sp.Q,
-        Vc=sp.Vc,
-        Vp=sp.Vp,
-    )
-
-    Vc_L = _as_L(sp.Vc)
-    Vp_L = _as_L(sp.Vp)
-
-    if route == "EV":
-        Kext, Bext, meta_ext = extend_lti_with_depot(Kc, ka=sp.ka, F=sp.F)
-        K = Kext
-        B = Bext
-        # outputs for D_c, DR_c, D_p
-        C_map = {
-            "D_c": np.array([1.0 / Vc_L, 0.0, 0.0, 0.0], dtype=float),
-            "DR_c": np.array([0.0, 1.0 / Vc_L, 0.0, 0.0], dtype=float),
-            "D_p": np.array([0.0, 0.0, 1.0 / Vp_L, 0.0], dtype=float),
-        }
-        x0 = np.zeros(4, dtype=float)
-        # bolus as input to depot (mg), represented as rate over first step
-        ka_h = _as_per_h(sp.ka)
-    else:
-        K = Kc
-        B = Bc
-        C_map = {
-            "D_c": np.array([1.0 / Vc_L, 0.0, 0.0], dtype=float),
-            "DR_c": np.array([0.0, 1.0 / Vc_L, 0.0], dtype=float),
-            "D_p": np.array([0.0, 0.0, 1.0 / Vp_L], dtype=float),
-        }
-        x0 = np.zeros(3, dtype=float)
-        ka_h = None
+    # Build model-dependent LTI spec
+    spec = adapter.build_lti(params=dict(case.params), route=route)
+    K = np.asarray(spec.K, dtype=float)
+    B = np.asarray(spec.B, dtype=float)
+    x0 = np.asarray(spec.x0, dtype=float)
+    C_map = dict(spec.C_map)
 
     # time grid (uniform)
     t = np.arange(0.0, float(t_end_h) + 1e-12, float(dt_h), dtype=float)
@@ -232,19 +199,35 @@ def simulate_case(
 
     # sample at specified times (nearest on grid)
     t_s = np.asarray(sampling.times_h, dtype=float)
-    idx = np.clip(np.searchsorted(t, t_s, side="left"), 0, t.size - 1)
+    idx_s = np.clip(np.searchsorted(t, t_s, side="left"), 0, t.size - 1)
 
     y: Dict[str, np.ndarray] = {}
-    for obs in sampling.observables:
+    for obs in obs_keys:
         if obs not in C_map:
-            raise KeyError(f"Unknown observable '{obs}' for LTIStraube")
-        cvec = C_map[obs].reshape(1, -1)
+            raise KeyError(f"Observable '{obs}' not available for adapter '{getattr(adapter, 'name', '?')}'")
+        cvec = np.asarray(C_map[obs], dtype=float).reshape(1, -1)
         yy = (X @ cvec.T).ravel()
-        y[obs] = yy[idx]
+        y[obs] = yy[idx_s]
 
-    # metrics (analytic)
-    C_for_metrics = np.array([C_map["D_c"]], dtype=float)
+    # metrics (analytic): use D_c if available, else the first observable.
+    key_for_metrics = "D_c" if "D_c" in C_map else obs_keys[0]
+    C_for_metrics = np.asarray(C_map[key_for_metrics], dtype=float).reshape(1, -1)
+
+    ka_h = None
+    if route == "EV":
+        p = dict(case.params)
+        if "ka" in p:
+            try:
+                ka_h = _as_per_h(p["ka"])
+            except Exception:
+                ka_h = None
+
     metrics = _compute_lti_metrics(K, B, C_for_metrics, ka_h=ka_h)
 
-    meta = {"engine": "python_lti", "model": model, "route": route, "method": method}
+    meta = {
+        "engine": "python_lti",
+        "adapter": getattr(adapter, "name", None),
+        "route": route,
+        "method": method,
+    }
     return ResultCase(case_id=case.case_id, params=case.params, t_sample_h=t_s, y=y, metrics=metrics, meta=meta)

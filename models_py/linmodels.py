@@ -60,11 +60,18 @@ def _to_float_array(x: Any) -> np.ndarray:
     if _is_qty(x):
         return np.asarray(x.magnitude, dtype=float)
     # numpy array of quantities is not supported here; caller should sanitize
+    # That is: the case np.array([1*ureg.mg, 2*ureg.mg]) or similar, where
+    # entries are quantities in a numpy.ndarray is not allowed. 
     return np.asarray(x, dtype=float)
 
 def _maybe_attach_unit(arr: np.ndarray, unit: Any, *, enabled: bool) -> Any:
+    """ 
+    Convert npdarray into a vectorial pint.Quantity.
+
+    Note that this is different to a numpy.ndarray with quantity entries.
+    """
     if enabled and unit is not None:
-        return arr * unit
+        return arr*unit
     return arr
 
 
@@ -74,7 +81,17 @@ def _maybe_attach_unit(arr: np.ndarray, unit: Any, *, enabled: bool) -> Any:
 
 @dataclass(frozen=True)
 class LinMatrices:
-    """Container for a continuous-time LTI system."""
+    """
+    Container for a continuous-time LTI system.
+
+    Use C/D:
+    - when the model has a single canonical output,
+    - or when interoperability with classical control tools is required.
+    Use meta['Cs'] (and related entries):
+    - when multiple observables are needed,
+    - when the observable belongs to the PK analysis rather than to the dynamic model itself,
+    - when maximum extensibility and flexibility are desired.
+    """
     K: np.ndarray                 # (n,n)
     B: np.ndarray                 # (n,m)
     C: Optional[np.ndarray] = None  # (p,n)
@@ -82,8 +99,10 @@ class LinMatrices:
     meta: Dict[str, Any] = None      # arbitrary metadata
 
     def __post_init__(self) -> None:
+        """Called just after init where annotated fields are loaded."""
         K = np.asarray(self.K, dtype=float)
         B = np.asarray(self.B, dtype=float)
+        # Bypassing frozen condition through setattr of base class
         object.__setattr__(self, "K", K)
         object.__setattr__(self, "B", B)
         n = K.shape[0]
@@ -179,10 +198,12 @@ def update_params(params: Any, **overrides: Any) -> Any:
 
     - If `params` is a frozen dataclass: returns a new instance via `dataclasses.replace`.
     - If `params` is a mutable dataclass or a simple object: updates in-place and returns it.
+    Note: the function raise an exception if some parameter does not exist in
+    params.
     """
     if params is None:
         raise ValueError("params cannot be None")
-
+    # Managing if it is a dataclass (expected)
     if is_dataclass(params):
         frozen = getattr(type(params), "__dataclass_params__", None)
         is_frozen = bool(getattr(frozen, "frozen", False))

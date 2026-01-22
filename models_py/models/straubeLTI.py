@@ -125,7 +125,6 @@ def build_matrices(p: StraubeLTIParams) -> LinMatrices:
         state_names=p.state_names,
         input_names=p.input_names,
     )
-
     return LinMatrices(K=Kext, B=Bext, meta=meta)
 
 

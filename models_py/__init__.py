@@ -17,3 +17,9 @@ __all__.extend(["build_K_from_rates2c", "extend_with_depot2c", "example_non_mami
 
 from .linoperators import lti_convolve_discrete, one_u, is_hurwitz, make_rhs
 __all__.extend(["lti_convolve_discrete", "one_u", "is_hurwitz", "make_rhs"])
+
+
+# Linear-model infrastructure and model registry
+from . import linmodels
+from . import models
+__all__.extend(['linmodels','models'])

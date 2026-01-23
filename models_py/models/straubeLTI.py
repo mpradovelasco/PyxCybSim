@@ -45,11 +45,17 @@ class StraubeLTIParams:
     A_unit: any = ureg.mg
     u_unit: any = ureg.mg / ureg.h
     V_unit: any = ureg.L
+     # --- NEW: explicit core/extended metadata ---
+    n_core: int = 3
+    n_ext: int = 4
+    # Core states: no depot
+    state_names_core: Tuple[str, ...] = ("D_c", "DR_c", "D_p")
+    # Extended states: with depot
+    state_names_ext: Tuple[str, ...] = ("D_c", "DR_c", "D_p", "Depot")
+    # Input semantics (important because Bcore and Bext inject in different states)
+    input_names_core: Tuple[str, ...] = ("u_central",)  # Bcore[0,0] = 1
+    input_names_ext: Tuple[str, ...] = ("u_depot",)     # Bext[3,0]  = 1
 
-    # Names (1-based PK convention in notes; internally 0-based arrays)
-    state_names: Tuple[str, ...] = ("D_c", "DR_c", "D_p", "Depot")
-    input_names: Tuple[str, ...] = ("u_depot",)
-    
     # Methods for parameters that depend on others
     def ka1(self):
         return (self.F*self.ka).to(1 / self.t_unit)
@@ -70,12 +76,13 @@ def build_matrices(p: StraubeLTIParams) -> LinMatrices:
       1) D_c  : free drug in central
       2) DR_c : complex in central
       3) D_p  : free drug in peripheral
-    Extended with:
+    Extended states (4):
       4) Depot: SC depot (absorbing into core)
     Dynamics convention:
       dA/dt = K A + B u(t)
-    Input:
-      u(t) is the *rate into the depot state* (units: amount/time).
+    Input semantics:
+      - Extended system: u(t) is the rate into the Depot state (Bext[3,0] = 1).
+      - Core system:     u(t) is the rate into the Central state (Bcore[0,0] = 1).
     Notes: 
       Working units are extracted from dataclass of straube.
     """
@@ -93,48 +100,74 @@ def build_matrices(p: StraubeLTIParams) -> LinMatrices:
     if not is_hurwitz(Kcore):
         raise ValueError("Kcore is not Hurwitz (unstable LTI system)")
     # Core B: (3,1) injection into central would be Bcore[0,0]=1.
-    # Here we keep the core matrices for reference in meta only.
-    Bcore = np.zeros((3, 1), dtype=float)
+    Bcore = np.zeros((p.n_core, 1), dtype=float)
     Bcore[0, 0] = 1.0
     # Extend with depot (4x4)
     Kext = extend_with_depot(Kcore, ka1=p.ka1(), ka0=p.ka0())
-    Bext = np.zeros((4, 1), dtype=float)
+    Bext = np.zeros((p.n_ext, 1), dtype=float)
     Bext[3, 0] = 1.0  # input goes into depot state
     # Optional observers (C matrices) for later post-processing:
     # Provide several C so the user can compute different observables easily.
     invVc = 1.0/magnitude_in(p.Vc, p.V_unit)
     invVp = 1.0/magnitude_in(p.Vp, p.V_unit)
-    # Observers
-    Cs: Dict[str, np.ndarray] = {
+    # Core observers (shape 1x3)
+    Cs_core: Dict[str, np.ndarray] = {
+        "D_c": np.array([[invVc, 0.0, 0.0]], dtype=float),
+        "DR_c": np.array([[0.0, invVc, 0.0]], dtype=float),
+        "D_p": np.array([[0.0, 0.0, invVp]], dtype=float),
+        "A_c_total": np.array([[1.0, 1.0, 0.0]], dtype=float),
+    }
+    # Extended observers (shape 1x4)
+    Cs_ext: Dict[str, np.ndarray] = {
         "D_c": np.array([[invVc, 0.0, 0.0, 0.0]], dtype=float),
         "DR_c": np.array([[0.0, invVc, 0.0, 0.0]], dtype=float),
         "D_p": np.array([[0.0, 0.0, invVp, 0.0]], dtype=float),
         "Depot": np.array([[0.0, 0.0, 0.0, 1.0]], dtype=float),
-        # convenience: total central amount (D + DR)
         "A_c_total": np.array([[1.0, 1.0, 0.0, 0.0]], dtype=float),
     }
     # Meta information and main matrices
+    # core field must exist always, but not the extended field.
     meta = dict(
         model="StraubeLTI",
-        core=dict(K=Kcore, B=Bcore),
-        Cs=Cs,
+        variant="extended",
+        core=dict(
+            K=Kcore,
+            B=Bcore,
+            Cs=Cs_core,
+            state_names=p.state_names_core,
+            input_names=p.input_names_core,
+        ),
+        Cs=Cs_ext,
         t_unit=p.t_unit,
         A_unit=p.A_unit,
         u_unit=p.u_unit,
         V_unit=p.V_unit,
-        state_names=p.state_names,
-        input_names=p.input_names,
+        state_names=p.state_names_ext,
+        input_names=p.input_names_ext,
     )
     return LinMatrices(K=Kext, B=Bext, meta=meta)
 
+def make_model(
+    params: Optional[StraubeLTIParams] = None,
+) -> LinModel:
+    """
+    Factory returning a LinModel wrapper suitable for batch/parallel execution.
 
-def make_model(params: Optional[StraubeLTIParams] = None) -> LinModel:
-    """Factory returning a LinModel wrapper suitable for batch/parallel execution."""
+    Parameters
+    ----------
+    params
+        Parameter dataclass. If None, nominal_params() is used.
+    Notes
+    ------
+    Make model always build the "extended" or full version of the model.
+    """
     p = nominal_params() if params is None else params
+
     return LinModel(
         name="StraubeLTI",
         params=p,
         builder=build_matrices,
-        state_names=p.state_names,
-        input_names=p.input_names,
+        state_names=p.state_names_ext,
+        input_names=p.input_names_ext,
     )
+

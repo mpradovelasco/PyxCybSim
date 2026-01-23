@@ -133,7 +133,7 @@ UInput = Union[
 ]
 
 
-@dataclass
+@dataclass(frozen=True)
 class LinModel:
     """
     A picklable model wrapper: parameters + matrix builder + metadata.
@@ -148,18 +148,180 @@ class LinModel:
     output_names: Optional[Tuple[str, ...]] = None
 
     def build(self, **param_overrides: Any) -> "LinSystem":
-        p2 = update_params(self.params, **param_overrides)
-        mats = self.builder(p2)
-        return LinSystem(model=self, params=p2, mats=mats)
+        peff = update_params(self.params, **param_overrides)
+        mats = self.builder(peff)
+        return LinSystem(model=self, params=peff, mats=mats)
 
 
-@dataclass
+@dataclass(frozen=True)
 class LinSystem:
-    """A concrete instantiated LTI system: (params, matrices)."""
+    """
+    Concrete linear time-invariant (LTI) system obtained from a LinModel
+    after applying a specific set of parameter values.
+
+    A LinSystem represents a *fully instantiated* continuous-time linear system
+    of the form:
+        dA/dt = K A + B u(t)
+    where the matrices (K, B, optional C/D) have already been built from a
+    particular parameter set. It is therefore the natural object on which
+    simulations are executed.
+    Attributes
+    ----------
+    model : LinModel
+        Reference to the parent LinModel that defines the model structure
+        (builder, metadata, naming conventions).
+    params : dataclass
+        The effective parameter set used to build this system. This may differ
+        from the nominal parameters of the model if overrides were applied.
+    mats : LinMatrices
+        Container holding the system matrices (K, B, optional C/D) and
+        associated metadata.
+    Notes
+    -----
+    - LinSystem is intentionally lightweight and immutable in spirit: it does
+      not modify parameters or matrices once constructed.
+    - Multiple LinSystem instances can be built from the same LinModel with
+      different parameter overrides (e.g. for sweeps or Monte Carlo analyses).
+    - Observables are *not* evaluated during simulation. Simulations return
+      only (t, A); observables can be computed afterwards using C matrices
+      stored in `mats` or in `mats.meta` (e.g. `meta['Cs']`).
+    Methods
+    -------
+    simulate(...)
+        Run a time simulation of the system using the selected method
+        (e.g. continuous integration with odeint or discrete ZOH simulation).
+        This method is a thin wrapper delegating to the generic simulators
+        defined in `models_py.linmodels`.
+    rhs(t, A, u) [optional]
+        Right-hand side of the state equation, mainly intended for debugging
+        or diagnostic purposes.
+    Design Rationale
+    ----------------
+    LinSystem cleanly separates:
+    - model *definition* (LinModel),
+    - parameterization (params),
+    - numerical realization (LinMatrices).
+    This separation is essential to support large-scale simulation workflows,
+    including parameter sweeps and parallel execution.
+    -------------------
+    
+    Integrator control (odeint_kwargs)
+    ---------------------------------
+    Although the system dynamics (K, B, u) are fully defined, additional keyword
+    arguments can be passed to the underlying LSODA integrator via `odeint_kwargs` to control numerical behavior.
+    
+    This is particularly useful for systems with multiple time scales or very fast transients.
+        Example
+        -------
+        A system with one very fast mode and one slow mode:
+        K = [[-1e6, 0],
+             [   0, -1 ]]
+        may require tighter tolerances or a larger number of internal steps to avoid loss of accuracy or integrator warnings.
+        Typical usage:
+        sys.simulate(
+                method="odeint",
+                t=t,
+                A0=A0,
+                u=u,
+                odeint_kwargs=dict(
+                    rtol=1e-10,
+                    atol=1e-12,
+                    mxstep=20000,
+                    hmax=1e-3,
+                ),
+            )
+    Common parameters
+    -----------------
+    rtol, atol
+        Relative and absolute error tolerances. Smaller values increase accuracy
+        at the cost of computation time.
+    mxstep
+        Maximum number of internal integration steps allowed per output interval.
+        Increase this value to avoid "Excess work done" errors in stiff or
+        multi-scale systems.
+    hmax
+        Maximum allowed internal step size. Can be used to enforce finer temporal
+        resolution during rapid transients.
+    """
     model: LinModel
     params: Any
     mats: LinMatrices
 
+    def core(self) -> "LinSystem":
+        """
+        Return a new LinSystem built from the core (non-extended) matrices stored in
+        `self.mats.meta['core']`.
+
+        Expected schema in mats.meta['core']:
+            {
+              "K": (n_core, n_core) ndarray,
+              "B": (n_core, m_core) ndarray,
+              "Cs": {name: (p, n_core) ndarray, ...}           [optional],
+              "state_names": tuple[str, ...] length n_core     [optional],
+              "input_names": tuple[str, ...] length m_core     [optional],
+            }
+        """
+        meta = self.mats.meta or {}
+        if meta.get("variant") == "core":
+            return self  # idempotent
+    
+        core = meta.get("core")
+        if core is None:
+            raise ValueError("Core matrices not available: mats.meta['core'] is missing.")
+        if "K" not in core or "B" not in core:
+            raise ValueError("Core matrices incomplete: mats.meta['core'] must contain 'K' and 'B'.")
+        meta2: Dict[str, Any] = dict(meta)
+        meta2["variant"] = "core"
+        # Activate core-specific entries if present
+        if core.get("Cs") is not None:
+            meta2["Cs"] = core["Cs"]
+        if core.get("state_names") is not None:
+            meta2["state_names"] = core["state_names"]
+        if core.get("input_names") is not None:
+            meta2["input_names"] = core["input_names"]
+        # Store a back-reference to the current (extended) realization if needed later.
+        # Only store if not already present (avoid overwriting).
+        meta2.setdefault("_extended", {})
+        if not meta2["_extended"]:
+            meta2["_extended"] = {
+                "K": self.mats.K,
+                "B": self.mats.B,
+                "Cs": meta.get("Cs"),
+                "state_names": meta.get("state_names"),
+                "input_names": meta.get("input_names"),
+            }
+        mats2 = type(self.mats)(K=core["K"], B=core["B"], meta=meta2)
+        return LinSystem(model=self.model, params=self.params, mats=mats2)
+
+    def extended(self) -> "LinSystem":
+        """
+        Return a new LinSystem built from the extended matrices.
+
+        If this LinSystem was obtained via `.core()`, the extended realization is
+        recovered from `mats.meta['_extended']`. Otherwise, this returns `self`.
+        """
+        meta = self.mats.meta or {}
+        if meta.get("variant") == "extended":
+            return self  # idempotent
+    
+        ext = meta.get("_extended")
+        if ext is None or "K" not in ext or "B" not in ext:
+            raise ValueError(
+                "Extended matrices not available: this core system does not provide mats.meta['_extended']."
+            )
+        meta2: Dict[str, Any] = dict(meta)
+        meta2["variant"] = "extended"
+            # Restore extended-specific entries if present
+        if ext.get("Cs") is not None:
+            meta2["Cs"] = ext["Cs"]
+        if ext.get("state_names") is not None:
+            meta2["state_names"] = ext["state_names"]
+        if ext.get("input_names") is not None:
+            meta2["input_names"] = ext["input_names"]
+    
+        mats2 = type(self.mats)(K=ext["K"], B=ext["B"], meta=meta2)
+        return LinSystem(model=self.model, params=self.params, mats=mats2)
+        
     def simulate(
         self,
         *,
@@ -168,7 +330,6 @@ class LinSystem:
         A0: Any,
         u: UInput,
         dt: Any = None,
-        sample_t: Any = None,
         warn_dt_adjust: bool = False,
         odeint_kwargs: Optional[Mapping[str, Any]] = None,
     ) -> Tuple[Any, Any]:
@@ -183,7 +344,7 @@ class LinSystem:
                 self.mats, t=t, A0=A0, u=u,
                 t_unit=getattr(self.params, "t_unit", None),
                 A_unit=getattr(self.params, "A_unit", None),
-                dt=dt, sample_t=sample_t, warn_dt_adjust=warn_dt_adjust
+                dt=dt, warn_dt_adjust=warn_dt_adjust
             )
         raise ValueError(f"Unknown method={method!r}. Use 'odeint' or 'zoh'.")
 
@@ -249,7 +410,6 @@ def normalize_u(u: UInput, m: int, *, u_unit: Any = None) -> Callable[[float], n
                 raise ValueError(f"u(t) must return length m={m}, got {arr.size}")
             return arr.astype(float)
         return u_fun
-
     # constant
     val = u
     if _is_qty(val) and u_unit is not None:
@@ -273,18 +433,18 @@ def discretize_zoh(K: np.ndarray, B: np.ndarray, dt: Any, *, t_unit: Any = None)
 
     Returns (Ad, Bd) such that:
         A_{k+1} = Ad A_k + Bd u_k
+    Notes:
+     - The exact ZOH discretization is obtained by computing the matrix exponential of an augmented system matrix, as described in standard control theory references (e.g., Franklin et al., Chen).
     """
     if t_unit is None:
         # dt already in float-time units used by K
         dt_f = float(dt.to_base_units().magnitude) if _is_qty(dt) else float(dt)
     else:
         dt_f = _to_float_time(dt, t_unit)
-
     K = np.asarray(K, dtype=float)
     B = np.asarray(B, dtype=float)
     n = K.shape[0]
     m = B.shape[1]
-
     # Augmented matrix exponential trick
     M = np.zeros((n + m, n + m), dtype=float)
     M[:n, :n] = K
@@ -313,33 +473,36 @@ def simulate_odeint(
     Continuous-time simulation using scipy.integrate.odeint.
 
     Returns (t_out, A_out). Y outputs are not computed here.
+    Notes:
+     - t_unit forces the conversion of t to that unit, or the asignation of
+     that unit. If it is none t is keep in the "implicit unit" carried
+     - A_unit is not applied to A0 since K and B has been built properly and
+     they must be respected. Once computed A, it could converted to new units as
+     performs the code.
     """
     K, B = mats.K, mats.B
     n = K.shape[0]
     m = B.shape[1]
-
     # Decide unit-enabled mode
     unit_enabled = _is_qty(t) or _is_qty(A0)
     if t_unit is None and _is_qty(t):
         t_unit = t.units
-
     t_f = _to_float_array_time(t, t_unit) if t_unit is not None else np.asarray(t, dtype=float)
+    # A0 preparation
     A0_f = _to_float_array(A0).reshape(-1)
     if A0_f.size != n:
         raise ValueError(f"A0 must have length n={n}, got {A0_f.size}")
-
+    # u preparation
     u_fun = normalize_u(u, m, u_unit=mats.meta.get("u_unit") if mats.meta else None)
-
+    # RHS
     def rhs(A: np.ndarray, ti: float) -> np.ndarray:
         return (K @ A) + (B @ u_fun(ti))
-
+    # Call to integrator
     kwargs = dict(hmax=np.inf)
     if odeint_kwargs:
         kwargs.update(dict(odeint_kwargs))
-
     A = odeint(rhs, A0_f, t_f, **kwargs)
     A = np.asarray(A, dtype=float)
-
     # Re-attach units if desired
     t_out = t if _is_qty(t) else t_f
     A_out = _maybe_attach_unit(A, A_unit, enabled=unit_enabled)
@@ -383,97 +546,79 @@ def simulate_zoh(
     t_unit: Any = None,
     A_unit: Any = None,
     dt: Any = None,
-    sample_t: Any = None,
     warn_dt_adjust: bool = False,
 ) -> Tuple[Any, Any]:
     """
-    Discrete-time simulation with exact ZOH updates.
+    Discrete-time simulation using exact ZOH updates with a constant internal step `dt`.
 
-    - If `sample_t` is an iterable of times: steps exactly between sample times (variable dt allowed).
-    - If `sample_t` is a scalar interval: generates uniform sample times over [t0, tf].
-    - If `sample_t` is None: uses `t` as sample times.
-
-    `dt` is the internal step only when `sample_t` is None or scalar interval and you want a finer grid.
-    For explicit `sample_t` iterable, `dt` is ignored.
+    Parameters
+    ----------
+    t
+        Output sample times (1D, strictly increasing). Can be float or pint.Quantity.
+    dt
+        Internal fixed step used for ZOH propagation. If None, uses min(diff(t)).
+        If dt > min(diff(t)), dt is forced to min(diff(t)) (optionally warned).
+    Returns
+    -------
+    (t_out, A_out)
+        Time samples and state trajectory sampled at `t`.
+        Observables are computed later using C matrices (not here).
     """
     K, B = mats.K, mats.B
     n = K.shape[0]
     m = B.shape[1]
-
-    unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(sample_t) or _is_qty(dt)
+    unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(dt)
+    # Time unit base
     if t_unit is None:
-        # Default time unit: take from params if present; else if t is quantity, use its unit; else None
         if _is_qty(t):
             t_unit = t.units
         else:
-            t_unit = 1.0  # "dimensionless" time base for floats
+            t_unit = 1.0  # dimensionless base for floats
 
-    # Determine sample times specification
-    ts_spec = _build_sample_times_from_spec(t, sample_t, t_unit=t_unit)
-
-    # If explicit iterable sample times, simulate with variable step on those times.
-    if isinstance(ts_spec, (list, tuple, np.ndarray)) or (_is_qty(ts_spec) and hasattr(ts_spec, "__len__")):
-        ts_f = _to_float_array_time(ts_spec, t_unit)
-        if ts_f.ndim != 1 or ts_f.size < 2:
-            raise ValueError("sample times must be a 1D array with at least 2 points")
-        # enforce strictly increasing (soft)
-        if np.any(np.diff(ts_f) <= 0):
-            raise ValueError("sample times must be strictly increasing")
-        A = np.zeros((ts_f.size, n), dtype=float)
-        A[0, :] = _to_float_array(A0).reshape(-1)
-        if A.shape[1] != n:
-            raise ValueError(f"A0 must have length n={n}")
-
-        u_fun = normalize_u(u, m, u_unit=mats.meta.get("u_unit") if mats.meta else None)
-
-        # variable-step exact ZOH from ts_k to ts_{k+1}
-        for k in range(ts_f.size - 1):
-            dt_k = ts_f[k + 1] - ts_f[k]
-            Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=None)  # dt_k already float in chosen base
-            A[k + 1, :] = Ad @ A[k, :] + Bd @ u_fun(ts_f[k])
-        t_out = ts_spec
-        A_out = _maybe_attach_unit(A, A_unit, enabled=unit_enabled)
-        return t_out, A_out
-
-    # Otherwise ts_spec is a quantity array created above (handled by variable step path) or something unexpected
-    # If ts_spec is a numpy array of floats, it reaches above.
-    # Fallback: treat as time array
-    ts_f = _to_float_array_time(ts_spec, t_unit)
-    if ts_f.size < 2:
-        raise ValueError("Need at least 2 time points")
-
-    # Determine internal dt grid
+    # Output sample times as float array
+    ts_f = _to_float_array_time(t, t_unit)
+    if ts_f.ndim != 1 or ts_f.size < 2:
+        raise ValueError("t must be a 1D array with at least 2 points")
+    if np.any(np.diff(ts_f) <= 0):
+        raise ValueError("t must be strictly increasing")
+    # Determine internal dt (constant)
     min_step = float(np.min(np.diff(ts_f)))
     dt_f = min_step if dt is None else _to_float_time(dt, t_unit)
     if dt_f > min_step + 1e-12:
         dt_f = min_step
         if warn_dt_adjust:
-            print(f"[simulate_zoh] dt adjusted to min_step={min_step:g} to match sample times.")
+            print(f"[simulate_zoh] dt adjusted to min_step={min_step:g} to match output sampling.")
 
-    # Build internal grid and map to sample indices
+    # Internal uniform grid
     t0, tf = float(ts_f[0]), float(ts_f[-1])
     grid = np.arange(t0, tf + 1e-12, dt_f, dtype=float)
     if grid[-1] < tf - 1e-12:
         grid = np.append(grid, tf)
 
-    # Precompute Ad,Bd for constant dt (except possibly last step)
-    u_fun = normalize_u(u, m, u_unit=mats.meta.get("u_unit") if mats.meta else None)
-    Agrid = np.zeros((grid.size, n), dtype=float)
-    Agrid[0, :] = _to_float_array(A0).reshape(-1)
-    if Agrid.shape[1] != n:
+    # Initial condition
+    A0_f = _to_float_array(A0).reshape(-1)
+    if A0_f.size != n:
         raise ValueError(f"A0 must have length n={n}")
-
+    # Input callable normalized to floats
+    u_fun = normalize_u(u, m, u_unit=mats.meta.get("u_unit") if mats.meta else None)
+    # Propagate on internal grid (exact ZOH per interval)
+    Agrid = np.zeros((grid.size, n), dtype=float)
+    Agrid[0, :] = A0_f
+    Ad0, Bd0 = discretize_zoh(K, B, dt_f, t_unit=None)
     for k in range(grid.size - 1):
         dt_k = grid[k + 1] - grid[k]
-        Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=None)
+        if abs(dt_k - dt_f) <= 10 * np.finfo(float).eps * max(1.0, dt_f):
+            Ad, Bd = Ad0, Bd0
+        else:
+            # usually only the last step
+            Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=None)
         Agrid[k + 1, :] = Ad @ Agrid[k, :] + Bd @ u_fun(grid[k])
-
-    # Sample Agrid at requested ts_f (nearest-left)
+    # Sample Agrid at requested times (nearest-left)
     idx = np.searchsorted(grid, ts_f, side="right") - 1
     idx = np.clip(idx, 0, grid.size - 1)
     As = Agrid[idx, :]
-
-    # Output time array: preserve original type if possible
-    t_out = ts_spec if _is_qty(ts_spec) else ts_f
+    # Final results
+    t_out = t  # preserve original type (float array or quantity)
     A_out = _maybe_attach_unit(As, A_unit, enabled=unit_enabled)
     return t_out, A_out
+

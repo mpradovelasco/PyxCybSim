@@ -1,0 +1,426 @@
+"""scenarios.engines.simulation_manager
+
+Batch simulation orchestration for linear models.
+
+Design goals
+------------
+- Do not mutate model parameters: per-run overrides produce a *new* effective
+  parameter object.
+- Minimize object overhead: avoid instantiating `LinSystem` on every run.
+- Enable parallel execution: jobs are picklable (dict overrides + small metadata).
+- Optional LRU caches:
+  - ZOH discretization cache for high-impact speed-ups in discrete simulations.
+  - Matrices cache for cases where many jobs reuse identical parameters.
+
+Notes
+-----
+This module targets the current LTI refactorization (LinModel/LinMatrices) in
+PKMetrics. A similar manager can be implemented later for non-linear models
+following the same high-level API (SimSpec/SimJob/SimResult).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, fields, is_dataclass, replace
+from collections import OrderedDict
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union, Literal
+import copy
+import hashlib
+
+import numpy as np
+
+from models_py.linmodels import LinModel, LinMatrices, simulate_odeint, simulate_zoh
+
+
+Variant = Literal["core", "extended"]
+Method = Literal["odeint", "zoh"]
+
+
+@dataclass(frozen=True)
+class SimSpec:
+    """Common simulation specification.
+
+    Parameters
+    ----------
+    t
+        Output sample times (1D). Float array or pint.Quantity.
+    A0
+        Initial condition, shape (n,). Float/array or pint.Quantity.
+    u
+        Input specification:
+        - callable `u(t_float) -> scalar or (m,)`, optionally returning quantities,
+        - or a constant scalar / vector.
+    method
+        Simulation method:
+        - ``"odeint"``: continuous integration via LSODA.
+        - ``"zoh"``: exact ZOH discrete propagation on an internal fixed grid.
+    dt
+        Internal time step for ``method="zoh"``. If None, uses min(diff(t)).
+    odeint_kwargs
+        Extra kwargs passed to scipy.integrate.odeint.
+    warn_dt_adjust
+        If dt is larger than min(diff(t)), dt is adjusted and a warning is printed.
+    attach_units
+        Reserved for future use (kept for symmetry with higher-level APIs).
+        Current solvers already preserve/attach units where appropriate.
+    """
+    t: Any
+    A0: Any
+    u: Any
+    method: Method = "odeint"
+    dt: Any = None
+    odeint_kwargs: Optional[Dict[str, Any]] = None
+    warn_dt_adjust: bool = False
+    attach_units: bool = True
+
+
+@dataclass(frozen=True)
+class SimJob:
+    """A single simulation job.
+
+    Parameters
+    ----------
+    overrides
+        Parameter overrides for this run.
+    variant
+        Which realization to simulate:
+        - ``"extended"``: use the full matrices built by the model builder.
+        - ``"core"``: use the core (non-extended) matrices stored in
+          ``mats.meta['core']``.
+    tag
+        Optional label/identifier for traceability.
+    """
+    overrides: Dict[str, Any]
+    variant: Variant = "extended"
+    tag: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class SimResult:
+    """Simulation output.
+
+    Attributes
+    ----------
+    job
+        The job specification that produced this result.
+    t
+        Output times (same object passed in SimSpec.t when possible).
+    A
+        State trajectory sampled at t.
+    params
+        Effective parameters used to build the matrices (for traceability).
+        Present if return_params=True; otherwise None.
+    """
+    job: SimJob
+    t: Any
+    A: Any
+    params: Any
+
+
+class LRUCache:
+    """Tiny LRU cache.
+
+    The implementation is intentionally minimal to avoid external dependencies.
+    Keys must be hashable.
+    """
+    def __init__(self, maxsize: int = 256) -> None:
+        if maxsize <= 0:
+            raise ValueError("maxsize must be positive")
+        self.maxsize = int(maxsize)
+        self._data: "OrderedDict[Any, Any]" = OrderedDict()
+
+    def get(self, key: Any, default: Any =None) -> Any:
+        if key not in self._data:
+            return default
+        self._data.move_to_end(key, last=True)
+        return self._data[key]
+
+    def set(self, key: Any, value: Any) -> None:
+        if key in self._data:
+            self._data.move_to_end(key)
+        self._data[key] = value
+
+    def clear(self) -> None:
+        self._data.clear()
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+
+def _strip_units(x: Any) -> Any:
+    """Best-effort unit stripping (pint-like Quantity)."""
+    return getattr(x, "magnitude", x)
+
+
+def _as_float_dt(dt: Any) -> float:
+    """Convert dt (possibly a Quantity) to float magnitude."""
+    return float(_strip_units(dt))
+
+
+def _to_contig_float_ndarray(x: Any) -> np.ndarray:
+    """Convert to contiguous float64 ndarray (units stripped)."""
+    a = np.asarray(_strip_units(x), dtype=np.float64)
+    return np.ascontiguousarray(a)
+
+
+def _hash_array_stable(a: np.ndarray) -> str:
+    """Stable content hash for ndarray (dtype+shape+bytes)."""
+    a = np.ascontiguousarray(a)
+    h = hashlib.blake2b(digest_size=16)
+    h.update(str(a.dtype).encode("utf-8"))
+    h.update(b"|")
+    h.update(str(a.shape).encode("utf-8"))
+    h.update(b"|")
+    h.update(a.tobytes(order="C"))
+    return h.hexdigest()
+
+
+def _hash_overrides(overrides: Dict[str, Any]) -> str:
+    """Stable-ish hash for overrides (keys sorted, values via repr())."""
+    h = hashlib.blake2b(digest_size=16)
+    for k in sorted(overrides.keys()):
+        h.update(k.encode("utf-8"))
+        h.update(b"=")
+        # repr() allows an accurate value of each "value" independently of the format
+        h.update(repr(overrides[k]).encode("utf-8"))
+        h.update(b";")
+    return h.hexdigest()
+
+
+def safe_update_params(params: Any, overrides: Dict[str, Any]) -> Any:
+    """Return a *new* effective parameter object from base params + overrides.
+
+    This is stricter than `models_py.linmodels.update_params`, which may mutate
+    mutable dataclasses or generic objects.
+    Strategy
+    --------
+    - If params is a frozen dataclass: use `dataclasses.replace`.
+    - If params is a non-frozen dataclass: deep-copy then set attributes.
+    - Otherwise: deep-copy then set attributes.
+    Raises
+    ------
+    AttributeError
+        If any override key does not exist in the parameter object.
+    """
+    if params is None:
+        raise ValueError("params cannot be None")
+    if is_dataclass(params):
+        frozen = getattr(type(params), "__dataclass_params__", None)
+        is_frozen = bool(getattr(frozen, "frozen", False))
+        valid = {f.name for f in fields(params)}
+        bad = set(overrides) - valid
+        if bad:
+            raise AttributeError(f"Unknown parameter(s): {sorted(bad)}")
+        if is_frozen:
+            return replace(params, **overrides)
+        p = copy.deepcopy(params)
+        for k, v in overrides.items():
+            setattr(p, k, v)
+        return p
+    # Non-dataclass: deep-copy and set
+    p = copy.deepcopy(params)
+    for k, v in overrides.items():
+        if not hasattr(p, k):
+            raise AttributeError(f"Unknown parameter {k!r}")
+        setattr(p, k, v)
+    return p
+
+
+class _ZOHCacheAdapter:
+    """Adapter exposing a small stable cache interface for simulate_zoh.
+
+    Expected interface:
+      - get(K, B, dt_float) -> (Ad,Bd) or None
+      - set(K, B, dt_float, (Ad,Bd))
+    """
+    def __init__(self, cache: LRUCache) -> None:
+        self._cache = cache
+        
+    @staticmethod
+    def _key(K: Any, B: Any, dt: float) -> Tuple[str, str, float]:
+        K0 = _to_contig_float_ndarray(K)
+        B0 = _to_contig_float_ndarray(B)
+        return (_hash_array_stable(K0), _hash_array_stable(B0), float(dt))
+
+    def get(self, K: Any, B: Any, dt: float) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+        return self._cache.get(self._key(K, B, dt))
+
+    def set(self, K: Any, B: Any, dt: float, value: Tuple[np.ndarray, np.ndarray]) -> None:
+        self._cache.set(self._key(K, B, dt), value)
+
+
+class SimulationManager:
+    """Orchestrate batch simulations for a LinModel.
+
+    Parameters
+    ----------
+    model
+        A LinModel instance (picklable). Its builder must be top-level if using
+        multiprocessing/joblib.
+    variant_default
+        Default variant used when a job does not specify one.
+    cache_zoh
+        Enable an LRU cache for ZOH discretization (Ad,Bd) keyed by (K,B,dt).
+        High impact for dense internal grids.
+    cache_mats
+        Enable an LRU cache for built matrices keyed by (variant, overrides hash).
+        Only useful when many jobs repeat identical overrides.
+    max_cache
+        Maximum entries for each internal cache.
+    n_jobs, backend
+        Parallel execution settings. With joblib, caches are per-process.
+    verbose
+        Passed to joblib.Parallel.
+    """
+    def __init__(
+        self,
+        model: LinModel,
+        *,
+        variant_default: Variant = "extended",
+        cache_zoh: bool = True,
+        cache_mats: bool = False,
+        max_cache: int = 256,
+        n_jobs: int = 1,
+        backend: Literal["serial", "joblib"] = "serial",
+        verbose: int = 0,
+    ) -> None:
+        self.model = model
+        self.variant_default = variant_default
+        self.cache_zoh = bool(cache_zoh)
+        self.cache_mats = bool(cache_mats)
+        self.max_cache = int(max_cache)
+
+        self.n_jobs = int(n_jobs)
+        self.backend = backend
+        self.verbose = int(verbose)
+
+        self._zoh_cache = LRUCache(self.max_cache) if self.cache_zoh else None
+        self._mats_cache = LRUCache(self.max_cache) if self.cache_mats else None
+
+        if self.backend not in ("serial", "joblib"):
+            raise ValueError("backend must be 'serial' or 'joblib'")
+
+    def clear_cache(self) -> None:
+        """Clear internal caches (ZOH discretization and/or matrices)."""
+
+        if self._zoh_cache is not None:
+            self._zoh_cache.clear()
+        if self._mats_cache is not None:
+            self._mats_cache.clear()
+
+    def run(
+        self,
+        jobs: Sequence[SimJob],
+        spec: SimSpec,
+        *,
+        return_params: bool = True,
+    ) -> List[SimResult]:
+        """Run a batch of simulations."""
+
+        if self.backend == "serial" or self.n_jobs == 1:
+            return [self._run_job(job, spec, return_params=return_params) for job in jobs]
+
+        from joblib import Parallel, delayed
+
+        # Note: caches are per-process by default under joblib.
+        return Parallel(n_jobs=self.n_jobs, verbose=self.verbose)(
+            delayed(self._run_job)(job, spec, return_params=return_params) for job in jobs
+        )
+
+    def run_one(
+        self,
+        overrides: Dict[str, Any],
+        spec: SimSpec,
+        *,
+        variant: Variant = None,
+        tag: Optional[str] = None,
+        return_params: bool = True,
+    ) -> SimResult:
+        """Convenience wrapper for a single run."""
+
+        job = SimJob(overrides=overrides, variant=variant or self.variant_default, tag=tag)
+        return self._run_job(job, spec, return_params=return_params)
+
+    def build_mats(
+        self,
+        overrides: Dict[str, Any],
+        *,
+        variant: Variant = None,
+    ) -> Tuple[Any, LinMatrices]:
+        """Build matrices for given overrides.
+
+        Returns
+        -------
+        (params_eff, mats_variant)
+        """
+
+        v = variant or self.variant_default
+
+        if self._mats_cache is not None:
+            key = (v, _hash_overrides(overrides))
+            cached = self._mats_cache.get(key)
+            if cached is not None:
+                return cached
+
+        params_eff = safe_update_params(self.model.params, overrides)
+        mats_ext = self.model.builder(params_eff)
+
+        if v == "extended":
+            mats = mats_ext
+        elif v == "core":
+            core = (mats_ext.meta or {}).get("core")
+            if core is None:
+                raise KeyError(
+                    "Requested variant='core' but mats.meta['core'] is missing. "
+                    "Ensure the model builder stores core matrices in meta['core']."
+                )
+            mats = LinMatrices(
+                K=core["K"],
+                B=core["B"],
+                C=core.get("C", None),
+                D=core.get("D", None),
+                meta=dict(core.get("meta", {})),
+            )
+        else:
+            raise ValueError(f"Unknown variant: {v}")
+
+        out = (params_eff, mats)
+        if self._mats_cache is not None:
+            self._mats_cache.set((v, _hash_overrides(overrides)), out)
+        return out
+
+    # -----------------
+    # Internal helpers
+    # -----------------
+
+    def _run_job(self, job: SimJob, spec: SimSpec, *, return_params: bool) -> SimResult:
+        params_eff, mats = self.build_mats(job.overrides, variant=job.variant)
+
+        if spec.method == "odeint":
+            t_out, A_out = simulate_odeint(
+                mats,
+                t=spec.t,
+                A0=spec.A0,
+                u=spec.u,
+                odeint_kwargs=spec.odeint_kwargs,
+            )
+        elif spec.method == "zoh":
+            zoh_cache = _ZOHCacheAdapter(self._zoh_cache) if self._zoh_cache is not None else None
+            t_out, A_out = simulate_zoh(
+                mats,
+                t=spec.t,
+                A0=spec.A0,
+                u=spec.u,
+                dt=spec.dt,
+                warn_dt_adjust=spec.warn_dt_adjust,
+                zoh_cache=zoh_cache,
+            )
+        else:
+            raise ValueError(f"Unknown method: {spec.method}")
+
+        return SimResult(
+            job=job,
+            t=t_out,
+            A=A_out,
+            params=(params_eff if return_params else None),
+        )

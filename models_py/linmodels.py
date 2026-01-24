@@ -7,7 +7,7 @@ Design goals
 - This module provides reusable infrastructure:
   - parameter updates (supports frozen and mutable dataclasses),
   - simulation (continuous via odeint, and fixed-step / sample-time ZOH),
-  - exact ZOH discretization via matrix exponential.
+  - exact ZOH (zero order hold) discretization via matrix exponential.
 - Extensive use of pint quantities is supported:
   - `t`, `dt`, `A0`, and `u(t)` may be pint quantities.
   - Internally, solvers use float magnitudes; outputs can be returned as quantities.
@@ -547,6 +547,7 @@ def simulate_zoh(
     A_unit: Any = None,
     dt: Any = None,
     warn_dt_adjust: bool = False,
+    zoh_cache: Any = None,
 ) -> Tuple[Any, Any]:
     """
     Discrete-time simulation using exact ZOH updates with a constant internal step `dt`.
@@ -558,6 +559,11 @@ def simulate_zoh(
     dt
         Internal fixed step used for ZOH propagation. If None, uses min(diff(t)).
         If dt > min(diff(t)), dt is forced to min(diff(t)) (optionally warned).
+    zoh_cache
+        Cache lookup helper: expected interface is
+          zoh_cache.get(K, B, dt_float) -> (Ad,Bd) or None
+          zoh_cache.set(K, B, dt_float, (Ad,Bd))
+        The code is robust and it allows working without cache
     Returns
     -------
     (t_out, A_out)
@@ -604,14 +610,41 @@ def simulate_zoh(
     # Propagate on internal grid (exact ZOH per interval)
     Agrid = np.zeros((grid.size, n), dtype=float)
     Agrid[0, :] = A0_f
-    Ad0, Bd0 = discretize_zoh(K, B, dt_f, t_unit=None)
+    # Robust definitions of get and set for the case of non existence
+    def _cache_get(dt_local: float):
+        if zoh_cache is None:
+            return None
+        get = getattr(zoh_cache, "get", None)
+        if get is None:
+            return None
+        return get(K, B, dt_local)
+    def _cache_set(dt_local: float, Ad: np.ndarray, Bd: np.ndarray) -> None:
+        if zoh_cache is None:
+            return
+        set_ = getattr(zoh_cache, "set", None)
+        if set_ is None:
+            return
+        set_(K, B, dt_local, (Ad, Bd))
+    # Read Ad and Bd 
+    cached = _cache_get(dt_f)
+    if cached is None:
+        Ad0, Bd0 = discretize_zoh(K, B, dt_f, t_unit=None)
+        _cache_set(dt_f, Ad0, Bd0)
+    else:
+        Ad0, Bd0 = cached
+    # Main loop of simulation ZOH
     for k in range(grid.size - 1):
         dt_k = grid[k + 1] - grid[k]
         if abs(dt_k - dt_f) <= 10 * np.finfo(float).eps * max(1.0, dt_f):
             Ad, Bd = Ad0, Bd0
         else:
             # usually only the last step
-            Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=None)
+            cached_k = _cache_get(dt_k)
+            if cached_k is None:
+                Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=None)
+                _cache_set(dt_k, Ad, Bd)
+            else:
+                Ad, Bd = cached_k
         Agrid[k + 1, :] = Ad @ Agrid[k, :] + Bd @ u_fun(grid[k])
     # Sample Agrid at requested times (nearest-left)
     idx = np.searchsorted(grid, ts_f, side="right") - 1

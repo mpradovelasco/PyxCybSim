@@ -509,34 +509,6 @@ def simulate_odeint(
     return t_out, A_out
 
 
-def _build_sample_times_from_spec(t: Any, sample_t: Any, *, t_unit: Any) -> Any:
-    """
-    Interpret sample_t:
-    - None -> use t as given (assumed iterable of times)
-    - scalar -> uniform sampling interval
-    - iterable -> explicit sample times
-    """
-    if sample_t is None:
-        return t
-
-    # scalar interval
-    if not isinstance(sample_t, (list, tuple, np.ndarray)) and not hasattr(sample_t, "__iter__"):
-        # interval case
-        dt_s = sample_t
-        t_f = _to_float_array_time(t, t_unit)
-        t0, tf = float(t_f[0]), float(t_f[-1])
-        dt_f = _to_float_time(dt_s, t_unit)
-        N = int(np.floor((tf - t0) / dt_f)) + 1
-        grid = (t0 + dt_f * np.arange(N, dtype=float))
-        # ensure last equals tf (or close): append if needed
-        if grid[-1] < tf - 1e-12:
-            grid = np.append(grid, tf)
-        return grid * (t_unit if _is_qty(dt_s) or _is_qty(t) else 1.0)
-
-    # iterable explicit times
-    return sample_t
-
-
 def simulate_zoh(
     mats: LinMatrices,
     *,
@@ -552,34 +524,50 @@ def simulate_zoh(
     """
     Discrete-time simulation using exact ZOH updates with a constant internal step `dt`.
 
+    The input is handled as a left-hold (piecewise-constant) signal: on each internal
+    interval [t_k, t_{k+1}), the input is held constant at u(t_k).
+
     Parameters
     ----------
     t
         Output sample times (1D, strictly increasing). Can be float or pint.Quantity.
+    A0
+        Initial condition (shape (n,)). Can be float or pint.Quantity.
+    u
+        Input specification. Normalized internally to a callable u_fun(t_float) that
+        returns a (m,) vector (or scalar if m=1).
     dt
         Internal fixed step used for ZOH propagation. If None, uses min(diff(t)).
         If dt > min(diff(t)), dt is forced to min(diff(t)) (optionally warned).
     zoh_cache
-        Cache lookup helper: expected interface is
-          zoh_cache.get(K, B, dt_float) -> (Ad,Bd) or None
-          zoh_cache.set(K, B, dt_float, (Ad,Bd))
-        The code is robust and it allows working without cache
+        Optional cache helper. Expected interface:
+          zoh_cache.get(K, B, dt_float) -> (Ad, Bd) or None
+          zoh_cache.set(K, B, dt_float, (Ad, Bd))
+        Works without cache.
+
     Returns
     -------
     (t_out, A_out)
         Time samples and state trajectory sampled at `t`.
         Observables are computed later using C matrices (not here).
+    Notes:
+    ------
+    It propagates on an internal grid and then samples over it; it does not include the output times exactly.
     """
+    eps = 1e-12
+
     K, B = mats.K, mats.B
     n = K.shape[0]
     m = B.shape[1]
+
+    # Units handling (best-effort, compatible with floats)
     unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(dt)
-    # Time unit base
     if t_unit is None:
-        if _is_qty(t):
-            t_unit = t.units
-        else:
-            t_unit = 1.0  # dimensionless base for floats
+        t_unit = t.units if _is_qty(t) else 1.0
+
+    # If A_unit not provided and A0 is a Quantity, inherit its unit
+    if A_unit is None and _is_qty(A0):
+        A_unit = A0.units
 
     # Output sample times as float array
     ts_f = _to_float_array_time(t, t_unit)
@@ -587,71 +575,441 @@ def simulate_zoh(
         raise ValueError("t must be a 1D array with at least 2 points")
     if np.any(np.diff(ts_f) <= 0):
         raise ValueError("t must be strictly increasing")
+
     # Determine internal dt (constant)
     min_step = float(np.min(np.diff(ts_f)))
     dt_f = min_step if dt is None else _to_float_time(dt, t_unit)
-    if dt_f > min_step + 1e-12:
+    if dt_f <= 0:
+        raise ValueError("dt must be positive")
+    if dt_f > min_step + eps:
         dt_f = min_step
         if warn_dt_adjust:
-            print(f"[simulate_zoh] dt adjusted to min_step={min_step:g} to match output sampling.")
+            print(
+                f"[simulate_zoh] dt adjusted to min_step={min_step:g} "
+                "to match output sampling."
+            )
 
-    # Internal uniform grid
+    # Internal uniform grid (robust construction)
     t0, tf = float(ts_f[0]), float(ts_f[-1])
-    grid = np.arange(t0, tf + 1e-12, dt_f, dtype=float)
-    if grid[-1] < tf - 1e-12:
+    grid = np.arange(t0, tf, dt_f, dtype=float)
+    if grid.size == 0:
+        grid = np.array([t0], dtype=float)
+    if grid[-1] < tf - eps:
         grid = np.append(grid, tf)
+    else:
+        # Snap last point to tf to avoid tiny final interval due to floating error
+        grid[-1] = tf
 
     # Initial condition
     A0_f = _to_float_array(A0).reshape(-1)
     if A0_f.size != n:
         raise ValueError(f"A0 must have length n={n}")
+
     # Input callable normalized to floats
     u_fun = normalize_u(u, m, u_unit=mats.meta.get("u_unit") if mats.meta else None)
-    # Propagate on internal grid (exact ZOH per interval)
-    Agrid = np.zeros((grid.size, n), dtype=float)
-    Agrid[0, :] = A0_f
-    # Robust definitions of get and set for the case of non existence
+
+    # Cache helpers (robust to missing get/set)
     def _cache_get(dt_local: float):
         if zoh_cache is None:
             return None
         get = getattr(zoh_cache, "get", None)
         if get is None:
             return None
-        return get(K, B, dt_local)
+        return get(K, B, float(dt_local))
+
     def _cache_set(dt_local: float, Ad: np.ndarray, Bd: np.ndarray) -> None:
         if zoh_cache is None:
             return
         set_ = getattr(zoh_cache, "set", None)
         if set_ is None:
             return
-        set_(K, B, dt_local, (Ad, Bd))
-    # Read Ad and Bd 
+        set_(K, B, float(dt_local), (Ad, Bd))
+
+    # Precompute (Ad,Bd) for the dominant uniform step dt_f
     cached = _cache_get(dt_f)
     if cached is None:
         Ad0, Bd0 = discretize_zoh(K, B, dt_f, t_unit=None)
         _cache_set(dt_f, Ad0, Bd0)
     else:
         Ad0, Bd0 = cached
-    # Main loop of simulation ZOH
+
+    # Streaming propagation + sampling on output times (left sample over internal grid)
+    As = np.zeros((ts_f.size, n), dtype=float)
+    A = A0_f.copy()
+    As[0, :] = A
+    i = 0  # last filled output index
+    
+    t_curr = float(grid[0])
     for k in range(grid.size - 1):
-        dt_k = grid[k + 1] - grid[k]
+        t_next = float(grid[k + 1])
+        dt_k = float(t_next - t_curr)
+    
+        # Choose discretization (usually dt_k == dt_f except possibly last step)
         if abs(dt_k - dt_f) <= 10 * np.finfo(float).eps * max(1.0, dt_f):
             Ad, Bd = Ad0, Bd0
         else:
-            # usually only the last step
             cached_k = _cache_get(dt_k)
             if cached_k is None:
                 Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=None)
                 _cache_set(dt_k, Ad, Bd)
             else:
                 Ad, Bd = cached_k
-        Agrid[k + 1, :] = Ad @ Agrid[k, :] + Bd @ u_fun(grid[k])
-    # Sample Agrid at requested times (nearest-left)
-    idx = np.searchsorted(grid, ts_f, side="right") - 1
-    idx = np.clip(idx, 0, grid.size - 1)
-    As = Agrid[idx, :]
-    # Final results
-    t_out = t  # preserve original type (float array or quantity)
-    A_out = _maybe_attach_unit(As, A_unit, enabled=unit_enabled)
-    return t_out, A_out
+        # Left-hold input on [t_curr, t_next)
+        A = Ad @ A + Bd @ u_fun(t_curr)
+        t_curr = t_next
+        # Fill all output samples reached by this internal step
+        j_reach = np.searchsorted(ts_f, t_curr + eps, side="right") - 1
+        if j_reach > i:
+            As[i + 1 : j_reach + 1, :] = A
+            i = j_reach
+    
+    # Defensive: fill any remaining samples (should not happen)
+    while (i + 1) < ts_f.size:
+        i += 1
+        As[i, :] = A
+    A_out = _maybe_attach_unit(As, A_unit, enabled=unit_enabled and (A_unit is not None))
+    return t, A_out
 
+
+# Helpers for simulate_zoh_hybrid
+
+def _sanitize_change_times_f(
+    uct_f: Optional[np.ndarray],
+    *,
+    t0: float,
+    tf: float,
+    eps: float = 1e-12,
+    warn: bool = False,
+) -> np.ndarray:
+    """
+    Sanitize change times already expressed as floats in the solver time base.
+
+    Returns a strictly increasing array with t0 < t < tf, removing duplicates
+    within eps and clipping to the open interval (t0, tf).
+    """
+    if uct_f is None:
+        return np.empty(0, dtype=float)
+    times = np.asarray(uct_f, dtype=float)
+    if times.size == 0:
+        return np.empty(0, dtype=float)
+    times = np.sort(times)
+
+    mask = (times > t0 + eps) & (times < tf - eps)
+    clipped = times[mask]
+    if warn and clipped.size != times.size:
+        import warnings
+        warnings.warn("u_change_times clipped to (t0, tf).", RuntimeWarning)
+
+    if clipped.size == 0:
+        return np.empty(0, dtype=float)
+
+    out = [clipped[0]]
+    for x in clipped[1:]:
+        if x - out[-1] > eps:
+            out.append(x)
+        elif warn:
+            import warnings
+            warnings.warn(
+                "Duplicate / near-duplicate u_change_times removed.",
+                RuntimeWarning,
+            )
+    return np.asarray(out, dtype=float)
+
+
+def _build_internal_grid_zoh_hybrid(
+    *,
+    ts_f: np.ndarray,
+    uct_f: np.ndarray,
+    policy: Literal["hybrid", "exact_pwconst"],
+    dt_base_f: Optional[float],
+    max_step_f: Optional[float],
+    eps: float = 1e-12,
+) -> np.ndarray:
+    """
+    Build the internal time grid for ZOH hybrid simulation.
+
+    Parameters
+    ----------
+    ts_f
+        Output times as float array (strictly increasing), shape (N,).
+    uct_f
+        Sanitized change times (float array), strictly increasing and within (t0, tf).
+        May be empty.
+    policy
+        "hybrid" or "exact_pwconst".
+    dt_base_f
+        Quantization base step (float). Required for policy="hybrid", and for
+        policy="exact_pwconst" only if max_step_f forces subdivision.
+    max_step_f
+        Optional maximum allowed step. If None:
+          - policy="exact_pwconst": never subdivide
+          - policy="hybrid": subdivide by default using dt_base_f
+    eps
+        Numerical tolerance.
+    Returns
+    -------
+    np.ndarray
+        Internal grid as float array, strictly increasing, includes ts_f and uct_f.
+    """
+    ts_f = np.asarray(ts_f, dtype=float)
+    if ts_f.ndim != 1 or ts_f.size < 2:
+        raise ValueError("ts_f must be 1D with at least 2 points")
+    if np.any(np.diff(ts_f) <= 0):
+        raise ValueError("ts_f must be strictly increasing")
+
+    uct_f = np.asarray(uct_f, dtype=float) if uct_f is not None else np.empty(0, dtype=float)
+    if uct_f.size and np.any(np.diff(uct_f) <= 0):
+        raise ValueError("uct_f must be strictly increasing (sanitize first)")
+
+    if policy not in ("hybrid", "exact_pwconst"):
+        raise ValueError("policy must be 'hybrid' or 'exact_pwconst'")
+
+    if policy == "hybrid" and (dt_base_f is None or dt_base_f <= 0.0):
+        raise ValueError("dt_base_f must be provided and > 0 for policy='hybrid'")
+
+    if max_step_f is not None and max_step_f <= 0.0:
+        raise ValueError("max_step_f must be > 0 when provided")
+
+    t0 = float(ts_f[0])
+    tf = float(ts_f[-1])
+
+    # Breakpoints: union of output times, change times, and endpoints (endpoints are already in ts_f)
+    bps = np.unique(np.concatenate((ts_f, uct_f, np.array([t0, tf], dtype=float))))
+    bps.sort()
+
+    grid_list: List[float] = [float(bps[0])]
+    for a, b in zip(bps[:-1], bps[1:]):
+        a = float(a)
+        b = float(b)
+        if b <= a + eps:
+            continue
+        dt = b - a
+        if policy == "exact_pwconst":
+            # One step by default; subdivide only if max_step is set and dt is too large
+            if (max_step_f is None) or (dt <= max_step_f + eps):
+                grid_list.append(b)
+                continue
+            # forced subdivision
+            if dt_base_f is None or dt_base_f <= 0.0:
+                raise ValueError(
+                    "dt_base_f must be provided and > 0 when max_step_f forces "
+                    "subdivision in policy='exact_pwconst'"
+                )
+        else:
+            # policy == "hybrid"
+            # If max_step is set and dt is small enough, single step; otherwise subdivide
+            if (max_step_f is not None) and (dt <= max_step_f + eps):
+                grid_list.append(b)
+                continue
+            # subdivide by default (dt_base_f already validated)
+
+        # --- Subdivision (shared) ---
+        n_full = int(np.floor(dt / dt_base_f))
+        if n_full == 0:
+            grid_list.append(b)
+            continue
+        for k in range(1, n_full + 1):
+            tk = a + k * dt_base_f
+            if tk < b - eps:
+                grid_list.append(tk)
+        if grid_list[-1] < b - eps:
+            grid_list.append(b)
+
+    grid = np.asarray(grid_list, dtype=float)
+
+    # Final strictness check (defensive)
+    if grid.size < 2 or np.any(np.diff(grid) <= 0):
+        raise RuntimeError("Internal grid construction failed (non-increasing grid).")
+
+    return grid
+
+
+def simulate_zoh_hybrid(
+    mats: LinMatrices,
+    *,
+    t: Any,
+    A0: Any,
+    u: UInput,
+    t_unit: Any = None,
+    A_unit: Any = None,
+    dt_base: Any = None,
+    max_step: Any = None,
+    u_change_times: Any = None,
+    policy: Literal["hybrid", "exact_pwconst"] = "hybrid",
+    warn_dt_adjust: bool = False,
+    zoh_cache: Any = None,
+) -> Tuple[Any, Any]:
+    """ZOH simulation on a *non-uniform* internal grid (hybrid strategy).
+
+    This solver generalizes :func:`simulate_zoh` by building an internal grid as
+    the union of output sample times and optional input change times, then
+    subdividing long intervals with a quantized base step. This is useful when:
+    - you want high resolution only where it matters (e.g., around dosing events),
+    - you want to keep the ZOH discretization cache effective by reusing a small
+      set of step sizes (via ``dt_base``),
+    - ``u(t)`` is piecewise-constant (or has known discontinuities).
+    Parameters
+    ----------
+    t
+        Output sample times (1D, strictly increasing). Float array or pint.Quantity.
+    dt_base
+        Base step used to subdivide long intervals. If provided, subdivision
+        uses multiples of ``dt_base`` (plus a final remainder). This typically
+        improves cache hit rates for (Ad,Bd).
+    max_step
+        Maximum allowed internal step. If None, defaults to min(diff(t)).
+    u_change_times
+        Optional 1D sequence of times where the input may change discontinuously.
+        These times are *included* in the internal grid (clipped to [t0, tf]).
+        For ``policy='exact_pwconst'``, intervals are defined by the union of
+        ``t`` and ``u_change_times`` and propagated exactly without further
+        subdivision (unless ``max_step`` forces it).
+    policy
+        Strategy used to construct the internal ZOH integration grid.
+        - "hybrid":
+        Use an adaptive grid based on output times and u_change_times.
+        Intervals larger than max_step are subdivided using a quantized
+        step dt_base, favoring reuse of cached ZOH discretizations.
+        - "exact_pwconst":
+        Propagate exactly over each interval defined by output times and
+        u_change_times using a single ZOH step, assuming piecewise-constant
+        input. Subdivision is applied only if max_step is exceeded.
+    Notes
+    -----
+    - The propagation is exact on each step (ZOH). The *approximation* (if any)
+      comes from how you choose the internal grid when ``u`` is not truly
+      piecewise-constant.
+    - The optional ``zoh_cache`` follows the same protocol as in
+      :func:`simulate_zoh`.
+    - It constructs an internal grid that explicitly includes output and change times.
+    """
+    # Internal tolerance
+    eps = 1e-12
+
+    K, B = mats.K, mats.B
+    n = K.shape[0]
+    m = B.shape[1]
+
+    unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(dt_base) or _is_qty(max_step)
+    if t_unit is None:
+        t_unit = t.units if _is_qty(t) else 1.0
+
+    # If A_unit not provided and A0 is a Quantity, inherit its unit
+    if A_unit is None and _is_qty(A0):
+        A_unit = A0.units
+
+    ts_f = _to_float_array_time(t, t_unit)
+    if ts_f.ndim != 1 or ts_f.size < 2:
+        raise ValueError("t must be a 1D array with at least 2 points")
+    if np.any(np.diff(ts_f) <= 0):
+        raise ValueError("t must be strictly increasing")
+
+    # Internal step semantics
+    min_step = float(np.min(np.diff(ts_f)))
+
+    max_step_f = None if max_step is None else _to_float_time(max_step, t_unit)
+    if max_step_f is not None and max_step_f <= 0:
+        raise ValueError("max_step must be positive")
+
+    if (
+        max_step_f is not None
+        and max_step_f > min_step + eps
+        and warn_dt_adjust
+    ):
+        print(
+            f"[simulate_zoh_hybrid] max_step={max_step_f:g} > "
+            f"min(diff(t))={min_step:g}."
+        )
+
+    dt_base_f = None
+    if dt_base is not None:
+        dt_base_f = _to_float_time(dt_base, t_unit)
+        if dt_base_f <= 0:
+            raise ValueError("dt_base must be positive")
+
+    # Change times (convert + sanitize)
+    t0 = float(ts_f[0])
+    tf = float(ts_f[-1])
+    uct_f = None if u_change_times is None else _to_float_array_time(u_change_times, t_unit)
+    uct_f = _sanitize_change_times_f(uct_f, t0=t0, tf=tf, eps=eps, warn=warn_dt_adjust)
+
+    # Build internal grid
+    grid = _build_internal_grid_zoh_hybrid(
+        ts_f=ts_f,
+        uct_f=uct_f,
+        policy=policy,
+        dt_base_f=dt_base_f,
+        max_step_f=max_step_f,
+        eps=eps,
+    )
+
+    # Initial condition
+    A0_f = _to_float_array(A0).reshape(-1)
+    if A0_f.size != n:
+        raise ValueError(f"A0 must have length n={n}")
+
+    # Input callable normalized to floats
+    u_fun = normalize_u(u, m, u_unit=mats.meta.get("u_unit") if mats.meta else None)
+
+    # Cache helpers (robust to missing get/set)
+    def _cache_get(dt_local: float):
+        if zoh_cache is None:
+            return None
+        get = getattr(zoh_cache, "get", None)
+        if get is None:
+            return None
+        return get(K, B, float(dt_local))
+
+    def _cache_set(dt_local: float, Ad: np.ndarray, Bd: np.ndarray) -> None:
+        if zoh_cache is None:
+            return
+        set_ = getattr(zoh_cache, "set", None)
+        if set_ is None:
+            return
+        set_(K, B, float(dt_local), (Ad, Bd))
+
+    # Map output times onto grid indices (must exist)
+    idx = np.searchsorted(grid, ts_f, side="left")
+    if np.any(idx < 0) or np.any(idx >= grid.size):
+        raise RuntimeError("Internal grid does not contain all output times.")
+    if np.any(np.abs(grid[idx] - ts_f) > 10 * eps):
+        raise RuntimeError("Internal grid does not contain all output times (tolerance exceeded).")
+
+    # Streaming propagation + sampling at exact grid nodes for output times
+    As = np.zeros((ts_f.size, n), dtype=float)
+    A = A0_f.copy()
+
+    As[0, :] = A
+    j = 1  # next output sample index to store
+    next_k = int(idx[j]) if j < ts_f.size else None
+
+    for k in range(grid.size - 1):
+        t_curr = float(grid[k])
+        t_next = float(grid[k + 1])
+        dt_k = float(t_next - t_curr)
+
+        cached = _cache_get(dt_k)
+        if cached is None:
+            Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=None)
+            _cache_set(dt_k, Ad, Bd)
+        else:
+            Ad, Bd = cached
+
+        # Left-hold input on [t_curr, t_next)
+        A = Ad @ A + Bd @ u_fun(t_curr)
+
+        # Store if this grid node matches the next required output time
+        if next_k is not None and (k + 1) == next_k:
+            As[j, :] = A
+            j += 1
+            if j >= ts_f.size:
+                break
+            next_k = int(idx[j])
+
+    # Defensive: if any remaining samples exist, fill with last state
+    while j < ts_f.size:
+        As[j, :] = A
+        j += 1
+
+    A_out = _maybe_attach_unit(As, A_unit, enabled=unit_enabled and (A_unit is not None))
+    return t, A_out

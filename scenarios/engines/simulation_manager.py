@@ -23,55 +23,162 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields, is_dataclass, replace
 from collections import OrderedDict
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union, Literal
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union, Literal, TypeAlias
+
 import copy
 import hashlib
 
 import numpy as np
 
-from models_py.linmodels import LinModel, LinMatrices, simulate_odeint, simulate_zoh
+from models_py.linmodels import (
+    LinModel,
+    LinMatrices,
+    simulate_odeint,
+    simulate_zoh,
+    simulate_zoh_hybrid,
+)
 
 
 Variant = Literal["core", "extended"]
 Method = Literal["odeint", "zoh"]
+ZOHPolicy = Literal["uniform", "hybrid", "exact_pwconst"]
+
+# Lightweight type hints (do not require pint at import time)
+Array1D: TypeAlias = Union[np.ndarray, Sequence[float]]
+TimeLike1D: TypeAlias = Any          # float-array-like or pint.Quantity(1D)
+StateLike1D: TypeAlias = Any         # float-array-like or pint.Quantity(1D)
+UCallable: TypeAlias = Callable[[float], Any]
+UConst: TypeAlias = Union[float, Array1D, Any]  # scalar / (m,) / Quantity
+UInput: TypeAlias = Union[UCallable, UConst]
 
 
 @dataclass(frozen=True)
 class SimSpec:
-    """Common simulation specification.
+    """Common simulation specification (immutable).
 
     Parameters
     ----------
     t
-        Output sample times (1D). Float array or pint.Quantity.
+        Output sample times (1D, strictly increasing). Can be float array-like
+        or pint.Quantity (1D).
     A0
-        Initial condition, shape (n,). Float/array or pint.Quantity.
+        Initial condition, shape (n,). Float array-like or pint.Quantity.
     u
         Input specification:
-        - callable `u(t_float) -> scalar or (m,)`, optionally returning quantities,
-        - or a constant scalar / vector.
+        - callable ``u(t_float) -> scalar or (m,)`` (optionally returning quantities),
+        - or a constant scalar / vector / quantity.
+        The solver calls the input with ``t_float`` expressed in the internal time
+        base (i.e. after converting ``t`` to floats in a solver-selected unit).
     method
         Simulation method:
         - ``"odeint"``: continuous integration via LSODA.
-        - ``"zoh"``: exact ZOH discrete propagation on an internal fixed grid.
+        - ``"zoh"``: exact ZOH discrete propagation on an internal grid.
     dt
-        Internal time step for ``method="zoh"``. If None, uses min(diff(t)).
+        Internal fixed step used for ``method="zoh"`` with ``zoh_policy="uniform"``.
+        If None, defaults to min(diff(t)).
+    zoh_policy
+        Strategy used to construct the internal ZOH integration grid when
+        ``method="zoh"``:
+        - ``"uniform"``:
+          Uniform internal grid with fixed step ``dt``.
+        - ``"hybrid"``:
+          Grid formed from ``t`` and ``u_change_times``; long intervals are
+          subdivided using a quantized base step ``dt_base`` (cache-friendly).
+        - ``"exact_pwconst"``:
+          One ZOH step per interval defined by ``t ∪ u_change_times`` assuming
+          piecewise-constant input; subdivision only if ``max_step`` is provided
+          and exceeded.
+    dt_base
+        Base step used by ``zoh_policy in {"hybrid","exact_pwconst"}`` to subdivide
+        long intervals using multiples of ``dt_base`` (plus a final remainder).
+        Default behavior:
+        - if ``dt_base`` is None and ``zoh_policy="hybrid"`` -> error (explicit required),
+        - if ``dt_base`` is None and ``zoh_policy="exact_pwconst"`` -> allowed only when
+          ``max_step`` is None (no subdivision).
+    max_step
+        Maximum allowed internal step for hybrid policies. If None:
+        - ``zoh_policy="exact_pwconst"``: no subdivision,
+        - ``zoh_policy="hybrid"``: subdivision is governed by ``dt_base``.
+        If provided, must be positive.
+    u_change_times
+        Optional 1D sequence of times where the input may change discontinuously.
+        These are sanitized by the solver (sorted, clipped to (t0, tf), duplicates
+        removed within tolerance) and included in the internal grid.
     odeint_kwargs
         Extra kwargs passed to scipy.integrate.odeint.
     warn_dt_adjust
-        If dt is larger than min(diff(t)), dt is adjusted and a warning is printed.
+        If True, prints a warning when a ZOH solver adjusts/uses internal steps
+        that differ from naive expectations (e.g. dt clipped to min(diff(t))).
     attach_units
         Reserved for future use (kept for symmetry with higher-level APIs).
         Current solvers already preserve/attach units where appropriate.
+    Notes
+    -----
+    This dataclass intentionally avoids converting/normalizing `t` or `u_change_times`
+    to floats because that requires `t_unit` (chosen at runtime by solvers/managers).
+    Structural validation is performed to catch obvious configuration errors early.
     """
-    t: Any
-    A0: Any
-    u: Any
+    t: TimeLike1D
+    A0: StateLike1D
+    u: UInput
     method: Method = "odeint"
+    # ZOH common
+    zoh_policy: ZOHPolicy = "uniform"
     dt: Any = None
+    # Hybrid policies
+    dt_base: Any = None
+    max_step: Any = None
+    u_change_times: Any = None
+    # ODEINT
     odeint_kwargs: Optional[Dict[str, Any]] = None
+    # Misc
     warn_dt_adjust: bool = False
     attach_units: bool = True
+
+    def __post_init__(self) -> None:
+        # method validation
+        if self.method not in ("odeint", "zoh"):
+            raise ValueError("method must be 'odeint' or 'zoh'")
+
+        # zoh_policy validation
+        if self.zoh_policy not in ("uniform", "hybrid", "exact_pwconst"):
+            raise ValueError("zoh_policy must be 'uniform', 'hybrid', or 'exact_pwconst'")
+
+        # Cross-field validation (structural; does not inspect units)
+        if self.method != "zoh":
+            # These fields are ignored for odeint; keep them allowed (no error).
+            return
+
+        if self.zoh_policy == "uniform":
+            # dt is relevant; others are irrelevant but allowed.
+            # If dt is provided, it should be "positive". We cannot validate quantities
+            # without units conversion; leave it to solver. Still catch obvious floats.
+            if isinstance(self.dt, (int, float)) and self.dt <= 0:
+                raise ValueError("dt must be positive")
+            return
+
+        # hybrid / exact_pwconst
+        if self.zoh_policy == "hybrid":
+            # dt_base must be explicitly provided for hybrid to avoid ambiguous defaults.
+            if self.dt_base is None:
+                raise ValueError("dt_base must be provided for zoh_policy='hybrid'")
+            if isinstance(self.dt_base, (int, float)) and self.dt_base <= 0:
+                raise ValueError("dt_base must be positive")
+
+            if isinstance(self.max_step, (int, float)) and self.max_step <= 0:
+                raise ValueError("max_step must be positive")
+
+        if self.zoh_policy == "exact_pwconst":
+            # dt_base required only if max_step is provided (subdivision).
+            if self.max_step is not None and self.dt_base is None:
+                raise ValueError(
+                    "dt_base must be provided when max_step is set for "
+                    "zoh_policy='exact_pwconst'"
+                )
+            if isinstance(self.max_step, (int, float)) and self.max_step <= 0:
+                raise ValueError("max_step must be positive")
+            if isinstance(self.dt_base, (int, float)) and self.dt_base <= 0:
+                raise ValueError("dt_base must be positive")
 
 
 @dataclass(frozen=True)
@@ -90,6 +197,7 @@ class SimJob:
     tag
         Optional label/identifier for traceability.
     """
+
     overrides: Dict[str, Any]
     variant: Variant = "extended"
     tag: Optional[str] = None
@@ -111,6 +219,7 @@ class SimResult:
         Effective parameters used to build the matrices (for traceability).
         Present if return_params=True; otherwise None.
     """
+
     job: SimJob
     t: Any
     A: Any
@@ -123,6 +232,7 @@ class LRUCache:
     The implementation is intentionally minimal to avoid external dependencies.
     Keys must be hashable.
     """
+
     def __init__(self, maxsize: int = 256) -> None:
         if maxsize <= 0:
             raise ValueError("maxsize must be positive")
@@ -139,7 +249,8 @@ class LRUCache:
         if key in self._data:
             self._data.move_to_end(key)
         self._data[key] = value
-
+        
+        
     def clear(self) -> None:
         self._data.clear()
 
@@ -149,22 +260,26 @@ class LRUCache:
 
 def _strip_units(x: Any) -> Any:
     """Best-effort unit stripping (pint-like Quantity)."""
+
     return getattr(x, "magnitude", x)
 
 
 def _as_float_dt(dt: Any) -> float:
     """Convert dt (possibly a Quantity) to float magnitude."""
+
     return float(_strip_units(dt))
 
 
 def _to_contig_float_ndarray(x: Any) -> np.ndarray:
     """Convert to contiguous float64 ndarray (units stripped)."""
+
     a = np.asarray(_strip_units(x), dtype=np.float64)
     return np.ascontiguousarray(a)
 
 
 def _hash_array_stable(a: np.ndarray) -> str:
     """Stable content hash for ndarray (dtype+shape+bytes)."""
+
     a = np.ascontiguousarray(a)
     h = hashlib.blake2b(digest_size=16)
     h.update(str(a.dtype).encode("utf-8"))
@@ -177,11 +292,12 @@ def _hash_array_stable(a: np.ndarray) -> str:
 
 def _hash_overrides(overrides: Dict[str, Any]) -> str:
     """Stable-ish hash for overrides (keys sorted, values via repr())."""
+
     h = hashlib.blake2b(digest_size=16)
     for k in sorted(overrides.keys()):
         h.update(k.encode("utf-8"))
         h.update(b"=")
-        # repr() allows an accurate value of each "value" independently of the format
+		# repr() allows an accurate value of each "value" independently of the format
         h.update(repr(overrides[k]).encode("utf-8"))
         h.update(b";")
     return h.hexdigest()
@@ -192,18 +308,22 @@ def safe_update_params(params: Any, overrides: Dict[str, Any]) -> Any:
 
     This is stricter than `models_py.linmodels.update_params`, which may mutate
     mutable dataclasses or generic objects.
+
     Strategy
     --------
     - If params is a frozen dataclass: use `dataclasses.replace`.
     - If params is a non-frozen dataclass: deep-copy then set attributes.
     - Otherwise: deep-copy then set attributes.
+
     Raises
     ------
     AttributeError
         If any override key does not exist in the parameter object.
     """
+
     if params is None:
         raise ValueError("params cannot be None")
+
     if is_dataclass(params):
         frozen = getattr(type(params), "__dataclass_params__", None)
         is_frozen = bool(getattr(frozen, "frozen", False))
@@ -217,6 +337,7 @@ def safe_update_params(params: Any, overrides: Dict[str, Any]) -> Any:
         for k, v in overrides.items():
             setattr(p, k, v)
         return p
+
     # Non-dataclass: deep-copy and set
     p = copy.deepcopy(params)
     for k, v in overrides.items():
@@ -233,9 +354,10 @@ class _ZOHCacheAdapter:
       - get(K, B, dt_float) -> (Ad,Bd) or None
       - set(K, B, dt_float, (Ad,Bd))
     """
+
     def __init__(self, cache: LRUCache) -> None:
         self._cache = cache
-        
+
     @staticmethod
     def _key(K: Any, B: Any, dt: float) -> Tuple[str, str, float]:
         K0 = _to_contig_float_ndarray(K)
@@ -272,11 +394,12 @@ class SimulationManager:
     verbose
         Passed to joblib.Parallel.
     """
+
     def __init__(
         self,
-        model: LinModel,
+        model: "LinModel",
         *,
-        variant_default: Variant = "extended",
+        variant_default: "Variant" = "extended",
         cache_zoh: bool = True,
         cache_mats: bool = False,
         max_cache: int = 256,
@@ -302,7 +425,6 @@ class SimulationManager:
 
     def clear_cache(self) -> None:
         """Clear internal caches (ZOH discretization and/or matrices)."""
-
         if self._zoh_cache is not None:
             self._zoh_cache.clear()
         if self._mats_cache is not None:
@@ -310,13 +432,12 @@ class SimulationManager:
 
     def run(
         self,
-        jobs: Sequence[SimJob],
-        spec: SimSpec,
+        jobs: Sequence["SimJob"],
+        spec: "SimSpec",
         *,
         return_params: bool = True,
-    ) -> List[SimResult]:
+    ) -> List["SimResult"]:
         """Run a batch of simulations."""
-
         if self.backend == "serial" or self.n_jobs == 1:
             return [self._run_job(job, spec, return_params=return_params) for job in jobs]
 
@@ -330,14 +451,13 @@ class SimulationManager:
     def run_one(
         self,
         overrides: Dict[str, Any],
-        spec: SimSpec,
+        spec: "SimSpec",
         *,
-        variant: Variant = None,
+        variant: Optional["Variant"] = None,   # <-- FIX typing
         tag: Optional[str] = None,
         return_params: bool = True,
-    ) -> SimResult:
+    ) -> "SimResult":
         """Convenience wrapper for a single run."""
-
         job = SimJob(overrides=overrides, variant=variant or self.variant_default, tag=tag)
         return self._run_job(job, spec, return_params=return_params)
 
@@ -345,19 +465,21 @@ class SimulationManager:
         self,
         overrides: Dict[str, Any],
         *,
-        variant: Variant = None,
-    ) -> Tuple[Any, LinMatrices]:
+        variant: Optional["Variant"] = None,
+    ) -> Tuple[Any, "LinMatrices"]:
         """Build matrices for given overrides.
 
         Returns
         -------
         (params_eff, mats_variant)
         """
-
         v = variant or self.variant_default
 
+        # Compute hash once (used by mats cache)
+        h = _hash_overrides(overrides)
+        key = (v, h)
+
         if self._mats_cache is not None:
-            key = (v, _hash_overrides(overrides))
             cached = self._mats_cache.get(key)
             if cached is not None:
                 return cached
@@ -386,14 +508,14 @@ class SimulationManager:
 
         out = (params_eff, mats)
         if self._mats_cache is not None:
-            self._mats_cache.set((v, _hash_overrides(overrides)), out)
+            self._mats_cache.set(key, out)
         return out
 
     # -----------------
     # Internal helpers
     # -----------------
 
-    def _run_job(self, job: SimJob, spec: SimSpec, *, return_params: bool) -> SimResult:
+    def _run_job(self, job: "SimJob", spec: "SimSpec", *, return_params: bool) -> "SimResult":
         params_eff, mats = self.build_mats(job.overrides, variant=job.variant)
 
         if spec.method == "odeint":
@@ -404,17 +526,33 @@ class SimulationManager:
                 u=spec.u,
                 odeint_kwargs=spec.odeint_kwargs,
             )
+
         elif spec.method == "zoh":
             zoh_cache = _ZOHCacheAdapter(self._zoh_cache) if self._zoh_cache is not None else None
-            t_out, A_out = simulate_zoh(
-                mats,
-                t=spec.t,
-                A0=spec.A0,
-                u=spec.u,
-                dt=spec.dt,
-                warn_dt_adjust=spec.warn_dt_adjust,
-                zoh_cache=zoh_cache,
-            )
+
+            if spec.zoh_policy == "uniform":
+                t_out, A_out = simulate_zoh(
+                    mats,
+                    t=spec.t,
+                    A0=spec.A0,
+                    u=spec.u,
+                    dt=spec.dt,
+                    warn_dt_adjust=spec.warn_dt_adjust,
+                    zoh_cache=zoh_cache,
+                )
+            else:
+                t_out, A_out = simulate_zoh_hybrid(
+                    mats,
+                    t=spec.t,
+                    A0=spec.A0,
+                    u=spec.u,
+                    dt_base=spec.dt_base,
+                    max_step=spec.max_step,
+                    u_change_times=spec.u_change_times,
+                    policy=("exact_pwconst" if spec.zoh_policy == "exact_pwconst" else "hybrid"),
+                    warn_dt_adjust=spec.warn_dt_adjust,
+                    zoh_cache=zoh_cache,
+                )
         else:
             raise ValueError(f"Unknown method: {spec.method}")
 

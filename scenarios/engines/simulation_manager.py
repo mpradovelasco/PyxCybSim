@@ -125,7 +125,7 @@ class SimSpec:
     # ZOH common
     zoh_policy: ZOHPolicy = "uniform"
     dt: Any = None
-    # Hybrid policies
+    # ZOH hybrid policies
     dt_base: Any = None
     max_step: Any = None
     u_change_times: Any = None
@@ -139,16 +139,13 @@ class SimSpec:
         # method validation
         if self.method not in ("odeint", "zoh"):
             raise ValueError("method must be 'odeint' or 'zoh'")
-
         # zoh_policy validation
         if self.zoh_policy not in ("uniform", "hybrid", "exact_pwconst"):
             raise ValueError("zoh_policy must be 'uniform', 'hybrid', or 'exact_pwconst'")
-
         # Cross-field validation (structural; does not inspect units)
         if self.method != "zoh":
             # These fields are ignored for odeint; keep them allowed (no error).
             return
-
         if self.zoh_policy == "uniform":
             # dt is relevant; others are irrelevant but allowed.
             # If dt is provided, it should be "positive". We cannot validate quantities
@@ -156,7 +153,6 @@ class SimSpec:
             if isinstance(self.dt, (int, float)) and self.dt <= 0:
                 raise ValueError("dt must be positive")
             return
-
         # hybrid / exact_pwconst
         if self.zoh_policy == "hybrid":
             # dt_base must be explicitly provided for hybrid to avoid ambiguous defaults.
@@ -164,10 +160,8 @@ class SimSpec:
                 raise ValueError("dt_base must be provided for zoh_policy='hybrid'")
             if isinstance(self.dt_base, (int, float)) and self.dt_base <= 0:
                 raise ValueError("dt_base must be positive")
-
             if isinstance(self.max_step, (int, float)) and self.max_step <= 0:
                 raise ValueError("max_step must be positive")
-
         if self.zoh_policy == "exact_pwconst":
             # dt_base required only if max_step is provided (subdivision).
             if self.max_step is not None and self.dt_base is None:

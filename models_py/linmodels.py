@@ -49,11 +49,91 @@ def _to_float_time(t: Any, t_unit: Any) -> float:
     return float(t)
 
 def _to_float_array_time(t: Any, t_unit: Any) -> np.ndarray:
-    """Convert time array to float ndarray in `t_unit`."""
+    """
+    Convert a time-like input to a 1D NumPy array of floats in a given time unit.
+
+    This helper assumes that ``t`` is either:
+      - a pint.Quantity with array-like magnitude (1D), or
+      - an array-like object of floats already expressed in the desired unit.
+    Parameters
+    ----------
+    t
+        Time-like input. Expected to be either:
+        - a pint.Quantity with 1D magnitude, or
+        - an array-like of floats.
+    t_unit
+        Target time unit used when ``t`` is a pint.Quantity.
+    Returns
+    -------
+    ndarray
+        1D NumPy array of floats representing times in ``t_unit``.
+    Notes
+    -----
+    This function does *not* support sequences (lists/tuples) of pint.Quantity
+    objects. Passing such inputs will result in a conversion error.
+    For more permissive handling of mixed or heterogeneous inputs, use
+    :func:`_to_float_array_time_any`.
+    """
     if _is_qty(t):
         # pint Quantity with numpy magnitude
         return np.asarray(t.to(t_unit).magnitude, dtype=float)
     return np.asarray(t, dtype=float)
+
+
+def _to_float_array_time_any(x: Any, t_unit: Any) -> np.ndarray:
+    """
+    Convert a generic time specification to a 1D NumPy array of floats.
+
+    This helper is a permissive wrapper around :func:`_to_float_array_time` that
+    supports heterogeneous time inputs commonly encountered in high-level APIs
+    and notebooks.
+    Supported input forms
+    ---------------------
+    - ``None``:
+        Returns ``None``.
+    - pint.Quantity (scalar or vector):
+        Converted to a float array in ``t_unit``.
+    - sequence (list/tuple/ndarray) of floats:
+        Interpreted as already expressed in ``t_unit``.
+    - sequence (list/tuple/ndarray) of pint.Quantity:
+        Each element is converted individually to ``t_unit``.
+    - scalar float or pint.Quantity:
+        Converted to a length-1 array.
+    Parameters
+    ----------
+    x
+        Generic time specification.
+    t_unit
+        Target time unit used for all conversions.
+    Returns
+    -------
+    ndarray or None
+        1D NumPy array of floats representing times in ``t_unit``,
+        or ``None`` if ``x`` is ``None``.
+    Notes
+    -----
+    This function is intended for *user-facing* inputs such as ``u_change_times``,
+    where accepting flexible representations is desirable. Low-level solvers
+    may continue to rely on the stricter :func:`_to_float_array_time` when the
+    input format is already controlled.
+    """
+    if x is None:
+        return None
+    # Case 1: pint.Quantity vectorial
+    if _is_qty(x):
+        return np.asarray(x.to(t_unit).magnitude, dtype=float).reshape(-1)
+    # Case 2: sequence (list/tuple/np array)
+    if isinstance(x, (list, tuple, np.ndarray)):
+        if len(x) == 0:
+            return np.asarray([], dtype=float)
+        # If elements are quantities, convert each
+        if _is_qty(x[0]):
+            return np.asarray([xi.to(t_unit).magnitude for xi in x], dtype=float).reshape(-1)
+        return np.asarray(x, dtype=float).reshape(-1)
+    # Scalar float-like
+    return np.asarray([_to_float_time(x, t_unit)], dtype=float)
+
+
 
 def _to_float_array(x: Any) -> np.ndarray:
     """Convert array-like possibly containing quantities into float magnitudes."""
@@ -776,7 +856,6 @@ def _build_internal_grid_zoh_hybrid(
     # Breakpoints: union of output times, change times, and endpoints (endpoints are already in ts_f)
     bps = np.unique(np.concatenate((ts_f, uct_f, np.array([t0, tf], dtype=float))))
     bps.sort()
-
     grid_list: List[float] = [float(bps[0])]
     for a, b in zip(bps[:-1], bps[1:]):
         a = float(a)
@@ -930,7 +1009,7 @@ def simulate_zoh_hybrid(
     # Change times (convert + sanitize)
     t0 = float(ts_f[0])
     tf = float(ts_f[-1])
-    uct_f = None if u_change_times is None else _to_float_array_time(u_change_times, t_unit)
+    uct_f = _to_float_array_time_any(u_change_times, t_unit)
     uct_f = _sanitize_change_times_f(uct_f, t0=t0, tf=tf, eps=eps, warn=warn_dt_adjust)
 
     # Build internal grid

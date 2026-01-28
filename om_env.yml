@@ -1,0 +1,33 @@
+name: om_env
+channels:
+  - conda-forge
+dependencies:
+  # Core runtime
+  - python=3.12
+  - pip
+
+  # Scientific stack (let solver choose exact builds)
+  - numpy
+  - scipy
+  - pandas
+  - matplotlib
+  - pint
+  - sympy
+
+  # Jupyter
+  - jupyterlab
+  - ipykernel
+  - jupyterlab_widgets
+  - widgetsnbextension
+
+  # Optional utilities you typically want in engineering notebooks
+  - rich
+  - pydantic
+
+  # LLM providers + Jupyter AI (pip is usually the most reliable source)
+  - pip:
+      - openai
+      - google-generativeai
+      - groq
+      - jupyter-ai
+      - jupyter-ai-magics

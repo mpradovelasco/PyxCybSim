@@ -14,15 +14,24 @@ dependencies = [
   "pandas",
   "matplotlib",
   "pint",
-  "OMPython"
+  "OMPython",
 ]
 
 [project.optional-dependencies]
 excel = ["openpyxl"]
+llm = ["openai", "google-generativeai", "groq", "jupyter-ai", "jupyter-ai-magics"]
+all = ["pkmetrics[excel,openmodelica,llm]"]
 
 [tool.setuptools]
 include-package-data = true
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["metrics*", "models_py*", "scenarios*", "ownSetting*"]
+include = [
+  "llm*",
+  "metrics*",
+  "models_py*",
+  "modules_py*",
+  "ownSetting*",
+  "scenarios*",
+]

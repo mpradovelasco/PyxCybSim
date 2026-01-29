@@ -1,4 +1,5 @@
 # ai_helper.py
+import os
 from openai import OpenAI
 from typing import List, Dict, Optional, Generator
 import json
@@ -739,9 +740,10 @@ try:
         """Reinicia conversación local"""
         ai = get_ai_instance()
         ai.reset_conversation()
-    
-    print("✅ Magic commands LOCALES registrados:")
-    print("   %localai, %%localai, %localcode, %%localcode, %localexplain, %%localexplain, %localstream, %localreset")
+    if os.getenv("LLM_VERBOSE", "0") == "1":
+        print("✅ Magic commands LOCALES registrados:")
+        print("""   %localai, %%localai, %localcode, %%localcode, %localexplain, %%localexplain, 
+        %localstream, %localreset""")
     
 except ImportError:
     pass

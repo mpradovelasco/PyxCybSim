@@ -29,6 +29,8 @@ class OpenAIProvider:
         user: str,
         max_output_tokens: int,
         temperature: float | None,
+        top_p: float | None,
+        stop_sequences: Sequence[str] | None,
         timeout_s: float,
     ) -> LLMResponse:
         kwargs = {
@@ -41,6 +43,11 @@ class OpenAIProvider:
         }
         if temperature is not None:
             kwargs["temperature"] = temperature
+        if top_p is not None:
+            kwargs["top_p"] = top_p
+        if stop_sequences is not None:
+            # OpenAI Responses API uses `stop` for stop sequences
+            kwargs["stop"] = list(stop_sequences)
 
         resp = self._client.responses.create(**kwargs, timeout=timeout_s)
         text = resp.output_text

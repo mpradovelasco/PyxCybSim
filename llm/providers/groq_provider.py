@@ -52,6 +52,8 @@ class GroqProvider:
         user: str,
         max_output_tokens: int,
         temperature: float | None,
+        top_p: float | None,
+        stop_sequences: Sequence[str] | None,
         timeout_s: float,
     ) -> LLMResponse:
         messages = [
@@ -66,6 +68,10 @@ class GroqProvider:
         }
         if temperature is not None:
             kwargs["temperature"] = temperature
+        if top_p is not None:
+            kwargs["top_p"] = top_p
+        if stop_sequences is not None:
+            kwargs["stop"] = list(stop_sequences)
 
         chat = self._client.chat.completions.create(**kwargs)
         text = chat.choices[0].message.content or ""

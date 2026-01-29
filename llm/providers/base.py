@@ -25,6 +25,8 @@ class Provider(Protocol):
         user: str,
         max_output_tokens: int,
         temperature: float | None,
+        top_p: float | None,
+        stop_sequences: Sequence[str] | None,
         timeout_s: float,
     ) -> LLMResponse:
         ...

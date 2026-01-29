@@ -37,12 +37,19 @@ class GeminiProvider:
         user: str,
         max_output_tokens: int,
         temperature: float | None,
+        top_p: float | None,
+        stop_sequences: Sequence[str] | None,
         timeout_s: float,
     ) -> LLMResponse:
         genai = self._genai
         cfg = {"max_output_tokens": max_output_tokens}
         if temperature is not None:
             cfg["temperature"] = temperature
+        if top_p is not None:
+            cfg["top_p"] = top_p
+        if stop_sequences is not None:
+            # google-generativeai uses stop_sequences
+            cfg["stop_sequences"] = list(stop_sequences)
 
         m = genai.GenerativeModel(model_name=model, system_instruction=system)
         r = m.generate_content(user, generation_config=cfg)

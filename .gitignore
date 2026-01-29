@@ -8,3 +8,5 @@ __pycache__/
 *.pyd
 *_checkpoints/
 *.egg-info/
+.pkmetrics_llm_cache
+/.jupyter_ystore.db

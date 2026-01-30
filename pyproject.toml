@@ -20,7 +20,7 @@ dependencies = [
 [project.optional-dependencies]
 excel = ["openpyxl"]
 llm = ["openai", "google-generativeai", "groq", "jupyter-ai", "jupyter-ai-magics"]
-all = ["pkmetrics[excel,openmodelica,llm]"]
+all = ["pkmetrics[excel,llm]"]
 
 [tool.setuptools]
 include-package-data = true

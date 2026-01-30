@@ -4,8 +4,6 @@ from openai import OpenAI
 from typing import List, Dict, Optional, Generator
 import json
 import threading
-from IPython.display import display, Markdown, Code
-from IPython.core.magic import register_line_cell_magic
 """
 Módulo de AI para Jupyter Lab - Integración con Anaconda AI Navigator
 
@@ -206,6 +204,15 @@ NOTAS IMPORTANTES:
 - Si el modelo genera "Typer", "pyjama" u otros artifacts, se limpian automáticamente
 - Para datos sensibles: SIEMPRE usar %localai, nunca %ai
 """
+
+# IPython is optional: ai_helper should import cleanly under pytest/CLI.
+try:
+    from IPython import get_ipython
+    from IPython.display import display, Markdown, Code
+except Exception:  # pragma: no cover
+    get_ipython = None  # type: ignore[assignment]
+    display = Markdown = Code = None  # type: ignore[assignment]
+
 
 class AINavigator:
     """
@@ -676,77 +683,88 @@ def get_ai_instance(port=8080):
     return _ai_instance
 
 
-# Magic Commands
-try:
-    from IPython import get_ipython
-    
+# Magic Commands (only register inside a live IPython shell)
+def _register_ipython_magics() -> None:
+    """Register %local* magics when running inside IPython/Jupyter.
+
+    This function is intentionally safe to import under pytest/CLI:
+    if there is no active IPython shell, it becomes a no-op.
+    """
+    if get_ipython is None:
+        return
+
+    ip = get_ipython()
+    if ip is None:
+        # IPython is installed but no active shell (pytest/CLI).
+        return
+
+    from IPython.core.magic import register_line_cell_magic
+
     @register_line_cell_magic
     def localai(line, cell=None):
-        """
-        Tu IA local (Anaconda AI Navigator)
-        """
+        """Tu IA local (Anaconda AI Navigator)."""
         ai = get_ai_instance()
         prompt = cell if cell else line
-        
+
         if not prompt.strip():
             print("❌ Ej: %localai qué es Python?")
             return
-        
+
         print("🤖 [LOCAL] Pensando...\n")
         response = ai.chat(prompt)
         display(Markdown(response))
-    
+
     @register_line_cell_magic
     def localcode(line, cell=None):
-        """Genera código con tu IA local"""
+        """Genera código con tu IA local."""
         ai = get_ai_instance()
         prompt = cell if cell else line
-        
+
         if not prompt.strip():
             print("❌ Ej: %localcode función ordenar lista")
             return
-        
+
         print("💻 [LOCAL] Generando código...\n")
         code = ai.code(prompt)
         display(Markdown(f"```python\n{code}\n```"))
-    
+
     @register_line_cell_magic
     def localexplain(line, cell=None):
-        """Explica código con tu IA local"""
+        """Explica código con tu IA local."""
         ai = get_ai_instance()
         code = cell if cell else line
-        
+
         if not code.strip():
             print("❌ Proporciona código")
             return
-        
+
         print("📖 [LOCAL] Analizando...\n")
         explanation = ai.explain(code)
         display(Markdown(explanation))
-    
+
     @register_line_cell_magic
     def localstream(line, cell=None):
-        """Streaming con tu IA local"""
+        """Streaming con tu IA local."""
         ai = get_ai_instance()
         prompt = cell if cell else line
-        
+
         print("🤖 [LOCAL] ", end="", flush=True)
         for chunk in ai.chat_stream(prompt):
             print(chunk, end="", flush=True)
         print()
-    
+
     @register_line_cell_magic
     def localreset(line):
-        """Reinicia conversación local"""
+        """Reinicia conversación local."""
         ai = get_ai_instance()
         ai.reset_conversation()
+
     if os.getenv("LLM_VERBOSE", "0") == "1":
-        print("✅ Magic commands LOCALES registrados:")
-        print("""   %localai, %%localai, %localcode, %%localcode, %localexplain, %%localexplain, 
-        %localstream, %localreset""")
-    
-except ImportError:
-    pass
+        print("✅ Magic commands LOCALES registrados: %localai, %localcode, %localexplain, %localstream, %localreset")
+
+
+# Register magics at import time, but safely (no-op under pytest/CLI).
+_register_ipython_magics()
     
 
 def switch_model(port=8080):

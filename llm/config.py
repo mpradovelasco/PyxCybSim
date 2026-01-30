@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Sequence
 
-ProviderName = Literal["openai", "gemini", "groq"]
+ProviderName = Literal["openai", "gemini", "groq", "local"]
 
 
 @dataclass(frozen=True)
@@ -37,3 +37,25 @@ class LLMConfig:
     # Retry
     max_retries: int = 4
     backoff_base_s: float = 0.8
+
+    # Local OpenAI-compatible HTTP server (used when provider == "local")
+    local_base_url: str = "http://127.0.0.1:8000"
+    # Optional split endpoints: use different servers/ports for generation vs embeddings.
+    # If set, these override `local_base_url` for the respective operation.
+    local_generate_base_url: str | None = None
+    local_embed_base_url: str | None = None
+
+    local_api_key: str | None = None
+
+    # Many OpenAI-compatible servers implement /v1/chat/completions but not /v1/responses.
+    # If your local server supports /v1/responses, set this to True.
+    local_use_responses: bool = False
+
+    # Path overrides (rarely needed). Defaults target common OpenAI-compatible servers.
+    local_chat_completions_path: str = "/v1/chat/completions"
+    local_responses_path: str = "/v1/responses"
+    local_embeddings_path: str = "/v1/embeddings"
+
+    # Legacy prompt-based completions endpoint (optional). Used as a fallback for
+    # models/servers that do not accept chat-style messages.
+    local_completions_path: str = "/v1/completions"

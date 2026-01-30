@@ -18,6 +18,7 @@ dependencies:
   # --- Utilities / infrastructure ---
   - rich
   - pydantic
+  - pytest
 
   # --- Jupyter ---
   - jupyterlab

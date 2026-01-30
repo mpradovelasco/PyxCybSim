@@ -9,7 +9,14 @@ from typing import Any, Sequence
 
 from .cache import DiskCache, CacheRecord
 from .config import LLMConfig, ProviderName
-from .providers import OpenAIProvider, GeminiProvider, GroqProvider, Provider
+from .providers import (
+    OpenAIProvider,
+    GeminiProvider,
+    GroqProvider,
+    LocalHTTPProvider,
+    LocalHTTPConfig,
+    Provider,
+)
 
 
 @dataclass(frozen=True)
@@ -48,6 +55,7 @@ class LLMClient:
       - Optional disk cache for embed() keyed by (provider, embedding model, text hash)
       - Retries with exponential backoff for transient failures
       - Provider-specific default embedding model (configurable)
+      - Local provider can use separate base URLs for generation vs embeddings
     """
 
     def __init__(
@@ -70,20 +78,41 @@ class LLMClient:
         else:
             gen_name = cfg.generate_provider or cfg.provider
             emb_name = cfg.embed_provider or cfg.provider
-            self.generate_provider = generate_provider or self._make_provider(gen_name)
-            self.embed_provider = embed_provider or self._make_provider(emb_name)
+
+            # For the local HTTP provider, allow separate base URLs for generation vs embeddings.
+            if gen_name == "local":
+                gen_local_url = cfg.local_generate_base_url or cfg.local_base_url
+                self.generate_provider = generate_provider or self._make_provider(gen_name, local_base_url=gen_local_url)
+            else:
+                self.generate_provider = generate_provider or self._make_provider(gen_name)
+
+            if emb_name == "local":
+                emb_local_url = cfg.local_embed_base_url or cfg.local_base_url
+                self.embed_provider = embed_provider or self._make_provider(emb_name, local_base_url=emb_local_url)
+            else:
+                self.embed_provider = embed_provider or self._make_provider(emb_name)
 
         emb_dir = cfg.embedding_cache_dir or (cfg.cache_dir / "embeddings")
         self._embed_cache = DiskCache(emb_dir)
 
-    @staticmethod
-    def _make_provider(name: ProviderName) -> Provider:
+    def _make_provider(self, name: ProviderName, *, local_base_url: str | None = None) -> Provider:
         if name == "openai":
             return OpenAIProvider()
         if name == "gemini":
             return GeminiProvider()
         if name == "groq":
             return GroqProvider()
+        if name == "local":
+            lcfg = LocalHTTPConfig(
+                base_url=(local_base_url or self.cfg.local_base_url),
+                api_key=self.cfg.local_api_key,
+                use_responses=self.cfg.local_use_responses,
+                chat_completions_path=self.cfg.local_chat_completions_path,
+                completions_path=self.cfg.local_completions_path,
+                responses_path=self.cfg.local_responses_path,
+                embeddings_path=self.cfg.local_embeddings_path,
+            )
+            return LocalHTTPProvider(lcfg)
         raise ValueError(f"Unknown provider: {name}")
 
     def _retry_sleep(self, attempt: int) -> None:
@@ -207,13 +236,11 @@ class LLMClient:
         out: list[list[float]] = []
         to_embed: list[str] = []
         to_embed_idx: list[int] = []
-
         for i, t in enumerate(texts_s):
+            # Fast path: when embedding cache is disabled, directly call provider.
+# Avoid placeholder/index bookkeeping used only for per-text caching.
             if not use_cache:
-                to_embed.append(t)
-                to_embed_idx.append(i)
-                continue
-
+                return self.embed_provider.embed(model=emb_model, texts=texts_s, timeout_s=self.cfg.timeout_s)
             payload = {
                 "kind": "embed",
                 "provider": self.embed_provider.name,

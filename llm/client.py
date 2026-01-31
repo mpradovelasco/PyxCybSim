@@ -140,6 +140,14 @@ class LLMClient:
             raise ValueError("embed texts must contain at least one non-empty string")
         return out
 
+    def clear_cache(self) -> None:
+        if self.cache is not None:
+            self.cache.clear()
+    
+    def clear_embed_cache(self) -> None:
+        if self._embed_cache is not None:
+            self._embed_cache.clear()
+    
     def ask(
         self,
         user: str,
@@ -163,6 +171,8 @@ class LLMClient:
         stop = self.cfg.stop_sequences if stop_sequences is None else stop_sequences
 
         key_payload = {
+            "cache_schema": 2,  # bump this when provider/parsing logic changes
+            "provider_schema": 1, # bump when provider changes
             "provider": self.generate_provider.name,
             "model": model_,
             "system": system_,

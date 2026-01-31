@@ -49,3 +49,21 @@ class DiskCache:
             "meta": rec.meta,
         }
         p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def clear(self) -> None:
+        """Delete all cached records in this cache directory."""
+        if not self.cache_dir.exists():
+            return
+        for p in self.cache_dir.glob("*.json"):
+            try:
+                p.unlink()
+            except FileNotFoundError:
+                pass
+
+    def clear_key(self, key: str) -> None:
+        """Delete a single cached record by key (no-op if missing)."""
+        p = self.path_for_key(key)
+        try:
+            p.unlink()
+        except FileNotFoundError:
+            pass

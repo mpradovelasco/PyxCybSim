@@ -39,7 +39,7 @@ class LLMConfig:
     backoff_base_s: float = 0.8
 
     # Local OpenAI-compatible HTTP server (used when provider == "local")
-    local_base_url: str = "http://127.0.0.1:8000"
+    local_base_url: str = "http://127.0.0.1:8080"
     # Optional split endpoints: use different servers/ports for generation vs embeddings.
     # If set, these override `local_base_url` for the respective operation.
     local_generate_base_url: str | None = None

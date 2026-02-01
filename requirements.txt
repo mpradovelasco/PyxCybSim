@@ -14,7 +14,7 @@ kiwisolver==1.4.9
     # via matplotlib
 matplotlib==3.10.8
     # via pkmetrics (pyproject.toml)
-numpy==2.4.0
+numpy==2.4.2
     # via
     #   pkmetrics (pyproject.toml)
     #   contourpy

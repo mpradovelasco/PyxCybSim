@@ -36,7 +36,7 @@ python -m ipykernel install --user --name om_env --display-name "Python (om_env)
 
 ```
 cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
-python -m pip install -e ".[excel]"
+python -m pip install -e ".[all]"
 ```
 
 ### Launch JupyterLab

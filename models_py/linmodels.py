@@ -272,7 +272,11 @@ class LinSystem:
         (e.g. continuous integration with odeint or discrete ZOH simulation).
         This method is a thin wrapper delegating to the generic simulators
         defined in `models_py.linmodels`.
-    rhs(t, A, u) [optional]
+        Currently, simulate can manage odeint and zoh integration. The zoh integrator
+        uses a uniform grid with dt step (defined by user or forced by the minimal 
+        distance between sample instant in the temporal grid). Final instant samples
+        are chosen as the closest points in the temporal grid.         
+    rhs(t, A, u) [optional] 
         Right-hand side of the state equation, mainly intended for debugging
         or diagnostic purposes.
     Design Rationale
@@ -624,7 +628,6 @@ def simulate_zoh(
           zoh_cache.get(K, B, dt_float) -> (Ad, Bd) or None
           zoh_cache.set(K, B, dt_float, (Ad, Bd))
         Works without cache.
-
     Returns
     -------
     (t_out, A_out)

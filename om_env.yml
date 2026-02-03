@@ -14,6 +14,7 @@ dependencies:
   - matplotlib
   - pint
   - sympy
+  - joblib
 
   # --- Utilities / infrastructure ---
   - rich
@@ -34,5 +35,4 @@ dependencies:
       - groq
 
       # Jupyter AI
-      - jupyter-ai==3.0.0b9
-      - jupyter-ai-magics==3.0.0b7
+      - "jupyter-ai[all]==3.0.0b9"

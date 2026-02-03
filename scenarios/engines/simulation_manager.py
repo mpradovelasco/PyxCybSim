@@ -434,7 +434,6 @@ class SimulationManager:
         """Run a batch of simulations."""
         if self.backend == "serial" or self.n_jobs == 1:
             return [self._run_job(job, spec, return_params=return_params) for job in jobs]
-
         from joblib import Parallel, delayed
 
         # Note: caches are per-process by default under joblib.
@@ -523,7 +522,6 @@ class SimulationManager:
 
         elif spec.method == "zoh":
             zoh_cache = _ZOHCacheAdapter(self._zoh_cache) if self._zoh_cache is not None else None
-
             if spec.zoh_policy == "uniform":
                 t_out, A_out = simulate_zoh(
                     mats,

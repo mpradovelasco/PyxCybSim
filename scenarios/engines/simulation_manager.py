@@ -17,6 +17,11 @@ Notes
 This module targets the current LTI refactorization (LinModel/LinMatrices) in
 PKMetrics. A similar manager can be implemented later for non-linear models
 following the same high-level API (SimSpec/SimJob/SimResult).
+
+Before start jupyter lab and using this module is relevat to do (powershell):
+$env:MKL_NUM_THREADS="1"
+$env:OMP_NUM_THREADS="1"
+$env:NUMEXPR_NUM_THREADS="1"
 """
 
 from __future__ import annotations

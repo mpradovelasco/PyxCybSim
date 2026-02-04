@@ -13,7 +13,10 @@ PKMetrics itself is **not included in the YAML files** and must be installed **a
 - Install Miniconda/Anaconda
 - Avoid install spyder in base environment.
 - Keep base environment as clean as possible
-
+- Avoid mixing packages with the same name from different channels (this help avoiding variants of multithreading)
+```
+conda config --env --set channel_priority strict  
+```
 ----------
 
 ## 2. Base execution environment (Jupyter / OpenModelica)

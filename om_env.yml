@@ -15,6 +15,10 @@ dependencies:
   - pint
   - sympy
   - joblib
+  - threadpoolctl
+  - "blas=*=mkl"
+  - mkl
+  - intel-openmp
 
   # --- Utilities / infrastructure ---
   - rich

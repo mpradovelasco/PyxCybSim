@@ -18,6 +18,9 @@ This module targets the current LTI refactorization (LinModel/LinMatrices) in
 PKMetrics. A similar manager can be implemented later for non-linear models
 following the same high-level API (SimSpec/SimJob/SimResult).
 
+SimulationManager instances must be closed (.close()) after use in parallel 
+works, to liberate processes pool.
+
 Before start jupyter lab and using this module is relevat to do (powershell):
 $env:MKL_NUM_THREADS="1"
 $env:OMP_NUM_THREADS="1"
@@ -303,6 +306,13 @@ def _hash_overrides(overrides: Dict[str, Any]) -> str:
     return h.hexdigest()
 
 
+def _get_parallel(self):
+    if self._parallel is None:
+        from joblib import Parallel
+        self._parallel = Parallel(n_jobs=self.n_jobs, verbose=self.verbose)
+    return self._parallel
+
+    
 def safe_update_params(params: Any, overrides: Dict[str, Any]) -> Any:
     """Return a *new* effective parameter object from base params + overrides.
 
@@ -394,7 +404,6 @@ class SimulationManager:
     verbose
         Passed to joblib.Parallel.
     """
-
     def __init__(
         self,
         model: "LinModel",
@@ -422,14 +431,55 @@ class SimulationManager:
 
         if self.backend not in ("serial", "joblib"):
             raise ValueError("backend must be 'serial' or 'joblib'")
+            
+        self._parallel = None
 
+    
+    # For protocol contexts
+    def __enter__(self):
+        return self
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+   
     def clear_cache(self) -> None:
         """Clear internal caches (ZOH discretization and/or matrices)."""
         if self._zoh_cache is not None:
             self._zoh_cache.clear()
         if self._mats_cache is not None:
             self._mats_cache.clear()
+    
+    @staticmethod
+    def _chunk_jobs(jobs: Sequence["SimJob"], chunk_size: int) -> List[Sequence["SimJob"]]:
+        """
+        Split jobs into contiguous chunks of size <= chunk_size.
 
+        Note that if len(jobs) is not divisible by chunk_size the last slice is truncated
+        to the last value in list. Pyhon never gives errors by out of order.
+        """
+        return [jobs[i : i + chunk_size] for i in range(0, len(jobs), chunk_size)]
+
+    def _run_chunk(
+        self,
+        chunk: Sequence["SimJob"],
+        spec: "SimSpec",
+        *,
+        return_params: bool,
+    ) -> List["SimResult"]:
+        """Run a chunk of jobs serially (used to amortize joblib overhead)."""
+        return [self._run_job(job, spec, return_params=return_params) for job in chunk]
+
+    
+    def close(self) -> None:
+        par = getattr(self, "_parallel", None)
+        if par is None:
+            return
+        try:
+            # joblib.Parallel soporta context manager
+            par.__exit__(None, None, None)
+        finally:
+            self._parallel = None
+            
+    
     def run(
         self,
         jobs: Sequence["SimJob"],
@@ -466,8 +516,9 @@ class SimulationManager:
         """
         if self.backend == "serial" or self.n_jobs == 1:
             return [self._run_job(job, spec, return_params=return_params) for job in jobs]
-            
-        from joblib import Parallel, delayed
+        else:
+            par = self._get_parallel()
+        from joblib import delayed
 
         if chunk_size is not None and n_chunks is not None:
                 raise ValueError("Provide at most one of chunk_size or n_chunks.")
@@ -477,35 +528,20 @@ class SimulationManager:
             chunk_size = int(ceil(len(jobs) / int(n_chunks))) if len(jobs) > 0 else 1
         if chunk_size is None:
             # Legacy behavior: one joblib task per job.
-            return Parallel(n_jobs=self.n_jobs, verbose=self.verbose)(
+            return par(n_jobs=self.n_jobs, verbose=self.verbose)(
                 delayed(self._run_job)(job, spec, return_params=return_params) for job in jobs
             )
         if chunk_size <= 0:
             raise ValueError("chunk_size must be positive.")
+            
         # Parallelize by chunks
         chunks = self._chunk_jobs(jobs, int(chunk_size))
-        out_chunks = Parallel(n_jobs=self.n_jobs, verbose=self.verbose)(
+        out_chunks = par(n_jobs=self.n_jobs, verbose=self.verbose)(
             delayed(self._run_chunk)(chunk, spec, return_params=return_params) for chunk in chunks
         )
         # Flatten preserving original order (chunk order preserves job order)
         return [r for chunk in out_chunks for r in chunk]
     
-    @staticmethod
-    def _chunk_jobs(jobs: Sequence["SimJob"], chunk_size: int) -> List[Sequence["SimJob"]]:
-        """Split jobs into contiguous chunks of size <= chunk_size."""
-        return [jobs[i : i + chunk_size] for i in range(0, len(jobs), chunk_size)]
-
-    def _run_chunk(
-        self,
-        chunk: Sequence["SimJob"],
-        spec: "SimSpec",
-        *,
-        return_params: bool,
-    ) -> List["SimResult"]:
-        """Run a chunk of jobs serially (used to amortize joblib overhead)."""
-        return [self._run_job(job, spec, return_params=return_params) for job in chunk]
-            
-
     def run_one(
         self,
         overrides: Dict[str, Any],

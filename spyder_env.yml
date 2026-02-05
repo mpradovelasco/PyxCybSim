@@ -6,13 +6,23 @@ dependencies:
   - python=3.12
   - pip
 
-  # Scientific stack
+  # --- Scientific / engineering stack ---
   - numpy
   - scipy
   - pandas
   - matplotlib
   - pint
   - sympy
+  - joblib
+  - threadpoolctl
+  - "blas=*=mkl"
+  - mkl
+  - intel-openmp
+
+  # --- Utilities / infrastructure ---
+  - rich
+  - pydantic
+  - pytest
 
   # IDE: Spyder
   - spyder
@@ -20,12 +30,9 @@ dependencies:
   # Qt stack (usually pulled in by spyder, but keeping explicit helps stability)
   - pyqt
 
-  # Optional quality-of-life utilities
-  - rich
-  - pydantic
-
   # LLM providers (pip is the most reliable source)
   - pip:
+      # Provider SDKs
       - openai
-      - google-generativeai
+      - google-genai
       - groq

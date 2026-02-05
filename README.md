@@ -24,7 +24,7 @@ conda config --env --set channel_priority strict
 ### Create environment (change C:\DESARROLLOYDATOS\Areas\Working\Python by wished path and assure access to om_env.yml)
 
 ```
-conda env create -f om_env.yml --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\om_env
+conda env create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\om_env --file om_env.yml
 
 conda config --append envs_dirs C:\DESARROLLOYDATOS\Areas\Working\Python
 ```
@@ -63,7 +63,7 @@ jupyter lab
 From base environment:
 
 ```
-conda create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\spyder_env -c conda-forge --override-channels --solver=classic python=3.12 "spyder=6.0.*" "spyder-kernels=3.0.*" -y
+conda create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\spyder_env --file spyder_env.yml
 ```
 
 ### Activate
@@ -76,7 +76,7 @@ conda activate spyder_env
 
 ```
 cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
-python -m pip install -e ".[excel]"
+python -m pip install -e ".[excel,dev,llm,om]"
 ```
 
 ### Launch Spyder

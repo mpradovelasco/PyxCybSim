@@ -16,9 +16,10 @@ dependencies:
   - sympy
   - joblib
   - threadpoolctl
-  - "blas=*=mkl"
-  - mkl
-  - intel-openmp
+  
+  # --- BLAS / OpenMP (estable) ---
+  - blas=*=openblas
+  - libopenblas
 
   # --- Utilities / infrastructure ---
   - rich

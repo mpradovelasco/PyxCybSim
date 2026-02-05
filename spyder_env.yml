@@ -15,9 +15,10 @@ dependencies:
   - sympy
   - joblib
   - threadpoolctl
-  - "blas=*=mkl"
-  - mkl
-  - intel-openmp
+  
+  # --- BLAS / OpenMP (estable) ---
+  - blas=*=openblas
+  - libopenblas
 
   # --- Utilities / infrastructure ---
   - rich
@@ -28,6 +29,7 @@ dependencies:
   - spyder
   - spyder-kernels
   # Qt stack (usually pulled in by spyder, but keeping explicit helps stability)
+  - qt
   - pyqt
 
   # LLM providers (pip is the most reliable source)

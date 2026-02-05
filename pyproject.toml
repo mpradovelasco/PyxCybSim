@@ -7,20 +7,33 @@ name = "pkmetrics"
 version = "0.1.0"
 description = "PKMetrics: utilities for PK modeling, simulation experiments, and metrics."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
-  "numpy>=2.4.1",
+  "numpy",
   "scipy",
   "pandas",
   "matplotlib",
   "pint",
-  "OMPython",
+  "sympy",
+  "joblib",
+  "threadpoolctl",
+  "rich",
+  "pydantic",
 ]
 
 [project.optional-dependencies]
+# Matches your om_env.yml content, but keeps non-library tooling optional.
+jupyter = ["jupyterlab", "ipykernel", "widgetsnbextension", "jupyterlab_widgets"]
+dev = ["pytest"]
 excel = ["openpyxl"]
-llm = ["openai", "google-generativeai", "groq", "jupyter-ai", "jupyter-ai-magics"]
-all = ["pkmetrics[excel,llm]"]
+
+# Matches your om_env.yml pip section (note google-genai naming + jupyter-ai beta pin).
+llm = ["openai", "google-genai", "groq", "jupyter-ai[all]==3.0.0b9"]
+
+# Not in om_env.yml, but commonly needed for OpenModelica integration.
+om = ["OMPython"]
+
+all = ["pkmetrics[excel,llm,om,jupyter,dev]"]
 
 [tool.setuptools]
 include-package-data = true

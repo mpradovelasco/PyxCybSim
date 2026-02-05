@@ -1,0 +1,52 @@
+name: om_env
+channels:
+  - conda-forge
+
+dependencies:
+  # --- Core runtime ---
+  - python=3.12
+  - pip
+
+  # --- Scientific / engineering stack ---
+  - numpy
+  - scipy
+  - pandas
+  - matplotlib
+  - pint
+  - sympy
+  - joblib
+  - threadpoolctl
+  
+  # --- BLAS / OpenMP (estable) ---
+  - blas=*=openblas
+  - libopenblas
+
+  # --- Utilities / infrastructure ---
+  - rich
+  - pydantic
+  - pytest
+
+  # --- Jupyter ---
+  - jupyterlab
+  - ipykernel
+  - widgetsnbextension
+  - jupyterlab_widgets
+  
+  # --- ML stack (CPU, simple) ---
+  - scikit-learn
+  
+  # Deep learning (CPU)
+  - pytorch
+  - torchvision
+  - torchaudio
+  # Para GPU mejor crear otro entorno
+  
+  # --- LLM ecosystem (pip-only) ---
+  - pip:
+      # Provider SDKs
+      - openai
+      - google-genai
+      - groq
+
+      # Jupyter AI
+      - "jupyter-ai[all]==3.0.0b9"

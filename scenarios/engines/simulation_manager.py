@@ -27,6 +27,7 @@ $env:NUMEXPR_NUM_THREADS="1"
 from __future__ import annotations
 
 from dataclasses import dataclass, fields, is_dataclass, replace
+from math import ceil
 from collections import OrderedDict
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union, Literal, TypeAlias
 
@@ -434,17 +435,76 @@ class SimulationManager:
         jobs: Sequence["SimJob"],
         spec: "SimSpec",
         *,
+        chunk_size: Optional[int] = None,
+        n_chunks: Optional[int] = None,
         return_params: bool = True,
     ) -> List["SimResult"]:
-        """Run a batch of simulations."""
+        """
+        Run a batch of simulations.
+
+        Parameters
+        ----------
+        jobs
+            Sequence of simulation jobs.
+        spec
+            Common simulation specification.
+        chunk_size
+            If provided and backend="joblib", jobs are grouped into chunks of this
+            size and parallelized at the chunk level. Each worker executes its chunk
+            serially. This greatly reduces joblib overhead for many small jobs and
+            improves cache locality within each process.
+        n_chunks
+            Alternative to ``chunk_size``. If provided, ``chunk_size`` is computed as
+            ``ceil(len(jobs) / n_chunks)``. Useful when you want a fixed number of
+            tasks submitted to joblib (e.g., 8 chunks on an 8-core machine).
+        return_params
+            If True, include effective parameters in each SimResult.
+        Notes
+        -----
+        - If both ``chunk_size`` and ``n_chunks`` are provided, a ValueError is raised.
+        - With joblib, caches are per-process.
+        """
         if self.backend == "serial" or self.n_jobs == 1:
             return [self._run_job(job, spec, return_params=return_params) for job in jobs]
+            
         from joblib import Parallel, delayed
 
-        # Note: caches are per-process by default under joblib.
-        return Parallel(n_jobs=self.n_jobs, verbose=self.verbose)(
-            delayed(self._run_job)(job, spec, return_params=return_params) for job in jobs
+        if chunk_size is not None and n_chunks is not None:
+                raise ValueError("Provide at most one of chunk_size or n_chunks.")
+        if n_chunks is not None:
+            if n_chunks <= 0:
+                raise ValueError("n_chunks must be positive.")
+            chunk_size = int(ceil(len(jobs) / int(n_chunks))) if len(jobs) > 0 else 1
+        if chunk_size is None:
+            # Legacy behavior: one joblib task per job.
+            return Parallel(n_jobs=self.n_jobs, verbose=self.verbose)(
+                delayed(self._run_job)(job, spec, return_params=return_params) for job in jobs
+            )
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be positive.")
+        # Parallelize by chunks
+        chunks = self._chunk_jobs(jobs, int(chunk_size))
+        out_chunks = Parallel(n_jobs=self.n_jobs, verbose=self.verbose)(
+            delayed(self._run_chunk)(chunk, spec, return_params=return_params) for chunk in chunks
         )
+        # Flatten preserving original order (chunk order preserves job order)
+        return [r for chunk in out_chunks for r in chunk]
+    
+    @staticmethod
+    def _chunk_jobs(jobs: Sequence["SimJob"], chunk_size: int) -> List[Sequence["SimJob"]]:
+        """Split jobs into contiguous chunks of size <= chunk_size."""
+        return [jobs[i : i + chunk_size] for i in range(0, len(jobs), chunk_size)]
+
+    def _run_chunk(
+        self,
+        chunk: Sequence["SimJob"],
+        spec: "SimSpec",
+        *,
+        return_params: bool,
+    ) -> List["SimResult"]:
+        """Run a chunk of jobs serially (used to amortize joblib overhead)."""
+        return [self._run_job(job, spec, return_params=return_params) for job in chunk]
+            
 
     def run_one(
         self,

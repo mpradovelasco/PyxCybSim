@@ -306,12 +306,6 @@ def _hash_overrides(overrides: Dict[str, Any]) -> str:
     return h.hexdigest()
 
 
-def _get_parallel(self):
-    if self._parallel is None:
-        from joblib import Parallel
-        self._parallel = Parallel(n_jobs=self.n_jobs, verbose=self.verbose)
-    return self._parallel
-
     
 def safe_update_params(params: Any, overrides: Dict[str, Any]) -> Any:
     """Return a *new* effective parameter object from base params + overrides.
@@ -381,6 +375,30 @@ class _ZOHCacheAdapter:
         self._cache.set(self._key(K, B, dt), value)
 
 
+def _worker_run_chunk(
+    model: "LinModel",
+    variant_default: "Variant",
+    cache_zoh: bool,
+    cache_mats: bool,
+    max_cache: int,
+    chunk: Sequence["SimJob"],
+    spec: "SimSpec",
+    return_params: bool,
+) -> List["SimResult"]:
+    # Manager local, serial: evita joblib dentro del worker y evita picklear locks.
+    mgr = SimulationManager(
+        model,
+        variant_default=variant_default,
+        cache_zoh=cache_zoh,
+        cache_mats=cache_mats,
+        max_cache=max_cache,
+        n_jobs=1,
+        backend="serial",
+        verbose=0,
+    )
+    return [mgr._run_job(job, spec, return_params=return_params) for job in chunk]
+
+
 class SimulationManager:
     """Orchestrate batch simulations for a LinModel.
 
@@ -434,41 +452,7 @@ class SimulationManager:
             
         self._parallel = None
 
-    
-    # For protocol contexts
-    def __enter__(self):
-        return self
-    def __exit__(self, exc_type, exc, tb):
-        self.close()
-   
-    def clear_cache(self) -> None:
-        """Clear internal caches (ZOH discretization and/or matrices)."""
-        if self._zoh_cache is not None:
-            self._zoh_cache.clear()
-        if self._mats_cache is not None:
-            self._mats_cache.clear()
-    
-    @staticmethod
-    def _chunk_jobs(jobs: Sequence["SimJob"], chunk_size: int) -> List[Sequence["SimJob"]]:
-        """
-        Split jobs into contiguous chunks of size <= chunk_size.
 
-        Note that if len(jobs) is not divisible by chunk_size the last slice is truncated
-        to the last value in list. Pyhon never gives errors by out of order.
-        """
-        return [jobs[i : i + chunk_size] for i in range(0, len(jobs), chunk_size)]
-
-    def _run_chunk(
-        self,
-        chunk: Sequence["SimJob"],
-        spec: "SimSpec",
-        *,
-        return_params: bool,
-    ) -> List["SimResult"]:
-        """Run a chunk of jobs serially (used to amortize joblib overhead)."""
-        return [self._run_job(job, spec, return_params=return_params) for job in chunk]
-
-    
     def close(self) -> None:
         par = getattr(self, "_parallel", None)
         if par is None:
@@ -478,7 +462,15 @@ class SimulationManager:
             par.__exit__(None, None, None)
         finally:
             self._parallel = None
-            
+
+    def _get_parallel(self):
+        if self._parallel is None:
+            from joblib import Parallel
+            par = Parallel(n_jobs=self.n_jobs, verbose=self.verbose)
+            par.__enter__()          # <- imprescindible si luego llamas __exit__()
+            self._parallel = par
+        return self._parallel
+
     
     def run(
         self,
@@ -516,28 +508,47 @@ class SimulationManager:
         """
         if self.backend == "serial" or self.n_jobs == 1:
             return [self._run_job(job, spec, return_params=return_params) for job in jobs]
-        else:
-            par = self._get_parallel()
+        
         from joblib import delayed
+        par = self._get_parallel()
 
+        # chunk_size
         if chunk_size is not None and n_chunks is not None:
                 raise ValueError("Provide at most one of chunk_size or n_chunks.")
         if n_chunks is not None:
             if n_chunks <= 0:
                 raise ValueError("n_chunks must be positive.")
             chunk_size = int(ceil(len(jobs) / int(n_chunks))) if len(jobs) > 0 else 1
+
+        # legacy: una tarea por job, pero usando el worker por chunk (chunk de tamaño 1)
         if chunk_size is None:
-            # Legacy behavior: one joblib task per job.
-            return par(n_jobs=self.n_jobs, verbose=self.verbose)(
-                delayed(self._run_job)(job, spec, return_params=return_params) for job in jobs
-            )
+            chunk_size = 1
+
         if chunk_size <= 0:
             raise ValueError("chunk_size must be positive.")
             
         # Parallelize by chunks
         chunks = self._chunk_jobs(jobs, int(chunk_size))
-        out_chunks = par(n_jobs=self.n_jobs, verbose=self.verbose)(
-            delayed(self._run_chunk)(chunk, spec, return_params=return_params) for chunk in chunks
+
+        # Captura SOLO valores picklables
+        model = self.model
+        variant_default = self.variant_default
+        cache_zoh = self.cache_zoh
+        cache_mats = self.cache_mats
+        max_cache = self.max_cache
+
+        out_chunks = par(
+            delayed(_worker_run_chunk)(
+                model,
+                variant_default,
+                cache_zoh,
+                cache_mats,
+                max_cache,
+                chunk,
+                spec,
+                return_params,
+            )
+            for chunk in chunks
         )
         # Flatten preserving original order (chunk order preserves job order)
         return [r for chunk in out_chunks for r in chunk]
@@ -561,11 +572,33 @@ class SimulationManager:
         *,
         variant: Optional["Variant"] = None,
     ) -> Tuple[Any, "LinMatrices"]:
-        """Build matrices for given overrides.
+        """
+        Build and return system matrices for a given set of parameter overrides.
 
+        This method applies ``overrides`` to the model parameters (without mutation),
+        builds the corresponding extended matrices via the model builder, and returns
+        either the extended or core realization depending on ``variant``. When enabled,
+        results are cached per (variant, overrides) to avoid repeated matrix builds.
+        Parameters
+        ----------
+        overrides
+            Parameter values overriding the model defaults for this run.
+        variant
+            Requested realization ("extended" or "core"). If None, uses the manager
+            default.
         Returns
         -------
-        (params_eff, mats_variant)
+        (params_eff, mats)
+            Effective parameters used for the build and the corresponding LinMatrices.
+        Contract
+        --------
+        - ``mats.K, mats.B, mats.C, mats.D`` always correspond to the requested variant
+          ("core" or "extended") and are the *only* matrices used for simulation.
+        - ``mats.meta`` contains metadata for the current variant (e.g. ``Cs``,
+          units, names).
+        - ``mats.meta["core"]`` (in extended) and ``mats.meta["_extended"]`` (in core)
+          are provided for reference and diagnostics only; they must not be used for
+          simulation or numerical computations.
         """
         v = variant or self.variant_default
 
@@ -584,18 +617,69 @@ class SimulationManager:
         if v == "extended":
             mats = mats_ext
         elif v == "core":
-            core = (mats_ext.meta or {}).get("core")
+            # Mirror LinSystem.core()/extended() behavior without instantiating
+            # a LinSystem (keep the manager lightweight).
+            meta_ext: Dict[str, Any] = dict(mats_ext.meta or {})
+            core = meta_ext.get("core")
             if core is None:
                 raise KeyError(
                     "Requested variant='core' but mats.meta['core'] is missing. "
                     "Ensure the model builder stores core matrices in meta['core']."
                 )
+            if "K" not in core or "B" not in core:
+                raise KeyError("mats.meta['core'] must contain at least 'K' and 'B'.")
+
+            Kc = core["K"]
+            Bc = core["B"]
+            nc = int(np.asarray(Kc).shape[0])
+
+            # Start from extended metadata (so common entries like units are preserved)
+            meta_core: Dict[str, Any] = dict(meta_ext)
+            meta_core["variant"] = "core"
+
+            # Prefer explicit core entries when provided.
+            if core.get("Cs") is not None:
+                meta_core["Cs"] = core["Cs"]
+            else:
+                # If extended Cs happens to match core dimensions, keep it.
+                Cs_ext = meta_ext.get("Cs")
+                if isinstance(Cs_ext, dict):
+                    ok = True
+                    for Cname, Cmat in Cs_ext.items():
+                        try:
+                            if np.asarray(Cmat).shape[1] != nc:
+                                ok = False
+                                break
+                        except Exception:
+                            ok = False
+                            break
+                    if ok:
+                        meta_core["Cs"] = Cs_ext
+                    else:
+                        meta_core.pop("Cs", None)
+
+            if core.get("state_names") is not None:
+                meta_core["state_names"] = core["state_names"]
+            if core.get("input_names") is not None:
+                meta_core["input_names"] = core["input_names"]
+
+            # Store a back-reference to the extended realization (as LinSystem.core()).
+            meta_core.setdefault("_extended", {})
+            if not meta_core.get("_extended"):
+                meta_core["_extended"] = {
+                    "K": mats_ext.K,
+                    "B": mats_ext.B,
+                    "Cs": meta_ext.get("Cs"),
+                    "state_names": meta_ext.get("state_names"),
+                    "input_names": meta_ext.get("input_names"),
+                }
+
             mats = LinMatrices(
-                K=core["K"],
-                B=core["B"],
+                K=Kc,
+                B=Bc,
                 C=core.get("C", None),
                 D=core.get("D", None),
-                meta=dict(core.get("meta", {})),
+                meta=meta_core,
             )
         else:
             raise ValueError(f"Unknown variant: {v}")
@@ -609,6 +693,40 @@ class SimulationManager:
     # Internal helpers
     # -----------------
 
+    # For protocol contexts
+    def __enter__(self):
+        return self
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+   
+    def clear_cache(self) -> None:
+        """Clear internal caches (ZOH discretization and/or matrices)."""
+        if self._zoh_cache is not None:
+            self._zoh_cache.clear()
+        if self._mats_cache is not None:
+            self._mats_cache.clear()
+    
+    @staticmethod
+    def _chunk_jobs(jobs: Sequence["SimJob"], chunk_size: int) -> List[Sequence["SimJob"]]:
+        """
+        Split jobs into contiguous chunks of size <= chunk_size.
+
+        Note that if len(jobs) is not divisible by chunk_size the last slice is truncated
+        to the last value in list. Pyhon never gives errors by out of order.
+        """
+        return [jobs[i : i + chunk_size] for i in range(0, len(jobs), chunk_size)]
+
+    def _run_chunk(
+        self,
+        chunk: Sequence["SimJob"],
+        spec: "SimSpec",
+        *,
+        return_params: bool,
+    ) -> List["SimResult"]:
+        """Run a chunk of jobs serially (used to amortize joblib overhead)."""
+        return [self._run_job(job, spec, return_params=return_params) for job in chunk]
+
+    
     def _run_job(self, job: "SimJob", spec: "SimSpec", *, return_params: bool) -> "SimResult":
         params_eff, mats = self.build_mats(job.overrides, variant=job.variant)
 

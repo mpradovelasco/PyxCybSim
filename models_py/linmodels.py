@@ -17,12 +17,16 @@ Conventions
 Continuous-time dynamics are written in "amount" coordinates:
 
     dA/dt = K A + B u(t)
+    y = C A + D u(t)
 
 where:
 - A: (n,) amounts (e.g., mg)
 - u(t): (m,) input rates (e.g., mg/h)
 - K: (n,n) 1/time
 - B: (n,m) maps input rates into state rates
+- y: output vector (p,)
+- C: observation matrix
+- D: input matrix
 """
 
 from __future__ import annotations
@@ -572,6 +576,11 @@ def simulate_odeint(
     if t_unit is None and _is_qty(t):
         t_unit = t.units
     t_f = _to_float_array_time(t, t_unit) if t_unit is not None else np.asarray(t, dtype=float)
+    
+    # If A_unit not provided and A0 is a Quantity, inherit its unit
+    if A_unit is None and _is_qty(A0):
+        A_unit = A0.units
+    
     # A0 preparation
     A0_f = _to_float_array(A0).reshape(-1)
     if A0_f.size != n:
@@ -589,7 +598,8 @@ def simulate_odeint(
     A = np.asarray(A, dtype=float)
     # Re-attach units if desired
     t_out = t if _is_qty(t) else t_f
-    A_out = _maybe_attach_unit(A, A_unit, enabled=unit_enabled)
+    A_out = _maybe_attach_unit(A, A_unit, enabled=unit_enabled and (A_unit is not None))
+
     return t_out, A_out
 
 

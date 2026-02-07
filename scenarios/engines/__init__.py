@@ -17,6 +17,13 @@ from .simulation_manager import (
     Method,
 )
 
+from .simulation_manager_nl import (
+    SimulationManagerNL,
+    SimSpecNL,
+    SimJobNL,
+    SimResultNL,
+)
+
 __all__ = [
     "SimulationManager",
     "SimSpec",
@@ -24,4 +31,9 @@ __all__ = [
     "SimResult",
     "Variant",
     "Method",
+
+    "SimulationManagerNL",
+    "SimSpecNL",
+    "SimJobNL",
+    "SimResultNL",
 ]

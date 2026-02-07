@@ -15,7 +15,8 @@ from .lin2cmp import (
     )
 __all__.extend(["build_K_from_rates2c", "extend_with_depot2c", "example_non_mamillary2c"])
 
-from .linoperators import lti_convolve_discrete, one_u, is_hurwitz, make_rhs
+from .linoperators import lti_convolve_discrete, one_u, is_hurwitz
+from .nolinmodels import make_rhs
 __all__.extend(["lti_convolve_discrete", "one_u", "is_hurwitz", "make_rhs"])
 
 
@@ -23,3 +24,6 @@ __all__.extend(["lti_convolve_discrete", "one_u", "is_hurwitz", "make_rhs"])
 from . import linmodels
 from . import models
 __all__.extend(['linmodels','models'])
+
+from . import nolinmodels
+__all__.extend(['nolinmodels'])

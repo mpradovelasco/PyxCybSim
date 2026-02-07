@@ -6,6 +6,7 @@ dependencies:
   # --- Core runtime ---
   - python=3.12
   - pip
+  - nodejs
 
   # --- Scientific / engineering stack ---
   - numpy
@@ -31,6 +32,7 @@ dependencies:
   - ipykernel
   - widgetsnbextension
   - jupyterlab_widgets
+  - jupyterlab-git
 
   # --- LLM ecosystem (pip-only) ---
   - pip:

@@ -392,7 +392,7 @@ def _worker_run_chunk(
         cache_zoh=cache_zoh,
         cache_mats=cache_mats,
         max_cache=max_cache,
-        n_jobs=1,
+        n_workers=1,
         backend="serial",
         verbose=0,
     )
@@ -417,7 +417,7 @@ class SimulationManager:
         Only useful when many jobs repeat identical overrides.
     max_cache
         Maximum entries for each internal cache.
-    n_jobs, backend
+    n_workers, backend
         Parallel execution settings. With joblib, caches are per-process.
     verbose
         Passed to joblib.Parallel.
@@ -430,7 +430,7 @@ class SimulationManager:
         cache_zoh: bool = True,
         cache_mats: bool = False,
         max_cache: int = 256,
-        n_jobs: int = 1,
+        n_workers: int = 1,
         backend: Literal["serial", "joblib"] = "serial",
         verbose: int = 0,
     ) -> None:
@@ -440,7 +440,7 @@ class SimulationManager:
         self.cache_mats = bool(cache_mats)
         self.max_cache = int(max_cache)
 
-        self.n_jobs = int(n_jobs)
+        self.n_workers = int(n_workers)
         self.backend = backend
         self.verbose = int(verbose)
 
@@ -466,7 +466,7 @@ class SimulationManager:
     def _get_parallel(self):
         if self._parallel is None:
             from joblib import Parallel
-            par = Parallel(n_jobs=self.n_jobs, verbose=self.verbose)
+            par = Parallel(n_workers=self.n_workers, verbose=self.verbose)
             par.__enter__()          # <- imprescindible si luego llamas __exit__()
             self._parallel = par
         return self._parallel
@@ -506,7 +506,7 @@ class SimulationManager:
         - If both ``chunk_size`` and ``n_chunks`` are provided, a ValueError is raised.
         - With joblib, caches are per-process.
         """
-        if self.backend == "serial" or self.n_jobs == 1:
+        if self.backend == "serial" or self.n_workers == 1:
             return [self._run_job(job, spec, return_params=return_params) for job in jobs]
         
         from joblib import delayed

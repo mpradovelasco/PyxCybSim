@@ -43,7 +43,7 @@ class StraubeLTIParams:
     # K and B will be built in these bases (magnitudes).
     t_unit: any = ureg.h
     A_unit: any = ureg.mg
-    u_unit: any = ureg.mg / ureg.h
+    u_unit: any = A_unit / t_unit
     V_unit: any = ureg.L
      # --- NEW: explicit core/extended metadata ---
     n_core: int = 3

@@ -133,6 +133,7 @@ def _worker_run_chunk_nl(
         backend="serial",
         verbose=0,
     )
+
     return [mgr._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_unit=A_unit) for job in chunk]
 
 
@@ -172,10 +173,22 @@ class SimulationManagerNL:
         finally:
             self._parallel = None
 
+    # -----------------
+    # Protocol contexts
+    # -----------------
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+        # return False -> no suprimir excepciones
+        return False
+
+    
     def _get_parallel(self):
         if self._parallel is None:
             from joblib import Parallel
-            par = Parallel(n_workers=self.n_workers, verbose=self.verbose)
+            par = Parallel(n_jobs=self.n_workers, verbose=self.verbose)
             par.__enter__()
             self._parallel = par
         return self._parallel

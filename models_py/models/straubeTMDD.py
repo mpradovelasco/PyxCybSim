@@ -25,18 +25,19 @@ class StraubeTMDDParams:
     """Nominal parameters for Straube 2025 TMDD model (Omalizumab/IgE).
 
     Units follow the original notebook ``Vdis_flipflopStraube.ipynb``.
-
     States (extended, 5):
       1) MD   : drug (molar amount) in central
       2) MR   : target (molar amount) in central
       3) MDR  : complex (molar amount) in central
       4) MDP  : drug (molar amount) in peripheral
       5) MDD  : drug (molar amount) in depot
-
     Input:
       u_depot(t): molar input rate into depot (mol / t_unit)
     """
-
+    # Physico-chemical properties
+    MWD = 149000.0 * ureg.g/ureg.mol
+    MWR = 190000.0 * ureg.g/ureg.mol
+    MWDR = MWD + MWR # Valid approximation
     # --- Binding and elimination ---
     kon: Any = 1.01 / ureg.nM / ureg.d
     koff: Any = 1.98 / ureg.d
@@ -44,34 +45,29 @@ class StraubeTMDDParams:
     keDR: Any = 0.167 / ureg.d
     keR: Any = 0.90 / ureg.d
     ksyn: Any = 0.99 * ureg.nM / ureg.d
-
     # --- Distribution ---
     Vc: Any = 1.34 * ureg.L
     Vp: Any = 4.41 * ureg.L
     Q: Any = 4.3 * ureg.L / ureg.d
-
     # --- Depot absorption split ---
     ka: Any = 0.31 / ureg.d
     F: float = 0.42  # ka1 = F*ka ; ka0 = ka - ka1
-
     # --- Time / amount base units used by simulators ---
     t_unit: Any = ureg.h
     A_unit: Any = ureg.mol
-    u_unit: Any = ureg.mol / ureg.h
-
+    u_unit: Any = A_unit / t_unit
+    V_unit: Any = ureg.L
     # --- Names ---
     state_names_ext: Tuple[str, ...] = ("MD", "MR", "MDR", "MDP", "Depot")
     input_names_ext: Tuple[str, ...] = ("u_depot",)
 
     def ka1(self):
         return (self.F * self.ka).to(1 / self.t_unit)
-
     def ka0(self):
         return (self.ka - (self.F * self.ka)).to(1 / self.t_unit)
-
     def Rb(self):
-        # Baseline receptor concentration (nM) -> amount (mol)
-        return (self.Vc * (self.ksyn / self.keR)).to(ureg.mol)
+        # Baseline receptor concentration (nM) 
+        return (self.ksyn / self.keR).to(ureg.nM)
 
 
 def nominal_params() -> StraubeTMDDParams:
@@ -87,9 +83,11 @@ def build_rhs(p: StraubeTMDDParams) -> Tuple[Callable[[np.ndarray, float, np.nda
     - ``A`` is a float ndarray (magnitudes in mol), shape (5,)
     - ``t`` is float in ``p.t_unit``
     - ``u_t`` is a float vector; by convention, its first element is interpreted
-      as a molar rate in (mol / p.t_unit)
+      as a quantity rate in p.u_unit
+    Observation:
+      u_t has been defined as a vector to consider the concurrent input to 
+    several zones, we have not used this capability in this model.
     """
-
     # Precompute to avoid repeated attribute lookups
     kon = p.kon
     koff = p.koff
@@ -109,25 +107,23 @@ def build_rhs(p: StraubeTMDDParams) -> Tuple[Callable[[np.ndarray, float, np.nda
 
     def rhs_user(A: np.ndarray, t: float, u_t: np.ndarray) -> Any:
         # Enforce non-negativity in state for physical robustness
-        M = np.maximum(np.asarray(A, dtype=float).reshape(-1), 0.0) * ureg.mol
+        M = np.maximum(np.asarray(A, dtype=float).reshape(-1), 0.0) * p.A_unit
         if M.size != 5:
             raise ValueError(f"Expected 5 states, got {M.size}")
         MD, MR, MDR, MDP, MDD = M
 
-        # Interpret input as mol / t_unit
-        u0 = float(np.asarray(u_t).reshape(-1)[0]) * (ureg.mol / p.t_unit)
+        # Interpret input as u_unit
+        u0 = float(np.asarray(u_t).reshape(-1)[0]) * p.u_unit
 
         # Absorption from depot into central
-        uM_t = ka1 * MDD
+        uM_t = ka1*MDD
 
         d = np.empty(5, dtype=object)
-        d[0] = (-kon / Vc * MD * MR + koff * MDR - keD * MD + uM_t - Q * (MD / Vc - MDP / Vp)).to(
-            ureg.mol / p.t_unit
-        )
-        d[1] = (-kon / Vc * MD * MR + koff * MDR + Vc * ksyn - keR * MR).to(ureg.mol / p.t_unit)
-        d[2] = (kon / Vc * MD * MR - koff * MDR - keDR * MDR).to(ureg.mol / p.t_unit)
-        d[3] = (Q * (MD / Vc - MDP / Vp)).to(ureg.mol / p.t_unit)
-        d[4] = (-ka * MDD + u0).to(ureg.mol / p.t_unit)
+        d[0] = (-kon/Vc*MD*MR + koff*MDR - keD*MD + uM_t - Q*(MD/Vc - MDP/Vp)).to( p.A_unit/p.t_unit)
+        d[1] = (-kon/Vc*MD*MR + koff*MDR + Vc*ksyn - keR*MR).to(p.A_unit/p.t_unit)
+        d[2] = (kon/Vc*MD*MR - koff*MDR - keDR*MDR).to(p.A_unit/p.t_unit)
+        d[3] = (Q*(MD/Vc - MDP/Vp)).to(p.A_unit/p.t_unit)
+        d[4] = (-ka*MDD + u0).to(p.A_unit/p.t_unit)
         return d.reshape(-1)
 
     meta = dict(
@@ -135,6 +131,7 @@ def build_rhs(p: StraubeTMDDParams) -> Tuple[Callable[[np.ndarray, float, np.nda
         t_unit=p.t_unit,
         A_unit=p.A_unit,
         u_unit=p.u_unit,
+        V_unit=p.V_unit,
         state_names=p.state_names_ext,
         input_names=p.input_names_ext,
     )

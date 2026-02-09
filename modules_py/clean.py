@@ -1,6 +1,6 @@
-# PKMetrics/modules_py/general.py
+# PKMetrics/modules_py/clean.py
 """
-PKMetrics - utilidades generales.
+PKMetrics - utilidades de limpieza de objetos
 
 Incluye:
 - detect_frontend(): heurística para inferir Spyder/Jupyter/IPython/Python.

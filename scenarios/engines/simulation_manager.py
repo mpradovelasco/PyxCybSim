@@ -466,7 +466,7 @@ class SimulationManager:
     def _get_parallel(self):
         if self._parallel is None:
             from joblib import Parallel
-            par = Parallel(n_workers=self.n_workers, verbose=self.verbose)
+            par = Parallel(n_jobs=self.n_workers, verbose=self.verbose)
             par.__enter__()          # <- imprescindible si luego llamas __exit__()
             self._parallel = par
         return self._parallel

@@ -4,6 +4,9 @@ Subpaquete de utilidades (modules) generales para PKMetrics.
 """
 
 # API pública mínima (reexport opcional)
-from .general import clean_space, detect_frontend
+from .clean import clean_space, detect_frontend
 
-__all__ = ["clean_space", "detect_frontend"]
+from .benchmarks import benchmark_wall, report_wall
+
+__all__ = ["clean_space", "detect_frontend",
+          "benchmark_wall", "report_wall",]

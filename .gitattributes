@@ -1,0 +1,6 @@
+# Establece LF como fin de línea predeterminado para todos los archivos de texto
+* text=auto eol=lf
+
+# Puedes sobreescribir para archivos específicos si es necesario
+*.bat text eol=crlf
+*.cmd text eol=crlf

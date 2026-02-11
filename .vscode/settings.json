@@ -1,0 +1,22 @@
+{
+  "python.defaultInterpreterPath": "${env:CONDA_PREFIX}\\python.exe",
+  "python.analysis.typeCheckingMode": "basic",
+  "python.analysis.autoImportCompletions": true,
+
+  "python.analysis.diagnosticSeverityOverrides": {
+    "reportAttributeAccessIssue": "information"
+  },
+
+  "python.testing.pytestEnabled": true,
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestArgs": ["-q"],
+
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    "**/.ipynb_checkpoints": true,
+    "**/.virtual_documents": true
+  },
+
+  "jupyter.interactiveWindow.creationMode": "perFile"
+}

@@ -1,0 +1,422 @@
+Árbol de: C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
+Profundidad máxima: 3
+Generado: 02/10/2026 19:20:09
+==================================================
+  .gitattributes
+  .gitignore
+  .jupyter_ystore.db
+  arbol.txt
+  om_env.yml
+  om_ml.yml
+  pyproject.toml
+  README.md
+  requirements.txt
+  spyder_env.yml
+  treefolders.ps1
+📁 .ipynb_checkpoints
+    ├── Readme-checkpoint.md
+    └── untitled-checkpoint.py
+📁 .pytest_cache
+    ├── .gitignore
+    ├── CACHEDIR.TAG
+    ├── README.md
+    └── v
+        └── cache
+            ├── lastfailed
+            └── nodeids
+📁 .virtual_documents
+    └── notebooks
+📁 data
+    ├── .gitkeep
+    ├── dataset_flipflop_study.xlsx
+    ├── dataset_flipflop.csv
+    └── dataset_no_flipflop.csv
+📁 experiments
+    ├── JupyterOMTest1.ipynb
+    ├── SimulationManager_LinModel.ipynb
+    ├── SimulationManager_NonLinModel.ipynb
+    ├── SpiOMtest1.py
+    ├── SweepsTests.ipynb
+    ├── Using_llms.ipynb
+    ├── Vdis_flipflopLTIStraube_LinModel.ipynb
+    ├── Vdis_flipflopLTIStraube.ipynb
+    ├── Vdis_flipflopStraube_NonLinModel.ipynb
+    ├── Vdis_flipflopStraube.ipynb
+    ├── VzVss_flipflop.ipynb
+    ├── .ipynb_checkpoints
+    │   ├── exp_VzVss_flipflop-checkpoint.ipynb
+    │   ├── ExpPythonLTI_Straube_Sweep-checkpoint.py
+    │   ├── ExpPythonNL_Straube_Sweep-checkpoint.py
+    │   ├── JupyterOMTest1-checkpoint.ipynb
+    │   ├── render_md_button-checkpoint.py
+    │   ├── SimulationManager_LinModel-checkpoint.ipynb
+    │   ├── SimulationManager_NonLinModel-checkpoint.ipynb
+    │   ├── SpiOMtest1-checkpoint.py
+    │   ├── Using_llms_local_extended-checkpoint.ipynb
+    │   ├── Using_llms-checkpoint.ipynb
+    │   ├── Vdis_flipflopLTIStraube_LinModel-checkpoint.ipynb
+    │   ├── Vdis_flipflopLTIStraube-checkpoint.ipynb
+    │   ├── Vdis_flipflopStraube_NonLinModel-checkpoint.ipynb
+    │   ├── Vdis_flipflopStraube-checkpoint.ipynb
+    │   └── VzVss_flipflop-checkpoint.ipynb
+    ├── .pkmetrics_llm_cache
+    │   ├── 292c2cc130e9bf2199d5b81e2b10b1492bb09083b9e3446409a6d7794f71e6b7.json
+    │   ├── 3d7525c467c4a56671b31a5a99e13939551a8f4f16e9caf7f04033da553a68de.json
+    │   ├── 5ee7cb890e3bb202612dd26806942e4f009cbcbf03407f703efcefa5923b2264.json
+    │   ├── 61b2ba74a4f8431351efa7b4d10adbd4f00b48f8ff6d685cc5cbfe3be29a1240.json
+    │   ├── 7797892f654bae0ec6e8987f7fb166aa8b10324200d3544c2d07611b09e6e575.json
+    │   ├── ae32fdf3a5981e234468629f78afc34c3546a05b0889aaff3ead196979658159.json
+    │   ├── d933bfb2478fbed40f64815bfb71609325dc47d5fa61865ac0cc75a41098c0d7.json
+    │   └── embeddings
+    │       ├── 04be25ed50e39598ec142129f30c410dfa601d9ad84a68a885d1c9ae5eab9e6c.json
+    │       ├── 09a28f8dc09b067dcac499510878a533ffd16ffb591680f65906e980c93c0a50.json
+    │       ├── 10de663d8d25da5c24659dd1b79e203a71c30fa6bda43307f297e8a88e4bc255.json
+    │       ├── 190647ade3a7707f03741a8f263ab29b9cba1846a7b5a7beb41ec228137e203a.json
+    │       ├── 19342c38b767b9239f4e75f2e850d5ce22460934ac83e00c0cea885f04872abe.json
+    │       ├── 19d6001cb1a3918ef7637aa13c2ba07c72b4609a02c2c6f11ad7897c643deaae.json
+    │       ├── 1e6f18ad30c2d37ba6b9b6e29897b9bb530c443ca184768f6eb518d4129f4b6a.json
+    │       ├── 3c3d50bd0047db335987c97cf5d0c743d0f6aa1a4fe85090d11f477132e6d58e.json
+    │       ├── 454141fe895a30fc94aa396cf26da4277ae25fc0511b70ea0528acfce07c2b5e.json
+    │       ├── 4b7ce9486589c8c253215d507c0755caf0e4df5fb8ee3cefa5dcf0ef0c211203.json
+    │       ├── 5024b26fbfea61664aa6df4729a96713a43af6a085cfef5aaaf0822431e08256.json
+    │       ├── 533eb658f42184cf70273ef91b8f4eb810ad85b1876e75e604badb3e38a3a04b.json
+    │       ├── 55c4840906e0bf6d2348f231d5a6841777008279c5a49ee671670e39aff44102.json
+    │       ├── 57055a3f21b69d3422fad29b3157046076698e5151facac85acd55401f9cf4e2.json
+    │       ├── 5c1e67dd5ed0f00542ad619c14f43d4e591601b2275d38134a9fa0280211941c.json
+    │       ├── 655ac7634414ac4b89cd9ae4338a37d2541e44dd8331a923ac1a0e43c6cc87fd.json
+    │       ├── 6a5ecaedfd9edf220aa12c7a9cfd2657162400bfe93ceac1f55abb6ee13d6484.json
+    │       ├── 7cbea455457681df89d88cf8469498cbaedd35533680dc66ebcc6940dc3380c8.json
+    │       ├── 7d7d633e67e1dd515e2f1988a92e0b38afa853f380cbe6eec3bed60aafda312c.json
+    │       ├── 8ac7f7bd23aad3fce0f7260e13b74fa60c0b1e34260a64c4ab6ae1699d9de6e4.json
+    │       ├── 928cc4e82bb622849d5e12daeeb4cdb3d16ca8f105e306c2f5bafe922b1b15d6.json
+    │       ├── a3001c173a95caddf62c8125b24a75b3d6abc2fbe6087ab05a7c7a351b9f29ce.json
+    │       ├── a509e98c36e0cfdb71cc20ca90d29d5bf1d5fe9b725bf0d7632bbc00c52dd0c3.json
+    │       ├── aa84ce87c94d9a6ec72dc0d7fdc1538c92a098e6b0877be76c1bedfec3a6b7be.json
+    │       ├── b1a4205fb754dbdb0e497fb119ea03647fd5c18630a581af8766747e7b22d106.json
+    │       ├── b3d973eaa62d9806686c88969087c9f29f2c7ddd093158a87f6089e673b174b2.json
+    │       ├── b475417e6157b9f771c5e257a1f215bf48a3dc676ff102be3ec8c92d07b521c2.json
+    │       ├── b7b77f1deddd720f53bef9384bedb8fa06005eefc8e23f4b44563b563caf3b1c.json
+    │       ├── bd27073ab414c3867ead321be95cfcc5b8f000b14afd606607ac10bf7452a766.json
+    │       ├── bda665897840ce0ac6b7b2eb994150db6a74554f2e02e4136c1c066d2082ab2d.json
+    │       ├── c19311c860bab4f91562619577c266e479b8109c44cc7ee74673102b3e24dadc.json
+    │       ├── c7df15449d120c7a54eb9fbbf43832c5f86268b4dd454fcf27c6021db0e5dbe8.json
+    │       ├── cae1a19daff439f957825750e9d590d425b7d81bcb384b327f88ee23c2a88e2b.json
+    │       ├── dc9b710e9c7de87f5f84efa6f593d62e1fa99477f32e5513c54121ebb1a3d76e.json
+    │       ├── dda4476658892cf5f2c90f3b292693a2b58e3badb34af47dd9d7ff652dd50729.json
+    │       ├── e1a9ac5d62a6ac1a938028825f14b0506ecd764b0fcfa3ba9005a61475e53721.json
+    │       ├── e1c0fbe136dbaddcea69379a9037509f09a934e16c6f41bda9b334a0f9ac3a15.json
+    │       ├── eda439a3573bf31999cdef71625e95250a869cc3a2f5be8fe6f84e22b9f4b4ab.json
+    │       ├── ede34a0081b74e4e5f16b5fca867a42d295d3030dc1dbfbf3ee68b5d2f9d96c0.json
+    │       ├── f92bc71293188d661ab2beee1878a49ce276f8da986c2110a07fbbcdea7d0918.json
+    │       ├── fa1e409cee4d459d9ac964e2ace2a4e7109561b7c5a8cac844766a8e8b830c0b.json
+    │       ├── fa8b92f6ced423283bf848af43ce79c1e8e1875089422f54cd7c5e5852596919.json
+    │       ├── fd51c2078ffff93a9e4a9832954a16eaa3d084d087c000fa5d01adbeaa109e34.json
+    │       └── fd699558d82466cf072b38fdb68bcd97b44afd85b9be834a5223731a774494ae.json
+    ├── images
+    │   └── Figure2Straube.png
+    └── sim_output
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_01exo.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_01exo.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_02nls.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_02nls.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_03lsy.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_03lsy.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_04set.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_04set.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_05evt.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_05evt.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_06inz.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_06inz.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_07dly.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_07dly.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part0.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part0.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part1.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part1.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_09alg.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_09alg.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_10asr.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_10asr.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_11mix.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_11mix.h
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_11mix.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_12jac.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_12jac.h
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_12jac.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_13opt.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_13opt.h
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_13opt.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_14lnz.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_14lnz.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_15syn.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_15syn.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_16dae.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_16dae.h
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_16dae.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_17inl.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_17inl.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_18spd.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_18spd.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_functions.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_functions.h
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_functions.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_includes.h
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_info.json
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_init.xml
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_JacA.bin
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_literals.h
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_model.h
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_prof.intdata
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_prof.realdata
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_records.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_records.o
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_res.mat
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.bat
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.c
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.exe
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.libs
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.log
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.makefile
+        ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.o
+        ├── Test_01exo.c
+        ├── Test_01exo.o
+        ├── Test_02nls.c
+        ├── Test_02nls.o
+        ├── Test_03lsy.c
+        ├── Test_03lsy.o
+        ├── Test_04set.c
+        ├── Test_04set.o
+        ├── Test_05evt.c
+        ├── Test_05evt.o
+        ├── Test_06inz.c
+        ├── Test_06inz.o
+        ├── Test_07dly.c
+        ├── Test_07dly.o
+        ├── Test_08bnd_part0.c
+        ├── Test_08bnd_part0.o
+        ├── Test_08bnd_part1.c
+        ├── Test_08bnd_part1.o
+        ├── Test_08bnd.c
+        ├── Test_08bnd.o
+        ├── Test_09alg.c
+        ├── Test_09alg.o
+        ├── Test_10asr.c
+        ├── Test_10asr.o
+        ├── Test_11mix.c
+        ├── Test_11mix.h
+        ├── Test_11mix.o
+        ├── Test_12jac.c
+        ├── Test_12jac.h
+        ├── Test_12jac.o
+        ├── Test_13opt.c
+        ├── Test_13opt.h
+        ├── Test_13opt.o
+        ├── Test_14lnz.c
+        ├── Test_14lnz.o
+        ├── Test_15syn.c
+        ├── Test_15syn.o
+        ├── Test_16dae.c
+        ├── Test_16dae.h
+        ├── Test_16dae.o
+        ├── Test_17inl.c
+        ├── Test_17inl.o
+        ├── Test_18spd.c
+        ├── Test_18spd.o
+        ├── Test_functions.c
+        ├── Test_functions.h
+        ├── Test_functions.o
+        ├── Test_includes.h
+        ├── Test_info.json
+        ├── Test_init.xml
+        ├── Test_JacA.bin
+        ├── Test_literals.h
+        ├── Test_model.h
+        ├── Test_prof.intdata
+        ├── Test_prof.realdata
+        ├── Test_records.c
+        ├── Test_records.o
+        ├── Test_res.mat
+        ├── Test.bat
+        ├── Test.c
+        ├── Test.exe
+        ├── Test.libs
+        ├── Test.log
+        ├── Test.makefile
+        └── Test.o
+📁 figures
+    └── .gitkeep
+📁 genScripts
+    ├── .gitkeep
+    ├── example.py
+    ├── __pycache__
+    │   └── ai_helper.cpython-312.pyc
+    └── .ipynb_checkpoints
+        ├── dual_provider_demo-checkpoint.py
+        ├── example-checkpoint.py
+        ├── llm_rag_demo-checkpoint.py
+        └── test_local_provider_smoke-checkpoint.py
+📁 llm
+    ├── __init__.py
+    ├── ai_helper.py
+    ├── cache.py
+    ├── client.py
+    ├── config.py
+    ├── rag.py
+    ├── __pycache__
+    │   ├── __init__.cpython-312.pyc
+    │   ├── ai_helper.cpython-312.pyc
+    │   ├── cache.cpython-312.pyc
+    │   ├── client.cpython-312.pyc
+    │   ├── config.cpython-312.pyc
+    │   └── rag.cpython-312.pyc
+    ├── .ipynb_checkpoints
+    │   ├── __init__-checkpoint.py
+    │   ├── ai_helper-checkpoint.py
+    │   ├── cache-checkpoint.py
+    │   ├── client-checkpoint.py
+    │   ├── config-checkpoint.py
+    │   └── rag-checkpoint.py
+    ├── providers
+    │   ├── __init__.py
+    │   ├── base.py
+    │   ├── gemini_provider.py
+    │   ├── groq_provider.py
+    │   ├── local_http_provider.py
+    │   ├── openai_provider.py
+    │   ├── __pycache__
+    │   │   ├── __init__.cpython-312.pyc
+    │   │   ├── base.cpython-312.pyc
+    │   │   ├── gemini_provider.cpython-312.pyc
+    │   │   ├── groq_provider.cpython-312.pyc
+    │   │   ├── local_http_provider.cpython-312.pyc
+    │   │   └── openai_provider.cpython-312.pyc
+    │   └── .ipynb_checkpoints
+    │       └── local_http_provider-checkpoint.py
+    └── tests
+        ├── test_local_provider_smoke.py
+        ├── __pycache__
+        │   └── test_local_provider_smoke.cpython-312-pytest-9.0.2.pyc
+        └── .ipynb_checkpoints
+            └── test_local_provider_smoke-checkpoint.py
+📁 metrics
+    ├── __init__.py
+    ├── acc.py
+    ├── fabs.py
+    ├── moments.py
+    ├── mrt.py
+    ├── vdis.py
+    ├── __pycache__
+    │   ├── __init__.cpython-311.pyc
+    │   ├── __init__.cpython-312.pyc
+    │   ├── moments.cpython-311.pyc
+    │   ├── moments.cpython-312.pyc
+    │   ├── vdis.cpython-311.pyc
+    │   └── vdis.cpython-312.pyc
+    └── .ipynb_checkpoints
+        ├── __init__-checkpoint.py
+        ├── moments-checkpoint.py
+        └── vdis-checkpoint.py
+📁 models_mo
+    └── .gitkeep
+📁 models_py
+    ├── __init__.py
+    ├── .gitkeep
+    ├── lin2cmp.py
+    ├── lin3cmp.py
+    ├── linmodels.py
+    ├── linoperators.py
+    ├── nolinmodels.py
+    ├── __pycache__
+    │   ├── __init__.cpython-311.pyc
+    │   ├── __init__.cpython-312.pyc
+    │   ├── lin2cmp.cpython-312.pyc
+    │   ├── lin3cmp.cpython-311.pyc
+    │   ├── lin3cmp.cpython-312.pyc
+    │   ├── linmodels.cpython-312.pyc
+    │   ├── linoperators.cpython-311.pyc
+    │   ├── linoperators.cpython-312.pyc
+    │   └── nolinmodels.cpython-312.pyc
+    ├── .ipynb_checkpoints
+    │   ├── __init__-checkpoint.py
+    │   ├── interfaces-checkpoint.py
+    │   ├── lin2cmp-checkpoint.py
+    │   ├── lin3cmp-checkpoint.py
+    │   ├── linmodels-checkpoint.py
+    │   └── linoperators-checkpoint.py
+    └── models
+        ├── __init__.py
+        ├── straubeLTI.py
+        ├── straubeTMDD.py
+        ├── __pycache__
+        │   ├── __init__.cpython-312.pyc
+        │   ├── straubeLTI.cpython-312.pyc
+        │   └── straubeTMDD.cpython-312.pyc
+        └── .ipynb_checkpoints
+            ├── __init__-checkpoint.py
+            ├── straube_tmdd-checkpoint.py
+            └── straubeLTI-checkpoint.py
+📁 models_r
+    └── .gitkeep
+📁 modules_py
+    ├── __init__.py
+    ├── .gitkeep
+    ├── benchmarks.py
+    ├── clean.py
+    ├── __pycache__
+    │   ├── __init__.cpython-312.pyc
+    │   ├── benchmarks.cpython-312.pyc
+    │   ├── clean.cpython-312.pyc
+    │   └── general.cpython-312.pyc
+    └── .ipynb_checkpoints
+📁 ownSetting
+    ├── __init__.py
+    ├── .gitkeep
+    ├── units.py
+    ├── __pycache__
+    │   ├── __init__.cpython-312.pyc
+    │   ├── units.cpython-311.pyc
+    │   └── units.cpython-312.pyc
+    └── .ipynb_checkpoints
+        ├── __init__-checkpoint.py
+        └── units-checkpoint.py
+📁 pkmetrics.egg-info
+    ├── dependency_links.txt
+    ├── PKG-INFO
+    ├── requires.txt
+    ├── SOURCES.txt
+    └── top_level.txt
+📁 scenarios
+    ├── __init__.py
+    ├── montecarlo.py
+    ├── sweeps.py
+    ├── __pycache__
+    │   ├── __init__.cpython-311.pyc
+    │   ├── __init__.cpython-312.pyc
+    │   ├── datasets.cpython-311.pyc
+    │   ├── datasets.cpython-312.pyc
+    │   ├── montecarlo.cpython-312.pyc
+    │   └── sweeps.cpython-312.pyc
+    ├── .ipynb_checkpoints
+    │   ├── __init__-checkpoint.py
+    │   ├── datasets-checkpoint.py
+    │   ├── designs-checkpoint.py
+    │   ├── montecarlo-checkpoint.py
+    │   ├── protocols-checkpoint.py
+    │   └── run-checkpoint.py
+    └── engines
+        ├── __init__.py
+        ├── simulation_manager_nl.py
+        ├── simulation_manager.py
+        ├── __pycache__
+        │   ├── __init__.cpython-312.pyc
+        │   ├── simulation_manager_nl.cpython-312.pyc
+        │   └── simulation_manager.cpython-312.pyc
+        └── .ipynb_checkpoints
+            ├── __init__-checkpoint.py
+            ├── python_lti-checkpoint.py
+            ├── python_nl-checkpoint.py
+            └── simulation_manager-checkpoint.py
+📁 tests
+    └── test_sweeps.py

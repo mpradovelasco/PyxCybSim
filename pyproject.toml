@@ -24,7 +24,7 @@ dependencies = [
 [project.optional-dependencies]
 # Matches your om_env.yml content, but keeps non-library tooling optional.
 jupyter = ["jupyterlab", "ipykernel", "widgetsnbextension", "jupyterlab_widgets"]
-dev = ["pytest"]
+dev = ["pytest", "ruff"]
 excel = ["openpyxl"]
 
 # Matches your om_env.yml pip section (note google-genai naming + jupyter-ai beta pin).
@@ -48,3 +48,39 @@ include = [
   "ownSetting*",
   "scenarios*",
 ]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+fix = false
+show-fixes = true
+# evita ruido típico en repos científicos
+exclude = [
+  ".git",
+  ".venv",
+  "venv",
+  "__pycache__",
+  ".pytest_cache",
+  ".ipynb_checkpoints",
+  ".virtual_documents",
+  "build",
+  "dist",
+]
+
+[tool.ruff.lint]
+select = [
+  "E", "F",        # pycodestyle + pyflakes
+  "I",             # isort (imports)
+  "B",             # bugbear (bugs comunes)
+  "UP",            # pyupgrade
+  "SIM",           # simplificaciones seguras
+]
+ignore = [
+  "E501",          # line too long (lo controla line-length/formatter)
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"

@@ -1,0 +1,18 @@
+# -- Production environment
+name: om_run
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - numpy
+  - scipy
+  - pandas
+  - pint
+  - joblib
+  - threadpoolctl
+  - pydantic
+  - rich
+  - ompython
+  - pip:
+      - fmpy

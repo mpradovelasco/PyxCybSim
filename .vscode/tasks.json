@@ -12,6 +12,17 @@
       "type": "promptString",
       "description": "Roots to search (space/comma/semicolon separated)",
       "default": "CybSim.UseCases.Papers CybSim.Test"
+    },
+    {
+      "id": "testFile",
+      "type": "pickString",
+      "description": "Selecciona el archivo de test:",
+      "options": [
+            "tests/test_fmu_interface.py",
+            "tests/test_fmu_run_smoke.py",
+            "tests/test_sweeps.py"
+      ],
+      "default": "tests/test_fmu_interface.py"
     }
   ],
   "tasks": [
@@ -81,7 +92,8 @@
         "check",
         "${file}",
         "--output-format=concise"
-      ]
+      ],
+      "group": "build",
     },
     {
       "label": "Ruff: Format (Current File)",
@@ -92,25 +104,28 @@
         "ruff",
         "format",
         "${file}"
-      ]
+      ],
+      "group": "build",
     },
     {
-      "label": "Pytest",
+      "label": "Pytest - Archivo específico",
       "type": "process",
       "command": "${command:python.interpreterPath}",
       "args": [
         "-m",
         "pytest",
-        "-q"
+        "${input:testFile}",
+        "-v"
       ],
-      "group": "test"
-    },
+      "group": "test",
+      "problemMatcher": []
+        },
     {
       "label": "FMU: List models (prompt roots)",
-      "type": "process",
+      "type": "shell",
       "command": "${command:python.interpreterPath}",
       "args": [
-        "scripts/export_fmu.py",
+        "models_mo/export_fmu.py",
         "--list",
         "--roots",
         "${input:cybsimRoots}",
@@ -137,7 +152,7 @@
       "type": "process",
       "command": "${command:python.interpreterPath}",
       "args": [
-        "scripts/export_fmu.py",
+        "models_mo/export_fmu.py",
         "--model",
         "${input:cybsimModel}",
         "--clean",
@@ -161,10 +176,10 @@
     },
     {
       "label": "FMU: Export (prompt model, CS)",
-      "type": "process",
+      "type": "shell",
       "command": "${command:python.interpreterPath}",
       "args": [
-        "scripts/export_fmu.py",
+        "models_mo/export_fmu.py",
         "--model",
         "${input:cybsimModel}",
         "--clean",
@@ -188,10 +203,10 @@
     },
     {
       "label": "FMU: Export (env CYBSIM_MODEL, ME)",
-      "type": "process",
+      "type": "shell",
       "command": "${command:python.interpreterPath}",
       "args": [
-        "scripts/export_fmu.py",
+        "models_mo/export_fmu.py",
         "--clean",
         "--out",
         "fmu",

@@ -50,6 +50,7 @@ include = [
   "modules_py*",
   "ownSetting*",
   "scenarios*",
+  "models_mo*",
 ]
 
 [tool.ruff]

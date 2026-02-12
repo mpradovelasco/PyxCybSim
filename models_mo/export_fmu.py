@@ -1,4 +1,4 @@
-"""scripts/export_fmu.py
+"""models_mo/export_fmu.py
 
 CLI utility to list and export FMUs from the CybSim Modelica library using OpenModelica via
 OMPython.
@@ -12,7 +12,7 @@ Core features
 - Filters listed models to:
     * instantiable `model` classes (non-partial)
     * direct inheritance: Modelica source contains `extends ... livingStructures`
-- Exports FMU as Model Exchange (ME) or Co-Simulation (CS), FMI 2.0 by default.
+- Exports FMU as Model Exchange (ME), Co-Simulation (CS), or combined (ME+CS via fmuType="me_cs"), FMI 2.0 by default.
 
 - FMU export uses `OpenModelica.Scripting.buildModelFMU` and sets the destination folder by
   temporarily changing the OpenModelica working directory via `OpenModelica.Scripting.cd()`.
@@ -23,19 +23,24 @@ Core features
 Typical usage
 -------------
 List available models (filtered):
-    python scripts/export_fmu.py --list
-    python scripts/export_fmu.py --list --roots "CybSim.UseCases.Papers CybSim.Test"
+    python models_mo/export_fmu.py --list
+    python models_mo/export_fmu.py --list --roots "CybSim.UseCases.Papers CybSim.Test"
 
-Export FMU:
-    python scripts/export_fmu.py --model "CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod" --clean
-    python scripts/export_fmu.py --model "<ModelName>" --type cs
+Export CS
+    python -m models_mo.export_fmu --model "<...>" --type cs --clean
+    Example:
+    python -m models_mo.export_fmu.py --model "CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod" --type cs --clean 
+    
+Export ME+CS
+    python -m models_mo.export_fmu --model "<...>" --type me_cs --clean
+
 
 Configuration via environment variables
 ---------------------------------------
 - CYBSIM_MODEL   : default model name if --model is omitted
 - CYBSIM_ROOTS   : default roots string if --roots is omitted (space/comma/semicolon separated)
 - CYBSIM_LIB     : path to CybSim library folder containing package.mo (defaults to repo ./CybSim)
-- FMU_OUT_DIR    : output directory (default: "fmu")
+- FMU_OUT_DIR    : output directory (default: "models_mo/models/fmu")
 - FMU_TYPE       : "me" or "cs" (default: "me")
 - FMU_VERSION    : FMI version string (default: "2.0")
 - FMU_SUFFIX     : optional suffix appended to FMU filename
@@ -61,6 +66,7 @@ from OMPython import OMCSessionZMQ
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CYBSIM_LIB = PROJECT_ROOT / "CybSim"
+DEFAULT_FMU_OUT_DIR = Path(__file__).resolve().parent / "models" / "fmu"
 
 _EXTENDS_LS = re.compile(r"\bextends\s+([A-Za-z_]\w*\.)*livingStructures\b", re.IGNORECASE)
 
@@ -187,8 +193,8 @@ def export_fmu(
     clean: bool = False,
 ) -> Path:
     """Export `model` to an FMU file and return the resulting path."""
-    if fmu_type not in {"me", "cs"}:
-        raise ValueError("fmu_type must be 'me' or 'cs'")
+    if fmu_type not in {"me", "cs", "me_cs"}:
+        raise ValueError("fmu_type must be 'me', 'cs', or 'me_cs'")
 
     out_dir = out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -296,10 +302,10 @@ def main() -> int:
     )
     parser.add_argument(
         "--out",
-        default=os.environ.get("FMU_OUT_DIR", "fmu"),
-        help="Output directory (relative to workspace or absolute). Default: fmu",
+        default=os.environ.get("FMU_OUT_DIR", str(DEFAULT_FMU_OUT_DIR)),
+        help="Output directory (relative to workspace or absolute). Default: models_mo/models/fmu",
     )
-    parser.add_argument("--type", default=os.environ.get("FMU_TYPE", "me"), choices=["me", "cs"])
+    parser.add_argument("--type", default=os.environ.get("FMU_TYPE", "me"), choices=["me", "cs", "me_cs"])
     parser.add_argument("--version", default=os.environ.get("FMU_VERSION", "2.0"))
     parser.add_argument("--suffix", default=os.environ.get("FMU_SUFFIX", ""))
     parser.add_argument("--clean", action="store_true", help="Delete existing FMU before export.")

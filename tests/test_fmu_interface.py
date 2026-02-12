@@ -16,6 +16,7 @@ Configuration:
     - "both": require both ME and CS interfaces
 
 Use:
+  set MODELFMU = ryu20222 o lo que sea
   - Ambos:
   pytest tests/test_fmu_interface.py
   - Exigirr CS en CLI
@@ -33,9 +34,16 @@ import os
 import zipfile
 import xml.etree.ElementTree as ET
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-FMU_DIR = PROJECT_ROOT / "fmu"
+base_dir = PROJECT_ROOT / "models_mo" / "models" / "fmu"
+model_subdir = os.environ.get("MODELFMU", "").strip()
+if model_subdir:
+    sub_path = Path(model_subdir)
+    if sub_path.is_absolute():
+        raise ValueError("MODELFMU must be a relative subdirectory name.")
+    FMU_DIR = (base_dir / sub_path).resolve()
+else:
+    FMU_DIR = base_dir
 
 # Optional strict filename pinning:
 # FMU_NAME = "CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu"

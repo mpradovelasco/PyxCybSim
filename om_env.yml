@@ -17,6 +17,7 @@ dependencies:
   - sympy
   - joblib
   - threadpoolctl
+  - fmpy
   
   # --- BLAS / OpenMP (estable) ---
   - blas=*=openblas

@@ -33,6 +33,9 @@ llm = ["openai", "google-genai", "groq", "jupyter-ai[all]==3.0.0b9"]
 # Not in om_env.yml, but commonly needed for OpenModelica integration.
 om = ["OMPython"]
 
+# FMU integration
+fmi = ["fmpy>=0.3"]
+
 all = ["pkmetrics[excel,llm,om,jupyter,dev]"]
 
 [tool.setuptools]
@@ -84,3 +87,6 @@ quote-style = "double"
 indent-style = "space"
 skip-magic-trailing-comma = false
 line-ending = "auto"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

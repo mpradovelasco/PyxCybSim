@@ -1,57 +1,41 @@
 {
   "version": "2.0.0",
+  "inputs": [
+    {
+      "id": "cybsimModel",
+      "type": "promptString",
+      "description": "Modelica model (e.g. CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod)",
+      "default": "CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod"
+    },
+    {
+      "id": "cybsimRoots",
+      "type": "promptString",
+      "description": "Roots to search (space/comma/semicolon separated)",
+      "default": "CybSim.UseCases.Papers CybSim.Test"
+    }
+  ],
   "tasks": [
     {
-      "label": "Ruff: Format",
-      "type": "shell",
+      "label": "Ruff: Lint (PKMetrics)",
+      "type": "process",
       "command": "${command:python.interpreterPath}",
-      "args": ["-m", "ruff", "format", "."],
-      "group": "build",
-      "problemMatcher": [],
-      "presentation": {
-        "echo": true,
-        "reveal": "silent",
-        "focus": false,
-        "panel": "shared"
-      }
-    },
-    {
-      "label": "Ruff: Lint",
-      "type": "shell",
-      "command": "${command:python.interpreterPath}",
-      "args": ["-m", "ruff", "check", ".", "--output-format=concise"],
-      "group": "build",
-      "problemMatcher": {
-        "owner": "python",
-        "fileLocation": ["relative", "${workspaceFolder}"],
-        "pattern": {
-          "regexp": "^(.*?):(\\d+):(\\d+):\\s+(\\w+)\\s+(.*)$",
-          "file": 1,
-          "line": 2,
-          "column": 3,
-          "code": 4,
-          "message": 5
-        }
-      },
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "shared"
-      }
-    },
-    {
-      "label": "Ruff: Format & Fix",
-      "type": "shell",
-      "command": "${command:python.interpreterPath}",
-      "args": ["-m", "ruff", "format", ".", "&&", "python", "-m", "ruff", "check", ".", "--fix"],
+      "args": [
+        "-m",
+        "ruff",
+        "check",
+        "PKMetrics",
+        "--output-format=concise"
+      ],
       "group": {
         "kind": "build",
         "isDefault": true
       },
       "problemMatcher": {
         "owner": "python",
-        "fileLocation": ["relative", "${workspaceFolder}"],
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
         "pattern": {
           "regexp": "^(.*?):(\\d+):(\\d+):\\s+(\\w+)\\s+(.*)$",
           "file": 1,
@@ -60,58 +44,175 @@
           "code": 4,
           "message": 5
         }
-      },
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "shared"
       }
+    },
+    {
+      "label": "Ruff: Format (PKMetrics)",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "args": [
+        "-m",
+        "ruff",
+        "format",
+        "PKMetrics"
+      ],
+      "group": "build"
+    },
+    {
+      "label": "Ruff: Fix (PKMetrics)",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "args": [
+        "-m",
+        "ruff",
+        "check",
+        "PKMetrics",
+        "--fix"
+      ],
+      "group": "build"
+    },
+    {
+      "label": "Ruff: Lint (Current File)",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "args": [
+        "-m",
+        "ruff",
+        "check",
+        "${file}",
+        "--output-format=concise"
+      ]
+    },
+    {
+      "label": "Ruff: Format (Current File)",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "args": [
+        "-m",
+        "ruff",
+        "format",
+        "${file}"
+      ]
     },
     {
       "label": "Pytest",
-      "type": "shell",
+      "type": "process",
       "command": "${command:python.interpreterPath}",
-      "args": ["-m", "pytest", "-q"],
-      "group": "test",
-      "problemMatcher": {
-        "owner": "python",
-        "fileLocation": ["relative", "${workspaceFolder}"],
-        "pattern": {
-          "regexp": "^(.+?):(\\d+):\\s+(.*)$",
-          "file": 1,
-          "line": 2,
-          "message": 3
-        }
-      },
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "focus": false,
-        "panel": "shared"
-      }
+      "args": [
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "group": "test"
     },
     {
-      "label": "Export FMU (OMPython)",
-      "type": "shell",
+      "label": "FMU: List models (prompt roots)",
+      "type": "process",
       "command": "${command:python.interpreterPath}",
-      "args": ["scripts/export_fmu.py"],
+      "args": [
+        "scripts/export_fmu.py",
+        "--list",
+        "--roots",
+        "${input:cybsimRoots}",
+        "--out",
+        "fmu",
+        "--type",
+        "me",
+        "--version",
+        "2.0"
+      ],
       "group": "build",
-      "problemMatcher": {
-        "owner": "python",
-        "fileLocation": ["relative", "${workspaceFolder}"],
-        "pattern": {
-          "regexp": "^\\s*File\\s\\\"(.*?)\\\",\\sline\\s(\\d+),.*$",
-          "file": 1,
-          "line": 2
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "FMU: Export (prompt model, ME)",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "args": [
+        "scripts/export_fmu.py",
+        "--model",
+        "${input:cybsimModel}",
+        "--clean",
+        "--out",
+        "fmu",
+        "--type",
+        "me",
+        "--version",
+        "2.0"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "FMU: Export (prompt model, CS)",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "args": [
+        "scripts/export_fmu.py",
+        "--model",
+        "${input:cybsimModel}",
+        "--clean",
+        "--out",
+        "fmu",
+        "--type",
+        "cs",
+        "--version",
+        "2.0"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "FMU: Export (env CYBSIM_MODEL, ME)",
+      "type": "process",
+      "command": "${command:python.interpreterPath}",
+      "args": [
+        "scripts/export_fmu.py",
+        "--clean",
+        "--out",
+        "fmu",
+        "--type",
+        "me",
+        "--version",
+        "2.0"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "CYBSIM_MODEL": "CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod"
         }
       },
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "focus": false,
         "panel": "shared"
-      }
+      },
+      "problemMatcher": []
     }
   ]
 }

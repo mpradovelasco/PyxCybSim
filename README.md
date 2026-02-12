@@ -8,13 +8,20 @@ This project uses **Conda environments created by prefix** (not by name).
 
 PKMetrics itself is **not included in the YAML files** and must be installed **after** environment creation.
 
+This project uses also the CybSim Modelica package, which must be included under the PKMetrics root with
+
+```powershell
+New-Item -ItemType Junction -Path ".\CybSim" -Target "C:PathtoCybSim"
+```
+It is included in .gitignore, and therefore it is not versioned from PKMetrics repository.
+
 ## 1. Recommended Python Framework 
 
 - Install Miniconda/Anaconda
 - Avoid install spyder in base environment.
 - Keep base environment as clean as possible
 - Avoid mixing packages with the same name from different channels (this help avoiding variants of multithreading)
-```
+```powershell
 conda config --env --set channel_priority strict  
 ```
 ----------
@@ -23,7 +30,7 @@ conda config --env --set channel_priority strict
 
 ### Create environment (change C:\DESARROLLOYDATOS\Areas\Working\Python by wished path and assure access to om_env.yml)
 
-```
+```powershell
 conda env create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\om_env --file om_env.yml
 
 conda config --append envs_dirs C:\DESARROLLOYDATOS\Areas\Working\Python

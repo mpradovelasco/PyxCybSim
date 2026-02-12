@@ -1,16 +1,47 @@
 {
   "python.defaultInterpreterPath": "${env:CONDA_PREFIX}\\python.exe",
-  "python.analysis.typeCheckingMode": "basic",
-  "python.analysis.autoImportCompletions": true,
-
+  "python.analysis.typeCheckingMode": "off",  
+  "python.analysis.autoImportCompletions": false,  
+  "python.analysis.diagnosticMode": "openFilesOnly", 
   "python.analysis.diagnosticSeverityOverrides": {
-    "reportAttributeAccessIssue": "information"
+    "reportAttributeAccessIssue": "none",
+    "reportArgumentType": "none",
+    "reportGeneralTypeIssues": "none",
+    "reportCallIssue": "none",
+    "reportMissingImports": "none",
+    "reportMissingModuleSource": "none",
+    "reportUndefinedVariable": "none"
+  },
+
+  "[python]": {
+    "python.analysis.typeCheckingMode": "off",  
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "never",  
+      "source.fixAll": "never"            
+    }
+  },
+  
+  "[jupyter]": {
+    "python.analysis.typeCheckingMode": "off",
+    "python.analysis.diagnosticMode": "off",
+    "editor.codeActionsOnSave": {
+      "source.fixAll": "never"
+    }
   },
 
   "python.testing.pytestEnabled": true,
   "python.testing.unittestEnabled": false,
   "python.testing.pytestArgs": ["-q"],
+  "python.testing.autoTestDiscoverOnSaveEnabled": false,
 
+  "python.analysis.exclude": [
+    "**",
+    "**/__pycache__/**",
+    "**/.pytest_cache/**",
+    "**/.ipynb_checkpoints/**",
+    "**/.virtual_documents/**"
+  ],
+  
   "files.exclude": {
     "**/__pycache__": true,
     "**/.pytest_cache": true,
@@ -18,5 +49,10 @@
     "**/.virtual_documents": true
   },
 
-  "jupyter.interactiveWindow.creationMode": "perFile"
+  "jupyter.interactiveWindow.creationMode": "perFile",
+  
+
+  "ruff.enable": false,
+  "ruff.organizeImports": false,
+  "ruff.fixAll": false
 }

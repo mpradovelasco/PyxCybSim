@@ -1,58 +1,57 @@
 {
+  /* === Ventanas / pestañas tipo JupyterLab === */
+  "workbench.editor.enablePreview": false,
+  "workbench.editor.enablePreviewFromQuickOpen": false,
+  "workbench.editor.showTabs": "multiple",
+  "workbench.editor.wrapTabs": true,
+  "workbench.editor.tabSizing": "shrink",
+  "workbench.editor.openSideBySideDirection": "right",
+  "workbench.editor.splitSizing": "distribute",
+  "workbench.editor.revealIfOpen": true,
+  "workbench.editor.closeOnFileDelete": true,
+  "window.restoreWindows": "all",
+  "workbench.startupEditor": "none",
+
+  /* === Python / entorno === */
   "python.defaultInterpreterPath": "${env:CONDA_PREFIX}\\python.exe",
-  "python.analysis.typeCheckingMode": "off",  
-  "python.analysis.autoImportCompletions": false,  
-  "python.analysis.diagnosticMode": "openFilesOnly", 
-  "python.analysis.diagnosticSeverityOverrides": {
-    "reportAttributeAccessIssue": "none",
-    "reportArgumentType": "none",
-    "reportGeneralTypeIssues": "none",
-    "reportCallIssue": "none",
-    "reportMissingImports": "none",
-    "reportMissingModuleSource": "none",
-    "reportUndefinedVariable": "none"
-  },
+  "python.terminal.activateEnvironment": true,
+
+  /* === Ruff (único formatter + fixes) === */
+  "ruff.enable": true,
 
   "[python]": {
-    "python.analysis.typeCheckingMode": "off",  
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": true,
     "editor.codeActionsOnSave": {
-      "source.organizeImports": "never",  
-      "source.fixAll": "never"            
-    }
-  },
-  
-  "[jupyter]": {
-    "python.analysis.typeCheckingMode": "off",
-    "python.analysis.diagnosticMode": "off",
-    "editor.codeActionsOnSave": {
-      "source.fixAll": "never"
+      "source.fixAll.ruff": "explicit",
+      "source.organizeImports.ruff": "explicit"
     }
   },
 
+  /* === Notebooks: NO Ruff al guardar (para que no te los “toque”) === */
+  "notebook.formatOnSave.enabled": false,
+  "[jupyter]": {
+    "editor.formatOnSave": false,
+    "editor.codeActionsOnSave": {
+      "source.fixAll": "never",
+      "source.organizeImports": "never"
+    }
+  },
+
+  /* === Pytest === */
   "python.testing.pytestEnabled": true,
   "python.testing.unittestEnabled": false,
   "python.testing.pytestArgs": ["-q"],
   "python.testing.autoTestDiscoverOnSaveEnabled": false,
 
-  "python.analysis.exclude": [
-    "**",
-    "**/__pycache__/**",
-    "**/.pytest_cache/**",
-    "**/.ipynb_checkpoints/**",
-    "**/.virtual_documents/**"
-  ],
-  
+  /* === Limpieza de UI / archivos === */
   "files.exclude": {
     "**/__pycache__": true,
     "**/.pytest_cache": true,
     "**/.ipynb_checkpoints": true,
     "**/.virtual_documents": true
   },
-
-  "jupyter.interactiveWindow.creationMode": "perFile",
-  
-
-  "ruff.enable": false,
-  "ruff.organizeImports": false,
-  "ruff.fixAll": false
+  "explorer.compactFolders": false,
+  "editor.rulers": [100],
+  "editor.minimap.enabled": false
 }

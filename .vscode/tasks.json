@@ -26,13 +26,12 @@
       "type": "shell",
       "command": "${command:python.interpreterPath}",
       "args": [
-        "-m",
-        "ruff",
-        "check",
-        "PKMetrics",
-        "--output-format=concise",
-        "--color=never"
-      ],
+          "-m", "ruff", "check",
+          "PKMetrics",
+          "--force-exclude",
+          "--output-format=concise",
+          "--color=never"
+        ],
       "group": "build",
       "options": {
         "cwd": "${workspaceFolder}"
@@ -77,7 +76,8 @@
         "-m",
         "ruff",
         "format",
-        "PKMetrics"
+        "PKMetrics",
+        "--force-exclude"
       ],
       "group": "build",
       "options": {
@@ -99,7 +99,8 @@
         "ruff",
         "check",
         "PKMetrics",
-        "--fix"
+        "--fix",
+        "--force-exclude"
       ],
       "group": "build",
       "options": {
@@ -121,6 +122,7 @@
         "ruff",
         "check",
         "${file}",
+        "--force-exclude",
         "--output-format=concise",
         "--color=never"
       ],
@@ -168,7 +170,8 @@
         "-m",
         "ruff",
         "format",
-        "${file}"
+        "${file}",
+        "--force-exclude"
       ],
       "group": "build",
       "options": {

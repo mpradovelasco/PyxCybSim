@@ -69,6 +69,7 @@ exclude = [
   ".virtual_documents",
   "build",
   "dist",
+  "**/*.ipynb",
 ]
 
 [tool.ruff.lint]

@@ -24,6 +24,7 @@ It is included in .gitignore, and therefore it is not versioned from PKMetrics r
 ```powershell
 conda config --env --set channel_priority strict  
 ```
+
 ----------
 
 ## 2. Base execution environment (Jupyter / OpenModelica)
@@ -34,6 +35,10 @@ conda config --env --set channel_priority strict
 conda env create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\om_env --file om_env.yml
 
 conda config --append envs_dirs C:\DESARROLLOYDATOS\Areas\Working\Python
+```
+Note that in the case that you only want update the environment then, from PKMetrics folder execute:
+```
+conda env update -n om_env --file om_env.yml
 ```
 
 ### Activate

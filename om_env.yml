@@ -35,6 +35,9 @@ dependencies:
   - widgetsnbextension
   - jupyterlab_widgets
   - jupyterlab-git
+  - dash  # ✅ Dash desde conda-forge
+  - plotly  # ✅ Opcional pero recomendado
+  - jupyterlab-dash  # ✅ ¡LA SOLUCIÓN! Elimina el mensaje
 
   # --- LLM ecosystem (pip-only) ---
   - pip:

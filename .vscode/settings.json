@@ -12,6 +12,7 @@
   "window.restoreWindows": "all",
   "workbench.startupEditor": "none",
 
+
   /* === Python / entorno === */
   "python.defaultInterpreterPath": "${env:CONDA_PREFIX}\\python.exe",
   "python.terminal.activateEnvironment": true,
@@ -53,5 +54,21 @@
   },
   "explorer.compactFolders": false,
   "editor.rulers": [100],
-  "editor.minimap.enabled": false
+  "editor.minimap.enabled": false,
+  
+
+  /* ==============================
+     Notebooks – Markdown
+     ============================== */
+
+  "notebook.markdown.fontSize": 12,
+
+  /* Mejor render para fórmulas */
+  "markdown.preview.fontSize": 12,
+  
+  "breadcrumbs.enabled": true,
+  
+  "python.analysis.typeCheckingMode": "basic",
+  "python.analysis.autoImportCompletions": true
+
 }

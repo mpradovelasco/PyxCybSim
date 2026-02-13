@@ -278,7 +278,7 @@ def simulate(
         "stop_time": float(stop_time),
         "step_size": float(step_size),
         "output": list(outputs) if outputs else None,
-        "start_values": dict(start_values) if start_values else None,
+        "start_values": dict(start_values) if start_values is not None else {},
         "debug_logging": bool(debug_logging),
     }
 
@@ -315,3 +315,4 @@ def result_to_dataframe(result: Any):
         return pd.DataFrame(result)
     except Exception:
         return result
+

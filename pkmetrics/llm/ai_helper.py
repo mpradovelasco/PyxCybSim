@@ -16,7 +16,7 @@ INSTALACIÓN Y CONFIGURACIÓN:
 CARGA DEL MÓDULO:
 ----------------
 Importar el módulo (registra automáticamente los magic commands)
-from llm.ai_helper import AINavigator, get_ai_instance, chat_widget, switch_model
+from pkmetrics.llm.ai_helper import AINavigator, get_ai_instance, chat_widget, switch_model
 
 Crear instancia
 ai = get_ai_instance(port=8080)
@@ -143,7 +143,7 @@ FLUJO DE TRABAJO TÍPICO:
 ------------------------
 
 Sesión de desarrollo:
-from llm.ai_helper import AINavigator, chat_widget
+from pkmetrics.llm.ai_helper import AINavigator, chat_widget
 ai = AINavigator(port=8080)
 
 Paso 1: Pedir explicación de un concepto

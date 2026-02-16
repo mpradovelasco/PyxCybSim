@@ -16,8 +16,8 @@ from typing import Any, Callable, Dict, Optional, Tuple
 
 import numpy as np
 
-from ownSetting.units import ureg
-from models_py.nolinmodels import NonLinModel
+from pkmetrics.ownsetting.units import ureg
+from pkmetrics.models_py.nolinmodels import NonLinModel
 
 
 @dataclass

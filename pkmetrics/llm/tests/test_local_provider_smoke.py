@@ -1,7 +1,7 @@
 import os
 import pytest
 
-from llm import LLMClient, LLMConfig
+from pkmetrics.llm import LLMClient, LLMConfig
 
 
 def _bool_env(name: str, default: bool = False) -> bool:

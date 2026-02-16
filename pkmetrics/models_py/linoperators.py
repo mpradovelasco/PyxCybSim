@@ -35,7 +35,7 @@ Ejemplos habituales de uso
 --------------------------
 A) Convolución discreta (entrada muestreada, salida escalar)
     import numpy as np
-    from models_py.linoperators import lti_convolve_discrete
+    from pkmetrics.models_py.linoperators import lti_convolve_discrete
 
     # K: (n,n), B: (n,m), C: (1,n)
     t = np.linspace(0.0, 72.0, 1441)          # horas, por ejemplo
@@ -47,7 +47,7 @@ A) Convolución discreta (entrada muestreada, salida escalar)
 B) Integración con odeint (entrada como callable)
     import numpy as np
     from scipy.integrate import odeint
-    from models_py.linoperators import dAdtpkmodel
+    from pkmetrics.models_py.linoperators import dAdtpkmodel
 
     def u_of_t(t):
         # devuelve (m,) o (m,1)
@@ -68,7 +68,7 @@ from typing import Any, Dict, Callable, Optional
 import numpy as np
 from scipy.linalg import expm
 
-from ownSetting.units import strip_units_array
+from pkmetrics.ownsetting.units import strip_units_array
 
 
 def lti_convolve_discrete(

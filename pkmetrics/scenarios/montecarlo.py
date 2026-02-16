@@ -1,7 +1,7 @@
 import numpy as np
 from typing import Optional, Dict, Any, Tuple
 
-from ownSetting.units import strip_units_array
+from pkmetrics.ownsetting.units import strip_units_array
 
 
 def _f(x, default=None) -> float:

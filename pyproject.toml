@@ -43,15 +43,7 @@ include-package-data = true
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = [
-  "llm*",
-  "metrics*",
-  "models_py*",
-  "modules_py*",
-  "ownSetting*",
-  "scenarios*",
-  "models_mo*",
-]
+include = ["pkmetrics*"]
 
 [tool.ruff]
 target-version = "py312"

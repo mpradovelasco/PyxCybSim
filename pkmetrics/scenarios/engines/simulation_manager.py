@@ -39,7 +39,7 @@ import hashlib
 
 import numpy as np
 
-from models_py.linmodels import (
+from pkmetrics.models_py.linmodels import (
     LinModel,
     LinMatrices,
     simulate_odeint,

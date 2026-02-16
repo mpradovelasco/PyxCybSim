@@ -2,7 +2,7 @@ import numpy as np
 
 
 def test_grid_node_cartesian_product():
-    from scenarios.sweeps import GridNode, SweepPlan, generate_cases
+    from pkmetrics.scenarios.sweeps import GridNode, SweepPlan, generate_cases
 
     plan = SweepPlan(GridNode("grid", {"a": [1, 2], "b": [10, 20, 30]}))
     cases = list(generate_cases(plan, seed=0))
@@ -12,7 +12,7 @@ def test_grid_node_cartesian_product():
 
 
 def test_nested_plan_crossover_structure():
-    from scenarios.sweeps import GridNode, SequenceNode, nest, generate_cases
+    from pkmetrics.scenarios.sweeps import GridNode, SequenceNode, nest, generate_cases
 
     plan = nest(
         GridNode("group", {"group": ["G1", "G2"]}),
@@ -20,7 +20,7 @@ def test_nested_plan_crossover_structure():
             SequenceNode("subject", values=[0, 1, 2], key="subject_id"),
             nest(SequenceNode("therapy", values=["T1", "T2"], key="therapy_id")),
         ),
-    )
+    ) 
     cases = list(generate_cases(plan, seed=0))
     # 2 groups * 3 subjects * 2 therapies
     assert len(cases) == 12
@@ -37,7 +37,7 @@ def test_nested_plan_crossover_structure():
 
 
 def test_montecarlo_node_is_reproducible():
-    from scenarios.sweeps import MonteCarloNode, SweepPlan, generate_cases
+    from pkmetrics.scenarios.sweeps import MonteCarloNode, SweepPlan, generate_cases
 
     def sampler(rng, ctx):
         # deterministic given rng

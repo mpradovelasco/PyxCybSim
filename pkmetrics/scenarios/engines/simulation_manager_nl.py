@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, Literal, T
 
 import hashlib
 
-from models_py.nolinmodels import NonLinModel, NonLinSystem
+from pkmetrics.models_py.nolinmodels import NonLinModel, NonLinSystem
 
 
 MethodNL = Literal["odeint"]

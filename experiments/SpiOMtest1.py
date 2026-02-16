@@ -15,7 +15,7 @@ from pathlib import Path
 import sys
 
 # Unidades (estilo CybSim) con pint
-from ownSetting.units import ureg
+from pkmetrics.ownsetting.units import ureg
 
 # ----------------------------
 # Root del proyecto (robusto)
@@ -106,14 +106,14 @@ globals_dict = runpy.run_path(archivo)
 print(globals_dict["floatExample"])
 
 # %% 
-from modules_py import clean_space, detect_frontend
+from pkmetrics.modules_py import clean_space, detect_frontend
 # Limpiar datos
 
 detect_frontend()
 clean_space(full=False)
 
 #%%
-from modules_py import clean_space, detect_frontend
+from pkmetrics.modules_py import clean_space, detect_frontend
 # Limpiar datos más funciones / clases / módulos 
 
 detect_frontend()

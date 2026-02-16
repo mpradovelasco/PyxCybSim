@@ -10,5 +10,5 @@ from __future__ import annotations
 import numpy as np
 from numpy.linalg import inv, eig
 
-from ownSetting.units import strip_units_array
-from models_py.linoperators import one_u
+from pkmetrics.ownsetting.units import strip_units_array
+from pkmetrics.models_py.linoperators import one_u

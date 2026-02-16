@@ -14,10 +14,10 @@ from dataclasses import dataclass
 from typing import Dict, Tuple, Optional
 import numpy as np
 
-from ownSetting.units import ureg, magnitude_in
-from models_py.lin3cmp import build_K_from_rates, extend_with_depot
-from models_py.linoperators import is_hurwitz
-from models_py.linmodels import LinMatrices, LinModel
+from pkmetrics.ownsetting.units import ureg, magnitude_in
+from pkmetrics.models_py.lin3cmp import build_K_from_rates, extend_with_depot
+from pkmetrics.models_py.linoperators import is_hurwitz
+from pkmetrics.models_py.linmodels import LinMatrices, LinModel
 
 
 @dataclass

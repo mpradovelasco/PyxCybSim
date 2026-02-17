@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.linalg import eig, solve
 
-from pkmetrics.ownsetting.units import strip_units_array, is_quantity  # is_quantity: duck-typing
+from pkmetrics.ownSetting.units import strip_units_array, is_quantity  # is_quantity: duck-typing
 
 
 # -----------------------------------------------------------------------------

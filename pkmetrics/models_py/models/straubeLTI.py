@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Dict, Tuple, Optional
 import numpy as np
 
-from pkmetrics.ownsetting.units import ureg, magnitude_in
+from pkmetrics.ownSetting.units import ureg, magnitude_in
 from pkmetrics.models_py.lin3cmp import build_K_from_rates, extend_with_depot
 from pkmetrics.models_py.linoperators import is_hurwitz
 from pkmetrics.models_py.linmodels import LinMatrices, LinModel

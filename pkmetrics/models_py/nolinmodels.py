@@ -33,7 +33,7 @@ from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 import numpy as np
 from scipy.integrate import odeint
 
-from pkmetrics.ownsetting.units import strip_units_array
+from pkmetrics.ownSetting.units import strip_units_array
 
 
 # -----------------------

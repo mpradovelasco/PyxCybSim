@@ -68,7 +68,7 @@ from typing import Any, Dict, Callable, Optional
 import numpy as np
 from scipy.linalg import expm
 
-from pkmetrics.ownsetting.units import strip_units_array
+from pkmetrics.ownSetting.units import strip_units_array
 
 
 def lti_convolve_discrete(

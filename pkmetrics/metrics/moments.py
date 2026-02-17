@@ -14,7 +14,7 @@ from typing import Any
 import math
 import numpy as np
 
-from pkmetrics.ownsetting.units import strip_units_array, is_quantity, as_quantity, ureg
+from pkmetrics.ownSetting.units import strip_units_array, is_quantity, as_quantity, ureg
 
 
 def _validate_time_conc(t: np.ndarray, c: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

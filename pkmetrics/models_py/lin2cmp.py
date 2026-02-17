@@ -7,7 +7,7 @@ Convención K: columna = origen, fila = destino. Diagonal = -sum(salidas).
 from __future__ import annotations
 import numpy as np
 
-from pkmetrics.ownsetting.units import strip_units_array
+from pkmetrics.ownSetting.units import strip_units_array
 
 def _rate(rates: dict, key: str, default: float = 0.0) -> float:
     """Read rate from dict, accepting pint.Quantity, ensure finite and >=0."""

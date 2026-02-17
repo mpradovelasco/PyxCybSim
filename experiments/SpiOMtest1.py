@@ -15,19 +15,13 @@ from pathlib import Path
 import sys
 
 # Unidades (estilo CybSim) con pint
-from pkmetrics.ownsetting.units import ureg
+from pkmetrics.ownSetting.units import ureg
 
 # ----------------------------
 # Root del proyecto (robusto)
 # ----------------------------
-# Si el proyecto está instalado (pip install -e .), no necesitas tocar sys.path.
-# Si ejecutas este script "suelto", aseguramos que la raíz esté en sys.path.
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-# Ruta a CybSim
-CybSim_ROOT = Path(r"C:/DESARROLLOYDATOS/Areas/ProyectosNoFinanciados/CybSim/lib/CybSim").resolve()
+from pkmetrics.config.paths.paths import PROJECT_ROOT
+from pkmetrics.config.paths.paths import CYBSIM_DIR
 
 # Carpeta de salida
 output_dir = PROJECT_ROOT / "experiments" / "sim_output"
@@ -37,7 +31,7 @@ print(f"Folder created: {output_dir}")
 omc = OMCSessionZMQ()
 
 # Cargar el paquete completo
-archivo = (CybSim_ROOT / 'package.mo').resolve().as_posix()
+archivo = (CYBSIM_DIR / 'package.mo').resolve().as_posix()
 omc.sendExpression(f'loadFile("{archivo}")')
 
 # Verificar que se cargó
@@ -73,7 +67,7 @@ plt.show()
 # Ejecución de código externo sin import como módulo
 
 # Ruta a archivo
-archivo = (PROJECT_ROOT / "genScripts" / "example.py").resolve()
+archivo = (PROJECT_ROOT / "scripts" / "example.py").resolve()
 
 # Equivalente a %run -i
 exec(open(archivo).read())
@@ -83,7 +77,7 @@ print(floatExample)  # confirmo que almacena variables del script
 # Ejecución de código externo sin import como módulo
 
 # Ruta a archivo
-archivo = (PROJECT_ROOT / "genScripts" / "example.py").resolve()
+archivo = (PROJECT_ROOT / "scripts" / "example.py").resolve()
 
 # Para aislar variables, pero aquí hay que capturar la salida si se necesita
 import subprocess
@@ -98,7 +92,7 @@ print(floatExample) # la variable la almacena cualquiera de las dos llamadas
 # Ejecución de código externo sin import como módulo
 
 # Ruta a archivo
-archivo = (PROJECT_ROOT / "genScripts" / "example.py").resolve()
+archivo = (PROJECT_ROOT / "scripts" / "example.py").resolve()
 
 # Devuelve las variables como diccionario
 import runpy

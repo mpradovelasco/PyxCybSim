@@ -54,7 +54,7 @@
   },
   "explorer.compactFolders": false,
   "editor.rulers": [100],
-  "editor.minimap.enabled": true,
+  "editor.minimap.enabled": false,
   
 
   /* ==============================

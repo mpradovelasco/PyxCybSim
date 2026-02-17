@@ -9,7 +9,7 @@ def test_grid_node_cartesian_product():
     assert len(cases) == 2 * 3
     assert {c.overrides["a"] for c in cases} == {1, 2}
     assert {c.overrides["b"] for c in cases} == {10, 20, 30}
-
+    return cases
 
 def test_nested_plan_crossover_structure():
     from pkmetrics.scenarios.sweeps import GridNode, SequenceNode, nest, generate_cases

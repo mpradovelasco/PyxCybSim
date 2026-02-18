@@ -61,7 +61,8 @@ class SweepNode(Protocol):
     Nodes may use it to implement conditional or correlated sampling.
     """
 
-    name: str
+    @property
+    def name(self) -> str: ...
 
     def iter_items(self, ctx: Mapping[str, Any], *, rng: np.random.Generator) -> Iterable[IterItem]:
         ...
@@ -185,8 +186,49 @@ class SequenceNode:
     map_value:
         Optional function mapping (value, ctx) -> (overrides_delta, meta_delta).
         Useful for cases where the value needs transformation or depends on ctx.
+    Modes of function application:
+     Mode 1: No map_value, with key. Example:
+        node = SequenceNode(
+            name="subject", 
+            values=[0, 1, 2], 
+            key="subject_id"  # ← Guarda cada valor bajo esta clave
+            )
+        Esto generará:
+        1ª iteración: od = {"subject_id": 0},  md = {"level": "subject", "value": 0, "label": "0"}
+        2ª iteración: od = {"subject_id": 1},  md = {"level": "subject", "value": 1, "label": "1"}
+     Mode 2: With map_value, ignoring key. Example:
+        node = SequenceNode(
+            name="descripcion", 
+            values=["Fase 1", "Fase 2", "Fase 3"],
+            key=None  # ← No genera overrides, solo metadatos
+            )
+        Esto generará:
+        1ª iteración: od = {} (vacío), md = {"level": "descripcion", "value": "Fase 1", "label": "Fase 1"}
+        2ª iteración: od = {}, md = {"level": "descripcion", "value": "Fase 2", "label": "Fase 2"}
+     Mode 3: With map_value, using value and ctx. Example:
+        def transformar(valor, ctx):
+            # ctx puede contener información de niveles superiores
+            sujeto_actual = ctx.get('subject_id', 0)
+            valor_transformado = valor * 100 + sujeto_actual
+            od = {"dato_calculado": valor_transformado}
+            md = {
+                "level": "calculado",
+                "valor_original": valor,
+                "ctx_usado": sujeto_actual,
+                "label": f"calc_{valor_transformado}"
+            }
+            return od, md
+        node = SequenceNode(
+            name="calculado", 
+            values=[1, 2, 3],
+            map_value=transformar  # ← Usa transformación personalizada
+        )
+        Asumiendo que SequenceNode está anidado dentro de un GridNode que define "subject_id", y que 
+        ctx se acumula, esto generará:
+          Contexto recibido (por ejemplo, de niveles superiores) ctx = {"subject_id": 0, "group": "G1"}
+        1ª iteración: od = {"dato_calculado": 100}, md = {"level": "calculado", "valor_original": 1, "ctx_usado": 0, "label": "calc_100"}
+        2ª iteración: od = {"dato_calculado": 200}, md = {"level": "calculado", "valor_original": 2, "ctx_usado": 0, "label": "calc_200"}
     """
-
     name: str
     values: Sequence[Any]
     key: Optional[str] = None

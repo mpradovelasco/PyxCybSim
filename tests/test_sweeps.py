@@ -34,6 +34,7 @@ def test_nested_plan_crossover_structure():
         k = (c.overrides["group"], c.overrides["subject_id"])
         keys.setdefault(k, set()).add(c.overrides["therapy_id"])
     assert all(v == {"T1", "T2"} for v in keys.values())
+    return cases
 
 
 def test_montecarlo_node_is_reproducible():
@@ -47,3 +48,4 @@ def test_montecarlo_node_is_reproducible():
     cases1 = list(generate_cases(plan, seed=123))
     cases2 = list(generate_cases(plan, seed=123))
     assert [c.overrides["x"] for c in cases1] == [c.overrides["x"] for c in cases2]
+    return cases1

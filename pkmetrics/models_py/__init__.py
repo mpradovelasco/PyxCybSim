@@ -1,29 +1,49 @@
-# pk_models/__init__.py
+"""pkmetrics.models_py
 
-# API pública mínima (reexport opcional)
-from .lin3cmp import (
-    build_K_from_rates as build_K_from_rates3c,
-    extend_with_depot as extend_with_depot3c,
-    example_non_mamillary as example_non_mamillary3c,
+Model implementations and simulation utilities.
+
+Design note
+-----------
+Keep imports lightweight at package import time.
+Some submodules depend on optional packages (e.g. pint). This __init__ uses a
+best-effort re-export pattern so core modules (e.g. linmodels/nolinmodels)
+remain importable even when optional dependencies are missing.
+"""
+
+from __future__ import annotations
+
+__all__: list[str] = []
+
+
+def _try_export(modname: str, names: list[str]) -> None:
+    try:
+        mod = __import__(modname, fromlist=names)
+    except Exception:
+        return
+    globals().update({name: getattr(mod, name) for name in names if hasattr(mod, name)})
+    __all__.extend([name for name in names if hasattr(mod, name)])
+
+
+# Core infrastructure (should not require pint)
+_try_export("pkmetrics.models_py.linmodels", ["LinMatrices", "LinModel", "LinSystem"])
+_try_export("pkmetrics.models_py.nolinmodels", ["NonLinModel", "NonLinSystem", "make_rhs"])
+_try_export("pkmetrics.models_py.linoperators", ["lti_convolve_discrete", "one_u", "is_hurwitz"])
+
+# Optional examples / helpers (may require pint)
+_try_export(
+    "pkmetrics.models_py.lin3cmp",
+    ["build_K_from_rates", "extend_with_depot", "example_non_mamillary"],
 )
-__all__ = ["build_K_from_rates3c", "extend_with_depot3c", "example_non_mamillary3c"]
+_try_export(
+    "pkmetrics.models_py.lin2cmp",
+    ["build_K_from_rates", "extend_with_depot", "example_non_mamillary"],
+)
 
-from .lin2cmp import (
-    build_K_from_rates as build_K_from_rates2c,
-    extend_with_depot as extend_with_depot2c,
-    example_non_mamillary as example_non_mamillary2c,
-    )
-__all__.extend(["build_K_from_rates2c", "extend_with_depot2c", "example_non_mamillary2c"])
+# Registry-like modules (may pull optional deps depending on your project layout)
+_try_export("pkmetrics.models_py", ["linmodels", "nolinmodels"])  # type: ignore
+try:
+    from . import models  # noqa: F401
 
-from .linoperators import lti_convolve_discrete, one_u, is_hurwitz
-from .nolinmodels import make_rhs
-__all__.extend(["lti_convolve_discrete", "one_u", "is_hurwitz", "make_rhs"])
-
-
-# Linear-model infrastructure and model registry
-from . import linmodels
-from . import models
-__all__.extend(['linmodels','models'])
-
-from . import nolinmodels
-__all__.extend(['nolinmodels'])
+    __all__.append("models")
+except Exception:
+    pass

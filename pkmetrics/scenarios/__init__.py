@@ -27,11 +27,11 @@ def _try_export(modname: str, names: list[str]) -> None:
 
 
 # Engines
-_try_export("scenarios.engines", ["SimulationManager", "SimSpec", "SimJob", "SimResult"])
+_try_export("pkmetrics.scenarios.engines", ["SimulationManager", "SimSpec", "SimJob", "SimResult"])
 
 # Nested sweeps / Monte Carlo plans (pure numpy)
 _try_export(
-    "scenarios.sweeps",
+    "pkmetrics.scenarios.sweeps",
     [
         "Case",
         "SweepPlan",
@@ -42,5 +42,18 @@ _try_export(
         "MapNode",
         "nest",
         "generate_cases",
+    ],
+)
+
+# Runner (dispatch sweeps -> engines)
+_try_export(
+    "pkmetrics.scenarios.runners",
+    [
+        "RunnerSpec",
+        "ResultCase",
+        "FailedCase",
+        "RunOutcome",
+        "run_plan",
+        "run_cases",
     ],
 )

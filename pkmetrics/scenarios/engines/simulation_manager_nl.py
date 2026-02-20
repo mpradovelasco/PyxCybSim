@@ -28,6 +28,7 @@ from math import ceil
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, Literal, TypeAlias
 
 import hashlib
+import copy
 
 from pkmetrics.models_py.nolinmodels import NonLinModel, NonLinSystem
 
@@ -197,14 +198,27 @@ class SimulationManagerNL:
         if self._sys_cache is not None:
             self._sys_cache.clear()
 
+    def _build_system_immutable(self, overrides: Dict[str, Any]) -> NonLinSystem:
+        """Build a NonLinSystem without mutating the manager's model.
+
+        Rationale
+        ---------
+        Some model implementations apply overrides by mutating ``model.params``.
+        To guarantee immutability (and support frozen dataclasses), we build
+        systems from a deep-copied model instance.
+        """
+        m = copy.deepcopy(self.model)
+        return m.build(overrides=overrides)
+
+
     def _get_system(self, overrides: Dict[str, Any]) -> NonLinSystem:
         if not self.cache_systems:
-            return self.model.build(overrides=overrides)
+            return self._build_system_immutable(overrides)
         key = _hash_overrides(overrides)
         sys = self._sys_cache.get(key) if self._sys_cache is not None else None
         if sys is not None:
             return sys
-        sys = self.model.build(overrides=overrides)
+        sys = self._build_system_immutable(overrides)
         if self._sys_cache is not None:
             self._sys_cache.set(key, sys)
         return sys

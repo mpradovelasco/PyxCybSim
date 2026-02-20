@@ -252,8 +252,10 @@ class LRUCache:
         if key in self._data:
             self._data.move_to_end(key)
         self._data[key] = value
-        
-        
+        if len(self._data) > self.maxsize:
+            self._data.popitem(last=False)
+
+
     def clear(self) -> None:
         self._data.clear()
 
@@ -300,7 +302,7 @@ def _hash_overrides(overrides: Dict[str, Any]) -> str:
     for k in sorted(overrides.keys()):
         h.update(k.encode("utf-8"))
         h.update(b"=")
-		# repr() allows an accurate value of each "value" independently of the format
+        # repr() allows an accurate value of each value independently of the format
         h.update(repr(overrides[k]).encode("utf-8"))
         h.update(b";")
     return h.hexdigest()
@@ -551,7 +553,7 @@ class SimulationManager:
             for chunk in chunks
         )
         # Flatten preserving original order (chunk order preserves job order)
-        return [r for chunk in out_chunks for r in chunk]
+        return [r for chunk in out_chunks for r in chunk] 
     
     def run_one(
         self,

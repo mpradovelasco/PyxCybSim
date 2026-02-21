@@ -1,126 +1,114 @@
+# pkmetrics/scenarios/runners.py
 """
 pkmetrics.scenarios.runners
 ===========================
 
 Dispatch + execution runner for nested sweep plans.
 
-This module is the bridge between:
+This module bridges:
 
-- :mod:`pkmetrics.scenarios.sweeps`  (case generation, i.e. :class:`~pkmetrics.scenarios.sweeps.Case`)
-- :mod:`pkmetrics.scenarios.engines` (execution backends, i.e. SimulationManager variants)
+- pkmetrics.scenarios.sweeps  (case generation: Case, SweepPlan, generate_cases)
+- pkmetrics.scenarios.engines (execution backends: SimulationManager variants)
 
-It provides a small, explicit dispatch layer that:
+Key features
+------------
+1) Generate Case objects from a nested SweepPlan.
+2) Dispatch to the appropriate engine depending on model type:
+   - LinModel   -> SimulationManager (LTI)
+   - NonLinModel -> SimulationManagerNL
+   - Split model -> (planned) SimulationManagerSplit
+3) Adapt Case -> engine job (SimJob / SimJobNL / ...)
+4) Run jobs in batch (optionally parallel) with robust fallback behavior.
+5) Preserve original case order in returned outcomes.
 
-1) Generates a list of :class:`~pkmetrics.scenarios.sweeps.Case` objects from a :class:`~pkmetrics.scenarios.sweeps.SweepPlan`
-2) Selects the appropriate engine (LTI / Nonlinear / Split) depending on the model type
-3) Adapts cases into engine jobs (SimJob/SimJobNL/...) and runs them
-4) Returns results as a list of :class:`ResultCase` / :class:`FailedCase` preserving case metadata
+New in this version: *grouped execution by simulation specification*
+-------------------------------------------------------------------
+Many PK use cases require that the "therapy" (input regimen) changes across cases,
+while the model parameters may also change. Engines currently accept a *common*
+SimSpec per batch (mgr.run(jobs, spec)).
 
-The intent is to keep :mod:`pkmetrics.scenarios.sweeps` independent from model/engine specifics.
+To support therapy-varying specs while keeping joblib parallelism, this runner
+can group cases by a user-provided key (e.g., therapy signature) and execute one
+batch per group. This preserves:
+- joblib parallelism (spec remains picklable and common per batch),
+- chunking (n_chunks / chunk_size),
+- stable output order.
 
-High-level usage
-----------------
-The two main entry points are:
+Typical usage (LTI, piecewise-constant input):
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- :func:`run_plan`: generate cases from a sweep plan and execute them
-- :func:`run_cases`: execute an already generated list of cases
+    # Put therapy as DATA in meta (or overrides):
+    # c.meta["u_profile"] = "pwconst"
+    # c.meta["u_params"]  = {"times":[...], "values":[...]}
+    # Optionally, use spec.zoh_policy="exact_pwconst" and spec.u_change_times=times.
 
-Example 1: run a sweep plan (LTI model)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-.. code-block:: python
+    def therapy_key(case):
+        prof = case.meta.get("u_profile", "const")
+        p = case.meta.get("u_params", {}) or {}
+        if prof == "pwconst":
+            return (prof, tuple(map(float, p["times"])), tuple(map(float, p["values"])))
+        return (prof, tuple(sorted(p.items())))
 
-    from pkmetrics.scenarios.sweeps import SweepPlan, SequenceNode
-    from pkmetrics.scenarios.runners import RunnerSpec, run_plan
-
-    # Example plan: sweep two scalar params
-    plan = SweepPlan(
-        node=SequenceNode(name="CL", values=[5.0, 10.0], key="CL"),
-        children=(SweepPlan(node=SequenceNode(name="Vc", values=[20.0, 40.0], key="Vc")),),
-    )
-
-    runner = RunnerSpec(backend="joblib", n_workers=8, n_chunks=16, cache={"cache_zoh": True})
-    outcomes = run_plan(model, plan, sim_spec, runner, seed=123)
-
-    ok = [o for o in outcomes if o.__class__.__name__ == "ResultCase"]
-    ko = [o for o in outcomes if o.__class__.__name__ == "FailedCase"]
-
-Example 2: generate cases once, run them multiple times
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Useful when you want to:
-- reuse the same sweep design across different simulation specs,
-- evaluate several post-processing configurations,
-- or compare backends without regenerating cases.
-
-.. code-block:: python
-
-    from pkmetrics.scenarios.sweeps import generate_cases
-    from pkmetrics.scenarios.runners import run_cases, RunnerSpec
-
-    cases = list(generate_cases(plan, seed=1))
-    outcomes_serial = run_cases(model, cases, sim_spec, RunnerSpec(backend="serial"))
-    outcomes_joblib = run_cases(model, cases, sim_spec, RunnerSpec(backend="joblib", n_workers=8))
-
-Example 3: nonlinear runs with explicit units
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Nonlinear manager can accept unit hints; they are ignored by the linear manager.
-
-.. code-block:: python
+    def build_spec_for_group(key, base_spec):
+        prof = key[0]
+        if prof == "pwconst":
+            _, times, values = key
+            u_fun = make_pwconst_u(times, values)
+            # exact_pwconst + u_change_times makes ZOH exact at discontinuities
+            return replace_sim_spec(
+                base_spec,
+                u=u_fun,
+                zoh_policy="exact_pwconst",
+                u_change_times=list(times),
+            )
+        return base_spec
 
     outcomes = run_plan(
-        nl_model,
-        plan,
-        sim_spec_nl,
-        RunnerSpec(backend="joblib", n_workers=4),
-        t_unit="hour",
-        A_unit="mg",
+        model, plan, base_spec, RunnerSpec(backend="joblib", n_workers=8, n_chunks=16),
+        group_key=therapy_key,
+        group_spec_builder=build_spec_for_group,
     )
 
-Failure behavior and debug strategy
+Notes on incompatibilities / no-ops
 -----------------------------------
-- If :attr:`RunnerSpec.fail_fast` is True:
-  - any exception inside the batch run is raised immediately.
-
-- If :attr:`RunnerSpec.fail_fast` is False (default):
-  - if a batch run fails, the runner falls back to a per-case serial loop
-    to isolate failures and return :class:`FailedCase` objects for the bad cases.
-
-This is often what you want for large sweeps: you still get partial results and a list
-of failing cases.
-
-RunnerSpec knobs and potential incompatibilities
-------------------------------------------------
-This module passes scheduling knobs to the manager method ``mgr.run(...)``. Exact
-behavior depends on the selected manager, but the intended semantics are:
-
-- ``backend="serial"``:
-    - runs in-process (no joblib); typically ``n_workers``, ``n_chunks`` and ``chunk_size`` have no effect.
-- ``backend="joblib"``:
-    - uses joblib and can leverage ``n_workers``.
-    - ``n_chunks`` / ``chunk_size`` request chunking (how jobs are grouped per worker).
-
-Note: the runner *always* forwards ``n_workers`` to the manager constructor.
-If a manager ignores it for the chosen backend, the value is harmless but effectively unused.
-
-Split runner
-------------
-Split (Lin+NL operator splitting) is planned and this module is prepared to dispatch
-to a ``SimulationManagerSplit`` if present. In Step 2, split execution is left as
-"ready-but-not-covered".
+- RunnerSpec.backend="serial": n_workers/n_chunks/chunk_size are effectively ignored.
+- Grouped execution runs one batch per group. If you create many small groups,
+  overhead may increase; keep keys coarse (therapy-level, not per-case) when possible.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field, is_dataclass, fields
-from typing import Any, Dict, List, Literal, Mapping, Optional, Sequence, Tuple, Union, Set, TYPE_CHECKING
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    Hashable,
+    List,
+    Literal,
+    Mapping,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+    Set,
+    TYPE_CHECKING,
+)
+
+import numpy as np
 
 if TYPE_CHECKING:
     from .engines.simulation_manager import SimulationManager, SimJob
     from .engines.simulation_manager_nl import SimulationManagerNL, SimJobNL
 
-
 from .sweeps import Case, SweepPlan, generate_cases
 
 Backend = Literal["serial", "joblib"]
+
+
+# -------------------------
+# Public configuration
+# -------------------------
 
 
 @dataclass(frozen=True)
@@ -131,48 +119,25 @@ class RunnerSpec:
     Parameters
     ----------
     backend:
-        Execution backend requested from the engine. Typical values:
         - "serial": run in-process.
         - "joblib": run using joblib parallel backend (if the manager supports it).
-
     n_workers:
-        Requested number of worker processes/threads (depending on manager implementation).
-        Typically meaningful only if ``backend="joblib"``.
-
+        Number of workers (meaningful only for backend="joblib").
     n_chunks, chunk_size:
-        Chunking controls for batch runs. Provide at most one.
-        - ``n_chunks`` requests splitting jobs into that many chunks.
-        - ``chunk_size`` requests chunks of a given size.
-        Actual semantics depend on the manager.
-
+        Chunking controls. Provide at most one.
     cache:
-        Optional engine tuning knobs passed to the SimulationManager constructor.
-        Common knobs (depending on manager implementation) include:
-        ``cache_zoh``, ``cache_mats``, ``max_cache``, ``verbose``.
-
+        Optional engine tuning knobs passed to SimulationManager constructor.
+        Common knobs: cache_zoh, cache_mats, max_cache, verbose, cache_systems, ...
     fail_fast:
         If True, batch-level exceptions are raised immediately.
-        If False (default), batch-level failures trigger a fallback serial per-case execution
-        that returns :class:`FailedCase` for failing cases while preserving successful ones.
-
-    Notes on incompatibilities / no-ops
-    -----------------------------------
-    - For many managers, ``backend="serial"`` implies that ``n_workers``, ``n_chunks``, ``chunk_size``
-      are effectively ignored (no parallelism, no chunk scheduling).
-    - If both ``n_chunks`` and ``chunk_size`` are provided, this class raises ValueError.
+        If False, batch failures fallback to serial per-case execution and return FailedCase.
     """
 
     backend: Backend = "serial"
     n_workers: int = 1
     n_chunks: Optional[int] = None
     chunk_size: Optional[int] = None
-
-    # Optional engine tuning knobs (passed as kwargs where applicable).
-    # Example: {"cache_zoh": True, "cache_mats": False, "max_cache": 64}
     cache: Dict[str, Any] = field(default_factory=dict)
-
-    # If True, any batch-level exception re-raises.
-    # If False, the runner falls back to serial per-job execution to isolate failures.
     fail_fast: bool = False
 
     def __post_init__(self) -> None:
@@ -188,16 +153,7 @@ class RunnerSpec:
 
 @dataclass(frozen=True)
 class ResultCase:
-    """
-    Successful execution outcome for a single :class:`~pkmetrics.scenarios.sweeps.Case`.
-
-    Attributes
-    ----------
-    case:
-        Original case (overrides + meta).
-    result:
-        Engine-specific result object (whatever the manager returns).
-    """
+    """Successful execution outcome for a Case."""
 
     case: Case
     result: Any
@@ -205,21 +161,7 @@ class ResultCase:
 
 @dataclass(frozen=True)
 class FailedCase:
-    """
-    Failed execution outcome for a single :class:`~pkmetrics.scenarios.sweeps.Case`.
-
-    The runner stores a minimal error summary; detailed tracebacks are not included by design
-    to keep results picklable/serializable and lightweight.
-
-    Attributes
-    ----------
-    case:
-        Original case.
-    error_type:
-        Exception class name.
-    error_msg:
-        Stringified exception message.
-    """
+    """Failed execution outcome for a Case (lightweight error summary)."""
 
     case: Case
     error_type: str
@@ -227,6 +169,83 @@ class FailedCase:
 
 
 RunOutcome = Union[ResultCase, FailedCase]
+
+
+# -------------------------
+# Grouped execution support
+# -------------------------
+
+GroupKeyFn = Callable[[Case], Hashable]
+GroupSpecBuilder = Callable[[Hashable, Any], Any]
+
+
+def u_pwconst_left_hold(t: float, *, times: np.ndarray, values: np.ndarray) -> float:
+    """
+    Piecewise-constant left-hold input.
+
+    Assumes:
+    - times is sorted (len >= 1),
+    - values has length len(times) or len(times)-1 depending on convention.
+
+    Convention used here
+    --------------------
+    values[i] applies on [times[i], times[i+1]) and for t >= times[-1] uses values[-1].
+    Therefore, require len(values) == len(times) (simple and robust).
+    """
+    tt = float(t)
+    i = int(np.searchsorted(times, tt, side="right") - 1)
+    i = 0 if i < 0 else i
+    i = (len(values) - 1) if i >= len(values) else i
+    return float(values[i])
+
+
+def make_pwconst_u(times: Sequence[float], values: Sequence[float]) -> Callable[[float], float]:
+    """
+    Return a picklable callable implementing a PW-constant regimen (left-hold).
+
+    Important
+    ---------
+    - The returned callable is picklable because it is a closure-free function
+      reference with captured arrays via default args (cloudpickle handles it well).
+    - Avoid lambdas defined in-notebook for joblib robustness.
+    """
+    t_arr = np.asarray(times, dtype=float).reshape(-1)
+    v_arr = np.asarray(values, dtype=float).reshape(-1)
+    if t_arr.size == 0:
+        raise ValueError("times must be non-empty for pwconst")
+    if np.any(np.diff(t_arr) < 0):
+        raise ValueError("times must be sorted increasing for pwconst")
+    if v_arr.size != t_arr.size:
+        raise ValueError("For this convention, require len(values)==len(times).")
+
+    # Use a small wrapper that binds arrays as keyword-only defaults.
+    def _u(t: float, _times=t_arr, _values=v_arr) -> float:  # noqa: B008
+        return u_pwconst_left_hold(t, times=_times, values=_values)
+
+    return _u
+
+
+def replace_sim_spec(base_spec: Any, **kwargs: Any) -> Any:
+    """
+    Best-effort "replace" for SimSpec-like objects.
+
+    - If base_spec is a dataclass: use dataclasses.replace.
+    - Else: try to reconstruct via type(base_spec)(**fields) (requires init signature).
+    """
+    try:
+        from dataclasses import replace as dc_replace
+
+        return dc_replace(base_spec, **kwargs)
+    except Exception:
+        # fallback: shallow copy by building dict from __dict__ if possible
+        d = dict(getattr(base_spec, "__dict__", {}))
+        d.update(kwargs)
+        return type(base_spec)(**d)
+
+
+# -------------------------
+# Public API
+# -------------------------
 
 
 def run_plan(
@@ -242,47 +261,19 @@ def run_plan(
     # Only used by NL manager; ignored by linear manager.
     t_unit: Any = None,
     A_unit: Any = None,
+    # Grouped execution:
+    group_key: Optional[GroupKeyFn] = None,
+    group_spec_builder: Optional[GroupSpecBuilder] = None,
 ) -> List[RunOutcome]:
     """
     Generate cases from a sweep plan and execute them.
 
-    Parameters
-    ----------
-    model:
-        A model instance. Dispatch is based on the runtime type:
-        - LinModel -> SimulationManager
-        - NonLinModel -> SimulationManagerNL
-        - Split model -> SimulationManagerSplit (if available; planned)
-
-    plan:
-        Sweep plan (tree) that defines how to generate cases.
-
-    sim_spec:
-        Engine-specific simulation specification forwarded to the manager.
-
-    runner_spec:
-        Runner configuration (backend/workers/chunking/cache/failure handling).
-
-    base_overrides, base_meta:
-        Optional base dictionaries merged into every generated Case.
-
-    seed:
-        Seed used by :func:`pkmetrics.scenarios.sweeps.generate_cases`. This controls
-        stochastic samplers inside the plan.
-
-    return_params:
-        Forwarded to managers; used to request returning parameters in the result payload.
-
-    t_unit, A_unit:
-        Forwarded only to nonlinear manager (ignored by linear manager). Useful when the NL manager
-        expects/accepts explicit unit hints.
-
-    Returns
-    -------
-    list[RunOutcome]
-        One outcome per generated case, preserving order.
+    Grouped execution
+    -----------------
+    If group_key and group_spec_builder are provided, cases are grouped and executed
+    with one SimSpec per group (built from base sim_spec). This is the recommended way
+    to support therapy-varying specs while preserving joblib parallelism.
     """
-
     cases = list(
         generate_cases(
             plan,
@@ -299,6 +290,8 @@ def run_plan(
         return_params=return_params,
         t_unit=t_unit,
         A_unit=A_unit,
+        group_key=group_key,
+        group_spec_builder=group_spec_builder,
     )
 
 
@@ -311,61 +304,82 @@ def run_cases(
     return_params: bool = True,
     t_unit: Any = None,
     A_unit: Any = None,
+    # Grouped execution:
+    group_key: Optional[GroupKeyFn] = None,
+    group_spec_builder: Optional[GroupSpecBuilder] = None,
 ) -> List[RunOutcome]:
     """
     Execute a pre-generated list of cases.
 
-    This is the lowest-level public API: you control the cases explicitly and the runner
-    only performs:
-      (i) manager selection (dispatch),
-      (ii) job adaptation,
-      (iii) batch execution with fallback behavior.
-
-    Notes
-    -----
-    - The manager is closed at the end if it exposes a callable ``close()`` method.
-    - The returned list order matches the input case order.
+    If group_key/group_spec_builder are set, the runner will:
+    - group cases by group_key(case),
+    - build one group-spec via group_spec_builder(key, sim_spec),
+    - run each group as a batch (mgr.run), preserving original case order.
     """
+    if (group_key is None) ^ (group_spec_builder is None):
+        raise ValueError("Provide both group_key and group_spec_builder, or neither.")
 
     engine_kind, mgr = _make_manager(model, runner_spec)
     try:
+        if group_key is None:
+            # Current behavior (single spec for all cases)
+            if engine_kind == "lin":
+                return _run_linear(mgr, cases, sim_spec, runner_spec, return_params=return_params)
+            if engine_kind == "nl":
+                return _run_nl(
+                    mgr,
+                    cases,
+                    sim_spec,
+                    runner_spec,
+                    return_params=return_params,
+                    t_unit=t_unit,
+                    A_unit=A_unit,
+                )
+            if engine_kind == "split":
+                return _run_split(mgr, cases, sim_spec, runner_spec, return_params=return_params)
+            raise RuntimeError(f"Unsupported engine kind: {engine_kind}")
+
+        # Grouped execution path
         if engine_kind == "lin":
-            return _run_linear(mgr, cases, sim_spec, runner_spec, return_params=return_params)
-        if engine_kind == "nl":
-            return _run_nl(
+            return _run_linear_grouped(
                 mgr,
                 cases,
                 sim_spec,
                 runner_spec,
+                group_key=group_key,
+                group_spec_builder=group_spec_builder,
+                return_params=return_params,
+            )
+        if engine_kind == "nl":
+            return _run_nl_grouped(
+                mgr,
+                cases,
+                sim_spec,
+                runner_spec,
+                group_key=group_key,
+                group_spec_builder=group_spec_builder,
                 return_params=return_params,
                 t_unit=t_unit,
                 A_unit=A_unit,
             )
         if engine_kind == "split":
+            # Planned: grouped split
             return _run_split(mgr, cases, sim_spec, runner_spec, return_params=return_params)
         raise RuntimeError(f"Unsupported engine kind: {engine_kind}")
+
     finally:
         close = getattr(mgr, "close", None)
         if callable(close):
             close()
 
 
+# -------------------------
+# Dispatch
+# -------------------------
+
+
 def _make_manager(model: Any, runner_spec: RunnerSpec) -> Tuple[str, Any]:
-    """
-    Select and instantiate the appropriate SimulationManager for the model.
-
-    Returns
-    -------
-    (engine_kind, manager)
-        engine_kind ∈ {"lin","nl","split"}.
-
-    Notes
-    -----
-    This function uses local imports to keep import-time cost low and to avoid importing
-    optional dependencies unless needed.
-    """
-
-    # Local imports to keep module import cost low.
+    """Select and instantiate the appropriate SimulationManager for the model."""
     try:
         from pkmetrics.models_py.linmodels import LinModel
     except Exception:  # pragma: no cover
@@ -411,8 +425,7 @@ def _make_manager(model: Any, runner_spec: RunnerSpec) -> Tuple[str, Any]:
             from .engines.simulation_manager_split import SimulationManagerSplit  # type: ignore
         except Exception as e:
             raise ImportError(
-                "Split model detected but SimulationManagerSplit is not available. "
-                "Implement step 3 (split engine) or fix imports."
+                "Split model detected but SimulationManagerSplit is not available."
             ) from e
 
         mgr = SimulationManagerSplit(
@@ -428,11 +441,13 @@ def _make_manager(model: Any, runner_spec: RunnerSpec) -> Tuple[str, Any]:
         "or a split model (future)."
     )
 
+
+# -------------------------
+# Overrides filtering
+# -------------------------
+
+
 def _param_field_names(model: Any) -> Set[str]:
-    """
-    Return the set of valid parameter names for model.params.
-    Supports dataclasses and simple objects with __dict__.
-    """
     params = getattr(model, "params", None)
     if params is None:
         return set()
@@ -443,23 +458,24 @@ def _param_field_names(model: Any) -> Set[str]:
         return set(d.keys())
     return set()
 
+
 def _split_overrides(model: Any, overrides: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """
-    Split overrides into (param_overrides, extra_overrides).
-    Extra overrides are preserved in Case but are NOT applied to the model.
-    """
     allowed = _param_field_names(model)
     if not allowed:
-        # Conservative: if we cannot infer params, pass everything through.
         return dict(overrides), {}
     param_overrides = {k: v for k, v in overrides.items() if k in allowed}
     extra = {k: v for k, v in overrides.items() if k not in allowed}
     return param_overrides, extra
 
+
 def _case_tag(case: Case) -> Optional[str]:
-    """Extract a stable string tag from Case metadata (if available)."""
     cid = case.meta.get("case_id", None)
     return str(cid) if cid is not None else None
+
+
+# -------------------------
+# Linear execution
+# -------------------------
 
 
 def _run_linear(
@@ -470,20 +486,11 @@ def _run_linear(
     *,
     return_params: bool,
 ) -> List[RunOutcome]:
-    """
-    Run a batch of linear cases using SimulationManager (LTI).
-
-    Behavior
-    --------
-    - Builds a list of SimJob (one per case).
-    - Calls ``mgr.run`` with chunking parameters.
-    - If the batch fails and ``fail_fast=False``, falls back to ``mgr.run_one`` per case.
-    """
     from .engines.simulation_manager import SimJob
 
     jobs = []
     for c in cases:
-        param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))  # see note below
+        param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
         jobs.append(SimJob(overrides=param_overrides, variant=mgr.variant_default, tag=_case_tag(c)))
 
     try:
@@ -495,10 +502,77 @@ def _run_linear(
             return_params=return_params,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
-    except Exception as e:
+    except Exception:
         if runner_spec.fail_fast:
             raise
         return _fallback_serial_linear(mgr, cases, spec, return_params=return_params)
+
+
+def _run_linear_grouped(
+    mgr: Any,
+    cases: Sequence[Case],
+    base_spec: Any,
+    runner_spec: RunnerSpec,
+    *,
+    group_key: GroupKeyFn,
+    group_spec_builder: GroupSpecBuilder,
+    return_params: bool,
+) -> List[RunOutcome]:
+    """
+    Grouped execution for linear manager.
+
+    Preserves output order by placing results back into a preallocated list.
+    """
+    from .engines.simulation_manager import SimJob
+
+    # group indices by key
+    groups: Dict[Hashable, List[int]] = {}
+    for i, c in enumerate(cases):
+        k = group_key(c)
+        groups.setdefault(k, []).append(i)
+
+    out: List[Optional[RunOutcome]] = [None] * len(cases)
+
+    for k, idxs in groups.items():
+        spec_g = group_spec_builder(k, base_spec)
+
+        jobs_g: List[Any] = []
+        cases_g: List[Case] = []
+        for i in idxs:
+            c = cases[i]
+            cases_g.append(c)
+            param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+            jobs_g.append(SimJob(overrides=param_overrides, variant=mgr.variant_default, tag=_case_tag(c)))
+
+        try:
+            results_g = mgr.run(
+                jobs_g,
+                spec_g,
+                n_chunks=runner_spec.n_chunks,
+                chunk_size=runner_spec.chunk_size,
+                return_params=return_params,
+            )
+            for local_j, i in enumerate(idxs):
+                out[i] = ResultCase(case=cases[i], result=results_g[local_j])
+        except Exception:
+            if runner_spec.fail_fast:
+                raise
+            # fallback per case (still uses the group spec)
+            for i in idxs:
+                c = cases[i]
+                try:
+                    r = mgr.run_one(
+                        _split_overrides(mgr.model, dict(c.overrides))[0],
+                        spec_g,
+                        tag=_case_tag(c),
+                        return_params=return_params,
+                    )
+                    out[i] = ResultCase(case=c, result=r)
+                except Exception as ee:
+                    out[i] = FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee))
+
+    # mypy-safe cast
+    return [x for x in out if x is not None]
 
 
 def _fallback_serial_linear(
@@ -508,21 +582,24 @@ def _fallback_serial_linear(
     *,
     return_params: bool,
 ) -> List[RunOutcome]:
-    """
-    Serial per-case fallback for linear runs.
-
-    Intended to isolate failures when a batch run fails (e.g. one case has invalid parameters).
-    """
     out: List[RunOutcome] = []
     for c in cases:
         try:
-            r = mgr.run_one(_split_overrides(mgr.model, dict(c.overrides))[0], spec, 
-                tag=_case_tag(c), return_params=return_params
-                )
+            r = mgr.run_one(
+                _split_overrides(mgr.model, dict(c.overrides))[0],
+                spec,
+                tag=_case_tag(c),
+                return_params=return_params,
+            )
             out.append(ResultCase(case=c, result=r))
         except Exception as ee:
             out.append(FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee)))
     return out
+
+
+# -------------------------
+# Nonlinear execution
+# -------------------------
 
 
 def _run_nl(
@@ -535,14 +612,6 @@ def _run_nl(
     t_unit: Any,
     A_unit: Any,
 ) -> List[RunOutcome]:
-    """
-    Run a batch of nonlinear cases using SimulationManagerNL.
-
-    Notes
-    -----
-    - ``t_unit`` and ``A_unit`` are forwarded to the NL manager (they may be ignored depending on implementation).
-    - Same failure strategy as linear: fallback to serial per-case unless ``fail_fast=True``.
-    """
     from .engines.simulation_manager_nl import SimJobNL
 
     jobs = [SimJobNL(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)) for c in cases]
@@ -557,10 +626,77 @@ def _run_nl(
             A_unit=A_unit,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
-    except Exception as e:
+    except Exception:
         if runner_spec.fail_fast:
             raise
         return _fallback_serial_nl(mgr, cases, spec, return_params=return_params, t_unit=t_unit, A_unit=A_unit)
+
+
+def _run_nl_grouped(
+    mgr: Any,
+    cases: Sequence[Case],
+    base_spec: Any,
+    runner_spec: RunnerSpec,
+    *,
+    group_key: GroupKeyFn,
+    group_spec_builder: GroupSpecBuilder,
+    return_params: bool,
+    t_unit: Any,
+    A_unit: Any,
+) -> List[RunOutcome]:
+    """
+    Grouped execution for nonlinear manager.
+
+    Note: NL SimSpec is typically simpler (no ZOH). Grouping is still useful if you
+    want different u(t) or A0 across therapy groups and want to keep batch runs.
+    """
+    from .engines.simulation_manager_nl import SimJobNL
+
+    groups: Dict[Hashable, List[int]] = {}
+    for i, c in enumerate(cases):
+        k = group_key(c)
+        groups.setdefault(k, []).append(i)
+
+    out: List[Optional[RunOutcome]] = [None] * len(cases)
+
+    for k, idxs in groups.items():
+        spec_g = group_spec_builder(k, base_spec)
+
+        jobs_g: List[Any] = []
+        for i in idxs:
+            c = cases[i]
+            jobs_g.append(SimJobNL(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)))
+
+        try:
+            results_g = mgr.run(
+                jobs_g,
+                spec_g,
+                n_chunks=runner_spec.n_chunks,
+                chunk_size=runner_spec.chunk_size,
+                return_params=return_params,
+                t_unit=t_unit,
+                A_unit=A_unit,
+            )
+            for local_j, i in enumerate(idxs):
+                out[i] = ResultCase(case=cases[i], result=results_g[local_j])
+        except Exception:
+            if runner_spec.fail_fast:
+                raise
+            for i in idxs:
+                c = cases[i]
+                try:
+                    r = mgr.run_one(
+                        spec_g,
+                        type(jobs_g[0])(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)),
+                        return_params=return_params,
+                        t_unit=t_unit,
+                        A_unit=A_unit,
+                    )
+                    out[i] = ResultCase(case=c, result=r)
+                except Exception as ee:
+                    out[i] = FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee))
+
+    return [x for x in out if x is not None]
 
 
 def _fallback_serial_nl(
@@ -572,14 +708,14 @@ def _fallback_serial_nl(
     t_unit: Any,
     A_unit: Any,
 ) -> List[RunOutcome]:
-    """Serial per-case fallback for nonlinear runs."""
     out: List[RunOutcome] = []
     for c in cases:
         try:
+            from .engines.simulation_manager_nl import SimJobNL
+
             r = mgr.run_one(
-                _split_overrides(mgr.model, dict(c.overrides))[0],
                 spec,
-                tag=_case_tag(c),
+                SimJobNL(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)),
                 return_params=return_params,
                 t_unit=t_unit,
                 A_unit=A_unit,
@@ -590,6 +726,11 @@ def _fallback_serial_nl(
     return out
 
 
+# -------------------------
+# Split execution (placeholder)
+# -------------------------
+
+
 def _run_split(
     mgr: Any,
     cases: Sequence[Case],
@@ -598,18 +739,6 @@ def _run_split(
     *,
     return_params: bool,
 ) -> List[RunOutcome]:  # pragma: no cover
-    """
-    Run a batch of split cases.
-
-    This runner branch is provided to keep the dispatch layer stable while step 3
-    (split engine) is implemented.
-
-    Expected manager API (planned)
-    ------------------------------
-    - mgr.run(jobs, spec, n_chunks=..., chunk_size=..., return_params=...)
-    - mgr.run_one(overrides, spec, return_params=...)
-    """
-    # Implemented in step 3 (SimulationManagerSplit). We keep the runner ready.
     jobs = [dict(c.overrides) for c in cases]
     try:
         results = mgr.run(

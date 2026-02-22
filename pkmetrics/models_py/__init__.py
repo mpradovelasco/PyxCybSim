@@ -29,6 +29,9 @@ _try_export("pkmetrics.models_py.linmodels", ["LinMatrices", "LinModel", "LinSys
 _try_export("pkmetrics.models_py.nolinmodels", ["NonLinModel", "NonLinSystem", "make_rhs"])
 _try_export("pkmetrics.models_py.linoperators", ["lti_convolve_discrete", "one_u", "is_hurwitz"])
 
+# Hybrid split (optional)
+_try_export("pkmetrics.models_py.hybridmodels", ["HybridLinNLModel", "HybridSystem", "NonlinearTerm"])
+
 # Optional examples / helpers (may require pint)
 _try_export(
     "pkmetrics.models_py.lin3cmp",

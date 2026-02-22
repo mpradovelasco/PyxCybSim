@@ -45,3 +45,15 @@ _try_export(
         "SimResultNL",
     ],
 )
+
+# Split / hybrid engine (optional)
+_try_export(
+    "pkmetrics.scenarios.engines.simulation_manager_split",
+    [
+        "SimulationManagerSplit",
+        "SplitSpec",
+        "SimJobSplit",
+        "SimResultSplit",
+        "simulate_split_zoh",
+    ],
+)

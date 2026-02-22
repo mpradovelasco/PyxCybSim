@@ -100,6 +100,7 @@ import numpy as np
 if TYPE_CHECKING:
     from .engines.simulation_manager import SimulationManager, SimJob
     from .engines.simulation_manager_nl import SimulationManagerNL, SimJobNL
+    from .engines.simulation_manager_split import SimJobSplit, SimulationManagerSplit
 
 from .sweeps import Case, SweepPlan, generate_cases
 
@@ -179,50 +180,125 @@ GroupKeyFn = Callable[[Case], Hashable]
 GroupSpecBuilder = Callable[[Hashable, Any], Any]
 
 
-def u_pwconst_left_hold(t: float, *, times: np.ndarray, values: np.ndarray) -> float:
+def u_pwconst_left_hold(t: float, *, times: np.ndarray, values: np.ndarray) -> np.ndarray:
     """
-    Piecewise-constant left-hold input.
+    Piecewise-constant left-hold input (scalar or vector-valued).
 
-    Assumes:
-    - times is sorted (len >= 1),
-    - values has length len(times) or len(times)-1 depending on convention.
+    Parameters
+    ----------
+    t:
+        Time (float, in the caller's time base).
+    times:
+        1D float array of knot times (sorted increasing, non-empty).
+    values:
+        Array of held values. Supported shapes:
+          - (n_times,)    : scalar PW-constant
+          - (n_times, m)  : vector PW-constant with m inputs
 
-    Convention used here
-    --------------------
-    values[i] applies on [times[i], times[i+1]) and for t >= times[-1] uses values[-1].
-    Therefore, require len(values) == len(times) (simple and robust).
+    Convention
+    ----------
+    ``values[i]`` applies on [times[i], times[i+1]) and for t >= times[-1]
+    uses values[-1]. Therefore we require:
+
+        values.shape[0] == len(times)
+
+    Returns
+    -------
+    np.ndarray
+        - If values is 1D: returns shape (1,) array containing the scalar.
+        - If values is 2D: returns shape (m,) array.
     """
     tt = float(t)
     i = int(np.searchsorted(times, tt, side="right") - 1)
     i = 0 if i < 0 else i
-    i = (len(values) - 1) if i >= len(values) else i
-    return float(values[i])
+    i = (values.shape[0] - 1) if i >= values.shape[0] else i
+    v = values[i]
+    return np.asarray(v, dtype=float).reshape(-1)
 
 
-def make_pwconst_u(times: Sequence[float], values: Sequence[float]) -> Callable[[float], float]:
+def make_pwconst_u(
+    times: Sequence[float],
+    values: Sequence[Union[float, Sequence[float], np.ndarray]],
+) -> Callable[[float], Union[float, np.ndarray]]:
     """
     Return a picklable callable implementing a PW-constant regimen (left-hold).
 
-    Important
-    ---------
-    - The returned callable is picklable because it is a closure-free function
-      reference with captured arrays via default args (cloudpickle handles it well).
-    - Avoid lambdas defined in-notebook for joblib robustness.
+    This helper supports both scalar and vector-valued inputs:
+
+    - Scalar case:
+        times:  (n,)
+        values: (n,) of floats
+        returns u(t) -> float
+
+    - Vector case:
+        times:  (n,)
+        values: (n, m) (sequence/array per knot)
+        returns u(t) -> ndarray shape (m,)
+
+    Notes
+    -----
+    - The returned callable is picklable because it avoids lambdas and binds
+      numpy arrays through default arguments.
+    - For joblib robustness, prefer using this helper rather than defining
+      lambdas in-notebook.
+
+    Examples
+    --------
+    Scalar:
+        u = make_pwconst_u([0, 1, 2], [10, 0, 0])  # left-hold
+
+    Vector (m=2):
+        u = make_pwconst_u([0, 1], [[1, 5], [0, 5]])  # u0 steps, u1 constant
     """
     t_arr = np.asarray(times, dtype=float).reshape(-1)
-    v_arr = np.asarray(values, dtype=float).reshape(-1)
     if t_arr.size == 0:
         raise ValueError("times must be non-empty for pwconst")
     if np.any(np.diff(t_arr) < 0):
         raise ValueError("times must be sorted increasing for pwconst")
-    if v_arr.size != t_arr.size:
-        raise ValueError("For this convention, require len(values)==len(times).")
 
-    # Use a small wrapper that binds arrays as keyword-only defaults.
-    def _u(t: float, _times=t_arr, _values=v_arr) -> float:  # noqa: B008
-        return u_pwconst_left_hold(t, times=_times, values=_values)
+    v_arr = np.asarray(values, dtype=float)
+    if v_arr.ndim == 1:
+        v_arr = v_arr.reshape(-1, 1)
+        scalar_out = True
+    elif v_arr.ndim == 2:
+        scalar_out = False
+    else:
+        raise ValueError("values must be 1D (scalar) or 2D (vector)")
+
+    if v_arr.shape[0] != t_arr.size:
+        raise ValueError("For left-hold convention, require values.shape[0] == len(times).")
+
+    def _u(t: float, _times=t_arr, _values=v_arr, _scalar=scalar_out):  # noqa: B008
+        out = u_pwconst_left_hold(t, times=_times, values=_values)
+        return float(out[0]) if _scalar else out
 
     return _u
+
+
+def make_pwconst_u2(
+    times: Sequence[float],
+    values_u0: Sequence[float],
+    values_u1: Sequence[float],
+) -> Callable[[float], np.ndarray]:
+    """
+    Convenience helper for 2-input PW-constant regimen.
+
+    Equivalent to:
+        make_pwconst_u(times, np.c_[values_u0, values_u1])
+
+    Returns u(t) -> ndarray shape (2,)
+    """
+    v0 = np.asarray(values_u0, dtype=float).reshape(-1)
+    v1 = np.asarray(values_u1, dtype=float).reshape(-1)
+    if v0.size != v1.size:
+        raise ValueError("values_u0 and values_u1 must have same length")
+    v = np.column_stack([v0, v1])
+    u = make_pwconst_u(times, v)
+    # Ensure ndarray output
+    def _u2(t: float, _u=u):  # noqa: B008
+        out = _u(t)
+        return np.asarray(out, dtype=float).reshape(2)
+    return _u2
 
 
 def replace_sim_spec(base_spec: Any, **kwargs: Any) -> Any:
@@ -392,7 +468,7 @@ def _make_manager(model: Any, runner_spec: RunnerSpec) -> Tuple[str, Any]:
 
     SplitModelType = None
     try:  # pragma: no cover
-        from pkmetrics.models_py.splitmodels import HybridLinNLModel  # type: ignore
+        from pkmetrics.models_py.hybridmodels import HybridLinNLModel  # type: ignore
 
         SplitModelType = HybridLinNLModel
     except Exception:
@@ -739,7 +815,12 @@ def _run_split(
     *,
     return_params: bool,
 ) -> List[RunOutcome]:  # pragma: no cover
-    jobs = [dict(c.overrides) for c in cases]
+    from .engines.simulation_manager_split import SimJobSplit
+
+    jobs: List[SimJobSplit] = []
+    for c in cases:
+        param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+        jobs.append(SimJobSplit(overrides=param_overrides, tag=_case_tag(c)))
     try:
         results = mgr.run(
             jobs,
@@ -755,7 +836,8 @@ def _run_split(
         out: List[RunOutcome] = []
         for c in cases:
             try:
-                r = mgr.run_one(dict(c.overrides), spec, return_params=return_params)
+                param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+                r = mgr.run([SimJobSplit(overrides=param_overrides, tag=_case_tag(c))], spec, return_params=return_params)[0]
                 out.append(ResultCase(case=c, result=r))
             except Exception as ee:
                 out.append(FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee)))

@@ -1,0 +1,707 @@
+"""pkmetrics.scenarios.engines.simulation_manager_split
+
+Batch simulation orchestration for **hybrid split-ZOH** models.
+
+This engine targets additive hybrid dynamics:
+
+    dA/dt = K A + B u(t) + g(A, t, u)
+
+and performs operator splitting on an internal ZOH grid:
+
+1) exact linear propagation per interval via ZOH discretization (Ad,Bd),
+2) non-linear correction via an explicit method (Euler / Heun / RK4)
+   with optional substepping.
+
+The design intentionally mirrors ``simulation_manager`` (linear) and
+``simulation_manager_nl`` (non-linear) to keep runners and notebooks uniform.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from collections import OrderedDict
+from math import ceil
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union, Literal, TypeAlias
+
+import copy
+import hashlib
+
+import numpy as np
+
+from pkmetrics.models_py.hybridmodels import HybridLinNLModel, HybridSystem, NonlinearTerm
+from pkmetrics.models_py.linmodels import (
+    discretize_zoh,
+    normalize_u,
+    _is_qty,
+    _to_float_array,
+    _to_float_array_time,
+    _to_float_time,
+    _to_float_array_time_any,
+    _sanitize_change_times_f,
+    _build_internal_grid_zoh_hybrid,
+    _maybe_attach_unit,
+)
+
+
+try:
+    # Optional: allows g(u) to return pint quantities.
+    from pkmetrics.ownSetting.units import strip_units_array
+except Exception:  # pragma: no cover
+    strip_units_array = None  # type: ignore
+
+
+MethodSplit = Literal["zoh"]
+ZOHPolicy = Literal["uniform", "hybrid", "exact_pwconst"]
+NLMethod = Literal["euler", "heun", "rk4", "imp_euler"]
+
+TimeLike1D: TypeAlias = Any
+StateLike1D: TypeAlias = Any
+UInput: TypeAlias = Any
+
+
+@dataclass(frozen=True)
+class SplitSpec:
+    """Split-ZOH specification.
+
+    This extends the linear ``SimSpec`` fields with non-linear correction options.
+    """
+
+    # common
+    t: TimeLike1D
+    A0: StateLike1D
+    u: UInput
+
+    # ZOH grid policy
+    method: MethodSplit = "zoh"
+    zoh_policy: ZOHPolicy = "uniform"
+    dt: Any = None
+    dt_base: Any = None
+    max_step: Any = None
+    u_change_times: Any = None
+    warn_dt_adjust: bool = False
+    attach_units: bool = True
+
+    # Non-linear correction
+    nl_method: NLMethod = "heun"
+    nl_substeps: int = 1
+    nl_clip_nonneg: bool = False
+    # Implicit Euler controls (advanced; optional)
+    newton_maxiter: int = 12
+    newton_tol: float = 1e-10
+
+    def __post_init__(self) -> None:
+        if self.method != "zoh":
+            raise ValueError("SplitSpec currently supports only method='zoh'")
+        if self.zoh_policy not in ("uniform", "hybrid", "exact_pwconst"):
+            raise ValueError("zoh_policy must be 'uniform', 'hybrid', or 'exact_pwconst'")
+        if self.nl_method not in ("euler", "heun", "rk4", "imp_euler"):
+            raise ValueError("nl_method must be one of 'euler','heun','rk4','imp_euler'")
+        if int(self.nl_substeps) <= 0:
+            raise ValueError("nl_substeps must be >= 1")
+        if int(self.newton_maxiter) <= 0:
+            raise ValueError("newton_maxiter must be >= 1")
+        if float(self.newton_tol) <= 0:
+            raise ValueError("newton_tol must be > 0")
+
+
+@dataclass(frozen=True)
+class SimJobSplit:
+    """A single split simulation job."""
+
+    overrides: Dict[str, Any]
+    tag: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class SimResultSplit:
+    """Simulation output."""
+
+    job: SimJobSplit
+    t: Any
+    A: Any
+    params: Any
+
+
+class LRUCache:
+    """Tiny LRU cache (minimal implementation)."""
+
+    def __init__(self, maxsize: int = 256) -> None:
+        if maxsize <= 0:
+            raise ValueError("maxsize must be positive")
+        self.maxsize = int(maxsize)
+        self._data: "OrderedDict[Any, Any]" = OrderedDict()
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        if key not in self._data:
+            return default
+        self._data.move_to_end(key, last=True)
+        return self._data[key]
+
+    def set(self, key: Any, value: Any) -> None:
+        if key in self._data:
+            self._data.move_to_end(key)
+        self._data[key] = value
+        if len(self._data) > self.maxsize:
+            self._data.popitem(last=False)
+
+    def clear(self) -> None:
+        self._data.clear()
+
+
+def _hash_overrides(overrides: Dict[str, Any]) -> str:
+    items = sorted((str(k), str(v)) for k, v in (overrides or {}).items())
+    return hashlib.sha256(repr(items).encode("utf-8")).hexdigest()
+
+
+def _chunk_jobs(jobs: Sequence[SimJobSplit], chunk_size: int) -> List[List[SimJobSplit]]:
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive")
+    out: List[List[SimJobSplit]] = []
+    for i in range(0, len(jobs), chunk_size):
+        out.append(list(jobs[i : i + chunk_size]))
+    return out
+
+
+def _strip(x: Any) -> np.ndarray:
+    if strip_units_array is None:
+        return np.asarray(x, dtype=float)
+    return np.asarray(strip_units_array(x), dtype=float)
+
+
+def _g_eval(g: NonlinearTerm, A: np.ndarray, t: float, u: np.ndarray) -> np.ndarray:
+    return _strip(g(A, float(t), u)).reshape(-1)
+
+
+def _imp_euler_step(
+    g: NonlinearTerm,
+    A0: np.ndarray,
+    t1: float,
+    u: np.ndarray,
+    dt: float,
+    *,
+    maxiter: int,
+    tol: float,
+) -> np.ndarray:
+    """Implicit Euler on the NL correction: A = A0 + dt*g(A,t1,u)."""
+    # Simple Newton with finite-diff Jacobian (opt-in; used rarely).
+    A = A0.copy()
+    n = A.size
+    eps_fd = 1e-7
+
+    def F(x: np.ndarray) -> np.ndarray:
+        return x - A0 - dt * _g_eval(g, x, t1, u)
+
+    for _ in range(maxiter):
+        fx = F(A)
+        nrm = float(np.linalg.norm(fx, ord=np.inf))
+        if nrm < tol:
+            return A
+        # Jacobian by forward differences
+        J = np.eye(n)
+        for i in range(n):
+            xh = A.copy()
+            xh[i] += eps_fd
+            J[:, i] = (F(xh) - fx) / eps_fd
+        try:
+            d = np.linalg.solve(J, -fx)
+        except np.linalg.LinAlgError:
+            break
+        A = A + d
+    return A
+
+
+def _nl_correct(
+    g: NonlinearTerm,
+    A: np.ndarray,
+    t0: float,
+    dt: float,
+    u: np.ndarray,
+    *,
+    nl_method: NLMethod,
+    n_sub: int,
+    clip_nonneg: bool,
+    newton_maxiter: int,
+    newton_tol: float,
+) -> np.ndarray:
+    """
+    Apply nonlinear correction over one time step after exact linear ZOH propagation.
+
+    This function performs the second stage of a Lie–Trotter splitting scheme
+    for hybrid systems of the form:
+
+        dA/dt = K A + B u(t) + g(A, t, u),
+
+    where the linear part (K, B) has already been integrated exactly over Δt
+    assuming zero-order hold (ZOH) input.
+
+    Parameters
+    ----------
+    A : np.ndarray
+        State vector after exact linear propagation over Δt:
+            A_lin = Φ_L(Δt)(A_k)
+        where Φ_L denotes the exact linear flow.
+
+    g : Callable[[np.ndarray, float, np.ndarray], np.ndarray]
+        Nonlinear vector field g(A, t, u) defining the additive nonlinear
+        component of the ODE. Must return a vector of same dimension as A.
+
+    t0 : float
+        Time at which the nonlinear field is evaluated.
+        Typically t_k or t_{k+1}, depending on the splitting convention.
+        Since u(t) is ZOH within the interval, g is evaluated using u_k.
+
+    u : np.ndarray
+        Input vector held constant over the current interval [t_k, t_{k+1}].
+
+    dt : float
+        Time step length Δt over which the nonlinear correction is applied.
+
+    nl_method : str, optional
+        Explicit integration scheme for the nonlinear subsystem:
+            - "euler" : first-order explicit Euler
+            - "heun"  : second-order RK2 (predictor–corrector)
+            - "rk4"   : classical fourth-order Runge–Kutta
+            - "imp_euler" : implicit Euler (fixed-point / Newton FD)
+        Default is "heun".
+
+    n_sub : int, optional
+        Number of substeps used to integrate the nonlinear subsystem
+        over Δt. If n_sub > 1, the interval Δt is divided into equal
+        subintervals Δt/n_sub, improving stability for stiff nonlinear
+        components (e.g., strong TMDD association).
+
+    clip_nonneg : bool, optional
+        If True, negative state values after correction are clipped to zero.
+        Useful for pharmacokinetic states representing amounts or
+        concentrations where negativity is non-physical.
+
+    Returns
+    -------
+    np.ndarray
+        Corrected state vector A_{k+1} approximating:
+
+            A_{k+1} ≈ Φ_N(Δt) ∘ Φ_L(Δt) (A_k)
+
+        where Φ_N is numerically approximated using the selected method.
+
+    Notes
+    -----
+    Mathematical formulation:
+
+        Let A* = Φ_L(Δt)(A_k) be the exact linear ZOH solution.
+        The nonlinear correction integrates:
+
+            dA/dτ = g(A, t_eval, u_k),
+            A(0) = A*,
+            τ ∈ [0, Δt].
+
+        This corresponds to a Lie–Trotter splitting of the full system:
+
+            A_{k+1} ≈ Φ_N(Δt) Φ_L(Δt) A_k.
+
+        The global accuracy of the full split scheme is first order
+        in Δt (O(Δt)), even if a higher-order explicit method (e.g., RK4)
+        is used for the nonlinear substep, due to the splitting error.
+
+    Stability considerations
+    ------------------------
+    For strongly nonlinear or stiff terms (e.g., high k_on in TMDD),
+    reducing Δt or increasing n_sub is recommended to maintain
+    numerical stability.
+    """
+    if n_sub <= 1:
+        dt_s = dt
+        if nl_method == "euler":
+            A = A + dt_s * _g_eval(g, A, t0, u)
+        elif nl_method == "heun":
+            k1 = _g_eval(g, A, t0, u)
+            k2 = _g_eval(g, A + dt_s * k1, t0 + dt_s, u)
+            A = A + 0.5 * dt_s * (k1 + k2)
+        elif nl_method == "rk4":
+            k1 = _g_eval(g, A, t0, u)
+            k2 = _g_eval(g, A + 0.5 * dt_s * k1, t0 + 0.5 * dt_s, u)
+            k3 = _g_eval(g, A + 0.5 * dt_s * k2, t0 + 0.5 * dt_s, u)
+            k4 = _g_eval(g, A + dt_s * k3, t0 + dt_s, u)
+            A = A + (dt_s / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
+        else:  # imp_euler
+            A = _imp_euler_step(g, A0=A, t1=t0 + dt_s, u=u, dt=dt_s, maxiter=newton_maxiter, tol=newton_tol)
+    else:
+        dt_s = dt / float(n_sub)
+        for j in range(int(n_sub)):
+            tj = t0 + j * dt_s
+            A = _nl_correct(
+                g,
+                A,
+                tj,
+                dt_s,
+                u,
+                nl_method=nl_method,
+                n_sub=1,
+                clip_nonneg=False,
+                newton_maxiter=newton_maxiter,
+                newton_tol=newton_tol,
+            )
+
+    if clip_nonneg:
+        A = np.maximum(A, 0.0)
+    return A
+
+
+def simulate_split_zoh(
+    sys: HybridSystem,
+    *,
+    t: Any,
+    A0: Any,
+    u: Any,
+    t_unit: Any = None,
+    A_unit: Any = None,
+    # ZOH grid
+    zoh_policy: ZOHPolicy = "uniform",
+    dt: Any = None,
+    dt_base: Any = None,
+    max_step: Any = None,
+    u_change_times: Any = None,
+    warn_dt_adjust: bool = False,
+    zoh_cache: Any = None,
+    # NL correction
+    nl_method: NLMethod = "heun",
+    nl_substeps: int = 1,
+    nl_clip_nonneg: bool = False,
+    newton_maxiter: int = 12,
+    newton_tol: float = 1e-10,
+) -> Tuple[Any, Any]:
+    """Split-ZOH simulation for a single instantiated system."""
+
+    eps = 1e-12
+
+    K, B = sys.mats.K, sys.mats.B
+    n = int(K.shape[0])
+    m = int(B.shape[1])
+
+    unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(dt) or _is_qty(dt_base) or _is_qty(max_step)
+    if t_unit is None:
+        t_unit = t.units if _is_qty(t) else 1.0
+    if A_unit is None and _is_qty(A0):
+        A_unit = A0.units
+
+    ts_f = _to_float_array_time(t, t_unit)
+    if ts_f.ndim != 1 or ts_f.size < 2:
+        raise ValueError("t must be a 1D array with at least 2 points")
+    if np.any(np.diff(ts_f) <= 0):
+        raise ValueError("t must be strictly increasing")
+
+    # Internal grid
+    if zoh_policy == "uniform":
+        # dt default is min diff
+        min_step = float(np.min(np.diff(ts_f)))
+        if dt is None:
+            dt_f = min_step
+        else:
+            dt_f = _to_float_time(dt, t_unit) if t_unit is not None else float(dt)
+        if dt_f <= 0:
+            raise ValueError("dt must be positive")
+        if dt_f > min_step + eps and warn_dt_adjust:
+            print(f"[simulate_split_zoh] dt={dt_f:g} > min(diff(t))={min_step:g}.")
+        # build uniform grid from t0..tf with dt_f, always including output times via snapping
+        # We follow the same approach as simulate_zoh: internal grid and then sample.
+        t0 = float(ts_f[0])
+        tf = float(ts_f[-1])
+        n_steps = int(ceil((tf - t0) / dt_f))
+        grid = t0 + np.arange(n_steps + 1, dtype=float) * dt_f
+        if grid[-1] < tf - eps:
+            grid = np.append(grid, tf)
+        else:
+            grid[-1] = tf
+    else:
+        t0 = float(ts_f[0])
+        tf = float(ts_f[-1])
+        min_step = float(np.min(np.diff(ts_f)))
+
+        max_step_f = None if max_step is None else _to_float_time(max_step, t_unit)
+        if max_step_f is not None and max_step_f <= 0:
+            raise ValueError("max_step must be positive")
+        if max_step_f is not None and max_step_f > min_step + eps and warn_dt_adjust:
+            print(f"[simulate_split_zoh] max_step={max_step_f:g} > min(diff(t))={min_step:g}.")
+
+        dt_base_f = None
+        if dt_base is not None:
+            dt_base_f = _to_float_time(dt_base, t_unit)
+            if dt_base_f <= 0:
+                raise ValueError("dt_base must be positive")
+
+        uct_f = _to_float_array_time_any(u_change_times, t_unit)
+        uct_f = _sanitize_change_times_f(uct_f, t0=t0, tf=tf, eps=eps, warn=warn_dt_adjust)
+
+        grid = _build_internal_grid_zoh_hybrid(
+            ts_f=ts_f,
+            uct_f=uct_f,
+            policy="hybrid" if zoh_policy == "hybrid" else "exact_pwconst",
+            dt_base_f=dt_base_f,
+            max_step_f=max_step_f,
+            eps=eps,
+        )
+
+    # Initial condition
+    A = _to_float_array(A0).reshape(-1).astype(float)
+    if A.size != n:
+        raise ValueError(f"A0 must have length n={n}")
+
+    u_fun = normalize_u(u, m, u_unit=sys.mats.meta.get("u_unit") if sys.mats.meta else None)
+
+    # Cache helpers
+    def _cache_get(dt_local: float):
+        if zoh_cache is None:
+            return None
+        get = getattr(zoh_cache, "get", None)
+        if get is None:
+            return None
+        return get(K, B, float(dt_local))
+
+    def _cache_set(dt_local: float, Ad: np.ndarray, Bd: np.ndarray) -> None:
+        if zoh_cache is None:
+            return
+        set_ = getattr(zoh_cache, "set", None)
+        if set_ is None:
+            return
+        set_(K, B, float(dt_local), Ad, Bd)
+
+    # Propagate on internal grid
+    Agrid = np.zeros((grid.size, n), dtype=float)
+    Agrid[0, :] = A
+
+    for k in range(grid.size - 1):
+        tk = float(grid[k])
+        dt_k = float(grid[k + 1] - grid[k])
+        uk = np.asarray(u_fun(tk), dtype=float).reshape(-1)
+        cached = _cache_get(dt_k)
+        if cached is None:
+            Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=None)
+            _cache_set(dt_k, Ad, Bd)
+        else:
+            Ad, Bd = cached
+
+        # 1) linear exact step
+        A_lin = (Ad @ Agrid[k, :]) + (Bd @ uk)
+
+        # 2) NL correction on this interval
+        A_next = _nl_correct(
+            sys.g,
+            A_lin,
+            t0=tk,
+            dt=dt_k,
+            u=uk,
+            nl_method=nl_method,
+            n_sub=int(nl_substeps),
+            clip_nonneg=bool(nl_clip_nonneg),
+            newton_maxiter=int(newton_maxiter),
+            newton_tol=float(newton_tol),
+        )
+
+        Agrid[k + 1, :] = A_next
+
+    # Sample at output times (nearest index in internal grid)
+    # Grid is increasing; use searchsorted.
+    idx = np.searchsorted(grid, ts_f, side="left")
+    idx = np.clip(idx, 0, grid.size - 1)
+    A_out = Agrid[idx, :]
+
+    t_out = t if _is_qty(t) else ts_f
+    A_out2 = _maybe_attach_unit(A_out, A_unit, enabled=unit_enabled and (A_unit is not None))
+    return t_out, A_out2
+
+
+def _worker_run_chunk_split(
+    model: HybridLinNLModel,
+    cache_systems: bool,
+    cache_zoh: bool,
+    max_cache: int,
+    chunk: Sequence[SimJobSplit],
+    spec: SplitSpec,
+    return_params: bool,
+    t_unit: Any,
+    A_unit: Any,
+) -> List[SimResultSplit]:
+    mgr = SimulationManagerSplit(
+        model,
+        cache_systems=cache_systems,
+        cache_zoh=cache_zoh,
+        max_cache=max_cache,
+        n_workers=1,
+        backend="serial",
+        verbose=0,
+    )
+    return [mgr._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_unit=A_unit) for job in chunk]
+
+
+class SimulationManagerSplit:
+    """Orchestrate batch simulations for a ``HybridLinNLModel``."""
+
+    def __init__(
+        self,
+        model: HybridLinNLModel,
+        *,
+        cache_systems: bool = True,
+        cache_zoh: bool = True,
+        max_cache: int = 128,
+        n_workers: int = 1,
+        backend: Literal["serial", "joblib"] = "serial",
+        verbose: int = 0,
+    ) -> None:
+        self.model = model
+        self.cache_systems = bool(cache_systems)
+        self.cache_zoh = bool(cache_zoh)
+        self.max_cache = int(max_cache)
+        self.n_workers = int(n_workers)
+        self.backend = backend
+        self.verbose = int(verbose)
+
+        if self.backend not in ("serial", "joblib"):
+            raise ValueError("backend must be 'serial' or 'joblib'")
+
+        self._sys_cache = LRUCache(self.max_cache) if self.cache_systems else None
+        self._zoh_cache = LRUCache(self.max_cache) if self.cache_zoh else None
+        self._parallel = None
+
+    def close(self) -> None:
+        par = getattr(self, "_parallel", None)
+        if par is None:
+            return
+        try:
+            par.__exit__(None, None, None)
+        finally:
+            self._parallel = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+        return False
+
+    def _get_parallel(self):
+        if self._parallel is None:
+            from joblib import Parallel
+
+            par = Parallel(n_jobs=self.n_workers, verbose=self.verbose)
+            par.__enter__()
+            self._parallel = par
+        return self._parallel
+
+    def clear_cache(self) -> None:
+        if self._sys_cache is not None:
+            self._sys_cache.clear()
+        if self._zoh_cache is not None:
+            self._zoh_cache.clear()
+
+    def _build_system_immutable(self, overrides: Dict[str, Any]) -> HybridSystem:
+        m = copy.deepcopy(self.model)
+        return m.build(**overrides)
+
+    def _get_system(self, overrides: Dict[str, Any]) -> HybridSystem:
+        if not self.cache_systems:
+            return self._build_system_immutable(overrides)
+        key = _hash_overrides(overrides)
+        sys = self._sys_cache.get(key) if self._sys_cache is not None else None
+        if sys is not None:
+            return sys
+        sys = self._build_system_immutable(overrides)
+        if self._sys_cache is not None:
+            self._sys_cache.set(key, sys)
+        return sys
+
+    def _zoh_cache_get(self, K: np.ndarray, B: np.ndarray, dt: float):
+        if self._zoh_cache is None:
+            return None
+        key = (id(K), id(B), float(dt))
+        return self._zoh_cache.get(key)
+
+    def _zoh_cache_set(self, K: np.ndarray, B: np.ndarray, dt: float, Ad: np.ndarray, Bd: np.ndarray) -> None:
+        if self._zoh_cache is None:
+            return
+        key = (id(K), id(B), float(dt))
+        self._zoh_cache.set(key, (Ad, Bd))
+
+    def _run_job(self, job: SimJobSplit, spec: SplitSpec, *, return_params: bool, t_unit: Any, A_unit: Any) -> SimResultSplit:
+        sys = self._get_system(job.overrides)
+        # Provide a tiny cache interface compatible with simulate_split_zoh
+        zoh_cache = None
+        if self._zoh_cache is not None:
+            class _Cache:
+                def __init__(self, outer: "SimulationManagerSplit", K: np.ndarray, B: np.ndarray):
+                    self.outer = outer
+                    self.K = K
+                    self.B = B
+
+                def get(self, K: np.ndarray, B: np.ndarray, dt: float):
+                    return self.outer._zoh_cache_get(self.K, self.B, dt)
+
+                def set(self, K: np.ndarray, B: np.ndarray, dt: float, Ad: np.ndarray, Bd: np.ndarray) -> None:
+                    self.outer._zoh_cache_set(self.K, self.B, dt, Ad, Bd)
+
+            zoh_cache = _Cache(self, sys.mats.K, sys.mats.B)
+
+        t_out, A_out = simulate_split_zoh(
+            sys,
+            t=spec.t,
+            A0=spec.A0,
+            u=spec.u,
+            t_unit=t_unit,
+            A_unit=A_unit,
+            zoh_policy=spec.zoh_policy,
+            dt=spec.dt,
+            dt_base=spec.dt_base,
+            max_step=spec.max_step,
+            u_change_times=spec.u_change_times,
+            warn_dt_adjust=spec.warn_dt_adjust,
+            zoh_cache=zoh_cache,
+            nl_method=spec.nl_method,
+            nl_substeps=spec.nl_substeps,
+            nl_clip_nonneg=spec.nl_clip_nonneg,
+            newton_maxiter=spec.newton_maxiter,
+            newton_tol=spec.newton_tol,
+        )
+        params = sys.params if return_params else None
+        return SimResultSplit(job=job, t=t_out, A=A_out, params=params)
+
+    def run(
+        self,
+        jobs: Sequence[SimJobSplit],
+        spec: SplitSpec,
+        *,
+        n_chunks: Optional[int] = None,
+        chunk_size: Optional[int] = None,
+        return_params: bool = True,
+        t_unit: Any = None,
+        A_unit: Any = None,
+    ) -> List[SimResultSplit]:
+        if self.backend == "serial" or self.n_workers <= 1:
+            return [self._run_job(j, spec, return_params=return_params, t_unit=t_unit, A_unit=A_unit) for j in jobs]
+
+        # joblib mode
+        if chunk_size is None:
+            if n_chunks is None:
+                n_chunks = self.n_workers
+            chunk_size = int(ceil(len(jobs) / max(int(n_chunks), 1)))
+        chunks = _chunk_jobs(jobs, int(chunk_size))
+
+        from joblib import delayed
+
+        par = self._get_parallel()
+        out_chunks: List[List[SimResultSplit]] = par(
+            delayed(_worker_run_chunk_split)(
+                self.model,
+                self.cache_systems,
+                self.cache_zoh,
+                self.max_cache,
+                ch,
+                spec,
+                return_params,
+                t_unit,
+                A_unit,
+            )
+            for ch in chunks
+        )
+        out: List[SimResultSplit] = []
+        for ch in out_chunks:
+            out.extend(ch)
+        return out

@@ -476,7 +476,7 @@ def simulate_split_zoh(
         cached = _cache_get(dt_k)
         if cached is None:
             # Use the same time unit used to interpret the output grid.
-            Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=t_unit)
+            Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=None)
             _cache_set(dt_k, Ad, Bd)
         else:
             Ad, Bd = cached
@@ -517,12 +517,7 @@ def simulate_split_zoh(
     # Handle the first point explicitly (clip above forces idx>=1)
     idx[0] = 0
 
-    print("idx[:5] =", idx[:5])
-    print("grid[idx[1]] =", grid[idx[1]])
-
-
     A_out = Agrid[idx, :]
-
     t_out = t if _is_qty(t) else ts_f
     A_out2 = _maybe_attach_unit(A_out, A_unit, enabled=unit_enabled and (A_unit is not None))
     return t_out, A_out2

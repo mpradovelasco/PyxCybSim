@@ -209,6 +209,16 @@ def u_pwconst_left_hold(t: float, *, times: np.ndarray, values: np.ndarray) -> n
         - If values is 2D: returns shape (m,) array.
     """
     tt = float(t)
+    # --- PATCH: snap-to-knot to avoid double-applying pulses due to float rounding ---
+    # If tt is extremely close to a knot, treat it as exactly that knot.
+    # This prevents cases where grid time is slightly below the knot and still
+    # returns the previous (pulse) value for one extra interval.
+    eps = np.finfo(float).eps
+    tol = 32.0 * eps * max(1.0, abs(tt))  # conservative
+    j = int(np.searchsorted(times, tt, side="left"))
+    if j < times.size and abs(times[j] - tt) <= tol:
+        tt = float(times[j])
+
     i = int(np.searchsorted(times, tt, side="right") - 1)
     i = 0 if i < 0 else i
     i = (values.shape[0] - 1) if i >= values.shape[0] else i

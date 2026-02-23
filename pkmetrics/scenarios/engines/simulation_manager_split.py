@@ -469,10 +469,17 @@ def simulate_split_zoh(
     Agrid = np.zeros((grid.size, n), dtype=float)
     Agrid[0, :] = A
 
+    def _right_limit_time(t: float) -> float:
+        """
+        Devuelve el siguiente float representable hacia +inf.
+        Sirve para evaluar u(t) en el límite derecho del intervalo.
+        """
+        return float(np.nextafter(t, np.inf))
+
     for k in range(grid.size - 1):
         tk = float(grid[k])
         dt_k = float(grid[k + 1] - grid[k])
-        uk = np.asarray(u_fun(tk), dtype=float).reshape(-1)
+        uk = np.asarray(u_fun(_right_limit_time(tk)), dtype=float).reshape(-1)
         cached = _cache_get(dt_k)
         if cached is None:
             # Use the same time unit used to interpret the output grid.

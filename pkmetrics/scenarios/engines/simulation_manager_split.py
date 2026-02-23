@@ -380,11 +380,7 @@ def simulate_split_zoh(
 
     unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(dt) or _is_qty(dt_base) or _is_qty(max_step)
     if t_unit is None:
-        # Prefer the time unit used to build K (if available) to keep discretization consistent.
-        if sys.mats.meta is not None and sys.mats.meta.get("t_unit") is not None:
-            t_unit = sys.mats.meta["t_unit"]
-        else:
-            t_unit = t.units if _is_qty(t) else 1.0
+        t_unit = t.units if _is_qty(t) else 1.0
     if A_unit is None and _is_qty(A0):
         A_unit = A0.units
 
@@ -479,6 +475,7 @@ def simulate_split_zoh(
         uk = np.asarray(u_fun(tk), dtype=float).reshape(-1)
         cached = _cache_get(dt_k)
         if cached is None:
+            # Use the same time unit used to interpret the output grid.
             Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=t_unit)
             _cache_set(dt_k, Ad, Bd)
         else:
@@ -503,14 +500,27 @@ def simulate_split_zoh(
 
         Agrid[k + 1, :] = A_next
 
-    # Sample at output times (nearest index in internal grid)
-    # Grid is increasing; use searchsorted.
+    # Sample at output times.
+    #
+    # IMPORTANT: do NOT use a pure "left" snap (searchsorted with side='left')
+    # as a proxy for "nearest". With floating-point grids, tiny rounding
+    # discrepancies can make grid[k] < ts_f[i] < grid[k+1] even when values
+    # print as equal, causing an unintended jump to k+1.
+    #
+    # We therefore compute the nearest grid index for each output time.
     idx_r = np.searchsorted(grid, ts_f, side="left")
     idx_r = np.clip(idx_r, 1, grid.size - 1)
     idx_l = idx_r - 1
+    # Choose the closer of left/right (tie -> left)
     choose_left = (ts_f - grid[idx_l]) <= (grid[idx_r] - ts_f)
     idx = np.where(choose_left, idx_l, idx_r).astype(int, copy=False)
+    # Handle the first point explicitly (clip above forces idx>=1)
     idx[0] = 0
+
+    print("idx[:5] =", idx[:5])
+    print("grid[idx[1]] =", grid[idx[1]])
+
+
     A_out = Agrid[idx, :]
 
     t_out = t if _is_qty(t) else ts_f
@@ -631,12 +641,6 @@ class SimulationManagerSplit:
 
     def _run_job(self, job: SimJobSplit, spec: SplitSpec, *, return_params: bool, t_unit: Any, A_unit: Any) -> SimResultSplit:
         sys = self._get_system(job.overrides)
-        # Resolve solver units if caller did not provide them.
-        if t_unit is None:
-            # Prefer params.t_unit, then mats.meta['t_unit'], then infer from spec.t if it carries units.
-            t_unit = getattr(sys.params, "t_unit", None) or (sys.mats.meta.get("t_unit") if sys.mats.meta else None)
-        if A_unit is None:
-            A_unit = getattr(sys.params, "A_unit", None) or (sys.mats.meta.get("A_unit") if sys.mats.meta else None)
         # Provide a tiny cache interface compatible with simulate_split_zoh
         zoh_cache = None
         if self._zoh_cache is not None:

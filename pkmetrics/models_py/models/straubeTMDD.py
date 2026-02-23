@@ -176,7 +176,7 @@ def build_rhs(p: StraubeTMDDParams) -> Tuple[Callable[[np.ndarray, float, np.nda
         u_unit=p.u_unit,
         V_unit=p.V_unit,
         state_names=p.state_names_ext,
-        input_names=p.input_names_hybrid,
+        input_names=p.input_names_ext,
         ksyn_amt=ksyn_amt,  # amount/time; typical constant value for u_synR
     )
 

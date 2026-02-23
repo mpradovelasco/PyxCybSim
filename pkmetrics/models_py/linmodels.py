@@ -525,8 +525,9 @@ def discretize_zoh(K: np.ndarray, B: np.ndarray, dt: Any, *, t_unit: Any = None)
      - The exact ZOH discretization is obtained by computing the matrix exponential of an augmented system matrix, as described in standard control theory references (e.g., Franklin et al., Chen).
     """
     if t_unit is None:
-        # dt already in float-time units used by K
-        dt_f = float(dt.to_base_units().magnitude) if _is_qty(dt) else float(dt)
+        # dt already expressed in the same time unit used by K.
+        # If dt is a Quantity, DO NOT convert to base units here.
+        dt_f = float(dt.magnitude) if _is_qty(dt) else float(dt)
     else:
         dt_f = _to_float_time(dt, t_unit)
     K = np.asarray(K, dtype=float)
@@ -656,7 +657,11 @@ def simulate_zoh(
     # Units handling (best-effort, compatible with floats)
     unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(dt)
     if t_unit is None:
-        t_unit = t.units if _is_qty(t) else 1.0
+        # Prefer the time unit used to build K (if available) to keep discretization consistent.
+        if mats.meta is not None and mats.meta.get("t_unit") is not None:
+            t_unit = mats.meta["t_unit"]
+        else:
+            t_unit = t.units if _is_qty(t) else 1.0
 
     # If A_unit not provided and A0 is a Quantity, inherit its unit
     if A_unit is None and _is_qty(A0):
@@ -721,7 +726,7 @@ def simulate_zoh(
     # Precompute (Ad,Bd) for the dominant uniform step dt_f
     cached = _cache_get(dt_f)
     if cached is None:
-        Ad0, Bd0 = discretize_zoh(K, B, dt_f, t_unit=None)
+        Ad0, Bd0 = discretize_zoh(K, B, dt_f, t_unit=t_unit)
         _cache_set(dt_f, Ad0, Bd0)
     else:
         Ad0, Bd0 = cached
@@ -984,7 +989,11 @@ def simulate_zoh_hybrid(
 
     unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(dt_base) or _is_qty(max_step)
     if t_unit is None:
-        t_unit = t.units if _is_qty(t) else 1.0
+        # Prefer the time unit used to build K (if available) to keep discretization consistent.
+        if mats.meta is not None and mats.meta.get("t_unit") is not None:
+            t_unit = mats.meta["t_unit"]
+        else:
+            t_unit = t.units if _is_qty(t) else 1.0
 
     # If A_unit not provided and A0 is a Quantity, inherit its unit
     if A_unit is None and _is_qty(A0):

@@ -207,22 +207,40 @@ def u_pwconst_left_hold(t: float, *, times: np.ndarray, values: np.ndarray) -> n
     np.ndarray
         - If values is 1D: returns shape (1,) array containing the scalar.
         - If values is 2D: returns shape (m,) array.
+    
+    Numerical robustness:
+    ---------------------
+    When `t` is extremely close to a knot due to floating-point roundoff
+    (e.g. grid construction, unit conversion, or accumulation of dt),
+    t may fall slightly below or above the exact knot value.
+    This can lead to incorrect interval selection (e.g. double-applying
+    a pulse over two intervals in ZOH simulations).
+     To prevent this, `t` is "snapped" to the nearest knot if:
+        |t - knot| <= tol_abs
+    where
+        tol_abs = max(1e-12, 1e-9 * dt_min)
+    and `dt_min` is the minimum spacing between consecutive knots.
+
+    This tolerance is:
+     - Small relative to the actual grid resolution,
+     - Large compared to floating-point noise,
+     - Safe against unintended snapping across real intervals.
+
+    This guarantees stable behavior of PW-constant inputs in ZOH
+    and hybrid split simulations.
     """
     tt = float(t)
     # --- NEW: snap tt to the nearest knot if very close (avoids double-pulse due to fp roundoff)
     # tolerance scaled to knot magnitude (and a floor)
-    eps = 1e-12
+    dt_min = np.min(np.diff(times)) if times.size > 1 else np.inf
+    tol_abs = 1e-12 if not np.isfinite(dt_min) else max(1e-12, 1e-9 * dt_min)
+
     j = int(np.searchsorted(times, tt, side="left"))
-    # check right neighbor
-    if j < times.size:
-        tol = eps * max(1.0, abs(times[j]))
-        if abs(tt - times[j]) <= tol:
-            tt = float(times[j])
-    # check left neighbor
-    if j > 0:
-        tol = eps * max(1.0, abs(times[j-1]))
-        if abs(tt - times[j-1]) <= tol:
-            tt = float(times[j-1])
+
+    if j < times.size and abs(tt - float(times[j])) <= tol_abs:
+        tt = float(times[j])
+    elif j > 0 and abs(tt - float(times[j-1])) <= tol_abs:
+        tt = float(times[j-1])
 
     i = int(np.searchsorted(times, tt, side="right") - 1)
     i = 0 if i < 0 else i

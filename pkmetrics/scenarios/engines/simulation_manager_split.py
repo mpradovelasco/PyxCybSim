@@ -370,7 +370,18 @@ def simulate_split_zoh(
     newton_maxiter: int = 12,
     newton_tol: float = 1e-10,
 ) -> Tuple[Any, Any]:
-    """Split-ZOH simulation for a single instantiated system."""
+    """
+    Split-ZOH simulation for a single instantiated system.
+
+    This solver uses the strategy of simulate_zoh_hybrid, but extends it with a second non-linear
+    correction stage per interval, effectively implementing a Lie–Trotter splitting scheme for additive
+    hybrid systems of the form:
+    dA/dt = K A + B u(t) + g(A, t, u)
+
+    where the linear part (K, B) is integrated exactly over each interval via ZOH discretization,
+    and the nonlinear part g is then corrected via an explicit method (Euler / Heun / RK4) 
+    with optional substepping for improved stability.
+    """
 
     eps = 1e-12
 
@@ -521,6 +532,18 @@ def simulate_split_zoh(
     # Choose the closer of left/right (tie -> left)
     choose_left = (ts_f - grid[idx_l]) <= (grid[idx_r] - ts_f)
     idx = np.where(choose_left, idx_l, idx_r).astype(int, copy=False)
+    # After computing idx_l, idx_r and idx (nearest)
+    dist = np.minimum(np.abs(ts_f - grid[idx_l]), np.abs(grid[idx_r] - ts_f))
+    # tolerance relative to local step (avoid false positives)
+    step_r = grid[idx_r] - grid[idx_l]
+    tol = np.maximum(10 * eps, 1e-9 * step_r)   # parecido a lo que hice en pwconst
+    if zoh_policy != "uniform":
+        if np.any(dist > tol):
+            raise RuntimeError(
+                "Output times are not aligned with internal grid beyond tolerance. "
+                "Check u_change_times / dt_base / max_step."
+            )
+
     # Handle the first point explicitly (clip above forces idx>=1)
     idx[0] = 0
 

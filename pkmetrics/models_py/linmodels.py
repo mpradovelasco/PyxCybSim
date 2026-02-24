@@ -753,10 +753,12 @@ def simulate_zoh(
             else:
                 Ad, Bd = cached_k
         # Left-hold input on [t_curr, t_next)
-        A = Ad @ A + Bd @ u_fun(t_curr)
+        u_k = u_fun(float(np.nextafter(t_curr, np.inf)))
+        A = Ad @ A + Bd @ u_k
         t_curr = t_next
         # Fill all output samples reached by this internal step
-        j_reach = np.searchsorted(ts_f, t_curr + eps, side="right") - 1
+        t_reach = float(np.nextafter(t_curr, np.inf))
+        j_reach = np.searchsorted(ts_f, t_reach, side="right") - 1
         if j_reach > i:
             As[i + 1 : j_reach + 1, :] = A
             i = j_reach
@@ -1069,12 +1071,33 @@ def simulate_zoh_hybrid(
             return
         set_(K, B, float(dt_local), (Ad, Bd))
 
-    # Map output times onto grid indices (must exist)
-    idx = np.searchsorted(grid, ts_f, side="left")
-    if np.any(idx < 0) or np.any(idx >= grid.size):
-        raise RuntimeError("Internal grid does not contain all output times.")
-    if np.any(np.abs(grid[idx] - ts_f) > 10 * eps):
-        raise RuntimeError("Internal grid does not contain all output times (tolerance exceeded).")
+    # Sample at output times.
+    #
+    # IMPORTANT: do NOT use a pure "left" snap (searchsorted with side='left')
+    # as a proxy for "nearest". With floating-point grids, tiny rounding
+    # discrepancies can make grid[k] < ts_f[i] < grid[k+1] even when values
+    # print as equal, causing an unintended jump to k+1.
+    #
+    # We therefore compute the nearest grid index for each output time.
+    idx_r = np.searchsorted(grid, ts_f, side="left")
+    idx_r = np.clip(idx_r, 1, grid.size - 1)
+    idx_l = idx_r - 1
+    # Choose the closer of left/right (tie -> left)
+    choose_left = (ts_f - grid[idx_l]) <= (grid[idx_r] - ts_f)
+    idx = np.where(choose_left, idx_l, idx_r).astype(int, copy=False)
+    # After computing idx_l, idx_r and idx (nearest)
+    dist = np.minimum(np.abs(ts_f - grid[idx_l]), np.abs(grid[idx_r] - ts_f))
+    # tolerance relative to local step (avoid false positives)
+    step_r = grid[idx_r] - grid[idx_l]
+    tol = np.maximum(10 * eps, 1e-9 * step_r)   # parecido a lo que hice en pwconst
+    if zoh_policy != "uniform":
+        if np.any(dist > tol):
+            raise RuntimeError(
+                "Output times are not aligned with internal grid beyond tolerance. "
+                "Check u_change_times / dt_base / max_step."
+            )
+    # Handle the first point explicitly (clip above forces idx>=1)
+    idx[0] = 0
 
     # Streaming propagation + sampling at exact grid nodes for output times
     As = np.zeros((ts_f.size, n), dtype=float)
@@ -1097,7 +1120,8 @@ def simulate_zoh_hybrid(
             Ad, Bd = cached
 
         # Left-hold input on [t_curr, t_next)
-        A = Ad @ A + Bd @ u_fun(t_curr)
+        u_k = u_fun(float(np.nextafter(t_curr, np.inf)))
+        A = Ad @ A + Bd @ u_k
 
         # Store if this grid node matches the next required output time
         if next_k is not None and (k + 1) == next_k:

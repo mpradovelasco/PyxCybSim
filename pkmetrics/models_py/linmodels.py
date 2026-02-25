@@ -501,18 +501,27 @@ def normalize_u(u: UInput, m: int, *, u_unit: Any = None) -> Callable[[float], n
           already expressed in the model's u_unit.
         """
         if _is_qty(val):
-            if u_unit is not None:
-                val = val.to(u_unit)
+            if u_unit is None:
+                raise ValueError(
+                    "u(t) returned a Quantity but no u_unit was provided. "
+                    "Ensure sys.mats.meta['u_unit'] is defined or pass u_unit explicitly."
+                    )
+            val = val.to(u_unit)
             return np.asarray(val.magnitude, dtype=float).reshape(-1)
 
         if isinstance(val, (list, tuple, np.ndarray)):
-            if len(val) == 0:
+            arr = np.asarray(val, dtype=object).reshape(-1)
+            if arr.size == 0:
                 return np.asarray([], dtype=float)
             out: List[float] = []
-            for xi in val:
+            for xi in arr:
                 if _is_qty(xi):
-                    if u_unit is not None:
-                        xi = xi.to(u_unit)
+                    if u_unit is None:
+                        raise ValueError(
+                            "u(t) returned Quantity entries but no u_unit was provided. "
+                            "Ensure sys.mats.meta['u_unit'] is defined or pass u_unit explicitly."
+                        )
+                    xi = xi.to(u_unit)
                     out.append(float(xi.magnitude))
                 else:
                     out.append(float(xi))

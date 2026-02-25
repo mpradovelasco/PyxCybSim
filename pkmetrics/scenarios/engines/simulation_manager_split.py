@@ -683,12 +683,16 @@ class SimulationManagerSplit:
 
             zoh_cache = _Cache(self, sys.mats.K, sys.mats.B)
 
+        effective_t_unit = t_unit
+        if effective_t_unit is None:
+            effective_t_unit = (sys.mats.meta or {}).get("t_unit", None)
+
         t_out, A_out = simulate_split_zoh(
             sys,
             t=spec.t,
             A0=spec.A0,
             u=spec.u,
-            t_unit=t_unit,
+            t_unit=effective_t_unit,
             A_unit=A_unit,
             zoh_policy=spec.zoh_policy,
             dt=spec.dt,

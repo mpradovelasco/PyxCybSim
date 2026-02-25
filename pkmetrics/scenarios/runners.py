@@ -252,9 +252,10 @@ def u_pwconst_left_hold(t: float, *, times: np.ndarray, values: np.ndarray) -> n
 
 
 def make_pwconst_u(
-    times: Sequence[float],
+    times: Sequence[Any],
     values: Sequence[Union[float, Sequence[float], np.ndarray]],
     *,
+    t_unit: Any = None,
     u_unit: Any = None,
 ) -> Callable[[float], Union[float, np.ndarray]]:
     """
@@ -286,8 +287,29 @@ def make_pwconst_u(
 
     Vector (m=2):
         u = make_pwconst_u([0, 1], [[1, 5], [0, 5]])  # u0 steps, u1 constant
+
+        In a notebook, with pint quantities:    
+        u_infusion = make_pwconst_u(
+        [0.0 * p.t_unit, t_stop],   # quantities
+        [
+            [ratem, ksyn_amt],
+            [0.0 * p.u_unit, ksyn_amt],
+        ],
+        t_unit=p.t_unit,
+        u_unit=p.u_unit,
+    )
     """
-    t_arr = np.asarray(times, dtype=float).reshape(-1)
+    if len(times) == 0:
+        raise ValueError("times must be non-empty for pwconst")
+
+    def _to_time_float(x: Any) -> float:
+        if _is_qty(x):
+            if t_unit is None:
+                raise ValueError("Quantity times require t_unit to be specified")
+            return float(x.to(t_unit).magnitude)
+        return float(x)
+
+    t_arr = np.asarray([_to_time_float(tt) for tt in times], dtype=float).reshape(-1)
     if t_arr.size == 0:
         raise ValueError("times must be non-empty for pwconst")
     if np.any(np.diff(t_arr) < 0):

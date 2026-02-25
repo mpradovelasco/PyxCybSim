@@ -97,6 +97,8 @@ from typing import (
 
 import numpy as np
 
+from pkmetrics.models_py.linmodels import _is_qty
+
 if TYPE_CHECKING:
     from .engines.simulation_manager import SimulationManager, SimJob
     from .engines.simulation_manager_nl import SimulationManagerNL, SimJobNL
@@ -252,6 +254,8 @@ def u_pwconst_left_hold(t: float, *, times: np.ndarray, values: np.ndarray) -> n
 def make_pwconst_u(
     times: Sequence[float],
     values: Sequence[Union[float, Sequence[float], np.ndarray]],
+    *,
+    u_unit: Any = None,
 ) -> Callable[[float], Union[float, np.ndarray]]:
     """
     Return a picklable callable implementing a PW-constant regimen (left-hold).
@@ -289,14 +293,40 @@ def make_pwconst_u(
     if np.any(np.diff(t_arr) < 0):
         raise ValueError("times must be sorted increasing for pwconst")
 
-    v_arr = np.asarray(values, dtype=float)
-    if v_arr.ndim == 1:
-        v_arr = v_arr.reshape(-1, 1)
+    # Convert values to float, accepting pint quantities (and mixed sequences).
+    # If u_unit is provided, quantity entries are converted to u_unit.
+    if len(values) == 0:
+        raise ValueError("values must be non-empty for pwconst")
+
+    def _to_float(x: Any) -> float:
+        if _is_qty(x):
+            x = x.to(u_unit) if u_unit is not None else x
+            return float(x.magnitude)
+        return float(x)
+
+    v0 = values[0]
+    if np.isscalar(v0) or _is_qty(v0):
+        v_arr = np.asarray([_to_float(v) for v in values], dtype=float).reshape(-1, 1)
         scalar_out = True
-    elif v_arr.ndim == 2:
-        scalar_out = False
     else:
-        raise ValueError("values must be 1D (scalar) or 2D (vector)")
+        rows: List[List[float]] = []
+        for row in values:
+            rows.append([_to_float(v) for v in row])  # type: ignore[arg-type]
+        v_arr = np.asarray(rows, dtype=float)
+        if v_arr.ndim != 2:
+            raise ValueError("values must be 1D (scalar) or 2D (vector)")
+        scalar_out = False
+
+    # If the user passed a 2D ndarray directly in `values`, keep old behavior.
+    # (This happens in make_pwconst_u2 and existing notebooks.)
+    if isinstance(values, np.ndarray):
+        vv = np.asarray(values)
+        if vv.ndim == 1:
+            v_arr = np.asarray(vv, dtype=float).reshape(-1, 1)
+            scalar_out = True
+        elif vv.ndim == 2:
+            v_arr = np.asarray(vv, dtype=float)
+            scalar_out = False
 
     if v_arr.shape[0] != t_arr.size:
         raise ValueError("For left-hold convention, require values.shape[0] == len(times).")

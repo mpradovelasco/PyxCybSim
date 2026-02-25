@@ -486,12 +486,44 @@ def normalize_u(u: UInput, m: int, *, u_unit: Any = None) -> Callable[[float], n
     - If u is callable: expects u(t)->(m,) (float or quantity).
     - If u is constant: broadcasts scalar only if m==1.
     """
+    def _val_to_float_vec(val: Any) -> np.ndarray:
+        """Convert scalar / vector (possibly with pint quantities) to float ndarray.
+
+        Supports:
+        - scalar float / scalar Quantity
+        - list/tuple/np.ndarray of floats
+        - list/tuple/np.ndarray with Quantity entries (optionally mixed with floats)
+
+        Notes
+        -----
+        - If an entry is a Quantity and u_unit is provided, it is converted to u_unit.
+        - Mixed sequences (floats + quantities) are accepted; floats are assumed
+          already expressed in the model's u_unit.
+        """
+        if _is_qty(val):
+            if u_unit is not None:
+                val = val.to(u_unit)
+            return np.asarray(val.magnitude, dtype=float).reshape(-1)
+
+        if isinstance(val, (list, tuple, np.ndarray)):
+            if len(val) == 0:
+                return np.asarray([], dtype=float)
+            out: List[float] = []
+            for xi in val:
+                if _is_qty(xi):
+                    if u_unit is not None:
+                        xi = xi.to(u_unit)
+                    out.append(float(xi.magnitude))
+                else:
+                    out.append(float(xi))
+            return np.asarray(out, dtype=float).reshape(-1)
+
+        # Scalar float-like
+        return np.asarray([float(val)], dtype=float)
+
     if callable(u):
         def u_fun(ti: float) -> np.ndarray:
-            val = u(ti)
-            if _is_qty(val) and u_unit is not None:
-                val = val.to(u_unit)
-            arr = _to_float_array(val).reshape(-1)
+            arr = _val_to_float_vec(u(ti)).reshape(-1)
             if arr.size == 1 and m == 1:
                 return arr.astype(float)
             if arr.size != m:
@@ -499,10 +531,7 @@ def normalize_u(u: UInput, m: int, *, u_unit: Any = None) -> Callable[[float], n
             return arr.astype(float)
         return u_fun
     # constant
-    val = u
-    if _is_qty(val) and u_unit is not None:
-        val = val.to(u_unit)
-    arr = _to_float_array(val).reshape(-1)
+    arr = _val_to_float_vec(u).reshape(-1)
     if arr.size == 1 and m == 1:
         return lambda ti: arr.astype(float)
     if arr.size != m:

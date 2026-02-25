@@ -53,6 +53,7 @@ except Exception:  # pragma: no cover
 MethodSplit = Literal["zoh"]
 ZOHPolicy = Literal["uniform", "hybrid", "exact_pwconst"]
 NLMethod = Literal["euler", "heun", "rk4", "imp_euler"]
+SplitScheme = Literal["lie", "strang"]
 
 TimeLike1D: TypeAlias = Any
 StateLike1D: TypeAlias = Any
@@ -85,6 +86,17 @@ class SplitSpec:
     nl_method: NLMethod = "heun"
     nl_substeps: int = 1
     nl_clip_nonneg: bool = False
+    # NEW: substepping controlled by step bounds (in t_unit)
+    nl_dt_max: Any = None   # e.g., 0.25 * ureg.h or float in solver t_unit
+    nl_dt_min: Any = None   # optional lower bound (avoid too many tiny steps)
+
+    # NEW: optional adaptive integrator for NL correction (Dormand–Prince RK45)
+    nl_adaptive: bool = False
+    nl_rtol: float = 1e-6
+    nl_atol: float = 1e-9
+
+    # NEW: splitting scheme
+    split_scheme: SplitScheme = "lie"
     # Implicit Euler controls (advanced; optional)
     newton_maxiter: int = 12
     newton_tol: float = 1e-10
@@ -102,6 +114,20 @@ class SplitSpec:
             raise ValueError("newton_maxiter must be >= 1")
         if float(self.newton_tol) <= 0:
             raise ValueError("newton_tol must be > 0")
+        if self.nl_dt_max is not None:
+            dt_max = float(self.nl_dt_max.magnitude) if _is_qty(self.nl_dt_max) else float(self.nl_dt_max)
+            if dt_max <= 0:
+                raise ValueError("nl_dt_max must be > 0")
+        if self.nl_dt_min is not None:
+            dt_min = float(self.nl_dt_min.magnitude) if _is_qty(self.nl_dt_min) else float(self.nl_dt_min)
+            if dt_min <= 0:
+                raise ValueError("nl_dt_min must be > 0")
+        if bool(self.nl_adaptive):
+            if float(self.nl_rtol) <= 0 or float(self.nl_atol) <= 0:
+                raise ValueError("nl_rtol and nl_atol must be > 0")
+        if self.split_scheme not in ("lie", "strang"):
+            raise ValueError("split_scheme must be 'lie' or 'strang'")
+
 
 
 @dataclass(frozen=True)
@@ -346,6 +372,203 @@ def _nl_correct(
         A = np.maximum(A, 0.0)
     return A
 
+def _compute_nsub(
+    dt_k: float,
+    *,
+    nl_substeps: int,
+    nl_dt_max: Any,
+    nl_dt_min: Any,
+    t_unit: Any,
+) -> int:
+    """Compute number of NL substeps for an interval of length dt_k (float in t_unit)."""
+    n = int(nl_substeps) if int(nl_substeps) > 0 else 1
+
+    dt_max_f: Optional[float] = None
+    if nl_dt_max is not None:
+        dt_max_f = _to_float_time(nl_dt_max, t_unit) if _is_qty(nl_dt_max) else float(nl_dt_max)
+        if dt_max_f <= 0:
+            raise ValueError("nl_dt_max must be positive")
+
+    dt_min_f: Optional[float] = None
+    if nl_dt_min is not None:
+        dt_min_f = _to_float_time(nl_dt_min, t_unit) if _is_qty(nl_dt_min) else float(nl_dt_min)
+        if dt_min_f <= 0:
+            raise ValueError("nl_dt_min must be positive")
+
+    # Refine by dt_max: enforce dt_k / n <= dt_max  => n >= dt_k/dt_max
+    if dt_max_f is not None:
+        n = max(n, int(ceil(float(dt_k) / float(dt_max_f))))
+
+    # Coarsen by dt_min: enforce dt_k / n >= dt_min => n <= dt_k/dt_min
+    if dt_min_f is not None:
+        n_max = max(1, int(np.floor(float(dt_k) / float(dt_min_f)))) if dt_k > 0 else 1
+        n = min(n, n_max)
+
+    return max(1, int(n))
+
+
+def _nl_correct_adaptive_rk45(
+    g: NonlinearTerm,
+    A: np.ndarray,
+    t0: float,
+    dt: float,
+    u: np.ndarray,
+    *,
+    rtol: float,
+    atol: float,
+    dt_min: Optional[float],
+    dt_max: Optional[float],
+    clip_nonneg: bool,
+    newton_maxiter: int,
+    newton_tol: float,
+) -> np.ndarray:
+    """Adaptive Dormand–Prince RK45 for dA/dt = g(A,t,u) with constant u over the interval."""
+    # If user chose implicit Euler for NL, keep it deterministic (no adaptive RK) and fall back.
+    # (Adaptive RK is meant for explicit NL flows.)
+    if dt <= 0:
+        return A
+
+    # Dormand–Prince 5(4) tableau (compact constants)
+    c2, c3, c4, c5, c6, c7 = 1/5, 3/10, 4/5, 8/9, 1.0, 1.0
+    a21 = 1/5
+    a31, a32 = 3/40, 9/40
+    a41, a42, a43 = 44/45, -56/15, 32/9
+    a51, a52, a53, a54 = 19372/6561, -25360/2187, 64448/6561, -212/729
+    a61, a62, a63, a64, a65 = 9017/3168, -355/33, 46732/5247, 49/176, -5103/18656
+    a71, a72, a73, a74, a75, a76 = 35/384, 0.0, 500/1113, 125/192, -2187/6784, 11/84
+
+    # 5th order solution weights (b)
+    b1, b2, b3, b4, b5, b6, b7 = a71, a72, a73, a74, a75, a76, 0.0
+    # 4th order weights (bhat)
+    bh1, bh2, bh3, bh4, bh5, bh6, bh7 = 5179/57600, 0.0, 7571/16695, 393/640, -92097/339200, 187/2100, 1/40
+
+    def f(y: np.ndarray, tt: float) -> np.ndarray:
+        return _g_eval(g, y, tt, u)
+
+    t = float(t0)
+    y = A.copy()
+    tf = float(t0 + dt)
+
+    # Step bounds
+    h = float(dt)
+    if dt_max is not None:
+        h = min(h, float(dt_max))
+    if dt_min is not None:
+        h = max(h, float(dt_min))
+    h = min(h, tf - t)
+
+    safety = 0.9
+    min_fac, max_fac = 0.2, 5.0
+
+    # guard to avoid infinite loops
+    max_steps = 100000
+    steps = 0
+
+    while t < tf - 1e-15:
+        steps += 1
+        if steps > max_steps:
+            # fallback: accept last value
+            break
+
+        h = min(h, tf - t)
+
+        k1 = f(y, t)
+        k2 = f(y + h*(a21*k1), t + c2*h)
+        k3 = f(y + h*(a31*k1 + a32*k2), t + c3*h)
+        k4 = f(y + h*(a41*k1 + a42*k2 + a43*k3), t + c4*h)
+        k5 = f(y + h*(a51*k1 + a52*k2 + a53*k3 + a54*k4), t + c5*h)
+        k6 = f(y + h*(a61*k1 + a62*k2 + a63*k3 + a64*k4 + a65*k5), t + c6*h)
+
+        y5 = y + h*(b1*k1 + b2*k2 + b3*k3 + b4*k4 + b5*k5 + b6*k6)
+        k7 = f(y5, t + c7*h)
+        y4 = y + h*(bh1*k1 + bh2*k2 + bh3*k3 + bh4*k4 + bh5*k5 + bh6*k6 + bh7*k7)
+
+        e = y5 - y4
+        scale = float(atol) + float(rtol)*np.maximum(np.abs(y), np.abs(y5))
+        err = float(np.max(np.abs(e) / scale))
+
+        if err <= 1.0:
+            t += h
+            y = y5
+            if clip_nonneg:
+                y = np.maximum(y, 0.0)
+
+        # Step size update
+        if err == 0.0:
+            fac = max_fac
+        else:
+            fac = safety * (err ** (-0.2))  # based on 4th order error estimate
+            fac = min(max_fac, max(min_fac, fac))
+
+        h = h * fac
+        if dt_max is not None:
+            h = min(h, float(dt_max))
+        if dt_min is not None:
+            h = max(h, float(dt_min))
+
+        # If we keep rejecting at dt_min, do one implicit Euler step as a safety net
+        if err > 1.0 and dt_min is not None and h <= float(dt_min):
+            y = _imp_euler_step(g, A0=y, t1=t + float(dt_min), u=u, dt=float(dt_min),
+                                maxiter=newton_maxiter, tol=newton_tol)
+            if clip_nonneg:
+                y = np.maximum(y, 0.0)
+            t += float(dt_min)
+
+    return y
+
+
+def _nl_flow(
+    g: NonlinearTerm,
+    A: np.ndarray,
+    t0: float,
+    dt: float,
+    u: np.ndarray,
+    *,
+    nl_method: NLMethod,
+    nl_substeps: int,
+    nl_dt_max: Any,
+    nl_dt_min: Any,
+    nl_adaptive: bool,
+    nl_rtol: float,
+    nl_atol: float,
+    t_unit: Any,
+    clip_nonneg: bool,
+    newton_maxiter: int,
+    newton_tol: float,
+) -> np.ndarray:
+    """Integrate the NL subsystem over dt using either fixed substeps or adaptive RK45."""
+    if dt <= 0:
+        return A
+    if bool(nl_adaptive):
+        dt_max_f = None if nl_dt_max is None else (_to_float_time(nl_dt_max, t_unit) if _is_qty(nl_dt_max) else float(nl_dt_max))
+        dt_min_f = None if nl_dt_min is None else (_to_float_time(nl_dt_min, t_unit) if _is_qty(nl_dt_min) else float(nl_dt_min))
+        return _nl_correct_adaptive_rk45(
+            g, A, t0, dt, u,
+            rtol=float(nl_rtol),
+            atol=float(nl_atol),
+            dt_min=dt_min_f,
+            dt_max=dt_max_f,
+            clip_nonneg=clip_nonneg,
+            newton_maxiter=newton_maxiter,
+            newton_tol=newton_tol,
+        )
+    n_sub = _compute_nsub(
+        float(dt),
+        nl_substeps=int(nl_substeps),
+        nl_dt_max=nl_dt_max,
+        nl_dt_min=nl_dt_min,
+        t_unit=t_unit,
+    )
+    return _nl_correct(
+        g, A, t0, dt, u,
+        nl_method=nl_method,
+        n_sub=int(n_sub),
+        clip_nonneg=clip_nonneg,
+        newton_maxiter=newton_maxiter,
+        newton_tol=newton_tol,
+    )
+
+
 
 def simulate_split_zoh(
     sys: HybridSystem,
@@ -369,6 +592,15 @@ def simulate_split_zoh(
     nl_clip_nonneg: bool = False,
     newton_maxiter: int = 12,
     newton_tol: float = 1e-10,
+    # NEW: NL step-size controls (in t_unit)
+    nl_dt_max: Any = None,
+    nl_dt_min: Any = None,
+    # NEW: adaptive RK45 for NL correction
+    nl_adaptive: bool = False,
+    nl_rtol: float = 1e-6,
+    nl_atol: float = 1e-9,
+    # NEW: splitting scheme
+    split_scheme: SplitScheme = "lie",
 ) -> Tuple[Any, Any]:
     """
     Split-ZOH simulation for a single instantiated system.
@@ -499,24 +731,71 @@ def simulate_split_zoh(
         else:
             Ad, Bd = cached
 
-        # 1) linear exact step
-        A_lin = (Ad @ Agrid[k, :]) + (Bd @ uk)
-
-        # 2) NL correction on this interval
-        A_next = _nl_correct(
-            sys.g,
-            A_lin,
-            t0=tk,
-            dt=dt_k,
-            u=uk,
-            nl_method=nl_method,
-            n_sub=int(nl_substeps),
-            clip_nonneg=bool(nl_clip_nonneg),
-            newton_maxiter=int(newton_maxiter),
-            newton_tol=float(newton_tol),
-        )
+        # 1) split step on this interval
+        if split_scheme == "lie":
+            # Lie–Trotter: L(Δt) then N(Δt)
+            A_lin = (Ad @ Agrid[k, :]) + (Bd @ uk)
+            A_next = _nl_flow(
+                sys.g,
+                A_lin,
+                t0=tk,
+                dt=dt_k,
+                u=uk,
+                nl_method=nl_method,
+                nl_substeps=int(nl_substeps),
+                nl_dt_max=nl_dt_max,
+                nl_dt_min=nl_dt_min,
+                nl_adaptive=bool(nl_adaptive),
+                nl_rtol=float(nl_rtol),
+                nl_atol=float(nl_atol),
+                t_unit=t_unit,
+                clip_nonneg=bool(nl_clip_nonneg),
+                newton_maxiter=int(newton_maxiter),
+                newton_tol=float(newton_tol),
+            )
+        else:
+            # Strang (order 2): N(Δt/2) -> L(Δt) -> N(Δt/2)
+            half = 0.5 * dt_k
+            A_half = _nl_flow(
+                sys.g,
+                Agrid[k, :],
+                t0=tk,
+                dt=half,
+                u=uk,
+                nl_method=nl_method,
+                nl_substeps=int(nl_substeps),
+                nl_dt_max=nl_dt_max,
+                nl_dt_min=nl_dt_min,
+                nl_adaptive=bool(nl_adaptive),
+                nl_rtol=float(nl_rtol),
+                nl_atol=float(nl_atol),
+                t_unit=t_unit,
+                clip_nonneg=bool(nl_clip_nonneg),
+                newton_maxiter=int(newton_maxiter),
+                newton_tol=float(newton_tol),
+            )
+            A_lin = (Ad @ A_half) + (Bd @ uk)
+            A_next = _nl_flow(
+                sys.g,
+                A_lin,
+                t0=tk + half,
+                dt=half,
+                u=uk,
+                nl_method=nl_method,
+                nl_substeps=int(nl_substeps),
+                nl_dt_max=nl_dt_max,
+                nl_dt_min=nl_dt_min,
+                nl_adaptive=bool(nl_adaptive),
+                nl_rtol=float(nl_rtol),
+                nl_atol=float(nl_atol),
+                t_unit=t_unit,
+                clip_nonneg=bool(nl_clip_nonneg),
+                newton_maxiter=int(newton_maxiter),
+                newton_tol=float(newton_tol),
+            )
 
         Agrid[k + 1, :] = A_next
+
 
     # Sample at output times.
     #
@@ -706,6 +985,12 @@ class SimulationManagerSplit:
             nl_clip_nonneg=spec.nl_clip_nonneg,
             newton_maxiter=spec.newton_maxiter,
             newton_tol=spec.newton_tol,
+            nl_dt_max=spec.nl_dt_max,
+            nl_dt_min=spec.nl_dt_min,
+            nl_adaptive=spec.nl_adaptive,
+            nl_rtol=spec.nl_rtol,
+            nl_atol=spec.nl_atol,
+            split_scheme=spec.split_scheme,
         )
         params = sys.params if return_params else None
         return SimResultSplit(job=job, t=t_out, A=A_out, params=params)

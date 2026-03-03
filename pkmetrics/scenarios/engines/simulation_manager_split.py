@@ -78,6 +78,9 @@ class SplitSpec:
     dt: Any = None
     dt_base: Any = None
     max_step: Any = None
+    # NEW: automatic macro-step cap derived from NL settings (used when max_step is None)
+    macro_dt_factor: float = 10.0     # macro_dt_max = macro_dt_factor * nl_dt_max
+    macro_dt_max: Any = None          # explicit override for auto cap (in t_unit)
     u_change_times: Any = None
     warn_dt_adjust: bool = False
     attach_units: bool = True
@@ -127,7 +130,12 @@ class SplitSpec:
                 raise ValueError("nl_rtol and nl_atol must be > 0")
         if self.split_scheme not in ("lie", "strang"):
             raise ValueError("split_scheme must be 'lie' or 'strang'")
-
+        if float(self.macro_dt_factor) < 1:
+            raise ValueError("macro_dt_factor must be >= 1")
+        if self.macro_dt_max is not None:
+            mm = float(self.macro_dt_max.magnitude) if _is_qty(self.macro_dt_max) else float(self.macro_dt_max)
+            if mm <= 0:
+                raise ValueError("macro_dt_max must be > 0")
 
 
 @dataclass(frozen=True)
@@ -583,6 +591,8 @@ def simulate_split_zoh(
     dt: Any = None,
     dt_base: Any = None,
     max_step: Any = None,
+    macro_dt_factor: float = 10.0,
+    macro_dt_max: Any = None,
     u_change_times: Any = None,
     warn_dt_adjust: bool = False,
     zoh_cache: Any = None,
@@ -659,22 +669,41 @@ def simulate_split_zoh(
         t0 = float(ts_f[0])
         tf = float(ts_f[-1])
         min_step = float(np.min(np.diff(ts_f)))
-
-        max_step_f = None if max_step is None else _to_float_time(max_step, t_unit)
+        # --- NEW: effective macro-step cap (splitting step) ---
+        # Priority:
+        # 1) user max_step (explicit)
+        # 2) macro_dt_max (explicit auto-cap)
+        # 3) derived from nl_dt_max via macro_dt_factor
+        max_step_eff = max_step
+        if max_step_eff is None:
+            if macro_dt_max is not None:
+                max_step_eff = macro_dt_max
+            elif nl_dt_max is not None:
+                # derive macro cap from NL cap
+                if _is_qty(nl_dt_max):
+                    max_step_eff = float(macro_dt_factor) * nl_dt_max
+                else:
+                    max_step_eff = float(macro_dt_factor) * float(nl_dt_max)
+        max_step_f = None if max_step_eff is None else _to_float_time(max_step_eff, t_unit)
         if max_step_f is not None and max_step_f <= 0:
             raise ValueError("max_step must be positive")
         if max_step_f is not None and max_step_f > min_step + eps and warn_dt_adjust:
             print(f"[simulate_split_zoh] max_step={max_step_f:g} > min(diff(t))={min_step:g}.")
+        # --- NEW: dt_base required for exact_pwconst when macro refinement is active ---
+        dt_base_eff = dt_base
+        if zoh_policy == "exact_pwconst" and max_step_f is not None:
+            if dt_base_eff is None:
+                # minimal consistent choice: base step equals the macro cap
+                dt_base_eff = max_step_eff
 
         dt_base_f = None
-        if dt_base is not None:
-            dt_base_f = _to_float_time(dt_base, t_unit)
+        if dt_base_eff is not None:
+            dt_base_f = _to_float_time(dt_base_eff, t_unit)
             if dt_base_f <= 0:
                 raise ValueError("dt_base must be positive")
 
         uct_f = _to_float_array_time_any(u_change_times, t_unit)
         uct_f = _sanitize_change_times_f(uct_f, t0=t0, tf=tf, eps=eps, warn=warn_dt_adjust)
-
         grid = _build_internal_grid_zoh_hybrid(
             ts_f=ts_f,
             uct_f=uct_f,
@@ -977,6 +1006,8 @@ class SimulationManagerSplit:
             dt=spec.dt,
             dt_base=spec.dt_base,
             max_step=spec.max_step,
+            macro_dt_factor=spec.macro_dt_factor,
+            macro_dt_max=spec.macro_dt_max,
             u_change_times=spec.u_change_times,
             warn_dt_adjust=spec.warn_dt_adjust,
             zoh_cache=zoh_cache,

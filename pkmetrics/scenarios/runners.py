@@ -524,8 +524,16 @@ def run_cases(
                 A_unit=A_unit,
             )
         if engine_kind == "split":
-            # Planned: grouped split
-            return _run_split(mgr, cases, sim_spec, runner_spec, return_params=return_params)
+            return _run_split_grouped(
+                mgr,
+                cases,
+                sim_spec,
+                runner_spec,
+                group_key=group_key,
+                group_spec_builder=group_spec_builder,
+                return_params=return_params,
+            )
+        
         raise RuntimeError(f"Unsupported engine kind: {engine_kind}")
 
     finally:
@@ -891,6 +899,71 @@ def _fallback_serial_nl(
 # Split execution (placeholder)
 # -------------------------
 
+def _run_split_grouped(
+    mgr: Any,
+    cases: Sequence[Case],
+    base_spec: Any,
+    runner_spec: RunnerSpec,
+    *,
+    group_key: GroupKeyFn,
+    group_spec_builder: GroupSpecBuilder,
+    return_params: bool,
+) -> List[RunOutcome]:  # pragma: no cover
+    """
+    Grouped execution for split manager.
+
+    Mirrors _run_linear_grouped / _run_nl_grouped:
+    - group cases by group_key(case),
+    - build one SplitSpec per group via group_spec_builder(key, base_spec),
+    - run each group as a batch using mgr.run(...),
+    - preserve original case order.
+    """
+    from .engines.simulation_manager_split import SimJobSplit
+
+    groups: Dict[Hashable, List[int]] = {}
+    for i, c in enumerate(cases):
+        k = group_key(c)
+        groups.setdefault(k, []).append(i)
+
+    out: List[Optional[RunOutcome]] = [None] * len(cases)
+
+    for k, idxs in groups.items():
+        spec_g = group_spec_builder(k, base_spec)
+
+        jobs_g: List[SimJobSplit] = []
+        for i in idxs:
+            c = cases[i]
+            param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+            jobs_g.append(SimJobSplit(overrides=param_overrides, tag=_case_tag(c)))
+
+        try:
+            results_g = mgr.run(
+                jobs_g,
+                spec_g,
+                n_chunks=runner_spec.n_chunks,
+                chunk_size=runner_spec.chunk_size,
+                return_params=return_params,
+            )
+            for local_j, i in enumerate(idxs):
+                out[i] = ResultCase(case=cases[i], result=results_g[local_j])
+        except Exception:
+            if runner_spec.fail_fast:
+                raise
+            # fallback per-case (still uses the group spec)
+            for i in idxs:
+                c = cases[i]
+                try:
+                    param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+                    r = mgr.run(
+                        [SimJobSplit(overrides=param_overrides, tag=_case_tag(c))],
+                        spec_g,
+                        return_params=return_params,
+                    )[0]
+                    out[i] = ResultCase(case=c, result=r)
+                except Exception as ee:
+                    out[i] = FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee))
+
+    return [x for x in out if x is not None]
 
 def _run_split(
     mgr: Any,

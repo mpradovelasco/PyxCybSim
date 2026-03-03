@@ -245,7 +245,7 @@ class SequenceNode:
 
 
 SamplerOut = Union[Dict[str, Any], IterItem]
-Sampler = Callable[[np.random.Generator, Mapping[str, Any]], SamplerOut]
+Sampler = Callable[[np.random.Generator, Mapping[str, Any], int], SamplerOut]
 
 
 @dataclass(frozen=True)
@@ -269,6 +269,8 @@ class MonteCarloNode:
     sampler: Sampler
     seed: Optional[int] = None
     meta_seed_key: str = "mc_seed"
+    subject_id_key: Optional[str] = None
+    subject_id_in_overrides: bool = False
 
     def iter_items(self, ctx: Mapping[str, Any], *, rng: np.random.Generator) -> Iterable[IterItem]:
         # Optional per-node seed to isolate streams (useful when reusing a plan).
@@ -277,16 +279,25 @@ class MonteCarloNode:
         else:
             rng_local = rng
 
-        for _ in range(self.n):
-            out = self.sampler(rng_local, ctx)
+        for i in range(self.n):
+            out = self.sampler(rng_local, ctx, i)
             if isinstance(out, tuple) and len(out) == 2:
                 od, md = out
             else:
                 od, md = out, {}
+
+            od = dict(od)
             md = dict(md)
             md.setdefault("level", self.name)
             md.setdefault(self.meta_seed_key, self.seed)
-            yield dict(od), md
+
+            # Optional subject id injection (common pattern: cohort -> subjects(MC) -> therapies)
+            if self.subject_id_key is not None:
+                md.setdefault(self.subject_id_key, int(i))
+                if self.subject_id_in_overrides:
+                    od.setdefault(self.subject_id_key, int(i))
+
+            yield od, md
 
 
 @dataclass(frozen=True)

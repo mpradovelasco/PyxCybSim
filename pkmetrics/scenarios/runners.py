@@ -418,6 +418,7 @@ def run_plan(
     base_overrides: Optional[Mapping[str, Any]] = None,
     base_meta: Optional[Mapping[str, Any]] = None,
     seed: int = 0,
+    case_preprocessor: Optional[Callable[[Sequence[Case]], Sequence[Case]]] = None,
     return_params: bool = True,
     # Only used by NL manager; ignored by linear manager.
     t_unit: Any = None,
@@ -443,6 +444,8 @@ def run_plan(
             seed=seed,
         )
     )
+    if case_preprocessor is not None:
+        cases = list(case_preprocessor(cases))
     return run_cases(
         model,
         cases,

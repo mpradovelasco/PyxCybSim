@@ -57,3 +57,38 @@ _try_export(
         "run_cases",
     ],
 )
+
+# Dose events / regimens
+_try_export(
+    "pkmetrics.scenarios.dose_events",
+    [
+        "DoseEvent",
+        "UFunctionEvent",
+        "DoseLikeEvent",
+        "InputFunctionSpec",
+        "ev",
+        "bolus",
+        "infusion",
+        "ufun_event",
+        "from_u_function_segmented",
+        "EventSelector",
+        "scale_events",
+        "shift_times",
+        "combine_dose_events",
+    ],
+)
+
+# Dataset builders / exporters
+_try_export(
+    "pkmetrics.scenarios.datasets",
+    [
+        "VarSpec",
+        "outcomes_to_long_dataframe",
+        "to_nonmem_events",
+        "to_pknca_tables",
+        "export_dataset",
+    ],
+)
+
+# Preprocessors
+_try_export('pkmetrics.scenarios.preprocess', ['preprocess_cases_inherit_dose_events'])

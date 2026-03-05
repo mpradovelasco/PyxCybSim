@@ -55,17 +55,6 @@ _try_export(
         "RunOutcome",
         "run_plan",
         "run_cases",
-        "dose_events_compile_input",
-    ],
-)
-
-# Input compilation options
-_try_export(
-    "pkmetrics.scenarios.input_options",
-    [
-        "InputOptions",
-        "input_options_from_meta",
-        "merge_input_options",
     ],
 )
 
@@ -103,3 +92,20 @@ _try_export(
 
 # Preprocessors
 _try_export('pkmetrics.scenarios.preprocess', ['preprocess_cases_inherit_dose_events'])
+
+# Input compilation (DoseEvent/u(t) -> pwconst + state jumps)
+_try_export(
+    'pkmetrics.scenarios.input_compiler',
+    [
+        'CompiledInputs',
+        'compile_inputs',
+        'compile_from_events',
+        'compile_from_function',
+        'merge_inputs',
+        'make_pwconst_u',
+        'u_pwconst_left_hold',
+    ],
+)
+
+# Input options
+_try_export('pkmetrics.scenarios.input_options', ['InputOptions'])

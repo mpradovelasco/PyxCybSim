@@ -156,6 +156,7 @@ if TYPE_CHECKING:
 from .sweeps import Case, SweepPlan, generate_cases
 from .dose_events import DoseEvent, DoseLikeEvent, normalize_event, normalize_dose_event, realize_addl
 from .input_options import input_options_from_meta, InputOptions
+from .input_compiler import compile_from_events as _compile_from_events, make_pwconst_u as _make_pwconst_u
 
 Backend = Literal["serial", "joblib"]
 
@@ -268,67 +269,20 @@ def _compile_pwconst_from_dose_events(
 ) -> tuple[list[float], np.ndarray]:
     """Compile DoseEvents into (knots, values) for left-hold pw-const u(t).
 
-    Notes
-    -----
-    - UFunctionEvent are ignored here (this auto path is for classic event tables).
-    - Bolus are currently represented as short infusions using resolved bolus_dt,
-      even if opts.bolus_mode == "state_jump". Engines will later be updated to
-      consume exact jumps; we still produce a u(t) to keep simulations consistent.
+    Important
+    ---------
+    - If opts.bolus_mode == "state_jump", bolus do NOT contribute to u(t);
+      they are represented via exact state jumps (consumed by engines).
     """
-    dose = [normalize_dose_event(e) for e in events if isinstance(e, DoseEvent)]
-    dose = realize_addl(dose, keep_compact=False)
-
-    # Convert bolus -> short infusion (execution-compatible today)
-    conv: list[DoseEvent] = []
-    for e in dose:
-        if e.rate is None or float(e.rate) == 0.0:
-            dt = opts.resolved_bolus_dt(tag=e.tag, event_bolus_dt=getattr(e, "bolus_dt", None))
-            rate = float(e.amt) / dt
-            conv.append(DoseEvent(
-                time=float(e.time),
-                cmt=int(e.cmt),
-                amt=float(e.amt),
-                evid=int(e.evid),
-                rate=rate,
-                tinf=dt,
-                ii=None,
-                addl=0,
-                ss=e.ss,
-                tag=e.tag,
-                id=e.id,
-                meta=dict(e.meta) if e.meta else {},
-                bolus_dt=None,
-            ))
-        else:
-            conv.append(e)
-
-    # Build knot set from start/end times
-    knots_set: set[float] = set()
-    for e in conv:
-        t0 = float(e.time)
-        t1 = float(e.time) + float(e.tinf or 0.0) if (e.rate is not None and e.tinf is not None) else t0
-        knots_set.add(t0)
-        knots_set.add(t1)
-    if not knots_set:
-        return [0.0], np.zeros((1, 1), dtype=float)
-
-    knots = sorted(knots_set)
-    # Ensure at least two knots for a meaningful function; append a terminal knot if needed
-    if len(knots) == 1:
-        knots = [knots[0], knots[0] + 1.0]
-
-    m = max(1, max(int(e.cmt) for e in conv))
-    values = np.zeros((len(knots), m), dtype=float)
-
-    # For each knot i, sum active rates on [knots[i], knots[i+1]) by left-hold convention
-    for i, tk in enumerate(knots):
-        for e in conv:
-            t0 = float(e.time)
-            t1 = float(e.time) + float(e.tinf)
-            if t0 <= tk < t1:
-                values[i, int(e.cmt) - 1] += float(e.rate)
-    # values[-1] corresponds to t>=knots[-1]; typically zero after last infusion ends.
-    return knots, values
+    # Infer m as max(cmt) to keep this helper self-contained; the caller should
+    # prefer passing an engine-consistent m when building the final spec.
+    dose = [e for e in events if isinstance(e, DoseEvent)]
+    m_guess = max(1, max((int(e.cmt) for e in dose), default=1))
+    n_guess = m_guess
+    ci = _compile_from_events(events, options=opts, m=m_guess, n_state=n_guess)
+    if ci.pw_times is None or ci.pw_values is None:
+        return [0.0], np.zeros((1, m_guess), dtype=float)
+    return list(map(float, ci.pw_times)), np.asarray(ci.pw_values, dtype=float)
 
 def _auto_group_key_from_dose_events(case: Case) -> Hashable:
     events = list((case.meta or {}).get("dose_events", []) or [])
@@ -349,10 +303,25 @@ def _auto_group_spec_builder_from_dose_events(key: Hashable, base_spec: Any) -> 
         default_bolus_dt=float(default_bolus_dt),
         bolus_dt_by_tag={k: float(v) for k, v in bolus_dt_by_tag},
     )
-    knots, values = _compile_pwconst_from_dose_events(events, opts=opts)
-    u_fun = make_pwconst_u(knots, values)
-    # best-effort: enable exact_pwconst so ZOH grids align with discontinuities
-    spec2 = replace_sim_spec(base_spec, u=u_fun, zoh_policy="exact_pwconst", u_change_times=list(knots))
+    # Build compiled inputs with engine-consistent dimensions:
+    # - m from base_spec.u (if vector) is unknown; we fall back to max(cmt)
+    # - n_state from A0 length
+    import numpy as np
+
+    m_guess = max(1, max((int(e.cmt) for e in events if isinstance(e, DoseEvent)), default=1))
+    n_state = int(np.asarray(getattr(base_spec, 'A0')).reshape(-1).size)  # works for quantities too
+    ci = _compile_from_events(events, options=opts, m=m_guess, n_state=n_state)
+
+    kw: dict[str, Any] = {}
+    if ci.pw_times is not None and ci.pw_values is not None:
+        kw["u"] = _make_pwconst_u(ci.pw_times, ci.pw_values)
+        if hasattr(base_spec, "zoh_policy"):
+            kw["zoh_policy"] = "exact_pwconst"
+        if hasattr(base_spec, "u_change_times"):
+            kw["u_change_times"] = list(map(float, ci.u_change_times or ci.pw_times))
+    if hasattr(base_spec, "state_jumps"):
+        kw["state_jumps"] = list(ci.state_jumps)
+    spec2 = replace_sim_spec(base_spec, **kw)
     return spec2
 
 
@@ -520,112 +489,6 @@ def dose_events_to_pwconst_u(
     values = [_u_at(t) for t in knots]
     u_fun = make_pwconst_u(knots, values, t_unit=t_unit, u_unit=u_unit)
     return u_fun, knots
-
-
-def dose_events_compile_input(
-    events: Sequence[Any],
-    *,
-    t0: float,
-    tf: float,
-    m: int,
-    n: int,
-    input_options: InputOptions | None = None,
-    t_unit: Any = None,
-    u_unit: Any = None,
-) -> tuple[Callable[[float], Union[float, np.ndarray]], list[float], list[tuple[float, np.ndarray]]]:
-    """Compile DoseEvent list into (u_pwconst, knots, state_jumps).
-
-    - Infusions are represented in u(t) exactly.
-    - Bolus events are represented according to input_options.bolus_mode:
-        * "state_jump": exact state jump (preferred) -> returned in state_jumps.
-        * "short_infusion": approximated as a short infusion added to u(t).
-
-    Notes
-    -----
-    `ss` is kept for traceability but not realized (pending implementation).
-    """
-    from pkmetrics.scenarios.dose_events import DoseEvent, UFunctionEvent, expand_addl_ii  # type: ignore
-
-    if input_options is None:
-        input_options = InputOptions()
-
-    if m <= 0:
-        raise ValueError("m must be positive (number of input channels).")
-    if n <= 0:
-        raise ValueError("n must be positive (state dimension).")
-    t0 = float(t0)
-    tf = float(tf)
-    if tf < t0:
-        raise ValueError("require tf >= t0")
-
-    expanded = expand_addl_ii(events)
-
-    # Windows for u(t): list[(t_start, t_end, input_index, rate)]
-    windows: list[tuple[float, float, int, float]] = []
-    # State jumps: list[(time, delta_state)]
-    jumps: list[tuple[float, np.ndarray]] = []
-
-    for e in expanded:
-        if isinstance(e, UFunctionEvent):
-            continue
-        if not isinstance(e, DoseEvent):
-            continue
-
-        cmt_idx = int(e.cmt) - 1
-        if cmt_idx < 0 or cmt_idx >= m:
-            raise ValueError(f"DoseEvent.cmt={e.cmt} out of range for m={m}")
-
-        t_start = float(e.time)
-
-        if e.rate is None:  # bolus
-            # amt is required for bolus
-            if e.amt is None:
-                raise ValueError("bolus event requires amt")
-            if input_options.bolus_mode == "state_jump":
-                # Jump in state space: assume state vector is amounts (classic PK)
-                d = np.zeros((n,), dtype=float)
-                if cmt_idx >= n:
-                    raise ValueError(f"DoseEvent.cmt={e.cmt} out of range for state dim n={n}")
-                d[cmt_idx] += float(e.amt)
-                jumps.append((t_start, d))
-                continue
-
-            # short infusion approximation
-            bolus_dt = input_options.resolved_bolus_dt(tag=e.tag, event_bolus_dt=(float(e.bolus_dt) if e.bolus_dt is not None else None))
-            t_end = t_start + float(bolus_dt)
-            rate = float(e.amt) / float(bolus_dt)
-        else:
-            tinf = float(e.tinf) if e.tinf is not None else 0.0
-            t_end = t_start + tinf
-            rate = float(e.rate)
-
-        # Clip to [t0, tf]
-        if t_end <= t0 or t_start >= tf:
-            continue
-        a = max(t_start, t0)
-        b = min(t_end, tf)
-        if b > a:
-            windows.append((a, b, cmt_idx, rate))
-
-    # Knots for pwconst u: {t0, tf} U window boundaries
-    knots_set = {t0, tf}
-    for a, b, _, _ in windows:
-        knots_set.add(a)
-        knots_set.add(b)
-    knots = sorted(knots_set)
-    if len(knots) == 1:
-        knots = [t0, tf]
-
-    def _u_at(t: float) -> np.ndarray:
-        u = np.zeros((m,), dtype=float)
-        for a, b, j, r in windows:
-            if a <= t < b:
-                u[j] += r
-        return u
-
-    values = [_u_at(t) for t in knots]
-    u_fun = make_pwconst_u(knots, values, t_unit=t_unit, u_unit=u_unit)
-    return u_fun, knots, jumps
 
 
 def make_pwconst_u(
@@ -897,18 +760,8 @@ def run_cases(
                     ))
             return tuple(sig)
 
-        def _opts_sig(meta: Mapping[str, Any]) -> tuple:
-            opts = input_options_from_meta(meta.get("dose_input_options"))
-            # Ensure hashable + stable
-            return (
-                str(opts.bolus_mode),
-                float(opts.default_bolus_dt),
-                tuple(sorted((str(k), float(v)) for k, v in (opts.bolus_dt_by_tag or {}).items())),
-            )
-
         def group_key(case: Case) -> Any:  # noqa: F811
-            meta = case.meta or {}
-            return ("dose_events", _dose_sig(meta.get("dose_events")), _opts_sig(meta))
+            return ("dose_events", _dose_sig(case.meta.get("dose_events")))
 
         _m_cache: dict[str, int] = {}
 
@@ -930,37 +783,26 @@ def run_cases(
             return _m_cache["m"]
 
         def group_spec_builder(key: Any, base_spec: Any) -> Any:  # noqa: F811
-            kind, _sig, _osig = key
+            kind, _sig = key
             if kind != "dose_events":
                 return base_spec
             rep = next(c for c in cases if group_key(c) == key)
             events = rep.meta.get("dose_events") or []
-            t_vec = np.asarray(base_spec.t, dtype=float)
-            t0 = float(t_vec[0]); tf = float(t_vec[-1])
             m_in = _infer_m_from_mgr(mgr)
-            # infer state dim n from base_spec.A0 (supports quantities)
-            from pkmetrics.models_py.linmodels import _is_qty
-            A0_eff = base_spec.A0.magnitude if _is_qty(base_spec.A0) else base_spec.A0
-            n = int(np.asarray(A0_eff, dtype=float).reshape(-1).size)
-            opts = input_options_from_meta((rep.meta or {}).get("dose_input_options"))
-            u_fun, knots, jumps = dose_events_compile_input(
-                events,
-                t0=t0,
-                tf=tf,
-                m=m_in,
-                n=n,
-                input_options=opts,
-            )
-            # Linear & split managers benefit from exact_pwconst + u_change_times
-            if hasattr(base_spec, "zoh_policy") and hasattr(base_spec, "u_change_times"):
-                return replace_sim_spec(
-                    base_spec,
-                    u=u_fun,
-                    zoh_policy="exact_pwconst",
-                    u_change_times=knots,
-                    state_jumps=jumps,
-                )
-            return replace_sim_spec(base_spec, u=u_fun, state_jumps=jumps)
+            n_state = int(np.asarray(getattr(base_spec, 'A0')).reshape(-1).size)
+            opts = input_options_from_meta((rep.meta or {}).get('dose_input_options', None))
+            ci = _compile_from_events(events, options=opts, m=m_in, n_state=n_state)
+
+            kw: dict[str, Any] = {}
+            if ci.pw_times is not None and ci.pw_values is not None:
+                kw['u'] = _make_pwconst_u(ci.pw_times, ci.pw_values)
+                if hasattr(base_spec, 'zoh_policy'):
+                    kw['zoh_policy'] = 'exact_pwconst'
+                if hasattr(base_spec, 'u_change_times'):
+                    kw['u_change_times'] = list(map(float, ci.u_change_times or ci.pw_times))
+            if hasattr(base_spec, 'state_jumps'):
+                kw['state_jumps'] = list(ci.state_jumps)
+            return replace_sim_spec(base_spec, **kw)
 
     try:
         if group_key is None:

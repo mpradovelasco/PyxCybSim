@@ -30,8 +30,6 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, Literal, T
 import hashlib
 import copy
 
-import numpy as np
-
 from pkmetrics.models_py.nolinmodels import NonLinModel, NonLinSystem
 
 
@@ -49,8 +47,7 @@ class SimSpecNL:
     t: TimeLike1D
     A0: StateLike1D
     u: UInput
-    # Optional discontinuous state updates (exact bolus handling)
-    # Iterable[(time, delta_state)] where time is float or Quantity and delta_state is (n,)
+    # Optional exact state jumps: sequence of (t_float, jump_vec) where jump_vec has shape (n,)
     state_jumps: Any = None
     method: MethodNL = "odeint"
     odeint_kwargs: Optional[Dict[str, Any]] = None
@@ -59,37 +56,6 @@ class SimSpecNL:
     def __post_init__(self) -> None:
         if self.method != "odeint":
             raise ValueError("Non-linear manager currently supports only method='odeint'")
-
-
-def _merge_state_jumps_nl(state_jumps: Any, *, t_unit: Any, n: int) -> List[Tuple[float, np.ndarray]]:
-    """Normalize and merge state jumps for non-linear systems."""
-    if not state_jumps:
-        return []
-    from pkmetrics.models_py.linmodels import _is_qty, _to_float_time
-
-    items: List[Tuple[float, np.ndarray]] = []
-    for it in state_jumps:
-        if it is None:
-            continue
-        tj, dj = it
-        t_f = _to_float_time(tj, t_unit) if _is_qty(tj) else float(tj)
-        d = np.asarray(dj, dtype=float).reshape(-1)
-        if d.size != int(n):
-            raise ValueError(f"state jump delta must have length n={n}, got {d.size}")
-        items.append((t_f, d))
-    if not items:
-        return []
-    items.sort(key=lambda x: x[0])
-    merged: List[Tuple[float, np.ndarray]] = []
-    cur_t, cur_d = items[0][0], items[0][1].copy()
-    for t_f, d in items[1:]:
-        if t_f == cur_t:
-            cur_d += d
-        else:
-            merged.append((cur_t, cur_d))
-            cur_t, cur_d = t_f, d.copy()
-    merged.append((cur_t, cur_d))
-    return merged
 
 
 @dataclass(frozen=True)
@@ -269,8 +235,9 @@ class SimulationManagerNL:
         A_unit: Any,
     ) -> SimResultNL:
         sys = self._get_system(job.overrides)
-        if spec.state_jumps:
-            t_out, A_out = self._simulate_with_state_jumps(sys, spec, t_unit=t_unit, A_unit=A_unit)
+        jumps = list(spec.state_jumps or [])
+        if jumps:
+            t_out, A_out = self._simulate_with_state_jumps(sys, spec, jumps=jumps, t_unit=t_unit, A_unit=A_unit)
         else:
             t_out, A_out = sys.simulate(
                 t=spec.t,
@@ -282,81 +249,82 @@ class SimulationManagerNL:
             )
         return SimResultNL(job=job, t=t_out, A=A_out, params=sys.params if return_params else None)
 
-    def _simulate_with_state_jumps(self, sys: NonLinSystem, spec: SimSpecNL, *, t_unit: Any, A_unit: Any) -> Tuple[Any, Any]:
-        """Simulate a non-linear system with exact state jumps.
+    def _simulate_with_state_jumps(
+        self,
+        sys: NonLinSystem,
+        spec: SimSpecNL,
+        *,
+        jumps: list[tuple[float, Any]],
+        t_unit: Any,
+        A_unit: Any,
+    ):
+        """Piecewise simulation with exact state jumps (post-jump convention)."""
+        from pkmetrics.models_py.nolinmodels import _to_float_array_time, _is_qty
+        import numpy as np
 
-        Convention: state at a jump time is reported post-jump.
-        """
-        from pkmetrics.models_py.linmodels import _is_qty, _to_float_array_time, _to_float_time, _maybe_attach_unit
-        from pkmetrics.models_py.nolinmodels import simulate_odeint_nl
-
-        # Effective units
-        eff_t_unit = t_unit if t_unit is not None else sys.meta.get("t_unit", None)
         unit_enabled = _is_qty(spec.t) or _is_qty(spec.A0)
-        if unit_enabled and eff_t_unit is None:
-            raise ValueError("t_unit must be provided (or present in sys.meta) when using quantities")
+        ts_f = _to_float_array_time(spec.t, t_unit) if unit_enabled else np.asarray(spec.t, dtype=float)
+        t0_f, tf_f = float(ts_f[0]), float(ts_f[-1])
 
-        t_f = _to_float_array_time(spec.t, eff_t_unit) if unit_enabled else np.asarray(spec.t, dtype=float)
-        t0 = float(t_f[0])
-        tf = float(t_f[-1])
+        # sanitize jumps
+        sj: list[tuple[float, np.ndarray]] = []
+        for tj, dv in jumps:
+            tj_f = float(tj)
+            if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
+                continue
+            sj.append((tj_f, np.asarray(dv, dtype=float).reshape(-1)))
+        sj.sort(key=lambda x: x[0])
+        if not sj:
+            return sys.simulate(t=spec.t, A0=spec.A0, u=spec.u, t_unit=t_unit, A_unit=A_unit, odeint_kwargs=spec.odeint_kwargs)
 
-        A0_f = np.asarray(spec.A0.magnitude if _is_qty(spec.A0) else spec.A0, dtype=float).reshape(-1)
-        n = int(A0_f.size)
+        idx_by_time = {float(t): i for i, t in enumerate(ts_f)}
+        A_store: list[Any] = [None] * len(ts_f)
 
-        jumps = _merge_state_jumps_nl(spec.state_jumps, t_unit=eff_t_unit, n=n)
-        jumps = [(tj, dj) for (tj, dj) in jumps if (t0 <= tj <= tf)]
-        bnds = [t0] + sorted({tj for tj, _ in jumps if (t0 < tj < tf)}) + [tf]
-        jump_map: Dict[float, np.ndarray] = {tj: dj for tj, dj in jumps}
+        A0_local: Any = spec.A0
+        cur_t_f = t0_f
 
-        A_out_f = np.empty((t_f.size, n), dtype=float)
-        cur_A = A0_f
-        idx0 = 0
+        def _append_time(t_seg: Any, t_end_f: float):
+            if unit_enabled:
+                return np.append(np.asarray(t_seg), t_end_f * t_unit)
+            return np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
 
-        for a, b in zip(bnds[:-1], bnds[1:]):
-            if b == tf:
-                mask = (t_f >= a) & (t_f <= b)
-            else:
-                mask = (t_f >= a) & (t_f < b)
-            t_seg = t_f[mask]
-            if t_seg.size == 0:
-                t_seg = np.asarray([a, b], dtype=float)
-                write_back = False
-            else:
-                write_back = True
-                if t_seg[0] != a:
-                    t_seg = np.concatenate(([a], t_seg))
-
-            _t, A_seg = simulate_odeint_nl(
-                sys,
+        def _run_segment(t_start_f: float, t_end_f: float, A0_seg: Any):
+            mask = (ts_f >= t_start_f - 1e-12) & (ts_f <= t_end_f + 1e-12)
+            t_seg = spec.t[mask]
+            ts_seg_f = ts_f[mask]
+            if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
+                t_seg = _append_time(t_seg, t_end_f)
+                ts_seg_f = np.append(ts_seg_f, t_end_f)
+            t_out_s, A_out_s = sys.simulate(
                 t=t_seg,
-                A0=cur_A,
+                A0=A0_seg,
                 u=spec.u,
-                t_unit=None,
-                A_unit=None,
+                t_unit=t_unit,
+                A_unit=A_unit,
                 odeint_kwargs=spec.odeint_kwargs,
             )
-            A_seg = np.asarray(A_seg, dtype=float)
-            cur_A = A_seg[-1].reshape(-1)
+            t_out_f = _to_float_array_time(t_out_s, t_unit) if unit_enabled else np.asarray(t_out_s, dtype=float)
+            for i, tf_ in enumerate(t_out_f):
+                j = idx_by_time.get(float(tf_))
+                if j is not None:
+                    A_store[j] = A_out_s[i]
+            return A_out_s[-1]
 
-            if write_back:
-                if mask.any() and (t_f[mask][0] != a):
-                    A_write = A_seg[1:]
-                else:
-                    A_write = A_seg
-                nwrite = A_write.shape[0]
-                A_out_f[idx0 : idx0 + nwrite, :] = A_write
-                idx0 += nwrite
+        for tj_f, dv in sj:
+            A_pre = _run_segment(cur_t_f, tj_f, A0_local)
+            A0_local = np.asarray(A_pre, dtype=float).reshape(-1) + dv
+            if hasattr(A_pre, 'units') and hasattr(A_pre, 'magnitude'):
+                A0_local = A0_local * A_pre.units
+            cur_t_f = tj_f
 
-            if b in jump_map and b != tf:
-                cur_A = cur_A + jump_map[b]
+        _run_segment(cur_t_f, tf_f, A0_local)
 
-        t_out = spec.t if _is_qty(spec.t) else t_f
-        # Prefer explicit A_unit, else inherit from A0 if attach_units
-        eff_A_unit = A_unit
-        if eff_A_unit is None and _is_qty(spec.A0) and spec.attach_units:
-            eff_A_unit = spec.A0.units
-        A_out = _maybe_attach_unit(A_out_f, eff_A_unit, enabled=unit_enabled and (eff_A_unit is not None))
-        return t_out, A_out
+        if any(x is None for x in A_store):
+            raise RuntimeError('failed to fill all output samples during segmented simulation')
+        A_out = np.vstack([np.asarray(a, dtype=float).reshape(1, -1) for a in A_store])
+        if hasattr(A_store[0], 'units') and hasattr(A_store[0], 'magnitude'):
+            A_out = A_out * A_store[0].units
+        return spec.t, A_out
 
     def run_one(
         self,

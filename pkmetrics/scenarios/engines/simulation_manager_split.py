@@ -82,6 +82,9 @@ class SplitSpec:
     macro_dt_factor: float = 10.0     # macro_dt_max = macro_dt_factor * nl_dt_max
     macro_dt_max: Any = None          # explicit override for auto cap (in t_unit)
     u_change_times: Any = None
+    # Optional discontinuous state updates (exact bolus handling)
+    # Iterable[(time, delta_state)] where time is float or Quantity and delta_state is (n,)
+    state_jumps: Any = None
     warn_dt_adjust: bool = False
     attach_units: bool = True
 
@@ -136,6 +139,37 @@ class SplitSpec:
             mm = float(self.macro_dt_max.magnitude) if _is_qty(self.macro_dt_max) else float(self.macro_dt_max)
             if mm <= 0:
                 raise ValueError("macro_dt_max must be > 0")
+
+
+def _merge_state_jumps_split(state_jumps: Any, *, t_unit: Any, n: int) -> List[Tuple[float, np.ndarray]]:
+    """Normalize and merge state jumps for split simulations."""
+    if not state_jumps:
+        return []
+    from pkmetrics.models_py.linmodels import _is_qty, _to_float_time
+
+    items: List[Tuple[float, np.ndarray]] = []
+    for it in state_jumps:
+        if it is None:
+            continue
+        tj, dj = it
+        t_f = _to_float_time(tj, t_unit) if _is_qty(tj) else float(tj)
+        d = np.asarray(dj, dtype=float).reshape(-1)
+        if d.size != int(n):
+            raise ValueError(f"state jump delta must have length n={n}, got {d.size}")
+        items.append((t_f, d))
+    if not items:
+        return []
+    items.sort(key=lambda x: x[0])
+    merged: List[Tuple[float, np.ndarray]] = []
+    cur_t, cur_d = items[0][0], items[0][1].copy()
+    for t_f, d in items[1:]:
+        if t_f == cur_t:
+            cur_d += d
+        else:
+            merged.append((cur_t, cur_d))
+            cur_t, cur_d = t_f, d.copy()
+    merged.append((cur_t, cur_d))
+    return merged
 
 
 @dataclass(frozen=True)
@@ -995,36 +1029,138 @@ class SimulationManagerSplit:
         if effective_t_unit is None:
             effective_t_unit = (sys.mats.meta or {}).get("t_unit", None)
 
-        t_out, A_out = simulate_split_zoh(
-            sys,
-            t=spec.t,
-            A0=spec.A0,
-            u=spec.u,
-            t_unit=effective_t_unit,
-            A_unit=A_unit,
-            zoh_policy=spec.zoh_policy,
-            dt=spec.dt,
-            dt_base=spec.dt_base,
-            max_step=spec.max_step,
-            macro_dt_factor=spec.macro_dt_factor,
-            macro_dt_max=spec.macro_dt_max,
-            u_change_times=spec.u_change_times,
-            warn_dt_adjust=spec.warn_dt_adjust,
-            zoh_cache=zoh_cache,
-            nl_method=spec.nl_method,
-            nl_substeps=spec.nl_substeps,
-            nl_clip_nonneg=spec.nl_clip_nonneg,
-            newton_maxiter=spec.newton_maxiter,
-            newton_tol=spec.newton_tol,
-            nl_dt_max=spec.nl_dt_max,
-            nl_dt_min=spec.nl_dt_min,
-            nl_adaptive=spec.nl_adaptive,
-            nl_rtol=spec.nl_rtol,
-            nl_atol=spec.nl_atol,
-            split_scheme=spec.split_scheme,
-        )
+        if spec.state_jumps:
+            t_out, A_out = self._simulate_with_state_jumps(
+                sys,
+                spec,
+                t_unit=effective_t_unit,
+                A_unit=A_unit,
+                zoh_cache=zoh_cache,
+            )
+        else:
+            t_out, A_out = simulate_split_zoh(
+                sys,
+                t=spec.t,
+                A0=spec.A0,
+                u=spec.u,
+                t_unit=effective_t_unit,
+                A_unit=A_unit,
+                zoh_policy=spec.zoh_policy,
+                dt=spec.dt,
+                dt_base=spec.dt_base,
+                max_step=spec.max_step,
+                macro_dt_factor=spec.macro_dt_factor,
+                macro_dt_max=spec.macro_dt_max,
+                u_change_times=spec.u_change_times,
+                warn_dt_adjust=spec.warn_dt_adjust,
+                zoh_cache=zoh_cache,
+                nl_method=spec.nl_method,
+                nl_substeps=spec.nl_substeps,
+                nl_clip_nonneg=spec.nl_clip_nonneg,
+                newton_maxiter=spec.newton_maxiter,
+                newton_tol=spec.newton_tol,
+                nl_dt_max=spec.nl_dt_max,
+                nl_dt_min=spec.nl_dt_min,
+                nl_adaptive=spec.nl_adaptive,
+                nl_rtol=spec.nl_rtol,
+                nl_atol=spec.nl_atol,
+                split_scheme=spec.split_scheme,
+            )
         params = sys.params if return_params else None
         return SimResultSplit(job=job, t=t_out, A=A_out, params=params)
+
+    def _simulate_with_state_jumps(
+        self,
+        sys: "HybridSystem",
+        spec: SplitSpec,
+        *,
+        t_unit: Any,
+        A_unit: Any,
+        zoh_cache: Any,
+    ) -> Tuple[Any, Any]:
+        """Run split simulation with exact state jumps (post-jump reported at event time)."""
+        from pkmetrics.models_py.linmodels import _is_qty, _to_float_array_time, _maybe_attach_unit
+
+        unit_enabled = _is_qty(spec.t) or _is_qty(spec.A0)
+        t_f = _to_float_array_time(spec.t, t_unit) if unit_enabled else np.asarray(spec.t, dtype=float)
+        t0 = float(t_f[0])
+        tf = float(t_f[-1])
+
+        A0_f = np.asarray(spec.A0.magnitude if _is_qty(spec.A0) else spec.A0, dtype=float).reshape(-1)
+        n = int(A0_f.size)
+
+        jumps = _merge_state_jumps_split(spec.state_jumps, t_unit=t_unit, n=n)
+        jumps = [(tj, dj) for (tj, dj) in jumps if (t0 <= tj <= tf)]
+        bnds = [t0] + sorted({tj for tj, _ in jumps if (t0 < tj < tf)}) + [tf]
+        jump_map: Dict[float, np.ndarray] = {tj: dj for tj, dj in jumps}
+
+        A_out_f = np.empty((t_f.size, n), dtype=float)
+        cur_A = A0_f
+        idx0 = 0
+
+        for a, b in zip(bnds[:-1], bnds[1:]):
+            if b == tf:
+                mask = (t_f >= a) & (t_f <= b)
+            else:
+                mask = (t_f >= a) & (t_f < b)
+            t_seg = t_f[mask]
+            if t_seg.size == 0:
+                t_seg = np.asarray([a, b], dtype=float)
+                write_back = False
+            else:
+                write_back = True
+                if t_seg[0] != a:
+                    t_seg = np.concatenate(([a], t_seg))
+
+            _t, A_seg = simulate_split_zoh(
+                sys,
+                t=t_seg,
+                A0=cur_A,
+                u=spec.u,
+                t_unit=None,
+                A_unit=None,
+                zoh_policy=spec.zoh_policy,
+                dt=spec.dt,
+                dt_base=spec.dt_base,
+                max_step=spec.max_step,
+                macro_dt_factor=spec.macro_dt_factor,
+                macro_dt_max=spec.macro_dt_max,
+                u_change_times=spec.u_change_times,
+                warn_dt_adjust=spec.warn_dt_adjust,
+                zoh_cache=zoh_cache,
+                nl_method=spec.nl_method,
+                nl_substeps=spec.nl_substeps,
+                nl_clip_nonneg=spec.nl_clip_nonneg,
+                newton_maxiter=spec.newton_maxiter,
+                newton_tol=spec.newton_tol,
+                nl_dt_max=spec.nl_dt_max,
+                nl_dt_min=spec.nl_dt_min,
+                nl_adaptive=spec.nl_adaptive,
+                nl_rtol=spec.nl_rtol,
+                nl_atol=spec.nl_atol,
+                split_scheme=spec.split_scheme,
+            )
+            A_seg = np.asarray(A_seg, dtype=float)
+            cur_A = A_seg[-1].reshape(-1)
+
+            if write_back:
+                if mask.any() and (t_f[mask][0] != a):
+                    A_write = A_seg[1:]
+                else:
+                    A_write = A_seg
+                nwrite = A_write.shape[0]
+                A_out_f[idx0 : idx0 + nwrite, :] = A_write
+                idx0 += nwrite
+
+            if b in jump_map and b != tf:
+                cur_A = cur_A + jump_map[b]
+
+        t_out = spec.t if _is_qty(spec.t) else t_f
+        eff_A_unit = A_unit
+        if eff_A_unit is None and _is_qty(spec.A0) and spec.attach_units:
+            eff_A_unit = spec.A0.units
+        A_out = _maybe_attach_unit(A_out_f, eff_A_unit, enabled=unit_enabled and (eff_A_unit is not None))
+        return t_out, A_out
 
     def run(
         self,

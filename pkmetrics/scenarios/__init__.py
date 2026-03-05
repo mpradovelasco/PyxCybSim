@@ -55,6 +55,17 @@ _try_export(
         "RunOutcome",
         "run_plan",
         "run_cases",
+        "dose_events_compile_input",
+    ],
+)
+
+# Input compilation options
+_try_export(
+    "pkmetrics.scenarios.input_options",
+    [
+        "InputOptions",
+        "input_options_from_meta",
+        "merge_input_options",
     ],
 )
 

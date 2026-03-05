@@ -138,6 +138,9 @@ class SimSpec:
     dt_base: Any = None
     max_step: Any = None
     u_change_times: Any = None
+    # Optional discontinuous state updates (exact bolus handling)
+    # Iterable[(time, delta_state)] where time is float or Quantity and delta_state is (n,)
+    state_jumps: Any = None
     # ODEINT
     odeint_kwargs: Optional[Dict[str, Any]] = None
     # Misc
@@ -183,6 +186,56 @@ class SimSpec:
             if isinstance(self.dt_base, (int, float)) and self.dt_base <= 0:
                 raise ValueError("dt_base must be positive")
 
+
+def _merge_state_jumps(
+    state_jumps: Any,
+    *,
+    t_unit: Any,
+    n: int,
+) -> List[Tuple[float, np.ndarray]]:
+    """Normalize and merge state jumps.
+
+    Accepts an iterable of (time, delta_state) pairs.
+
+    - time may be float-like or pint.Quantity.
+    - delta_state must be array-like of length n.
+
+    Returns a sorted list of (t_float, delta_vec) with identical times merged by summation.
+    """
+    if not state_jumps:
+        return []
+
+    # Local import to avoid eager pint dependency.
+    from pkmetrics.models_py.linmodels import _is_qty, _to_float_time
+
+    items: List[Tuple[float, np.ndarray]] = []
+    for it in state_jumps:
+        if it is None:
+            continue
+        try:
+            tj, dj = it
+        except Exception as e:  # pragma: no cover
+            raise ValueError("state_jumps entries must be (time, delta_state) pairs") from e
+        t_f = _to_float_time(tj, t_unit) if _is_qty(tj) else float(tj)
+        d = np.asarray(dj, dtype=float).reshape(-1)
+        if d.size != int(n):
+            raise ValueError(f"state jump delta must have length n={n}, got {d.size}")
+        items.append((t_f, d))
+
+    if not items:
+        return []
+
+    items.sort(key=lambda x: x[0])
+    merged: List[Tuple[float, np.ndarray]] = []
+    cur_t, cur_d = items[0][0], items[0][1].copy()
+    for t_f, d in items[1:]:
+        if t_f == cur_t:
+            cur_d += d
+        else:
+            merged.append((cur_t, cur_d))
+            cur_t, cur_d = t_f, d.copy()
+    merged.append((cur_t, cur_d))
+    return merged
 
 @dataclass(frozen=True)
 class SimJob:
@@ -732,42 +785,46 @@ class SimulationManager:
     def _run_job(self, job: "SimJob", spec: "SimSpec", *, return_params: bool) -> "SimResult":
         params_eff, mats = self.build_mats(job.overrides, variant=job.variant)
 
-        if spec.method == "odeint":
-            t_out, A_out = simulate_odeint(
-                mats,
-                t=spec.t,
-                A0=spec.A0,
-                u=spec.u,
-                odeint_kwargs=spec.odeint_kwargs,
-            )
-
-        elif spec.method == "zoh":
-            zoh_cache = _ZOHCacheAdapter(self._zoh_cache) if self._zoh_cache is not None else None
-            if spec.zoh_policy == "uniform":
-                t_out, A_out = simulate_zoh(
-                    mats,
-                    t=spec.t,
-                    A0=spec.A0,
-                    u=spec.u,
-                    dt=spec.dt,
-                    warn_dt_adjust=spec.warn_dt_adjust,
-                    zoh_cache=zoh_cache,
-                )
-            else:
-                t_out, A_out = simulate_zoh_hybrid(
-                    mats,
-                    t=spec.t,
-                    A0=spec.A0,
-                    u=spec.u,
-                    dt_base=spec.dt_base,
-                    max_step=spec.max_step,
-                    u_change_times=spec.u_change_times,
-                    policy=("exact_pwconst" if spec.zoh_policy == "exact_pwconst" else "hybrid"),
-                    warn_dt_adjust=spec.warn_dt_adjust,
-                    zoh_cache=zoh_cache,
-                )
+        # Optional exact discontinuities (bolus as state jump)
+        if spec.state_jumps:
+            t_out, A_out = self._simulate_with_state_jumps(mats, spec)
         else:
-            raise ValueError(f"Unknown method: {spec.method}")
+            if spec.method == "odeint":
+                t_out, A_out = simulate_odeint(
+                    mats,
+                    t=spec.t,
+                    A0=spec.A0,
+                    u=spec.u,
+                    odeint_kwargs=spec.odeint_kwargs,
+                )
+
+            elif spec.method == "zoh":
+                zoh_cache = _ZOHCacheAdapter(self._zoh_cache) if self._zoh_cache is not None else None
+                if spec.zoh_policy == "uniform":
+                    t_out, A_out = simulate_zoh(
+                        mats,
+                        t=spec.t,
+                        A0=spec.A0,
+                        u=spec.u,
+                        dt=spec.dt,
+                        warn_dt_adjust=spec.warn_dt_adjust,
+                        zoh_cache=zoh_cache,
+                    )
+                else:
+                    t_out, A_out = simulate_zoh_hybrid(
+                        mats,
+                        t=spec.t,
+                        A0=spec.A0,
+                        u=spec.u,
+                        dt_base=spec.dt_base,
+                        max_step=spec.max_step,
+                        u_change_times=spec.u_change_times,
+                        policy=("exact_pwconst" if spec.zoh_policy == "exact_pwconst" else "hybrid"),
+                        warn_dt_adjust=spec.warn_dt_adjust,
+                        zoh_cache=zoh_cache,
+                    )
+            else:
+                raise ValueError(f"Unknown method: {spec.method}")
 
         return SimResult(
             job=job,
@@ -775,3 +832,133 @@ class SimulationManager:
             A=A_out,
             params=(params_eff if return_params else None),
         )
+
+    def _simulate_with_state_jumps(self, mats: "LinMatrices", spec: "SimSpec") -> Tuple[Any, Any]:
+        """Simulate a linear system with exact state jumps.
+
+        Convention: if a jump occurs at time tj, the reported state at tj is the *post-jump* state.
+        """
+        from pkmetrics.models_py.linmodels import _is_qty, _to_float_array_time, _to_float_time, _maybe_attach_unit
+
+        K, B = mats.K, mats.B
+        n = int(K.shape[0])
+
+        # Choose time unit consistently with existing solvers.
+        t_unit = None
+        if mats.meta is not None and mats.meta.get("t_unit") is not None:
+            t_unit = mats.meta["t_unit"]
+        elif _is_qty(spec.t):
+            t_unit = spec.t.units
+        else:
+            t_unit = 1.0
+
+        # Output time grid as floats (monotone assumed by spec)
+        t_f = _to_float_array_time(spec.t, t_unit) if (_is_qty(spec.t) or t_unit is not None) else np.asarray(spec.t, dtype=float)
+        t0 = float(t_f[0])
+        tf = float(t_f[-1])
+
+        unit_enabled = _is_qty(spec.t) or _is_qty(spec.A0)
+        A_unit = spec.A0.units if (_is_qty(spec.A0) and spec.attach_units) else None
+
+        A0_f = np.asarray(spec.A0.magnitude if _is_qty(spec.A0) else spec.A0, dtype=float).reshape(-1)
+        if A0_f.size != n:
+            raise ValueError(f"A0 must have length n={n}, got {A0_f.size}")
+
+        jumps = _merge_state_jumps(spec.state_jumps, t_unit=t_unit, n=n)
+        # Clip to simulation window, ignore out-of-range
+        jumps = [(tj, dj) for (tj, dj) in jumps if (t0 <= tj <= tf)]
+
+        # Segment boundaries: t0, jump times, tf
+        bnds = [t0] + sorted({tj for tj, _ in jumps if (t0 < tj < tf)}) + [tf]
+
+        # Map jump time -> delta
+        jump_map: Dict[float, np.ndarray] = {tj: dj for tj, dj in jumps}
+
+        A_out_f = np.empty((t_f.size, n), dtype=float)
+        cur_A = A0_f
+        idx0 = 0
+        # Cache adapter for ZOH
+        zoh_cache = _ZOHCacheAdapter(self._zoh_cache) if self._zoh_cache is not None else None
+
+        for a, b in zip(bnds[:-1], bnds[1:]):
+            # times in [a, b) (for last segment include b)
+            if b == tf:
+                mask = (t_f >= a) & (t_f <= b)
+            else:
+                mask = (t_f >= a) & (t_f < b)
+            t_seg = t_f[mask]
+            if t_seg.size == 0:
+                # Need to propagate state to boundary b
+                t_seg = np.asarray([a, b], dtype=float)
+                write_back = False
+            else:
+                write_back = True
+                # Ensure segment starts at a for correct propagation from cur_A
+                if t_seg[0] != a:
+                    t_seg = np.concatenate(([a], t_seg))
+                    write_back = True
+
+            # Run chosen solver on this segment
+            if spec.method == "odeint":
+                _t, A_seg = simulate_odeint(
+                    mats,
+                    t=t_seg,
+                    A0=cur_A,
+                    u=spec.u,
+                    t_unit=None,
+                    A_unit=None,
+                    odeint_kwargs=spec.odeint_kwargs,
+                )
+            elif spec.method == "zoh":
+                if spec.zoh_policy == "uniform":
+                    _t, A_seg = simulate_zoh(
+                        mats,
+                        t=t_seg,
+                        A0=cur_A,
+                        u=spec.u,
+                        t_unit=None,
+                        A_unit=None,
+                        dt=spec.dt,
+                        warn_dt_adjust=spec.warn_dt_adjust,
+                        zoh_cache=zoh_cache,
+                    )
+                else:
+                    _t, A_seg = simulate_zoh_hybrid(
+                        mats,
+                        t=t_seg,
+                        A0=cur_A,
+                        u=spec.u,
+                        t_unit=None,
+                        A_unit=None,
+                        dt_base=spec.dt_base,
+                        max_step=spec.max_step,
+                        u_change_times=spec.u_change_times,
+                        policy=("exact_pwconst" if spec.zoh_policy == "exact_pwconst" else "hybrid"),
+                        warn_dt_adjust=spec.warn_dt_adjust,
+                        zoh_cache=zoh_cache,
+                    )
+            else:  # pragma: no cover
+                raise ValueError(f"Unknown method: {spec.method}")
+
+            A_seg = np.asarray(A_seg, dtype=float)
+            cur_A = A_seg[-1].reshape(-1)
+
+            # Write segment results back into global output buffer
+            if write_back:
+                # If we prepended 'a', drop first row
+                if mask.any() and (t_f[mask][0] != a):
+                    A_write = A_seg[1:]
+                else:
+                    A_write = A_seg
+                # Determine where to place
+                nwrite = A_write.shape[0]
+                A_out_f[idx0 : idx0 + nwrite, :] = A_write
+                idx0 += nwrite
+
+            # Apply jump at boundary b (post-jump state is used for next segment, and reported at b)
+            if b in jump_map and b != tf:
+                cur_A = cur_A + jump_map[b]
+
+        t_out = spec.t if _is_qty(spec.t) else t_f
+        A_out = _maybe_attach_unit(A_out_f, A_unit, enabled=unit_enabled and (A_unit is not None))
+        return t_out, A_out

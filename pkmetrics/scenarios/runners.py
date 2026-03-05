@@ -522,6 +522,112 @@ def dose_events_to_pwconst_u(
     return u_fun, knots
 
 
+def dose_events_compile_input(
+    events: Sequence[Any],
+    *,
+    t0: float,
+    tf: float,
+    m: int,
+    n: int,
+    input_options: InputOptions | None = None,
+    t_unit: Any = None,
+    u_unit: Any = None,
+) -> tuple[Callable[[float], Union[float, np.ndarray]], list[float], list[tuple[float, np.ndarray]]]:
+    """Compile DoseEvent list into (u_pwconst, knots, state_jumps).
+
+    - Infusions are represented in u(t) exactly.
+    - Bolus events are represented according to input_options.bolus_mode:
+        * "state_jump": exact state jump (preferred) -> returned in state_jumps.
+        * "short_infusion": approximated as a short infusion added to u(t).
+
+    Notes
+    -----
+    `ss` is kept for traceability but not realized (pending implementation).
+    """
+    from pkmetrics.scenarios.dose_events import DoseEvent, UFunctionEvent, expand_addl_ii  # type: ignore
+
+    if input_options is None:
+        input_options = InputOptions()
+
+    if m <= 0:
+        raise ValueError("m must be positive (number of input channels).")
+    if n <= 0:
+        raise ValueError("n must be positive (state dimension).")
+    t0 = float(t0)
+    tf = float(tf)
+    if tf < t0:
+        raise ValueError("require tf >= t0")
+
+    expanded = expand_addl_ii(events)
+
+    # Windows for u(t): list[(t_start, t_end, input_index, rate)]
+    windows: list[tuple[float, float, int, float]] = []
+    # State jumps: list[(time, delta_state)]
+    jumps: list[tuple[float, np.ndarray]] = []
+
+    for e in expanded:
+        if isinstance(e, UFunctionEvent):
+            continue
+        if not isinstance(e, DoseEvent):
+            continue
+
+        cmt_idx = int(e.cmt) - 1
+        if cmt_idx < 0 or cmt_idx >= m:
+            raise ValueError(f"DoseEvent.cmt={e.cmt} out of range for m={m}")
+
+        t_start = float(e.time)
+
+        if e.rate is None:  # bolus
+            # amt is required for bolus
+            if e.amt is None:
+                raise ValueError("bolus event requires amt")
+            if input_options.bolus_mode == "state_jump":
+                # Jump in state space: assume state vector is amounts (classic PK)
+                d = np.zeros((n,), dtype=float)
+                if cmt_idx >= n:
+                    raise ValueError(f"DoseEvent.cmt={e.cmt} out of range for state dim n={n}")
+                d[cmt_idx] += float(e.amt)
+                jumps.append((t_start, d))
+                continue
+
+            # short infusion approximation
+            bolus_dt = input_options.resolved_bolus_dt(tag=e.tag, event_bolus_dt=(float(e.bolus_dt) if e.bolus_dt is not None else None))
+            t_end = t_start + float(bolus_dt)
+            rate = float(e.amt) / float(bolus_dt)
+        else:
+            tinf = float(e.tinf) if e.tinf is not None else 0.0
+            t_end = t_start + tinf
+            rate = float(e.rate)
+
+        # Clip to [t0, tf]
+        if t_end <= t0 or t_start >= tf:
+            continue
+        a = max(t_start, t0)
+        b = min(t_end, tf)
+        if b > a:
+            windows.append((a, b, cmt_idx, rate))
+
+    # Knots for pwconst u: {t0, tf} U window boundaries
+    knots_set = {t0, tf}
+    for a, b, _, _ in windows:
+        knots_set.add(a)
+        knots_set.add(b)
+    knots = sorted(knots_set)
+    if len(knots) == 1:
+        knots = [t0, tf]
+
+    def _u_at(t: float) -> np.ndarray:
+        u = np.zeros((m,), dtype=float)
+        for a, b, j, r in windows:
+            if a <= t < b:
+                u[j] += r
+        return u
+
+    values = [_u_at(t) for t in knots]
+    u_fun = make_pwconst_u(knots, values, t_unit=t_unit, u_unit=u_unit)
+    return u_fun, knots, jumps
+
+
 def make_pwconst_u(
     times: Sequence[Any],
     values: Sequence[Union[float, Sequence[float], np.ndarray]],
@@ -791,8 +897,18 @@ def run_cases(
                     ))
             return tuple(sig)
 
+        def _opts_sig(meta: Mapping[str, Any]) -> tuple:
+            opts = input_options_from_meta(meta.get("dose_input_options"))
+            # Ensure hashable + stable
+            return (
+                str(opts.bolus_mode),
+                float(opts.default_bolus_dt),
+                tuple(sorted((str(k), float(v)) for k, v in (opts.bolus_dt_by_tag or {}).items())),
+            )
+
         def group_key(case: Case) -> Any:  # noqa: F811
-            return ("dose_events", _dose_sig(case.meta.get("dose_events")))
+            meta = case.meta or {}
+            return ("dose_events", _dose_sig(meta.get("dose_events")), _opts_sig(meta))
 
         _m_cache: dict[str, int] = {}
 
@@ -814,7 +930,7 @@ def run_cases(
             return _m_cache["m"]
 
         def group_spec_builder(key: Any, base_spec: Any) -> Any:  # noqa: F811
-            kind, _sig = key
+            kind, _sig, _osig = key
             if kind != "dose_events":
                 return base_spec
             rep = next(c for c in cases if group_key(c) == key)
@@ -822,11 +938,29 @@ def run_cases(
             t_vec = np.asarray(base_spec.t, dtype=float)
             t0 = float(t_vec[0]); tf = float(t_vec[-1])
             m_in = _infer_m_from_mgr(mgr)
-            u_fun, knots = dose_events_to_pwconst_u(events, t0=t0, tf=tf, m=m_in)
+            # infer state dim n from base_spec.A0 (supports quantities)
+            from pkmetrics.models_py.linmodels import _is_qty
+            A0_eff = base_spec.A0.magnitude if _is_qty(base_spec.A0) else base_spec.A0
+            n = int(np.asarray(A0_eff, dtype=float).reshape(-1).size)
+            opts = input_options_from_meta((rep.meta or {}).get("dose_input_options"))
+            u_fun, knots, jumps = dose_events_compile_input(
+                events,
+                t0=t0,
+                tf=tf,
+                m=m_in,
+                n=n,
+                input_options=opts,
+            )
             # Linear & split managers benefit from exact_pwconst + u_change_times
             if hasattr(base_spec, "zoh_policy") and hasattr(base_spec, "u_change_times"):
-                return replace_sim_spec(base_spec, u=u_fun, zoh_policy="exact_pwconst", u_change_times=knots)
-            return replace_sim_spec(base_spec, u=u_fun)
+                return replace_sim_spec(
+                    base_spec,
+                    u=u_fun,
+                    zoh_policy="exact_pwconst",
+                    u_change_times=knots,
+                    state_jumps=jumps,
+                )
+            return replace_sim_spec(base_spec, u=u_fun, state_jumps=jumps)
 
     try:
         if group_key is None:

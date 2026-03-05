@@ -156,7 +156,11 @@ if TYPE_CHECKING:
 from .sweeps import Case, SweepPlan, generate_cases
 from .dose_events import DoseEvent, DoseLikeEvent, normalize_event, normalize_dose_event, realize_addl
 from .input_options import input_options_from_meta, InputOptions
-from .input_compiler import compile_from_events as _compile_from_events, make_pwconst_u as _make_pwconst_u
+from .input_compiler import (
+    compile_from_events as _compile_from_events,
+    make_pwconst_u as _make_pwconst_u,
+    compile_inputs as _compile_inputs,
+)
 
 Backend = Literal["serial", "joblib"]
 
@@ -291,38 +295,69 @@ def _auto_group_key_from_dose_events(case: Case) -> Hashable:
 
 def _auto_group_spec_builder_from_dose_events(key: Hashable, base_spec: Any) -> Any:
     # key = signature tuple; we cannot easily reconstruct events here, so we store
-    # compiled (knots, values) in the key for now.
-    # This builder is only used when group_key is auto-generated below.
+    # a normalized event signature in the key for grouping stability.
     (dose_tup, bolus_mode, default_bolus_dt, bolus_dt_by_tag) = key  # type: ignore[misc]
-    # Rebuild fake DoseEvent list to compile; avoids storing unhashable dicts.
-    events = []
+
+    # Rebuild a normalized DoseEvent list from the signature (hashable -> structured).
+    events: list[DoseEvent] = []
     for (time, cmt, amt, rate, tinf, bolus_dt, tag) in dose_tup:
         events.append(DoseEvent(time=time, cmt=cmt, amt=amt, rate=rate, tinf=tinf, tag=tag, bolus_dt=bolus_dt))
+
     opts = InputOptions(
         bolus_mode=bolus_mode,
         default_bolus_dt=float(default_bolus_dt),
         bolus_dt_by_tag={k: float(v) for k, v in bolus_dt_by_tag},
     )
-    # Build compiled inputs with engine-consistent dimensions:
-    # - m from base_spec.u (if vector) is unknown; we fall back to max(cmt)
-    # - n_state from A0 length
+
+    # Engine-consistent dimensions:
+    # - m: try to infer from base_spec.u (callable), otherwise fall back to max(cmt)
+    # - n_state: inferred from A0 length
     import numpy as np
 
-    m_guess = max(1, max((int(e.cmt) for e in events if isinstance(e, DoseEvent)), default=1))
-    n_state = int(np.asarray(getattr(base_spec, 'A0')).reshape(-1).size)  # works for quantities too
-    ci = _compile_from_events(events, options=opts, m=m_guess, n_state=n_state)
+    m_guess = max(1, max((int(e.cmt) for e in events), default=1))
+    u_base = getattr(base_spec, "u", None)
+    # If u_base is callable (and not "auto"), try to infer its output dimension.
+    if callable(u_base) and u_base not in ("auto",):
+        try:
+            t_probe = float(np.asarray(getattr(base_spec, "t")).reshape(-1)[0])
+            v = u_base(t_probe)
+            vv = np.asarray(v, dtype=float).reshape(-1)
+            m_guess = max(m_guess, int(vv.size))
+        except Exception:
+            # Best-effort only; keep m_guess from events.
+            pass
+
+    n_state = int(np.asarray(getattr(base_spec, "A0")).reshape(-1).size)
+
+    # Compile both sources (events + optional base callable) and merge them.
+    # Use a grid compatible with ZOH/pw-const engines: prefer event pw_times when available;
+    # otherwise fall back to the simulation time vector.
+    grid = None
+    t_vec = np.asarray(getattr(base_spec, "t"), dtype=float).reshape(-1)
+    if t_vec.size:
+        grid = list(map(float, t_vec))
+
+    u_arg = u_base if (callable(u_base) and u_base not in ("auto",)) else None
+    ci = _compile_inputs(u=u_arg, grid=grid, events=events, options=opts, m=m_guess, n_state=n_state)
 
     kw: dict[str, Any] = {}
+
+    # Prefer pw-const representation when available (picklable and fast).
     if ci.pw_times is not None and ci.pw_values is not None:
         kw["u"] = _make_pwconst_u(ci.pw_times, ci.pw_values)
         if hasattr(base_spec, "zoh_policy"):
             kw["zoh_policy"] = "exact_pwconst"
         if hasattr(base_spec, "u_change_times"):
             kw["u_change_times"] = list(map(float, ci.u_change_times or ci.pw_times))
+    else:
+        # Fallback: if only callable is present.
+        if ci.u_callable is not None:
+            kw["u"] = ci.u_callable
+
     if hasattr(base_spec, "state_jumps"):
         kw["state_jumps"] = list(ci.state_jumps)
-    spec2 = replace_sim_spec(base_spec, **kw)
-    return spec2
+
+    return replace_sim_spec(base_spec, **kw)
 
 
 def u_pwconst_left_hold(t: float, *, times: np.ndarray, values: np.ndarray) -> np.ndarray:
@@ -723,86 +758,21 @@ def run_cases(
     if (group_key is None) ^ (group_spec_builder is None):
         raise ValueError("Provide both group_key and group_spec_builder, or neither.")
 
-    # Auto-derivation path: if sim_spec.u is None or 'auto' and cases carry dose_events,
+    # Auto-derivation path: if cases carry dose_events and user did not request grouping,
     # build one spec per unique regimen (avoids redundant user-defined u(t)).
+    #
+    # IMPORTANT: dose_events are NOT exclusive with a callable base input u(t).
+    # If sim_spec.u is callable, we still group by regimen and compile both:
+    #   u_total = u_base + u_events
     if group_key is None and group_spec_builder is None:
-        u0 = getattr(sim_spec, 'u', None)
-        if u0 in (None, 'auto'):
-            has_events = any(((c.meta or {}).get('dose_events', None)) for c in cases)
-            if has_events:
-                group_key = _auto_group_key_from_dose_events
-                group_spec_builder = _auto_group_spec_builder_from_dose_events
-                # NOTE: grouped execution will now be used internally.
+        has_events = any(((c.meta or {}).get('dose_events', None)) for c in cases)
+        if has_events:
+            group_key = _auto_group_key_from_dose_events
+            group_spec_builder = _auto_group_spec_builder_from_dose_events
+            # NOTE: grouped execution will now be used internally.
 
     engine_kind, mgr = _make_manager(model, runner_spec)
 
-    # AUTO: derive u(t) from dose_events when sim_spec.u is None/"auto" and user did not request grouping.
-    auto_u = getattr(sim_spec, "u", None) in (None, "auto")
-
-    if auto_u and group_key is None and group_spec_builder is None and any(c.meta.get("dose_events") is not None for c in cases):
-        def _dose_sig(ev_list: Any) -> tuple:
-            from pkmetrics.scenarios.dose_events import DoseEvent, UFunctionEvent, expand_addl_ii  # type: ignore
-            expanded = expand_addl_ii(ev_list or [])
-            sig: list[tuple] = []
-            for ev in expanded:
-                if isinstance(ev, UFunctionEvent):
-                    sig.append(("ufun", float(ev.time), str(ev.tag)))
-                elif isinstance(ev, DoseEvent):
-                    sig.append((
-                        "dose",
-                        float(ev.time),
-                        int(ev.cmt),
-                        None if ev.amt is None else float(ev.amt),
-                        None if ev.rate is None else float(ev.rate),
-                        None if ev.tinf is None else float(ev.tinf),
-                        ev.ss,
-                        ev.tag,
-                    ))
-            return tuple(sig)
-
-        def group_key(case: Case) -> Any:  # noqa: F811
-            return ("dose_events", _dose_sig(case.meta.get("dose_events")))
-
-        _m_cache: dict[str, int] = {}
-
-        def _infer_m_from_mgr(mgr: Any) -> int:
-            if "m" in _m_cache:
-                return _m_cache["m"]
-            # Prefer explicit model metadata
-            input_names = getattr(getattr(mgr, "model", None), "input_names", None)
-            if input_names is not None:
-                _m_cache["m"] = int(len(input_names))
-                return _m_cache["m"]
-            # Fallback to linear-like build() with B
-            param_over, _extra = _split_overrides(mgr.model, dict(cases[0].overrides))
-            sys = mgr.model.build(**param_over)
-            B = getattr(sys, "B", None)
-            if B is None:
-                raise ValueError("Cannot infer input dimension for dose_events (need model.input_names or system.B).")
-            _m_cache["m"] = int(B.shape[1])
-            return _m_cache["m"]
-
-        def group_spec_builder(key: Any, base_spec: Any) -> Any:  # noqa: F811
-            kind, _sig = key
-            if kind != "dose_events":
-                return base_spec
-            rep = next(c for c in cases if group_key(c) == key)
-            events = rep.meta.get("dose_events") or []
-            m_in = _infer_m_from_mgr(mgr)
-            n_state = int(np.asarray(getattr(base_spec, 'A0')).reshape(-1).size)
-            opts = input_options_from_meta((rep.meta or {}).get('dose_input_options', None))
-            ci = _compile_from_events(events, options=opts, m=m_in, n_state=n_state)
-
-            kw: dict[str, Any] = {}
-            if ci.pw_times is not None and ci.pw_values is not None:
-                kw['u'] = _make_pwconst_u(ci.pw_times, ci.pw_values)
-                if hasattr(base_spec, 'zoh_policy'):
-                    kw['zoh_policy'] = 'exact_pwconst'
-                if hasattr(base_spec, 'u_change_times'):
-                    kw['u_change_times'] = list(map(float, ci.u_change_times or ci.pw_times))
-            if hasattr(base_spec, 'state_jumps'):
-                kw['state_jumps'] = list(ci.state_jumps)
-            return replace_sim_spec(base_spec, **kw)
 
     try:
         if group_key is None:

@@ -27,7 +27,11 @@ The preprocessor looks for these keys in `case.meta` (all optional):
 - dose_scale_therapy   : float (default: 1.0)
 - dose_scale_by_tag_subject : dict[tag->float]
 - dose_scale_by_tag_therapy : dict[tag->float]
-
+-
+- dose_input_options_cohort  : dict|InputOptions
+- dose_input_options_subject : dict|InputOptions
+- dose_input_options_therapy : dict|InputOptions
+-
 Output
 ------
 - case.meta["dose_events"] is created/overwritten with the combined list.
@@ -46,6 +50,7 @@ from .dose_events import (
     normalize_event,
     scale_events,
 )
+from .input_options import InputOptions, input_options_from_meta, merge_input_options
 
 _PREPROC_KEY = "_pkmetrics_preprocessed"
 _DOSE_FLAG = "dose_inheritance"
@@ -63,6 +68,10 @@ def preprocess_cases_inherit_dose_events(
     key_scale_therapy: str = "dose_scale_therapy",
     key_scale_by_tag_subject: str = "dose_scale_by_tag_subject",
     key_scale_by_tag_therapy: str = "dose_scale_by_tag_therapy",
+    key_input_options_cohort: str = "dose_input_options_cohort",
+    key_input_options_subject: str = "dose_input_options_subject",
+    key_input_options_therapy: str = "dose_input_options_therapy",
+    out_key_input_options: str = "dose_input_options",
     out_key: str = "dose_events",
 ) -> List[Case]:
     """
@@ -106,6 +115,14 @@ def preprocess_cases_inherit_dose_events(
         scale_by_tag_therapy = dict(m.get(key_scale_by_tag_therapy, {}) or {})
 
         # Merge tag scales (therapy overrides subject on conflicts)
+
+        # InputOptions inheritance (cohort < subject < therapy)
+        opt_cohort = input_options_from_meta(m.get(key_input_options_cohort, None))
+        opt_subject = input_options_from_meta(m.get(key_input_options_subject, None))
+        opt_therapy = input_options_from_meta(m.get(key_input_options_therapy, None))
+        input_opts = merge_input_options(opt_cohort, opt_subject, opt_therapy)
+        m[out_key_input_options] = input_opts  # picklable; shared per case
+
         scale_by_tag: Dict[str, float] = {str(k): float(v) for k, v in scale_by_tag_subject.items()}
         scale_by_tag.update({str(k): float(v) for k, v in scale_by_tag_therapy.items()})
 

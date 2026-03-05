@@ -43,27 +43,76 @@ Typical usage (LTI, piecewise-constant input):
     # Optionally, use spec.zoh_policy="exact_pwconst" and spec.u_change_times=times.
 
     def therapy_key(case):
+        # Priority (UX): if spec.u is None/"auto" and dose_events are present -> derive u(t) from them.
+        u_is_auto = getattr(spec, "u", None) in (None, "auto")
+        if u_is_auto and case.meta.get("dose_events") is not None:
+            events = case.meta["dose_events"]
+            # Signature must be hashable and stable for grouping
+            from pkmetrics.scenarios.dose_events import DoseEvent, UFunctionEvent, expand_addl_ii  # type: ignore
+            expanded = expand_addl_ii(events)
+            sig: list[tuple] = []
+            for ev in expanded:
+                if isinstance(ev, UFunctionEvent):
+                    sig.append(("ufun", float(ev.time), str(ev.tag)))
+                    continue
+                if isinstance(ev, DoseEvent):
+                    sig.append((
+                        "dose",
+                        float(ev.time),
+                        int(ev.cmt),
+                        None if ev.amt is None else float(ev.amt),
+                        None if ev.rate is None else float(ev.rate),
+                        None if ev.tinf is None else float(ev.tinf),
+                        ev.ss,
+                        ev.tag,
+                    ))
+            return ("dose_events", tuple(sig))
+
+        # Legacy explicit u_profile/u_params
         prof = case.meta.get("u_profile", "const")
         p = case.meta.get("u_params", {}) or {}
         if prof == "pwconst":
             return (prof, tuple(map(float, p["times"])), tuple(map(float, p["values"])))
         return (prof, tuple(sorted(p.items())))
 
+    _m_inputs_cache: dict[str, int] = {}
+
+    def _infer_m_inputs() -> int:
+        if "m" in _m_inputs_cache:
+            return _m_inputs_cache["m"]
+        # Build once with first case's param overrides (B-shape typically invariant; still safe).
+        param_over, _extra = _split_overrides(mgr.model, dict(cases[0].overrides))
+        sys = mgr.model.build(**param_over)
+        B = getattr(sys, "B", None)
+        if B is None:
+            raise ValueError("Cannot infer input dimension: built system has no B matrix.")
+        _m_inputs_cache["m"] = int(B.shape[1])
+        return _m_inputs_cache["m"]
+
     def build_spec_for_group(key, base_spec):
         prof = key[0]
         if prof == "pwconst":
             _, times, values = key
             u_fun = make_pwconst_u(times, values)
-            # exact_pwconst + u_change_times makes ZOH exact at discontinuities
-            return replace_sim_spec(
-                base_spec,
-                u=u_fun,
-                zoh_policy="exact_pwconst",
-                u_change_times=list(times),
-            )
+            return replace_sim_spec(base_spec, u=u_fun, zoh_policy="exact_pwconst", u_change_times=list(times))
+
+        if prof == "dose_events":
+            # Derive PW-constant u(t) from DoseEvent list.
+            # (UFunctionEvent, if present, is ignored here: it already carries a callable.)
+            m_in = _infer_m_inputs()
+            # Reconstruct events from signature is not possible; take representative case from group.
+            # We rely on grouping key stability and pull events from first matching case in this group.
+            rep = next(c for c in cases if therapy_key(c) == key)
+            events = rep.meta.get("dose_events") or []
+            t_vec = np.asarray(base_spec.t, dtype=float)
+            t0 = float(t_vec[0])
+            tf = float(t_vec[-1])
+            u_fun, knots = dose_events_to_pwconst_u(events, t0=t0, tf=tf, m=m_in)
+            return replace_sim_spec(base_spec, u=u_fun, zoh_policy="exact_pwconst", u_change_times=knots)
+
         return base_spec
 
-    outcomes = run_plan(
+    outcomes = run_plan(outcomes = run_plan(
         model, plan, base_spec, RunnerSpec(backend="joblib", n_workers=8, n_chunks=16),
         group_key=therapy_key,
         group_spec_builder=build_spec_for_group,
@@ -105,6 +154,8 @@ if TYPE_CHECKING:
     from .engines.simulation_manager_split import SimJobSplit, SimulationManagerSplit
 
 from .sweeps import Case, SweepPlan, generate_cases
+from .dose_events import DoseEvent, DoseLikeEvent, normalize_event, normalize_dose_event, realize_addl
+from .input_options import input_options_from_meta, InputOptions
 
 Backend = Literal["serial", "joblib"]
 
@@ -182,6 +233,129 @@ GroupKeyFn = Callable[[Case], Hashable]
 GroupSpecBuilder = Callable[[Hashable, Any], Any]
 
 
+# -------------------------
+# Automatic u(t) derivation from dose_events (no redundancy)
+# -------------------------
+
+def _dose_signature(events: Sequence[DoseLikeEvent], opts: InputOptions) -> tuple:
+    """Build a hashable signature for therapy grouping."""
+    # expand ii/addl for DoseEvent only (UFunctionEvent are excluded from this auto path)
+    dose = [normalize_dose_event(e) for e in events if isinstance(e, DoseEvent)]
+    dose = realize_addl(dose, keep_compact=False)
+    tup = []
+    for e in dose:
+        tup.append((
+            float(e.time),
+            int(e.cmt),
+            None if e.amt is None else float(e.amt),
+            None if e.rate is None else float(e.rate),
+            None if e.tinf is None else float(e.tinf),
+            getattr(e, "bolus_dt", None),
+            e.tag,
+        ))
+    tup.sort()
+    return (
+        tuple(tup),
+        opts.bolus_mode,
+        float(opts.default_bolus_dt),
+        tuple(sorted((str(k), float(v)) for k, v in (opts.bolus_dt_by_tag or {}).items())),
+    )
+
+def _compile_pwconst_from_dose_events(
+    events: Sequence[DoseLikeEvent],
+    *,
+    opts: InputOptions,
+) -> tuple[list[float], np.ndarray]:
+    """Compile DoseEvents into (knots, values) for left-hold pw-const u(t).
+
+    Notes
+    -----
+    - UFunctionEvent are ignored here (this auto path is for classic event tables).
+    - Bolus are currently represented as short infusions using resolved bolus_dt,
+      even if opts.bolus_mode == "state_jump". Engines will later be updated to
+      consume exact jumps; we still produce a u(t) to keep simulations consistent.
+    """
+    dose = [normalize_dose_event(e) for e in events if isinstance(e, DoseEvent)]
+    dose = realize_addl(dose, keep_compact=False)
+
+    # Convert bolus -> short infusion (execution-compatible today)
+    conv: list[DoseEvent] = []
+    for e in dose:
+        if e.rate is None or float(e.rate) == 0.0:
+            dt = opts.resolved_bolus_dt(tag=e.tag, event_bolus_dt=getattr(e, "bolus_dt", None))
+            rate = float(e.amt) / dt
+            conv.append(DoseEvent(
+                time=float(e.time),
+                cmt=int(e.cmt),
+                amt=float(e.amt),
+                evid=int(e.evid),
+                rate=rate,
+                tinf=dt,
+                ii=None,
+                addl=0,
+                ss=e.ss,
+                tag=e.tag,
+                id=e.id,
+                meta=dict(e.meta) if e.meta else {},
+                bolus_dt=None,
+            ))
+        else:
+            conv.append(e)
+
+    # Build knot set from start/end times
+    knots_set: set[float] = set()
+    for e in conv:
+        t0 = float(e.time)
+        t1 = float(e.time) + float(e.tinf or 0.0) if (e.rate is not None and e.tinf is not None) else t0
+        knots_set.add(t0)
+        knots_set.add(t1)
+    if not knots_set:
+        return [0.0], np.zeros((1, 1), dtype=float)
+
+    knots = sorted(knots_set)
+    # Ensure at least two knots for a meaningful function; append a terminal knot if needed
+    if len(knots) == 1:
+        knots = [knots[0], knots[0] + 1.0]
+
+    m = max(1, max(int(e.cmt) for e in conv))
+    values = np.zeros((len(knots), m), dtype=float)
+
+    # For each knot i, sum active rates on [knots[i], knots[i+1]) by left-hold convention
+    for i, tk in enumerate(knots):
+        for e in conv:
+            t0 = float(e.time)
+            t1 = float(e.time) + float(e.tinf)
+            if t0 <= tk < t1:
+                values[i, int(e.cmt) - 1] += float(e.rate)
+    # values[-1] corresponds to t>=knots[-1]; typically zero after last infusion ends.
+    return knots, values
+
+def _auto_group_key_from_dose_events(case: Case) -> Hashable:
+    events = list((case.meta or {}).get("dose_events", []) or [])
+    opts = input_options_from_meta((case.meta or {}).get("dose_input_options", None))
+    return _dose_signature(events, opts)
+
+def _auto_group_spec_builder_from_dose_events(key: Hashable, base_spec: Any) -> Any:
+    # key = signature tuple; we cannot easily reconstruct events here, so we store
+    # compiled (knots, values) in the key for now.
+    # This builder is only used when group_key is auto-generated below.
+    (dose_tup, bolus_mode, default_bolus_dt, bolus_dt_by_tag) = key  # type: ignore[misc]
+    # Rebuild fake DoseEvent list to compile; avoids storing unhashable dicts.
+    events = []
+    for (time, cmt, amt, rate, tinf, bolus_dt, tag) in dose_tup:
+        events.append(DoseEvent(time=time, cmt=cmt, amt=amt, rate=rate, tinf=tinf, tag=tag, bolus_dt=bolus_dt))
+    opts = InputOptions(
+        bolus_mode=bolus_mode,
+        default_bolus_dt=float(default_bolus_dt),
+        bolus_dt_by_tag={k: float(v) for k, v in bolus_dt_by_tag},
+    )
+    knots, values = _compile_pwconst_from_dose_events(events, opts=opts)
+    u_fun = make_pwconst_u(knots, values)
+    # best-effort: enable exact_pwconst so ZOH grids align with discontinuities
+    spec2 = replace_sim_spec(base_spec, u=u_fun, zoh_policy="exact_pwconst", u_change_times=list(knots))
+    return spec2
+
+
 def u_pwconst_left_hold(t: float, *, times: np.ndarray, values: np.ndarray) -> np.ndarray:
     """
     Piecewise-constant left-hold input (scalar or vector-valued).
@@ -249,6 +423,103 @@ def u_pwconst_left_hold(t: float, *, times: np.ndarray, values: np.ndarray) -> n
     i = (values.shape[0] - 1) if i >= values.shape[0] else i
     v = values[i]
     return np.asarray(v, dtype=float).reshape(-1)
+
+
+
+def dose_events_to_pwconst_u(
+    events: Sequence[Any],
+    *,
+    t0: float,
+    tf: float,
+    m: int,
+    bolus_dt: float = 1e-6,
+    t_unit: Any = None,
+    u_unit: Any = None,
+) -> tuple[Callable[[float], Union[float, np.ndarray]], list[float]]:
+    """Compile DoseEvent list into a PW-constant u(t) (left-hold) and its knot grid.
+
+    This is the *internal* representation used by ZOH/pw-const workflows.
+
+    - Infusions are represented exactly on their start/end times.
+    - Bolus events are approximated as short infusions of duration ``bolus_dt``:
+        rate = amt / bolus_dt
+
+    Parameters
+    ----------
+    events:
+        Iterable of DoseEvent / UFunctionEvent. UFunctionEvent are ignored here
+        (they already carry a callable and are not expanded/segmented here).
+    t0, tf:
+        Simulation window. Knots are clipped to [t0, tf].
+    m:
+        Number of input channels expected by the model (dimension of u(t)).
+        Convention: DoseEvent.cmt is 1-indexed and mapped to u[cmt-1].
+    bolus_dt:
+        Duration used to approximate a bolus as a finite infusion.
+        Choose small relative to your solver step.
+    """
+    # Local import to avoid circular deps at module import time.
+    from pkmetrics.scenarios.dose_events import DoseEvent, UFunctionEvent, expand_addl_ii  # type: ignore
+
+    if m <= 0:
+        raise ValueError("m must be positive (number of input channels).")
+    t0 = float(t0)
+    tf = float(tf)
+    if tf < t0:
+        raise ValueError("require tf >= t0")
+    bolus_dt = float(bolus_dt)
+    if not np.isfinite(bolus_dt) or bolus_dt <= 0:
+        raise ValueError("bolus_dt must be finite and > 0")
+
+    expanded = expand_addl_ii(events)
+
+    # Active infusion windows: list[(t_start, t_end, cmt_index, rate)]
+    windows: list[tuple[float, float, int, float]] = []
+    for e in expanded:
+        if isinstance(e, UFunctionEvent):
+            continue
+        if not isinstance(e, DoseEvent):
+            continue
+        cmt_idx = int(e.cmt) - 1
+        if cmt_idx < 0 or cmt_idx >= m:
+            raise ValueError(f"DoseEvent.cmt={e.cmt} out of range for m={m}")
+        if e.rate is None:  # bolus -> short infusion
+            t_start = float(e.time)
+            t_end = t_start + bolus_dt
+            rate = float(e.amt) / bolus_dt  # type: ignore[arg-type]
+        else:
+            t_start = float(e.time)
+            tinf = float(e.tinf) if e.tinf is not None else 0.0
+            t_end = t_start + tinf
+            rate = float(e.rate)
+
+        # clip to [t0, tf]
+        if t_end <= t0 or t_start >= tf:
+            continue
+        t_start = max(t_start, t0)
+        t_end = min(t_end, tf)
+        if t_end > t_start:
+            windows.append((t_start, t_end, cmt_idx, rate))
+
+    # Knots = {t0, tf} U {starts, ends}
+    knots_set = {t0, tf}
+    for a, b, _, _ in windows:
+        knots_set.add(a)
+        knots_set.add(b)
+    knots = sorted(knots_set)
+    if len(knots) == 1:
+        knots = [t0, tf]
+
+    def _u_at(t: float) -> np.ndarray:
+        u = np.zeros((m,), dtype=float)
+        for a, b, j, r in windows:
+            if a <= t < b:
+                u[j] += r
+        return u
+
+    values = [_u_at(t) for t in knots]
+    u_fun = make_pwconst_u(knots, values, t_unit=t_unit, u_unit=u_unit)
+    return u_fun, knots
 
 
 def make_pwconst_u(
@@ -483,7 +754,80 @@ def run_cases(
     if (group_key is None) ^ (group_spec_builder is None):
         raise ValueError("Provide both group_key and group_spec_builder, or neither.")
 
+    # Auto-derivation path: if sim_spec.u is None or 'auto' and cases carry dose_events,
+    # build one spec per unique regimen (avoids redundant user-defined u(t)).
+    if group_key is None and group_spec_builder is None:
+        u0 = getattr(sim_spec, 'u', None)
+        if u0 in (None, 'auto'):
+            has_events = any(((c.meta or {}).get('dose_events', None)) for c in cases)
+            if has_events:
+                group_key = _auto_group_key_from_dose_events
+                group_spec_builder = _auto_group_spec_builder_from_dose_events
+                # NOTE: grouped execution will now be used internally.
+
     engine_kind, mgr = _make_manager(model, runner_spec)
+
+    # AUTO: derive u(t) from dose_events when sim_spec.u is None/"auto" and user did not request grouping.
+    auto_u = getattr(sim_spec, "u", None) in (None, "auto")
+
+    if auto_u and group_key is None and group_spec_builder is None and any(c.meta.get("dose_events") is not None for c in cases):
+        def _dose_sig(ev_list: Any) -> tuple:
+            from pkmetrics.scenarios.dose_events import DoseEvent, UFunctionEvent, expand_addl_ii  # type: ignore
+            expanded = expand_addl_ii(ev_list or [])
+            sig: list[tuple] = []
+            for ev in expanded:
+                if isinstance(ev, UFunctionEvent):
+                    sig.append(("ufun", float(ev.time), str(ev.tag)))
+                elif isinstance(ev, DoseEvent):
+                    sig.append((
+                        "dose",
+                        float(ev.time),
+                        int(ev.cmt),
+                        None if ev.amt is None else float(ev.amt),
+                        None if ev.rate is None else float(ev.rate),
+                        None if ev.tinf is None else float(ev.tinf),
+                        ev.ss,
+                        ev.tag,
+                    ))
+            return tuple(sig)
+
+        def group_key(case: Case) -> Any:  # noqa: F811
+            return ("dose_events", _dose_sig(case.meta.get("dose_events")))
+
+        _m_cache: dict[str, int] = {}
+
+        def _infer_m_from_mgr(mgr: Any) -> int:
+            if "m" in _m_cache:
+                return _m_cache["m"]
+            # Prefer explicit model metadata
+            input_names = getattr(getattr(mgr, "model", None), "input_names", None)
+            if input_names is not None:
+                _m_cache["m"] = int(len(input_names))
+                return _m_cache["m"]
+            # Fallback to linear-like build() with B
+            param_over, _extra = _split_overrides(mgr.model, dict(cases[0].overrides))
+            sys = mgr.model.build(**param_over)
+            B = getattr(sys, "B", None)
+            if B is None:
+                raise ValueError("Cannot infer input dimension for dose_events (need model.input_names or system.B).")
+            _m_cache["m"] = int(B.shape[1])
+            return _m_cache["m"]
+
+        def group_spec_builder(key: Any, base_spec: Any) -> Any:  # noqa: F811
+            kind, _sig = key
+            if kind != "dose_events":
+                return base_spec
+            rep = next(c for c in cases if group_key(c) == key)
+            events = rep.meta.get("dose_events") or []
+            t_vec = np.asarray(base_spec.t, dtype=float)
+            t0 = float(t_vec[0]); tf = float(t_vec[-1])
+            m_in = _infer_m_from_mgr(mgr)
+            u_fun, knots = dose_events_to_pwconst_u(events, t0=t0, tf=tf, m=m_in)
+            # Linear & split managers benefit from exact_pwconst + u_change_times
+            if hasattr(base_spec, "zoh_policy") and hasattr(base_spec, "u_change_times"):
+                return replace_sim_spec(base_spec, u=u_fun, zoh_policy="exact_pwconst", u_change_times=knots)
+            return replace_sim_spec(base_spec, u=u_fun)
+
     try:
         if group_key is None:
             # Current behavior (single spec for all cases)

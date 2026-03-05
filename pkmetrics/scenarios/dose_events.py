@@ -63,6 +63,7 @@ class DoseEvent:
     - rate: infusion rate (>0); None/0 => bolus
     - tinf: infusion duration (>0 if rate>0)
     - ii/addl/ss: compact repetition controls (optional)
+    - bolus_dt: optional bolus duration when approximating as short infusion
     - tag: optional identifier to target edits/scaling
     - meta: free-form metadata (route, formulation, notes...)
 
@@ -77,6 +78,7 @@ class DoseEvent:
     evid: int = 1
     rate: Number | None = None
     tinf: Number | None = None
+    bolus_dt: Number | None = None
     ii: Number | None = None
     addl: int | None = None
     ss: int | bool | None = None
@@ -158,9 +160,14 @@ def normalize_dose_event(e: DoseEvent, *, tol_amt: float = 1e-12) -> DoseEvent:
         if not _isfinite(e.tinf) or float(e.tinf) < 0:
             raise ValueError(f"tinf must be finite and >=0; got {e.tinf!r}")
 
+    if getattr(e, "bolus_dt", None) is not None:
+        if not _isfinite(e.bolus_dt) or float(e.bolus_dt) <= 0:
+            raise ValueError(f"bolus_dt must be finite and >0; got {e.bolus_dt!r}")
+
     rate = None if e.rate is None else float(e.rate)
     tinf = None if e.tinf is None else float(e.tinf)
     amt = None if e.amt is None else float(e.amt)
+    bolus_dt = None if getattr(e, 'bolus_dt', None) is None else float(e.bolus_dt)
 
     # Bolus
     if rate is None or rate == 0.0:
@@ -168,7 +175,7 @@ def normalize_dose_event(e: DoseEvent, *, tol_amt: float = 1e-12) -> DoseEvent:
             raise ValueError("bolus event cannot have tinf>0 (set rate or remove tinf).")
         if amt is None:
             raise ValueError("bolus event requires amt.")
-        return replace(e, rate=None, tinf=None, amt=amt, meta=_copy_meta(e.meta))
+        return replace(e, rate=None, tinf=None, amt=amt, bolus_dt=bolus_dt, meta=_copy_meta(e.meta))
 
     # Infusion
     if tinf is None or tinf == 0.0:
@@ -178,7 +185,7 @@ def normalize_dose_event(e: DoseEvent, *, tol_amt: float = 1e-12) -> DoseEvent:
     else:
         if abs(amt - rate * tinf) > tol_amt * max(1.0, abs(amt), abs(rate * tinf)):
             raise ValueError("inconsistent amt vs rate*tinf in infusion event.")
-    return replace(e, rate=rate, tinf=tinf, amt=amt, meta=_copy_meta(e.meta))
+    return replace(e, rate=rate, tinf=tinf, amt=amt, bolus_dt=None, meta=_copy_meta(e.meta))
 
 
 def normalize_event(e: DoseLikeEvent) -> DoseLikeEvent:
@@ -205,6 +212,7 @@ def ev(
     evid: int = 1,
     rate: Number | None = None,
     tinf: Number | None = None,
+    bolus_dt: Number | None = None,
     ii: Number | None = None,
     addl: int | None = None,
     ss: int | bool | None = None,
@@ -220,6 +228,7 @@ def ev(
         evid=int(evid),
         rate=rate,
         tinf=tinf,
+        bolus_dt=bolus_dt,
         ii=ii,
         addl=addl,
         ss=ss,
@@ -230,8 +239,16 @@ def ev(
     return normalize_dose_event(e)
 
 
-def bolus(time: Number, amt: Number, *, cmt: int = 1, tag: str | None = None, **kw: Any) -> DoseEvent:
-    return ev(time=time, amt=amt, cmt=cmt, rate=None, tinf=None, tag=tag, **kw)
+def bolus(
+    time: Number,
+    amt: Number,
+    *,
+    cmt: int = 1,
+    tag: str | None = None,
+    bolus_dt: Number | None = None,
+    **kw: Any,
+) -> DoseEvent:
+    return ev(time=time, amt=amt, cmt=cmt, rate=None, tinf=None, bolus_dt=bolus_dt, tag=tag, **kw)
 
 
 def infusion(
@@ -240,6 +257,7 @@ def infusion(
     amt: Number | None = None,
     rate: Number | None = None,
     tinf: Number | None = None,
+    bolus_dt: Number | None = None,
     cmt: int = 1,
     tag: str | None = None,
     **kw: Any,

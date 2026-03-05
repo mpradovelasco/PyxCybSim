@@ -82,6 +82,9 @@ class SplitSpec:
     macro_dt_factor: float = 10.0     # macro_dt_max = macro_dt_factor * nl_dt_max
     macro_dt_max: Any = None          # explicit override for auto cap (in t_unit)
     u_change_times: Any = None
+    # Optional override for the input matrix used by the linear part.
+    # When provided, it must have shape (n, m_eff) and is used instead of sys.mats.B.
+    B_override: Any = None
     # Exact discontinuities (bolus as instantaneous state jumps)
     # Sequence of (t_float, jump_vec) where jump_vec has shape (n,).
     state_jumps: Any = None
@@ -977,6 +980,21 @@ class SimulationManagerSplit:
 
     def _run_job(self, job: SimJobSplit, spec: SplitSpec, *, return_params: bool, t_unit: Any, A_unit: Any) -> SimResultSplit:
         sys = self._get_system(job.overrides)
+
+        # Optional B override (e.g., augmented input channels).
+        if getattr(spec, "B_override", None) is not None:
+            from dataclasses import replace as dc_replace
+
+            B_eff = np.asarray(spec.B_override, dtype=float)
+            if B_eff.ndim == 1:
+                B_eff = B_eff.reshape(-1, 1)
+            n = int(np.asarray(sys.mats.K).shape[0])
+            if B_eff.shape[0] != n:
+                raise ValueError(f"B_override has shape {B_eff.shape}, expected (n, m) with n={n}")
+            meta2 = dict(sys.mats.meta or {})
+            meta2["_B_override"] = True
+            mats2 = dc_replace(sys.mats, B=B_eff, meta=meta2)
+            sys = dc_replace(sys, mats=mats2)
         # Provide a tiny cache interface compatible with simulate_split_zoh
         zoh_cache = None
         if self._zoh_cache is not None:

@@ -48,6 +48,7 @@ def make_rhs(
     rhs_user: Callable[[np.ndarray, float, np.ndarray], Any] | None = None,
     additive: bool = False,
     rhs_user_kwargs: dict[str, Any] | None = None,
+    m_expected: int | None = None,
     eps: float = 1e-12,
 ) -> Callable[[np.ndarray, float], np.ndarray]:
     """Build an ``odeint``-compatible RHS without using ``args``.
@@ -89,7 +90,7 @@ def make_rhs(
         K0 = None
         B0 = None
         n = None
-        m = None
+        m = int(m_expected) if m_expected is not None else None
 
     # --- sanitize constant u if not callable
     u_callable = callable(u)
@@ -259,6 +260,7 @@ class NonLinSystem:
 
 
 @dataclass(frozen=True)
+@dataclass(frozen=True)
 class NonLinModel:
     """Non-linear model definition (builder + nominal parameters)."""
 
@@ -267,6 +269,9 @@ class NonLinModel:
     builder: Callable[[Any], Tuple[Callable[[np.ndarray, float, np.ndarray], Any], Dict[str, Any]]]
     state_names: Tuple[str, ...] = ()
     input_names: Tuple[str, ...] = ()
+    # If provided, enforces u(t) dimension checking in the solver wrapper.
+    # Recommended whenever dose_events are used for NL compilation.
+    u_dim: int | None = None
 
     def build(self, *, overrides: Optional[Dict[str, Any]] = None) -> NonLinSystem:
         p_eff = update_params(self.params, **(overrides or {}))
@@ -277,6 +282,13 @@ class NonLinModel:
             meta.setdefault("state_names", self.state_names)
         if self.input_names:
             meta.setdefault("input_names", self.input_names)
+        # Deterministic u dimension declaration.
+        # - If u_dim is explicitly provided: use it.
+        # - Else if input_names provided: infer u_dim = len(input_names) (still deterministic).
+        if self.u_dim is not None:
+            meta.setdefault("u_dim", int(self.u_dim))
+        elif self.input_names:
+            meta.setdefault("u_dim", int(len(self.input_names)))
         return NonLinSystem(model=self, params=p_eff, rhs_user=rhs_user, meta=meta)
 
 
@@ -319,7 +331,7 @@ def simulate_odeint_nl(
     A0_f = _to_float_array(A0)
 
     # Build odeint-compatible RHS. This wrapper also normalizes u(t).
-    rhs = make_rhs(u=u, rhs_user=sys.rhs_user)
+    rhs = make_rhs(u=u, rhs_user=sys.rhs_user, m_expected=sys.meta.get("u_dim", None))
 
     A_f, info = odeint(rhs, A0_f, t_f, full_output=True, **dict(odeint_kwargs))
     # Attach units (vectorial quantity, not array-of-quantities)

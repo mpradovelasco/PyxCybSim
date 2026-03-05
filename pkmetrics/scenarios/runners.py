@@ -314,18 +314,47 @@ def _auto_group_spec_builder_from_dose_events(key: Hashable, base_spec: Any) -> 
     # - n_state: inferred from A0 length
     import numpy as np
 
-    m_guess = max(1, max((int(e.cmt) for e in events), default=1))
+    # Infer input dimension m.
+    # Priority:
+    #   1) if base_spec.u is a callable (u_base), trust its output size (this is the model's true input dimension)
+    #   2) otherwise, fall back to a conservative guess from events (max cmt)
     u_base = getattr(base_spec, "u", None)
-    # If u_base is callable (and not "auto"), try to infer its output dimension.
+
+    m_guess_events = max(1, max((int(e.cmt) for e in events), default=1))
+    m_guess = m_guess_events
+
+    m_base: int | None = None
     if callable(u_base) and u_base not in ("auto",):
         try:
             t_probe = float(np.asarray(getattr(base_spec, "t")).reshape(-1)[0])
-            v = u_base(t_probe)
-            vv = np.asarray(v, dtype=float).reshape(-1)
-            m_guess = max(m_guess, int(vv.size))
+            vv = np.asarray(u_base(t_probe), dtype=float).reshape(-1)
+            m_base = int(vv.size)
+            m_guess = m_base
         except Exception:
             # Best-effort only; keep m_guess from events.
-            pass
+            m_base = None
+
+    # If u_base exists and its dimension is smaller than event cmt indices, assume
+    # DoseEvent.cmt refers to *state/compartment index* (mrgsolve-like) rather than input channel index.
+    # In that common PK case (e.g., TMDD hybrid), map infusion-type events to dosing input channel 1 (u[0]).
+    # Bolus events remain mapped to state jumps via their original cmt when bolus_mode == "state_jump".
+    if m_base is not None and m_guess_events > m_base:
+        from dataclasses import replace
+        _mode = getattr(opts, "bolus_mode", None)
+        remapped: list[Any] = []
+        for e in events:
+            if isinstance(e, DoseEvent):
+                is_infusion = (e.rate is not None and float(e.rate) > 0) or (e.tinf is not None and float(e.tinf) > 0)
+                is_bolus = not is_infusion
+                if is_infusion and int(e.cmt) > m_base:
+                    remapped.append(replace(e, cmt=1))
+                elif is_bolus and _mode == "short_infusion" and int(e.cmt) > m_base:
+                    remapped.append(replace(e, cmt=1))
+                else:
+                    remapped.append(e)
+            else:
+                remapped.append(e)
+        events = remapped
 
     n_state = int(np.asarray(getattr(base_spec, "A0")).reshape(-1).size)
 
@@ -764,14 +793,197 @@ def run_cases(
     # IMPORTANT: dose_events are NOT exclusive with a callable base input u(t).
     # If sim_spec.u is callable, we still group by regimen and compile both:
     #   u_total = u_base + u_events
+    auto_group_by_events = False
     if group_key is None and group_spec_builder is None:
-        has_events = any(((c.meta or {}).get('dose_events', None)) for c in cases)
-        if has_events:
-            group_key = _auto_group_key_from_dose_events
-            group_spec_builder = _auto_group_spec_builder_from_dose_events
-            # NOTE: grouped execution will now be used internally.
+        auto_group_by_events = any(((c.meta or {}).get('dose_events', None)) for c in cases)
 
     engine_kind, mgr = _make_manager(model, runner_spec)
+
+    # Internal auto-grouping by regimen when dose_events are present.
+    # NOTE: We implement it *after* manager construction so we can infer the
+    # base input dimension from the built system matrices (no heuristics).
+    if auto_group_by_events and engine_kind in ("lin", "split", "nl"):
+        import numpy as np
+        from pkmetrics.scenarios.input_compiler import compile_from_events as _compile_from_events
+        from pkmetrics.scenarios.input_compiler import compile_from_function as _compile_from_function
+        from pkmetrics.scenarios.input_compiler import compile_inputs as _compile_inputs
+        from pkmetrics.scenarios.input_compiler import u_pwconst_left_hold as _u_pw_left
+        from pkmetrics.scenarios.input_compiler import make_pwconst_u as _make_pw_u
+        from pkmetrics.scenarios.input_options import input_options_from_meta
+        from pkmetrics.scenarios.dose_events import DoseEvent, normalize_dose_event, realize_addl
+
+        def _infer_lin_dims() -> tuple[int, int, np.ndarray]:
+            # Build once with first case's param overrides.
+            param_over, _extra = _split_overrides(mgr.model, dict(cases[0].overrides))
+            sys0 = mgr.model.build(**param_over) if hasattr(mgr.model, 'build') else mgr.model.builder(param_over)  # type: ignore[attr-defined]
+            # LinModel: sys0 is LinSystem/LinMatrices; Split: HybridSystem; NL additive not handled here.
+            mats = getattr(sys0, 'mats', sys0)
+            K = np.asarray(getattr(mats, 'K'), dtype=float)
+            B = np.asarray(getattr(mats, 'B'), dtype=float)
+            if B.ndim == 1:
+                B = B.reshape(-1, 1)
+            return int(K.shape[0]), int(B.shape[1]), B
+
+        if engine_kind == "nl":
+            # Deterministic dimensions for NL:
+            # - n_state from A0 length
+            # - m from model.u_dim (preferred) or len(model.input_names)
+            n_state_base = int(len(getattr(sim_spec, "A0")))
+            u_dim = getattr(getattr(mgr, "model", None), "u_dim", None)
+            if u_dim is None:
+                in_names = getattr(getattr(mgr, "model", None), "input_names", ())
+                u_dim = int(len(in_names)) if in_names else None
+            if u_dim is None:
+                raise ValueError(
+                    "Non-linear models require an explicit input dimension to compile dose_events. "
+                    "Set NonLinModel.u_dim (preferred) or provide input_names with the intended length."
+                )
+            m_base = int(u_dim)
+            B_base = None  # not used for NL
+        else:
+            n_state_base, m_base, B_base = _infer_lin_dims()
+
+        def _therapy_key(case: Case) -> Hashable:
+            events = list((case.meta or {}).get("dose_events", []) or [])
+            opts = input_options_from_meta((case.meta or {}).get("dose_input_options", None))
+            return _dose_signature(events, opts)
+
+        def _build_spec_for_group(key: Hashable, base_spec: Any) -> Any:
+            # Representative case for this group.
+            rep = next(c for c in cases if _therapy_key(c) == key)
+            events = list((rep.meta or {}).get("dose_events", []) or [])
+            opts = input_options_from_meta((rep.meta or {}).get("dose_input_options", None))
+
+            # ---- Base u(t) (may be callable or constant). Always treat as dimension m_base.
+            u_base = getattr(base_spec, "u", None)
+            if u_base in (None, "auto"):
+                u_base = 0.0
+
+            t_vec = np.asarray(getattr(base_spec, "t"), dtype=float).reshape(-1)
+            grid = list(map(float, t_vec)) if t_vec.size else [0.0]
+
+            # NL and LTI share the same compiler for base u(t)
+            ci_base = _compile_from_function(lambda tt: u_base(tt), grid=grid, m=m_base) if callable(u_base) else _compile_from_function(lambda tt, u0=u_base: u0, grid=grid, m=m_base)
+
+            if engine_kind == "nl":
+                # For NL: compile events into the SAME u-dimension space (no extra channels).
+                # This means DoseEvent.cmt targets u-index (cmt-1) for infusions/short-infusions.
+                ci = _compile_inputs(u=(lambda tt: u_base(tt)) if callable(u_base) else (lambda tt, u0=u_base: u0),
+                                    grid=grid,
+                                    events=events,
+                                    options=opts,
+                                    m=m_base,
+                                    n_state=n_state_base)
+
+                if ci.pw_times is not None and ci.pw_values is not None:
+                    u_total = _make_pw_u(ci.pw_times, ci.pw_values)
+                else:
+                    u_total = ci.u_callable or u_base
+
+                jumps = list(getattr(base_spec, "state_jumps", None) or [])
+                if ci.state_jumps:
+                    jumps.extend(list(ci.state_jumps))
+
+                return replace_sim_spec(
+                    base_spec,
+                    u=u_total,
+                    state_jumps=jumps,
+                )
+
+            # ---- Dose-event inputs as *additional channels* (no remapping heuristics)
+            # We create one channel per distinct cmt used as an INPUT (infusions + short-infusion bolus).
+            dose = [normalize_dose_event(e) for e in events if isinstance(e, DoseEvent)]
+            dose = realize_addl(dose, keep_compact=False)
+            cmts: list[int] = []
+            for e in dose:
+                is_infusion = (e.rate is not None and float(e.rate) > 0) or (e.tinf is not None and float(e.tinf) > 0)
+                if is_infusion:
+                    cmts.append(int(e.cmt))
+                else:
+                    if opts.bolus_mode == "short_infusion":
+                        cmts.append(int(e.cmt))
+            uniq_cmts = sorted(set(cmts))
+            m_events = int(len(uniq_cmts))
+
+            if m_events > 0:
+                cmt_to_idx = {c: i for i, c in enumerate(uniq_cmts)}
+
+                def _cmt_to_input(cmt: int) -> int:
+                    return int(cmt_to_idx[int(cmt)])
+
+                ci_ev = _compile_from_events(
+                    events,
+                    options=opts,
+                    m=m_events,
+                    n_state=n_state_base,
+                    cmt_to_input=_cmt_to_input,
+                    # state jumps still map to state index (cmt-1)
+                )
+            else:
+                ci_ev = None
+
+            # ---- Merge as concatenation of channels: [u_base ; u_events]
+            # Union knot set
+            tset: set[float] = set()
+            if ci_base.pw_times is not None:
+                tset.update(float(x) for x in ci_base.pw_times)
+            if ci_ev is not None and ci_ev.pw_times is not None:
+                tset.update(float(x) for x in ci_ev.pw_times)
+            pw_times = np.array(sorted(tset), dtype=float) if tset else None
+
+            if pw_times is not None:
+                # resample each part to union grid
+                base_vals = np.vstack([
+                    _u_pw_left(tk, times=ci_base.pw_times, values=ci_base.pw_values)
+                    for tk in pw_times
+                ]) if ci_base.pw_times is not None and ci_base.pw_values is not None else np.zeros((pw_times.size, m_base), dtype=float)
+
+                ev_vals = None
+                if ci_ev is not None and ci_ev.pw_times is not None and ci_ev.pw_values is not None:
+                    ev_vals = np.vstack([
+                        _u_pw_left(tk, times=ci_ev.pw_times, values=ci_ev.pw_values)
+                        for tk in pw_times
+                    ])
+                else:
+                    ev_vals = np.zeros((pw_times.size, m_events), dtype=float)
+
+                pw_values = np.hstack([base_vals, ev_vals])
+                u_total = _make_pw_u(pw_times, pw_values)
+                u_change_times = list(map(float, pw_times))
+            else:
+                # Fallback (no knots): constant base + no events
+                pw_values = None
+                u_total = u_base
+                u_change_times = None
+
+            # state jumps (from events only; plus any already on base_spec)
+            jumps = list(getattr(base_spec, "state_jumps", None) or [])
+            if ci_ev is not None and ci_ev.state_jumps:
+                jumps.extend(list(ci_ev.state_jumps))
+
+            # B augmentation for event channels
+            if m_events > 0:
+                B_ev = np.zeros((n_state_base, m_events), dtype=float)
+                for j, cmt in enumerate(uniq_cmts):
+                    idx = int(cmt) - 1
+                    if not (0 <= idx < n_state_base):
+                        raise ValueError(f"DoseEvent.cmt={cmt} out of range for n_state={n_state_base}")
+                    B_ev[idx, j] = 1.0
+                B_aug = np.hstack([B_base, B_ev])
+            else:
+                B_aug = B_base
+
+            return replace_sim_spec(
+                base_spec,
+                u=u_total,
+                zoh_policy=("exact_pwconst" if getattr(base_spec, "method", "odeint") == "zoh" else getattr(base_spec, "zoh_policy", "uniform")),
+                u_change_times=u_change_times,
+                state_jumps=jumps,
+                B_override=B_aug,
+            )
+
+        group_key = _therapy_key
+        group_spec_builder = _build_spec_for_group
 
 
     try:

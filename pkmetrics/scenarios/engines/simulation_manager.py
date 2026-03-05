@@ -138,6 +138,11 @@ class SimSpec:
     dt_base: Any = None
     max_step: Any = None
     u_change_times: Any = None
+    # Optional override for the input matrix used by the linear part.
+    # When provided, it must have shape (n, m_eff) and is used instead of mats.B.
+    # This is primarily used to support dynamically-augmented inputs such as
+    # dose-event channels concatenated to a base u(t).
+    B_override: Any = None
     # Exact discontinuities (bolus as instantaneous state jumps)
     # Sequence of (t_float, jump_vec) where jump_vec has shape (n,).
     state_jumps: Any = None
@@ -734,6 +739,21 @@ class SimulationManager:
     
     def _run_job(self, job: "SimJob", spec: "SimSpec", *, return_params: bool) -> "SimResult":
         params_eff, mats = self.build_mats(job.overrides, variant=job.variant)
+
+        # Optional B override (e.g., augmented input channels).
+        if getattr(spec, "B_override", None) is not None:
+            from dataclasses import replace as dc_replace
+
+            B_eff = np.asarray(spec.B_override, dtype=float)
+            if B_eff.ndim == 1:
+                B_eff = B_eff.reshape(-1, 1)
+            if B_eff.shape[0] != mats.K.shape[0]:
+                raise ValueError(
+                    f"B_override has shape {B_eff.shape}, but expected (n, m) with n={mats.K.shape[0]}"
+                )
+            meta2 = dict(mats.meta or {})
+            meta2["_B_override"] = True
+            mats = dc_replace(mats, B=B_eff, meta=meta2)
 
         jumps = list(spec.state_jumps or [])
         if jumps:

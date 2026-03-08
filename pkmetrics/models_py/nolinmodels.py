@@ -260,7 +260,6 @@ class NonLinSystem:
 
 
 @dataclass(frozen=True)
-@dataclass(frozen=True)
 class NonLinModel:
     """Non-linear model definition (builder + nominal parameters)."""
 

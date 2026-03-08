@@ -1,35 +1,7 @@
-# pkmetrics/scenarios/datasets.py
-"""
-pkmetrics.scenarios.datasets
-============================
-
-Dataset builders from hierarchical sweep simulation outputs.
-
-Supports:
-- Generic long-form datasets for Python/R visualization
-- NONMEM-compatible event datasets (when dosing events are available)
-- PKNCA-friendly tables (conc/dose)
-
-Design principles
------------------
-- Accept pkmetrics.scenarios.runners.RunOutcome list (ResultCase/FailedCase)
-- Pull regimen info from case.meta["dose_events"] (list of DoseEvent / UFunctionEvent)
-- Optional u(t) function markers (UFunctionEvent) are kept as rich metadata for
-  PKMetrics-only datasets; they are not exportable to NONMEM/PKNCA unless
-  approximated via segmentation.
-
-Exports
--------
-- CSV
-- XLSX (multiple sheets supported)
-- MAT (scipy.io.savemat)
-
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union, Literal
+from typing import Any, Callable, Mapping, Optional, Sequence, Union, Literal
 from pathlib import Path
 import json
 
@@ -57,15 +29,63 @@ class VarSpec:
     name:
         Column/variable name (e.g., "CONC", "A_central").
     extractor:
-        Callable (t, sim_result) -> 1D array-like of length len(t_out)
-        where t is the output time vector in float (units handled upstream).
+        Callable (t, sim_result) -> 1D array-like / scalar / pint.Quantity
+        of length len(t_out), where t is the output time vector in float
+        (units handled upstream).
+    target_unit:
+        Optional unit string used when extractor returns a pint.Quantity.
+        If provided, the quantity is converted to this unit before exporting.
+        A dimensionality mismatch raises an exception.
+    label:
+        Optional human-readable label/metadata.
     """
+
     name: str
     extractor: Callable[[np.ndarray, Any], Any]
+    target_unit: str | None = None
+    label: str | None = None
+
+
+@dataclass(frozen=True)
+class NormalizedVar:
+    values: np.ndarray
+    unit: str | None
+
+
+def _normalize_var_output(x: Any, *, target_unit: str | None = None) -> NormalizedVar:
+    """
+    Normalize extractor output to float ndarray plus optional unit metadata.
+
+    Accepted outputs:
+    - scalar / list / ndarray
+    - pint.Quantity-like objects exposing `.magnitude`, `.units`, and `.to(...)`
+
+    If `target_unit` is provided and `x` is a quantity, conversion is attempted.
+    Pint will raise on dimensional inconsistency; we intentionally let that
+    propagate with a clearer message.
+    """
+    unit: str | None = None
+
+    if hasattr(x, "magnitude") and hasattr(x, "units"):
+        q = x
+        if target_unit is not None:
+            try:
+                q = q.to(target_unit)
+            except Exception as exc:
+                raise ValueError(
+                    f"Extractor returned quantity with unit {getattr(x, 'units', None)!s} "
+                    f"which cannot be converted to target_unit={target_unit!r}."
+                ) from exc
+        unit = str(q.units)
+        arr = np.asarray(q.magnitude, dtype=float)
+        return NormalizedVar(values=arr, unit=unit)
+
+    arr = np.asarray(x, dtype=float)
+    return NormalizedVar(values=arr, unit=None)
 
 
 def _as_float_array(x: Any) -> np.ndarray:
-    # Avoid importing pint here: accept numpy array, list, or Quantity-like with .magnitude
+    # Backward-compatible helper for internal numeric arrays / t vectors.
     if hasattr(x, "magnitude"):
         x = x.magnitude
     return np.asarray(x, dtype=float)
@@ -162,6 +182,8 @@ def outcomes_to_long_dataframe(
       - TIME: sampled time
       - VAR: variable name
       - VALUE: variable value
+      - UNIT: unit string when available (None otherwise)
+      - LABEL: optional variable label metadata
       - plus meta_cols (if present in case.meta)
 
     If sample_times is None, uses the simulation output grid.
@@ -178,6 +200,8 @@ def outcomes_to_long_dataframe(
                         "TIME": np.nan,
                         "VAR": "__FAILED__",
                         "VALUE": np.nan,
+                        "UNIT": None,
+                        "LABEL": None,
                         "error_type": oc.error_type,
                         "error_msg": oc.error_msg,
                     }
@@ -194,17 +218,25 @@ def outcomes_to_long_dataframe(
         else:
             t_req = np.asarray(sample_times, float)
 
-        # id
         _id = case.meta.get(id_from_meta, case_idx)
         base_meta = {k: case.meta.get(k, None) for k in meta_cols}
         base_meta.update({"CASE_IDX": case_idx, "ID": _id})
 
         for vs in vars:
-            y_src = _as_float_array(vs.extractor(t_src, res))
+            norm = _normalize_var_output(vs.extractor(t_src, res), target_unit=vs.target_unit)
+            y_src = np.asarray(norm.values, dtype=float)
             y_req = y_src if sample_times is None else _interp_sample(t_src, y_src, t_req, tol=tol, interp=interp)
             for tval, yval in zip(t_req, y_req):
                 r = dict(base_meta)
-                r.update({"TIME": float(tval), "VAR": vs.name, "VALUE": float(yval)})
+                r.update(
+                    {
+                        "TIME": float(tval),
+                        "VAR": vs.name,
+                        "VALUE": float(yval),
+                        "UNIT": norm.unit,
+                        "LABEL": vs.label,
+                    }
+                )
                 rows.append(r)
 
     return pd.DataFrame.from_records(rows)
@@ -264,12 +296,10 @@ def to_nonmem_events(
         If False, UFunctionEvent are dropped from export and recorded via a
         JSON column `UINFO` on the subject's first row (best-effort).
     """
-    # observations
     df_obs = df_long[df_long["VAR"] == obs_var].copy()
     if df_obs.empty:
         raise ValueError(f"No rows found for obs_var={obs_var!r}")
 
-    # Standard NONMEM fields
     df_obs["EVID"] = 0
     df_obs["AMT"] = 0.0
     df_obs["CMT"] = 0
@@ -290,7 +320,6 @@ def to_nonmem_events(
     df_obs = df_obs.rename(columns={id_col: "ID", time_col: "TIME"})
     df_obs = df_obs[keep_cols]
 
-    # dosing events
     dose_rows: list[dict[str, Any]] = []
     uinfo_by_id: dict[Any, list[dict[str, Any]]] = {}
 
@@ -308,17 +337,14 @@ def to_nonmem_events(
                         f"Found UFunctionEvent(tag={e.tag!r}) for ID={_id!r}. "
                         "Set require_exportable_regimen=False or approximate via segmentation."
                     )
-                # store as metadata only
                 uinfo_by_id.setdefault(_id, []).append(
                     {"time": float(e.time), "tag": e.tag, "cmt_map": e.cmt_map, "scale": e.scale, "meta": e.meta}
                 )
                 continue
 
             assert isinstance(e, DoseEvent)
-            # compact ii/addl is okay for NONMEM; optionally expand
             ev = e
             if expand_addl and ev.addl and ev.ii:
-                # expand to explicit; keep original as first
                 n_addl = int(ev.addl)
                 for k in range(0, n_addl + 1):
                     t = float(ev.time) + k * float(ev.ii)
@@ -363,18 +389,15 @@ def to_nonmem_events(
     if df_dose.empty:
         df_all = df_obs.copy()
     else:
-        # align cols
         for c in df_obs.columns:
             if c not in df_dose.columns:
                 df_dose[c] = np.nan
         df_dose = df_dose[df_obs.columns]
         df_all = pd.concat([df_dose, df_obs], ignore_index=True)
 
-    # attach uinfo (PKMetrics-only) in a JSON column, best-effort
     if not require_exportable_regimen:
         df_all["UINFO"] = ""
         for _id, infos in uinfo_by_id.items():
-            # attach to earliest row for that ID
             m = df_all["ID"] == _id
             if m.any():
                 idx = df_all.loc[m, "TIME"].astype(float).idxmin()
@@ -428,7 +451,6 @@ def to_pknca_tables(
                     )
                 continue
             assert isinstance(e, DoseEvent)
-            # For PKNCA, we typically store total dose; if infusion, provide DUR/RATE too.
             rec = {
                 "ID": _id,
                 "TIME": float(e.time),
@@ -487,7 +509,6 @@ def export_dataset(
             return out_path
         raise ValueError(f"Unknown fmt={fmt!r}")
 
-    # dict of DataFrames
     if fmt == "xlsx":
         with pd.ExcelWriter(out_path, engine="openpyxl") as w:
             for k, df in data.items():

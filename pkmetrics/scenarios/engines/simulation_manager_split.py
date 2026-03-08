@@ -1018,7 +1018,9 @@ class SimulationManagerSplit:
 
         jumps = list(spec.state_jumps or [])
         if jumps:
-            t_out, A_out = self._simulate_with_state_jumps(sys, spec, jumps=jumps, t_unit=effective_t_unit, A_unit=A_unit, zoh_cache=zoh_cache)
+            t_out, A_out = self._simulate_with_state_jumps(sys, spec, jumps=jumps, 
+                                                           t_unit=effective_t_unit, A_unit=A_unit, 
+                                                           zoh_cache=zoh_cache)
         else:
             t_out, A_out = simulate_split_zoh(
                 sys,
@@ -1067,13 +1069,22 @@ class SimulationManagerSplit:
         ts_f = _to_float_array_time(spec.t, t_unit)
         t0_f, tf_f = float(ts_f[0]), float(ts_f[-1])
 
-        sj: list[tuple[float, np.ndarray]] = []
+        sj_raw: list[tuple[float, np.ndarray]] = []
         for tj, dv in jumps:
             tj_f = float(tj)
             if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
                 continue
-            sj.append((tj_f, np.asarray(dv, dtype=float).reshape(-1)))
-        sj.sort(key=lambda x: x[0])
+            sj_raw.append((tj_f, np.asarray(dv, dtype=float).reshape(-1)))
+
+        # Agrupar saltos por tiempo (suma vectorial)
+        sj_raw.sort(key=lambda x: x[0])
+        sj: list[tuple[float, np.ndarray]] = []
+        for tj_f, dv in sj_raw:
+            if sj and abs(sj[-1][0] - tj_f) <= 1e-12:
+                sj[-1] = (sj[-1][0], sj[-1][1] + dv)
+            else:
+                sj.append((tj_f, dv))
+
         if not sj:
             return simulate_split_zoh(
                 sys,
@@ -1111,13 +1122,25 @@ class SimulationManagerSplit:
         cur_t_f = t0_f
 
         def _run_segment(t_start_f: float, t_end_f: float, A0_seg: Any):
+            # Segmento degenerado: no simular, devolver estado intacto
+            if abs(float(t_end_f) - float(t_start_f)) <= 1e-12:
+                return A0_seg
+
             mask = (ts_f >= t_start_f - 1e-12) & (ts_f <= t_end_f + 1e-12)
             t_seg = spec.t[mask]
             ts_seg_f = ts_f[mask]
+
             if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
-                t_end = (t_end_f * t_unit) if _is_qty(spec.t) else float(t_end_f)
-                t_seg = np.append(np.asarray(t_seg), t_end)
-                ts_seg_f = np.append(ts_seg_f, t_end_f)
+                if _is_qty(spec.t):
+                    mag = np.append(
+                        np.asarray(t_seg.to(t_unit).magnitude, dtype=float),
+                        float(t_end_f),
+                    )
+                    t_seg = mag * t_unit
+                else:
+                    t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
+
+                ts_seg_f = np.append(ts_seg_f, float(t_end_f))
 
             t_out_s, A_out_s = simulate_split_zoh(
                 sys,
@@ -1147,6 +1170,7 @@ class SimulationManagerSplit:
                 nl_atol=spec.nl_atol,
                 split_scheme=spec.split_scheme,
             )
+
             t_out_f = _to_float_array_time(t_out_s, t_unit)
             for i, tf_ in enumerate(t_out_f):
                 j = idx_by_time.get(float(tf_))
@@ -1155,19 +1179,41 @@ class SimulationManagerSplit:
             return A_out_s[-1]
 
         for tj_f, dv in sj:
-            A_pre = _run_segment(cur_t_f, tj_f, A0_local)
-            A0_local = np.asarray(A_pre, dtype=float).reshape(-1) + dv
+            # Solo simular si el salto está estrictamente después del tiempo actual
+            if tj_f > cur_t_f + 1e-12:
+                A_pre = _run_segment(cur_t_f, tj_f, A0_local)
+            else:
+                A_pre = A0_local
+
             if hasattr(A_pre, 'units') and hasattr(A_pre, 'magnitude'):
+                A0_local = np.asarray(A_pre.magnitude, dtype=float).reshape(-1) + dv
                 A0_local = A0_local * A_pre.units
+            else:
+                A0_local = np.asarray(A_pre, dtype=float).reshape(-1) + dv
+
+            # Convención post-jump: si el salto cae en un tiempo de salida, guardar el estado YA saltado
+            j_out = idx_by_time.get(float(tj_f))
+            if j_out is not None:
+                A_store[j_out] = A0_local
+
             cur_t_f = tj_f
 
-        _run_segment(cur_t_f, tf_f, A0_local)
+        # Simular solo si queda intervalo final no degenerado
+        if tf_f > cur_t_f + 1e-12:
+            _run_segment(cur_t_f, tf_f, A0_local)
 
         if any(x is None for x in A_store):
             raise RuntimeError('failed to fill all output samples during segmented simulation')
-        A_out = np.vstack([np.asarray(a, dtype=float).reshape(1, -1) for a in A_store])
         if hasattr(A_store[0], 'units') and hasattr(A_store[0], 'magnitude'):
+            A_out = np.vstack([
+                np.asarray(a.magnitude, dtype=float).reshape(1, -1) for a in A_store
+            ])
             A_out = A_out * A_store[0].units
+        else:
+            A_out = np.vstack([
+                np.asarray(a, dtype=float).reshape(1, -1) for a in A_store
+            ])
+
         return spec.t, A_out
 
     def run(

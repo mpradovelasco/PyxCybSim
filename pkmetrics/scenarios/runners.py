@@ -899,17 +899,39 @@ def run_cases(
                 is_infusion = (e.rate is not None and float(e.rate) > 0) or (e.tinf is not None and float(e.tinf) > 0)
                 if is_infusion:
                     cmts.append(int(e.cmt))
-                else:
-                    if opts.bolus_mode == "short_infusion":
-                        cmts.append(int(e.cmt))
+                elif opts.bolus_mode == "short_infusion":
+                    cmts.append(int(e.cmt))
+
             uniq_cmts = sorted(set(cmts))
             m_events = int(len(uniq_cmts))
+            ci_ev = None
+            jumps_ev: list[tuple[float, np.ndarray]] = []
+            # Caso especial: solo bolus exactos -> compilar directamente a state_jumps
+            if m_events == 0 and opts.bolus_mode == "state_jump":
+                for e in dose:
+                    is_infusion = (e.rate is not None and float(e.rate) > 0) or (e.tinf is not None and float(e.tinf) > 0)
+                    if is_infusion:
+                        raise RuntimeError("Internal inconsistency: infusion event found with m_events == 0")
 
-            if m_events > 0:
-                cmt_to_idx = {c: i for i, c in enumerate(uniq_cmts)}
+                    idx = int(e.cmt) - 1
+                    if not (0 <= idx < n_state_base):
+                        raise ValueError(f"DoseEvent.cmt={e.cmt} out of range for n_state={n_state_base}")
 
-                def _cmt_to_input(cmt: int) -> int:
-                    return int(cmt_to_idx[int(cmt)])
+                    if e.amt is None:
+                        raise ValueError(f"Bolus DoseEvent requires amt; got None for cmt={e.cmt}")
+
+                    dv = np.zeros((n_state_base,), dtype=float)
+                    dv[idx] += float(e.amt)
+                    jumps_ev.append((float(e.time), dv))
+            else:
+                if m_events > 0:
+                    cmt_to_idx = {c: i for i, c in enumerate(uniq_cmts)}
+
+                    def _cmt_to_input(cmt: int) -> int:
+                        return int(cmt_to_idx[int(cmt)])
+                else:
+                    def _cmt_to_input(cmt: int) -> int:
+                        raise ValueError(f"No input channels available for DoseEvent.cmt={cmt}")
 
                 ci_ev = _compile_from_events(
                     events,
@@ -917,10 +939,7 @@ def run_cases(
                     m=m_events,
                     n_state=n_state_base,
                     cmt_to_input=_cmt_to_input,
-                    # state jumps still map to state index (cmt-1)
                 )
-            else:
-                ci_ev = None
 
             # ---- Merge as concatenation of channels: [u_base ; u_events]
             # Union knot set
@@ -958,6 +977,7 @@ def run_cases(
 
             # state jumps (from events only; plus any already on base_spec)
             jumps = list(getattr(base_spec, "state_jumps", None) or [])
+            jumps.extend(jumps_ev)
             if ci_ev is not None and ci_ev.state_jumps:
                 jumps.extend(list(ci_ev.state_jumps))
 

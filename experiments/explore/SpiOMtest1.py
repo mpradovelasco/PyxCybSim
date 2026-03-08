@@ -20,8 +20,8 @@ from pkmetrics.ownSetting.units import ureg
 # ----------------------------
 # Root del proyecto (robusto)
 # ----------------------------
-from pkmetrics.config.paths.paths import PROJECT_ROOT
-from pkmetrics.config.paths.paths import CYBSIM_DIR
+from pkmetrics.config.paths import PROJECT_ROOT
+from pkmetrics.config.paths import CYBSIM_DIR
 
 # Carpeta de salida
 output_dir = PROJECT_ROOT / "experiments" / "sim_output"

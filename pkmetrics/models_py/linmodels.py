@@ -32,7 +32,7 @@ where:
 from __future__ import annotations
 
 from dataclasses import dataclass, fields, is_dataclass, replace
-from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Protocol, Tuple, Union, runtime_checkable
+from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Protocol, Tuple, Union, runtime_checkable, List, Literal
 
 import numpy as np
 from scipy.integrate import odeint
@@ -631,7 +631,7 @@ def simulate_odeint(
         return (K @ A) + (B @ u_fun(ti))
     # Call to integrator
     kwargs = dict(hmax=np.inf)
-    if odeint_kwargs:
+    if odeint_kwargs is not None:
         kwargs.update(dict(odeint_kwargs))
     A = odeint(rhs, A0_f, t_f, **kwargs)
     A = np.asarray(A, dtype=float)
@@ -1128,12 +1128,11 @@ def simulate_zoh_hybrid(
     # tolerance relative to local step (avoid false positives)
     step_r = grid[idx_r] - grid[idx_l]
     tol = np.maximum(10 * eps, 1e-9 * step_r)   # parecido a lo que hice en pwconst
-    if zoh_policy != "uniform":
-        if np.any(dist > tol):
-            raise RuntimeError(
-                "Output times are not aligned with internal grid beyond tolerance. "
-                "Check u_change_times / dt_base / max_step."
-            )
+    if np.any(dist > tol):
+        raise RuntimeError(
+            "Output times are not aligned with internal grid beyond tolerance. "
+            "Check u_change_times / dt_base / max_step."
+        )
     # Handle the first point explicitly (clip above forces idx>=1)
     idx[0] = 0
 

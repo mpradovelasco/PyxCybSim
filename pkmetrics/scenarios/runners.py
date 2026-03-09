@@ -145,6 +145,7 @@ from typing import (
 )
 
 import numpy as np
+import traceback as _tb_mod
 
 from pkmetrics.models_py.linmodels import _is_qty
 
@@ -228,6 +229,16 @@ class FailedCase:
 
 
 RunOutcome = Union[ResultCase, FailedCase]
+
+
+def _format_exception_message(exc: BaseException) -> str:
+    """Return a compact but informative error string including traceback."""
+    tb = "".join(_tb_mod.format_exception(type(exc), exc, exc.__traceback__))
+    msg = str(exc).strip()
+    if msg:
+        return f"{msg}\nTRACEBACK:\n{tb}"
+    return tb
+
 
 
 # -------------------------
@@ -326,7 +337,7 @@ def _auto_group_spec_builder_from_dose_events(key: Hashable, base_spec: Any) -> 
     m_base: int | None = None
     if callable(u_base) and u_base not in ("auto",):
         try:
-            t_probe = float(np.asarray(getattr(base_spec, "t")).reshape(-1)[0])
+            t_probe = _time_grid_to_float_list(getattr(base_spec, "t"))[0]
             vv = np.asarray(u_base(t_probe), dtype=float).reshape(-1)
             m_base = int(vv.size)
             m_guess = m_base
@@ -362,9 +373,9 @@ def _auto_group_spec_builder_from_dose_events(key: Hashable, base_spec: Any) -> 
     # Use a grid compatible with ZOH/pw-const engines: prefer event pw_times when available;
     # otherwise fall back to the simulation time vector.
     grid = None
-    t_vec = np.asarray(getattr(base_spec, "t"), dtype=float).reshape(-1)
-    if t_vec.size:
-        grid = list(map(float, t_vec))
+    t_vec = _time_grid_to_float_list(getattr(base_spec, "t"))
+    if t_vec:
+        grid = list(t_vec)
 
     u_arg = u_base if (callable(u_base) and u_base not in ("auto",)) else None
     ci = _compile_inputs(u=u_arg, grid=grid, events=events, options=opts, m=m_guess, n_state=n_state)
@@ -664,6 +675,20 @@ def make_pwconst_u(
     return _u
 
 
+def _time_grid_to_float_list(t_like: Any, t_unit: Any | None = None) -> list[float]:
+    """Convert a time grid (possibly pint-aware) to a plain float list."""
+    arr = np.asarray(getattr(t_like, "magnitude", t_like)) if _is_qty(t_like) else np.asarray(t_like)
+    if arr.size == 0:
+        return []
+    if _is_qty(t_like):
+        if t_unit is None:
+            t_unit = getattr(t_like, "units", None)
+        if t_unit is None:
+            raise ValueError("Quantity time grid requires an explicit or attached time unit")
+        return [float(tt.to(t_unit).magnitude) for tt in t_like.reshape(-1)]
+    return list(map(float, np.asarray(t_like, dtype=float).reshape(-1)))
+
+
 def make_pwconst_u2(
     times: Sequence[float],
     values_u0: Sequence[float],
@@ -859,8 +884,8 @@ def run_cases(
             if u_base in (None, "auto"):
                 u_base = 0.0
 
-            t_vec = np.asarray(getattr(base_spec, "t"), dtype=float).reshape(-1)
-            grid = list(map(float, t_vec)) if t_vec.size else [0.0]
+            t_vec = _time_grid_to_float_list(getattr(base_spec, "t"))
+            grid = list(t_vec) if t_vec else [0.0]
 
             # NL and LTI share the same compiler for base u(t)
             ci_base = _compile_from_function(lambda tt: u_base(tt), grid=grid, m=m_base) if callable(u_base) else _compile_from_function(lambda tt, u0=u_base: u0, grid=grid, m=m_base)
@@ -899,27 +924,25 @@ def run_cases(
                 is_infusion = (e.rate is not None and float(e.rate) > 0) or (e.tinf is not None and float(e.tinf) > 0)
                 if is_infusion:
                     cmts.append(int(e.cmt))
-                elif opts.bolus_mode == "short_infusion":
-                    cmts.append(int(e.cmt))
-
+                else:
+                    if opts.bolus_mode == "short_infusion":
+                        cmts.append(int(e.cmt))
             uniq_cmts = sorted(set(cmts))
             m_events = int(len(uniq_cmts))
+
             ci_ev = None
             jumps_ev: list[tuple[float, np.ndarray]] = []
-            # Caso especial: solo bolus exactos -> compilar directamente a state_jumps
+
             if m_events == 0 and opts.bolus_mode == "state_jump":
                 for e in dose:
                     is_infusion = (e.rate is not None and float(e.rate) > 0) or (e.tinf is not None and float(e.tinf) > 0)
                     if is_infusion:
                         raise RuntimeError("Internal inconsistency: infusion event found with m_events == 0")
-
                     idx = int(e.cmt) - 1
                     if not (0 <= idx < n_state_base):
                         raise ValueError(f"DoseEvent.cmt={e.cmt} out of range for n_state={n_state_base}")
-
                     if e.amt is None:
                         raise ValueError(f"Bolus DoseEvent requires amt; got None for cmt={e.cmt}")
-
                     dv = np.zeros((n_state_base,), dtype=float)
                     dv[idx] += float(e.amt)
                     jumps_ev.append((float(e.time), dv))
@@ -939,6 +962,7 @@ def run_cases(
                     m=m_events,
                     n_state=n_state_base,
                     cmt_to_input=_cmt_to_input,
+                    # state jumps still map to state index (cmt-1)
                 )
 
             # ---- Merge as concatenation of channels: [u_base ; u_events]
@@ -1263,7 +1287,7 @@ def _run_linear_grouped(
                     )
                     out[i] = ResultCase(case=c, result=r)
                 except Exception as ee:
-                    out[i] = FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee))
+                    out[i] = FailedCase(case=c, error_type=type(ee).__name__, error_msg=_format_exception_message(ee))
 
     # mypy-safe cast
     return [x for x in out if x is not None]
@@ -1287,7 +1311,7 @@ def _fallback_serial_linear(
             )
             out.append(ResultCase(case=c, result=r))
         except Exception as ee:
-            out.append(FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee)))
+            out.append(FailedCase(case=c, error_type=type(ee).__name__, error_msg=_format_exception_message(ee)))
     return out
 
 
@@ -1388,7 +1412,7 @@ def _run_nl_grouped(
                     )
                     out[i] = ResultCase(case=c, result=r)
                 except Exception as ee:
-                    out[i] = FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee))
+                    out[i] = FailedCase(case=c, error_type=type(ee).__name__, error_msg=_format_exception_message(ee))
 
     return [x for x in out if x is not None]
 
@@ -1416,7 +1440,7 @@ def _fallback_serial_nl(
             )
             out.append(ResultCase(case=c, result=r))
         except Exception as ee:
-            out.append(FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee)))
+            out.append(FailedCase(case=c, error_type=type(ee).__name__, error_msg=_format_exception_message(ee)))
     return out
 
 
@@ -1486,7 +1510,7 @@ def _run_split_grouped(
                     )[0]
                     out[i] = ResultCase(case=c, result=r)
                 except Exception as ee:
-                    out[i] = FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee))
+                    out[i] = FailedCase(case=c, error_type=type(ee).__name__, error_msg=_format_exception_message(ee))
 
     return [x for x in out if x is not None]
 
@@ -1523,5 +1547,5 @@ def _run_split(
                 r = mgr.run([SimJobSplit(overrides=param_overrides, tag=_case_tag(c))], spec, return_params=return_params)[0]
                 out.append(ResultCase(case=c, result=r))
             except Exception as ee:
-                out.append(FailedCase(case=c, error_type=type(ee).__name__, error_msg=str(ee)))
+                out.append(FailedCase(case=c, error_type=type(ee).__name__, error_msg=_format_exception_message(ee)))
         return out

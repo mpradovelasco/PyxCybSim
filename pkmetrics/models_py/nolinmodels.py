@@ -69,8 +69,7 @@ def make_rhs(
     - If ``K``/``B`` are provided, their magnitudes are used (pint quantities allowed).
     """
 
-    if rhs_user_kwargs is None:
-        rhs_user_kwargs = {}
+    rhs_user_kwargs = _as_mapping_dict(rhs_user_kwargs, name="rhs_user_kwargs")
 
     # --- sanitize linear part if needed
     if rhs_user is None or additive:
@@ -164,8 +163,13 @@ def _is_qty(x: Any) -> bool:
 
 def _to_float_array_time(t: Any, t_unit: Any) -> np.ndarray:
     """Convert time-like vector to float ndarray in ``t_unit``."""
-    if _is_qty(t):
-        return np.asarray(t.to(t_unit).magnitude, dtype=float)
+
+    if hasattr(t, "to") and hasattr(t, "magnitude"):
+        unit_eff = t_unit if t_unit is not None else getattr(t, "units", None)
+        if unit_eff is None:
+            raise ValueError("t_unit is None for quantity-valued time grid")
+        return np.asarray(t.to(unit_eff).magnitude, dtype=float)
+
     return np.asarray(t, dtype=float)
 
 
@@ -181,6 +185,17 @@ def _maybe_attach_unit(arr: np.ndarray, unit: Any, *, enabled: bool) -> Any:
     if enabled and unit is not None:
         return arr * unit
     return arr
+
+
+def _as_mapping_dict(x: Mapping[str, Any] | None, *, name: str) -> Dict[str, Any]:
+    """Return a plain dict from an optional mapping-like input.
+
+    This helper centralizes the common pattern "optional Mapping or None" and
+    prevents accidental ``None.items()`` failures deep inside numerical code.
+    """
+    if x is None:
+        return {}
+    return dict(x)
 
 
 # -----------------------
@@ -315,8 +330,7 @@ def simulate_odeint_nl(
     - ``t_unit`` defaults to ``sys.meta['t_unit']`` if present.
     - ``A_unit`` defaults to ``sys.meta['A_unit']`` if present.
     """
-    if odeint_kwargs is None:
-        odeint_kwargs = {}
+    odeint_kwargs = _as_mapping_dict(odeint_kwargs, name="odeint_kwargs")
 
     unit_enabled = _is_qty(t) or _is_qty(A0)
     if t_unit is None:

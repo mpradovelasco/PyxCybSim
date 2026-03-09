@@ -825,20 +825,31 @@ class SimulationManager:
 
         ts_f = _to_float_array_time(spec.t, t_unit)
         t0_f, tf_f = float(ts_f[0]), float(ts_f[-1])
+        n_state = int(mats.K.shape[0])
 
-        # sanitize jumps
-        sj: list[tuple[float, np.ndarray]] = []
+        def _time_to_float(tt: Any) -> float:
+            return float(_to_float_array_time([tt], t_unit)[0])
+
+        # sanitize + group jumps by time (vector sum)
+        sj_raw: list[tuple[float, np.ndarray]] = []
         for tj, dv in jumps:
-            tj_f = float(tj)
+            tj_f = _time_to_float(tj)
             if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
                 continue
             dv_arr = np.asarray(dv, dtype=float).reshape(-1)
-            if dv_arr.size != mats.K.shape[0]:
+            if dv_arr.size != n_state:
                 raise ValueError("state jump vector length mismatch")
-            sj.append((tj_f, dv_arr))
-        sj.sort(key=lambda x: x[0])
+            sj_raw.append((tj_f, dv_arr))
+        sj_raw.sort(key=lambda x: x[0])
+
+        sj: list[tuple[float, np.ndarray]] = []
+        for tj_f, dv_arr in sj_raw:
+            if sj and abs(sj[-1][0] - tj_f) <= 1e-12:
+                sj[-1] = (sj[-1][0], sj[-1][1] + dv_arr)
+            else:
+                sj.append((tj_f, dv_arr))
+
         if not sj:
-            # no effective jumps
             if spec.method == "odeint":
                 return simulate_odeint(mats, t=spec.t, A0=spec.A0, u=spec.u, odeint_kwargs=spec.odeint_kwargs)
             zoh_cache = _ZOHCacheAdapter(self._zoh_cache) if self._zoh_cache is not None else None
@@ -864,13 +875,22 @@ class SimulationManager:
         cur_t_f = t0_f
 
         def _run_segment(t_start_f: float, t_end_f: float, A0_seg: Any):
+            if abs(float(t_end_f) - float(t_start_f)) <= 1e-12:
+                return A0_seg
+
             mask = (ts_f >= t_start_f - 1e-12) & (ts_f <= t_end_f + 1e-12)
             t_seg = spec.t[mask]
             ts_seg_f = ts_f[mask]
             if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
-                t_end = (t_end_f * t_unit) if _is_qty(spec.t) else float(t_end_f)
-                t_seg = np.append(np.asarray(t_seg), t_end)
-                ts_seg_f = np.append(ts_seg_f, t_end_f)
+                if _is_qty(spec.t):
+                    mag = np.append(
+                        np.asarray(t_seg.to(t_unit).magnitude, dtype=float),
+                        float(t_end_f),
+                    )
+                    t_seg = mag * t_unit
+                else:
+                    t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
+                ts_seg_f = np.append(ts_seg_f, float(t_end_f))
 
             if spec.method == "odeint":
                 t_out_s, A_out_s = simulate_odeint(
@@ -913,18 +933,36 @@ class SimulationManager:
                     A_store[j] = A_out_s[i]
             return A_out_s[-1]
 
-        for tj_f, dv in sj:
-            A_pre = _run_segment(cur_t_f, tj_f, A0_local)
-            A0_local = np.asarray(A_pre, dtype=float).reshape(-1) + dv
+        for tj_f, dv_arr in sj:
+            if tj_f > cur_t_f + 1e-12:
+                A_pre = _run_segment(cur_t_f, tj_f, A0_local)
+            else:
+                A_pre = A0_local
+
             if hasattr(A_pre, 'units') and hasattr(A_pre, 'magnitude'):
+                A0_local = np.asarray(A_pre.magnitude, dtype=float).reshape(-1) + dv_arr
                 A0_local = A0_local * A_pre.units
+            else:
+                A0_local = np.asarray(A_pre, dtype=float).reshape(-1) + dv_arr
+
+            j_out = idx_by_time.get(float(tj_f))
+            if j_out is not None:
+                A_store[j_out] = A0_local
+
             cur_t_f = tj_f
 
-        _run_segment(cur_t_f, tf_f, A0_local)
+        if tf_f > cur_t_f + 1e-12:
+            _run_segment(cur_t_f, tf_f, A0_local)
 
         if any(x is None for x in A_store):
             raise RuntimeError('failed to fill all output samples during segmented simulation')
-        A_out = np.vstack([np.asarray(a, dtype=float).reshape(1, -1) for a in A_store])
         if hasattr(A_store[0], 'units') and hasattr(A_store[0], 'magnitude'):
+            A_out = np.vstack([
+                np.asarray(a.magnitude, dtype=float).reshape(1, -1) for a in A_store
+            ])
             A_out = A_out * A_store[0].units
+        else:
+            A_out = np.vstack([
+                np.asarray(a, dtype=float).reshape(1, -1) for a in A_store
+            ])
         return spec.t, A_out

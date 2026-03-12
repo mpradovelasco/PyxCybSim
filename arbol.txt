@@ -1,6 +1,6 @@
 Árbol de: C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
 Profundidad máxima: 3
-Generado: 02/10/2026 19:20:09
+Generado: 03/10/2026 14:05:55
 ==================================================
   .gitattributes
   .gitignore
@@ -8,6 +8,7 @@ Generado: 02/10/2026 19:20:09
   arbol.txt
   om_env.yml
   om_ml.yml
+  om_run.yml
   pyproject.toml
   README.md
   requirements.txt
@@ -24,94 +25,269 @@ Generado: 02/10/2026 19:20:09
         └── cache
             ├── lastfailed
             └── nodeids
+📁 .ruff_cache
+    ├── .gitignore
+    ├── CACHEDIR.TAG
+    └── 0.15.0
+        ├── 10014430743155081739
+        ├── 11046226300616070393
+        ├── 11705945363049053919
+        ├── 15012950672522269062
+        ├── 1544361005663442071
+        ├── 16535622546679682637
+        ├── 1967636559250691402
+        ├── 2206655789852969184
+        ├── 3632463494855212825
+        └── 8047995846748983775
 📁 .virtual_documents
     └── notebooks
+📁 .vscode
+    ├── launch.json
+    ├── settings.json
+    └── tasks.json
+📁 CybSim
+    ├── .gitignore
+    ├── Interfaces.mo
+    ├── package.mo
+    ├── package.order
+    ├── Properties.mo
+    ├── README.md
+    ├── Units.mo
+    ├── .github
+    │   └── workflows
+    │       └── backup-daily.yml
+    ├── Algsystems
+    │   ├── Adapters.mo
+    │   ├── Clocked.mo
+    │   ├── Features.mo
+    │   ├── Hybrid.mo
+    │   ├── Icons.mo
+    │   ├── Interfaces.mo
+    │   ├── Internal.mo
+    │   ├── Logical.mo
+    │   ├── package.mo
+    │   ├── package.order
+    │   ├── PKmetrics.mo
+    │   ├── SignalTools.mo
+    │   ├── Transformations.mo
+    │   └── Effects
+    │       ├── package.mo
+    │       ├── package.order
+    │       ├── PD.mo
+    │       └── RD.mo
+    ├── Artsystems
+    │   ├── Icons.mo
+    │   ├── Interfaces.mo
+    │   ├── package.mo
+    │   ├── package.order
+    │   ├── Virtual.mo
+    │   ├── Dialysis
+    │   │   ├── Ideal.mo
+    │   │   ├── package.mo
+    │   │   └── package.order
+    │   ├── DrugSystems
+    │   │   ├── Ideal.mo
+    │   │   ├── package.mo
+    │   │   └── package.order
+    │   ├── Pumps
+    │   │   ├── Ideal.mo
+    │   │   ├── package.mo
+    │   │   └── package.order
+    │   └── VascularDevices
+    │       ├── package.mo
+    │       └── package.order
+    ├── BioData
+    │   ├── Biochemical.mo
+    │   ├── Interfaces.mo
+    │   ├── IVIVEx.mo
+    │   ├── package.mo
+    │   ├── package.order
+    │   ├── Physicochemical.mo
+    │   ├── Physiology.mo
+    │   └── Scaling.mo
+    ├── Biosystems
+    │   ├── Icons.mo
+    │   ├── package.mo
+    │   ├── package.order
+    │   ├── DBio
+    │   │   ├── package.mo
+    │   │   └── package.order
+    │   ├── LBio
+    │   │   ├── Basic.bak-mo
+    │   │   ├── package.mo
+    │   │   ├── package.order
+    │   │   └── Tissues
+    │   └── PBPK
+    │       ├── Basic.mo
+    │       ├── Ideal.mo
+    │       ├── package.mo
+    │       ├── package.order
+    │       ├── Systems
+    │       └── Tissues
+    ├── Math
+    │   ├── DataFunctions.mo
+    │   ├── genFunctions.mo
+    │   ├── Geometry.mo
+    │   ├── Interfaces.mo
+    │   ├── package.mo
+    │   ├── package.order
+    │   └── Random.mo
+    ├── Mechanisms
+    │   ├── Deffs.mo
+    │   ├── package.mo
+    │   ├── package.order
+    │   ├── Utilities.mo
+    │   ├── BdaryRegion
+    │   │   ├── FullMech.mo
+    │   │   ├── Interfaces.mo
+    │   │   ├── package.mo
+    │   │   ├── package.order
+    │   │   ├── PartialMech.mo
+    │   │   └── UserMech
+    │   ├── TubRegion
+    │   │   ├── FullMech.mo
+    │   │   ├── Interfaces.mo
+    │   │   ├── package.mo
+    │   │   ├── package.order
+    │   │   ├── PartialMech.mo
+    │   │   └── UserMech
+    │   └── VolRegion
+    │       ├── FullMech.mo
+    │       ├── Interfaces.mo
+    │       ├── package.mo
+    │       ├── package.order
+    │       ├── PartialMech.mo
+    │       ├── SignalsPathways.mo
+    │       └── UserMech
+    ├── ModelBuilding
+    │   ├── BioInputs.mo
+    │   ├── Icons.mo
+    │   ├── Interfaces.mo
+    │   ├── Operation.mo
+    │   ├── package.mo
+    │   ├── package.order
+    │   ├── Population.mo
+    │   ├── Uncertainty.mo
+    │   ├── Utilities.mo
+    │   └── Templates
+    │       ├── emptyPBPKframe.mo
+    │       ├── package.mo
+    │       └── package.order
+    ├── Optimization
+    │   ├── Interfaces.mo
+    │   ├── package.mo
+    │   ├── package.order
+    │   ├── Population.mo
+    │   └── Posology
+    │       ├── package.mo
+    │       └── package.order
+    ├── QualifiedModels
+    │   ├── package.mo
+    │   └── package.order
+    ├── Resources
+    │   └── Images
+    │       ├── Algsystems
+    │       └── Artsystems
+    ├── Test
+    │   ├── frmdrBischofSim.mo
+    │   ├── frmdrBischofSimMcr.mo
+    │   ├── frmdrF2cmp.mo
+    │   ├── frmdrF2cmpLivGut.mo
+    │   ├── frmdrF2cmpLivGutClock.mo
+    │   ├── frmdrF2cmpLivGutMetrics.mo
+    │   ├── frmdrF2cmpWLogic.mo
+    │   ├── frmdrF2cmpWOtherSgn.mo
+    │   ├── frmInertialSource4FLT.mo
+    │   ├── frmStaticSource4FLT.mo
+    │   ├── package.mo
+    │   ├── package.order
+    │   └── RyuPBPKframe.mo
+    ├── UseCases
+    │   ├── package.mo
+    │   ├── package.order
+    │   ├── Internal
+    │   │   ├── package.mo
+    │   │   └── package.order
+    │   └── Papers
+    │       ├── package.mo
+    │       ├── package.order
+    │       ├── LBio
+    │       └── PBPK
+    └── User
+        ├── Algsystems.mo
+        ├── BioData.mo
+        ├── Methods.mo
+        ├── package.mo
+        └── package.order
 📁 data
     ├── .gitkeep
     ├── dataset_flipflop_study.xlsx
     ├── dataset_flipflop.csv
-    └── dataset_no_flipflop.csv
+    ├── dataset_no_flipflop.csv
+    └── straubeTMDD
+        ├── straube_nonmem.csv
+        ├── straube_nonmem.mat
+        ├── straube_nonmem.xlsx
+        ├── straube_pknca_conc.csv
+        ├── straube_pknca_dose.csv
+        ├── straube_pknca.mat
+        └── straube_pknca.xlsx
+📁 DocSources
+    ├── macros.tex
+    ├── main.aux
+    ├── main.bbl
+    ├── main.bcf
+    ├── main.blg
+    ├── main.log
+    ├── main.pdf
+    ├── main.run.xml
+    ├── main.synctex
+    ├── main.tex
+    ├── main.toc
+    ├── notation.tex
+    ├── PKMetricsDesign_User.prj
+    ├── PKMetricsDesign_User.prj.bak
+    ├── preamble.tex
+    ├── references.bib
+    ├── chapters
+    │   ├── 00_introduction.tex
+    │   ├── 01_mathematical_foundations.tex
+    │   ├── 02_software_architecture.tex
+    │   ├── 03_simulation_engine.tex
+    │   ├── 04_parametric_and_mc_studies.tex
+    │   ├── 05_dosing_events_and_datasets.tex
+    │   ├── 06_pk_metrics.tex
+    │   └── 07_modelica_and_r_integration.tex
+    ├── code
+    ├── Estructura
+    │   └── ChatGPT-BookPKMetrics.md
+    ├── figures
+    │   ├── cmp_conn_stability.png
+    │   ├── cmp_conn_stability.svg
+    │   ├── linear_pk_concept.png
+    │   ├── linear_pk_concept.svg
+    │   ├── pkmetrics_workflow_figure.tex
+    │   ├── pkmetrics_workflow.png
+    │   ├── pkmetrics_workflow.svg
+    │   ├── population_model_hierarchy.png
+    │   └── population_model_hierarchy.svg
+    └── tables
 📁 experiments
-    ├── JupyterOMTest1.ipynb
-    ├── SimulationManager_LinModel.ipynb
-    ├── SimulationManager_NonLinModel.ipynb
-    ├── SpiOMtest1.py
-    ├── SweepsTests.ipynb
-    ├── Using_llms.ipynb
-    ├── Vdis_flipflopLTIStraube_LinModel.ipynb
     ├── Vdis_flipflopLTIStraube.ipynb
-    ├── Vdis_flipflopStraube_NonLinModel.ipynb
     ├── Vdis_flipflopStraube.ipynb
-    ├── VzVss_flipflop.ipynb
-    ├── .ipynb_checkpoints
-    │   ├── exp_VzVss_flipflop-checkpoint.ipynb
-    │   ├── ExpPythonLTI_Straube_Sweep-checkpoint.py
-    │   ├── ExpPythonNL_Straube_Sweep-checkpoint.py
-    │   ├── JupyterOMTest1-checkpoint.ipynb
-    │   ├── render_md_button-checkpoint.py
-    │   ├── SimulationManager_LinModel-checkpoint.ipynb
-    │   ├── SimulationManager_NonLinModel-checkpoint.ipynb
-    │   ├── SpiOMtest1-checkpoint.py
-    │   ├── Using_llms_local_extended-checkpoint.ipynb
-    │   ├── Using_llms-checkpoint.ipynb
-    │   ├── Vdis_flipflopLTIStraube_LinModel-checkpoint.ipynb
-    │   ├── Vdis_flipflopLTIStraube-checkpoint.ipynb
-    │   ├── Vdis_flipflopStraube_NonLinModel-checkpoint.ipynb
-    │   ├── Vdis_flipflopStraube-checkpoint.ipynb
-    │   └── VzVss_flipflop-checkpoint.ipynb
-    ├── .pkmetrics_llm_cache
-    │   ├── 292c2cc130e9bf2199d5b81e2b10b1492bb09083b9e3446409a6d7794f71e6b7.json
-    │   ├── 3d7525c467c4a56671b31a5a99e13939551a8f4f16e9caf7f04033da553a68de.json
-    │   ├── 5ee7cb890e3bb202612dd26806942e4f009cbcbf03407f703efcefa5923b2264.json
-    │   ├── 61b2ba74a4f8431351efa7b4d10adbd4f00b48f8ff6d685cc5cbfe3be29a1240.json
-    │   ├── 7797892f654bae0ec6e8987f7fb166aa8b10324200d3544c2d07611b09e6e575.json
-    │   ├── ae32fdf3a5981e234468629f78afc34c3546a05b0889aaff3ead196979658159.json
-    │   ├── d933bfb2478fbed40f64815bfb71609325dc47d5fa61865ac0cc75a41098c0d7.json
-    │   └── embeddings
-    │       ├── 04be25ed50e39598ec142129f30c410dfa601d9ad84a68a885d1c9ae5eab9e6c.json
-    │       ├── 09a28f8dc09b067dcac499510878a533ffd16ffb591680f65906e980c93c0a50.json
-    │       ├── 10de663d8d25da5c24659dd1b79e203a71c30fa6bda43307f297e8a88e4bc255.json
-    │       ├── 190647ade3a7707f03741a8f263ab29b9cba1846a7b5a7beb41ec228137e203a.json
-    │       ├── 19342c38b767b9239f4e75f2e850d5ce22460934ac83e00c0cea885f04872abe.json
-    │       ├── 19d6001cb1a3918ef7637aa13c2ba07c72b4609a02c2c6f11ad7897c643deaae.json
-    │       ├── 1e6f18ad30c2d37ba6b9b6e29897b9bb530c443ca184768f6eb518d4129f4b6a.json
-    │       ├── 3c3d50bd0047db335987c97cf5d0c743d0f6aa1a4fe85090d11f477132e6d58e.json
-    │       ├── 454141fe895a30fc94aa396cf26da4277ae25fc0511b70ea0528acfce07c2b5e.json
-    │       ├── 4b7ce9486589c8c253215d507c0755caf0e4df5fb8ee3cefa5dcf0ef0c211203.json
-    │       ├── 5024b26fbfea61664aa6df4729a96713a43af6a085cfef5aaaf0822431e08256.json
-    │       ├── 533eb658f42184cf70273ef91b8f4eb810ad85b1876e75e604badb3e38a3a04b.json
-    │       ├── 55c4840906e0bf6d2348f231d5a6841777008279c5a49ee671670e39aff44102.json
-    │       ├── 57055a3f21b69d3422fad29b3157046076698e5151facac85acd55401f9cf4e2.json
-    │       ├── 5c1e67dd5ed0f00542ad619c14f43d4e591601b2275d38134a9fa0280211941c.json
-    │       ├── 655ac7634414ac4b89cd9ae4338a37d2541e44dd8331a923ac1a0e43c6cc87fd.json
-    │       ├── 6a5ecaedfd9edf220aa12c7a9cfd2657162400bfe93ceac1f55abb6ee13d6484.json
-    │       ├── 7cbea455457681df89d88cf8469498cbaedd35533680dc66ebcc6940dc3380c8.json
-    │       ├── 7d7d633e67e1dd515e2f1988a92e0b38afa853f380cbe6eec3bed60aafda312c.json
-    │       ├── 8ac7f7bd23aad3fce0f7260e13b74fa60c0b1e34260a64c4ab6ae1699d9de6e4.json
-    │       ├── 928cc4e82bb622849d5e12daeeb4cdb3d16ca8f105e306c2f5bafe922b1b15d6.json
-    │       ├── a3001c173a95caddf62c8125b24a75b3d6abc2fbe6087ab05a7c7a351b9f29ce.json
-    │       ├── a509e98c36e0cfdb71cc20ca90d29d5bf1d5fe9b725bf0d7632bbc00c52dd0c3.json
-    │       ├── aa84ce87c94d9a6ec72dc0d7fdc1538c92a098e6b0877be76c1bedfec3a6b7be.json
-    │       ├── b1a4205fb754dbdb0e497fb119ea03647fd5c18630a581af8766747e7b22d106.json
-    │       ├── b3d973eaa62d9806686c88969087c9f29f2c7ddd093158a87f6089e673b174b2.json
-    │       ├── b475417e6157b9f771c5e257a1f215bf48a3dc676ff102be3ec8c92d07b521c2.json
-    │       ├── b7b77f1deddd720f53bef9384bedb8fa06005eefc8e23f4b44563b563caf3b1c.json
-    │       ├── bd27073ab414c3867ead321be95cfcc5b8f000b14afd606607ac10bf7452a766.json
-    │       ├── bda665897840ce0ac6b7b2eb994150db6a74554f2e02e4136c1c066d2082ab2d.json
-    │       ├── c19311c860bab4f91562619577c266e479b8109c44cc7ee74673102b3e24dadc.json
-    │       ├── c7df15449d120c7a54eb9fbbf43832c5f86268b4dd454fcf27c6021db0e5dbe8.json
-    │       ├── cae1a19daff439f957825750e9d590d425b7d81bcb384b327f88ee23c2a88e2b.json
-    │       ├── dc9b710e9c7de87f5f84efa6f593d62e1fa99477f32e5513c54121ebb1a3d76e.json
-    │       ├── dda4476658892cf5f2c90f3b292693a2b58e3badb34af47dd9d7ff652dd50729.json
-    │       ├── e1a9ac5d62a6ac1a938028825f14b0506ecd764b0fcfa3ba9005a61475e53721.json
-    │       ├── e1c0fbe136dbaddcea69379a9037509f09a934e16c6f41bda9b334a0f9ac3a15.json
-    │       ├── eda439a3573bf31999cdef71625e95250a869cc3a2f5be8fe6f84e22b9f4b4ab.json
-    │       ├── ede34a0081b74e4e5f16b5fca867a42d295d3030dc1dbfbf3ee68b5d2f9d96c0.json
-    │       ├── f92bc71293188d661ab2beee1878a49ce276f8da986c2110a07fbbcdea7d0918.json
-    │       ├── fa1e409cee4d459d9ac964e2ace2a4e7109561b7c5a8cac844766a8e8b830c0b.json
-    │       ├── fa8b92f6ced423283bf848af43ce79c1e8e1875089422f54cd7c5e5852596919.json
-    │       ├── fd51c2078ffff93a9e4a9832954a16eaa3d084d087c000fa5d01adbeaa109e34.json
-    │       └── fd699558d82466cf072b38fdb68bcd97b44afd85b9be834a5223731a774494ae.json
+    ├── explore
+    │   ├── FMU_Inspect_and_Simulate_Demo.ipynb
+    │   ├── JupyterOMTest1.ipynb
+    │   ├── SimulationManager_LinModel.ipynb
+    │   ├── SimulationManager_NonLinModel.ipynb
+    │   ├── SpiOMtest1.py
+    │   ├── StraubeHybrid_dataset.ipynb
+    │   ├── SweepsTests.ipynb
+    │   ├── Using_llms.ipynb
+    │   ├── Vdis_flipflopLTIStraube_LinModel.ipynb
+    │   ├── Vdis_flipflopLTIStraube_TmddHybridSplit.ipynb
+    │   ├── Vdis_flipflopStraube_NonLinModel.ipynb
+    │   └── VzVss_flipflop.ipynb
     ├── images
     │   └── Figure2Straube.png
     └── sim_output
@@ -247,176 +423,142 @@ Generado: 02/10/2026 19:20:09
         └── Test.o
 📁 figures
     └── .gitkeep
-📁 genScripts
-    ├── .gitkeep
-    ├── example.py
-    ├── __pycache__
-    │   └── ai_helper.cpython-312.pyc
-    └── .ipynb_checkpoints
-        ├── dual_provider_demo-checkpoint.py
-        ├── example-checkpoint.py
-        ├── llm_rag_demo-checkpoint.py
-        └── test_local_provider_smoke-checkpoint.py
-📁 llm
+📁 pkmetrics
     ├── __init__.py
-    ├── ai_helper.py
-    ├── cache.py
-    ├── client.py
-    ├── config.py
-    ├── rag.py
     ├── __pycache__
-    │   ├── __init__.cpython-312.pyc
-    │   ├── ai_helper.cpython-312.pyc
-    │   ├── cache.cpython-312.pyc
-    │   ├── client.cpython-312.pyc
-    │   ├── config.cpython-312.pyc
-    │   └── rag.cpython-312.pyc
-    ├── .ipynb_checkpoints
-    │   ├── __init__-checkpoint.py
-    │   ├── ai_helper-checkpoint.py
-    │   ├── cache-checkpoint.py
-    │   ├── client-checkpoint.py
-    │   ├── config-checkpoint.py
-    │   └── rag-checkpoint.py
-    ├── providers
+    │   └── __init__.cpython-312.pyc
+    ├── config
+    │   ├── paths.py
+    │   └── __pycache__
+    │       └── paths.cpython-312.pyc
+    ├── llm
     │   ├── __init__.py
-    │   ├── base.py
-    │   ├── gemini_provider.py
-    │   ├── groq_provider.py
-    │   ├── local_http_provider.py
-    │   ├── openai_provider.py
+    │   ├── ai_helper.py
+    │   ├── cache.py
+    │   ├── client.py
+    │   ├── config.py
+    │   ├── rag.py
     │   ├── __pycache__
     │   │   ├── __init__.cpython-312.pyc
-    │   │   ├── base.cpython-312.pyc
-    │   │   ├── gemini_provider.cpython-312.pyc
-    │   │   ├── groq_provider.cpython-312.pyc
-    │   │   ├── local_http_provider.cpython-312.pyc
-    │   │   └── openai_provider.cpython-312.pyc
-    │   └── .ipynb_checkpoints
-    │       └── local_http_provider-checkpoint.py
-    └── tests
-        ├── test_local_provider_smoke.py
-        ├── __pycache__
-        │   └── test_local_provider_smoke.cpython-312-pytest-9.0.2.pyc
-        └── .ipynb_checkpoints
-            └── test_local_provider_smoke-checkpoint.py
-📁 metrics
-    ├── __init__.py
-    ├── acc.py
-    ├── fabs.py
-    ├── moments.py
-    ├── mrt.py
-    ├── vdis.py
-    ├── __pycache__
-    │   ├── __init__.cpython-311.pyc
-    │   ├── __init__.cpython-312.pyc
-    │   ├── moments.cpython-311.pyc
-    │   ├── moments.cpython-312.pyc
-    │   ├── vdis.cpython-311.pyc
-    │   └── vdis.cpython-312.pyc
-    └── .ipynb_checkpoints
-        ├── __init__-checkpoint.py
-        ├── moments-checkpoint.py
-        └── vdis-checkpoint.py
-📁 models_mo
-    └── .gitkeep
-📁 models_py
-    ├── __init__.py
-    ├── .gitkeep
-    ├── lin2cmp.py
-    ├── lin3cmp.py
-    ├── linmodels.py
-    ├── linoperators.py
-    ├── nolinmodels.py
-    ├── __pycache__
-    │   ├── __init__.cpython-311.pyc
-    │   ├── __init__.cpython-312.pyc
-    │   ├── lin2cmp.cpython-312.pyc
-    │   ├── lin3cmp.cpython-311.pyc
-    │   ├── lin3cmp.cpython-312.pyc
-    │   ├── linmodels.cpython-312.pyc
-    │   ├── linoperators.cpython-311.pyc
-    │   ├── linoperators.cpython-312.pyc
-    │   └── nolinmodels.cpython-312.pyc
-    ├── .ipynb_checkpoints
-    │   ├── __init__-checkpoint.py
-    │   ├── interfaces-checkpoint.py
-    │   ├── lin2cmp-checkpoint.py
-    │   ├── lin3cmp-checkpoint.py
-    │   ├── linmodels-checkpoint.py
-    │   └── linoperators-checkpoint.py
-    └── models
+    │   │   ├── ai_helper.cpython-312.pyc
+    │   │   ├── cache.cpython-312.pyc
+    │   │   ├── client.cpython-312.pyc
+    │   │   ├── config.cpython-312.pyc
+    │   │   └── rag.cpython-312.pyc
+    │   ├── providers
+    │   │   ├── __init__.py
+    │   │   ├── base.py
+    │   │   ├── gemini_provider.py
+    │   │   ├── groq_provider.py
+    │   │   ├── local_http_provider.py
+    │   │   ├── openai_provider.py
+    │   │   └── __pycache__
+    │   └── tests
+    │       └── test_local_provider_smoke.py
+    ├── metrics
+    │   ├── __init__.py
+    │   ├── acc.py
+    │   ├── fabs.py
+    │   ├── moments.py
+    │   ├── mrt.py
+    │   ├── vdis.py
+    │   └── __pycache__
+    │       ├── __init__.cpython-312.pyc
+    │       ├── moments.cpython-312.pyc
+    │       └── vdis.cpython-312.pyc
+    ├── models_mo
+    │   ├── __init__.py
+    │   ├── .gitkeep
+    │   ├── export_fmu.py
+    │   ├── fmu_tools.py
+    │   ├── __pycache__
+    │   │   ├── __init__.cpython-312.pyc
+    │   │   ├── export_fmu.cpython-312.pyc
+    │   │   └── fmu_tools.cpython-312.pyc
+    │   └── models
+    │       └── fmu
+    ├── models_py
+    │   ├── __init__.py
+    │   ├── .gitkeep
+    │   ├── hybridmodels.py
+    │   ├── lin2cmp.py
+    │   ├── lin3cmp.py
+    │   ├── linmodels.py
+    │   ├── linoperators.py
+    │   ├── nolinmodels.py
+    │   ├── __pycache__
+    │   │   ├── __init__.cpython-312.pyc
+    │   │   ├── hybridmodels.cpython-312.pyc
+    │   │   ├── lin2cmp.cpython-312.pyc
+    │   │   ├── lin3cmp.cpython-312.pyc
+    │   │   ├── linmodels.cpython-312.pyc
+    │   │   ├── linoperators.cpython-312.pyc
+    │   │   └── nolinmodels.cpython-312.pyc
+    │   └── models
+    │       ├── __init__.py
+    │       ├── straubeLTI.py
+    │       ├── straubeTMDD.py
+    │       └── __pycache__
+    ├── models_r
+    │   └── .gitkeep
+    ├── modules_py
+    │   ├── __init__.py
+    │   ├── .gitkeep
+    │   ├── benchmarks.py
+    │   └── clean.py
+    ├── ownSetting
+    │   ├── __init__.py
+    │   ├── units.py
+    │   └── __pycache__
+    │       ├── __init__.cpython-312.pyc
+    │       └── units.cpython-312.pyc
+    └── scenarios
         ├── __init__.py
-        ├── straubeLTI.py
-        ├── straubeTMDD.py
+        ├── datasets.py
+        ├── dose_events.py
+        ├── input_compiler.py
+        ├── input_options.py
+        ├── montecarlo.py
+        ├── preprocess.py
+        ├── runners.py
+        ├── sweeps.py
         ├── __pycache__
         │   ├── __init__.cpython-312.pyc
-        │   ├── straubeLTI.cpython-312.pyc
-        │   └── straubeTMDD.cpython-312.pyc
-        └── .ipynb_checkpoints
-            ├── __init__-checkpoint.py
-            ├── straube_tmdd-checkpoint.py
-            └── straubeLTI-checkpoint.py
-📁 models_r
-    └── .gitkeep
-📁 modules_py
-    ├── __init__.py
-    ├── .gitkeep
-    ├── benchmarks.py
-    ├── clean.py
-    ├── __pycache__
-    │   ├── __init__.cpython-312.pyc
-    │   ├── benchmarks.cpython-312.pyc
-    │   ├── clean.cpython-312.pyc
-    │   └── general.cpython-312.pyc
-    └── .ipynb_checkpoints
-📁 ownSetting
-    ├── __init__.py
-    ├── .gitkeep
-    ├── units.py
-    ├── __pycache__
-    │   ├── __init__.cpython-312.pyc
-    │   ├── units.cpython-311.pyc
-    │   └── units.cpython-312.pyc
-    └── .ipynb_checkpoints
-        ├── __init__-checkpoint.py
-        └── units-checkpoint.py
+        │   ├── datasets.cpython-312.pyc
+        │   ├── dose_events.cpython-312.pyc
+        │   ├── input_compiler.cpython-312.pyc
+        │   ├── input_options.cpython-312.pyc
+        │   ├── preprocess.cpython-312.pyc
+        │   ├── runners.cpython-312.pyc
+        │   └── sweeps.cpython-312.pyc
+        └── engines
+            ├── __init__.py
+            ├── simulation_manager_nl.py
+            ├── simulation_manager_split.py
+            ├── simulation_manager.py
+            └── __pycache__
 📁 pkmetrics.egg-info
     ├── dependency_links.txt
     ├── PKG-INFO
     ├── requires.txt
     ├── SOURCES.txt
     └── top_level.txt
-📁 scenarios
-    ├── __init__.py
-    ├── montecarlo.py
-    ├── sweeps.py
-    ├── __pycache__
-    │   ├── __init__.cpython-311.pyc
-    │   ├── __init__.cpython-312.pyc
-    │   ├── datasets.cpython-311.pyc
-    │   ├── datasets.cpython-312.pyc
-    │   ├── montecarlo.cpython-312.pyc
-    │   └── sweeps.cpython-312.pyc
-    ├── .ipynb_checkpoints
-    │   ├── __init__-checkpoint.py
-    │   ├── datasets-checkpoint.py
-    │   ├── designs-checkpoint.py
-    │   ├── montecarlo-checkpoint.py
-    │   ├── protocols-checkpoint.py
-    │   └── run-checkpoint.py
-    └── engines
-        ├── __init__.py
-        ├── simulation_manager_nl.py
-        ├── simulation_manager.py
-        ├── __pycache__
-        │   ├── __init__.cpython-312.pyc
-        │   ├── simulation_manager_nl.cpython-312.pyc
-        │   └── simulation_manager.cpython-312.pyc
-        └── .ipynb_checkpoints
-            ├── __init__-checkpoint.py
-            ├── python_lti-checkpoint.py
-            ├── python_nl-checkpoint.py
-            └── simulation_manager-checkpoint.py
+📁 scripts
+    └── example.py
 📁 tests
-    └── test_sweeps.py
+    ├── conftest.py
+    ├── test_fmu_interface.py
+    ├── test_fmu_run_smoke.py
+    ├── test_input_compiler_and_state_jumps.py
+    ├── test_nl_dose_events_u_dim.py
+    ├── test_pwconst_snap.py
+    ├── test_runners.py
+    ├── test_split_engine.py
+    ├── test_sweeps.py
+    └── __pycache__
+        ├── conftest.cpython-312-pytest-9.0.2.pyc
+        ├── test_fmu_interface.cpython-312-pytest-9.0.2.pyc
+        ├── test_fmu_run_smoke.cpython-312-pytest-9.0.2.pyc
+        ├── test_pwconst_snap.cpython-312-pytest-9.0.2.pyc
+        ├── test_sweeps.cpython-312-pytest-9.0.2.pyc
+        └── test_sweeps.cpython-312.pyc

@@ -140,7 +140,7 @@ def _isfinite(x: Any) -> bool:
     except Exception:
         return False
 
-def _copy_meta(meta: dict[str, Any]) -> dict[str, Any]:
+def _copy_meta_dict(meta: dict[str, Any]) -> dict[str, Any]:
     # shallow copy: suficiente para evitar aliasing del dict raíz
     return dict(meta) if meta else {}
 
@@ -175,7 +175,7 @@ def normalize_dose_event(e: DoseEvent, *, tol_amt: float = 1e-12) -> DoseEvent:
             raise ValueError("bolus event cannot have tinf>0 (set rate or remove tinf).")
         if amt is None:
             raise ValueError("bolus event requires amt.")
-        return replace(e, rate=None, tinf=None, amt=amt, bolus_dt=bolus_dt, meta=_copy_meta(e.meta))
+        return replace(e, rate=None, tinf=None, amt=amt, bolus_dt=bolus_dt, meta=_copy_meta_dict(e.meta))
 
     # Infusion
     if tinf is None or tinf == 0.0:
@@ -185,7 +185,7 @@ def normalize_dose_event(e: DoseEvent, *, tol_amt: float = 1e-12) -> DoseEvent:
     else:
         if abs(amt - rate * tinf) > tol_amt * max(1.0, abs(amt), abs(rate * tinf)):
             raise ValueError("inconsistent amt vs rate*tinf in infusion event.")
-    return replace(e, rate=rate, tinf=tinf, amt=amt, bolus_dt=None, meta=_copy_meta(e.meta))
+    return replace(e, rate=rate, tinf=tinf, amt=amt, bolus_dt=None, meta=_copy_meta_dict(e.meta))
 
 
 def normalize_event(e: DoseLikeEvent) -> DoseLikeEvent:
@@ -262,7 +262,7 @@ def infusion(
     tag: str | None = None,
     **kw: Any,
 ) -> DoseEvent:
-    return ev(time=time, amt=amt, rate=rate, tinf=tinf, cmt=cmt, tag=tag, **kw)
+    return ev(time=time, amt=amt, rate=rate, tinf=tinf, bolus_dt=bolus_dt, cmt=cmt, tag=tag, **kw)
 
 
 def ufun_event(
@@ -286,6 +286,142 @@ def ufun_event(
         meta={} if meta is None else dict(meta),
     )
 
+
+@dataclass(frozen=True, slots=True)
+class DoseEventUnits:
+    """
+    Unit context for unit-aware event builders.
+
+    Parameters
+    ----------
+    time_unit:
+        Internal time unit expected by DoseEvent.time / ii / tinf.
+    amt_unit:
+        Internal amount unit expected by DoseEvent.amt.
+    rate_unit:
+        Internal rate unit expected by DoseEvent.rate.
+
+    Notes
+    -----
+    These helpers are intentionally a thin facade:
+    they convert quantities to floats in the requested internal units and then
+    delegate to the existing numeric builders `ev`, `bolus`, `infusion`.
+    """
+    time_unit: Any
+    amt_unit: Any
+    rate_unit: Any
+
+
+def _is_quantity(x: Any) -> bool:
+    return hasattr(x, "to") and hasattr(x, "magnitude")
+
+def _to_float_in_unit(x: Any, unit: Any, *, name: str) -> float:
+    if _is_quantity(x):
+        return float(x.to(unit).magnitude)
+    try:
+        return float(x)
+    except Exception as exc:
+        raise TypeError(f"{name} must be a real number or a Quantity; got {type(x)!r}") from exc
+
+def ev_q(
+    *,
+    units: DoseEventUnits,
+    time: Any = 0.0,
+    amt: Any | None = None,
+    cmt: int = 1,
+    evid: int = 1,
+    rate: Any | None = None,
+    tinf: Any | None = None,
+    bolus_dt: Any | None = None,
+    ii: Any | None = None,
+    addl: int | None = None,
+    ss: int | bool | None = None,
+    tag: str | None = None,
+    id: int | str | None = None,
+    meta: dict[str, Any] | None = None,
+) -> DoseEvent:
+    """
+    Unit-aware DoseEvent builder.
+
+    All quantity-like fields are converted to floats in `units`.
+    Scalar numeric inputs are interpreted as already being in the target units.
+    """
+    time_f = _to_float_in_unit(time, units.time_unit, name="time")
+    amt_f = None if amt is None else _to_float_in_unit(amt, units.amt_unit, name="amt")
+    rate_f = None if rate is None else _to_float_in_unit(rate, units.rate_unit, name="rate")
+    tinf_f = None if tinf is None else _to_float_in_unit(tinf, units.time_unit, name="tinf")
+    ii_f = None if ii is None else _to_float_in_unit(ii, units.time_unit, name="ii")
+    bolus_dt_f = None if bolus_dt is None else _to_float_in_unit(bolus_dt, units.time_unit, name="bolus_dt")
+
+    return ev(
+        time=time_f,
+        amt=amt_f,
+        cmt=cmt,
+        evid=evid,
+        rate=rate_f,
+        tinf=tinf_f,
+        bolus_dt=bolus_dt_f,
+        ii=ii_f,
+        addl=addl,
+        ss=ss,
+        tag=tag,
+        id=id,
+        meta=meta,
+    )
+
+
+def bolus_q(
+    time: Any,
+    amt: Any,
+    *,
+    units: DoseEventUnits,
+    cmt: int = 1,
+    tag: str | None = None,
+    bolus_dt: Any | None = None,
+    **kw: Any,
+) -> DoseEvent:
+    """
+    Unit-aware bolus builder.
+    """
+    return ev_q(
+        units=units,
+        time=time,
+        amt=amt,
+        cmt=cmt,
+        rate=None,
+        tinf=None,
+        bolus_dt=bolus_dt,
+        tag=tag,
+        **kw,
+    )
+
+
+def infusion_q(
+    time: Any,
+    *,
+    units: DoseEventUnits,
+    amt: Any | None = None,
+    rate: Any | None = None,
+    tinf: Any | None = None,
+    bolus_dt: Any | None = None,
+    cmt: int = 1,
+    tag: str | None = None,
+    **kw: Any,
+) -> DoseEvent:
+    """
+    Unit-aware infusion builder.
+    """
+    return ev_q(
+        units=units,
+        time=time,
+        amt=amt,
+        rate=rate,
+        tinf=tinf,
+        bolus_dt=bolus_dt,
+        cmt=cmt,
+        tag=tag,
+        **kw,
+    )
 
 # -----------------------
 # Repetition realization
@@ -420,7 +556,7 @@ class EventSelector:
             return False
         return True
 
-def _copy_meta(e: DoseEvent) -> DoseEvent:
+def _copy_event_meta(e: DoseEvent) -> DoseEvent:
     # DoseEvent is frozen but meta dict is mutable; copy defensively.
     return e if not getattr(e, "meta", None) else replace(e, meta=dict(e.meta))
 
@@ -443,13 +579,13 @@ def scale_events(
 
     for e0 in events:
         e = normalize_dose_event(e0)
-        e = _copy_meta(e)  # ✅ defensive copy even if factor==1
+        e = _copy_event_meta(e)  # ✅ defensive copy even if factor==1
 
         if sel.match(e) and f != 1.0:
             amt = None if e.amt is None else float(e.amt) * f
             rate = None if e.rate is None else float(e.rate) * f
             e = normalize_dose_event(replace(e, amt=amt, rate=rate))  # re-normalize
-            e = _copy_meta(e)  # ✅ ensure meta is still a fresh dict after replace/normalize
+            e = _copy_event_meta(e)  # ✅ ensure meta is still a fresh dict after replace/normalize
 
         out.append(e)
 
@@ -516,3 +652,35 @@ def combine_dose_events(
 
     events.sort(key=_key)
     return events
+
+__all__ = [
+    # core types
+    "DoseEvent",
+    "UFunctionEvent",
+    "DoseLikeEvent",
+
+    # builders
+    "ev",
+    "bolus",
+    "infusion",
+    "ufun_event",
+
+    # unit-aware builders
+    "DoseEventUnits",
+    "ev_q",
+    "bolus_q",
+    "infusion_q",
+
+    # realization
+    "realize_addl",
+
+    # u(t) segmentation
+    "InputFunctionSpec",
+    "from_u_function_segmented",
+
+    # hierarchy utilities
+    "EventSelector",
+    "scale_events",
+    "shift_times",
+    "combine_dose_events",
+]

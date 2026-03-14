@@ -40,7 +40,7 @@ def test_nested_plan_crossover_structure():
 def test_montecarlo_node_is_reproducible():
     from pkmetrics.scenarios.sweeps import MonteCarloNode, SweepPlan, generate_cases
 
-    def sampler(rng, ctx):
+    def sampler(rng, ctx, i):
         # deterministic given rng
         return {"x": float(rng.normal())}
 

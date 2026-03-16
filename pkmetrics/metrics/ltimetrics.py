@@ -1,5 +1,5 @@
 """
-metrics.vdis.py
+metrics.ltimetrics.py
 Métricas Vss, Vz, CL y CLz para sistemas LTI generales (y formas cerradas mamilares).
 
 Convenciones clave:
@@ -17,6 +17,13 @@ import numpy as np
 from numpy.linalg import eig, solve
 
 from pkmetrics.ownSetting.units import strip_units_array, is_quantity  # is_quantity: duck-typing
+
+
+def _has_quantity_elements(x) -> bool:
+    if is_quantity(x):
+        return True
+    arr = np.asarray(x, dtype=object)
+    return arr.size > 0 and any(is_quantity(v) for v in arr.ravel())
 
 
 # -----------------------------------------------------------------------------
@@ -596,31 +603,32 @@ def CL_general_matrix(
     eps: float = 1e-12,
 ) -> float:
     """
-    CL sistémico con respecto al central compartment. 
-    
-    Use equation (351) and thus it considers the input structure B and u. u affects as vector.
-    In the case of u = None, then the j channel is used as input.
+    Systemic clearance referred to the central concentration output.
+
+    For the impulse response associated with the input direction û,
+    the effective dose is D_eff = 1^T B û and
+
+        CL = D_eff / AUC .
     """
     K, B = _sanitize_KBC(K, B)
-    n, _ = B.shape
-    c0 = int(central_idx) - 1
-    C = _C_central_conc_row(n, V1, c0)
-
+    
     uhat = _u_direction(B, u, j, eps=eps)
     Bu = B @ uhat
-    # AUC impulse from 0 to infinite
-    AUC = -(C @ solve(K, Bu))[0, 0]  # dimension (1,1)
+
+    AUC, _ = AUC_AUMC_impulse_matrix(
+        K, B, V1, central_idx=central_idx, u=uhat, j=None, eps=eps
+    )
     if not np.isfinite(AUC) or abs(AUC) <= eps:
         raise ValueError(f"AUC non-finite or ~0 (AUC={AUC}).")
 
-    Dose = np.sum(Bu)
-    if not np.isfinite(Dose) or Dose <= 0:
-        raise ValueError(f"Non-physical effective dose (Dose={Dose}).")
+    dose_eff = float(np.sum(Bu))
+    if not np.isfinite(dose_eff) or dose_eff <= 0:
+        raise ValueError(f"Non-physical effective dose (dose_eff={dose_eff}).")
 
-    CL = Dose / AUC
+    CL = dose_eff / AUC
     if not np.isfinite(CL) or CL <= 0:
         raise ValueError(f"Non-physical CL: {CL}.")
-    return CL
+    return float(CL)
 
 
 def CLz_general_matrix(
@@ -707,7 +715,7 @@ def clearances_general_matrix(
 # Flip-flop detector (con soporte opcional de unidades)
 # -----------------------------------------------------------------------------
 def _convert_quantity_array(X, target_unit):
-    if not is_quantity(X):
+    if not _has_quantity_elements(X):
         return X
     X = np.asarray(X, dtype=object)
     out = np.empty_like(X, dtype=object)
@@ -719,7 +727,7 @@ def _convert_quantity_array(X, target_unit):
 
 def detect_flipflop_matrix(K_core, ka, *, eps: float = 1e-12, rate_unit=None):
     """Flip-flop si ka < min lambda_pos(K_core). Devuelve (is_flipflop, ka_num, lambda_min_num)."""
-    K_core_has_units = is_quantity(K_core)
+    K_core_has_units = _has_quantity_elements(K_core)
     ka_has_units = is_quantity(ka)
 
     if rate_unit is None:

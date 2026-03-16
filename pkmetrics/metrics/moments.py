@@ -33,6 +33,13 @@ def _validate_time_conc(t: np.ndarray, c: np.ndarray) -> tuple[np.ndarray, np.nd
 
     return t, c
 
+
+def _validate_tail_fraction(tail_fraction: float) -> float:
+    tail_fraction = float(tail_fraction)
+    if not (0.0 < tail_fraction < 1.0):
+        raise ValueError("tail_fraction must satisfy 0 < tail_fraction < 1.")
+    return tail_fraction
+
 def _poly_int_linear(alpha: float, beta: float, t0: float, t1: float, m: int) -> float:
     """
     Integral_{t0}^{t1} t^m * (alpha + beta*t) dt  (exact for integer m>=0)
@@ -136,6 +143,7 @@ def _exp_tail(t: np.ndarray, c: np.ndarray, moment_order: int = 0, tail_fraction
     if m < 0 or m != moment_order:
         raise ValueError("moment_order must be an integer >= 0.")
 
+    tail_fraction = _validate_tail_fraction(tail_fraction)
     n = len(t)
     tail_idx = int(tail_fraction * n)
 
@@ -203,6 +211,7 @@ def moment(
     c_arr = strip_units_array(c)
     
     t_arr, c_arr = _validate_time_conc(t_arr, c_arr) # assure 1D, t monotonic, and equal lenghts, Nan/Inf
+    tail_fraction = _validate_tail_fraction(tail_fraction)
 
     m0 = _luld_segments(t_arr, c_arr, moment_order=moment_order)
     if tail:

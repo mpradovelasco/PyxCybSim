@@ -30,5 +30,5 @@ __all__ = [
     "clearances_general_matrix",
 ]
 
-from .moments import auc, aumc
-__all__.extend(["auc","aumc"])
+from .moments import moment, auc, aumc
+__all__.extend(["moment", "auc", "aumc"])

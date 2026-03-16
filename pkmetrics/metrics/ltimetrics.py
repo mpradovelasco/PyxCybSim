@@ -129,6 +129,40 @@ def _check_mammillary_structure_doc(K: np.ndarray, c: int, *, eps: float = 1e-12
 
 
 # -----------------------------------------------------------------------------
+# AUC/AUMC (salida central)
+# -----------------------------------------------------------------------------
+def AUC_AUMC_impulse_matrix(
+    K: np.ndarray,
+    B: np.ndarray,
+    V1: float,
+    *,
+    central_idx: int = 1,   # 1-based
+    u: np.ndarray | None = None,
+    j: int | None = 1,   # 1-based canal si u es None
+    eps: float = 1e-12,
+) -> tuple[float, float]:
+    """
+    (AUC, AUMC) de respuesta a impulso de 0 a infinito sobre concentración central.
+
+    Se introduce en este módulo porque se basa en el calculo canónico, sobre
+    la estructura matricial, en vez de usar valores muestreados de la señal.
+    """
+    K, B = _sanitize_KBC(K, B)
+    n, _ = B.shape
+    c0 = int(central_idx) - 1
+    C = _C_central_conc_row(n, V1, c0)
+    uhat = _u_direction(B, u, j, eps=eps)
+
+    Bu = B @ uhat
+    X = solve(K, Bu)              # K^{-1} B uhat
+    AUC = float((C @ (-X)).item())
+
+    Y = solve(K, X)               # K^{-2} B uhat
+    AUMC = float((C @ Y).item())
+    return AUC, AUMC
+
+
+# -----------------------------------------------------------------------------
 # Vss (general)
 # -----------------------------------------------------------------------------
 def Vss_general_matrix(
@@ -362,39 +396,6 @@ def Vz_flipflop_matrix(
         raise ValueError(f"Non-physical Vz: {Vz}. Check K_ext/sign convention/structure.")
     return Vz
 
-
-# -----------------------------------------------------------------------------
-# AUC/AUMC (salida central)
-# -----------------------------------------------------------------------------
-def AUC_AUMC_impulse_matrix(
-    K: np.ndarray,
-    B: np.ndarray,
-    V1: float,
-    *,
-    central_idx: int = 1,   # 1-based
-    u: np.ndarray | None = None,
-    j: int | None = 1,   # 1-based canal si u es None
-    eps: float = 1e-12,
-) -> tuple[float, float]:
-    """
-    (AUC, AUMC) de respuesta a impulso de 0 a infinito sobre concentración central.
-
-    Se introduce en este módulo porque se basa en el calculo canónico, sobre
-    la estructura matricial, en vez de usar valores muestreados de la señal.
-    """
-    K, B = _sanitize_KBC(K, B)
-    n, _ = B.shape
-    c0 = int(central_idx) - 1
-    C = _C_central_conc_row(n, V1, c0)
-    uhat = _u_direction(B, u, j, eps=eps)
-
-    Bu = B @ uhat
-    X = solve(K, Bu)              # K^{-1} B uhat
-    AUC = float((C @ (-X)).item())
-
-    Y = solve(K, X)               # K^{-2} B uhat
-    AUMC = float((C @ Y).item())
-    return AUC, AUMC
 
 
 # -----------------------------------------------------------------------------

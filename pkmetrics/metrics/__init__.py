@@ -1,7 +1,7 @@
 # metrics/__init__.py
 
 # API pública mínima (reexport opcional)
-from .vdis import (
+from .ltimetrics import (
     Vss_general_matrix, 
     Vss_channel_matrix, 
     Vz_no_flipflop_matrix, 

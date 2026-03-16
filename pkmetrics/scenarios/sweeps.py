@@ -300,21 +300,3 @@ class MonteCarloNode:
             yield od, md
 
 
-@dataclass(frozen=True)
-class MapNode:
-    """Programmatic node: emits overrides/meta by evaluating a function.
-
-    The function is called as ``fn(ctx, rng=rng)`` and must return
-    (overrides_delta, meta_delta).
-    """
-
-    name: str
-    fn: Callable[[Mapping[str, Any], np.random.Generator], IterItem]
-    n: int = 1
-
-    def iter_items(self, ctx: Mapping[str, Any], *, rng: np.random.Generator) -> Iterable[IterItem]:
-        for _ in range(self.n):
-            od, md = self.fn(ctx, rng)
-            md = dict(md)
-            md.setdefault("level", self.name)
-            yield dict(od), md

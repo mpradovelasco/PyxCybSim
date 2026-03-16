@@ -36,7 +36,10 @@ om = ["OMPython"]
 # FMU integration
 fmi = ["fmpy>=0.3"]
 
-all = ["pkmetrics[excel,llm,om,jupyter,dev]"]
+# R 
+r = ["rpy2"]
+
+all = ["pkmetrics[excel,llm,om,jupyter,dev,fmi,r]"]
 
 [tool.setuptools]
 include-package-data = true

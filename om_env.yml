@@ -28,6 +28,10 @@ dependencies:
   - pydantic
   - pytest
   - ruff
+  
+  # --- R / NCA bridge ---
+  - r-base
+  - rpy2
 
   # --- Jupyter ---
   - jupyterlab

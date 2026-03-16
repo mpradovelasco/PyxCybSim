@@ -23,20 +23,24 @@ class REngine:
         return cls._instance
 
     def _initialize(self):
-        # Activar la conversión automática entre Pandas y R
-        pandas2ri.activate()
-        
-        # Importar librerías base
+        # Importar librerías base de R sin activar el conversor globalmente
         self.base = importr('base')
-        
+        current_lib_paths = self.base.libPaths()
         try:
             self.pknca = importr('PKNCA')
             logger.info("PKNCA importado correctamente en el entorno R.")
         except Exception as e:
-            logger.error(f"Fallo al importar PKNCA en R. ¿Está instalado en el entorno de R? Detalle: {e}")
+            logger.error(f"Fallo al importar PKNCA en R. Detalle: {e}")
+            # Diagnóstico automático para que veas dónde está buscando Python
+            print("\n--- DIAGNÓSTICO DE RUTAS DE R ---")
+            print("Python está buscando paquetes de R en estas carpetas:")
+            for path in current_lib_paths:
+                print(f"- {path}")
+            print("---------------------------------\n")
             raise ImportError(
                 "No se encontró el paquete PKNCA en R. \n"
-                "Para instalarlo, abre una consola de R y ejecuta: install.packages('PKNCA')"
+                "Revisa el diagnóstico de rutas arriba. Si instalaste PKNCA en otra carpeta, "
+                "necesitas asegurarte de que esa carpeta esté en las rutas (libPaths) de R."
             )
             
     def get_pknca(self):

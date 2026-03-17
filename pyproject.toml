@@ -24,7 +24,7 @@ dependencies = [
 [project.optional-dependencies]
 # Matches your om_env.yml content, but keeps non-library tooling optional.
 jupyter = ["jupyterlab", "ipykernel", "widgetsnbextension", "jupyterlab_widgets"]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "nbstripout"]
 excel = ["openpyxl"]
 
 # Matches your om_env.yml pip section (note google-genai naming + jupyter-ai beta pin).

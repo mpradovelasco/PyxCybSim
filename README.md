@@ -60,11 +60,21 @@ cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
 python -m pip install -e ".[all]"
 ```
 
-### Launch JupyterLab
+### Config nbstripout 
+
+This app. avoids the version of output modifications in Notebooks. Execute from root of PKMetrics:
+
+```
+./setup_nbstripout.bat
+```
+
+### Launch JupyterLab or  VSCode as needed
 
 ```
 jupyter lab
 ```
+
+VSCode is started from GUI as Windows app.
 
 ------
 
@@ -88,7 +98,15 @@ conda activate spyder_env
 
 ```
 cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
-python -m pip install -e ".[excel,dev,llm,om]"
+python -m pip install -e ".[all]"
+```
+
+### Config nbstripout 
+
+This app. avoids the version of output modifications in Notebooks. Execute from root of PKMetrics:
+
+```
+./setup_nbstripout.bat
 ```
 
 ### Launch Spyder

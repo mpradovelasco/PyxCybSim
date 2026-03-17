@@ -4,3 +4,10 @@
 # Puedes sobreescribir para archivos específicos si es necesario
 *.bat text eol=crlf
 *.cmd text eol=crlf
+
+# Elimino versionado de outputs en ipynb
+*.ipynb filter=nbstripout
+
+
+*.zpln filter=nbstripout
+*.ipynb diff=ipynb

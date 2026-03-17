@@ -28,6 +28,7 @@ dependencies:
   - pydantic
   - pytest
   - ruff
+  - nbstripout
   
   # --- R / NCA bridge ---
   - r-base

@@ -28,7 +28,8 @@ dev = ["pytest", "ruff", "nbstripout"]
 excel = ["openpyxl"]
 
 # Matches your om_env.yml pip section (note google-genai naming + jupyter-ai beta pin).
-llm = ["openai", "google-genai", "groq", "jupyter-ai[all]==3.0.0b9"]
+# llm = ["openai", "google-genai", "groq", "jupyter-ai[all]==3.0.0b9"]
+llm = ["openai", "google-genai", "groq", "jupyter-ai==3.0.0b9"]
 
 # Not in om_env.yml, but commonly needed for OpenModelica integration.
 om = ["OMPython"]
@@ -39,7 +40,15 @@ fmi = ["fmpy>=0.3"]
 # R 
 r = ["rpy2"]
 
-all = ["pkmetrics[excel,llm,om,jupyter,dev,fmi,r]"]
+all = [
+  "pkmetrics[excel]",
+  "pkmetrics[llm]",
+  "pkmetrics[om]",
+  "pkmetrics[jupyter]",
+  "pkmetrics[dev]",
+  "pkmetrics[fmi]",
+  "pkmetrics[r]"
+]
 
 [tool.setuptools]
 include-package-data = true

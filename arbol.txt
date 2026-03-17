@@ -1,17 +1,19 @@
 Árbol de: C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
 Profundidad máxima: 3
-Generado: 03/10/2026 14:05:55
+Generado: 03/17/2026 17:19:44
 ==================================================
   .gitattributes
   .gitignore
   .jupyter_ystore.db
   arbol.txt
+  normalize_notebooks.py
   om_env.yml
   om_ml.yml
   om_run.yml
   pyproject.toml
   README.md
   requirements.txt
+  setup_nbstripout.bat
   spyder_env.yml
   treefolders.ps1
 📁 .ipynb_checkpoints
@@ -221,9 +223,6 @@ Generado: 03/10/2026 14:05:55
         └── package.order
 📁 data
     ├── .gitkeep
-    ├── dataset_flipflop_study.xlsx
-    ├── dataset_flipflop.csv
-    ├── dataset_no_flipflop.csv
     └── straubeTMDD
         ├── straube_nonmem.csv
         ├── straube_nonmem.mat
@@ -237,7 +236,6 @@ Generado: 03/10/2026 14:05:55
     ├── main.aux
     ├── main.bbl
     ├── main.bcf
-    ├── main.blg
     ├── main.log
     ├── main.pdf
     ├── main.run.xml
@@ -249,15 +247,148 @@ Generado: 03/10/2026 14:05:55
     ├── PKMetricsDesign_User.prj.bak
     ├── preamble.tex
     ├── references.bib
+    ├── _minted
+    │   ├── _FAD58DE7366495DB4650CFEFAC2FCD61.index.minted
+    │   ├── 014B5539282D02686C864B275758684A.highlight.minted
+    │   ├── 01FC615F1A636DC7A28FB09A54693D00.highlight.minted
+    │   ├── 03BB601DC6E26A782DB8A0BE6214E106.highlight.minted
+    │   ├── 04226F59A9222AED8FC8B07724895648.highlight.minted
+    │   ├── 05E5C6AE47710E8B75C5D4298A836EF8.highlight.minted
+    │   ├── 0789DCC7F57D97FD84D1CEE47D8F1FCC.highlight.minted
+    │   ├── 08CDAC88B104C838211B220DD04EAD14.highlight.minted
+    │   ├── 0947CD658BBE3B7CA5E0DF74CD251B0E.highlight.minted
+    │   ├── 09CF42B2DF510E3973AEFC0CAE2814AF.highlight.minted
+    │   ├── 0B5869BDEE0B641D97CAF9A31E852A17.highlight.minted
+    │   ├── 0EB3ED259C4E9A4461307557BE1D9AF2.highlight.minted
+    │   ├── 0EB750EAE8F9941CAFF7F94770E3C108.highlight.minted
+    │   ├── 10DB35CAC0563E9F4158BE83634990E4.highlight.minted
+    │   ├── 16EA286F3961D18CB0CEB3154ECE52B5.highlight.minted
+    │   ├── 1BCF45B0C19CA1A6A7B8E551E05AAE2A.highlight.minted
+    │   ├── 1C65E909BA954C1D34A451E08C1BBBD8.highlight.minted
+    │   ├── 1CB3AA4A2BACD22655FF6E90274E5A9D.highlight.minted
+    │   ├── 22564383BC1400ABC6000346651ACF16.highlight.minted
+    │   ├── 26F462EDDDCC0CFF17AF88873CB9899F.highlight.minted
+    │   ├── 270C93AE57B99D2C31851D1D1DB06D87.highlight.minted
+    │   ├── 28CF48DAFC4B3CB1881A0A63B0B4C484.highlight.minted
+    │   ├── 2B03EFE1281C34E9384EB436F4350A95.highlight.minted
+    │   ├── 2C09153E7088C4E0F0E19E45EF54AB8D.highlight.minted
+    │   ├── 2C76A0EE00A9DD3B5F70A276F0FCCE3D.highlight.minted
+    │   ├── 2E4BCBB9A25BEACF4482EBFD2413D96E.highlight.minted
+    │   ├── 3025DE7E829AAF9046FDF3BF2A3905A5.highlight.minted
+    │   ├── 34F318DE4F1219ECBB2FAA721E5BFC4D.highlight.minted
+    │   ├── 36A739A4C5DA8D2D9D3A05D03785C843.highlight.minted
+    │   ├── 3C15C49DF5B638583CEB2CC83503C075.highlight.minted
+    │   ├── 41B2736783AB7DA7BCC8148CAAD2B7E3.highlight.minted
+    │   ├── 46FC3F4995C5AE1170B5277760E4A47F.highlight.minted
+    │   ├── 47D6C35718CBCA4A7608EF992F67F4B8.highlight.minted
+    │   ├── 48D5A791C43976BFB7C63E4B7D623F23.highlight.minted
+    │   ├── 48D607D5442B6AABC4B09E8A2F4125FF.highlight.minted
+    │   ├── 4A0ADE79ABD54E86BCB580605BBEF2CC.highlight.minted
+    │   ├── 4C744342069F8C12BC8C3F42F86793E3.highlight.minted
+    │   ├── 56D71F7F88C7DCE7997FEAA3FEFA34C0.highlight.minted
+    │   ├── 5820D18404E5CBA22D6FA3F7D809CD71.highlight.minted
+    │   ├── 586B0E034929B7547CEC78D588258FEF.highlight.minted
+    │   ├── 5D10781533D6D5999981B2158CE51F84.highlight.minted
+    │   ├── 5D53F94437D85E01D331665F6CC7785E.highlight.minted
+    │   ├── 5EB707968A3553D860E73C3A95AC12C0.highlight.minted
+    │   ├── 67228B73A0559F2F771A185F98DE4954.highlight.minted
+    │   ├── 6759AAEDF2497D91EE725E17E4C98372.highlight.minted
+    │   ├── 678740C39DE4639437C0D264E0E62DA4.highlight.minted
+    │   ├── 67BBD88927FAD993D4F84F0A1ED45927.highlight.minted
+    │   ├── 683CE5C7045C7F10844B9F49D8871856.highlight.minted
+    │   ├── 69E149F56F90D15425569CFD80A24166.highlight.minted
+    │   ├── 6D956B4D028A170D2035A479B4278AE4.highlight.minted
+    │   ├── 6DA9A906AD953326176A2FA98FB439B8.highlight.minted
+    │   ├── 6E9325835A2A9C3C409D78849C4B0B64.highlight.minted
+    │   ├── 7110405368EDCA8A42441EB697221F7E.highlight.minted
+    │   ├── 717AD1EA5EAB8C578A596DA435307F8C.highlight.minted
+    │   ├── 73DC48B0D2B11BC7CBABB171C7EAE12F.highlight.minted
+    │   ├── 74E58BE016F17DB8208D8321BFFCA749.highlight.minted
+    │   ├── 74FF94BE83518DE8FD795DDE4C05CB97.highlight.minted
+    │   ├── 769B2379ABCE406D1164B2FCCA68EA79.highlight.minted
+    │   ├── 78D51ED9EC252512E4E5B6EBDB055FAE.highlight.minted
+    │   ├── 78D6971CDA5922BDA2CAB88CA1F19925.highlight.minted
+    │   ├── 7B76AE4B77866B6505820AED74568CD4.highlight.minted
+    │   ├── 7BCED8C95744F6D05C0B09380FAC1E23.highlight.minted
+    │   ├── 7CD05330241C8195E7A57A7E9390FD3A.highlight.minted
+    │   ├── 7FB7641D798F9F282673803419F91B9D.highlight.minted
+    │   ├── 822DF026C015795574F06EF4B8A24182.highlight.minted
+    │   ├── 83703637C743856269F44962E2DB6AFD.highlight.minted
+    │   ├── 85C72A47A33135B351AE3876AE33E258.highlight.minted
+    │   ├── 88093A9AA25077EF049187E805D2A5DA.highlight.minted
+    │   ├── 887D702A4511920C481966C940BEA9BB.highlight.minted
+    │   ├── 89B6D0942D4F86F696C8AC3B5A6C7FCE.highlight.minted
+    │   ├── 8F1C45A360EA6AF44596D235233AEEC4.highlight.minted
+    │   ├── 91A02D05EC3F0B994FE2D0BC47557104.highlight.minted
+    │   ├── 91FF759F7ED22DE8CA72932E36219108.highlight.minted
+    │   ├── 9364446837F9066D2BCAAF922B3673F1.highlight.minted
+    │   ├── 9587BD9E574EA02F3A19DD52A455623A.highlight.minted
+    │   ├── 95EDB491B2A7A6D0E72D045275A8FFE9.highlight.minted
+    │   ├── 978AFF7F75BF9058640D95875152B58D.highlight.minted
+    │   ├── 9C903E90E338E48CC7EA2A25700B76E9.highlight.minted
+    │   ├── 9DFB8626E47F1C211CF56FB8813BC5A6.highlight.minted
+    │   ├── 9EC4C659F364C72641BEAA163B52A847.highlight.minted
+    │   ├── A33CDA611EC87E5B98EF4DAAAC318CC1.highlight.minted
+    │   ├── A45ECD222D4EFAB0C4D7E1BB0B0BF981.highlight.minted
+    │   ├── A5C85DF3C412524EDF603F51A0A05EF2.highlight.minted
+    │   ├── A7360156645AE162E24462AFC46DE675.highlight.minted
+    │   ├── A7A0A03F93051151F3AAC55F78BA917C.highlight.minted
+    │   ├── AA2CBB08B84860DF8F8579D3E956111F.highlight.minted
+    │   ├── ABD68B857C6AC4EEC547DA70043F046D.highlight.minted
+    │   ├── AC5B347B58BCFC2F888861EF96155142.highlight.minted
+    │   ├── ACA08F2FED485C0C3EB5A51CE6225C05.highlight.minted
+    │   ├── AD4540084DAAEDEECB4AFCD18C9C08C2.highlight.minted
+    │   ├── B088586C2C62BD8FB83C2AD273005601.highlight.minted
+    │   ├── B0E51743BDEB4226FA53E09F2E532323.highlight.minted
+    │   ├── B4FAA9F65288AFC77C53BAE01F6B22DD.highlight.minted
+    │   ├── B5813F24E3B143C78C60C4983BDD5C9E.highlight.minted
+    │   ├── BAE509FF0AA401655F5574E062132624.highlight.minted
+    │   ├── BC7A3E15405D1F8291DE33264EF7C44E.highlight.minted
+    │   ├── BCB3B1AA8A0F374BBB03CD0311F0498E.highlight.minted
+    │   ├── BE5E68CEE467210C26341BFF29FF75EC.highlight.minted
+    │   ├── BF71302AF710D62C23E33B962B07B5B7.highlight.minted
+    │   ├── C1846C77BCA8C92BED9A47DB1AC69D97.highlight.minted
+    │   ├── C21699E6C7521771F307EE5923F2A9AE.highlight.minted
+    │   ├── C51C2DDE36CE0F86C06E99AC7EF43106.highlight.minted
+    │   ├── C605D3C2CD74FC8B03A3981214AD59FD.highlight.minted
+    │   ├── C7DA7D71A6834E6A25D0F78B8A911512.highlight.minted
+    │   ├── C9D799CC166593B82851B5EC0363AD54.highlight.minted
+    │   ├── CB157D84945AC5382273EE3340234B97.highlight.minted
+    │   ├── CBDA418E483BB8A5A24049FEA6F12E23.highlight.minted
+    │   ├── D1FF189ECAAFC623A58656DF2BEA2D79.highlight.minted
+    │   ├── D2CF67E57CB516D2A885032B95D3ACBC.highlight.minted
+    │   ├── D2E876652E5EF4041AFF04058DA1C11E.highlight.minted
+    │   ├── D3579310FD79D61F49D1965308DB0E20.highlight.minted
+    │   ├── D5C5F65E6BE17D938E1E1418D4FBA61F.highlight.minted
+    │   ├── D674485690074279B1C1CFFC048C5F81.highlight.minted
+    │   ├── DE6F0ECC4E16E89977936B45871D1B6E.highlight.minted
+    │   ├── default.style.minted
+    │   ├── E14215094609AF97EA555220A48FB1BA.highlight.minted
+    │   ├── E37B3E4DAABC6C40E0196DF6EAA8249C.highlight.minted
+    │   ├── E7734533D611EDFC1C8C07B713E86E92.highlight.minted
+    │   ├── E7B8DB1E612520E6ADDD773E685DA337.highlight.minted
+    │   ├── E8BAE0FF857B1D9F24980E29EA4DDD9D.highlight.minted
+    │   ├── EB09DA95334D032F3F57D6C0EF114E93.highlight.minted
+    │   ├── EBAF7D1FAE0B98F0CFBEC5A748BF13D0.highlight.minted
+    │   ├── EE623954333D970D65E0F9EF6E313416.highlight.minted
+    │   ├── EE7DD6387A7488D34BF592ADCD5AE7BD.highlight.minted
+    │   ├── EE7FBDCF9139383C9997485889306FF9.highlight.minted
+    │   ├── EF1E952EB3DF64E441B990D41BD2EE69.highlight.minted
+    │   ├── F3814338E166793BFB46168E2E0F72A7.highlight.minted
+    │   ├── F42A758755A19547F85E68AB87031A38.highlight.minted
+    │   ├── FA593999EE1A0D1730932C6D334592D7.highlight.minted
+    │   ├── FA6116347FF0611BD6C8FA96B082410B.highlight.minted
+    │   └── FDB870783CCC3FE3C14C5CB7179F5EB5.highlight.minted
     ├── chapters
     │   ├── 00_introduction.tex
     │   ├── 01_mathematical_foundations.tex
     │   ├── 02_software_architecture.tex
-    │   ├── 03_simulation_engine.tex
-    │   ├── 04_parametric_and_mc_studies.tex
-    │   ├── 05_dosing_events_and_datasets.tex
-    │   ├── 06_pk_metrics.tex
-    │   └── 07_modelica_and_r_integration.tex
+    │   ├── 03_building_and_simulation_of_models.tex
+    │   ├── 04_simulation_engines.tex
+    │   ├── 05_parametric_and_mc_studies.tex
+    │   ├── 06_dosing_events_and_datasets.tex
+    │   ├── 07_pk_metrics.tex
+    │   └── 08_modelica_and_r_integration.tex
     ├── code
     ├── Estructura
     │   └── ChatGPT-BookPKMetrics.md
@@ -266,6 +397,8 @@ Generado: 03/10/2026 14:05:55
     │   ├── cmp_conn_stability.svg
     │   ├── linear_pk_concept.png
     │   ├── linear_pk_concept.svg
+    │   ├── pkmetrics_architecture.png
+    │   ├── pkmetrics_architecture.svg
     │   ├── pkmetrics_workflow_figure.tex
     │   ├── pkmetrics_workflow.png
     │   ├── pkmetrics_workflow.svg
@@ -282,6 +415,7 @@ Generado: 03/10/2026 14:05:55
     │   ├── SimulationManager_NonLinModel.ipynb
     │   ├── SpiOMtest1.py
     │   ├── StraubeHybrid_dataset.ipynb
+    │   ├── StudyAPI_Hybrid_Examples.ipynb
     │   ├── SweepsTests.ipynb
     │   ├── Using_llms.ipynb
     │   ├── Vdis_flipflopLTIStraube_LinModel.ipynb
@@ -457,13 +591,11 @@ Generado: 03/10/2026 14:05:55
     │       └── test_local_provider_smoke.py
     ├── metrics
     │   ├── __init__.py
-    │   ├── acc.py
-    │   ├── fabs.py
+    │   ├── ltimetrics.py
     │   ├── moments.py
-    │   ├── mrt.py
-    │   ├── vdis.py
     │   └── __pycache__
     │       ├── __init__.cpython-312.pyc
+    │       ├── ltimetrics.cpython-312.pyc
     │       ├── moments.cpython-312.pyc
     │       └── vdis.cpython-312.pyc
     ├── models_mo
@@ -500,7 +632,16 @@ Generado: 03/10/2026 14:05:55
     │       ├── straubeTMDD.py
     │       └── __pycache__
     ├── models_r
-    │   └── .gitkeep
+    │   ├── __init__.py
+    │   ├── .gitkeep
+    │   ├── core.py
+    │   ├── pknca_wrapper.py
+    │   ├── utils.py
+    │   └── __pycache__
+    │       ├── __init__.cpython-312.pyc
+    │       ├── core.cpython-312.pyc
+    │       ├── pknca_wrapper.cpython-312.pyc
+    │       └── utils.cpython-312.pyc
     ├── modules_py
     │   ├── __init__.py
     │   ├── .gitkeep
@@ -516,20 +657,26 @@ Generado: 03/10/2026 14:05:55
         ├── __init__.py
         ├── datasets.py
         ├── dose_events.py
+        ├── grouping.py
         ├── input_compiler.py
         ├── input_options.py
         ├── montecarlo.py
         ├── preprocess.py
         ├── runners.py
+        ├── study_api.py
+        ├── study_compile.py
         ├── sweeps.py
         ├── __pycache__
         │   ├── __init__.cpython-312.pyc
         │   ├── datasets.cpython-312.pyc
         │   ├── dose_events.cpython-312.pyc
+        │   ├── grouping.cpython-312.pyc
         │   ├── input_compiler.cpython-312.pyc
         │   ├── input_options.cpython-312.pyc
         │   ├── preprocess.cpython-312.pyc
         │   ├── runners.cpython-312.pyc
+        │   ├── study_api.cpython-312.pyc
+        │   ├── study_compile.cpython-312.pyc
         │   └── sweeps.cpython-312.pyc
         └── engines
             ├── __init__.py
@@ -549,6 +696,7 @@ Generado: 03/10/2026 14:05:55
     ├── conftest.py
     ├── test_fmu_interface.py
     ├── test_fmu_run_smoke.py
+    ├── test_grouping_regression.py
     ├── test_input_compiler_and_state_jumps.py
     ├── test_nl_dose_events_u_dim.py
     ├── test_pwconst_snap.py
@@ -559,6 +707,7 @@ Generado: 03/10/2026 14:05:55
         ├── conftest.cpython-312-pytest-9.0.2.pyc
         ├── test_fmu_interface.cpython-312-pytest-9.0.2.pyc
         ├── test_fmu_run_smoke.cpython-312-pytest-9.0.2.pyc
+        ├── test_grouping_regression.cpython-312-pytest-9.0.2.pyc
         ├── test_pwconst_snap.cpython-312-pytest-9.0.2.pyc
         ├── test_sweeps.cpython-312-pytest-9.0.2.pyc
         └── test_sweeps.cpython-312.pyc

@@ -268,6 +268,46 @@ def extract_case_events(
 # NONMEM event dataset
 # -----------------------------------
 
+from typing import Any
+import pandas as pd
+
+
+def _build_caseidx_to_id_map(
+    df_long: pd.DataFrame,
+    *,
+    id_col: str = "ID",
+) -> dict[int, Any]:
+    """
+    Build a stable CASE_IDX -> ID mapping from df_long.
+
+    This avoids re-deriving subject IDs from case.meta using a potentially
+    different key than the one originally used in outcomes_to_long_dataframe().
+    """
+    if "CASE_IDX" not in df_long.columns or id_col not in df_long.columns:
+        return {}
+
+    tmp = df_long[["CASE_IDX", id_col]].dropna().drop_duplicates().copy()
+
+    # Force CASE_IDX to integer semantics.
+    tmp["CASE_IDX"] = tmp["CASE_IDX"].astype(int)
+
+    # sanity check: one CASE_IDX must map to exactly one ID
+    counts = tmp.groupby("CASE_IDX")[id_col].nunique(dropna=True)
+    bad = counts[counts > 1]
+    if not bad.empty:
+        raise ValueError(
+            "Inconsistent CASE_IDX -> ID mapping found in df_long for CASE_IDX: "
+            + ", ".join(str(int(x)) for x in bad.index)
+        )
+
+    mapping: dict[int, Any] = {
+        int(case_idx): subj_id
+        for case_idx, subj_id in (
+            tmp.groupby("CASE_IDX", sort=False)[id_col].first().items()
+        )
+    }
+    return mapping
+
 def to_nonmem_events(
     df_long: pd.DataFrame,
     outcomes: Sequence[RunOutcome],
@@ -300,6 +340,8 @@ def to_nonmem_events(
     if df_obs.empty:
         raise ValueError(f"No rows found for obs_var={obs_var!r}")
 
+    caseidx_to_id = _build_caseidx_to_id_map(df_long, id_col=id_col)
+
     df_obs["EVID"] = 0
     df_obs["AMT"] = 0.0
     df_obs["CMT"] = 0
@@ -317,8 +359,7 @@ def to_nonmem_events(
     if meta_cols:
         keep_cols.extend(list(meta_cols))
 
-    df_obs = df_obs.rename(columns={id_col: "ID", time_col: "TIME"})
-    df_obs = df_obs[keep_cols]
+    df_obs = df_obs[keep_cols].rename(columns={id_col: "ID", time_col: "TIME"})
 
     dose_rows: list[dict[str, Any]] = []
     uinfo_by_id: dict[Any, list[dict[str, Any]]] = {}
@@ -327,7 +368,7 @@ def to_nonmem_events(
         if isinstance(oc, FailedCase):
             continue
         assert isinstance(oc, ResultCase)
-        _id = oc.case.meta.get(id_col, case_idx)
+        _id = caseidx_to_id.get(case_idx, oc.case.meta.get(id_col, case_idx))
 
         evs = extract_case_events(oc, field="dose_events")
         for e in evs:
@@ -436,11 +477,13 @@ def to_pknca_tables(
     df_conc = df_conc[cols]
 
     dose_rows: list[dict[str, Any]] = []
+    caseidx_to_id = _build_caseidx_to_id_map(df_long, id_col=id_col)
+
     for case_idx, oc in enumerate(outcomes):
         if isinstance(oc, FailedCase):
             continue
         assert isinstance(oc, ResultCase)
-        _id = oc.case.meta.get(id_col, case_idx)
+        _id = caseidx_to_id.get(case_idx, oc.case.meta.get(id_col, case_idx))
         evs = extract_case_events(oc, field="dose_events")
         for e in evs:
             if isinstance(e, UFunctionEvent):

@@ -76,6 +76,20 @@ jupyter lab
 
 VSCode is started from GUI as Windows app.
 
+### ⚠️ Important VS Code Setup: Disabling "Hot Exit"
+
+By default, VS Code uses a feature called "Hot Exit" that remembers your unsaved files and restores them from cache the next time you open the editor. While convenient for quick notes, **this can hide the actual state of the files in our Git repository and lead to confusion.**
+
+Unfortunately, VS Code architecture prevents us from disabling this feature automatically via the project's `.vscode/settings.json` file. **Every team member needs to disable this manually in their global User Settings.**
+
+**How to disable Hot Exit:**
+
+1. Open VS Code Settings using the shortcut `Ctrl + ,` (Windows/Linux) or `Cmd + ,` (macOS).
+2. **Crucial:** Ensure you have the **User** tab selected at the top (not Workspace).
+3. Search for `hotExit` and change the setting to **`off`**. 
+   *(VS Code will now prompt you to save any unsaved changes before closing).*
+4. *(Optional but recommended)* Search for `restoreWindows` and set it to **`none`** if you prefer VS Code to open with a clean workspace instead of reopening previously saved tabs.
+
 ------
 
 ## 3. IDE environment (Spyder)

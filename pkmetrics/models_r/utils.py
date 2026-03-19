@@ -1,40 +1,147 @@
-import pandas as pd
-import numpy as np
-from pkmetrics.ownSetting.units import strip_units_array
 
-def prepare_r_dataframe(data, required_cols):
-    """
-    Prepara un DataFrame de Pandas limpio de unidades pint, 
-    listo para ser transferido a R vía rpy2.
-    
-    Args:
-        data: pd.DataFrame o dict con las columnas/keys requeridas.
-        required_cols: lista de strings con los nombres de las variables.
-        
-    Returns:
-        pd.DataFrame con valores numéricos puros (magnitudes).
-    """
-    clean_dict = {}
-    
-    for col in required_cols:
-        if isinstance(data, pd.DataFrame):
-            if col not in data.columns:
-                raise ValueError(f"Falta la columna requerida en el DataFrame: {col}")
-            val = data[col].values
-        elif isinstance(data, dict):
-            if col not in data:
-                raise ValueError(f"Falta la llave requerida en el diccionario: {col}")
-            val = data[col]
-        else:
-            raise TypeError("Los datos deben ser un pandas DataFrame o un diccionario.")
-        
-        # Utilizamos tu función centralizada para quitar unidades y forzar array numérico
-        clean_dict[col] = strip_units_array(val)
-        
-    df_clean = pd.DataFrame(clean_dict)
-    
-    # Eliminar posibles NaNs o Infs en tiempo y concentración/dosis si es necesario
-    # (PKNCA prefiere datos limpios o maneja NAs nativamente, pero en Python es mejor sanear)
-    df_clean = df_clean.replace([np.inf, -np.inf], np.nan).dropna(subset=required_cols)
-    
-    return df_clean
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+import numpy as np
+import pandas as pd
+
+try:
+    from pkmetrics.ownSetting.units import strip_units_array as _strip_units_array
+except Exception:
+    def _strip_units_array(values: Any):
+        if hasattr(values, "magnitude"):
+            values = values.magnitude
+        if isinstance(values, (list, tuple)):
+            out = []
+            for v in values:
+                out.append(v.magnitude if hasattr(v, "magnitude") else v)
+            return np.asarray(out)
+        return np.asarray(values)
+
+
+strip_units_array = _strip_units_array
+
+
+class RDataPreparationError(ValueError):
+    pass
+
+
+COMMON_COLUMN_ALIASES = {
+    "subject": ("ID", "id", "subject", "SUBJECT"),
+    "time": ("TIME", "time", "t"),
+    "conc": ("CONC", "conc", "DV", "value"),
+    "dose": ("DOSE", "dose", "AMT", "amt"),
+    "duration": ("DUR", "dur", "duration", "TINF", "tinf"),
+    "rate": ("RATE", "rate"),
+    "route": ("ROUTE", "route"),
+    "analyte": ("ANALYTE", "analyte"),
+    "exclude": ("exclude", "EXCLUDE"),
+    "blq": ("BLQ", "BLOQ", "blq", "bloq"),
+    "lloq": ("LLOQ", "lloq"),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class SanitizeOptions:
+    dropna: bool = False
+    replace_inf: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class LoadedPKNCATables:
+    conc: pd.DataFrame
+    dose: pd.DataFrame
+    conc_source: Path | None = None
+    dose_source: Path | None = None
+
+
+def coerce_tabular_input(data: pd.DataFrame | Mapping[str, Any]) -> pd.DataFrame:
+    if isinstance(data, pd.DataFrame):
+        return data.copy()
+    if isinstance(data, Mapping):
+        return pd.DataFrame(dict(data))
+    raise TypeError("Expected a pandas.DataFrame or a mapping of column -> data.")
+
+
+def infer_column_name(df: pd.DataFrame, semantic_name: str) -> str:
+    for name in COMMON_COLUMN_ALIASES[semantic_name]:
+        if name in df.columns:
+            return name
+    raise RDataPreparationError(
+        f"Could not infer column for '{semantic_name}'. Available columns: {list(df.columns)}"
+    )
+
+
+def infer_group_columns(df: pd.DataFrame, *, reserved: Sequence[str]) -> tuple[str, ...]:
+    return tuple(c for c in df.columns if c not in set(reserved))
+
+
+def normalize_blq_series(series: pd.Series) -> pd.Series:
+    def _norm(x: Any):
+        if pd.isna(x):
+            return pd.NA
+        if isinstance(x, str):
+            val = x.strip().lower()
+            if val in {"1", "true", "t", "yes", "y", "blq", "bloq"}:
+                return True
+            if val in {"0", "false", "f", "no", "n"}:
+                return False
+        return bool(x)
+    return series.map(_norm).astype("boolean")
+
+
+def sanitize_r_dataframe(
+    data: pd.DataFrame | Mapping[str, Any],
+    *,
+    required_cols: Sequence[str],
+    numeric_like_cols: Sequence[str] = (),
+    string_cols: Sequence[str] = (),
+    bool_cols: Sequence[str] = (),
+    options: SanitizeOptions = SanitizeOptions(),
+) -> pd.DataFrame:
+    df = coerce_tabular_input(data)
+    missing = [c for c in required_cols if c not in df.columns]
+    if missing:
+        raise RDataPreparationError(f"Missing required columns: {missing}")
+    for col in numeric_like_cols:
+        if col in df.columns:
+            arr = strip_units_array(df[col].values)
+            df[col] = pd.to_numeric(pd.Series(arr), errors="coerce")
+    for col in string_cols:
+        if col in df.columns:
+            df[col] = df[col].astype("string")
+    for col in bool_cols:
+        if col in df.columns:
+            df[col] = normalize_blq_series(df[col])
+    if options.replace_inf:
+        df = df.replace([np.inf, -np.inf], np.nan)
+    if options.dropna:
+        df = df.dropna(subset=list(required_cols))
+    return df.reset_index(drop=True)
+
+
+def prepare_r_dataframe(data: pd.DataFrame | Mapping[str, Any], required_cols: Sequence[str]) -> pd.DataFrame:
+    return sanitize_r_dataframe(
+        data,
+        required_cols=required_cols,
+        numeric_like_cols=required_cols,
+        options=SanitizeOptions(dropna=True),
+    )
+
+
+def load_pknca_tables(source: str | Path) -> LoadedPKNCATables:
+    source = Path(source)
+    base = source.with_suffix("") if source.suffix.lower() == ".csv" else source
+    conc_path = base.parent / f"{base.name}_conc.csv"
+    dose_path = base.parent / f"{base.name}_dose.csv"
+    if not conc_path.exists() or not dose_path.exists():
+        raise FileNotFoundError(f"Could not find paired PKNCA files: {conc_path} and {dose_path}")
+    return LoadedPKNCATables(
+        conc=pd.read_csv(conc_path),
+        dose=pd.read_csv(dose_path),
+        conc_source=conc_path,
+        dose_source=dose_path,
+    )

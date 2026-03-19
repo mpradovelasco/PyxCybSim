@@ -314,10 +314,108 @@ class PKNCAClient:
         tables = mod.to_pknca_tables(df_long, outcomes, conc_var=conc_var, meta_cols=meta_cols, require_exportable_regimen=require_exportable_regimen)
         return self.request_from_pkmetrics_tables(tables, intervals=intervals, units=units, bloq=bloq, pknca_options=pknca_options, dropna=dropna, sparse=sparse)
 
-    def request_from_outcomes(self, outcomes: Sequence[Any], *, vars: Sequence[Any], conc_var: str, id_from_meta: str = "ID", meta_cols: Sequence[str] = (), sample_times: Sequence[float] | None = None, tol: float = 0.0, interp: str = "linear", include_failed: bool = False, datasets_module: Any | None = None, require_exportable_regimen: bool = True, intervals: Sequence[IntervalSpec] = (), units: UnitsSpec | None = None, bloq: BLOQControl | None = None, pknca_options: PKNCAOptionsSpec | None = None, dropna: bool = False, sparse: bool = False) -> NCARequest:
+    def request_from_outcomes(
+        self,
+        outcomes: Sequence[Any],
+        *,
+        vars: Sequence[Any],
+        conc_var: str,
+        id_from_meta: str = "ID",
+        meta_cols: Sequence[str] = (),
+        sample_times: Sequence[float] | None = None,
+        tol: float = 0.0,
+        interp: str = "linear",
+        include_failed: bool = False,
+        datasets_module: Any | None = None,
+        require_exportable_regimen: bool = True,
+        intervals: Sequence[IntervalSpec] = (),
+        units: UnitsSpec | None = None,
+        bloq: BLOQControl | None = None,
+        pknca_options: PKNCAOptionsSpec | None = None,
+        dropna: bool = False,
+        sparse: bool = False,
+    ) -> NCARequest:
+        """
+        Build an NCARequest directly from PKMetrics run outcomes.
+
+        This is a convenience façade over the explicit pipeline:
+
+            outcomes
+            -> outcomes_to_long_dataframe(...)
+            -> to_pknca_tables(...)
+            -> request_from_pkmetrics_tables(...)
+
+        Notes
+        -----
+        The `match` keys used in IntervalSpec should be consistent with the
+        grouping columns implied by `meta_cols` and `id_from_meta`.
+        """
         mod = datasets_module or self._import_pkmetrics_datasets_module()
-        df_long = mod.outcomes_to_long_dataframe(outcomes, vars=vars, id_from_meta=id_from_meta, meta_cols=meta_cols, sample_times=sample_times, tol=tol, interp=interp, include_failed=include_failed)
-        return self.request_from_long_and_outcomes(df_long, outcomes, conc_var=conc_var, meta_cols=meta_cols, datasets_module=mod, require_exportable_regimen=require_exportable_regimen, intervals=intervals, units=units, bloq=bloq, pknca_options=pknca_options, dropna=dropna, sparse=sparse)
+
+        df_long = mod.outcomes_to_long_dataframe(
+            outcomes,
+            vars=vars,
+            id_from_meta=id_from_meta,
+            meta_cols=meta_cols,
+            sample_times=sample_times,
+            tol=tol,
+            interp=interp,
+            include_failed=include_failed,
+        )
+
+        # Early validation: concentration-side TIME must be finite before export.
+        conc_long = df_long[df_long["VAR"] == conc_var].copy()
+        if conc_long.empty:
+            raise NCAValidationError(
+                f"No rows found for concentration variable {conc_var!r}."
+            )
+
+        if conc_long["TIME"].isna().any():
+            bad = conc_long[conc_long["TIME"].isna()].head(20)
+            raise NCAValidationError(
+                "The long-form dataset contains missing TIME values for the "
+                f"concentration variable {conc_var!r}. Offending rows:\\n{bad}"
+            )
+
+        tables = mod.to_pknca_tables(
+            df_long,
+            outcomes,
+            conc_var=conc_var,
+            meta_cols=meta_cols,
+            require_exportable_regimen=require_exportable_regimen,
+        )
+
+        # Repair dose IDs so they follow the same logical subject id used in df_long.
+        if "dose" in tables and not tables["dose"].empty:
+            id_map = {}
+            for case_idx, oc in enumerate(outcomes):
+                if hasattr(mod, "FailedCase") and isinstance(oc, mod.FailedCase):
+                    continue
+                case = oc.case
+                logical_id = case.meta.get(id_from_meta, case_idx)
+                id_map[case_idx] = logical_id
+
+            if "ID" in tables["dose"].columns:
+                tables["dose"]["ID"] = tables["dose"]["ID"].map(
+                    lambda x: id_map.get(x, x)
+                )
+
+        if tables["conc"]["TIME"].isna().any():
+            bad = tables["conc"][tables["conc"]["TIME"].isna()].head(20)
+            raise NCAValidationError(
+                "The exported PKNCA concentration table contains missing TIME values. "
+                f"Offending rows:\\n{bad}"
+            )
+
+        return self.request_from_pkmetrics_tables(
+            tables,
+            intervals=intervals,
+            units=units,
+            bloq=bloq,
+            pknca_options=pknca_options,
+            dropna=dropna,
+            sparse=sparse,
+        )
 
     def run(self, request: NCARequest) -> NCAResult:
         conc_df = self._prepare_conc_table(request.conc, request.bloq, dropna=request.dropna)
@@ -365,9 +463,96 @@ class PKNCAClient:
     def run_files(self, source: str | Path, **kwargs: Any) -> NCAResult:
         return self.run(self.request_from_files(source, **kwargs))
 
-    def calculate(self, conc_data: pd.DataFrame | Mapping[str, Any], dose_data: pd.DataFrame | Mapping[str, Any], *, subject_col: str = "subject", time_col: str = "time", conc_col: str = "conc", dose_col: str = "dose", group_cols: Sequence[str] = ()) -> pd.DataFrame:
-        req = NCARequest(conc=ConcentrationTableSpec(conc_data, ConcentrationColumns(subject_col, time_col, conc_col, tuple(group_cols), tuple(group_cols))), dose=DoseTableSpec(dose_data, DoseColumns(subject_col, time_col, dose_col, tuple(group_cols), tuple(group_cols))))
-        return self.run(req).raw_results
+    def calculate_result(
+        self,
+        conc_data: pd.DataFrame | Mapping[str, Any],
+        dose_data: pd.DataFrame | Mapping[str, Any],
+        *,
+        subject_col: str = "subject",
+        time_col: str = "time",
+        conc_col: str = "conc",
+        dose_col: str = "dose",
+        group_cols: Sequence[str] = (),
+    ) -> "NCAResult":
+        """
+        Modern API: return a rich NCAResult object.
+
+        This method builds a full NCARequest and executes it through `run(...)`.
+
+        Parameters
+        ----------
+        conc_data:
+            Concentration data (DataFrame or mapping).
+        dose_data:
+            Dose data (DataFrame or mapping).
+        subject_col:
+            Subject identifier column name.
+        time_col:
+            Time column name.
+        conc_col:
+            Concentration column name.
+        dose_col:
+            Dose column name.
+        group_cols:
+            Additional grouping columns (optional).
+
+        Returns
+        -------
+        NCAResult
+            Rich result object with raw results, metrics helpers, and diagnostics.
+        """
+
+        req = NCARequest(
+            conc=ConcentrationTableSpec(
+                conc_data,
+                ConcentrationColumns(
+                    subject=subject_col,
+                    time=time_col,
+                    value=conc_col,
+                    group_cols=tuple(group_cols),
+                    string_cols=tuple(group_cols),
+                ),
+            ),
+            dose=DoseTableSpec(
+                dose_data,
+                DoseColumns(
+                    subject=subject_col,
+                    time=time_col,
+                    value=dose_col,
+                    group_cols=tuple(group_cols),
+                    string_cols=tuple(group_cols),
+                ),
+            ),
+        )
+        return self.run(req)
+
+    def calculate(
+        self,
+        conc_data: pd.DataFrame | Mapping[str, Any],
+        dose_data: pd.DataFrame | Mapping[str, Any],
+        *,
+        subject_col: str = "subject",
+        time_col: str = "time",
+        conc_col: str = "conc",
+        dose_col: str = "dose",
+        group_cols: Sequence[str] = (),
+    ) -> pd.DataFrame:
+        """
+        Backward-compatible API.
+
+        Returns only the raw PKNCA results (DataFrame),
+        preserving legacy behaviour.
+        """
+
+        return self.calculate_result(
+            conc_data=conc_data,
+            dose_data=dose_data,
+            subject_col=subject_col,
+            time_col=time_col,
+            conc_col=conc_col,
+            dose_col=dose_col,
+            group_cols=group_cols,
+        ).raw_results
 
     def _prepare_conc_table(self, spec: ConcentrationTableSpec, bloq: BLOQControl | None, *, dropna: bool) -> pd.DataFrame:
         cols = spec.columns
@@ -392,11 +577,48 @@ class PKNCAClient:
         numeric_cols = [c for c in cols.required if c not in string_cols]
         return sanitize_r_dataframe(spec.data, required_cols=cols.required, numeric_like_cols=numeric_cols, string_cols=string_cols, options=SanitizeOptions(dropna=dropna))
 
-    def _prepare_intervals_table(self, intervals: Sequence[IntervalSpec]) -> pd.DataFrame:
+    def _prepare_intervals_table(
+        self,
+        intervals: Sequence[IntervalSpec],
+    ) -> pd.DataFrame:
+        """
+        Build and normalize the PKNCA interval table.
+
+        Missing metric flags in heterogeneous interval rows are filled with False.
+        """
         rows = [it.as_record() for it in intervals]
         df = pd.DataFrame(rows)
+
         if "start" not in df.columns or "end" not in df.columns:
-            raise NCAValidationError("Intervals must define 'start' and 'end'.")
+            raise NCAValidationError(
+                "Intervals must define 'start' and 'end'."
+            )
+
+        df["start"] = pd.to_numeric(df["start"], errors="coerce")
+        df["end"] = pd.to_numeric(df["end"], errors="coerce")
+
+        if df["start"].isna().any() or df["end"].isna().any():
+            raise NCAValidationError(
+                "Interval table contains missing start/end values."
+            )
+
+        protected = {"start", "end", "interval_label"}
+
+        for col in df.columns:
+            if col in protected:
+                continue
+
+            non_null = df[col].dropna()
+            if non_null.empty:
+                continue
+
+            is_bool_like = non_null.map(
+                lambda x: isinstance(x, (bool, int)) and x in (0, 1, True, False)
+            ).all()
+
+            if is_bool_like:
+                df[col] = df[col].fillna(False).astype(bool)
+
         return df
 
     def _build_units_arg(self, units: UnitsSpec) -> Any:
@@ -447,4 +669,72 @@ class PKNCAClient:
 
 
 class PKNCAWrapper(PKNCAClient):
-    pass
+    # This class is deprecated and will be removed in a future release. Use PKNCAClient instead.
+    # It adds extract_metrics as a backward-compatible helper.
+    
+    def extract_metrics(
+        self,
+        raw_results: pd.DataFrame,
+        metrics: Sequence[str] | None = None,
+        *,
+        id_cols: Sequence[str] | None = None,
+        metric_col: str = "PPTESTCD",
+        value_col: str = "PPORRES",
+        wide: bool = True,
+    ) -> pd.DataFrame:
+        """
+        Backward-compatible helper.
+
+        Parameters
+        ----------
+        raw_results:
+            DataFrame returned by `calculate(...)` or by `run(...).raw_results`.
+        metrics:
+            Metrics to keep. If None, use a default useful subset.
+        id_cols:
+            Identifier columns for wide extraction. If None, infer from
+            common conventions.
+        metric_col:
+            Column containing the PKNCA metric code.
+        value_col:
+            Column containing the metric numeric value.
+        wide:
+            If True, return wide format; otherwise return filtered long format.
+        """
+        if metrics is None:
+            metrics = (
+                "auclast",
+                "aucinf.obs",
+                "cmax",
+                "tmax",
+                "half.life",
+                "cl.obs",
+                "cl.f.obs",
+                "vz.obs",
+                "vz.f.obs",
+                "vss.obs",
+                "vss.f.obs",
+                "ceoi",
+            )
+
+        if id_cols is None:
+            candidates = [
+                ("subject",),
+                ("ID",),
+                ("subject", "analyte"),
+                ("ID", "ANALYTE"),
+                ("ID", "analyte"),
+            ]
+            id_cols = next(
+                (cols for cols in candidates if all(c in raw_results.columns for c in cols)),
+                tuple(c for c in ("ID", "subject") if c in raw_results.columns),
+            )
+
+        result = NCAResult(raw_results=raw_results)
+        return result.extract_metrics(
+            metrics=metrics,
+            id_cols=id_cols,
+            metric_col=metric_col,
+            value_col=value_col,
+            wide=wide,
+        )

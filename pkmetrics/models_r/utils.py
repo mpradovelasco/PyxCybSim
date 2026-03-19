@@ -102,24 +102,48 @@ def sanitize_r_dataframe(
     bool_cols: Sequence[str] = (),
     options: SanitizeOptions = SanitizeOptions(),
 ) -> pd.DataFrame:
-    df = coerce_tabular_input(data)
+    df = coerce_tabular_input(data).reset_index(drop=True)
+
     missing = [c for c in required_cols if c not in df.columns]
     if missing:
         raise RDataPreparationError(f"Missing required columns: {missing}")
+
     for col in numeric_like_cols:
-        if col in df.columns:
-            arr = strip_units_array(df[col].values)
-            df[col] = pd.to_numeric(pd.Series(arr), errors="coerce")
+        if col not in df.columns:
+            continue
+
+        series = df[col]
+
+        if pd.api.types.is_numeric_dtype(series):
+            df[col] = pd.to_numeric(series, errors="coerce")
+            continue
+
+        values = series.to_list()
+        has_quantity = any(
+            hasattr(v, "magnitude") for v in values if v is not None and not pd.isna(v)
+        )
+
+        if has_quantity:
+            arr = strip_units_array(values)
+            df[col] = pd.Series(arr, index=df.index)
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+        else:
+            df[col] = pd.to_numeric(series, errors="coerce")
+
     for col in string_cols:
         if col in df.columns:
             df[col] = df[col].astype("string")
+
     for col in bool_cols:
         if col in df.columns:
             df[col] = normalize_blq_series(df[col])
+
     if options.replace_inf:
         df = df.replace([np.inf, -np.inf], np.nan)
+
     if options.dropna:
         df = df.dropna(subset=list(required_cols))
+
     return df.reset_index(drop=True)
 
 

@@ -314,6 +314,94 @@ class PKNCAClient:
         tables = mod.to_pknca_tables(df_long, outcomes, conc_var=conc_var, meta_cols=meta_cols, require_exportable_regimen=require_exportable_regimen)
         return self.request_from_pkmetrics_tables(tables, intervals=intervals, units=units, bloq=bloq, pknca_options=pknca_options, dropna=dropna, sparse=sparse)
 
+    def _validate_outcome_ids(
+        self,
+        outcomes: Sequence[Any],
+        *,
+        id_from_meta: str,
+    ) -> None:
+        """
+        Ensure that all outcomes provide a valid logical identifier in case.meta.
+
+        Parameters
+        ----------
+        outcomes:
+            PKMetrics run outcomes.
+        id_from_meta:
+            Metadata field used as the logical subject identifier.
+
+        Raises
+        ------
+        NCAValidationError
+            If any outcome lacks the requested identifier.
+        """
+        bad: list[tuple[int, Any]] = []
+
+        for idx, oc in enumerate(outcomes):
+            case = getattr(oc, "case", None)
+            meta = getattr(case, "meta", {}) if case is not None else {}
+            value = meta.get(id_from_meta, None)
+
+            if value is None or pd.isna(value):
+                bad.append((idx, meta.get("case_id", None)))
+
+        if bad:
+            raise NCAValidationError(
+                f"Missing or invalid '{id_from_meta}' in outcomes metadata "
+                f"for entries: {bad}"
+            )
+
+
+    def _validate_group_alignment(
+        self,
+        conc_df: pd.DataFrame,
+        dose_df: pd.DataFrame | None,
+        *,
+        group_cols: Sequence[str],
+        subject_col: str,
+    ) -> None:
+        """
+        Ensure that concentration and dose tables define the same subject/group keys.
+
+        Parameters
+        ----------
+        conc_df:
+            Concentration table after sanitization.
+        dose_df:
+            Dose table after sanitization.
+        group_cols:
+            Grouping columns used in the request.
+        subject_col:
+            Subject identifier column.
+
+        Raises
+        ------
+        NCAValidationError
+            If concentration and dose tables are not aligned.
+        """
+        if dose_df is None:
+            return
+
+        keys = [*group_cols, subject_col]
+        keys = [k for k in keys if k in conc_df.columns and k in dose_df.columns]
+
+        conc_groups = set(
+            map(tuple, conc_df[keys].drop_duplicates().to_numpy())
+        )
+        dose_groups = set(
+            map(tuple, dose_df[keys].drop_duplicates().to_numpy())
+        )
+
+        if conc_groups != dose_groups:
+            only_conc = sorted(conc_groups - dose_groups)[:10]
+            only_dose = sorted(dose_groups - conc_groups)[:10]
+            raise NCAValidationError(
+                "Concentration and dose groups are not aligned. "
+                f"Only in concentration: {only_conc}. "
+                f"Only in dose: {only_dose}."
+            )
+
+
     def request_from_outcomes(
         self,
         outcomes: Sequence[Any],
@@ -345,12 +433,52 @@ class PKNCAClient:
             -> to_pknca_tables(...)
             -> request_from_pkmetrics_tables(...)
 
+        Parameters
+        ----------
+        outcomes:
+            PKMetrics run outcomes.
+        vars:
+            Variable specifications used to build the long-form dataset.
+        conc_var:
+            Variable name to be used as concentration in the exported PKNCA table.
+        id_from_meta:
+            Metadata field used as logical subject identifier.
+        meta_cols:
+            Metadata fields propagated into the exported dataset and available for
+            grouping and interval matching.
+        sample_times:
+            Optional sampling times to extract/interpolate.
+        tol:
+            Interpolation tolerance passed to the dataset exporter.
+        interp:
+            Interpolation mode passed to the dataset exporter.
+        include_failed:
+            Whether failed outcomes are included in the long-form dataset.
+        datasets_module:
+            Optional injected scenarios.datasets module.
+        require_exportable_regimen:
+            If True, reject non-exportable dosing regimens.
+        intervals:
+            PKNCA interval definitions.
+        units:
+            Optional PKNCA units specification.
+        bloq:
+            BLOQ handling configuration.
+        pknca_options:
+            Optional runtime options for PKNCA.
+        dropna:
+            Whether required missing values are dropped during sanitization.
+        sparse:
+            Whether to request sparse handling in PKNCA.
+
         Notes
         -----
-        The `match` keys used in IntervalSpec should be consistent with the
-        grouping columns implied by `meta_cols` and `id_from_meta`.
+        The keys used in `IntervalSpec.match` must be consistent with the grouping
+        columns implied by `meta_cols` and `id_from_meta`.
         """
         mod = datasets_module or self._import_pkmetrics_datasets_module()
+
+        self._validate_outcome_ids(outcomes, id_from_meta=id_from_meta)
 
         df_long = mod.outcomes_to_long_dataframe(
             outcomes,
@@ -363,7 +491,6 @@ class PKNCAClient:
             include_failed=include_failed,
         )
 
-        # Early validation: concentration-side TIME must be finite before export.
         conc_long = df_long[df_long["VAR"] == conc_var].copy()
         if conc_long.empty:
             raise NCAValidationError(
@@ -373,8 +500,8 @@ class PKNCAClient:
         if conc_long["TIME"].isna().any():
             bad = conc_long[conc_long["TIME"].isna()].head(20)
             raise NCAValidationError(
-                "The long-form dataset contains missing TIME values for the "
-                f"concentration variable {conc_var!r}. Offending rows:\\n{bad}"
+                "The long-form dataset contains missing TIME values for "
+                f"{conc_var!r}. Offending rows:\n{bad}"
             )
 
         tables = mod.to_pknca_tables(
@@ -385,26 +512,23 @@ class PKNCAClient:
             require_exportable_regimen=require_exportable_regimen,
         )
 
-        # Repair dose IDs so they follow the same logical subject id used in df_long.
-        if "dose" in tables and not tables["dose"].empty:
-            id_map = {}
-            for case_idx, oc in enumerate(outcomes):
-                if hasattr(mod, "FailedCase") and isinstance(oc, mod.FailedCase):
-                    continue
-                case = oc.case
-                logical_id = case.meta.get(id_from_meta, case_idx)
-                id_map[case_idx] = logical_id
-
-            if "ID" in tables["dose"].columns:
-                tables["dose"]["ID"] = tables["dose"]["ID"].map(
-                    lambda x: id_map.get(x, x)
-                )
+        if "conc" not in tables or "dose" not in tables:
+            raise NCAValidationError(
+                "PKMetrics export did not produce both 'conc' and 'dose' tables."
+            )
 
         if tables["conc"]["TIME"].isna().any():
             bad = tables["conc"][tables["conc"]["TIME"].isna()].head(20)
             raise NCAValidationError(
-                "The exported PKNCA concentration table contains missing TIME values. "
-                f"Offending rows:\\n{bad}"
+                "The exported concentration table contains missing TIME values. "
+                f"Offending rows:\n{bad}"
+            )
+
+        if tables["dose"]["TIME"].isna().any():
+            bad = tables["dose"][tables["dose"]["TIME"].isna()].head(20)
+            raise NCAValidationError(
+                "The exported dose table contains missing TIME values. "
+                f"Offending rows:\n{bad}"
             )
 
         return self.request_from_pkmetrics_tables(
@@ -418,11 +542,35 @@ class PKNCAClient:
         )
 
     def run(self, request: NCARequest) -> NCAResult:
-        conc_df = self._prepare_conc_table(request.conc, request.bloq, dropna=request.dropna)
-        dose_df = self._prepare_dose_table(request.dose, dropna=request.dropna) if request.dose is not None else None
+        conc_df = self._prepare_conc_table(
+            request.conc,
+            request.bloq,
+            dropna=request.dropna,
+        )
+        dose_df = self._prepare_dose_table(
+            request.dose,
+            dropna=request.dropna,
+        ) if request.dose is not None else None
+
+        self._validate_group_alignment(
+            conc_df,
+            dose_df,
+            group_cols=request.conc.columns.group_cols,
+            subject_col=request.conc.columns.subject,
+        )
         intervals_df = self._prepare_intervals_table(request.intervals) if request.intervals else None
         r_conc_df = self.session.py2rpy(conc_df)
-        conc_formula = self.session.formula(request.formula or self._build_formula(response_col=request.conc.columns.value, time_col=request.conc.columns.time, id_col=request.conc.columns.subject, group_cols=request.conc.columns.group_cols, analyte_col=request.conc.columns.analyte))
+        conc_formula = self.session.formula(
+            request.formula
+            or self._build_formula(
+                response_col=request.conc.columns.value,
+                time_col=request.conc.columns.time,
+                id_col=request.conc.columns.subject,
+                group_cols=request.conc.columns.group_cols,
+                analyte_col=request.conc.columns.analyte,
+                separator=" + ",
+            )
+        )
         conc_kwargs = {"data": r_conc_df, "formula": conc_formula}
         if request.conc.columns.duration:
             conc_kwargs["duration"] = request.conc.columns.duration
@@ -433,7 +581,17 @@ class PKNCAClient:
         dose_formula = None
         if dose_df is not None and request.dose is not None:
             r_dose_df = self.session.py2rpy(dose_df)
-            dose_formula = self.session.formula(request.dose_formula or self._build_formula(response_col=request.dose.columns.value, time_col=request.dose.columns.time, id_col=request.dose.columns.subject, group_cols=request.dose.columns.group_cols, analyte_col=request.dose.columns.analyte))
+            dose_formula = self.session.formula(
+                request.dose_formula
+                or self._build_formula(
+                    response_col=request.dose.columns.value,
+                    time_col=request.dose.columns.time,
+                    id_col=request.dose.columns.subject,
+                    group_cols=request.dose.columns.group_cols,
+                    analyte_col=request.dose.columns.analyte,
+                    separator=" + ",
+                )
+            )
             dose_kwargs = {"data": r_dose_df, "formula": dose_formula}
             if request.dose.columns.duration:
                 dose_kwargs["duration"] = request.dose.columns.duration
@@ -554,28 +712,155 @@ class PKNCAClient:
             group_cols=group_cols,
         ).raw_results
 
-    def _prepare_conc_table(self, spec: ConcentrationTableSpec, bloq: BLOQControl | None, *, dropna: bool) -> pd.DataFrame:
+
+    def _canonicalize_subject_ids(
+        self,
+        df: pd.DataFrame,
+        *,
+        subject_col: str,
+    ) -> pd.DataFrame:
+        """
+        Normalize subject identifiers as strings to preserve alignment between
+        concentration and dose tables.
+
+        Notes
+        -----
+        Subject identifiers are labels, not numeric quantities. They must not be
+        coerced through `to_numeric(..., errors="coerce")`.
+        """
+        out = df.copy()
+
+        if subject_col not in out.columns:
+            return out
+
+        out[subject_col] = out[subject_col].map(
+            lambda x: pd.NA if pd.isna(x) else str(x)
+        ).astype("string")
+
+        return out
+
+    def _prepare_conc_table(
+        self,
+        spec: ConcentrationTableSpec,
+        bloq: BLOQControl | None,
+        *,
+        dropna: bool,
+    ) -> pd.DataFrame:
         cols = spec.columns
+
         blq_col = bloq.blq_col if (bloq and bloq.blq_col) else cols.blq
         lloq_col = bloq.lloq_col if (bloq and bloq.lloq_col) else cols.lloq
         bool_cols = tuple(c for c in (blq_col,) if c)
-        string_cols = tuple(dict.fromkeys((*cols.string_cols, *cols.group_cols, *([cols.analyte] if cols.analyte else []), *([cols.route] if cols.route else []))))
-        numeric_cols = [c for c in cols.required if c not in string_cols and c not in bool_cols]
-        df = sanitize_r_dataframe(spec.data, required_cols=cols.required, numeric_like_cols=numeric_cols, string_cols=string_cols, bool_cols=bool_cols, options=SanitizeOptions(dropna=dropna))
+
+        string_cols = tuple(
+            dict.fromkeys(
+                (
+                    cols.subject,   # <- sujeto tratado como identificador
+                    *cols.string_cols,
+                    *cols.group_cols,
+                    *([cols.analyte] if cols.analyte else []),
+                    *([cols.route] if cols.route else []),
+                )
+            )
+        )
+
+        numeric_cols = [
+            c for c in cols.required
+            if c not in string_cols and c not in bool_cols
+        ]
+
+        df = sanitize_r_dataframe(
+            spec.data,
+            required_cols=cols.required,
+            numeric_like_cols=numeric_cols,
+            string_cols=string_cols,
+            bool_cols=bool_cols,
+            options=SanitizeOptions(dropna=dropna),
+        )
+
+        df = self._canonicalize_subject_ids(df, subject_col=cols.subject)
+
         if bloq and bloq.infer_from_lloq and blq_col is None and lloq_col and lloq_col in df.columns:
             blq_col = "BLQ"
             df[blq_col] = (df[cols.value] <= df[lloq_col]).astype("boolean")
+
         if bloq and blq_col and blq_col in df.columns:
-            df = self._apply_bloq_control(df, value_col=cols.value, blq_col=blq_col, mode=bloq.mode)
+            df = self._apply_bloq_control(
+                df,
+                value_col=cols.value,
+                blq_col=blq_col,
+                mode=bloq.mode,
+            )
+
+        if df[cols.time].isna().any():
+            bad = df[df[cols.time].isna()].head(20)
+            raise NCAValidationError(
+                "Concentration table contains missing TIME values after sanitization. "
+                f"Offending rows:\n{bad}"
+            )
+
+        if df[cols.subject].isna().any():
+            bad = df[df[cols.subject].isna()].head(20)
+            raise NCAValidationError(
+                "Concentration table contains missing subject identifiers after sanitization. "
+                f"Offending rows:\n{bad}"
+            )
+
         return df
 
-    def _prepare_dose_table(self, spec: DoseTableSpec | None, *, dropna: bool) -> pd.DataFrame | None:
+    def _prepare_dose_table(
+        self,
+        spec: DoseTableSpec | None,
+        *,
+        dropna: bool,
+    ) -> pd.DataFrame | None:
         if spec is None:
             return None
+
         cols = spec.columns
-        string_cols = tuple(dict.fromkeys((*cols.string_cols, *cols.group_cols, *([cols.analyte] if cols.analyte else []), *([cols.route] if cols.route else []))))
-        numeric_cols = [c for c in cols.required if c not in string_cols]
-        return sanitize_r_dataframe(spec.data, required_cols=cols.required, numeric_like_cols=numeric_cols, string_cols=string_cols, options=SanitizeOptions(dropna=dropna))
+
+        string_cols = tuple(
+            dict.fromkeys(
+                (
+                    cols.subject,   # <- sujeto tratado como identificador
+                    *cols.string_cols,
+                    *cols.group_cols,
+                    *([cols.analyte] if cols.analyte else []),
+                    *([cols.route] if cols.route else []),
+                )
+            )
+        )
+
+        numeric_cols = [
+            c for c in cols.required
+            if c not in string_cols
+        ]
+
+        df = sanitize_r_dataframe(
+            spec.data,
+            required_cols=cols.required,
+            numeric_like_cols=numeric_cols,
+            string_cols=string_cols,
+            options=SanitizeOptions(dropna=dropna),
+        )
+
+        df = self._canonicalize_subject_ids(df, subject_col=cols.subject)
+
+        if df[cols.time].isna().any():
+            bad = df[df[cols.time].isna()].head(20)
+            raise NCAValidationError(
+                "Dose table contains missing TIME values after sanitization. "
+                f"Offending rows:\n{bad}"
+            )
+
+        if df[cols.subject].isna().any():
+            bad = df[df[cols.subject].isna()].head(20)
+            raise NCAValidationError(
+                "Dose table contains missing subject identifiers after sanitization. "
+                f"Offending rows:\n{bad}"
+            )
+
+        return df
 
     def _prepare_intervals_table(
         self,
@@ -585,9 +870,16 @@ class PKNCAClient:
         Build and normalize the PKNCA interval table.
 
         Missing metric flags in heterogeneous interval rows are filled with False.
+        Internal Python-only columns such as `interval_label` are dropped before
+        sending the table to PKNCA.
         """
         rows = [it.as_record() for it in intervals]
         df = pd.DataFrame(rows)
+
+        # Drop Python-side metadata not accepted by PKNCA
+        drop_cols = [c for c in ("interval_label",) if c in df.columns]
+        if drop_cols:
+            df = df.drop(columns=drop_cols)
 
         if "start" not in df.columns or "end" not in df.columns:
             raise NCAValidationError(
@@ -602,7 +894,7 @@ class PKNCAClient:
                 "Interval table contains missing start/end values."
             )
 
-        protected = {"start", "end", "interval_label"}
+        protected = {"start", "end"}
 
         for col in df.columns:
             if col in protected:
@@ -635,11 +927,33 @@ class PKNCAClient:
         out = self.session.rpy2py(x)
         return out if isinstance(out, pd.DataFrame) else pd.DataFrame(out)
 
-    def _build_formula(self, *, response_col: str, time_col: str, id_col: str, group_cols: Sequence[str] = (), analyte_col: str | None = None) -> str:
+    def _build_formula(
+        self,
+        *,
+        response_col: str,
+        time_col: str,
+        id_col: str,
+        group_cols: Sequence[str] = (),
+        analyte_col: str | None = None,
+        separator: str = " + ",
+    ) -> str:
+        """
+        Build an R formula for PKNCA concentration or dose objects.
+
+        Notes
+        -----
+        PKNCA dose formulas must not use `/` in the grouping part. A flat
+        conditioning structure with `+` is safer and more appropriate for the
+        PKMetrics export contract.
+        """
         grouping = [*group_cols, id_col]
+
         if analyte_col and analyte_col not in grouping:
             grouping.append(analyte_col)
-        return f"{response_col} ~ {time_col} | {'/'.join(grouping)}"
+
+        rhs = separator.join(grouping)
+        return f"{response_col} ~ {time_col} | {rhs}"
+    
 
     def _apply_bloq_control(self, df: pd.DataFrame, *, value_col: str, blq_col: str, mode: str) -> pd.DataFrame:
         mode = mode.lower().strip()

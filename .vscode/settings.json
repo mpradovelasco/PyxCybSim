@@ -73,4 +73,12 @@
   "python-envs.defaultEnvManager": "ms-python.python:conda",
   "python-envs.defaultPackageManager": "ms-python.python:conda"
 
+  /* ===================================
+    Avoid contamination of R terminal
+  */
+  "r.alwaysUseActiveTerminal": false,
+  "python.terminal.activateEnvironment": false,
+  "python-envs.terminal.autoActivationType": "off"
+  
+
 }

@@ -1,6 +1,6 @@
 Árbol de: C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
 Profundidad máxima: 3
-Generado: 03/17/2026 17:19:44
+Generado: 03/20/2026 10:08:21
 ==================================================
   .gitattributes
   .gitignore
@@ -224,6 +224,7 @@ Generado: 03/17/2026 17:19:44
 📁 data
     ├── .gitkeep
     └── straubeTMDD
+        ├── Resultados_NCA_Straube.xlsx
         ├── straube_nonmem.csv
         ├── straube_nonmem.mat
         ├── straube_nonmem.xlsx
@@ -236,6 +237,7 @@ Generado: 03/17/2026 17:19:44
     ├── main.aux
     ├── main.bbl
     ├── main.bcf
+    ├── main.blg
     ├── main.log
     ├── main.pdf
     ├── main.run.xml
@@ -409,6 +411,7 @@ Generado: 03/17/2026 17:19:44
     ├── Vdis_flipflopLTIStraube.ipynb
     ├── Vdis_flipflopStraube.ipynb
     ├── explore
+    │   ├── calculateNCA.r
     │   ├── FMU_Inspect_and_Simulate_Demo.ipynb
     │   ├── JupyterOMTest1.ipynb
     │   ├── SimulationManager_LinModel.ipynb
@@ -611,7 +614,6 @@ Generado: 03/17/2026 17:19:44
     │       └── fmu
     ├── models_py
     │   ├── __init__.py
-    │   ├── .gitkeep
     │   ├── hybridmodels.py
     │   ├── lin2cmp.py
     │   ├── lin3cmp.py
@@ -633,20 +635,24 @@ Generado: 03/17/2026 17:19:44
     │       └── __pycache__
     ├── models_r
     │   ├── __init__.py
-    │   ├── .gitkeep
     │   ├── core.py
     │   ├── pknca_wrapper.py
+    │   ├── utils_r_system.py
     │   ├── utils.py
     │   └── __pycache__
     │       ├── __init__.cpython-312.pyc
     │       ├── core.cpython-312.pyc
     │       ├── pknca_wrapper.cpython-312.pyc
+    │       ├── utils_r_system.cpython-312.pyc
     │       └── utils.cpython-312.pyc
     ├── modules_py
     │   ├── __init__.py
-    │   ├── .gitkeep
     │   ├── benchmarks.py
-    │   └── clean.py
+    │   ├── clean.py
+    │   └── __pycache__
+    │       ├── __init__.cpython-312.pyc
+    │       ├── benchmarks.cpython-312.pyc
+    │       └── clean.cpython-312.pyc
     ├── ownSetting
     │   ├── __init__.py
     │   ├── units.py
@@ -703,11 +709,17 @@ Generado: 03/17/2026 17:19:44
     ├── test_runners.py
     ├── test_split_engine.py
     ├── test_sweeps.py
+    ├── test_utils_r_system.py
     └── __pycache__
         ├── conftest.cpython-312-pytest-9.0.2.pyc
         ├── test_fmu_interface.cpython-312-pytest-9.0.2.pyc
         ├── test_fmu_run_smoke.cpython-312-pytest-9.0.2.pyc
         ├── test_grouping_regression.cpython-312-pytest-9.0.2.pyc
+        ├── test_input_compiler_and_state_jumps.cpython-312-pytest-9.0.2.pyc
+        ├── test_nl_dose_events_u_dim.cpython-312-pytest-9.0.2.pyc
         ├── test_pwconst_snap.cpython-312-pytest-9.0.2.pyc
+        ├── test_runners.cpython-312-pytest-9.0.2.pyc
+        ├── test_split_engine.cpython-312-pytest-9.0.2.pyc
         ├── test_sweeps.cpython-312-pytest-9.0.2.pyc
-        └── test_sweeps.cpython-312.pyc
+        ├── test_sweeps.cpython-312.pyc
+        └── test_utils_r_system.cpython-312-pytest-9.0.2.pyc

@@ -681,6 +681,8 @@ class PKNCAClient:
             conc_var=conc_var,
             meta_cols=meta_cols,
             require_exportable_regimen=require_exportable_regimen,
+            dose_spec=dose_spec,
+            include_unit_cols=include_unit_cols,
         )
         return self.request_from_pkmetrics_tables(
             tables,
@@ -762,6 +764,8 @@ class PKNCAClient:
         pknca_options: PKNCAOptionsSpec | None = None,
         dropna: bool = False,
         sparse: bool = False,
+        dose_spec: Any | None = None,
+        include_unit_cols: bool | None = None,
     ) -> NCARequest:
         """Build an ``NCARequest`` directly from PKMetrics run outcomes.
 
@@ -778,6 +782,12 @@ class PKNCAClient:
         ``meta_cols``. Grouping is forced to ``tuple(meta_cols)`` to avoid
         accidental inclusion of extra metadata columns such as ``case_id`` when
         they are not explicitly requested.
+
+        ``dose_spec`` is passed through to ``to_pknca_tables(...)`` so the
+        dose table can be exported in explicit target units. ``include_unit_cols``
+        controls whether the effective exported unit columns are included; when
+        omitted it follows the default defined by ``dose_spec`` or by the
+        datasets exporter.
         """
         module = datasets_module or self._import_pkmetrics_datasets_module()
         self._validate_outcome_ids(outcomes, id_from_meta=id_from_meta)
@@ -812,6 +822,8 @@ class PKNCAClient:
             conc_var=conc_var,
             meta_cols=meta_cols,
             require_exportable_regimen=require_exportable_regimen,
+            dose_spec=dose_spec,
+            include_unit_cols=include_unit_cols,
         )
 
         if "conc" not in tables or "dose" not in tables:

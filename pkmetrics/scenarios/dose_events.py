@@ -84,6 +84,9 @@ class DoseEvent:
     ss: int | bool | None = None
     tag: str | None = None
     id: int | str | None = None
+    time_unit: str | None = None
+    amt_unit: str | None = None
+    rate_unit: str | None = None
     meta: dict[str, Any] = field(default_factory=dict)
 
 
@@ -218,6 +221,9 @@ def ev(
     ss: int | bool | None = None,
     tag: str | None = None,
     id: int | str | None = None,
+    time_unit: str | None = None,
+    amt_unit: str | None = None,
+    rate_unit: str | None = None,
     meta: dict[str, Any] | None = None,
 ) -> DoseEvent:
     """Create and normalize a DoseEvent."""
@@ -234,6 +240,9 @@ def ev(
         ss=ss,
         tag=tag,
         id=id,
+        time_unit=time_unit,
+        amt_unit=amt_unit,
+        rate_unit=rate_unit,
         meta={} if meta is None else dict(meta),
     )
     return normalize_dose_event(e)
@@ -325,7 +334,7 @@ def _to_float_in_unit(x: Any, unit: Any, *, name: str) -> float:
 
 def ev_q(
     *,
-    units: DoseEventUnits,
+    units: DoseEventUnits | None = None,
     time: Any = 0.0,
     amt: Any | None = None,
     cmt: int = 1,
@@ -338,6 +347,9 @@ def ev_q(
     ss: int | bool | None = None,
     tag: str | None = None,
     id: int | str | None = None,
+    time_unit: str | None = None,
+    amt_unit: str | None = None,
+    rate_unit: str | None = None,
     meta: dict[str, Any] | None = None,
 ) -> DoseEvent:
     """
@@ -345,7 +357,33 @@ def ev_q(
 
     All quantity-like fields are converted to floats in `units`.
     Scalar numeric inputs are interpreted as already being in the target units.
+    
+    units:
+    Target units for conversion of input quantities.
+    If None, default internal units are used. In that case:
+    - input quantities are converted to those internal units
+    - resulting DoseEvent stores both magnitudes (float) and explicit unit strings
     """
+    if units is None:
+        return ev(
+            time=time,
+            amt=amt,
+            cmt=cmt,
+            evid=evid,
+            rate=rate,
+            tinf=tinf,
+            bolus_dt=bolus_dt,
+            ii=ii,
+            addl=addl,
+            ss=ss,
+            tag=tag,
+            id=id,
+            time_unit=time_unit,
+            amt_unit=amt_unit,
+            rate_unit=rate_unit,
+            meta=meta,
+        )
+
     time_f = _to_float_in_unit(time, units.time_unit, name="time")
     amt_f = None if amt is None else _to_float_in_unit(amt, units.amt_unit, name="amt")
     rate_f = None if rate is None else _to_float_in_unit(rate, units.rate_unit, name="rate")
@@ -366,6 +404,9 @@ def ev_q(
         ss=ss,
         tag=tag,
         id=id,
+        time_unit=str(units.time_unit),
+        amt_unit=str(units.amt_unit),
+        rate_unit=str(units.rate_unit),
         meta=meta,
     )
 
@@ -374,7 +415,7 @@ def bolus_q(
     time: Any,
     amt: Any,
     *,
-    units: DoseEventUnits,
+    units: DoseEventUnits | None = None,
     cmt: int = 1,
     tag: str | None = None,
     bolus_dt: Any | None = None,
@@ -382,6 +423,13 @@ def bolus_q(
 ) -> DoseEvent:
     """
     Unit-aware bolus builder.
+
+    units:
+    Target units for conversion of input quantities.
+
+    If None, default internal units are used. In that case:
+    - input quantities are converted to those internal units
+    - resulting DoseEvent stores both magnitudes (float) and explicit unit strings
     """
     return ev_q(
         units=units,
@@ -399,7 +447,7 @@ def bolus_q(
 def infusion_q(
     time: Any,
     *,
-    units: DoseEventUnits,
+    units: DoseEventUnits | None = None,
     amt: Any | None = None,
     rate: Any | None = None,
     tinf: Any | None = None,
@@ -410,6 +458,13 @@ def infusion_q(
 ) -> DoseEvent:
     """
     Unit-aware infusion builder.
+
+    units:
+    Target units for conversion of input quantities.
+
+    If None, default internal units are used. In that case:
+    - input quantities are converted to those internal units
+    - resulting DoseEvent stores both magnitudes (float) and explicit unit strings
     """
     return ev_q(
         units=units,

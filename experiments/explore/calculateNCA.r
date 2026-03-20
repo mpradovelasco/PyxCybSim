@@ -15,8 +15,8 @@ df_conc$CONC <- as.numeric(gsub("<.*", NA, df_conc$CONC))
 # 2. DEFINICIÓN DE UNIDADES 
 # PKNCA inferirá que CL estará en L/h y Vd en L.
 mis_unidades <- pknca_units_table(
-  concu = "mg/L", 
-  doseu = "mg", 
+  concu = "nM/L", 
+  doseu = "nM", 
   timeu = "h"
 )
 

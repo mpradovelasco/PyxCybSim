@@ -267,6 +267,9 @@ def _dose_signature(events: Sequence[DoseLikeEvent], opts: InputOptions) -> tupl
             None if e.tinf is None else float(e.tinf),
             getattr(e, "bolus_dt", None),
             e.tag,
+            e.time_unit,
+            e.amt_unit,
+            e.rate_unit,
         ))
     tup.sort()
     return (

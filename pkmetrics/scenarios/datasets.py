@@ -16,6 +16,11 @@ except Exception:  # pragma: no cover
 from .runners import ResultCase, FailedCase, RunOutcome
 from .dose_events import DoseEvent, UFunctionEvent, DoseLikeEvent, normalize_event
 
+try:
+    from pkmetrics.ownSetting.units import ureg  # type: ignore
+except Exception:  # pragma: no cover
+    ureg = None  # type: ignore
+
 
 # ------------------------
 # Variable specification
@@ -50,6 +55,266 @@ class VarSpec:
 class NormalizedVar:
     values: np.ndarray
     unit: str | None
+
+
+def _normalize_unit_like(unit: Any | None) -> str | None:
+    """
+    Normalize a unit-like object to a canonical string.
+
+    Accepted:
+    - None
+    - str, e.g. "h", "hour", "nmol/h"
+    - pint Unit / Quantity-like objects exposing `.units`
+    - other unit-like objects convertible with `str(...)`
+
+    Strings like "ureg.h" are rejected because they are Python code-like
+    representations, not unit names.
+    """
+    if unit is None:
+        return None
+
+    if isinstance(unit, str):
+        s = unit.strip()
+        if not s:
+            return None
+        if "ureg." in s:
+            raise ValueError(
+                f"Invalid unit string {unit!r}. Use a real unit name like 'h' or 'nmol/h', "
+                "or pass the Pint unit object directly, e.g. ureg.h."
+            )
+        return s
+
+    if hasattr(unit, "units"):
+        try:
+            return str(unit.units).strip()
+        except Exception:
+            pass
+
+    try:
+        s = str(unit).strip()
+    except Exception as exc:
+        raise TypeError(f"Unsupported unit specification: {unit!r}") from exc
+
+    if not s:
+        return None
+    if "ureg." in s:
+        raise ValueError(
+            f"Invalid unit specification {unit!r}. Pass the Pint unit object itself, not the string 'ureg.xxx'."
+        )
+    return s
+
+
+@dataclass(frozen=True, slots=True)
+class DoseSpec:
+    """Export specification for dose-related quantities in standard tabular formats."""
+
+    time_unit: Any | None = None
+    dose_unit: Any | None = None
+    rate_unit: Any | None = None
+
+    include_unit_cols: bool = True
+
+    time_unit_col: str = "TIME_UNIT"
+    dose_unit_col: str = "DOSE_UNIT"
+    amt_unit_col: str = "AMT_UNIT"
+    rate_unit_col: str = "RATE_UNIT"
+    dur_unit_col: str = "DUR_UNIT"
+
+    def normalized(self) -> "DoseSpec":
+        return DoseSpec(
+            time_unit=_normalize_unit_like(self.time_unit),
+            dose_unit=_normalize_unit_like(self.dose_unit),
+            rate_unit=_normalize_unit_like(self.rate_unit),
+            include_unit_cols=self.include_unit_cols,
+            time_unit_col=self.time_unit_col,
+            dose_unit_col=self.dose_unit_col,
+            amt_unit_col=self.amt_unit_col,
+            rate_unit_col=self.rate_unit_col,
+            dur_unit_col=self.dur_unit_col,
+        )
+
+
+_MASS_FACTORS = {
+    "ug": 1e-6,
+    "mcg": 1e-6,
+    "mg": 1e-3,
+    "g": 1.0,
+    "kg": 1e3,
+}
+_AMOUNT_FACTORS = {
+    "pmol": 1e-12,
+    "picomol": 1e-12,
+    "picomole": 1e-12,
+    "nmol": 1e-9,
+    "nanomol": 1e-9,
+    "nanomole": 1e-9,
+    "umol": 1e-6,
+    "micromol": 1e-6,
+    "micromole": 1e-6,
+    "mmol": 1e-3,
+    "millimol": 1e-3,
+    "millimole": 1e-3,
+    "mol": 1.0,
+    "mole": 1.0,
+}
+_TIME_FACTORS = {
+    "s": 1.0,
+    "sec": 1.0,
+    "second": 1.0,
+    "min": 60.0,
+    "h": 3600.0,
+    "hr": 3600.0,
+    "hour": 3600.0,
+    "d": 86400.0,
+    "day": 86400.0,
+}
+
+_UNIT_ALIASES = {
+    "mole": "mol",
+    "nanomole": "nmol",
+    "nanomol": "nmol",
+    "micromole": "umol",
+    "micromol": "umol",
+    "millimole": "mmol",
+    "millimol": "mmol",
+    "picomole": "pmol",
+    "picomol": "pmol",
+    "hour": "h",
+    "hr": "h",
+    "day": "d",
+    "second": "s",
+    "sec": "s",
+}
+
+def _fallback_unit_factor(unit: str) -> tuple[float, tuple[int, int, int]]:
+    u = _normalize_unit_like(unit)
+    if u is None:
+        raise ValueError("Unit cannot be empty")
+    u = _UNIT_ALIASES.get(u, u)
+    if "/" in u:
+        num, den = [part.strip() for part in u.split("/", 1)]
+        fn, dn = _fallback_unit_factor(num)
+        fd, dd = _fallback_unit_factor(den)
+        dims = (dn[0] - dd[0], dn[1] - dd[1], dn[2] - dd[2])
+        return fn / fd, dims
+    if u in _MASS_FACTORS:
+        return _MASS_FACTORS[u], (1, 0, 0)
+    if u in _AMOUNT_FACTORS:
+        return _AMOUNT_FACTORS[u], (0, 1, 0)
+    if u in _TIME_FACTORS:
+        return _TIME_FACTORS[u], (0, 0, 1)
+    raise ValueError(f"Unsupported unit for fallback conversion: {unit!r}")
+
+
+def _convert_scalar_unit_without_pint(value: float, *, src_unit: str, dst_unit: str) -> float:
+    src_factor, src_dims = _fallback_unit_factor(src_unit)
+    dst_factor, dst_dims = _fallback_unit_factor(dst_unit)
+    if src_dims != dst_dims:
+        raise ValueError(f"Incompatible units: {src_unit!r} vs {dst_unit!r}")
+    return float(value) * src_factor / dst_factor
+
+
+def _convert_scalar_unit(
+    value: float | None,
+    *,
+    src_unit: Any | None,
+    dst_unit: Any | None,
+    quantity_name: str,
+) -> tuple[float | None, str | None]:
+    """Convert a scalar numeric value between units using Pint when available."""
+    src_unit = _normalize_unit_like(src_unit)
+    dst_unit = _normalize_unit_like(dst_unit)
+
+    if value is None:
+        return None, None
+
+    val = float(value)
+    if dst_unit is None:
+        return val, src_unit
+    if src_unit is None:
+        raise ValueError(
+            f"Cannot convert {quantity_name}: source unit is missing but target unit {dst_unit!r} was requested."
+        )
+    if src_unit == dst_unit:
+        return val, dst_unit
+
+    try:
+        if ureg is not None:
+            q = ureg.Quantity(val, src_unit).to(dst_unit)
+            return float(q.magnitude), str(q.units)
+    except Exception:
+        pass
+
+    try:
+        converted = _convert_scalar_unit_without_pint(val, src_unit=src_unit, dst_unit=dst_unit)
+    except Exception as exc:
+        raise ValueError(
+            f"Cannot convert {quantity_name} from {src_unit!r} to {dst_unit!r}."
+        ) from exc
+    return float(converted), str(dst_unit)
+
+
+def _resolve_include_unit_cols(
+    include_unit_cols: bool | None,
+    dose_spec: DoseSpec | None,
+    *,
+    default: bool = True,
+) -> bool:
+    if include_unit_cols is not None:
+        return bool(include_unit_cols)
+    if dose_spec is not None:
+        return bool(dose_spec.include_unit_cols)
+    return default
+
+
+def _export_dose_event_quantities(
+    e: DoseEvent,
+    *,
+    dose_spec: DoseSpec | None = None,
+) -> dict[str, float | str | None]:
+    """Return effective export values/units for a DoseEvent."""
+    tgt_time_unit = None if dose_spec is None else dose_spec.time_unit
+    tgt_dose_unit = None if dose_spec is None else dose_spec.dose_unit
+    tgt_rate_unit = None if dose_spec is None else dose_spec.rate_unit
+
+    time_val, time_unit = _convert_scalar_unit(
+        float(e.time), src_unit=e.time_unit, dst_unit=tgt_time_unit, quantity_name="event time"
+    )
+    amt_raw = None if e.amt is None else float(e.amt)
+    dose_val, dose_unit = _convert_scalar_unit(
+        amt_raw, src_unit=e.amt_unit, dst_unit=tgt_dose_unit, quantity_name="dose amount"
+    )
+    rate_raw = None if e.rate is None else float(e.rate)
+    rate_val, rate_unit = _convert_scalar_unit(
+        rate_raw, src_unit=e.rate_unit, dst_unit=tgt_rate_unit, quantity_name="dose rate"
+    )
+    dur_raw = None if e.tinf is None else float(e.tinf)
+    dur_val, dur_unit = _convert_scalar_unit(
+        dur_raw, src_unit=e.time_unit, dst_unit=tgt_time_unit, quantity_name="dose duration"
+    )
+    ii_raw = None if e.ii is None else float(e.ii)
+    ii_val, _ = _convert_scalar_unit(
+        ii_raw, src_unit=e.time_unit, dst_unit=tgt_time_unit, quantity_name="dose interval"
+    )
+    bolus_dt_raw = None if getattr(e, "bolus_dt", None) is None else float(e.bolus_dt)
+    bolus_dt_val, _ = _convert_scalar_unit(
+        bolus_dt_raw, src_unit=e.time_unit, dst_unit=tgt_time_unit, quantity_name="bolus duration"
+    )
+
+    return {
+        "TIME": time_val,
+        "TIME_UNIT": time_unit,
+        "DOSE": dose_val,
+        "DOSE_UNIT": dose_unit,
+        "AMT": dose_val,
+        "AMT_UNIT": dose_unit,
+        "RATE": rate_val,
+        "RATE_UNIT": rate_unit,
+        "DUR": dur_val,
+        "DUR_UNIT": dur_unit,
+        "II": ii_val,
+        "BOLUS_DT": bolus_dt_val,
+    }
 
 
 def _normalize_var_output(x: Any, *, target_unit: str | None = None) -> NormalizedVar:
@@ -268,10 +533,6 @@ def extract_case_events(
 # NONMEM event dataset
 # -----------------------------------
 
-from typing import Any
-import pandas as pd
-
-
 def _build_caseidx_to_id_map(
     df_long: pd.DataFrame,
     *,
@@ -319,6 +580,8 @@ def to_nonmem_events(
     include_tag: bool = True,
     require_exportable_regimen: bool = True,
     expand_addl: bool = False,
+    dose_spec: DoseSpec | None = None,
+    include_unit_cols: bool | None = None,
 ) -> pd.DataFrame:
     """
     Build a NONMEM-style event table merging dose records + observations.
@@ -336,6 +599,9 @@ def to_nonmem_events(
         If False, UFunctionEvent are dropped from export and recorded via a
         JSON column `UINFO` on the subject's first row (best-effort).
     """
+    if dose_spec is not None:
+        dose_spec = dose_spec.normalized()
+
     df_obs = df_long[df_long["VAR"] == obs_var].copy()
     if df_obs.empty:
         raise ValueError(f"No rows found for obs_var={obs_var!r}")
@@ -351,8 +617,15 @@ def to_nonmem_events(
     df_obs["SS"] = np.nan
     df_obs["MDV"] = 0
     df_obs["DV"] = df_obs["VALUE"].astype(float)
+    include_unit_cols = _resolve_include_unit_cols(include_unit_cols, dose_spec)
+    if include_unit_cols:
+        df_obs["TIME_UNIT"] = pd.NA
+        df_obs["AMT_UNIT"] = pd.NA
+        df_obs["RATE_UNIT"] = pd.NA
 
     keep_cols = [id_col, time_col, "EVID", "AMT", "DV", "MDV", "CMT", "RATE", "II", "ADDL", "SS"]
+    if include_unit_cols:
+        keep_cols.extend(["TIME_UNIT", "AMT_UNIT", "RATE_UNIT"])
     if include_tag:
         df_obs["TAG"] = ""
         keep_cols.append("TAG")
@@ -389,39 +662,69 @@ def to_nonmem_events(
                 n_addl = int(ev.addl)
                 for k in range(0, n_addl + 1):
                     t = float(ev.time) + k * float(ev.ii)
+                    ev_k = DoseEvent(
+                        time=t,
+                        cmt=ev.cmt,
+                        amt=ev.amt,
+                        evid=ev.evid,
+                        rate=ev.rate,
+                        tinf=ev.tinf,
+                        bolus_dt=ev.bolus_dt,
+                        ii=None,
+                        addl=0,
+                        ss=ev.ss,
+                        tag=ev.tag,
+                        id=ev.id,
+                        time_unit=ev.time_unit,
+                        amt_unit=ev.amt_unit,
+                        rate_unit=ev.rate_unit,
+                        meta=dict(ev.meta),
+                    )
+                    q = _export_dose_event_quantities(ev_k, dose_spec=dose_spec)
                     dose_rows.append(
                         {
                             "ID": _id,
-                            "TIME": t,
+                            "TIME": float(q["TIME"]),
                             "EVID": int(ev.evid),
-                            "AMT": float(ev.amt or 0.0),
+                            "AMT": 0.0 if q["AMT"] is None else float(q["AMT"]),
                             "DV": 0.0,
                             "MDV": 1,
                             "CMT": int(ev.cmt),
-                            "RATE": float(ev.rate or 0.0),
+                            "RATE": 0.0 if q["RATE"] is None else float(q["RATE"]),
                             "II": np.nan,
                             "ADDL": np.nan,
                             "SS": ev.ss if ev.ss is not None else np.nan,
                             "TAG": ev.tag or "",
+                            **({
+                                "TIME_UNIT": q["TIME_UNIT"],
+                                "AMT_UNIT": q["AMT_UNIT"],
+                                "RATE_UNIT": q["RATE_UNIT"],
+                            } if include_unit_cols else {}),
                             **{k: oc.case.meta.get(k, None) for k in meta_cols},
                         }
                     )
                 continue
 
+            q = _export_dose_event_quantities(ev, dose_spec=dose_spec)
             dose_rows.append(
                 {
                     "ID": _id,
-                    "TIME": float(ev.time),
+                    "TIME": float(q["TIME"]),
                     "EVID": int(ev.evid),
-                    "AMT": float(ev.amt or 0.0),
+                    "AMT": 0.0 if q["AMT"] is None else float(q["AMT"]),
                     "DV": 0.0,
                     "MDV": 1,
                     "CMT": int(ev.cmt),
-                    "RATE": float(ev.rate or 0.0),
-                    "II": float(ev.ii) if ev.ii is not None else np.nan,
+                    "RATE": 0.0 if q["RATE"] is None else float(q["RATE"]),
+                    "II": float(q["II"]) if q["II"] is not None else np.nan,
                     "ADDL": int(ev.addl) if ev.addl is not None else np.nan,
                     "SS": ev.ss if ev.ss is not None else np.nan,
                     "TAG": ev.tag or "",
+                    **({
+                        "TIME_UNIT": q["TIME_UNIT"],
+                        "AMT_UNIT": q["AMT_UNIT"],
+                        "RATE_UNIT": q["RATE_UNIT"],
+                    } if include_unit_cols else {}),
                     **{k: oc.case.meta.get(k, None) for k in meta_cols},
                 }
             )
@@ -461,6 +764,8 @@ def to_pknca_tables(
     time_col: str = "TIME",
     meta_cols: Sequence[str] = (),
     require_exportable_regimen: bool = True,
+    dose_spec: DoseSpec | None = None,
+    include_unit_cols: bool | None = None,
 ) -> dict[str, pd.DataFrame]:
     """
     Return {'conc': df_conc, 'dose': df_dose} for PKNCA.
@@ -468,6 +773,11 @@ def to_pknca_tables(
     - conc: ID, TIME, CONC (+ meta)
     - dose: ID, TIME, DOSE, (optional RATE/DUR), (+ meta)
     """
+    if dose_spec is not None:
+        dose_spec = dose_spec.normalized()
+
+    include_unit_cols = _resolve_include_unit_cols(include_unit_cols, dose_spec)
+
     df_conc = df_long[df_long["VAR"] == conc_var].copy()
     if df_conc.empty:
         raise ValueError(f"No rows found for conc_var={conc_var!r}")
@@ -494,25 +804,59 @@ def to_pknca_tables(
                     )
                 continue
             assert isinstance(e, DoseEvent)
+            q = _export_dose_event_quantities(e, dose_spec=dose_spec)
             rec = {
                 "ID": _id,
-                "TIME": float(e.time),
-                "DOSE": float(e.amt or 0.0),
-                "RATE": float(e.rate or 0.0),
-                "DUR": float(e.tinf or 0.0),
+                "TIME": float(q["TIME"]),
+                "DOSE": 0.0 if q["DOSE"] is None else float(q["DOSE"]),
+                "RATE": 0.0 if q["RATE"] is None else float(q["RATE"]),
+                "DUR": 0.0 if q["DUR"] is None else float(q["DUR"]),
+                **({
+                    "TIME_UNIT": q["TIME_UNIT"],
+                    "DOSE_UNIT": q["DOSE_UNIT"],
+                    "RATE_UNIT": q["RATE_UNIT"],
+                    "DUR_UNIT": q["DUR_UNIT"],
+                } if include_unit_cols else {}),
             }
             rec.update({k: oc.case.meta.get(k, None) for k in meta_cols})
             dose_rows.append(rec)
 
     df_dose = pd.DataFrame.from_records(dose_rows)
     if df_dose.empty:
-        df_dose = pd.DataFrame(columns=["ID", "TIME", "DOSE", "RATE", "DUR"] + list(meta_cols))
+        base_cols = ["ID", "TIME", "DOSE", "RATE", "DUR"]
+        if include_unit_cols:
+            base_cols += ["TIME_UNIT", "DOSE_UNIT", "RATE_UNIT", "DUR_UNIT"]
+        df_dose = pd.DataFrame(columns=base_cols + list(meta_cols))
     return {"conc": df_conc, "dose": df_dose.sort_values(["ID", "TIME"]).reset_index(drop=True)}
 
 
 # ------------------------
 # Export utilities
 # ------------------------
+
+def _sanitize_series_for_mat(s: pd.Series) -> list[Any]:
+    """Best-effort sanitization for scipy.io.savemat.
+
+    - numeric columns: missing values become np.nan
+    - non-numeric columns: missing values become "" and values are stringified
+    """
+    if pd.api.types.is_numeric_dtype(s) or pd.api.types.is_bool_dtype(s):
+        return s.astype(object).where(pd.notna(s), np.nan).tolist()
+
+    vals: list[Any] = []
+    for x in s.astype(object).tolist():
+        if x is None or pd.isna(x):
+            vals.append("")
+        elif isinstance(x, (str, bytes)):
+            vals.append(x)
+        else:
+            vals.append(str(x))
+    return vals
+
+
+def _sanitize_df_for_mat(df: pd.DataFrame) -> dict[str, list[Any]]:
+    return {str(col): _sanitize_series_for_mat(df[col]) for col in df.columns}
+
 
 def export_dataset(
     data: Union[pd.DataFrame, Mapping[str, pd.DataFrame]],
@@ -547,7 +891,7 @@ def export_dataset(
         if fmt == "mat":
             if savemat is None:
                 raise RuntimeError("scipy is required for MAT export (scipy.io.savemat not available).")
-            md = {"data": data.to_dict(orient="list")}
+            md = {"data": _sanitize_df_for_mat(data)}
             savemat(out_path, md)
             return out_path
         raise ValueError(f"Unknown fmt={fmt!r}")
@@ -561,7 +905,7 @@ def export_dataset(
     if fmt == "mat":
         if savemat is None:
             raise RuntimeError("scipy is required for MAT export (scipy.io.savemat not available).")
-        md = {str(k): df.to_dict(orient="list") for k, df in data.items()}
+        md = {str(k): _sanitize_df_for_mat(df) for k, df in data.items()}
         savemat(out_path, md)
         return out_path
 

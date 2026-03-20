@@ -16,8 +16,10 @@ except Exception:
             values = values.magnitude
         if isinstance(values, (list, tuple)):
             out = []
-            for v in values:
-                out.append(v.magnitude if hasattr(v, "magnitude") else v)
+            for value in values:
+                out.append(
+                    value.magnitude if hasattr(value, "magnitude") else value
+                )
             return np.asarray(out)
         return np.asarray(values)
 
@@ -26,7 +28,7 @@ strip_units_array = _strip_units_array
 
 
 class RDataPreparationError(ValueError):
-    pass
+    """Raised when tabular data cannot be normalized for R."""
 
 
 COMMON_COLUMN_ALIASES = {
@@ -59,6 +61,7 @@ class LoadedPKNCATables:
 
 
 def coerce_tabular_input(data: pd.DataFrame | Mapping[str, Any]) -> pd.DataFrame:
+    """Coerce a supported tabular input into a DataFrame copy."""
     if isinstance(data, pd.DataFrame):
         return data.copy()
     if isinstance(data, Mapping):
@@ -67,29 +70,39 @@ def coerce_tabular_input(data: pd.DataFrame | Mapping[str, Any]) -> pd.DataFrame
 
 
 def infer_column_name(df: pd.DataFrame, semantic_name: str) -> str:
+    """Infer a concrete column name from a semantic alias family."""
     for name in COMMON_COLUMN_ALIASES[semantic_name]:
         if name in df.columns:
             return name
     raise RDataPreparationError(
-        f"Could not infer column for '{semantic_name}'. Available columns: {list(df.columns)}"
+        f"Could not infer column for '{semantic_name}'. "
+        f"Available columns: {list(df.columns)}"
     )
 
 
-def infer_group_columns(df: pd.DataFrame, *, reserved: Sequence[str]) -> tuple[str, ...]:
-    return tuple(c for c in df.columns if c not in set(reserved))
+def infer_group_columns(
+    df: pd.DataFrame,
+    *,
+    reserved: Sequence[str],
+) -> tuple[str, ...]:
+    """Infer grouping columns as all non-reserved columns."""
+    reserved_set = set(reserved)
+    return tuple(column for column in df.columns if column not in reserved_set)
 
 
 def normalize_blq_series(series: pd.Series) -> pd.Series:
-    def _norm(x: Any):
-        if pd.isna(x):
+    """Normalize common BLQ/BLOQ encodings to pandas boolean dtype."""
+    def _norm(value: Any):
+        if pd.isna(value):
             return pd.NA
-        if isinstance(x, str):
-            val = x.strip().lower()
-            if val in {"1", "true", "t", "yes", "y", "blq", "bloq"}:
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            if lowered in {"1", "true", "t", "yes", "y", "blq", "bloq"}:
                 return True
-            if val in {"0", "false", "f", "no", "n"}:
+            if lowered in {"0", "false", "f", "no", "n"}:
                 return False
-        return bool(x)
+        return bool(value)
+
     return series.map(_norm).astype("boolean")
 
 
@@ -102,41 +115,51 @@ def sanitize_r_dataframe(
     bool_cols: Sequence[str] = (),
     options: SanitizeOptions = SanitizeOptions(),
 ) -> pd.DataFrame:
+    """Normalize a Python table before sending it to R.
+
+    Notes
+    -----
+    The input index is reset first so that any later column replacement is
+    positional rather than label-aligned. This avoids accidental NaN insertion
+    when the source table comes from filtered pandas objects with non-consecutive
+    indices.
+    """
     df = coerce_tabular_input(data).reset_index(drop=True)
 
-    missing = [c for c in required_cols if c not in df.columns]
+    missing = [column for column in required_cols if column not in df.columns]
     if missing:
         raise RDataPreparationError(f"Missing required columns: {missing}")
 
-    for col in numeric_like_cols:
-        if col not in df.columns:
+    for column in numeric_like_cols:
+        if column not in df.columns:
             continue
 
-        series = df[col]
-
+        series = df[column]
         if pd.api.types.is_numeric_dtype(series):
-            df[col] = pd.to_numeric(series, errors="coerce")
+            df[column] = pd.to_numeric(series, errors="coerce")
             continue
 
         values = series.to_list()
         has_quantity = any(
-            hasattr(v, "magnitude") for v in values if v is not None and not pd.isna(v)
+            hasattr(value, "magnitude")
+            for value in values
+            if value is not None and not pd.isna(value)
         )
 
         if has_quantity:
-            arr = strip_units_array(values)
-            df[col] = pd.Series(arr, index=df.index)
-            df[col] = pd.to_numeric(df[col], errors="coerce")
+            array = strip_units_array(values)
+            df[column] = pd.Series(array, index=df.index)
+            df[column] = pd.to_numeric(df[column], errors="coerce")
         else:
-            df[col] = pd.to_numeric(series, errors="coerce")
+            df[column] = pd.to_numeric(series, errors="coerce")
 
-    for col in string_cols:
-        if col in df.columns:
-            df[col] = df[col].astype("string")
+    for column in string_cols:
+        if column in df.columns:
+            df[column] = df[column].astype("string")
 
-    for col in bool_cols:
-        if col in df.columns:
-            df[col] = normalize_blq_series(df[col])
+    for column in bool_cols:
+        if column in df.columns:
+            df[column] = normalize_blq_series(df[column])
 
     if options.replace_inf:
         df = df.replace([np.inf, -np.inf], np.nan)
@@ -147,7 +170,11 @@ def sanitize_r_dataframe(
     return df.reset_index(drop=True)
 
 
-def prepare_r_dataframe(data: pd.DataFrame | Mapping[str, Any], required_cols: Sequence[str]) -> pd.DataFrame:
+def prepare_r_dataframe(
+    data: pd.DataFrame | Mapping[str, Any],
+    required_cols: Sequence[str],
+) -> pd.DataFrame:
+    """Backward-compatible helper for simple numeric-only tables."""
     return sanitize_r_dataframe(
         data,
         required_cols=required_cols,
@@ -157,12 +184,17 @@ def prepare_r_dataframe(data: pd.DataFrame | Mapping[str, Any], required_cols: S
 
 
 def load_pknca_tables(source: str | Path) -> LoadedPKNCATables:
+    """Load the paired ``*_conc.csv`` and ``*_dose.csv`` PKNCA files."""
     source = Path(source)
     base = source.with_suffix("") if source.suffix.lower() == ".csv" else source
     conc_path = base.parent / f"{base.name}_conc.csv"
     dose_path = base.parent / f"{base.name}_dose.csv"
+
     if not conc_path.exists() or not dose_path.exists():
-        raise FileNotFoundError(f"Could not find paired PKNCA files: {conc_path} and {dose_path}")
+        raise FileNotFoundError(
+            f"Could not find paired PKNCA files: {conc_path} and {dose_path}"
+        )
+
     return LoadedPKNCATables(
         conc=pd.read_csv(conc_path),
         dose=pd.read_csv(dose_path),

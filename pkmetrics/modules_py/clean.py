@@ -21,6 +21,7 @@ import sys
 import types
 from typing import Any, Dict, Iterable, Literal, Set, Tuple
 
+
 Frontend = Literal["spyder", "jupyter", "ipython", "python"]
 
 
@@ -194,3 +195,6 @@ def clean_space(full: bool = False, keep: Iterable[str] = ()) -> int:
     mode = "COMPLETO" if full else "SELECTIVO (solo datos)"
     print(f"Espacio de trabajo limpio → MODO {mode} | frontend={fe} | eliminados: {removed}")
     return removed
+
+
+

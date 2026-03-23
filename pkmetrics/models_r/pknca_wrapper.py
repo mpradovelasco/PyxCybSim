@@ -672,6 +672,8 @@ class PKNCAClient:
         pknca_options: PKNCAOptionsSpec | None = None,
         dropna: bool = False,
         sparse: bool = False,
+        dose_spec: Any | None = None,
+        include_unit_cols: bool | None = None,
     ) -> NCARequest:
         """Build a request from an explicit long table plus original outcomes."""
         module = datasets_module or self._import_pkmetrics_datasets_module()
@@ -920,8 +922,41 @@ class PKNCAClient:
                 "data": r_dose_df,
                 "formula": dose_formula,
             }
-            if request.dose.columns.duration:
-                dose_kwargs["duration"] = request.dose.columns.duration
+
+            duration_col = request.dose.columns.duration
+            rate_col = request.dose.columns.rate
+            route_col = request.dose.columns.route
+
+            has_duration = (
+                duration_col is not None
+                and duration_col in dose_df.columns
+                and pd.to_numeric(dose_df[duration_col], errors="coerce")
+                .fillna(0.0)
+                .ne(0.0)
+                .any()
+            )
+            has_rate = (
+                rate_col is not None
+                and rate_col in dose_df.columns
+                and pd.to_numeric(dose_df[rate_col], errors="coerce")
+                .fillna(0.0)
+                .ne(0.0)
+                .any()
+            )
+            has_route = (
+                route_col is not None
+                and route_col in dose_df.columns
+                and dose_df[route_col].notna().any()
+            )
+
+            if has_duration:
+                dose_kwargs["duration"] = duration_col
+            elif has_rate:
+                dose_kwargs["rate"] = rate_col
+
+            if has_route:
+                dose_kwargs["route"] = route_col
+
             pknca_dose = self.pknca.PKNCAdose(**dose_kwargs)
 
         data_kwargs: dict[str, Any] = {}
@@ -1328,6 +1363,19 @@ class PKNCAClient:
             else nullcontext()
         )
 
+    def to_pandas(self, raw):
+        """
+        Convert a PKNCA raw result object (PKNCAresults) into a pandas DataFrame.
+
+        This uses R-side coercion (as.data.frame) followed by rpy2 conversion.
+        Intended for advanced inspection and exploratory workflows.
+        """
+        if raw is None:
+            raise ValueError("raw_results is None")
+
+        r_df = self.session.r("as.data.frame")(raw)
+        with self.session.conversion_context():
+            return self.session.r_to_py(r_df)
 
 class PKNCAWrapper(PKNCAClient):
     """Backward-compatible alias for :class:`PKNCAClient`.

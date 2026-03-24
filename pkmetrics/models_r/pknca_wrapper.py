@@ -571,7 +571,11 @@ class PKNCAClient:
         dropna: bool = False,
         sparse: bool = False,
     ) -> NCARequest:
-        """Build an ``NCARequest`` from already prepared concentration/dose tables."""
+        """Build an ``NCARequest`` from already prepared concentration/dose tables.
+
+        The ``dose`` table is optional. When omitted, the request runs in
+        concentration-only mode and dose-dependent metrics will not be available.
+        """
         if isinstance(tables, LoadedPKNCATables):
             conc_raw, dose_raw = tables.conc, tables.dose
             metadata = {
@@ -583,23 +587,33 @@ class PKNCAClient:
                 else str(tables.dose_source),
             }
         else:
-            conc_raw, dose_raw = tables["conc"], tables["dose"]
+            if "conc" not in tables:
+                raise ValueError("tables must contain at least a 'conc' table")
+            conc_raw = tables["conc"]
+            dose_raw = tables.get("dose", None)
             metadata = {}
 
         conc_df = coerce_tabular_input(conc_raw)
-        dose_df = coerce_tabular_input(dose_raw)
+        dose_df = None if dose_raw is None else coerce_tabular_input(dose_raw)
         conc_columns = conc_columns or ConcentrationColumns.infer(
             conc_df,
             group_cols=group_cols,
         )
-        dose_columns = dose_columns or DoseColumns.infer(
-            dose_df,
-            group_cols=group_cols,
-        )
+        if dose_df is not None:
+            dose_columns = dose_columns or DoseColumns.infer(
+                dose_df,
+                group_cols=group_cols,
+            )
+        elif dose_columns is not None:
+            raise NCAValidationError(
+                "dose_columns was provided, but no 'dose' table is available."
+            )
 
         return NCARequest(
             conc=ConcentrationTableSpec(conc_df, conc_columns),
-            dose=DoseTableSpec(dose_df, dose_columns),
+            dose=None
+            if dose_df is None
+            else DoseTableSpec(dose_df, dose_columns),
             intervals=tuple(intervals),
             dropna=dropna,
             units=units,
@@ -627,27 +641,39 @@ class PKNCAClient:
         dropna: bool = False,
         sparse: bool = False,
     ) -> NCARequest:
-        """Build an ``NCARequest`` from tables emitted by ``scenarios.datasets``."""
+        """Build an ``NCARequest`` from tables emitted by ``scenarios.datasets``.
+
+        The exported ``dose`` table is optional. When it is absent, grouping is
+        inferred from the concentration table alone.
+        """
         if isinstance(tables, LoadedPKNCATables):
             conc_df = coerce_tabular_input(tables.conc)
-            dose_df = coerce_tabular_input(tables.dose)
+            dose_df = None if tables.dose is None else coerce_tabular_input(tables.dose)
         else:
             conc_df = coerce_tabular_input(tables["conc"])
-            dose_df = coerce_tabular_input(tables["dose"])
+            dose_raw = tables.get("dose", None)
+            dose_df = None if dose_raw is None else coerce_tabular_input(dose_raw)
 
         if group_cols is None:
             inferred = infer_group_columns(
                 conc_df,
                 reserved=("ID", "TIME", "CONC", "VALUE", "VAR", "LABEL", "UNIT"),
             )
-            group_cols = tuple(col for col in inferred if col in dose_df.columns)
+            if dose_df is None:
+                group_cols = tuple(inferred)
+            else:
+                group_cols = tuple(col for col in inferred if col in dose_df.columns)
 
         return self.request_from_tables(
             tables,
             conc_columns=conc_columns
             or ConcentrationColumns.infer(conc_df, group_cols=group_cols),
-            dose_columns=dose_columns
-            or DoseColumns.infer(dose_df, group_cols=group_cols),
+            dose_columns=(
+                dose_columns
+                or DoseColumns.infer(dose_df, group_cols=group_cols)
+                if dose_df is not None
+                else None
+            ),
             group_cols=group_cols,
             intervals=intervals,
             units=units,
@@ -1034,7 +1060,7 @@ class PKNCAClient:
     def calculate_result(
         self,
         conc_data: pd.DataFrame | Mapping[str, Any],
-        dose_data: pd.DataFrame | Mapping[str, Any],
+        dose_data: pd.DataFrame | Mapping[str, Any] | None = None,
         *,
         subject_col: str = "subject",
         time_col: str = "time",
@@ -1054,7 +1080,9 @@ class PKNCAClient:
                     string_cols=tuple(group_cols),
                 ),
             ),
-            dose=DoseTableSpec(
+            dose=None
+            if dose_data is None
+            else DoseTableSpec(
                 dose_data,
                 DoseColumns(
                     subject=subject_col,
@@ -1070,7 +1098,7 @@ class PKNCAClient:
     def calculate(
         self,
         conc_data: pd.DataFrame | Mapping[str, Any],
-        dose_data: pd.DataFrame | Mapping[str, Any],
+        dose_data: pd.DataFrame | Mapping[str, Any] | None = None,
         *,
         subject_col: str = "subject",
         time_col: str = "time",
@@ -1363,19 +1391,20 @@ class PKNCAClient:
             else nullcontext()
         )
 
-    def to_pandas(self, raw):
+    def to_pandas(self, raw: Any) -> pd.DataFrame:
         """
-        Convert a PKNCA raw result object (PKNCAresults) into a pandas DataFrame.
+        Convert a raw R-side PKNCA object into a pandas DataFrame.
 
-        This uses R-side coercion (as.data.frame) followed by rpy2 conversion.
-        Intended for advanced inspection and exploratory workflows.
+        This helper is intended only for advanced inspection workflows.
+        Standard PKMetrics execution already returns ``NCAResult.raw_results``
+        as a pandas DataFrame through ``_extract_results_frame(...)``.
         """
         if raw is None:
             raise ValueError("raw_results is None")
 
-        r_df = self.session.r("as.data.frame")(raw)
-        with self.session.conversion_context():
-            return self.session.r_to_py(r_df)
+        r_df = self.session.ro.r("as.data.frame")(raw)
+        out = self.session.rpy2py(r_df)
+        return out if isinstance(out, pd.DataFrame) else pd.DataFrame(out)
 
 class PKNCAWrapper(PKNCAClient):
     """Backward-compatible alias for :class:`PKNCAClient`.

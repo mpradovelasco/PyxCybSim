@@ -471,8 +471,17 @@ class NCAResult:
         metric_col: str = "PPTESTCD",
         value_col: str = "PPORRES",
         wide: bool = True,
+        aux_cols: Sequence[str] = ("exclude",),
     ) -> pd.DataFrame:
-        """Extract a filtered long or wide metric table from ``raw_results``."""
+        """Extract a filtered long or wide metric table from ``raw_results``.
+
+        In long mode, the filtered table is returned as-is, preserving diagnostic
+        columns such as ``exclude``, ``start``, and ``end`` when present.
+
+        In wide mode, metric values are pivoted from ``value_col`` and any
+        requested auxiliary columns present in the dataframe are also pivoted and
+        appended using names of the form ``<metric>__<aux_col>``.
+        """
         wanted = tuple(metrics) if metrics is not None else (
             "auclast",
             "aucinf.obs",
@@ -487,6 +496,13 @@ class NCAResult:
         if metric_col in df.columns:
             df = df[df[metric_col].isin(wanted)].copy()
 
+        # Normalize common R missing sentinels in auxiliary diagnostic columns
+        for aux_col in aux_cols:
+            if aux_col in df.columns:
+                s = df[aux_col].astype("string").str.strip()
+                mask = s.isin(["NA_character_", "NA", ""])
+                df[aux_col] = s.mask(mask, pd.NA)
+
         if (
             not wide
             or metric_col not in df.columns
@@ -495,15 +511,25 @@ class NCAResult:
         ):
             return df
 
-        return (
-            df.pivot_table(
-                index=list(id_cols),
-                columns=metric_col,
-                values=value_col,
-                aggfunc="first",
-            )
-            .reset_index()
+        wide_df = df.pivot_table(
+            index=list(id_cols),
+            columns=metric_col,
+            values=value_col,
+            aggfunc="first",
         )
+
+        for aux_col in aux_cols:
+            if aux_col in df.columns:
+                aux_df = df.pivot_table(
+                    index=list(id_cols),
+                    columns=metric_col,
+                    values=aux_col,
+                    aggfunc="first",
+                )
+                aux_df.columns = [f"{col}__{aux_col}" for col in aux_df.columns]
+                wide_df = wide_df.join(aux_df)
+
+        return wide_df.reset_index()
 
 
 class PKNCAClient:

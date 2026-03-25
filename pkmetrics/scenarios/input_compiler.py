@@ -33,7 +33,12 @@ import numpy as np
 
 from .dose_events import DoseEvent, DoseLikeEvent, UFunctionEvent, normalize_event, normalize_dose_event, realize_addl
 from .input_options import InputOptions, input_options_from_meta
-from pkmetrics.ownSetting.units import ureg
+from pkmetrics.ownSetting.units import (
+    is_quantity as _is_quantity,
+    parse_unit_like as _parse_unit_like,
+    convert_scalar_to_unit as _convert_scalar_to_unit,
+    convert_rate_from_amount_and_duration as _convert_rate_from_amount_and_duration,
+)
 
 BolusMode = Literal["state_jump", "short_infusion"]
 
@@ -126,74 +131,6 @@ def _default_cmt_to_index(cmt: int) -> int:
 def _resolve_bolus_dt(e: DoseEvent, opts: InputOptions) -> float:
     return opts.resolved_bolus_dt(tag=e.tag, event_bolus_dt=e.bolus_dt)
 
-
-def _is_quantity(x: Any) -> bool:
-    return hasattr(x, "to") and hasattr(x, "magnitude")
-
-
-def _parse_unit_like(unit: Any) -> Any:
-    if unit is None:
-        return None
-    if isinstance(unit, str):
-        return ureg.parse_units(unit)
-    return unit
-
-
-def _convert_scalar_to_unit(x: Any, *, source_unit: Any = None, target_unit: Any = None, name: str) -> float:
-    if x is None:
-        raise TypeError(f"{name} cannot be None")
-    src = _parse_unit_like(source_unit)
-    dst = _parse_unit_like(target_unit)
-
-    if _is_quantity(x):
-        q = x
-        if dst is not None:
-            return float(q.to(dst).magnitude)
-        if src is not None:
-            return float(q.to(src).magnitude)
-        return float(q.magnitude)
-
-    val = float(x)
-    if src is not None and dst is not None:
-        return float((val * src).to(dst).magnitude)
-    return val
-
-
-def _convert_rate_from_amount_and_duration(
-    amt: Any,
-    dt: Any,
-    *,
-    amt_source_unit: Any = None,
-    dt_source_unit: Any = None,
-    target_rate_unit: Any = None,
-) -> float:
-    dst = _parse_unit_like(target_rate_unit)
-    amt_src = _parse_unit_like(amt_source_unit)
-    dt_src = _parse_unit_like(dt_source_unit)
-
-    if dst is None:
-        amt_f = _convert_scalar_to_unit(amt, source_unit=amt_src, target_unit=None, name="amt")
-        dt_f = _convert_scalar_to_unit(dt, source_unit=dt_src, target_unit=None, name="dt")
-        return float(amt_f) / float(dt_f)
-
-    if _is_quantity(amt):
-        q_amt = amt
-    elif amt_src is not None:
-        q_amt = float(amt) * amt_src
-    else:
-        q_amt = float(amt)
-
-    if _is_quantity(dt):
-        q_dt = dt
-    elif dt_src is not None:
-        q_dt = float(dt) * dt_src
-    else:
-        q_dt = float(dt)
-
-    q_rate = q_amt / q_dt
-    if hasattr(q_rate, "to"):
-        return float(q_rate.to(dst).magnitude)
-    return float(q_rate)
 
 
 def compile_from_events(

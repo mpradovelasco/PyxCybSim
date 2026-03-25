@@ -38,206 +38,28 @@ import numpy as np
 from scipy.integrate import odeint
 from scipy.linalg import expm
 
-from pkmetrics.ownSetting.units import strip_units_array
+from pkmetrics.ownSetting.units import (
+    strip_units_array,
+    is_quantity as _is_qty,
+    to_float_time as _to_float_time,
+    to_float_array_time as _to_float_array_time,
+    to_float_array_time_any as _to_float_array_time_any,
+    to_float_array as _to_float_array,
+    maybe_attach_unit as _maybe_attach_unit,
+    iter_quantity_entries as _iter_state_entries,
+    infer_common_unit as _infer_common_state_input_unit,
+    state_to_float_array_in_unit as _state_to_float_array_in_unit,
+    resolve_state_units as _resolve_A_units,
+    state_output_from_canonical as _state_output_from_canonical,
+)
 
 # -----------------------
 # Quantity helpers (pint)
 # -----------------------
 
-def _is_qty(x: Any) -> bool:
-    return hasattr(x, "to") and hasattr(x, "magnitude")
+# Shared implementations live in pkmetrics.ownSetting.units and are imported
+# above under the historical private names kept here for compatibility.
 
-def _to_float_time(t: Any, t_unit: Any) -> float:
-    """Convert time scalar to float in `t_unit`."""
-    if _is_qty(t):
-        return float(t.to(t_unit).magnitude)
-    return float(t)
-
-def _to_float_array_time(t: Any, t_unit: Any) -> np.ndarray:
-    """
-    Convert a time-like input to a 1D NumPy array of floats in a given time unit.
-
-    This helper assumes that ``t`` is either:
-      - a pint.Quantity with array-like magnitude (1D), or
-      - an array-like object of floats already expressed in the desired unit.
-    Parameters
-    ----------
-    t
-        Time-like input. Expected to be either:
-        - a pint.Quantity with 1D magnitude, or
-        - an array-like of floats.
-    t_unit
-        Target time unit used when ``t`` is a pint.Quantity.
-    Returns
-    -------
-    ndarray
-        1D NumPy array of floats representing times in ``t_unit``.
-    Notes
-    -----
-    This function does *not* support sequences (lists/tuples) of pint.Quantity
-    objects. Passing such inputs will result in a conversion error.
-    For more permissive handling of mixed or heterogeneous inputs, use
-    :func:`_to_float_array_time_any`.
-    """
-    if _is_qty(t):
-        # pint Quantity with numpy magnitude
-        return np.asarray(t.to(t_unit).magnitude, dtype=float)
-    return np.asarray(t, dtype=float)
-
-
-def _to_float_array_time_any(x: Any, t_unit: Any) -> np.ndarray:
-    """
-    Convert a generic time specification to a 1D NumPy array of floats.
-
-    This helper is a permissive wrapper around :func:`_to_float_array_time` that
-    supports heterogeneous time inputs commonly encountered in high-level APIs
-    and notebooks.
-    Supported input forms
-    ---------------------
-    - ``None``:
-        Returns ``None``.
-    - pint.Quantity (scalar or vector):
-        Converted to a float array in ``t_unit``.
-    - sequence (list/tuple/ndarray) of floats:
-        Interpreted as already expressed in ``t_unit``.
-    - sequence (list/tuple/ndarray) of pint.Quantity:
-        Each element is converted individually to ``t_unit``.
-    - scalar float or pint.Quantity:
-        Converted to a length-1 array.
-    Parameters
-    ----------
-    x
-        Generic time specification.
-    t_unit
-        Target time unit used for all conversions.
-    Returns
-    -------
-    ndarray or None
-        1D NumPy array of floats representing times in ``t_unit``,
-        or ``None`` if ``x`` is ``None``.
-    Notes
-    -----
-    This function is intended for *user-facing* inputs such as ``u_change_times``,
-    where accepting flexible representations is desirable. Low-level solvers
-    may continue to rely on the stricter :func:`_to_float_array_time` when the
-    input format is already controlled.
-    """
-    if x is None:
-        return None
-    # Case 1: pint.Quantity vectorial
-    if _is_qty(x):
-        return np.asarray(x.to(t_unit).magnitude, dtype=float).reshape(-1)
-    # Case 2: sequence (list/tuple/np array)
-    if isinstance(x, (list, tuple, np.ndarray)):
-        if len(x) == 0:
-            return np.asarray([], dtype=float)
-        # If elements are quantities, convert each
-        if _is_qty(x[0]):
-            return np.asarray([xi.to(t_unit).magnitude for xi in x], dtype=float).reshape(-1)
-        return np.asarray(x, dtype=float).reshape(-1)
-    # Scalar float-like
-    return np.asarray([_to_float_time(x, t_unit)], dtype=float)
-
-
-
-def _to_float_array(x: Any) -> np.ndarray:
-    """Convert array-like possibly containing quantities into float magnitudes."""
-    try:
-        return np.asarray(strip_units_array(x), dtype=float)
-    except Exception:
-        if _is_qty(x):
-            return np.asarray(x.magnitude, dtype=float)
-        return np.asarray(x, dtype=float)
-
-
-
-def _maybe_attach_unit(arr: np.ndarray, unit: Any, *, enabled: bool) -> Any:
-    """ 
-    Convert npdarray into a vectorial pint.Quantity.
-
-    Note that this is different to a numpy.ndarray with quantity entries.
-    """
-    if enabled and unit is not None:
-        return arr*unit
-    return arr
-
-
-def _iter_state_entries(x: Any) -> list[Any]:
-    if _is_qty(x):
-        mag = np.asarray(x.magnitude, dtype=object).reshape(-1)
-        return [mi * x.units for mi in mag]
-    arr = np.asarray(x, dtype=object).reshape(-1)
-    return list(arr)
-
-
-def _infer_common_state_input_unit(x: Any) -> Any:
-    """Infer a common state unit from ``x`` when possible."""
-    if _is_qty(x):
-        return x.units
-    units = []
-    for xi in _iter_state_entries(x):
-        if _is_qty(xi):
-            units.append(xi.units)
-    if not units:
-        return None
-    first = units[0]
-    for ui in units[1:]:
-        try:
-            (1 * ui).to(first)
-        except Exception as exc:
-            raise ValueError(
-                "State input contains quantities with incompatible units; "
-                "pass A_out_unit explicitly or homogenize A0."
-            ) from exc
-    return first
-
-
-def _state_to_float_array_in_unit(x: Any, target_unit: Any, *, name: str) -> np.ndarray:
-    """Convert a state-like vector to float magnitudes in ``target_unit``."""
-    if _is_qty(x):
-        if target_unit is None:
-            raise ValueError(f"{name} carries units but no canonical A_unit is defined in model metadata")
-        return np.asarray(x.to(target_unit).magnitude, dtype=float).reshape(-1)
-    arr = np.asarray(x, dtype=object).reshape(-1)
-    if arr.size == 0:
-        return np.asarray([], dtype=float)
-    out: list[float] = []
-    for xi in arr:
-        if _is_qty(xi):
-            if target_unit is None:
-                raise ValueError(f"{name} carries units but no canonical A_unit is defined in model metadata")
-            out.append(float(xi.to(target_unit).magnitude))
-        else:
-            out.append(float(xi))
-    return np.asarray(out, dtype=float).reshape(-1)
-
-
-def _resolve_A_units(A0: Any, *, canonical_A_unit: Any, A_out_unit: Any = None) -> tuple[Any, Any]:
-    inferred_input_unit = _infer_common_state_input_unit(A0)
-    if canonical_A_unit is None and (inferred_input_unit is not None or A_out_unit is not None):
-        raise ValueError(
-            "Model metadata must define meta['A_unit'] when A0 or A_out_unit use quantities."
-        )
-    resolved_out = A_out_unit if A_out_unit is not None else inferred_input_unit
-    if resolved_out is None:
-        resolved_out = canonical_A_unit
-    return canonical_A_unit, resolved_out
-
-
-def _state_output_from_canonical(A: np.ndarray, *, canonical_A_unit: Any, A_out_unit: Any) -> Any:
-    A = np.asarray(A, dtype=float)
-    if A_out_unit is None:
-        return A
-    if canonical_A_unit is None:
-        raise ValueError("Cannot materialize quantity output without canonical model A_unit")
-    q = A * canonical_A_unit
-    try:
-        return q.to(A_out_unit)
-    except Exception as exc:
-        raise ValueError(
-            f"Incompatible A_out_unit {A_out_unit!r} for canonical A_unit {canonical_A_unit!r}"
-        ) from exc
-    
 
 # -----------------------
 # Core data structures

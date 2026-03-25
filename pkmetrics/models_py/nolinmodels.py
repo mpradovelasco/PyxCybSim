@@ -33,11 +33,15 @@ from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 import numpy as np
 from scipy.integrate import odeint
 
-from pkmetrics.ownSetting.units import strip_units_array
-from pkmetrics.models_py.linmodels import (
-    _resolve_A_units,
-    _state_output_from_canonical,
-    _state_to_float_array_in_unit,
+from pkmetrics.ownSetting.units import (
+    strip_units_array,
+    is_quantity as _is_qty,
+    to_float_array_time as _to_float_array_time,
+    to_float_array as _to_float_array,
+    maybe_attach_unit as _maybe_attach_unit,
+    resolve_state_units as _resolve_A_units,
+    state_output_from_canonical as _state_output_from_canonical,
+    state_to_float_array_in_unit as _state_to_float_array_in_unit,
 )
 
 
@@ -162,34 +166,8 @@ def make_rhs(
 # Quantity helpers (pint)
 # -----------------------
 
-def _is_qty(x: Any) -> bool:
-    return hasattr(x, "to") and hasattr(x, "magnitude")
-
-
-def _to_float_array_time(t: Any, t_unit: Any) -> np.ndarray:
-    """Convert time-like vector to float ndarray in ``t_unit``."""
-
-    if hasattr(t, "to") and hasattr(t, "magnitude"):
-        unit_eff = t_unit if t_unit is not None else getattr(t, "units", None)
-        if unit_eff is None:
-            raise ValueError("t_unit is None for quantity-valued time grid")
-        return np.asarray(t.to(unit_eff).magnitude, dtype=float)
-
-    return np.asarray(t, dtype=float)
-
-
-def _to_float_array(x: Any) -> np.ndarray:
-    """Convert array-like possibly containing quantities into float magnitudes."""
-    if _is_qty(x):
-        return np.asarray(x.magnitude, dtype=float)
-    return np.asarray(x, dtype=float)
-
-
-def _maybe_attach_unit(arr: np.ndarray, unit: Any, *, enabled: bool) -> Any:
-    """Attach ``unit`` to ndarray as a vectorial pint.Quantity (if enabled)."""
-    if enabled and unit is not None:
-        return arr * unit
-    return arr
+# Shared implementations live in pkmetrics.ownSetting.units and are imported
+# above under the historical private names kept here for compatibility.
 
 
 def _as_mapping_dict(x: Mapping[str, Any] | None, *, name: str) -> Dict[str, Any]:

@@ -38,6 +38,7 @@ import numpy as np
 from scipy.integrate import odeint
 from scipy.linalg import expm
 
+from pkmetrics.ownSetting.units import strip_units_array
 
 # -----------------------
 # Quantity helpers (pint)
@@ -141,12 +142,14 @@ def _to_float_array_time_any(x: Any, t_unit: Any) -> np.ndarray:
 
 def _to_float_array(x: Any) -> np.ndarray:
     """Convert array-like possibly containing quantities into float magnitudes."""
-    if _is_qty(x):
-        return np.asarray(x.magnitude, dtype=float)
-    # numpy array of quantities is not supported here; caller should sanitize
-    # That is: the case np.array([1*ureg.mg, 2*ureg.mg]) or similar, where
-    # entries are quantities in a numpy.ndarray is not allowed. 
-    return np.asarray(x, dtype=float)
+    try:
+        return np.asarray(strip_units_array(x), dtype=float)
+    except Exception:
+        if _is_qty(x):
+            return np.asarray(x.magnitude, dtype=float)
+        return np.asarray(x, dtype=float)
+
+
 
 def _maybe_attach_unit(arr: np.ndarray, unit: Any, *, enabled: bool) -> Any:
     """ 

@@ -120,11 +120,37 @@ def _replace_sim_spec(base_spec: Any, **kwargs: Any) -> Any:
 
 
 def _time_grid_to_float_list(t: Any) -> list[float]:
-    arr = np.asarray(t, dtype=float).reshape(-1)
+    if hasattr(t, "to") and hasattr(t, "magnitude"):
+        arr = np.asarray(t.magnitude, dtype=float).reshape(-1)
+    else:
+        arr = np.asarray(t, dtype=float).reshape(-1)
     if arr.size == 0:
         raise ValueError("SimSpec.t must contain at least one time point.")
     return [float(x) for x in arr]
 
+
+
+
+def _resolve_target_units_from_manager_or_spec(mgr: Any | None, base_spec: Any) -> tuple[Any, Any, Any]:
+    t_unit = None
+    u_unit = None
+    A_unit = None
+    try:
+        if mgr is not None and hasattr(mgr, "build_mats"):
+            _params_eff, mats = mgr.build_mats({}, variant="extended")
+            meta = getattr(mats, "meta", {}) or {}
+            t_unit = meta.get("t_unit", None)
+            u_unit = meta.get("u_unit", None)
+            A_unit = meta.get("A_unit", None)
+    except Exception:
+        pass
+    if t_unit is None:
+        t = getattr(base_spec, "t", None)
+        t_unit = getattr(t, "units", None)
+    if A_unit is None:
+        A0 = getattr(base_spec, "A0", None)
+        A_unit = getattr(A0, "units", None)
+    return t_unit, u_unit, A_unit
 
 def _param_field_names(model: Any) -> Set[str]:
     params = getattr(model, "params", None)
@@ -193,7 +219,16 @@ def _events_and_opts_from_regimen_key(key: Hashable) -> tuple[list[DoseEvent], I
     dose_tup, bolus_mode, default_bolus_dt, bolus_dt_by_tag = key  # type: ignore[misc]
 
     events: list[DoseEvent] = []
-    for (time, cmt, amt, rate, tinf, bolus_dt, tag) in dose_tup:
+    for item in dose_tup:
+        if len(item) == 10:
+            time, cmt, amt, rate, tinf, bolus_dt, tag, time_unit, amt_unit, rate_unit = item
+        elif len(item) == 7:
+            time, cmt, amt, rate, tinf, bolus_dt, tag = item
+            time_unit = None
+            amt_unit = None
+            rate_unit = None
+        else:
+            raise ValueError(f"Unexpected regimen key item format: {item!r}")
         events.append(
             DoseEvent(
                 time=time,
@@ -203,6 +238,9 @@ def _events_and_opts_from_regimen_key(key: Hashable) -> tuple[list[DoseEvent], I
                 tinf=tinf,
                 tag=tag,
                 bolus_dt=bolus_dt,
+                time_unit=time_unit,
+                amt_unit=amt_unit,
+                rate_unit=rate_unit,
             )
         )
 
@@ -309,8 +347,10 @@ def build_sim_spec_from_regimen(key: Hashable, base_spec: Any) -> Any:
         except Exception:
             pass
 
-    n_state = int(len(np.asarray(getattr(base_spec, "A0"))))
-    ci = _compile_from_events(events, options=opts, m=m_guess, n_state=n_state)
+    A0_base = getattr(base_spec, "A0")
+    n_state = int(np.asarray(getattr(A0_base, "magnitude", A0_base), dtype=float).reshape(-1).size)
+    t_unit_model, u_unit_model, A_unit_model = _resolve_target_units_from_manager_or_spec(None, base_spec)
+    ci = _compile_from_events(events, options=opts, m=m_guess, n_state=n_state, t_unit=t_unit_model, u_unit=u_unit_model, A_unit=A_unit_model)
 
     if ci.u_callable is not None:
         if callable(u_base) and u_base not in ("auto",):
@@ -395,7 +435,8 @@ def make_regimen_group_spec_builder(
         reps.setdefault(group_key_from_regimen(c), c)
 
     if engine_kind == "nl":
-        n_state_base = int(len(np.asarray(getattr(sim_spec, "A0"))))
+        _A0_base = getattr(sim_spec, "A0")
+        n_state_base = int(np.asarray(getattr(_A0_base, "magnitude", _A0_base), dtype=float).reshape(-1).size)
         m_base = _infer_nl_input_dim(mgr)
         B_base = None
     else:
@@ -413,6 +454,7 @@ def make_regimen_group_spec_builder(
 
         t_vec = _time_grid_to_float_list(getattr(base_spec, "t"))
         grid = list(t_vec) if t_vec else [0.0]
+        t_unit_model, u_unit_model, A_unit_model = _resolve_target_units_from_manager_or_spec(mgr, base_spec)
 
         ci_base = (
             _compile_from_function(lambda tt: u_base(tt), grid=grid, m=m_base)
@@ -429,6 +471,9 @@ def make_regimen_group_spec_builder(
                 options=opts,
                 m=m_base,
                 n_state=n_state_base,
+                t_unit=t_unit_model,
+                u_unit=u_unit_model,
+                A_unit=A_unit_model,
             )
 
             if ci.pw_times is not None and ci.pw_values is not None:
@@ -466,38 +511,25 @@ def make_regimen_group_spec_builder(
         m_events = int(len(uniq_cmts))
 
         ci_ev = None
-        jumps_ev: list[tuple[float, np.ndarray]] = []
+        if m_events > 0:
+            cmt_to_idx = {c: i for i, c in enumerate(uniq_cmts)}
 
-        if m_events == 0 and opts.bolus_mode == "state_jump":
-            for e in dose:
-                is_infusion = (e.rate is not None and float(e.rate) > 0) or (e.tinf is not None and float(e.tinf) > 0)
-                if is_infusion:
-                    raise RuntimeError("Internal inconsistency: infusion event found with m_events == 0")
-                idx = int(e.cmt) - 1
-                if not (0 <= idx < n_state_base):
-                    raise ValueError(f"DoseEvent.cmt={e.cmt} out of range for n_state={n_state_base}")
-                if e.amt is None:
-                    raise ValueError(f"Bolus DoseEvent requires amt; got None for cmt={e.cmt}")
-                dv = np.zeros((n_state_base,), dtype=float)
-                dv[idx] += float(e.amt)
-                jumps_ev.append((float(e.time), dv))
+            def _cmt_to_input(cmt: int) -> int:
+                return int(cmt_to_idx[int(cmt)])
         else:
-            if m_events > 0:
-                cmt_to_idx = {c: i for i, c in enumerate(uniq_cmts)}
+            def _cmt_to_input(cmt: int) -> int:
+                raise ValueError(f"No input channels available for DoseEvent.cmt={cmt}")
 
-                def _cmt_to_input(cmt: int) -> int:
-                    return int(cmt_to_idx[int(cmt)])
-            else:
-                def _cmt_to_input(cmt: int) -> int:
-                    raise ValueError(f"No input channels available for DoseEvent.cmt={cmt}")
-
-            ci_ev = _compile_from_events(
-                events,
-                options=opts,
-                m=m_events,
-                n_state=n_state_base,
-                cmt_to_input=_cmt_to_input,
-            )
+        ci_ev = _compile_from_events(
+            events,
+            options=opts,
+            m=m_events,
+            n_state=n_state_base,
+            cmt_to_input=_cmt_to_input,
+            t_unit=t_unit_model,
+            u_unit=u_unit_model,
+            A_unit=A_unit_model,
+        )
 
         # Merge as concatenation of channels: [u_base ; u_events]
         tset: set[float] = set()
@@ -532,7 +564,6 @@ def make_regimen_group_spec_builder(
             u_change_times = None
 
         jumps = list(getattr(base_spec, "state_jumps", None) or [])
-        jumps.extend(jumps_ev)
         if ci_ev is not None and ci_ev.state_jumps:
             jumps.extend(list(ci_ev.state_jumps))
 

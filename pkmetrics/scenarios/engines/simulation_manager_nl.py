@@ -39,6 +39,7 @@ from pkmetrics.models_py.linmodels import (
     _state_output_from_canonical,
     _state_to_float_array_in_unit,
 )
+from pkmetrics.scenarios.engines.simulation_manager import _prepare_segmented_state_jumps
 
 
 MethodNL = Literal["odeint"]
@@ -284,30 +285,21 @@ class SimulationManagerNL:
         )
         import numpy as np
 
-        ts_f = _to_float_array_time(spec.t, t_unit) if _is_qty(spec.t) else np.asarray(spec.t, dtype=float)
-        t0_f, tf_f = float(ts_f[0]), float(ts_f[-1])
-
-        canonical_A_unit, A_out_unit_eff = _resolve_A_units(
-            spec.A0,
+        n_state = int(_state_to_float_array_in_unit(spec.A0, (sys.meta or {}).get("A_unit", None), name="A0").size)
+        ts_f, t0_f, tf_f, A_out_unit_eff, sj = _prepare_segmented_state_jumps(
+            t=spec.t,
+            A0=spec.A0,
+            jumps=jumps,
+            t_unit=t_unit,
             canonical_A_unit=(sys.meta or {}).get("A_unit", None),
             A_out_unit=A_out_unit,
+            n_state=n_state,
         )
-
-        sj_raw: list[tuple[float, np.ndarray]] = []
-        for tj, dv in jumps:
-            tj_f = float(_to_float_array_time([tj], t_unit)[0]) if _is_qty(tj) else float(tj)
-            if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
-                continue
-            dv_arr = _state_to_float_array_in_unit(dv, canonical_A_unit, name="state jump")
-            sj_raw.append((tj_f, dv_arr))
-
-        sj_raw.sort(key=lambda x: x[0])
-        sj: list[tuple[float, np.ndarray]] = []
-        for tj_f, dv in sj_raw:
-            if sj and abs(sj[-1][0] - tj_f) <= 1e-12:
-                sj[-1] = (sj[-1][0], sj[-1][1] + dv)
-            else:
-                sj.append((tj_f, dv))
+        canonical_A_unit, _ = _resolve_A_units(
+            spec.A0,
+            canonical_A_unit=(sys.meta or {}).get("A_unit", None),
+            A_out_unit=A_out_unit_eff,
+        )
 
         if not sj:
             return sys.simulate(

@@ -1071,17 +1071,23 @@ class SimulationManagerSplit:
 
         ts_f = _to_float_array_time(spec.t, t_unit)
         t0_f, tf_f = float(ts_f[0]), float(ts_f[-1])
+        canonical_A_unit = (getattr(sys.mats, "meta", {}) or {}).get("A_unit", None)
+        canonical_A_unit, A_out_unit_eff = _resolve_A_units(
+            getattr(spec, "A0", None),
+            canonical_A_unit=canonical_A_unit,
+            A_out_unit=A_out_unit,
+        )
         n_state = int(np.asarray(getattr(spec.A0, 'magnitude', spec.A0), dtype=float).reshape(-1).size)
 
         def _time_to_float(tt: Any) -> float:
-            return float(_to_float_array_time([tt], t_unit)[0])
+            return float(_to_float_array_time_any(tt, t_unit).reshape(-1)[0])
 
         sj_raw: list[tuple[float, np.ndarray]] = []
         for tj, dv in jumps:
             tj_f = _time_to_float(tj)
             if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
                 continue
-            dv_arr = _state_to_float_array_in_unit(dv, (sys.mats.meta or {}).get("A_unit", None), name="state jump")
+            dv_arr = _state_to_float_array_in_unit(dv, canonical_A_unit, name="state jump")
             if dv_arr.size != n_state:
                 raise ValueError("state jump vector length mismatch")
             sj_raw.append((tj_f, dv_arr))
@@ -1100,7 +1106,7 @@ class SimulationManagerSplit:
                 A0=spec.A0,
                 u=spec.u,
                 t_unit=t_unit,
-                A_out_unit=(A_out_unit if A_out_unit is not None else spec.A_out_unit),
+                A_out_unit=A_out_unit_eff,
                 zoh_policy=spec.zoh_policy,
                 dt=spec.dt,
                 dt_base=spec.dt_base,
@@ -1124,37 +1130,34 @@ class SimulationManagerSplit:
             )
 
         idx_by_time = {float(t): i for i, t in enumerate(ts_f)}
-        A_store: list[Any] = [None] * len(ts_f)
+        A_store_f = np.empty((len(ts_f), n_state), dtype=float)
+        A_store_f[:] = np.nan
 
-        A0_local: Any = spec.A0
+        A0_local_f = _state_to_float_array_in_unit(spec.A0, canonical_A_unit, name="A0")
         cur_t_f = t0_f
 
-        def _run_segment(t_start_f: float, t_end_f: float, A0_seg: Any):
+        def _run_segment(t_start_f: float, t_end_f: float, A0_seg_f: Any):
             if abs(float(t_end_f) - float(t_start_f)) <= 1e-12:
-                return A0_seg
+                return np.asarray(A0_seg_f, dtype=float).reshape(-1)
 
             mask = (ts_f >= t_start_f - 1e-12) & (ts_f <= t_end_f + 1e-12)
             t_seg = spec.t[mask]
             ts_seg_f = ts_f[mask]
             if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
                 if _is_qty(spec.t):
-                    mag = np.append(
-                        np.asarray(t_seg.to(t_unit).magnitude, dtype=float),
-                        float(t_end_f),
-                    )
+                    mag = np.append(np.asarray(t_seg.to(t_unit).magnitude, dtype=float), float(t_end_f))
                     t_seg = mag * t_unit
                 else:
                     t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
-
                 ts_seg_f = np.append(ts_seg_f, float(t_end_f))
 
             t_out_s, A_out_s = simulate_split_zoh(
                 sys,
                 t=t_seg,
-                A0=A0_seg,
+                A0=A0_seg_f,
                 u=spec.u,
                 t_unit=t_unit,
-                A_out_unit=(A_out_unit if A_out_unit is not None else spec.A_out_unit),
+                A_out_unit=canonical_A_unit,
                 zoh_policy=spec.zoh_policy,
                 dt=spec.dt,
                 dt_base=spec.dt_base,
@@ -1180,41 +1183,32 @@ class SimulationManagerSplit:
             for i, tf_ in enumerate(t_out_f):
                 j = idx_by_time.get(float(tf_))
                 if j is not None:
-                    A_store[j] = A_out_s[i]
-            return A_out_s[-1]
+                    A_store_f[j, :] = _state_to_float_array_in_unit(A_out_s[i], canonical_A_unit, name="segment output")
+            return _state_to_float_array_in_unit(A_out_s[-1], canonical_A_unit, name="segment output")
 
         for tj_f, dv_arr in sj:
             if tj_f > cur_t_f + 1e-12:
-                A_pre = _run_segment(cur_t_f, tj_f, A0_local)
+                A_pre_f = _run_segment(cur_t_f, tj_f, A0_local_f)
             else:
-                A_pre = A0_local
-            if hasattr(A_pre, 'units') and hasattr(A_pre, 'magnitude'):
-                A0_local = np.asarray(A_pre.magnitude, dtype=float).reshape(-1) + dv_arr
-                A0_local = A0_local * A_pre.units
-            else:
-                A0_local = np.asarray(A_pre, dtype=float).reshape(-1) + dv_arr
+                A_pre_f = A0_local_f
+            A0_local_f = np.asarray(A_pre_f, dtype=float).reshape(-1) + dv_arr
 
             j_out = idx_by_time.get(float(tj_f))
             if j_out is not None:
-                A_store[j_out] = A0_local
+                A_store_f[j_out, :] = A0_local_f
 
             cur_t_f = tj_f
 
         if tf_f > cur_t_f + 1e-12:
-            _run_segment(cur_t_f, tf_f, A0_local)
+            _run_segment(cur_t_f, tf_f, A0_local_f)
 
-        if any(x is None for x in A_store):
+        if np.isnan(A_store_f).any():
             raise RuntimeError('failed to fill all output samples during segmented simulation')
-        if hasattr(A_store[0], 'units') and hasattr(A_store[0], 'magnitude'):
-            A_out = np.vstack([
-                np.asarray(a.magnitude, dtype=float).reshape(1, -1) for a in A_store
-            ])
-            A_out = A_out * A_store[0].units
-        else:
-            A_out = np.vstack([
-                np.asarray(a, dtype=float).reshape(1, -1) for a in A_store
-            ])
-
+        A_out = _state_output_from_canonical(
+            A_store_f,
+            canonical_A_unit=canonical_A_unit,
+            A_out_unit=A_out_unit_eff,
+        )
         return spec.t, A_out
 
     def run(

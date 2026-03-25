@@ -283,20 +283,23 @@ def _compile_pwconst_from_dose_events(
     events: Sequence[DoseLikeEvent],
     *,
     opts: InputOptions,
+    t_unit: Any = None,
+    u_unit: Any = None,
+    A_unit: Any = None,
 ) -> tuple[list[float], np.ndarray]:
-    """Compile DoseEvents into (knots, values) for left-hold pw-const u(t).
-
-    Important
-    ---------
-    - If opts.bolus_mode == "state_jump", bolus do NOT contribute to u(t);
-      they are represented via exact state jumps (consumed by engines).
-    """
-    # Infer m as max(cmt) to keep this helper self-contained; the caller should
-    # prefer passing an engine-consistent m when building the final spec.
+    """Legacy helper backed by input_compiler for consistent unit handling."""
     dose = [e for e in events if isinstance(e, DoseEvent)]
     m_guess = max(1, max((int(e.cmt) for e in dose), default=1))
     n_guess = m_guess
-    ci = _compile_from_events(events, options=opts, m=m_guess, n_state=n_guess)
+    ci = _compile_from_events(
+        events,
+        options=opts,
+        m=m_guess,
+        n_state=n_guess,
+        t_unit=t_unit,
+        u_unit=u_unit,
+        A_unit=A_unit,
+    )
     if ci.pw_times is None or ci.pw_values is None:
         return [0.0], np.zeros((1, m_guess), dtype=float)
     return list(map(float, ci.pw_times)), np.asarray(ci.pw_values, dtype=float)
@@ -381,31 +384,7 @@ def dose_events_to_pwconst_u(
     t_unit: Any = None,
     u_unit: Any = None,
 ) -> tuple[Callable[[float], Union[float, np.ndarray]], list[float]]:
-    """Compile DoseEvent list into a PW-constant u(t) (left-hold) and its knot grid.
-
-    This is the *internal* representation used by ZOH/pw-const workflows.
-
-    - Infusions are represented exactly on their start/end times.
-    - Bolus events are approximated as short infusions of duration ``bolus_dt``:
-        rate = amt / bolus_dt
-
-    Parameters
-    ----------
-    events:
-        Iterable of DoseEvent / UFunctionEvent. UFunctionEvent are ignored here
-        (they already carry a callable and are not expanded/segmented here).
-    t0, tf:
-        Simulation window. Knots are clipped to [t0, tf].
-    m:
-        Number of input channels expected by the model (dimension of u(t)).
-        Convention: DoseEvent.cmt is 1-indexed and mapped to u[cmt-1].
-    bolus_dt:
-        Duration used to approximate a bolus as a finite infusion.
-        Choose small relative to your solver step.
-    """
-    # Local import to avoid circular deps at module import time.
-    from pkmetrics.scenarios.dose_events import DoseEvent, UFunctionEvent, expand_addl_ii  # type: ignore
-
+    """Legacy helper backed by input_compiler with short-infusion bolus semantics."""
     if m <= 0:
         raise ValueError("m must be positive (number of input channels).")
     t0 = float(t0)
@@ -416,53 +395,30 @@ def dose_events_to_pwconst_u(
     if not np.isfinite(bolus_dt) or bolus_dt <= 0:
         raise ValueError("bolus_dt must be finite and > 0")
 
-    expanded = expand_addl_ii(events)
+    opts = InputOptions(bolus_mode="short_infusion", default_bolus_dt=bolus_dt)
+    ci = _compile_from_events(
+        events,
+        options=opts,
+        m=m,
+        n_state=max(1, m),
+        t_unit=t_unit,
+        u_unit=u_unit,
+    )
 
-    # Active infusion windows: list[(t_start, t_end, cmt_index, rate)]
-    windows: list[tuple[float, float, int, float]] = []
-    for e in expanded:
-        if isinstance(e, UFunctionEvent):
-            continue
-        if not isinstance(e, DoseEvent):
-            continue
-        cmt_idx = int(e.cmt) - 1
-        if cmt_idx < 0 or cmt_idx >= m:
-            raise ValueError(f"DoseEvent.cmt={e.cmt} out of range for m={m}")
-        if e.rate is None:  # bolus -> short infusion
-            t_start = float(e.time)
-            t_end = t_start + bolus_dt
-            rate = float(e.amt) / bolus_dt  # type: ignore[arg-type]
-        else:
-            t_start = float(e.time)
-            tinf = float(e.tinf) if e.tinf is not None else 0.0
-            t_end = t_start + tinf
-            rate = float(e.rate)
-
-        # clip to [t0, tf]
-        if t_end <= t0 or t_start >= tf:
-            continue
-        t_start = max(t_start, t0)
-        t_end = min(t_end, tf)
-        if t_end > t_start:
-            windows.append((t_start, t_end, cmt_idx, rate))
-
-    # Knots = {t0, tf} U {starts, ends}
     knots_set = {t0, tf}
-    for a, b, _, _ in windows:
-        knots_set.add(a)
-        knots_set.add(b)
+    if ci.pw_times is not None:
+        knots_set.update(float(x) for x in ci.pw_times if t0 <= float(x) <= tf)
     knots = sorted(knots_set)
     if len(knots) == 1:
         knots = [t0, tf]
 
-    def _u_at(t: float) -> np.ndarray:
-        u = np.zeros((m,), dtype=float)
-        for a, b, j, r in windows:
-            if a <= t < b:
-                u[j] += r
-        return u
-
-    values = [_u_at(t) for t in knots]
+    if ci.pw_times is None or ci.pw_values is None:
+        values = np.zeros((len(knots), m), dtype=float)
+    else:
+        values = np.vstack([
+            u_pwconst_left_hold(float(tk), times=ci.pw_times, values=ci.pw_values)
+            for tk in knots
+        ])
     u_fun = make_pwconst_u(knots, values, t_unit=t_unit, u_unit=u_unit)
     return u_fun, knots
 

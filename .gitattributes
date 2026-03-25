@@ -1,13 +1,8 @@
-# Establece LF como fin de línea predeterminado para todos los archivos de texto
-* text=auto eol=lf
-
-# Puedes sobreescribir para archivos específicos si es necesario
-*.bat text eol=crlf
-*.cmd text eol=crlf
-
-# Elimino versionado de outputs en ipynb
+# Jupyter Notebooks - Configuración recomendada para el proyecto
 *.ipynb filter=nbstripout
+*.ipynb diff=nbdime
+*.ipynb merge=nbdime
 
-
-*.zpln filter=nbstripout
-*.ipynb diff=ipynb
+# Ignorar checkpoints y temporales de Jupyter
+.ipynb_checkpoints/ 
+**/.ipynb_checkpoints/

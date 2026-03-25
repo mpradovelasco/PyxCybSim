@@ -47,6 +47,7 @@ from pkmetrics.models_py.linmodels import (
     simulate_zoh_hybrid,
     _is_qty,
     _to_float_array_time,
+    _to_float_array_time_any,
     _resolve_A_units,
     _state_output_from_canonical,
     _state_to_float_array_in_unit,
@@ -323,6 +324,70 @@ def _hash_overrides(overrides: Dict[str, Any]) -> str:
 
 
     
+def _prepare_segmented_state_jumps(
+    *,
+    t: Any,
+    A0: Any,
+    jumps: Sequence[tuple[Any, Any]] | None,
+    t_unit: Any,
+    canonical_A_unit: Any,
+    A_out_unit: Any,
+    n_state: int,
+) -> tuple[np.ndarray, float, float, Any, list[tuple[float, np.ndarray]]]:
+    """Normalize output grid and exact state jumps for segmented simulation.
+
+    Returns
+    -------
+    ts_f
+        Output grid in float magnitudes expressed in ``t_unit``.
+    t0_f, tf_f
+        Initial and final times of the output grid.
+    A_out_unit_eff
+        Effective state output unit resolved from ``A0`` / model canonical unit.
+    sj
+        Sorted list of exact jumps as ``(t_float, delta_state_float_array)`` in
+        canonical state units. Jumps outside the output interval are discarded and
+        coincident jumps are merged additively.
+    """
+    ts_f = _to_float_array_time(t, t_unit)
+    ts_f = np.asarray(ts_f, dtype=float).reshape(-1)
+    if ts_f.size == 0:
+        raise ValueError("Simulation time grid is empty")
+
+    t0_f = float(ts_f[0])
+    tf_f = float(ts_f[-1])
+
+    canonical_A_unit_eff, A_out_unit_eff = _resolve_A_units(
+        A0,
+        canonical_A_unit=canonical_A_unit,
+        A_out_unit=A_out_unit,
+    )
+
+    if not jumps:
+        return ts_f, t0_f, tf_f, A_out_unit_eff, []
+
+    merged: "OrderedDict[float, np.ndarray]" = OrderedDict()
+    for tj, dv in jumps:
+        tj_f = float(_to_float_array_time_any(tj, t_unit)[0])
+        if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
+            continue
+        dv_f = _state_to_float_array_in_unit(dv, canonical_A_unit_eff, name="state jump")
+        dv_f = np.asarray(dv_f, dtype=float).reshape(-1)
+        if dv_f.size != int(n_state):
+            raise ValueError(
+                f"state jump has length {dv_f.size}, expected n_state={int(n_state)}"
+            )
+        key = round(tj_f, 12)
+        if key in merged:
+            merged[key] = np.asarray(merged[key], dtype=float).reshape(-1) + dv_f
+        else:
+            merged[key] = dv_f
+
+    sj = [(float(tj_f), np.asarray(dv, dtype=float).reshape(-1)) for tj_f, dv in merged.items()]
+    sj.sort(key=lambda x: x[0])
+    return ts_f, t0_f, tf_f, A_out_unit_eff, sj
+
+
 def safe_update_params(params: Any, overrides: Dict[str, Any]) -> Any:
     """Return a *new* effective parameter object from base params + overrides.
 
@@ -767,7 +832,7 @@ class SimulationManager:
                 mats,
                 spec,
                 jumps=jumps,
-                A_out_unit=effective_A_out_unit,
+                A_out_unit=spec.A_out_unit,
             )
             return SimResult(job=job, t=t_out, A=A_out, params=(params_eff if return_params else None))
 
@@ -833,6 +898,7 @@ class SimulationManager:
         """
         from pkmetrics.models_py.linmodels import (
             _to_float_array_time,
+    _to_float_array_time_any,
             _is_qty,
             _resolve_A_units,
             _state_to_float_array_in_unit,
@@ -845,36 +911,22 @@ class SimulationManager:
         if t_unit is None:
             t_unit = spec.t.units if _is_qty(spec.t) else 1.0
 
-        ts_f = _to_float_array_time(spec.t, t_unit)
-        t0_f, tf_f = float(ts_f[0]), float(ts_f[-1])
         n_state = int(mats.K.shape[0])
-
-        canonical_A_unit, A_out_unit_eff = _resolve_A_units(
-            spec.A0,
+        ts_f, t0_f, tf_f, A_out_unit_eff, sj = _prepare_segmented_state_jumps(
+            t=spec.t,
+            A0=spec.A0,
+            jumps=jumps,
+            t_unit=t_unit,
             canonical_A_unit=(mats.meta or {}).get("A_unit", None),
             A_out_unit=(spec.A_out_unit if A_out_unit is None else A_out_unit),
+            n_state=n_state,
         )
-
-        def _time_to_float(tt: Any) -> float:
-            return float(_to_float_array_time([tt], t_unit)[0])
-
-        sj_raw: list[tuple[float, np.ndarray]] = []
-        for tj, dv in jumps:
-            tj_f = _time_to_float(tj)
-            if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
-                continue
-            dv_arr = _state_to_float_array_in_unit(dv, canonical_A_unit, name="state jump")
-            if dv_arr.size != n_state:
-                raise ValueError("state jump vector length mismatch")
-            sj_raw.append((tj_f, dv_arr))
-        sj_raw.sort(key=lambda x: x[0])
-
-        sj: list[tuple[float, np.ndarray]] = []
-        for tj_f, dv_arr in sj_raw:
-            if sj and abs(sj[-1][0] - tj_f) <= 1e-12:
-                sj[-1] = (sj[-1][0], sj[-1][1] + dv_arr)
-            else:
-                sj.append((tj_f, dv_arr))
+        canonical_A_unit = (mats.meta or {}).get("A_unit", None)
+        canonical_A_unit, _ = _resolve_A_units(
+            spec.A0,
+            canonical_A_unit=canonical_A_unit,
+            A_out_unit=A_out_unit_eff,
+        )
 
         if not sj:
             if spec.method == "odeint":

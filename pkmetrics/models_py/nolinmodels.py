@@ -34,6 +34,11 @@ import numpy as np
 from scipy.integrate import odeint
 
 from pkmetrics.ownSetting.units import strip_units_array
+from pkmetrics.models_py.linmodels import (
+    _resolve_A_units,
+    _state_output_from_canonical,
+    _state_to_float_array_in_unit,
+)
 
 
 # -----------------------
@@ -260,6 +265,7 @@ class NonLinSystem:
         A0: Any,
         u: UInput,
         t_unit: Any = None,
+        A_out_unit: Any = None,
         A_unit: Any = None,
         odeint_kwargs: Optional[Mapping[str, Any]] = None,
     ) -> Tuple[Any, Any]:
@@ -269,6 +275,7 @@ class NonLinSystem:
             A0=A0,
             u=u,
             t_unit=t_unit,
+            A_out_unit=A_out_unit,
             A_unit=A_unit,
             odeint_kwargs=odeint_kwargs,
         )
@@ -317,37 +324,29 @@ def simulate_odeint_nl(
     A0: Any,
     u: UInput,
     t_unit: Any = None,
+    A_out_unit: Any = None,
     A_unit: Any = None,
     odeint_kwargs: Optional[Mapping[str, Any]] = None,
 ) -> Tuple[Any, Any]:
-    """Continuous-time simulation for a non-linear system using ``odeint``.
-
-    Returns ``(t_out, A_out)`` where A is sampled at ``t``.
-
-    Unit handling
-    ------------
-    - If ``t`` or ``A0`` are pint quantities, the solver runs on magnitudes.
-    - ``t_unit`` defaults to ``sys.meta['t_unit']`` if present.
-    - ``A_unit`` defaults to ``sys.meta['A_unit']`` if present.
-    """
+    """Continuous-time simulation for a non-linear system using ``odeint``."""
     odeint_kwargs = _as_mapping_dict(odeint_kwargs, name="odeint_kwargs")
-
-    unit_enabled = _is_qty(t) or _is_qty(A0)
+    if A_out_unit is not None and A_unit is not None:
+        raise ValueError("Use only one of A_out_unit or deprecated A_unit")
+    if A_out_unit is None:
+        A_out_unit = A_unit
     if t_unit is None:
         t_unit = sys.meta.get("t_unit", None)
-    if A_unit is None:
-        A_unit = sys.meta.get("A_unit", None)
-    if unit_enabled and t_unit is None:
+    if t_unit is None and _is_qty(t):
+        t_unit = t.units
+    if _is_qty(t) and t_unit is None:
         raise ValueError("t_unit must be provided (or present in sys.meta) when using quantities")
-
-    t_f = _to_float_array_time(t, t_unit) if unit_enabled else np.asarray(t, dtype=float)
-    A0_f = _to_float_array(A0)
-
-    # Build odeint-compatible RHS. This wrapper also normalizes u(t).
+    t_f = _to_float_array_time(t, t_unit) if t_unit is not None else np.asarray(t, dtype=float)
+    canonical_A_unit, A_out_unit_eff = _resolve_A_units(
+        A0, canonical_A_unit=sys.meta.get("A_unit", None), A_out_unit=A_out_unit
+    )
+    A0_f = _state_to_float_array_in_unit(A0, canonical_A_unit, name="A0")
     rhs = make_rhs(u=u, rhs_user=sys.rhs_user, m_expected=sys.meta.get("u_dim", None))
-
     A_f, info = odeint(rhs, A0_f, t_f, full_output=True, **dict(odeint_kwargs))
-    # Attach units (vectorial quantity, not array-of-quantities)
-    A_out = _maybe_attach_unit(np.asarray(A_f, dtype=float), A_unit, enabled=unit_enabled)
+    A_out = _state_output_from_canonical(np.asarray(A_f, dtype=float), canonical_A_unit=canonical_A_unit, A_out_unit=A_out_unit_eff)
     t_out = t if _is_qty(t) else np.asarray(t, dtype=float)
     return t_out, A_out

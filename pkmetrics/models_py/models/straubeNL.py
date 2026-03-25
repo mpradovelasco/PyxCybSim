@@ -173,7 +173,7 @@ def build_rhs(p: StraubeNLParams) -> Tuple[Callable[[np.ndarray, float, np.ndarr
         return np.array([dMD, dMR, dMDR, dMDP, dMDD], dtype=float)
 
     meta = dict(
-        model="StraubeNL",
+        model="straubeNL",
         t_unit=p.t_unit,
         A_unit=p.A_unit,
         u_unit=p.u_unit,
@@ -188,7 +188,7 @@ def build_rhs(p: StraubeNLParams) -> Tuple[Callable[[np.ndarray, float, np.ndarr
 def make_model(params: Optional[StraubeNLParams] = None) -> NonLinModel:
     p = nominal_params() if params is None else params
     return NonLinModel(
-        name="StraubeNL",
+        name="straubeNL",
         params=p,
         builder=build_rhs,
         state_names=p.state_names,
@@ -317,7 +317,7 @@ def build_hybrid(p: StraubeNLParams) -> Tuple[LinMatrices, NonlinearTerm]:
         )
 
     meta = dict(
-        model="StraubeNL",
+        model="straubeNL",
         variant="hybrid",
         t_unit=p.t_unit,
         A_unit=p.A_unit,

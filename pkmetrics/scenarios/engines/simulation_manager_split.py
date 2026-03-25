@@ -39,7 +39,9 @@ from pkmetrics.models_py.linmodels import (
     _to_float_array_time_any,
     _sanitize_change_times_f,
     _build_internal_grid_zoh_hybrid,
-    _maybe_attach_unit,
+    _resolve_A_units,
+    _state_output_from_canonical,
+    _state_to_float_array_in_unit,
 )
 
 
@@ -70,7 +72,8 @@ class SplitSpec:
     # common
     t: TimeLike1D
     A0: StateLike1D
-    u: UInput
+    A_out_unit: Any = None
+    u: UInput = 0.0
 
     # ZOH grid policy
     method: MethodSplit = "zoh"
@@ -591,7 +594,7 @@ def simulate_split_zoh(
     A0: Any,
     u: Any,
     t_unit: Any = None,
-    A_unit: Any = None,
+    A_out_unit: Any = None,
     # ZOH grid
     zoh_policy: ZOHPolicy = "uniform",
     dt: Any = None,
@@ -637,11 +640,11 @@ def simulate_split_zoh(
     n = int(K.shape[0])
     m = int(B.shape[1])
 
-    unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(dt) or _is_qty(dt_base) or _is_qty(max_step)
     if t_unit is None:
         t_unit = t.units if _is_qty(t) else 1.0
-    if A_unit is None and _is_qty(A0):
-        A_unit = A0.units
+    canonical_A_unit, A_out_unit_eff = _resolve_A_units(
+        A0, canonical_A_unit=(sys.mats.meta or {}).get("A_unit", None), A_out_unit=A_out_unit
+    )
 
     ts_f = _to_float_array_time(t, t_unit)
     if ts_f.ndim != 1 or ts_f.size < 2:
@@ -720,7 +723,7 @@ def simulate_split_zoh(
         )
 
     # Initial condition
-    A = _to_float_array(A0).reshape(-1).astype(float)
+    A = _state_to_float_array_in_unit(A0, canonical_A_unit, name="A0").astype(float)
     if A.size != n:
         raise ValueError(f"A0 must have length n={n}")
 
@@ -863,7 +866,7 @@ def simulate_split_zoh(
 
     A_out = Agrid[idx, :]
     t_out = t if _is_qty(t) else ts_f
-    A_out2 = _maybe_attach_unit(A_out, A_unit, enabled=unit_enabled and (A_unit is not None))
+    A_out2 = _state_output_from_canonical(A_out, canonical_A_unit=canonical_A_unit, A_out_unit=A_out_unit_eff)
     return t_out, A_out2
 
 
@@ -978,7 +981,7 @@ class SimulationManagerSplit:
         key = (id(K), id(B), float(dt))
         self._zoh_cache.set(key, (Ad, Bd))
 
-    def _run_job(self, job: SimJobSplit, spec: SplitSpec, *, return_params: bool, t_unit: Any, A_unit: Any) -> SimResultSplit:
+    def _run_job(self, job: SimJobSplit, spec: SplitSpec, *, return_params: bool, t_unit: Any, A_out_unit: Any) -> SimResultSplit:
         sys = self._get_system(job.overrides)
 
         # Optional B override (e.g., augmented input channels).
@@ -1019,7 +1022,7 @@ class SimulationManagerSplit:
         jumps = list(spec.state_jumps or [])
         if jumps:
             t_out, A_out = self._simulate_with_state_jumps(sys, spec, jumps=jumps, 
-                                                           t_unit=effective_t_unit, A_unit=A_unit, 
+                                                           t_unit=effective_t_unit, A_out_unit=(A_out_unit if A_out_unit is not None else spec.A_out_unit), 
                                                            zoh_cache=zoh_cache)
         else:
             t_out, A_out = simulate_split_zoh(
@@ -1028,7 +1031,7 @@ class SimulationManagerSplit:
                 A0=spec.A0,
                 u=spec.u,
                 t_unit=effective_t_unit,
-                A_unit=A_unit,
+                A_out_unit=(A_out_unit if A_out_unit is not None else spec.A_out_unit),
                 zoh_policy=spec.zoh_policy,
                 dt=spec.dt,
                 dt_base=spec.dt_base,
@@ -1060,7 +1063,7 @@ class SimulationManagerSplit:
         *,
         jumps: list[tuple[float, Any]],
         t_unit: Any,
-        A_unit: Any,
+        A_out_unit: Any,
         zoh_cache: Any,
     ):
         """Piecewise split-ZOH simulation with exact state jumps (post-jump convention)."""
@@ -1078,7 +1081,7 @@ class SimulationManagerSplit:
             tj_f = _time_to_float(tj)
             if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
                 continue
-            dv_arr = np.asarray(dv, dtype=float).reshape(-1)
+            dv_arr = _state_to_float_array_in_unit(dv, (sys.mats.meta or {}).get("A_unit", None), name="state jump")
             if dv_arr.size != n_state:
                 raise ValueError("state jump vector length mismatch")
             sj_raw.append((tj_f, dv_arr))
@@ -1097,7 +1100,7 @@ class SimulationManagerSplit:
                 A0=spec.A0,
                 u=spec.u,
                 t_unit=t_unit,
-                A_unit=A_unit,
+                A_out_unit=(A_out_unit if A_out_unit is not None else spec.A_out_unit),
                 zoh_policy=spec.zoh_policy,
                 dt=spec.dt,
                 dt_base=spec.dt_base,
@@ -1151,7 +1154,7 @@ class SimulationManagerSplit:
                 A0=A0_seg,
                 u=spec.u,
                 t_unit=t_unit,
-                A_unit=A_unit,
+                A_out_unit=(A_out_unit if A_out_unit is not None else spec.A_out_unit),
                 zoh_policy=spec.zoh_policy,
                 dt=spec.dt,
                 dt_base=spec.dt_base,
@@ -1223,10 +1226,10 @@ class SimulationManagerSplit:
         chunk_size: Optional[int] = None,
         return_params: bool = True,
         t_unit: Any = None,
-        A_unit: Any = None,
+        A_out_unit: Any = None,
     ) -> List[SimResultSplit]:
         if self.backend == "serial" or self.n_workers <= 1:
-            return [self._run_job(j, spec, return_params=return_params, t_unit=t_unit, A_unit=A_unit) for j in jobs]
+            return [self._run_job(j, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit) for j in jobs]
 
         # joblib mode
         if chunk_size is None:
@@ -1248,7 +1251,7 @@ class SimulationManagerSplit:
                 spec,
                 return_params,
                 t_unit,
-                A_unit,
+                A_out_unit,
             )
             for ch in chunks
         )

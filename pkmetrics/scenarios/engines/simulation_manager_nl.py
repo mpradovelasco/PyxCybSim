@@ -32,6 +32,13 @@ import hashlib
 import copy
 
 from pkmetrics.models_py.nolinmodels import NonLinModel, NonLinSystem
+from pkmetrics.models_py.linmodels import (
+    _is_qty,
+    _to_float_array_time,
+    _resolve_A_units,
+    _state_output_from_canonical,
+    _state_to_float_array_in_unit,
+)
 
 
 MethodNL = Literal["odeint"]
@@ -47,7 +54,8 @@ class SimSpecNL:
 
     t: TimeLike1D
     A0: StateLike1D
-    u: UInput
+    A_out_unit: Any = None
+    u: UInput = 0.0
     # Optional exact state jumps: sequence of (t_float, jump_vec) where jump_vec has shape (n,)
     state_jumps: Any = None
     method: MethodNL = "odeint"
@@ -233,39 +241,27 @@ class SimulationManagerNL:
         *,
         return_params: bool,
         t_unit: Any,
-        A_unit: Any,
+        A_out_unit: Any,
     ) -> SimResultNL:
         sys = self._get_system(job.overrides)
         jumps = list(spec.state_jumps or [])
         odeint_kwargs = dict(spec.odeint_kwargs or {})
-        # Determine effective t_unit with fallback logic
         effective_t_unit = t_unit
         if effective_t_unit is None:
             effective_t_unit = getattr(spec.t, "units", None)
         if effective_t_unit is None:
-            effective_t_unit = getattr(sys, "t_unit", None)
+            effective_t_unit = sys.meta.get("t_unit", None)
         if effective_t_unit is None:
             raise ValueError("Could not determine t_unit for nonlinear simulation")
-        # Determine effective A_unit with fallback logic
-        effective_A_unit = A_unit
-        if effective_A_unit is None:
-            effective_A_unit = getattr(spec.A0, "units", None)
-        if effective_A_unit is None:
-            effective_A_unit = getattr(sys, "A_unit", None)
-        # Call simulation with or without state jumps
+        effective_A_out_unit = A_out_unit if A_out_unit is not None else spec.A_out_unit
         if jumps:
             t_out, A_out = self._simulate_with_state_jumps(
-                sys, spec, jumps=jumps, t_unit=effective_t_unit, A_unit=effective_A_unit, 
-                odeint_kwargs=odeint_kwargs
+                sys, spec, jumps=jumps, t_unit=effective_t_unit, A_out_unit=effective_A_out_unit, odeint_kwargs=odeint_kwargs
             )
         else:
             t_out, A_out = sys.simulate(
-                t=spec.t,
-                A0=spec.A0,
-                u=spec.u,
-                t_unit=effective_t_unit,
-                A_unit=effective_A_unit,
-                odeint_kwargs=odeint_kwargs,
+                t=spec.t, A0=spec.A0, u=spec.u, t_unit=effective_t_unit,
+                A_out_unit=effective_A_out_unit, odeint_kwargs=odeint_kwargs,
             )
         return SimResultNL(job=job, t=t_out, A=A_out, params=sys.params if return_params else None)
 
@@ -276,26 +272,31 @@ class SimulationManagerNL:
         *,
         jumps: list[tuple[float, Any]],
         t_unit: Any,
-        A_unit: Any,
+        A_out_unit: Any,
         odeint_kwargs: Dict[str, Any],
     ):
-        """Piecewise simulation with exact state jumps (post-jump convention)."""
-        from pkmetrics.models_py.nolinmodels import _to_float_array_time, _is_qty
+        """Piecewise simulation with exact post-jump convention in canonical units."""
         import numpy as np
 
-        unit_enabled = _is_qty(spec.t) or _is_qty(spec.A0)
-        ts_f = _to_float_array_time(spec.t, t_unit) if unit_enabled else np.asarray(spec.t, dtype=float)
+        ts_f = _to_float_array_time(spec.t, t_unit) if (_is_qty(spec.t) or t_unit is not None) else np.asarray(spec.t, dtype=float)
         t0_f, tf_f = float(ts_f[0]), float(ts_f[-1])
+        n_state = int(np.asarray(getattr(spec.A0, 'magnitude', spec.A0), dtype=object).reshape(-1).size)
 
-        # sanitize + group simultaneous jumps
+        canonical_A_unit, A_out_unit_eff = _resolve_A_units(
+            spec.A0, canonical_A_unit=sys.meta.get("A_unit", None), A_out_unit=A_out_unit
+        )
+
         sj_raw: list[tuple[float, np.ndarray]] = []
         for tj, dv in jumps:
-            tj_f = float(_to_float_array_time([tj], t_unit)[0]) if unit_enabled else float(tj)
+            tj_f = float(tj.to(t_unit).magnitude) if _is_qty(tj) else float(tj)
             if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
                 continue
-            sj_raw.append((tj_f, np.asarray(dv, dtype=float).reshape(-1)))
-
+            dv_arr = _state_to_float_array_in_unit(dv, canonical_A_unit, name="state jump")
+            if dv_arr.size != n_state:
+                raise ValueError("state jump vector length mismatch")
+            sj_raw.append((tj_f, dv_arr))
         sj_raw.sort(key=lambda x: x[0])
+
         sj: list[tuple[float, np.ndarray]] = []
         for tj_f, dv in sj_raw:
             if sj and abs(sj[-1][0] - tj_f) <= 1e-12:
@@ -304,93 +305,49 @@ class SimulationManagerNL:
                 sj.append((tj_f, dv))
 
         if not sj:
-            return sys.simulate(
-                t=spec.t,
-                A0=spec.A0,
-                u=spec.u,
-                t_unit=t_unit,
-                A_unit=A_unit,
-                odeint_kwargs=odeint_kwargs,
-            )
+            return sys.simulate(t=spec.t, A0=spec.A0, u=spec.u, t_unit=t_unit, A_out_unit=A_out_unit_eff, odeint_kwargs=odeint_kwargs)
 
         idx_by_time = {float(t): i for i, t in enumerate(ts_f)}
-        A_store: list[Any] = [None] * len(ts_f)
-
-        A0_local: Any = spec.A0
+        A_store_f = np.full((len(ts_f), n_state), np.nan, dtype=float)
+        A0_local_f = _state_to_float_array_in_unit(spec.A0, canonical_A_unit, name="A0")
         cur_t_f = t0_f
 
-        def _run_segment(t_start_f: float, t_end_f: float, A0_seg: Any):
-            # degenerate segment
+        def _run_segment(t_start_f: float, t_end_f: float, A0_seg_f: np.ndarray):
             if abs(float(t_end_f) - float(t_start_f)) <= 1e-12:
-                return A0_seg
-
+                return A0_seg_f
             mask = (ts_f >= t_start_f - 1e-12) & (ts_f <= t_end_f + 1e-12)
             t_seg = spec.t[mask]
             ts_seg_f = ts_f[mask]
-
             if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
-                if unit_enabled:
-                    mag = np.append(
-                        np.asarray(t_seg.to(t_unit).magnitude, dtype=float),
-                        float(t_end_f),
-                    )
+                if _is_qty(spec.t):
+                    mag = np.append(np.asarray(t_seg.to(t_unit).magnitude, dtype=float), float(t_end_f))
                     t_seg = mag * t_unit
                 else:
                     t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
-
-                ts_seg_f = np.append(ts_seg_f, float(t_end_f))
-
-            t_out_s, A_out_s = sys.simulate(
-                t=t_seg,
-                A0=A0_seg,
-                u=spec.u,
-                t_unit=t_unit,
-                A_unit=A_unit,
-                odeint_kwargs=odeint_kwargs,
-            )
-            t_out_f = _to_float_array_time(t_out_s, t_unit) if unit_enabled else np.asarray(t_out_s, dtype=float)
-
+                    ts_seg_f = np.append(ts_seg_f, float(t_end_f))
+            A0_seg = _state_output_from_canonical(A0_seg_f, canonical_A_unit=canonical_A_unit, A_out_unit=canonical_A_unit)
+            t_out_s, A_out_s = sys.simulate(t=t_seg, A0=A0_seg, u=spec.u, t_unit=t_unit, A_out_unit=canonical_A_unit, odeint_kwargs=odeint_kwargs)
+            t_out_f = _to_float_array_time(t_out_s, t_unit)
             for i, tf_ in enumerate(t_out_f):
                 j = idx_by_time.get(float(tf_))
                 if j is not None:
-                    A_store[j] = A_out_s[i]
-            return A_out_s[-1]
+                    A_store_f[j, :] = _state_to_float_array_in_unit(A_out_s[i], canonical_A_unit, name="segment output")
+            return _state_to_float_array_in_unit(A_out_s[-1], canonical_A_unit, name="segment output")
 
         for tj_f, dv in sj:
-            if tj_f > cur_t_f + 1e-12:
-                A_pre = _run_segment(cur_t_f, tj_f, A0_local)
-            else:
-                A_pre = A0_local
-
-            if hasattr(A_pre, "units") and hasattr(A_pre, "magnitude"):
-                A0_local = np.asarray(A_pre.magnitude, dtype=float).reshape(-1) + dv
-                A0_local = A0_local * A_pre.units
-            else:
-                A0_local = np.asarray(A_pre, dtype=float).reshape(-1) + dv
-
-            # post-jump convention
+            A_pre_f = _run_segment(cur_t_f, tj_f, A0_local_f) if tj_f > cur_t_f + 1e-12 else A0_local_f
+            A0_local_f = np.asarray(A_pre_f, dtype=float).reshape(-1) + dv
             j_out = idx_by_time.get(float(tj_f))
             if j_out is not None:
-                A_store[j_out] = A0_local
-
+                A_store_f[j_out, :] = A0_local_f
             cur_t_f = tj_f
 
         if tf_f > cur_t_f + 1e-12:
-            _run_segment(cur_t_f, tf_f, A0_local)
+            _run_segment(cur_t_f, tf_f, A0_local_f)
 
-        if any(x is None for x in A_store):
-            raise RuntimeError("failed to fill all output samples during segmented simulation")
-
-        if hasattr(A_store[0], "units") and hasattr(A_store[0], "magnitude"):
-            A_out = np.vstack([
-                np.asarray(a.magnitude, dtype=float).reshape(1, -1) for a in A_store
-            ])
-            A_out = A_out * A_store[0].units
-        else:
-            A_out = np.vstack([
-                np.asarray(a, dtype=float).reshape(1, -1) for a in A_store
-            ])
-
+        if np.isnan(A_store_f).any():
+            raise RuntimeError('failed to fill all output samples during segmented simulation')
+        A_out = _state_output_from_canonical(A_store_f, canonical_A_unit=canonical_A_unit, A_out_unit=A_out_unit_eff)
         return spec.t, A_out
 
     def run_one(
@@ -400,9 +357,9 @@ class SimulationManagerNL:
         *,
         return_params: bool = True,
         t_unit: Any = None,
-        A_unit: Any = None,
+        A_out_unit: Any = None,
     ) -> SimResultNL:
-        return self._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_unit=A_unit)
+        return self._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit)
 
     def run(
         self,
@@ -413,7 +370,7 @@ class SimulationManagerNL:
         n_chunks: Optional[int] = None,
         return_params: bool = True,
         t_unit: Any = None,
-        A_unit: Any = None,
+        A_out_unit: Any = None,
     ) -> List[SimResultNL]:
         """Run a batch of simulations.
 
@@ -433,7 +390,7 @@ class SimulationManagerNL:
             If True, include effective parameters in each result.
         """
         if self.backend == "serial" or self.n_workers == 1:
-            return [self._run_job(j, spec, return_params=return_params, t_unit=t_unit, A_unit=A_unit) for j in jobs]
+            return [self._run_job(j, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit) for j in jobs]
 
         if chunk_size is not None and n_chunks is not None:
             raise ValueError("Provide at most one of chunk_size or n_chunks.")
@@ -465,7 +422,7 @@ class SimulationManagerNL:
                 spec,
                 return_params,
                 t_unit,
-                A_unit,
+                A_out_unit,
             )
             for chunk in chunks
         )
@@ -479,7 +436,7 @@ class SimulationManagerNL:
         *,
         return_params: bool = True,
         t_unit: Any = None,
-        A_unit: Any = None,
+        A_out_unit: Any = None,
         chunk_size: Optional[int] = None,
         n_chunks: Optional[int] = None,
     ) -> List[SimResultNL]:
@@ -490,5 +447,5 @@ class SimulationManagerNL:
             n_chunks=n_chunks,
             return_params=return_params,
             t_unit=t_unit,
-            A_unit=A_unit,
+            A_out_unit=A_out_unit,
         )

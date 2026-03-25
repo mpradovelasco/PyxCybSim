@@ -162,6 +162,83 @@ def _maybe_attach_unit(arr: np.ndarray, unit: Any, *, enabled: bool) -> Any:
     return arr
 
 
+def _iter_state_entries(x: Any) -> list[Any]:
+    if _is_qty(x):
+        mag = np.asarray(x.magnitude, dtype=object).reshape(-1)
+        return [mi * x.units for mi in mag]
+    arr = np.asarray(x, dtype=object).reshape(-1)
+    return list(arr)
+
+
+def _infer_common_state_input_unit(x: Any) -> Any:
+    """Infer a common state unit from ``x`` when possible."""
+    if _is_qty(x):
+        return x.units
+    units = []
+    for xi in _iter_state_entries(x):
+        if _is_qty(xi):
+            units.append(xi.units)
+    if not units:
+        return None
+    first = units[0]
+    for ui in units[1:]:
+        try:
+            (1 * ui).to(first)
+        except Exception as exc:
+            raise ValueError(
+                "State input contains quantities with incompatible units; "
+                "pass A_out_unit explicitly or homogenize A0."
+            ) from exc
+    return first
+
+
+def _state_to_float_array_in_unit(x: Any, target_unit: Any, *, name: str) -> np.ndarray:
+    """Convert a state-like vector to float magnitudes in ``target_unit``."""
+    if _is_qty(x):
+        if target_unit is None:
+            raise ValueError(f"{name} carries units but no canonical A_unit is defined in model metadata")
+        return np.asarray(x.to(target_unit).magnitude, dtype=float).reshape(-1)
+    arr = np.asarray(x, dtype=object).reshape(-1)
+    if arr.size == 0:
+        return np.asarray([], dtype=float)
+    out: list[float] = []
+    for xi in arr:
+        if _is_qty(xi):
+            if target_unit is None:
+                raise ValueError(f"{name} carries units but no canonical A_unit is defined in model metadata")
+            out.append(float(xi.to(target_unit).magnitude))
+        else:
+            out.append(float(xi))
+    return np.asarray(out, dtype=float).reshape(-1)
+
+
+def _resolve_A_units(A0: Any, *, canonical_A_unit: Any, A_out_unit: Any = None) -> tuple[Any, Any]:
+    inferred_input_unit = _infer_common_state_input_unit(A0)
+    if canonical_A_unit is None and (inferred_input_unit is not None or A_out_unit is not None):
+        raise ValueError(
+            "Model metadata must define meta['A_unit'] when A0 or A_out_unit use quantities."
+        )
+    resolved_out = A_out_unit if A_out_unit is not None else inferred_input_unit
+    if resolved_out is None:
+        resolved_out = canonical_A_unit
+    return canonical_A_unit, resolved_out
+
+
+def _state_output_from_canonical(A: np.ndarray, *, canonical_A_unit: Any, A_out_unit: Any) -> Any:
+    A = np.asarray(A, dtype=float)
+    if A_out_unit is None:
+        return A
+    if canonical_A_unit is None:
+        raise ValueError("Cannot materialize quantity output without canonical model A_unit")
+    q = A * canonical_A_unit
+    try:
+        return q.to(A_out_unit)
+    except Exception as exc:
+        raise ValueError(
+            f"Incompatible A_out_unit {A_out_unit!r} for canonical A_unit {canonical_A_unit!r}"
+        ) from exc
+    
+
 # -----------------------
 # Core data structures
 # -----------------------
@@ -423,18 +500,19 @@ class LinSystem:
         dt: Any = None,
         warn_dt_adjust: bool = False,
         odeint_kwargs: Optional[Mapping[str, Any]] = None,
+        A_out_unit: Any = None,
     ) -> Tuple[Any, Any]:
         if method.lower() == "odeint":
             return simulate_odeint(
                 self.mats, t=t, A0=A0, u=u, t_unit=getattr(self.params, "t_unit", None),
-                A_unit=getattr(self.params, "A_unit", None),
+                A_out_unit=A_out_unit,
                 odeint_kwargs=odeint_kwargs
             )
         if method.lower() == "zoh":
             return simulate_zoh(
                 self.mats, t=t, A0=A0, u=u,
                 t_unit=getattr(self.params, "t_unit", None),
-                A_unit=getattr(self.params, "A_unit", None),
+                A_out_unit=A_out_unit,
                 dt=dt, warn_dt_adjust=warn_dt_adjust
             )
         raise ValueError(f"Unknown method={method!r}. Use 'odeint' or 'zoh'.")
@@ -596,6 +674,7 @@ def simulate_odeint(
     A0: Any,
     u: UInput,
     t_unit: Any = None,
+    A_out_unit: Any = None,
     A_unit: Any = None,
     odeint_kwargs: Optional[Mapping[str, Any]] = None,
 ) -> Tuple[Any, Any]:
@@ -613,18 +692,18 @@ def simulate_odeint(
     K, B = mats.K, mats.B
     n = K.shape[0]
     m = B.shape[1]
-    # Decide unit-enabled mode
-    unit_enabled = _is_qty(t) or _is_qty(A0)
+    if A_out_unit is not None and A_unit is not None:
+        raise ValueError("Use only one of A_out_unit or deprecated A_unit")
+    if A_out_unit is None:
+        A_out_unit = A_unit
     if t_unit is None and _is_qty(t):
         t_unit = t.units
     t_f = _to_float_array_time(t, t_unit) if t_unit is not None else np.asarray(t, dtype=float)
-    
-    # If A_unit not provided and A0 is a Quantity, inherit its unit
-    if A_unit is None and _is_qty(A0):
-        A_unit = A0.units
-    
-    # A0 preparation
-    A0_f = _to_float_array(A0).reshape(-1)
+
+    canonical_A_unit, A_out_unit_eff = _resolve_A_units(
+        A0, canonical_A_unit=(mats.meta or {}).get("A_unit", None), A_out_unit=A_out_unit
+    )
+    A0_f = _state_to_float_array_in_unit(A0, canonical_A_unit, name="A0")
     if A0_f.size != n:
         raise ValueError(f"A0 must have length n={n}, got {A0_f.size}")
     # u preparation
@@ -640,7 +719,7 @@ def simulate_odeint(
     A = np.asarray(A, dtype=float)
     # Re-attach units if desired
     t_out = t if _is_qty(t) else t_f
-    A_out = _maybe_attach_unit(A, A_unit, enabled=unit_enabled and (A_unit is not None))
+    A_out = _state_output_from_canonical(A, canonical_A_unit=canonical_A_unit, A_out_unit=A_out_unit_eff)
 
     return t_out, A_out
 
@@ -652,6 +731,7 @@ def simulate_zoh(
     A0: Any,
     u: UInput,
     t_unit: Any = None,
+    A_out_unit: Any = None,
     A_unit: Any = None,
     dt: Any = None,
     warn_dt_adjust: bool = False,
@@ -696,17 +776,22 @@ def simulate_zoh(
     m = B.shape[1]
 
     # Units handling (best-effort, compatible with floats)
-    unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(dt)
+    if A_out_unit is not None and A_unit is not None:
+        raise ValueError("Use only one of A_out_unit or deprecated A_unit")
+    if A_out_unit is None:
+        A_out_unit = A_unit
+
     if t_unit is None:
-        # Prefer the time unit used to build K (if available) to keep discretization consistent.
         if mats.meta is not None and mats.meta.get("t_unit") is not None:
             t_unit = mats.meta["t_unit"]
         else:
             t_unit = t.units if _is_qty(t) else 1.0
 
-    # If A_unit not provided and A0 is a Quantity, inherit its unit
-    if A_unit is None and _is_qty(A0):
-        A_unit = A0.units
+    canonical_A_unit, A_out_unit_eff = _resolve_A_units(
+        A0,
+        canonical_A_unit=(mats.meta or {}).get("A_unit", None),
+        A_out_unit=A_out_unit,
+    )
 
     # Output sample times as float array
     ts_f = _to_float_array_time(t, t_unit)
@@ -740,7 +825,7 @@ def simulate_zoh(
         grid[-1] = tf
 
     # Initial condition
-    A0_f = _to_float_array(A0).reshape(-1)
+    A0_f = _state_to_float_array_in_unit(A0, canonical_A_unit, name="A0")
     if A0_f.size != n:
         raise ValueError(f"A0 must have length n={n}")
 
@@ -808,9 +893,15 @@ def simulate_zoh(
     while (i + 1) < ts_f.size:
         i += 1
         As[i, :] = A
-    A_out = _maybe_attach_unit(As, A_unit, enabled=unit_enabled and (A_unit is not None))
-    return t, A_out
-
+    
+    t_out = t if _is_qty(t) else ts_f
+    A_out = _state_output_from_canonical(
+        As,
+        canonical_A_unit=canonical_A_unit,
+        A_out_unit=A_out_unit_eff,
+    )
+    return t_out, A_out
+    
 
 # Helpers for simulate_zoh_hybrid
 
@@ -971,6 +1062,7 @@ def simulate_zoh_hybrid(
     A0: Any,
     u: UInput,
     t_unit: Any = None,
+    A_out_unit: Any = None,
     A_unit: Any = None,
     dt_base: Any = None,
     max_step: Any = None,
@@ -1030,17 +1122,22 @@ def simulate_zoh_hybrid(
     n = K.shape[0]
     m = B.shape[1]
 
-    unit_enabled = _is_qty(t) or _is_qty(A0) or _is_qty(dt_base) or _is_qty(max_step)
+    if A_out_unit is not None and A_unit is not None:
+        raise ValueError("Use only one of A_out_unit or deprecated A_unit")
+    if A_out_unit is None:
+        A_out_unit = A_unit
+
     if t_unit is None:
-        # Prefer the time unit used to build K (if available) to keep discretization consistent.
         if mats.meta is not None and mats.meta.get("t_unit") is not None:
             t_unit = mats.meta["t_unit"]
         else:
             t_unit = t.units if _is_qty(t) else 1.0
 
-    # If A_unit not provided and A0 is a Quantity, inherit its unit
-    if A_unit is None and _is_qty(A0):
-        A_unit = A0.units
+    canonical_A_unit, A_out_unit_eff = _resolve_A_units(
+        A0,
+        canonical_A_unit=(mats.meta or {}).get("A_unit", None),
+        A_out_unit=A_out_unit,
+    )
 
     ts_f = _to_float_array_time(t, t_unit)
     if ts_f.ndim != 1 or ts_f.size < 2:
@@ -1088,7 +1185,7 @@ def simulate_zoh_hybrid(
     )
 
     # Initial condition
-    A0_f = _to_float_array(A0).reshape(-1)
+    A0_f = _state_to_float_array_in_unit(A0, canonical_A_unit, name="A0")
     if A0_f.size != n:
         raise ValueError(f"A0 must have length n={n}")
 
@@ -1176,5 +1273,10 @@ def simulate_zoh_hybrid(
         As[j, :] = A
         j += 1
 
-    A_out = _maybe_attach_unit(As, A_unit, enabled=unit_enabled and (A_unit is not None))
-    return t, A_out
+    t_out = t if _is_qty(t) else ts_f
+    A_out = _state_output_from_canonical(
+        As,
+        canonical_A_unit=canonical_A_unit,
+        A_out_unit=A_out_unit_eff,
+    )
+    return t_out, A_out

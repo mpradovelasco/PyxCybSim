@@ -33,6 +33,7 @@ import numpy as np
 
 from .dose_events import DoseEvent, DoseLikeEvent, UFunctionEvent, normalize_event, normalize_dose_event, realize_addl
 from .input_options import InputOptions, input_options_from_meta
+from pkmetrics.ownSetting.units import ureg
 
 BolusMode = Literal["state_jump", "short_infusion"]
 
@@ -126,6 +127,75 @@ def _resolve_bolus_dt(e: DoseEvent, opts: InputOptions) -> float:
     return opts.resolved_bolus_dt(tag=e.tag, event_bolus_dt=e.bolus_dt)
 
 
+def _is_quantity(x: Any) -> bool:
+    return hasattr(x, "to") and hasattr(x, "magnitude")
+
+
+def _parse_unit_like(unit: Any) -> Any:
+    if unit is None:
+        return None
+    if isinstance(unit, str):
+        return ureg.parse_units(unit)
+    return unit
+
+
+def _convert_scalar_to_unit(x: Any, *, source_unit: Any = None, target_unit: Any = None, name: str) -> float:
+    if x is None:
+        raise TypeError(f"{name} cannot be None")
+    src = _parse_unit_like(source_unit)
+    dst = _parse_unit_like(target_unit)
+
+    if _is_quantity(x):
+        q = x
+        if dst is not None:
+            return float(q.to(dst).magnitude)
+        if src is not None:
+            return float(q.to(src).magnitude)
+        return float(q.magnitude)
+
+    val = float(x)
+    if src is not None and dst is not None:
+        return float((val * src).to(dst).magnitude)
+    return val
+
+
+def _convert_rate_from_amount_and_duration(
+    amt: Any,
+    dt: Any,
+    *,
+    amt_source_unit: Any = None,
+    dt_source_unit: Any = None,
+    target_rate_unit: Any = None,
+) -> float:
+    dst = _parse_unit_like(target_rate_unit)
+    amt_src = _parse_unit_like(amt_source_unit)
+    dt_src = _parse_unit_like(dt_source_unit)
+
+    if dst is None:
+        amt_f = _convert_scalar_to_unit(amt, source_unit=amt_src, target_unit=None, name="amt")
+        dt_f = _convert_scalar_to_unit(dt, source_unit=dt_src, target_unit=None, name="dt")
+        return float(amt_f) / float(dt_f)
+
+    if _is_quantity(amt):
+        q_amt = amt
+    elif amt_src is not None:
+        q_amt = float(amt) * amt_src
+    else:
+        q_amt = float(amt)
+
+    if _is_quantity(dt):
+        q_dt = dt
+    elif dt_src is not None:
+        q_dt = float(dt) * dt_src
+    else:
+        q_dt = float(dt)
+
+    q_rate = q_amt / q_dt
+    if hasattr(q_rate, "to"):
+        return float(q_rate.to(dst).magnitude)
+    return float(q_rate)
+
+
 def compile_from_events(
     events: Sequence[DoseLikeEvent],
     *,
@@ -134,6 +204,9 @@ def compile_from_events(
     n_state: int,
     cmt_to_input: Callable[[int], int] | None = None,
     cmt_to_state_jump: Callable[[int], int] | None = None,
+    t_unit: Any = None,
+    u_unit: Any = None,
+    A_unit: Any = None,
 ) -> CompiledInputs:
     """Compile DoseEvent into pw-const u(t) + optional exact state jumps."""
     opts = input_options_from_meta(options)
@@ -161,10 +234,15 @@ def compile_from_events(
             delta_by_time[t] = vec.copy()
 
     for e in dose_evs:
-        t = float(e.time)
+        t = _convert_scalar_to_unit(e.time, source_unit=e.time_unit, target_unit=t_unit, name="time")
 
         # Bolus
-        if e.rate is None or float(e.rate) == 0.0:
+        rate_is_zero = (e.rate is None)
+        if not rate_is_zero:
+            rate_cmp = _convert_scalar_to_unit(e.rate, source_unit=e.rate_unit, target_unit=u_unit, name="rate")
+            rate_is_zero = (rate_cmp == 0.0)
+
+        if rate_is_zero:
             if opts.bolus_mode == "state_jump":
                 j = int(cmt_to_state_jump(int(e.cmt)))
                 if not (0 <= j < n_state):
@@ -172,11 +250,20 @@ def compile_from_events(
                         f"state jump index out of range: cmt={e.cmt} -> {j}, n_state={n_state}"
                     )
                 jump_vec = np.zeros((n_state,), dtype=float)
-                jump_vec[j] += float(e.amt if e.amt is not None else 0.0)
+                amt_f = 0.0 if e.amt is None else _convert_scalar_to_unit(
+                    e.amt, source_unit=e.amt_unit, target_unit=A_unit, name="amt"
+                )
+                jump_vec[j] += amt_f
                 jumps.append((t, jump_vec))
             else:
                 dt = _resolve_bolus_dt(e, opts)
-                rate = float(e.amt) / float(dt)
+                rate = _convert_rate_from_amount_and_duration(
+                    e.amt,
+                    dt,
+                    amt_source_unit=e.amt_unit,
+                    dt_source_unit=e.time_unit,
+                    target_rate_unit=u_unit,
+                )
                 i = int(cmt_to_input(int(e.cmt)))
                 if not (0 <= i < m):
                     raise ValueError(f"input index out of range: cmt={e.cmt} -> {i}, m={m}")
@@ -189,8 +276,8 @@ def compile_from_events(
             continue
 
         # Infusion
-        rate = float(e.rate)
-        tinf = float(e.tinf) if e.tinf is not None else 0.0
+        rate = _convert_scalar_to_unit(e.rate, source_unit=e.rate_unit, target_unit=u_unit, name="rate")
+        tinf = _convert_scalar_to_unit(e.tinf, source_unit=e.time_unit, target_unit=t_unit, name="tinf") if e.tinf is not None else 0.0
         if tinf <= 0:
             raise ValueError("infusion with rate>0 requires tinf>0")
         i = int(cmt_to_input(int(e.cmt)))
@@ -321,6 +408,9 @@ def compile_inputs(
     options: InputOptions | Mapping[str, Any] | None = None,
     m: int | None = None,
     n_state: int | None = None,
+    t_unit: Any = None,
+    u_unit: Any = None,
+    A_unit: Any = None,
 ) -> CompiledInputs:
     """Single entry point."""
     if events is None and u is None:
@@ -331,7 +421,7 @@ def compile_inputs(
     if events is not None:
         if m is None or n_state is None:
             raise ValueError("m and n_state required when compiling from events")
-        parts.append(compile_from_events(events, options=options, m=m, n_state=n_state))
+        parts.append(compile_from_events(events, options=options, m=m, n_state=n_state, t_unit=t_unit, u_unit=u_unit, A_unit=A_unit))
 
     if u is not None:
         if m is None:

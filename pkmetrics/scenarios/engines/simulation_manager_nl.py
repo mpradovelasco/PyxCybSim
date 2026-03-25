@@ -275,28 +275,33 @@ class SimulationManagerNL:
         A_out_unit: Any,
         odeint_kwargs: Dict[str, Any],
     ):
-        """Piecewise simulation with exact post-jump convention in canonical units."""
+        """Piecewise simulation with exact state jumps (post-jump convention)."""
+        from pkmetrics.models_py.nolinmodels import _to_float_array_time, _is_qty
+        from pkmetrics.models_py.linmodels import (
+            _resolve_A_units,
+            _state_to_float_array_in_unit,
+            _state_output_from_canonical,
+        )
         import numpy as np
 
-        ts_f = _to_float_array_time(spec.t, t_unit) if (_is_qty(spec.t) or t_unit is not None) else np.asarray(spec.t, dtype=float)
+        ts_f = _to_float_array_time(spec.t, t_unit) if _is_qty(spec.t) else np.asarray(spec.t, dtype=float)
         t0_f, tf_f = float(ts_f[0]), float(ts_f[-1])
-        n_state = int(np.asarray(getattr(spec.A0, 'magnitude', spec.A0), dtype=object).reshape(-1).size)
 
         canonical_A_unit, A_out_unit_eff = _resolve_A_units(
-            spec.A0, canonical_A_unit=sys.meta.get("A_unit", None), A_out_unit=A_out_unit
+            spec.A0,
+            canonical_A_unit=(sys.meta or {}).get("A_unit", None),
+            A_out_unit=A_out_unit,
         )
 
         sj_raw: list[tuple[float, np.ndarray]] = []
         for tj, dv in jumps:
-            tj_f = float(tj.to(t_unit).magnitude) if _is_qty(tj) else float(tj)
+            tj_f = float(_to_float_array_time([tj], t_unit)[0]) if _is_qty(tj) else float(tj)
             if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
                 continue
             dv_arr = _state_to_float_array_in_unit(dv, canonical_A_unit, name="state jump")
-            if dv_arr.size != n_state:
-                raise ValueError("state jump vector length mismatch")
             sj_raw.append((tj_f, dv_arr))
-        sj_raw.sort(key=lambda x: x[0])
 
+        sj_raw.sort(key=lambda x: x[0])
         sj: list[tuple[float, np.ndarray]] = []
         for tj_f, dv in sj_raw:
             if sj and abs(sj[-1][0] - tj_f) <= 1e-12:
@@ -305,50 +310,88 @@ class SimulationManagerNL:
                 sj.append((tj_f, dv))
 
         if not sj:
-            return sys.simulate(t=spec.t, A0=spec.A0, u=spec.u, t_unit=t_unit, A_out_unit=A_out_unit_eff, odeint_kwargs=odeint_kwargs)
+            return sys.simulate(
+                t=spec.t,
+                A0=spec.A0,
+                u=spec.u,
+                t_unit=t_unit,
+                A_out_unit=A_out_unit_eff,
+                odeint_kwargs=odeint_kwargs,
+            )
 
         idx_by_time = {float(t): i for i, t in enumerate(ts_f)}
-        A_store_f = np.full((len(ts_f), n_state), np.nan, dtype=float)
+        n_state = int(_state_to_float_array_in_unit(spec.A0, canonical_A_unit, name="A0").size)
+        A_store_f = np.empty((len(ts_f), n_state), dtype=float)
+        A_store_f[:] = np.nan
+
         A0_local_f = _state_to_float_array_in_unit(spec.A0, canonical_A_unit, name="A0")
         cur_t_f = t0_f
 
-        def _run_segment(t_start_f: float, t_end_f: float, A0_seg_f: np.ndarray):
+        def _run_segment(t_start_f: float, t_end_f: float, A0_seg_f: Any):
             if abs(float(t_end_f) - float(t_start_f)) <= 1e-12:
-                return A0_seg_f
+                return np.asarray(A0_seg_f, dtype=float).reshape(-1)
+
             mask = (ts_f >= t_start_f - 1e-12) & (ts_f <= t_end_f + 1e-12)
             t_seg = spec.t[mask]
             ts_seg_f = ts_f[mask]
+
             if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
                 if _is_qty(spec.t):
-                    mag = np.append(np.asarray(t_seg.to(t_unit).magnitude, dtype=float), float(t_end_f))
+                    mag = np.append(
+                        np.asarray(t_seg.to(t_unit).magnitude, dtype=float),
+                        float(t_end_f),
+                    )
                     t_seg = mag * t_unit
                 else:
                     t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
-                    ts_seg_f = np.append(ts_seg_f, float(t_end_f))
-            A0_seg = _state_output_from_canonical(A0_seg_f, canonical_A_unit=canonical_A_unit, A_out_unit=canonical_A_unit)
-            t_out_s, A_out_s = sys.simulate(t=t_seg, A0=A0_seg, u=spec.u, t_unit=t_unit, A_out_unit=canonical_A_unit, odeint_kwargs=odeint_kwargs)
-            t_out_f = _to_float_array_time(t_out_s, t_unit)
+                ts_seg_f = np.append(ts_seg_f, float(t_end_f))
+
+            t_out_s, A_out_s = sys.simulate(
+                t=t_seg,
+                A0=A0_seg_f,
+                u=spec.u,
+                t_unit=t_unit,
+                A_out_unit=canonical_A_unit,
+                odeint_kwargs=odeint_kwargs,
+            )
+            t_out_f = _to_float_array_time(t_out_s, t_unit) if _is_qty(t_out_s) else np.asarray(t_out_s, dtype=float)
+
             for i, tf_ in enumerate(t_out_f):
                 j = idx_by_time.get(float(tf_))
                 if j is not None:
-                    A_store_f[j, :] = _state_to_float_array_in_unit(A_out_s[i], canonical_A_unit, name="segment output")
+                    A_store_f[j, :] = _state_to_float_array_in_unit(
+                        A_out_s[i], canonical_A_unit, name="segment output"
+                    )
             return _state_to_float_array_in_unit(A_out_s[-1], canonical_A_unit, name="segment output")
 
         for tj_f, dv in sj:
-            A_pre_f = _run_segment(cur_t_f, tj_f, A0_local_f) if tj_f > cur_t_f + 1e-12 else A0_local_f
+            if tj_f > cur_t_f + 1e-12:
+                A_pre_f = _run_segment(cur_t_f, tj_f, A0_local_f)
+            else:
+                A_pre_f = A0_local_f
+
             A0_local_f = np.asarray(A_pre_f, dtype=float).reshape(-1) + dv
+
             j_out = idx_by_time.get(float(tj_f))
             if j_out is not None:
                 A_store_f[j_out, :] = A0_local_f
+
             cur_t_f = tj_f
 
         if tf_f > cur_t_f + 1e-12:
             _run_segment(cur_t_f, tf_f, A0_local_f)
 
         if np.isnan(A_store_f).any():
-            raise RuntimeError('failed to fill all output samples during segmented simulation')
-        A_out = _state_output_from_canonical(A_store_f, canonical_A_unit=canonical_A_unit, A_out_unit=A_out_unit_eff)
+            raise RuntimeError("failed to fill all output samples during segmented simulation")
+
+        A_out = _state_output_from_canonical(
+            A_store_f,
+            canonical_A_unit=canonical_A_unit,
+            A_out_unit=A_out_unit_eff,
+        )
+
         return spec.t, A_out
+
 
     def run_one(
         self,
@@ -358,8 +401,14 @@ class SimulationManagerNL:
         return_params: bool = True,
         t_unit: Any = None,
         A_out_unit: Any = None,
+        A_unit: Any = None,
     ) -> SimResultNL:
+        if A_out_unit is not None and A_unit is not None:
+            raise ValueError("Use only one of A_out_unit or deprecated A_unit")
+        if A_out_unit is None:
+            A_out_unit = A_unit
         return self._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit)
+
 
     def run(
         self,

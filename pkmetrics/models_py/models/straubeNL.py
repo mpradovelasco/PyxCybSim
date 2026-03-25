@@ -43,7 +43,7 @@ from pkmetrics.models_py.nolinmodels import NonLinModel
 
 
 @dataclass(frozen=True)
-class StraubeTMDDParams:
+class StraubeNLParams:
     """Nominal parameters for Straube TMDD model (Omalizumab/IgE).
 
     States (extended, 5):
@@ -106,11 +106,11 @@ class StraubeTMDDParams:
         return (self.ksyn / self.keR).to(ureg.nM)
 
 
-def nominal_params() -> StraubeTMDDParams:
-    return StraubeTMDDParams()
+def nominal_params() -> StraubeNLParams:
+    return StraubeNLParams()
 
 
-def build_rhs(p: StraubeTMDDParams) -> Tuple[Callable[[np.ndarray, float, np.ndarray], np.ndarray], Dict[str, Any]]:
+def build_rhs(p: StraubeNLParams) -> Tuple[Callable[[np.ndarray, float, np.ndarray], np.ndarray], Dict[str, Any]]:
     """Bind parameters and return ``rhs_user`` plus metadata.
 
     The returned RHS follows the signature expected by ``models_py.nolinmodels.make_rhs``:
@@ -173,7 +173,7 @@ def build_rhs(p: StraubeTMDDParams) -> Tuple[Callable[[np.ndarray, float, np.nda
         return np.array([dMD, dMR, dMDR, dMDP, dMDD], dtype=float)
 
     meta = dict(
-        model="StraubeTMDD",
+        model="StraubeNL",
         t_unit=p.t_unit,
         A_unit=p.A_unit,
         u_unit=p.u_unit,
@@ -185,10 +185,10 @@ def build_rhs(p: StraubeTMDDParams) -> Tuple[Callable[[np.ndarray, float, np.nda
     return rhs_user, meta
 
 
-def make_model(params: Optional[StraubeTMDDParams] = None) -> NonLinModel:
+def make_model(params: Optional[StraubeNLParams] = None) -> NonLinModel:
     p = nominal_params() if params is None else params
     return NonLinModel(
-        name="StraubeTMDD",
+        name="StraubeNL",
         params=p,
         builder=build_rhs,
         state_names=p.state_names,
@@ -196,7 +196,7 @@ def make_model(params: Optional[StraubeTMDDParams] = None) -> NonLinModel:
     )
 
 
-def build_hybrid(p: StraubeTMDDParams) -> Tuple[LinMatrices, NonlinearTerm]:
+def build_hybrid(p: StraubeNLParams) -> Tuple[LinMatrices, NonlinearTerm]:
     """Build (K,B) and additive term g for the hybrid split-ZOH engine.
 
     State order (extended, 5)
@@ -317,7 +317,7 @@ def build_hybrid(p: StraubeTMDDParams) -> Tuple[LinMatrices, NonlinearTerm]:
         )
 
     meta = dict(
-        model="StraubeTMDD",
+        model="StraubeNL",
         variant="hybrid",
         t_unit=p.t_unit,
         A_unit=p.A_unit,
@@ -331,12 +331,12 @@ def build_hybrid(p: StraubeTMDDParams) -> Tuple[LinMatrices, NonlinearTerm]:
     return LinMatrices(K=K, B=B, meta=meta), g
 
 
-def make_model_hybrid(params: Optional[StraubeTMDDParams] = None) -> HybridLinNLModel:
+def make_model_hybrid(params: Optional[StraubeNLParams] = None) -> HybridLinNLModel:
     """Factory returning the hybrid split-ZOH representation of Straube TMDD."""
 
     p = nominal_params() if params is None else params
     return HybridLinNLModel(
-        name="StraubeTMDD",
+        name="StraubeHybrid",
         params=p,
         builder=build_hybrid,
         state_names=p.state_names,

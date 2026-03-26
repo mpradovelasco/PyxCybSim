@@ -62,10 +62,10 @@ python -m pip install -e ".[all]"
 
 ### Config nbstripout 
 
-This app. avoids the version of output modifications in Notebooks. Execute from root of PKMetrics:
+This app. avoids the version of output modifications in Notebooks. Execute in PowerShell and from root of PKMetrics:
 
 ```
-./setup_nbstripout.bat
+./setup_nbstripout.ps1
 ```
 
 ### Launch JupyterLab or  VSCode as needed

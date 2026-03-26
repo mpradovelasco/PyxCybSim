@@ -1,8 +1,21 @@
-﻿# Jupyter Notebooks - ConfiguraciÃ³n para el proyecto
+﻿# ========================================================
+# Git attributes para notebooks en Windows
+# Este archivo está pensado para uso en Windows.
+# No usar este script en Linux/macOS.
+# ========================================================
+
+* text=auto
+
+# Archivos típicos de Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Notebooks Jupyter
 *.ipynb filter=nbstripout
 *.ipynb diff=jupyternotebook
 *.ipynb merge=jupyternotebook
 
-# Ignorar checkpoints de Jupyter
+# Checkpoints de Jupyter
 .ipynb_checkpoints/
 **/.ipynb_checkpoints/

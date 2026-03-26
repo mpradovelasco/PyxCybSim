@@ -879,7 +879,7 @@ def _worker_run_chunk_split(
     spec: SplitSpec,
     return_params: bool,
     t_unit: Any,
-    A_unit: Any,
+    A_out_unit: Any,
 ) -> List[SimResultSplit]:
     mgr = SimulationManagerSplit(
         model,
@@ -890,7 +890,7 @@ def _worker_run_chunk_split(
         backend="serial",
         verbose=0,
     )
-    return [mgr._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_unit=A_unit) for job in chunk]
+    return [mgr._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit) for job in chunk]
 
 
 class SimulationManagerSplit:

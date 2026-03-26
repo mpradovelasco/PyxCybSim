@@ -131,26 +131,26 @@ def _time_grid_to_float_list(t: Any) -> list[float]:
 
 
 
-def _resolve_target_units_from_manager_or_spec(mgr: Any | None, base_spec: Any) -> tuple[Any, Any, Any]:
+def _resolve_canonical_units_from_manager_or_spec(mgr: Any | None, base_spec: Any) -> tuple[Any, Any, Any]:
     t_unit = None
     u_unit = None
-    A_unit = None
+    canonical_A_unit = None
     try:
         if mgr is not None and hasattr(mgr, "build_mats"):
             _params_eff, mats = mgr.build_mats({}, variant="extended")
             meta = getattr(mats, "meta", {}) or {}
             t_unit = meta.get("t_unit", None)
             u_unit = meta.get("u_unit", None)
-            A_unit = meta.get("A_unit", None)
+            canonical_A_unit = meta.get("A_unit", None)
     except Exception:
         pass
     if t_unit is None:
         t = getattr(base_spec, "t", None)
         t_unit = getattr(t, "units", None)
-    if A_unit is None:
+    if canonical_A_unit is None:
         A0 = getattr(base_spec, "A0", None)
-        A_unit = getattr(A0, "units", None)
-    return t_unit, u_unit, A_unit
+        canonical_A_unit = getattr(A0, "units", None)
+    return t_unit, u_unit, canonical_A_unit
 
 def _param_field_names(model: Any) -> Set[str]:
     params = getattr(model, "params", None)
@@ -349,8 +349,8 @@ def build_sim_spec_from_regimen(key: Hashable, base_spec: Any) -> Any:
 
     A0_base = getattr(base_spec, "A0")
     n_state = int(np.asarray(getattr(A0_base, "magnitude", A0_base), dtype=float).reshape(-1).size)
-    t_unit_model, u_unit_model, A_unit_model = _resolve_target_units_from_manager_or_spec(None, base_spec)
-    ci = _compile_from_events(events, options=opts, m=m_guess, n_state=n_state, t_unit=t_unit_model, u_unit=u_unit_model, A_unit=A_unit_model)
+    t_unit_model, u_unit_model, canonical_A_unit_model = _resolve_canonical_units_from_manager_or_spec(None, base_spec)
+    ci = _compile_from_events(events, options=opts, m=m_guess, n_state=n_state, t_unit=t_unit_model, u_unit=u_unit_model, canonical_A_unit=canonical_A_unit_model)
 
     if ci.u_callable is not None:
         if callable(u_base) and u_base not in ("auto",):
@@ -454,7 +454,7 @@ def make_regimen_group_spec_builder(
 
         t_vec = _time_grid_to_float_list(getattr(base_spec, "t"))
         grid = list(t_vec) if t_vec else [0.0]
-        t_unit_model, u_unit_model, A_unit_model = _resolve_target_units_from_manager_or_spec(mgr, base_spec)
+        t_unit_model, u_unit_model, canonical_A_unit_model = _resolve_canonical_units_from_manager_or_spec(mgr, base_spec)
 
         ci_base = (
             _compile_from_function(lambda tt: u_base(tt), grid=grid, m=m_base)
@@ -473,7 +473,7 @@ def make_regimen_group_spec_builder(
                 n_state=n_state_base,
                 t_unit=t_unit_model,
                 u_unit=u_unit_model,
-                A_unit=A_unit_model,
+                canonical_A_unit=canonical_A_unit_model,
             )
 
             if ci.pw_times is not None and ci.pw_values is not None:
@@ -528,7 +528,7 @@ def make_regimen_group_spec_builder(
             cmt_to_input=_cmt_to_input,
             t_unit=t_unit_model,
             u_unit=u_unit_model,
-            A_unit=A_unit_model,
+            canonical_A_unit=canonical_A_unit_model,
         )
 
         # Merge as concatenation of channels: [u_base ; u_events]

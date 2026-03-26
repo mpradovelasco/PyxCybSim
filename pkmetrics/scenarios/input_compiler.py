@@ -143,9 +143,14 @@ def compile_from_events(
     cmt_to_state_jump: Callable[[int], int] | None = None,
     t_unit: Any = None,
     u_unit: Any = None,
+    canonical_A_unit: Any = None,
     A_unit: Any = None,
 ) -> CompiledInputs:
     """Compile DoseEvent into pw-const u(t) + optional exact state jumps."""
+    if canonical_A_unit is not None and A_unit is not None:
+        raise ValueError("Use only one of canonical_A_unit or deprecated A_unit")
+    if canonical_A_unit is None:
+        canonical_A_unit = A_unit
     opts = input_options_from_meta(options)
     cmt_to_input = cmt_to_input or _default_cmt_to_index
     cmt_to_state_jump = cmt_to_state_jump or _default_cmt_to_index
@@ -188,7 +193,7 @@ def compile_from_events(
                     )
                 jump_vec = np.zeros((n_state,), dtype=float)
                 amt_f = 0.0 if e.amt is None else _convert_scalar_to_unit(
-                    e.amt, source_unit=e.amt_unit, target_unit=A_unit, name="amt"
+                    e.amt, source_unit=e.amt_unit, target_unit=canonical_A_unit, name="amt"
                 )
                 jump_vec[j] += amt_f
                 jumps.append((t, jump_vec))
@@ -347,9 +352,15 @@ def compile_inputs(
     n_state: int | None = None,
     t_unit: Any = None,
     u_unit: Any = None,
+    canonical_A_unit: Any = None,
     A_unit: Any = None,
 ) -> CompiledInputs:
     """Single entry point."""
+    if canonical_A_unit is not None and A_unit is not None:
+        raise ValueError("Use only one of canonical_A_unit or deprecated A_unit")
+    if canonical_A_unit is None:
+        canonical_A_unit = A_unit
+
     if events is None and u is None:
         return CompiledInputs(meta={"source": "none"})
 
@@ -358,7 +369,7 @@ def compile_inputs(
     if events is not None:
         if m is None or n_state is None:
             raise ValueError("m and n_state required when compiling from events")
-        parts.append(compile_from_events(events, options=options, m=m, n_state=n_state, t_unit=t_unit, u_unit=u_unit, A_unit=A_unit))
+        parts.append(compile_from_events(events, options=options, m=m, n_state=n_state, t_unit=t_unit, u_unit=u_unit, canonical_A_unit=canonical_A_unit))
 
     if u is not None:
         if m is None:

@@ -135,7 +135,7 @@ def _worker_run_chunk_nl(
     spec: SimSpecNL,
     return_params: bool,
     t_unit: Any,
-    A_unit: Any,
+    A_out_unit: Any,
 ) -> List[SimResultNL]:
     """Worker helper: creates a local serial manager and runs the chunk."""
     mgr = SimulationManagerNL(
@@ -147,7 +147,7 @@ def _worker_run_chunk_nl(
         verbose=0,
     )
 
-    return [mgr._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_unit=A_unit) for job in chunk]
+    return [mgr._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit) for job in chunk]
 
 
 class SimulationManagerNL:

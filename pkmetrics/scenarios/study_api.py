@@ -405,6 +405,7 @@ def run_study(
     seed: int = 0,
     return_params: bool = True,
     t_unit: Any = None,
+    A_out_unit: Any = None,
     A_unit: Any = None,
 ) -> List[RunOutcome]:
     """
@@ -418,13 +419,17 @@ def run_study(
         resolve_grouping_policy
         run_plan
     """
+    if A_out_unit is not None and A_unit is not None:
+        raise ValueError("Use only one of A_out_unit or deprecated A_unit")
+    if A_out_unit is None:
+        A_out_unit = A_unit
+
     plan = compile_study_to_sweep_plan(study)
     case_preprocessor = build_case_preprocessor(study)
     grouping = resolve_grouping_policy(study.execution)
     group_key = None if grouping is None else grouping.group_key
     group_spec_builder = None if grouping is None else grouping.group_spec_builder
-    
-    
+
     return run_plan(
         model,
         plan,
@@ -436,7 +441,7 @@ def run_study(
         case_preprocessor=case_preprocessor,
         return_params=return_params,
         t_unit=t_unit,
-        A_unit=A_unit,
+        A_out_unit=A_out_unit,
         group_key=group_key,
         group_spec_builder=group_spec_builder,
     )

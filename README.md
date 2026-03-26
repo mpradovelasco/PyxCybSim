@@ -62,11 +62,21 @@ python -m pip install -e ".[all]"
 
 ### Config nbstripout 
 
-This app. avoids the version of output modifications in Notebooks. Execute in PowerShell and from root of PKMetrics:
+This app. avoids the tracking of output modifications in Notebooks. Execute in PowerShell and from root of PKMetrics:
 
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
 ```
-./setup_nbstripout.ps1
+
+If nbdime is required (to develop new notebooks) execute:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\enable_nbdime.ps1
 ```
+And to disable:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\disable_nbdime.ps1
+```
+
 
 ### Launch JupyterLab or  VSCode as needed
 

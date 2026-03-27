@@ -236,12 +236,16 @@ class SimResult:
     params
         Effective parameters used to build the matrices (for traceability).
         Present if return_params=True; otherwise None.
+    mats
+        Effective matrices used for the run when available and requested
+        (return_mats=True); otherwise None.
     """
 
     job: SimJob
     t: Any
     A: Any
-    params: Any
+    params: Any = None
+    mats: Any = None
 
 
 class LRUCache:
@@ -476,6 +480,7 @@ def _worker_run_chunk(
     chunk: Sequence["SimJob"],
     spec: "SimSpec",
     return_params: bool,
+    return_mats: bool,
 ) -> List["SimResult"]:
     # Manager local, serial: evita joblib dentro del worker y evita picklear locks.
     mgr = SimulationManager(
@@ -488,7 +493,10 @@ def _worker_run_chunk(
         backend="serial",
         verbose=0,
     )
-    return [mgr._run_job(job, spec, return_params=return_params) for job in chunk]
+    return [
+        mgr._run_job(job, spec, return_params=return_params, return_mats=return_mats)
+        for job in chunk
+    ]
 
 
 class SimulationManager:
@@ -572,6 +580,7 @@ class SimulationManager:
         chunk_size: Optional[int] = None,
         n_chunks: Optional[int] = None,
         return_params: bool = True,
+        return_mats: bool = False,
     ) -> List["SimResult"]:
         """
         Run a batch of simulations.
@@ -593,13 +602,23 @@ class SimulationManager:
             tasks submitted to joblib (e.g., 8 chunks on an 8-core machine).
         return_params
             If True, include effective parameters in each SimResult.
+        return_mats
+            If True, include the effective matrices used in each SimResult.
         Notes
         -----
         - If both ``chunk_size`` and ``n_chunks`` are provided, a ValueError is raised.
         - With joblib, caches are per-process.
         """
         if self.backend == "serial" or self.n_workers == 1:
-            return [self._run_job(job, spec, return_params=return_params) for job in jobs]
+            return [
+                self._run_job(
+                    job,
+                    spec,
+                    return_params=return_params,
+                    return_mats=return_mats,
+                )
+                for job in jobs
+            ]
         
         from joblib import delayed
         par = self._get_parallel()
@@ -639,6 +658,7 @@ class SimulationManager:
                 chunk,
                 spec,
                 return_params,
+                return_mats,
             )
             for chunk in chunks
         )
@@ -653,6 +673,7 @@ class SimulationManager:
         variant: Optional["Variant"] = None,
         tag: Optional[str] = None,
         return_params: bool = True,
+        return_mats: bool = False,
     ) -> "SimResult":
         """Convenience wrapper for a single run.
 
@@ -676,7 +697,12 @@ class SimulationManager:
             variant=variant or self.variant_default,
             tag=tag,
         )
-        return self._run_job(job, spec_eff, return_params=return_params)
+        return self._run_job(
+            job,
+            spec_eff,
+            return_params=return_params,
+            return_mats=return_mats,
+        )
 
     def build_mats(
         self,
@@ -835,12 +861,28 @@ class SimulationManager:
         spec: "SimSpec",
         *,
         return_params: bool,
+        return_mats: bool,
     ) -> List["SimResult"]:
         """Run a chunk of jobs serially (used to amortize joblib overhead)."""
-        return [self._run_job(job, spec, return_params=return_params) for job in chunk]
+        return [
+            self._run_job(
+                job,
+                spec,
+                return_params=return_params,
+                return_mats=return_mats,
+            )
+            for job in chunk
+        ]
 
     
-    def _run_job(self, job: "SimJob", spec: "SimSpec", *, return_params: bool) -> "SimResult":
+    def _run_job(
+        self,
+        job: "SimJob",
+        spec: "SimSpec",
+        *,
+        return_params: bool,
+        return_mats: bool,
+    ) -> "SimResult":
         params_eff, mats = self.build_mats(job.overrides, variant=job.variant)
         
         # Optional B override (e.g., augmented input channels).
@@ -866,7 +908,13 @@ class SimulationManager:
                 jumps=jumps,
                 A_out_unit=spec.A_out_unit,
             )
-            return SimResult(job=job, t=t_out, A=A_out, params=(params_eff if return_params else None))
+            return SimResult(
+                job=job,
+                t=t_out,
+                A=A_out,
+                params=(params_eff if return_params else None),
+                mats=(mats if return_mats else None),
+            )
 
         if spec.method == "odeint":
             t_out, A_out = simulate_odeint(
@@ -913,6 +961,7 @@ class SimulationManager:
             t=t_out,
             A=A_out,
             params=(params_eff if return_params else None),
+            mats=(mats if return_mats else None),
         )
 
     def _simulate_with_state_jumps(

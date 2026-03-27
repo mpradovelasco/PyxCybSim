@@ -83,7 +83,8 @@ class SimResultNL:
     job: SimJobNL
     t: Any
     A: Any
-    params: Any
+    params: Any = None
+    mats: Any = None
 
 
 class LRUCache:
@@ -134,6 +135,7 @@ def _worker_run_chunk_nl(
     chunk: Sequence[SimJobNL],
     spec: SimSpecNL,
     return_params: bool,
+    return_mats: bool,
     t_unit: Any,
     A_out_unit: Any,
 ) -> List[SimResultNL]:
@@ -147,7 +149,17 @@ def _worker_run_chunk_nl(
         verbose=0,
     )
 
-    return [mgr._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit) for job in chunk]
+    return [
+        mgr._run_job(
+            job,
+            spec,
+            return_params=return_params,
+            return_mats=return_mats,
+            t_unit=t_unit,
+            A_out_unit=A_out_unit,
+        )
+        for job in chunk
+    ]
 
 
 class SimulationManagerNL:
@@ -242,9 +254,11 @@ class SimulationManagerNL:
         spec: SimSpecNL,
         *,
         return_params: bool,
+        return_mats: bool,
         t_unit: Any,
         A_out_unit: Any,
     ) -> SimResultNL:
+        _ = return_mats
         sys = self._get_system(job.overrides)
         jumps = list(spec.state_jumps or [])
         odeint_kwargs = dict(spec.odeint_kwargs or {})
@@ -265,7 +279,13 @@ class SimulationManagerNL:
                 t=spec.t, A0=spec.A0, u=spec.u, t_unit=effective_t_unit,
                 A_out_unit=effective_A_out_unit, odeint_kwargs=odeint_kwargs,
             )
-        return SimResultNL(job=job, t=t_out, A=A_out, params=sys.params if return_params else None)
+        return SimResultNL(
+            job=job,
+            t=t_out,
+            A=A_out,
+            params=sys.params if return_params else None,
+            mats=None,
+        )
 
     def _simulate_with_state_jumps(
         self,
@@ -394,6 +414,7 @@ class SimulationManagerNL:
         overrides: Mapping[str, Any] | None = None,
         tag: Optional[str] = None,
         return_params: bool = True,
+        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
         A_unit: Any = None,
@@ -415,7 +436,14 @@ class SimulationManagerNL:
             raise ValueError("Provide either job or overrides/tag, not both")
         if job is None:
             job = SimJobNL(overrides=_normalize_overrides(overrides), tag=tag)
-        return self._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit)
+        return self._run_job(
+            job,
+            spec,
+            return_params=return_params,
+            return_mats=return_mats,
+            t_unit=t_unit,
+            A_out_unit=A_out_unit,
+        )
 
 
     def run(
@@ -426,6 +454,7 @@ class SimulationManagerNL:
         chunk_size: Optional[int] = None,
         n_chunks: Optional[int] = None,
         return_params: bool = True,
+        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
     ) -> List[SimResultNL]:
@@ -447,7 +476,17 @@ class SimulationManagerNL:
             If True, include effective parameters in each result.
         """
         if self.backend == "serial" or self.n_workers == 1:
-            return [self._run_job(j, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit) for j in jobs]
+            return [
+                self._run_job(
+                    j,
+                    spec,
+                    return_params=return_params,
+                    return_mats=return_mats,
+                    t_unit=t_unit,
+                    A_out_unit=A_out_unit,
+                )
+                for j in jobs
+            ]
 
         if chunk_size is not None and n_chunks is not None:
             raise ValueError("Provide at most one of chunk_size or n_chunks.")
@@ -478,6 +517,7 @@ class SimulationManagerNL:
                 chunk,
                 spec,
                 return_params,
+                return_mats,
                 t_unit,
                 A_out_unit,
             )
@@ -492,6 +532,7 @@ class SimulationManagerNL:
         jobs: Sequence[SimJobNL],
         *,
         return_params: bool = True,
+        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
         chunk_size: Optional[int] = None,
@@ -503,6 +544,7 @@ class SimulationManagerNL:
             chunk_size=chunk_size,
             n_chunks=n_chunks,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )

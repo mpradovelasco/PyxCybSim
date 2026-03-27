@@ -285,14 +285,9 @@ def _compile_pwconst_from_dose_events(
     opts: InputOptions,
     t_unit: Any = None,
     u_unit: Any = None,
-    canonical_A_unit: Any = None,
     A_unit: Any = None,
 ) -> tuple[list[float], np.ndarray]:
     """Legacy helper backed by input_compiler for consistent unit handling."""
-    if canonical_A_unit is not None and A_unit is not None:
-        raise ValueError("Use only one of canonical_A_unit or deprecated A_unit")
-    if canonical_A_unit is None:
-        canonical_A_unit = A_unit
     dose = [e for e in events if isinstance(e, DoseEvent)]
     m_guess = max(1, max((int(e.cmt) for e in dose), default=1))
     n_guess = m_guess
@@ -303,7 +298,7 @@ def _compile_pwconst_from_dose_events(
         n_state=n_guess,
         t_unit=t_unit,
         u_unit=u_unit,
-        canonical_A_unit=canonical_A_unit,
+        A_unit=A_unit,
     )
     if ci.pw_times is None or ci.pw_values is None:
         return [0.0], np.zeros((1, m_guess), dtype=float)
@@ -611,9 +606,9 @@ def run_plan(
     seed: int = 0,
     case_preprocessor: Optional[Callable[[Sequence[Case]], Sequence[Case]]] = None,
     return_params: bool = True,
+    return_mats: bool = False,
     # Only used by NL manager; ignored by linear manager.
     t_unit: Any = None,
-    A_out_unit: Any = None,
     A_unit: Any = None,
     # Grouped execution:
     group_key: Optional[GroupKeyFn] = None,
@@ -628,11 +623,6 @@ def run_plan(
     with one SimSpec per group (built from base sim_spec). This is the recommended way
     to support therapy-varying specs while preserving joblib parallelism.
     """
-    if A_out_unit is not None and A_unit is not None:
-        raise ValueError("Use only one of A_out_unit or deprecated A_unit")
-    if A_out_unit is None:
-        A_out_unit = A_unit
-
     cases = list(
         generate_cases(
             plan,
@@ -649,8 +639,9 @@ def run_plan(
         sim_spec,
         runner_spec,
         return_params=return_params,
+        return_mats=return_mats,
         t_unit=t_unit,
-        A_out_unit=A_out_unit,
+        A_unit=A_unit,
         group_key=group_key,
         group_spec_builder=group_spec_builder,
     )
@@ -663,8 +654,8 @@ def run_cases(
     runner_spec: RunnerSpec,
     *,
     return_params: bool = True,
+    return_mats: bool = False,
     t_unit: Any = None,
-    A_out_unit: Any = None,
     A_unit: Any = None,
     # Grouped execution:
     group_key: Optional[GroupKeyFn] = None,
@@ -678,11 +669,6 @@ def run_cases(
     - build one group-spec via group_spec_builder(key, sim_spec),
     - run each group as a batch (mgr.run), preserving original case order.
     """
-    if A_out_unit is not None and A_unit is not None:
-        raise ValueError("Use only one of A_out_unit or deprecated A_unit")
-    if A_out_unit is None:
-        A_out_unit = A_unit
-
     if (group_key is None) ^ (group_spec_builder is None):
         raise ValueError("Provide both group_key and group_spec_builder, or neither.")
 
@@ -716,7 +702,7 @@ def run_cases(
         if group_key is None:
             # Current behavior (single spec for all cases)
             if engine_kind == "lin":
-                return _run_linear(mgr, cases, sim_spec, runner_spec, return_params=return_params)
+                return _run_linear(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats)
             if engine_kind == "nl":
                 return _run_nl(
                     mgr,
@@ -724,11 +710,12 @@ def run_cases(
                     sim_spec,
                     runner_spec,
                     return_params=return_params,
+                    return_mats=return_mats,
                     t_unit=t_unit,
-                    A_out_unit=A_out_unit,
+                    A_unit=A_unit,
                 )
             if engine_kind == "split":
-                return _run_split(mgr, cases, sim_spec, runner_spec, return_params=return_params)
+                return _run_split(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats)
             raise RuntimeError(f"Unsupported engine kind: {engine_kind}")
 
         # Grouped execution path
@@ -741,6 +728,7 @@ def run_cases(
                 group_key=group_key,
                 group_spec_builder=group_spec_builder,
                 return_params=return_params,
+                return_mats=return_mats,
             )
         if engine_kind == "nl":
             return _run_nl_grouped(
@@ -751,8 +739,9 @@ def run_cases(
                 group_key=group_key,
                 group_spec_builder=group_spec_builder,
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
-                A_out_unit=A_out_unit,
+                A_unit=A_unit,
             )
         if engine_kind == "split":
             return _run_split_grouped(
@@ -763,6 +752,7 @@ def run_cases(
                 group_key=group_key,
                 group_spec_builder=group_spec_builder,
                 return_params=return_params,
+                return_mats=return_mats,
             )
         
         raise RuntimeError(f"Unsupported engine kind: {engine_kind}")
@@ -885,6 +875,7 @@ def _run_linear(
     runner_spec: RunnerSpec,
     *,
     return_params: bool,
+    return_mats: bool,
 ) -> List[RunOutcome]:
     from .engines.simulation_manager import SimJob
 
@@ -900,12 +891,13 @@ def _run_linear(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            return_mats=return_mats,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
     except Exception:
         if runner_spec.fail_fast:
             raise
-        return _fallback_serial_linear(mgr, cases, spec, return_params=return_params)
+        return _fallback_serial_linear(mgr, cases, spec, return_params=return_params, return_mats=return_mats)
 
 
 def _run_linear_grouped(
@@ -917,6 +909,7 @@ def _run_linear_grouped(
     group_key: GroupKeyFn,
     group_spec_builder: GroupSpecBuilder,
     return_params: bool,
+    return_mats: bool,
 ) -> List[RunOutcome]:
     """
     Grouped execution for linear manager.
@@ -951,6 +944,7 @@ def _run_linear_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                return_mats=return_mats,
             )
             for local_j, i in enumerate(idxs):
                 out[i] = ResultCase(case=cases[i], result=results_g[local_j])
@@ -966,6 +960,7 @@ def _run_linear_grouped(
                         spec_g,
                         tag=_case_tag(c),
                         return_params=return_params,
+                        return_mats=return_mats,
                     )
                     out[i] = ResultCase(case=c, result=r)
                 except Exception as ee:
@@ -981,6 +976,7 @@ def _fallback_serial_linear(
     spec: Any,
     *,
     return_params: bool,
+    return_mats: bool,
 ) -> List[RunOutcome]:
     out: List[RunOutcome] = []
     for c in cases:
@@ -990,6 +986,7 @@ def _fallback_serial_linear(
                 spec,
                 tag=_case_tag(c),
                 return_params=return_params,
+                return_mats=return_mats,
             )
             out.append(ResultCase(case=c, result=r))
         except Exception as ee:
@@ -1009,8 +1006,9 @@ def _run_nl(
     runner_spec: RunnerSpec,
     *,
     return_params: bool,
+    return_mats: bool,
     t_unit: Any,
-    A_out_unit: Any,
+    A_unit: Any,
 ) -> List[RunOutcome]:
     from .engines.simulation_manager_nl import SimJobNL
 
@@ -1022,14 +1020,15 @@ def _run_nl(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
-            A_out_unit=A_out_unit,
+            A_unit=A_unit,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
     except Exception:
         if runner_spec.fail_fast:
             raise
-        return _fallback_serial_nl(mgr, cases, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit)
+        return _fallback_serial_nl(mgr, cases, spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_unit=A_unit)
 
 
 def _run_nl_grouped(
@@ -1041,8 +1040,9 @@ def _run_nl_grouped(
     group_key: GroupKeyFn,
     group_spec_builder: GroupSpecBuilder,
     return_params: bool,
+    return_mats: bool,
     t_unit: Any,
-    A_out_unit: Any,
+    A_unit: Any,
 ) -> List[RunOutcome]:
     """
     Grouped execution for nonlinear manager.
@@ -1074,8 +1074,9 @@ def _run_nl_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
-                A_out_unit=A_out_unit,
+                A_unit=A_unit,
             )
             for local_j, i in enumerate(idxs):
                 out[i] = ResultCase(case=cases[i], result=results_g[local_j])
@@ -1089,8 +1090,9 @@ def _run_nl_grouped(
                         spec_g,
                         type(jobs_g[0])(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)),
                         return_params=return_params,
+                        return_mats=return_mats,
                         t_unit=t_unit,
-                        A_out_unit=A_out_unit,
+                        A_unit=A_unit,
                     )
                     out[i] = ResultCase(case=c, result=r)
                 except Exception as ee:
@@ -1105,8 +1107,9 @@ def _fallback_serial_nl(
     spec: Any,
     *,
     return_params: bool,
+    return_mats: bool,
     t_unit: Any,
-    A_out_unit: Any,
+    A_unit: Any,
 ) -> List[RunOutcome]:
     out: List[RunOutcome] = []
     for c in cases:
@@ -1117,8 +1120,9 @@ def _fallback_serial_nl(
                 spec,
                 SimJobNL(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)),
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
-                A_out_unit=A_out_unit,
+                A_unit=A_unit,
             )
             out.append(ResultCase(case=c, result=r))
         except Exception as ee:
@@ -1139,6 +1143,7 @@ def _run_split_grouped(
     group_key: GroupKeyFn,
     group_spec_builder: GroupSpecBuilder,
     return_params: bool,
+    return_mats: bool,
 ) -> List[RunOutcome]:  # pragma: no cover
     """
     Grouped execution for split manager.
@@ -1174,6 +1179,7 @@ def _run_split_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                return_mats=return_mats,
             )
             for local_j, i in enumerate(idxs):
                 out[i] = ResultCase(case=cases[i], result=results_g[local_j])
@@ -1189,6 +1195,7 @@ def _run_split_grouped(
                         [SimJobSplit(overrides=param_overrides, tag=_case_tag(c))],
                         spec_g,
                         return_params=return_params,
+                        return_mats=return_mats,
                     )[0]
                     out[i] = ResultCase(case=c, result=r)
                 except Exception as ee:
@@ -1203,6 +1210,7 @@ def _run_split(
     runner_spec: RunnerSpec,
     *,
     return_params: bool,
+    return_mats: bool,
 ) -> List[RunOutcome]:  # pragma: no cover
     from .engines.simulation_manager_split import SimJobSplit
 
@@ -1217,6 +1225,7 @@ def _run_split(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            return_mats=return_mats,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
     except Exception:
@@ -1226,7 +1235,12 @@ def _run_split(
         for c in cases:
             try:
                 param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
-                r = mgr.run([SimJobSplit(overrides=param_overrides, tag=_case_tag(c))], spec, return_params=return_params)[0]
+                r = mgr.run(
+                    [SimJobSplit(overrides=param_overrides, tag=_case_tag(c))],
+                    spec,
+                    return_params=return_params,
+                    return_mats=return_mats,
+                )[0]
                 out.append(ResultCase(case=c, result=r))
             except Exception as ee:
                 out.append(FailedCase(case=c, error_type=type(ee).__name__, error_msg=_format_exception_message(ee)))

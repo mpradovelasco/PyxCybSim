@@ -163,7 +163,8 @@ class SimResultSplit:
     job: SimJobSplit
     t: Any
     A: Any
-    params: Any
+    params: Any = None
+    mats: Any = None
 
 
 class LRUCache:
@@ -879,6 +880,7 @@ def _worker_run_chunk_split(
     chunk: Sequence[SimJobSplit],
     spec: SplitSpec,
     return_params: bool,
+    return_mats: bool,
     t_unit: Any,
     A_out_unit: Any,
 ) -> List[SimResultSplit]:
@@ -891,7 +893,17 @@ def _worker_run_chunk_split(
         backend="serial",
         verbose=0,
     )
-    return [mgr._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit) for job in chunk]
+    return [
+        mgr._run_job(
+            job,
+            spec,
+            return_params=return_params,
+            return_mats=return_mats,
+            t_unit=t_unit,
+            A_out_unit=A_out_unit,
+        )
+        for job in chunk
+    ]
 
 
 class SimulationManagerSplit:
@@ -983,7 +995,16 @@ class SimulationManagerSplit:
         key = (id(K), id(B), float(dt))
         self._zoh_cache.set(key, (Ad, Bd))
 
-    def _run_job(self, job: SimJobSplit, spec: SplitSpec, *, return_params: bool, t_unit: Any, A_out_unit: Any) -> SimResultSplit:
+    def _run_job(
+        self,
+        job: SimJobSplit,
+        spec: SplitSpec,
+        *,
+        return_params: bool,
+        return_mats: bool,
+        t_unit: Any,
+        A_out_unit: Any,
+    ) -> SimResultSplit:
         sys = self._get_system(job.overrides)
 
         # Optional B override (e.g., augmented input channels).
@@ -1056,7 +1077,13 @@ class SimulationManagerSplit:
                 split_scheme=spec.split_scheme,
             )
         params = sys.params if return_params else None
-        return SimResultSplit(job=job, t=t_out, A=A_out, params=params)
+        return SimResultSplit(
+            job=job,
+            t=t_out,
+            A=A_out,
+            params=params,
+            mats=sys.mats if return_mats else None,
+        )
 
     def _simulate_with_state_jumps(
         self,
@@ -1221,6 +1248,7 @@ class SimulationManagerSplit:
         overrides: Mapping[str, Any] | None = None,
         tag: Optional[str] = None,
         return_params: bool = True,
+        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
         A_unit: Any = None,
@@ -1242,7 +1270,14 @@ class SimulationManagerSplit:
             raise ValueError("Provide either job or overrides/tag, not both")
         if job is None:
             job = SimJobSplit(overrides=_normalize_overrides(overrides), tag=tag)
-        return self._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit)
+        return self._run_job(
+            job,
+            spec,
+            return_params=return_params,
+            return_mats=return_mats,
+            t_unit=t_unit,
+            A_out_unit=A_out_unit,
+        )
 
     def run(
         self,
@@ -1252,11 +1287,22 @@ class SimulationManagerSplit:
         n_chunks: Optional[int] = None,
         chunk_size: Optional[int] = None,
         return_params: bool = True,
+        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
     ) -> List[SimResultSplit]:
         if self.backend == "serial" or self.n_workers <= 1:
-            return [self._run_job(j, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit) for j in jobs]
+            return [
+                self._run_job(
+                    j,
+                    spec,
+                    return_params=return_params,
+                    return_mats=return_mats,
+                    t_unit=t_unit,
+                    A_out_unit=A_out_unit,
+                )
+                for j in jobs
+            ]
 
         # joblib mode
         if chunk_size is None:
@@ -1277,6 +1323,7 @@ class SimulationManagerSplit:
                 ch,
                 spec,
                 return_params,
+                return_mats,
                 t_unit,
                 A_out_unit,
             )

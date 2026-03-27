@@ -78,13 +78,31 @@ class SimJobNL:
 
 @dataclass(frozen=True)
 class SimResultNL:
-    """Simulation output."""
+    """Simulation output for a non-linear run.
+
+    Attributes
+    ----------
+    job
+        Job specification that produced this result.
+    t
+        Output time samples.
+    A
+        State trajectory sampled at ``t``.
+    params
+        Effective parameters used to build the ``NonLinSystem`` when
+        ``return_params=True``; otherwise ``None``.
+
+    Notes
+    -----
+    Non-linear runs intentionally do not expose a ``mats`` field. The effective
+    simulation object is a ``NonLinSystem`` rather than a linear realization, so
+    returning ``mats`` would be misleading.
+    """
 
     job: SimJobNL
     t: Any
     A: Any
     params: Any = None
-    mats: Any = None
 
 
 class LRUCache:
@@ -135,7 +153,6 @@ def _worker_run_chunk_nl(
     chunk: Sequence[SimJobNL],
     spec: SimSpecNL,
     return_params: bool,
-    return_mats: bool,
     t_unit: Any,
     A_out_unit: Any,
 ) -> List[SimResultNL]:
@@ -154,7 +171,6 @@ def _worker_run_chunk_nl(
             job,
             spec,
             return_params=return_params,
-            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )
@@ -254,11 +270,9 @@ class SimulationManagerNL:
         spec: SimSpecNL,
         *,
         return_params: bool,
-        return_mats: bool,
         t_unit: Any,
         A_out_unit: Any,
     ) -> SimResultNL:
-        _ = return_mats
         sys = self._get_system(job.overrides)
         jumps = list(spec.state_jumps or [])
         odeint_kwargs = dict(spec.odeint_kwargs or {})
@@ -414,10 +428,8 @@ class SimulationManagerNL:
         overrides: Mapping[str, Any] | None = None,
         tag: Optional[str] = None,
         return_params: bool = True,
-        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
-        A_unit: Any = None,
     ) -> SimResultNL:
         """Convenience wrapper for a single non-linear run.
 
@@ -427,11 +439,15 @@ class SimulationManagerNL:
             run_one(spec, job, ...)
 
         or directly supplying ``overrides``/``tag`` without constructing a job.
+
+        Parameters
+        ----------
+        t_unit
+            Optional time unit override for this call only.
+        A_out_unit
+            Optional state output unit override for this call only. When omitted,
+            the default stored in ``spec.A_out_unit`` is used.
         """
-        if A_out_unit is not None and A_unit is not None:
-            raise ValueError("Use only one of A_out_unit or deprecated A_unit")
-        if A_out_unit is None:
-            A_out_unit = A_unit
         if job is not None and (overrides is not None or tag is not None):
             raise ValueError("Provide either job or overrides/tag, not both")
         if job is None:
@@ -440,7 +456,6 @@ class SimulationManagerNL:
             job,
             spec,
             return_params=return_params,
-            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )
@@ -454,7 +469,6 @@ class SimulationManagerNL:
         chunk_size: Optional[int] = None,
         n_chunks: Optional[int] = None,
         return_params: bool = True,
-        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
     ) -> List[SimResultNL]:
@@ -474,6 +488,15 @@ class SimulationManagerNL:
             as ``ceil(len(jobs)/n_chunks)``.
         return_params
             If True, include effective parameters in each result.
+        t_unit
+            Optional time unit override applied only to this batch.
+        A_out_unit
+            Optional state output unit override applied only to this batch.
+        Notes
+        -----
+        Non-linear batch execution does not accept ``return_mats`` because the
+        effective runtime object is a ``NonLinSystem`` rather than a linear
+        matrix realization.
         """
         if self.backend == "serial" or self.n_workers == 1:
             return [
@@ -481,7 +504,6 @@ class SimulationManagerNL:
                     j,
                     spec,
                     return_params=return_params,
-                    return_mats=return_mats,
                     t_unit=t_unit,
                     A_out_unit=A_out_unit,
                 )
@@ -517,7 +539,6 @@ class SimulationManagerNL:
                 chunk,
                 spec,
                 return_params,
-                return_mats,
                 t_unit,
                 A_out_unit,
             )
@@ -532,7 +553,6 @@ class SimulationManagerNL:
         jobs: Sequence[SimJobNL],
         *,
         return_params: bool = True,
-        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
         chunk_size: Optional[int] = None,
@@ -544,7 +564,6 @@ class SimulationManagerNL:
             chunk_size=chunk_size,
             n_chunks=n_chunks,
             return_params=return_params,
-            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )

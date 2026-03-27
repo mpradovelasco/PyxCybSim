@@ -712,7 +712,7 @@ def run_cases(
                     return_params=return_params,
                     return_mats=return_mats,
                     t_unit=t_unit,
-                    A_unit=A_unit,
+                    A_out_unit=A_unit,
                 )
             if engine_kind == "split":
                 return _run_split(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats)
@@ -741,7 +741,7 @@ def run_cases(
                 return_params=return_params,
                 return_mats=return_mats,
                 t_unit=t_unit,
-                A_unit=A_unit,
+                A_out_unit=A_unit,
             )
         if engine_kind == "split":
             return _run_split_grouped(
@@ -891,7 +891,6 @@ def _run_linear(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
-            return_mats=return_mats,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
     except Exception:
@@ -944,7 +943,6 @@ def _run_linear_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
-                return_mats=return_mats,
             )
             for local_j, i in enumerate(idxs):
                 out[i] = ResultCase(case=cases[i], result=results_g[local_j])
@@ -1020,9 +1018,8 @@ def _run_nl(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
-            return_mats=return_mats,
             t_unit=t_unit,
-            A_unit=A_unit,
+            A_out_unit=A_unit,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
     except Exception:
@@ -1074,9 +1071,8 @@ def _run_nl_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
-                return_mats=return_mats,
                 t_unit=t_unit,
-                A_unit=A_unit,
+                A_out_unit=A_unit,
             )
             for local_j, i in enumerate(idxs):
                 out[i] = ResultCase(case=cases[i], result=results_g[local_j])
@@ -1090,9 +1086,8 @@ def _run_nl_grouped(
                         spec_g,
                         type(jobs_g[0])(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)),
                         return_params=return_params,
-                        return_mats=return_mats,
                         t_unit=t_unit,
-                        A_unit=A_unit,
+                        A_out_unit=A_unit,
                     )
                     out[i] = ResultCase(case=c, result=r)
                 except Exception as ee:
@@ -1120,9 +1115,8 @@ def _fallback_serial_nl(
                 spec,
                 SimJobNL(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)),
                 return_params=return_params,
-                return_mats=return_mats,
                 t_unit=t_unit,
-                A_unit=A_unit,
+                A_out_unit=A_unit,
             )
             out.append(ResultCase(case=c, result=r))
         except Exception as ee:
@@ -1179,7 +1173,6 @@ def _run_split_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
-                return_mats=return_mats,
             )
             for local_j, i in enumerate(idxs):
                 out[i] = ResultCase(case=cases[i], result=results_g[local_j])
@@ -1225,7 +1218,6 @@ def _run_split(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
-            return_mats=return_mats,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
     except Exception:

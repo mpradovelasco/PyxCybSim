@@ -494,7 +494,12 @@ def _worker_run_chunk(
         verbose=0,
     )
     return [
-        mgr._run_job(job, spec, return_params=return_params, return_mats=return_mats)
+        mgr._run_job(
+            job,
+            spec,
+            return_params=return_params,
+            return_mats=return_mats,
+        )
         for job in chunk
     ]
 
@@ -571,6 +576,31 @@ class SimulationManager:
             self._parallel = par
         return self._parallel
 
+    def _apply_spec_overrides(
+        self,
+        spec: "SimSpec",
+        *,
+        t_unit: Any = None,
+        A_out_unit: Any = None,
+    ) -> "SimSpec":
+        """Return an execution-local SimSpec with optional unit overrides.
+
+        The original ``spec`` instance is never mutated. If no overrides are
+        requested, the original object is returned unchanged.
+        """
+        if (t_unit is None) and (A_out_unit is None):
+            return spec
+
+        return replace(
+            spec,
+            t=(
+                spec.t.to(t_unit)
+                if (t_unit is not None and _is_qty(spec.t))
+                else spec.t
+            ),
+            A_out_unit=(spec.A_out_unit if A_out_unit is None else A_out_unit),
+        )
+
     
     def run(
         self,
@@ -581,6 +611,8 @@ class SimulationManager:
         n_chunks: Optional[int] = None,
         return_params: bool = True,
         return_mats: bool = False,
+        t_unit: Any = None,
+        A_out_unit: Any = None,
     ) -> List["SimResult"]:
         """
         Run a batch of simulations.
@@ -604,44 +636,57 @@ class SimulationManager:
             If True, include effective parameters in each SimResult.
         return_mats
             If True, include the effective matrices used in each SimResult.
+        t_unit
+            Optional time unit override applied only to this batch. When provided,
+            times are converted using this unit before numerical execution; otherwise
+            the unit is inferred from ``spec.t`` and model metadata.
+        A_out_unit
+            Optional state output unit override applied only to this batch. When
+            omitted, the default stored in ``spec.A_out_unit`` is used.
+
         Notes
         -----
-        - If both ``chunk_size`` and ``n_chunks`` are provided, a ValueError is raised.
-        - With joblib, caches are per-process.
+        The ``spec`` object defines the default execution configuration. Keyword
+        overrides passed to ``run`` apply only to the current batch and do not
+        mutate the original ``spec`` instance.
+
+        If both ``chunk_size`` and ``n_chunks`` are provided, a ValueError is raised.
+        With joblib, caches are per-process.
         """
+        spec_eff = self._apply_spec_overrides(
+            spec,
+            t_unit=t_unit,
+            A_out_unit=A_out_unit,
+        )
+
         if self.backend == "serial" or self.n_workers == 1:
             return [
                 self._run_job(
                     job,
-                    spec,
+                    spec_eff,
                     return_params=return_params,
                     return_mats=return_mats,
                 )
                 for job in jobs
             ]
-        
+
         from joblib import delayed
         par = self._get_parallel()
 
-        # chunk_size
         if chunk_size is not None and n_chunks is not None:
-                raise ValueError("Provide at most one of chunk_size or n_chunks.")
+            raise ValueError("Provide at most one of chunk_size or n_chunks.")
         if n_chunks is not None:
             if n_chunks <= 0:
                 raise ValueError("n_chunks must be positive.")
             chunk_size = int(ceil(len(jobs) / int(n_chunks))) if len(jobs) > 0 else 1
 
-        # legacy: una tarea por job, pero usando el worker por chunk (chunk de tamaño 1)
         if chunk_size is None:
             chunk_size = 1
-
         if chunk_size <= 0:
             raise ValueError("chunk_size must be positive.")
-            
-        # Parallelize by chunks
+
         chunks = self._chunk_jobs(jobs, int(chunk_size))
 
-        # Captura SOLO valores picklables
         model = self.model
         variant_default = self.variant_default
         cache_zoh = self.cache_zoh
@@ -656,32 +701,56 @@ class SimulationManager:
                 cache_mats,
                 max_cache,
                 chunk,
-                spec,
+                spec_eff,
                 return_params,
                 return_mats,
             )
             for chunk in chunks
         )
-        # Flatten preserving original order (chunk order preserves job order)
-        return [r for chunk in out_chunks for r in chunk] 
-    
+        return [r for chunk in out_chunks for r in chunk]
+
     def run_one(
+
         self,
-        overrides_or_spec: Mapping[str, Any] | SimSpec | None,
+        overrides_or_spec: Mapping[str, Any] | SimSpec | None = None,
         spec: Optional["SimSpec"] = None,
         *,
         variant: Optional["Variant"] = None,
         tag: Optional[str] = None,
         return_params: bool = True,
         return_mats: bool = False,
+        t_unit: Any = None,
+        A_out_unit: Any = None,
     ) -> "SimResult":
-        """Convenience wrapper for a single run.
+        """Convenience wrapper for a single linear run.
 
-        Supports both calling conventions::
+        Supports all of the following calling conventions::
 
             run_one(spec, ...)
             run_one(overrides, spec, ...)
+            run_one(spec=spec, ...)
+
+        Parameters
+        ----------
+        t_unit
+            Optional time unit override for this call only. When provided, it
+            overrides the default unit inference from ``spec.t`` and model metadata.
+        A_out_unit
+            Optional state output unit override for this call only. When omitted,
+            the value stored in ``spec.A_out_unit`` is used.
+
+        Notes
+        -----
+        The ``spec`` object defines the default execution configuration. Keyword
+        overrides passed to ``run_one`` apply only to the current call and do not
+        mutate the original ``spec`` instance.
         """
+        if spec is None and overrides_or_spec is None:
+            raise TypeError(
+                "run_one requires at least a SimSpec. "
+                "Use run_one(spec, ...) or run_one(overrides, spec, ...)."
+            )
+
         if spec is None:
             overrides: Mapping[str, Any] | None = None
             spec_eff = overrides_or_spec
@@ -690,7 +759,16 @@ class SimulationManager:
             spec_eff = spec
 
         if not isinstance(spec_eff, SimSpec):
-            raise TypeError("run_one expects either (spec, ...) or (overrides, spec, ...)")
+            raise TypeError(
+                "run_one expects either (spec, ...) or (overrides, spec, ...), "
+                "or spec=... for the nominal case."
+            )
+
+        spec_eff = self._apply_spec_overrides(
+            spec_eff,
+            t_unit=t_unit,
+            A_out_unit=A_out_unit,
+        )
 
         job = SimJob(
             overrides=_normalize_overrides(overrides),
@@ -863,7 +941,7 @@ class SimulationManager:
         return_params: bool,
         return_mats: bool,
     ) -> List["SimResult"]:
-        """Run a chunk of jobs serially (used to amortize joblib overhead)."""
+        """Run a chunk of jobs serially."""
         return [
             self._run_job(
                 job,
@@ -884,12 +962,14 @@ class SimulationManager:
         return_mats: bool,
     ) -> "SimResult":
         params_eff, mats = self.build_mats(job.overrides, variant=job.variant)
-        
+
+        spec_eff = spec
+
         # Optional B override (e.g., augmented input channels).
-        if getattr(spec, "B_override", None) is not None:
+        if getattr(spec_eff, "B_override", None) is not None:
             from dataclasses import replace as dc_replace
 
-            B_eff = np.asarray(spec.B_override, dtype=float)
+            B_eff = np.asarray(spec_eff.B_override, dtype=float)
             if B_eff.ndim == 1:
                 B_eff = B_eff.reshape(-1, 1)
             if B_eff.shape[0] != mats.K.shape[0]:
@@ -900,13 +980,13 @@ class SimulationManager:
             meta2["_B_override"] = True
             mats = dc_replace(mats, B=B_eff, meta=meta2)
 
-        jumps = list(spec.state_jumps or [])
+        jumps = list(spec_eff.state_jumps or [])
         if jumps:
             t_out, A_out = self._simulate_with_state_jumps(
                 mats,
-                spec,
+                spec_eff,
                 jumps=jumps,
-                A_out_unit=spec.A_out_unit,
+                A_out_unit=spec_eff.A_out_unit,
             )
             return SimResult(
                 job=job,
@@ -919,42 +999,42 @@ class SimulationManager:
         if spec.method == "odeint":
             t_out, A_out = simulate_odeint(
                 mats,
-                t=spec.t,
-                A0=spec.A0,
-                u=spec.u,
-                A_out_unit=spec.A_out_unit,
-                odeint_kwargs=spec.odeint_kwargs,
+                t=spec_eff.t,
+                A0=spec_eff.A0,
+                u=spec_eff.u,
+                A_out_unit=spec_eff.A_out_unit,
+                odeint_kwargs=spec_eff.odeint_kwargs,
             )
 
-        elif spec.method == "zoh":
+        elif spec_eff.method == "zoh":
             zoh_cache = _ZOHCacheAdapter(self._zoh_cache) if self._zoh_cache is not None else None
-            if spec.zoh_policy == "uniform":
+            if spec_eff.zoh_policy == "uniform":
                 t_out, A_out = simulate_zoh(
                     mats,
-                    t=spec.t,
-                    A0=spec.A0,
-                    u=spec.u,
-                    A_out_unit=spec.A_out_unit,
-                    dt=spec.dt,
-                    warn_dt_adjust=spec.warn_dt_adjust,
+                    t=spec_eff.t,
+                    A0=spec_eff.A0,
+                    u=spec_eff.u,
+                    A_out_unit=spec_eff.A_out_unit,
+                    dt=spec_eff.dt,
+                    warn_dt_adjust=spec_eff.warn_dt_adjust,
                     zoh_cache=zoh_cache,
                 )
             else:
                 t_out, A_out = simulate_zoh_hybrid(
                     mats,
-                    t=spec.t,
-                    A0=spec.A0,
-                    u=spec.u,
-                    A_out_unit=spec.A_out_unit,
-                    dt_base=spec.dt_base,
-                    max_step=spec.max_step,
-                    u_change_times=spec.u_change_times,
-                    policy=("exact_pwconst" if spec.zoh_policy == "exact_pwconst" else "hybrid"),
-                    warn_dt_adjust=spec.warn_dt_adjust,
+                    t=spec_eff.t,
+                    A0=spec_eff.A0,
+                    u=spec_eff.u,
+                    A_out_unit=spec_eff.A_out_unit,
+                    dt_base=spec_eff.dt_base,
+                    max_step=spec_eff.max_step,
+                    u_change_times=spec_eff.u_change_times,
+                    policy=("exact_pwconst" if spec_eff.zoh_policy == "exact_pwconst" else "hybrid"),
+                    warn_dt_adjust=spec_eff.warn_dt_adjust,
                     zoh_cache=zoh_cache,
                 )
         else:
-            raise ValueError(f"Unknown method: {spec.method}")
+            raise ValueError(f"Unknown method: {spec_eff.method}")
 
         return SimResult(
             job=job,
@@ -979,7 +1059,7 @@ class SimulationManager:
         """
         from pkmetrics.models_py.linmodels import (
             _to_float_array_time,
-    _to_float_array_time_any,
+            _to_float_array_time_any,
             _is_qty,
             _resolve_A_units,
             _state_to_float_array_in_unit,

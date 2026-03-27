@@ -1251,7 +1251,6 @@ class SimulationManagerSplit:
         return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
-        A_unit: Any = None,
     ) -> SimResultSplit:
         """Convenience wrapper for a single split run.
 
@@ -1261,11 +1260,15 @@ class SimulationManagerSplit:
             run_one(spec, job, ...)
 
         or directly supplying ``overrides``/``tag`` without constructing a job.
+
+        Parameters
+        ----------
+        t_unit
+            Optional time unit override for this call only.
+        A_out_unit
+            Optional state output unit override for this call only. When omitted,
+            the default stored in ``spec.A_out_unit`` is used.
         """
-        if A_out_unit is not None and A_unit is not None:
-            raise ValueError("Use only one of A_out_unit or deprecated A_unit")
-        if A_out_unit is None:
-            A_out_unit = A_unit
         if job is not None and (overrides is not None or tag is not None):
             raise ValueError("Provide either job or overrides/tag, not both")
         if job is None:

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from collections import OrderedDict
 from math import ceil
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, Literal, TypeAlias
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union, Literal, TypeAlias, cast
 
 import hashlib
 import copy
@@ -39,7 +39,7 @@ from pkmetrics.models_py.linmodels import (
     _state_output_from_canonical,
     _state_to_float_array_in_unit,
 )
-from pkmetrics.scenarios.engines.simulation_manager import _prepare_segmented_state_jumps
+from pkmetrics.scenarios.engines.simulation_manager import _normalize_overrides, _prepare_segmented_state_jumps
 
 
 MethodNL = Literal["odeint"]
@@ -72,7 +72,7 @@ class SimSpecNL:
 class SimJobNL:
     """A single simulation job (parameter overrides + optional tag)."""
 
-    overrides: Dict[str, Any]
+    overrides: Mapping[str, Any] | None
     tag: Optional[str] = None
 
 
@@ -112,9 +112,9 @@ class LRUCache:
         self._data.clear()
 
 
-def _hash_overrides(overrides: Dict[str, Any]) -> str:
+def _hash_overrides(overrides: Mapping[str, Any] | None) -> str:
     """Stable-ish hash for an overrides dict (sufficient within a session)."""
-    items = sorted((str(k), str(v)) for k, v in (overrides or {}).items())
+    items = sorted((str(k), str(v)) for k, v in _normalize_overrides(overrides).items())
     return hashlib.sha256(repr(items).encode("utf-8")).hexdigest()
 
 
@@ -210,7 +210,7 @@ class SimulationManagerNL:
         if self._sys_cache is not None:
             self._sys_cache.clear()
 
-    def _build_system_immutable(self, overrides: Dict[str, Any]) -> NonLinSystem:
+    def _build_system_immutable(self, overrides: Mapping[str, Any] | None) -> NonLinSystem:
         """Build a NonLinSystem without mutating the manager's model.
 
         Rationale
@@ -220,17 +220,18 @@ class SimulationManagerNL:
         systems from a deep-copied model instance.
         """
         m = copy.deepcopy(self.model)
-        return m.build(overrides=overrides)
+        return m.build(overrides=_normalize_overrides(overrides))
 
 
-    def _get_system(self, overrides: Dict[str, Any]) -> NonLinSystem:
+    def _get_system(self, overrides: Mapping[str, Any] | None) -> NonLinSystem:
+        overrides_dict = _normalize_overrides(overrides)
         if not self.cache_systems:
-            return self._build_system_immutable(overrides)
-        key = _hash_overrides(overrides)
+            return self._build_system_immutable(overrides_dict)
+        key = _hash_overrides(overrides_dict)
         sys = self._sys_cache.get(key) if self._sys_cache is not None else None
         if sys is not None:
             return sys
-        sys = self._build_system_immutable(overrides)
+        sys = self._build_system_immutable(overrides_dict)
         if self._sys_cache is not None:
             self._sys_cache.set(key, sys)
         return sys
@@ -388,17 +389,32 @@ class SimulationManagerNL:
     def run_one(
         self,
         spec: SimSpecNL,
-        job: SimJobNL,
+        job: Optional[SimJobNL] = None,
         *,
+        overrides: Mapping[str, Any] | None = None,
+        tag: Optional[str] = None,
         return_params: bool = True,
         t_unit: Any = None,
         A_out_unit: Any = None,
         A_unit: Any = None,
     ) -> SimResultNL:
+        """Convenience wrapper for a single non-linear run.
+
+        Supports both calling conventions::
+
+            run_one(spec, ...)
+            run_one(spec, job, ...)
+
+        or directly supplying ``overrides``/``tag`` without constructing a job.
+        """
         if A_out_unit is not None and A_unit is not None:
             raise ValueError("Use only one of A_out_unit or deprecated A_unit")
         if A_out_unit is None:
             A_out_unit = A_unit
+        if job is not None and (overrides is not None or tag is not None):
+            raise ValueError("Provide either job or overrides/tag, not both")
+        if job is None:
+            job = SimJobNL(overrides=_normalize_overrides(overrides), tag=tag)
         return self._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit)
 
 

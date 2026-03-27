@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from collections import OrderedDict
 from math import ceil
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union, Literal, TypeAlias
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union, Literal, TypeAlias
 
 import copy
 import hashlib
@@ -43,6 +43,7 @@ from pkmetrics.models_py.linmodels import (
     _state_output_from_canonical,
     _state_to_float_array_in_unit,
 )
+from pkmetrics.scenarios.engines.simulation_manager import _normalize_overrides
 
 
 try:
@@ -151,7 +152,7 @@ class SplitSpec:
 class SimJobSplit:
     """A single split simulation job."""
 
-    overrides: Dict[str, Any]
+    overrides: Mapping[str, Any] | None
     tag: Optional[str] = None
 
 
@@ -191,8 +192,8 @@ class LRUCache:
         self._data.clear()
 
 
-def _hash_overrides(overrides: Dict[str, Any]) -> str:
-    items = sorted((str(k), str(v)) for k, v in (overrides or {}).items())
+def _hash_overrides(overrides: Mapping[str, Any] | None) -> str:
+    items = sorted((str(k), str(v)) for k, v in _normalize_overrides(overrides).items())
     return hashlib.sha256(repr(items).encode("utf-8")).hexdigest()
 
 
@@ -953,18 +954,19 @@ class SimulationManagerSplit:
         if self._zoh_cache is not None:
             self._zoh_cache.clear()
 
-    def _build_system_immutable(self, overrides: Dict[str, Any]) -> HybridSystem:
+    def _build_system_immutable(self, overrides: Mapping[str, Any] | None) -> HybridSystem:
         m = copy.deepcopy(self.model)
-        return m.build(**overrides)
+        return m.build(**_normalize_overrides(overrides))
 
-    def _get_system(self, overrides: Dict[str, Any]) -> HybridSystem:
+    def _get_system(self, overrides: Mapping[str, Any] | None) -> HybridSystem:
+        overrides_dict = _normalize_overrides(overrides)
         if not self.cache_systems:
-            return self._build_system_immutable(overrides)
-        key = _hash_overrides(overrides)
+            return self._build_system_immutable(overrides_dict)
+        key = _hash_overrides(overrides_dict)
         sys = self._sys_cache.get(key) if self._sys_cache is not None else None
         if sys is not None:
             return sys
-        sys = self._build_system_immutable(overrides)
+        sys = self._build_system_immutable(overrides_dict)
         if self._sys_cache is not None:
             self._sys_cache.set(key, sys)
         return sys
@@ -1210,6 +1212,37 @@ class SimulationManagerSplit:
             A_out_unit=A_out_unit_eff,
         )
         return spec.t, A_out
+
+    def run_one(
+        self,
+        spec: SplitSpec,
+        job: Optional[SimJobSplit] = None,
+        *,
+        overrides: Mapping[str, Any] | None = None,
+        tag: Optional[str] = None,
+        return_params: bool = True,
+        t_unit: Any = None,
+        A_out_unit: Any = None,
+        A_unit: Any = None,
+    ) -> SimResultSplit:
+        """Convenience wrapper for a single split run.
+
+        Supports both calling conventions::
+
+            run_one(spec, ...)
+            run_one(spec, job, ...)
+
+        or directly supplying ``overrides``/``tag`` without constructing a job.
+        """
+        if A_out_unit is not None and A_unit is not None:
+            raise ValueError("Use only one of A_out_unit or deprecated A_unit")
+        if A_out_unit is None:
+            A_out_unit = A_unit
+        if job is not None and (overrides is not None or tag is not None):
+            raise ValueError("Provide either job or overrides/tag, not both")
+        if job is None:
+            job = SimJobSplit(overrides=_normalize_overrides(overrides), tag=tag)
+        return self._run_job(job, spec, return_params=return_params, t_unit=t_unit, A_out_unit=A_out_unit)
 
     def run(
         self,

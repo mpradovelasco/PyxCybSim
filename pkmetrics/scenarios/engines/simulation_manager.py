@@ -32,7 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass, fields, is_dataclass, replace
 from math import ceil
 from collections import OrderedDict
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union, Literal, TypeAlias
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union, Literal, TypeAlias, cast
 
 import copy
 import hashlib
@@ -216,7 +216,7 @@ class SimJob:
         Optional label/identifier for traceability.
     """
 
-    overrides: Dict[str, Any]
+    overrides: Mapping[str, Any] | None
     variant: Variant = "extended"
     tag: Optional[str] = None
 
@@ -310,15 +310,22 @@ def _hash_array_stable(a: np.ndarray) -> str:
     return h.hexdigest()
 
 
-def _hash_overrides(overrides: Dict[str, Any]) -> str:
+def _normalize_overrides(overrides: Mapping[str, Any] | None) -> Dict[str, Any]:
+    """Return a concrete overrides dict, normalizing ``None`` to empty."""
+
+    return {} if overrides is None else dict(overrides)
+
+
+def _hash_overrides(overrides: Mapping[str, Any] | None) -> str:
     """Stable-ish hash for overrides (keys sorted, values via repr())."""
 
+    overrides_dict = _normalize_overrides(overrides)
     h = hashlib.blake2b(digest_size=16)
-    for k in sorted(overrides.keys()):
+    for k in sorted(overrides_dict.keys()):
         h.update(k.encode("utf-8"))
         h.update(b"=")
         # repr() allows an accurate value of each value independently of the format
-        h.update(repr(overrides[k]).encode("utf-8"))
+        h.update(repr(overrides_dict[k]).encode("utf-8"))
         h.update(b";")
     return h.hexdigest()
 
@@ -388,7 +395,7 @@ def _prepare_segmented_state_jumps(
     return ts_f, t0_f, tf_f, A_out_unit_eff, sj
 
 
-def safe_update_params(params: Any, overrides: Dict[str, Any]) -> Any:
+def safe_update_params(params: Any, overrides: Mapping[str, Any] | None) -> Any:
     """Return a *new* effective parameter object from base params + overrides.
 
     This is stricter than `models_py.linmodels.update_params`, which may mutate
@@ -409,23 +416,27 @@ def safe_update_params(params: Any, overrides: Dict[str, Any]) -> Any:
     if params is None:
         raise ValueError("params cannot be None")
 
+    overrides_dict = _normalize_overrides(overrides)
+    if not overrides_dict:
+        return copy.deepcopy(params)
+
     if is_dataclass(params):
         frozen = getattr(type(params), "__dataclass_params__", None)
         is_frozen = bool(getattr(frozen, "frozen", False))
         valid = {f.name for f in fields(params)}
-        bad = set(overrides) - valid
+        bad = set(overrides_dict) - valid
         if bad:
             raise AttributeError(f"Unknown parameter(s): {sorted(bad)}")
         if is_frozen:
-            return replace(params, **overrides)
+            return replace(params, **overrides_dict)
         p = copy.deepcopy(params)
-        for k, v in overrides.items():
+        for k, v in overrides_dict.items():
             setattr(p, k, v)
         return p
 
     # Non-dataclass: deep-copy and set
     p = copy.deepcopy(params)
-    for k, v in overrides.items():
+    for k, v in overrides_dict.items():
         if not hasattr(p, k):
             raise AttributeError(f"Unknown parameter {k!r}")
         setattr(p, k, v)
@@ -636,20 +647,40 @@ class SimulationManager:
     
     def run_one(
         self,
-        overrides: Dict[str, Any],
-        spec: "SimSpec",
+        overrides_or_spec: Mapping[str, Any] | SimSpec | None,
+        spec: Optional["SimSpec"] = None,
         *,
-        variant: Optional["Variant"] = None,   # <-- FIX typing
+        variant: Optional["Variant"] = None,
         tag: Optional[str] = None,
         return_params: bool = True,
     ) -> "SimResult":
-        """Convenience wrapper for a single run."""
-        job = SimJob(overrides=overrides, variant=variant or self.variant_default, tag=tag)
-        return self._run_job(job, spec, return_params=return_params)
+        """Convenience wrapper for a single run.
+
+        Supports both calling conventions::
+
+            run_one(spec, ...)
+            run_one(overrides, spec, ...)
+        """
+        if spec is None:
+            overrides: Mapping[str, Any] | None = None
+            spec_eff = overrides_or_spec
+        else:
+            overrides = cast(Optional[Mapping[str, Any]], overrides_or_spec)
+            spec_eff = spec
+
+        if not isinstance(spec_eff, SimSpec):
+            raise TypeError("run_one expects either (spec, ...) or (overrides, spec, ...)")
+
+        job = SimJob(
+            overrides=_normalize_overrides(overrides),
+            variant=variant or self.variant_default,
+            tag=tag,
+        )
+        return self._run_job(job, spec_eff, return_params=return_params)
 
     def build_mats(
         self,
-        overrides: Dict[str, Any],
+        overrides: Mapping[str, Any] | None = None,
         *,
         variant: Optional["Variant"] = None,
     ) -> Tuple[Any, "LinMatrices"]:
@@ -682,9 +713,10 @@ class SimulationManager:
           simulation or numerical computations.
         """
         v = variant or self.variant_default
+        overrides_dict = _normalize_overrides(overrides)
 
         # Compute hash once (used by mats cache)
-        h = _hash_overrides(overrides)
+        h = _hash_overrides(overrides_dict)
         key = (v, h)
 
         if self._mats_cache is not None:
@@ -692,7 +724,7 @@ class SimulationManager:
             if cached is not None:
                 return cached
 
-        params_eff = safe_update_params(self.model.params, overrides)
+        params_eff = safe_update_params(self.model.params, overrides_dict)
         mats_ext = self.model.builder(params_eff)
 
         if v == "extended":

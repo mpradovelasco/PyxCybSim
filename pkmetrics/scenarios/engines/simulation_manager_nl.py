@@ -298,7 +298,6 @@ class SimulationManagerNL:
             t=t_out,
             A=A_out,
             params=sys.params if return_params else None,
-            mats=None,
         )
 
     def _simulate_with_state_jumps(

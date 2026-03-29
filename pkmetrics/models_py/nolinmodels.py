@@ -42,6 +42,7 @@ from pkmetrics.ownSetting.units import (
     resolve_state_units as _resolve_A_units,
     state_output_from_canonical as _state_output_from_canonical,
     state_to_float_array_in_unit as _state_to_float_array_in_unit,
+    resolve_time_unit as _resolve_time_unit,
 )
 
 
@@ -312,10 +313,12 @@ def simulate_odeint_nl(
         raise ValueError("Use only one of A_out_unit or deprecated A_unit")
     if A_out_unit is None:
         A_out_unit = A_unit
-    if t_unit is None:
-        t_unit = sys.meta.get("t_unit", None)
-    if t_unit is None and _is_qty(t):
-        t_unit = t.units
+    t_unit = _resolve_time_unit(
+        t,
+        canonical_t_unit=sys.meta.get("t_unit", None),
+        t_unit=t_unit,
+        quantity_name="time",
+    )
     if _is_qty(t) and t_unit is None:
         raise ValueError("t_unit must be provided (or present in sys.meta) when using quantities")
     t_f = _to_float_array_time(t, t_unit) if t_unit is not None else np.asarray(t, dtype=float)

@@ -51,6 +51,7 @@ from pkmetrics.ownSetting.units import (
     state_to_float_array_in_unit as _state_to_float_array_in_unit,
     resolve_state_units as _resolve_A_units,
     state_output_from_canonical as _state_output_from_canonical,
+    resolve_time_unit as _resolve_time_unit,
 )
 
 # -----------------------
@@ -326,14 +327,15 @@ class LinSystem:
     ) -> Tuple[Any, Any]:
         if method.lower() == "odeint":
             return simulate_odeint(
-                self.mats, t=t, A0=A0, u=u, t_unit=getattr(self.params, "t_unit", None),
+                self.mats, t=t, A0=A0, u=u,
+                t_unit=((self.mats.meta or {}).get("t_unit", None) if self.mats.meta is not None else getattr(self.params, "t_unit", None)),
                 A_out_unit=A_out_unit,
                 odeint_kwargs=odeint_kwargs
             )
         if method.lower() == "zoh":
             return simulate_zoh(
                 self.mats, t=t, A0=A0, u=u,
-                t_unit=getattr(self.params, "t_unit", None),
+                t_unit=((self.mats.meta or {}).get("t_unit", None) if self.mats.meta is not None else getattr(self.params, "t_unit", None)),
                 A_out_unit=A_out_unit,
                 dt=dt, warn_dt_adjust=warn_dt_adjust
             )
@@ -518,8 +520,12 @@ def simulate_odeint(
         raise ValueError("Use only one of A_out_unit or deprecated A_unit")
     if A_out_unit is None:
         A_out_unit = A_unit
-    if t_unit is None and _is_qty(t):
-        t_unit = t.units
+    t_unit = _resolve_time_unit(
+        t,
+        canonical_t_unit=(mats.meta or {}).get("t_unit", None),
+        t_unit=t_unit,
+        quantity_name="time",
+    )
     t_f = _to_float_array_time(t, t_unit) if t_unit is not None else np.asarray(t, dtype=float)
 
     canonical_A_unit, A_out_unit_eff = _resolve_A_units(
@@ -603,11 +609,14 @@ def simulate_zoh(
     if A_out_unit is None:
         A_out_unit = A_unit
 
+    t_unit = _resolve_time_unit(
+        t,
+        canonical_t_unit=(mats.meta or {}).get("t_unit", None),
+        t_unit=t_unit,
+        quantity_name="time",
+    )
     if t_unit is None:
-        if mats.meta is not None and mats.meta.get("t_unit") is not None:
-            t_unit = mats.meta["t_unit"]
-        else:
-            t_unit = t.units if _is_qty(t) else 1.0
+        t_unit = 1.0
 
     canonical_A_unit, A_out_unit_eff = _resolve_A_units(
         A0,
@@ -949,11 +958,14 @@ def simulate_zoh_hybrid(
     if A_out_unit is None:
         A_out_unit = A_unit
 
+    t_unit = _resolve_time_unit(
+        t,
+        canonical_t_unit=(mats.meta or {}).get("t_unit", None),
+        t_unit=t_unit,
+        quantity_name="time",
+    )
     if t_unit is None:
-        if mats.meta is not None and mats.meta.get("t_unit") is not None:
-            t_unit = mats.meta["t_unit"]
-        else:
-            t_unit = t.units if _is_qty(t) else 1.0
+        t_unit = 1.0
 
     canonical_A_unit, A_out_unit_eff = _resolve_A_units(
         A0,

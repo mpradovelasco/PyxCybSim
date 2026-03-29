@@ -38,6 +38,7 @@ from pkmetrics.models_py.linmodels import (
     _resolve_A_units,
     _state_output_from_canonical,
     _state_to_float_array_in_unit,
+    _resolve_time_unit,
 )
 from pkmetrics.scenarios.engines.simulation_manager import _normalize_overrides, _prepare_segmented_state_jumps
 
@@ -276,11 +277,12 @@ class SimulationManagerNL:
         sys = self._get_system(job.overrides)
         jumps = list(spec.state_jumps or [])
         odeint_kwargs = dict(spec.odeint_kwargs or {})
-        effective_t_unit = t_unit
-        if effective_t_unit is None:
-            effective_t_unit = getattr(spec.t, "units", None)
-        if effective_t_unit is None:
-            effective_t_unit = sys.meta.get("t_unit", None)
+        effective_t_unit = _resolve_time_unit(
+            spec.t,
+            canonical_t_unit=sys.meta.get("t_unit", None),
+            t_unit=t_unit,
+            quantity_name="time",
+        )
         if effective_t_unit is None:
             raise ValueError("Could not determine t_unit for nonlinear simulation")
         effective_A_out_unit = A_out_unit if A_out_unit is not None else spec.A_out_unit

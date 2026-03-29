@@ -42,6 +42,7 @@ from pkmetrics.models_py.linmodels import (
     _resolve_A_units,
     _state_output_from_canonical,
     _state_to_float_array_in_unit,
+    _resolve_time_unit,
 )
 from pkmetrics.scenarios.engines.simulation_manager import _normalize_overrides
 
@@ -642,8 +643,14 @@ def simulate_split_zoh(
     n = int(K.shape[0])
     m = int(B.shape[1])
 
+    t_unit = _resolve_time_unit(
+        t,
+        canonical_t_unit=(sys.mats.meta or {}).get("t_unit", None),
+        t_unit=t_unit,
+        quantity_name="time",
+    )
     if t_unit is None:
-        t_unit = t.units if _is_qty(t) else 1.0
+        t_unit = 1.0
     canonical_A_unit, A_out_unit_eff = _resolve_A_units(
         A0, canonical_A_unit=(sys.mats.meta or {}).get("A_unit", None), A_out_unit=A_out_unit
     )
@@ -1038,9 +1045,12 @@ class SimulationManagerSplit:
 
             zoh_cache = _Cache(self, sys.mats.K, sys.mats.B)
 
-        effective_t_unit = t_unit
-        if effective_t_unit is None:
-            effective_t_unit = (sys.mats.meta or {}).get("t_unit", None)
+        effective_t_unit = _resolve_time_unit(
+            spec.t,
+            canonical_t_unit=(sys.mats.meta or {}).get("t_unit", None),
+            t_unit=t_unit,
+            quantity_name="time",
+        )
 
         jumps = list(spec.state_jumps or [])
         if jumps:

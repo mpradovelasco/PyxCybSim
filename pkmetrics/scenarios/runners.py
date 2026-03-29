@@ -702,7 +702,7 @@ def run_cases(
         if group_key is None:
             # Current behavior (single spec for all cases)
             if engine_kind == "lin":
-                return _run_linear(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats)
+                return _run_linear(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_unit)
             if engine_kind == "nl":
                 return _run_nl(
                     mgr,
@@ -712,10 +712,10 @@ def run_cases(
                     return_params=return_params,
                     return_mats=return_mats,
                     t_unit=t_unit,
-                    A_out_unit=A_unit,
+                    A_unit=A_unit,
                 )
             if engine_kind == "split":
-                return _run_split(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats)
+                return _run_split(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_unit)
             raise RuntimeError(f"Unsupported engine kind: {engine_kind}")
 
         # Grouped execution path
@@ -729,6 +729,8 @@ def run_cases(
                 group_spec_builder=group_spec_builder,
                 return_params=return_params,
                 return_mats=return_mats,
+                t_unit=t_unit,
+                A_out_unit=A_unit,
             )
         if engine_kind == "nl":
             return _run_nl_grouped(
@@ -741,7 +743,7 @@ def run_cases(
                 return_params=return_params,
                 return_mats=return_mats,
                 t_unit=t_unit,
-                A_out_unit=A_unit,
+                A_unit=A_unit,
             )
         if engine_kind == "split":
             return _run_split_grouped(
@@ -876,6 +878,8 @@ def _run_linear(
     *,
     return_params: bool,
     return_mats: bool,
+    t_unit: Any,
+    A_out_unit: Any,
 ) -> List[RunOutcome]:
     from .engines.simulation_manager import SimJob
 
@@ -891,12 +895,14 @@ def _run_linear(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            t_unit=t_unit,
+            A_out_unit=A_unit,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
     except Exception:
         if runner_spec.fail_fast:
             raise
-        return _fallback_serial_linear(mgr, cases, spec, return_params=return_params, return_mats=return_mats)
+        return _fallback_serial_linear(mgr, cases, spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_out_unit)
 
 
 def _run_linear_grouped(
@@ -909,6 +915,8 @@ def _run_linear_grouped(
     group_spec_builder: GroupSpecBuilder,
     return_params: bool,
     return_mats: bool,
+    t_unit: Any,
+    A_out_unit: Any,
 ) -> List[RunOutcome]:
     """
     Grouped execution for linear manager.
@@ -943,6 +951,8 @@ def _run_linear_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                t_unit=t_unit,
+                A_out_unit=A_out_unit,
             )
             for local_j, i in enumerate(idxs):
                 out[i] = ResultCase(case=cases[i], result=results_g[local_j])
@@ -959,6 +969,8 @@ def _run_linear_grouped(
                         tag=_case_tag(c),
                         return_params=return_params,
                         return_mats=return_mats,
+                        t_unit=t_unit,
+                        A_out_unit=A_out_unit,
                     )
                     out[i] = ResultCase(case=c, result=r)
                 except Exception as ee:
@@ -975,6 +987,8 @@ def _fallback_serial_linear(
     *,
     return_params: bool,
     return_mats: bool,
+    t_unit: Any,
+    A_out_unit: Any,
 ) -> List[RunOutcome]:
     out: List[RunOutcome] = []
     for c in cases:
@@ -1138,6 +1152,8 @@ def _run_split_grouped(
     group_spec_builder: GroupSpecBuilder,
     return_params: bool,
     return_mats: bool,
+    t_unit: Any,
+    A_out_unit: Any,
 ) -> List[RunOutcome]:  # pragma: no cover
     """
     Grouped execution for split manager.
@@ -1173,6 +1189,8 @@ def _run_split_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                t_unit=t_unit,
+                A_out_unit=A_out_unit,
             )
             for local_j, i in enumerate(idxs):
                 out[i] = ResultCase(case=cases[i], result=results_g[local_j])
@@ -1189,6 +1207,8 @@ def _run_split_grouped(
                         spec_g,
                         return_params=return_params,
                         return_mats=return_mats,
+                        t_unit=t_unit,
+                        A_out_unit=A_out_unit,
                     )[0]
                     out[i] = ResultCase(case=c, result=r)
                 except Exception as ee:
@@ -1204,6 +1224,8 @@ def _run_split(
     *,
     return_params: bool,
     return_mats: bool,
+    t_unit: Any,
+    A_out_unit: Any,
 ) -> List[RunOutcome]:  # pragma: no cover
     from .engines.simulation_manager_split import SimJobSplit
 
@@ -1218,6 +1240,8 @@ def _run_split(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            t_unit=t_unit,
+            A_out_unit=A_out_unit,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
     except Exception:

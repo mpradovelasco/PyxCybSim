@@ -193,6 +193,87 @@ def to_float_array_time_any(x: Any, t_unit: Any) -> np.ndarray | None:
     return np.asarray([to_float_time(x, t_unit)], dtype=float)
 
 
+def _units_compatible(unit_a: Any | None, unit_b: Any | None) -> bool:
+    """Return True when two unit-like specs are mutually convertible."""
+    if unit_a is None or unit_b is None:
+        return True
+    ua = parse_unit_like(unit_a)
+    ub = parse_unit_like(unit_b)
+    try:
+        (1 * ua).to(ub)
+        return True
+    except Exception:
+        return False
+
+
+def resolve_time_unit(
+    x: Any,
+    *,
+    canonical_unit: Any = None,
+    execution_unit: Any = None,
+    quantity_name: str = "time",
+    canonical_t_unit: Any = None,
+    t_unit: Any = None,
+) -> Any:
+    """Resolve the canonical time unit used for numerical execution.
+
+    Parameters
+    ----------
+    x
+        Time-like input used only for unit inference/validation (typically the
+        external output grid ``t``).
+    canonical_unit, canonical_t_unit
+        Canonical/internal execution unit declared by model metadata.
+        ``canonical_t_unit`` is accepted as a backward-compatible alias.
+    execution_unit, t_unit
+        Optional execution-unit fallback requested by the caller. It is used
+        only when canonical metadata is unavailable. ``t_unit`` is accepted as
+        a backward-compatible alias.
+
+    Notes
+    -----
+    Priority is:
+        1. canonical metadata unit
+        2. explicit execution-unit fallback
+        3. inferred unit from ``x``
+
+    If both canonical metadata and a caller fallback are present, the canonical
+    unit wins. In that case we still validate that both are convertible so unit
+    mismatches do not remain silent.
+    """
+    if canonical_unit is not None and canonical_t_unit is not None:
+        raise ValueError("Use only one of canonical_unit or canonical_t_unit")
+    if execution_unit is not None and t_unit is not None:
+        raise ValueError("Use only one of execution_unit or t_unit")
+
+    canonical_unit_eff = canonical_unit if canonical_unit is not None else canonical_t_unit
+    execution_unit_eff = execution_unit if execution_unit is not None else t_unit
+    inferred_input_unit = infer_common_unit(x)
+
+    if canonical_unit_eff is not None:
+        if execution_unit_eff is not None and not _units_compatible(execution_unit_eff, canonical_unit_eff):
+            raise ValueError(
+                f"Requested execution {quantity_name}_unit {execution_unit_eff!r} is not compatible with "
+                f"canonical {quantity_name}_unit {canonical_unit_eff!r}."
+            )
+        if inferred_input_unit is not None and not _units_compatible(inferred_input_unit, canonical_unit_eff):
+            raise ValueError(
+                f"Input {quantity_name} unit {inferred_input_unit!r} is not compatible with "
+                f"canonical {quantity_name}_unit {canonical_unit_eff!r}."
+            )
+        return canonical_unit_eff
+
+    if execution_unit_eff is not None:
+        if inferred_input_unit is not None and not _units_compatible(inferred_input_unit, execution_unit_eff):
+            raise ValueError(
+                f"Input {quantity_name} unit {inferred_input_unit!r} is not compatible with "
+                f"requested execution {quantity_name}_unit {execution_unit_eff!r}."
+            )
+        return execution_unit_eff
+
+    return inferred_input_unit
+
+
 # -----------------------------------------------------------------------------
 # State/unit resolution helpers
 # -----------------------------------------------------------------------------

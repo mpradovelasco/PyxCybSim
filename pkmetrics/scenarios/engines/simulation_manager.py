@@ -51,6 +51,7 @@ from pkmetrics.models_py.linmodels import (
     _resolve_A_units,
     _state_output_from_canonical,
     _state_to_float_array_in_unit,
+    _resolve_time_unit,
 )
 
 
@@ -481,6 +482,7 @@ def _worker_run_chunk(
     spec: "SimSpec",
     return_params: bool,
     return_mats: bool,
+    t_unit: Any,
 ) -> List["SimResult"]:
     # Manager local, serial: evita joblib dentro del worker y evita picklear locks.
     mgr = SimulationManager(
@@ -499,6 +501,7 @@ def _worker_run_chunk(
             spec,
             return_params=return_params,
             return_mats=return_mats,
+            t_unit=t_unit,
         )
         for job in chunk
     ]
@@ -593,11 +596,6 @@ class SimulationManager:
 
         return replace(
             spec,
-            t=(
-                spec.t.to(t_unit)
-                if (t_unit is not None and _is_qty(spec.t))
-                else spec.t
-            ),
             A_out_unit=(spec.A_out_unit if A_out_unit is None else A_out_unit),
         )
 
@@ -666,6 +664,7 @@ class SimulationManager:
                     spec_eff,
                     return_params=return_params,
                     return_mats=return_mats,
+                    t_unit=t_unit,
                 )
                 for job in jobs
             ]
@@ -704,6 +703,7 @@ class SimulationManager:
                 spec_eff,
                 return_params,
                 return_mats,
+                t_unit,
             )
             for chunk in chunks
         )
@@ -780,6 +780,7 @@ class SimulationManager:
             spec_eff,
             return_params=return_params,
             return_mats=return_mats,
+            t_unit=t_unit,
         )
 
     def build_mats(
@@ -960,10 +961,18 @@ class SimulationManager:
         *,
         return_params: bool,
         return_mats: bool,
+        t_unit: Any = None,
     ) -> "SimResult":
         params_eff, mats = self.build_mats(job.overrides, variant=job.variant)
 
         spec_eff = spec
+
+        effective_t_unit = _resolve_time_unit(
+            spec_eff.t,
+            canonical_t_unit=(mats.meta or {}).get("t_unit", None),
+            t_unit=t_unit,
+            quantity_name="time",
+        )
 
         # Optional B override (e.g., augmented input channels).
         if getattr(spec_eff, "B_override", None) is not None:
@@ -986,6 +995,7 @@ class SimulationManager:
                 mats,
                 spec_eff,
                 jumps=jumps,
+                t_unit=effective_t_unit,
                 A_out_unit=spec_eff.A_out_unit,
             )
             return SimResult(
@@ -1002,6 +1012,7 @@ class SimulationManager:
                 t=spec_eff.t,
                 A0=spec_eff.A0,
                 u=spec_eff.u,
+                t_unit=effective_t_unit,
                 A_out_unit=spec_eff.A_out_unit,
                 odeint_kwargs=spec_eff.odeint_kwargs,
             )
@@ -1014,6 +1025,7 @@ class SimulationManager:
                     t=spec_eff.t,
                     A0=spec_eff.A0,
                     u=spec_eff.u,
+                    t_unit=effective_t_unit,
                     A_out_unit=spec_eff.A_out_unit,
                     dt=spec_eff.dt,
                     warn_dt_adjust=spec_eff.warn_dt_adjust,
@@ -1025,6 +1037,7 @@ class SimulationManager:
                     t=spec_eff.t,
                     A0=spec_eff.A0,
                     u=spec_eff.u,
+                    t_unit=effective_t_unit,
                     A_out_unit=spec_eff.A_out_unit,
                     dt_base=spec_eff.dt_base,
                     max_step=spec_eff.max_step,
@@ -1050,6 +1063,7 @@ class SimulationManager:
         spec: "SimSpec",
         *,
         jumps: list[tuple[float, Any]],
+        t_unit: Any = None,
         A_out_unit: Any = None,
     ) -> tuple[Any, Any]:
         """Piecewise simulation with exact state jumps.
@@ -1068,9 +1082,14 @@ class SimulationManager:
 
         import numpy as np
 
-        t_unit = (mats.meta or {}).get("t_unit", None)
+        t_unit = _resolve_time_unit(
+            spec.t,
+            canonical_t_unit=(mats.meta or {}).get("t_unit", None),
+            t_unit=t_unit,
+            quantity_name="time",
+        )
         if t_unit is None:
-            t_unit = spec.t.units if _is_qty(spec.t) else 1.0
+            t_unit = 1.0
 
         n_state = int(mats.K.shape[0])
         ts_f, t0_f, tf_f, A_out_unit_eff, sj = _prepare_segmented_state_jumps(

@@ -49,9 +49,13 @@ from pkmetrics.scenarios.engines.simulation_manager import _normalize_overrides
 
 try:
     # Optional: allows g(u) to return pint quantities.
-    from pkmetrics.ownSetting.units import strip_units_array
+    from pkmetrics.ownSetting.units import (
+        strip_units_array,
+        resolve_input_rate_unit as _resolve_input_rate_unit,
+    )
 except Exception:  # pragma: no cover
     strip_units_array = None  # type: ignore
+    _resolve_input_rate_unit = None  # type: ignore
 
 
 MethodSplit = Literal["zoh"]
@@ -736,7 +740,17 @@ def simulate_split_zoh(
     if A.size != n:
         raise ValueError(f"A0 must have length n={n}")
 
-    u_fun = normalize_u(u, m, u_unit=sys.mats.meta.get("u_unit") if sys.mats.meta else None)
+    effective_u_unit = (
+        _resolve_input_rate_unit(
+            canonical_u_unit=sys.mats.meta.get("u_unit") if sys.mats.meta else None,
+            A_unit=canonical_A_unit,
+            t_unit=t_unit,
+            quantity_name="input",
+        )
+        if _resolve_input_rate_unit is not None
+        else (sys.mats.meta.get("u_unit") if sys.mats.meta else None)
+    )
+    u_fun = normalize_u(u, m, u_unit=effective_u_unit, A_unit=canonical_A_unit, t_unit=t_unit)
 
     # Cache helpers
     def _cache_get(dt_local: float):

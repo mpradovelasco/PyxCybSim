@@ -38,6 +38,8 @@ from pkmetrics.ownSetting.units import (
     parse_unit_like as _parse_unit_like,
     convert_scalar_to_unit as _convert_scalar_to_unit,
     convert_rate_from_amount_and_duration as _convert_rate_from_amount_and_duration,
+    resolve_input_rate_unit as _resolve_input_rate_unit,
+    input_to_float_array_in_unit as _input_to_float_array_in_unit,
 )
 
 BolusMode = Literal["state_jump", "short_infusion"]
@@ -151,6 +153,12 @@ def compile_from_events(
         raise ValueError("Use only one of canonical_A_unit or deprecated A_unit")
     if canonical_A_unit is None:
         canonical_A_unit = A_unit
+    effective_u_unit = _resolve_input_rate_unit(
+        canonical_u_unit=u_unit,
+        A_unit=canonical_A_unit,
+        t_unit=t_unit,
+        quantity_name="input",
+    )
     opts = input_options_from_meta(options)
     cmt_to_input = cmt_to_input or _default_cmt_to_index
     cmt_to_state_jump = cmt_to_state_jump or _default_cmt_to_index
@@ -181,7 +189,7 @@ def compile_from_events(
         # Bolus
         rate_is_zero = (e.rate is None)
         if not rate_is_zero:
-            rate_cmp = _convert_scalar_to_unit(e.rate, source_unit=e.rate_unit, target_unit=u_unit, name="rate")
+            rate_cmp = _convert_scalar_to_unit(e.rate, source_unit=e.rate_unit, target_unit=effective_u_unit, name="rate")
             rate_is_zero = (rate_cmp == 0.0)
 
         if rate_is_zero:
@@ -204,7 +212,7 @@ def compile_from_events(
                     dt,
                     amt_source_unit=e.amt_unit,
                     dt_source_unit=e.time_unit,
-                    target_rate_unit=u_unit,
+                    target_rate_unit=effective_u_unit,
                 )
                 i = int(cmt_to_input(int(e.cmt)))
                 if not (0 <= i < m):
@@ -218,7 +226,7 @@ def compile_from_events(
             continue
 
         # Infusion
-        rate = _convert_scalar_to_unit(e.rate, source_unit=e.rate_unit, target_unit=u_unit, name="rate")
+        rate = _convert_scalar_to_unit(e.rate, source_unit=e.rate_unit, target_unit=effective_u_unit, name="rate")
         tinf = _convert_scalar_to_unit(e.tinf, source_unit=e.time_unit, target_unit=t_unit, name="tinf") if e.tinf is not None else 0.0
         if tinf <= 0:
             raise ValueError("infusion with rate>0 requires tinf>0")
@@ -267,30 +275,47 @@ def compile_from_function(
     *,
     grid: Sequence[float],
     m: int,
+    t_unit: Any = None,
+    u_unit: Any = None,
+    canonical_A_unit: Any = None,
+    A_unit: Any = None,
 ) -> CompiledInputs:
     """Compile a general u(t) to pw-const on a given grid."""
+    if canonical_A_unit is not None and A_unit is not None:
+        raise ValueError("Use only one of canonical_A_unit or deprecated A_unit")
+    if canonical_A_unit is None:
+        canonical_A_unit = A_unit
+
+    effective_u_unit = _resolve_input_rate_unit(
+        canonical_u_unit=u_unit,
+        A_unit=canonical_A_unit,
+        t_unit=t_unit,
+        quantity_name="input",
+    )
+
     times = _as_1d_float_array(grid)
     if times.size == 0:
         raise ValueError("grid must be non-empty")
 
-    vals = []
-    for t in times:
-        v = u(float(t))
-        vv = np.asarray(v, dtype=float).reshape(-1)
+    def _u_callable_float(ti: float) -> np.ndarray:
+        vv = _input_to_float_array_in_unit(u(float(ti)), effective_u_unit, name="u(t)").reshape(-1)
+        vv = np.asarray(vv, dtype=float).reshape(-1)
         if vv.size == 1 and m == 1:
             vv = vv.reshape(1)
         if vv.size != m:
             raise ValueError(f"u(t) returned size {vv.size}, expected m={m}")
-        vals.append(vv)
+        return vv
+
+    vals = [_u_callable_float(float(t)) for t in times]
     values = np.vstack(vals)
 
     return CompiledInputs(
-        u_callable=u,
+        u_callable=_u_callable_float,
         pw_times=times,
         pw_values=values,
         state_jumps=(),
         u_change_times=times.copy(),
-        meta={"source": "function"},
+        meta={"source": "function", "u_unit": effective_u_unit},
     )
 
 
@@ -310,7 +335,28 @@ def merge_inputs(base: CompiledInputs, add: CompiledInputs) -> CompiledInputs:
         def resample(ci: CompiledInputs, m_hint: int) -> np.ndarray:
             if ci.pw_times is None or ci.pw_values is None:
                 return np.zeros((pw_times.size, m_hint), dtype=float)
-            return np.vstack([u_pwconst_left_hold(t, times=ci.pw_times, values=ci.pw_values) for t in pw_times])
+
+            t_first = float(ci.pw_times[0])
+            is_event_like = (ci.meta or {}).get("source") == "events"
+
+            rows = []
+            for t in pw_times:
+                tt = float(t)
+
+                # Critical fix:
+                # For event-derived inputs, the piecewise-constant representation
+                # is naturally defined from the first event knot onward. When
+                # merging with another input on a larger union grid, sampling
+                # strictly before the first event knot must yield zero rather
+                # than the first post-knot value.
+                if is_event_like and tt < t_first:
+                    rows.append(np.zeros((m_hint,), dtype=float))
+                else:
+                    rows.append(
+                        u_pwconst_left_hold(tt, times=ci.pw_times, values=ci.pw_values)
+                    )
+            return np.vstack(rows)
+
 
         m_hint = (
             int(base.pw_values.shape[1])
@@ -369,14 +415,33 @@ def compile_inputs(
     if events is not None:
         if m is None or n_state is None:
             raise ValueError("m and n_state required when compiling from events")
-        parts.append(compile_from_events(events, options=options, m=m, n_state=n_state, t_unit=t_unit, u_unit=u_unit, canonical_A_unit=canonical_A_unit))
+        parts.append(
+            compile_from_events(
+                events,
+                options=options,
+                m=m,
+                n_state=n_state,
+                t_unit=t_unit,
+                u_unit=u_unit,
+                canonical_A_unit=canonical_A_unit,
+            )
+        )
 
     if u is not None:
         if m is None:
             raise ValueError("m required when compiling from function")
         if grid is None:
             raise ValueError("grid required when compiling from function")
-        parts.append(compile_from_function(u, grid=grid, m=m))
+        parts.append(
+            compile_from_function(
+                u,
+                grid=grid,
+                m=m,
+                t_unit=t_unit,
+                u_unit=u_unit,
+                canonical_A_unit=canonical_A_unit,
+            )
+        )
 
     out = parts[0]
     for p in parts[1:]:

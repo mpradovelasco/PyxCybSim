@@ -52,6 +52,8 @@ from pkmetrics.ownSetting.units import (
     resolve_state_units as _resolve_A_units,
     state_output_from_canonical as _state_output_from_canonical,
     resolve_time_unit as _resolve_time_unit,
+    resolve_input_rate_unit as _resolve_input_rate_unit,
+    input_to_float_array_in_unit as _input_to_float_array_in_unit,
 )
 
 # -----------------------
@@ -384,68 +386,45 @@ def update_params(params: Any, **overrides: Any) -> Any:
 # Input normalization
 # -----------------------
 
-def normalize_u(u: UInput, m: int, *, u_unit: Any = None) -> Callable[[float], np.ndarray]:
+def normalize_u(
+    u: UInput,
+    m: int,
+    *,
+    u_unit: Any = None,
+    A_unit: Any = None,
+    t_unit: Any = None,
+) -> Callable[[float], np.ndarray]:
     """
-    Return a callable u_fun(t_float) -> (m,) float ndarray.
+    Return a callable ``u_fun(t_float) -> (m,)`` as float ndarray.
 
-    - If u is callable: expects u(t)->(m,) (float or quantity).
-    - If u is constant: broadcasts scalar only if m==1.
+    Quantity-valued inputs are converted to the effective canonical input-rate
+    unit, resolved with priority:
+
+    1. explicit ``u_unit``
+    2. derived ``A_unit / t_unit`` when both are available
     """
-    def _val_to_float_vec(val: Any) -> np.ndarray:
-        """Convert scalar / vector (possibly with pint quantities) to float ndarray.
+    effective_u_unit = _resolve_input_rate_unit(
+        canonical_u_unit=u_unit,
+        A_unit=A_unit,
+        t_unit=t_unit,
+        quantity_name="input",
+    )
 
-        Supports:
-        - scalar float / scalar Quantity
-        - list/tuple/np.ndarray of floats
-        - list/tuple/np.ndarray with Quantity entries (optionally mixed with floats)
-
-        Notes
-        -----
-        - If an entry is a Quantity and u_unit is provided, it is converted to u_unit.
-        - Mixed sequences (floats + quantities) are accepted; floats are assumed
-          already expressed in the model's u_unit.
-        """
-        if _is_qty(val):
-            if u_unit is None:
-                raise ValueError(
-                    "u(t) returned a Quantity but no u_unit was provided. "
-                    "Ensure sys.mats.meta['u_unit'] is defined or pass u_unit explicitly."
-                    )
-            val = val.to(u_unit)
-            return np.asarray(val.magnitude, dtype=float).reshape(-1)
-
-        if isinstance(val, (list, tuple, np.ndarray)):
-            arr = np.asarray(val, dtype=object).reshape(-1)
-            if arr.size == 0:
-                return np.asarray([], dtype=float)
-            out: List[float] = []
-            for xi in arr:
-                if _is_qty(xi):
-                    if u_unit is None:
-                        raise ValueError(
-                            "u(t) returned Quantity entries but no u_unit was provided. "
-                            "Ensure sys.mats.meta['u_unit'] is defined or pass u_unit explicitly."
-                        )
-                    xi = xi.to(u_unit)
-                    out.append(float(xi.magnitude))
-                else:
-                    out.append(float(xi))
-            return np.asarray(out, dtype=float).reshape(-1)
-
-        # Scalar float-like
-        return np.asarray([float(val)], dtype=float)
+    def _val_to_float_vec(val: Any, *, name: str) -> np.ndarray:
+        arr = _input_to_float_array_in_unit(val, effective_u_unit, name=name).reshape(-1)
+        return np.asarray(arr, dtype=float).reshape(-1)
 
     if callable(u):
         def u_fun(ti: float) -> np.ndarray:
-            arr = _val_to_float_vec(u(ti)).reshape(-1)
+            arr = _val_to_float_vec(u(ti), name="u(t)")
             if arr.size == 1 and m == 1:
                 return arr.astype(float)
             if arr.size != m:
                 raise ValueError(f"u(t) must return length m={m}, got {arr.size}")
             return arr.astype(float)
         return u_fun
-    # constant
-    arr = _val_to_float_vec(u).reshape(-1)
+
+    arr = _val_to_float_vec(u, name="u")
     if arr.size == 1 and m == 1:
         return lambda ti: arr.astype(float)
     if arr.size != m:
@@ -535,7 +514,13 @@ def simulate_odeint(
     if A0_f.size != n:
         raise ValueError(f"A0 must have length n={n}, got {A0_f.size}")
     # u preparation
-    u_fun = normalize_u(u, m, u_unit=mats.meta.get("u_unit") if mats.meta else None)
+    u_fun = normalize_u(
+        u,
+        m,
+        u_unit=mats.meta.get("u_unit") if mats.meta else None,
+        A_unit=canonical_A_unit,
+        t_unit=t_unit,
+    )
     # RHS
     def rhs(A: np.ndarray, ti: float) -> np.ndarray:
         return (K @ A) + (B @ u_fun(ti))
@@ -661,7 +646,13 @@ def simulate_zoh(
         raise ValueError(f"A0 must have length n={n}")
 
     # Input callable normalized to floats
-    u_fun = normalize_u(u, m, u_unit=mats.meta.get("u_unit") if mats.meta else None)
+    u_fun = normalize_u(
+        u,
+        m,
+        u_unit=mats.meta.get("u_unit") if mats.meta else None,
+        A_unit=canonical_A_unit,
+        t_unit=t_unit,
+    )
 
     # Cache helpers (robust to missing get/set)
     def _cache_get(dt_local: float):
@@ -1024,7 +1015,13 @@ def simulate_zoh_hybrid(
         raise ValueError(f"A0 must have length n={n}")
 
     # Input callable normalized to floats
-    u_fun = normalize_u(u, m, u_unit=mats.meta.get("u_unit") if mats.meta else None)
+    u_fun = normalize_u(
+        u,
+        m,
+        u_unit=mats.meta.get("u_unit") if mats.meta else None,
+        A_unit=canonical_A_unit,
+        t_unit=t_unit,
+    )
 
     # Cache helpers (robust to missing get/set)
     def _cache_get(dt_local: float):

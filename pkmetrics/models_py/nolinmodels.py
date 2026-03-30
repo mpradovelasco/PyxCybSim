@@ -43,6 +43,8 @@ from pkmetrics.ownSetting.units import (
     state_output_from_canonical as _state_output_from_canonical,
     state_to_float_array_in_unit as _state_to_float_array_in_unit,
     resolve_time_unit as _resolve_time_unit,
+    resolve_input_rate_unit as _resolve_input_rate_unit,
+    input_to_float_array_in_unit as _input_to_float_array_in_unit,
 )
 
 
@@ -59,6 +61,9 @@ def make_rhs(
     additive: bool = False,
     rhs_user_kwargs: dict[str, Any] | None = None,
     m_expected: int | None = None,
+    u_unit: Any = None,
+    A_unit: Any = None,
+    t_unit: Any = None,
     eps: float = 1e-12,
 ) -> Callable[[np.ndarray, float], np.ndarray]:
     """Build an ``odeint``-compatible RHS without using ``args``.
@@ -101,34 +106,30 @@ def make_rhs(
         n = None
         m = int(m_expected) if m_expected is not None else None
 
+    effective_u_unit = _resolve_input_rate_unit(
+        canonical_u_unit=u_unit,
+        A_unit=A_unit,
+        t_unit=t_unit,
+        quantity_name="input",
+    )
+
+    def _normalize_u_vec(val: Any, *, name: str) -> np.ndarray:
+        arr = _input_to_float_array_in_unit(val, effective_u_unit, name=name).reshape(-1)
+        arr = np.asarray(arr, dtype=float).reshape(-1)
+        if m is not None and arr.size != m:
+            raise ValueError(f"{name} has length {arr.size}, expected m={m}")
+        return arr
+
     # --- sanitize constant u if not callable
     u_callable = callable(u)
     if not u_callable:
-        u0 = np.asarray(strip_units_array(u), dtype=float)
-        if u0.ndim == 0:
-            u0 = u0.reshape(1)
-        elif u0.ndim == 2 and u0.shape[1] == 1:
-            u0 = u0.reshape(-1)
-        elif u0.ndim != 1:
-            raise ValueError("u must be scalar, (m,), or (m,1) when constant")
-        if m is not None and u0.size != m:
-            raise ValueError(f"u has length {u0.size}, expected m={m}")
+        u0 = _normalize_u_vec(u, name="u")
     else:
         u0 = None
 
     def _u_at(t: float) -> np.ndarray:
         if u_callable:
-            ut = u(t)
-            ut0 = np.asarray(strip_units_array(ut), dtype=float)
-            if ut0.ndim == 0:
-                ut0 = ut0.reshape(1)
-            elif ut0.ndim == 2 and ut0.shape[1] == 1:
-                ut0 = ut0.reshape(-1)
-            elif ut0.ndim != 1:
-                raise ValueError("u(t) must return scalar, (m,), or (m,1)")
-            if m is not None and ut0.size != m:
-                raise ValueError(f"u(t) has length {ut0.size}, expected m={m}")
-            return ut0
+            return _normalize_u_vec(u(t), name="u(t)")
         return u0  # type: ignore[return-value]
 
     # --- build RHS
@@ -326,7 +327,14 @@ def simulate_odeint_nl(
         A0, canonical_A_unit=sys.meta.get("A_unit", None), A_out_unit=A_out_unit
     )
     A0_f = _state_to_float_array_in_unit(A0, canonical_A_unit, name="A0")
-    rhs = make_rhs(u=u, rhs_user=sys.rhs_user, m_expected=sys.meta.get("u_dim", None))
+    rhs = make_rhs(
+        u=u,
+        rhs_user=sys.rhs_user,
+        m_expected=sys.meta.get("u_dim", None),
+        u_unit=sys.meta.get("u_unit", None),
+        A_unit=canonical_A_unit,
+        t_unit=t_unit,
+    )
     A_f, info = odeint(rhs, A0_f, t_f, full_output=True, **dict(odeint_kwargs))
     A_out = _state_output_from_canonical(np.asarray(A_f, dtype=float), canonical_A_unit=canonical_A_unit, A_out_unit=A_out_unit_eff)
     t_out = t if _is_qty(t) else np.asarray(t, dtype=float)

@@ -274,6 +274,77 @@ def resolve_time_unit(
     return inferred_input_unit
 
 
+def resolve_input_rate_unit(
+    *,
+    canonical_unit: Any = None,
+    canonical_u_unit: Any = None,
+    A_unit: Any = None,
+    t_unit: Any = None,
+    quantity_name: str = "input",
+) -> Any:
+    """Resolve the canonical execution unit for an input-rate quantity.
+
+    Priority is:
+        1. explicit canonical input-rate unit (``u_unit`` metadata)
+        2. derived unit from ``A_unit / t_unit`` when both are available
+        3. otherwise ``None``
+
+    Notes
+    -----
+    This helper is intentionally conservative: unlike ``resolve_time_unit`` it
+    does not infer a unit from runtime values. When an input carries quantities,
+    callers should provide either an explicit canonical ``u_unit`` or enough
+    model metadata to derive it as ``A_unit / t_unit``.
+    """
+    if canonical_unit is not None and canonical_u_unit is not None:
+        raise ValueError("Use only one of canonical_unit or canonical_u_unit")
+
+    canonical_unit_eff = canonical_unit if canonical_unit is not None else canonical_u_unit
+    derived_unit = None
+    if A_unit is not None and t_unit is not None:
+        derived_unit = parse_unit_like(A_unit) / parse_unit_like(t_unit)
+
+    if canonical_unit_eff is not None and derived_unit is not None:
+        if not _units_compatible(canonical_unit_eff, derived_unit):
+            raise ValueError(
+                f"Canonical {quantity_name}_unit {canonical_unit_eff!r} is not compatible with "
+                f"derived {quantity_name}_unit {derived_unit!r} from A_unit/t_unit."
+            )
+
+    return canonical_unit_eff if canonical_unit_eff is not None else derived_unit
+
+
+def input_to_float_array_in_unit(x: Any, target_unit: Any, *, name: str) -> np.ndarray:
+    """Convert a scalar/vector input to float magnitudes in ``target_unit``.
+
+    Plain numeric values are returned unchanged as floats. Quantity-valued
+    inputs require ``target_unit`` so that magnitudes are converted to the
+    canonical execution unit before numerical propagation.
+    """
+    if is_quantity(x):
+        if target_unit is None:
+            raise ValueError(
+                f"{name} carries units but no canonical target unit is defined"
+            )
+        return np.asarray(x.to(target_unit).magnitude, dtype=float).reshape(-1)
+
+    arr = np.asarray(x, dtype=object).reshape(-1)
+    if arr.size == 0:
+        return np.asarray([], dtype=float)
+
+    out: list[float] = []
+    for xi in arr:
+        if is_quantity(xi):
+            if target_unit is None:
+                raise ValueError(
+                    f"{name} carries units but no canonical target unit is defined"
+                )
+            out.append(float(xi.to(target_unit).magnitude))
+        else:
+            out.append(float(xi))
+    return np.asarray(out, dtype=float).reshape(-1)
+
+
 # -----------------------------------------------------------------------------
 # State/unit resolution helpers
 # -----------------------------------------------------------------------------

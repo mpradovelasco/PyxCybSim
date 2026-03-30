@@ -1152,6 +1152,15 @@ class SimulationManagerSplit:
                 sj[-1] = (sj[-1][0], sj[-1][1] + dv_arr)
             else:
                 sj.append((tj_f, dv_arr))
+        # Freeze the effective uniform-ZOH step across all segmented runs so that
+        # adding state jumps does not alter the pre-jump trajectory merely because
+        # a local segment ends at a non-reporting time.
+        uniform_dt_eff = spec.dt
+        if spec.method == "zoh" and spec.zoh_policy == "uniform" and uniform_dt_eff is None:
+            if ts_f.size < 2:
+                raise ValueError("t must contain at least two time points for uniform ZOH simulation.")
+            uniform_dt_eff = float(np.min(np.diff(ts_f)))
+
         if not sj:
             return simulate_split_zoh(
                 sys,
@@ -1161,7 +1170,7 @@ class SimulationManagerSplit:
                 t_unit=t_unit,
                 A_out_unit=A_out_unit_eff,
                 zoh_policy=spec.zoh_policy,
-                dt=spec.dt,
+                dt=uniform_dt_eff,
                 dt_base=spec.dt_base,
                 max_step=spec.max_step,
                 macro_dt_factor=spec.macro_dt_factor,
@@ -1196,48 +1205,171 @@ class SimulationManagerSplit:
             mask = (ts_f >= t_start_f - 1e-12) & (ts_f <= t_end_f + 1e-12)
             t_seg = spec.t[mask]
             ts_seg_f = ts_f[mask]
-            if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
-                if _is_qty(spec.t):
-                    mag = np.append(np.asarray(t_seg.to(t_unit).magnitude, dtype=float), float(t_end_f))
-                    t_seg = mag * t_unit
-                else:
-                    t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
-                ts_seg_f = np.append(ts_seg_f, float(t_end_f))
 
-            t_out_s, A_out_s = simulate_split_zoh(
-                sys,
-                t=t_seg,
-                A0=A0_seg_f,
-                u=spec.u,
-                t_unit=t_unit,
-                A_out_unit=canonical_A_unit,
-                zoh_policy=spec.zoh_policy,
-                dt=spec.dt,
-                dt_base=spec.dt_base,
-                max_step=spec.max_step,
-                macro_dt_factor=spec.macro_dt_factor,
-                macro_dt_max=spec.macro_dt_max,
-                u_change_times=spec.u_change_times,
-                warn_dt_adjust=spec.warn_dt_adjust,
-                zoh_cache=zoh_cache,
-                nl_method=spec.nl_method,
-                nl_substeps=spec.nl_substeps,
-                nl_clip_nonneg=spec.nl_clip_nonneg,
-                newton_maxiter=spec.newton_maxiter,
-                newton_tol=spec.newton_tol,
-                nl_dt_max=spec.nl_dt_max,
-                nl_dt_min=spec.nl_dt_min,
-                nl_adaptive=spec.nl_adaptive,
-                nl_rtol=spec.nl_rtol,
-                nl_atol=spec.nl_atol,
-                split_scheme=spec.split_scheme,
+            if spec.zoh_policy != "uniform":
+                if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
+                    if _is_qty(spec.t):
+                        mag = np.append(np.asarray(t_seg.to(t_unit).magnitude, dtype=float), float(t_end_f))
+                        t_seg = mag * t_unit
+                    else:
+                        t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
+                t_out_s, A_out_s = simulate_split_zoh(
+                    sys,
+                    t=t_seg,
+                    A0=A0_seg_f,
+                    u=spec.u,
+                    t_unit=t_unit,
+                    A_out_unit=canonical_A_unit,
+                    zoh_policy=spec.zoh_policy,
+                    dt=uniform_dt_eff,
+                    dt_base=spec.dt_base,
+                    max_step=spec.max_step,
+                    macro_dt_factor=spec.macro_dt_factor,
+                    macro_dt_max=spec.macro_dt_max,
+                    u_change_times=spec.u_change_times,
+                    warn_dt_adjust=spec.warn_dt_adjust,
+                    zoh_cache=zoh_cache,
+                    nl_method=spec.nl_method,
+                    nl_substeps=spec.nl_substeps,
+                    nl_clip_nonneg=spec.nl_clip_nonneg,
+                    newton_maxiter=spec.newton_maxiter,
+                    newton_tol=spec.newton_tol,
+                    nl_dt_max=spec.nl_dt_max,
+                    nl_dt_min=spec.nl_dt_min,
+                    nl_adaptive=spec.nl_adaptive,
+                    nl_rtol=spec.nl_rtol,
+                    nl_atol=spec.nl_atol,
+                    split_scheme=spec.split_scheme,
+                )
+                t_out_f = _to_float_array_time(t_out_s, t_unit)
+                for i, tf_ in enumerate(t_out_f):
+                    j = idx_by_time.get(float(tf_))
+                    if j is not None:
+                        A_store_f[j, :] = _state_to_float_array_in_unit(A_out_s[i], canonical_A_unit, name="segment output")
+                return _state_to_float_array_in_unit(A_out_s[-1], canonical_A_unit, name="segment output")
+
+            # Uniform split-ZOH segmented execution must keep the same effective dt
+            # across all segments. We therefore propagate directly on a fixed grid
+            # instead of calling simulate_split_zoh() on t_seg, because that solver
+            # clips dt to min(diff(t_seg)).
+            K, B = sys.mats.K, sys.mats.B
+            n = int(K.shape[0])
+            m = int(B.shape[1])
+            A = np.asarray(A0_seg_f, dtype=float).reshape(-1).copy()
+            if A.size != n:
+                raise ValueError(f"A0 must have length n={n}")
+
+            if ts_seg_f.size:
+                j0 = idx_by_time.get(float(ts_seg_f[0]))
+                if j0 is not None and abs(float(ts_seg_f[0]) - float(t_start_f)) <= 1e-12:
+                    A_store_f[j0, :] = A
+
+            local_idx = np.where(mask)[0]
+            i_filled = 0 if (ts_seg_f.size and abs(float(ts_seg_f[0]) - float(t_start_f)) <= 1e-12) else -1
+
+            effective_u_unit = (
+                _resolve_input_rate_unit(
+                    canonical_u_unit=sys.mats.meta.get("u_unit") if sys.mats.meta else None,
+                    A_unit=canonical_A_unit,
+                    t_unit=t_unit,
+                    quantity_name="input",
+                )
+                if _resolve_input_rate_unit is not None
+                else (sys.mats.meta.get("u_unit") if sys.mats.meta else None)
             )
-            t_out_f = _to_float_array_time(t_out_s, t_unit)
-            for i, tf_ in enumerate(t_out_f):
-                j = idx_by_time.get(float(tf_))
-                if j is not None:
-                    A_store_f[j, :] = _state_to_float_array_in_unit(A_out_s[i], canonical_A_unit, name="segment output")
-            return _state_to_float_array_in_unit(A_out_s[-1], canonical_A_unit, name="segment output")
+            u_fun = normalize_u(spec.u, m, u_unit=effective_u_unit, A_unit=canonical_A_unit, t_unit=t_unit)
+
+            def _cache_get(dt_local: float):
+                if zoh_cache is None:
+                    return None
+                return zoh_cache.get(K, B, float(dt_local))
+
+            def _cache_set(dt_local: float, Ad: np.ndarray, Bd: np.ndarray) -> None:
+                if zoh_cache is not None:
+                    zoh_cache.set(K, B, float(dt_local), Ad, Bd)
+
+            dt0 = float(uniform_dt_eff)
+            cached = _cache_get(dt0)
+            if cached is None:
+                Ad0, Bd0 = discretize_zoh(K, B, dt0, t_unit=t_unit)
+                _cache_set(dt0, Ad0, Bd0)
+            else:
+                Ad0, Bd0 = cached
+
+            grid = np.arange(float(t_start_f), float(t_end_f), dt0, dtype=float)
+            if grid.size == 0:
+                grid = np.array([float(t_start_f)], dtype=float)
+            if grid[-1] < float(t_end_f) - 1e-12:
+                grid = np.append(grid, float(t_end_f))
+            else:
+                grid[-1] = float(t_end_f)
+
+            t_curr = float(grid[0])
+            for k in range(grid.size - 1):
+                t_next = float(grid[k + 1])
+                dt_k = float(t_next - t_curr)
+                cached_k = _cache_get(dt_k)
+                if cached_k is None:
+                    Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=(t_unit if abs(dt_k - dt0) <= 10 * np.finfo(float).eps * max(1.0, dt0) else None))
+                    _cache_set(dt_k, Ad, Bd)
+                else:
+                    Ad, Bd = cached_k
+                uk = np.asarray(u_fun(float(np.nextafter(t_curr, np.inf))), dtype=float).reshape(-1)
+
+                if spec.split_scheme == "lie":
+                    A_lin = (Ad @ A) + (Bd @ uk)
+                    A = _nl_flow(
+                        sys.g,
+                        A_lin,
+                        t0=t_curr,
+                        dt=dt_k,
+                        u=uk,
+                        nl_method=spec.nl_method,
+                        nl_substeps=int(spec.nl_substeps),
+                        nl_dt_max=spec.nl_dt_max,
+                        nl_dt_min=spec.nl_dt_min,
+                        nl_adaptive=bool(spec.nl_adaptive),
+                        nl_rtol=float(spec.nl_rtol),
+                        nl_atol=float(spec.nl_atol),
+                        t_unit=t_unit,
+                        clip_nonneg=bool(spec.nl_clip_nonneg),
+                        newton_maxiter=int(spec.newton_maxiter),
+                        newton_tol=float(spec.newton_tol),
+                    )
+                else:
+                    half = 0.5 * dt_k
+                    A_half = _nl_flow(
+                        sys.g, A, t0=t_curr, dt=half, u=uk,
+                        nl_method=spec.nl_method, nl_substeps=int(spec.nl_substeps),
+                        nl_dt_max=spec.nl_dt_max, nl_dt_min=spec.nl_dt_min,
+                        nl_adaptive=bool(spec.nl_adaptive), nl_rtol=float(spec.nl_rtol), nl_atol=float(spec.nl_atol),
+                        t_unit=t_unit, clip_nonneg=bool(spec.nl_clip_nonneg),
+                        newton_maxiter=int(spec.newton_maxiter), newton_tol=float(spec.newton_tol),
+                    )
+                    A_lin = (Ad @ A_half) + (Bd @ uk)
+                    A = _nl_flow(
+                        sys.g, A_lin, t0=t_curr + half, dt=half, u=uk,
+                        nl_method=spec.nl_method, nl_substeps=int(spec.nl_substeps),
+                        nl_dt_max=spec.nl_dt_max, nl_dt_min=spec.nl_dt_min,
+                        nl_adaptive=bool(spec.nl_adaptive), nl_rtol=float(spec.nl_rtol), nl_atol=float(spec.nl_atol),
+                        t_unit=t_unit, clip_nonneg=bool(spec.nl_clip_nonneg),
+                        newton_maxiter=int(spec.newton_maxiter), newton_tol=float(spec.newton_tol),
+                    )
+
+                t_curr = t_next
+                if ts_seg_f.size:
+                    t_reach = float(np.nextafter(t_curr, np.inf))
+                    j_reach = np.searchsorted(ts_seg_f, t_reach, side="right") - 1
+                    if j_reach > i_filled:
+                        for jloc in range(i_filled + 1, j_reach + 1):
+                            A_store_f[local_idx[jloc], :] = A
+                        i_filled = j_reach
+
+            while ts_seg_f.size and (i_filled + 1) < ts_seg_f.size:
+                i_filled += 1
+                A_store_f[local_idx[i_filled], :] = A
+
+            return A
 
         for tj_f, dv_arr in sj:
             if tj_f > cur_t_f + 1e-12:

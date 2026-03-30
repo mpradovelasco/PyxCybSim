@@ -64,6 +64,32 @@ from pkmetrics.ownSetting.units import (
 # above under the historical private names kept here for compatibility.
 
 
+
+def as_float_array(x: Any, *, name: str = "array") -> np.ndarray:
+    """
+    Convert an array-like object, possibly carrying Pint units, to a float ndarray.
+
+    This helper is intended for model builders so numerical matrices/vectors are
+    materialized as plain NumPy arrays before constructing ``LinMatrices``.
+    Unit semantics should remain in ``LinMatrices.meta``.
+    """
+    try:
+        arr = np.asarray(strip_units_array(x), dtype=float)
+    except Exception as exc:
+        raise TypeError(f"{name} could not be converted to a float ndarray.") from exc
+    return arr
+
+
+def as_float_matrix(x: Any, *, name: str = "matrix") -> np.ndarray:
+    """
+    Convert a matrix-like object, possibly carrying Pint units, to a 2D float ndarray.
+    """
+    arr = as_float_array(x, name=name)
+    if arr.ndim != 2:
+        raise ValueError(f"{name} must be a 2D array, got shape {arr.shape}")
+    return arr
+
+
 # -----------------------
 # Core data structures
 # -----------------------
@@ -89,8 +115,8 @@ class LinMatrices:
 
     def __post_init__(self) -> None:
         """Called just after init where annotated fields are loaded."""
-        K = np.asarray(self.K, dtype=float)
-        B = np.asarray(self.B, dtype=float)
+        K = np.asarray(strip_units_array(self.K), dtype=float)
+        B = np.asarray(strip_units_array(self.B), dtype=float)
         # Bypassing frozen condition through setattr of base class
         object.__setattr__(self, "K", K)
         object.__setattr__(self, "B", B)
@@ -100,12 +126,12 @@ class LinMatrices:
         if B.shape[0] != n:
             raise ValueError(f"B must have shape (n,m) with n={n}, got {B.shape}")
         if self.C is not None:
-            C = np.asarray(self.C, dtype=float)
+            C = np.asarray(strip_units_array(self.C), dtype=float)
             if C.shape[1] != n:
                 raise ValueError(f"C must have shape (p,n) with n={n}, got {C.shape}")
             object.__setattr__(self, "C", C)
         if self.D is not None:
-            D = np.asarray(self.D, dtype=float)
+            D = np.asarray(strip_units_array(self.D), dtype=float)
             if D.shape[1] != B.shape[1]:
                 raise ValueError(f"D must have shape (p,m) with m={B.shape[1]}, got {D.shape}")
             object.__setattr__(self, "D", D)

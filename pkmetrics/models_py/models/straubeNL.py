@@ -38,7 +38,7 @@ import numpy as np
 
 from pkmetrics.ownSetting.units import ureg
 from pkmetrics.models_py.hybridmodels import HybridLinNLModel, NonlinearTerm
-from pkmetrics.models_py.linmodels import LinMatrices
+from pkmetrics.models_py.linmodels import LinMatrices, as_float_matrix
 from pkmetrics.models_py.nolinmodels import NonLinModel
 
 
@@ -328,7 +328,7 @@ def build_hybrid(p: StraubeNLParams) -> Tuple[LinMatrices, NonlinearTerm]:
         ksyn_amt=ksyn_amt,  # amount/time; typical constant value for u_synR
     )
 
-    return LinMatrices(K=K, B=B, meta=meta), g
+    return LinMatrices(K=as_float_matrix(K, name="K"), B=as_float_matrix(B, name="B"), meta=meta), g
 
 
 def make_model_hybrid(params: Optional[StraubeNLParams] = None) -> HybridLinNLModel:

@@ -19,7 +19,7 @@ import numpy as np
 from pkmetrics.ownSetting.units import magnitude_in, ureg
 from pkmetrics.models_py.lin3cmp import build_K_from_rates, extend_with_depot
 from pkmetrics.models_py.linoperators import is_hurwitz
-from pkmetrics.models_py.linmodels import LinMatrices, LinModel
+from pkmetrics.models_py.linmodels import LinMatrices, LinModel, as_float_matrix
 
 
 @dataclass(frozen=True)
@@ -104,8 +104,8 @@ def build_matrices(p: StraubeLTIParams) -> LinMatrices:
         k31=(p.Q / p.Vp).to(1 / p.t_unit),
     )
 
-    # Core K (3x3) in magnitude
-    Kcore = build_K_from_rates(rates)
+    # Core K (3x3). Builders should always return plain float matrices.
+    Kcore = as_float_matrix(build_K_from_rates(rates), name="Kcore")
     if not is_hurwitz(Kcore):
         raise ValueError("Kcore is not Hurwitz (unstable LTI system)")
 
@@ -114,7 +114,7 @@ def build_matrices(p: StraubeLTIParams) -> LinMatrices:
     Bcore[0, 0] = 1.0
 
     # Extend with depot (4x4)
-    Kext = extend_with_depot(Kcore, ka1=p.ka1(), ka0=p.ka0())
+    Kext = as_float_matrix(extend_with_depot(Kcore, ka1=p.ka1(), ka0=p.ka0()), name="Kext")
     Bext = np.zeros((p.n_ext, 1), dtype=float)
     Bext[3, 0] = 1.0  # input goes into depot state
 

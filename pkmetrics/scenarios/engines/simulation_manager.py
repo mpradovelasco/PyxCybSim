@@ -1078,6 +1078,8 @@ class SimulationManager:
             _resolve_A_units,
             _state_to_float_array_in_unit,
             _state_output_from_canonical,
+            normalize_u,
+            discretize_zoh,
         )
 
         import numpy as np
@@ -1108,6 +1110,15 @@ class SimulationManager:
             A_out_unit=A_out_unit_eff,
         )
 
+        # Freeze the effective uniform-ZOH step across all segmented runs so that
+        # adding state jumps does not alter the pre-jump trajectory merely because
+        # a local segment ends at a non-reporting time.
+        uniform_dt_eff = spec.dt
+        if spec.method == "zoh" and spec.zoh_policy == "uniform" and uniform_dt_eff is None:
+            if ts_f.size < 2:
+                raise ValueError("t must contain at least two time points for uniform ZOH simulation.")
+            uniform_dt_eff = float(np.min(np.diff(ts_f)))
+
         if not sj:
             if spec.method == "odeint":
                 return simulate_odeint(
@@ -1126,7 +1137,7 @@ class SimulationManager:
                     A0=spec.A0,
                     u=spec.u,
                     A_out_unit=A_out_unit_eff,
-                    dt=spec.dt,
+                    dt=uniform_dt_eff,
                     warn_dt_adjust=spec.warn_dt_adjust,
                     zoh_cache=zoh_cache,
                 )
@@ -1158,18 +1169,17 @@ class SimulationManager:
             mask = (ts_f >= t_start_f - 1e-12) & (ts_f <= t_end_f + 1e-12)
             t_seg = spec.t[mask]
             ts_seg_f = ts_f[mask]
-            if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
-                if _is_qty(spec.t):
-                    mag = np.append(
-                        np.asarray(t_seg.to(t_unit).magnitude, dtype=float),
-                        float(t_end_f),
-                    )
-                    t_seg = mag * t_unit
-                else:
-                    t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
-                ts_seg_f = np.append(ts_seg_f, float(t_end_f))
 
             if spec.method == "odeint":
+                if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
+                    if _is_qty(spec.t):
+                        mag = np.append(
+                            np.asarray(t_seg.to(t_unit).magnitude, dtype=float),
+                            float(t_end_f),
+                        )
+                        t_seg = mag * t_unit
+                    else:
+                        t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
                 t_out_s, A_out_s = simulate_odeint(
                     mats,
                     t=t_seg,
@@ -1178,42 +1188,129 @@ class SimulationManager:
                     A_out_unit=canonical_A_unit,
                     odeint_kwargs=spec.odeint_kwargs,
                 )
-            else:
-                zoh_cache = _ZOHCacheAdapter(self._zoh_cache) if self._zoh_cache is not None else None
-                if spec.zoh_policy == "uniform":
-                    t_out_s, A_out_s = simulate_zoh(
-                        mats,
-                        t=t_seg,
-                        A0=A0_seg_f,
-                        u=spec.u,
-                        A_out_unit=canonical_A_unit,
-                        dt=spec.dt,
-                        warn_dt_adjust=spec.warn_dt_adjust,
-                        zoh_cache=zoh_cache,
-                    )
-                else:
-                    t_out_s, A_out_s = simulate_zoh_hybrid(
-                        mats,
-                        t=t_seg,
-                        A0=A0_seg_f,
-                        u=spec.u,
-                        A_out_unit=canonical_A_unit,
-                        dt_base=spec.dt_base,
-                        max_step=spec.max_step,
-                        u_change_times=spec.u_change_times,
-                        policy=("exact_pwconst" if spec.zoh_policy == "exact_pwconst" else "hybrid"),
-                        warn_dt_adjust=spec.warn_dt_adjust,
-                        zoh_cache=zoh_cache,
-                    )
+                t_out_f = _to_float_array_time(t_out_s, t_unit)
+                for i, tf_ in enumerate(t_out_f):
+                    j = idx_by_time.get(float(tf_))
+                    if j is not None:
+                        A_store_f[j, :] = _state_to_float_array_in_unit(
+                            A_out_s[i], canonical_A_unit, name="segment output"
+                        )
+                return _state_to_float_array_in_unit(A_out_s[-1], canonical_A_unit, name="segment output")
 
-            t_out_f = _to_float_array_time(t_out_s, t_unit)
-            for i, tf_ in enumerate(t_out_f):
-                j = idx_by_time.get(float(tf_))
-                if j is not None:
-                    A_store_f[j, :] = _state_to_float_array_in_unit(
-                        A_out_s[i], canonical_A_unit, name="segment output"
-                    )
-            return _state_to_float_array_in_unit(A_out_s[-1], canonical_A_unit, name="segment output")
+            zoh_cache = _ZOHCacheAdapter(self._zoh_cache) if self._zoh_cache is not None else None
+            if spec.zoh_policy != "uniform":
+                if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
+                    if _is_qty(spec.t):
+                        mag = np.append(
+                            np.asarray(t_seg.to(t_unit).magnitude, dtype=float),
+                            float(t_end_f),
+                        )
+                        t_seg = mag * t_unit
+                    else:
+                        t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
+                t_out_s, A_out_s = simulate_zoh_hybrid(
+                    mats,
+                    t=t_seg,
+                    A0=A0_seg_f,
+                    u=spec.u,
+                    A_out_unit=canonical_A_unit,
+                    dt_base=spec.dt_base,
+                    max_step=spec.max_step,
+                    u_change_times=spec.u_change_times,
+                    policy=("exact_pwconst" if spec.zoh_policy == "exact_pwconst" else "hybrid"),
+                    warn_dt_adjust=spec.warn_dt_adjust,
+                    zoh_cache=zoh_cache,
+                )
+                t_out_f = _to_float_array_time(t_out_s, t_unit)
+                for i, tf_ in enumerate(t_out_f):
+                    j = idx_by_time.get(float(tf_))
+                    if j is not None:
+                        A_store_f[j, :] = _state_to_float_array_in_unit(
+                            A_out_s[i], canonical_A_unit, name="segment output"
+                        )
+                return _state_to_float_array_in_unit(A_out_s[-1], canonical_A_unit, name="segment output")
+
+            # Uniform-ZOH segmented execution must keep the same effective dt across
+            # all segments. We therefore propagate directly on a fixed internal grid
+            # instead of calling simulate_zoh() on t_seg, because simulate_zoh()
+            # clips dt to min(diff(t_seg)).
+            K, B = mats.K, mats.B
+            n = int(K.shape[0])
+            m = int(B.shape[1])
+            A = np.asarray(A0_seg_f, dtype=float).reshape(-1).copy()
+            if A.size != n:
+                raise ValueError(f"A0 must have length n={n}")
+
+            if ts_seg_f.size:
+                j0 = idx_by_time.get(float(ts_seg_f[0]))
+                if j0 is not None and abs(float(ts_seg_f[0]) - float(t_start_f)) <= 1e-12:
+                    A_store_f[j0, :] = A
+
+            local_idx = np.where(mask)[0]
+            i_filled = 0 if (ts_seg_f.size and abs(float(ts_seg_f[0]) - float(t_start_f)) <= 1e-12) else -1
+
+            u_fun = normalize_u(
+                spec.u,
+                m,
+                u_unit=mats.meta.get("u_unit") if mats.meta else None,
+                A_unit=canonical_A_unit,
+                t_unit=t_unit,
+            )
+
+            def _cache_get(dt_local: float):
+                if zoh_cache is None:
+                    return None
+                return zoh_cache.get(K, B, float(dt_local))
+
+            def _cache_set(dt_local: float, Ad: np.ndarray, Bd: np.ndarray) -> None:
+                if zoh_cache is not None:
+                    zoh_cache.set(K, B, float(dt_local), (Ad, Bd))
+
+            dt0 = float(uniform_dt_eff)
+            cached = _cache_get(dt0)
+            if cached is None:
+                Ad0, Bd0 = discretize_zoh(K, B, dt0, t_unit=t_unit)
+                _cache_set(dt0, Ad0, Bd0)
+            else:
+                Ad0, Bd0 = cached
+
+            grid = np.arange(float(t_start_f), float(t_end_f), dt0, dtype=float)
+            if grid.size == 0:
+                grid = np.array([float(t_start_f)], dtype=float)
+            if grid[-1] < float(t_end_f) - 1e-12:
+                grid = np.append(grid, float(t_end_f))
+            else:
+                grid[-1] = float(t_end_f)
+
+            t_curr = float(grid[0])
+            for k in range(grid.size - 1):
+                t_next = float(grid[k + 1])
+                dt_k = float(t_next - t_curr)
+                if abs(dt_k - dt0) <= 10 * np.finfo(float).eps * max(1.0, dt0):
+                    Ad, Bd = Ad0, Bd0
+                else:
+                    cached_k = _cache_get(dt_k)
+                    if cached_k is None:
+                        Ad, Bd = discretize_zoh(K, B, dt_k, t_unit=None)
+                        _cache_set(dt_k, Ad, Bd)
+                    else:
+                        Ad, Bd = cached_k
+                u_k = np.asarray(u_fun(float(np.nextafter(t_curr, np.inf))), dtype=float).reshape(-1)
+                A = Ad @ A + Bd @ u_k
+                t_curr = t_next
+                if ts_seg_f.size:
+                    t_reach = float(np.nextafter(t_curr, np.inf))
+                    j_reach = np.searchsorted(ts_seg_f, t_reach, side="right") - 1
+                    if j_reach > i_filled:
+                        for jloc in range(i_filled + 1, j_reach + 1):
+                            A_store_f[local_idx[jloc], :] = A
+                        i_filled = j_reach
+
+            while ts_seg_f.size and (i_filled + 1) < ts_seg_f.size:
+                i_filled += 1
+                A_store_f[local_idx[i_filled], :] = A
+
+            return A
 
         for tj_f, dv_arr_f in sj:
             if tj_f > cur_t_f + 1e-12:

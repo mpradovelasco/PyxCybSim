@@ -59,6 +59,133 @@ class NormalizedVar:
     unit: str | None
 
 
+
+@dataclass(frozen=True)
+class DoseSpec:
+    """Target-unit policy for exported dose-event tables.
+
+    Parameters
+    ----------
+    time_unit, dose_unit, rate_unit:
+        Optional target units for event times, administered amount, and rate.
+        When provided, export requires the corresponding source units to be
+        present in each ``DoseEvent`` so conversion is explicit and safe.
+    include_unit_cols:
+        Whether export helpers should include explicit unit columns in the
+        resulting table when ``include_unit_cols`` is not overridden by the
+        caller.
+    """
+
+    time_unit: str | None = None
+    dose_unit: str | None = None
+    rate_unit: str | None = None
+    include_unit_cols: bool = True
+
+    def normalized(self) -> "DoseSpec":
+        return type(self)(
+            time_unit=_normalize_unit_like(self.time_unit),
+            dose_unit=_normalize_unit_like(self.dose_unit),
+            rate_unit=_normalize_unit_like(self.rate_unit),
+            include_unit_cols=bool(self.include_unit_cols),
+        )
+
+
+DatasetDoseSpec = DoseSpec
+
+
+@dataclass(frozen=True)
+class ExportedDoseUnits:
+    """Effective units carried by an exported PKMetrics dose table."""
+
+    time_unit: str | None = None
+    dose_unit: str | None = None
+    rate_unit: str | None = None
+    duration_unit: str | None = None
+    amount_unit: str | None = None
+
+    def normalized(self) -> "ExportedDoseUnits":
+        return type(self)(
+            time_unit=_normalize_unit_like(self.time_unit),
+            dose_unit=_normalize_unit_like(self.dose_unit),
+            rate_unit=_normalize_unit_like(self.rate_unit),
+            duration_unit=_normalize_unit_like(self.duration_unit),
+            amount_unit=_normalize_unit_like(self.amount_unit),
+        )
+
+
+
+
+
+def _single_nonnull_normalized_unit(values: Sequence[Any]) -> str | None:
+    units = {
+        _normalize_unit_like(v)
+        for v in values
+        if v is not None and not pd.isna(v) and _normalize_unit_like(v) is not None
+    }
+    if not units:
+        return None
+    if len(units) > 1:
+        raise ValueError(f"Found heterogeneous exported units: {sorted(units)!r}")
+    return next(iter(units))
+
+
+def derive_exported_dose_units(
+    *,
+    dose_spec: DoseSpec | None = None,
+    df_dose: pd.DataFrame | None = None,
+) -> ExportedDoseUnits | None:
+    """Derive the effective units of an exported PKMetrics dose table.
+
+    Priority
+    --------
+    1. Explicit ``dose_spec`` target units (source of truth when conversion was requested).
+    2. Homogeneous unit columns present in ``df_dose``.
+
+    Returns ``None`` only when no dose information is available at all.
+    """
+    spec_norm = dose_spec.normalized() if dose_spec is not None else None
+    if spec_norm is not None:
+        return ExportedDoseUnits(
+            time_unit=spec_norm.time_unit,
+            dose_unit=spec_norm.dose_unit,
+            rate_unit=spec_norm.rate_unit,
+            duration_unit=spec_norm.time_unit,
+            amount_unit=spec_norm.dose_unit,
+        ).normalized()
+
+    if df_dose is None or df_dose.empty:
+        return None
+
+    cols = set(df_dose.columns)
+    inferred = ExportedDoseUnits(
+        time_unit=_single_nonnull_normalized_unit(df_dose["TIME_UNIT"].tolist()) if "TIME_UNIT" in cols else None,
+        dose_unit=_single_nonnull_normalized_unit(df_dose["DOSE_UNIT"].tolist()) if "DOSE_UNIT" in cols else None,
+        rate_unit=_single_nonnull_normalized_unit(df_dose["RATE_UNIT"].tolist()) if "RATE_UNIT" in cols else None,
+        duration_unit=_single_nonnull_normalized_unit(df_dose["DUR_UNIT"].tolist()) if "DUR_UNIT" in cols else None,
+        amount_unit=_single_nonnull_normalized_unit(df_dose["AMT_UNIT"].tolist()) if "AMT_UNIT" in cols else None,
+    ).normalized()
+
+    if inferred.amount_unit is None and inferred.dose_unit is not None:
+        inferred = ExportedDoseUnits(
+            time_unit=inferred.time_unit,
+            dose_unit=inferred.dose_unit,
+            rate_unit=inferred.rate_unit,
+            duration_unit=inferred.duration_unit,
+            amount_unit=inferred.dose_unit,
+        )
+    if inferred.duration_unit is None and inferred.time_unit is not None:
+        inferred = ExportedDoseUnits(
+            time_unit=inferred.time_unit,
+            dose_unit=inferred.dose_unit,
+            rate_unit=inferred.rate_unit,
+            duration_unit=inferred.time_unit,
+            amount_unit=inferred.amount_unit,
+        )
+
+    if all(getattr(inferred, name) is None for name in ("time_unit", "dose_unit", "rate_unit", "duration_unit", "amount_unit")):
+        return None
+    return inferred.normalized()
+
 def _resolve_include_unit_cols(
     include_unit_cols: bool | None,
     dose_spec: DoseSpec | None,

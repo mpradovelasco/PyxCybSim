@@ -9,6 +9,8 @@ from typing import Any, Mapping, Sequence
 
 import pandas as pd
 
+from pkmetrics.ownSetting.units import normalize_unit_like as _normalize_unit_like, parse_unit_like as _parse_unit_like, ureg
+
 from .core import RPackage, RSession
 from .utils import (
     COMMON_COLUMN_ALIASES,
@@ -25,6 +27,30 @@ from .utils import (
 
 class NCAValidationError(ValueError):
     """Raised when an NCA request is internally inconsistent."""
+
+
+
+def _same_unit_symbol(left: Any | None, right: Any | None) -> bool:
+    left_s = _normalize_unit_like(left)
+    right_s = _normalize_unit_like(right)
+    if left_s is None or right_s is None:
+        return left_s == right_s
+    if left_s == right_s:
+        return True
+    try:
+        one_left = (1 * _parse_unit_like(left_s)).to(_parse_unit_like(right_s))
+        return float(one_left.magnitude) == 1.0
+    except Exception:
+        return False
+
+
+def _format_unit(unit: Any | None) -> str | None:
+    return _normalize_unit_like(unit)
+
+
+def _coalesce_unit(primary: Any | None, secondary: Any | None) -> str | None:
+    first = _format_unit(primary)
+    return first if first is not None else _format_unit(secondary)
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +235,15 @@ class UnitsSpec:
         """Build a simple units specification without an explicit conversion table."""
         return cls(concu=conc, timeu=time, doseu=dose, amountu=amount)
 
+
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedUnitsSpec:
+    """Units used effectively for the outgoing PKNCA request."""
+
+    units: UnitsSpec | None
+    source: str
 
 @dataclass(frozen=True, slots=True)
 class PKNCAOptionsSpec:
@@ -418,7 +453,13 @@ class DoseTableSpec:
 
 @dataclass(frozen=True, slots=True)
 class NCARequest:
-    """Complete Python-side request sent to the PKNCA adapter."""
+    """Complete Python-side request sent to the PKNCA adapter.
+
+    ``units`` stores user-supplied unit hints. For requests originating from
+    PKMetrics-exported dose tables, the authoritative dose/time units are kept
+    separately in ``exported_dose_units`` and are validated against
+    ``units`` before calling PKNCA.
+    """
 
     conc: ConcentrationTableSpec
     dose: DoseTableSpec | None = None
@@ -431,6 +472,8 @@ class NCARequest:
     pknca_options: PKNCAOptionsSpec | None = None
     sparse: bool = False
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    exported_dose_units: Any | None = None
+    from_pkmetrics_tables: bool = False
 
 
 @dataclass(slots=True)
@@ -583,6 +626,77 @@ class PKNCAClient:
     def _import_pkmetrics_datasets_module(self):
         return importlib.import_module("pkmetrics.scenarios.datasets")
 
+    def _derive_exported_dose_units(self, *, dose_df: pd.DataFrame | None, dose_spec: Any | None = None) -> Any | None:
+        module = self._import_pkmetrics_datasets_module()
+        if not hasattr(module, "derive_exported_dose_units"):
+            return None
+        return module.derive_exported_dose_units(dose_spec=dose_spec, df_dose=dose_df)
+
+    def _resolve_effective_units_spec(self, request: NCARequest) -> ResolvedUnitsSpec:
+        """Resolve the units specification sent to PKNCA with strict validation.
+
+        Rules
+        -----
+        - For PKMetrics-exported dose tables, the exported dose/time units are the
+          authoritative source of truth. User-provided ``request.units`` may only
+          complement concentration/conversion information or exactly agree with
+          those authoritative units.
+        - Contradictions raise ``NCAValidationError``.
+        - For PKMetrics-exported dose tables, absence of determinable dose/time
+          units also raises ``NCAValidationError`` to avoid silent metadata drift.
+        - For generic external tables, ``request.units`` is forwarded unchanged.
+        """
+        user_units = request.units
+        exported = request.exported_dose_units
+
+        if not request.from_pkmetrics_tables:
+            return ResolvedUnitsSpec(units=user_units, source="user" if user_units is not None else "none")
+
+        if request.dose is None:
+            return ResolvedUnitsSpec(units=user_units, source="user" if user_units is not None else "none")
+
+        if exported is None:
+            raise NCAValidationError(
+                "Dose units for PKMetrics-exported tables could not be determined. "
+                "Pass an explicit dose_spec during export or include homogeneous "
+                "TIME_UNIT/DOSE_UNIT columns in the exported dose table."
+            )
+
+        timeu = _format_unit(getattr(exported, "time_unit", None))
+        doseu = _coalesce_unit(getattr(exported, "dose_unit", None), getattr(exported, "amount_unit", None))
+        amountu = _coalesce_unit(getattr(exported, "amount_unit", None), getattr(exported, "dose_unit", None))
+
+        if timeu is None or doseu is None or amountu is None:
+            raise NCAValidationError(
+                "PKMetrics-exported dose tables require unambiguous time and dose/amount units. "
+                f"Derived units were time={timeu!r}, dose={doseu!r}, amount={amountu!r}."
+            )
+
+        if user_units is not None:
+            checks = (
+                ("timeu", user_units.timeu, timeu),
+                ("doseu", user_units.doseu, doseu),
+                ("amountu", user_units.amountu, amountu),
+            )
+            for field_name, user_value, authoritative in checks:
+                if user_value is None:
+                    continue
+                if not _same_unit_symbol(user_value, authoritative):
+                    raise NCAValidationError(
+                        f"UnitsSpec.{field_name}={_format_unit(user_value)!r} contradicts the "
+                        f"PKMetrics-exported unit {authoritative!r}."
+                    )
+
+        effective = UnitsSpec(
+            concu=None if user_units is None else _format_unit(user_units.concu),
+            timeu=timeu,
+            doseu=doseu,
+            amountu=amountu,
+            conversions=None if user_units is None else user_units.conversions,
+        )
+        return ResolvedUnitsSpec(units=effective if effective.enabled else None, source="pkmetrics")
+
+
     def request_from_tables(
         self,
         tables: Mapping[str, Any] | LoadedPKNCATables,
@@ -647,6 +761,8 @@ class PKNCAClient:
             pknca_options=pknca_options,
             sparse=sparse,
             metadata=metadata,
+            exported_dose_units=None,
+            from_pkmetrics_tables=False,
         )
 
     def request_from_files(self, source: str | Path, **kwargs: Any) -> NCARequest:
@@ -666,6 +782,7 @@ class PKNCAClient:
         pknca_options: PKNCAOptionsSpec | None = None,
         dropna: bool = False,
         sparse: bool = False,
+        dose_spec: Any | None = None,
     ) -> NCARequest:
         """Build an ``NCARequest`` from tables emitted by ``scenarios.datasets``.
 
@@ -690,7 +807,7 @@ class PKNCAClient:
             else:
                 group_cols = tuple(col for col in inferred if col in dose_df.columns)
 
-        return self.request_from_tables(
+        base_request = self.request_from_tables(
             tables,
             conc_columns=conc_columns
             or ConcentrationColumns.infer(conc_df, group_cols=group_cols),
@@ -707,6 +824,21 @@ class PKNCAClient:
             pknca_options=pknca_options,
             dropna=dropna,
             sparse=sparse,
+        )
+        return NCARequest(
+            conc=base_request.conc,
+            dose=base_request.dose,
+            intervals=base_request.intervals,
+            dropna=base_request.dropna,
+            formula=base_request.formula,
+            dose_formula=base_request.dose_formula,
+            units=base_request.units,
+            bloq=base_request.bloq,
+            pknca_options=base_request.pknca_options,
+            sparse=base_request.sparse,
+            metadata=base_request.metadata,
+            exported_dose_units=self._derive_exported_dose_units(dose_df=dose_df, dose_spec=dose_spec),
+            from_pkmetrics_tables=True,
         )
 
     def request_from_long_and_outcomes(
@@ -747,6 +879,7 @@ class PKNCAClient:
             pknca_options=pknca_options,
             dropna=dropna,
             sparse=sparse,
+            dose_spec=dose_spec,
         )
 
     def _validate_outcome_ids(
@@ -908,6 +1041,7 @@ class PKNCAClient:
             pknca_options=pknca_options,
             dropna=dropna,
             sparse=sparse,
+            dose_spec=dose_spec,
         )
 
     def run(self, request: NCARequest) -> NCAResult:
@@ -1015,12 +1149,13 @@ class PKNCAClient:
         if intervals_df is not None:
             data_kwargs["intervals"] = self.session.py2rpy(intervals_df)
 
+        resolved_units = self._resolve_effective_units_spec(request)
         if (
-            request.units
-            and request.units.enabled
+            resolved_units.units
+            and resolved_units.units.enabled
             and hasattr(self.pknca, "pknca_units_table")
         ):
-            data_kwargs["units"] = self._build_units_arg(request.units)
+            data_kwargs["units"] = self._build_units_arg(resolved_units.units)
 
         with self._temporary_pknca_options(request.pknca_options, request.bloq):
             if pknca_dose is None:
@@ -1043,6 +1178,13 @@ class PKNCAClient:
                 "formula": str(conc_formula),
                 "dose_formula": None if dose_formula is None else str(dose_formula),
                 "request_metadata": dict(request.metadata),
+                "units_source": resolved_units.source,
+                "resolved_units": None if resolved_units.units is None else {
+                    "concu": resolved_units.units.concu,
+                    "timeu": resolved_units.units.timeu,
+                    "doseu": resolved_units.units.doseu,
+                    "amountu": resolved_units.units.amountu,
+                },
             },
         )
 
@@ -1118,6 +1260,8 @@ class PKNCAClient:
                     string_cols=tuple(group_cols),
                 ),
             ),
+            exported_dose_units=None,
+            from_pkmetrics_tables=False,
         )
         return self.run(request)
 

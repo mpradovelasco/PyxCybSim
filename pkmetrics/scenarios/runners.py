@@ -298,7 +298,7 @@ def _compile_pwconst_from_dose_events(
         n_state=n_guess,
         t_unit=t_unit,
         u_unit=u_unit,
-        A_unit=A_unit,
+        A_out_unit=A_out_unit,
     )
     if ci.pw_times is None or ci.pw_values is None:
         return [0.0], np.zeros((1, m_guess), dtype=float)
@@ -595,6 +595,18 @@ def replace_sim_spec(base_spec: Any, **kwargs: Any) -> Any:
 # -------------------------
 
 
+def _resolve_A_out_unit(*, A_out_unit: Any = None, A_unit: Any = None) -> Any:
+    """Resolve the effective state output unit, keeping backward compatibility.
+
+    ``A_out_unit`` is the preferred public name in runners, consistent with the
+    underlying managers. ``A_unit`` is accepted as a backward-compatible alias.
+    """
+    if A_out_unit is not None and A_unit is not None:
+        raise ValueError("Use only one of {A_out_unit, A_unit}.")
+    return A_out_unit if A_out_unit is not None else A_unit
+
+
+
 def run_plan(
     model: Any,
     plan: SweepPlan,
@@ -607,8 +619,8 @@ def run_plan(
     case_preprocessor: Optional[Callable[[Sequence[Case]], Sequence[Case]]] = None,
     return_params: bool = True,
     return_mats: bool = False,
-    # Only used by NL manager; ignored by linear manager.
     t_unit: Any = None,
+    A_out_unit: Any = None,
     A_unit: Any = None,
     # Grouped execution:
     group_key: Optional[GroupKeyFn] = None,
@@ -623,6 +635,8 @@ def run_plan(
     with one SimSpec per group (built from base sim_spec). This is the recommended way
     to support therapy-varying specs while preserving joblib parallelism.
     """
+    A_out_unit = _resolve_A_out_unit(A_out_unit=A_out_unit, A_unit=A_unit)
+
     cases = list(
         generate_cases(
             plan,
@@ -641,7 +655,7 @@ def run_plan(
         return_params=return_params,
         return_mats=return_mats,
         t_unit=t_unit,
-        A_unit=A_unit,
+        A_out_unit=A_out_unit,
         group_key=group_key,
         group_spec_builder=group_spec_builder,
     )
@@ -656,6 +670,7 @@ def run_cases(
     return_params: bool = True,
     return_mats: bool = False,
     t_unit: Any = None,
+    A_out_unit: Any = None,
     A_unit: Any = None,
     # Grouped execution:
     group_key: Optional[GroupKeyFn] = None,
@@ -669,6 +684,8 @@ def run_cases(
     - build one group-spec via group_spec_builder(key, sim_spec),
     - run each group as a batch (mgr.run), preserving original case order.
     """
+    A_out_unit = _resolve_A_out_unit(A_out_unit=A_out_unit, A_unit=A_unit)
+
     if (group_key is None) ^ (group_spec_builder is None):
         raise ValueError("Provide both group_key and group_spec_builder, or neither.")
 
@@ -702,7 +719,7 @@ def run_cases(
         if group_key is None:
             # Current behavior (single spec for all cases)
             if engine_kind == "lin":
-                return _run_linear(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_unit)
+                return _run_linear(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_out_unit)
             if engine_kind == "nl":
                 return _run_nl(
                     mgr,
@@ -712,10 +729,10 @@ def run_cases(
                     return_params=return_params,
                     return_mats=return_mats,
                     t_unit=t_unit,
-                    A_unit=A_unit,
+                    A_out_unit=A_out_unit,
                 )
             if engine_kind == "split":
-                return _run_split(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_unit)
+                return _run_split(mgr, cases, sim_spec, runner_spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_out_unit)
             raise RuntimeError(f"Unsupported engine kind: {engine_kind}")
 
         # Grouped execution path
@@ -730,7 +747,7 @@ def run_cases(
                 return_params=return_params,
                 return_mats=return_mats,
                 t_unit=t_unit,
-                A_out_unit=A_unit,
+                A_out_unit=A_out_unit,
             )
         if engine_kind == "nl":
             return _run_nl_grouped(
@@ -743,7 +760,7 @@ def run_cases(
                 return_params=return_params,
                 return_mats=return_mats,
                 t_unit=t_unit,
-                A_unit=A_unit,
+                A_out_unit=A_out_unit,
             )
         if engine_kind == "split":
             return _run_split_grouped(
@@ -755,6 +772,8 @@ def run_cases(
                 group_spec_builder=group_spec_builder,
                 return_params=return_params,
                 return_mats=return_mats,
+                t_unit=t_unit,
+                A_out_unit=A_out_unit,
             )
         
         raise RuntimeError(f"Unsupported engine kind: {engine_kind}")
@@ -896,7 +915,7 @@ def _run_linear(
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
             t_unit=t_unit,
-            A_out_unit=A_unit,
+            A_out_unit=A_out_unit,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
     except Exception:
@@ -999,6 +1018,8 @@ def _fallback_serial_linear(
                 tag=_case_tag(c),
                 return_params=return_params,
                 return_mats=return_mats,
+                t_unit=t_unit,
+                A_out_unit=A_out_unit,
             )
             out.append(ResultCase(case=c, result=r))
         except Exception as ee:
@@ -1020,7 +1041,7 @@ def _run_nl(
     return_params: bool,
     return_mats: bool,
     t_unit: Any,
-    A_unit: Any,
+    A_out_unit: Any,
 ) -> List[RunOutcome]:
     from .engines.simulation_manager_nl import SimJobNL
 
@@ -1033,13 +1054,13 @@ def _run_nl(
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
             t_unit=t_unit,
-            A_out_unit=A_unit,
+            A_out_unit=A_out_unit,
         )
         return [ResultCase(case=cases[i], result=results[i]) for i in range(len(cases))]
     except Exception:
         if runner_spec.fail_fast:
             raise
-        return _fallback_serial_nl(mgr, cases, spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_unit=A_unit)
+        return _fallback_serial_nl(mgr, cases, spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_out_unit)
 
 
 def _run_nl_grouped(
@@ -1053,7 +1074,7 @@ def _run_nl_grouped(
     return_params: bool,
     return_mats: bool,
     t_unit: Any,
-    A_unit: Any,
+    A_out_unit: Any,
 ) -> List[RunOutcome]:
     """
     Grouped execution for nonlinear manager.
@@ -1086,7 +1107,7 @@ def _run_nl_grouped(
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
                 t_unit=t_unit,
-                A_out_unit=A_unit,
+                A_out_unit=A_out_unit,
             )
             for local_j, i in enumerate(idxs):
                 out[i] = ResultCase(case=cases[i], result=results_g[local_j])
@@ -1101,7 +1122,7 @@ def _run_nl_grouped(
                         type(jobs_g[0])(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)),
                         return_params=return_params,
                         t_unit=t_unit,
-                        A_out_unit=A_unit,
+                        A_out_unit=A_out_unit,
                     )
                     out[i] = ResultCase(case=c, result=r)
                 except Exception as ee:
@@ -1118,7 +1139,7 @@ def _fallback_serial_nl(
     return_params: bool,
     return_mats: bool,
     t_unit: Any,
-    A_unit: Any,
+    A_out_unit: Any,
 ) -> List[RunOutcome]:
     out: List[RunOutcome] = []
     for c in cases:
@@ -1130,7 +1151,7 @@ def _fallback_serial_nl(
                 SimJobNL(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)),
                 return_params=return_params,
                 t_unit=t_unit,
-                A_out_unit=A_unit,
+                A_out_unit=A_out_unit,
             )
             out.append(ResultCase(case=c, result=r))
         except Exception as ee:
@@ -1256,6 +1277,8 @@ def _run_split(
                     spec,
                     return_params=return_params,
                     return_mats=return_mats,
+                    t_unit=t_unit,
+                    A_out_unit=A_out_unit,
                 )[0]
                 out.append(ResultCase(case=c, result=r))
             except Exception as ee:

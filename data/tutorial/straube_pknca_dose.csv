@@ -1,0 +1,7 @@
+ID,TIME,DOSE,RATE,DUR,TIME_UNIT,DOSE_UNIT,RATE_UNIT,DUR_UNIT,cohort,therapy
+1,0.0,1006.7114093959732,1006.7114093959732,1.0,hour,nanomole,nanomole / hour,hour,C1,Tinf
+1,120.0,1006.7114093959732,1006.7114093959732,1.0,hour,nanomole,nanomole / hour,hour,C1,Tinf
+2,0.0,1107.3825503355706,1107.3825503355706,1.0,hour,nanomole,nanomole / hour,hour,C1,Tinf
+2,120.0,1107.3825503355706,1107.3825503355706,1.0,hour,nanomole,nanomole / hour,hour,C1,Tinf
+3,0.0,906.0402684563759,906.0402684563759,1.0,hour,nanomole,nanomole / hour,hour,C1,Tinf
+3,120.0,906.0402684563759,906.0402684563759,1.0,hour,nanomole,nanomole / hour,hour,C1,Tinf

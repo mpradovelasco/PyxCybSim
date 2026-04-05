@@ -389,6 +389,40 @@ def resolve_grouping_policy(
     raise ValueError(f"Unsupported execution.group_by={execution.group_by!r}")
 
 
+def resolve_runner_auto_grouping(
+    execution: Optional[ExecutionPolicy],
+) -> Optional[bool]:
+    """
+    Resolve whether the Study API should enable the runner's automatic
+    dose-event grouping path.
+
+    Returns
+    -------
+    None
+        Preserve the runner's legacy autodetection behavior.
+    True
+        Enable runner auto-grouping by compiled regimen contributions.
+    False
+        Disable runner auto-grouping.
+    """
+    if execution is None:
+        return None
+
+    if execution.group_key is not None or execution.group_spec_builder is not None:
+        return False
+
+    if execution.compile_inputs_from not in ('auto', 'dose_events'):
+        return False
+
+    if execution.group_by == 'none':
+        return False
+
+    if execution.group_by in ('auto', 'dose_events', 'therapy', 'regimen'):
+        return True
+
+    raise ValueError(f'Unsupported execution.group_by={execution.group_by!r}')
+
+
 # ---------------------------------------------------------------------
 # Public runner facade
 # ---------------------------------------------------------------------
@@ -427,6 +461,7 @@ def run_study(
     plan = compile_study_to_sweep_plan(study)
     case_preprocessor = build_case_preprocessor(study)
     grouping = resolve_grouping_policy(study.execution)
+    auto_group_by_events = resolve_runner_auto_grouping(study.execution)
     group_key = None if grouping is None else grouping.group_key
     group_spec_builder = None if grouping is None else grouping.group_spec_builder
 
@@ -444,6 +479,7 @@ def run_study(
         A_out_unit=A_out_unit,
         group_key=group_key,
         group_spec_builder=group_spec_builder,
+        auto_group_by_events=auto_group_by_events,
     )
 
 
@@ -461,6 +497,7 @@ __all__ = [
     "compile_study_to_sweep_plan",
     "build_case_preprocessor",
     "resolve_grouping_policy",
+    "resolve_runner_auto_grouping",
     "expert",
     "grid",
     "run_study",

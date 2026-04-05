@@ -30,6 +30,7 @@ Two builder levels are provided
 from __future__ import annotations
 
 from dataclasses import dataclass, fields, is_dataclass
+import hashlib
 from typing import Any, Callable, Hashable, Mapping, Optional, Sequence, Set
 
 import numpy as np
@@ -41,6 +42,7 @@ from .input_compiler import (
     compile_from_events as _compile_from_events,
     compile_from_function as _compile_from_function,
     compile_inputs as _compile_inputs,
+    merge_inputs as _merge_inputs,
     make_pwconst_u as _make_pwconst_u,
     u_pwconst_left_hold as _u_pw_left,
 )
@@ -625,6 +627,349 @@ def make_regimen_group_spec_builder(
     return _builder
 
 
+
+# ---------------------------------------------------------------------
+# Runner-aware compiled-input grouping
+# ---------------------------------------------------------------------
+
+def _normalize_signature_array(arr: Any) -> np.ndarray:
+    out = np.asarray(arr, dtype=float)
+    if out.ndim == 0:
+        out = out.reshape(1)
+    out = out.copy()
+    out[out == 0.0] = 0.0
+    return out
+
+
+def _canonicalize_pwconst(
+    pw_times: np.ndarray | None,
+    pw_values: np.ndarray | None,
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    if pw_times is None or pw_values is None:
+        return None, None
+
+    times = _normalize_signature_array(pw_times).reshape(-1)
+    values = _normalize_signature_array(pw_values)
+    if values.ndim == 1:
+        values = values.reshape(-1, 1)
+    if values.shape[0] != times.size:
+        raise ValueError('pw_times and pw_values have incompatible shapes for signature canonicalization.')
+    if times.size == 0:
+        return times, values
+
+    keep = [0]
+    for i in range(1, times.size):
+        if not np.array_equal(values[i], values[keep[-1]]):
+            keep.append(i)
+
+    keep_idx = np.asarray(keep, dtype=int)
+    return times[keep_idx], values[keep_idx]
+
+
+def _canonicalize_state_jumps(
+    jumps: Sequence[tuple[float, np.ndarray]] | None,
+) -> tuple[tuple[float, np.ndarray], ...]:
+    if not jumps:
+        return ()
+
+    ordered = sorted(
+        (float(t), _normalize_signature_array(v).reshape(-1))
+        for t, v in jumps
+    )
+
+    merged: list[tuple[float, np.ndarray]] = []
+    for t, vec in ordered:
+        if merged and t == merged[-1][0]:
+            merged[-1] = (t, merged[-1][1] + vec)
+        else:
+            merged.append((t, vec.copy()))
+
+    return tuple(merged)
+
+
+def _update_hasher_with_array(h: Any, label: str, arr: np.ndarray | None) -> None:
+    h.update(label.encode('utf-8'))
+    if arr is None:
+        h.update(b'NONE')
+        return
+    arr_f = _normalize_signature_array(arr)
+    h.update(str(arr_f.shape).encode('utf-8'))
+    h.update(arr_f.tobytes(order='C'))
+
+
+def _signature_from_runner_artifacts(*, engine_kind: str, artifact: Mapping[str, Any]) -> Hashable:
+    h = hashlib.sha256()
+    h.update(f'runner-compiled-inputs:{engine_kind}:v1'.encode('utf-8'))
+
+    if engine_kind == 'nl':
+        ci_ev = artifact['ci_events']
+        pw_times, pw_values = _canonicalize_pwconst(ci_ev.pw_times, ci_ev.pw_values)
+        jumps = _canonicalize_state_jumps(ci_ev.state_jumps)
+        _update_hasher_with_array(h, 'pw_times', pw_times)
+        _update_hasher_with_array(h, 'pw_values', pw_values)
+        h.update(f'jumps:{len(jumps)}'.encode('utf-8'))
+        for t, vec in jumps:
+            h.update(np.asarray([float(t)], dtype=float).tobytes())
+            _update_hasher_with_array(h, 'jump_vec', vec)
+        return ('compiled_inputs', engine_kind, h.hexdigest())
+
+    ci_ev = artifact['ci_events']
+    B_ev = artifact['B_events']
+    pw_times, pw_values = _canonicalize_pwconst(ci_ev.pw_times, ci_ev.pw_values)
+    jumps = _canonicalize_state_jumps(ci_ev.state_jumps)
+    _update_hasher_with_array(h, 'pw_times', pw_times)
+    _update_hasher_with_array(h, 'pw_values', pw_values)
+    _update_hasher_with_array(h, 'B_events', B_ev)
+    h.update(f'jumps:{len(jumps)}'.encode('utf-8'))
+    for t, vec in jumps:
+        h.update(np.asarray([float(t)], dtype=float).tobytes())
+        _update_hasher_with_array(h, 'jump_vec', vec)
+    return ('compiled_inputs', engine_kind, h.hexdigest())
+
+
+def _make_runner_event_artifact_builder(
+    *,
+    engine_kind: str,
+    mgr: Any,
+    cases: Sequence[Case],
+    sim_spec: Any,
+) -> Callable[[Case], Mapping[str, Any]]:
+    if engine_kind not in ('lin', 'split', 'nl'):
+        raise ValueError(f'Unsupported engine kind for regimen grouping: {engine_kind!r}')
+
+    t_unit_model, u_unit_model, A_unit_model = _resolve_target_units_from_manager_or_spec(mgr, sim_spec)
+    grid = _time_grid_to_float_list(getattr(sim_spec, 't'), t_unit=t_unit_model)
+    if not grid:
+        grid = [0.0]
+
+    u_base = getattr(sim_spec, 'u', None)
+    if u_base in (None, 'auto'):
+        u_base = 0.0
+
+    if engine_kind == 'nl':
+        A0_base = getattr(sim_spec, 'A0')
+        n_state_base = int(np.asarray(getattr(A0_base, 'magnitude', A0_base), dtype=float).reshape(-1).size)
+        m_base = _infer_nl_input_dim(mgr)
+
+        if callable(u_base):
+            ci_base = _compile_from_function(
+                lambda tt: u_base(tt),
+                grid=grid,
+                m=m_base,
+                t_unit=t_unit_model,
+                u_unit=u_unit_model,
+                canonical_A_unit=A_unit_model,
+            )
+        else:
+            ci_base = _compile_from_function(
+                lambda tt, u0=u_base: u0,
+                grid=grid,
+                m=m_base,
+                t_unit=t_unit_model,
+                u_unit=u_unit_model,
+                canonical_A_unit=A_unit_model,
+            )
+
+        cache: dict[int, Mapping[str, Any]] = {}
+
+        def _for_case(case: Case) -> Mapping[str, Any]:
+            cid = id(case)
+            if cid in cache:
+                return cache[cid]
+
+            meta = dict(case.meta or {})
+            events = list(meta.get('dose_events', []) or [])
+            opts = input_options_from_meta(meta.get('dose_input_options', None))
+            ci_ev = _compile_from_events(
+                events,
+                options=opts,
+                m=m_base,
+                n_state=n_state_base,
+                t_unit=t_unit_model,
+                u_unit=u_unit_model,
+                canonical_A_unit=A_unit_model,
+            )
+            ci_total = _merge_inputs(ci_base, ci_ev)
+            artifact: Mapping[str, Any] = {
+                'ci_base': ci_base,
+                'ci_events': ci_ev,
+                'ci_total': ci_total,
+            }
+            cache[cid] = artifact
+            return artifact
+
+        return _for_case
+
+    n_state_base, m_base, B_base = _infer_lin_split_dims(mgr=mgr, cases=cases)
+    if callable(u_base):
+        ci_base = _compile_from_function(
+            lambda tt: u_base(tt),
+            grid=grid,
+            m=m_base,
+            t_unit=t_unit_model,
+            u_unit=u_unit_model,
+            canonical_A_unit=A_unit_model,
+        )
+    else:
+        ci_base = _compile_from_function(
+            lambda tt, u0=u_base: u0,
+            grid=grid,
+            m=m_base,
+            t_unit=t_unit_model,
+            u_unit=u_unit_model,
+            canonical_A_unit=A_unit_model,
+        )
+
+    cache: dict[int, Mapping[str, Any]] = {}
+
+    def _for_case(case: Case) -> Mapping[str, Any]:
+        cid = id(case)
+        if cid in cache:
+            return cache[cid]
+
+        meta = dict(case.meta or {})
+        events = list(meta.get('dose_events', []) or [])
+        opts = input_options_from_meta(meta.get('dose_input_options', None))
+
+        dose = [normalize_dose_event(e) for e in events if isinstance(e, DoseEvent)]
+        dose = realize_addl(dose, keep_compact=False)
+
+        cmts: list[int] = []
+        for e in dose:
+            is_infusion = (e.rate is not None and float(e.rate) > 0) or (e.tinf is not None and float(e.tinf) > 0)
+            if is_infusion:
+                cmts.append(int(e.cmt))
+            elif opts.bolus_mode == 'short_infusion':
+                cmts.append(int(e.cmt))
+
+        uniq_cmts = sorted(set(cmts))
+        m_events = int(len(uniq_cmts))
+
+        if m_events > 0:
+            cmt_to_idx = {c: i for i, c in enumerate(uniq_cmts)}
+            def _cmt_to_input(cmt: int) -> int:
+                return int(cmt_to_idx[int(cmt)])
+        else:
+            def _cmt_to_input(cmt: int) -> int:
+                raise ValueError(f'No input channels available for DoseEvent.cmt={cmt}')
+
+        ci_ev = _compile_from_events(
+            events,
+            options=opts,
+            m=m_events,
+            n_state=n_state_base,
+            cmt_to_input=_cmt_to_input,
+            t_unit=t_unit_model,
+            u_unit=u_unit_model,
+            canonical_A_unit=A_unit_model,
+        )
+
+        if m_events > 0:
+            B_ev = np.zeros((n_state_base, m_events), dtype=float)
+            for j, cmt in enumerate(uniq_cmts):
+                idx = int(cmt) - 1
+                if not (0 <= idx < n_state_base):
+                    raise ValueError(f'DoseEvent.cmt={cmt} out of range for n_state={n_state_base}')
+                B_ev[idx, j] = 1.0
+        else:
+            B_ev = np.zeros((n_state_base, 0), dtype=float)
+
+        artifact = {
+            'ci_base': ci_base,
+            'ci_events': ci_ev,
+            'B_base': B_base,
+            'B_events': B_ev,
+            'm_base': m_base,
+            'm_events': m_events,
+        }
+        cache[cid] = artifact
+        return artifact
+
+    return _for_case
+
+
+def _build_runner_group_spec_from_artifact(
+    *,
+    engine_kind: str,
+    artifact: Mapping[str, Any],
+    base_spec: Any,
+) -> Any:
+    if engine_kind == 'nl':
+        ci_total = artifact['ci_total']
+        if ci_total.pw_times is not None and ci_total.pw_values is not None:
+            u_total = _make_pwconst_u(ci_total.pw_times, ci_total.pw_values)
+        else:
+            u_total = ci_total.u_callable or getattr(base_spec, 'u', 0.0)
+
+        jumps = list(getattr(base_spec, 'state_jumps', None) or [])
+        if ci_total.state_jumps:
+            jumps.extend(list(ci_total.state_jumps))
+
+        kw: dict[str, Any] = {
+            'u': u_total,
+            'state_jumps': jumps,
+        }
+        if ci_total.pw_times is not None:
+            kw['u_change_times'] = [float(x) for x in ci_total.pw_times]
+        return _replace_sim_spec(base_spec, **kw)
+
+    ci_base = artifact['ci_base']
+    ci_ev = artifact['ci_events']
+    B_base = artifact['B_base']
+    B_ev = artifact['B_events']
+    m_base = int(artifact['m_base'])
+    m_events = int(artifact['m_events'])
+
+    tset: set[float] = set()
+    if ci_base.pw_times is not None:
+        tset.update(float(x) for x in ci_base.pw_times)
+    if ci_ev.pw_times is not None:
+        tset.update(float(x) for x in ci_ev.pw_times)
+    pw_times = np.array(sorted(tset), dtype=float) if tset else None
+
+    if pw_times is not None:
+        if ci_base.pw_times is not None and ci_base.pw_values is not None:
+            base_vals = np.vstack([
+                _u_pw_left(tk, times=ci_base.pw_times, values=ci_base.pw_values)
+                for tk in pw_times
+            ])
+        else:
+            base_vals = np.zeros((pw_times.size, m_base), dtype=float)
+
+        if ci_ev.pw_times is not None and ci_ev.pw_values is not None:
+            ev_vals = np.vstack([
+                _u_pw_left(tk, times=ci_ev.pw_times, values=ci_ev.pw_values)
+                for tk in pw_times
+            ])
+        else:
+            ev_vals = np.zeros((pw_times.size, m_events), dtype=float)
+
+        pw_values = np.hstack([base_vals, ev_vals])
+        u_total = _make_pwconst_u(pw_times, pw_values)
+        u_change_times = list(map(float, pw_times))
+    else:
+        u_total = getattr(base_spec, 'u', 0.0)
+        u_change_times = None
+
+    jumps = list(getattr(base_spec, 'state_jumps', None) or [])
+    if ci_ev.state_jumps:
+        jumps.extend(list(ci_ev.state_jumps))
+
+    B_aug = np.hstack([B_base, B_ev]) if m_events > 0 else B_base
+
+    return _replace_sim_spec(
+        base_spec,
+        u=u_total,
+        zoh_policy=(
+            'exact_pwconst'
+            if getattr(base_spec, 'method', 'odeint') == 'zoh'
+            else getattr(base_spec, 'zoh_policy', 'uniform')
+        ),
+        u_change_times=u_change_times,
+        state_jumps=jumps,
+        B_override=B_aug,
+    )
+
 def grouping_by_regimen_for_runner(
     *,
     engine_kind: str,
@@ -635,19 +980,47 @@ def grouping_by_regimen_for_runner(
     """
     Return the runner-aware regimen grouping policy.
 
-    This is the policy runners should use for the automatic regimen grouping
-    path when `dose_events` are present and no explicit grouping policy was
-    requested by the user.
+    For runner auto-grouping we group by the compiled regimen contribution seen
+    by the execution backend, not by the raw dose-event description. This keeps
+    grouping aligned with the effective executable input while preserving the
+    existing builder semantics of the runner path.
     """
-    return GroupingPolicy(
-        name="regimen",
-        group_key=group_key_from_regimen,
-        group_spec_builder=make_regimen_group_spec_builder(
+    artifact_for_case = _make_runner_event_artifact_builder(
+        engine_kind=engine_kind,
+        mgr=mgr,
+        cases=cases,
+        sim_spec=sim_spec,
+    )
+
+    key_cache: dict[int, Hashable] = {}
+
+    def _group_key(case: Case) -> Hashable:
+        cid = id(case)
+        if cid in key_cache:
+            return key_cache[cid]
+        key = _signature_from_runner_artifacts(
             engine_kind=engine_kind,
-            mgr=mgr,
-            cases=cases,
-            sim_spec=sim_spec,
-        ),
+            artifact=artifact_for_case(case),
+        )
+        key_cache[cid] = key
+        return key
+
+    reps: dict[Hashable, Case] = {}
+    for c in cases:
+        reps.setdefault(_group_key(c), c)
+
+    def _builder(key: Hashable, base_spec: Any) -> Any:
+        rep = reps[key]
+        return _build_runner_group_spec_from_artifact(
+            engine_kind=engine_kind,
+            artifact=artifact_for_case(rep),
+            base_spec=base_spec,
+        )
+
+    return GroupingPolicy(
+        name='regimen',
+        group_key=_group_key,
+        group_spec_builder=_builder,
         requires_preprocessed_regimen=True,
     )
 

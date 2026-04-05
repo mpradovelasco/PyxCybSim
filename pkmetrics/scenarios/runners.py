@@ -625,6 +625,7 @@ def run_plan(
     # Grouped execution:
     group_key: Optional[GroupKeyFn] = None,
     group_spec_builder: Optional[GroupSpecBuilder] = None,
+    auto_group_by_events: Optional[bool] = None,
 ) -> List[RunOutcome]:
     """
     Generate cases from a sweep plan and execute them.
@@ -658,6 +659,7 @@ def run_plan(
         A_out_unit=A_out_unit,
         group_key=group_key,
         group_spec_builder=group_spec_builder,
+        auto_group_by_events=auto_group_by_events,
     )
 
 
@@ -675,6 +677,7 @@ def run_cases(
     # Grouped execution:
     group_key: Optional[GroupKeyFn] = None,
     group_spec_builder: Optional[GroupSpecBuilder] = None,
+    auto_group_by_events: Optional[bool] = None,
 ) -> List[RunOutcome]:
     """
     Execute a pre-generated list of cases.
@@ -695,16 +698,19 @@ def run_cases(
     # IMPORTANT: dose_events are NOT exclusive with a callable base input u(t).
     # If sim_spec.u is callable, we still group by regimen and compile both:
     #   u_total = u_base + u_events
-    auto_group_by_events = False
+    auto_group_by_events_resolved = False
     if group_key is None and group_spec_builder is None:
-        auto_group_by_events = any(((c.meta or {}).get('dose_events', None)) for c in cases)
+        if auto_group_by_events is None:
+            auto_group_by_events_resolved = any(((c.meta or {}).get('dose_events', None)) for c in cases)
+        else:
+            auto_group_by_events_resolved = bool(auto_group_by_events)
 
     engine_kind, mgr = _make_manager(model, runner_spec)
 
     # Internal auto-grouping by regimen when dose_events are present.
     # Resolve the grouped policy after manager construction so the policy may
     # inspect engine/model-specific dimensions when needed.
-    if auto_group_by_events and engine_kind in ("lin", "split", "nl"):
+    if auto_group_by_events_resolved and engine_kind in ("lin", "split", "nl"):
         policy = grouping_by_regimen_for_runner(
             engine_kind=engine_kind,
             mgr=mgr,

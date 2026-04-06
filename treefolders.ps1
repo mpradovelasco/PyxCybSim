@@ -1,4 +1,4 @@
-# En la carpeta de interés
+﻿# En la carpeta de interés
 # .\treefolders.ps1 
 param(
     [string]$Ruta = ".",

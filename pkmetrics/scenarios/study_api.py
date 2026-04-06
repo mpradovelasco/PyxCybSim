@@ -299,6 +299,7 @@ def subjects(
     subject_id_key: str = "subject_id",
     subject_id_in_overrides: bool = False,
     meta_seed_key: str = "mc_seed",
+    allow_empty_draw: bool = False,
     name: str = "subjects",
     children: Sequence[LevelSpec] = (),
 ) -> LevelSpec:
@@ -312,6 +313,7 @@ def subjects(
             subject_id_key=subject_id_key,
             subject_id_in_overrides=subject_id_in_overrides,
             meta_seed_key=meta_seed_key,
+            allow_empty_draw=allow_empty_draw,
         ),
         children=tuple(children),
     )

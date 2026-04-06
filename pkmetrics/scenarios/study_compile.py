@@ -61,6 +61,7 @@ class MonteCarloPayload:
     subject_id_key: str = "subject_id"
     subject_id_in_overrides: bool = False
     meta_seed_key: str = "mc_seed"
+    allow_empty_draw: bool = False
 
 
 # ---------------------------------------------------------------------
@@ -207,6 +208,7 @@ def compile_level(level: Any) -> SweepPlan:
             meta_seed_key=payload.meta_seed_key,
             subject_id_key=payload.subject_id_key,
             subject_id_in_overrides=payload.subject_id_in_overrides,
+            allow_empty_draw=payload.allow_empty_draw,
         )
 
     elif kind == "arms":

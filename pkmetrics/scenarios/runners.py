@@ -146,6 +146,7 @@ from typing import (
 
 import numpy as np
 import traceback as _tb_mod
+import warnings
 
 from pkmetrics.models_py.linmodels import _is_qty
 
@@ -164,6 +165,7 @@ from .input_compiler import (
 )
 
 Backend = Literal["serial", "joblib"]
+UnknownOverridePolicy = Literal["error", "warn", "ignore"]
 
 
 # -------------------------
@@ -191,6 +193,10 @@ class RunnerSpec:
     fail_fast:
         If True, batch-level exceptions are raised immediately.
         If False, batch failures fallback to serial per-case execution and return FailedCase.
+    unknown_override_policy:
+        Policy applied when a case carries override keys not present in
+        ``model.params``. Use ``"error"`` by default to avoid silent no-op
+        Monte Carlo draws caused by typos or unsupported keys.
     """
 
     backend: Backend = "serial"
@@ -199,6 +205,7 @@ class RunnerSpec:
     chunk_size: Optional[int] = None
     cache: Dict[str, Any] = field(default_factory=dict)
     fail_fast: bool = False
+    unknown_override_policy: UnknownOverridePolicy = "error"
 
     def __post_init__(self) -> None:
         if self.n_workers <= 0:
@@ -209,6 +216,10 @@ class RunnerSpec:
             raise ValueError("chunk_size must be positive")
         if self.n_chunks is not None and self.chunk_size is not None:
             raise ValueError("Provide at most one of n_chunks or chunk_size")
+        if self.unknown_override_policy not in ("error", "warn", "ignore"):
+            raise ValueError(
+                "unknown_override_policy must be 'error', 'warn', or 'ignore'"
+            )
 
 
 @dataclass(frozen=True)
@@ -239,6 +250,13 @@ def _format_exception_message(exc: BaseException) -> str:
         return f"{msg}\nTRACEBACK:\n{tb}"
     return tb
 
+
+class RunnerValidationError(ValueError):
+    """Base validation error for runner inputs."""
+
+
+class UnknownOverrideKeysError(RunnerValidationError):
+    """Case contains override keys not present in model.params."""
 
 
 # -------------------------
@@ -298,7 +316,7 @@ def _compile_pwconst_from_dose_events(
         n_state=n_guess,
         t_unit=t_unit,
         u_unit=u_unit,
-        A_out_unit=A_out_unit,
+        canonical_A_unit=A_unit,
     )
     if ci.pw_times is None or ci.pw_values is None:
         return [0.0], np.zeros((1, m_guess), dtype=float)
@@ -890,6 +908,38 @@ def _case_tag(case: Case) -> Optional[str]:
     return str(cid) if cid is not None else None
 
 
+def _case_debug_label(case: Case) -> str:
+    cid = case.meta.get("case_id", None)
+    if cid is not None:
+        return f"case_id={cid}"
+    path = case.meta.get("path", None)
+    if path:
+        return f"path={path!r}"
+    return "<unknown case>"
+
+
+def _validated_param_overrides(
+    model: Any,
+    case: Case,
+    *,
+    runner_spec: RunnerSpec,
+) -> Dict[str, Any]:
+    param_overrides, extra = _split_overrides(model, dict(case.overrides))
+    if not extra:
+        return param_overrides
+
+    msg = (
+        f"Unknown override keys for {_case_debug_label(case)}: {sorted(extra)}. "
+        "These keys are not present in model.params and would be ignored, "
+        "which can silently make Monte Carlo runs identical."
+    )
+    if runner_spec.unknown_override_policy == "error":
+        raise UnknownOverrideKeysError(msg)
+    if runner_spec.unknown_override_policy == "warn":
+        warnings.warn(msg, stacklevel=3)
+    return param_overrides
+
+
 # -------------------------
 # Linear execution
 # -------------------------
@@ -910,7 +960,7 @@ def _run_linear(
 
     jobs = []
     for c in cases:
-        param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+        param_overrides = _validated_param_overrides(mgr.model, c, runner_spec=runner_spec)
         jobs.append(SimJob(overrides=param_overrides, variant=mgr.variant_default, tag=_case_tag(c)))
 
     try:
@@ -927,7 +977,7 @@ def _run_linear(
     except Exception:
         if runner_spec.fail_fast:
             raise
-        return _fallback_serial_linear(mgr, cases, spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_out_unit)
+        return _fallback_serial_linear(mgr, cases, spec, runner_spec=runner_spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_out_unit)
 
 
 def _run_linear_grouped(
@@ -966,7 +1016,7 @@ def _run_linear_grouped(
         for i in idxs:
             c = cases[i]
             cases_g.append(c)
-            param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+            param_overrides = _validated_param_overrides(mgr.model, c, runner_spec=runner_spec)
             jobs_g.append(SimJob(overrides=param_overrides, variant=mgr.variant_default, tag=_case_tag(c)))
 
         try:
@@ -989,7 +1039,7 @@ def _run_linear_grouped(
                 c = cases[i]
                 try:
                     r = mgr.run_one(
-                        _split_overrides(mgr.model, dict(c.overrides))[0],
+                        _validated_param_overrides(mgr.model, c, runner_spec=runner_spec),
                         spec_g,
                         tag=_case_tag(c),
                         return_params=return_params,
@@ -1010,6 +1060,7 @@ def _fallback_serial_linear(
     cases: Sequence[Case],
     spec: Any,
     *,
+    runner_spec: RunnerSpec,
     return_params: bool,
     return_mats: bool,
     t_unit: Any,
@@ -1019,7 +1070,7 @@ def _fallback_serial_linear(
     for c in cases:
         try:
             r = mgr.run_one(
-                _split_overrides(mgr.model, dict(c.overrides))[0],
+                _validated_param_overrides(mgr.model, c, runner_spec=runner_spec),
                 spec,
                 tag=_case_tag(c),
                 return_params=return_params,
@@ -1051,7 +1102,13 @@ def _run_nl(
 ) -> List[RunOutcome]:
     from .engines.simulation_manager_nl import SimJobNL
 
-    jobs = [SimJobNL(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)) for c in cases]
+    jobs = [
+        SimJobNL(
+            overrides=_validated_param_overrides(mgr.model, c, runner_spec=runner_spec),
+            tag=_case_tag(c),
+        )
+        for c in cases
+    ]
     try:
         results = mgr.run(
             jobs,
@@ -1066,7 +1123,7 @@ def _run_nl(
     except Exception:
         if runner_spec.fail_fast:
             raise
-        return _fallback_serial_nl(mgr, cases, spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_out_unit)
+        return _fallback_serial_nl(mgr, cases, spec, runner_spec=runner_spec, return_params=return_params, return_mats=return_mats, t_unit=t_unit, A_out_unit=A_out_unit)
 
 
 def _run_nl_grouped(
@@ -1103,7 +1160,12 @@ def _run_nl_grouped(
         jobs_g: List[Any] = []
         for i in idxs:
             c = cases[i]
-            jobs_g.append(SimJobNL(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)))
+            jobs_g.append(
+                SimJobNL(
+                    overrides=_validated_param_overrides(mgr.model, c, runner_spec=runner_spec),
+                    tag=_case_tag(c),
+                )
+            )
 
         try:
             results_g = mgr.run(
@@ -1125,7 +1187,10 @@ def _run_nl_grouped(
                 try:
                     r = mgr.run_one(
                         spec_g,
-                        type(jobs_g[0])(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)),
+                        type(jobs_g[0])(
+                            overrides=_validated_param_overrides(mgr.model, c, runner_spec=runner_spec),
+                            tag=_case_tag(c),
+                        ),
                         return_params=return_params,
                         t_unit=t_unit,
                         A_out_unit=A_out_unit,
@@ -1142,6 +1207,7 @@ def _fallback_serial_nl(
     cases: Sequence[Case],
     spec: Any,
     *,
+    runner_spec: RunnerSpec,
     return_params: bool,
     return_mats: bool,
     t_unit: Any,
@@ -1154,7 +1220,10 @@ def _fallback_serial_nl(
 
             r = mgr.run_one(
                 spec,
-                SimJobNL(overrides=_split_overrides(mgr.model, dict(c.overrides))[0], tag=_case_tag(c)),
+                SimJobNL(
+                    overrides=_validated_param_overrides(mgr.model, c, runner_spec=runner_spec),
+                    tag=_case_tag(c),
+                ),
                 return_params=return_params,
                 t_unit=t_unit,
                 A_out_unit=A_out_unit,
@@ -1206,7 +1275,7 @@ def _run_split_grouped(
         jobs_g: List[SimJobSplit] = []
         for i in idxs:
             c = cases[i]
-            param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+            param_overrides = _validated_param_overrides(mgr.model, c, runner_spec=runner_spec)
             jobs_g.append(SimJobSplit(overrides=param_overrides, tag=_case_tag(c)))
 
         try:
@@ -1228,7 +1297,7 @@ def _run_split_grouped(
             for i in idxs:
                 c = cases[i]
                 try:
-                    param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+                    param_overrides = _validated_param_overrides(mgr.model, c, runner_spec=runner_spec)
                     r = mgr.run(
                         [SimJobSplit(overrides=param_overrides, tag=_case_tag(c))],
                         spec_g,
@@ -1258,7 +1327,7 @@ def _run_split(
 
     jobs: List[SimJobSplit] = []
     for c in cases:
-        param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+        param_overrides = _validated_param_overrides(mgr.model, c, runner_spec=runner_spec)
         jobs.append(SimJobSplit(overrides=param_overrides, tag=_case_tag(c)))
     try:
         results = mgr.run(
@@ -1277,7 +1346,7 @@ def _run_split(
         out: List[RunOutcome] = []
         for c in cases:
             try:
-                param_overrides, _extra = _split_overrides(mgr.model, dict(c.overrides))
+                param_overrides = _validated_param_overrides(mgr.model, c, runner_spec=runner_spec)
                 r = mgr.run(
                     [SimJobSplit(overrides=param_overrides, tag=_case_tag(c))],
                     spec,

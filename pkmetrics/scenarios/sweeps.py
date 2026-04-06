@@ -23,11 +23,20 @@ The runner/engines will consume the generated ``Case`` objects.
 
 from __future__ import annotations
 
+from collections.abc import Mapping as AbcMapping
 from dataclasses import dataclass
 from itertools import product
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Protocol, Sequence, Tuple, Union
 
 import numpy as np
+
+
+class SweepValidationError(ValueError):
+    """Base validation error for sweep definitions."""
+
+
+class MonteCarloSamplerError(SweepValidationError):
+    """Invalid or suspicious output from a Monte Carlo sampler."""
 
 
 # -------------------------
@@ -248,20 +257,56 @@ SamplerOut = Union[Dict[str, Any], IterItem]
 Sampler = Callable[[np.random.Generator, Mapping[str, Any], int], SamplerOut]
 
 
+def _normalize_mc_sampler_output(
+    out: SamplerOut,
+    *,
+    node_name: str,
+    draw_index: int,
+) -> IterItem:
+    if isinstance(out, tuple):
+        if len(out) != 2:
+            raise MonteCarloSamplerError(
+                f"MonteCarloNode {node_name!r}, draw {draw_index}: "
+                "the sampler must return either a mapping of overrides or "
+                "a pair (overrides, meta)."
+            )
+        od, md = out
+    else:
+        od, md = out, {}
+
+    if not isinstance(od, AbcMapping):
+        raise MonteCarloSamplerError(
+            f"MonteCarloNode {node_name!r}, draw {draw_index}: "
+            f"overrides must be a mapping, got {type(od).__name__}."
+        )
+
+    if not isinstance(md, AbcMapping):
+        raise MonteCarloSamplerError(
+            f"MonteCarloNode {node_name!r}, draw {draw_index}: "
+            f"meta must be a mapping, got {type(md).__name__}."
+        )
+
+    return dict(od), dict(md)
+
+
 @dataclass(frozen=True)
 class MonteCarloNode:
     """Monte Carlo sampling level.
 
     This node delegates sampling to a user-provided callable.
 
-    The sampler is called as ``sampler(rng, ctx)`` and may return either:
-    - overrides_delta (dict)
+    The sampler is called as ``sampler(rng, ctx, i)`` and may return either:
+    - overrides_delta (mapping)
     - (overrides_delta, meta_delta)
 
     This supports correlated sampling by using the RNG and ctx, e.g.:
     - draw z ~ N(mu, Sigma) via ``rng.multivariate_normal`` and set
       ``CL = exp(z[0])``, ``grade = z[1]``
     - or use SciPy copulas/stats.
+
+    By default, a draw returning both empty overrides and empty metadata is
+    rejected because it would create a silent Monte Carlo no-op. Set
+    ``allow_empty_draw=True`` only when this behaviour is intentional.
     """
 
     name: str
@@ -271,6 +316,7 @@ class MonteCarloNode:
     meta_seed_key: str = "mc_seed"
     subject_id_key: Optional[str] = None
     subject_id_in_overrides: bool = False
+    allow_empty_draw: bool = False
 
     def iter_items(self, ctx: Mapping[str, Any], *, rng: np.random.Generator) -> Iterable[IterItem]:
         # Optional per-node seed to isolate streams (useful when reusing a plan).
@@ -280,14 +326,21 @@ class MonteCarloNode:
             rng_local = rng
 
         for i in range(self.n):
-            out = self.sampler(rng_local, ctx, i)
-            if isinstance(out, tuple) and len(out) == 2:
-                od, md = out
-            else:
-                od, md = out, {}
+            raw = self.sampler(rng_local, ctx, i)
+            od, md = _normalize_mc_sampler_output(
+                raw,
+                node_name=self.name,
+                draw_index=i,
+            )
 
-            od = dict(od)
-            md = dict(md)
+            if not self.allow_empty_draw and not od and not md:
+                raise MonteCarloSamplerError(
+                    f"MonteCarloNode {self.name!r}, draw {i}: "
+                    "the sampler returned empty overrides and empty metadata. "
+                    "This would create an effective no-op draw and can make "
+                    "all Monte Carlo simulations identical."
+                )
+
             md.setdefault("level", self.name)
             md.setdefault(self.meta_seed_key, self.seed)
 

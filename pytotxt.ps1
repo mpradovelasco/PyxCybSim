@@ -1,4 +1,6 @@
 <#
+./pytotxt.ps1 -OutputDir ".\artifacts\txt"
+
 .SYNOPSIS
 Exporta todos los archivos Python de un paquete PKMetrics a ficheros .txt con nombre tipo módulo.
 

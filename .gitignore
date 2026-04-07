@@ -24,3 +24,4 @@ __pycache__/
 /ai-shell/config/user.local.ps1
 .aider*
 /ai-shell/logs
+/artifacts/txt

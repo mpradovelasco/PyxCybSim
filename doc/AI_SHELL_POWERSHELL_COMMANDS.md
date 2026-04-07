@@ -75,14 +75,20 @@ It combines:
 - `LASTEXITCODE`
 - most recent PowerShell error
 
-Example:
+Examples:
 
 ```powershell
 pytest
 ask-last
 ```
 
+```
+python run_sim.py
+ask-last
+```
+
 Recommended use:
+
 - quick post-mortem after a failure
 - understanding why a recent command failed
 

@@ -128,9 +128,13 @@ function Replace-ProfileBlock {
     $startMarker = "# >>> ai-shell start >>>"
     $endMarker   = "# <<< ai-shell end <<<"
 
-    $content = ""
+    [string]$content = ""
+
     if (Test-Path -LiteralPath $ProfilePath) {
-        $content = Get-Content -LiteralPath $ProfilePath -Raw
+        $raw = Get-Content -LiteralPath $ProfilePath -Raw -ErrorAction SilentlyContinue
+        if ($null -ne $raw) {
+            [string]$content = $raw
+        }
     }
 
     $pattern = "(?s)" + [regex]::Escape($startMarker) + ".*?" + [regex]::Escape($endMarker)
@@ -186,10 +190,13 @@ $binDir      = Join-Path $aiShellRoot "bin"
 $configDir   = Join-Path $aiShellRoot "config"
 $logsDir     = Join-Path $aiShellRoot "logs"
 
-$profilePath = $PROFILE.CurrentUserAllHosts
-if ([string]::IsNullOrWhiteSpace($profilePath)) {
-    $profilePath = $PROFILE
-}
+
+$userDocs = [Environment]::GetFolderPath("MyDocuments")
+$canonicalProfile = Join-Path $userDocs "PowerShell\Profile.ps1"
+$pwshCurrentHostProfile = Join-Path $userDocs "PowerShell\Microsoft.PowerShell_profile.ps1"
+
+$winPsAllHostsProfile = Join-Path $userDocs "WindowsPowerShell\Profile.ps1"
+$winPsCurrentHostProfile = Join-Path $userDocs "WindowsPowerShell\Microsoft.PowerShell_profile.ps1"
 
 $binScripts = @(
     "ask.ps1",
@@ -231,8 +238,35 @@ if (-not (Test-Path -LiteralPath $profileTemplatePath)) {
 }
 
 $profileBlock = Get-Content -LiteralPath $profileTemplatePath -Raw
-$escapedRoot  = $aiShellRoot.Replace('\', '\\')
 $profileBlock = $profileBlock.Replace("__AI_SHELL_ROOT__", $aiShellRoot)
+
+$pwshHostLoaderBlock = @"
+# >>> ai-shell host-loader start >>>
+`$canonicalProfile = "$canonicalProfile"
+`$thisProfile = `$MyInvocation.MyCommand.Path
+
+if (
+    (Test-Path -LiteralPath `$canonicalProfile) -and
+    (`$canonicalProfile -ne `$thisProfile)
+) {
+    . `$canonicalProfile
+}
+# <<< ai-shell host-loader end <<<
+"@
+
+$windowsPsHostLoaderBlock = @"
+# >>> ai-shell host-loader start >>>
+`$canonicalProfile = "$canonicalProfile"
+`$thisProfile = `$MyInvocation.MyCommand.Path
+
+if (
+    (Test-Path -LiteralPath `$canonicalProfile) -and
+    (`$canonicalProfile -ne `$thisProfile)
+) {
+    . `$canonicalProfile
+}
+# <<< ai-shell host-loader end <<<
+"@
 
 Write-Step "Checking PowerShell version"
 Test-PowerShell7
@@ -263,11 +297,70 @@ Write-Step "Unblocking ai-shell scripts"
 Unblock-TreeFiles -RootPath $binDir
 Unblock-TreeFiles -RootPath $configDir
 
-Write-Step "Ensuring PowerShell profile exists"
-Ensure-ProfileFile -ProfilePath $profilePath
+function Replace-TaggedBlock {
+    param(
+        [Parameter(Mandatory)][string]$ProfilePath,
+        [Parameter(Mandatory)][string]$StartMarker,
+        [Parameter(Mandatory)][string]$EndMarker,
+        [Parameter(Mandatory)][string]$Block
+    )
 
-Write-Step "Updating PowerShell profile"
-Replace-ProfileBlock -ProfilePath $profilePath -Block $profileBlock
+    [string]$content = ""
+
+    if (Test-Path -LiteralPath $ProfilePath) {
+        $raw = Get-Content -LiteralPath $ProfilePath -Raw -ErrorAction SilentlyContinue
+        if ($null -ne $raw) {
+            [string]$content = $raw
+        }
+    }
+
+    $pattern = "(?s)" + [regex]::Escape($StartMarker) + ".*?" + [regex]::Escape($EndMarker)
+    $match   = [regex]::Match($content, $pattern)
+
+    if ($match.Success) {
+        $before = $content.Substring(0, $match.Index)
+        $after  = $content.Substring($match.Index + $match.Length)
+        $newContent = $before + $Block + $after
+
+        Set-Content -LiteralPath $ProfilePath -Value $newContent -Encoding UTF8
+        Write-Info "Replaced existing tagged block in profile."
+    }
+    else {
+        $prefix = if ([string]::IsNullOrWhiteSpace($content)) { "" } else { "`r`n" }
+        Add-Content -LiteralPath $ProfilePath -Value ($prefix + $Block + "`r`n")
+        Write-Info "Added tagged block to profile."
+    }
+}
+
+Write-Step "Ensuring PowerShell profiles exist"
+Ensure-ProfileFile -ProfilePath $canonicalProfile
+Ensure-ProfileFile -ProfilePath $pwshCurrentHostProfile
+Ensure-ProfileFile -ProfilePath $winPsAllHostsProfile
+Ensure-ProfileFile -ProfilePath $winPsCurrentHostProfile
+
+Write-Step "Updating canonical PowerShell profile"
+Replace-ProfileBlock -ProfilePath $canonicalProfile -Block $profileBlock
+
+Write-Step "Updating PowerShell 7 current-host loader"
+Replace-TaggedBlock `
+    -ProfilePath $pwshCurrentHostProfile `
+    -StartMarker "# >>> ai-shell host-loader start >>>" `
+    -EndMarker   "# <<< ai-shell host-loader end <<<" `
+    -Block $pwshHostLoaderBlock
+
+Write-Step "Updating Windows PowerShell all-hosts loader"
+Replace-TaggedBlock `
+    -ProfilePath $winPsAllHostsProfile `
+    -StartMarker "# >>> ai-shell host-loader start >>>" `
+    -EndMarker   "# <<< ai-shell host-loader end <<<" `
+    -Block $windowsPsHostLoaderBlock
+
+Write-Step "Updating Windows PowerShell current-host loader"
+Replace-TaggedBlock `
+    -ProfilePath $winPsCurrentHostProfile `
+    -StartMarker "# >>> ai-shell host-loader start >>>" `
+    -EndMarker   "# <<< ai-shell host-loader end <<<" `
+    -Block $windowsPsHostLoaderBlock
 
 Write-Step "Checking optional backend availability"
 Test-AiderInPath
@@ -275,9 +368,12 @@ Test-AiderInPath
 Write-Step "Done"
 Write-Host ""
 Write-Host "Installed ai-shell under: $aiShellRoot" -ForegroundColor Green
-Write-Host "Profile updated: $profilePath" -ForegroundColor Green
+Write-Host "Canonical profile updated: $canonicalProfile" -ForegroundColor Green
+Write-Host "PowerShell 7 current-host profile updated: $pwshCurrentHostProfile" -ForegroundColor Green
+Write-Host "Windows PowerShell all-hosts profile updated: $winPsAllHostsProfile" -ForegroundColor Green
+Write-Host "Windows PowerShell current-host profile updated: $winPsCurrentHostProfile" -ForegroundColor Green
 Write-Host ""
 Write-Host "Next steps:" -ForegroundColor Cyan
-Write-Host "  1. Restart PowerShell, or run: . `"$profilePath`""
+Write-Host "  1. Restart PowerShell, or run: . `"$canonicalProfile`""
 Write-Host "  2. Edit: `"$userLocal`""
 Write-Host "  3. Set backend/model/provider API key in user.local.ps1 as needed"

@@ -20,17 +20,40 @@ function Write-Step {
     Write-Host "==> $Message" -ForegroundColor Cyan
 }
 
+function Write-Info {
+    param([string]$Message)
+    Write-Host "    $Message" -ForegroundColor Green
+}
+
+function Write-Skip {
+    param([string]$Message)
+    Write-Host "    $Message" -ForegroundColor Yellow
+}
+
 function Ensure-Directory {
-    param([string]$Path)
+    param([Parameter(Mandatory)][string]$Path)
+
     if (-not (Test-Path -LiteralPath $Path)) {
         New-Item -ItemType Directory -Path $Path -Force | Out-Null
     }
 }
 
+function Ensure-ProfileFile {
+    param([Parameter(Mandatory)][string]$ProfilePath)
+
+    $profileDir = Split-Path -Parent $ProfilePath
+    Ensure-Directory -Path $profileDir
+
+    if (-not (Test-Path -LiteralPath $ProfilePath)) {
+        New-Item -ItemType File -Path $ProfilePath -Force | Out-Null
+        Write-Info "Created profile: $ProfilePath"
+    }
+}
+
 function Copy-TemplateFile {
     param(
-        [string]$Source,
-        [string]$Destination,
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination,
         [switch]$ForceOverwrite
     )
 
@@ -39,30 +62,67 @@ function Copy-TemplateFile {
     }
 
     if ((Test-Path -LiteralPath $Destination) -and -not $ForceOverwrite) {
-        Write-Host "    Skipping existing file: $Destination" -ForegroundColor Yellow
+        Write-Skip "Skipping existing file: $Destination"
         return
     }
 
+    $destDir = Split-Path -Parent $Destination
+    Ensure-Directory -Path $destDir
+
     Copy-Item -LiteralPath $Source -Destination $Destination -Force
-    Write-Host "    Installed: $Destination" -ForegroundColor Green
+    Write-Info "Installed: $Destination"
 }
 
-function Ensure-ProfileFile {
-    param([string]$ProfilePath)
+function Install-TemplateSet {
+    param(
+        [Parameter(Mandatory)][array]$Items,
+        [switch]$ForceOverwrite
+    )
 
-    $profileDir = Split-Path -Parent $ProfilePath
-    Ensure-Directory -Path $profileDir
+    foreach ($item in $Items) {
+        Copy-TemplateFile -Source $item.Source -Destination $item.Destination -ForceOverwrite:$ForceOverwrite
+    }
+}
 
-    if (-not (Test-Path -LiteralPath $ProfilePath)) {
-        New-Item -ItemType File -Path $ProfilePath -Force | Out-Null
-        Write-Host "    Created profile: $ProfilePath" -ForegroundColor Green
+function Unblock-TreeFiles {
+    param(
+        [Parameter(Mandatory)][string]$RootPath,
+        [string[]]$Include = @("*.ps1", "*.psm1", "*.psd1")
+    )
+
+    if (-not (Test-Path -LiteralPath $RootPath)) {
+        Write-Skip "Nothing to unblock. Path not found: $RootPath"
+        return
+    }
+
+    $files = Get-ChildItem -LiteralPath $RootPath -Recurse -File | Where-Object {
+        $name = $_.Name
+        foreach ($pattern in $Include) {
+            if ($name -like $pattern) { return $true }
+        }
+        return $false
+    }
+
+    if (-not $files) {
+        Write-Skip "No matching files to unblock under: $RootPath"
+        return
+    }
+
+    foreach ($file in $files) {
+        try {
+            Unblock-File -LiteralPath $file.FullName -ErrorAction Stop
+            Write-Info "Unblocked: $($file.FullName)"
+        }
+        catch {
+            Write-Warning "Could not unblock: $($file.FullName) - $($_.Exception.Message)"
+        }
     }
 }
 
 function Replace-ProfileBlock {
     param(
-        [string]$ProfilePath,
-        [string]$Block
+        [Parameter(Mandatory)][string]$ProfilePath,
+        [Parameter(Mandatory)][string]$Block
     )
 
     $startMarker = "# >>> ai-shell start >>>"
@@ -74,15 +134,20 @@ function Replace-ProfileBlock {
     }
 
     $pattern = "(?s)" + [regex]::Escape($startMarker) + ".*?" + [regex]::Escape($endMarker)
+    $match   = [regex]::Match($content, $pattern)
 
-    if ($content -match $pattern) {
-        $newContent = [regex]::Replace($content, $pattern, $Block)
+    if ($match.Success) {
+        $before = $content.Substring(0, $match.Index)
+        $after  = $content.Substring($match.Index + $match.Length)
+        $newContent = $before + $Block + $after
+
         Set-Content -LiteralPath $ProfilePath -Value $newContent -Encoding UTF8
-        Write-Host "    Replaced existing ai-shell block in profile." -ForegroundColor Green
-    } else {
+        Write-Info "Replaced existing ai-shell block in profile."
+    }
+    else {
         $prefix = if ([string]::IsNullOrWhiteSpace($content)) { "" } else { "`r`n" }
         Add-Content -LiteralPath $ProfilePath -Value ($prefix + $Block + "`r`n")
-        Write-Host "    Added ai-shell block to profile." -ForegroundColor Green
+        Write-Info "Added ai-shell block to profile."
     }
 }
 
@@ -91,18 +156,20 @@ function Test-PowerShell7 {
     if ($version.Major -lt 7) {
         Write-Warning "You are not running PowerShell 7+. Current version: $version"
         Write-Warning "This setup is intended for PowerShell 7 or later."
-    } else {
-        Write-Host "    PowerShell version OK: $version" -ForegroundColor Green
+    }
+    else {
+        Write-Info "PowerShell version OK: $version"
     }
 }
 
 function Test-AiderInPath {
     $cmd = Get-Command aider -ErrorAction SilentlyContinue
     if ($null -eq $cmd) {
-        Write-Host "    Aider not found in PATH." -ForegroundColor Yellow
-        Write-Host "    ai-shell will still be installed. Configure Aider later if needed." -ForegroundColor Yellow
-    } else {
-        Write-Host "    Aider found: $($cmd.Source)" -ForegroundColor Green
+        Write-Skip "Aider not found in PATH."
+        Write-Skip "ai-shell will still be installed. Configure Aider later if needed."
+    }
+    else {
+        Write-Info "Aider found: $($cmd.Source)"
     }
 }
 
@@ -124,33 +191,48 @@ if ([string]::IsNullOrWhiteSpace($profilePath)) {
     $profilePath = $PROFILE
 }
 
-$profileBlock = @"
-# >>> ai-shell start >>>
-`$AiShellRoot = "$aiShellRoot"
-`$AiShellCfg  = Join-Path `$AiShellRoot "config"
-`$AiShellBin  = Join-Path `$AiShellRoot "bin"
+$binScripts = @(
+    "ask.ps1",
+    "explain.ps1",
+    "ai-status.ps1",
+    "ask-file.ps1",
+    "ask-last.ps1",
+    "ask-cmd.ps1"
+)
 
-if (Test-Path (Join-Path `$AiShellCfg "ai-shell.ps1")) {
-    . (Join-Path `$AiShellCfg "ai-shell.ps1")
+$configScripts = @(
+    "ai-shell.ps1",
+    "backend.ps1"
+)
+
+$installItems = @()
+
+foreach ($name in $configScripts) {
+    $installItems += [pscustomobject]@{
+        Source      = Join-Path $templatesDir $name
+        Destination = Join-Path $configDir $name
+    }
 }
 
-if (Test-Path (Join-Path `$AiShellCfg "backend.ps1")) {
-    . (Join-Path `$AiShellCfg "backend.ps1")
+foreach ($name in $binScripts) {
+    $installItems += [pscustomobject]@{
+        Source      = Join-Path $templatesDir $name
+        Destination = Join-Path $binDir $name
+    }
 }
 
-if (Test-Path (Join-Path `$AiShellCfg "user.local.ps1")) {
-    . (Join-Path `$AiShellCfg "user.local.ps1")
+$userLocalTemplate = Join-Path $templatesDir "user.local.template.ps1"
+$userLocal         = Join-Path $configDir "user.local.ps1"
+
+$profileTemplatePath = Join-Path $templatesDir "profile.block.ps1"
+
+if (-not (Test-Path -LiteralPath $profileTemplatePath)) {
+    throw "Profile block template not found: $profileTemplatePath"
 }
 
-function ask {
-    param(
-        [Parameter(ValueFromRemainingArguments = `$true)]
-        [string[]]`$Query
-    )
-    & (Join-Path `$AiShellBin "ask.ps1") @Query
-}
-# <<< ai-shell end <<<
-"@
+$profileBlock = Get-Content -LiteralPath $profileTemplatePath -Raw
+$escapedRoot  = $aiShellRoot.Replace('\', '\\')
+$profileBlock = $profileBlock.Replace("__AI_SHELL_ROOT__", $aiShellRoot)
 
 Write-Step "Checking PowerShell version"
 Test-PowerShell7
@@ -162,24 +244,24 @@ Ensure-Directory -Path $configDir
 Ensure-Directory -Path $logsDir
 
 Write-Step "Installing template files"
-Copy-TemplateFile -Source (Join-Path $templatesDir "ai-shell.ps1") -Destination (Join-Path $configDir "ai-shell.ps1") -ForceOverwrite:$Force
-Copy-TemplateFile -Source (Join-Path $templatesDir "backend.ps1")  -Destination (Join-Path $configDir "backend.ps1")  -ForceOverwrite:$Force
-Copy-TemplateFile -Source (Join-Path $templatesDir "ask.ps1")      -Destination (Join-Path $binDir "ask.ps1")       -ForceOverwrite:$Force
-
-$userLocalTemplate = Join-Path $templatesDir "user.local.template.ps1"
-$userLocal         = Join-Path $configDir "user.local.ps1"
+Install-TemplateSet -Items $installItems -ForceOverwrite:$Force
 
 Write-Step "Ensuring user-local configuration"
 if (Test-Path -LiteralPath $userLocal) {
-    Write-Host "    Preserved existing user.local.ps1" -ForegroundColor Yellow
-} else {
+    Write-Skip "Preserved existing user.local.ps1"
+}
+else {
     if (-not (Test-Path -LiteralPath $userLocalTemplate)) {
         throw "Template file not found: $userLocalTemplate"
     }
 
     Copy-Item -LiteralPath $userLocalTemplate -Destination $userLocal -Force
-    Write-Host "    Created user.local.ps1 from user.local.template.ps1" -ForegroundColor Green
+    Write-Info "Created user.local.ps1 from user.local.template.ps1"
 }
+
+Write-Step "Unblocking ai-shell scripts"
+Unblock-TreeFiles -RootPath $binDir
+Unblock-TreeFiles -RootPath $configDir
 
 Write-Step "Ensuring PowerShell profile exists"
 Ensure-ProfileFile -ProfilePath $profilePath

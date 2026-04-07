@@ -19,6 +19,12 @@
       "description": "Test file path relative to workspace (e.g. tests/test_linmodels.py)",
       "default": "tests/test_linmodels.py"
     }
+    {
+      "id": "askPrompt",
+      "type": "promptString",
+      "description": "Question for ai-shell ask",
+      "default": "Explain this error or suggest next steps"
+    }
   ],
   "tasks": [
     {
@@ -293,6 +299,46 @@
         "me",
         "--version",
         "2.0"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    }
+    {
+      "label": "AI: Ask (PKMetrics)",
+      "type": "shell",
+      "command": "pwsh",
+      "args": [
+        "-NoLogo",
+        "-Command",
+        "ask \"${input:askPrompt}\""
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    }
+    {
+      "label": "AI: Ask about current file",
+      "type": "shell",
+      "command": "pwsh",
+      "args": [
+        "-NoLogo",
+        "-Command",
+        "ask \"Review the current file ${relativeFile}. Explain its purpose, main structure, and possible improvements.\""
       ],
       "group": "build",
       "options": {

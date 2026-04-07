@@ -20,3 +20,7 @@ __pycache__/
 /CybSim
 # Documentation in preparation in Latex
 /DocSources
+/ai-shell-deploy/user.local.ps1
+/ai-shell/config/user.local.ps1
+.aider*
+/ai-shell/logs

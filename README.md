@@ -102,7 +102,52 @@ Unfortunately, VS Code architecture prevents us from disabling this feature auto
 
 ------
 
-## 3. IDE environment (Spyder)
+## 3. Installation of ai-shell (Optional)
+
+This project includes a lightweight AI-enabled terminal interface (`ai-shell`) for PowerShell, built on top of Aider.
+
+## Overview
+The setup provides:
+
+- `ask` → natural language queries from PowerShell
+- integration with the PKMetrics repository
+- user-specific model and API configuration
+- clean separation between shared tooling and personal settings
+
+From ai-shell-deploy folder, execute:
+```
+./install-ai-shell.ps1 
+```
+to deploy the function. Or 
+```
+./install-ai-shell.ps1 -Force 
+```
+if files need to be overwritten. 
+Close and open PowerShell to activate.
+Examples of  use:
+
+```
+ask  "Hello"
+```
+It must respond something like
+```
+ai-shell is installed correctly.
+Backend status: mock backend active.
+```
+Now, we install aider in an independent python module with:
+```
+python -m pip install aider-install
+aider-install 
+aider --version
+```
+Finally:
+- Configure LLM API keys in permanent manner in aishell/config/user.local.ps1.
+- Edit ai-shell/config/ai-shell.ps1 and substitute "mock" by "aider".
+- Exit and execute a new powerShell session.
+- Test again ask "hello". Now the real backend with the selected model must respond.
+
+
+## xx. IDE environment (Spyder) - Obsolete
 
 ### Create spyder_env and install Spyder (use 6.0.x due to compatibility issues of 6.1.x) 
 

@@ -1,0 +1,31 @@
+---
+description: Workflow prompt for working directly with the linear model/system layer.
+---
+
+Use this workflow when the requested notebook should work directly with the model and realized system layers for a linear PKMetrics model.
+
+Primary reference:
+- `BuildingLTIStraube.ipynb`
+
+Scope:
+- Stay in the model/system layer unless the user explicitly asks to move upward.
+- Prefer direct model creation, parameter definition, system realization, direct simulation calls, and basic result inspection.
+- Avoid introducing simulation_manager, sweeps, datasets, or study abstractions unless explicitly requested.
+
+When generating or extending notebook cells:
+1. Identify the current state of the notebook.
+2. Reuse existing parameter and system variables when possible.
+3. Keep the notebook focused on model definition, system realization, simulation, and inspection.
+4. Make unit assumptions explicit.
+
+Recommended structure when creating starter cells:
+- title/objective
+- imports
+- parameter definition
+- model creation
+- system build
+- simulation setup
+- execution
+- compact plotting or inspection
+
+Always state when a later refactor into reusable modules would be appropriate.

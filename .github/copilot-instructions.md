@@ -38,6 +38,48 @@
   - avoid unnecessary duplication
 - For PKMetrics notebooks, prefer examples that can later be migrated into reusable Python modules.
 
+## Notebook evolution policy
+
+- Treat notebook development as incremental unless the user explicitly requests a full rewrite.
+- Before extending a notebook, inspect its current structure and identify the insertion points for new cells.
+- Preserve naming, imports, helper functions, and narrative established by the existing cells unless they are clearly inconsistent.
+- Prefer appending focused new sections over rewriting earlier sections.
+- Avoid duplicating setup, imports, or utility code across distant cells.
+- Keep the notebook executable top to bottom after every modification step.
+- When adding a new analysis layer, maintain consistency with previous cells and state any new assumptions explicitly.
+
+## Tutorial-reference policy
+
+- When a task names a tutorial notebook, inspect that notebook first and use it as the primary structural reference.
+- Reuse project-compatible imports, naming patterns, and coding idioms from the referenced tutorial when appropriate.
+- Do not copy large tutorial blocks verbatim when a shorter and clearer notebook cell is sufficient.
+- If a referenced tutorial notebook is not found, state that explicitly and proceed conservatively.
+
+
+## Prompt composition policy
+
+- Treat prompt composition as layered:
+  - model prompt sets the scientific model context
+  - workflow prompt sets the working layer or review mode
+  - overlay prompt refines the intent without changing the chosen workflow layer
+  - action prompt controls whether to create, extend, or refactor notebook cells
+- Do not silently switch workflow layers when several prompt files are active.
+- When prompts are combined, preserve the workflow layer unless the user explicitly requests a change.
+- If a review workflow is active, diagnose across all relevant layers before proposing edits.
+
+## Cross-layer notebook review policy
+
+- Some notebook reviews necessarily span multiple layers.
+- For failing notebooks or notebooks with scientifically suspicious results, inspect the whole notebook first and build a short map of the layers involved.
+- Distinguish clearly between:
+  - computational errors
+  - API or orchestration errors
+  - units or dimension errors
+  - scientific or physiological plausibility issues
+  - presentation or interpretation artifacts
+- When fixing a notebook review issue, apply the smallest coherent set of edits across the affected cells.
+- Preserve valid parts of the notebook and avoid broad rewrites unless explicitly requested.
+
 ## Testing and formatting
 
 - Prefer changes that remain compatible with existing Ruff and pytest workflows.

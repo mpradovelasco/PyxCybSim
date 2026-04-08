@@ -147,6 +147,140 @@ Finally:
 - Test again ask "hello". Now the real backend with the selected model must respond.
 
 
+
+## 4. PKMetrics Copilot prompt pack
+
+This pack provides a reusable prompt-file layout for GitHub Copilot in VS Code, oriented to incremental notebook work in PKMetrics.
+
+### Folder layout
+
+- `.github/copilot-instructions.md`
+- `.github/prompts/*.prompt.md`
+
+### Prompt families
+
+#### 1. Base model prompts
+
+- `model-straube-lti`
+- `model-straube-nl`
+
+These set the scientific/model context and point Copilot to the relevant tutorial notebook.
+
+#### 2. Workflow prompts
+
+Single-layer workflows:
+- `flow-model-lti`
+- `flow-model-nl`
+- `flow-sim-lti`
+- `flow-sim-nl`
+- `flow-sim-hybrid`
+- `flow-sweeps`
+- `flow-datasets`
+- `flow-study`
+- `flow-pknca`
+- `flow-metrics-lti`
+
+Cross-layer review workflows:
+- `review-failing-nb`
+- `review-domain-nb`
+
+The review workflows are intentionally **not** tied to a single layer. They first build a short layer map of the notebook and only then propose minimal fixes.
+
+#### 3. Overlay prompts
+
+- `overlay-op`
+- `overlay-hierarchy`
+- `overlay-results`
+
+Overlays refine the current intent without changing the chosen workflow layer.
+
+#### 4. Action prompts
+
+- `action-start`
+- `action-extend`
+- `action-refactor-section`
+
+Action prompts control how Copilot should modify the notebook in the current turn.
+
+### Recommended composition
+
+Use at most:
+- 1 base model prompt
+- 1 workflow prompt
+- optionally 1 overlay
+- optionally 1 action prompt
+
+Good examples:
+
+```text
+/model-straube-lti
+/flow-sim-lti
+/action-start
+Create the initial cells for a baseline linear experiment.
+```
+
+```text
+/model-straube-nl
+/flow-model-nl
+/overlay-op
+/action-extend
+Extend the current notebook with three operating points and a compact comparison plot.
+```
+
+```text
+/flow-datasets
+/overlay-hierarchy
+/action-extend
+Add cohorts, subjects, therapies, and a compact summary of results.
+```
+
+```text
+/review-failing-nb
+Review the current notebook, find the first causal failure path, and propose the smallest coherent fix.
+```
+
+```text
+/review-domain-nb
+Use the attached behavior note as the expert criterion and review the notebook for scientific plausibility.
+```
+
+### Tutorial notebooks expected by the prompts
+
+The prompts refer to these notebooks by name:
+
+- `BuildingNonLinStraube.ipynb`
+- `BuildingLTIStraube.ipynb`
+- `SimulationManager_LinModel.ipynb`
+- `SimulationManager_NonLinModel.ipynb`
+- `SimulationManager_Hybrid.ipynb`
+- `Sweep_Runners.ipynb`
+- `Hybrid_dataset.ipynb`
+- `Hybrid_studyAPI.ipynb`
+- `PKNCA_dataset.ipynb` (future)
+- `Metrics_Pattern.ipynb` (future)
+
+If one of them is renamed later, update the corresponding `.prompt.md` file manually.
+
+### Design principles encoded
+
+- incremental notebook construction
+- executable top-to-bottom notebooks
+- small focused cells
+- explicit unit and modeling assumptions
+- preservation of PKMetrics architectural boundaries
+- minimal diffs when extending or reviewing notebooks
+- cross-layer diagnosis for notebook review workflows
+
+### Suggested workflow in practice
+
+1. Start with a model prompt and a workflow prompt.
+2. Use `action-start` to get the first executable scaffold.
+3. Grow the notebook incrementally with `action-extend`.
+4. Add an overlay only when the intent becomes systematic.
+5. Use a review workflow when the notebook fails or when results are not scientifically plausible.
+
+
+
 ## xx. IDE environment (Spyder) - Obsolete
 
 ### Create spyder_env and install Spyder (use 6.0.x due to compatibility issues of 6.1.x) 

@@ -49,3 +49,28 @@
 - Be concise, technical, and explicit.
 - When uncertain, state assumptions clearly.
 - Prefer actionable next steps over generic explanations.
+
+## Execution policy for Copilot
+
+- Before proposing edits, identify the affected architectural layer(s).
+- For changes in simulation code, explicitly state:
+  - preserved API contracts
+  - unit assumptions
+  - numerical assumptions
+- Prefer minimal diffs.
+- When modifying behavior, also suggest corresponding pytest coverage.
+- Do not edit unrelated files.
+- Do not introduce broad renaming or structural refactors unless explicitly requested.
+- When uncertainty exists, stop and surface assumptions instead of guessing.
+
+## Project-specific safeguards
+
+- In PKMetrics, preserve the separation between:
+  - reusable model templates
+  - realized systems
+  - simulation specifications
+  - execution engines
+  - exported datasets and metrics
+- Never silently convert or reinterpret time, amount, or input units.
+- Do not merge orchestration concerns into model definitions.
+- In notebooks, prefer examples that can later migrate into reusable modules.

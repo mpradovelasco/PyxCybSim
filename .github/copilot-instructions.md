@@ -28,6 +28,27 @@
 - When modifying simulation or metrics code, preserve current API contracts unless explicitly requested.
 - Prefer incremental changes over broad refactors.
 
+## Model-module generation policy
+
+- When asked to create or revise a model `.py` file, stay in the model-definition layer unless the user explicitly requests broader changes.
+- Inspect the referenced template and all user-named source modules before proposing edits.
+- Preserve the public PKMetrics construction pattern for the requested model class:
+  - LTI: parameter dataclass + `nominal_params()` + top-level matrix builder + `make_model()`
+  - NL: parameter dataclass + `nominal_params()` + `build_rhs()` + `make_model()`
+  - Hybrid when requested: `build_hybrid()` + `make_model_hybrid()`
+- Keep top-level builder functions picklable for multiprocessing.
+- Keep numerical kernels float-only inside matrix builders, RHS functions, and additive non-linear terms.
+- Preserve explicit model metadata in `meta`, especially units, state names, input names, and `variant` when applicable.
+- For LTI models with core/extended realizations, preserve the `meta["core"]` schema expected by `LinSystem.core()`.
+- Do not move orchestration, study, dataset, or metrics concerns into model modules.
+
+## Reference-source policy for models
+
+- When a task names one or more reference model files, inspect them first and use them as the primary structural reference.
+- Reuse project-compatible imports, naming patterns, builder signatures, and metadata conventions from the referenced modules when appropriate.
+- Do not copy large source blocks verbatim when a shorter and clearer implementation is sufficient.
+- If the reference sources are structurally inconsistent, surface the inconsistency explicitly before generating the final module.
+
 ## Notebooks
 
 - Generate notebooks only when explicitly useful.
@@ -54,7 +75,6 @@
 - Reuse project-compatible imports, naming patterns, and coding idioms from the referenced tutorial when appropriate.
 - Do not copy large tutorial blocks verbatim when a shorter and clearer notebook cell is sufficient.
 - If a referenced tutorial notebook is not found, state that explicitly and proceed conservatively.
-
 
 ## Prompt composition policy
 
@@ -116,3 +136,20 @@
 - Never silently convert or reinterpret time, amount, or input units.
 - Do not merge orchestration concerns into model definitions.
 - In notebooks, prefer examples that can later migrate into reusable modules.
+
+## LTI-template conventions
+
+- When a model template uses an explicit sentinel such as `UNSET`, preserve it for required parameters that still lack scientific values.
+- Do not silently replace undefined required physiological or PK parameters with arbitrary defaults.
+- For LTI templates, check the built realization with `is_hurwitz(...)` when the template or reference module uses that stability guardrail.
+- Treat `Kext` as a generic extension concept:
+  - often it adds a depot,
+  - but it may instead add extra tissues or compartments,
+  - or combine several extensions.
+- When a model is explicitly mammillary, preserve the mammillary core structure unless the user requests a more general topology.
+- When a model is explicitly PBPK flow-limited, keep the amount-coordinate derivation visible and preserve the interpretation of perfusion, partition, free fraction, and intrinsic clearance.
+
+## Reference-source policy for model templates
+
+- If the user asks for a model based on a specific template file such as `modelLTI_mammillary.py` or `modelLTI_pbpk_flt.py`, follow that template more closely than generic examples.
+- Reuse the undefined-parameter convention, stability checks, and extension semantics of the chosen template unless the user explicitly overrides them.

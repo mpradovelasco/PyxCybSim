@@ -150,14 +150,14 @@ Finally:
 
 ## 4. PKMetrics Copilot prompt pack
 
-This pack provides a reusable prompt-file layout for GitHub Copilot in VS Code, oriented to incremental notebook work in PKMetrics.
+This pack provides a reusable prompt-file layout for GitHub Copilot in VS Code, oriented to incremental notebook work and model creation in PKMetrics.
 
 ### Folder layout
 
 - `.github/copilot-instructions.md`
 - `.github/prompts/*.prompt.md`
 
-### Prompt families
+### Prompt families for Notebook creation
 
 #### 1. Base model prompts
 
@@ -278,6 +278,36 @@ If one of them is renamed later, update the corresponding `.prompt.md` file manu
 3. Grow the notebook incrementally with `action-extend`.
 4. Add an overlay only when the intent becomes systematic.
 5. Use a review workflow when the notebook fails or when results are not scientifically plausible.
+
+
+
+### Prompt families for models creation
+
+### 1. Included templates:
+- `modelLTI.py`: generic LTI template
+- `modelLTI_mammillary.py`: mammillary LTI template with generic extension
+- `modelLTI_pbpk_flt.py`: flow-limited PBPK LTI template with n tissues
+- `modelNL.py`: generic non-linear / hybrid template
+
+### 2. Prompt files for model families:
+- `.github/prompts/flow-create-model-py.prompt.md`
+- `.github/prompts/create-model-lti.prompt.md`
+- `.github/prompts/create-model-lti-mammillary.prompt.md`
+- `.github/prompts/create-model-lti-pbpk-flt.prompt.md`
+- `.github/prompts/create-model-nl.prompt.md`
+- `.github/prompts/create-model-hybrid.prompt.md`
+
+Recommended slash commands:
+- generic linear model -> `/create-model-lti`
+- mammillary linear model -> `/create-model-lti-mammillary`
+- PBPK FLT linear model -> `/create-model-lti-pbpk-flt`
+- pure non-linear model -> `/create-model-nl`
+- hybrid non-linear model -> `/create-model-hybrid`
+
+### 3. Shared conventions preserved by the templates:
+- explicit `UNSET` sentinel for required parameters with no supplied value
+- `is_hurwitz(...)` checks in the dedicated LTI templates
+- `Kext` treated as a generic extension, not only as a depot extension
 
 
 

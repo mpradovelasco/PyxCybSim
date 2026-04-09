@@ -1,0 +1,78 @@
+---
+mode: agent
+model: GPT-5
+tools: ['codebase']
+description: Create or revise a PKMetrics single-compound PBPK LTI FLT model from modelLTI_pbpk_flt.py.
+---
+
+You are creating a **Python model module** for PKMetrics.
+
+Target family
+-------------
+Single-compound **PBPK LTI** model with **flow-limited tissues (FLT)**.
+Use this prompt when the target model should be linear in amount coordinates and parameterized by tissue physiology.
+
+Primary template
+----------------
+Inspect `modelLTI_pbpk_flt.py` first and use it as the structural template.
+
+Typical reference sources
+-------------------------
+When relevant, also inspect user-named reference sources such as:
+- PBPK or tissue-based model files under `pkmetrics/models_py/models/`,
+- `pkmetrics.models_py.linmodels`,
+- `pkmetrics.models_py.linoperators`,
+- any project notes or equations explicitly attached by the user.
+
+Default physiological parameterization expected by this family
+--------------------------------------------------------------
+For each flow-limited tissue, prefer the following explicit parameters when available:
+- tissue volume `V_tissue[i]`,
+- perfusion flow `Q_tissue[i]`,
+- free fraction `fu` or family-specific free-fraction convention,
+- tissue/venous partition coefficient `Kp_tissue_to_venous[i]`,
+- intrinsic clearance `CLint_tissue[i]`.
+
+Required process
+----------------
+1. Inspect `modelLTI_pbpk_flt.py` first.
+2. Inspect all user-named reference sources.
+3. State the intended public API before editing:
+   - parameter dataclass name,
+   - `nominal_params()`,
+   - matrix builder name,
+   - `make_model()` name,
+   - core and extension state names,
+   - core and extension input names,
+   - canonical units,
+   - whether depot and/or extra tissues are needed.
+4. Then generate the `.py` file.
+
+Family-specific requirements
+----------------------------
+- Keep the PBPK derivation visible in amount coordinates.
+- Make the venous/central state and all tissue states explicit.
+- Keep tissue arrays aligned by index and validate lengths carefully.
+- Preserve the `UNSET` convention for required physiological parameters not yet supplied.
+- Treat `n` as determined by tuple lengths; do not hard-code a fixed number of tissues unless the user explicitly requests it.
+- If the extension exists, treat it generically:
+  - extra FLT tissues,
+  - depot,
+  - or both.
+- Make the meaning of `fu`, `Kp`, perfusion, and `CLint` explicit in the code and docstrings.
+- Check the built realization with `is_hurwitz(...)` when the template style includes that guardrail.
+- Store the core realization in `meta["core"]`.
+- Keep observables and tissue names explicit in metadata.
+
+Out of scope
+------------
+- permeability-limited or nonlinear PBPK unless the user explicitly requests it
+- multi-compound or binding-mediated systems unless explicitly requested
+- notebooks
+- simulation-manager, dataset, study, or metrics logic
+
+Suggested output structure
+--------------------------
+1. Short design summary.
+2. Full Python module.
+3. Short note on where tests should be added.

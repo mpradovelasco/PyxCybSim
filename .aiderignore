@@ -1,0 +1,18 @@
+# Binary/scientific artifacts
+*.mat
+*.fmu
+*.h5
+*.hdf5
+*.parquet
+*.pkl
+*.pickle
+*.feather
+*.npy
+*.npz
+
+# Generated outputs / heavy data
+sim_output/
+data/
+
+# Optional: notebook checkpoints and temp artifacts
+.ipynb_checkpoints/

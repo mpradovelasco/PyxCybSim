@@ -153,3 +153,15 @@
 
 - If the user asks for a model based on a specific template file such as `modelLTI_mammillary.py` or `modelLTI_pbpk_flt.py`, follow that template more closely than generic examples.
 - Reuse the undefined-parameter convention, stability checks, and extension semantics of the chosen template unless the user explicitly overrides them.
+
+## Session persistence rule
+
+When a prompt contains a `Persistence (MANDATORY)` section:
+
+- Always create the file
+- Always respect the requested path pattern
+- Always derive the filename from the actual task content
+- Never skip file creation
+- Never overwrite an existing session note; create a versioned name instead
+- Report the exact saved path at the end
+

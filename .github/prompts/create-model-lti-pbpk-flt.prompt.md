@@ -1,6 +1,5 @@
 ---
 mode: agent
-model: GPT-5
 tools: ['codebase']
 description: Create or revise a PKMetrics single-compound PBPK LTI FLT model from modelLTI_pbpk_flt.py.
 ---

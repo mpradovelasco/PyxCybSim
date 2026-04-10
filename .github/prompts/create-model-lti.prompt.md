@@ -1,6 +1,5 @@
 ---
 mode: agent
-model: GPT-5
 tools: ['codebase']
 description: Create or revise a generic PKMetrics linear model module from modelLTI.py.
 ---

@@ -1,6 +1,5 @@
 ---
 mode: agent
-model: GPT-5
 tools: ['codebase']
 description: Create or revise a PKMetrics mammillary LTI model module from modelLTI_mammillary.py.
 ---

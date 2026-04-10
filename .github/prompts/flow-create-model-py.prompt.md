@@ -1,6 +1,5 @@
 ---
 mode: agent
-model: GPT-5
 tools: ['codebase']
 description: Create or revise a PKMetrics Python model module from a template and reference sources.
 ---
@@ -36,6 +35,34 @@ Required process
    - canonical units,
    - whether a core/extended split or hybrid decomposition is needed.
 5. Then generate the `.py` module.
+6. Perform a **mandatory smoke validation** of the generated model using its nominal parameters.
+   - Do not create a notebook for this validation.
+   - Load the model through its public factory (`make_model(...)`, `make_model_hybrid(...)`, or equivalent).
+   - Instantiate `nominal_params()`.
+   - Build the model and run a minimal simulation over **24 h** using the existing PKMetrics execution path appropriate to the model family.
+   - Use a simple, scientifically admissible test scenario that is consistent with the model semantics:
+     - for LTI models, a small pulse / bolus-compatible setup or a simple admissible input,
+     - for NL models, a minimal admissible input and initial condition,
+     - for hybrid models, validate both the build and one executable simulation path.
+   - Check at least:
+     - state dimension consistency,
+     - matrix / RHS shape consistency,
+     - successful execution without runtime errors,
+     - finite trajectories,
+     - no obvious non-physical sign/pathology when the model is meant to represent amounts.
+7. If the smoke validation fails:
+   - revise the model,
+   - re-run the validation,
+   - and only then present the final module.
+8. Briefly report the validation scenario and outcome in the final response.
+9. Persist the smoke-validation artifacts in the workspace.
+   - Save the smoke script used for validation.
+   - Save a short markdown or text report with the validation scenario and outcome.
+   - Prefer a deterministic location such as:
+     - `tests/smoke/<model_name>_smoke.py`
+     - `tests/smoke/<model_name>_smoke_report.md`
+   - If tabular outputs are produced, save them under:
+     - `tests/smoke/artifacts/`
 
 PKMetrics conventions that must be preserved
 --------------------------------------------
@@ -95,7 +122,9 @@ Output policy
 - Keep the file ready to save under the project tree.
 - Do not emit notebook cells.
 - Do not introduce unrelated refactors.
+- Include the result of the mandatory 24 h smoke validation in the final response.
 - If some scientific or structural choice is underdetermined, stop and state the missing assumption instead of guessing.
+- The final response must include the exact paths of the saved smoke-validation artifacts.
 
 Suggested output structure
 --------------------------

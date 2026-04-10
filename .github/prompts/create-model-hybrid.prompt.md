@@ -1,6 +1,5 @@
 ---
 mode: agent
-model: GPT-5
 tools: ['codebase']
 description: Create or revise a PKMetrics non-linear model module with hybrid decomposition from modelNL.py.
 ---

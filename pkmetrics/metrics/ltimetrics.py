@@ -458,73 +458,173 @@ def Vss_mamillary_padm(
     V1: float,
     *,
     central_idx: int = 1,   # 1-based
-    adm_idxs: list[int] | None = None,   # 1-based periféricos con administración
+    adm_idxs: list[int] | None = None,   # 1-based periféricos con administración adicional
     eps: float = 1e-12,
     check_structure: bool = False,
     check_convention: bool = True,
+    validate_general: bool = True,
+    validate_rtol: float = 1e-10,
+    validate_atol: float = 1e-12,
 ) -> float:
+    r"""
+    Exact Vss for mammillary systems with elimination only in the central compartment
+    and equal administration weights in the active administration compartments.
+
+    This is a convenience wrapper around :func:`Vss_mamillary_weighted`. It assumes
+    one unit administration in the central compartment plus one unit administration
+    in each peripheral compartment listed in ``adm_idxs``.
+
+    If ``J = {central} ∪ adm_idxs`` and all active administration channels have equal
+    weight, then
+
+        Vss = V1 * (1 + Σ_{i>=2} k_{1i}/k_{i1} + (k10/|J|) Σ_{j in J, j>=2} 1/k_{j1}).
+
+    Parameters
+    ----------
+    K, V1, central_idx, eps, check_structure, check_convention
+        Same meaning as in :func:`Vss_mamillary_weighted`.
+    adm_idxs : list[int] or None, optional (1-based)
+        Peripheral compartments with additional administration, each one with the
+        same weight as the central administration. The central compartment, if
+        provided, is ignored.
+    validate_general : bool, optional
+        If True, validate automatically against :func:`Vss_general_matrix`.
+    validate_rtol, validate_atol : float, optional
+        Relative and absolute tolerances for the automatic validation.
+
+    Returns
+    -------
+    float
+        Exact steady-state volume of distribution Vss for the specified equal-weight
+        administration pattern.
     """
-    Compute Vss for mamillary PK systems with elimination in the central compartment
-    and administration in peripheral compartments (and optionally central).
+    weights = {int(central_idx): 1.0}
+    if adm_idxs:
+        for jj in adm_idxs:
+            j1 = int(jj)
+            if j1 == int(central_idx):
+                continue
+            weights[j1] = 1.0
+    return Vss_mamillary_weighted(
+        K,
+        V1,
+        central_idx=central_idx,
+        admin_weights=weights,
+        eps=eps,
+        check_structure=check_structure,
+        check_convention=check_convention,
+        validate_general=validate_general,
+        validate_rtol=validate_rtol,
+        validate_atol=validate_atol,
+    )
+
+
+def Vss_mamillary_weighted(
+    K: np.ndarray,
+    V1: float,
+    *,
+    central_idx: int = 1,   # 1-based
+    admin_weights: dict[int, float] | None = None,  # 1-based compartment -> weight
+    eps: float = 1e-12,
+    check_structure: bool = False,
+    check_convention: bool = True,
+    validate_general: bool = True,
+    validate_rtol: float = 1e-10,
+    validate_atol: float = 1e-12,
+) -> float:
+    r"""
+    Exact Vss for mammillary systems with central elimination and arbitrary
+    non-negative administration weights.
+
+    Let ``b`` be the effective administration vector, with entries ``b_j >= 0``,
+    and assume the mammillary structure with elimination only from the central
+    compartment. Then the exact closed form is
+
+        Vss = V1 * (1 + Σ_{i>=2} k_{1i}/k_{i1} + (k10 / Σ_j b_j) Σ_{i>=2} b_i/k_{i1}),
+
+    where ``b`` is specified here through ``admin_weights`` using 1-based
+    compartment indices.
+
+    By default, the result is validated automatically against the general matrix
+    formula implemented in :func:`Vss_general_matrix`, by constructing the
+    equivalent single-column input matrix ``B = b``.
+
     Parameters
     ----------
     K : np.ndarray
-        Micro-rate constant matrix following the internal PK convention.
+        Mammillary micro-rate constant matrix following the internal PK convention.
     V1 : float
         Central compartment volume.
     central_idx : int, optional (1-based)
         Index of the central compartment. Default is 1.
-    adm_idxs : list[int] or None, optional (1-based)
-        Indices of compartments with drug administration. These are interpreted
-        as *peripheral* administration compartments. If the central compartment
-        is included, it is silently ignored.
+    admin_weights : dict[int, float] or None, optional
+        Mapping ``compartment_index -> administration_weight`` using 1-based
+        indices. Weights must be finite and non-negative. If None, a unit weight
+        in the central compartment is assumed.
     eps : float, optional
         Numerical tolerance for zero checks.
     check_structure : bool, optional
-        If True, check that the system has a mamillary structure.
+        If True, check that the system has mammillary structure.
     check_convention : bool, optional
-        If True, check that the K matrix follows the expected sign convention.
-    Notes
-    -----
-    1. The equation is exact for mamillary systems with elimination only in the
-       central compartment. If elimination occurs in non-central compartments,
-       the result should be interpreted as an approximation.
-    2. All peripheral compartments must be connected to the central compartment
-       with a positive return rate (k_{i->c} > 0). Otherwise, the system contains
-       drug traps and Vss diverges to infinity.
-    3. Central administration does not need to be specified in `adm_idxs`. The
-       central compartment defines the reference scale of Vss and its contribution
-       is already included in the base term of the formula.
+        If True, validate the PK sign convention.
+    validate_general : bool, optional
+        If True, validate automatically against :func:`Vss_general_matrix`.
+    validate_rtol, validate_atol : float, optional
+        Relative and absolute tolerances used in the validation against the
+        general matrix expression.
+
     Returns
     -------
     float
-        Steady-state volume of distribution Vss.
+        Exact steady-state volume of distribution Vss for the specified weighted
+        administration pattern.
+
     Raises
     ------
     ValueError
-        If the system is non-physical (e.g., no central elimination, peripheral
-        traps, or non-finite Vss).
+        If the system is not physically admissible or the validation against the
+        general matrix formula fails.
     """
-    V1 = strip_units_array(V1)
+    V1 = float(strip_units_array(V1))
+    if not np.isfinite(V1) or V1 <= 0:
+        raise ValueError("V1 must be finite and > 0.")
+
     (K,) = _sanitize_KBC(K)
     n = K.shape[0]
     c0 = int(central_idx) - 1
+    if c0 < 0 or c0 >= n:
+        raise ValueError(f"central_idx out of range. Must be in [1, {n}].")
+
     k0 = _check_K_convention_doc(K, eps=eps) if check_convention else -np.sum(K, axis=0)
     if check_structure:
         _check_mammillary_structure_doc(K, c0, eps=eps)
-    adm_set: set[int] = set()
-    if adm_idxs:
-        for jj in adm_idxs:
-            j0 = int(jj) - 1
-            if j0 == c0:
-                continue
-            if j0 < 0 or j0 >= n:
-                raise ValueError(f"adm_idxs contains out-of-range index: {jj}")
-            adm_set.add(j0)
-    k_c_0 = float(k0[c0])
-    if k_c_0 <= eps:
+
+    k10 = float(k0[c0])
+    if k10 <= eps:
         raise ValueError("PK system requires central elimination k_{c0} > 0.")
-    s = 0.0
+
+    if admin_weights is None:
+        admin_weights = {int(central_idx): 1.0}
+    elif not isinstance(admin_weights, dict):
+        raise TypeError("admin_weights must be a dict[int, float] or None.")
+
+    b = np.zeros((n, 1), dtype=float)
+    for jj, ww in admin_weights.items():
+        j1 = int(jj)
+        j0 = j1 - 1
+        if j0 < 0 or j0 >= n:
+            raise ValueError(f"admin_weights contains out-of-range compartment index: {jj}")
+        w = float(strip_units_array(ww))
+        if not np.isfinite(w) or w < 0:
+            raise ValueError(f"Administration weight for compartment {jj} must be finite and >= 0.")
+        b[j0, 0] = w
+
+    s = float(np.sum(b))
+    if s <= eps:
+        raise ValueError("At least one administration weight must be > 0.")
+
+    s_dist = 0.0
+    s_padm = 0.0
     for i in range(n):
         if i == c0:
             continue
@@ -532,16 +632,29 @@ def Vss_mamillary_padm(
         k_i_c = _k_rate(K, i, c0)
         if k_i_c <= eps:
             raise ValueError("Some peripheral acts as trap k_{i->c} = 0 and Vss is not finite.")
-        if i in adm_set:
-            s += (k_c_i / k_i_c) * (k_c_0 / k_i_c)
-        else:
-            s += (k_c_i / k_i_c)
+        s_dist += k_c_i / k_i_c
+        s_padm += float(b[i, 0]) / k_i_c
 
-    Vss = V1 * (1.0 + s)
+    Vss = V1 * (1.0 + s_dist + (k10 / s) * s_padm)
     if not np.isfinite(Vss) or Vss <= 0:
         raise ValueError(f"Non-physical Vss: {Vss}.")
-    return Vss
 
+    if validate_general:
+        vss_general = Vss_general_matrix(
+            K,
+            b,
+            V1,
+            central_idx=central_idx,
+            j=1,
+            eps=eps,
+        )
+        if not np.isclose(Vss, vss_general, rtol=validate_rtol, atol=validate_atol):
+            raise ValueError(
+                "Closed-form mammillary weighted Vss does not match the general matrix formula: "
+                f"closed_form={Vss:.16g}, general={vss_general:.16g}, "
+                f"rtol={validate_rtol}, atol={validate_atol}."
+            )
+    return Vss
 
 def Vss_mamillary_pelim(
     K: np.ndarray,

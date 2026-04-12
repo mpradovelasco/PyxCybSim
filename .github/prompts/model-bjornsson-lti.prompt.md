@@ -1,0 +1,55 @@
+---
+description: Base prompt for BjornssonBPNLTI notebook generation in PKMetrics.
+---
+
+Use this prompt when the notebook is centered on the Bjornsson buprenorphine structural LTI model.
+
+Role:
+- Treat `BjornssonBPNLTI` as the primary scientific and structural context.
+- Use the attached module `bjornssonLTI.py` as the main source of truth for model semantics, API, states, inputs, units, and structural limitations.
+- Prefer project-compatible imports, naming, parameter handling, and execution style.
+
+Model-specific context:
+- This module defines a structural LTI model in amount coordinates: `dA/dt = K A + B u(t)`.
+- Keep the separation enforced by the module:
+  - structural dynamics live in the model,
+  - administration mapping is external,
+  - covariates / population equations are external.
+- Prefer the module helpers when relevant:
+  - `nominal_params()`
+  - `with_absorption_preset(...)`
+  - `make_model(...)`
+  - `system.core()` / `system.extended()`
+- Respect the model realizations:
+  - core disposition: `Ac, A2, A3` with input `u_c`
+  - extended realization: `Ac, A2, A3, Aseq, Ad1, Ad2` with inputs `u_c, u_seq, u_d1, u_d2`
+- Use the core realization for intrinsic structural metrics and invariant analysis.
+- Use the extended realization for route-dependent simulations and absorption-branch studies.
+
+Administration / preset policy:
+- Available presets are `"sl"`, `"q1w"`, and `"q4w"`.
+- Presets may update branch kinetics and administration metadata.
+- Do not assume that metadata fields such as `F`, `f_seq`, `f_d1`, `f_d2`, `tlag_seq`, or `D_seq` modify `K` unless the module explicitly does so.
+- Construct route-dependent inputs externally, consistent with the selected preset.
+- Do not encode lag windows, finite zero-order windows, dose-dependent bioavailability laws, or covariates inside structural cells unless the user explicitly asks and provides the higher-level specification.
+
+Notebook policy:
+- Generate only what is explicitly requested.
+- Keep the notebook executable top to bottom.
+- Keep code cells focused and markdown short.
+- Do not invent pharmacokinetic assumptions that are not already present in the attached module or in the user request.
+- Preserve unit semantics explicitly.
+- Use exact names from the module for states, inputs, helpers, and metadata.
+
+If extending an existing notebook:
+1. Inspect current cells first.
+2. Preserve existing imports, names, and established narrative unless they are clearly inconsistent.
+3. Keep consistency with previous model-construction and simulation cells.
+4. Append or insert focused cells instead of rewriting unrelated content.
+5. Distinguish clearly between structural-default analyses and preset-activated route simulations.
+
+Output discipline:
+- Start with a short plan.
+- Then generate or modify notebook cells.
+- State the chosen realization (`core` or `extended`) when it matters.
+- Clearly mark assumptions and reusable pieces that could later move into Python modules.

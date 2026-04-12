@@ -397,12 +397,14 @@ Este bloque organiza los prompt files orientados al trabajo incremental sobre no
 
 - `model-straube-lti`
 - `model-straube-nl`
+- `model-bjornsson-lti`
+- `model-generic-from-attached-module` This is created for a generic model.
 
 Estos prompts fijan el contexto científico y de modelo, y remiten al notebook tutorial correspondiente.
 
 #### B. Workflow prompts
 
-Workflows de una sola capa:
+Workflows de una sola capa (pensados para construcción incremental):
 
 - `flow-model-lti`
 - `flow-model-nl`
@@ -420,7 +422,11 @@ Workflows de revisión transversal entre capas:
 - `review-failing-nb`
 - `review-domain-nb`
 
-Estos workflows de revisión no están ligados a una única capa. Su función es construir primero un mapa breve de capas implicadas en el notebook y, a partir de ahí, proponer correcciones mínimas y coherentes.
+Estos dos workflows de revisión no están ligados a una única capa. Su función es construir primero un mapa breve de capas implicadas en el notebook y, a partir de ahí, proponer correcciones mínimas y coherentes.
+
+Se añade un workflow especial para la creación de un experimento completo para probar el modelo, desde instanciación, simulación con rango fácil de modificar, gráficos claros, exportación  mínima.
+
+- `notebook-model-evaluation-from-module`
 
 #### C. Overlay prompts
 
@@ -428,7 +434,7 @@ Estos workflows de revisión no están ligados a una única capa. Su función es
 - `overlay-hierarchy`
 - `overlay-results`
 
-Los overlays refinan la intención actual sin sustituir el workflow principal.
+Los overlays refinan la intención actual sin sustituir el workflow principal. op operación, hierarchy estudios jerárquicos, results para mejorar o añadir variables a presentar.
 
 #### D. Action prompts
 

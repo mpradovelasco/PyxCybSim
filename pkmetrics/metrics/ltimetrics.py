@@ -288,120 +288,182 @@ def Vz_no_flipflop_matrix(
     return Vz
 
 
+
+def _detect_parallel_depot_states(
+    K_ext: np.ndarray,
+    *,
+    eps: float = 1e-12,
+) -> list[int]:
+    """Detect depot-like states in an extended matrix.
+
+    A depot-like state is identified by having no inbound autonomous couplings,
+    i.e. its row is ~0 outside the diagonal:
+        dA_d/dt = -k_a A_d
+    This matches the parallel first-order depot structure used in the document.
+    Returned indices are 0-based.
+    """
+    (K_ext,) = _sanitize_KBC(K_ext)
+    n = K_ext.shape[0]
+    depots = []
+    for i in range(n):
+        row_off = np.delete(K_ext[i, :], i)
+        scale = max(1.0, abs(K_ext[i, i]))
+        if np.linalg.norm(row_off, ord=np.inf) <= 1e3 * eps * scale:
+            depots.append(i)
+    return depots
+
+
 def Vz_flipflop_matrix(
     K_ext: np.ndarray,
     Vc: float,
     *,
-    central_idx: int = 1,          # 1-based dentro del bloque PK (excluye depot)
-    depot_idx: int | None = None,  # 1-based; por defecto: último estado
+    central_idx: int = 1,          # 1-based in the EXTENDED system
+    depot_idx: int | None = None,  # 1-based controlling depot; default: last state
     eps: float = 1e-12,
     rcond: float = 1e-12,
     check_structure: bool = True,
 ) -> float:
-    """
-    Vz en flip-flop (ka domina) para un sistema extendido con UN depot.
+    r"""
+    Vz en flip-flop para un sistema extendido con uno o varios depots en paralelo.
 
-    Estructura (tras reordenar si es necesario para poner el depot al final):
-        dA_sys/dt = K A_sys + (ka * A_d) e_c
-        dA_d/dt   = -ka A_d
-    Salida:
-        c_p = A_c / Vc  (A_c es el estado central dentro de A_sys)
-    Propiedad (tipo E2 del documento):
-        w ∝ (K + ka I)^(-1) e_c
-        Vz = Vc * (1^T w) / w_c
-    donde w_c es el componente central de w. Este Vz es el del sistema PK (sin incluir depot).
+    La matriz extendida puede contener varios depots de primer orden en paralelo.
+    Sea ``r`` el depot controlante de la fase terminal (seleccionado con
+    ``depot_idx``). Si el subsistema PK interno es ``K`` y la columna del depot
+    controlante hacia el bloque PK es ``g_r = k_{a1,r} B_r``, entonces
+
+        w proportional (K + k_{a,r} I)^{-1} B_r
+          proportional (K + k_{a,r} I)^{-1} g_r
+
+    y, por tanto,
+
+        Vz = Vc * (1^T w) / w_c ,
+
+    donde ``w_c`` es la componente central de ``w``. El factor escalar
+    ``k_{a1,r}`` se cancela, de modo que internamente puede usarse directamente
+    la columna del depot controlante en ``K_ext`` restringida al bloque PK.
 
     Parámetros
     ----------
-    K_ext : (n+1, n+1) ndarray
-        Matriz extendida (PK + depot), en cualquier orden.
+    K_ext : (n_ext, n_ext) ndarray
+        Matriz extendida (bloque PK + todos los depots en paralelo), en cualquier orden.
     Vc : float
-        Volumen central (convierte A_c -> c_p = A_c/Vc).
-    central_idx : int
-        Índice 1-based del estado central dentro del BLOQUE PK (no debe apuntar al depot).
-        Nota: si depot_idx no está al final y se reordena, este índice se ajusta internamente.
-    depot_idx : int | None
-        Índice 1-based del depot en K_ext (por defecto el último).
-    eps : float
+        Volumen central (convierte A_c -> c_p = A_c / Vc).
+    central_idx : int, optional
+        Índice 1-based del compartimento central en la numeración de ``K_ext``.
+        Debe referirse a un estado PK, no a un depot.
+    depot_idx : int | None, optional
+        Índice 1-based del depot controlante de la fase terminal en la numeración
+        de ``K_ext``. Por defecto se toma el último estado de ``K_ext``. Aunque
+        la matriz extendida contenga varios depots en paralelo, esta función usa
+        sólo el depot seleccionado para construir ``B_r`` y elimina del bloque PK
+        a todos los estados detectados como depot.
+    eps : float, optional
         Tolerancia numérica para positividad/ceros.
-    rcond : float
-        Tolerancia para lstsq/pinv.
-    check_structure : bool
-        Si True, verifica que la última fila corresponde a dA_d/dt = -ka A_d tras reordenar.
+    rcond : float, optional
+        Tolerancia para ``lstsq`` / ``pinv`` en caso de sistema mal condicionado.
+    check_structure : bool, optional
+        Si True, verifica que el depot controlante y los depots detectados tengan
+        la estructura de fila compatible con depots en paralelo:
+        ``dA_d/dt = -k_a A_d``.
+
     Devuelve
     --------
     Vz : float
-        Volumen terminal del sistema PK (excluyendo depot), en unidades de Vc.
+        Volumen terminal del sistema PK (excluyendo todos los depots), en
+        unidades de ``Vc``.
     """
-    Vc = strip_units_array(Vc)
+    Vc = float(strip_units_array(Vc))
     if not np.isfinite(Vc) or Vc <= 0:
         raise ValueError("Vc must be finite and > 0.")
+
     (Kext,) = _sanitize_KBC(K_ext)
     n_ext = Kext.shape[0]
     if n_ext < 2:
         raise ValueError("K_ext must have at least dimension 2 (PK + depot).")
-    # 0-based indices in the EXTENDED system
+
     d0 = (n_ext - 1) if depot_idx is None else (int(depot_idx) - 1)
     if d0 < 0 or d0 >= n_ext:
         raise ValueError(f"depot_idx out of range. Must be in [1, {n_ext}].")
-    c0 = int(central_idx) - 1
-    if c0 < 0 or c0 >= n_ext:
-        raise ValueError(f"central_idx out of range for extended system. Must be in [1, {n_ext}].")
-    if c0 == d0:
-        raise ValueError("central_idx cannot point to the depot state.")
 
-    # Reorder to place depot at the end (clarity + consistent block extraction)
-    if d0 != n_ext - 1:
-        # permutation p: remove depot position and append it at the end
-        p = list(range(n_ext))
-        p.pop(d0)
-        p.append(d0)
-        # update central index after moving depot:
-        # removing an element before c0 shifts c0 left by 1
-        if c0 > d0:
-            c0 -= 1
-        Kext = Kext[np.ix_(p, p)]
-        d0 = n_ext - 1  # depot now at the end by construction
-    # Now depot is last; PK block is first n_sys states
-    n_sys = n_ext - 1
-    if c0 < 0 or c0 >= n_sys:
-        raise ValueError(f"central_idx must refer to PK block (1..{n_sys}) after reordering.")
-    K = Kext[:n_sys, :n_sys]
-    ka = -float(Kext[-1, -1])  # dA_d/dt = -ka A_d
-    if not np.isfinite(ka) or ka <= eps:
-        raise ValueError(f"Invalid ka extracted from K_ext[-1,-1]: ka={ka}")
+    c0_ext = int(central_idx) - 1
+    if c0_ext < 0 or c0_ext >= n_ext:
+        raise ValueError(f"central_idx out of range. Must be in [1, {n_ext}].")
+
+    depot_states = _detect_parallel_depot_states(Kext, eps=eps)
+    if len(depot_states) == 0:
+        raise ValueError(
+            "No depot-like states detected in K_ext. Expected at least one row with "
+            "no inbound autonomous couplings (parallel depot structure)."
+        )
+    if d0 not in depot_states:
+        raise ValueError(
+            "Selected depot_idx does not match a detected depot-like state. "
+            "Pass the controlling depot state in the extended-system numbering."
+        )
+    if c0_ext in depot_states:
+        raise ValueError("central_idx cannot point to a depot state.")
+
     if check_structure:
-        last_row = Kext[-1, :]
-        if np.linalg.norm(last_row[:-1], ord=np.inf) > 1e-8 * max(1.0, abs(last_row[-1])):
-            raise ValueError(
-                "Unexpected depot structure: last row should be ~0 except last entry (-ka)."
-            )
+        for jj in depot_states:
+            row_off = np.delete(Kext[jj, :], jj)
+            scale = max(1.0, abs(Kext[jj, jj]))
+            if np.linalg.norm(row_off, ord=np.inf) > 1e3 * eps * scale:
+                raise ValueError(
+                    f"State {jj + 1} is not compatible with parallel depot structure: "
+                    "its row has non-zero entries outside the diagonal."
+                )
 
-    # Solve (K + ka I) w = e_c
-    A = K + ka * np.eye(n_sys)
-    e_c = np.zeros((n_sys,), dtype=float)
-    e_c[c0] = 1.0
+    pk_idx = [i for i in range(n_ext) if i not in depot_states]
+    n_sys = len(pk_idx)
+    if n_sys <= 0:
+        raise ValueError("No PK states remain after removing depot states.")
     try:
-        w = np.linalg.solve(A, e_c)
+        c0 = pk_idx.index(c0_ext)
+    except ValueError as exc:
+        raise ValueError("central_idx must refer to a PK state in K_ext.") from exc
+
+    K = Kext[np.ix_(pk_idx, pk_idx)]
+    ka = -float(Kext[d0, d0])
+    if not np.isfinite(ka) or ka <= eps:
+        raise ValueError(f"Invalid ka extracted from K_ext[{d0},{d0}]: ka={ka}")
+
+    # g_r = k_{a1,r} B_r restricted to PK states; scalar k_{a1,r} cancels in Vz.
+    b_r = np.asarray(Kext[np.ix_(pk_idx, [d0])], dtype=float).reshape(-1)
+    if not np.all(np.isfinite(b_r)):
+        raise ValueError("Non-finite entries found in the controlling depot column.")
+    if np.linalg.norm(b_r, ord=1) <= eps:
+        raise ValueError(
+            "The selected depot has ~0 coupling into the PK block; cannot build B_r."
+        )
+
+    A = K + ka * np.eye(n_sys)
+    try:
+        w = np.linalg.solve(A, b_r)
     except np.linalg.LinAlgError:
-        w = np.linalg.lstsq(A, e_c, rcond=rcond)[0]
+        w = np.linalg.lstsq(A, b_r, rcond=rcond)[0]
+
     den = float(w[c0])
     if not np.isfinite(den) or abs(den) <= eps:
-        w = (np.linalg.pinv(A, rcond=rcond) @ e_c)
+        w = np.linalg.pinv(A, rcond=rcond) @ b_r
         den = float(w[c0])
         if not np.isfinite(den) or abs(den) <= eps:
             raise ValueError("Denominator w[central] ~0: cannot compute Vz stably.")
-    # Fix sign so den>0 (Vz invariant to scaling/sign of w)
+
     if den < 0:
         w = -w
         den = -den
+
     num = float(np.sum(w))
     if not np.isfinite(num):
         raise ValueError("Non-finite numerator sum(w).")
+
     Vz = Vc * (num / den)
     if not np.isfinite(Vz) or Vz <= 0:
-        raise ValueError(f"Non-physical Vz: {Vz}. Check K_ext/sign convention/structure.")
+        raise ValueError(
+            f"Non-physical Vz: {Vz}. Check K_ext/sign convention/depot selection."
+        )
     return Vz
+
 
 
 
@@ -470,7 +532,7 @@ def Vss_mamillary_padm(
     Exact Vss for mammillary systems with elimination only in the central compartment
     and equal administration weights in the active administration compartments.
 
-    This is a convenience wrapper around :func:`Vss_mamillary_weighted`. It assumes
+    This is a convenience wrapper around :func:`Vss_mamillary_padm_weighted`. It assumes
     one unit administration in the central compartment plus one unit administration
     in each peripheral compartment listed in ``adm_idxs``.
 
@@ -482,7 +544,7 @@ def Vss_mamillary_padm(
     Parameters
     ----------
     K, V1, central_idx, eps, check_structure, check_convention
-        Same meaning as in :func:`Vss_mamillary_weighted`.
+        Same meaning as in :func:`Vss_mamillary_padm_weighted`.
     adm_idxs : list[int] or None, optional (1-based)
         Peripheral compartments with additional administration, each one with the
         same weight as the central administration. The central compartment, if
@@ -505,7 +567,7 @@ def Vss_mamillary_padm(
             if j1 == int(central_idx):
                 continue
             weights[j1] = 1.0
-    return Vss_mamillary_weighted(
+    return Vss_mamillary_padm_weighted(
         K,
         V1,
         central_idx=central_idx,
@@ -519,7 +581,7 @@ def Vss_mamillary_padm(
     )
 
 
-def Vss_mamillary_weighted(
+def Vss_mamillary_padm_weighted(
     K: np.ndarray,
     V1: float,
     *,
@@ -838,30 +900,293 @@ def _convert_quantity_array(X, target_unit):
     return out
 
 
-def detect_flipflop_matrix(K_core, ka, *, eps: float = 1e-12, rate_unit=None):
-    """Flip-flop si ka < min lambda_pos(K_core). Devuelve (is_flipflop, ka_num, lambda_min_num)."""
-    K_core_has_units = _has_quantity_elements(K_core)
+from typing import Sequence
+
+def detect_flipflop_matrix(
+    K_core_or_ext,
+    ka=None,
+    *,
+    depot_idx: int | None = None,
+    active_depot_idxs: Sequence[int] | None = None,
+    eps: float = 1e-12,
+    rate_unit=None,
+    check_structure: bool = True,
+):
+    r"""Detect flip-flop by comparing the controlling absorption rate with the slowest PK mode.
+
+    Usage modes
+    -----------
+    1) Classical mode (backward compatible)::
+
+           detect_flipflop_matrix(K_core, ka, ...)
+
+       where ``K_core`` is the internal PK block and ``ka`` is the absorption
+       rate already identified by the caller.
+
+    2) Extended mode with one or more parallel first-order depots::
+
+           detect_flipflop_matrix(
+               K_ext,
+               ka=None,
+               depot_idx=None,
+               active_depot_idxs=None,
+               ...,
+           )
+
+       where ``K_ext`` contains the PK block plus one or more depot states. In
+       this mode:
+
+       - depot-like states are detected automatically from their row structure
+         ``dA_d/dt = -k_a A_d``;
+       - the full set of detected depots is removed to recover the internal PK block;
+       - the **controlling depot** is selected automatically when
+         ``depot_idx is None``;
+       - the caller may restrict the selection to a subset of depots that are
+         truly active in the current regimen via ``active_depot_idxs``;
+       - the caller may force a specific depot explicitly with ``depot_idx``
+         (1-based index in the numbering of ``K_ext``).
+
+    Controlling depot in extended mode
+    ----------------------------------
+    Two notions must be distinguished:
+
+    - **Structurally active depot**:
+      a detected depot whose coupling column into the PK block is not negligible.
+      If ``g_r`` denotes the column of depot ``r`` restricted to the PK block,
+      then the depot is structurally active when ``||g_r||_1 > eps``.
+
+    - **Regimen-active depot**:
+      a depot that is truly active in the current dosing regimen. This may
+      depend on the preset, fractions, initial conditions, or input functions,
+      and therefore may not be inferable from ``K_ext`` alone.
+
+    Selection priority is:
+
+    1. If ``depot_idx`` is provided, that depot is used.
+    2. Else, if ``active_depot_idxs`` is provided, the controlling depot is
+       chosen within that subset.
+    3. Else, the controlling depot is chosen among all structurally active depots.
+
+    In the automatic cases (2)-(3), the controlling depot is defined as the
+    eligible depot with the smallest positive absorption rate ``k_{a,r}``.
+
+    Flip-flop criterion
+    -------------------
+    Flip-flop is declared when
+
+        k_{a,r} < min lambda_pos(K_core),
+
+    where ``r`` is the depot effectively used in the comparison and
+    ``lambda_pos(K_core)`` are the positive decay rates of the internal PK block.
+
+    Parameters
+    ----------
+    K_core_or_ext : ndarray
+        Internal PK block in classical mode, or extended matrix with depot states
+        in extended mode.
+    ka : float | Quantity | None
+        Depot absorption rate in classical mode. If ``None``, extended mode is used.
+    depot_idx : int | None, optional
+        1-based index of the depot to use in extended mode. If provided, it takes
+        precedence over automatic selection.
+    active_depot_idxs : sequence[int] | None, optional
+        1-based subset of depot indices considered active in the current regimen.
+        This is useful when true depot activity depends on the regimen and cannot
+        be inferred from ``K_ext`` alone. Ignored if ``depot_idx`` is provided.
+    eps : float, optional
+        Numerical tolerance for positivity, zeros, and depot->PK activity.
+    rate_unit : optional
+        Target rate unit used when inputs carry units.
+    check_structure : bool, optional
+        In extended mode, if ``True`` verifies that detected depot-like states
+        are compatible with parallel first-order depot structure.
+
+    Returns
+    -------
+    is_flipflop : bool
+        ``True`` if the controlling depot is slower than the slowest PK mode.
+    ka_num : float
+        Numerical absorption rate of the depot effectively compared.
+    lambda_min_num : float
+        Smallest positive decay rate of the internal PK block.
+    depot_idx_out : int | None
+        1-based index of the depot effectively used. In classical mode this is
+        ``None``. In extended mode this is the automatically selected or forced depot.
+
+    Notes
+    -----
+    - In extended mode this function does not default to "the last state".
+    - When several depot branches exist but only some are active in the current
+      regimen, passing ``active_depot_idxs`` is the preferred usage.
+    - The returned ``depot_idx_out`` should be passed to
+      :func:`Vz_flipflop_matrix` when computing ``V_z`` under flip-flop.
+    """
+    K_has_units = _has_quantity_elements(K_core_or_ext)
     ka_has_units = is_quantity(ka)
 
-    if rate_unit is None:
-        if (not K_core_has_units) and (not ka_has_units):
-            K_core_u, ka_u = K_core, ka
-        elif K_core_has_units and ka_has_units:
-            target = ka.units
-            K_core_u, ka_u = _convert_quantity_array(K_core, target), ka
+    # ------------------------------------------------------------------
+    # Classical mode: K_core + explicit ka
+    # ------------------------------------------------------------------
+    if ka is not None:
+        if rate_unit is None:
+            if (not K_has_units) and (not ka_has_units):
+                K_u, ka_u = K_core_or_ext, ka
+            elif K_has_units and ka_has_units:
+                target = ka.units
+                K_u, ka_u = _convert_quantity_array(K_core_or_ext, target), ka
+            else:
+                raise TypeError(
+                    "Mixed Quantity/non-Quantity inputs. Provide rate_unit or pass both with units."
+                )
         else:
-            raise TypeError("Mixed Quantity/non-Quantity inputs. Provide rate_unit or pass both with units.")
-    else:
-        K_core_u = _convert_quantity_array(K_core, rate_unit)
-        ka_u = ka.to(rate_unit) if ka_has_units else ka
+            K_u = _convert_quantity_array(K_core_or_ext, rate_unit)
+            ka_u = ka.to(rate_unit) if ka_has_units else ka
 
-    K_num = np.asarray(strip_units_array(K_core_u), dtype=float)
-    ka_num = float(strip_units_array(ka_u))
+        K_num = np.asarray(strip_units_array(K_u), dtype=float)
+        if K_num.ndim != 2 or K_num.shape[0] != K_num.shape[1]:
+            raise ValueError("K_core must be a square (n,n) array.")
+
+        ka_num = float(strip_units_array(ka_u))
+        if not np.isfinite(ka_num) or ka_num <= eps:
+            raise ValueError(f"Invalid ka: {ka_num}")
+
+        depot_idx_out = None
+
+    # ------------------------------------------------------------------
+    # Extended mode: K_ext with one or more parallel depots
+    # ------------------------------------------------------------------
+    else:
+        if rate_unit is None:
+            K_u = K_core_or_ext
+        else:
+            K_u = _convert_quantity_array(K_core_or_ext, rate_unit)
+
+        K_ext = np.asarray(strip_units_array(K_u), dtype=float)
+        if K_ext.ndim != 2 or K_ext.shape[0] != K_ext.shape[1]:
+            raise ValueError("K_ext must be a square (n,n) array.")
+
+        n_ext = K_ext.shape[0]
+        if n_ext < 2:
+            raise ValueError("K_ext must have at least dimension 2 (PK + depot).")
+
+        depot_states = _detect_parallel_depot_states(K_ext, eps=eps)
+        if len(depot_states) == 0:
+            raise ValueError(
+                "No depot-like states detected in K_ext. Expected at least one row with "
+                "no inbound autonomous couplings (parallel depot structure)."
+            )
+
+        if check_structure:
+            for jj in depot_states:
+                row_off = np.delete(K_ext[jj, :], jj)
+                scale = max(1.0, abs(K_ext[jj, jj]))
+                if np.linalg.norm(row_off, ord=np.inf) > 1e3 * eps * scale:
+                    raise ValueError(
+                        f"State {jj + 1} is not compatible with parallel depot structure: "
+                        "its row has non-zero entries outside the diagonal."
+                    )
+
+        pk_idx = [i for i in range(n_ext) if i not in depot_states]
+        if len(pk_idx) == 0:
+            raise ValueError("No PK states remain after removing depot states.")
+
+        K_num = K_ext[np.ix_(pk_idx, pk_idx)]
+
+        structural_active_depots: list[tuple[int, float]] = []
+        for d0i in depot_states:
+            ka_i = -float(K_ext[d0i, d0i])
+            if not np.isfinite(ka_i) or ka_i <= eps:
+                continue
+
+            g_i = np.asarray(K_ext[np.ix_(pk_idx, [d0i])], dtype=float).reshape(-1)
+            if not np.all(np.isfinite(g_i)):
+                raise ValueError(
+                    f"Non-finite entries found in the PK coupling column of depot state {d0i + 1}."
+                )
+
+            if np.linalg.norm(g_i, ord=1) > eps:
+                structural_active_depots.append((d0i, ka_i))
+
+        structural_active_set = {d0 for d0, _ in structural_active_depots}
+        depot_state_set = set(depot_states)
+
+        if active_depot_idxs is None:
+            eligible_depots = list(structural_active_depots)
+        else:
+            try:
+                requested = [int(ix) - 1 for ix in active_depot_idxs]
+            except Exception as exc:
+                raise TypeError(
+                    "active_depot_idxs must be a sequence of 1-based integer indices."
+                ) from exc
+
+            if len(requested) == 0:
+                raise ValueError("active_depot_idxs must not be empty when provided.")
+            if len(set(requested)) != len(requested):
+                raise ValueError("active_depot_idxs contains duplicated indices.")
+
+            for d0 in requested:
+                if d0 < 0 or d0 >= n_ext:
+                    raise ValueError(
+                        f"active_depot_idxs contains an out-of-range index: {d0 + 1}. "
+                        f"Valid range is [1, {n_ext}]."
+                    )
+                if d0 not in depot_state_set:
+                    raise ValueError(
+                        f"State {d0 + 1} in active_depot_idxs is not a detected depot-like state."
+                    )
+                if d0 not in structural_active_set:
+                    raise ValueError(
+                        f"State {d0 + 1} in active_depot_idxs corresponds to an inactive depot: "
+                        "its coupling into the PK block is ~0."
+                    )
+
+            ka_by_depot = {d0: ka_i for d0, ka_i in structural_active_depots}
+            eligible_depots = [(d0, ka_by_depot[d0]) for d0 in requested]
+
+        if depot_idx is None:
+            if len(eligible_depots) == 0:
+                if active_depot_idxs is None:
+                    raise ValueError(
+                        "No structurally active depot states detected in K_ext. "
+                        "A depot is considered structurally active only if its coupling "
+                        "into the PK block is non-negligible."
+                    )
+                raise ValueError(
+                    "No eligible depot states remain after applying active_depot_idxs."
+                )
+
+            d0, ka_num = min(eligible_depots, key=lambda item: (item[1], item[0]))
+
+        else:
+            d0 = int(depot_idx) - 1
+            if d0 < 0 or d0 >= n_ext:
+                raise ValueError(f"depot_idx out of range. Must be in [1, {n_ext}].")
+            if d0 not in depot_state_set:
+                raise ValueError(
+                    "Selected depot_idx does not match a detected depot-like state. "
+                    "Pass the controlling depot state in the extended-system numbering."
+                )
+            if d0 not in structural_active_set:
+                raise ValueError(
+                    "Selected depot_idx corresponds to an inactive depot: its coupling into the PK block is ~0."
+                )
+            if active_depot_idxs is not None:
+                requested_set = {int(ix) - 1 for ix in active_depot_idxs}
+                if d0 not in requested_set:
+                    raise ValueError("Selected depot_idx is not included in active_depot_idxs.")
+
+            ka_num = -float(K_ext[d0, d0])
+            if not np.isfinite(ka_num) or ka_num <= eps:
+                raise ValueError(f"Invalid ka extracted from K_ext[{d0},{d0}]: ka={ka_num}")
+
+        depot_idx_out = d0 + 1
 
     w, _ = eig(K_num)
     lam = -w.real
     lam_pos = lam[lam > eps]
     if lam_pos.size == 0:
-        raise ValueError("Core system has no positive decay rates (unstable?).")
+        raise ValueError("Core PK block has no positive decay rates (unstable system?).")
 
-    return (ka_num < float(np.min(lam_pos))), ka_num, float(np.min(lam_pos))
+    lambda_min_num = float(np.min(lam_pos))
+    return (ka_num < lambda_min_num), ka_num, lambda_min_num, depot_idx_out

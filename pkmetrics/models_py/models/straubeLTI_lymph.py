@@ -7,7 +7,7 @@ absorption by a richer presystemic block inspired by Zhao et al. (2013):
     simplified preset:
         Depot -> Lymph -> Central
 
-    vascular preset:
+    zhao_skin_vascular preset:
         Depot -> Lymph -> Central
           +-------> Central
 
@@ -32,14 +32,15 @@ The Zhao-inspired absorption block is represented in a reduced linear form:
 - Lymph : presystemic transit / lymphatic compartment
 - Depot : injection site
 
-The model defines a nominal parameter set intended to preserve the kinetic scale and systemic
-behavior of the original Straube LTI formulation, while introducing a physiologically 
-motivated pre-systemic absorption structure. In addition, optional absorption presets are 
-provided to reproduce scenarios inspired by Zhao et al. (2013), where the relative contributions
-of lymphatic and direct vascular uptake are adjusted according to experimental or mechanistic
-considerations. These presets modify only the pre-systemic parameters (e.g., absorption rates
-and fractions) without altering the underlying systemic dynamics, ensuring that comparisons
-across configurations remain structurally consistent.
+The model defines a nominal parameter set intended to preserve the kinetic scale
+and systemic behavior of the original Straube LTI formulation, while introducing
+a physiologically motivated pre-systemic absorption structure. In addition,
+optional absorption presets are provided to reproduce scenarios inspired by Zhao
+et al. (2013), where the relative contributions of lymphatic and direct vascular
+uptake are adjusted according to experimental or mechanistic considerations.
+These presets modify only the pre-systemic parameters (e.g., absorption rates
+and fractions) without altering the underlying systemic dynamics, ensuring that
+comparisons across configurations remain structurally consistent.
 
 This is a *lumped* model. It does not attempt to reproduce the full PBPK
 endothelial/interstitial structure of Zhao et al.; instead, it captures the two
@@ -60,7 +61,12 @@ from pkmetrics.models_py.linoperators import is_hurwitz
 from pkmetrics.ownSetting.units import magnitude_in, ureg
 
 
-PresetName = Literal["simplified", "vascular_skin"]
+PresetName = Literal["simplified", "zhao_skin_vascular"]
+
+
+def _rate_float(x: Any, t_unit: Any) -> float:
+    """Return the magnitude of a rate-like quantity in the canonical unit 1/t_unit."""
+    return float(magnitude_in(x, 1 / t_unit))
 
 
 @dataclass(frozen=True)
@@ -86,8 +92,9 @@ class StraubeLTILymphParams:
     # entry kinetics, while the additional lymphatic state refines the pathway.
     ka: Any = 0.31 / ureg.d
 
-    # Lymphatic bioavailability fraction, as in the simplified Zhao scheme:
-    #   f_lymph = (1/tau) / (1/tau + K_lymph)
+    # Survival fraction through the lymphatic transit compartment in the reduced
+    # Zhao-like scheme:
+    #   F_lymph = k_LC / (k_LC + k_L0)
     # Nominal value 0.62 is taken from Zhao's omalizumab case.
     F_lymph: float = 0.62
 
@@ -96,9 +103,8 @@ class StraubeLTILymphParams:
     tau_lymph: Any = 2.5 * ureg.h
 
     # Optional direct vascular fraction of depot outflow.
-    # 0.0  -> simplified dominant-lymphatic route.
-    # 0.00102 -> Zhao physiological skin-like estimate from the endothelial
-    #            uptake ratio R1*VI / (R1*VI + (1-sL)L) = 0.102%.
+    # 0.0     -> simplified dominant-lymphatic route
+    # 0.00102 -> Zhao physiological skin-like estimate (~0.102%)
     f_vascular: float = 0.0
 
     # Metadata constants from Zhao's reported physiological interpretation.
@@ -127,7 +133,9 @@ class StraubeLTILymphParams:
     state_names_core: Tuple[str, ...] = ("D_c", "DR_c", "D_p", "Lymph")
     state_names_ext: Tuple[str, ...] = ("D_c", "DR_c", "D_p", "Lymph", "Depot")
 
-    # Input semantics
+    # Input semantics:
+    # - core: central/systemic input
+    # - extended: depot/presystemic input
     input_names_core: Tuple[str, ...] = ("u_central",)
     input_names_ext: Tuple[str, ...] = ("u_depot",)
 
@@ -135,10 +143,10 @@ class StraubeLTILymphParams:
     # Presystemic helper rates
     # ------------------------------
     def depot_to_central(self):
-        return (self.f_vascular * self.ka).to(1 / self.t_unit)
+        return ((self.f_vascular * self.ka)).to(1 / self.t_unit)
 
     def depot_to_lymph(self):
-        return ((1.0 - self.f_vascular) * self.ka).to(1 / self.t_unit)
+        return (((1.0 - self.f_vascular) * self.ka)).to(1 / self.t_unit)
 
     def lymph_to_central(self):
         return (1.0 / self.tau_lymph).to(1 / self.t_unit)
@@ -148,10 +156,10 @@ class StraubeLTILymphParams:
         #   F_lymph = k_LC / (k_LC + k_L0)
         # => k_L0 = k_LC * (1/F_lymph - 1)
         k_lc = self.lymph_to_central()
-        return ((1.0 / self.F_lymph) - 1.0) * k_lc
+        return ((((1.0 / self.F_lymph) - 1.0) * k_lc)).to(1 / self.t_unit)
 
     def lymph_total_out(self):
-        return self.lymph_to_central() + self.lymph_loss()
+        return (self.lymph_to_central() + self.lymph_loss()).to(1 / self.t_unit)
 
 
 # ----------------------------------------------------------------------
@@ -176,7 +184,7 @@ def with_absorption_preset(
             Depot -> Lymph -> Central
         with Zhao-like nominal lymphatic bioavailability.
 
-    vascular_skin
+    zhao_skin_vascular
         Same as ``simplified`` but adds the tiny direct vascular route inspired
         by Zhao's physiological skin estimate (~0.102% of initial uptake).
     """
@@ -186,7 +194,7 @@ def with_absorption_preset(
             F_lymph=float(params.zhao_sc_bioavailability),
             f_vascular=0.0,
         )
-    if preset == "vascular_skin":
+    if preset == "zhao_skin_vascular":
         return replace(
             params,
             F_lymph=float(params.zhao_sc_bioavailability),
@@ -212,14 +220,13 @@ def _validate_params(p: StraubeLTILymphParams) -> None:
     if float(tau.magnitude) <= 0.0:
         raise ValueError("tau_lymph must be > 0")
 
-    # Derived non-negativity
-    if float(p.depot_to_central().magnitude) < 0.0:
+    if _rate_float(p.depot_to_central(), p.t_unit) < 0.0:
         raise ValueError("Derived depot_to_central is negative")
-    if float(p.depot_to_lymph().magnitude) <= 0.0:
+    if _rate_float(p.depot_to_lymph(), p.t_unit) <= 0.0:
         raise ValueError("Derived depot_to_lymph must be > 0")
-    if float(p.lymph_to_central().magnitude) <= 0.0:
+    if _rate_float(p.lymph_to_central(), p.t_unit) <= 0.0:
         raise ValueError("Derived lymph_to_central must be > 0")
-    if float(p.lymph_loss().magnitude) < 0.0:
+    if _rate_float(p.lymph_loss(), p.t_unit) < 0.0:
         raise ValueError("Derived lymph_loss must be >= 0")
 
 
@@ -252,42 +259,45 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
     can be studied on:
         (D_c, DR_c, D_p, Lymph)
 
+    Input semantics:
+        u_central -> D_c
+
     Extended realization
     --------------------
     The extended system adds only the depot and routes its outflow according to:
 
         Depot --ka*(1-f_vascular)--> Lymph
         Depot --ka*f_vascular------> Central
+
+    Input semantics:
+        u_depot -> Depot
     """
     _validate_params(p)
 
     # ------------------------------
+    # Canonical numerical rates (all in 1 / p.t_unit)
+    # ------------------------------
+    k10 = _rate_float(p.keD, p.t_unit)
+    k20 = _rate_float(p.keDR, p.t_unit)
+    k12 = _rate_float(p.kon * p.Rb, p.t_unit)
+    k21 = _rate_float(p.koff, p.t_unit)
+    k13 = _rate_float(p.Q / p.Vc, p.t_unit)
+    k31 = _rate_float(p.Q / p.Vp, p.t_unit)
+
+    k_lc = _rate_float(p.lymph_to_central(), p.t_unit)
+    k_l0 = _rate_float(p.lymph_loss(), p.t_unit)
+    k_dl = _rate_float(p.depot_to_lymph(), p.t_unit)
+    k_dc = _rate_float(p.depot_to_central(), p.t_unit)
+    ka_total = _rate_float(p.ka, p.t_unit)
+
+    # ------------------------------
     # Systemic Straube block (3x3)
     # ------------------------------
-    k10 = p.keD.to(1 / p.t_unit)
-    k20 = p.keDR.to(1 / p.t_unit)
-    k12 = (p.kon * p.Rb).to(1 / p.t_unit)
-    k21 = p.koff.to(1 / p.t_unit)
-    k13 = (p.Q / p.Vc).to(1 / p.t_unit)
-    k31 = (p.Q / p.Vp).to(1 / p.t_unit)
-
     Ksys = np.array(
         [
-            [
-                -magnitude_in(k10 + k12 + k13, 1 / p.t_unit),
-                magnitude_in(k21, 1 / p.t_unit),
-                magnitude_in(k31, 1 / p.t_unit),
-            ],
-            [
-                magnitude_in(k12, 1 / p.t_unit),
-                -magnitude_in(k20 + k21, 1 / p.t_unit),
-                0.0,
-            ],
-            [
-                magnitude_in(k13, 1 / p.t_unit),
-                0.0,
-                -magnitude_in(k31, 1 / p.t_unit),
-            ],
+            [-(k10 + k12 + k13), +k21, +k31],
+            [+k12, -(k20 + k21), 0.0],
+            [+k13, 0.0, -k31],
         ],
         dtype=float,
     )
@@ -298,13 +308,10 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
     # ------------------------------
     # Core (4x4): add lymphatic transit
     # ------------------------------
-    k_lc = p.lymph_to_central()
-    k_l0 = p.lymph_loss()
-
     Kcore = np.zeros((p.n_core, p.n_core), dtype=float)
     Kcore[:3, :3] = Ksys
-    Kcore[0, 3] = magnitude_in(k_lc, 1 / p.t_unit)   # Lymph -> Central
-    Kcore[3, 3] = -magnitude_in(k_lc + k_l0, 1 / p.t_unit)
+    Kcore[0, 3] = +k_lc                 # Lymph -> Central
+    Kcore[3, 3] = -(k_lc + k_l0)        # total lymph outflow
 
     if not is_hurwitz(Kcore):
         raise ValueError("Kcore is not Hurwitz (unstable LTI system)")
@@ -315,14 +322,11 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
     # ------------------------------
     # Extended (5x5): add depot
     # ------------------------------
-    k_dc = p.depot_to_central()
-    k_dl = p.depot_to_lymph()
-
     Kext = np.zeros((p.n_ext, p.n_ext), dtype=float)
     Kext[: p.n_core, : p.n_core] = Kcore
-    Kext[0, 4] = magnitude_in(k_dc, 1 / p.t_unit)    # Depot -> Central (optional)
-    Kext[3, 4] = magnitude_in(k_dl, 1 / p.t_unit)    # Depot -> Lymph
-    Kext[4, 4] = -magnitude_in(p.ka, 1 / p.t_unit)   # total depot depletion
+    Kext[0, 4] = +k_dc                  # Depot -> Central (optional)
+    Kext[3, 4] = +k_dl                  # Depot -> Lymph
+    Kext[4, 4] = -ka_total              # total depot depletion
 
     if not is_hurwitz(Kext):
         raise ValueError("Kext is not Hurwitz (unstable LTI system)")
@@ -333,14 +337,15 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
     # ------------------------------
     # Observers / metadata
     # ------------------------------
-    invVc = 1.0 / magnitude_in(p.Vc, p.V_unit)
-    invVp = 1.0 / magnitude_in(p.Vp, p.V_unit)
+    invVc = 1.0 / float(magnitude_in(p.Vc, p.V_unit))
+    invVp = 1.0 / float(magnitude_in(p.Vp, p.V_unit))
 
     Cs_core: Dict[str, np.ndarray] = {
         "D_c": np.array([[invVc, 0.0, 0.0, 0.0]], dtype=float),
         "DR_c": np.array([[0.0, invVc, 0.0, 0.0]], dtype=float),
         "D_p": np.array([[0.0, 0.0, invVp, 0.0]], dtype=float),
-        "Lymph": np.array([[0.0, 0.0, 0.0, 1.0]], dtype=float),
+        "A_lymph": np.array([[0.0, 0.0, 0.0, 1.0]], dtype=float),
+        "Lymph": np.array([[0.0, 0.0, 0.0, 1.0]], dtype=float),   # backward-compatible alias
         "A_c_total": np.array([[1.0, 1.0, 0.0, 0.0]], dtype=float),
         "A_systemic_total": np.array([[1.0, 1.0, 1.0, 0.0]], dtype=float),
     }
@@ -349,8 +354,10 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
         "D_c": np.array([[invVc, 0.0, 0.0, 0.0, 0.0]], dtype=float),
         "DR_c": np.array([[0.0, invVc, 0.0, 0.0, 0.0]], dtype=float),
         "D_p": np.array([[0.0, 0.0, invVp, 0.0, 0.0]], dtype=float),
-        "Lymph": np.array([[0.0, 0.0, 0.0, 1.0, 0.0]], dtype=float),
-        "Depot": np.array([[0.0, 0.0, 0.0, 0.0, 1.0]], dtype=float),
+        "A_lymph": np.array([[0.0, 0.0, 0.0, 1.0, 0.0]], dtype=float),
+        "Lymph": np.array([[0.0, 0.0, 0.0, 1.0, 0.0]], dtype=float),  # backward-compatible alias
+        "A_depot": np.array([[0.0, 0.0, 0.0, 0.0, 1.0]], dtype=float),
+        "Depot": np.array([[0.0, 0.0, 0.0, 0.0, 1.0]], dtype=float),  # backward-compatible alias
         "A_c_total": np.array([[1.0, 1.0, 0.0, 0.0, 0.0]], dtype=float),
         "A_systemic_total": np.array([[1.0, 1.0, 1.0, 0.0, 0.0]], dtype=float),
     }
@@ -359,15 +366,16 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
         model="StraubeLTILymph",
         variant="extended",
         absorption_scheme=(
-            "depot_to_lymph_to_central" if float(p.f_vascular) == 0.0
+            "depot_to_lymph_to_central"
+            if float(p.f_vascular) == 0.0
             else "depot_to_lymph_to_central_plus_direct_vascular"
         ),
         absorption_params=dict(
-            ka_total=float(magnitude_in(p.ka, 1 / p.t_unit)),
-            depot_to_lymph=float(magnitude_in(k_dl, 1 / p.t_unit)),
-            depot_to_central=float(magnitude_in(k_dc, 1 / p.t_unit)),
-            lymph_to_central=float(magnitude_in(k_lc, 1 / p.t_unit)),
-            lymph_loss=float(magnitude_in(k_l0, 1 / p.t_unit)),
+            ka_total=ka_total,
+            depot_to_lymph=k_dl,
+            depot_to_central=k_dc,
+            lymph_to_central=k_lc,
+            lymph_loss=k_l0,
             F_lymph=float(p.F_lymph),
             tau_lymph=float(magnitude_in(p.tau_lymph, p.t_unit)),
             f_vascular=float(p.f_vascular),
@@ -378,6 +386,7 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
             Cs=Cs_core,
             state_names=p.state_names_core,
             input_names=p.input_names_core,
+            input_semantics="u_central is a rate into D_c (systemic central compartment)",
         ),
         Cs=Cs_ext,
         t_unit=p.t_unit,
@@ -386,6 +395,7 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
         V_unit=p.V_unit,
         state_names=p.state_names_ext,
         input_names=p.input_names_ext,
+        input_semantics="u_depot is a rate into Depot (presystemic depot compartment)",
     )
 
     return LinMatrices(K=Kext, B=Bext, meta=meta)

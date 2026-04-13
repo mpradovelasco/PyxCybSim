@@ -426,7 +426,8 @@ Estos dos workflows de revisión no están ligados a una única capa. Su funció
 
 Se añade un workflow especial para la creación de un experimento completo para probar el modelo, desde instanciación, simulación con rango fácil de modificar, gráficos claros, exportación  mínima.
 
-- `notebook-model-evaluation-from-module`
+- `notebook-baseline-evaluation-from-module` Base para prueba inicial
+- `notebook-model-evaluation-from-module` Completo con análisis estructural
 
 #### C. Overlay prompts
 
@@ -806,7 +807,183 @@ Aquí tiene sentido adjuntar un documento de comportamiento o directrices expert
 2. Usar `action-start` una sola vez y después crecer con `action-extend`.
 3. Cuando el problema cruza varias capas, no forzar `flow-model-*` o `flow-sim-*`; usar directamente `review-failing-nb` o `review-domain-nb`.
 
+
+
+### 8.2 Casos de uso tras crear un nuevo modelo
+
+#### 1. 🟢 Baseline notebook
+
+**Prompt:** `notebook-baseline-evaluation-from-module`
+ **Cuándo usarlo:**
+
+- Modelo nuevo o recién modificado
+- Quieres un notebook rápido, limpio y ejecutable
+- Validar que:
+  - construye,
+  - simula,
+  - plotea correctamente
+
+**Objetivo:**
+ 👉 *“Que funcione y se entienda”*
+
+**Incluye:**
+
+- Instanciación
+- Simulación básica
+- Plots
+- Export mínimo
+
+**No esperes:**
+
+- análisis estructural profundo
+- métricas avanzadas
+- comparación entre modelos
+
+------
+
+#### 2. 🔵 Structural evaluation (principal)
+
+**Prompt:** `notebook-structural-evaluation-from-module`
+
+**Cuándo usarlo:**
+
+- Modelo ya funcional
+- Quieres análisis serio PK
+- Nuevas estructuras (ej: lymph, hybrid, etc.)
+- Antes de escribir paper / conclusiones
+
+**Objetivo:**
+ 👉 *“Entender el sistema”*
+
+**Incluye:**
+
+- Inspección K, B, estructura
+- Core vs extended
+- Autovalores / modo terminal
+- Vss, Vz, AUC, AUMC
+- Detección flip-flop
+- Sensibilidad básica
+
+**Es el estándar para:**
+ ✔ análisis científico
+ ✔ validación teórica
+ ✔ resultados de paper
+
+------
+
+#### 3. 🟡 Comparative notebook
+
+*(usar structural + instrucción extra)*
+
+**Cuándo usarlo:**
+
+- Tienes 2 modelos:
+  - baseline vs extendido
+  - Straube vs Straube_lymph
+- Quieres justificar un cambio estructural
+
+**Objetivo:**
+ 👉 *“Qué cambia y por qué”*
+
+**Añadir al prompt:**
+
+```
+Include a direct comparison with [model_X]:
+- identical inputs
+- compare trajectories
+- compare Vss, Vz
+- explain differences structurally
+```
+
+**Clave:**
+ ✔ mismo input
+ ✔ misma escala temporal
+ ✔ comparación cuantitativa
+
+------
+
+#### 4. 🔴 Debug notebook (fallos computacionales)
+
+**Prompt específico de debugging**
+
+**Cuándo usarlo:**
+
+- El notebook falla
+- Errores numéricos o de integración
+- Inestabilidad
+
+**Objetivo:**
+ 👉 *“Que no falle”*
+
+**Incluye:**
+
+- revisión completa de celdas
+- detección de errores
+- corrección mínima necesaria
+
+**No incluye:**
+
+- análisis PK profundo
+
+------
+
+#### 5. 🟠 Expert validation notebook (resultados no fisiológicos)
+
+**Prompt específico de validación experta**
+
+**Cuándo usarlo:**
+
+- El notebook corre pero:
+  - resultados no tienen sentido PK
+  - Vz raro, acumulación incorrecta, etc.
+
+**Objetivo:**
+ 👉 *“Que tenga sentido fisiológico/matemático”*
+
+**Incluye:**
+
+- chequeo de hipótesis del modelo
+- coherencia estructural
+- interpretación PK
+- posibles causas del problema
+
+------
+
+#### 6. 🟣 Workflow closing (resumen final)
+
+**Prompt:** `session-summary / notebook-final-summary`
+
+**Cuándo usarlo:**
+
+- Has iterado varias veces
+- Quieres cerrar el ciclo
+
+**Objetivo:**
+ 👉 *“Dejar conocimiento consolidado”*
+
+**Incluye:**
+
+- qué se construyó
+- qué se validó
+- qué conclusiones hay
+- siguientes pasos
+
+------
+
+#### ⚙️ Regla rápida mental
+
+| Situación         | Prompt              |
+| ----------------- | ------------------- |
+| Empiezo modelo    | 🟢 Baseline          |
+| Quiero entenderlo | 🔵 Structural        |
+| Comparo modelos   | 🔵 + comparación     |
+| Algo falla        | 🔴 Debug             |
+| No cuadra PK      | 🟠 Expert validation |
+| Cierro iteración  | 🟣 Summary           |
+
 ---
+
+
 
 ## 9. Guardado de resúmenes de sesión
 

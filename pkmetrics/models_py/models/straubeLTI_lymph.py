@@ -32,6 +32,15 @@ The Zhao-inspired absorption block is represented in a reduced linear form:
 - Lymph : presystemic transit / lymphatic compartment
 - Depot : injection site
 
+The model defines a nominal parameter set intended to preserve the kinetic scale and systemic
+behavior of the original Straube LTI formulation, while introducing a physiologically 
+motivated pre-systemic absorption structure. In addition, optional absorption presets are 
+provided to reproduce scenarios inspired by Zhao et al. (2013), where the relative contributions
+of lymphatic and direct vascular uptake are adjusted according to experimental or mechanistic
+considerations. These presets modify only the pre-systemic parameters (e.g., absorption rates
+and fractions) without altering the underlying systemic dynamics, ensuring that comparisons
+across configurations remain structurally consistent.
+
 This is a *lumped* model. It does not attempt to reproduce the full PBPK
 endothelial/interstitial structure of Zhao et al.; instead, it captures the two
 structural absorption motifs relevant here:
@@ -264,11 +273,23 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
 
     Ksys = np.array(
         [
-            [-(k10 + k12 + k13), k21, k31],
-            [k12, -k20 - k21, 0.0],
-            [k13, 0.0, -k31],
+            [
+                -magnitude_in(k10 + k12 + k13, 1 / p.t_unit),
+                magnitude_in(k21, 1 / p.t_unit),
+                magnitude_in(k31, 1 / p.t_unit),
+            ],
+            [
+                magnitude_in(k12, 1 / p.t_unit),
+                -magnitude_in(k20 + k21, 1 / p.t_unit),
+                0.0,
+            ],
+            [
+                magnitude_in(k13, 1 / p.t_unit),
+                0.0,
+                -magnitude_in(k31, 1 / p.t_unit),
+            ],
         ],
-        dtype=object,
+        dtype=float,
     )
     Ksys = as_float_matrix(Ksys, name="Ksys")
     if not is_hurwitz(Ksys):

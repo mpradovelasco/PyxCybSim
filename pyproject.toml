@@ -41,13 +41,28 @@ fmi = ["fmpy>=0.3"]
 r = ["rpy2"]
 
 all = [
-  "PyxCybSim[excel]",
-  "PyxCybSim[llm]",
-  "PyxCybSim[om]",
-  "PyxCybSim[jupyter]",
-  "PyxCybSim[dev]",
-  "PyxCybSim[fmi]",
-  "PyxCybSim[r]"
+  # jupyter
+  "jupyterlab",
+  "ipykernel",
+  "widgetsnbextension",
+  "jupyterlab_widgets",
+  # dev
+  "pytest",
+  "ruff",
+  "nbstripout",
+  # excel
+  "openpyxl",
+  # llm
+  "openai",
+  "google-genai",
+  "groq",
+  "jupyter-ai==3.0.0b9",
+  # om
+  "OMPython",
+  # fmi
+  "fmpy>=0.3",
+  # r
+  "rpy2",
 ]
 
 [tool.setuptools]
@@ -55,7 +70,7 @@ include-package-data = true
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["PyxCybSim*"]
+include = ["core*"]
 
 [tool.ruff]
 target-version = "py312"

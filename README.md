@@ -1,6 +1,6 @@
 # PyxCybSim
 
-Project utilities for PK modeling and metrics.
+Project utilities for PK modeling, metrics and cosimulation with CybSim.
 
 # PyxCybSim – Environment setup (Windows / Conda)
 

@@ -1,6 +1,6 @@
-# AI Shell PowerShell commands for PKMetrics
+# AI Shell PowerShell commands for PyxCybSim
 
-This document describes five additional PowerShell commands that complement `ask` in the PKMetrics workflow.
+This document describes five additional PowerShell commands that complement `ask` in the PyxCybSim workflow.
 
 ## Commands
 
@@ -156,7 +156,7 @@ function ask-cmd {
 
 ## Recommended rollout order
 
-For PKMetrics, the most useful order is:
+For PyxCybSim, the most useful order is:
 
 1. `ai-status`
 2. `explain`

@@ -1,14 +1,14 @@
 ---
-description: Workflow prompt for preparing and using PKNCA-oriented datasets in PKMetrics.
+description: Workflow prompt for preparing and using PKNCA-oriented datasets in PyxCybSim.
 ---
 
-Use this workflow when the notebook should prepare datasets suitable for PKNCA-oriented analysis from PKMetrics outputs.
+Use this workflow when the notebook should prepare datasets suitable for PKNCA-oriented analysis from PyxCybSim outputs.
 
 Primary reference:
 - `PKNCA_dataset.ipynb` if available in the workspace.
 
 Scope:
-- Prefer explicit data preparation steps from simulated or exported PKMetrics data toward PKNCA-ready structures.
+- Prefer explicit data preparation steps from simulated or exported PyxCybSim data toward PKNCA-ready structures.
 - If the reference notebook is not present, state that explicitly and proceed conservatively.
 - Reuse any existing cohort, subject, therapy, event, or dataset cells already present.
 

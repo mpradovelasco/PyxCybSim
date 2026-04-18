@@ -15,13 +15,13 @@ from pathlib import Path
 import sys
 
 # Unidades (estilo CybSim) con pint
-from pkmetrics.ownSetting.units import ureg
+from core.ownSetting.units import ureg
 
 # ----------------------------
 # Root del proyecto (robusto)
 # ----------------------------
-from pkmetrics.config.paths import PROJECT_ROOT
-from pkmetrics.config.paths import CYBSIM_DIR
+from core.config.paths import PROJECT_ROOT
+from core.config.paths import CYBSIM_DIR
 
 # Carpeta de salida
 output_dir = PROJECT_ROOT / "experiments" / "sim_output"
@@ -100,14 +100,14 @@ globals_dict = runpy.run_path(archivo)
 print(globals_dict["floatExample"])
 
 # %% 
-from pkmetrics.modules_py import clean_space, detect_frontend
+from core.modules_py import clean_space, detect_frontend
 # Limpiar datos
 
 detect_frontend()
 clean_space(full=False)
 
 #%%
-from pkmetrics.modules_py import clean_space, detect_frontend
+from core.modules_py import clean_space, detect_frontend
 # Limpiar datos más funciones / clases / módulos 
 
 detect_frontend()

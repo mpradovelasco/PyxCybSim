@@ -2,7 +2,7 @@
 description: Cross-layer workflow prompt for reviewing notebooks that currently fail computationally.
 ---
 
-Use this workflow when a notebook currently fails computationally and the review may span multiple PKMetrics layers.
+Use this workflow when a notebook currently fails computationally and the review may span multiple PyxCybSim layers.
 
 This is a cross-layer diagnostic workflow.
 Do not assume a single layer.

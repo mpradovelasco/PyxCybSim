@@ -108,4 +108,4 @@ notes/copilot-sessions/YYYY-MM-DD_area-topic_scope.md
 - Examples:
   - `2026-04-10_vdstraube_vdis-lti_notebook.md`
   - `2026-04-10_straube_units_review.md`
-  - `2026-04-11_pkmetrics_fmu-tests_debug.md`
+  - `2026-04-11_pyxcybsim_fmu-tests_debug.md`

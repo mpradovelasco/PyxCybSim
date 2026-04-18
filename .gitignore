@@ -25,3 +25,5 @@ __pycache__/
 /artifacts/txt
 .aider*
 !.aiderignore
+.ipynb_checkpoints/
+**/.ipynb_checkpoints/

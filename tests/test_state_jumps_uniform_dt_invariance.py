@@ -5,11 +5,11 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
-from pkmetrics.models_py.linmodels import LinMatrices, LinModel, as_float_matrix
-from pkmetrics.models_py.hybridmodels import HybridLinNLModel
-from pkmetrics.scenarios.engines.simulation_manager import SimSpec, SimulationManager
-from pkmetrics.scenarios.engines.simulation_manager_split import SplitSpec, SimulationManagerSplit
-from pkmetrics.ownSetting.units import ureg
+from core.models_py.linmodels import LinMatrices, LinModel, as_float_matrix
+from core.models_py.hybridmodels import HybridLinNLModel
+from core.scenarios.engines.simulation_manager import SimSpec, SimulationManager
+from core.scenarios.engines.simulation_manager_split import SplitSpec, SimulationManagerSplit
+from core.ownSetting.units import ureg
 
 
 def _mag(x):

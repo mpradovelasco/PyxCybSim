@@ -1,5 +1,5 @@
 import numpy as np
-from pkmetrics.scenarios.runners import make_pwconst_u
+from core.scenarios.runners import make_pwconst_u
 
 
 def test_pwconst_snap_avoids_double_pulse():

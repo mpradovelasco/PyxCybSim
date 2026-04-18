@@ -4,19 +4,19 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from pkmetrics.models_py.linmodels import LinMatrices, LinModel
-from pkmetrics.models_py.hybridmodels import HybridLinNLModel
-from pkmetrics.models_py.nolinmodels import NonLinModel
-from pkmetrics.ownSetting.units import ureg
-from pkmetrics.scenarios.engines.simulation_manager import SimJob, SimSpec, SimulationManager
-from pkmetrics.scenarios.engines.simulation_manager_split import (
+from core.models_py.linmodels import LinMatrices, LinModel
+from core.models_py.hybridmodels import HybridLinNLModel
+from core.models_py.nolinmodels import NonLinModel
+from core.ownSetting.units import ureg
+from core.scenarios.engines.simulation_manager import SimJob, SimSpec, SimulationManager
+from core.scenarios.engines.simulation_manager_split import (
     SimJobSplit,
     SimulationManagerSplit,
     SplitSpec,
 )
-from pkmetrics.scenarios.engines.simulation_manager_nl import SimSpecNL, SimulationManagerNL
-from pkmetrics.scenarios.runners import ResultCase, RunnerSpec, run_cases
-from pkmetrics.scenarios.sweeps import Case
+from core.scenarios.engines.simulation_manager_nl import SimSpecNL, SimulationManagerNL
+from core.scenarios.runners import ResultCase, RunnerSpec, run_cases
+from core.scenarios.sweeps import Case
 
 
 @dataclass(frozen=True)

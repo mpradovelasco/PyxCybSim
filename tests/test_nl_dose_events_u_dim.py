@@ -9,11 +9,11 @@ def test_nl_dose_events_compile_into_declared_u_dim():
     if importlib.util.find_spec("pint") is None:
         pytest.skip("pint not installed in this environment")
 
-    from pkmetrics.models_py.nolinmodels import NonLinModel
-    from pkmetrics.scenarios.cases import Case
-    from pkmetrics.scenarios.dose_events import infusion
-    from pkmetrics.scenarios.engines.simulation_manager_nl import SimSpecNL
-    from pkmetrics.scenarios.runners import RunnerSpec, run_cases
+    from core.models_py.nolinmodels import NonLinModel
+    from core.scenarios.cases import Case
+    from core.scenarios.dose_events import infusion
+    from core.scenarios.engines.simulation_manager_nl import SimSpecNL
+    from core.scenarios.runners import RunnerSpec, run_cases
 
     # 1-state toy NL model: dA/dt = -A + u0 + 2*u1
     def builder(_params):

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-import pkmetrics.models_r.utils_r_system as urs
-from pkmetrics.models_r.utils_r_system import (
+import core.models_r.utils_r_system as urs
+from core.models_r.utils_r_system import (
     RPathDetectionError,
     RPaths,
     build_clean_r_env,

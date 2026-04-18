@@ -2,7 +2,7 @@
 description: Workflow prompt for linear experiments using simulation_manager.
 ---
 
-Use this workflow when the notebook should be organized around the PKMetrics linear simulation manager layer.
+Use this workflow when the notebook should be organized around the PyxCybSim linear simulation manager layer.
 
 Primary reference:
 - `SimulationManager_LinModel.ipynb`

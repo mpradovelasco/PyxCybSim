@@ -1,19 +1,19 @@
-# PKMetrics
+# PyxCybSim
 
 Project utilities for PK modeling and metrics.
 
-# PKMetrics – Environment setup (Windows / Conda)
+# PyxCybSim – Environment setup (Windows / Conda)
 
 This project uses **Conda environments created by prefix** (not by name). 
 
-PKMetrics itself is **not included in the YAML files** and must be installed **after** environment creation.
+PyxCybSim itself is **not included in the YAML files** and must be installed **after** environment creation.
 
-This project uses also the CybSim Modelica package, which must be included under the PKMetrics root with
+This project uses also the CybSim Modelica package, which must be included under the PyxCybSim root with
 
 ```powershell
 New-Item -ItemType Junction -Path ".\CybSim" -Target "C:PathtoCybSim"
 ```
-It is included in .gitignore, and therefore it is not versioned from PKMetrics repository.
+It is included in .gitignore, and therefore it is not versioned from PyxCybSim repository.
 
 ## 1. Recommended Python Framework 
 
@@ -36,7 +36,7 @@ conda env create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\om_env --file
 
 conda config --append envs_dirs C:\DESARROLLOYDATOS\Areas\Working\Python
 ```
-Note that in the case that you only want update the environment then, from PKMetrics folder execute:
+Note that in the case that you only want update the environment then, from PyxCybSim folder execute:
 ```
 conda env update -n om_env --file om_env.yml
 ```
@@ -53,16 +53,16 @@ conda activate om_env
 python -m ipykernel install --user --name om_env --display-name "Python (om_env)"
 ```
 
-### Install PKMetrics (editable) (change the path of PKMetrics to your own path)
+### Install PyxCybSim (editable) (change the path of PyxCybSim to your own path)
 
 ```
-cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
+cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PyxCybSim
 python -m pip install -e ".[all]"
 ```
 
 ### Config nbstripout 
 
-This app. avoids the tracking of output modifications in Notebooks. Execute in PowerShell and from root of PKMetrics:
+This app. avoids the tracking of output modifications in Notebooks. Execute in PowerShell and from root of PyxCybSim:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
@@ -110,7 +110,7 @@ This project includes a lightweight AI-enabled terminal interface (`ai-shell`) f
 The setup provides:
 
 - `ask` → natural language queries from PowerShell
-- integration with the PKMetrics repository
+- integration with the PyxCybSim repository
 - user-specific model and API configuration
 - clean separation between shared tooling and personal settings
 
@@ -165,16 +165,16 @@ conda create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\spyder_env --file
 conda activate spyder_env
 ```
 
-### Install PKMetrics (editable)
+### Install PyxCybSim (editable)
 
 ```
-cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PKMetrics
+cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PyxCybSim
 python -m pip install -e ".[all]"
 ```
 
 ### Config nbstripout 
 
-This app. avoids the version of output modifications in Notebooks. Execute from root of PKMetrics:
+This app. avoids the version of output modifications in Notebooks. Execute from root of PyxCybSim:
 
 ```
 ./setup_nbstripout.bat

@@ -7,14 +7,14 @@ import sys
 import numpy as np
 import pytest
 
-from pkmetrics.scenarios.runners import (
+from core.scenarios.runners import (
     RunnerSpec,
     UnknownOverrideKeysError,
     run_cases,
 )
-from pkmetrics.scenarios.study_api import StudyPlan, cohort, subjects
-from pkmetrics.scenarios.study_compile import compile_study_to_sweep_plan
-from pkmetrics.scenarios.sweeps import Case, MonteCarloNode, MonteCarloSamplerError
+from core.scenarios.study_api import StudyPlan, cohort, subjects
+from core.scenarios.study_compile import compile_study_to_sweep_plan
+from core.scenarios.sweeps import Case, MonteCarloNode, MonteCarloSamplerError
 
 
 @dataclass(frozen=True)
@@ -46,8 +46,8 @@ class FakeLinearManager:
 
 @pytest.fixture
 def fake_linear_engine_module(monkeypatch):
-    engines_pkg = ModuleType("pkmetrics.scenarios.engines")
-    sim_mod = ModuleType("pkmetrics.scenarios.engines.simulation_manager")
+    engines_pkg = ModuleType("core.scenarios.engines")
+    sim_mod = ModuleType("core.scenarios.engines.simulation_manager")
 
     @dataclass(frozen=True)
     class SimJob:
@@ -56,14 +56,14 @@ def fake_linear_engine_module(monkeypatch):
         tag: str | None = None
 
     sim_mod.SimJob = SimJob
-    monkeypatch.setitem(sys.modules, "pkmetrics.scenarios.engines", engines_pkg)
-    monkeypatch.setitem(sys.modules, "pkmetrics.scenarios.engines.simulation_manager", sim_mod)
+    monkeypatch.setitem(sys.modules, "core.scenarios.engines", engines_pkg)
+    monkeypatch.setitem(sys.modules, "core.scenarios.engines.simulation_manager", sim_mod)
     return sim_mod
 
 
 @pytest.fixture
 def fake_linear_context(monkeypatch, fake_linear_engine_module):
-    from pkmetrics.scenarios import runners
+    from core.scenarios import runners
 
     model = SimpleNamespace(params=DummyParams())
     mgr = FakeLinearManager(model)

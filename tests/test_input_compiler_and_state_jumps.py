@@ -1,11 +1,11 @@
 import numpy as np
 
-from pkmetrics.scenarios.dose_events import bolus
-from pkmetrics.scenarios.input_options import InputOptions
-from pkmetrics.scenarios.input_compiler import compile_from_events
+from core.scenarios.dose_events import bolus
+from core.scenarios.input_options import InputOptions
+from core.scenarios.input_compiler import compile_from_events
 
-from pkmetrics.models_py.linmodels import LinModel, LinMatrices
-from pkmetrics.scenarios.engines.simulation_manager import SimulationManager, SimSpec, SimJob
+from core.models_py.linmodels import LinModel, LinMatrices
+from core.scenarios.engines.simulation_manager import SimulationManager, SimSpec, SimJob
 
 
 def _builder_simple(params):

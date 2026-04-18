@@ -1,10 +1,10 @@
 ---
 mode: agent
 tools: ['codebase']
-description: Create or revise a PKMetrics single-compound PBPK LTI FLT model from modelLTI_pbpk_flt.py.
+description: Create or revise a PyxCybSim single-compound PBPK LTI FLT model from modelLTI_pbpk_flt.py.
 ---
 
-You are creating a **Python model module** for PKMetrics.
+You are creating a **Python model module** for PyxCybSim.
 
 Target family
 -------------
@@ -18,9 +18,9 @@ Inspect `modelLTI_pbpk_flt.py` first and use it as the structural template.
 Typical reference sources
 -------------------------
 When relevant, also inspect user-named reference sources such as:
-- PBPK or tissue-based model files under `pkmetrics/models_py/models/`,
-- `pkmetrics.models_py.linmodels`,
-- `pkmetrics.models_py.linoperators`,
+- PBPK or tissue-based model files under `PyxCybSim/models_py/models/`,
+- `core.models_py.linmodels`,
+- `core.models_py.linoperators`,
 - any project notes or equations explicitly attached by the user.
 
 Default physiological parameterization expected by this family

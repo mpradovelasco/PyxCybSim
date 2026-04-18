@@ -1,13 +1,13 @@
 import numpy as np
 from types import SimpleNamespace
 
-from pkmetrics.ownSetting.units import ureg
-from pkmetrics.models_py import linmodels, nolinmodels
-from pkmetrics.scenarios.engines import simulation_manager as sim_lin
-from pkmetrics.scenarios.engines import simulation_manager_nl as sim_nl
-from pkmetrics.scenarios.input_compiler import compile_from_events
-from pkmetrics.scenarios.input_options import InputOptions
-from pkmetrics.scenarios.dose_events import ev
+from core.ownSetting.units import ureg
+from core.models_py import linmodels, nolinmodels
+from core.scenarios.engines import simulation_manager as sim_lin
+from core.scenarios.engines import simulation_manager_nl as sim_nl
+from core.scenarios.input_compiler import compile_from_events
+from core.scenarios.input_options import InputOptions
+from core.scenarios.dose_events import ev
 
 mg = ureg.mg
 g = ureg.g

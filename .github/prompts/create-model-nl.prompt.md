@@ -1,10 +1,10 @@
 ---
 mode: agent
 tools: ['codebase']
-description: Create or revise a PKMetrics pure non-linear model module from modelNL.py.
+description: Create or revise a PyxCybSim pure non-linear model module from modelNL.py.
 ---
 
-You are creating a **Python model module** for PKMetrics.
+You are creating a **Python model module** for PyxCybSim.
 
 Target family
 -------------
@@ -19,7 +19,7 @@ Typical reference sources
 -------------------------
 When relevant, also inspect user-named reference sources such as:
 - `straubeNL.py`,
-- `pkmetrics.models_py.nolinmodels`,
+- `core.models_py.nolinmodels`,
 - project notes with the governing equations,
 - any model-specific parameter tables or assumptions provided by the user.
 

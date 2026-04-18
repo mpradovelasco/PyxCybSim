@@ -3,25 +3,25 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pkmetrics.ownSetting.units import ureg
-from pkmetrics.models_py.linmodels import LinMatrices, LinModel
-from pkmetrics.models_py.nolinmodels import NonLinModel
-from pkmetrics.models_py.hybridmodels import HybridLinNLModel
-from pkmetrics.scenarios.engines.simulation_manager import SimulationManager, SimJob, SimSpec
-from pkmetrics.scenarios.engines.simulation_manager_nl import (
+from core.ownSetting.units import ureg
+from core.models_py.linmodels import LinMatrices, LinModel
+from core.models_py.nolinmodels import NonLinModel
+from core.models_py.hybridmodels import HybridLinNLModel
+from core.scenarios.engines.simulation_manager import SimulationManager, SimJob, SimSpec
+from core.scenarios.engines.simulation_manager_nl import (
     SimulationManagerNL,
     SimJobNL,
     SimSpecNL,
 )
-from pkmetrics.scenarios.engines.simulation_manager_split import (
+from core.scenarios.engines.simulation_manager_split import (
     SimulationManagerSplit,
     SimJobSplit,
     SplitSpec,
 )
-from pkmetrics.scenarios.grouping import grouping_by_regimen_for_runner
-from pkmetrics.scenarios.sweeps import Case
-from pkmetrics.scenarios.input_options import InputOptions
-from pkmetrics.scenarios.dose_events import DoseEvent
+from core.scenarios.grouping import grouping_by_regimen_for_runner
+from core.scenarios.sweeps import Case
+from core.scenarios.input_options import InputOptions
+from core.scenarios.dose_events import DoseEvent
 
 
 # -----------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 description: Workflow prompt for nonlinear experiments using simulation_manager.
 ---
 
-Use this workflow when the notebook should be organized around the PKMetrics nonlinear simulation manager layer.
+Use this workflow when the notebook should be organized around the PyxCybSim nonlinear simulation manager layer.
 
 Primary reference:
 - `SimulationManager_NonLinModel.ipynb`

@@ -1,23 +1,23 @@
 import numpy as np
 import pytest
 
-from pkmetrics.ownSetting.units import (
+from core.ownSetting.units import (
     input_to_float_array_in_unit,
     resolve_input_rate_unit,
     ureg,
 )
-from pkmetrics.models_py.linmodels import LinMatrices, LinModel, normalize_u
-from pkmetrics.models_py.nolinmodels import make_rhs
-from pkmetrics.scenarios.dose_events import DoseEvent
-from pkmetrics.scenarios.grouping import grouping_by_regimen_for_runner
-from pkmetrics.scenarios.input_compiler import (
+from core.models_py.linmodels import LinMatrices, LinModel, normalize_u
+from core.models_py.nolinmodels import make_rhs
+from core.scenarios.dose_events import DoseEvent
+from core.scenarios.grouping import grouping_by_regimen_for_runner
+from core.scenarios.input_compiler import (
     compile_from_events,
     compile_from_function,
     compile_inputs,
 )
-from pkmetrics.scenarios.input_options import InputOptions
-from pkmetrics.scenarios.sweeps import Case
-from pkmetrics.scenarios.engines.simulation_manager_nl import SimSpecNL
+from core.scenarios.input_options import InputOptions
+from core.scenarios.sweeps import Case
+from core.scenarios.engines.simulation_manager_nl import SimSpecNL
 
 
 # -----------------------------------------------------------------------------

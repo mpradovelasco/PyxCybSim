@@ -2,25 +2,25 @@
 ./pytotxt.ps1 -OutputDir ".\artifacts\txt"
 
 .SYNOPSIS
-Exporta todos los archivos Python de un paquete PKMetrics a ficheros .txt con nombre tipo módulo.
+Exporta todos los archivos Python de un paquete PyxCybSim a ficheros .txt con nombre tipo módulo.
 
 .DESCRIPTION
-Este script recorre recursivamente la carpeta `pkmetrics` y genera, para cada archivo `.py`,
+Este script recorre recursivamente la carpeta `PyxCybSim` y genera, para cada archivo `.py`,
 un fichero `.txt` en un directorio de salida.
 
 El nombre del fichero de salida se construye a partir de la ruta relativa del archivo dentro
 del paquete, usando notación de módulo Python:
 
-    models\linmodels.py → pkmetrics.models.linmodels.txt
+    models\linmodels.py → core.models.linmodels.txt
 
-La carpeta raíz del paquete (`pkmetrics`) se detecta automáticamente si no se proporciona,
+La carpeta raíz del paquete (`PyxCybSim`) se detecta automáticamente si no se proporciona,
 buscando hacia arriba desde la ubicación del script.
 
 La salida se escribe por defecto en una carpeta `txt` situada en el root del proyecto
-(carpeta padre de `pkmetrics`), pero puede configurarse.
+(carpeta padre de `PyxCybSim`), pero puede configurarse.
 
 .PARAMETER RutaPkmetrics
-Ruta a la carpeta `pkmetrics`. Puede ser absoluta o relativa.
+Ruta a la carpeta `PyxCybSim`. Puede ser absoluta o relativa.
 
 Si no se especifica, el script intentará localizarla automáticamente buscando hacia arriba
 desde la carpeta donde se encuentra el script.
@@ -41,10 +41,10 @@ Sobrescribe los archivos existentes sin pedir confirmación.
 .EXAMPLE
 .\pytotxt.ps1
 
-Auto-detecta la carpeta `pkmetrics` y genera los `.txt` en <project_root>\txt.
+Auto-detecta la carpeta `PyxCybSim` y genera los `.txt` en <project_root>\txt.
 
 .EXAMPLE
-.\pytotxt.ps1 -RutaPkmetrics "C:\PKMetrics\pkmetrics"
+.\pytotxt.ps1 -RutaPkmetrics "C:\PyxCybSim\PyxCybSim"
 
 Usa una ruta explícita al paquete.
 
@@ -117,8 +117,8 @@ function Resolve-PkmetricsPath {
 
     if ($RutaPkmetrics) {
         $resolved = Resolve-FullPath -Path $RutaPkmetrics
-        if ((Split-Path -Leaf $resolved) -ne 'pkmetrics') {
-            Write-Skip "La carpeta indicada no se llama 'pkmetrics': $resolved"
+        if ((Split-Path -Leaf $resolved) -ne 'PyxCybSim') {
+            Write-Skip "La carpeta indicada no se llama 'PyxCybSim': $resolved"
         }
         return $resolved
     }
@@ -127,7 +127,7 @@ function Resolve-PkmetricsPath {
     $current = [System.IO.Path]::GetFullPath($scriptDir)
 
     while ($true) {
-        $candidate = Join-Path $current 'pkmetrics'
+        $candidate = Join-Path $current 'PyxCybSim'
         if (Test-Path -LiteralPath $candidate) {
             return [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $candidate).Path)
         }
@@ -139,7 +139,7 @@ function Resolve-PkmetricsPath {
         $current = $parent
     }
 
-    throw "No se pudo localizar automáticamente la carpeta 'pkmetrics'. Usa -RutaPkmetrics."
+    throw "No se pudo localizar automáticamente la carpeta 'PyxCybSim'. Usa -RutaPkmetrics."
 }
 
 function Test-IsExcludedPath {
@@ -193,7 +193,7 @@ if ($outputDirAbs.StartsWith($rutaPkmetricsAbs, [System.StringComparison]::Ordin
 
 Write-Step 'Configuración'
 Write-Info "Proyecto raíz: $projectRoot"
-Write-Info "Ruta pkmetrics: $rutaPkmetricsAbs"
+Write-Info "Ruta PyxCybSim: $rutaPkmetricsAbs"
 Write-Info "Directorio de salida: $outputDirAbs"
 
 if ($Clean -and (Test-Path -LiteralPath $outputDirAbs)) {

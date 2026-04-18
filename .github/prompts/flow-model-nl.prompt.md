@@ -2,7 +2,7 @@
 description: Workflow prompt for working directly with the nonlinear model/system layer.
 ---
 
-Use this workflow when the requested notebook should work directly with the model and realized system layers for a nonlinear PKMetrics model.
+Use this workflow when the requested notebook should work directly with the model and realized system layers for a nonlinear PyxCybSim model.
 
 Primary reference:
 - `BuildingNonLinStraube.ipynb`

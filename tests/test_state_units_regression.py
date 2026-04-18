@@ -22,11 +22,11 @@ from typing import Any
 import numpy as np
 import pytest
 
-from pkmetrics.ownSetting.units import ureg
-from pkmetrics.models_py import hybridmodels, linmodels, nolinmodels
-from pkmetrics.scenarios.engines import simulation_manager as sim_lin
-from pkmetrics.scenarios.engines import simulation_manager_nl as sim_nl
-from pkmetrics.scenarios.engines import simulation_manager_split as sim_split
+from core.ownSetting.units import ureg
+from core.models_py import hybridmodels, linmodels, nolinmodels
+from core.scenarios.engines import simulation_manager as sim_lin
+from core.scenarios.engines import simulation_manager_nl as sim_nl
+from core.scenarios.engines import simulation_manager_split as sim_split
 
 
 mg = ureg.milligram

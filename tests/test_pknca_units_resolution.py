@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, '/mnt/data/testpkg')
 
-from pkmetrics.models_r.pknca_wrapper import (
+from core.models_r.pknca_wrapper import (
     ConcentrationColumns,
     ConcentrationTableSpec,
     DoseColumns,
@@ -45,11 +45,11 @@ def _basic_request(*, dose_df=None, units=None, exported=None, from_pkmetrics=Fa
         ),
         units=units,
         exported_dose_units=exported,
-        from_pkmetrics_tables=from_pkmetrics,
+        from_pyxcybsim_tables=from_pkmetrics,
     )
 
 
-def test_resolve_effective_units_pkmetrics_derives_and_preserves_concu():
+def test_resolve_effective_units_pyxcybsim_derives_and_preserves_concu():
     client = _client_without_init()
     dose_df = pd.DataFrame({"ID": ["s1"], "TIME": [0.0], "DOSE": [100.0], "RATE": [0.0], "DUR": [0.0]})
     request = _basic_request(
@@ -59,7 +59,7 @@ def test_resolve_effective_units_pkmetrics_derives_and_preserves_concu():
         from_pkmetrics=True,
     )
     resolved = client._resolve_effective_units_spec(request)
-    assert resolved.source == "pkmetrics"
+    assert resolved.source == "PyxCybSim"
     assert resolved.units is not None
     assert resolved.units.concu == "mg/L"
     assert resolved.units.timeu == "h"
@@ -67,7 +67,7 @@ def test_resolve_effective_units_pkmetrics_derives_and_preserves_concu():
     assert resolved.units.amountu == "mg"
 
 
-def test_resolve_effective_units_pkmetrics_detects_contradiction():
+def test_resolve_effective_units_pyxcybsim_detects_contradiction():
     client = _client_without_init()
     dose_df = pd.DataFrame({"ID": ["s1"], "TIME": [0.0], "DOSE": [100.0], "RATE": [0.0], "DUR": [0.0]})
     request = _basic_request(
@@ -80,7 +80,7 @@ def test_resolve_effective_units_pkmetrics_detects_contradiction():
         client._resolve_effective_units_spec(request)
 
 
-def test_resolve_effective_units_pkmetrics_requires_unambiguous_dose_units():
+def test_resolve_effective_units_pyxcybsim_requires_unambiguous_dose_units():
     client = _client_without_init()
     dose_df = pd.DataFrame({"ID": ["s1"], "TIME": [0.0], "DOSE": [100.0], "RATE": [0.0], "DUR": [0.0]})
     request = _basic_request(
@@ -93,9 +93,9 @@ def test_resolve_effective_units_pkmetrics_requires_unambiguous_dose_units():
         client._resolve_effective_units_spec(request)
 
 
-def test_request_from_pkmetrics_tables_carries_exported_dose_units_and_marks_origin():
+def test_request_from_pyxcybsim_tables_carries_exported_dose_units_and_marks_origin():
     client = _client_without_init()
-    client._import_pkmetrics_datasets_module = lambda: SimpleNamespace(  # type: ignore[attr-defined]
+    client._import_pyxcybsim_datasets_module = lambda: SimpleNamespace(  # type: ignore[attr-defined]
         derive_exported_dose_units=lambda dose_spec=None, df_dose=None: _exported(
             time='h', dose='mg', amount='mg', rate='mg / h'
         )
@@ -114,8 +114,8 @@ def test_request_from_pkmetrics_tables_carries_exported_dose_units_and_marks_ori
             "DUR_UNIT": ["h"],
         }),
     }
-    req = client.request_from_pkmetrics_tables(tables, dose_spec=object())
-    assert req.from_pkmetrics_tables is True
+    req = client.request_from_pyxcybsim_tables(tables, dose_spec=object())
+    assert req.from_pyxcybsim_tables is True
     assert req.exported_dose_units is not None
     assert req.exported_dose_units.time_unit == "h"
     assert req.exported_dose_units.dose_unit == "mg"

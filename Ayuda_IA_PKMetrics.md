@@ -1,6 +1,6 @@
-# Guía de uso de ai-shell y GitHub Copilot en PKMetrics
+# Guía de uso de ai-shell y GitHub Copilot en PyxCybSim
 
-Documento de referencia para el uso de `ai-shell`, los prompt files de GitHub Copilot en VS Code y las convenciones de trabajo asociadas en PKMetrics.
+Documento de referencia para el uso de `ai-shell`, los prompt files de GitHub Copilot en VS Code y las convenciones de trabajo asociadas en PyxCybSim.
 
 ## Propósito del documento
 
@@ -16,7 +16,7 @@ La idea central es mantener una separación clara entre generación de código, 
 
 ## 1. Arquitectura de uso recomendada
 
-En PKMetrics conviene separar claramente los roles de cada entorno.
+En PyxCybSim conviene separar claramente los roles de cada entorno.
 
 ### 1.1 VS Code + Copilot
 
@@ -47,7 +47,7 @@ La separación práctica recomendada es:
 
 ---
 
-## 2. AI Shell en PKMetrics: guía de uso en PowerShell
+## 2. AI Shell en PyxCybSim: guía de uso en PowerShell
 
 `ai-shell` aporta una capa de asistencia en terminal especialmente útil en flujos científicos y de simulación, incluyendo:
 
@@ -75,7 +75,7 @@ Sirve para preguntas abiertas al modelo.
 ask "what does this function do?"
 ```
 
-Usos típicos en PKMetrics:
+Usos típicos en PyxCybSim:
 
 - dudas sobre modelos;
 - preguntas de diseño;
@@ -106,7 +106,7 @@ Resultado esperado:
 - pasos de diagnóstico;
 - solución sugerida.
 
-Casos típicos en PKMetrics:
+Casos típicos en PyxCybSim:
 
 #### OpenModelica / FMU
 
@@ -162,7 +162,7 @@ ask-file .\models_py\linmodels.py "Explain this model"
 ask-file .\scenarios\runners.py "Describe execution flow"
 ```
 
-Usos típicos en PKMetrics:
+Usos típicos en PyxCybSim:
 
 #### Modelos
 
@@ -208,7 +208,7 @@ Usos típicos:
 - análisis sin copiar manualmente los logs;
 - revisión inmediata tras una ejecución fallida.
 
-Ejemplo en PKMetrics:
+Ejemplo en PyxCybSim:
 
 ```powershell
 python run_sim.py
@@ -223,7 +223,7 @@ Ejemplo:
 ask-cmd "find all FMU files and list sizes"
 ```
 
-Usos típicos en PKMetrics:
+Usos típicos en PyxCybSim:
 
 #### Datos
 
@@ -359,16 +359,16 @@ Complementa bien el uso de:
 
 Posibles extensiones:
 
-- integración con outputs de PKMetrics;
+- integración con outputs de PyxCybSim;
 - análisis automático de datasets;
 - comandos específicos PBPK;
 - validación automática de resultados fisiológicos.
 
 ---
 
-## 5. GitHub Copilot en VS Code para PKMetrics
+## 5. GitHub Copilot en VS Code para PyxCybSim
 
-Esta parte describe el uso de prompt files para GitHub Copilot en VS Code, orientados tanto a la construcción incremental de notebooks como a la creación de modelos en PKMetrics.
+Esta parte describe el uso de prompt files para GitHub Copilot en VS Code, orientados tanto a la construcción incremental de notebooks como a la creación de modelos en PyxCybSim.
 
 ### 5.1 Conceptos básicos
 
@@ -528,7 +528,7 @@ Si alguno cambia de nombre, habrá que actualizar manualmente el `.prompt.md` co
 - ejecución top-to-bottom;
 - celdas pequeñas y enfocadas;
 - supuestos explícitos sobre unidades y modelado;
-- preservación de las fronteras arquitectónicas de PKMetrics;
+- preservación de las fronteras arquitectónicas de PyxCybSim;
 - cambios mínimos al extender o revisar;
 - diagnóstico transversal cuando el notebook cruza capas.
 
@@ -599,7 +599,7 @@ Ejemplo:
 /flow-create-model-py
 /create-model-lti-pbpk-flt
 
-Create `pkmetrics/models_py/models/my_pbpk.py`.
+Create `PyxCybSim/models_py/models/my_pbpk.py`.
 Use `modelLTI_pbpk_flt.py` as template.
 References: `straubeLTI.py`, `linmodels.py`, `linoperators.py`.
 Compound: single compound.
@@ -739,7 +739,7 @@ Usarlo cuando la estructura experimental deba vivir en la capa de estudio, no en
 /flow-pknca
 /action-start
 
-Create starter cells to prepare a PKMetrics dataset suitable for later PKNCA use, with explicit assumptions and no unnecessary refactoring.
+Create starter cells to prepare a PyxCybSim dataset suitable for later PKNCA use, with explicit assumptions and no unnecessary refactoring.
 ```
 
 #### 11. Métricas LTI
@@ -1013,7 +1013,7 @@ Ejemplos:
 
 - `2026-04-10_vdstraube_vdis-lti_notebook.md`
 - `2026-04-10_straube_units_review.md`
-- `2026-04-11_pkmetrics_fmu-tests_debug.md`
+- `2026-04-11_pyxcybsim_fmu-tests_debug.md`
 
 ### 9.4 Criterios prácticos de nomenclatura
 
@@ -1207,7 +1207,7 @@ Ejemplos:
 
 - `2026-04-10_vdstraube_vdis-lti_notebook.md`
 - `2026-04-10_straube_units_review.md`
-- `2026-04-11_pkmetrics_fmu-tests_debug.md`
+- `2026-04-11_pyxcybsim_fmu-tests_debug.md`
 
 Criterios:
 

@@ -1,10 +1,10 @@
 ---
 mode: agent
 tools: ['codebase']
-description: Create or revise a PKMetrics mammillary LTI model module from modelLTI_mammillary.py.
+description: Create or revise a PyxCybSim mammillary LTI model module from modelLTI_mammillary.py.
 ---
 
-You are creating a **Python model module** for PKMetrics.
+You are creating a **Python model module** for PyxCybSim.
 
 Target family
 -------------
@@ -23,8 +23,8 @@ Typical reference sources
 -------------------------
 When relevant, also inspect user-named reference sources such as:
 - `straubeLTI.py`,
-- `pkmetrics.models_py.linmodels`,
-- `pkmetrics.models_py.linoperators`,
+- `core.models_py.linmodels`,
+- `core.models_py.linoperators`,
 - `lin2cmp.py`,
 - `lin3cmp.py`.
 

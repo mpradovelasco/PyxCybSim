@@ -14,8 +14,5 @@
 # Notebooks Jupyter
 *.ipynb filter=nbstripout
 *.ipynb diff=jupyternotebook
-*.ipynb merge=jupyternotebook
+#*.ipynb merge=jupyternotebook
 
-# Checkpoints de Jupyter
-.ipynb_checkpoints/
-**/.ipynb_checkpoints/

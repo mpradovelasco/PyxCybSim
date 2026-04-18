@@ -1,8 +1,8 @@
 ---
-description: Prompt for generating a rigorous PKMetrics structural and simulation evaluation notebook from an attached model module.
+description: Prompt for generating a rigorous PyxCybSim structural and simulation evaluation notebook from an attached model module.
 ---
 
-Use this prompt when the goal is to create or extend a notebook that performs a **technical and structural evaluation** of a PKMetrics model from its Python module.
+Use this prompt when the goal is to create or extend a notebook that performs a **technical and structural evaluation** of a PyxCybSim model from its Python module.
 
 Role:
 - Treat the attached model module as the primary source of truth.
@@ -11,7 +11,7 @@ Role:
   - LinModel (LTI)
   - NonLinModel
   - HybridLinNLModel
-- Use PKMetrics-native APIs, units, naming, and simulation managers.
+- Use PyxCybSim-native APIs, units, naming, and simulation managers.
 
 Primary notebook goal:
 Create a notebook that enables:
@@ -51,7 +51,7 @@ Required notebook structure:
 ---
 
 ### 2. Imports
-- Use PKMetrics-consistent imports.
+- Use PyxCybSim-consistent imports.
 - Only import what is used.
 
 ---
@@ -142,7 +142,7 @@ Compute and report:
 - Vz (terminal mode),
 - optionally CL, MRT.
 
-Use PKMetrics utilities (e.g., ltimetrics).
+Use PyxCybSim utilities (e.g., ltimetrics).
 
 ---
 

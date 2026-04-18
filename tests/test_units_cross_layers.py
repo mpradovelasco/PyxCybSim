@@ -5,22 +5,22 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
-from pkmetrics.models_py.linmodels import LinMatrices, LinModel
-from pkmetrics.models_py.nolinmodels import NonLinModel
-from pkmetrics.models_py.hybridmodels import HybridLinNLModel
-from pkmetrics.ownSetting.units import ureg
-from pkmetrics.scenarios.dose_events import DoseEvent
-from pkmetrics.scenarios.grouping import (
+from core.models_py.linmodels import LinMatrices, LinModel
+from core.models_py.nolinmodels import NonLinModel
+from core.models_py.hybridmodels import HybridLinNLModel
+from core.ownSetting.units import ureg
+from core.scenarios.dose_events import DoseEvent
+from core.scenarios.grouping import (
     build_sim_spec_from_regimen,
     group_key_from_regimen,
     make_regimen_group_spec_builder,
 )
-from pkmetrics.scenarios.input_options import InputOptions
-from pkmetrics.scenarios.input_compiler import compile_from_events
-from pkmetrics.scenarios.sweeps import Case
-from pkmetrics.scenarios.engines.simulation_manager import SimSpec, SimulationManager
-from pkmetrics.scenarios.engines.simulation_manager_nl import SimJobNL, SimSpecNL, SimulationManagerNL
-from pkmetrics.scenarios.engines.simulation_manager_split import SimJobSplit, SplitSpec, SimulationManagerSplit
+from core.scenarios.input_options import InputOptions
+from core.scenarios.input_compiler import compile_from_events
+from core.scenarios.sweeps import Case
+from core.scenarios.engines.simulation_manager import SimSpec, SimulationManager
+from core.scenarios.engines.simulation_manager_nl import SimJobNL, SimSpecNL, SimulationManagerNL
+from core.scenarios.engines.simulation_manager_split import SimJobSplit, SplitSpec, SimulationManagerSplit
 
 
 @dataclass(frozen=True)

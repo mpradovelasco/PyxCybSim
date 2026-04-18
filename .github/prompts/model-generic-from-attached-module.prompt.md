@@ -1,5 +1,5 @@
 ---
-description: Generic prompt for notebook generation from an attached PKMetrics model module.
+description: Generic prompt for notebook generation from an attached PyxCybSim model module.
 ---
 
 Use this prompt when a notebook must be built or extended around a model module attached to Copilot.
@@ -12,7 +12,7 @@ Role:
 
 Mandatory first step:
 - Read the attached model module and infer, from the code itself:
-  - model family (`LinModel`, `NonLinModel`, `HybridLinNLModel`, or equivalent PKMetrics wrapper)
+  - model family (`LinModel`, `NonLinModel`, `HybridLinNLModel`, or equivalent PyxCybSim wrapper)
   - parameter dataclass / defaults
   - public builders / factories
   - state names, input names, observables, and metadata

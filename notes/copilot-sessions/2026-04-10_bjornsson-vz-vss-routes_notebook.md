@@ -22,11 +22,11 @@ Contexto:
 - Notebook:
   - `experiments/VdStudy/Vdis_BjiornssonFullPrel.ipynb`
 - Archivos:
-  - `pkmetrics/models_py/models/bjornssonLTI.py`
-  - `pkmetrics/scenarios/sweeps.py`
-  - `pkmetrics/scenarios/runners.py`
-  - `pkmetrics/scenarios/engines/simulation_manager.py`
-  - `pkmetrics/metrics/ltimetrics.py`
+  - `PyxCybSim/models_py/models/bjornssonLTI.py`
+  - `PyxCybSim/scenarios/sweeps.py`
+  - `PyxCybSim/scenarios/runners.py`
+  - `PyxCybSim/scenarios/engines/simulation_manager.py`
+  - `PyxCybSim/metrics/ltimetrics.py`
   - `.github/prompts/model-bjornsson-lti.prompt.md`
   - `.github/prompts/flow-sweeps.prompt.md`
   - `.github/prompts/copilot-brief-bjornsson-popstudy-notebook.md`

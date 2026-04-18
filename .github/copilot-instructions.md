@@ -1,4 +1,4 @@
-# Copilot instructions for PKMetrics
+# Copilot instructions for PyxCybSim
 
 ## Project style
 
@@ -32,7 +32,7 @@
 
 - When asked to create or revise a model `.py` file, stay in the model-definition layer unless the user explicitly requests broader changes.
 - Inspect the referenced template and all user-named source modules before proposing edits.
-- Preserve the public PKMetrics construction pattern for the requested model class:
+- Preserve the public PyxCybSim construction pattern for the requested model class:
   - LTI: parameter dataclass + `nominal_params()` + top-level matrix builder + `make_model()`
   - NL: parameter dataclass + `nominal_params()` + `build_rhs()` + `make_model()`
   - Hybrid when requested: `build_hybrid()` + `make_model_hybrid()`
@@ -57,7 +57,7 @@
   - contain short markdown explanations
   - keep code cells focused
   - avoid unnecessary duplication
-- For PKMetrics notebooks, prefer examples that can later be migrated into reusable Python modules.
+- For PyxCybSim notebooks, prefer examples that can later be migrated into reusable Python modules.
 
 ## Notebook evolution policy
 
@@ -127,7 +127,7 @@
 
 ## Project-specific safeguards
 
-- In PKMetrics, preserve the separation between:
+- In PyxCybSim, preserve the separation between:
   - reusable model templates
   - realized systems
   - simulation specifications

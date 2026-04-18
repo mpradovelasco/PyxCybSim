@@ -24,18 +24,18 @@ from typing import Any
 import numpy as np
 import pytest
 
-# Ajusta el prefijo del paquete si en tu repo no es pkmetrics.scenarios.
+# Ajusta el prefijo del paquete si en tu repo no es core.scenarios.
 try:
-    from pkmetrics.scenarios.dose_events import DoseEvent
-    from pkmetrics.scenarios.grouping import (
+    from core.scenarios.dose_events import DoseEvent
+    from core.scenarios.grouping import (
         GroupingPolicy,
         group_key_from_regimen,
         grouping_by_regimen_for_runner,
         make_regimen_group_spec_builder,
     )
-    from pkmetrics.scenarios.input_options import InputOptions
-    from pkmetrics.scenarios.runners import ResultCase, RunnerSpec, run_cases
-    from pkmetrics.scenarios.sweeps import Case
+    from core.scenarios.input_options import InputOptions
+    from core.scenarios.runners import ResultCase, RunnerSpec, run_cases
+    from core.scenarios.sweeps import Case
 except ImportError:  # pragma: no cover
     from scenarios.dose_events import DoseEvent
     from scenarios.grouping import (
@@ -332,7 +332,7 @@ def test_run_cases_auto_grouping_uses_regimen_policy(monkeypatch: pytest.MonkeyP
 
     # Import local del módulo concreto para monkeypatch robusto
     try:
-        import pkmetrics.scenarios.runners as runners_mod
+        import core.scenarios.runners as runners_mod
     except ImportError:  # pragma: no cover
         import scenarios.runners as runners_mod
 

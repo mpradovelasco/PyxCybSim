@@ -1,5 +1,5 @@
 ---
-description: Base prompt for Straube nonlinear notebook generation in PKMetrics.
+description: Base prompt for Straube nonlinear notebook generation in PyxCybSim.
 ---
 
 Use this prompt when the notebook is centered on the nonlinear Straube model.

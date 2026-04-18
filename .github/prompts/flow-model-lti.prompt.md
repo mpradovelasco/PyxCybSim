@@ -2,7 +2,7 @@
 description: Workflow prompt for working directly with the linear model/system layer.
 ---
 
-Use this workflow when the requested notebook should work directly with the model and realized system layers for a linear PKMetrics model.
+Use this workflow when the requested notebook should work directly with the model and realized system layers for a linear PyxCybSim model.
 
 Primary reference:
 - `BuildingLTIStraube.ipynb`

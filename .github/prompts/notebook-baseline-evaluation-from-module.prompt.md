@@ -1,8 +1,8 @@
 ---
-description: Prompt for generating a compact but complete PKMetrics model-evaluation notebook from an attached model module.
+description: Prompt for generating a compact but complete PyxCybSim model-evaluation notebook from an attached model module.
 ---
 
-Use this prompt when the goal is to create or extend a notebook that evaluates a PKMetrics model end to end from its attached Python module.
+Use this prompt when the goal is to create or extend a notebook that evaluates a PyxCybSim model end to end from its attached Python module.
 
 Role:
 - Treat the attached model module as the primary source of truth.
@@ -48,7 +48,7 @@ Required notebook structure:
 - Explicitly list the workflow sections that will follow.
 
 2. Imports
-- Use PKMetrics imports consistent with the detected model type.
+- Use PyxCybSim imports consistent with the detected model type.
 - Import plotting and dataset helpers only if used.
 - Avoid redundant imports.
 
@@ -81,7 +81,7 @@ This cell should be the main place the user edits first.
 - Keep it moderate and readable, not over-engineered.
 - Build the input exactly in the form expected by the model and solver.
 - If the attached module separates structure from administration mapping, keep input construction outside the model definition.
-- If dose events are more natural than direct u(t), prefer the PKMetrics dose-event path.
+- If dose events are more natural than direct u(t), prefer the PyxCybSim dose-event path.
 
 6. Simulation execution
 - Run one baseline simulation cleanly.

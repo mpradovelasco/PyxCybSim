@@ -1,10 +1,10 @@
 ---
 mode: agent
 tools: ['codebase']
-description: Create or revise a generic PKMetrics linear model module from modelLTI.py.
+description: Create or revise a generic PyxCybSim linear model module from modelLTI.py.
 ---
 
-You are creating a **Python model module** for PKMetrics.
+You are creating a **Python model module** for PyxCybSim.
 
 Target family
 -------------
@@ -21,10 +21,10 @@ Inspect `modelLTI.py` first and use it as the structural template.
 Typical reference sources
 -------------------------
 When relevant, also inspect user-named reference sources such as:
-- existing model modules under `pkmetrics/models_py/models/`,
+- existing model modules under `PyxCybSim/models_py/models/`,
 - `straubeLTI.py`,
-- `pkmetrics.models_py.linmodels`,
-- `pkmetrics.models_py.linoperators`,
+- `core.models_py.linmodels`,
+- `core.models_py.linoperators`,
 - helper modules such as `lin2cmp.py` or `lin3cmp.py`.
 
 Required process
@@ -50,7 +50,7 @@ Family-specific requirements
       dA/dt = K A + B u(t)
 
 - Keep `K` and `B` as plain float arrays.
-- Use `LinMatrices` and `LinModel` exactly as expected by PKMetrics.
+- Use `LinMatrices` and `LinModel` exactly as expected by PyxCybSim.
 - If the chosen template or requested design uses a core/extended split, expose the core realization in `meta["core"]`.
 - If the chosen template or requested design uses observables, store them in `meta["Cs"]`.
 - If required parameters are still unknown, preserve the template convention using `UNSET`.

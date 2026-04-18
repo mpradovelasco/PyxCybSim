@@ -1,14 +1,14 @@
 ---
 mode: agent
 tools: ['codebase']
-description: Create or revise a PKMetrics Python model module from a template and reference sources.
+description: Create or revise a PyxCybSim Python model module from a template and reference sources.
 ---
 
 You are creating a **Python module**, not a notebook.
 
 Goal
 ----
-Create or revise one PKMetrics model file under the model-definition layer, starting from:
+Create or revise one PyxCybSim model file under the model-definition layer, starting from:
 - a template module such as `modelLTI.py`, `modelLTI_mammillary.py`, `modelLTI_pbpk_flt.py`, or `modelNL.py`,
 - one or more reference sources explicitly named by the user,
 - any model-specific equations, parameters, units, or naming constraints provided in the current prompt.
@@ -39,7 +39,7 @@ Required process
    - Do not create a notebook for this validation.
    - Load the model through its public factory (`make_model(...)`, `make_model_hybrid(...)`, or equivalent).
    - Instantiate `nominal_params()`.
-   - Build the model and run a minimal simulation over **24 h** using the existing PKMetrics execution path appropriate to the model family.
+   - Build the model and run a minimal simulation over **24 h** using the existing PyxCybSim execution path appropriate to the model family.
    - Use a simple, scientifically admissible test scenario that is consistent with the model semantics:
      - for LTI models, a small pulse / bolus-compatible setup or a simple admissible input,
      - for NL models, a minimal admissible input and initial condition,
@@ -64,7 +64,7 @@ Required process
    - If tabular outputs are produced, save them under:
      - `tests/smoke/artifacts/`
 
-PKMetrics conventions that must be preserved
+PyxCybSim conventions that must be preserved
 --------------------------------------------
 - Use a frozen dataclass for model parameters.
 - Keep `nominal_params()` as the nominal factory.

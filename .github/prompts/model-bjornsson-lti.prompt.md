@@ -1,5 +1,5 @@
 ---
-description: Base prompt for BjornssonBPNLTI notebook generation in PKMetrics.
+description: Base prompt for BjornssonBPNLTI notebook generation in PyxCybSim.
 ---
 
 Use this prompt when the notebook is centered on the Bjornsson buprenorphine structural LTI model.

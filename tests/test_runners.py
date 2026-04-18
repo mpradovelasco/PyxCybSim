@@ -6,10 +6,10 @@ from typing import Any, Dict
 import numpy as np
 import pytest
 
-from pkmetrics.models_py.linmodels import LinMatrices, LinModel
-from pkmetrics.scenarios.engines import SimSpec
-from pkmetrics.scenarios.runners import FailedCase, ResultCase, RunnerSpec, run_plan
-from pkmetrics.scenarios.sweeps import SequenceNode, nest
+from core.models_py.linmodels import LinMatrices, LinModel
+from core.scenarios.engines import SimSpec
+from core.scenarios.runners import FailedCase, ResultCase, RunnerSpec, run_plan
+from core.scenarios.sweeps import SequenceNode, nest
 
 
 @dataclass(frozen=True)
@@ -59,8 +59,8 @@ def test_run_plan_failure_isolated_when_fail_fast_false() -> None:
 
 def test_run_plan_nl_ok_if_available() -> None:
     # Non-linear path requires optional deps (pint in this repo).
-    nolin = pytest.importorskip("pkmetrics.models_py.nolinmodels")
-    sim_nl = pytest.importorskip("pkmetrics.scenarios.engines.simulation_manager_nl")
+    nolin = pytest.importorskip("core.models_py.nolinmodels")
+    sim_nl = pytest.importorskip("core.scenarios.engines.simulation_manager_nl")
 
     NonLinModel = nolin.NonLinModel
     SimSpecNL = sim_nl.SimSpecNL

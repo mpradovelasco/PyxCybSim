@@ -1,6 +1,6 @@
 """Pytest configuration.
 
-Ensure the repository root is importable so tests can import `pkmetrics` without
+Ensure the repository root is importable so tests can import `PyxCybSim` without
 requiring an installed editable package.
 """
 

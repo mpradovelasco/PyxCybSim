@@ -21,12 +21,12 @@ Contexto:
 - Notebook:
   - experiments/VdStraube/Vdis_LTIStraubeFullPrel.ipynb
 - Archivos:
-  - pkmetrics/models_py/models/straubeLTI.py
-  - pkmetrics/scenarios/engines/simulation_manager.py
-  - pkmetrics/scenarios/sweeps.py
-  - pkmetrics/scenarios/runners.py
-  - pkmetrics/metrics
-  - pkmetrics/ownSetting/units.py
+  - PyxCybSim/models_py/models/straubeLTI.py
+  - PyxCybSim/scenarios/engines/simulation_manager.py
+  - PyxCybSim/scenarios/sweeps.py
+  - PyxCybSim/scenarios/runners.py
+  - PyxCybSim/metrics
+  - PyxCybSim/ownSetting/units.py
   - Dataset_PKNCA_Straube.xlsx
 
 Restricciones:

@@ -8,9 +8,9 @@ import numpy as np
 def test_split_engine_matches_odeint_for_weak_nonlinearity() -> None:
     """Split-ZOH should approximate odeint well when the NL term is weak."""
 
-    from pkmetrics.models_py.linmodels import LinMatrices
-    from pkmetrics.models_py.hybridmodels import HybridLinNLModel
-    from pkmetrics.scenarios.engines.simulation_manager_split import (
+    from core.models_py.linmodels import LinMatrices
+    from core.models_py.hybridmodels import HybridLinNLModel
+    from core.scenarios.engines.simulation_manager_split import (
         SimulationManagerSplit,
         SimJobSplit,
         SplitSpec,

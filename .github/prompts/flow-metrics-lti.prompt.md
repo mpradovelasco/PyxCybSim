@@ -1,8 +1,8 @@
 ---
-description: Workflow prompt for LTI metrics pattern notebooks in PKMetrics.
+description: Workflow prompt for LTI metrics pattern notebooks in PyxCybSim.
 ---
 
-Use this workflow when the notebook should compute or inspect LTI metrics patterns from PKMetrics linear systems.
+Use this workflow when the notebook should compute or inspect LTI metrics patterns from PyxCybSim linear systems.
 
 Primary reference:
 - `Metrics_Pattern.ipynb` if available in the workspace.

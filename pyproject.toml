@@ -3,9 +3,9 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pkmetrics"
-version = "0.5.0"
-description = "PKMetrics: utilities for PK modeling, simulation experiments, and metrics."
+name = "PyxCybSim"
+version = "1.0.0"
+description = "PyxCybSim: utilities for PK modeling, simulation experiments, and metrics."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -41,13 +41,13 @@ fmi = ["fmpy>=0.3"]
 r = ["rpy2"]
 
 all = [
-  "pkmetrics[excel]",
-  "pkmetrics[llm]",
-  "pkmetrics[om]",
-  "pkmetrics[jupyter]",
-  "pkmetrics[dev]",
-  "pkmetrics[fmi]",
-  "pkmetrics[r]"
+  "PyxCybSim[excel]",
+  "PyxCybSim[llm]",
+  "PyxCybSim[om]",
+  "PyxCybSim[jupyter]",
+  "PyxCybSim[dev]",
+  "PyxCybSim[fmi]",
+  "PyxCybSim[r]"
 ]
 
 [tool.setuptools]
@@ -55,7 +55,7 @@ include-package-data = true
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["pkmetrics*"]
+include = ["PyxCybSim*"]
 
 [tool.ruff]
 target-version = "py312"

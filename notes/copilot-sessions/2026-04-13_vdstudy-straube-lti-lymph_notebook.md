@@ -9,11 +9,11 @@ Estado actual:
 
 Contexto:
 - Notebook: experiments/VdStudy/Vdis_LTIStraubeLymph.ipynb
-- Archivos: pkmetrics/models_py/models/straubeLTI_lymph.py; pkmetrics/metrics/ltimetrics.py; pkmetrics/scenarios/engines/simulation_manager.py; experiments/sim_output/Vdis_LTIStraubeLymph_structural.csv
+- Archivos: PyxCybSim/models_py/models/straubeLTI_lymph.py; PyxCybSim/metrics/ltimetrics.py; PyxCybSim/scenarios/engines/simulation_manager.py; experiments/sim_output/Vdis_LTIStraubeLymph_structural.csv
 
 Restricciones:
 - unidades: mantener pint/ureg explicitas (tiempo en d/h, cantidades en mg, concentracion en mg/L) sin conversiones silenciosas.
-- arquitectura: respetar separacion PKMetrics (modelo en modulo, ejecucion en SimulationManager, metricas en pkmetrics.metrics, notebook solo orquesta/analiza).
+- arquitectura: respetar separacion PyxCybSim (modelo en modulo, ejecucion en SimulationManager, metricas en core.metrics, notebook solo orquesta/analiza).
 - solver: mantener flujo ZOH con SimSpec(dt en dias) y variante seleccionable core/extended sin cambiar semantica de estados.
 - minimal diff: proxima iteracion debe ser incremental y localizada; no refactor global del notebook ni del modulo salvo necesidad puntual justificada.
 

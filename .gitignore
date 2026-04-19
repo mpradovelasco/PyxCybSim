@@ -32,6 +32,7 @@ venv/
 
 /experiments/sim_output
 /artifacts/txt
+/artifacts/sources_bundles
 
 # ========================================================
 # Local caches

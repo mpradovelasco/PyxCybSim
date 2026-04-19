@@ -1,18 +1,32 @@
 # ========================================================
-# Git attributes para notebooks en Windows
-# Este archivo está pensado para uso en Windows.
-# No usar este script en Linux/macOS.
+# Git attributes
+# Windows-friendly defaults for this repository.
+# Save this file as UTF-8 without BOM.
 # ========================================================
 
 * text=auto
 
-# Archivos típicos de Windows
+# Windows scripts
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 
-# Notebooks Jupyter
+# Shell / Unix-like scripts
+*.sh text eol=lf
+
+# Source and config files
+*.py   text eol=lf
+*.toml text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.rst  text eol=lf
+*.tex  text eol=lf
+*.txt  text eol=lf
+*.gitignore text eol=lf
+*.gitattributes text eol=lf
+
+# Jupyter notebooks
 *.ipynb filter=nbstripout
 *.ipynb diff=jupyternotebook
-#*.ipynb merge=jupyternotebook
-

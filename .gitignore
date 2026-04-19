@@ -1,29 +1,77 @@
-/env
-/experiments/sim_output
-/.virtual_documents/experiments
-/experiments/.ipynb_checkpoints
+# ========================================================
+# Python
+# ========================================================
+
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
 *.pyd
-*_checkpoints/
+*.so
 *.egg-info/
+*.egg
+.eggs/
+build/
+dist/
+
+# Virtual environments
+env/
+venv/
+.venv/
+
+# ========================================================
+# Jupyter / notebooks
+# ========================================================
+
+.ipynb_checkpoints/
+**/.ipynb_checkpoints/
+.virtual_documents/
+.jupyter_ystore.db
+
+# ========================================================
+# Project-generated outputs
+# ========================================================
+
+/experiments/sim_output
+/artifacts/txt
+
+# ========================================================
+# Local caches
+# ========================================================
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .pkmetrics_llm_cache
-/.jupyter_ystore.db
+
+# ========================================================
 # VS Code
+# Keep shared project settings, ignore the rest
+# ========================================================
+
 .vscode/*
 !.vscode/settings.json
 !.vscode/tasks.json
 !.vscode/launch.json
-# CybSim is an OpenModelica Cyborgs library that is not versiones under PKMetrics but it is 
-# required to achieve the complete functionality of PKMetrics
-/CybSim
-# Documentation in preparation in Latex
-/DocSources
-/ai-shell-deploy/user.local.ps1
-/ai-shell
-/artifacts/txt
+!.vscode/extensions.json
+
+# ========================================================
+# Local AI / shell tooling
+# ========================================================
+
 .aider*
 !.aiderignore
-.ipynb_checkpoints/
-**/.ipynb_checkpoints/
+
+/ai-shell
+/ai-shell-deploy/user.local.ps1
+
+# ========================================================
+# External or local-only dependencies
+# ========================================================
+
+/CybSim
+/DocSources
+
+# ========================================================
+# Misc local files
+# ========================================================
+
+*_checkpoints/

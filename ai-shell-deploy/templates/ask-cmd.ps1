@@ -30,3 +30,4 @@ $r
 "@
 
 Invoke-AiBackend -Mode "ask" -Prompt $prompt
+

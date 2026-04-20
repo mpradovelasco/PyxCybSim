@@ -1,87 +1,250 @@
-function Invoke-AiBackend {
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+function Get-AiShellConfig {
+    if ($Global:AiShell) {
+        return $Global:AiShell
+    }
+
+    $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+    $configPath = Join-Path $scriptDir "ai-shell.ps1"
+    if (Test-Path -LiteralPath $configPath) {
+        . $configPath
+    }
+
+    if (-not $Global:AiShell) {
+        throw "Global ai-shell configuration not loaded."
+    }
+
+    return $Global:AiShell
+}
+
+function Get-AiderExecutable {
+    $cfg = Get-AiShellConfig
+
+    if ($cfg.ContainsKey("AiderExe") -and $cfg.AiderExe) {
+        if (Test-Path -LiteralPath $cfg.AiderExe) {
+            return $cfg.AiderExe
+        }
+    }
+
+    $cmd = Get-Command aider -ErrorAction SilentlyContinue
+    if ($cmd) {
+        return $cmd.Source
+    }
+
+    throw "aider executable not found in PATH and no valid AiderExe configured."
+}
+
+function Resolve-ExistingPathOrThrow {
     param(
         [Parameter(Mandatory = $true)]
+        [string]$PathValue,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Label
+    )
+
+    if (-not (Test-Path -LiteralPath $PathValue)) {
+        throw "Path not found: $PathValue"
+    }
+
+    return (Resolve-Path -LiteralPath $PathValue).Path
+}
+
+function Resolve-OptionalExistingPaths {
+    param(
+        [string[]]$Paths,
+        [string]$Label = "Path"
+    )
+
+    $resolved = New-Object System.Collections.Generic.List[string]
+
+    if (-not $Paths) {
+        return @()
+    }
+
+    foreach ($p in $Paths) {
+        if ([string]::IsNullOrWhiteSpace($p)) {
+            continue
+        }
+        $resolved.Add((Resolve-ExistingPathOrThrow -PathValue $p -Label $Label))
+    }
+
+    return $resolved.ToArray()
+}
+
+function Get-ProfilePromptPath {
+    param(
+        [string]$Profile
+    )
+
+    if ([string]::IsNullOrWhiteSpace($Profile)) {
+        return $null
+    }
+
+    $cfg = Get-AiShellConfig
+    if (-not $cfg.ContainsKey("PromptRoot") -or [string]::IsNullOrWhiteSpace($cfg.PromptRoot)) {
+        return $null
+    }
+
+    $candidate = Join-Path $cfg.PromptRoot ("profiles\{0}.md" -f $Profile)
+    if (Test-Path -LiteralPath $candidate) {
+        return (Resolve-Path -LiteralPath $candidate).Path
+    }
+
+    throw "Prompt profile not found: $candidate"
+}
+
+function Write-AiShellWarning {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Message
+    )
+
+    Write-Warning $Message
+}
+
+function Invoke-AiderProcess {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Executable,
+
+        [Parameter(Mandatory = $true)]
+        [string[]]$Arguments,
+
+        [string]$WorkingDirectory
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) {
+        Push-Location $WorkingDirectory
+    }
+
+    try {
+        & $Executable @Arguments
+        $exitCode = $LASTEXITCODE
+        if ($exitCode -ne 0) {
+            throw "aider exited with code $exitCode"
+        }
+    }
+    finally {
+        if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) {
+            Pop-Location
+        }
+    }
+}
+
+function Invoke-AiBackend {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet("ask", "code", "architect")]
         [string]$Mode,
 
         [Parameter(Mandatory = $true)]
-        [string]$Prompt
+        [string]$Prompt,
+
+        [string[]]$Files,
+
+        [string[]]$ReadFiles,
+
+        [string]$Profile,
+
+        [switch]$AutoAcceptArchitect,
+
+        [switch]$Interactive
     )
 
-    if (-not $Global:AiShell) {
-        throw "AiShell configuration not loaded."
+    $cfg = Get-AiShellConfig
+
+    if (-not $cfg.ContainsKey("Backend") -or [string]::IsNullOrWhiteSpace($cfg.Backend)) {
+        throw "AiShell.Backend is not configured."
     }
 
-    switch ($Global:AiShell.Backend) {
-        "mock" {
+    $backend = [string]$cfg.Backend
+
+    switch ($backend.ToLowerInvariant()) {
+        "aider" {
+            $aiderExe = Get-AiderExecutable
+
+            $resolvedFiles = Resolve-OptionalExistingPaths -Paths $Files -Label "Editable file"
+            $resolvedReadFiles = Resolve-OptionalExistingPaths -Paths $ReadFiles -Label "Read-only file"
+
+            $profilePrompt = Get-ProfilePromptPath -Profile $Profile
+            if ($profilePrompt) {
+                $resolvedReadFiles = @($resolvedReadFiles + $profilePrompt)
+            }
+
+            $aiderArgs = New-Object System.Collections.Generic.List[string]
+
+            if ($cfg.ContainsKey("AiderConfig") -and -not [string]::IsNullOrWhiteSpace($cfg.AiderConfig)) {
+                if (Test-Path -LiteralPath $cfg.AiderConfig) {
+                    $aiderArgs.Add("--config")
+                    $aiderArgs.Add((Resolve-Path -LiteralPath $cfg.AiderConfig).Path)
+                }
+            }
+
+            foreach ($rf in $resolvedReadFiles) {
+                $aiderArgs.Add("--read")
+                $aiderArgs.Add($rf)
+            }
+
+            foreach ($f in $resolvedFiles) {
+                $aiderArgs.Add("--file")
+                $aiderArgs.Add($f)
+            }
+
             switch ($Mode) {
                 "ask" {
-                    Write-Host ""
-                    Write-Host "ai-shell is installed correctly." -ForegroundColor Green
-                    Write-Host "Backend status: mock backend active." -ForegroundColor Yellow
-                    Write-Host "Prompt received:" -ForegroundColor Cyan
-                    Write-Host $Prompt
-                    Write-Host ""
-                    Write-Host "To use a real backend, set `\$Global:AiShell.Backend = 'aider' in user.local.ps1 and configure AIDER_MODEL plus the provider API key."
-                    break
+                    $aiderArgs.Add("--chat-mode")
+                    $aiderArgs.Add("ask")
                 }
-                default {
-                    throw "Unsupported mode for mock backend: $Mode"
+                "code" {
+                    $aiderArgs.Add("--chat-mode")
+                    $aiderArgs.Add("code")
+                }
+                "architect" {
+                    $aiderArgs.Add("--chat-mode")
+                    $aiderArgs.Add("architect")
+                    if ($AutoAcceptArchitect.IsPresent) {
+                        $aiderArgs.Add("--auto-accept-architect")
+                    }
                 }
             }
+
+            if (-not $Interactive.IsPresent) {
+                $aiderArgs.Add("--message")
+                $aiderArgs.Add($Prompt)
+            }
+
+            $workingDir = $null
+            if ($cfg.ContainsKey("RepoRoot") -and -not [string]::IsNullOrWhiteSpace($cfg.RepoRoot)) {
+                if (Test-Path -LiteralPath $cfg.RepoRoot) {
+                    $workingDir = (Resolve-Path -LiteralPath $cfg.RepoRoot).Path
+                }
+            }
+
+            Invoke-AiderProcess `
+                -Executable $aiderExe `
+                -Arguments $aiderArgs.ToArray() `
+                -WorkingDirectory $workingDir
+
+            return
         }
 
-        "aider" {
-            $cmd = Get-Command aider -ErrorAction SilentlyContinue
-            if (-not $cmd) {
-                throw "Aider backend selected, but aider is not installed or not available in PATH."
-            }
-
-            $args = @()
-
-            if (-not [string]::IsNullOrWhiteSpace($env:AIDER_MODEL)) {
-                $args += @("--model", $env:AIDER_MODEL)
-            }
-
-            $currentDir = (Get-Location).Path
-            $targetDir = $currentDir
-
-            $insideGitRepo = $false
-            try {
-                git rev-parse --show-toplevel *> $null
-                if ($LASTEXITCODE -eq 0) {
-                    $insideGitRepo = $true
-                }
-            } catch {
-                $insideGitRepo = $false
-            }
-
-            if (-not $insideGitRepo) {
-                if ($Global:AiShell.ContainsKey("RepoRoot") -and
-                    -not [string]::IsNullOrWhiteSpace($Global:AiShell.RepoRoot) -and
-                    (Test-Path -LiteralPath $Global:AiShell.RepoRoot)) {
-                    $targetDir = $Global:AiShell.RepoRoot
+        "mock" {
+            Write-Host "[mock backend][$Mode] $Prompt"
+            if ($Files -and $Files.Count -gt 0) {
+                Write-Host "Files:"
+                foreach ($f in $Files) {
+                    Write-Host "  - $f"
                 }
             }
-
-            Push-Location $targetDir
-            try {
-                switch ($Mode) {
-                    "ask" {
-                        & aider @args --message "/ask $Prompt"
-                        break
-                    }
-                    default {
-                        throw "Unsupported mode for aider backend: $Mode"
-                    }
-                }
-            }
-            finally {
-                Pop-Location
-            }
+            return
         }
 
         default {
-            throw "Unknown backend: $($Global:AiShell.Backend)"
+            throw "Unsupported backend: $backend"
         }
     }
 }

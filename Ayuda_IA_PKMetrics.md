@@ -16,60 +16,234 @@ La idea central es mantener una separación clara entre generación de código, 
 
 ## 1. Arquitectura de uso recomendada
 
-En PyxCybSim conviene separar claramente los roles de cada entorno.
+En PyxCybSim conviene separar claramente los roles de cada entorno y, dentro del terminal, distinguir también entre consulta, análisis, planificación y edición controlada.
 
 ### 1.1 VS Code + Copilot
 
 Usar principalmente para:
 
-- generación de código;
-- construcción y ampliación de notebooks;
-- refactorización;
-- revisión guiada por prompt files.
+- generación y ampliación de código;
+- construcción incremental de notebooks;
+- revisión guiada por prompt files;
+- creación de módulos y esqueletos de trabajo.
 
 ### 1.2 PowerShell + ai-shell
 
 Usar principalmente para:
 
-- ejecución de scripts y simulaciones;
-- debugging de errores;
-- inspección de logs;
-- análisis rápido del último comando ejecutado;
-- generación de comandos de shell;
-- operaciones sobre el repositorio.
+- ejecución de scripts, tests y simulaciones;
+- debugging técnico a partir de logs, errores y último comando ejecutado;
+- lectura guiada de ficheros concretos;
+- planificación técnica acotada desde terminal;
+- diseño arquitectónico con contexto de ficheros editables y de solo lectura;
+- operaciones rápidas sobre el repositorio.
 
 ### 1.3 Regla operativa
 
 La separación práctica recomendada es:
 
-- **Copilot** para producir o modificar código y notebooks.
-- **ai-shell** para ejecutar, inspeccionar, depurar y operar sobre el entorno.
+- **Copilot** para construir o extender código y notebooks desde VS Code.
+- **ai-shell** para ejecutar, inspeccionar, diagnosticar, planificar y dirigir cambios desde terminal.
+
+### 1.4 Idea central
+
+`ai-shell` ya no debe entenderse solo como un conjunto de alias de conveniencia. En su estado actual es una capa terminal con:
+
+- wrappers de PowerShell;
+- configuración local por repositorio;
+- perfiles de prompt especializados;
+- integración con `aider` como backend real;
+- separación explícita entre lectura, planificación y edición arquitectónica.
 
 ---
 
-## 2. AI Shell en PyxCybSim: guía de uso en PowerShell
+## 2. AI Shell en PyxCybSim: filosofía, concepto y arquitectura
 
-`ai-shell` aporta una capa de asistencia en terminal especialmente útil en flujos científicos y de simulación, incluyendo:
+### 2.1 Qué aporta `ai-shell`
 
-- debugging de simulaciones;
-- análisis de errores en Python, OpenModelica y FMU;
-- inspección de modelos y código;
-- automatización de tareas frecuentes en PowerShell.
+`ai-shell` aporta una interfaz terminal ligera y controlada para trabajar con el proyecto sin mezclar innecesariamente ejecución, análisis y modificación de código.
 
-### 2.1 Comandos disponibles
+Su objetivo no es sustituir el IDE, sino complementar el flujo del repositorio cuando interesa:
+
+- lanzar algo y analizar inmediatamente el resultado;
+- inspeccionar un fichero con una pregunta concreta;
+- preparar una intervención multiarchivo con contexto explícito;
+- usar perfiles de prompt estables y reutilizables en el propio proyecto.
+
+### 2.2 Filosofía de uso
+
+La filosofía práctica es la siguiente:
+
+- **leer antes de tocar**;
+- **planificar antes de editar**;
+- **delimitar el contexto** mediante `-Files` y `-ReadFiles` cuando el trabajo lo requiera;
+- **mantener fronteras arquitectónicas** entre inputs, compilación, simulación, datasets y métricas;
+- **usar perfiles acotados** para evitar respuestas genéricas o derivas conversacionales.
+
+En otras palabras, `ai-shell` no es un chat abierto incrustado en PowerShell, sino una fachada terminal para flujos técnicos más controlados.
+
+### 2.3 Alcance actual del deploy
+
+El deploy actual amplía el alcance de `ai-shell` con tres capas complementarias:
+
+#### A. Capa de comandos terminales
 
 | Comando | Uso principal |
 |---|---|
-| `ask` | Consulta general |
-| `explain` | Análisis de errores y logs |
-| `ai-status` | Diagnóstico del entorno |
-| `ask-file` | Análisis de un fichero |
-| `ask-last` | Análisis del último comando |
-| `ask-cmd` | Generación de comandos de terminal |
+| `ask` | Consulta general rápida |
+| `explain` | Análisis de logs, warnings, tracebacks y errores |
+| `ai-status` | Diagnóstico de instalación, backend y perfiles |
+| `ask-file` | Análisis guiado de un fichero concreto |
+| `ask-last` | Análisis del último comando y del último error visible |
+| `ask-cmd` | Generación de comandos de PowerShell |
+| `ai-plan` | Planificación técnica o verificación acotada con perfiles |
+| `ai-arch` | Diseño arquitectónico y edición guiada con backend compatible |
 
-### 2.2 `ask`: consulta general
+#### B. Capa de perfiles de prompt
 
-Sirve para preguntas abiertas al modelo.
+El deploy instala perfiles especializados en `ai-shell/prompts/profiles/`:
+
+- `ask`: lectura y explicación sin entrar en refactors no pedidos;
+- `plan`: análisis arquitectónico y planificación, sin editar;
+- `architect`: diseño primero e implementación después, con flujo obligatorio;
+- `verify`: auditoría acotada de contratos, invariantes y riesgos, basada solo en la evidencia visible;
+- `refactor`: refactor estricto conservando comportamiento.
+
+Estos perfiles permiten que el terminal no dependa solo del prompt libre, sino también de modos de trabajo repetibles dentro del proyecto.
+
+#### C. Capa de sistema compartido
+
+Además de los perfiles, el deploy instala prompts de sistema comunes en:
+
+```text
+ai-shell/prompts/system/
+```
+
+En particular:
+
+- `pyxcybsim-core.md`
+- `shared-coding-conventions.md`
+
+y los registra en `.aider.conf.yml` como contexto de solo lectura para el backend `aider`.
+
+### 2.4 Arquitectura del despliegue
+
+La estructura que instala el paquete es, conceptualmente, la siguiente:
+
+```text
+ai-shell/
+  bin/
+  config/
+  logs/
+  prompts/
+    profiles/
+    system/
+.aider.conf.yml
+```
+
+#### `ai-shell/bin`
+
+Contiene los wrappers terminales ejecutables:
+
+- `ask.ps1`
+- `explain.ps1`
+- `ai-status.ps1`
+- `ask-file.ps1`
+- `ask-last.ps1`
+- `ask-cmd.ps1`
+- `ai-plan.ps1`
+- `ai-arch.ps1`
+
+#### `ai-shell/config`
+
+Contiene la configuración operativa:
+
+- `ai-shell.ps1`: configuración base del repositorio;
+- `backend.ps1`: resolución del backend e invocación de `aider` o `mock`;
+- `user.local.ps1`: configuración privada del usuario, no versionada.
+
+#### `ai-shell/prompts`
+
+Contiene el material de prompt reutilizable del proyecto:
+
+- perfiles terminales en `profiles/`;
+- prompts de sistema compartidos en `system/`.
+
+#### `ai-shell/logs`
+
+Se usa para trazas ligeras de algunas operaciones, por ejemplo consultas con `ask` y explicaciones con `explain`.
+
+#### `.aider.conf.yml`
+
+Se instala en la raíz del repositorio y centraliza la configuración base de `aider`, incluyendo los prompts de sistema cargados como lectura fija.
+
+### 2.5 Backends y modo de trabajo
+
+La configuración base del deploy deja inicialmente:
+
+- `Backend = "mock"`
+- `ReadOnly = $true`
+
+Esto permite instalar primero la capa terminal sin depender de que `aider` o las claves del proveedor estén ya configuradas.
+
+El backend real previsto es:
+
+- `aider`
+
+La activación práctica se realiza en `ai-shell/config/user.local.ps1`, por ejemplo:
+
+```powershell
+$Global:AiShell.Backend = "aider"
+$env:AIDER_MODEL = "gpt-4o"
+# o el modelo que corresponda en tu entorno
+```
+
+También pueden definirse ahí:
+
+- `AIDER_EDITOR_MODEL`
+- claves de proveedor (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`)
+- ajustes como `AutoAcceptArchitect`
+
+### 2.6 Instalación y carga en perfiles
+
+El deploy se realiza con:
+
+```powershell
+.\install-ai-shell.ps1
+```
+
+Y puede forzarse la sobreescritura de plantillas versionadas con:
+
+```powershell
+.\install-ai-shell.ps1 -Force
+```
+
+El instalador:
+
+- crea `ai-shell/` dentro del repositorio;
+- instala scripts, configuración y prompts;
+- crea `user.local.ps1` si no existe;
+- instala `.aider.conf.yml` en la raíz del repo;
+- actualiza el perfil canónico de PowerShell;
+- añade bloques loader en perfiles de PowerShell 7 y Windows PowerShell;
+- elimina bloques antiguos de funciones cuando procede;
+- desbloquea los ficheros instalados.
+
+Operativamente, el perfil canónico queda centralizado en:
+
+```text
+Documents\PowerShell\Profile.ps1
+```
+
+y los perfiles específicos de host cargan ese perfil canónico mediante un bloque loader.
+
+---
+
+## 3. Comandos y perfiles de trabajo en ai-shell
+
+### 3.1 `ask`: consulta general rápida
+
+Sirve para preguntas abiertas cuando no hace falta pasar ficheros concretos.
 
 ```powershell
 ask "what does this function do?"
@@ -77,12 +251,18 @@ ask "what does this function do?"
 
 Usos típicos en PyxCybSim:
 
-- dudas sobre modelos;
-- preguntas de diseño;
-- ayuda rápida de scripting;
-- interpretación de una función o una pieza de código.
+- dudas rápidas sobre una función o una idea de diseño;
+- interpretación general de una parte del proyecto;
+- ayuda breve de scripting;
+- cuestiones operativas sobre el repositorio.
 
-### 2.3 `explain`: debugging de errores
+Notas prácticas:
+
+- registra la consulta en `ai-shell/logs/ask-YYYYMMDD.log`;
+- en el deploy actual no adjunta automáticamente un perfil especializado;
+- es útil para preguntas breves, no para análisis estructurales largos.
+
+### 3.2 `explain`: debugging de errores y logs
 
 Es el comando más importante para trabajo de ejecución y diagnóstico.
 
@@ -103,8 +283,8 @@ explain "OpenModelica failed to build FMU"
 Resultado esperado:
 
 - causa probable;
-- pasos de diagnóstico;
-- solución sugerida.
+- comprobaciones más relevantes;
+- corrección o mitigación sugerida.
 
 Casos típicos en PyxCybSim:
 
@@ -126,9 +306,10 @@ Especialmente útil ante:
 
 - divergencia;
 - `NaN`;
-- `overflow`.
+- `overflow`;
+- incompatibilidades de unidades o dimensiones visibles en trazas.
 
-### 2.4 `ai-status`: diagnóstico del entorno
+### 3.3 `ai-status`: diagnóstico del entorno
 
 ```powershell
 ai-status
@@ -136,30 +317,37 @@ ai-status
 
 Muestra normalmente:
 
-- backend activo, por ejemplo `mock` o `aider`;
-- modelo configurado, por ejemplo `AIDER_MODEL`;
-- API keys detectadas;
-- ruta del repositorio;
-- disponibilidad de `aider`.
+- versión y edición del shell;
+- host actual;
+- rutas de perfiles relevantes;
+- backend activo;
+- `RepoRoot`, `LogDir`, `PromptRoot` y `AiderConfig`;
+- perfiles por defecto configurados;
+- `AutoAcceptArchitect`;
+- disponibilidad de `aider`;
+- variables `AIDER_MODEL` y `AIDER_EDITOR_MODEL`;
+- estado de las claves de proveedor.
 
 Usos típicos:
 
 - onboarding;
-- comprobación de configuración;
-- verificación rápida del entorno antes de depurar.
+- comprobación de instalación tras el deploy;
+- verificación rápida antes de depurar o editar;
+- detección de si el backend real sigue en `mock`.
 
-### 2.5 `ask-file`: análisis de código o de un fichero
+### 3.4 `ask-file`: análisis de un fichero concreto
 
-Permite analizar el contenido completo de un fichero.
+Permite analizar el contenido completo de un fichero con una pregunta concreta.
 
 Ejemplos:
 
 ```powershell
-ask-file .\models_py\linmodels.py "Explain this model"
+ask-file .\core\models_py\linmodels.py "Explain this module"
 ```
 
 ```powershell
-ask-file .\scenarios\runners.py "Describe execution flow"
+ask-file .\core\scenarios
+unners.py "Describe execution flow"
 ```
 
 Usos típicos en PyxCybSim:
@@ -167,27 +355,27 @@ Usos típicos en PyxCybSim:
 #### Modelos
 
 ```powershell
-ask-file .\models_py\linmodels.py "Explain system structure"
+ask-file .\core\models_py\models\straubeLTI.py "Explain system structure and assumptions"
 ```
 
 #### Simulación
 
 ```powershell
-ask-file .\scenarios\engines\simulation_manager.py "Explain solver design"
+ask-file .\core\scenarios\engines\simulation_manager.py "Explain solver design"
 ```
 
 #### Métricas
 
 ```powershell
-ask-file .\metrics\moments.py "Explain MRT computation"
+ask-file .\core\metrics\moments.py "Explain MRT computation"
 ```
 
 Limitación práctica:
 
-- tamaño máximo aproximado de `~200 KB`;
-- para ficheros grandes, conviene usar fragmentos o trasladar el análisis a Copilot.
+- tamaño máximo aproximado de `~200 KB` por fichero;
+- para ficheros más grandes conviene pasar fragmentos o usar un flujo más guiado.
 
-### 2.6 `ask-last`: análisis del último comando
+### 3.5 `ask-last`: análisis del último comando
 
 Ejemplo:
 
@@ -198,14 +386,14 @@ ask-last
 
 Analiza normalmente:
 
-- el último comando ejecutado;
-- el código de salida;
-- el último error relevante.
+- el último comando del historial de PowerShell;
+- `LASTEXITCODE`;
+- el error más reciente accesible en la sesión.
 
 Usos típicos:
 
 - debugging rápido;
-- análisis sin copiar manualmente los logs;
+- análisis sin copiar manualmente el último error;
 - revisión inmediata tras una ejecución fallida.
 
 Ejemplo en PyxCybSim:
@@ -215,7 +403,7 @@ python run_sim.py
 ask-last
 ```
 
-### 2.7 `ask-cmd`: generación de comandos
+### 3.6 `ask-cmd`: generación de comandos de PowerShell
 
 Ejemplo:
 
@@ -243,11 +431,96 @@ ask-cmd "find largest files in sim_output"
 ask-cmd "list notebooks modified this week"
 ```
 
+### 3.7 `ai-plan`: planificación técnica y verificación acotada
+
+`ai-plan` ejecuta un flujo de análisis con perfil explícito y soporte para contexto de ficheros.
+
+Sintaxis conceptual:
+
+```powershell
+ai-plan "<prompt>" -Files <editable-files> -ReadFiles <read-only-files> -Profile <perfil>
+```
+
+Uso base:
+
+```powershell
+ai-plan "Trace the dose-event pipeline from events to dataset export."
+```
+
+Uso con ficheros explícitos:
+
+```powershell
+ai-plan   "Trace the verified path from regimen inputs to NONMEM export."   -ReadFiles .\core\scenarios\dose_events.py,.\core\scenarios\input_compiler.py,.\core\scenarios\datasets.py
+```
+
+Uso recomendado para verificación acotada:
+
+```powershell
+ai-plan   "Audit unit consistency across the visible pipeline."   -ReadFiles .\core\scenarios\dose_events.py,.\core\scenarios\input_compiler.py,.\core\scenarios\engines\simulation_manager.py,.\core\scenarios\datasets.py   -Profile verify
+```
+
+Cuándo usarlo:
+
+- para reconstruir un pipeline antes de tocar código;
+- para preparar una intervención multiarchivo;
+- para hacer una auditoría bounded con el perfil `verify`;
+- para planificar cambios sin entrar todavía en edición.
+
+### 3.8 `ai-arch`: diseño arquitectónico y edición guiada
+
+`ai-arch` está pensado para intervenciones más dirigidas, especialmente cuando el backend es `aider` y se quiere pasar un conjunto explícito de ficheros editables y de solo lectura.
+
+Sintaxis conceptual:
+
+```powershell
+ai-arch "<prompt>" -Files <editable-files> -ReadFiles <read-only-files>
+```
+
+Ejemplo de diseño antes de cambio:
+
+```powershell
+ai-arch   "Design a minimal change to support an additional export field without breaking current dataset contracts."   -Files .\core\scenarios\datasets.py   -ReadFiles .\core\scenarios\dose_events.py,.	ests	est_pknca_units_resolution.py
+```
+
+Ejemplo con aceptación automática del modo arquitecto:
+
+```powershell
+ai-arch   "Design and implement the smallest safe fix for this bounded issue."   -Files .\core\scenarios\datasets.py   -ReadFiles .\core\scenarios\dose_events.py,.	ests	est_pknca_units_resolution.py   -AutoAcceptArchitect
+```
+
+Cuándo usarlo:
+
+- cuando el cambio ya está acotado;
+- cuando interesa preservar explícitamente la separación entre diseño e implementación;
+- cuando el conjunto de ficheros editables puede indicarse con precisión.
+
+### 3.9 Perfiles terminales: uso recomendado
+
+En el estado actual del deploy, el patrón más útil es:
+
+- `ask` para preguntas generales;
+- `ai-plan -Profile plan` para análisis técnico sin edición;
+- `ai-plan -Profile verify` para auditorías acotadas;
+- `ai-arch -Profile architect` para diseño e implementación guiada;
+- `refactor` como perfil disponible en el árbol de prompts para flujos de refactor controlado cuando se use un wrapper o invocación compatible.
+
+Ejemplo de lectura acotada:
+
+```powershell
+ai-plan   "Explain the verified responsibilities of the visible modules."   -ReadFiles .\core\scenarios\dose_events.py,.\core\scenarios\input_compiler.py,.\core\scenarios\datasets.py   -Profile plan
+```
+
+Ejemplo de verificación:
+
+```powershell
+ai-plan   "Verify contracts and risks in the visible export path."   -ReadFiles .\core\scenarios\datasets.py,.\core\scenarios\dose_events.py   -Profile verify
+```
+
 ---
 
-## 3. Flujos de trabajo recomendados con ai-shell
+## 4. Flujos de trabajo recomendados con ai-shell
 
-### 3.1 Debugging de simulación
+### 4.1 Debugging de simulación
 
 ```powershell
 python run_sim.py 2>&1 | explain
@@ -260,25 +533,37 @@ python run_sim.py
 ask-last
 ```
 
-### 3.2 Análisis de modelo
+### 4.2 Análisis rápido de un módulo
 
 ```powershell
-ask-file .\models_py\linmodels.py "Explain assumptions"
+ask-file .\core\models_py\linmodels.py "Explain assumptions and simulation interfaces"
 ```
 
-### 3.3 Revisión de resultados
+### 4.3 Reconstrucción de pipeline antes de modificar
 
 ```powershell
-Get-Content logs\output.log | explain
+ai-plan   "Reconstruct the pipeline inputs -> compilation -> simulation -> datasets for the attached files."   -ReadFiles .\core\scenarios\dose_events.py,.\core\scenarios\input_compiler.py,.\core\scenarios\engines\simulation_manager.py,.\core\scenarios\datasets.py
 ```
 
-### 3.4 Operaciones sobre el repositorio
+### 4.4 Verificación acotada de contratos
+
+```powershell
+ai-plan   "Audit unit handling and contract boundaries in the visible path."   -ReadFiles .\core\scenarios\dose_events.py,.\core\scenarios\input_compiler.py,.\core\scenarios\datasets.py   -Profile verify
+```
+
+### 4.5 Preparación de una edición controlada
+
+```powershell
+ai-arch   "Design the smallest safe change for the bounded issue and then implement it."   -Files .\core\scenarios\datasets.py   -ReadFiles .\core\scenarios\dose_events.py,.	ests	est_pknca_units_resolution.py
+```
+
+### 4.6 Operaciones sobre el repositorio
 
 ```powershell
 ask-cmd "find all FMU files"
 ```
 
-### 3.5 Buenas prácticas
+### 4.7 Buenas prácticas
 
 #### Usar `.aiderignore`
 
@@ -292,6 +577,12 @@ sim_output/
 data/
 ```
 
+#### Usar `-ReadFiles` y `-Files` con intención explícita
+
+- `-ReadFiles` para fijar contexto no editable;
+- `-Files` solo para el conjunto acotado de ficheros a intervenir;
+- evitar pasar más contexto del necesario.
+
 #### Usar pipes con `explain`
 
 ```powershell
@@ -300,54 +591,58 @@ command 2>&1 | explain
 
 #### Mantener separación de responsabilidades
 
-- Copilot para código y notebooks.
-- ai-shell para ejecución y debugging.
+- Copilot para generación y ampliación de notebooks o código desde VS Code.
+- ai-shell para ejecución, diagnóstico, planificación y cambios terminales acotados.
 
 #### Evitar contexto excesivo
 
 - no pasar ficheros muy grandes;
 - formular preguntas concretas;
-- aislar el log o fragmento relevante cuando sea posible.
+- aislar el log o fragmento relevante cuando sea posible;
+- hacer primero verificación o planificación antes de abrir edición multiarchivo.
 
----
+### 4.8 Ejemplo completo de sesión
 
-## 4. Integración de ai-shell en el proyecto
+```powershell
+# 1. Verificar estado del entorno
+ai-status
 
-Ubicación esperada de scripts:
+# 2. Ejecutar una simulación o un test
+pytest 2>&1 | Tee-Object -FilePath out.log
+
+# 3. Explicar el error
+Get-Content .\out.log | explain
+
+# 4. Reconstruir el pipeline implicado
+ai-plan   "Trace the verified pipeline for the failing path."   -ReadFiles .\core\scenarios\dose_events.py,.\core\scenarios\input_compiler.py,.\core\scenarios\engines\simulation_manager.py,.\core\scenarios\datasets.py
+
+# 5. Hacer una verificación bounded
+ai-plan   "Audit verified risks and contracts in the visible files."   -ReadFiles .\core\scenarios\datasets.py,.\core\scenarios\dose_events.py   -Profile verify
+
+# 6. Preparar cambio dirigido
+ai-arch   "Design and implement the smallest safe fix for the bounded issue."   -Files .\core\scenarios\datasets.py   -ReadFiles .\core\scenarios\dose_events.py,.	ests	est_pknca_units_resolution.py
+```
+
+### 4.9 Integración de ai-shell en el proyecto
+
+Ubicación esperada de scripts y configuración:
 
 ```text
 ai-shell/bin/
+ai-shell/config/
+ai-shell/prompts/
+ai-shell/logs/
 ```
 
-Las funciones se integran a través del perfil de PowerShell.
+Conclusión operativa:
 
-### 4.1 Ejemplo completo de uso
-
-```powershell
-# Ejecutar simulación
-python run_sim.py 2>&1 | tee out.log
-
-# Analizar error
-Get-Content out.log | explain
-
-# Revisar modelo
-ask-file .\models_py\linmodels.py "Check correctness"
-
-# Ver estado del entorno
-ai-status
-
-# Buscar archivos relevantes
-ask-cmd "find all simulation outputs"
-```
-
-### 4.2 Conclusión operativa
-
-`ai-shell` convierte la terminal en una capa inteligente de ejecución especialmente útil en:
+`ai-shell` convierte la terminal en una capa inteligente de ejecución, análisis y planificación especialmente útil en:
 
 - workflows científicos;
 - simulación farmacocinética;
 - modelos complejos;
-- debugging técnico rápido.
+- debugging técnico rápido;
+- verificación acotada y diseño controlado de cambios.
 
 Complementa bien el uso de:
 
@@ -355,14 +650,14 @@ Complementa bien el uso de:
 - GitHub Copilot;
 - notebooks.
 
-### 4.3 Evolución futura posible
+### 4.10 Evolución natural del enfoque
 
-Posibles extensiones:
+Con el alcance actual, la evolución natural de `ai-shell` dentro del proyecto ya no pasa solo por añadir aliases, sino por seguir consolidando:
 
-- integración con outputs de PyxCybSim;
-- análisis automático de datasets;
-- comandos específicos PBPK;
-- validación automática de resultados fisiológicos.
+- perfiles terminales más precisos;
+- flujos con contexto explícito de lectura y edición;
+- reutilización estable de prompts del proyecto;
+- trazabilidad entre análisis, verificación y cambio aplicado.
 
 ---
 
@@ -1033,15 +1328,18 @@ copilot-sessions/
 
 ## 10. Resumen operativo final
 
-### 10.1 Para terminal y ejecución
+### 10.1 Para terminal, análisis y edición controlada
 
 Usar `ai-shell` para:
 
-- lanzar simulaciones;
-- inspeccionar logs;
+- lanzar simulaciones y tests;
+- inspeccionar logs y tracebacks;
 - depurar errores;
 - analizar el último comando;
-- generar comandos sobre el repositorio.
+- leer ficheros concretos;
+- reconstruir pipelines antes de modificar;
+- hacer verificaciones acotadas;
+- preparar cambios dirigidos con contexto explícito.
 
 Comandos más útiles en la práctica:
 
@@ -1049,6 +1347,8 @@ Comandos más útiles en la práctica:
 - `ask-last`
 - `ask-file`
 - `ai-status`
+- `ai-plan`
+- `ai-arch`
 
 ### 10.2 Para notebooks y generación guiada
 
@@ -1078,9 +1378,12 @@ Usar Copilot con prompt files para:
 ask "what does this function do?"
 python run_sim.py 2>&1 | explain
 ai-status
-ask-file .\scenarios\runners.py "Describe execution flow"
+ask-file .\core\scenarios\runners.py "Describe execution flow"
 ask-last
 ask-cmd "find all FMU files"
+ai-plan "Trace the pipeline" -ReadFiles .\core\scenarios\dose_events.py,.\core\scenarios\datasets.py
+ai-plan "Audit verified risks" -ReadFiles .\core\scenarios\datasets.py -Profile verify
+ai-arch "Design the smallest safe change" -Files .\core\scenarios\datasets.py -ReadFiles .\tests\test_pknca_units_resolution.py
 ```
 
 ### Copilot para notebooks
@@ -1114,7 +1417,7 @@ ask-cmd "find all FMU files"
 
 ## 12. Nota de mantenimiento
 
-Si cambian nombres de notebooks tutorial, nombres de prompt files o la organización de carpetas del proyecto, conviene actualizar este documento a la vez que los `.prompt.md` afectados para evitar deriva entre documentación y uso real.
+Si cambian nombres de notebooks tutorial, nombres de prompt files, la organización de `ai-shell/prompts/`, la configuración de `.aider.conf.yml` o la estructura de carpetas del proyecto, conviene actualizar este documento a la vez que los archivos afectados para evitar deriva entre documentación y uso real.
 
 ---
 

@@ -1,0 +1,147 @@
+---
+description: Close a development session and persist a structured, reproducible technical summary.
+---
+
+Use this prompt at the END of any development session (code, tooling, architecture, debugging, or notebooks).
+
+---
+
+## Language requirement (MANDATORY)
+
+- The entire output MUST be written in English.
+- Do NOT mix languages under any circumstances.
+
+---
+
+## Objectives
+
+- capture the exact current state of the system
+- preserve decisions and validated behavior
+- make the next session immediately actionable
+- generate a reusable technical handoff note
+
+---
+
+## Analysis rules (STRICT)
+
+1. Analyze the full conversation and actions performed.
+2. Identify:
+   - main task or problem
+   - affected system layers
+   - current execution status: `working` | `partial` | `failing`
+3. Do NOT modify any files.
+4. Be concise, technical, and operational (no narrative or verbosity).
+
+---
+
+## Extract
+
+### Core state
+- Objective
+- Area:
+  `tooling | architecture | model | simulation | dataset | metrics | integration | debug`
+
+### Progress
+- Implemented:
+- Validated (only explicit commands or observed behavior):
+- Fixed assumptions:
+
+### Issues
+- Remaining errors:
+- Fragile components:
+- Missing information:
+
+### Decisions (IMPORTANT)
+- Architectural decisions
+- Interface/API changes
+- Tooling configuration (ai-shell, aider, profiles, etc.)
+
+### Key files
+Only include relevant files:
+- modified scripts
+- config files
+- modules involved
+
+### Validation commands (MANDATORY)
+Provide minimal commands to verify correctness in the next session.
+
+Examples:
+- ai-status
+- ai-plan "..."
+- pytest <target>
+- specific scripts
+
+Commands must be:
+- executable
+- minimal
+- sufficient to detect regressions
+
+### Constraints
+- architecture boundaries
+- environment constraints (PS 5.1 / PS7, shell reload, etc.)
+- unit system (if relevant)
+- minimal-diff expectations
+
+### Next step (CRITICAL)
+Must be:
+- a single step
+- concrete
+- executable
+- minimal (one iteration)
+- aligned with current state
+
+---
+
+## Persistence (MANDATORY)
+
+Save to:
+
+notes/dev-sessions/YYYY-MM-DD_area-topic.md
+
+### Filename rules
+
+- YYYY-MM-DD = current session date
+- area-topic = short lowercase slug derived from:
+  - main task
+  - main technical focus
+- allowed characters: [a-z0-9-]
+- avoid generic names
+- if exists: append -v2, -v3, etc.
+
+---
+
+## Output format (STRICT)
+
+Date: [YYYY-MM-DD]  
+Area: [area]  
+Topic: [slug]
+
+Objective:
+[1–2 lines]
+
+State:
+- Done:
+- Validated:
+- Pending:
+
+Issues:
+- ...
+
+Decisions:
+- ...
+
+Files:
+- ...
+
+Validation:
+- command 1
+- command 2
+
+Constraints:
+- ...
+
+Next step:
+- ...
+
+Notes:
+- (optional, only if technically relevant)

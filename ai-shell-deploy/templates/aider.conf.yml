@@ -1,0 +1,6 @@
+chat-language: English
+cache-prompts: true
+yes-always: false
+read:
+  - ai-shell/prompts/system/pyxcybsim-core.md
+  - ai-shell/prompts/system/shared-coding-conventions.md

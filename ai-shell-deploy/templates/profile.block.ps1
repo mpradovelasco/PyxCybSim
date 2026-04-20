@@ -3,14 +3,25 @@ $AiShellRoot = "__AI_SHELL_ROOT__"
 $AiShellCfg  = Join-Path $AiShellRoot "config"
 $AiShellBin  = Join-Path $AiShellRoot "bin"
 
-function Invoke-AiShellScript {
+foreach ($cfg in @("ai-shell.ps1", "backend.ps1", "user.local.ps1")) {
+    $cfgPath = Join-Path $AiShellCfg $cfg
+    if (Test-Path -LiteralPath $cfgPath) {
+        try {
+            . $cfgPath
+        }
+        catch {
+            Write-Warning ("Failed to load config script {0}: {1}" -f $cfg, $_.Exception.Message)
+        }
+    }
+}
+
+function Invoke-AiShellSimpleScript {
     param(
         [Parameter(Mandatory = $true)][string]$ScriptName,
         [Parameter(ValueFromRemainingArguments = $true)][object[]]$Arguments
     )
 
     $scriptPath = Join-Path $AiShellBin $ScriptName
-
     if (-not (Test-Path -LiteralPath $scriptPath)) {
         Write-Warning ("ai-shell script not found: {0}" -f $scriptPath)
         return
@@ -24,56 +35,111 @@ function Invoke-AiShellScript {
     }
 }
 
-foreach ($cfg in @("ai-shell.ps1", "backend.ps1", "user.local.ps1")) {
-    $cfgPath = Join-Path $AiShellCfg $cfg
-    if (Test-Path -LiteralPath $cfgPath) {
-        try {
-            . $cfgPath
+function ask       { Invoke-AiShellSimpleScript "ask.ps1"       @args }
+function explain   { Invoke-AiShellSimpleScript "explain.ps1"   @args }
+function ai-status { Invoke-AiShellSimpleScript "ai-status.ps1" @args }
+function ask-file  { Invoke-AiShellSimpleScript "ask-file.ps1"  @args }
+function ask-last  { Invoke-AiShellSimpleScript "ask-last.ps1"  @args }
+function ask-cmd   { Invoke-AiShellSimpleScript "ask-cmd.ps1"   @args }
+
+function ai-plan {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true, Position = 0)]
+        [string]$Prompt,
+
+        [string[]]$Files,
+        [string[]]$ReadFiles,
+        [string]$Profile = "plan"
+    )
+
+    $scriptPath = Join-Path $AiShellBin "ai-plan.ps1"
+    if (-not (Test-Path -LiteralPath $scriptPath)) {
+        Write-Warning ("ai-shell script not found: {0}" -f $scriptPath)
+        return
+    }
+
+    try {
+        if ($Files -and $Files.Count -gt 0) {
+            if ($ReadFiles -and $ReadFiles.Count -gt 0) {
+                & $scriptPath -Prompt $Prompt -Files $Files -ReadFiles $ReadFiles -Profile $Profile
+            }
+            else {
+                & $scriptPath -Prompt $Prompt -Files $Files -Profile $Profile
+            }
         }
-        catch {
-            Write-Warning ("Failed to load config script {0}: {1}" -f $cfg, $_.Exception.Message)
+        else {
+            if ($ReadFiles -and $ReadFiles.Count -gt 0) {
+                & $scriptPath -Prompt $Prompt -ReadFiles $ReadFiles -Profile $Profile
+            }
+            else {
+                & $scriptPath -Prompt $Prompt -Profile $Profile
+            }
         }
+    }
+    catch {
+        Write-Warning ("Failed to run ai-plan.ps1: {0}" -f $_.Exception.Message)
     }
 }
 
-function ask {
+function ai-arch {
+    [CmdletBinding()]
     param(
-        [Parameter(ValueFromRemainingArguments = $true)]
-        [string[]]$Query
+        [Parameter(Mandatory = $true, Position = 0)]
+        [string]$Prompt,
+
+        [string[]]$Files,
+        [string[]]$ReadFiles,
+        [string]$Profile = "architect",
+        [switch]$AutoAcceptArchitect
     )
-    Invoke-AiShellScript "ask.ps1" @Query
-}
 
-function explain {
-    param(
-        [Parameter(ValueFromRemainingArguments = $true)]
-        [string[]]$Text
-    )
-    Invoke-AiShellScript "explain.ps1" @Text
-}
+    $scriptPath = Join-Path $AiShellBin "ai-arch.ps1"
+    if (-not (Test-Path -LiteralPath $scriptPath)) {
+        Write-Warning ("ai-shell script not found: {0}" -f $scriptPath)
+        return
+    }
 
-function ai-status {
-    Invoke-AiShellScript "ai-status.ps1"
-}
-
-function ask-file {
-    param(
-        [Parameter(Mandatory = $true)][string]$Path,
-        [Parameter(ValueFromRemainingArguments = $true)]
-        [string[]]$Question
-    )
-    Invoke-AiShellScript "ask-file.ps1" $Path @Question
-}
-
-function ask-last {
-    Invoke-AiShellScript "ask-last.ps1"
-}
-
-function ask-cmd {
-    param(
-        [Parameter(ValueFromRemainingArguments = $true)]
-        [string[]]$Request
-    )
-    Invoke-AiShellScript "ask-cmd.ps1" @Request
+    try {
+        if ($Files -and $Files.Count -gt 0) {
+            if ($ReadFiles -and $ReadFiles.Count -gt 0) {
+                if ($AutoAcceptArchitect.IsPresent) {
+                    & $scriptPath -Prompt $Prompt -Files $Files -ReadFiles $ReadFiles -Profile $Profile -AutoAcceptArchitect
+                }
+                else {
+                    & $scriptPath -Prompt $Prompt -Files $Files -ReadFiles $ReadFiles -Profile $Profile
+                }
+            }
+            else {
+                if ($AutoAcceptArchitect.IsPresent) {
+                    & $scriptPath -Prompt $Prompt -Files $Files -Profile $Profile -AutoAcceptArchitect
+                }
+                else {
+                    & $scriptPath -Prompt $Prompt -Files $Files -Profile $Profile
+                }
+            }
+        }
+        else {
+            if ($ReadFiles -and $ReadFiles.Count -gt 0) {
+                if ($AutoAcceptArchitect.IsPresent) {
+                    & $scriptPath -Prompt $Prompt -ReadFiles $ReadFiles -Profile $Profile -AutoAcceptArchitect
+                }
+                else {
+                    & $scriptPath -Prompt $Prompt -ReadFiles $ReadFiles -Profile $Profile
+                }
+            }
+            else {
+                if ($AutoAcceptArchitect.IsPresent) {
+                    & $scriptPath -Prompt $Prompt -Profile $Profile -AutoAcceptArchitect
+                }
+                else {
+                    & $scriptPath -Prompt $Prompt -Profile $Profile
+                }
+            }
+        }
+    }
+    catch {
+        Write-Warning ("Failed to run ai-arch.ps1: {0}" -f $_.Exception.Message)
+    }
 }
 # <<< ai-shell end <<<

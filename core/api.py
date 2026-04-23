@@ -266,12 +266,12 @@ __all__ = [
     "DatasetDoseSpec",
     "ExportedDoseUnits",
     "derive_exported_dose_units",
-    "outcomes_to_long_df",
-    "outcomes_to_pknca_tables",
-    "outcomes_to_nonmem_dataset",
+    "outcomes_to_long_dataframe",
+    "to_pknca_tables",
+    "to_nonmem_events",
 
     # Metrics
-    "partial_moment",
+    "moment",
     "AUC_AUMC_impulse_matrix",
     "Vss_general_matrix",
     "Vss_channel_matrix",

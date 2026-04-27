@@ -221,6 +221,70 @@ def Vss_channel_matrix(
 
 
 # -----------------------------------------------------------------------------
+# Terminal mode helpers
+# -----------------------------------------------------------------------------
+def _terminal_real_right_mode(
+    K: np.ndarray,
+    *,
+    eps: float = 1e-12,
+    imag_tol: float = 1e-10,
+    require_real_terminal: bool = True,
+    metric_name: str = "terminal metric",
+) -> tuple[float, np.ndarray]:
+    r"""Return the slowest decaying real right mode of an LTI PK matrix.
+
+    The returned pair ``(lambda_z, v_z)`` satisfies, up to numerical tolerance,
+
+        K v_z = -lambda_z v_z,
+
+    where ``lambda_z`` is the smallest positive decay rate among admissible
+    modes. For compartmental PK matrices the dominant terminal mode is expected
+    to be real. If no near-real decaying mode is available, complex modes are
+    rejected by default; the previous explicit real-projection fallback is kept
+    only when ``require_real_terminal=False``.
+
+    This helper centralizes the spectral selection used by both
+    :func:`Vz_no_flipflop_matrix` and :func:`CLz_general_matrix`.
+    """
+    (K,) = _sanitize_KBC(K)
+
+    eigvals, eigvecs = eig(K)  # may be complex because of numerical roundoff
+    decay_rates = -eigvals.real
+
+    candidates = np.where(decay_rates > eps)[0]
+    if candidates.size == 0:
+        raise ValueError("No positive decay rates found (unstable system?).")
+
+    real_candidates = candidates[np.abs(eigvals[candidates].imag) <= imag_tol]
+    if real_candidates.size > 0:
+        candidates_use = real_candidates
+    else:
+        if require_real_terminal:
+            raise ValueError(
+                "No (near-)real decaying eigenvalue found for terminal mode. "
+                f"{metric_name} is not well-defined for a genuinely complex terminal mode."
+            )
+        candidates_use = candidates
+
+    idx = candidates_use[np.argmin(decay_rates[candidates_use])]
+    lambda_z = float(decay_rates[idx])
+
+    v_z = eigvecs[:, idx]
+    if abs(eigvals[idx].imag) <= imag_tol:
+        v_z = v_z.real
+    else:
+        # Only reachable when require_real_terminal=False and no near-real modes
+        # exist. This preserves the previous explicit real-projection fallback.
+        v_z = np.real(v_z)
+
+    v_z = np.asarray(v_z, dtype=float)
+    if not np.all(np.isfinite(v_z)):
+        raise ValueError("Terminal right eigenvector contains non-finite entries.")
+
+    return lambda_z, v_z
+
+
+# -----------------------------------------------------------------------------
 # Vz (modo terminal)
 # -----------------------------------------------------------------------------
 def Vz_no_flipflop_matrix(
@@ -239,7 +303,7 @@ def Vz_no_flipflop_matrix(
     donde v_z es el autovector derecho asociado al autovalor con menor tasa positiva
     (lambda = -Re(w) > 0). Para modelos PK compartimentales se espera w real.
     """
-    Vc = strip_units_array(Vc)
+    Vc = float(strip_units_array(Vc))
     if not np.isfinite(Vc) or Vc <= 0:
         raise ValueError("Vc must be finite and > 0.")
     (K,) = _sanitize_KBC(K)
@@ -247,34 +311,15 @@ def Vz_no_flipflop_matrix(
     c0 = int(central_idx) - 1
     if c0 < 0 or c0 >= n:
         raise ValueError(f"central_idx out of range. Must be in [1, {n}].")
-    # Spectral modes 
-    w, Vr = eig(K)                      # possibly complex (numerics)
-    lam = -w.real                       # decay rates
-    cand = np.where(lam > eps)[0]
-    if cand.size == 0:
-        raise ValueError("No positive decay rates found (unstable system?).")
-    # Prefer (near-)real modes; otherwise either error (PK-consistent) or fallback.
-    cand_real = cand[np.abs(w[cand].imag) <= imag_tol]
-    if cand_real.size > 0:
-        cand_use = cand_real
-    else:
-        if require_real_terminal:
-            raise ValueError(
-                "No (near-)real decaying eigenvalue found for terminal mode. "
-                "Vz is not well-defined for a genuinely complex terminal mode."
-            )
-        cand_use = cand
-    idx = cand_use[np.argmin(lam[cand_use])]
-    v = Vr[:, idx]
-    # If eigenvalue is near real, drop residual imaginary part of eigenvector.
-    if abs(w[idx].imag) <= imag_tol:
-        v = v.real # Remove noise from image part
-    else:
-        # Only reachable when require_real_terminal=False and no near-real modes exist.
-        # Avoid silently mixing complex arithmetic downstream.
-        v = np.real(v)  # Project only to Real
 
-    # Final computation (eq 62)
+    _, v = _terminal_real_right_mode(
+        K,
+        eps=eps,
+        imag_tol=imag_tol,
+        require_real_terminal=require_real_terminal,
+        metric_name="Vz",
+    )
+
     vc = float(v[c0])
     if not np.isfinite(vc) or abs(vc) <= eps:
         raise ValueError("Terminal eigenvector has ~0 central component.")
@@ -286,8 +331,6 @@ def Vz_no_flipflop_matrix(
     if not np.isfinite(Vz) or Vz <= 0:
         raise ValueError(f"Non-physical Vz: {Vz}.")
     return Vz
-
-
 
 def _detect_parallel_depot_states(
     K_ext: np.ndarray,
@@ -816,57 +859,62 @@ def CLz_general_matrix(
     check_convention: bool = True,
     require_real_terminal: bool = True,
 ) -> float:
-    r"""CLz usando sólo el modo terminal (autovector derecho).
+    r"""Terminal clearance referred to the central concentration output.
 
-    CLz = V1 * \sum_i k_{i0} * (v_{z,i} / v_{z,c})   (eq 70)
-    Para modelos PK compartimentales, el modo terminal relevante debe ser (casi) real.
+    The terminal right mode satisfies
+
+        K v_z = -lambda_z v_z.
+
+    With the elimination vector
+
+        k0_i = -sum_j K[j, i],
+
+    and central concentration ``c_p = A_c / V1``, the terminal clearance is
+
+        CL_z = V1 * (k0^T v_z) / (e_c^T v_z)
+             = V1 * sum_i k_{i0} * (v_z)_i / (v_z)_c.
+
+    This is the current CybSimPKMetrics Eq. (162), generalized from central
+    compartment 1 to ``central_idx``. It is distinct from the system clearance
+    ``CL(b)``, which depends on the input direction through AUC.
     """
+    V1 = float(strip_units_array(V1))
+    if not np.isfinite(V1) or V1 <= 0:
+        raise ValueError("V1 must be finite and > 0.")
+
     (K,) = _sanitize_KBC(K)
     n = K.shape[0]
     c0 = int(central_idx) - 1
     if c0 < 0 or c0 >= n:
         raise ValueError(f"central_idx out of range. Must be in [1, {n}].")
-    k0 = _check_K_convention_doc(K, eps=eps) if check_convention else -np.sum(K, axis=0)
-    wvals, Vr = eig(K)
-    lam = -wvals.real
-    cand = np.where(lam > eps)[0]
-    if cand.size == 0:
-        raise ValueError("No positive decay rates found (unstable system?).")
-    # Prefer near-real candidates
-    cand_real = cand[np.abs(wvals[cand].imag) <= imag_tol]
-    if cand_real.size == 0:
-        if require_real_terminal:
-            raise ValueError(
-                "No (near-)real decaying eigenvalue found for terminal mode; "
-                "CLz not well-defined for a genuinely complex terminal mode."
-            )
-        cand_use = cand
-    else:
-        cand_use = cand_real
-    # eigenvector z
-    idx = cand_use[np.argmin(lam[cand_use])]
-    v = Vr[:, idx]
 
-    # En modo near-real, eliminamos residuo imaginario de una vez
-    if abs(wvals[idx].imag) <= imag_tol:
-        v = v.real
+    if check_convention:
+        k0 = _check_K_convention_doc(K, eps=eps)
     else:
-        # Si hemos llegado aquí es porque require_real_terminal=False y no había near-real.
-        # En ese caso no “proyectamos” silenciosamente a real: lo hacemos explícito.
-        v = np.real(v)
-    # Final equation
+        k0 = -np.sum(K, axis=0)
+        k0[np.abs(k0) < eps] = 0.0
+
+    _, v = _terminal_real_right_mode(
+        K,
+        eps=eps,
+        imag_tol=imag_tol,
+        require_real_terminal=require_real_terminal,
+        metric_name="CLz",
+    )
+
     vc = float(v[c0])
     if not np.isfinite(vc) or abs(vc) <= eps:
         raise ValueError("Terminal eigenvector has ~0 central component.")
     if vc < 0:   # fija signo (invariante)
         v = -v
         vc = -vc
-    v_ratio = v / vc
-    CLz = strip_units_array(V1) * np.dot(k0, v_ratio)
+
+    terminal_distribution_ratio = v / vc
+    elimination_weighted_ratio = float(np.dot(k0, terminal_distribution_ratio))
+    CLz = V1 * elimination_weighted_ratio
     if not np.isfinite(CLz) or CLz <= 0:
         raise ValueError(f"Non-physical CLz: {CLz}.")
-    return CLz
-
+    return float(CLz)
 
 def clearances_general_matrix(
     K: np.ndarray,

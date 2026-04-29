@@ -115,6 +115,61 @@
 - For focused edits, prefer targeted commands such as `python -m pytest tests/test_input_compiler_and_state_jumps.py -m sandbox` before broader suites.
 - If a test is newly added, mark it explicitly according to its true runtime requirements: `sandbox`, `r`, `modelica`, `llm`, `slow`, `notebook`, and/or `integration`. Do not mark an externally dependent test as `sandbox`.
 
+
+## Conda execution policy for agents
+
+<!-- pyxcybsim-conda-execution-v1 -->
+
+- The project Conda environment is `om_env`. Do not assume the default Python interpreter is correct.
+- Prefer commands that explicitly target `om_env`. In non-interactive agent shells, use `conda run -n om_env ...` when available.
+- On Windows or when `conda run` is unavailable in the current shell, `conda activate om_env; python -m ...` is acceptable only after verifying `sys.executable` points to the intended environment.
+- Before running a broad validation command, verify the interpreter with:
+
+  ```powershell
+  conda run -n om_env python -c "import sys; print(sys.executable)"
+  ```
+
+  or, after interactive activation:
+
+  ```powershell
+  python -c "import sys; print(sys.executable)"
+  ```
+
+- Run pytest from the repository root only. Do not run pytest from the user profile directory or any parent directory that may cause collection of `AppData`, temporary Internet files, or unrelated folders.
+- Use `python -m pytest`, not bare `pytest`, so the selected interpreter controls the pytest installation.
+- On Windows, prefer a repository-local pytest temporary directory to avoid user-temp permission issues:
+
+  ```powershell
+  conda run -n om_env python -m pytest tests core\llm\tests -m "sandbox and not slow" -vv -s --tb=short -x --basetemp=.pytest_tmp
+  ```
+
+- For focused validation, combine the target test path with the marker and the same local basetemp pattern.
+- If the selected interpreter lacks required packages such as `pytest`, `ruff`, or `numpy`, stop and report the environment mismatch. Do not install dependencies unless the user explicitly asks.
+- If a command requires filesystem, execution, or shell permission approval, request that approval explicitly and explain why it is needed.
+
+## Context-window and session handoff policy
+
+<!-- pyxcybsim-context-handoff-v1 -->
+
+- Monitor context usage during long agent tasks. When less than approximately 10% of the context window remains, stop implementation work and create a handoff note before continuing.
+- Save the handoff note under `.github/session-notes/` using a descriptive, versioned Markdown filename. Never overwrite an existing handoff note.
+- The handoff note must include: task goal, architectural layers touched, files inspected, files modified, current tests and validation status, exact working commands, command/environment pitfalls, unresolved failures, missing sources, assumptions, and the next recommended step.
+- After writing the note, tell the user to start a new session and to use the continuation prompt file:
+
+  `.github/prompts/session-handoff-continue.prompt.md`
+
+- Do not continue substantive implementation after the context-limit handoff unless the user explicitly instructs you to proceed in the same session.
+
+## Required-source and blocked-action policy
+
+<!-- pyxcybsim-required-source-v1 -->
+
+- If the task cites a document, knowledge source, prompt file, notebook, module, paper, PDF, or dataset that is not available at the expected path, stop and ask the user to provide it. Do not silently approximate from memory or from unrelated sources.
+- If a cited source is scientifically load-bearing, such as `CybSimPKMetrics.pdf` for metrics work, do not implement final mathematical behavior until the source has been inspected.
+- If an important validation, command, file edit, import, or test cannot be executed, stop and report the blocked action, the exact error, and the minimum information or permission needed to continue.
+- Distinguish clearly between: environment problems, stale tests, production-code regressions, missing sources, and permission limitations.
+- Do not convert environment failures into code changes unless the failure is reproducibly caused by project code.
+
 ## Communication
 
 - Be concise, technical, and explicit.
@@ -186,6 +241,7 @@ When the user references a prompt by short slash-style name, resolve it explicit
 - `/module-create-python` -> `.github/prompts/module-create-python.prompt.md`
 - `/module-review-python` -> `.github/prompts/module-review-python.prompt.md`
 - `/module-extend-python` -> `.github/prompts/module-extend-python.prompt.md`
+- `/session-handoff-continue` -> `.github/prompts/session-handoff-continue.prompt.md`
 
 This rule applies generally: `/<name>` means `.github/prompts/<name>.prompt.md`.
 

@@ -1,13 +1,39 @@
 """
-metrics.moments
-Moment-based NCA utilities (AUC, AUMC), compatible with typical PyxCybSim examples.
+core.metrics.moments
+====================
 
-Implements a LULD-style (linear-up/log-down) trapezoidal rule, plus optional exponential tail
-estimated from the last fraction of samples (log-linear regression on the tail).
+Moment-based non-compartmental analysis (NCA) utilities for sampled
+concentration-time profiles.
 
-Extended:
-- Compute only the requested moment order m (0=AUC, 1=AUMC, 2=∫t^2 c(t)dt, ...)
-- Tail correction is computed only for the requested moment order.
+The module computes sampled moments
+
+    M_m = int_0^infty t^m c(t) dt,  m = 0, 1, 2, ...
+
+where M_0 is AUC and M_1 is AUMC. The finite sampled interval is integrated
+with a linear-up/log-down (LULD) rule, and the optional terminal contribution is
+estimated by log-linear regression of the terminal positive samples. This follows
+the NCA logic summarized in CybSimPKMetrics, Section S1.3: AUC is formed from
+sampled LULD intervals plus clast/lambda_z, AUMC is the corresponding first time
+moment, MRT is AUMC/AUC, CL = Dose/AUC_IV, and the IV relation Vss = CL*MRTsys
+is used only under the assumptions stated below.
+
+Layer scope
+-----------
+This module belongs to the metrics layer. It does not define models, compile
+dosing events, or run simulations. It operates on already sampled time and
+concentration arrays, optionally carrying pint units.
+
+Important assumptions
+---------------------
+- ``t`` is strictly increasing and finite.
+- ``c`` is finite; non-positive values are tolerated in segment integration but
+  cannot be used for log-linear terminal fitting.
+- ``CL_moments`` and ``Vss_moments`` are IV moment estimators. For
+  extravascular data, Dose/AUC estimates apparent clearance unless
+  bioavailability is explicitly handled elsewhere.
+- ``VCLz_moments`` is restricted to paired IV/EV profiles where the EV profile
+  represents impulse input to a first-order depot and bioavailability is
+  supplied explicitly.
 """
 from __future__ import annotations
 import math
@@ -20,6 +46,30 @@ from core.ownSetting.units import as_quantity, is_quantity, strip_units_array, u
 
 
 def _validate_time_conc(t: np.ndarray, c: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Normalize and validate a sampled concentration-time profile.
+
+    Parameters
+    ----------
+    t, c:
+        Arrays or array-like objects already stripped of units. They are converted
+        to one-dimensional ``float`` arrays with matching length.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        The validated flattened time and concentration arrays.
+
+    Raises
+    ------
+    ValueError
+        If lengths differ, fewer than two samples are supplied, a value is
+        non-finite, or ``t`` is not strictly increasing.
+
+    Examples
+    --------
+    >>> _validate_time_conc([0, 1, 2], [10, 7, 3])
+    (array([0., 1., 2.]), array([10.,  7.,  3.]))
+    """
     t = np.asarray(t, dtype=float).ravel()
     c = np.asarray(c, dtype=float).ravel()
 
@@ -37,14 +87,40 @@ def _validate_time_conc(t: np.ndarray, c: np.ndarray) -> tuple[np.ndarray, np.nd
 
 
 def _validate_tail_fraction(tail_fraction: float) -> float:
+    """Validate the terminal-tail start fraction.
+
+    ``tail_fraction`` is interpreted as a position in the complete sample array:
+    ``int(tail_fraction * n)`` is the first candidate terminal index before final
+    filtering to positive concentrations. The value must be strictly between 0 and
+    1 so the terminal window is a suffix of the profile.
+
+    Examples
+    --------
+    >>> _validate_tail_fraction(0.75)
+    0.75
+    """
     tail_fraction = float(tail_fraction)
     if not (0.0 < tail_fraction < 1.0):
         raise ValueError("tail_fraction must satisfy 0 < tail_fraction < 1.")
     return tail_fraction
 
 def _poly_int_linear(alpha: float, beta: float, t0: float, t1: float, m: int) -> float:
-    """
-    Integral_{t0}^{t1} t^m * (alpha + beta*t) dt  (exact for integer m>=0)
+    """Integrate a polynomial-weighted linear concentration segment exactly.
+
+    Computes
+
+        int_{t0}^{t1} t^m (alpha + beta t) dt
+
+    for integer ``m >= 0``. This is the exact contribution used by the LULD rule on
+    linear-up segments, flat segments, and segments where log-linear interpolation is
+    not admissible because at least one endpoint is non-positive.
+
+    Examples
+    --------
+    >>> _poly_int_linear(alpha=2.0, beta=0.0, t0=0.0, t1=3.0, m=0)
+    6.0
+    >>> _poly_int_linear(alpha=2.0, beta=0.0, t0=0.0, t1=3.0, m=1)
+    9.0
     """
     return (
         alpha * (t1 ** (m + 1) - t0 ** (m + 1)) / (m + 1)
@@ -53,10 +129,19 @@ def _poly_int_linear(alpha: float, beta: float, t0: float, t1: float, m: int) ->
 
 
 def _F_exp_poly(t: float, k: float, m: int) -> float:
-    """
-    Antiderivative helper for ∫ t^m e^{-k t} dt, integer m>=0, k != 0.
+    """Return an antiderivative for polynomial-weighted exponential decay.
 
-    F_m(t) = -e^{-k t} * Σ_{r=0}^m [ m!/(m-r)! * t^(m-r) / k^(r+1) ]
+    For integer ``m >= 0`` and ``k != 0``, this helper evaluates
+
+        F_m(t) = -exp(-k t) * sum_{r=0}^m m!/(m-r)! * t^(m-r)/k^(r+1),
+
+    so that ``F_m(t1) - F_m(t0)`` equals ``int_{t0}^{t1} t^m exp(-k t) dt``. It is
+    used internally for exact log-linear-down segment moments.
+
+    Examples
+    --------
+    >>> round(_F_exp_poly(1.0, k=2.0, m=0) - _F_exp_poly(0.0, k=2.0, m=0), 6)
+    0.432332
     """
     fact_m = math.factorial(m)
     s = 0.0
@@ -66,10 +151,29 @@ def _F_exp_poly(t: float, k: float, m: int) -> float:
 
 
 def _segment_moment_luld(t0: float, c0: float, t1: float, c1: float, m: int) -> float:
-    """
-    Moment contribution on one segment [t0,t1]:
-        ∫_{t0}^{t1} t^m c(t) dt
-    using LULD (linear-up/log-down). Exact for m integer >=0 under the assumed c(t).
+    """Compute one LULD segment contribution to a sampled moment.
+
+    The returned value is
+
+        int_{t0}^{t1} t^m c(t) dt.
+
+    Interpolation policy
+    --------------------
+    - If ``c1 >= c0`` or either endpoint is non-positive, the segment is integrated
+      as a straight line.
+    - If ``0 < c1 < c0``, the segment is integrated as log-linear decay,
+      ``c(t) = c0 exp[-k(t-t0)]``.
+    - If both endpoints are non-positive, the contribution is set to zero as a
+      robust NCA default for noisy or BLQ-like samples.
+
+    This generalizes the standard LULD AUC rule to arbitrary integer moments.
+
+    Examples
+    --------
+    >>> _segment_moment_luld(0.0, 1.0, 1.0, 2.0, 0)  # linear-up trapezoid
+    1.5
+    >>> round(_segment_moment_luld(0.0, 2.0, 1.0, 1.0, 0), 6)  # log-down
+    1.442695
     """
     if t1 <= t0:
         return 0.0
@@ -107,16 +211,21 @@ def _segment_moment_luld(t0: float, c0: float, t1: float, c1: float, m: int) -> 
 
 
 def _luld_segments(t: np.ndarray, c: np.ndarray, moment_order: int = 0) -> float:
-    """
-    Compute only the requested moment over sampled segments (no tail):
-        M_m,seg = ∫ t^m c(t) dt  on [t0, t_end]
-    using LULD.
+    """Integrate the requested moment over the observed sampling interval.
 
-    moment_order:
-        0 -> AUC
-        1 -> AUMC
-        2 -> ∫ t^2 c(t) dt
-        ...
+    This function computes only the finite-interval part
+
+        M_m,seg = sum_i int_{t_i}^{t_{i+1}} t^m c_i(t) dt,
+
+    using :func:`_segment_moment_luld`. It deliberately does not add a terminal
+    tail. Use :func:`moment` for the public AUC/AUMC-style interface.
+
+    Examples
+    --------
+    >>> t = np.array([0.0, 1.0, 2.0])
+    >>> c = np.array([1.0, 2.0, 1.0])
+    >>> _luld_segments(t, c, moment_order=0) > 0
+    True
     """
     m = int(moment_order)
     if m < 0 or m != moment_order:
@@ -129,17 +238,27 @@ def _luld_segments(t: np.ndarray, c: np.ndarray, moment_order: int = 0) -> float
 
 
 def _exp_tail(t: np.ndarray, c: np.ndarray, moment_order: int = 0, tail_fraction: float = 0.75) -> float:
-    """
-    Tail correction using log-linear regression on the last (1-tail_fraction) portion,
-    computed only for the requested moment order m:
+    """Estimate the exponential terminal contribution to one moment.
 
-      tail_m = ∫_{t_last}^∞ t^m c_last exp(-lambda (t - t_last)) dt
+    The terminal phase is selected as the positive finite suffix beginning at
+    ``int(tail_fraction * len(t))`` and ending at the last positive concentration.
+    A log-linear regression of ``log(c)`` against time gives ``lambda_z = -slope``.
+    If fewer than three usable terminal points exist, or the fitted slope is not
+    negative, the tail contribution is zero.
 
-    For integer m>=0 (closed-form):
-      tail_m = c_last * Σ_{r=0}^m [ m!/(m-r)! * t_last^(m-r) / lambda^(r+1) ].
-    
-    In the case of c with zeros at the end, (LLOQ, truncate,...) only the las positive
-    phase is rescued.
+    For integer ``m >= 0`` the closed-form correction is
+
+        tail_m = c_last * sum_{r=0}^m m!/(m-r)! * t_last^(m-r)/lambda_z^(r+1).
+
+    For ``m = 0`` this reduces to the usual NCA ``c_last/lambda_z`` tail term
+    (CybSimPKMetrics Eq. 363). For ``m = 1`` it gives the corresponding AUMC tail.
+
+    Examples
+    --------
+    >>> t = np.array([0.0, 1.0, 2.0, 3.0])
+    >>> c = np.exp(-0.5 * t)
+    >>> round(_exp_tail(t, c, moment_order=0, tail_fraction=0.25), 6)
+    0.44626
     """
     m = int(moment_order)
     if m < 0 or m != moment_order:
@@ -194,17 +313,50 @@ def moment(
     tail: bool = True,
     tail_fraction: float = 0.75
 ):
-    """Compute the moment of order m:
-        M_m = ∫ t^m c(t) dt
-    using LULD trapezoidal rule + optional exponential tail.
+    """Compute a sampled concentration moment with optional terminal tail.
 
-    If `t` and/or `c` are pint Quantities, returns a Quantity.
+    The computed quantity is
 
+        M_m = int t^m c(t) dt,
+
+    where ``moment_order=m`` is a non-negative integer. ``m=0`` is AUC and ``m=1``
+    is AUMC. The observed interval is integrated with the module's LULD rule. If
+    ``tail=True``, an exponential terminal correction is added for the same moment
+    order using :func:`_exp_tail`.
+
+    Parameters
+    ----------
+    t, c:
+        Time and concentration samples. They may be numeric arrays or pint
+        Quantities. ``t`` must be strictly increasing. ``c`` must be finite.
     moment_order:
-        0 -> AUC
-        1 -> AUMC
-        2 -> 2nd time moment
-        ...
+        Non-negative integer moment order. Use 0 for AUC, 1 for AUMC, 2 for the
+        second raw time moment, etc.
+    tail:
+        If True, add the fitted terminal contribution from the last positive phase.
+    tail_fraction:
+        Fractional index at which the candidate terminal suffix begins.
+
+    Returns
+    -------
+    float or pint.Quantity
+        Numeric moment if both inputs are unitless. If either input carries pint
+        units, the result has units ``concentration * time**(m+1)``. If only one
+        input carries units, default units are assigned to the other input through
+        ``as_quantity``: hour for time and mg/L for concentration.
+
+    Examples
+    --------
+    >>> t = np.array([0.0, 1.0, 2.0])
+    >>> c = np.array([0.0, 2.0, 1.0])
+    >>> auc0 = moment(t, c, moment_order=0, tail=False)
+    >>> auc0 > 0
+    True
+
+    >>> tq = np.array([0.0, 1.0, 2.0]) * ureg.hour
+    >>> cq = np.array([0.0, 2.0, 1.0]) * ureg.mg / ureg.L
+    >>> moment(tq, cq, moment_order=1, tail=False).units
+    <Unit('hour ** 2 * milligram / liter')>
     """
     t_is_q = is_quantity(t)
     c_is_q = is_quantity(c)
@@ -235,9 +387,21 @@ def auc(
     tail: bool = True,
     tail_fraction: float = 0.75
 ):
-    """Compute AUC using LULD trapezoidal rule + optional exponential tail.
+    """Compute AUC from sampled concentration-time data.
 
-    If `t` and/or `c` are pint Quantities, returns a Quantity.
+    This is a thin wrapper around ``moment(t, c, moment_order=0, ...)``. It uses
+    LULD integration over the observed interval and, by default, adds the
+    log-linear terminal tail. The calculation corresponds to the NCA AUC structure
+    ``AUC_0-inf = AUC_0-tlast + c_last/lambda_z`` when the tail fit is valid.
+
+    Examples
+    --------
+    >>> auc([0, 1, 2], [0, 2, 1], tail=False) > 0
+    True
+    >>> auc(np.array([0, 1, 2]) * ureg.hour,
+    ...     np.array([0, 2, 1]) * ureg.mg / ureg.L,
+    ...     tail=False).units
+    <Unit('hour * milligram / liter')>
     """
     return moment(t, c, moment_order=0, tail=tail, tail_fraction=tail_fraction)
 
@@ -249,14 +413,35 @@ def aumc(
     tail: bool = True,
     tail_fraction: float = 0.75
 ):
-    """Compute AUMC using LULD trapezoidal rule + optional exponential tail.
+    """Compute AUMC from sampled concentration-time data.
 
-    If `t` and/or `c` are pint Quantities, returns a Quantity.
+    This is a thin wrapper around ``moment(t, c, moment_order=1, ...)``. The result
+    is the first raw time moment of the concentration profile,
+
+        AUMC = int t c(t) dt,
+
+    with the same LULD and optional terminal-tail policy used by :func:`auc`.
+
+    Examples
+    --------
+    >>> aumc([0, 1, 2], [0, 2, 1], tail=False) > 0
+    True
     """
     return moment(t, c, moment_order=1, tail=tail, tail_fraction=tail_fraction)
 
 
 def _validate_positive_scalar(x: Any, name: str) -> Any:
+    """Validate that a scalar-like value is finite and strictly positive.
+
+    The value may be numeric or a pint Quantity. Only its magnitude is tested; the
+    original object is returned unchanged so unit information is preserved by the
+    caller.
+
+    Examples
+    --------
+    >>> _validate_positive_scalar(1.0, "dose")
+    1.0
+    """
     x_num = float(strip_units_array(x))
     if not np.isfinite(x_num) or x_num <= 0.0:
         raise ValueError(f"{name} must be finite and > 0.")
@@ -264,6 +449,16 @@ def _validate_positive_scalar(x: Any, name: str) -> Any:
 
 
 def _validate_nonnegative_scalar(x: Any, name: str) -> Any:
+    """Validate that a scalar-like value is finite and non-negative.
+
+    The value may be numeric or a pint Quantity. Only its magnitude is tested; the
+    original object is returned unchanged.
+
+    Examples
+    --------
+    >>> _validate_nonnegative_scalar(0.0, "t_inf")
+    0.0
+    """
     x_num = float(strip_units_array(x))
     if not np.isfinite(x_num) or x_num < 0.0:
         raise ValueError(f"{name} must be finite and >= 0.")
@@ -271,6 +466,17 @@ def _validate_nonnegative_scalar(x: Any, name: str) -> Any:
 
 
 def _quantity_default_dose(dose: Any, concentration_or_auc: Any) -> Any:
+    """Attach a default dose unit when another operand already has units.
+
+    If ``dose`` is unitless but ``concentration_or_auc`` is a pint Quantity, the
+    dose is interpreted as milligrams. This preserves backward-compatible unit
+    behavior for mixed inputs without changing fully numeric workflows.
+
+    Examples
+    --------
+    >>> _quantity_default_dose(10, 2 * ureg.mg / ureg.L).units
+    <Unit('milligram')>
+    """
     if is_quantity(dose):
         return dose
     if is_quantity(concentration_or_auc):
@@ -279,6 +485,17 @@ def _quantity_default_dose(dose: Any, concentration_or_auc: Any) -> Any:
 
 
 def _quantity_default_concentration(c: Any, dose: Any, context: Any | None = None) -> Any:
+    """Attach a default concentration unit when unit context requires it.
+
+    If ``c`` is unitless but either ``dose`` or ``context`` carries pint units, ``c``
+    is interpreted as mg/L. This is used for terminal intercept-derived
+    concentrations before ratios such as ``dose/cp_z0`` are formed.
+
+    Examples
+    --------
+    >>> _quantity_default_concentration(1.2, 10 * ureg.mg).units
+    <Unit('milligram / liter')>
+    """
     if is_quantity(c):
         return c
     if is_quantity(dose) or is_quantity(context):
@@ -287,6 +504,21 @@ def _quantity_default_concentration(c: Any, dose: Any, context: Any | None = Non
 
 
 def _relative_variation(values: list[Any], base: Any) -> float:
+    """Compute relative spread of sensitivity-analysis recalculations.
+
+    The returned value is
+
+        (max(values) - min(values)) / max(abs(base), eps).
+
+    Quantity values are first converted to the units of ``base``. Non-finite
+    candidate values are ignored. If no valid candidates remain, ``nan`` is
+    returned.
+
+    Examples
+    --------
+    >>> _relative_variation([9.0, 11.0], 10.0)
+    0.2
+    """
     if len(values) == 0:
         return float("nan")
 
@@ -305,6 +537,17 @@ def _relative_variation(values: list[Any], base: Any) -> float:
 
 
 def _terminal_tail_indices(t: np.ndarray, c: np.ndarray, tail_fraction: float) -> np.ndarray:
+    """Return positive finite indices used as the candidate terminal suffix.
+
+    The suffix starts at ``int(tail_fraction * len(t))`` but is clipped so it cannot
+    begin after the last positive concentration. Only indices with positive finite
+    concentrations and finite times are returned.
+
+    Examples
+    --------
+    >>> _terminal_tail_indices(np.array([0, 1, 2]), np.array([3.0, 2.0, 0.0]), 0.5)
+    array([1])
+    """
     tail_fraction = _validate_tail_fraction(tail_fraction)
     valid = (c > 0) & np.isfinite(c) & np.isfinite(t)
     if not np.any(valid):
@@ -328,6 +571,29 @@ def _moment_metric_sensitivity(
     tail_fraction: float,
     t_inf: Any | None = None,
 ) -> float:
+    """Leave-k-out sensitivity analysis for moment-derived metrics.
+
+    The function drops every combination of ``leave_k`` points from the selected
+    terminal suffix, recomputes ``metric_func``, and returns the relative spread of
+    the successful recalculations around ``base``. It is intentionally conservative:
+    failed recalculations are skipped and ``nan`` is returned when no meaningful
+    tail perturbation is possible.
+
+    For ``Vss_moments`` the metric function returns a tuple and only the first item
+    (``Vss``) is used; for ``CL_moments`` the scalar result is used directly.
+
+    Examples
+    --------
+    >>> _moment_metric_sensitivity([0, 1, 2, 3],
+    ...                            [4, 2, 1, 0.5],
+    ...                            10.0,
+    ...                            CL_moments,
+    ...                            10.0,
+    ...                            leave_k=1,
+    ...                            tail=True,
+    ...                            tail_fraction=0.25) >= 0
+    True
+    """
     if not tail:
         return float("nan")
 
@@ -384,23 +650,46 @@ def CL_moments(
     sensitivity_analysis: bool = False,
     sensitivity_k: int = 1,
 ):
-    r"""Compute systemic clearance from moment-based AUC.
+    r"""Compute systemic IV clearance from moment-based AUC.
 
-    The implemented definition is
+    The implemented estimator is
 
         CL = Dose / AUC_inf.
 
-    ``AUC_inf`` is always computed with :func:`moment` at ``moment_order=0`` and
-    ``tail=True`` by default. This function deliberately does not expose the
-    alternative finite-AUC clearance choices allowed by some PKNCA workflows.
-    The input profile is assumed to be IV; extravascular profiles are not
-    supported because ``Dose/AUC`` would estimate apparent clearance rather than
-    systemic clearance when bioavailability is unknown.
+    ``AUC_inf`` is computed by :func:`moment` with ``moment_order=0`` and the
+    requested terminal-tail policy. This function is intentionally an IV estimator:
+    for extravascular profiles, ``Dose/AUC`` is an apparent clearance unless
+    bioavailability is independently known and handled outside this function.
 
-    Unit behavior follows the rest of this module. If ``dose``, ``t``, or ``c``
-    are pint Quantities, arithmetic is carried by pint and the result has units
-    ``dose / (concentration * time)``. Mixed quantity and non-quantity inputs use
-    the existing ``moment`` defaults for missing time/concentration units.
+    Parameters
+    ----------
+    t, c:
+        IV concentration-time profile.
+    dose:
+        Administered IV dose. May be numeric or a pint Quantity.
+    tail, tail_fraction:
+        Passed to :func:`moment` for ``AUC_inf``.
+    sensitivity_analysis:
+        If True, also return a leave-k-out terminal-tail sensitivity index.
+    sensitivity_k:
+        Number of terminal-tail points removed in each sensitivity perturbation.
+
+    Returns
+    -------
+    CL or (CL, sensitivity)
+        Clearance, optionally with a dimensionless relative sensitivity measure.
+
+    Examples
+    --------
+    >>> t = np.array([0, 1, 2, 3], dtype=float)
+    >>> c = np.array([8.0, 4.0, 2.0, 1.0])
+    >>> CL_moments(t, c, dose=100.0, tail=False) > 0
+    True
+
+    >>> tq = t * ureg.hour
+    >>> cq = c * ureg.mg / ureg.L
+    >>> CL_moments(tq, cq, 100 * ureg.mg, tail=False).units
+    <Unit('liter / hour')>
     """
     _validate_positive_scalar(dose, "dose")
     AUC_inf = moment(t, c, moment_order=0, tail=tail, tail_fraction=tail_fraction)
@@ -438,30 +727,57 @@ def Vss_moments(
     sensitivity_analysis: bool = False,
     sensitivity_k: int = 1,
 ):
-    r"""Compute IV steady-state volume of distribution from moments.
+    r"""Compute IV steady-state volume of distribution from sampled moments.
 
-    The moment-based IV relation is
+    The estimator uses the NCA moment identity
 
-        Vss = CL * MRTsys
+        Vss = CL * MRTsys,
 
-    with ``CL = Dose / AUC_inf`` and ``AUC_inf`` always computed using
-    :func:`moment`. For IV bolus (``t_inf == 0``), ``MRTsys = AUMC_inf/AUC_inf``.
-    For IV infusion (``t_inf > 0``), the input-duration correction used by
-    standard NCA practice is applied:
+    with ``CL = Dose/AUC_inf``. For an IV bolus, ``MRTsys = AUMC_inf/AUC_inf``. For
+    an IV infusion of duration ``t_inf``, the input-duration term is removed:
 
         MRTsys = AUMC_inf/AUC_inf - t_inf/2.
 
-    The identity ``CL * MRTsys`` assumes linear IV disposition and a central
-    plasma concentration output. ``AUMC/AUC`` is the mean residence time of the
-    measured concentration-time curve; for infusions it includes input time and
-    must be corrected by half the infusion duration. Extravascular
-    administration is not supported by this function.
+    This correction follows the LTI decomposition of MRT into system and input
+    terms. The identity is valid here only for IV administration under the usual
+    central plasma concentration interpretation and the assumptions discussed in
+    CybSimPKMetrics Section S1.3.2.
 
-    Unit behavior is pint-compatible. ``AUC_inf`` has units
-    ``concentration*time``, ``AUMC_inf`` has units ``concentration*time**2``,
-    ``MRTsys`` has units of time, ``CL`` has units ``dose/AUC_inf``, and ``Vss``
-    has units ``CL*time``. No hidden unit conversion is performed beyond the
-    existing ``moment`` defaults for missing time/concentration units.
+    Parameters
+    ----------
+    t, c:
+        IV concentration-time profile.
+    dose:
+        Administered IV dose.
+    t_inf:
+        Infusion duration. Use zero for IV bolus.
+    tail, tail_fraction:
+        Passed to :func:`moment` for AUC and AUMC.
+    sensitivity_analysis:
+        If True, append a leave-k-out terminal-tail sensitivity index for ``Vss``.
+    sensitivity_k:
+        Number of terminal-tail points removed in each sensitivity perturbation.
+
+    Returns
+    -------
+    tuple
+        ``(Vss, AUC_inf, AUMC_inf, MRTsys, CL)``. If sensitivity is requested,
+        returns ``(Vss, AUC_inf, AUMC_inf, MRTsys, CL, sensitivity)``.
+
+    Examples
+    --------
+    >>> t = np.array([0, 1, 2, 3], dtype=float)
+    >>> c = np.array([8.0, 4.0, 2.0, 1.0])
+    >>> Vss, AUC_inf, AUMC_inf, MRTsys, CL = Vss_moments(t, c, 100.0, tail=False)
+    >>> Vss > 0 and MRTsys > 0 and CL > 0
+    True
+
+    >>> Vss_q, *_ = Vss_moments(t * ureg.hour,
+    ...                         c * ureg.mg / ureg.L,
+    ...                         100 * ureg.mg,
+    ...                         tail=False)
+    >>> Vss_q.units
+    <Unit('liter')>
     """
     _validate_positive_scalar(dose, "dose")
     _validate_nonnegative_scalar(t_inf, "t_inf")
@@ -504,6 +820,24 @@ def Vss_moments(
 
 
 def _linear_regression_log(t: np.ndarray, c: np.ndarray) -> tuple[float, float, float]:
+    """Fit log-linear terminal decay and return slope, intercept, and R2.
+
+    The fitted model is
+
+        log(c) = slope * t + intercept.
+
+    For terminal PK decay, ``lambda_z = -slope`` must be positive. This helper does
+    not enforce positivity of the slope-derived decay rate; callers perform that
+    validation.
+
+    Examples
+    --------
+    >>> t = np.array([0.0, 1.0, 2.0])
+    >>> c = np.exp(-0.5 * t)
+    >>> slope, intercept, r2 = _linear_regression_log(t, c)
+    >>> round(slope, 6), round(intercept, 6), round(r2, 6)
+    (-0.5, 0.0, 1.0)
+    """
     slope, intercept = np.polyfit(t, np.log(c), 1)
     y = np.log(c)
     y_hat = slope * t + intercept
@@ -522,6 +856,42 @@ def _estimate_lambdaz(
     require_monotonic: bool = True,
     eps: float = 1e-12,
 ) -> dict[str, Any]:
+    """Estimate terminal ``lambda_z`` by suffix search and log-linear regression.
+
+    All positive finite samples are considered. The function scans terminal suffixes
+    with at least ``min_points`` samples, optionally rejects suffixes that are not
+    monotonically non-increasing in concentration, fits ``log(c)`` versus time, and
+    keeps the best valid candidate. Ranking is by adjusted R2, then by number of
+    points, then by earlier start index.
+
+    Parameters
+    ----------
+    t, c:
+        Time and concentration samples, optionally pint Quantities.
+    min_points:
+        Minimum number of positive samples in the terminal regression.
+    r2_min:
+        Minimum acceptable R2 for the log-linear fit.
+    require_monotonic:
+        If True, reject suffixes with concentration increases.
+    eps:
+        Numerical tolerance for monotonicity and positive decay.
+
+    Returns
+    -------
+    dict
+        Keys include ``lambda_z`` (with reciprocal time units if present),
+        ``lambda_z_num`` (unitless numeric magnitude), ``cp_z0`` (zero-time terminal
+        extrapolated concentration), ``r2``, ``adj_r2``, and ``indices``.
+
+    Examples
+    --------
+    >>> t = np.array([0.0, 1.0, 2.0, 3.0])
+    >>> c = 5.0 * np.exp(-0.4 * t)
+    >>> fit = _estimate_lambdaz(t, c, min_points=3, r2_min=0.99)
+    >>> round(fit["lambda_z_num"], 6)
+    0.4
+    """
     t_has_units = is_quantity(t)
     c_has_units = is_quantity(c)
     t_arr = strip_units_array(t)
@@ -580,66 +950,75 @@ def _estimate_lambdaz(
 def _VCLz_from_terminal_fits(
     fit_iv: dict[str, Any],
     fit_ev: dict[str, Any],
-    CL: Any,
+    CL_used: Any,
     dose_ev: Any,
     *,
     bioavailability: float,
     eps: float,
     flipflop_rtol: float,
-    max_iter: int,
-) -> tuple[Any, Any, bool]:
+    CL_iv: Any | None = None,
+) -> tuple[Any, bool, dict[str, Any]]:
+    """Compute ``Vz`` from already fitted IV/EV terminal phases.
+
+    This helper implements the algebra used by :func:`VCLz_moments` after terminal
+    fits and the explicit clearance source have been obtained.
+
+    Decision logic
+    --------------
+    - If ``lambda_z_EV`` is close to ``lambda_z_IV`` according to
+      ``flipflop_rtol``, the profile is treated as non-flip-flop and
+      ``Vz = CL_used/lambda_z_EV``.
+    - If ``lambda_z_EV < lambda_z_IV``, flip-flop is assumed and the depot-inside
+      correction is applied:
+
+          Vz = CL_used/lambda_z_EV - F*dose_ev/cp_z0_EV.
+    - If EV is faster than IV, the paired profile is rejected because it is
+      incompatible with this procedure.
+
+    Returns
+    -------
+    tuple
+        ``(Vz, flag, info)`` where ``flag`` is True for detected flip-flop and
+        False for non-flip-flop.
+
+    Examples
+    --------
+    Usually called through :func:`VCLz_moments`, not directly.
+    """
     lambda_ev = fit_ev["lambda_z"]
     lambda_iv_num = float(fit_iv["lambda_z_num"])
     lambda_ev_num = float(fit_ev["lambda_z_num"])
-    cp_z0_ev = _quantity_default_concentration(fit_ev["cp_z0"], dose_ev, CL)
+    cp_z0_ev = _quantity_default_concentration(fit_ev["cp_z0"], dose_ev, CL_used)
     dose_ev_eff = _quantity_default_dose(dose_ev, cp_z0_ev)
     depot_to_plasma = float(bioavailability) * dose_ev_eff / cp_z0_ev
 
-    CL_ref = CL
-    CLz = CL
     no_flipflop = np.isclose(lambda_ev_num, lambda_iv_num, rtol=flipflop_rtol, atol=eps)
     if no_flipflop:
-        Vz = CLz / lambda_ev
-        if float(strip_units_array(Vz)) <= 0.0 or not np.isfinite(float(strip_units_array(Vz))):
-            raise ValueError(f"Non-physical Vz: {Vz}.")
-        return Vz, CLz, True
-    if not (lambda_ev_num < lambda_iv_num):
+        Vz = CL_used / lambda_ev
+        flag = False
+    elif lambda_ev_num < lambda_iv_num:
+        Vz = CL_used / lambda_ev - depot_to_plasma
+        flag = True
+    else:
         raise ValueError(
             "EV terminal slope is faster than IV terminal slope; the IV/EV terminal "
             "regime is not compatible with the VzDepotInside procedure."
         )
 
-    flag = False
-    last_CLz = CLz
-    last_CLz_next = CLz
-    for _ in range(int(max_iter)):
-        Vz_current = CLz / lambda_ev - depot_to_plasma
-        CLz_next = lambda_ev * Vz_current
-        last_CLz = CLz
-        last_CLz_next = CLz_next
-        if float(strip_units_array(Vz_current)) <= 0.0 or float(strip_units_array(CLz_next)) <= 0.0:
-            break
-        diff = abs(float(strip_units_array(CLz_next - CLz)))
-        if diff < eps:
-            CLz = CLz_next
-            flag = True
-            break
-        CLz = CLz_next
-
-    if not flag:
-        step_diff = abs(float(strip_units_array(last_CLz_next - last_CLz)))
-        ref_diff = abs(float(strip_units_array(last_CLz_next - CL_ref)))
-        if step_diff < ref_diff and float(strip_units_array(last_CLz_next)) > 0.0:
-            CLz = last_CLz_next
-        else:
-            CLz = CL_ref
-
-    Vz = CLz / lambda_ev - depot_to_plasma
     if float(strip_units_array(Vz)) <= 0.0 or not np.isfinite(float(strip_units_array(Vz))):
         raise ValueError(f"Non-physical Vz: {Vz}.")
-    if float(strip_units_array(CLz)) <= 0.0 or not np.isfinite(float(strip_units_array(CLz))):
-        raise ValueError(f"Non-physical CLz: {CLz}.")
-    return Vz, CLz, flag
+    if float(strip_units_array(CL_used)) <= 0.0 or not np.isfinite(float(strip_units_array(CL_used))):
+        raise ValueError(f"Non-physical CL_used: {CL_used}.")
+    info = {
+        "lambda_z_iv": fit_iv["lambda_z"],
+        "lambda_z_ev": fit_ev["lambda_z"],
+        "cp_z0_ev": cp_z0_ev,
+        "CL_iv": CL_iv if CL_iv is not None else CL_used,
+        "CL_used": CL_used,
+        "flipflop": flag,
+        "depot_to_plasma": depot_to_plasma,
+    }
+    return Vz, flag, info
 
 
 def _terminal_leave_k_fits(
@@ -653,6 +1032,23 @@ def _terminal_leave_k_fits(
     require_monotonic: bool,
     eps: float,
 ) -> list[dict[str, Any]]:
+    """Generate leave-k-out terminal fits from a selected base terminal phase.
+
+    The combinations are restricted to ``base_fit["indices"]`` so the sensitivity
+    analysis perturbs the accepted terminal window rather than reselecting an
+    entirely different phase. Each successful fit returns the same dictionary shape
+    as :func:`_estimate_lambdaz`.
+
+    Examples
+    --------
+    >>> t = np.array([0.0, 1.0, 2.0, 3.0])
+    >>> c = 5.0 * np.exp(-0.4 * t)
+    >>> base = _estimate_lambdaz(t, c, min_points=3, r2_min=0.99)
+    >>> len(_terminal_leave_k_fits(t, c, base, leave_k=1,
+    ...                            min_points=3, r2_min=0.99,
+    ...                            require_monotonic=True, eps=1e-12)) >= 0
+    True
+    """
     t_has_units = is_quantity(t)
     c_has_units = is_quantity(c)
     t_arr = strip_units_array(t)
@@ -708,33 +1104,95 @@ def VCLz_moments(
     require_monotonic_terminal: bool = True,
     eps: float = 1e-10,
     flipflop_rtol: float = 0.05,
-    max_iter: int = 100,
+    CLz: Any | None = None,
+    return_info: bool = False,
     sensitivity_analysis: bool = False,
     sensitivity_k: int = 1,
 ):
-    r"""Compute terminal volume ``Vz`` and terminal clearance ``CLz`` from IV/EV profiles.
+    r"""Compute terminal volume ``Vz`` from IV/EV terminal slopes and selected clearance.
 
-    This sampled-profile implementation follows the five-step procedure for the
-    CybSimPKMetrics depot-inside formulation:
+    This function estimates terminal slopes from paired IV and EV concentration-time
+    profiles, then computes ``Vz`` from an externally selected clearance. By
+    default, the selected clearance is IV system clearance ``CL = dose_iv/AUC_iv``
+    from :func:`CL_moments`. If ``CLz`` is supplied, that value is used instead.
+    The function does not identify or estimate ``CLz`` from concentration-time data.
 
-    1. Estimate ``lambda_z`` for IV and EV profiles by terminal suffix selection
-       and log-linear regression, with minimum-points, monotonic-decay, and R2
-       validation.
-    2. Compute ``c_p,z(0)`` as ``exp(intercept)`` from the terminal regression.
-    3. For impulse input to depot only, compute the depot-to-plasma ratio as
-       ``dose_ev / c_p,z_EV(0)``.
-    4. Iterate ``CLz`` from ``CL_moments(t_iv, c_iv, dose_iv)`` using
-       ``CLz[n+1] = lambda_z_EV * Vz[n]``.
-    5. Return ``Vz = CLz/lambda_z_EV`` when no flip-flop is detected, or
-       ``Vz = CLz/lambda_z_EV - F*dose_ev/c_p,z_EV(0)`` in flip-flop.
+    The flip-flop correction is only valid for impulse input to a first-order depot
+    under the assumptions already encoded in this implementation.
 
-    The EV profile is restricted to an impulse input to a depot. Other
-    extravascular input shapes, unknown bioavailability, and mixed IV/EV
-    semantics are not inferred; ``bioavailability`` is the explicit ``F`` term
-    in equation ``{e:VzDepotInside}`` and defaults to 1. Pint quantities are
-    preserved through ``CL/lambda`` and ``dose/concentration`` arithmetic. If
-    the time inputs are pint Quantities, lambda estimates carry reciprocal time
-    units; otherwise the reciprocal unit is the caller's numeric time scale.
+    Procedure
+    ---------
+    1. Estimate ``lambda_z`` for IV and EV profiles by terminal suffix selection and
+       log-linear regression.
+    2. Estimate ``c_p,z(0)`` for the EV terminal phase from the regression
+       intercept.
+    3. Compute IV ``CL = Dose_IV/AUC_IV`` using :func:`CL_moments`.
+    4. Select ``CL_used = CL`` unless ``CLz`` is explicitly supplied.
+    5. Classify the terminal regime:
+       ``lambda_z_EV ~= lambda_z_IV`` gives non-flip-flop;
+       ``lambda_z_EV < lambda_z_IV`` gives flip-flop.
+    6. Return
+
+           Vz = CL_used/lambda_z_EV
+
+       in non-flip-flop, or
+
+           Vz = CL_used/lambda_z_EV - F*dose_EV/c_p,z_EV(0)
+
+       in flip-flop. This matches the depot-inside correction summarized in
+       CybSimPKMetrics Eqs. 376--377.
+
+    Parameters
+    ----------
+    t_iv, c_iv:
+        IV concentration-time profile.
+    t_ev, c_ev:
+        EV concentration-time profile from impulse input to depot.
+    dose_iv:
+        Administered IV dose.
+    dose_ev:
+        Administered EV depot dose. If None, ``dose_iv`` is reused.
+    tail, tail_fraction:
+        Passed to :func:`CL_moments` for IV AUC estimation.
+    bioavailability:
+        Explicit bioavailability ``F`` in the flip-flop correction. Defaults to 1.
+    min_terminal_points, r2_min, require_monotonic_terminal:
+        Terminal regression selection controls.
+    eps:
+        Numerical tolerance.
+    flipflop_rtol:
+        Relative tolerance for considering IV and EV terminal slopes equal.
+    CLz:
+        Optional externally supplied terminal clearance to use in the ``Vz``
+        calculation. If omitted, IV system clearance is used as an explicit
+        approximation.
+    return_info:
+        If True, append a diagnostics dictionary without changing the simple tuple
+        API.
+    sensitivity_analysis:
+        If True, append leave-k-out sensitivity values for ``Vz`` and ``CL_used``.
+    sensitivity_k:
+        Number of terminal points removed per sensitivity perturbation.
+
+    Returns
+    -------
+    tuple
+        ``(Vz, CL_used, flag)`` where ``flag`` is True for flip-flop and False for
+        non-flip-flop. If ``return_info`` is True, appends ``info``. If sensitivity
+        is requested, appends ``{"Vz": value, "CL_used": value}``.
+
+    Examples
+    --------
+    >>> t = np.linspace(0, 24, 13)
+    >>> c_iv = 10.0 * np.exp(-0.25 * t)
+    >>> c_ev = 4.0 * np.exp(-0.10 * t)  # slower EV terminal slope: flip-flop-like
+    >>> Vz, CL_used, flag = VCLz_moments(t, c_iv, t, c_ev,
+    ...                                  dose_iv=100.0,
+    ...                                  dose_ev=100.0,
+    ...                                  tail=False,
+    ...                                  r2_min=0.95)
+    >>> Vz > 0 and CL_used > 0
+    True
     """
     _validate_positive_scalar(dose_iv, "dose_iv")
     dose_ev = dose_iv if dose_ev is None else dose_ev
@@ -742,8 +1200,6 @@ def VCLz_moments(
     bioavailability = float(bioavailability)
     if not np.isfinite(bioavailability) or bioavailability < 0.0:
         raise ValueError("bioavailability must be finite and >= 0.")
-    if int(max_iter) <= 0:
-        raise ValueError("max_iter must be an integer >= 1.")
 
     fit_iv = _estimate_lambdaz(
         t_iv,
@@ -762,15 +1218,34 @@ def VCLz_moments(
         eps=eps,
     )
     CL = CL_moments(t_iv, c_iv, dose_iv, tail=tail, tail_fraction=tail_fraction)
-    Vz, CLz, flag = _VCLz_from_terminal_fits(
+    if CLz is None:
+        CL_used = CL
+        clearance_source = "iv_CL"
+    else:
+        _validate_positive_scalar(CLz, "CLz")
+        CL_used = CLz
+        clearance_source = "provided_CLz"
+
+    Vz, flag, info = _VCLz_from_terminal_fits(
         fit_iv,
         fit_ev,
-        CL,
+        CL_used,
         dose_ev,
         bioavailability=bioavailability,
         eps=eps,
         flipflop_rtol=flipflop_rtol,
-        max_iter=max_iter,
+        CL_iv=CL,
+    )
+    info.update(
+        {
+            "clearance_source": clearance_source,
+            "assumption_CL_used_equals_CLz": CLz is None,
+            "validity_note": (
+                "CLz is not identified from concentration-time profiles alone; "
+                "when CLz is not provided, IV system clearance CL is used as an "
+                "explicit approximation."
+            ),
+        }
     )
 
     if sensitivity_analysis:
@@ -798,27 +1273,32 @@ def VCLz_moments(
             eps=eps,
         )
         vz_values: list[Any] = []
-        clz_values: list[Any] = []
+        cl_used_values: list[Any] = []
         for iv_fit in iv_fits:
             for ev_fit in ev_fits:
                 try:
-                    vz_i, clz_i, _ = _VCLz_from_terminal_fits(
+                    vz_i, _, _ = _VCLz_from_terminal_fits(
                         iv_fit,
                         ev_fit,
-                        CL,
+                        CL_used,
                         dose_ev,
                         bioavailability=bioavailability,
                         eps=eps,
                         flipflop_rtol=flipflop_rtol,
-                        max_iter=max_iter,
+                        CL_iv=CL,
                     )
                 except (ValueError, ZeroDivisionError, FloatingPointError):
                     continue
                 vz_values.append(vz_i)
-                clz_values.append(clz_i)
+                cl_used_values.append(CL_used)
         sensitivity = {
             "Vz": _relative_variation(vz_values, Vz),
-            "CLz": _relative_variation(clz_values, CLz),
+            "CL_used": _relative_variation(cl_used_values, CL_used),
         }
-        return Vz, CLz, flag, sensitivity
-    return Vz, CLz, flag
+        out = (Vz, CL_used, flag, sensitivity)
+        if return_info:
+            return (*out, info)
+        return out
+    if return_info:
+        return Vz, CL_used, flag, info
+    return Vz, CL_used, flag

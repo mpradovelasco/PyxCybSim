@@ -165,3 +165,24 @@ When a prompt contains a `Persistence (MANDATORY)` section:
 - Never overwrite an existing session note; create a versioned name instead
 - Report the exact saved path at the end
 
+
+## General Python module lifecycle policy
+
+Use the module lifecycle prompts when the task is not notebook-only:
+
+- `/module-create-python` for a new reusable Python module.
+- `/module-review-python` for audit, diagnosis, review, or bounded critique.
+- `/module-extend-python` for adding capability to an existing module while preserving behavior.
+
+For module work, always identify the architectural layer first and preserve the corresponding boundary:
+
+- foundations: units, public facade, generic model infrastructure, low-level utilities;
+- domain models: model-specific parameters, builders, states, inputs, metadata;
+- scenario inputs: dose events, preprocessing, input compilation, grouping;
+- scenario execution: engines, runners, sweeps, study API;
+- datasets/export: long tables, NONMEM, PKNCA, export helpers;
+- metrics: mathematical definitions and numerical implementations;
+- integration: R, PKNCA, Modelica, FMU, local LLM helpers;
+- tests: contract and regression coverage.
+
+Module creation, review, and extension must be design-first. Before editing, state responsibility, non-responsibilities, public API, dependency path, unit/dimension assumptions, tests, and validation commands.

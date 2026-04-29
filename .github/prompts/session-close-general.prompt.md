@@ -39,7 +39,7 @@ Use this prompt at the END of any development session (code, tooling, architectu
 ### Core state
 - Objective
 - Area:
-  `tooling | architecture | model | simulation | dataset | metrics | integration | debug`
+  `tooling | architecture | foundations | model | module | simulation | dataset | metrics | integration | tests | docs | infra | review | debug`
 
 ### Progress
 - Implemented:
@@ -61,6 +61,16 @@ Only include relevant files:
 - modified scripts
 - config files
 - modules involved
+
+### Module-task notes (when applicable)
+For any Python module creation, review, extension, or revision, also capture:
+- Module path and architectural layer.
+- Module responsibility and explicit non-responsibilities.
+- Public API added, preserved, or intentionally not exposed.
+- Upstream/downstream dependencies inspected.
+- Unit, dimension, and numerical contracts affected.
+- Tests added, updated, missing, or explicitly not run.
+- Validation commands needed for the next session.
 
 ### Validation commands (MANDATORY)
 Provide minimal commands to verify correctness in the next session.

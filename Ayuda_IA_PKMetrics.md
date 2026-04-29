@@ -1542,3 +1542,151 @@ Para mantener sincronizados prompts y documentación, esta ampliación queda aso
 - `session-close-iterative-notebook.prompt.md`
 
 Si alguno cambia de nombre o de estructura, conviene actualizar también esta sección del documento.
+
+---
+
+## 10. Prompt pack de Copilot para módulos Python generales
+
+Además de los prompts de notebooks y de modelos específicos, el paquete incluye tres prompts orientados al ciclo de vida de módulos Python reutilizables en PyxCybSim. Su objetivo es trabajar con Copilot desde VS Code y, más adelante, reutilizar el mismo material con Codex App o Codex CLI.
+
+### 10.1 Nuevos prompt files
+
+```text
+.github/prompts/module-create-python.prompt.md
+.github/prompts/module-review-python.prompt.md
+.github/prompts/module-extend-python.prompt.md
+```
+
+Slash commands recomendados en VS Code:
+
+- `/module-create-python`: crear un nuevo módulo Python con diseño previo, contrato explícito y tests mínimos.
+- `/module-review-python`: revisar un módulo existente sin editar por defecto, separando defectos confirmados, riesgos y mejoras.
+- `/module-extend-python`: ampliar un módulo existente con diff mínimo, preservando API, unidades y comportamiento previo.
+
+### 10.2 Cuándo usar cada prompt
+
+Usa `/module-create-python` cuando vayas a añadir una unidad reutilizable nueva, por ejemplo:
+
+```text
+/module-create-python
+Create a new helper module under core/scenarios/ for validating regimen-level study inputs. Preserve the separation between study API and input compilation. Add minimal tests.
+```
+
+Usa `/module-review-python` cuando quieras auditar un fichero antes de tocarlo:
+
+```text
+/module-review-python
+Review core/scenarios/datasets.py for unit handling and PKNCA export contracts. Do not edit yet. Identify confirmed issues and missing tests.
+```
+
+Usa `/module-extend-python` cuando el módulo ya existe y la petición es una ampliación concreta:
+
+```text
+/module-extend-python
+Extend core/metrics/ltimetrics.py with a helper for selecting the terminal mode shared by Vz_no_flipflop_matrix and CLz_general_matrix. Preserve current public behavior and add regression tests.
+```
+
+### 10.3 Regla de composición
+
+Para trabajo sobre módulos, evita mezclar demasiados prompts. La combinación habitual debe ser:
+
+```text
+/module-create-python | /module-review-python | /module-extend-python
+[opcional: un prompt de modelo o de workflow si el contexto científico lo requiere]
+[prompt concreto del usuario]
+```
+
+No combines simultáneamente un prompt de notebook y un prompt de módulo salvo que la tarea exija explícitamente migrar lógica desde un notebook hacia un módulo. En ese caso, el prompt de módulo debe gobernar la implementación reusable y el prompt de notebook debe limitarse al ejemplo o validación.
+
+### 10.4 Contratos que estos prompts fuerzan
+
+Los prompts de módulos fuerzan explícitamente:
+
+- identificar la capa arquitectónica antes de editar;
+- declarar responsabilidad y no-responsabilidades del módulo;
+- preservar API pública, rutas de importación, unidades y comportamiento numérico;
+- mantener la ruta lógica `inputs -> compilation -> simulation -> datasets -> metrics` cuando aplique;
+- añadir o actualizar tests mínimos;
+- cerrar la tarea con comandos exactos de validación.
+
+### 10.5 Relación con los prompts de modelos
+
+Los prompts `create-model-*` siguen siendo preferibles cuando el módulo nuevo es un modelo científico concreto en `core/models_py/models/`. Los prompts `module-*` son más generales y deben usarse para infraestructura, datasets, métricas, integración, utilidades, tests o revisiones transversales.
+
+---
+
+## 11. Uso de los prompts desde Codex App y Codex CLI
+
+### 11.1 Ubicación recomendada
+
+Mantén los prompts versionados en el mismo repositorio:
+
+```text
+PyxCybSim/.github/copilot-instructions.md
+PyxCybSim/.github/prompts/*.prompt.md
+```
+
+Esta ubicación sigue siendo la más natural para GitHub Copilot en VS Code. Para Codex App y Codex CLI también es útil porque deja las instrucciones junto al código, versionadas y revisables.
+
+### 11.2 Uso desde Codex App
+
+En Codex App, abre o concede acceso al folder raíz del repositorio `PyxCybSim`. Para una tarea concreta, referencia el prompt file por ruta y pide que lo use como instrucción de trabajo. Ejemplo:
+
+```text
+Use .github/prompts/module-extend-python.prompt.md as the task prompt.
+Task: extend core/scenarios/datasets.py to ...
+Read also: .github/copilot-instructions.md
+```
+
+Si el flujo requiere una política global estable, añade explícitamente:
+
+```text
+Follow .github/copilot-instructions.md for project-wide constraints.
+```
+
+### 11.3 Uso desde Codex CLI
+
+Desde la raíz del repositorio, puedes pasar el contenido del prompt como contexto de la petición. El patrón más robusto es mantener el prompt en `.github/prompts/` y componer la instrucción desde terminal. Ejemplo conceptual:
+
+```powershell
+$prompt = Get-Content .github/prompts/module-review-python.prompt.md -Raw
+codex "$prompt`n`nReview core/metrics/ltimetrics.py. Do not edit. Return confirmed issues, risks, and validation commands."
+```
+
+Para una tarea de edición:
+
+```powershell
+$prompt = Get-Content .github/prompts/module-extend-python.prompt.md -Raw
+codex "$prompt`n`nExtend core/metrics/ltimetrics.py with ... Preserve API and add tests."
+```
+
+La sintaxis exacta puede variar según la versión instalada de Codex CLI. La parte estable es conservar los prompts como ficheros versionados y pasarlos explícitamente como contexto al iniciar la tarea.
+
+### 11.4 Recomendación práctica
+
+- En VS Code, usa slash commands (`/module-create-python`, `/module-review-python`, `/module-extend-python`).
+- En Codex App, referencia la ruta del prompt dentro del repo.
+- En Codex CLI, concatena el contenido del prompt con la tarea concreta.
+- Mantén `.github/prompts/` como fuente única versionada para no duplicar instrucciones entre herramientas.
+
+---
+
+## 12. Cierre de sesión para tareas sobre módulos
+
+El prompt `session-close-general.prompt.md` se ha ampliado para registrar también notas específicas de tareas sobre módulos:
+
+- ruta del módulo;
+- capa arquitectónica;
+- responsabilidad y no-responsabilidades;
+- API añadida o preservada;
+- dependencias inspeccionadas;
+- contratos de unidades, dimensiones y comportamiento numérico;
+- tests añadidos, pendientes o no ejecutados;
+- comandos de validación.
+
+Uso recomendado al terminar una sesión de módulo:
+
+```text
+/session-close-general
+Close this session focusing on the Python module task. Include module path, layer, API contract, dependencies inspected, tests, validation commands, and the next minimal step.
+```

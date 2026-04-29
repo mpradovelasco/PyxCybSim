@@ -11,6 +11,7 @@ Conventions for PyxCybSim examples:
 """
 from __future__ import annotations
 
+from numbers import Real
 from typing import Any
 
 import numpy as np
@@ -193,9 +194,27 @@ def to_float_array_time_any(x: Any, t_unit: Any) -> np.ndarray | None:
     return np.asarray([to_float_time(x, t_unit)], dtype=float)
 
 
+def _is_scalar_dimensionless_unit(unit: Any) -> bool:
+    return isinstance(unit, Real) and not isinstance(unit, bool)
+
+
+def _is_dimensionless_unit_like(unit: Any) -> bool:
+    if unit is None:
+        return True
+    if _is_scalar_dimensionless_unit(unit):
+        return True
+    try:
+        parsed = parse_unit_like(unit)
+        return bool((1 * parsed).dimensionless)
+    except Exception:
+        return False
+
+
 def _units_compatible(unit_a: Any | None, unit_b: Any | None) -> bool:
     """Return True when two unit-like specs are mutually convertible."""
     if unit_a is None or unit_b is None:
+        return True
+    if _is_dimensionless_unit_like(unit_a) and _is_dimensionless_unit_like(unit_b):
         return True
     ua = parse_unit_like(unit_a)
     ub = parse_unit_like(unit_b)
@@ -471,6 +490,8 @@ def state_output_from_canonical(
         return A
     if canonical_unit_eff is None:
         raise ValueError("Cannot materialize quantity output without a canonical unit")
+    if _is_dimensionless_unit_like(canonical_unit_eff) and _is_dimensionless_unit_like(out_unit_eff):
+        return A
     q = A * canonical_unit_eff
     try:
         return q.to(out_unit_eff)

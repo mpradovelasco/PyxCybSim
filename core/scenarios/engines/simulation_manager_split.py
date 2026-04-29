@@ -1288,7 +1288,7 @@ class SimulationManagerSplit:
                 if zoh_cache is not None:
                     zoh_cache.set(K, B, float(dt_local), Ad, Bd)
 
-            dt0 = float(uniform_dt_eff)
+            dt0 = _to_float_time(uniform_dt_eff, t_unit) if _is_qty(uniform_dt_eff) else float(uniform_dt_eff)
             cached = _cache_get(dt0)
             if cached is None:
                 Ad0, Bd0 = discretize_zoh(K, B, dt0, t_unit=t_unit)

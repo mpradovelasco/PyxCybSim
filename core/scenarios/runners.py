@@ -970,6 +970,7 @@ def _run_linear(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )
@@ -1026,6 +1027,7 @@ def _run_linear_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
                 A_out_unit=A_out_unit,
             )
@@ -1116,6 +1118,7 @@ def _run_nl(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )
@@ -1174,6 +1177,7 @@ def _run_nl_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
                 A_out_unit=A_out_unit,
             )
@@ -1192,6 +1196,7 @@ def _run_nl_grouped(
                             tag=_case_tag(c),
                         ),
                         return_params=return_params,
+                        return_mats=return_mats,
                         t_unit=t_unit,
                         A_out_unit=A_out_unit,
                     )
@@ -1225,6 +1230,7 @@ def _fallback_serial_nl(
                     tag=_case_tag(c),
                 ),
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
                 A_out_unit=A_out_unit,
             )
@@ -1285,6 +1291,7 @@ def _run_split_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
                 A_out_unit=A_out_unit,
             )
@@ -1336,6 +1343,7 @@ def _run_split(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )

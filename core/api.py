@@ -158,6 +158,11 @@ from .scenarios.datasets import (
 # ---------------------------------------------------------------------
 
 from .metrics.moments import (
+    CL_moments,
+    VCLz_moments,
+    Vss_moments,
+    auc,
+    aumc,
     moment,
 )
 
@@ -272,6 +277,11 @@ __all__ = [
 
     # Metrics
     "moment",
+    "auc",
+    "aumc",
+    "CL_moments",
+    "Vss_moments",
+    "VCLz_moments",
     "AUC_AUMC_impulse_matrix",
     "Vss_general_matrix",
     "Vss_channel_matrix",

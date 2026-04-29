@@ -175,6 +175,22 @@ When a prompt contains a `Persistence (MANDATORY)` section:
 - Report the exact saved path at the end
 
 
+## Prompt file resolution policy
+
+<!-- pyxcybsim-prompt-file-resolution-v1 -->
+
+Reusable prompt files are stored in `.github/prompts/` and use the naming convention `<name>.prompt.md`.
+
+When the user references a prompt by short slash-style name, resolve it explicitly as follows:
+
+- `/module-create-python` -> `.github/prompts/module-create-python.prompt.md`
+- `/module-review-python` -> `.github/prompts/module-review-python.prompt.md`
+- `/module-extend-python` -> `.github/prompts/module-extend-python.prompt.md`
+
+This rule applies generally: `/<name>` means `.github/prompts/<name>.prompt.md`.
+
+Before applying a reusable prompt, read the target prompt file fully and combine it with this file as the base project instruction layer. If the referenced prompt file does not exist exactly at the resolved path, state that explicitly before proceeding instead of silently falling back to generic behavior.
+
 ## General Python module lifecycle policy
 
 Use the module lifecycle prompts when the task is not notebook-only:

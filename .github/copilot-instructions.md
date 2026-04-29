@@ -106,6 +106,15 @@
 - When adding logic, suggest where tests should be added.
 - Do not reformat unrelated files.
 
+## Pytest marker policy for agents
+
+- Before running tests, inspect the available pytest markers in `pyproject.toml` and choose the narrowest marker expression compatible with the change.
+- For generic sandbox or agent environments, prefer `python -m pytest -m "sandbox and not slow"` as the default validation command.
+- When the change spans several pure-Python layers but does not require external tools, use `python -m pytest -m "sandbox and integration and not slow"` or combine it with targeted test paths.
+- Do not run `r`, `modelica`, or `llm` marked tests unless the required external runtime is explicitly available and relevant to the task. These markers may require R/PKNCA, OpenModelica/OMPython/FMPy/FMU artifacts, or local/remote LLM endpoints.
+- For focused edits, prefer targeted commands such as `python -m pytest tests/test_input_compiler_and_state_jumps.py -m sandbox` before broader suites.
+- If a test is newly added, mark it explicitly according to its true runtime requirements: `sandbox`, `r`, `modelica`, `llm`, `slow`, `notebook`, and/or `integration`. Do not mark an externally dependent test as `sandbox`.
+
 ## Communication
 
 - Be concise, technical, and explicit.

@@ -1,3 +1,10 @@
+import pytest
+
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 import numpy as np
 
 from core.scenarios.dose_events import bolus
@@ -44,3 +51,4 @@ def test_linear_manager_applies_state_jump_post_convention():
     # Exponential decay with k=1
     assert np.allclose(res.A[1, 0], 10.0 * np.exp(-1.0), rtol=1e-5, atol=1e-8)
     assert np.allclose(res.A[2, 0], 10.0 * np.exp(-2.0), rtol=1e-5, atol=1e-8)
+

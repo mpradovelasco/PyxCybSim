@@ -24,6 +24,11 @@ from typing import Any
 import numpy as np
 import pytest
 
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 # Ajusta el prefijo del paquete si en tu repo no es core.scenarios.
 try:
     from core.scenarios.dose_events import DoseEvent
@@ -413,4 +418,5 @@ def test_make_regimen_group_spec_builder_split_infusion_augments_channels() -> N
     assert u_mid[1] > 0.0
 
     assert spec_g.u_change_times is not None
-    assert spec_g.zoh_policy == "exact_pwconst"    
+    assert spec_g.zoh_policy == "exact_pwconst"
+

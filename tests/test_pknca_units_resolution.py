@@ -4,6 +4,11 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 sys.path.insert(0, '/mnt/data/testpkg')
 
 from core.models_r.pknca_wrapper import (
@@ -119,3 +124,4 @@ def test_request_from_pyxcybsim_tables_carries_exported_dose_units_and_marks_ori
     assert req.exported_dose_units is not None
     assert req.exported_dose_units.time_unit == "h"
     assert req.exported_dose_units.dose_unit == "mg"
+

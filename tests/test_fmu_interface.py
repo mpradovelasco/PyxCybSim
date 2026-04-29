@@ -29,6 +29,13 @@ Use:
 
 from __future__ import annotations
 
+import pytest
+
+pytestmark = [
+    pytest.mark.modelica,
+    pytest.mark.integration,
+]
+
 from pathlib import Path
 import os
 import zipfile
@@ -108,3 +115,4 @@ def test_fmu_interface_matches_expectation():
         return
 
     raise ValueError(f"Invalid PKMETRICS_FMU_INTERFACE={EXPECTED!r}")
+

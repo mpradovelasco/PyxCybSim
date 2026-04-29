@@ -1,3 +1,10 @@
+import pytest
+
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 import numpy as np
 from types import SimpleNamespace
 
@@ -84,3 +91,4 @@ def test_compile_from_events_converts_event_units_to_requested_canonical_units()
     np.testing.assert_allclose(ci.pw_times, np.array([2.0, 14.0]), rtol=1e-12, atol=1e-12)
     expected_rate = (2.0 * g / day).to(mg / h).magnitude
     np.testing.assert_allclose(ci.pw_values[:, 0], np.array([expected_rate, 0.0]), rtol=1e-12, atol=1e-12)
+

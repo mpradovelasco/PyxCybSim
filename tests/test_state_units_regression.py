@@ -22,6 +22,11 @@ from typing import Any
 import numpy as np
 import pytest
 
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 from core.ownSetting.units import ureg
 from core.models_py import hybridmodels, linmodels, nolinmodels
 from core.scenarios.engines import simulation_manager as sim_lin
@@ -360,3 +365,4 @@ def test_linear_simulate_zoh_rejects_incompatible_explicit_a_out_unit():
             dt=1.0 * h,
             A_out_unit=ureg.L,
         )
+

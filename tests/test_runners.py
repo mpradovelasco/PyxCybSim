@@ -6,6 +6,11 @@ from typing import Any, Dict
 import numpy as np
 import pytest
 
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 from core.models_py.linmodels import LinMatrices, LinModel
 from core.scenarios.engines import SimSpec
 from core.scenarios.runners import FailedCase, ResultCase, RunnerSpec, run_plan
@@ -89,3 +94,4 @@ def test_run_plan_nl_ok_if_available() -> None:
 
     assert len(out) == 2
     assert all(isinstance(x, ResultCase) for x in out)
+

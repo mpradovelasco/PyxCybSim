@@ -1,3 +1,7 @@
+import pytest
+
+pytestmark = pytest.mark.sandbox
+
 import numpy as np
 
 
@@ -49,3 +53,4 @@ def test_montecarlo_node_is_reproducible():
     cases2 = list(generate_cases(plan, seed=123))
     assert [c.overrides["x"] for c in cases1] == [c.overrides["x"] for c in cases2]
     return cases1
+

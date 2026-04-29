@@ -42,6 +42,11 @@ from pathlib import Path
 import math
 import os
 import pytest
+
+pytestmark = [
+    pytest.mark.modelica,
+    pytest.mark.integration,
+]
 import numpy as np
 
 fmpy = pytest.importorskip("fmpy")
@@ -150,3 +155,4 @@ def test_fmu_simulates_with_fmpy_smoke():
         assert probe in result.dtype.names, f"Probe variable '{probe}' missing from result."
         vals = result[probe].astype(float)
         assert np.all(np.isfinite(vals)), f"Non-finite values in '{probe}'."
+

@@ -2,6 +2,11 @@ import importlib
 import numpy as np
 import pytest
 
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 
 def test_nl_dose_events_compile_into_declared_u_dim():
     """NL: dose_events must compile into the declared u(t) vector dimension (no channel augmentation)."""
@@ -50,3 +55,4 @@ def test_nl_dose_events_compile_into_declared_u_dim():
     A = np.asarray(out[0].result.A, dtype=float)
     # Should increase initially due to positive inputs.
     assert A[-1, 0] > 0.0
+

@@ -180,3 +180,27 @@ What to avoid:
 - For Python code, prefer explicit contracts, top-level picklable functions when multiprocessing may apply, type hints where useful, concise technical docstrings, and deterministic behavior.
 - When adding or changing behavior, add or update the smallest relevant tests and state the exact validation command.
 - If evidence is insufficient, stop and state exactly what is missing instead of inventing implementation details.
+---
+
+## Mandatory execution validation before completion
+
+For notebook-generating or notebook-editing tasks, do not finish after static edits only.
+Before reporting completion:
+
+1. Execute the affected notebook scope:
+   - for a new notebook, execute the full notebook top to bottom;
+   - for a targeted extension, execute from the first modified cell through the end;
+   - if upstream cells define required state, execute those prerequisite cells first without editing them unless explicitly allowed.
+2. If a runtime error occurs, debug it in-place using the smallest coherent correction.
+3. Re-execute from the corrected cell through the end after each fix.
+4. Preserve the requested scientific scope; do not add unrelated analyses while debugging.
+5. Validate that produced datasets, figures, exported files, and metrics are created as intended.
+6. If execution is blocked by environment limitations, missing files, unavailable kernels, R/PKNCA, OpenModelica, permissions, or excessive runtime, report the exact blocker, the attempted command or operation, and the minimal user action required. Do not claim the notebook is executed.
+
+Final response must include:
+- notebook execution scope;
+- errors found and fixes applied;
+- validation commands or notebook execution method used;
+- final execution status;
+- remaining limitations, if any.
+

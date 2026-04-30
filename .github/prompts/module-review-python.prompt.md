@@ -59,3 +59,33 @@ Default behavior is read-first and evidence-based. Do not edit unless the user e
 7. Validation commands.
 
 If there are no confirmed issues, state that explicitly and still list residual risks if any.
+---
+
+## Mandatory execution validation before completion
+
+For Python module creation, extension, or review tasks that change code, do not finish after static edits only.
+Before reporting completion:
+
+1. Run the narrowest relevant validation first:
+   - import/smoke check for the edited module;
+   - focused pytest path covering the changed behavior;
+   - broader sandbox test subset when the change affects shared contracts.
+2. If a test or import fails, debug it in-place using the smallest coherent correction.
+3. Re-run the failing validation after each fix, then run the relevant focused validation again.
+4. Preserve public APIs, units, dimensions, numerical behavior, and deterministic execution unless the user explicitly requested a change.
+5. If validation is blocked by environment limitations, missing dependencies, missing data, permissions, or unavailable services, report the exact blocker, the attempted command, and the minimal user action required. Do not claim the code is validated.
+
+Preferred command pattern from the repository root:
+
+```powershell
+conda run -n om_env python -c "import sys; print(sys.executable)"
+conda run -n om_env python -m pytest <focused-test-path> -vv -s --tb=short -x --basetemp=.pytest_tmp
+```
+
+Final response must include:
+- files changed;
+- validation commands run;
+- errors found and fixes applied;
+- final validation status;
+- remaining limitations, if any.
+

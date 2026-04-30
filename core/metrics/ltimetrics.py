@@ -940,6 +940,11 @@ def clearances_general_matrix(
 def _convert_quantity_array(X, target_unit):
     if not _has_quantity_elements(X):
         return X
+    # Fast path: X is already a pint Quantity (e.g. created by array * unit).
+    # np.asarray(..., dtype=object) would silently strip its units, so we
+    # must convert before downcasting.
+    if is_quantity(X):
+        return X.to(target_unit)
     X = np.asarray(X, dtype=object)
     out = np.empty_like(X, dtype=object)
     it = np.nditer(X, flags=["multi_index", "refs_ok"], op_flags=["readonly"])

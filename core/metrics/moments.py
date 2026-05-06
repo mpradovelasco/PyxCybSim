@@ -536,6 +536,32 @@ def _relative_variation(values: list[Any], base: Any) -> float:
     return float((np.max(vals) - np.min(vals)) / scale)
 
 
+def _validate_bioavailability(F: Any, name: str = "bioavailability") -> float:
+    """Validate bioavailability and return as a plain float.
+
+    Accepts plain numeric values and dimensionless pint Quantities.
+    The value must be finite and strictly positive.
+
+    Examples
+    --------
+    >>> _validate_bioavailability(0.7)
+    0.7
+    """
+    try:
+        F_val = float(strip_units_array(F))
+    except (TypeError, ValueError) as exc:
+        raise TypeError(
+            f"{name} must be a numeric value (or a dimensionless pint Quantity), "
+            f"got {type(F).__name__}."
+        ) from exc
+    if not np.isfinite(F_val) or F_val <= 0.0:
+        raise ValueError(
+            f"{name} must be finite and > 0 (got {F_val}). "
+            "Use bioavailability=1.0 for IV profiles or when F is unknown."
+        )
+    return F_val
+
+
 def _terminal_tail_indices(t: np.ndarray, c: np.ndarray, tail_fraction: float) -> np.ndarray:
     """Return positive finite indices used as the candidate terminal suffix.
 
@@ -570,6 +596,7 @@ def _moment_metric_sensitivity(
     tail: bool,
     tail_fraction: float,
     t_inf: Any | None = None,
+    **extra_kwargs: Any,
 ) -> float:
     """Leave-k-out sensitivity analysis for moment-derived metrics.
 
@@ -581,6 +608,9 @@ def _moment_metric_sensitivity(
 
     For ``Vss_moments`` the metric function returns a tuple and only the first item
     (``Vss``) is used; for ``CL_moments`` the scalar result is used directly.
+
+    Additional keyword arguments in ``extra_kwargs`` (e.g. ``bioavailability``) are
+    forwarded to ``metric_func`` in every perturbation call.
 
     Examples
     --------
@@ -622,6 +652,7 @@ def _moment_metric_sensitivity(
                         dose,
                         tail=tail,
                         tail_fraction=tail_fraction,
+                        **extra_kwargs,
                     )
                 )
             else:
@@ -633,6 +664,7 @@ def _moment_metric_sensitivity(
                         t_inf=t_inf,
                         tail=tail,
                         tail_fraction=tail_fraction,
+                        **extra_kwargs,
                     )[0]
                 )
         except (ValueError, ZeroDivisionError, FloatingPointError):
@@ -647,28 +679,34 @@ def CL_moments(
     *,
     tail: bool = True,
     tail_fraction: float = 0.75,
+    bioavailability: Any = 1.0,
     sensitivity_analysis: bool = False,
     sensitivity_k: int = 1,
 ):
-    r"""Compute systemic IV clearance from moment-based AUC.
+    r"""Compute systemic clearance from moment-based AUC.
 
     The implemented estimator is
 
-        CL = Dose / AUC_inf.
+        CL = F * Dose / AUC_inf,
+
+    where ``F`` is the bioavailability (default 1.0 for IV profiles).
 
     ``AUC_inf`` is computed by :func:`moment` with ``moment_order=0`` and the
-    requested terminal-tail policy. This function is intentionally an IV estimator:
-    for extravascular profiles, ``Dose/AUC`` is an apparent clearance unless
-    bioavailability is independently known and handled outside this function.
+    requested terminal-tail policy.
 
     Parameters
     ----------
     t, c:
-        IV concentration-time profile.
+        Concentration-time profile.
     dose:
-        Administered IV dose. May be numeric or a pint Quantity.
+        Administered dose. May be numeric or a pint Quantity.
     tail, tail_fraction:
         Passed to :func:`moment` for ``AUC_inf``.
+    bioavailability:
+        Systemic bioavailability fraction ``F``. Must be finite and > 0.
+        Defaults to 1.0 (IV or unknown). For extravascular profiles, supply
+        the independently known ``F`` to obtain true systemic CL instead of
+        apparent clearance CL/F.
     sensitivity_analysis:
         If True, also return a leave-k-out terminal-tail sensitivity index.
     sensitivity_k:
@@ -692,12 +730,13 @@ def CL_moments(
     <Unit('liter / hour')>
     """
     _validate_positive_scalar(dose, "dose")
+    _F = _validate_bioavailability(bioavailability)
     AUC_inf = moment(t, c, moment_order=0, tail=tail, tail_fraction=tail_fraction)
     if float(strip_units_array(AUC_inf)) <= 0.0 or not np.isfinite(float(strip_units_array(AUC_inf))):
         raise ValueError(f"AUC_inf must be finite and > 0. Got {AUC_inf}.")
 
     dose_eff = _quantity_default_dose(dose, AUC_inf)
-    CL = dose_eff / AUC_inf
+    CL = (_F * dose_eff) / AUC_inf
     if float(strip_units_array(CL)) <= 0.0 or not np.isfinite(float(strip_units_array(CL))):
         raise ValueError(f"Non-physical CL: {CL}.")
 
@@ -711,6 +750,7 @@ def CL_moments(
             leave_k=sensitivity_k,
             tail=tail,
             tail_fraction=tail_fraction,
+            bioavailability=bioavailability,
         )
         return CL, sensitivity
     return CL
@@ -724,6 +764,7 @@ def Vss_moments(
     t_inf: Any = 0,
     tail: bool = True,
     tail_fraction: float = 0.75,
+    bioavailability: Any = 1.0,
     sensitivity_analysis: bool = False,
     sensitivity_k: int = 1,
 ):
@@ -797,7 +838,7 @@ def Vss_moments(
     if float(strip_units_array(MRTsys)) <= 0.0 or not np.isfinite(float(strip_units_array(MRTsys))):
         raise ValueError(f"MRTsys must be finite and > 0. Got {MRTsys}.")
 
-    CL = CL_moments(t, c, dose, tail=tail, tail_fraction=tail_fraction)
+    CL = CL_moments(t, c, dose, tail=tail, tail_fraction=tail_fraction, bioavailability=bioavailability)
     Vss = CL * MRTsys
     if float(strip_units_array(Vss)) <= 0.0 or not np.isfinite(float(strip_units_array(Vss))):
         raise ValueError(f"Non-physical Vss: {Vss}.")
@@ -814,6 +855,7 @@ def Vss_moments(
             tail=tail,
             tail_fraction=tail_fraction,
             t_inf=t_inf,
+            bioavailability=bioavailability,
         )
         return (*out, sensitivity)
     return out
@@ -1099,6 +1141,7 @@ def VCLz_moments(
     tail: bool = True,
     tail_fraction: float = 0.75,
     bioavailability: float = 1.0,
+    bioavailability_iv: Any = 1.0,
     min_terminal_points: int = 3,
     r2_min: float = 0.8,
     require_monotonic_terminal: bool = True,
@@ -1155,7 +1198,12 @@ def VCLz_moments(
     tail, tail_fraction:
         Passed to :func:`CL_moments` for IV AUC estimation.
     bioavailability:
-        Explicit bioavailability ``F`` in the flip-flop correction. Defaults to 1.
+        Explicit EV bioavailability ``F`` used only in the flip-flop depot
+        correction term. Defaults to 1.
+    bioavailability_iv:
+        Bioavailability of the IV dose. Must be finite and > 0. Defaults to 1.0.
+        Supply a value < 1 only when the IV reference dose is known to have
+        incomplete systemic availability (rare in practice).
     min_terminal_points, r2_min, require_monotonic_terminal:
         Terminal regression selection controls.
     eps:
@@ -1197,9 +1245,10 @@ def VCLz_moments(
     _validate_positive_scalar(dose_iv, "dose_iv")
     dose_ev = dose_iv if dose_ev is None else dose_ev
     _validate_positive_scalar(dose_ev, "dose_ev")
-    bioavailability = float(bioavailability)
-    if not np.isfinite(bioavailability) or bioavailability < 0.0:
+    bioavailability_ev_float = float(bioavailability)
+    if not np.isfinite(bioavailability_ev_float) or bioavailability_ev_float < 0.0:
         raise ValueError("bioavailability must be finite and >= 0.")
+    bioavailability_iv_float = _validate_bioavailability(bioavailability_iv, "bioavailability_iv")
 
     fit_iv = _estimate_lambdaz(
         t_iv,
@@ -1217,7 +1266,11 @@ def VCLz_moments(
         require_monotonic=require_monotonic_terminal,
         eps=eps,
     )
-    CL = CL_moments(t_iv, c_iv, dose_iv, tail=tail, tail_fraction=tail_fraction)
+    CL = CL_moments(
+        t_iv, c_iv, dose_iv,
+        tail=tail, tail_fraction=tail_fraction,
+        bioavailability=bioavailability_iv_float,
+    )
     if CLz is None:
         CL_used = CL
         clearance_source = "iv_CL"
@@ -1231,7 +1284,7 @@ def VCLz_moments(
         fit_ev,
         CL_used,
         dose_ev,
-        bioavailability=bioavailability,
+        bioavailability=bioavailability_ev_float,
         eps=eps,
         flipflop_rtol=flipflop_rtol,
         CL_iv=CL,
@@ -1240,6 +1293,8 @@ def VCLz_moments(
         {
             "clearance_source": clearance_source,
             "assumption_CL_used_equals_CLz": CLz is None,
+            "bioavailability_ev": bioavailability_ev_float,
+            "bioavailability_iv": bioavailability_iv_float if CLz is None else None,
             "validity_note": (
                 "CLz is not identified from concentration-time profiles alone; "
                 "when CLz is not provided, IV system clearance CL is used as an "
@@ -1282,7 +1337,7 @@ def VCLz_moments(
                         ev_fit,
                         CL_used,
                         dose_ev,
-                        bioavailability=bioavailability,
+                        bioavailability=bioavailability_ev_float,
                         eps=eps,
                         flipflop_rtol=flipflop_rtol,
                         CL_iv=CL,

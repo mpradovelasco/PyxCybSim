@@ -275,8 +275,11 @@ DEFAULT_INTERVAL_METRICS_EXTRAVASCULAR = {
     "cmax": True,
     "tmax": True,
     "half.life": True,
-    "cl.f.obs": True,
-    "vz.f.obs": True,
+    # cl.obs and vz.obs are the interval-valid PKNCA codes for extravascular routes.
+    # PyxCybSim interprets them as apparent CL/F and Vz/F when the route is EV.
+    # cl.f.obs / vz.f.obs are not valid interval columns in the installed PKNCA API.
+    "cl.obs": True,
+    "vz.obs": True,
 }
 DEFAULT_INTERVAL_METRICS_TAU = {
     "auclast": True,
@@ -1639,3 +1642,488 @@ class PKNCAWrapper(PKNCAClient):
             value_col=value_col,
             wide=wide,
         )
+
+
+# ---------------------------------------------------------------------------
+# Pure-Python PKNCA helper utilities
+# ---------------------------------------------------------------------------
+import math as _math
+
+
+@dataclass(frozen=True, slots=True)
+class PKNCARawColumns:
+    """Column contract for a PKNCA raw-results DataFrame.
+
+    Attributes
+    ----------
+    metric:
+        Column containing the PKNCA metric name (e.g. ``"PPTESTCD"``).
+    value:
+        Column containing the numeric metric value (e.g. ``"PPORRES"``).
+    subject:
+        Column identifying the subject or individual (e.g. ``"subject"``).
+    exclude:
+        Optional column name for the PKNCA exclusion flag.
+    """
+
+    metric: str = "PPTESTCD"
+    value: str = "PPORRES"
+    subject: str = "subject"
+    exclude: str | None = "exclude"
+
+
+@dataclass(frozen=True, slots=True)
+class PKNCAMetricPick:
+    """Result of :func:`pick_pknca_metric`."""
+
+    metric: str
+    subject: Any
+    value: float
+    excluded: bool
+
+
+def infer_pknca_raw_columns(df: pd.DataFrame) -> PKNCARawColumns:
+    """Infer a :class:`PKNCARawColumns` contract from column names.
+
+    Checks common PKNCA output column aliases. Falls back to the class
+    defaults when no alias is matched.
+
+    Parameters
+    ----------
+    df:
+        A PKNCA raw-results DataFrame.
+
+    Returns
+    -------
+    PKNCARawColumns
+        Column contract for ``df``.
+    """
+    _METRIC_ALIASES = ("PPTESTCD", "metric", "PARAMETER", "parameter")
+    _VALUE_ALIASES = ("PPORRES", "value", "RESULT", "result")
+    _SUBJECT_ALIASES = ("subject", "ID", "SUBJID", "USUBJID")
+    _EXCLUDE_ALIASES = ("exclude", "EXCLUDE", "excluded")
+
+    def _first_found(candidates: tuple[str, ...]) -> str | None:
+        return next((c for c in candidates if c in df.columns), None)
+
+    metric = _first_found(_METRIC_ALIASES) or PKNCARawColumns.__dataclass_fields__["metric"].default
+    value = _first_found(_VALUE_ALIASES) or PKNCARawColumns.__dataclass_fields__["value"].default
+    subject = _first_found(_SUBJECT_ALIASES) or PKNCARawColumns.__dataclass_fields__["subject"].default
+    exclude = _first_found(_EXCLUDE_ALIASES)
+    return PKNCARawColumns(metric=metric, value=value, subject=subject, exclude=exclude)
+
+
+def is_pknca_nonexcluded(
+    df: pd.DataFrame,
+    cols: PKNCARawColumns | None = None,
+) -> pd.Series:
+    """Return a boolean Series that is True for non-excluded rows.
+
+    If ``cols.exclude`` is None or the column is absent from ``df``, all rows
+    are considered non-excluded.
+
+    Parameters
+    ----------
+    df:
+        PKNCA raw-results DataFrame.
+    cols:
+        Column contract. If None, inferred from ``df``.
+
+    Returns
+    -------
+    pd.Series
+        Boolean mask aligned with ``df.index``.
+    """
+    if cols is None:
+        cols = infer_pknca_raw_columns(df)
+    if cols.exclude is None or cols.exclude not in df.columns:
+        return pd.Series(True, index=df.index)
+    excl = df[cols.exclude]
+    return excl.isna() | (excl.astype(str).str.strip() == "")
+
+
+def pick_pknca_metric(
+    df: pd.DataFrame,
+    metric: str,
+    subject: Any = None,
+    *,
+    cols: PKNCARawColumns | None = None,
+    nonexcluded_only: bool = True,
+) -> PKNCAMetricPick | None:
+    """Extract a single metric value for one subject from a PKNCA results table.
+
+    Parameters
+    ----------
+    df:
+        PKNCA raw-results DataFrame.
+    metric:
+        PKNCA metric name to retrieve (e.g. ``"cl.obs"``).
+    subject:
+        Subject identifier. If None and the DataFrame contains exactly one
+        unique subject, that subject is used automatically.
+    cols:
+        Column contract. If None, inferred from ``df``.
+    nonexcluded_only:
+        If True, only non-excluded rows are considered.
+
+    Returns
+    -------
+    PKNCAMetricPick or None
+        The first matching result, or None if no match is found.
+    """
+    if cols is None:
+        cols = infer_pknca_raw_columns(df)
+
+    mask = df[cols.metric] == metric
+    if nonexcluded_only:
+        mask = mask & is_pknca_nonexcluded(df, cols)
+
+    sub = df[mask]
+    if subject is not None:
+        sub = sub[sub[cols.subject] == subject]
+    elif cols.subject in sub.columns:
+        unique_subjects = sub[cols.subject].unique()
+        if len(unique_subjects) == 1:
+            subject = unique_subjects[0]
+        elif len(unique_subjects) > 1:
+            raise ValueError(
+                f"Multiple subjects found for metric '{metric}'. "
+                "Provide a subject identifier."
+            )
+
+    if sub.empty:
+        return None
+
+    row = sub.iloc[0]
+    excluded = not bool(is_pknca_nonexcluded(df, cols).loc[row.name])
+    return PKNCAMetricPick(
+        metric=metric,
+        subject=subject,
+        value=float(row[cols.value]),
+        excluded=excluded,
+    )
+
+
+def group_pknca_raw_by_id(
+    df: pd.DataFrame,
+    id_cols: Sequence[str] | None = None,
+    *,
+    cols: PKNCARawColumns | None = None,
+) -> dict[tuple, pd.DataFrame]:
+    """Partition a PKNCA raw-results DataFrame into per-subject sub-tables.
+
+    Parameters
+    ----------
+    df:
+        PKNCA raw-results DataFrame.
+    id_cols:
+        Columns that jointly identify a subject. If None, uses
+        ``[cols.subject]``.
+    cols:
+        Column contract. If None, inferred from ``df``.
+
+    Returns
+    -------
+    dict
+        Mapping of subject-key tuples to sub-DataFrames.
+    """
+    if cols is None:
+        cols = infer_pknca_raw_columns(df)
+    if id_cols is None:
+        id_cols = [cols.subject]
+    missing = [c for c in id_cols if c not in df.columns]
+    if missing:
+        raise KeyError(f"id_cols not found in DataFrame: {missing}")
+    groups: dict[tuple, pd.DataFrame] = {}
+    for key, sub in df.groupby(id_cols, sort=False):
+        groups[key if isinstance(key, tuple) else (key,)] = sub.reset_index(drop=True)
+    return groups
+
+
+def single_dose_interval_metrics(
+    route: str = "extravascular",
+    *,
+    start: float = 0.0,
+    end: float = float("inf"),
+    extra_metrics: Mapping[str, Any] | None = None,
+) -> IntervalSpec:
+    """Build a standard single-dose :class:`IntervalSpec` for a given route.
+
+    Parameters
+    ----------
+    route:
+        ``"extravascular"``, ``"iv_bolus"``, or ``"iv_infusion"``.
+    start, end:
+        Interval boundaries in time units.
+    extra_metrics:
+        Additional metric flags merged on top of the route defaults.
+
+    Returns
+    -------
+    IntervalSpec
+        A ready-to-use interval for :class:`NCARequest`.
+
+    Raises
+    ------
+    ValueError
+        If ``route`` is not recognised.
+    """
+    _ROUTE_DEFAULTS: dict[str, dict[str, Any]] = {
+        "extravascular": dict(DEFAULT_INTERVAL_METRICS_EXTRAVASCULAR),
+        "iv_bolus": dict(DEFAULT_INTERVAL_METRICS_SINGLE_IV),
+        "iv_infusion": dict(DEFAULT_INTERVAL_METRICS_SINGLE_INFUSION),
+    }
+    if route not in _ROUTE_DEFAULTS:
+        raise ValueError(
+            f"Unknown route '{route}'. Choose from: {sorted(_ROUTE_DEFAULTS)}."
+        )
+    metrics: dict[str, Any] = dict(_ROUTE_DEFAULTS[route])
+    if extra_metrics:
+        metrics.update(extra_metrics)
+    return IntervalSpec(start=start, end=end, metrics=metrics)
+
+
+def validate_pknca_table_alignment(
+    conc_df: pd.DataFrame,
+    dose_df: pd.DataFrame,
+    *,
+    conc_cols: ConcentrationColumns | None = None,
+    dose_cols: DoseColumns | None = None,
+) -> list[str]:
+    """Check that concentration and dose tables share the same subject set.
+
+    Parameters
+    ----------
+    conc_df:
+        Concentration DataFrame.
+    dose_df:
+        Dose DataFrame.
+    conc_cols:
+        Column contract for the concentration table. If None, the default
+        :class:`ConcentrationColumns` subjects column (``"subject"``) is used.
+    dose_cols:
+        Column contract for the dose table. If None, the default
+        :class:`DoseColumns` subjects column (``"subject"``) is used.
+
+    Returns
+    -------
+    list[str]
+        List of warning messages. Empty list means the tables are aligned.
+    """
+    c_subj = conc_cols.subject if conc_cols is not None else "subject"
+    d_subj = dose_cols.subject if dose_cols is not None else "subject"
+
+    warnings: list[str] = []
+    if c_subj not in conc_df.columns:
+        warnings.append(f"Concentration table missing subject column '{c_subj}'.")
+        return warnings
+    if d_subj not in dose_df.columns:
+        warnings.append(f"Dose table missing subject column '{d_subj}'.")
+        return warnings
+
+    conc_subjects = set(conc_df[c_subj].dropna().unique())
+    dose_subjects = set(dose_df[d_subj].dropna().unique())
+    only_conc = conc_subjects - dose_subjects
+    only_dose = dose_subjects - conc_subjects
+    if only_conc:
+        warnings.append(f"Subjects in conc but not dose: {sorted(only_conc)}.")
+    if only_dose:
+        warnings.append(f"Subjects in dose but not conc: {sorted(only_dose)}.")
+    return warnings
+
+
+def build_route_pknca_tables_from_canonical(
+    df: pd.DataFrame,
+    *,
+    subject_col: str = "subject",
+    time_col: str = "time",
+    conc_col: str = "conc",
+    dose_col: str = "dose",
+    route_col: str = "route",
+    nominal_dose_time: float = 0.0,
+) -> dict[str, tuple[pd.DataFrame, pd.DataFrame]]:
+    """Split a canonical long DataFrame into per-route (conc, dose) table pairs.
+
+    The canonical format is a single long DataFrame with one row per
+    observation. Rows without a concentration (NaN in ``conc_col``) and without
+    a dose (NaN in ``dose_col``) are silently dropped.
+
+    Parameters
+    ----------
+    df:
+        Canonical input DataFrame.
+    subject_col, time_col, conc_col, dose_col, route_col:
+        Column names in ``df``.
+    nominal_dose_time:
+        Time value inserted into the dose table when the dose time is not
+        explicitly available.
+
+    Returns
+    -------
+    dict
+        ``{route_label: (conc_df, dose_df)}`` for each unique value in
+        ``route_col``.
+
+    Raises
+    ------
+    KeyError
+        If any of the required columns are absent.
+    """
+    required = [subject_col, time_col, conc_col, dose_col, route_col]
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise KeyError(f"Required columns missing from DataFrame: {missing}")
+
+    result: dict[str, tuple[pd.DataFrame, pd.DataFrame]] = {}
+    for route_label, group in df.groupby(route_col, sort=False):
+        conc_rows = group[group[conc_col].notna()].copy()
+        dose_rows = group[group[dose_col].notna()].copy()
+
+        conc_out = conc_rows[[subject_col, time_col, conc_col]].reset_index(drop=True)
+        conc_out.columns = pd.Index(["subject", "time", "conc"])
+
+        if dose_rows.empty:
+            dose_out = pd.DataFrame(columns=["subject", "time", "dose"])
+        else:
+            dose_out = dose_rows[[subject_col, dose_col]].copy()
+            dose_out.insert(1, "time", nominal_dose_time)
+            dose_out.columns = pd.Index(["subject", "time", "dose"])
+            dose_out = dose_out.reset_index(drop=True)
+
+        result[str(route_label)] = (conc_out, dose_out)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Multi-metric wide-table extraction
+# ---------------------------------------------------------------------------
+
+# Canonical default candidate mapping.
+# ``cl.obs`` / ``vz.obs`` are the valid PKNCA interval codes for both IV and
+# EV routes.  PyxCybSim interprets them as true CL / Vz for IV data and as
+# apparent CL/F and Vz/F for EV data.  ``cl.f.obs`` and ``vz.f.obs`` are NOT
+# valid PKNCA interval column names and are therefore absent here.
+DEFAULT_PKNCA_METRIC_CANDIDATES: dict[str, list[str]] = {
+    "AUCinf": ["aucinf.obs", "aucinf.pred", "aucinf"],
+    "AUMCinf": ["aumcinf.obs", "aumcinf.pred", "aumcinf", "aumc.inf.obs"],
+    "AUClast": ["auclast"],
+    "Cmax": ["cmax"],
+    "Tmax": ["tmax"],
+    "lambda_z": ["lambda.z"],
+    "half_life": ["half.life"],
+    "CL_over_F": ["cl.obs", "cl.pred", "cl"],
+    "Vss": ["vss.obs", "vss.pred", "vss"],
+    "Vz_over_F": ["vz.obs", "vz.pred", "vz"],
+}
+
+
+def pick_pknca_metrics(
+    raw_results: "NCAResult | pd.DataFrame",
+    metrics: dict[str, list[str]] | None = None,
+    *,
+    group_cols: Sequence[str] | None = None,
+    strict: bool = False,
+    cols: PKNCARawColumns | None = None,
+) -> pd.DataFrame:
+    """Extract a wide per-subject metrics table from PKNCA raw results.
+
+    For each subject group, each output metric is resolved by trying the
+    supplied PKNCA candidate codes in order.  Non-excluded rows are preferred;
+    excluded rows are used as a fallback to preserve diagnostic information.
+    The resolved source code is stored in a companion ``<metric>__source``
+    column.
+
+    Parameters
+    ----------
+    raw_results:
+        :class:`NCAResult` or a raw-results DataFrame.  Must contain
+        ``PPTESTCD`` / ``PPORRES`` or equivalent columns recognised by
+        :func:`infer_pknca_raw_columns`.
+    metrics:
+        Mapping of output column name to an ordered list of PKNCA candidate
+        codes to try, e.g. ``{"CL_over_F": ["cl.obs", "cl.pred", "cl"]}``.
+        When *None*, :data:`DEFAULT_PKNCA_METRIC_CANDIDATES` is used.
+    group_cols:
+        Columns that jointly identify a subject group.  When *None*, the
+        subject column inferred from the column contract is used.
+    strict:
+        If *True*, raises :exc:`ValueError` when any metric cannot be
+        resolved for any subject group.  If *False*, missing values are
+        represented as ``float("nan")`` with source ``"metric_absent"``.
+    cols:
+        Column contract.  If *None*, inferred via
+        :func:`infer_pknca_raw_columns`.
+
+    Returns
+    -------
+    pd.DataFrame
+        Wide table with one row per subject group.  Columns: the group
+        identifier columns, one value column per metric, and one
+        ``<metric>__source`` column per metric.
+
+    Notes
+    -----
+    ``cl.obs`` / ``vz.obs`` are the valid PKNCA interval codes for both IV
+    and EV routes.  Their pharmacokinetic interpretation (true CL / Vz for
+    IV data; apparent CL/F and Vz/F for EV data) is the caller's
+    responsibility.
+
+    ``cl.f.obs`` and ``vz.f.obs`` are **not** valid PKNCA interval column
+    names and are never included as candidates in this function.
+    """
+    if isinstance(raw_results, NCAResult):
+        df = raw_results.raw_results
+    else:
+        df = raw_results
+
+    if df is None or (hasattr(df, "empty") and df.empty):
+        return pd.DataFrame()
+
+    if cols is None:
+        cols = infer_pknca_raw_columns(df)
+    if metrics is None:
+        metrics = DEFAULT_PKNCA_METRIC_CANDIDATES
+    if group_cols is None:
+        group_cols = [cols.subject]
+
+    missing_gc = [c for c in group_cols if c not in df.columns]
+    if missing_gc:
+        raise KeyError(f"group_cols not found in DataFrame: {missing_gc}")
+
+    rows: list[dict[str, Any]] = []
+    for key, group in df.groupby(list(group_cols), sort=False):
+        row: dict[str, Any] = {}
+        key_tuple = key if isinstance(key, tuple) else (key,)
+        for gc, kv in zip(group_cols, key_tuple):
+            row[gc] = kv
+
+        for out_name, candidates in metrics.items():
+            value = float("nan")
+            source = "metric_absent"
+            for code in candidates:
+                pick = pick_pknca_metric(group, code, cols=cols, nonexcluded_only=True)
+                if pick is not None:
+                    value = pick.value
+                    source = code
+                    break
+                # Excluded-row fallback to preserve diagnostic information.
+                pick_any = pick_pknca_metric(
+                    group, code, cols=cols, nonexcluded_only=False
+                )
+                if pick_any is not None:
+                    value = pick_any.value
+                    source = f"{code}__excluded"
+                    break
+
+            if strict and not _math.isfinite(value):
+                raise ValueError(
+                    f"Metric '{out_name}' not found for subject group "
+                    f"{key_tuple!r}. Candidates tried: {candidates}. "
+                    "Use strict=False to allow missing metrics."
+                )
+            row[out_name] = value
+            row[f"{out_name}__source"] = source
+
+        rows.append(row)
+
+    return pd.DataFrame(rows)

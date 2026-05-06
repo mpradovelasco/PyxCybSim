@@ -14,14 +14,14 @@ Short-name resolution, when supported by the active agent instructions:
 
 Continue a PyxCybSim agent task from a previous session handoff note without losing architectural, scientific, testing, or environment context.
 
-Use this prompt only after a previous session created a Markdown handoff note under `.github/session-notes/`.
+Use this prompt only after a previous session created a Markdown handoff note under `notes/session-compress/`.
 
 ## Required inputs
 
 Before acting, read fully:
 
 1. `.github/copilot-instructions.md`
-2. The latest or user-specified file under `.github/session-notes/`
+2. The latest or user-specified file under `notes/session-compress/`
 3. Any prompt file referenced by that handoff note
 4. Any source document explicitly cited by the task or by the handoff note
 

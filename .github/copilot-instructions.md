@@ -151,8 +151,8 @@
 
 <!-- pyxcybsim-context-handoff-v1 -->
 
-- Monitor context usage during long agent tasks. When less than approximately 10% of the context window remains, stop implementation work and create a handoff note before continuing.
-- Save the handoff note under `.github/session-notes/` using a descriptive, versioned Markdown filename. Never overwrite an existing handoff note.
+- Monitor context usage during long agent tasks. When the task involves multiple modules, iterative debugging, or more than ~10–15 exchanges, assume the context limit may be approaching and proactively create a handoff note, stop implementation work and create a handoff note before continuing.
+- Save the handoff note under `notes/session-compress/` using a descriptive, versioned Markdown filename. Never overwrite an existing handoff note.
 - The handoff note must include: task goal, architectural layers touched, files inspected, files modified, current tests and validation status, exact working commands, command/environment pitfalls, unresolved failures, missing sources, assumptions, and the next recommended step.
 - After writing the note, tell the user to start a new session and to use the continuation prompt file:
 

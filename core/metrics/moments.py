@@ -1135,13 +1135,11 @@ def VCLz_moments(
     c_iv: Any,
     t_ev: Any,
     c_ev: Any,
-    dose_iv: Any,
-    dose_ev: Any | None = None,
+    dose_ev: Any,
     *,
     tail: bool = True,
     tail_fraction: float = 0.75,
     bioavailability: float = 1.0,
-    bioavailability_iv: Any = 1.0,
     min_terminal_points: int = 3,
     r2_min: float = 0.8,
     require_monotonic_terminal: bool = True,
@@ -1152,58 +1150,37 @@ def VCLz_moments(
     sensitivity_analysis: bool = False,
     sensitivity_k: int = 1,
 ):
-    r"""Compute terminal volume ``Vz`` from IV/EV terminal slopes and selected clearance.
+    r"""Compute terminal volume ``Vz`` from IV/EV terminal slopes and EV-derived clearance.
 
-    This function estimates terminal slopes from paired IV and EV concentration-time
-    profiles, then computes ``Vz`` from an externally selected clearance. By
-    default, the selected clearance is IV system clearance ``CL = dose_iv/AUC_iv``
-    from :func:`CL_moments`. If ``CLz`` is supplied, that value is used instead.
-    The function does not identify or estimate ``CLz`` from concentration-time data.
+    This function estimates terminal slopes from paired IV and EV profiles. By
+    default, clearance is estimated from the EV profile as
 
-    The flip-flop correction is only valid for impulse input to a first-order depot
-    under the assumptions already encoded in this implementation.
+        CL = F * Dose_EV / AUC_EV,inf,
 
-    Procedure
-    ---------
-    1. Estimate ``lambda_z`` for IV and EV profiles by terminal suffix selection and
-       log-linear regression.
-    2. Estimate ``c_p,z(0)`` for the EV terminal phase from the regression
-       intercept.
-    3. Compute IV ``CL = Dose_IV/AUC_IV`` using :func:`CL_moments`.
-    4. Select ``CL_used = CL`` unless ``CLz`` is explicitly supplied.
-    5. Classify the terminal regime:
-       ``lambda_z_EV ~= lambda_z_IV`` gives non-flip-flop;
-       ``lambda_z_EV < lambda_z_IV`` gives flip-flop.
-    6. Return
+    using :func:`CL_moments` with ``bioavailability``. Therefore, if ``F`` is
+    known, ``CL_used`` is systemic clearance; if ``F=1`` is used for EV data
+    without true complete bioavailability, the estimate corresponds to apparent
+    clearance only in interpretation.
 
-           Vz = CL_used/lambda_z_EV
+    If ``CLz`` is supplied, that value is used directly instead of the EV-derived
+    clearance. ``CLz`` is not identified from concentration-time profiles alone.
 
-       in non-flip-flop, or
-
-           Vz = CL_used/lambda_z_EV - F*dose_EV/c_p,z_EV(0)
-
-       in flip-flop. This matches the depot-inside correction summarized in
-       CybSimPKMetrics Eqs. 376--377.
+    The flip-flop correction is valid only for impulse input to a first-order
+    depot under the assumptions encoded in this implementation.
 
     Parameters
     ----------
     t_iv, c_iv:
-        IV concentration-time profile.
+        IV concentration-time profile, used for terminal-slope comparison.
     t_ev, c_ev:
         EV concentration-time profile from impulse input to depot.
-    dose_iv:
-        Administered IV dose.
     dose_ev:
-        Administered EV depot dose. If None, ``dose_iv`` is reused.
+        Administered EV depot dose. 
     tail, tail_fraction:
-        Passed to :func:`CL_moments` for IV AUC estimation.
+        Passed to :func:`CL_moments` for EV ``AUC_inf`` estimation.
     bioavailability:
-        Explicit EV bioavailability ``F`` used only in the flip-flop depot
-        correction term. Defaults to 1.
-    bioavailability_iv:
-        Bioavailability of the IV dose. Must be finite and > 0. Defaults to 1.0.
-        Supply a value < 1 only when the IV reference dose is known to have
-        incomplete systemic availability (rare in practice).
+        EV bioavailability ``F``. Used both in EV clearance estimation and in the
+        flip-flop depot correction term. Defaults to 1.
     min_terminal_points, r2_min, require_monotonic_terminal:
         Terminal regression selection controls.
     eps:
@@ -1235,21 +1212,17 @@ def VCLz_moments(
     >>> c_iv = 10.0 * np.exp(-0.25 * t)
     >>> c_ev = 4.0 * np.exp(-0.10 * t)  # slower EV terminal slope: flip-flop-like
     >>> Vz, CL_used, flag = VCLz_moments(t, c_iv, t, c_ev,
-    ...                                  dose_iv=100.0,
     ...                                  dose_ev=100.0,
     ...                                  tail=False,
     ...                                  r2_min=0.95)
     >>> Vz > 0 and CL_used > 0
     True
     """
-    _validate_positive_scalar(dose_iv, "dose_iv")
-    dose_ev = dose_iv if dose_ev is None else dose_ev
     _validate_positive_scalar(dose_ev, "dose_ev")
     bioavailability_ev_float = float(bioavailability)
     if not np.isfinite(bioavailability_ev_float) or bioavailability_ev_float < 0.0:
         raise ValueError("bioavailability must be finite and >= 0.")
-    bioavailability_iv_float = _validate_bioavailability(bioavailability_iv, "bioavailability_iv")
-
+    
     fit_iv = _estimate_lambdaz(
         t_iv,
         c_iv,
@@ -1267,13 +1240,13 @@ def VCLz_moments(
         eps=eps,
     )
     CL = CL_moments(
-        t_iv, c_iv, dose_iv,
+        t_ev, c_ev, dose_ev,
         tail=tail, tail_fraction=tail_fraction,
-        bioavailability=bioavailability_iv_float,
+        bioavailability=bioavailability_ev_float,
     )
     if CLz is None:
         CL_used = CL
-        clearance_source = "iv_CL"
+        clearance_source = "ev_CL"
     else:
         _validate_positive_scalar(CLz, "CLz")
         CL_used = CLz
@@ -1294,10 +1267,9 @@ def VCLz_moments(
             "clearance_source": clearance_source,
             "assumption_CL_used_equals_CLz": CLz is None,
             "bioavailability_ev": bioavailability_ev_float,
-            "bioavailability_iv": bioavailability_iv_float if CLz is None else None,
             "validity_note": (
                 "CLz is not identified from concentration-time profiles alone; "
-                "when CLz is not provided, IV system clearance CL is used as an "
+                "when CLz is not provided, EV system clearance CL is used as an "
                 "explicit approximation."
             ),
         }

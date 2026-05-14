@@ -137,7 +137,7 @@ class StraubeLTILymphParams:
     # - core: central/systemic input
     # - extended: depot/presystemic input
     input_names_core: Tuple[str, ...] = ("u_central",)
-    input_names_ext: Tuple[str, ...] = ("u_depot",)
+    input_names_ext: Tuple[str, ...] = ("u_lymph",)
 
     # ------------------------------
     # Presystemic helper rates
@@ -264,13 +264,18 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
 
     Extended realization
     --------------------
-    The extended system adds only the depot and routes its outflow according to:
+    The extended system adds only the depot and routes its autonomous outflow
+    according to:
 
         Depot --ka*(1-f_vascular)--> Lymph
         Depot --ka*f_vascular------> Central
 
     Input semantics:
-        u_depot -> Depot
+        u_lymph -> Lymph
+
+    The depot state is intended for EV dose initialization/state jumps. The
+    explicit extended input matrix represents the effective non-central route
+    used for route-dependent matrix metrics, not a direct input into Depot.
     """
     _validate_params(p)
 
@@ -291,33 +296,27 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
     ka_total = _rate_float(p.ka, p.t_unit)
 
     # ------------------------------
-    # Systemic Straube block (3x3)
+    # Core (4x4): systemic Straube block plus lymphatic transit
     # ------------------------------
-    Ksys = np.array(
+    # Lymph is part of the core by design. Therefore the core matrix is
+    # constructed directly as a 4-state realization rather than defining a
+    # separate three-state subsystem.
+    Kcore = np.array(
         [
-            [-(k10 + k12 + k13), +k21, +k31],
-            [+k12, -(k20 + k21), 0.0],
-            [+k13, 0.0, -k31],
+            [-(k10 + k12 + k13), +k21, +k31, +k_lc],
+            [+k12, -(k20 + k21), 0.0, 0.0],
+            [+k13, 0.0, -k31, 0.0],
+            [0.0, 0.0, 0.0, -(k_lc + k_l0)],
         ],
         dtype=float,
     )
-    Ksys = as_float_matrix(Ksys, name="Ksys")
-    if not is_hurwitz(Ksys):
-        raise ValueError("Systemic Straube block is not Hurwitz")
-
-    # ------------------------------
-    # Core (4x4): add lymphatic transit
-    # ------------------------------
-    Kcore = np.zeros((p.n_core, p.n_core), dtype=float)
-    Kcore[:3, :3] = Ksys
-    Kcore[0, 3] = +k_lc                 # Lymph -> Central
-    Kcore[3, 3] = -(k_lc + k_l0)        # total lymph outflow
+    Kcore = as_float_matrix(Kcore, name="Kcore")
 
     if not is_hurwitz(Kcore):
         raise ValueError("Kcore is not Hurwitz (unstable LTI system)")
 
     Bcore = np.zeros((p.n_core, 1), dtype=float)
-    Bcore[0, 0] = 1.0
+    Bcore[0, 0] = 1.0  # u_central -> D_c for IV/core-system use
 
     # ------------------------------
     # Extended (5x5): add depot
@@ -332,7 +331,7 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
         raise ValueError("Kext is not Hurwitz (unstable LTI system)")
 
     Bext = np.zeros((p.n_ext, 1), dtype=float)
-    Bext[4, 0] = 1.0
+    Bext[3, 0] = 1.0  # u_lymph -> Lymph (route-dependent non-central input)
 
     # ------------------------------
     # Observers / metadata
@@ -395,7 +394,7 @@ def build_matrices(p: StraubeLTILymphParams) -> LinMatrices:
         V_unit=p.V_unit,
         state_names=p.state_names_ext,
         input_names=p.input_names_ext,
-        input_semantics="u_depot is a rate into Depot (presystemic depot compartment)",
+        input_semantics="u_lymph is a rate into Lymph (effective non-central route); Depot dosing uses initial conditions or state jumps",
     )
 
     return LinMatrices(K=Kext, B=Bext, meta=meta)

@@ -100,6 +100,40 @@
 - When fixing a notebook review issue, apply the smallest coherent set of edits across the affected cells.
 - Preserve valid parts of the notebook and avoid broad rewrites unless explicitly requested.
 
+
+## Artifact state and validation authority policy
+
+<!-- pyxcybsim-artifact-state-v1 -->
+
+- Treat files on disk as the authoritative project state. Do not rely on transient IDE buffers, live notebook kernels, interactive terminals, or partially rendered editor views as proof that a change is complete.
+- Before editing files that may be open in VS Code, prefer reading the current file from disk and assume the user may need to close or revert any stale editor buffer. Do not instruct the user to overwrite external changes unless explicitly intended.
+- Do not mix validation sources. A task is validated only by the requested command, test, export, or file check completing successfully against the saved files on disk.
+- If a validation command fails, stop and report the exact command, exit status, and error. Do not infer success from objects that still exist in an interactive kernel or from a previous successful run.
+- If diagnostics are needed, prefer temporary external scripts under `notes/session-compress/` or another clearly temporary project-local path. Delete them after use unless they are intentionally kept as reproducibility artifacts.
+- Do not insert temporary diagnostic cells, debug print blocks, or exploratory code into notebooks or production modules unless the user explicitly requests that they remain in the artifact.
+- Do not convert environment failures into project-code changes. First distinguish whether the failure is due to missing packages, shell activation, R/Modelica/FMUs, permissions, stale outputs, or project logic.
+
+## Notebook execution and output hygiene policy
+
+<!-- pyxcybsim-notebook-execution-v1 -->
+
+- For notebook edits, the `.ipynb` file on disk is the source of truth. Do not use the live VS Code notebook kernel state as final validation.
+- Before asking the model to inspect or continue work on a large executed notebook, clear outputs to avoid excessive inline PNG/table context unless the outputs themselves are the target of review.
+- Prefer:
+
+  ```powershell
+  conda run -n om_env python -m jupyter nbconvert --ClearOutputPreprocessor.enabled=True --inplace path	o
+otebook.ipynb
+  ```
+
+  or the equivalent active-environment command.
+- Patch notebooks without relying on existing outputs. Then execute once from the repository root using `nbconvert --execute --inplace` when full execution is requested.
+- Full notebook validation means that the saved notebook executes top-to-bottom with exit code 0 using the stated command. Interactive cell execution in VS Code is not a substitute for full validation unless the user explicitly asks for exploratory work only.
+- If `nbconvert` fails, report the failing cell and exact traceback. Do not continue by running later cells interactively and do not claim the notebook is fully executed.
+- If retrying after a failure, clear outputs first when large figures are present, then rerun from a clean disk state. Avoid repeatedly reloading an executed notebook with many inline images into the agent context.
+- For post-run summaries, use a temporary external extraction script that reads the saved notebook or exported tables. Do not add a temporary summary cell to the notebook unless that summary is intended to remain part of the scientific artifact.
+- When a notebook depends on an external runtime such as R/PKNCA, run a small preflight check before the full notebook execution if the task is likely to fail late due to that runtime.
+
 ## Testing and formatting
 
 - Prefer changes that remain compatible with existing Ruff and pytest workflows.
@@ -146,6 +180,18 @@
 - For focused validation, combine the target test path with the marker and the same local basetemp pattern.
 - If the selected interpreter lacks required packages such as `pytest`, `ruff`, or `numpy`, stop and report the environment mismatch. Do not install dependencies unless the user explicitly asks.
 - If a command requires filesystem, execution, or shell permission approval, request that approval explicitly and explain why it is needed.
+
+
+## External-runtime preflight policy
+
+<!-- pyxcybsim-external-runtime-preflight-v1 -->
+
+- For tasks involving optional external runtimes, run a narrow preflight before broad execution when that runtime is load-bearing.
+- External runtimes include, at minimum: R/PKNCA, rpy2, OpenModelica/OMPython, FMU/FMPy, Jupyter kernels, local LLM servers, and remote API-backed services.
+- Use the same interpreter and shell path that will be used by the real validation command. For example, an R/PKNCA notebook executed with `conda run -n om_env` must preflight R/PKNCA from `conda run -n om_env`, not from a different interactive VS Code kernel.
+- If a preflight fails, stop before running expensive downstream work. Report the exact failing import, command, package, or executable and the minimum user action needed.
+- Do not bypass, stub, or weaken runtime-dependent branches such as PKNCA, Modelica, or FMU workflows unless the user explicitly requests a fallback mode.
+- If an external runtime works in an interactive editor but fails in terminal validation, treat it as an environment mismatch. Do not claim the artifact is reproducibly validated until the terminal command succeeds or the limitation is explicitly documented.
 
 ## Context-window and session handoff policy
 

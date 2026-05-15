@@ -849,72 +849,228 @@ def CL_general_matrix(
     return float(CL)
 
 
+def _infer_quantity_unit(x):
+    """Return the unit attached to a Quantity-like scalar/array, if any."""
+    if is_quantity(x):
+        return x.units
+    arr = np.asarray(x, dtype=object)
+    for value in arr.flat:
+        if is_quantity(value):
+            return value.units
+    return None
+
+
+def _rate_scalar_in_K_units(value, K_like, *, rate_unit=None, name: str = "rate") -> float:
+    """Convert a scalar rate to the numeric unit system used by ``K_like``.
+
+    If ``value`` is unitless, it is interpreted as already expressed in the
+    same time unit as ``K_like``. If ``value`` is a Pint quantity, conversion is
+    attempted to ``rate_unit`` when provided, otherwise to the unit inferred
+    from ``K_like``. A quantity-valued rate with a unitless ``K`` is rejected
+    unless ``rate_unit`` is provided, because silently using its bare magnitude
+    would make the result depend on the arbitrary unit carried by ``value``.
+    """
+    if is_quantity(value):
+        target_unit = rate_unit if rate_unit is not None else _infer_quantity_unit(K_like)
+        if target_unit is None:
+            raise ValueError(
+                f"{name} has units, but K is unitless and rate_unit was not provided. "
+                "Pass a unitless rate expressed in K time units, or pass rate_unit."
+            )
+        return float(value.to(target_unit).magnitude)
+    return float(strip_units_array(value))
+
+
+def _central_positive_distribution_ratio(
+    v: np.ndarray,
+    central_idx0: int,
+    *,
+    eps: float,
+    name: str,
+) -> np.ndarray:
+    """Return ``v / v_c`` after orienting the vector to a positive central component."""
+    v = np.asarray(v, dtype=float).reshape(-1)
+    vc = float(v[central_idx0])
+    if not np.isfinite(vc) or abs(vc) <= eps:
+        raise ValueError(f"{name} has ~0 central component.")
+    if vc < 0:
+        v = -v
+        vc = -vc
+    return v / vc
+
+
 def CLz_general_matrix(
     K: np.ndarray,
     V1: float,
     *,
     central_idx: int = 1,   # 1-based
+    ka=None,
+    B: np.ndarray | None = None,
+    u: np.ndarray | None = None,
+    j: int | None = 1,      # 1-based canal si u es None
     eps: float = 1e-12,
     imag_tol: float = 1e-10,
     check_convention: bool = True,
     require_real_terminal: bool = True,
+    rate_unit=None,
 ) -> float:
-    r"""Terminal clearance referred to the central concentration output.
+    r"""Terminal elimination clearance referred to the central concentration.
 
-    The terminal right mode satisfies
+    Two modes are supported.
 
-        K v_z = -lambda_z v_z.
+    1) Intrinsic terminal mode, ``ka is None`` (backward compatible).
 
-    With the elimination vector
+       The terminal distribution is the right eigenmode of ``K``:
 
-        k0_i = -sum_j K[j, i],
+           K v_z = -lambda_z v_z,
 
-    and central concentration ``c_p = A_c / V1``, the terminal clearance is
+       and the terminal clearance is computed from the elimination/loss vector
+       inferred from the column sums of ``K``:
 
-        CL_z = V1 * (k0^T v_z) / (e_c^T v_z)
-             = V1 * sum_i k_{i0} * (v_z)_i / (v_z)_c.
+           k0_i = -sum_j K[j, i],
 
-    This is the current CybSimPKMetrics Eq. (162), generalized from central
-    compartment 1 to ``central_idx``. It is distinct from the system clearance
-    ``CL(b)``, which depends on the input direction through AUC.
+           CL_z = V1 * (k0^T v_z) / (e_c^T v_z).
+
+       This is the classical terminal clearance of the analysed core system.
+       It assumes that the column sums of ``K`` represent net loss from the
+       analysed system.
+
+    2) Absorption-controlled / flip-flop forced mode, ``ka is not None``.
+
+       In this case ``ka`` is the controlling depot/routing decay rate and
+       ``B`` plus ``u`` or ``j`` define how the depot/routing process feeds the
+       analysed core. The forced terminal distribution is
+
+           w_a = -(K + ka I)^(-1) B uhat,
+
+       where ``uhat`` is the selected input-channel direction.
+
+       The returned clearance is the elimination/loss clearance of the analysed
+       core during that forced terminal phase, excluding the depot amount itself.
+       It is obtained from the dynamic balance
+
+           A_z(t) = w_a exp(-ka t),
+           u_z(t) = b exp(-ka t),   b = B uhat,
+           dA_z/dt = K A_z + b exp(-ka t) = -ka A_z.
+
+       Therefore, for the analysed core,
+
+           r_elim,z(t) = 1^T b exp(-ka t) + ka 1^T w_a exp(-ka t),
+
+       and, with central concentration ``c_p = A_c / V1``,
+
+           CL_z(ka,u) = V1 * (1^T b + ka 1^T w_a) / (e_c^T w_a).
+
+       This forced-mode clearance is generally distinct from:
+
+       - system clearance ``CL(u)``;
+       - intrinsic terminal-mode clearance of ``K``;
+       - any extended-system terminal clearance that includes depot amounts or
+         depot loss terms.
+
+    Notes
+    -----
+    A scalar ``ka`` alone fixes only the forced terminal decay rate. It does not
+    define the forced terminal geometry. Therefore ``B`` and an input direction
+    (``u`` or ``j``) are required when ``ka`` is provided.
+
+    The function uses only ``K`` and the specified input direction. It does not
+    accept an external elimination vector, in order to remain consistent with
+    :func:`CL_general_matrix` and :func:`clearances_general_matrix`.
     """
+    K_raw = K
     V1 = float(strip_units_array(V1))
     if not np.isfinite(V1) or V1 <= 0:
         raise ValueError("V1 must be finite and > 0.")
 
     (K,) = _sanitize_KBC(K)
     n = K.shape[0]
+
     c0 = int(central_idx) - 1
     if c0 < 0 or c0 >= n:
         raise ValueError(f"central_idx out of range. Must be in [1, {n}].")
 
-    if check_convention:
-        k0 = _check_K_convention_doc(K, eps=eps)
-    else:
-        k0 = -np.sum(K, axis=0)
-        k0[np.abs(k0) < eps] = 0.0
+    if ka is None:
+        if check_convention:
+            k0 = _check_K_convention_doc(K, eps=eps)
+        else:
+            k0 = -np.sum(K, axis=0)
+            k0[np.abs(k0) < eps] = 0.0
 
-    _, v = _terminal_real_right_mode(
-        K,
-        eps=eps,
-        imag_tol=imag_tol,
-        require_real_terminal=require_real_terminal,
-        metric_name="CLz",
-    )
+        _, v = _terminal_real_right_mode(
+            K,
+            eps=eps,
+            imag_tol=imag_tol,
+            require_real_terminal=require_real_terminal,
+            metric_name="CLz",
+        )
 
-    vc = float(v[c0])
-    if not np.isfinite(vc) or abs(vc) <= eps:
-        raise ValueError("Terminal eigenvector has ~0 central component.")
-    if vc < 0:   # fija signo (invariante)
-        v = -v
-        vc = -vc
+        terminal_distribution_ratio = _central_positive_distribution_ratio(
+            v, c0, eps=eps, name="Terminal eigenvector"
+        )
 
-    terminal_distribution_ratio = v / vc
-    elimination_weighted_ratio = float(np.dot(k0, terminal_distribution_ratio))
+        elimination_weighted_ratio = float(np.dot(k0, terminal_distribution_ratio))
+        CLz = V1 * elimination_weighted_ratio
+
+        if not np.isfinite(CLz) or CLz <= 0:
+            raise ValueError(f"Non-physical CLz: {CLz}.")
+        return float(CLz)
+
+    # Forced flip-flop / route-controlled terminal mode.
+    if B is None:
+        raise ValueError(
+            "B must be provided when ka is not None. "
+            "ka gives the controlling depot/routing rate, while B and u/j "
+            "define how that route feeds the analysed core."
+        )
+
+    K_check, B_s = _sanitize_KBC(K, B)
+    if K_check.shape != K.shape or not np.allclose(K_check, K, rtol=0.0, atol=0.0):
+        raise ValueError("Internal K sanitation mismatch while processing B.")
+
+    ka_value = _rate_scalar_in_K_units(ka, K_raw, rate_unit=rate_unit, name="ka")
+    if not np.isfinite(ka_value) or ka_value <= eps:
+        raise ValueError(f"ka must be finite and > 0; got {ka_value!r}.")
+
+    uhat = _u_direction(B_s, u, j, eps=eps)
+    b_eff = (B_s @ uhat).reshape(-1)
+
+    if not np.all(np.isfinite(b_eff)) or np.linalg.norm(b_eff, ord=1) <= eps:
+        raise ValueError("The selected input direction B @ uhat must be finite and non-zero.")
+
+    A = K + ka_value * np.eye(n)
+    try:
+        forced = -solve(A, b_eff)
+    except np.linalg.LinAlgError as exc:
+        raise np.linalg.LinAlgError(
+            "K + ka*I is singular or ill-conditioned for the forced terminal "
+            "distribution. Check that ka is a distinct controlling depot/routing rate."
+        ) from exc
+
+    if not np.all(np.isfinite(forced)):
+        raise ValueError("Forced terminal distribution contains non-finite values.")
+
+    wc = float(forced[c0])
+    if not np.isfinite(wc) or abs(wc) <= eps:
+        raise ValueError("Forced terminal distribution has ~0 central component.")
+
+    if wc < 0:
+        forced = -forced
+        wc = -wc
+
+    # Dynamic forced-mode balance:
+    #   CLz = V1 * (1^T b_eff + ka * 1^T forced) / forced_c.
+    # This avoids interpreting positive column sums in route/core matrices as
+    # negative elimination, while remaining entirely defined by K, B, and ka.
+    input_flow_ratio = float(np.sum(b_eff) / wc)
+    mass_decay_ratio = float(ka_value * np.sum(forced) / wc)
+    elimination_weighted_ratio = input_flow_ratio + mass_decay_ratio
+
     CLz = V1 * elimination_weighted_ratio
     if not np.isfinite(CLz) or CLz <= 0:
         raise ValueError(f"Non-physical CLz: {CLz}.")
     return float(CLz)
+
 
 def clearances_general_matrix(
     K: np.ndarray,
@@ -924,13 +1080,40 @@ def clearances_general_matrix(
     central_idx: int = 1,
     u: np.ndarray | None = None,
     j: int | None = 1,   # 1-based canal si u es None
+    ka=None,
     eps: float = 1e-12,
     imag_tol: float = 1e-10,
     check_convention: bool = True,
+    require_real_terminal: bool = True,
+    rate_unit=None,
 ) -> tuple[float, float]:
-    """Devuelve (CL, CLz) con salida central."""
-    CL = CL_general_matrix(K, B, V1, central_idx=central_idx, u=u, j=j, eps=eps)
-    CLz = CLz_general_matrix(K, V1, central_idx=central_idx, eps=eps, imag_tol=imag_tol, check_convention=check_convention)
+    """Return ``(CL, CLz)`` for central concentration output.
+
+    ``CL`` is always computed from AUC for the selected input direction in
+    ``B``. ``CLz`` is computed either from the intrinsic terminal mode
+    (``ka is None``) or from the absorption-controlled forced terminal
+    distribution (``ka is not None``). In the latter case, the same ``u``/``j``
+    input direction is used to construct ``B @ uhat`` for the forced terminal
+    distribution.
+    """
+    K_s, B_s = _sanitize_KBC(K, B)
+    uhat = _u_direction(B_s, u, j, eps=eps)
+
+    CL = CL_general_matrix(K_s, B_s, V1, central_idx=central_idx, u=uhat, j=None, eps=eps)
+    CLz = CLz_general_matrix(
+        K_s,
+        V1,
+        central_idx=central_idx,
+        ka=ka,
+        B=B_s,
+        u=uhat,
+        j=None,
+        eps=eps,
+        imag_tol=imag_tol,
+        check_convention=check_convention,
+        require_real_terminal=require_real_terminal,
+        rate_unit=rate_unit,
+    )
     return CL, CLz
 
 

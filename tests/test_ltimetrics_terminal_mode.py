@@ -80,3 +80,73 @@ def test_CLz_central_elimination_only_equals_V1_times_k10() -> None:
 
     CLz = CLz_general_matrix(K, V1)
     assert CLz == pytest.approx(V1 * k10, rel=1e-12, abs=1e-12)
+
+
+def test_CLz_general_matrix_forced_by_ka_requires_input_mapping() -> None:
+    """A controlling depot rate alone is not enough to define forced CLz."""
+    K = np.array(
+        [
+            [-1.5, 1.0],
+            [1.0, -1.3],
+        ],
+        dtype=float,
+    )
+
+    with pytest.raises(ValueError, match="B must be provided"):
+        CLz_general_matrix(K, 10.0, ka=0.05)
+
+
+def test_CLz_general_matrix_forced_by_ka_matches_manual_distribution() -> None:
+    """Forced FF CLz uses w ∝ -(K + ka I)^-1 B u, not the intrinsic eigenmode."""
+    k = 1.0
+    k10 = 0.5
+    k20 = 0.3
+    V1 = 10.0
+    ka = 0.05
+
+    K = np.array(
+        [
+            [-(k10 + k), k],
+            [k, -(k + k20)],
+        ],
+        dtype=float,
+    )
+    B = np.array(
+        [
+            [1.0, 0.0],
+            [0.0, 1.0],
+        ],
+        dtype=float,
+    )
+    u = np.array([0.0, 1.0], dtype=float)  # controlling route feeds compartment 2
+
+    forced = -np.linalg.solve(K + ka * np.eye(2), B @ u.reshape(-1, 1))
+    forced = forced.reshape(-1)
+    if forced[0] < 0:
+        forced = -forced
+    ratio = forced / forced[0]
+    k0 = -np.sum(K, axis=0)
+    expected = V1 * float(np.dot(k0, ratio))
+
+    CLz = CLz_general_matrix(K, V1, ka=ka, B=B, u=u, j=None)
+
+    assert CLz == pytest.approx(expected, rel=1e-12, abs=1e-12)
+    assert CLz != pytest.approx(CLz_general_matrix(K, V1), rel=1e-6, abs=1e-6)
+
+
+def test_CLz_general_matrix_forced_by_ka_accepts_channel_index() -> None:
+    """The forced direction can be selected by channel index, as in CL_general_matrix."""
+    K = np.array(
+        [
+            [-1.5, 1.0],
+            [1.0, -1.3],
+        ],
+        dtype=float,
+    )
+    B = np.eye(2)
+
+    by_channel = CLz_general_matrix(K, 10.0, ka=0.05, B=B, j=2)
+    by_u = CLz_general_matrix(K, 10.0, ka=0.05, B=B, u=np.array([0.0, 1.0]), j=None)
+
+    assert by_channel == pytest.approx(by_u, rel=1e-12, abs=1e-12)
+

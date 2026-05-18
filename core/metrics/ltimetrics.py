@@ -1,16 +1,49 @@
 """
 metrics.ltimetrics.py
-Métricas Vss, Vz, CL y CLz para sistemas LTI generales (y formas cerradas mamilares).
+
+Métricas Vss, Vz, CL y CLz para sistemas LTI generales
+(y formas cerradas mamilares).
 
 Convenciones clave:
-- K usa la convención del documento: k_{i->j} = K[j,i]  (fila=destino, columna=origen).
-- La salida asociada a C es SIEMPRE la concentración central: c_p(t) = A_c(t)/V1, por tanto C no se pasa como argumento: se construye internamente con V1 y central_idx.
-- j (canal de entrada) es SIEMPRE 1-based en todas las funciones.
-- u define sólo dirección de combinación de canales (su módulo se cancela); se normaliza internamente.
+- K usa la convención del documento:
+      k_{i->j} = K[j,i]
+  (fila = destino, columna = origen).
+
+- Las funciones públicas actuales que calculan métricas a partir de una salida
+  escalar usan, salvo que se indique lo contrario, observación central:
+      c_p(t) = A_c(t) / V1
+  En esas funciones, C no se pasa explícitamente; se construye internamente como
+      C = e_c^T / V1
+  a partir de V1 y central_idx.
+
+- "general" en nombres como Vss_general_matrix o CL_general_matrix se refiere
+  al sistema LTI y a la dirección de entrada, no a un observable arbitrario C.
+
+- Para un observable escalar general c_p(t) = C A(t), las fórmulas deben usar
+  explícitamente C:
+      Vss = 1^T(-K^-1)b / (C(-K^-1)b),
+      Vz  = 1^T v_z / (C v_z),
+      CLz = e0^T v_z / (C v_z),
+  y no deben sustituirse por las formas centrales con V1 y central_idx.
+
+- Las formas cerradas mamilares implementadas aquí son fórmulas de observación
+  central. Para otros observables, debe usarse la formulación matricial con C.
+
+- j (canal de entrada) es siempre 1-based.
+
+- u define sólo la dirección de combinación de canales; su módulo se cancela en
+  las métricas homogéneas y se normaliza internamente. La normalización interna
+  usa ||u||_2 por robustez numérica, aunque el documento teórico de métricas
+  emplee a menudo la dirección Manhattan-normalizada 1_u.
+
+- Algunas formas mamilares ponderadas usan pesos de administración b_j no
+  normalizados. En ellas se conserva explícitamente s = sum_j b_j; el resultado
+  es invariante a escala en los pesos.
 
 Notas:
 - Índices de compartimentos (central_idx, adm_idxs) son 1-based.
-- K,B y V1 pueden venir con unidades (pint); se “strip” para cálculo numérico.
+- K, B, C y V1 pueden contener unidades pint cuando la función lo soporte; para
+  el cálculo numérico se convierten a magnitudes.
 """
 from __future__ import annotations
 import numpy as np

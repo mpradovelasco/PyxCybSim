@@ -585,6 +585,67 @@ def _terminal_tail_indices(t: np.ndarray, c: np.ndarray, tail_fraction: float) -
     return idx[valid[idx]]
 
 
+def _prepare_iv_bolus_profile(
+    t: Any, c: Any, *, iv_bolus: bool
+) -> tuple[Any, Any]:
+    """Return local copies of (t, c) with the t\u22480 bolus point excluded when requested.
+
+    For IV bolus NCA moment calculations the concentration sample at t=0 represents
+    the instantaneous post-dose discontinuity. Including it as an ordinary trapezoidal
+    endpoint can bias the first LULD segment because log-linear interpolation between
+    a very high t=0 value and the first post-dose sample may underestimate the area
+    under multi-compartmental profiles. PKNCA uses a convention consistent with
+    excluding this discontinuity from moment integration.
+
+    Parameters
+    ----------
+    t, c:
+        Time and concentration samples. May be pint Quantities or plain arrays.
+        The function assumes these arrays have already been validated (strictly
+        increasing t, finite values) by the calling function.
+    iv_bolus:
+        If True and the first sampling time is numerically close to 0, that sample
+        is excluded from the returned arrays. If False, or if the first time is
+        not near 0, (t, c) are returned unchanged.
+
+    Returns
+    -------
+    tuple[Any, Any]
+        Filtered (t_out, c_out). Pint units are preserved when present. The
+        returned objects are sliced local references; the originals are not mutated.
+
+    Raises
+    ------
+    ValueError
+        If fewer than 2 samples remain after excluding t\u22480.
+
+    Notes
+    -----
+    EV profiles should not use ``iv_bolus=True``. A t=0 sample with c=0 in an EV
+    profile is a valid pre-dose observation and must not be excluded by this helper.
+    """
+    if not iv_bolus:
+        return t, c
+
+    t_arr = strip_units_array(t)
+    if not np.isclose(float(t_arr.ravel()[0]), 0.0):
+        return t, c  # first time is not near zero; nothing to exclude
+
+    n = int(t_arr.ravel().size)
+    if n < 3:
+        raise ValueError(
+            "iv_bolus=True: excluding t\u22480 would leave fewer than 2 samples. "
+            "Provide at least 3 samples including the t=0 bolus point."
+        )
+
+    if is_quantity(t):
+        return t[1:], c[1:]
+    return (
+        np.asarray(t, dtype=float).ravel()[1:],
+        np.asarray(c, dtype=float).ravel()[1:],
+    )
+
+
 def _moment_metric_sensitivity(
     t: Any,
     c: Any,
@@ -682,6 +743,7 @@ def CL_moments(
     bioavailability: Any = 1.0,
     sensitivity_analysis: bool = False,
     sensitivity_k: int = 1,
+    iv_bolus: bool = False,
 ):
     r"""Compute systemic clearance from moment-based AUC.
 
@@ -693,6 +755,14 @@ def CL_moments(
 
     ``AUC_inf`` is computed by :func:`moment` with ``moment_order=0`` and the
     requested terminal-tail policy.
+
+    Ordinary LULD integration treats every sample as an endpoint of a continuous
+    concentration-time segment. For IV bolus simulations or observations the sample
+    at t = 0 represents the instantaneous post-dose plasma concentration -- a
+    discontinuity arising from the bolus, not a point on the continuous post-dose
+    decay curve. Including it as an ordinary trapezoidal endpoint can bias the first
+    LULD segment and propagate to AUC and therefore CL. Use ``iv_bolus=True`` to
+    exclude this point consistently with PKNCA NCA convention.
 
     Parameters
     ----------
@@ -708,9 +778,41 @@ def CL_moments(
         the independently known ``F`` to obtain true systemic CL instead of
         apparent clearance CL/F.
     sensitivity_analysis:
-        If True, also return a leave-k-out terminal-tail sensitivity index.
+        If True, return a leave-k-out terminal-tail sensitivity index alongside
+        CL. The index is a relative spread measure computed by systematically
+        removing groups of ``sensitivity_k`` terminal-tail points and recomputing
+        CL for each perturbed profile::
+
+            sensitivity = (max(CL_perturbed) - min(CL_perturbed)) / CL_base.
+
+        A high sensitivity index indicates that CL depends strongly on the
+        specific terminal-tail points selected, which may signal an insufficient
+        sampling horizon, a poorly fitted terminal phase, or a ``tail_fraction``
+        that includes non-terminal samples. In that case, review ``tail_fraction``
+        or extend the observation period.
+
+        The ``iv_bolus`` filter is applied consistently inside every perturbed
+        CL computation.
     sensitivity_k:
         Number of terminal-tail points removed in each sensitivity perturbation.
+    iv_bolus:
+        If True, the first sample at t \u2248 0 is excluded before AUC integration.
+
+        Use this for IV bolus simulations or observations where ``t[0] \u2248 0``
+        represents the instantaneous post-dose plasma concentration. For
+        multi-compartmental profiles the LULD log-linear approximation of the
+        steep initial distribution segment can underestimate the true area,
+        biasing CL upward. Excluding t=0 is consistent with PKNCA NCA convention
+        for IV bolus data.
+
+        Leave ``False`` (default) for:
+
+        - EV profiles (t=0 with c=0 is a valid pre-dose observation);
+        - IV infusion profiles;
+        - profiles where the first sample is not at t = 0;
+        - backward-compatible calls.
+
+        Requires at least 3 samples in (t, c) so that 2 remain after exclusion.
 
     Returns
     -------
@@ -728,10 +830,15 @@ def CL_moments(
     >>> cq = c * ureg.mg / ureg.L
     >>> CL_moments(tq, cq, 100 * ureg.mg, tail=False).units
     <Unit('liter / hour')>
+
+    >>> # IV bolus: exclude t=0 discontinuity
+    >>> CL_moments(t, c, dose=100.0, tail=False, iv_bolus=True) > 0
+    True
     """
     _validate_positive_scalar(dose, "dose")
     _F = _validate_bioavailability(bioavailability)
-    AUC_inf = moment(t, c, moment_order=0, tail=tail, tail_fraction=tail_fraction)
+    t_m, c_m = _prepare_iv_bolus_profile(t, c, iv_bolus=iv_bolus)
+    AUC_inf = moment(t_m, c_m, moment_order=0, tail=tail, tail_fraction=tail_fraction)
     if float(strip_units_array(AUC_inf)) <= 0.0 or not np.isfinite(float(strip_units_array(AUC_inf))):
         raise ValueError(f"AUC_inf must be finite and > 0. Got {AUC_inf}.")
 
@@ -751,6 +858,7 @@ def CL_moments(
             tail=tail,
             tail_fraction=tail_fraction,
             bioavailability=bioavailability,
+            iv_bolus=iv_bolus,
         )
         return CL, sensitivity
     return CL
@@ -767,6 +875,7 @@ def Vss_moments(
     bioavailability: Any = 1.0,
     sensitivity_analysis: bool = False,
     sensitivity_k: int = 1,
+    iv_bolus: bool = False,
 ):
     r"""Compute IV steady-state volume of distribution from sampled moments.
 
@@ -784,6 +893,14 @@ def Vss_moments(
     central plasma concentration interpretation and the assumptions discussed in
     CybSimPKMetrics Section S1.3.2.
 
+    Ordinary LULD integration treats every sample as an endpoint of a continuous
+    concentration-time segment. For IV bolus simulations or observations the sample
+    at t = 0 represents the instantaneous post-dose plasma concentration -- a
+    discontinuity that is not part of the continuous post-dose decay curve. Including
+    it as an ordinary trapezoidal endpoint biases both AUC and AUMC, and therefore
+    Vss. Use ``iv_bolus=True`` to exclude this point from both moment integrals
+    consistently with PKNCA NCA convention.
+
     Parameters
     ----------
     t, c:
@@ -794,10 +911,29 @@ def Vss_moments(
         Infusion duration. Use zero for IV bolus.
     tail, tail_fraction:
         Passed to :func:`moment` for AUC and AUMC.
+    bioavailability:
+        Bioavailability passed to :func:`CL_moments`.
     sensitivity_analysis:
         If True, append a leave-k-out terminal-tail sensitivity index for ``Vss``.
+        The index measures the relative spread of Vss estimates obtained by
+        systematically removing groups of ``sensitivity_k`` terminal-tail points.
+        A high sensitivity index signals dependence on terminal-tail selection
+        and should trigger review of ``tail_fraction`` or the sampling horizon.
+        The ``iv_bolus`` filter is applied consistently inside every perturbed
+        Vss computation.
     sensitivity_k:
         Number of terminal-tail points removed in each sensitivity perturbation.
+    iv_bolus:
+        If True, the first sample at t approx 0 is excluded before both AUC and AUMC
+        integration. Both moment integrals use the same filtered profile so that
+        their ratio MRTsys = AUMC/AUC remains internally consistent.
+
+        Use this for IV bolus simulations or observations where ``t[0] approx 0``
+        represents the instantaneous post-dose concentration discontinuity.
+        Leave ``False`` (default) for EV profiles, IV infusion profiles, profiles
+        where the first sample is not at t = 0, or backward-compatible calls.
+
+        Requires at least 3 samples in (t, c) so that 2 remain after exclusion.
 
     Returns
     -------
@@ -819,12 +955,18 @@ def Vss_moments(
     ...                         tail=False)
     >>> Vss_q.units
     <Unit('liter')>
+
+    >>> # IV bolus: exclude t=0 discontinuity from both AUC and AUMC
+    >>> Vss_b, *_ = Vss_moments(t, c, 100.0, tail=False, iv_bolus=True)
+    >>> Vss_b > 0
+    True
     """
     _validate_positive_scalar(dose, "dose")
     _validate_nonnegative_scalar(t_inf, "t_inf")
+    t_m, c_m = _prepare_iv_bolus_profile(t, c, iv_bolus=iv_bolus)
 
-    AUC_inf = moment(t, c, moment_order=0, tail=tail, tail_fraction=tail_fraction)
-    AUMC_inf = moment(t, c, moment_order=1, tail=tail, tail_fraction=tail_fraction)
+    AUC_inf = moment(t_m, c_m, moment_order=0, tail=tail, tail_fraction=tail_fraction)
+    AUMC_inf = moment(t_m, c_m, moment_order=1, tail=tail, tail_fraction=tail_fraction)
     if float(strip_units_array(AUC_inf)) <= 0.0 or not np.isfinite(float(strip_units_array(AUC_inf))):
         raise ValueError(f"AUC_inf must be finite and > 0. Got {AUC_inf}.")
     if float(strip_units_array(AUMC_inf)) <= 0.0 or not np.isfinite(float(strip_units_array(AUMC_inf))):
@@ -838,7 +980,14 @@ def Vss_moments(
     if float(strip_units_array(MRTsys)) <= 0.0 or not np.isfinite(float(strip_units_array(MRTsys))):
         raise ValueError(f"MRTsys must be finite and > 0. Got {MRTsys}.")
 
-    CL = CL_moments(t, c, dose, tail=tail, tail_fraction=tail_fraction, bioavailability=bioavailability)
+    # CL is computed from the already-filtered profile; iv_bolus=False avoids
+    # double-filtering (t_m does not contain t=0 when iv_bolus was True).
+    CL = CL_moments(
+        t_m, c_m, dose,
+        tail=tail, tail_fraction=tail_fraction,
+        bioavailability=bioavailability,
+        iv_bolus=False,
+    )
     Vss = CL * MRTsys
     if float(strip_units_array(Vss)) <= 0.0 or not np.isfinite(float(strip_units_array(Vss))):
         raise ValueError(f"Non-physical Vss: {Vss}.")
@@ -856,6 +1005,7 @@ def Vss_moments(
             tail_fraction=tail_fraction,
             t_inf=t_inf,
             bioavailability=bioavailability,
+            iv_bolus=iv_bolus,
         )
         return (*out, sensitivity)
     return out

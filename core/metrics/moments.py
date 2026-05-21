@@ -38,11 +38,17 @@ Important assumptions
 from __future__ import annotations
 import math
 from itertools import combinations
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
 from core.ownSetting.units import as_quantity, is_quantity, strip_units_array, ureg
+
+
+TailMethod = Literal["fraction", "adaptive"]
+
+_ADAPTIVE_TAIL_FRACTION_GRID: tuple[float, ...] = (0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9)
+_ADAPTIVE_ADJ_R2_TOLERANCE = 1e-4
 
 
 def _validate_time_conc(t: np.ndarray, c: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -305,6 +311,506 @@ def _exp_tail(t: np.ndarray, c: np.ndarray, moment_order: int = 0, tail_fraction
     return float(clast * s)
 
 
+def _validate_tail_method(tail_method: TailMethod) -> TailMethod:
+    """Validate the requested terminal-tail selection policy."""
+    if tail_method not in ("fraction", "adaptive"):
+        raise ValueError("tail_method must be either 'fraction' or 'adaptive'.")
+    return tail_method
+
+
+def _validate_tail_fraction_grid(
+    tail_fraction_grid: tuple[float, ...] | None,
+) -> tuple[float, ...]:
+    """Validate or supply the adaptive terminal-tail candidate grid."""
+    if tail_fraction_grid is None:
+        return _ADAPTIVE_TAIL_FRACTION_GRID
+    if len(tail_fraction_grid) == 0:
+        raise ValueError("tail_fraction_grid must contain at least one fraction.")
+    return tuple(_validate_tail_fraction(frac) for frac in tail_fraction_grid)
+
+
+def _moment_value_with_units(value: float, t: Any, c: Any, moment_order: int) -> Any:
+    """Attach moment units using the same convention as :func:`moment`."""
+    t_is_q = is_quantity(t)
+    c_is_q = is_quantity(c)
+    if t_is_q or c_is_q:
+        qt = as_quantity(t, ureg.hour) if not t_is_q else t
+        qc = as_quantity(c, ureg.mg / ureg.L) if not c_is_q else c
+        return value * (qc.units * (qt.units ** (int(moment_order) + 1)))
+    return float(value)
+
+
+def _tail_moment_from_lambda(tlast: float, clast: float, lambda_z: float, moment_order: int) -> float:
+    """Return the closed-form exponential tail for a fitted terminal slope."""
+    m = int(moment_order)
+    fact_m = math.factorial(m)
+    s = 0.0
+    for r in range(0, m + 1):
+        s += fact_m / math.factorial(m - r) * (tlast ** (m - r)) / (lambda_z ** (r + 1))
+    return float(clast * s)
+
+
+def _tail_lambda_with_units(lambda_z: float, t: Any) -> Any:
+    """Attach reciprocal-time units to a terminal slope when time carries units."""
+    if is_quantity(t):
+        return lambda_z / t.units
+    return lambda_z
+
+
+def _tail_candidate_lambda_sensitivity(
+    t: np.ndarray,
+    c: np.ndarray,
+    idx: np.ndarray,
+    *,
+    base_lambda: float,
+    leave_k: int,
+    min_tail_points: int,
+    eps: float,
+) -> float:
+    """Estimate relative lambda_z spread under leave-k-out tail refits."""
+    if idx.size <= leave_k or idx.size - leave_k < min_tail_points:
+        return float("nan")
+
+    lambdas: list[float] = []
+    for drop in combinations(idx.tolist(), leave_k):
+        keep = np.array([ii for ii in idx.tolist() if ii not in drop], dtype=int)
+        if keep.size < min_tail_points:
+            continue
+        tt = t[keep]
+        cc = c[keep]
+        if np.unique(tt).size < min_tail_points:
+            continue
+        try:
+            slope, _, _ = _linear_regression_log(tt, cc)
+        except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+            continue
+        lambda_z = -slope
+        if np.isfinite(lambda_z) and lambda_z > eps:
+            lambdas.append(float(lambda_z))
+    return _relative_variation(lambdas, base_lambda)
+
+
+def _validate_optional_extrap_fraction(value: float | None, name: str) -> float | None:
+    """Validate an optional extrapolated-fraction acceptance threshold."""
+    if value is None:
+        return None
+    value = float(value)
+    if not np.isfinite(value) or not (0.0 <= value <= 1.0):
+        raise ValueError(f"{name} must be a finite value in [0, 1].")
+    return value
+
+
+def _tail_quality_classification(diag: dict[str, Any]) -> tuple[str, tuple[str, ...]]:
+    """Classify terminal-tail confidence from fit and extrapolation diagnostics.
+
+    The returned class is diagnostic metadata for interpretation and reporting.
+    It does not reject a metric by itself and it is not meant to encode agreement
+    with any external NCA implementation.
+    """
+    if not bool(diag.get("valid", False)):
+        reason = diag.get("rejection_reason")
+        return "rejected", ((str(reason),) if reason else tuple())
+
+    flags: list[str] = []
+    adj_r2 = float(diag.get("adj_r_squared", float("nan")))
+    auc_extrap = float(diag.get("auc_extrap_fraction", float("nan")))
+    aumc_extrap = float(diag.get("aumc_extrap_fraction", float("nan")))
+    sensitivity = float(diag.get("sensitivity", float("nan")))
+    n_tail_points = int(diag.get("n_tail_points", 0))
+
+    if not np.isfinite(adj_r2) or adj_r2 < 0.99:
+        flags.append("fit_not_strong")
+    if np.isfinite(auc_extrap) and auc_extrap > 0.35:
+        flags.append("auc_extrap_high")
+    elif np.isfinite(auc_extrap) and auc_extrap > 0.2:
+        flags.append("auc_extrap_moderate")
+    if np.isfinite(aumc_extrap) and aumc_extrap > 0.75:
+        flags.append("aumc_extrap_high")
+    elif np.isfinite(aumc_extrap) and aumc_extrap > 0.5:
+        flags.append("aumc_extrap_moderate")
+    if np.isfinite(sensitivity) and sensitivity > 0.15:
+        flags.append("sensitivity_high")
+    elif np.isfinite(sensitivity) and sensitivity > 0.05:
+        flags.append("sensitivity_moderate")
+    if n_tail_points < 4:
+        flags.append("few_terminal_points")
+
+    severe = {"auc_extrap_high", "aumc_extrap_high", "sensitivity_high", "fit_not_strong"}
+    moderate = {
+        "auc_extrap_moderate",
+        "aumc_extrap_moderate",
+        "sensitivity_moderate",
+        "few_terminal_points",
+    }
+    if any(flag in severe for flag in flags):
+        return "low", tuple(flags)
+    if any(flag in moderate for flag in flags):
+        return "moderate", tuple(flags)
+    return "high", tuple(flags)
+
+
+def _apply_tail_acceptance_criteria(
+    diag: dict[str, Any],
+    *,
+    max_auc_extrap_fraction: float | None,
+    max_aumc_extrap_fraction: float | None,
+) -> dict[str, Any]:
+    """Optionally reject a tail candidate when extrapolated fractions exceed limits."""
+    if not diag["valid"]:
+        return diag
+    if (
+        max_auc_extrap_fraction is not None
+        and float(diag["auc_extrap_fraction"]) > max_auc_extrap_fraction
+    ):
+        diag["valid"] = False
+        diag["rejection_reason"] = "auc_extrap_fraction_exceeds_max"
+        return diag
+    if (
+        max_aumc_extrap_fraction is not None
+        and float(diag["aumc_extrap_fraction"]) > max_aumc_extrap_fraction
+    ):
+        diag["valid"] = False
+        diag["rejection_reason"] = "aumc_extrap_fraction_exceeds_max"
+        return diag
+    return diag
+
+
+def _evaluate_terminal_tail_candidate(
+    t: np.ndarray,
+    c: np.ndarray,
+    idx: np.ndarray,
+    *,
+    source_tail_fractions: tuple[float, ...],
+    auc_segments: float,
+    aumc_segments: float,
+    tmax_idx: int,
+    min_tail_points: int,
+    sensitivity_k: int,
+    eps: float,
+    require_post_tmax: bool,
+    max_auc_extrap_fraction: float | None = None,
+    max_aumc_extrap_fraction: float | None = None,
+) -> dict[str, Any]:
+    """Evaluate one candidate terminal suffix using fit-quality diagnostics."""
+    diag: dict[str, Any] = {
+        "tail_indices": idx.copy(),
+        "n_tail_points": int(idx.size),
+        "effective_tail_fraction": (float(idx[0]) / float(t.size)) if idx.size else float("nan"),
+        "source_tail_fractions": source_tail_fractions,
+        "valid": False,
+        "rejection_reason": None,
+        "lambda_z_num": float("nan"),
+        "intercept": float("nan"),
+        "r_squared": float("nan"),
+        "adj_r_squared": float("nan"),
+        "sensitivity": float("nan"),
+        "auc_extrap_fraction": float("nan"),
+        "aumc_extrap_fraction": float("nan"),
+        "auc_inf_num": float("nan"),
+        "aumc_inf_num": float("nan"),
+    }
+
+    if idx.size < min_tail_points:
+        diag["rejection_reason"] = "fewer_than_min_tail_points"
+        return diag
+    if require_post_tmax and int(idx[0]) <= tmax_idx:
+        diag["rejection_reason"] = "starts_at_or_before_tmax"
+        return diag
+
+    tt = t[idx]
+    cc = c[idx]
+    if np.any(~np.isfinite(tt)) or np.any(~np.isfinite(cc)):
+        diag["rejection_reason"] = "non_finite_terminal_points"
+        return diag
+    if np.any(cc <= 0.0):
+        diag["rejection_reason"] = "non_positive_terminal_points"
+        return diag
+    if np.unique(tt).size < min_tail_points:
+        diag["rejection_reason"] = "insufficient_time_variation"
+        return diag
+
+    try:
+        slope, intercept, r2 = _linear_regression_log(tt, cc)
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+        diag["rejection_reason"] = "terminal_fit_failed"
+        return diag
+
+    lambda_z = -slope
+    if not np.isfinite(lambda_z) or lambda_z <= eps:
+        diag["rejection_reason"] = "non_positive_lambda_z"
+        return diag
+
+    tail_auc = _tail_moment_from_lambda(float(tt[-1]), float(cc[-1]), lambda_z, 0)
+    tail_aumc = _tail_moment_from_lambda(float(tt[-1]), float(cc[-1]), lambda_z, 1)
+    auc_inf = auc_segments + tail_auc
+    aumc_inf = aumc_segments + tail_aumc
+    if auc_inf <= eps or aumc_inf <= eps:
+        diag["rejection_reason"] = "non_physical_moment_extrapolation"
+        return diag
+
+    adj_r2 = 1.0 - (1.0 - r2) * (tt.size - 1) / max(tt.size - 2, 1)
+    diag.update(
+        {
+            "valid": True,
+            "lambda_z_num": float(lambda_z),
+            "intercept": float(intercept),
+            "r_squared": float(r2),
+            "adj_r_squared": float(adj_r2),
+            "sensitivity": _tail_candidate_lambda_sensitivity(
+                t,
+                c,
+                idx,
+                base_lambda=float(lambda_z),
+                leave_k=int(sensitivity_k),
+                min_tail_points=min_tail_points,
+                eps=eps,
+            ),
+            "auc_extrap_fraction": float(tail_auc / auc_inf),
+            "aumc_extrap_fraction": float(tail_aumc / aumc_inf),
+            "auc_inf_num": float(auc_inf),
+            "aumc_inf_num": float(aumc_inf),
+        }
+    )
+    diag = _apply_tail_acceptance_criteria(
+        diag,
+        max_auc_extrap_fraction=max_auc_extrap_fraction,
+        max_aumc_extrap_fraction=max_aumc_extrap_fraction,
+    )
+    quality_class, quality_flags = _tail_quality_classification(diag)
+    diag["quality_class"] = quality_class
+    diag["quality_flags"] = quality_flags
+    return diag
+
+
+def _select_terminal_tail_adaptive(
+    t: Any,
+    c: Any,
+    *,
+    tail_fraction_grid: tuple[float, ...] | None = None,
+    min_tail_points: int = 3,
+    sensitivity_k: int = 1,
+    adj_r2_tolerance: float = _ADAPTIVE_ADJ_R2_TOLERANCE,
+    eps: float = 1e-12,
+    max_auc_extrap_fraction: float | None = None,
+    max_aumc_extrap_fraction: float | None = None,
+) -> dict[str, Any]:
+    """Select a terminal suffix from internal fit diagnostics only.
+
+    Candidate suffixes are built from a deduplicated grid of terminal fractions.
+    Valid candidates must have at least ``min_tail_points`` positive finite samples,
+    admit a positive terminal slope ``lambda_z``, and preferably start strictly
+    after ``tmax``. Selection is deterministic: keep candidates within
+    ``adj_r2_tolerance`` of the best adjusted R2, then prefer more terminal points,
+    then lower leave-k lambda_z sensitivity, and finally the later suffix.
+    """
+    t_arr = np.asarray(strip_units_array(t), dtype=float).ravel()
+    c_arr = np.asarray(strip_units_array(c), dtype=float).ravel()
+    t_arr, c_arr = _validate_time_conc(t_arr, c_arr)
+    grid = _validate_tail_fraction_grid(tail_fraction_grid)
+    min_tail_points = int(min_tail_points)
+    sensitivity_k = int(sensitivity_k)
+    max_auc_extrap_fraction = _validate_optional_extrap_fraction(
+        max_auc_extrap_fraction,
+        "max_auc_extrap_fraction",
+    )
+    max_aumc_extrap_fraction = _validate_optional_extrap_fraction(
+        max_aumc_extrap_fraction,
+        "max_aumc_extrap_fraction",
+    )
+    if min_tail_points < 3:
+        raise ValueError("min_tail_points must be an integer >= 3.")
+    if sensitivity_k <= 0:
+        raise ValueError("sensitivity_k must be an integer >= 1.")
+
+    valid_positive = (c_arr > 0.0) & np.isfinite(c_arr) & np.isfinite(t_arr)
+    if np.count_nonzero(valid_positive) < min_tail_points:
+        raise ValueError(
+            "Adaptive tail selection requires at least min_tail_points positive finite samples."
+        )
+
+    last_positive = int(np.max(np.where(valid_positive)[0]))
+    tmax_idx = int(np.argmax(c_arr))
+    auc_segments = _luld_segments(t_arr, c_arr, moment_order=0)
+    aumc_segments = _luld_segments(t_arr, c_arr, moment_order=1)
+
+    candidate_map: dict[tuple[int, ...], list[float]] = {}
+    for frac in grid:
+        i0 = min(int(frac * t_arr.size), last_positive)
+        idx = np.arange(i0, last_positive + 1, dtype=int)
+        idx = idx[valid_positive[idx]]
+        key = tuple(int(ii) for ii in idx.tolist())
+        candidate_map.setdefault(key, []).append(float(frac))
+
+    def _evaluate_candidates(require_post_tmax: bool) -> list[dict[str, Any]]:
+        return [
+            _evaluate_terminal_tail_candidate(
+                t_arr,
+                c_arr,
+                np.asarray(key, dtype=int),
+                source_tail_fractions=tuple(fracs),
+                auc_segments=auc_segments,
+                aumc_segments=aumc_segments,
+                tmax_idx=tmax_idx,
+                min_tail_points=min_tail_points,
+                sensitivity_k=sensitivity_k,
+                eps=eps,
+                require_post_tmax=require_post_tmax,
+                max_auc_extrap_fraction=max_auc_extrap_fraction,
+                max_aumc_extrap_fraction=max_aumc_extrap_fraction,
+            )
+            for key, fracs in candidate_map.items()
+        ]
+
+    candidates_post_tmax = _evaluate_candidates(require_post_tmax=True)
+    candidates = candidates_post_tmax
+    valid_post_tmax = [candidate for candidate in candidates_post_tmax if candidate["valid"]]
+    valid = valid_post_tmax
+    fallback_used = False
+    fallback_reason: str | None = None
+    if not valid:
+        candidates_any_start = _evaluate_candidates(require_post_tmax=False)
+        candidates = candidates_any_start
+        valid = [candidate for candidate in candidates if candidate["valid"]]
+        fallback_used = bool(valid)
+        fallback_reason = (
+            "no valid terminal suffix started strictly after tmax; fell back to the best fitted "
+            "positive suffix."
+        ) if valid else None
+    else:
+        candidates_any_start = candidates_post_tmax
+
+    if not valid:
+        rejected = sorted(
+            {candidate["rejection_reason"] for candidate in candidates if candidate["rejection_reason"]}
+        )
+        raise ValueError(
+            "Adaptive tail selection found no valid terminal suffix. Rejections: "
+            + ", ".join(rejected)
+        )
+
+    best_adj_r2 = max(candidate["adj_r_squared"] for candidate in valid)
+    near_best = [
+        candidate
+        for candidate in valid
+        if candidate["adj_r_squared"] >= best_adj_r2 - float(adj_r2_tolerance)
+    ]
+
+    def _sensitivity_sort_value(candidate: dict[str, Any]) -> float:
+        sensitivity = float(candidate["sensitivity"])
+        return sensitivity if np.isfinite(sensitivity) else float("inf")
+
+    selected = sorted(
+        near_best,
+        key=lambda candidate: (
+            -int(candidate["n_tail_points"]),
+            _sensitivity_sort_value(candidate),
+            -int(candidate["tail_indices"][0]),
+        ),
+    )[0]
+
+    return {
+        "selected": selected,
+        "candidates": candidates,
+        "best_adj_r_squared": float(best_adj_r2),
+        "adj_r2_tolerance": float(adj_r2_tolerance),
+        "tail_fraction_grid": tuple(grid),
+        "unique_candidate_count": len(candidate_map),
+        "fallback_used": fallback_used,
+        "fallback_reason": fallback_reason,
+        "valid_post_tmax_candidate_count": len(valid_post_tmax),
+        "valid_candidate_count": len(valid),
+        "candidate_count_any_start": len(candidates_any_start),
+        "post_tmax_required": True,
+        "max_auc_extrap_fraction": max_auc_extrap_fraction,
+        "max_aumc_extrap_fraction": max_aumc_extrap_fraction,
+    }
+
+
+def _fraction_tail_diagnostic(
+    t: Any,
+    c: Any,
+    *,
+    tail_fraction: float,
+    sensitivity_k: int,
+    eps: float = 1e-12,
+    max_auc_extrap_fraction: float | None = None,
+    max_aumc_extrap_fraction: float | None = None,
+) -> dict[str, Any]:
+    """Describe the fixed-fraction terminal suffix without changing its behavior."""
+    t_arr = np.asarray(strip_units_array(t), dtype=float).ravel()
+    c_arr = np.asarray(strip_units_array(c), dtype=float).ravel()
+    t_arr, c_arr = _validate_time_conc(t_arr, c_arr)
+    idx = _terminal_tail_indices(t_arr, c_arr, tail_fraction)
+    diag = _evaluate_terminal_tail_candidate(
+        t_arr,
+        c_arr,
+        idx,
+        source_tail_fractions=(float(tail_fraction),),
+        auc_segments=_luld_segments(t_arr, c_arr, moment_order=0),
+        aumc_segments=_luld_segments(t_arr, c_arr, moment_order=1),
+        tmax_idx=int(np.argmax(c_arr)),
+        min_tail_points=3,
+        sensitivity_k=int(sensitivity_k),
+        eps=eps,
+        require_post_tmax=False,
+        max_auc_extrap_fraction=_validate_optional_extrap_fraction(
+            max_auc_extrap_fraction,
+            "max_auc_extrap_fraction",
+        ),
+        max_aumc_extrap_fraction=_validate_optional_extrap_fraction(
+            max_aumc_extrap_fraction,
+            "max_aumc_extrap_fraction",
+        ),
+    )
+    diag["effective_tail_fraction"] = float(tail_fraction)
+    diag["tail_starts_after_tmax"] = bool(idx.size and int(idx[0]) > int(np.argmax(c_arr)))
+    diag["fallback_used"] = False
+    diag["fallback_reason"] = None
+    return diag
+
+
+def _tail_info_dict(
+    diag: dict[str, Any],
+    t: Any,
+    *,
+    tail_method: TailMethod,
+) -> dict[str, Any]:
+    """Convert internal tail diagnostics into a public ``return_info`` payload.
+
+    The payload intentionally stays NCA-internal: selected tail geometry,
+    log-linear fit diagnostics, extrapolation burden, and confidence metadata.
+    Report-only validation against external tools such as PKNCA belongs outside
+    the metric functions.
+    """
+    info = {
+        "tail_method": tail_method,
+        "tail_fraction_selected": float(diag["effective_tail_fraction"]),
+        "n_tail_points": int(diag["n_tail_points"]),
+        "tail_indices": diag["tail_indices"].tolist(),
+        "tail_start_time": (
+            t[int(diag["tail_indices"][0])] if len(diag["tail_indices"]) else float("nan")
+        ),
+        "lambda_z": _tail_lambda_with_units(float(diag["lambda_z_num"]), t)
+        if np.isfinite(float(diag["lambda_z_num"]))
+        else float("nan"),
+        "lambda_z_num": float(diag["lambda_z_num"]),
+        "intercept": float(diag["intercept"]),
+        "r_squared": float(diag["r_squared"]),
+        "adj_r_squared": float(diag["adj_r_squared"]),
+        "sensitivity": float(diag["sensitivity"]),
+        "auc_extrap_fraction": float(diag["auc_extrap_fraction"]),
+        "aumc_extrap_fraction": float(diag["aumc_extrap_fraction"]),
+        "candidate_tail_fractions": tuple(float(frac) for frac in diag["source_tail_fractions"]),
+        "confidence": str(diag.get("quality_class", "rejected")),
+        "tail_quality_class": str(diag.get("quality_class", "rejected")),
+        "tail_quality_flags": tuple(str(flag) for flag in diag.get("quality_flags", tuple())),
+        "tail_starts_after_tmax": bool(diag.get("tail_starts_after_tmax", False)),
+    }
+    if diag["rejection_reason"] is not None:
+        info["rejection_reason"] = str(diag["rejection_reason"])
+    return info
+
+
 def moment(
     t: Any,
     c: Any,
@@ -361,10 +867,10 @@ def moment(
     t_is_q = is_quantity(t)
     c_is_q = is_quantity(c)
 
-    t_arr = strip_units_array(t)
-    c_arr = strip_units_array(c)
-    
-    t_arr, c_arr = _validate_time_conc(t_arr, c_arr) # assure 1D, t monotonic, and equal lenghts, Nan/Inf
+    t_arr = np.asarray(strip_units_array(t), dtype=float).ravel()
+    c_arr = np.asarray(strip_units_array(c), dtype=float).ravel()
+
+    t_arr, c_arr = _validate_time_conc(t_arr, c_arr)
     tail_fraction = _validate_tail_fraction(tail_fraction)
 
     m0 = _luld_segments(t_arr, c_arr, moment_order=moment_order)
@@ -627,7 +1133,7 @@ def _prepare_iv_bolus_profile(
     if not iv_bolus:
         return t, c
 
-    t_arr = strip_units_array(t)
+    t_arr = np.asarray(strip_units_array(t), dtype=float).ravel()
     if not np.isclose(float(t_arr.ravel()[0]), 0.0):
         return t, c  # first time is not near zero; nothing to exclude
 
@@ -656,6 +1162,11 @@ def _moment_metric_sensitivity(
     leave_k: int,
     tail: bool,
     tail_fraction: float,
+    tail_method: TailMethod = "fraction",
+    tail_fraction_grid: tuple[float, ...] | None = None,
+    min_tail_points: int = 3,
+    max_auc_extrap_fraction: float | None = None,
+    max_aumc_extrap_fraction: float | None = None,
     t_inf: Any | None = None,
     **extra_kwargs: Any,
 ) -> float:
@@ -669,6 +1180,11 @@ def _moment_metric_sensitivity(
 
     For ``Vss_moments`` the metric function returns a tuple and only the first item
     (``Vss``) is used; for ``CL_moments`` the scalar result is used directly.
+
+    The returned value is a relative terminal-tail dependence diagnostic, not a
+    proof that the selected tail is correct. Large values indicate that the metric
+    is sensitive to removing ``leave_k`` terminal points; small values only mean
+    this local perturbation was limited.
 
     Additional keyword arguments in ``extra_kwargs`` (e.g. ``bioavailability``) are
     forwarded to ``metric_func`` in every perturbation call.
@@ -688,10 +1204,22 @@ def _moment_metric_sensitivity(
     if not tail:
         return float("nan")
 
-    t_arr = strip_units_array(t)
-    c_arr = strip_units_array(c)
+    t_arr = np.asarray(strip_units_array(t), dtype=float).ravel()
+    c_arr = np.asarray(strip_units_array(c), dtype=float).ravel()
     t_arr, c_arr = _validate_time_conc(t_arr, c_arr)
-    idx = _terminal_tail_indices(t_arr, c_arr, tail_fraction)
+    if tail_method == "adaptive":
+        selection = _select_terminal_tail_adaptive(
+            t,
+            c,
+            tail_fraction_grid=tail_fraction_grid,
+            min_tail_points=min_tail_points,
+            sensitivity_k=leave_k,
+            max_auc_extrap_fraction=max_auc_extrap_fraction,
+            max_aumc_extrap_fraction=max_aumc_extrap_fraction,
+        )
+        idx = np.asarray(selection["selected"]["tail_indices"], dtype=int)
+    else:
+        idx = _terminal_tail_indices(t_arr, c_arr, tail_fraction)
     leave_k = int(leave_k)
     if leave_k <= 0:
         raise ValueError("sensitivity_k must be an integer >= 1.")
@@ -713,6 +1241,11 @@ def _moment_metric_sensitivity(
                         dose,
                         tail=tail,
                         tail_fraction=tail_fraction,
+                        tail_method=tail_method,
+                        tail_fraction_grid=tail_fraction_grid,
+                        min_tail_points=min_tail_points,
+                        max_auc_extrap_fraction=max_auc_extrap_fraction,
+                        max_aumc_extrap_fraction=max_aumc_extrap_fraction,
                         **extra_kwargs,
                     )
                 )
@@ -725,6 +1258,11 @@ def _moment_metric_sensitivity(
                         t_inf=t_inf,
                         tail=tail,
                         tail_fraction=tail_fraction,
+                        tail_method=tail_method,
+                        tail_fraction_grid=tail_fraction_grid,
+                        min_tail_points=min_tail_points,
+                        max_auc_extrap_fraction=max_auc_extrap_fraction,
+                        max_aumc_extrap_fraction=max_aumc_extrap_fraction,
                         **extra_kwargs,
                     )[0]
                 )
@@ -739,11 +1277,17 @@ def CL_moments(
     dose: Any,
     *,
     tail: bool = True,
+    tail_method: TailMethod = "fraction",
     tail_fraction: float = 0.75,
+    tail_fraction_grid: tuple[float, ...] | None = None,
+    min_tail_points: int = 3,
+    max_auc_extrap_fraction: float | None = None,
+    max_aumc_extrap_fraction: float | None = None,
     bioavailability: Any = 1.0,
     sensitivity_analysis: bool = False,
     sensitivity_k: int = 1,
     iv_bolus: bool = False,
+    return_info: bool = False,
 ):
     r"""Compute systemic clearance from moment-based AUC.
 
@@ -770,8 +1314,33 @@ def CL_moments(
         Concentration-time profile.
     dose:
         Administered dose. May be numeric or a pint Quantity.
-    tail, tail_fraction:
-        Passed to :func:`moment` for ``AUC_inf``.
+    tail:
+        If True, include a terminal extrapolation; otherwise use the observed
+        sampled interval only.
+    tail_method:
+        ``"fraction"`` preserves the backward-compatible fixed ``tail_fraction``
+        policy.
+
+        ``"adaptive"`` applies an NCA heuristic that searches an admissible set
+        of terminal suffixes and ranks them using internal terminal log-linear fit
+        diagnostics, point-count preference, and leave-k sensitivity metadata.
+        It is not a structural-model fit and it does not encode agreement with
+        PKNCA or any other external tool.
+    tail_fraction:
+        Fixed terminal suffix start fraction used when ``tail_method="fraction"``.
+    tail_fraction_grid:
+        Optional candidate grid for ``tail_method="adaptive"``. Fractions are
+        deduplicated after conversion to suffix index sets.
+    min_tail_points:
+        Minimum number of positive finite terminal points required by the adaptive
+        selector.
+    max_auc_extrap_fraction, max_aumc_extrap_fraction:
+        Optional explicit acceptance limits for the fitted tail. If provided, the
+        selected tail is rejected when its extrapolated AUC or AUMC fraction
+        exceeds the corresponding threshold. Defaults remain ``None`` for backward
+        compatibility. These fractions are diagnostics of extrapolation burden;
+        ``aumc_extrap_fraction`` is especially important for ``Vss``-related
+        interpretation because AUMC weights late time strongly.
     bioavailability:
         Systemic bioavailability fraction ``F``. Must be finite and > 0.
         Defaults to 1.0 (IV or unknown). For extravascular profiles, supply
@@ -788,8 +1357,9 @@ def CL_moments(
         A high sensitivity index indicates that CL depends strongly on the
         specific terminal-tail points selected, which may signal an insufficient
         sampling horizon, a poorly fitted terminal phase, or a ``tail_fraction``
-        that includes non-terminal samples. In that case, review ``tail_fraction``
-        or extend the observation period.
+    that includes non-terminal samples. In that case, review ``tail_fraction``
+    or extend the observation period. This is a diagnostic of terminal-tail
+    dependence, not a proof of correctness.
 
         The ``iv_bolus`` filter is applied consistently inside every perturbed
         CL computation.
@@ -813,11 +1383,24 @@ def CL_moments(
         - backward-compatible calls.
 
         Requires at least 3 samples in (t, c) so that 2 remain after exclusion.
+    return_info:
+        If True, append a diagnostic info dictionary. Key fields include the
+        selected tail fraction and indices, ``lambda_z``, adjusted ``R^2``,
+        leave-k ``sensitivity``, ``auc_extrap_fraction``,
+        ``aumc_extrap_fraction``, and the confidence/tail-quality metadata
+        (``confidence`` and ``tail_quality_class``).
+
+        Confidence classes are diagnostic metadata only; they are not an
+        automatic rejection rule. Likewise, adaptive-vs-PKNCA disagreement is not
+        part of the selector and should be handled as report metadata outside this
+        function.
 
     Returns
     -------
-    CL or (CL, sensitivity)
-        Clearance, optionally with a dimensionless relative sensitivity measure.
+    CL or tuple
+        ``CL`` by default. If ``sensitivity_analysis=True``, returns
+        ``(CL, sensitivity)``. If ``return_info=True``, returns ``(CL, info)`` or
+        ``(CL, sensitivity, info)``.
 
     Examples
     --------
@@ -836,9 +1419,84 @@ def CL_moments(
     True
     """
     _validate_positive_scalar(dose, "dose")
+    tail_method = _validate_tail_method(tail_method)
     _F = _validate_bioavailability(bioavailability)
     t_m, c_m = _prepare_iv_bolus_profile(t, c, iv_bolus=iv_bolus)
-    AUC_inf = moment(t_m, c_m, moment_order=0, tail=tail, tail_fraction=tail_fraction)
+
+    tail_info: dict[str, Any] = {"tail_method": tail_method}
+    if tail and tail_method == "adaptive":
+        selection = _select_terminal_tail_adaptive(
+            t_m,
+            c_m,
+            tail_fraction_grid=tail_fraction_grid,
+            min_tail_points=min_tail_points,
+            sensitivity_k=sensitivity_k,
+            max_auc_extrap_fraction=max_auc_extrap_fraction,
+            max_aumc_extrap_fraction=max_aumc_extrap_fraction,
+        )
+        selected = selection["selected"]
+        AUC_inf = _moment_value_with_units(float(selected["auc_inf_num"]), t_m, c_m, moment_order=0)
+        tail_info.update(_tail_info_dict(selected, t_m, tail_method=tail_method))
+        tail_info.update(
+            {
+                "tail_fraction_grid": tuple(selection["tail_fraction_grid"]),
+                "tail_candidate_count": int(selection["unique_candidate_count"]),
+                "tail_candidates": [
+                    _tail_info_dict(candidate, t_m, tail_method=tail_method)
+                    for candidate in selection["candidates"]
+                ],
+                "tail_fallback_used": bool(selection["fallback_used"]),
+                "tail_fallback_reason": selection["fallback_reason"],
+                "tail_valid_post_tmax_candidate_count": int(selection["valid_post_tmax_candidate_count"]),
+                "tail_valid_candidate_count": int(selection["valid_candidate_count"]),
+                "tail_max_auc_extrap_fraction": selection["max_auc_extrap_fraction"],
+                "tail_max_aumc_extrap_fraction": selection["max_aumc_extrap_fraction"],
+            }
+        )
+    else:
+        AUC_inf = moment(t_m, c_m, moment_order=0, tail=tail, tail_fraction=tail_fraction)
+        if tail:
+            tail_diag = _fraction_tail_diagnostic(
+                t_m,
+                c_m,
+                tail_fraction=tail_fraction,
+                sensitivity_k=sensitivity_k,
+                max_auc_extrap_fraction=max_auc_extrap_fraction,
+                max_aumc_extrap_fraction=max_aumc_extrap_fraction,
+            )
+            if (
+                (max_auc_extrap_fraction is not None or max_aumc_extrap_fraction is not None)
+                and not tail_diag["valid"]
+            ):
+                raise ValueError(
+                    "Fixed tail_fraction did not satisfy the requested tail acceptance criteria: "
+                    f"{tail_diag['rejection_reason']}."
+                )
+            tail_info.update(_tail_info_dict(tail_diag, t_m, tail_method=tail_method))
+            tail_info.update(
+                {
+                    "tail_fallback_used": False,
+                    "tail_fallback_reason": None,
+                    "tail_valid_post_tmax_candidate_count": int(tail_diag["tail_starts_after_tmax"]),
+                    "tail_valid_candidate_count": 1,
+                    "tail_max_auc_extrap_fraction": _validate_optional_extrap_fraction(
+                        max_auc_extrap_fraction,
+                        "max_auc_extrap_fraction",
+                    ),
+                    "tail_max_aumc_extrap_fraction": _validate_optional_extrap_fraction(
+                        max_aumc_extrap_fraction,
+                        "max_aumc_extrap_fraction",
+                    ),
+                }
+            )
+        else:
+            tail_info.update(
+                {
+                    "tail_fraction_selected": float(tail_fraction),
+                    "n_tail_points": 0,
+                    "tail_indices": [],
+                }
+            )
     if float(strip_units_array(AUC_inf)) <= 0.0 or not np.isfinite(float(strip_units_array(AUC_inf))):
         raise ValueError(f"AUC_inf must be finite and > 0. Got {AUC_inf}.")
 
@@ -857,10 +1515,20 @@ def CL_moments(
             leave_k=sensitivity_k,
             tail=tail,
             tail_fraction=tail_fraction,
+            tail_method=tail_method,
+            tail_fraction_grid=tail_fraction_grid,
+            min_tail_points=min_tail_points,
+            max_auc_extrap_fraction=max_auc_extrap_fraction,
+            max_aumc_extrap_fraction=max_aumc_extrap_fraction,
             bioavailability=bioavailability,
             iv_bolus=iv_bolus,
         )
+        if return_info:
+            tail_info["sensitivity"] = sensitivity
+            return CL, sensitivity, tail_info
         return CL, sensitivity
+    if return_info:
+        return CL, tail_info
     return CL
 
 
@@ -871,11 +1539,17 @@ def Vss_moments(
     *,
     t_inf: Any = 0,
     tail: bool = True,
+    tail_method: TailMethod = "fraction",
     tail_fraction: float = 0.75,
+    tail_fraction_grid: tuple[float, ...] | None = None,
+    min_tail_points: int = 3,
+    max_auc_extrap_fraction: float | None = None,
+    max_aumc_extrap_fraction: float | None = None,
     bioavailability: Any = 1.0,
     sensitivity_analysis: bool = False,
     sensitivity_k: int = 1,
     iv_bolus: bool = False,
+    return_info: bool = False,
 ):
     r"""Compute IV steady-state volume of distribution from sampled moments.
 
@@ -909,8 +1583,32 @@ def Vss_moments(
         Administered IV dose.
     t_inf:
         Infusion duration. Use zero for IV bolus.
-    tail, tail_fraction:
-        Passed to :func:`moment` for AUC and AUMC.
+    tail:
+        If True, include a terminal extrapolation; otherwise use the observed
+        sampled interval only.
+    tail_method:
+        ``"fraction"`` preserves the backward-compatible fixed ``tail_fraction``
+        policy.
+
+        ``"adaptive"`` applies an NCA heuristic that selects a terminal suffix
+        from log-linear fit quality, point-count preference, and leave-k
+        sensitivity diagnostics. It does not optimize against structural truth or
+        external tool agreement.
+    tail_fraction:
+        Fixed terminal suffix start fraction used when ``tail_method="fraction"``.
+    tail_fraction_grid:
+        Optional adaptive candidate grid. Duplicate fractions mapping to the same
+        suffix are evaluated only once.
+    min_tail_points:
+        Minimum number of positive finite terminal points required by the adaptive
+        selector.
+    max_auc_extrap_fraction, max_aumc_extrap_fraction:
+        Optional explicit acceptance limits for the fitted tail. If provided, the
+        selected tail is rejected when its extrapolated AUC or AUMC fraction
+        exceeds the corresponding threshold. Defaults remain ``None``. These are
+        diagnostics of extrapolation burden; ``aumc_extrap_fraction`` deserves
+        particular attention for ``Vss_moments`` because late-time weighting makes
+        Vss more tail-dependent than CL.
     bioavailability:
         Bioavailability passed to :func:`CL_moments`.
     sensitivity_analysis:
@@ -920,7 +1618,8 @@ def Vss_moments(
         A high sensitivity index signals dependence on terminal-tail selection
         and should trigger review of ``tail_fraction`` or the sampling horizon.
         The ``iv_bolus`` filter is applied consistently inside every perturbed
-        Vss computation.
+        Vss computation. This remains a dependence diagnostic, not a proof of
+        correctness.
     sensitivity_k:
         Number of terminal-tail points removed in each sensitivity perturbation.
     iv_bolus:
@@ -934,12 +1633,23 @@ def Vss_moments(
         where the first sample is not at t = 0, or backward-compatible calls.
 
         Requires at least 3 samples in (t, c) so that 2 remain after exclusion.
+    return_info:
+        If True, append a diagnostics dictionary describing the selected terminal
+        region. Key fields include selected tail metadata, ``lambda_z``, adjusted
+        ``R^2``, leave-k ``sensitivity``, ``auc_extrap_fraction``,
+        ``aumc_extrap_fraction``, and confidence/tail-quality metadata.
+
+        The adaptive selector remains an NCA heuristic and does not fit a
+        structural model. Confidence classes are diagnostic metadata only, not an
+        automatic rejection rule. Adaptive-vs-PKNCA disagreement is report-only
+        validation metadata and should be computed outside this function.
 
     Returns
     -------
     tuple
         ``(Vss, AUC_inf, AUMC_inf, MRTsys, CL)``. If sensitivity is requested,
-        returns ``(Vss, AUC_inf, AUMC_inf, MRTsys, CL, sensitivity)``.
+        returns ``(Vss, AUC_inf, AUMC_inf, MRTsys, CL, sensitivity)``. If
+        ``return_info=True``, appends ``info`` at the end.
 
     Examples
     --------
@@ -962,11 +1672,98 @@ def Vss_moments(
     True
     """
     _validate_positive_scalar(dose, "dose")
+    tail_method = _validate_tail_method(tail_method)
     _validate_nonnegative_scalar(t_inf, "t_inf")
     t_m, c_m = _prepare_iv_bolus_profile(t, c, iv_bolus=iv_bolus)
 
-    AUC_inf = moment(t_m, c_m, moment_order=0, tail=tail, tail_fraction=tail_fraction)
-    AUMC_inf = moment(t_m, c_m, moment_order=1, tail=tail, tail_fraction=tail_fraction)
+    tail_info: dict[str, Any] = {"tail_method": tail_method}
+    cl_tail_info: dict[str, Any] | None = None
+    if tail and tail_method == "adaptive":
+        selection = _select_terminal_tail_adaptive(
+            t_m,
+            c_m,
+            tail_fraction_grid=tail_fraction_grid,
+            min_tail_points=min_tail_points,
+            sensitivity_k=sensitivity_k,
+            max_auc_extrap_fraction=max_auc_extrap_fraction,
+            max_aumc_extrap_fraction=max_aumc_extrap_fraction,
+        )
+        selected = selection["selected"]
+        AUC_inf = _moment_value_with_units(float(selected["auc_inf_num"]), t_m, c_m, moment_order=0)
+        AUMC_inf = _moment_value_with_units(float(selected["aumc_inf_num"]), t_m, c_m, moment_order=1)
+        tail_info.update(_tail_info_dict(selected, t_m, tail_method=tail_method))
+        tail_info.update(
+            {
+                "tail_fraction_grid": tuple(selection["tail_fraction_grid"]),
+                "tail_candidate_count": int(selection["unique_candidate_count"]),
+                "tail_candidates": [
+                    _tail_info_dict(candidate, t_m, tail_method=tail_method)
+                    for candidate in selection["candidates"]
+                ],
+                "tail_fallback_used": bool(selection["fallback_used"]),
+                "tail_fallback_reason": selection["fallback_reason"],
+                "tail_valid_post_tmax_candidate_count": int(selection["valid_post_tmax_candidate_count"]),
+                "tail_valid_candidate_count": int(selection["valid_candidate_count"]),
+                "tail_max_auc_extrap_fraction": selection["max_auc_extrap_fraction"],
+                "tail_max_aumc_extrap_fraction": selection["max_aumc_extrap_fraction"],
+            }
+        )
+        if return_info:
+            cl_selection = _select_terminal_tail_adaptive(
+                t_m,
+                c_m,
+                tail_fraction_grid=tail_fraction_grid,
+                min_tail_points=min_tail_points,
+                sensitivity_k=sensitivity_k,
+                max_auc_extrap_fraction=max_auc_extrap_fraction,
+                max_aumc_extrap_fraction=max_aumc_extrap_fraction,
+            )
+            cl_tail_info = _tail_info_dict(cl_selection["selected"], t_m, tail_method=tail_method)
+    else:
+        AUC_inf = moment(t_m, c_m, moment_order=0, tail=tail, tail_fraction=tail_fraction)
+        AUMC_inf = moment(t_m, c_m, moment_order=1, tail=tail, tail_fraction=tail_fraction)
+        if tail:
+            tail_diag = _fraction_tail_diagnostic(
+                t_m,
+                c_m,
+                tail_fraction=tail_fraction,
+                sensitivity_k=sensitivity_k,
+                max_auc_extrap_fraction=max_auc_extrap_fraction,
+                max_aumc_extrap_fraction=max_aumc_extrap_fraction,
+            )
+            if (
+                (max_auc_extrap_fraction is not None or max_aumc_extrap_fraction is not None)
+                and not tail_diag["valid"]
+            ):
+                raise ValueError(
+                    "Fixed tail_fraction did not satisfy the requested tail acceptance criteria: "
+                    f"{tail_diag['rejection_reason']}."
+                )
+            tail_info.update(_tail_info_dict(tail_diag, t_m, tail_method=tail_method))
+            tail_info.update(
+                {
+                    "tail_fallback_used": False,
+                    "tail_fallback_reason": None,
+                    "tail_valid_post_tmax_candidate_count": int(tail_diag["tail_starts_after_tmax"]),
+                    "tail_valid_candidate_count": 1,
+                    "tail_max_auc_extrap_fraction": _validate_optional_extrap_fraction(
+                        max_auc_extrap_fraction,
+                        "max_auc_extrap_fraction",
+                    ),
+                    "tail_max_aumc_extrap_fraction": _validate_optional_extrap_fraction(
+                        max_aumc_extrap_fraction,
+                        "max_aumc_extrap_fraction",
+                    ),
+                }
+            )
+        else:
+            tail_info.update(
+                {
+                    "tail_fraction_selected": float(tail_fraction),
+                    "n_tail_points": 0,
+                    "tail_indices": [],
+                }
+            )
     if float(strip_units_array(AUC_inf)) <= 0.0 or not np.isfinite(float(strip_units_array(AUC_inf))):
         raise ValueError(f"AUC_inf must be finite and > 0. Got {AUC_inf}.")
     if float(strip_units_array(AUMC_inf)) <= 0.0 or not np.isfinite(float(strip_units_array(AUMC_inf))):
@@ -975,19 +1772,13 @@ def Vss_moments(
     MRTsys = AUMC_inf / AUC_inf
     if float(strip_units_array(t_inf)) > 0.0:
         if is_quantity(MRTsys) and not is_quantity(t_inf):
-            t_inf = t_inf * MRTsys.units
+            t_inf = t_inf * getattr(MRTsys, "units")
         MRTsys = MRTsys - t_inf / 2.0
     if float(strip_units_array(MRTsys)) <= 0.0 or not np.isfinite(float(strip_units_array(MRTsys))):
         raise ValueError(f"MRTsys must be finite and > 0. Got {MRTsys}.")
 
-    # CL is computed from the already-filtered profile; iv_bolus=False avoids
-    # double-filtering (t_m does not contain t=0 when iv_bolus was True).
-    CL = CL_moments(
-        t_m, c_m, dose,
-        tail=tail, tail_fraction=tail_fraction,
-        bioavailability=bioavailability,
-        iv_bolus=False,
-    )
+    dose_eff = _quantity_default_dose(dose, AUC_inf)
+    CL = (_validate_bioavailability(bioavailability) * dose_eff) / AUC_inf
     Vss = CL * MRTsys
     if float(strip_units_array(Vss)) <= 0.0 or not np.isfinite(float(strip_units_array(Vss))):
         raise ValueError(f"Non-physical Vss: {Vss}.")
@@ -1003,11 +1794,31 @@ def Vss_moments(
             leave_k=sensitivity_k,
             tail=tail,
             tail_fraction=tail_fraction,
+            tail_method=tail_method,
+            tail_fraction_grid=tail_fraction_grid,
+            min_tail_points=min_tail_points,
+            max_auc_extrap_fraction=max_auc_extrap_fraction,
+            max_aumc_extrap_fraction=max_aumc_extrap_fraction,
             t_inf=t_inf,
             bioavailability=bioavailability,
             iv_bolus=iv_bolus,
         )
+        if return_info:
+            tail_info["sensitivity"] = sensitivity
+            if cl_tail_info is not None:
+                tail_info["cl_tail_info"] = cl_tail_info
+                tail_info["tail_selection_differs_from_cl"] = (
+                    tail_info["tail_indices"] != cl_tail_info["tail_indices"]
+                )
+            return (*out, sensitivity, tail_info)
         return (*out, sensitivity)
+    if return_info:
+        if cl_tail_info is not None:
+            tail_info["cl_tail_info"] = cl_tail_info
+            tail_info["tail_selection_differs_from_cl"] = (
+                tail_info["tail_indices"] != cl_tail_info["tail_indices"]
+            )
+        return (*out, tail_info)
     return out
 
 
@@ -1086,8 +1897,8 @@ def _estimate_lambdaz(
     """
     t_has_units = is_quantity(t)
     c_has_units = is_quantity(c)
-    t_arr = strip_units_array(t)
-    c_arr = strip_units_array(c)
+    t_arr = np.asarray(strip_units_array(t), dtype=float).ravel()
+    c_arr = np.asarray(strip_units_array(c), dtype=float).ravel()
     t_arr, c_arr = _validate_time_conc(t_arr, c_arr)
 
     valid_idx = np.where((c_arr > 0.0) & np.isfinite(c_arr) & np.isfinite(t_arr))[0]
@@ -1243,8 +2054,8 @@ def _terminal_leave_k_fits(
     """
     t_has_units = is_quantity(t)
     c_has_units = is_quantity(c)
-    t_arr = strip_units_array(t)
-    c_arr = strip_units_array(c)
+    t_arr = np.asarray(strip_units_array(t), dtype=float).ravel()
+    c_arr = np.asarray(strip_units_array(c), dtype=float).ravel()
     idx = np.asarray(base_fit["indices"], dtype=int)
     if idx.size <= leave_k:
         return []

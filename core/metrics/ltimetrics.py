@@ -1289,6 +1289,21 @@ def detect_flipflop_matrix(
       regimen, passing ``active_depot_idxs`` is the preferred usage.
     - The returned ``depot_idx_out`` should be passed to
       :func:`Vz_flipflop_matrix` when computing ``V_z`` under flip-flop.
+    
+    - This function does not inspect ``B``, ``u(t)``, ``A0``, or
+      ``state_jumps``. In extended mode, regimen dependence is represented
+      explicitly by ``active_depot_idxs`` or ``depot_idx``. Therefore, for
+      route-specific analyses the caller must pass the depot states that are
+      actually loaded by the regimen, whether loading occurs through continuous
+      inputs, initial conditions, or state jumps.
+    - If ``active_depot_idxs`` is omitted, the function performs a structural
+      comparison over all structurally active depots in ``K_ext``. This is useful
+      as a conservative structural diagnostic, but it is not equivalent to
+      detecting flip-flop for a specific administration regimen.
+    - The criterion compares the selected depot absorption rate with the slowest
+      positive decay rate of the internal PK block. It does not evaluate modal
+      residues for a particular observable/output; it assumes the selected depot
+      is relevant for the concentration profile under analysis.
     """
     K_has_units = _has_quantity_elements(K_core_or_ext)
     ka_has_units = is_quantity(ka)

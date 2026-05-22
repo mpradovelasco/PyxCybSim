@@ -39,28 +39,36 @@ If any required file is missing, stop and ask the user to provide it. Do not con
 
 ## Environment and command policy
 
-The project Conda environment is `om_env`.
+The project Conda environment is `om_env`. Use commands from the repository root and prefer the canonical agent tools under `tools/agent/` instead of manually composing equivalent commands.
 
-Use commands from the repository root. Do not run pytest from the user home directory.
-
-Preferred validation pattern:
+Preferred checks:
 
 ```powershell
-conda run -n om_env python -c "import sys; print(sys.executable)"
-conda run -n om_env python -m pytest tests core\llm\tests -m "sandbox and not slow" -vv -s --tb=short -x --basetemp=.pytest_tmp
+conda run -n om_env python tools/agent/env_check.py
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --maxfail 1
 ```
 
-If `conda run -n om_env ...` is unavailable in the current shell, an interactive shell may use:
+For focused work, run the narrowest relevant test path first:
 
 ```powershell
-conda activate om_env
-python -c "import sys; print(sys.executable)"
-python -m pytest tests core\llm\tests -m "sandbox and not slow" -vv -s --tb=short -x --basetemp=.pytest_tmp
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <focused-test-path-or-package> --maxfail 1
 ```
 
-Use `python -m pytest`, not bare `pytest`.
+For notebooks:
 
-For focused work, run the narrowest relevant test path first, then the broader sandbox suite.
+```powershell
+conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+```
+
+For external runtimes, run a preflight before expensive validation:
+
+```powershell
+conda run -n om_env python tools/agent/preflight_runtime.py r pknca
+conda run -n om_env python tools/agent/preflight_runtime.py modelica fmu
+conda run -n om_env python tools/agent/preflight_runtime.py jupyter
+```
+
+If `conda run -n om_env ...` is unavailable in the current shell, an interactive shell may use `conda activate om_env` followed by the same `python tools/agent/...` commands. Do not use bare `pytest` as the validation authority; use `tools/agent/run_tests.py` unless the user explicitly requests otherwise.
 
 Do not install dependencies or alter project code to mask an environment problem unless the user explicitly requests that.
 
@@ -88,6 +96,7 @@ At the end of the continuation session, report:
 
 - files changed;
 - validation commands run;
-- test results;
+- log paths and exit codes;
+- test/notebook results;
 - unresolved issues, if any;
 - whether a new session handoff note was created.

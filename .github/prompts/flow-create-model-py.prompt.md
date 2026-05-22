@@ -20,6 +20,7 @@ description: Create or revise a PyxCybSim Python model module from a template an
 - Preserve pint-based unit semantics and explicit conversion boundaries.
 - Prefer minimal, inspectable diffs and avoid unrelated reformatting.
 - State assumptions explicitly when required information is missing.
+- Use canonical `tools/agent/` scripts for validation when applicable.
 
 
 You are creating a **Python module**, not a notebook.
@@ -157,41 +158,44 @@ Suggested output structure
 
 ## PyxCybSim execution constraints
 
+This prompt narrows the working mode. The execution authority remains `.github/copilot-instructions.md`.
+
 - Start by identifying the affected architectural layer: foundations, domain model, scenario inputs, scenario execution, datasets/export, metrics, R/Modelica integration, tests, docs, or infrastructure.
 - Inspect the referenced files before editing. Treat user-provided files and project sources as authoritative.
 - Preserve separation between model definition, system instantiation, numerical execution, scenario orchestration, datasets/export, and metrics.
 - Preserve public APIs, import paths, units, dimensions, and numerical behavior unless the user explicitly requests a change.
 - Use minimal coherent diffs. Do not reformat or refactor unrelated files.
 - For Python code, prefer explicit contracts, top-level picklable functions when multiprocessing may apply, type hints where useful, concise technical docstrings, and deterministic behavior.
-- When adding or changing behavior, add or update the smallest relevant tests and state the exact validation command.
+- When validation is required, prefer the canonical scripts under `tools/agent/` instead of manually composing equivalent commands.
+- Do not convert environment/runtime failures into project-code changes. First distinguish missing packages, shell activation, R/PKNCA, OpenModelica/FMUs, permissions, stale outputs, or project logic.
 - If evidence is insufficient, stop and state exactly what is missing instead of inventing implementation details.
----
 
+---
 ## Mandatory execution validation before completion
 
 For Python module creation, extension, or review tasks that change code, do not finish after static edits only.
-Before reporting completion:
-
-1. Run the narrowest relevant validation first:
-   - import/smoke check for the edited module;
-   - focused pytest path covering the changed behavior;
-   - broader sandbox test subset when the change affects shared contracts.
-2. If a test or import fails, debug it in-place using the smallest coherent correction.
-3. Re-run the failing validation after each fix, then run the relevant focused validation again.
-4. Preserve public APIs, units, dimensions, numerical behavior, and deterministic execution unless the user explicitly requested a change.
-5. If validation is blocked by environment limitations, missing dependencies, missing data, permissions, or unavailable services, report the exact blocker, the attempted command, and the minimal user action required. Do not claim the code is validated.
-
-Preferred command pattern from the repository root:
+Use canonical tools from the repository root:
 
 ```powershell
-conda run -n om_env python -c "import sys; print(sys.executable)"
-conda run -n om_env python -m pytest <focused-test-path> -vv -s --tb=short -x --basetemp=.pytest_tmp
+conda run -n om_env python tools/agent/env_check.py
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <focused-test-path-or-package>
 ```
+
+Rules:
+1. Run the narrowest relevant validation first: import/smoke check if no focused test exists, then `tools/agent/run_tests.py --scope sandbox --paths ...` for the focused test path or affected package.
+2. Broaden only when justified by the change:
+   - pure cross-layer Python changes: `tools/agent/run_tests.py --scope sandbox-integration --paths ...`
+   - R/PKNCA changes: `tools/agent/preflight_runtime.py r pknca` followed by `tools/agent/run_tests.py --scope r --paths ...`
+   - Modelica/FMU changes: `tools/agent/preflight_runtime.py modelica fmu` followed by `tools/agent/run_tests.py --scope modelica --paths ...`
+   - LLM-local changes: `tools/agent/preflight_runtime.py llm` followed by `tools/agent/run_tests.py --scope llm --paths ...`
+3. If a test or import fails, debug using the smallest coherent correction and rerun the failing focused validation before broadening.
+4. Preserve public APIs, units, dimensions, numerical behavior, and deterministic execution unless the user explicitly requested a change.
+5. If validation is blocked, report the exact blocker, command, exit status, and log path. Do not claim validation success.
 
 Final response must include:
 - files changed;
-- validation commands run;
+- canonical command(s) run;
+- log path(s) and exit status;
 - errors found and fixes applied;
 - final validation status;
 - remaining limitations, if any.
-

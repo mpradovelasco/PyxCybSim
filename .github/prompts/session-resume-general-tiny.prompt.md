@@ -18,6 +18,7 @@ description: Minimal resume prompt with automatic file naming and enforced sessi
 - Preserve pint-based unit semantics and explicit conversion boundaries.
 - Prefer minimal, inspectable diffs and avoid unrelated reformatting.
 - State assumptions explicitly when required information is missing.
+- Use canonical `tools/agent/` scripts for validation when applicable.
 
 
 Use this prompt for the fastest possible continuation with minimal context.
@@ -44,6 +45,7 @@ Objetivo: [goal]
 Hecho: [done]  
 Pendiente: [next exact step]  
 Archivos: [path1], [path2]  
+Verificación: [canonical tools/agent command, log path, exit code | not run]  
 Restricciones: [minimal diff, preserve API, preserve units]
 
 ---
@@ -68,6 +70,7 @@ After execution:
    - Hecho
    - Pendiente
    - Archivos
+   - Verificación: canonical `tools/agent/` command, log path, exit code, or `not run`
    - Restricciones
 2. Derive the filename automatically from the content:
    - date = today unless the task already establishes a session date

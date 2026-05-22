@@ -18,6 +18,7 @@ description: Overlay for compact and consistent results presentation in notebook
 - Preserve pint-based unit semantics and explicit conversion boundaries.
 - Prefer minimal, inspectable diffs and avoid unrelated reformatting.
 - State assumptions explicitly when required information is missing.
+- Use canonical `tools/agent/` scripts for validation when applicable.
 
 
 Use this overlay when the notebook should improve or add result presentation while preserving the current workflow layer.
@@ -38,11 +39,11 @@ When applied:
 
 ## PyxCybSim execution constraints
 
-- Start by identifying the affected architectural layer: foundations, domain model, scenario inputs, scenario execution, datasets/export, metrics, R/Modelica integration, tests, docs, or infrastructure.
-- Inspect the referenced files before editing. Treat user-provided files and project sources as authoritative.
-- Preserve separation between model definition, system instantiation, numerical execution, scenario orchestration, datasets/export, and metrics.
-- Preserve public APIs, import paths, units, dimensions, and numerical behavior unless the user explicitly requests a change.
-- Use minimal coherent diffs. Do not reformat or refactor unrelated files.
-- For Python code, prefer explicit contracts, top-level picklable functions when multiprocessing may apply, type hints where useful, concise technical docstrings, and deterministic behavior.
-- When adding or changing behavior, add or update the smallest relevant tests and state the exact validation command.
-- If evidence is insufficient, stop and state exactly what is missing instead of inventing implementation details.
+This overlay refines presentation or intent only. It must not change the active workflow layer, validation layer, or scientific scope already selected by the base/model/workflow prompt.
+
+- Follow `.github/copilot-instructions.md` as the execution authority.
+- Preserve model definition, simulation execution, datasets/export, and metrics boundaries.
+- Reuse existing notebook state and outputs when the overlay only concerns presentation.
+- If the overlay modifies executable cells, inherit the notebook-validation contract from the active workflow and use `tools/agent/run_notebook.py` for final validation.
+- Use minimal coherent diffs and avoid unrelated refactoring.
+- If evidence is insufficient, stop and state exactly what is missing.

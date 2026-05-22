@@ -16,9 +16,27 @@
     {
       "id": "testFile",
       "type": "promptString",
-      "description": "Test file path relative to workspace (e.g. tests/test_linmodels.py)",
-      "default": "tests/test_linmodels.py"
-    }
+      "description": "Test file path relative to workspace",
+      "default": "tests/test_input_compiler_and_state_jumps.py"
+    },
+    {
+      "id": "notebookPath",
+      "type": "promptString",
+      "description": "Notebook path relative to workspace",
+      "default": "experiments/VdStudy/Vdis_BjornssonFull.ipynb"
+    },
+    {
+      "id": "notebookCellTimeout",
+      "type": "promptString",
+      "description": "Per-cell nbconvert timeout in seconds",
+      "default": "7200"
+    },
+    {
+      "id": "notebookCommandTimeout",
+      "type": "promptString",
+      "description": "Whole nbconvert subprocess timeout in seconds",
+      "default": "14400"
+    },
     {
       "id": "askPrompt",
       "type": "promptString",
@@ -28,16 +46,16 @@
   ],
   "tasks": [
     {
-      "label": "Ruff: Lint (PKMetrics)",
+      "label": "PyxCybSim: agent env check",
       "type": "shell",
-      "command": "${command:python.interpreterPath}",
+      "command": "conda",
       "args": [
-          "-m", "ruff", "check",
-          "PKMetrics",
-          "--force-exclude",
-          "--output-format=concise",
-          "--color=never"
-        ],
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/env_check.py"
+      ],
       "group": "build",
       "options": {
         "cwd": "${workspaceFolder}"
@@ -45,44 +63,410 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
       },
-      "problemMatcher": [
-      {
-        "owner": "python",
-        "fileLocation": ["absolute"],
-        "pattern": {
-          "regexp": "^(.+):(\\d+):(\\d+):\\s+(\\w+)\\s+(.*)$",
-          "file": 1,
-          "line": 2,
-          "column": 3,
-          "code": 4,
-          "message": 5
-        }
-      },
-      {
-        "owner": "python",
-        "fileLocation": ["absolute"],
-        "pattern": {
-          "regexp": "^(.+\\.ipynb):cell:(\\d+):(\\d+):\\s+(\\w+)\\s+(.*)$",
-          "file": 1,
-          "line": 2,
-          "column": 3,
-          "code": 4,
-          "message": 5
-        }
-      }
-     ]
+      "problemMatcher": []
     },
     {
-      "label": "Ruff: Format (PKMetrics)",
+      "label": "PyxCybSim: agent tests sandbox",
       "type": "shell",
-      "command": "${command:python.interpreterPath}",
+      "command": "conda",
       "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/run_tests.py",
+        "--scope",
+        "sandbox",
+        "--maxfail",
+        "1"
+      ],
+      "group": "test",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: agent tests sandbox integration",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/run_tests.py",
+        "--scope",
+        "sandbox-integration",
+        "--maxfail",
+        "1"
+      ],
+      "group": "test",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: agent tests focused file",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/run_tests.py",
+        "--scope",
+        "sandbox",
+        "--paths",
+        "${input:testFile}",
+        "--maxfail",
+        "1"
+      ],
+      "group": "test",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: agent tests focused file safe",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/run_tests.py",
+        "--scope",
+        "safe",
+        "--paths",
+        "${input:testFile}",
+        "--maxfail",
+        "1"
+      ],
+      "group": "test",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: inspect active notebook",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/inspect_notebook.py",
+        "${file}",
+        "--errors",
+        "--large-outputs"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: inspect prompted notebook",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/inspect_notebook.py",
+        "${input:notebookPath}",
+        "--errors",
+        "--large-outputs"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: run active notebook clear inplace",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/run_notebook.py",
+        "${file}",
+        "--clear-first",
+        "--inplace",
+        "--timeout",
+        "${input:notebookCellTimeout}",
+        "--command-timeout",
+        "${input:notebookCommandTimeout}"
+      ],
+      "group": "test",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: run prompted notebook clear inplace",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/run_notebook.py",
+        "${input:notebookPath}",
+        "--clear-first",
+        "--inplace",
+        "--timeout",
+        "${input:notebookCellTimeout}",
+        "--command-timeout",
+        "${input:notebookCommandTimeout}"
+      ],
+      "group": "test",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: agent preflight Jupyter",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/preflight_runtime.py",
+        "jupyter"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: agent preflight R/PKNCA",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/preflight_runtime.py",
+        "r",
+        "pknca"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: agent preflight Modelica/FMU",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/preflight_runtime.py",
+        "modelica",
+        "fmu"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: agent preflight LLM",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/preflight_runtime.py",
+        "llm"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Ruff: Lint (PyxCybSim)",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "-m",
+        "ruff",
+        "check",
+        "core",
+        "tests",
+        "scripts",
+        "tools",
+        "--force-exclude",
+        "--output-format=concise",
+        "--color=never"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": [
+        {
+          "owner": "python",
+          "fileLocation": [
+            "absolute"
+          ],
+          "pattern": {
+            "regexp": "^(.+):(\\\\d+):(\\\\d+):\\\\s+(\\\\w+)\\\\s+(.*)$",
+            "file": 1,
+            "line": 2,
+            "column": 3,
+            "code": 4,
+            "message": 5
+          }
+        },
+        {
+          "owner": "python",
+          "fileLocation": [
+            "absolute"
+          ],
+          "pattern": {
+            "regexp": "^(.+\\\\.ipynb):cell:(\\\\d+):(\\\\d+):\\\\s+(\\\\w+)\\\\s+(.*)$",
+            "file": 1,
+            "line": 2,
+            "column": 3,
+            "code": 4,
+            "message": 5
+          }
+        }
+      ]
+    },
+    {
+      "label": "Ruff: Format (PyxCybSim)",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
         "-m",
         "ruff",
         "format",
-        "PKMetrics",
+        "core",
+        "tests",
+        "scripts",
+        "tools",
         "--force-exclude"
       ],
       "group": "build",
@@ -92,19 +476,27 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
       },
       "problemMatcher": []
     },
     {
-      "label": "Ruff: Fix (PKMetrics)",
+      "label": "Ruff: Fix (PyxCybSim)",
       "type": "shell",
-      "command": "${command:python.interpreterPath}",
+      "command": "conda",
       "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
         "-m",
         "ruff",
         "check",
-        "PKMetrics",
+        "core",
+        "tests",
+        "scripts",
+        "tools",
         "--fix",
         "--force-exclude"
       ],
@@ -115,15 +507,20 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
       },
       "problemMatcher": []
     },
     {
       "label": "Ruff: Lint (Current File)",
       "type": "shell",
-      "command": "${command:python.interpreterPath}",
+      "command": "conda",
       "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
         "-m",
         "ruff",
         "check",
@@ -139,40 +536,49 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
       },
       "problemMatcher": [
-      {
-        "owner": "python",
-        "fileLocation": ["absolute"],
-        "pattern": {
-          "regexp": "^(.+):(\\d+):(\\d+):\\s+(\\w+)\\s+(.*)$",
-          "file": 1,
-          "line": 2,
-          "column": 3,
-          "code": 4,
-          "message": 5
+        {
+          "owner": "python",
+          "fileLocation": [
+            "absolute"
+          ],
+          "pattern": {
+            "regexp": "^(.+):(\\\\d+):(\\\\d+):\\\\s+(\\\\w+)\\\\s+(.*)$",
+            "file": 1,
+            "line": 2,
+            "column": 3,
+            "code": 4,
+            "message": 5
+          }
+        },
+        {
+          "owner": "python",
+          "fileLocation": [
+            "absolute"
+          ],
+          "pattern": {
+            "regexp": "^(.+\\\\.ipynb):cell:(\\\\d+):(\\\\d+):\\\\s+(\\\\w+)\\\\s+(.*)$",
+            "file": 1,
+            "line": 2,
+            "column": 3,
+            "code": 4,
+            "message": 5
+          }
         }
-      },
-      {
-        "owner": "python",
-        "fileLocation": ["absolute"],
-        "pattern": {
-          "regexp": "^(.+\\.ipynb):cell:(\\d+):(\\d+):\\s+(\\w+)\\s+(.*)$",
-          "file": 1,
-          "line": 2,
-          "column": 3,
-          "code": 4,
-          "message": 5
-        }
-      }
-     ]
+      ]
     },
     {
       "label": "Ruff: Format (Current File)",
       "type": "shell",
-      "command": "${command:python.interpreterPath}",
+      "command": "conda",
       "args": [
+        "run",
+        "-n",
+        "om_env",
+        "python",
         "-m",
         "ruff",
         "format",
@@ -186,37 +592,21 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "Pytest - Archivo específico",
-      "type": "shell",
-      "command": "${command:python.interpreterPath}",
-      "args": [
-        "-m",
-        "pytest",
-        "-q",
-        "${input:testFile}"
-      ],
-      "group": "test",
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
       },
       "problemMatcher": []
     },
     {
       "label": "FMU: List models (prompt roots)",
       "type": "shell",
-      "command": "${command:python.interpreterPath}",
+      "command": "conda",
       "args": [
-        "models_mo/export_fmu.py",
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "core/models_mo/export_fmu.py",
         "--list",
         "--roots",
         "${input:cybsimRoots}"
@@ -228,21 +618,24 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
       },
       "problemMatcher": []
     },
     {
       "label": "FMU: Export (prompt model, ME)",
       "type": "shell",
-      "command": "${command:python.interpreterPath}",
+      "command": "conda",
       "args": [
-        "models_mo/export_fmu.py",
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "core/models_mo/export_fmu.py",
         "--model",
         "${input:cybsimModel}",
         "--clean",
-        "--out",
-        "fmu",
         "--type",
         "me",
         "--version",
@@ -255,21 +648,24 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
       },
       "problemMatcher": []
     },
     {
       "label": "FMU: Export (prompt model, CS)",
       "type": "shell",
-      "command": "${command:python.interpreterPath}",
+      "command": "conda",
       "args": [
-        "models_mo/export_fmu.py",
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "core/models_mo/export_fmu.py",
         "--model",
         "${input:cybsimModel}",
         "--clean",
-        "--out",
-        "fmu",
         "--type",
         "cs",
         "--version",
@@ -282,19 +678,22 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
       },
       "problemMatcher": []
     },
     {
       "label": "FMU: Export (env CYBSIM_MODEL, ME)",
       "type": "shell",
-      "command": "${command:python.interpreterPath}",
+      "command": "conda",
       "args": [
-        "models_mo/export_fmu.py",
+        "run",
+        "-n",
+        "om_env",
+        "python",
+        "core/models_mo/export_fmu.py",
         "--clean",
-        "--out",
-        "fmu",
         "--type",
         "me",
         "--version",
@@ -307,12 +706,13 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
       },
       "problemMatcher": []
-    }
+    },
     {
-      "label": "AI: Ask (PKMetrics)",
+      "label": "AI: Ask (PyxCybSim)",
       "type": "shell",
       "command": "pwsh",
       "args": [
@@ -327,10 +727,11 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
       },
       "problemMatcher": []
-    }
+    },
     {
       "label": "AI: Ask about current file",
       "type": "shell",
@@ -338,7 +739,7 @@
       "args": [
         "-NoLogo",
         "-Command",
-        "ask \"Review the current file ${relativeFile}. Explain its purpose, main structure, and possible improvements.\""
+        "ask-file \"${file}\" \"Review this file. Explain its purpose, main structure, architectural layer, and possible improvements.\""
       ],
       "group": "build",
       "options": {
@@ -347,7 +748,29 @@
       "presentation": {
         "echo": true,
         "reveal": "always",
-        "panel": "shared"
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "AI: Explain last command",
+      "type": "shell",
+      "command": "pwsh",
+      "args": [
+        "-NoLogo",
+        "-Command",
+        "ask-last"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
       },
       "problemMatcher": []
     }

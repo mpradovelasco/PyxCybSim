@@ -18,6 +18,7 @@ description: Close an iterative notebook session and persist a reusable summary 
 - Preserve pint-based unit semantics and explicit conversion boundaries.
 - Prefer minimal, inspectable diffs and avoid unrelated reformatting.
 - State assumptions explicitly when required information is missing.
+- Use canonical `tools/agent/` scripts for validation when applicable.
 
 
 Use this prompt at the END of an iterative notebook workflow.
@@ -47,6 +48,7 @@ Use this prompt at the END of an iterative notebook workflow.
 ### Progress
 - What already works
 - What has been validated
+- Canonical `tools/agent/` commands run, with log paths and exit codes
 - What assumptions are now fixed
 
 ### Issues
@@ -121,9 +123,11 @@ Estado actual:
 Contexto:
 - Notebook:
 - Archivos:
+- Validación: [canonical command, log path, exit code | not run]
 
 Restricciones:
 - [units / architecture / solver / minimal diff]
 
 Notas:
 - [technical decisions or validation notes]
+- [remaining validation limitations, if any]

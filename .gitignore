@@ -33,6 +33,7 @@ venv/
 /experiments/sim_output
 /artifacts/txt
 /artifacts/sources_bundles
+/notes/agent-runs
 
 # ========================================================
 # Local caches

@@ -1,37 +1,158 @@
 ﻿Árbol de: C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim
-Profundidad máxima: 3
-Generado: 2026-04-19 18:21:37
+Profundidad máxima: 5
+Generado: 2026-05-22 17:46:58
 ======================================================================
+├── .aider.tags.cache.v4/
+│   └── cache.db
+├── .github/
+│   ├── prompts/
+│   │   ├── action-extend.prompt.md
+│   │   ├── action-refactor-section.prompt.md
+│   │   ├── action-start.prompt.md
+│   │   ├── create-model-hybrid.prompt.md
+│   │   ├── create-model-lti-mammillary.prompt.md
+│   │   ├── create-model-lti-pbpk-flt.prompt.md
+│   │   ├── create-model-lti.prompt.md
+│   │   ├── create-model-nl.prompt.md
+│   │   ├── flow-create-model-py.prompt.md
+│   │   ├── flow-datasets.prompt.md
+│   │   ├── flow-metrics-lti.prompt.md
+│   │   ├── flow-model-lti.prompt.md
+│   │   ├── flow-model-nl.prompt.md
+│   │   ├── flow-pknca.prompt.md
+│   │   ├── flow-sim-hybrid.prompt.md
+│   │   ├── flow-sim-lti.prompt.md
+│   │   ├── flow-sim-nl.prompt.md
+│   │   ├── flow-study.prompt.md
+│   │   ├── flow-sweeps.prompt.md
+│   │   ├── model-bjornsson-lti.prompt.md
+│   │   ├── model-generic-from-attached-module.prompt.md
+│   │   ├── model-straube-lti.prompt.md
+│   │   ├── model-straube-nl.prompt.md
+│   │   ├── module-create-python.prompt.md
+│   │   ├── module-extend-python.prompt.md
+│   │   ├── module-review-python.prompt.md
+│   │   ├── notebook-baseline-evaluation-from-module.prompt.md
+│   │   ├── notebook-model-evaluation-from-module.prompt.md
+│   │   ├── overlay-hierarchy.prompt.md
+│   │   ├── overlay-op.prompt.md
+│   │   ├── overlay-results.prompt.md
+│   │   ├── review-domain-nb.prompt.md
+│   │   ├── review-failing-nb.prompt.md
+│   │   ├── session-close-general.prompt.md
+│   │   ├── session-close-iterative-notebook.prompt.md
+│   │   ├── session-handoff-continue.prompt.md
+│   │   ├── session-resume-general-short.prompt.md
+│   │   └── session-resume-general-tiny.prompt.md
+│   └── copilot-instructions.md
+├── .pytest_tmp/
+│   ├── test_build_clean_r_env_can_app0/
+│   │   └── R-4.5.3/
+│   │       └── bin/
+│   │           └── x64/
+│   ├── test_build_clean_r_env_can_appcurrent/
+│   │   └── R-4.5.3/
+│   │       └── bin/
+│   │           └── x64/
+│   ├── test_build_clean_r_env_sets_ex0/
+│   │   ├── R-4.5.3/
+│   │   │   └── bin/
+│   │   │       └── x64/
+│   │   └── win-library/
+│   │       └── 4.5/
+│   ├── test_build_clean_r_env_sets_excurrent/
+│   │   ├── R-4.5.3/
+│   │   │   └── bin/
+│   │   │       └── x64/
+│   │   └── win-library/
+│   │       └── 4.5/
+│   ├── test_resolve_preferred_r_lib_f0/
+│   │   ├── lib1/
+│   │   └── lib2/
+│   ├── test_resolve_preferred_r_lib_fcurrent/
+│   │   ├── lib1/
+│   │   └── lib2/
+│   ├── test_resolve_preferred_r_lib_p0/
+│   │   ├── lib1/
+│   │   └── userlib/
+│   ├── test_resolve_preferred_r_lib_pcurrent/
+│   │   ├── lib1/
+│   │   └── userlib/
+│   ├── test_resolve_preferred_r_lib_r0/
+│   └── test_resolve_preferred_r_lib_rcurrent/
+├── .vscode/
+│   ├── launch.json
+│   ├── settings.json
+│   └── tasks.json
 ├── ai-shell/
 │   ├── bin/
+│   │   ├── ai-arch.ps1
+│   │   ├── ai-plan.ps1
 │   │   ├── ai-status.ps1
-│   │   ├── ask.ps1
 │   │   ├── ask-cmd.ps1
 │   │   ├── ask-file.ps1
 │   │   ├── ask-last.ps1
+│   │   ├── ask.ps1
 │   │   └── explain.ps1
 │   ├── config/
 │   │   ├── ai-shell.ps1
 │   │   ├── backend.ps1
 │   │   └── user.local.ps1
-│   └── logs/
-│       ├── ask-20260409.log
-│       ├── ask-20260413.log
-│       ├── ask-20260416.log
-│       └── ask-20260418.log
+│   ├── logs/
+│   │   ├── ask-20260409.log
+│   │   ├── ask-20260413.log
+│   │   ├── ask-20260416.log
+│   │   ├── ask-20260418.log
+│   │   ├── ask-20260419.log
+│   │   └── ask-20260421.log
+│   └── prompts/
+│       ├── profiles/
+│       │   ├── architect.md
+│       │   ├── ask.md
+│       │   ├── plan.md
+│       │   ├── refactor.md
+│       │   └── verify.md
+│       └── system/
+│           ├── pyxcybsim-core.md
+│           └── shared-coding-conventions.md
 ├── ai-shell-deploy/
 │   ├── templates/
+│   │   ├── prompts/
+│   │   │   ├── profiles/
+│   │   │   │   ├── architect.md
+│   │   │   │   ├── ask.md
+│   │   │   │   ├── plan.md
+│   │   │   │   ├── refactor.md
+│   │   │   │   └── verify.md
+│   │   │   └── system/
+│   │   │       ├── pyxcybsim-core.md
+│   │   │       └── shared-coding-conventions.md
+│   │   ├── ai-arch.ps1
+│   │   ├── ai-plan.ps1
 │   │   ├── ai-shell.ps1
 │   │   ├── ai-status.ps1
-│   │   ├── ask.ps1
+│   │   ├── aider.conf.yml
 │   │   ├── ask-cmd.ps1
 │   │   ├── ask-file.ps1
 │   │   ├── ask-last.ps1
+│   │   ├── ask.ps1
 │   │   ├── backend.ps1
 │   │   ├── explain.ps1
 │   │   ├── profile.block.ps1
 │   │   └── user.local.template.ps1
 │   └── install-ai-shell.ps1
+├── artifacts/
+│   ├── sources_bundles/
+│   │   ├── 01_foundations.txt
+│   │   ├── 02_domain_models.txt
+│   │   ├── 03_scenarios_inputs.txt
+│   │   ├── 04_scenarios_execution.txt
+│   │   ├── 05_metrics_r.txt
+│   │   ├── 07_tests.txt
+│   │   ├── 99_unassigned.txt
+│   │   ├── INDEX.md
+│   │   └── manifest.json
+│   └── txt/
 ├── core/
 │   ├── config/
 │   │   └── paths.py
@@ -58,20 +179,28 @@ Generado: 2026-04-19 18:21:37
 │   ├── models_mo/
 │   │   ├── models/
 │   │   │   └── fmu/
-│   │   ├── .gitkeep
+│   │   │       └── Ryu2022/
+│   │   │           ├── CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod_FMU.libs
+│   │   │           ├── CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod_FMU.log
+│   │   │           ├── CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod_FMU.makefile
+│   │   │           ├── CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod_info.json
+│   │   │           ├── CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu
+│   │   │           ├── CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.log
+│   │   │           └── index.html
 │   │   ├── __init__.py
+│   │   ├── .gitkeep
 │   │   ├── export_fmu.py
 │   │   └── fmu_tools.py
 │   ├── models_py/
 │   │   ├── models/
 │   │   │   ├── __init__.py
 │   │   │   ├── bjornssonLTI.py
-│   │   │   ├── modelLTI.py
 │   │   │   ├── modelLTI_mammillary.py
 │   │   │   ├── modelLTI_pbpk_flt.py
+│   │   │   ├── modelLTI.py
 │   │   │   ├── modelNL.py
-│   │   │   ├── straubeLTI.py
 │   │   │   ├── straubeLTI_lymph.py
+│   │   │   ├── straubeLTI.py
 │   │   │   └── straubeNL.py
 │   │   ├── __init__.py
 │   │   ├── hybridmodels.py
@@ -84,8 +213,8 @@ Generado: 2026-04-19 18:21:37
 │   │   ├── __init__.py
 │   │   ├── core.py
 │   │   ├── pknca_wrapper.py
-│   │   ├── utils.py
-│   │   └── utils_r_system.py
+│   │   ├── utils_r_system.py
+│   │   └── utils.py
 │   ├── modules_py/
 │   │   ├── __init__.py
 │   │   ├── benchmarks.py
@@ -96,9 +225,9 @@ Generado: 2026-04-19 18:21:37
 │   ├── scenarios/
 │   │   ├── engines/
 │   │   │   ├── __init__.py
-│   │   │   ├── simulation_manager.py
 │   │   │   ├── simulation_manager_nl.py
-│   │   │   └── simulation_manager_split.py
+│   │   │   ├── simulation_manager_split.py
+│   │   │   └── simulation_manager.py
 │   │   ├── __init__.py
 │   │   ├── datasets.py
 │   │   ├── dose_events.py
@@ -113,24 +242,688 @@ Generado: 2026-04-19 18:21:37
 │   │   └── sweeps.py
 │   ├── __init__.py
 │   └── api.py
+├── CybSim/
+│   ├── .github/
+│   │   └── workflows/
+│   │       └── backup-daily.yml
+│   ├── Algsystems/
+│   │   ├── Effects/
+│   │   │   ├── package.mo
+│   │   │   ├── package.order
+│   │   │   ├── PD.mo
+│   │   │   └── RD.mo
+│   │   ├── Adapters.mo
+│   │   ├── Clocked.mo
+│   │   ├── Features.mo
+│   │   ├── Hybrid.mo
+│   │   ├── Icons.mo
+│   │   ├── Interfaces.mo
+│   │   ├── Internal.mo
+│   │   ├── Logical.mo
+│   │   ├── package.mo
+│   │   ├── package.order
+│   │   ├── PKmetrics.mo
+│   │   ├── SignalTools.mo
+│   │   └── Transformations.mo
+│   ├── Artsystems/
+│   │   ├── Dialysis/
+│   │   │   ├── Ideal.mo
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── DrugSystems/
+│   │   │   ├── Ideal.mo
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── Pumps/
+│   │   │   ├── Ideal.mo
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── VascularDevices/
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── Icons.mo
+│   │   ├── Interfaces.mo
+│   │   ├── package.mo
+│   │   ├── package.order
+│   │   └── Virtual.mo
+│   ├── BioData/
+│   │   ├── Biochemical.mo
+│   │   ├── Interfaces.mo
+│   │   ├── IVIVEx.mo
+│   │   ├── package.mo
+│   │   ├── package.order
+│   │   ├── Physicochemical.mo
+│   │   ├── Physiology.mo
+│   │   └── Scaling.mo
+│   ├── Biosystems/
+│   │   ├── DBio/
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── LBio/
+│   │   │   ├── Tissues/
+│   │   │   │   ├── package.bak-mo
+│   │   │   │   └── package.order
+│   │   │   ├── Basic.bak-mo
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── PBPK/
+│   │   │   ├── Systems/
+│   │   │   │   ├── package.mo
+│   │   │   │   └── package.order
+│   │   │   ├── Tissues/
+│   │   │   │   ├── FunctionalCellsGroups.mo
+│   │   │   │   ├── MultCompartmental.mo
+│   │   │   │   ├── package.mo
+│   │   │   │   └── package.order
+│   │   │   ├── Basic.mo
+│   │   │   ├── Ideal.mo
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── Icons.mo
+│   │   ├── package.mo
+│   │   └── package.order
+│   ├── Math/
+│   │   ├── DataFunctions.mo
+│   │   ├── genFunctions.mo
+│   │   ├── Geometry.mo
+│   │   ├── Interfaces.mo
+│   │   ├── package.mo
+│   │   ├── package.order
+│   │   └── Random.mo
+│   ├── Mechanisms/
+│   │   ├── BdaryRegion/
+│   │   │   ├── UserMech/
+│   │   │   │   ├── GeneralCases/
+│   │   │   │   │   ├── package.mo
+│   │   │   │   │   └── package.order
+│   │   │   │   ├── package.mo
+│   │   │   │   └── package.order
+│   │   │   ├── FullMech.mo
+│   │   │   ├── Interfaces.mo
+│   │   │   ├── package.mo
+│   │   │   ├── package.order
+│   │   │   └── PartialMech.mo
+│   │   ├── TubRegion/
+│   │   │   ├── UserMech/
+│   │   │   │   ├── GeneralCases/
+│   │   │   │   │   ├── package.mo
+│   │   │   │   │   └── package.order
+│   │   │   │   ├── package.mo
+│   │   │   │   └── package.order
+│   │   │   ├── FullMech.mo
+│   │   │   ├── Interfaces.mo
+│   │   │   ├── package.mo
+│   │   │   ├── package.order
+│   │   │   └── PartialMech.mo
+│   │   ├── VolRegion/
+│   │   │   ├── UserMech/
+│   │   │   │   ├── GeneralCases/
+│   │   │   │   │   ├── package.mo
+│   │   │   │   │   └── package.order
+│   │   │   │   ├── SystemsBiologyCases/
+│   │   │   │   │   ├── package.mo
+│   │   │   │   │   └── package.order
+│   │   │   │   ├── package.mo
+│   │   │   │   └── package.order
+│   │   │   ├── FullMech.mo
+│   │   │   ├── Interfaces.mo
+│   │   │   ├── package.mo
+│   │   │   ├── package.order
+│   │   │   ├── PartialMech.mo
+│   │   │   └── SignalsPathways.mo
+│   │   ├── Deffs.mo
+│   │   ├── package.mo
+│   │   ├── package.order
+│   │   └── Utilities.mo
+│   ├── ModelBuilding/
+│   │   ├── Templates/
+│   │   │   ├── emptyPBPKframe.mo
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── BioInputs.mo
+│   │   ├── Icons.mo
+│   │   ├── Interfaces.mo
+│   │   ├── Operation.mo
+│   │   ├── package.mo
+│   │   ├── package.order
+│   │   ├── Population.mo
+│   │   ├── Uncertainty.mo
+│   │   └── Utilities.mo
+│   ├── Optimization/
+│   │   ├── Posology/
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── Interfaces.mo
+│   │   ├── package.mo
+│   │   ├── package.order
+│   │   └── Population.mo
+│   ├── QualifiedModels/
+│   │   ├── package.mo
+│   │   └── package.order
+│   ├── Resources/
+│   │   └── Images/
+│   │       ├── Algsystems/
+│   │       │   └── tabSource.png
+│   │       └── Artsystems/
+│   │           ├── drugForm.png
+│   │           └── idealRate.png
+│   ├── Test/
+│   │   ├── frmdrBischofSim.mo
+│   │   ├── frmdrBischofSimMcr.mo
+│   │   ├── frmdrF2cmp.mo
+│   │   ├── frmdrF2cmpLivGut.mo
+│   │   ├── frmdrF2cmpLivGutClock.mo
+│   │   ├── frmdrF2cmpLivGutMetrics.mo
+│   │   ├── frmdrF2cmpWLogic.mo
+│   │   ├── frmdrF2cmpWOtherSgn.mo
+│   │   ├── frmInertialSource4FLT.mo
+│   │   ├── frmStaticSource4FLT.mo
+│   │   ├── package.mo
+│   │   ├── package.order
+│   │   └── RyuPBPKframe.mo
+│   ├── UseCases/
+│   │   ├── Internal/
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── Papers/
+│   │   │   ├── LBio/
+│   │   │   │   ├── package.mo
+│   │   │   │   └── package.order
+│   │   │   ├── PBPK/
+│   │   │   │   ├── frmADPStrepMi2024.mo
+│   │   │   │   ├── frmMinRecUpton2004.mo
+│   │   │   │   ├── frmRyu2022.mo
+│   │   │   │   ├── frmRyu2022MDZ.mo
+│   │   │   │   ├── frmUtsey2020CAF.mo
+│   │   │   │   ├── package.mo
+│   │   │   │   ├── package.order
+│   │   │   │   └── PKmetricsOne.mo
+│   │   │   ├── package.mo
+│   │   │   └── package.order
+│   │   ├── package.mo
+│   │   └── package.order
+│   ├── User/
+│   │   ├── Algsystems.mo
+│   │   ├── BioData.mo
+│   │   ├── Methods.mo
+│   │   ├── package.mo
+│   │   └── package.order
+│   ├── .gitignore
+│   ├── Interfaces.mo
+│   ├── package.mo
+│   ├── package.order
+│   ├── Properties.mo
+│   ├── README.md
+│   └── Units.mo
 ├── data/
 │   ├── tutorial/
 │   │   ├── straube_nonmem.csv
 │   │   ├── straube_nonmem.mat
 │   │   ├── straube_nonmem.xlsx
-│   │   ├── straube_pknca.mat
-│   │   ├── straube_pknca.xlsx
 │   │   ├── straube_pknca_conc.csv
-│   │   └── straube_pknca_dose.csv
-│   ├── VdStraube/
-│   │   ├── figures/
-│   │   │   └── .gitkeep
-│   │   └── Resultados_NCA_Straube.xlsx
+│   │   ├── straube_pknca_dose.csv
+│   │   ├── straube_pknca.mat
+│   │   └── straube_pknca.xlsx
 │   └── .gitkeep
 ├── doc/
 │   ├── AI_SHELL_POWERSHELL_COMMANDS.md
 │   └── PKMetricsDoc.pdf
+├── DocSources/
+│   ├── _minted/
+│   │   ├── _FAD58DE7366495DB4650CFEFAC2FCD61.index.minted
+│   │   ├── 00369B349439B330FF1B93559205C198.highlight.minted
+│   │   ├── 00A199CF2F74C1564D74E3126C17B687.highlight.minted
+│   │   ├── 01B0BBF8D7EDE388339158CF9238AD7D.highlight.minted
+│   │   ├── 02D0D6D6E04BA45FEBDB1EC72B91F642.highlight.minted
+│   │   ├── 0517F402E160CCEE11FD7341036A82DE.highlight.minted
+│   │   ├── 055FEE024CE9523576F56029CDCF35CD.highlight.minted
+│   │   ├── 057C4681F954BB4FFDDB449A749FE263.highlight.minted
+│   │   ├── 05DB8CFF263F6874BF5BFAF48D3D719F.highlight.minted
+│   │   ├── 0768D0D6068287CAA0B0BE413FDAAD12.highlight.minted
+│   │   ├── 076C074B87C0271983D6BE219D21DE50.highlight.minted
+│   │   ├── 076C59111A44CFE9FCA048ABC5A8F8C9.highlight.minted
+│   │   ├── 0A6AFE87CD2483FAEDB776FD8C5EE357.highlight.minted
+│   │   ├── 0C0E7A089396925B38C2DDFCBFB854EA.highlight.minted
+│   │   ├── 0F5AE1B096C2A3C7B25E1F913B864E7B.highlight.minted
+│   │   ├── 0FEB41745C7A33B84F6826E758494576.highlight.minted
+│   │   ├── 102369FEEDD73FCF340BA7266FEEE253.highlight.minted
+│   │   ├── 10C975566CAB100C8CAC5166155EC35F.highlight.minted
+│   │   ├── 11558201356E39A0D3916AC1C30B00B4.highlight.minted
+│   │   ├── 1205C372F045BAFC2ABA00AD9E287E28.highlight.minted
+│   │   ├── 13C0B2EE1C962F50BD7BBBB83946A1EA.highlight.minted
+│   │   ├── 1487B16B1AA5EA5CBBCE20F822B690E9.highlight.minted
+│   │   ├── 15E5B07C17D093CA8C63712B026647B6.highlight.minted
+│   │   ├── 163B1E7A3798618CE600AE5F6E3B66DB.highlight.minted
+│   │   ├── 169294CD687603D8601000F6B6AD4E01.highlight.minted
+│   │   ├── 16F056A587A59629BB96E3C788A3B7B1.highlight.minted
+│   │   ├── 1A0AB48E4A6CABF65AA857D2598E29B4.highlight.minted
+│   │   ├── 1A3D0E8B655BA4D3659965916165E5B4.highlight.minted
+│   │   ├── 1B4B2491BC455195CEC646DAFE34B741.highlight.minted
+│   │   ├── 1C854D183C99B50550D8E3B45C41F399.highlight.minted
+│   │   ├── 1DF70599D10514EEBCA06739C6DB985C.highlight.minted
+│   │   ├── 1E11E8272B414B868BE728E7ABEBE4AC.highlight.minted
+│   │   ├── 1E4B1F6DB51B2F1BE80D308B94ECDD13.highlight.minted
+│   │   ├── 1E59CB1E8509C4BBD40C77A8EBB441B5.highlight.minted
+│   │   ├── 1F635116204FC5D07A05B9AECAA273EE.highlight.minted
+│   │   ├── 201570FA5123A0BB8B46D86B593C50CB.highlight.minted
+│   │   ├── 213063F2AF43DB9F5D497F3B4E587B8C.highlight.minted
+│   │   ├── 2276DC622E96481442D688F0C0B33EAA.highlight.minted
+│   │   ├── 2354BF4F2395AC9EDAD7196689F13E44.highlight.minted
+│   │   ├── 23EB57F14E509C42CD3D567523F03ACE.highlight.minted
+│   │   ├── 23ED1938D746EF14837F5A2904177D1B.highlight.minted
+│   │   ├── 23FA01380E1B616874DC827E78130318.highlight.minted
+│   │   ├── 240F95D80FD57D3E5B916CFB7760D1D1.highlight.minted
+│   │   ├── 2468C8842A88891B2458696362FAB3C6.highlight.minted
+│   │   ├── 25A7FE9BA401D709294F7BB958C5C722.highlight.minted
+│   │   ├── 2734C6D690409B0AB773EDD105982B99.highlight.minted
+│   │   ├── 2950433CF98BDA8009D184A87E6AFF29.highlight.minted
+│   │   ├── 2A874D1E1CC674E11AEF6F6756EB7C47.highlight.minted
+│   │   ├── 2BD937B4F7BDF3B8068DE77993712C80.highlight.minted
+│   │   ├── 2CDC4E8C1FA034AE652E3FFB73B88D55.highlight.minted
+│   │   ├── 2D1B685D11C5529812F9DDE3A57B9DC4.highlight.minted
+│   │   ├── 2D94B66F738219E3CB6E7DC8D22AFB8B.highlight.minted
+│   │   ├── 2EBE9F62E4F3E1784F971E143902ED40.highlight.minted
+│   │   ├── 2FD8B4A8C9D0A79892BC7F07FDE9A6CE.highlight.minted
+│   │   ├── 300D5089DA261A97E45A24C10453F2D0.highlight.minted
+│   │   ├── 30278B8D87D37F516486EEDA7EE62586.highlight.minted
+│   │   ├── 32D4FFF797C61FDDC40B1617689628DC.highlight.minted
+│   │   ├── 33ED2B7CA337082AC2587E131A7F4392.highlight.minted
+│   │   ├── 34CE811DF819315D8653213AC4EEE79C.highlight.minted
+│   │   ├── 3602C925CE53D26C273958834073B54E.highlight.minted
+│   │   ├── 360CF604F122F8CC7705BB675AD3EA18.highlight.minted
+│   │   ├── 367A89CFEC2D18AE1CE7DB5FA54FDCF7.highlight.minted
+│   │   ├── 384420BFCC98873C2B83D2303FF8B581.highlight.minted
+│   │   ├── 3A4B339F1831994E0581A1FD7637508C.highlight.minted
+│   │   ├── 3C7DF1F1EDB1EFB5253D63BE0480D40A.highlight.minted
+│   │   ├── 3DE50135B8784CE24E7583165C0F3BA8.highlight.minted
+│   │   ├── 3E7CB33287E90FB21DC19ECCDB38BDF7.highlight.minted
+│   │   ├── 3EB2CD0985A232C78F09AA3A652FB224.highlight.minted
+│   │   ├── 3F249A23CE93F4BD9B13C14211A659F8.highlight.minted
+│   │   ├── 3F9C9F2DAD8CCCDD73A2D0810EFA5E08.highlight.minted
+│   │   ├── 411CC35C2D7AB5D850EA0F9C5B35D94D.highlight.minted
+│   │   ├── 41AD417CF397C4D818CED8C42E675F13.highlight.minted
+│   │   ├── 43077DB24348B035ACDBC3C96CCCDE3D.highlight.minted
+│   │   ├── 444E58675A238DB6FF5439A683C21585.highlight.minted
+│   │   ├── 4538C3840171DD8D2FB5B909365A4AC3.highlight.minted
+│   │   ├── 46288CD0E87803F1047529BCAEC42439.highlight.minted
+│   │   ├── 4631CB5E70264492E1DF83A46DA5F4E8.highlight.minted
+│   │   ├── 4648E934309AE04F326CDFDF9638A94C.highlight.minted
+│   │   ├── 467C2E55ADF0054F1FFCA9DBE7C16971.highlight.minted
+│   │   ├── 4788DE78450FF59FC5E1964DFF19D909.highlight.minted
+│   │   ├── 479CC597F74DFA28A909EA4FA374CD71.highlight.minted
+│   │   ├── 48249B551CE2ABA5B4D6D93D32CE765D.highlight.minted
+│   │   ├── 488241D9404F5D2DDCB2FDC28FD774EA.highlight.minted
+│   │   ├── 48EC64CD351EAA4B9512071CA3A960CF.highlight.minted
+│   │   ├── 48EF35F59D8A0F95450D7518B0C6DA0C.highlight.minted
+│   │   ├── 48F0A25BFD7C7BBDB78C64F733114BB6.highlight.minted
+│   │   ├── 4944FE9F5B940FEC22414764D81C12B4.highlight.minted
+│   │   ├── 4C465F2A572766813CD2A8B27F4A9081.highlight.minted
+│   │   ├── 4C5CD07D0517F7E00D858F39196C87D3.highlight.minted
+│   │   ├── 4CA518A66438F2313DD02A47692D682A.highlight.minted
+│   │   ├── 4D1FAAF4AC31900DBCA3B5B5189ED695.highlight.minted
+│   │   ├── 4E29FE369E96A412E57AEFE32DF95B25.highlight.minted
+│   │   ├── 4FD437880FE7140C6800F5F07E2E19F6.highlight.minted
+│   │   ├── 50899223539908D1C409A4385BC9D14C.highlight.minted
+│   │   ├── 5197330C2B519800DCC79A30E8C83CBC.highlight.minted
+│   │   ├── 54839EEA576DCE20CEAE2E551DF8896B.highlight.minted
+│   │   ├── 591F2E384840D94AB92F8D87418B6B7D.highlight.minted
+│   │   ├── 5A5061ABF71A3C3BCAC77476240E1520.highlight.minted
+│   │   ├── 5AE605B1D3980E99EBD119635F881E2D.highlight.minted
+│   │   ├── 5BC759D50F824FA8B969841A90843B73.highlight.minted
+│   │   ├── 5BFAE79CC270F5A97A4557DD3BE12893.highlight.minted
+│   │   ├── 5D04077A1D58B523A868877A7F52EEA0.highlight.minted
+│   │   ├── 5DC4366FD74BC6FFB2AF6940AE7A3909.highlight.minted
+│   │   ├── 5DFB35E55A3C52E06C84FBADF7909C1B.highlight.minted
+│   │   ├── 5E80CB38589D16CA54E68CE40A4A4242.highlight.minted
+│   │   ├── 5ECB6E69ABCA7A15C5B351E4A6C057DA.highlight.minted
+│   │   ├── 5F0D82F379F80F69E4201838B39E700D.highlight.minted
+│   │   ├── 609D50D372BD9A236B95FDB0752C9CF5.highlight.minted
+│   │   ├── 6177C8CACF3F313F6764A0722E6E8A52.highlight.minted
+│   │   ├── 61F4155FF8B793F37B6711664FAE890E.highlight.minted
+│   │   ├── 624BF585AEC722E70588F8F8D5E4202C.highlight.minted
+│   │   ├── 62E501D5C46562B26544E5CB0C159A96.highlight.minted
+│   │   ├── 635ECB9DEB0774E97DF8662A4E0BBC4D.highlight.minted
+│   │   ├── 6364E19C8FC10C892BFCA356FF43F139.highlight.minted
+│   │   ├── 63A6028BF18FF4C14681CE337DF955AF.highlight.minted
+│   │   ├── 63F878444B0D86C6D64E8549B21654FE.highlight.minted
+│   │   ├── 64138329B96D4B4704A8FEBD61C0F71A.highlight.minted
+│   │   ├── 656662E8B125FCE927C7A9A83F6C0D74.highlight.minted
+│   │   ├── 66EDC6679C8B881A687C05413BB19214.highlight.minted
+│   │   ├── 6794438ED21DBC007F515BCBA38EC9EA.highlight.minted
+│   │   ├── 688E83C5123A65E1FBC1923B1EF5EF4A.highlight.minted
+│   │   ├── 6AAC10C91CE1C670CF57273637D367EE.highlight.minted
+│   │   ├── 6C6F394F7C3AB839ADBE143098FEFFFE.highlight.minted
+│   │   ├── 6C9D965792D8816B0D23DDA941751B84.highlight.minted
+│   │   ├── 6DB5E0B5630BC5B684C2B177964D8957.highlight.minted
+│   │   ├── 6F5E4648B41380A16869FF7F3B043B8E.highlight.minted
+│   │   ├── 706526281980F5507521C2338E01E64C.highlight.minted
+│   │   ├── 719097C84AB32A7E5E07C24F8D6AD430.highlight.minted
+│   │   ├── 721C189505EB5E6702FCD4068EFF9E04.highlight.minted
+│   │   ├── 72DC7DF74C4A1D43D880767822F0090D.highlight.minted
+│   │   ├── 7364D2497B6C4646C0CD45DA3E66EE1B.highlight.minted
+│   │   ├── 736C1FE8E5D14D027AA6BB161B52C205.highlight.minted
+│   │   ├── 73834F9A52218608890D1535B622056B.highlight.minted
+│   │   ├── 73CA6EB6AEC431F0269EA11BCD3194E5.highlight.minted
+│   │   ├── 74154573DE6C6EED1D8D2F1A8BA334CE.highlight.minted
+│   │   ├── 76921087A751DE2C5D7518CD689DFC8F.highlight.minted
+│   │   ├── 7A7CC5A2206BC672BDE2705DDA2C0D1E.highlight.minted
+│   │   ├── 7AC007ED80029665252D70D87B628F7C.highlight.minted
+│   │   ├── 7AEBDF6835162A43C57D81242DF13824.highlight.minted
+│   │   ├── 7C3E1BDE9081E039A8728B651FEDC516.highlight.minted
+│   │   ├── 7E82A6EE5F88892A4ABB5D628A6C1DE2.highlight.minted
+│   │   ├── 7FB8AEA20F0D97C07460003C4178B8F4.highlight.minted
+│   │   ├── 8093F2C12BE7C18DB6B70F423E438A33.highlight.minted
+│   │   ├── 83D212C879EFC2612FA48E085333F893.highlight.minted
+│   │   ├── 83D5D0E025772AF86714929C09381F02.highlight.minted
+│   │   ├── 8618299BF8556CF738B576A71F4FF97A.highlight.minted
+│   │   ├── 87C3873AEDD7FBF9A6205D2155893786.highlight.minted
+│   │   ├── 883044FE3F18D12E4F2073A49215AE0B.highlight.minted
+│   │   ├── 883D7D7BC8EB5C121A7709A00CC1B932.highlight.minted
+│   │   ├── 885B0F3FAC7BF27D206918CB6AAA1C45.highlight.minted
+│   │   ├── 8AB1B46DE225F541D1A11C307BF3422B.highlight.minted
+│   │   ├── 8B2C4D25A60133B92BA3D3C41BEF8978.highlight.minted
+│   │   ├── 8B8C263B567A7CB1BFC5999176C94AE2.highlight.minted
+│   │   ├── 8BEDCAA710DB6426B365AB988E4D1FFC.highlight.minted
+│   │   ├── 8C54203720BD968E09BA7576B8CE65F6.highlight.minted
+│   │   ├── 8C9AF2525A5BB2A535B98B7E1752A4A3.highlight.minted
+│   │   ├── 8CC1591084731ACAAEA8B63AD259906F.highlight.minted
+│   │   ├── 8CC56D4E829F1E420117E2A716CD42E4.highlight.minted
+│   │   ├── 8D1EBC324AA6ECD8B4F93C38541BB0FF.highlight.minted
+│   │   ├── 91C35F6B3D4ECA24FD5FAE78A1A64B65.highlight.minted
+│   │   ├── 923AB7CCF4474097172539C9088F5D46.highlight.minted
+│   │   ├── 93617A87DFF632F7FFEE64855A780A18.highlight.minted
+│   │   ├── 936F7B665E34CC56F99166199EFC1D45.highlight.minted
+│   │   ├── 949A5CD0E35E1B6E4579FBFCD5CA6E66.highlight.minted
+│   │   ├── 9555805A98130D5EC751C5ACC4085C9A.highlight.minted
+│   │   ├── 95E1B8E04DA7F5C6CA1A7D70B35FF3B7.highlight.minted
+│   │   ├── 97711D48445994946E1A889245315AB5.highlight.minted
+│   │   ├── 97B3FC589FF1599A6A8A332DC48D2041.highlight.minted
+│   │   ├── 97BD7081067B4E4C31AE1EA712422BB0.highlight.minted
+│   │   ├── 985A99C8C0A74D029182D0FFF8ED2F14.highlight.minted
+│   │   ├── 9861E28235AC92796D663C3D165B5A0F.highlight.minted
+│   │   ├── 98C2FCB53A033D71FE865EB5A01A4D63.highlight.minted
+│   │   ├── 991E94E030244A032BC7BCCC589D715A.highlight.minted
+│   │   ├── 9A2E3142AB91FA1567CADD19C640CE1B.highlight.minted
+│   │   ├── 9A719F868186EAA66F5ED6576133B772.highlight.minted
+│   │   ├── 9AAAE6876A7D638AEEE99D3956834C4C.highlight.minted
+│   │   ├── 9C1AA3C0AB68D041C7577CD53D30638C.highlight.minted
+│   │   ├── 9C559E52E11B55CA96ADD085D920AA7B.highlight.minted
+│   │   ├── 9CACE789A62ED62F8F714D55937B8E4D.highlight.minted
+│   │   ├── 9D51F7F0C7930950895D13688F8F7144.highlight.minted
+│   │   ├── 9D8AD508384B93608CFC4A35E17919B9.highlight.minted
+│   │   ├── A175F421B1121789B7A8559DB5720917.highlight.minted
+│   │   ├── A2333094D782EE5625149E3B5BA4551C.highlight.minted
+│   │   ├── A2F4D547E217788C3ED452EFD0BEB552.highlight.minted
+│   │   ├── A412FCA04387A355276FD105F8A5CAB7.highlight.minted
+│   │   ├── A571BB5FE40796DE4A756C72B4E2B619.highlight.minted
+│   │   ├── A74967D4D1978D2F846C14BAA9B1779A.highlight.minted
+│   │   ├── A7907E7F7E5AE8611CA99F13475FB0A5.highlight.minted
+│   │   ├── A81F65F2644A3114516D1CA83D791555.highlight.minted
+│   │   ├── A8E3A51480F8C9F5F5233B6C027E57DA.highlight.minted
+│   │   ├── A9157A369421278D70ABBC02D3341376.highlight.minted
+│   │   ├── A9CB7DC9B9B2F0094E23EC2D960EC227.highlight.minted
+│   │   ├── AA0033BB310052DD836BE9F544660775.highlight.minted
+│   │   ├── ABB6AFDAEA25BAE1D4699C22A98CC0DF.highlight.minted
+│   │   ├── AE317DD9427CD96DE6E917A4F7873D72.highlight.minted
+│   │   ├── AE489EAF39D06EF61DC2A8DCB68146EB.highlight.minted
+│   │   ├── B04E0464AB34A6216B725F3327E9AE96.highlight.minted
+│   │   ├── B0B9807702C7DE385B485CA52395403F.highlight.minted
+│   │   ├── B0D106875050E0D794A57BF52198794F.highlight.minted
+│   │   ├── B1283E307C351B1CD34A6A3A4EEFDFD2.highlight.minted
+│   │   ├── B19F2792FCD11667241349B0B2A69FF9.highlight.minted
+│   │   ├── B4B26CF419845AC7B41FEF1AD6823F01.highlight.minted
+│   │   ├── B5EDA461E651E0BF18E017F04BF2DCEB.highlight.minted
+│   │   ├── B654D556922AA4EF2252C1627C2B3714.highlight.minted
+│   │   ├── B67CC3019C878FD7921920AF558B8AC1.highlight.minted
+│   │   ├── B6CD53DD3E1DE52BD2B696E53F4B3B5A.highlight.minted
+│   │   ├── B920A1B1DD10C38E9770A8D1E9466153.highlight.minted
+│   │   ├── B9773BFFCE8DBFF425340151C6915641.highlight.minted
+│   │   ├── BBB414FDF6B970D39758B4AD99D51589.highlight.minted
+│   │   ├── BDA1B2DC966EAD549D476A5DAFB729B5.highlight.minted
+│   │   ├── BE29DBE08CCB1578282B87E41F19FBDD.highlight.minted
+│   │   ├── BEFAFF0CB388890E9EB4C3EA97EBD8A5.highlight.minted
+│   │   ├── C0CC76B57DA485A7A1CE9145989CA47B.highlight.minted
+│   │   ├── C26C62A8FFB639715DA448E8F0F4B554.highlight.minted
+│   │   ├── C275683335AA4D2C8363C3898CA32EED.highlight.minted
+│   │   ├── C2896289B446421D7CDAA8C63FF839E4.highlight.minted
+│   │   ├── C3ADDFD669DA892059096F0F0DA84BB1.highlight.minted
+│   │   ├── C3D645853F99628C072ECD9FD7BAF443.highlight.minted
+│   │   ├── C448560211CAF9E38E10E9360FA5E603.highlight.minted
+│   │   ├── C4C8903A152DB8D6624294A054D46535.highlight.minted
+│   │   ├── C5A3B2188470D27108F2E86E80A4E1B8.highlight.minted
+│   │   ├── C5E2CA0F216BD135A644003B142EA312.highlight.minted
+│   │   ├── C6A6ADAA1C658A44D239A39C361509AB.highlight.minted
+│   │   ├── C74C6EE7960464CA2F2AB84F6A5E4BC5.highlight.minted
+│   │   ├── C83EF7391EE02762CC7C18C10865E91D.highlight.minted
+│   │   ├── C857B849345EA5555B12A0384F452A68.highlight.minted
+│   │   ├── C916A835668F4732BCC8E8039F0AC6C7.highlight.minted
+│   │   ├── C9625EB7FA96ECA53E3FCA9D615BDDDB.highlight.minted
+│   │   ├── CC96EC6B0135A5D3DEAF3526ACD080E6.highlight.minted
+│   │   ├── CEA4C1659CB0A5D3423CF9DEA890D9D1.highlight.minted
+│   │   ├── CECBD82F3BC99EAE831CB3E722825F33.highlight.minted
+│   │   ├── CF3986223257A32245CC5C5C74D0A022.highlight.minted
+│   │   ├── D05BABAC9AD74EA0FDD1782A64E02B28.highlight.minted
+│   │   ├── D08C01504E32BDFAE0DD1F3F0C57FB52.highlight.minted
+│   │   ├── D11266D496CB9E67EAA33F2DC69D90A3.highlight.minted
+│   │   ├── D1B17A7776A75AF19DC7DAF4E34E72F4.highlight.minted
+│   │   ├── D25172C0CFAB3260E7C965408D7A7C78.highlight.minted
+│   │   ├── D2C89EC2758FBA32B01C9B3B179F68D9.highlight.minted
+│   │   ├── D2F19A86E98F575A29354971373E2626.highlight.minted
+│   │   ├── D3A8F4B0B9E285A0CAFB63645756B395.highlight.minted
+│   │   ├── D4395CB5A1CAA80BD6EB3D73D7204D6E.highlight.minted
+│   │   ├── D502B7375EE0D1098F5C19CA6EB9B271.highlight.minted
+│   │   ├── D655B6B6C503FCADD5E0B617939FA897.highlight.minted
+│   │   ├── D6D924D47CCF83098259722CA2992EC0.highlight.minted
+│   │   ├── DEB6AC38245DA089D5DA303143677F6C.highlight.minted
+│   │   ├── default.style.minted
+│   │   ├── E0E65D73473E4C00B3ACF03284C342AA.highlight.minted
+│   │   ├── E20BA9A0DD7B32961D2FD96ECEB63BDE.highlight.minted
+│   │   ├── E3A90053133534DEA0FD4DE535976897.highlight.minted
+│   │   ├── E4AEC0DF4CD43C384915F88E763F1429.highlight.minted
+│   │   ├── E53C5B267190FD674A909E0C023C3E88.highlight.minted
+│   │   ├── E89DF7CCCCC6392B8BD205C7ABB0D9A3.highlight.minted
+│   │   ├── EC7EBE2291AC4BBA427D7BAB72E1132D.highlight.minted
+│   │   ├── ECEEEE9BD3DB857E02B93EA229D6398D.highlight.minted
+│   │   ├── EDDD7A06F322976B70F7CE81369ECFD1.highlight.minted
+│   │   ├── EE1CFDB160060B75E9867EE5FA6C27BE.highlight.minted
+│   │   ├── EE66C63079586A7F5BC6F3DA4185BA8F.highlight.minted
+│   │   ├── F1A62DF9A14BCC88B01FB076454EF91C.highlight.minted
+│   │   ├── F209B0D95487446941CE0653B629334B.highlight.minted
+│   │   ├── F27ECE8E7AE32B1BC3CBAC1C3FECAC73.highlight.minted
+│   │   ├── F4AAA1E48C11B36C526DB875558BB86D.highlight.minted
+│   │   ├── F653430887332907C1C224D5B01E6300.highlight.minted
+│   │   ├── F671876FF8AE8F34D7BF35D2B31769D3.highlight.minted
+│   │   ├── F79F4E221C8F92A8546404B007780E19.highlight.minted
+│   │   ├── F7ACE194BF3B697F2FC190FB02B8C06A.highlight.minted
+│   │   ├── F849CD6883A1E26EF791795077F91FDC.highlight.minted
+│   │   ├── F87D3C7CCF226C62665CF8AB208FD2BA.highlight.minted
+│   │   ├── F9A28B29EE0100D0370227D0F208B87C.highlight.minted
+│   │   ├── FA891D60B0D2D0D862CC93F0B99FA22B.highlight.minted
+│   │   ├── FC06CA99BC4EABDC85806F04CEB106F8.highlight.minted
+│   │   ├── FC5B7571CB1AFE748136A3BFF0A1E86A.highlight.minted
+│   │   ├── FC6D38EFF857D7D597793B0879032A11.highlight.minted
+│   │   ├── FC8DE38DFC22B660D132E7D21E663DC9.highlight.minted
+│   │   ├── FCC5394FDF4D7BF63FBE900BCD526CBC.highlight.minted
+│   │   ├── FF9DA52DEBCC4F7B0F49A37294157AAF.highlight.minted
+│   │   └── FFEECC470C0EC4A558E0F803E839DDB7.highlight.minted
+│   ├── chapters/
+│   │   ├── 00_introduction.tex
+│   │   ├── 01_mathematical_foundations.tex
+│   │   ├── 02_software_architecture.tex
+│   │   ├── 03_building_and_simulation_of_models.tex
+│   │   ├── 04_simulation_engines.tex
+│   │   ├── 05_parametric_and_mc_studies.tex
+│   │   ├── 06_dosing_events_and_datasets.tex
+│   │   ├── 07_study_api_standard_studies.tex
+│   │   ├── 08_pk_metrics.tex
+│   │   ├── 09_r_integration.tex
+│   │   └── 10_modelica_integration.tex
+│   ├── code/
+│   ├── Estructura/
+│   │   └── ChatGPT-BookPKMetrics.md
+│   ├── figures/
+│   │   ├── cmp_conn_stability.png
+│   │   ├── cmp_conn_stability.svg
+│   │   ├── linear_pk_concept.png
+│   │   ├── linear_pk_concept.svg
+│   │   ├── pkmetrics_architecture.png
+│   │   ├── pkmetrics_architecture.svg
+│   │   ├── pkmetrics_workflow_figure.tex
+│   │   ├── pkmetrics_workflow.png
+│   │   ├── pkmetrics_workflow.svg
+│   │   ├── population_model_hierarchy.png
+│   │   └── population_model_hierarchy.svg
+│   ├── tables/
+│   ├── macros.tex
+│   ├── main.aux
+│   ├── main.bbl
+│   ├── main.bcf
+│   ├── main.log
+│   ├── main.pdf
+│   ├── main.run.xml
+│   ├── main.synctex
+│   ├── main.tex
+│   ├── main.toc
+│   ├── notation.tex
+│   ├── PKMetricsDesign_User.prj
+│   ├── PKMetricsDesign_User.prj.bak
+│   ├── PKMetricsDoc.pdf
+│   ├── preamble.tex
+│   ├── references.bib
+│   └── Tree.ini
 ├── experiments/
+│   ├── sim_output/
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_01exo.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_01exo.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_02nls.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_02nls.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_03lsy.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_03lsy.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_04set.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_04set.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_05evt.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_05evt.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_06inz.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_06inz.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_07dly.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_07dly.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part0.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part0.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part1.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part1.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_09alg.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_09alg.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_10asr.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_10asr.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_11mix.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_11mix.h
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_11mix.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_12jac.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_12jac.h
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_12jac.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_13opt.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_13opt.h
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_13opt.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_14lnz.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_14lnz.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_15syn.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_15syn.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_16dae.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_16dae.h
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_16dae.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_17inl.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_17inl.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_18spd.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_18spd.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_functions.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_functions.h
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_functions.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_includes.h
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_info.json
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_init.xml
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_JacA.bin
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_literals.h
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_model.h
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_prof.intdata
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_prof.realdata
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_records.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_records.o
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_res.mat
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.bat
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.c
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.exe
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.libs
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.log
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.makefile
+│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.o
+│   │   ├── Test_01exo.c
+│   │   ├── Test_01exo.o
+│   │   ├── Test_02nls.c
+│   │   ├── Test_02nls.o
+│   │   ├── Test_03lsy.c
+│   │   ├── Test_03lsy.o
+│   │   ├── Test_04set.c
+│   │   ├── Test_04set.o
+│   │   ├── Test_05evt.c
+│   │   ├── Test_05evt.o
+│   │   ├── Test_06inz.c
+│   │   ├── Test_06inz.o
+│   │   ├── Test_07dly.c
+│   │   ├── Test_07dly.o
+│   │   ├── Test_08bnd_part0.c
+│   │   ├── Test_08bnd_part0.o
+│   │   ├── Test_08bnd_part1.c
+│   │   ├── Test_08bnd_part1.o
+│   │   ├── Test_08bnd.c
+│   │   ├── Test_08bnd.o
+│   │   ├── Test_09alg.c
+│   │   ├── Test_09alg.o
+│   │   ├── Test_10asr.c
+│   │   ├── Test_10asr.o
+│   │   ├── Test_11mix.c
+│   │   ├── Test_11mix.h
+│   │   ├── Test_11mix.o
+│   │   ├── Test_12jac.c
+│   │   ├── Test_12jac.h
+│   │   ├── Test_12jac.o
+│   │   ├── Test_13opt.c
+│   │   ├── Test_13opt.h
+│   │   ├── Test_13opt.o
+│   │   ├── Test_14lnz.c
+│   │   ├── Test_14lnz.o
+│   │   ├── Test_15syn.c
+│   │   ├── Test_15syn.o
+│   │   ├── Test_16dae.c
+│   │   ├── Test_16dae.h
+│   │   ├── Test_16dae.o
+│   │   ├── Test_17inl.c
+│   │   ├── Test_17inl.o
+│   │   ├── Test_18spd.c
+│   │   ├── Test_18spd.o
+│   │   ├── Test_functions.c
+│   │   ├── Test_functions.h
+│   │   ├── Test_functions.o
+│   │   ├── Test_includes.h
+│   │   ├── Test_info.json
+│   │   ├── Test_init.xml
+│   │   ├── Test_JacA.bin
+│   │   ├── Test_literals.h
+│   │   ├── Test_model.h
+│   │   ├── Test_prof.intdata
+│   │   ├── Test_prof.realdata
+│   │   ├── Test_records.c
+│   │   ├── Test_records.o
+│   │   ├── Test_res.mat
+│   │   ├── Test.bat
+│   │   ├── Test.c
+│   │   ├── Test.exe
+│   │   ├── Test.libs
+│   │   ├── Test.log
+│   │   ├── Test.makefile
+│   │   ├── Test.o
+│   │   └── Vdis_LTIStraubeLymph_structural.csv
 │   ├── TestsPKMetrics/
 │   │   ├── BuildingLTIStraube.ipynb
 │   │   ├── JupyterOMTest1.ipynb
@@ -158,25 +951,61 @@ Generado: 2026-04-19 18:21:37
 │   │   ├── images/
 │   │   │   └── Figure2Straube.png
 │   │   ├── Dataset_PKNCA_Straube.xlsx
-│   │   ├── Vdis_BjiornssonFullPrel.ipynb
-│   │   ├── Vdis_LTIStraube.ipynb
-│   │   ├── Vdis_LTIStraubeFullPrel.ipynb
-│   │   ├── Vdis_LTIStraubeLymph.ipynb
+│   │   ├── Straube_pknca_ev_excluded_metrics_by_case.xlsx
+│   │   ├── StraubeLymph_pknca_ev_excluded_metrics_by_case.xlsx
+│   │   ├── Vdis_BjornssonFull_NCA_wide.xlsx
+│   │   ├── Vdis_BjornssonFull_PKNCA_tables.xlsx
+│   │   ├── Vdis_BjornssonFull.ipynb
+│   │   ├── Vdis_BjornssonPrel.ipynb
+│   │   ├── Vdis_LTIStraubeFull_NCA_wide.xlsx
+│   │   ├── Vdis_LTIStraubeFull_PKNCA_tables.xlsx
+│   │   ├── Vdis_LTIStraubeFull.ipynb
+│   │   ├── Vdis_LTIStraubeLymphFull_NCA_wide.xlsx
+│   │   ├── Vdis_LTIStraubeLymphFull_PKNCA_tables.xlsx
+│   │   ├── Vdis_LTIStraubeLymphFull.ipynb
+│   │   ├── Vdis_LTIStraubeLymphStrVal.ipynb
 │   │   └── Vdis_NLStraube.ipynb
 │   ├── Vdis_flipflopLTIStraube.ipynb
 │   └── Vdis_flipflopStraube.ipynb
+├── notes/
+│   ├── copilot-sessions/
+│   │   ├── 2026-04-10_bjornsson-vz-vss-routes_notebook.md
+│   │   ├── 2026-04-10_bjornsson-vztrue-slowest-branch_notebook.md
+│   │   ├── 2026-04-10_tmdd-straube-vz-vss_notebook.md
+│   │   ├── 2026-04-13_vdstudy-straube-lti-lymph_notebook.md
+│   │   ├── 2026-04-29_vdstudy-straube-hybrid-zoh-pknca_notebook.md
+│   │   └── 2026-04-30_vdis-lti-straube-viz-cleanup_notebook.md
+│   ├── dev-sessions/
+│   │   ├── 2026-04-20_tooling-ai-shell-ps5-ps7.md
+│   │   └── 2026-05-05_metrics-pknca-bioavailability.md
+│   └── session-compress/
+│       ├── 2026-04-29_moments-sandbox-handoff.md
+│       └── 2026-04-29_sandbox-api-compat-validation.md
+├── pytest_tmp_visible/
+├── PyxCybSim.egg-info/
+│   ├── dependency_links.txt
+│   ├── PKG-INFO
+│   ├── requires.txt
+│   ├── SOURCES.txt
+│   └── top_level.txt
 ├── scripts/
 │   ├── build_sources_bundles.py
 │   └── example.py
 ├── tests/
 │   ├── smoke/
+│   │   └── artifacts/
 │   ├── conftest.py
 │   ├── test_canonical_units_followups.py
 │   ├── test_fmu_interface.py
 │   ├── test_fmu_run_smoke.py
 │   ├── test_grouping_regression.py
 │   ├── test_input_compiler_and_state_jumps.py
+│   ├── test_ltimetrics_terminal_mode.py
+│   ├── test_moments_adaptive_tail.py
+│   ├── test_moments_extended.py
+│   ├── test_moments_iv_bolus.py
 │   ├── test_nl_dose_events_u_dim.py
+│   ├── test_pknca_helpers.py
 │   ├── test_pknca_units_resolution.py
 │   ├── test_pwconst_snap.py
 │   ├── test_return_mats_regression.py
@@ -185,13 +1014,14 @@ Generado: 2026-04-19 18:21:37
 │   ├── test_split_engine.py
 │   ├── test_state_jumps_uniform_dt_invariance.py
 │   ├── test_state_units_regression.py
-│   ├── test_sweeps.py
 │   ├── test_sweeps_runners_validation.py
+│   ├── test_sweeps.py
 │   ├── test_u_units_end_to_end_managers.py
 │   ├── test_u_units_regression.py
 │   ├── test_units_cross_layers.py
 │   └── test_utils_r_system.py
 ├── .aider.chat.history.md
+├── .aider.conf.yml
 ├── .aider.input.history
 ├── .aiderignore
 ├── .gitattributes
@@ -201,6 +1031,7 @@ Generado: 2026-04-19 18:21:37
 ├── Ayuda_IA_PKMetrics.md
 ├── disable_nbdime.ps1
 ├── enable_nbdime.ps1
+├── MARKED_TESTS_MANIFEST.md
 ├── normalize_notebooks.py
 ├── om_env.yml
 ├── om_ml.yml

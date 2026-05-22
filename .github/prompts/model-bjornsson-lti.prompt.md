@@ -18,6 +18,7 @@ description: Base prompt for BjornssonBPNLTI notebook generation in PyxCybSim.
 - Preserve pint-based unit semantics and explicit conversion boundaries.
 - Prefer minimal, inspectable diffs and avoid unrelated reformatting.
 - State assumptions explicitly when required information is missing.
+- Use canonical `tools/agent/` scripts for validation when applicable.
 - Inspect the current `core/models_py/models/bjornssonLTI.py` before editing or generating any dependent notebook code.
 - If an attached file is named `bjornssonLTI_rev.py`, treat it as the source-equivalent revised content of `core/models_py/models/bjornssonLTI.py` for the purposes of this task. Do not create a new module named with the `_rev` suffix unless explicitly requested.
 
@@ -181,38 +182,43 @@ When route-level dataframes are concatenated, validate schema consistency so tha
 
 ## PyxCybSim execution constraints
 
+This prompt narrows the working mode. The execution authority remains `.github/copilot-instructions.md`.
+
 - Start by identifying the affected architectural layer: foundations, domain model, scenario inputs, scenario execution, datasets/export, metrics, R/Modelica integration, tests, docs, or infrastructure.
 - Inspect the referenced files before editing. Treat user-provided files and project sources as authoritative.
 - Preserve separation between model definition, system instantiation, numerical execution, scenario orchestration, datasets/export, and metrics.
 - Preserve public APIs, import paths, units, dimensions, and numerical behavior unless the user explicitly requests a change.
 - Use minimal coherent diffs. Do not reformat or refactor unrelated files.
 - For Python code, prefer explicit contracts, top-level picklable functions when multiprocessing may apply, type hints where useful, concise technical docstrings, and deterministic behavior.
-- When adding or changing behavior, add or update the smallest relevant tests and state the exact validation command.
+- When validation is required, prefer the canonical scripts under `tools/agent/` instead of manually composing equivalent commands.
+- Do not convert environment/runtime failures into project-code changes. First distinguish missing packages, shell activation, R/PKNCA, OpenModelica/FMUs, permissions, stale outputs, or project logic.
 - If evidence is insufficient, stop and state exactly what is missing instead of inventing implementation details.
 
 ---
-
 ## Mandatory execution validation before completion
 
-For notebook-generating or notebook-editing tasks, do not finish after static edits only.
-Before reporting completion:
+For notebook-generating, notebook-editing, or notebook-fixing tasks, do not finish after static edits only.
+Use the canonical notebook tool from the repository root:
 
-1. Execute the affected notebook scope:
-   - for a new notebook, execute the full notebook top to bottom;
-   - for a targeted extension, execute from the first modified cell through the end;
-   - if upstream cells define required state, execute those prerequisite cells first without editing them unless explicitly allowed.
-2. If a runtime error occurs, debug it in-place using the smallest coherent correction.
-3. Re-execute from the corrected cell through the end after each fix.
-4. Preserve the requested scientific scope; do not add unrelated analyses while debugging.
-5. Validate that produced datasets, figures, exported files, and metrics are created as intended.
-6. If execution is blocked by environment limitations, missing files, unavailable kernels, R/PKNCA, OpenModelica, permissions, or excessive runtime, report the exact blocker, the attempted command or operation, and the minimal user action required. Do not claim the notebook is executed.
+```powershell
+conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+```
+
+Rules:
+1. Full top-to-bottom execution with `tools/agent/run_notebook.py` is the validation authority. Partial interactive execution is allowed only for debugging and must not be reported as full validation.
+2. For read-only inspection or diagnosis, use `tools/agent/inspect_notebook.py <notebook.ipynb> --summary --errors --large-outputs` when it helps avoid loading stale or excessive notebook outputs.
+3. If the notebook depends on an external runtime, run the relevant preflight before full execution:
+   - R/PKNCA: `conda run -n om_env python tools/agent/preflight_runtime.py r pknca`
+   - OpenModelica/FMU: `conda run -n om_env python tools/agent/preflight_runtime.py modelica fmu`
+   - Jupyter tooling: `conda run -n om_env python tools/agent/preflight_runtime.py jupyter`
+4. If execution fails, inspect the failing cell and traceback, apply the smallest coherent correction, clear outputs when needed, and rerun with `tools/agent/run_notebook.py`.
+5. Preserve the requested scientific scope. Do not add unrelated analyses while debugging.
+6. If execution is blocked by environment limitations, missing files, unavailable kernels, R/PKNCA, OpenModelica, permissions, or excessive runtime, report the exact blocker, attempted command, exit status, and log path. Do not claim execution success.
 
 Final response must include:
-
-- notebook execution scope;
-- model realization used (`core` or `extended`);
-- confirmation of default extended input dimensions if relevant;
+- notebook path and execution scope;
+- canonical command(s) run;
+- log path(s) and exit status;
 - errors found and fixes applied;
-- validation commands or notebook execution method used;
 - final execution status;
 - remaining limitations, if any.

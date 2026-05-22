@@ -18,6 +18,7 @@ description: Structured prompt for resuming a work session with automatic file n
 - Preserve pint-based unit semantics and explicit conversion boundaries.
 - Prefer minimal, inspectable diffs and avoid unrelated reformatting.
 - State assumptions explicitly when required information is missing.
+- Use canonical `tools/agent/` scripts for validation when applicable.
 
 
 Use this prompt to resume a previous session from a structured summary.
@@ -82,7 +83,7 @@ Objetivo: [current goal]
 - [decision + rationale]
 
 ### Verificaciones previas
-- [tests run | notebook executed | lint | not run]
+- [canonical tools/agent command run, log path, exit code | not run]
 
 ---
 

@@ -18,6 +18,7 @@ description: Close a development session and persist a structured, reproducible 
 - Preserve pint-based unit semantics and explicit conversion boundaries.
 - Prefer minimal, inspectable diffs and avoid unrelated reformatting.
 - State assumptions explicitly when required information is missing.
+- Use canonical `tools/agent/` scripts for validation when applicable.
 
 
 Use this prompt at the END of any development session (code, tooling, architecture, debugging, or notebooks).
@@ -94,10 +95,11 @@ For any Python module creation, review, extension, or revision, also capture:
 Provide minimal commands to verify correctness in the next session.
 
 Examples:
-- ai-status
-- ai-plan "..."
-- pytest <target>
-- specific scripts
+- `conda run -n om_env python tools/agent/env_check.py`
+- `conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <focused-test-path>`
+- `conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace`
+- `conda run -n om_env python tools/agent/preflight_runtime.py r pknca`
+- other specific project scripts only when the task requires them
 
 Commands must be:
 - executable

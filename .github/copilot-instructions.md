@@ -377,6 +377,22 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - Do not introduce broad renaming or structural refactors unless explicitly requested.
 - When uncertainty exists, stop and surface assumptions instead of guessing.
 
+## Editable install policy for agent worktrees
+
+When working in a newly created Git worktree or in any checkout path different from the currently installed editable package, first install this worktree into the active Python environment:
+
+```powershell
+conda run -n om_env python tools/agent/install_editable.py --no-deps
+````
+
+If dependencies or extras changed, or if the environment may be incomplete, run instead:
+````conda run -n om_env python tools/agent/install_editable.py````
+
+Before running notebooks or tests, verify that imports resolve to the current worktree. Do not fix import-origin problems with sys.path.insert, importlib.reload, sys.modules invalidation, or by copying Python modules between worktrees.
+
+If import origin does not match the current worktree, stop and fix the editable installation before interpreting scientific or test results.
+
+
 ## Project-specific safeguards
 
 - In PyxCybSim, preserve the separation between:

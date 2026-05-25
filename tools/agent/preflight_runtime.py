@@ -8,6 +8,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
+import inspect
+import importlib
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -245,6 +247,45 @@ def expand_targets(targets: list[str]) -> list[str]:
     return out
 
 
+def check_import_origin(package: str, *, expected_root: Path) -> RuntimeCheck:
+    import importlib
+    import inspect
+
+    expected_root = expected_root.resolve()
+
+    try:
+        mod = importlib.import_module(package)
+        mod_file = Path(inspect.getfile(mod)).resolve()
+    except Exception as exc:
+        return RuntimeCheck(
+            name=f"import-origin:{package}",
+            ok=False,
+            detail=f"Cannot import {package!r}: {exc}",
+            remediation=(
+                "Run: conda run -n om_env python tools/agent/install_editable.py --no-deps"
+            ),
+        )
+
+    try:
+        mod_file.relative_to(expected_root)
+    except ValueError:
+        return RuntimeCheck(
+            name=f"import-origin:{package}",
+            ok=False,
+            detail=f"{package!r} resolves to {mod_file}, outside expected root {expected_root}",
+            remediation=(
+                "Run from this worktree: conda run -n om_env python tools/agent/install_editable.py --no-deps"
+            ),
+        )
+
+    return RuntimeCheck(
+        name=f"import-origin:{package}",
+        ok=True,
+        detail=f"{package!r} resolves to {mod_file}",
+        remediation=None,
+    )
+        
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Preflight external runtimes before expensive tests/notebook execution."
@@ -256,9 +297,19 @@ def main(argv: list[str] | None = None) -> int:
         help="Runtime checks to execute, e.g. 'jupyter', 'r pknca', 'modelica fmu'.",
     )
     parser.add_argument("--warn-only", action="store_true", help="Always exit 0 after reporting failures.")
+    parser.add_argument(
+        "--skip-import-origin-check",
+        action="store_true",
+        help="Skip verification that the installed editable package resolves to this worktree.",
+    )
     args = parser.parse_args(argv)
 
     repo_root = find_repo_root()
+
+    import_origin_result = None
+    if not args.skip_import_origin_check:
+        import_origin_result = check_import_origin("core", expected_root=repo_root)
+
     ensure_repo_on_syspath(repo_root)
     targets = expand_targets(args.targets)
 
@@ -267,6 +318,9 @@ def main(argv: list[str] | None = None) -> int:
     print_kv("TARGETS", ",".join(targets))
 
     results: list[RuntimeCheck] = []
+    if import_origin_result is not None:
+        results.append(import_origin_result)
+
     for target in targets:
         results.extend(CHECKS[target]())
 

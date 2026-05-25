@@ -106,14 +106,6 @@ Unfortunately, VS Code architecture prevents us from disabling this feature auto
 
 This project includes a lightweight AI-enabled terminal interface (`ai-shell`) for PowerShell, built on top of Aider.
 
-### Overview
-The setup provides:
-
-- `ask` → natural language queries from PowerShell
-- integration with the PyxCybSim repository
-- user-specific model and API configuration
-- clean separation between shared tooling and personal settings
-
 From ai-shell-deploy folder, execute:
 ```
 ./install-ai-shell.ps1 

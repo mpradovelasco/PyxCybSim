@@ -2181,17 +2181,44 @@ def _VCLz_from_terminal_fits(
     This helper implements the algebra used by :func:`VCLz_moments` after terminal
     fits and the explicit clearance source have been obtained.
 
-    Decision logic
+        Decision logic
     --------------
     - If ``lambda_z_EV`` is close to ``lambda_z_IV`` according to
       ``flipflop_rtol``, the profile is treated as non-flip-flop and
-      ``Vz = CL_used/lambda_z_EV``.
-    - If ``lambda_z_EV < lambda_z_IV``, flip-flop is assumed and the depot-inside
-      correction is applied:
 
-          Vz = CL_used/lambda_z_EV - F*dose_ev/cp_z0_EV.
-    - If EV is faster than IV, the paired profile is rejected because it is
-      incompatible with this procedure.
+          Vz = CL_used / lambda_z_EV.
+
+    - If ``lambda_z_EV < lambda_z_IV``, flip-flop is assumed and the
+      generalized depot-inside correction is applied:
+
+          Vz = CL_used / lambda_z_EV - theta_z / c_obs,z(0),
+      where ``theta_z = S_ctrl * eta`` is the aggregate terminal depot
+      contribution.
+
+      The legacy correction is recovered with:
+          theta_z = F * dose_ev
+      corresponding to a bolus-equivalent depot contribution.
+
+    - ``vss_anchor_mode="diagnostic"`` computes anchor-compatible
+      ``theta_vss`` and ``eta_vss`` but does not modify the requested
+      correction.
+
+    - ``vss_anchor_mode="classify"`` uses ``eta_vss`` to classify the
+      correction as bolus-compatible, rectangular-compatible, ambiguous,
+      or incompatible.
+
+      If a rectangular correction is selected, ``depot_t_abs`` must be
+      supplied explicitly. The function never infers an effective
+      absorption duration from ``eta_vss`` because doing so would force
+      ``Vz`` toward ``Vss_ref`` by construction.
+
+    - If the detected correction is incompatible and
+      ``fallback_to_vss=True``, the function returns ``Vz = Vss_ref`` as
+      an explicit exploratory fallback. This fallback is applied only to
+      incompatible detected flip-flop corrections.
+
+    - EV faster than IV remains an incompatible paired-profile condition
+      and is never hidden by the fallback.
 
     Returns
     -------
@@ -2455,7 +2482,7 @@ def VCLz_moments(
       ``S_ctrl = sum(F_j D_j)`` and is not multiplied by ``bioavailability`` again.
     - ``depot_shape="rectangular"`` uses the known duration ``depot_t_abs`` and
       optional lag ``depot_t_lag`` to form
-      ``eta = exp(k*T_abs)-1 / (k*T_abs)``, shifted by ``exp(k*t_lag)``.
+      ``eta = (exp(k*T_abs)-1) / (k*T_abs)``, shifted by ``exp(k*t_lag)``.
     - ``depot_shape="eta"`` uses the externally supplied direct shape factor
       ``depot_eta``.
     - ``vss_anchor_mode="diagnostic"`` computes ``theta_vss`` and ``eta_vss`` but
@@ -2464,6 +2491,11 @@ def VCLz_moments(
       bolus, rectangular, or incompatible. If rectangular is selected, the final
       correction uses the user-supplied ``depot_t_abs`` rather than solving an
       effective duration from the anchor.
+        If ``vss_anchor_mode="classify"`` selects a rectangular-compatible
+      correction, ``depot_t_abs`` must be supplied explicitly. The
+      function does not infer an effective absorption duration from
+      ``eta_vss`` because that would force the final estimate toward
+      ``Vss_ref`` by construction.
     - ``fallback_to_vss=True`` returns ``Vss_ref`` only when a detected flip-flop
       correction is incompatible and the fallback is explicitly enabled.
     - EV faster than IV remains an incompatible paired-profile condition and is
@@ -2538,73 +2570,115 @@ def VCLz_moments(
         non-flip-flop. If ``return_info`` is True, appends ``info``. If sensitivity
         is requested, appends ``{"Vz": value, "CL_used": value}``. When both are
         requested, the existing return ordering is preserved exactly.
+    Notes
+    -----
+    The examples below use dimensionless NumPy arrays for simplicity. In practical
+    use, the function is intended for concentration-time profiles with physically
+    consistent units, for example:
+
+    - time: h or day
+    - concentration: mg/L
+    - dose: mg
+    - clearance: L/h
+    - Vz, Vss: L
+
+    If Pint quantities are supplied, dimensional consistency is preserved internally.
+
+    The observable profiles ``c_iv`` and ``c_ev`` correspond to the same selected
+    observable concentration ``c_obs(t) = C A(t)``. The function does not reconstruct
+    ``C`` explicitly; all estimated quantities are therefore relative to the supplied
+    observable signal.
 
     Examples
     --------
-    >>> t = np.linspace(0, 24, 13)
-    >>> c_iv = 10.0 * np.exp(-0.25 * t)
-    >>> c_ev = 4.0 * np.exp(-0.10 * t)
-    >>> Vz, CL_used, flag = VCLz_moments(t, c_iv, t, c_ev,
-    ...                                  dose_ev=100.0,
-    ...                                  tail=False,
-    ...                                  r2_min=0.95)
+    Basic flip-flop estimation using the legacy bolus correction:
+    >>> t = np.linspace(0, 24, 13)   # h
+    >>> c_iv = 10.0 * np.exp(-0.25 * t)   # mg/L
+    >>> c_ev = 4.0 * np.exp(-0.10 * t)    # mg/L
+    The synthetic EV profile decays more slowly than the IV profile, producing an
+operational flip-flop condition.
+
+    >>> Vz, CL_used, flag = VCLz_moments(
+    ...     t, c_iv, t, c_ev,
+    ...     dose_ev=100.0,   # mg
+    ...     tail=False,
+    ...     r2_min=0.95,
+    ... )
+    >>> flag
+    True
     >>> Vz > 0 and CL_used > 0
     True
 
-    >>> VCLz_moments(t, c_iv, t, c_ev, dose_ev=100.0, bioavailability=0.7)
-    (..., ..., ...)
+    Same estimator with explicit EV bioavailability:
+    >>> VCLz_moments(
+    ...     t, c_iv, t, c_ev,
+    ...     dose_ev=100.0,
+    ...     bioavailability=0.7,
+    ... )
+    (Vz, CL_used, flipflop_flag)
 
+    Externally supplied terminal clearance and aggregate controlling dose:
     >>> VCLz_moments(
     ...     t, c_iv, t, c_ev,
     ...     dose_ev=None,
-    ...     CLz=1.8,
-    ...     depot_effective_dose=70.0,
+    ...     CLz=1.8,                 # L/h
+    ...     depot_effective_dose=70.0,  # mg
     ... )
-    (..., ..., ...)
+    (Vz, CL_used, flipflop_flag)
 
+    Flip-flop correction using a rectangular depot-input window:
     >>> VCLz_moments(
     ...     t, c_iv, t, c_ev,
     ...     dose_ev=None,
     ...     CLz=1.8,
     ...     depot_effective_dose=70.0,
     ...     depot_shape="rectangular",
-    ...     depot_t_abs=1.0,
+    ...     depot_t_abs=1.0,   # h
     ... )
-    (..., ..., ...)
+    (Vz, CL_used, flipflop_flag)
 
+    Direct terminal shape-factor correction, useful when the aggregate terminal
+    amplitude factor has been estimated or specified outside this function:
     >>> VCLz_moments(
     ...     t, c_iv, t, c_ev,
     ...     dose_ev=None,
-    ...     CLz=1.8,
-    ...     depot_effective_dose=70.0,
+    ...     CLz=1.8,                   # L/h
+    ...     depot_effective_dose=70.0, # mg
     ...     depot_shape="eta",
-    ...     depot_eta=1.2,
+    ...     depot_eta=1.2,             # dimensionless
     ... )
-    (..., ..., ...)
+    (Vz, CL_used, flipflop_flag)
 
-    >>> VCLz_moments(
+    Use a Vss anchor only as a diagnostic. This computes theta_vss and eta_vss in
+    the returned info dictionary, but does not change the requested correction:
+    >>> Vz, CL_used, flag, info = VCLz_moments(
     ...     t, c_iv, t, c_ev,
     ...     dose_ev=None,
-    ...     CLz=1.8,
-    ...     depot_effective_dose=70.0,
-    ...     Vss_ref=7.0,
+    ...     CLz=1.8,                   # L/h
+    ...     depot_effective_dose=70.0, # mg
+    ...     Vss_ref=7.0,               # L, for the same observable c_obs(t)
     ...     vss_anchor_mode="diagnostic",
     ...     return_info=True,
     ... )
-    (..., ..., ..., {...})
+    >>> "eta_vss" in info and "theta_vss" in info
+    True
 
-    >>> VCLz_moments(
+    Use a Vss anchor to classify the correction. If eta_vss is compatible with a
+    rectangular input, the final correction still uses the user-supplied depot_t_abs
+    rather than solving an effective duration from Vss_ref:
+    >>> Vz, CL_used, flag, info = VCLz_moments(
     ...     t, c_iv, t, c_ev,
     ...     dose_ev=None,
-    ...     CLz=1.8,
-    ...     depot_effective_dose=70.0,
-    ...     Vss_ref=7.0,
+    ...     CLz=1.8,                   # L/h
+    ...     depot_effective_dose=70.0, # mg
+    ...     Vss_ref=7.0,               # L, for the same observable c_obs(t)
     ...     vss_anchor_mode="classify",
-    ...     depot_t_abs=1.0,
+    ...     depot_t_abs=1.0,           # h
     ...     fallback_to_vss=True,
     ...     return_info=True,
     ... )
-    (..., ..., ..., {...})
+    >>> flag is True and info["vss_anchor_mode"] == "classify"
+    True
     """
     depot_shape = _validate_choice(
         depot_shape,
@@ -2630,8 +2704,8 @@ def VCLz_moments(
         _validate_positive_scalar(Vss_ref, "Vss_ref")
 
     bioavailability_ev_float = float(bioavailability)
-    if not np.isfinite(bioavailability_ev_float) or bioavailability_ev_float < 0.0:
-        raise ValueError("bioavailability must be finite and >= 0.")
+    if not np.isfinite(bioavailability_ev_float) or bioavailability_ev_float <= 0.0:
+        raise ValueError("bioavailability must be finite and > 0.")
 
     fit_iv = _estimate_lambdaz(
         t_iv,

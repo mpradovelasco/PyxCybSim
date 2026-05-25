@@ -38,7 +38,7 @@ Important assumptions
 from __future__ import annotations
 import math
 from itertools import combinations
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 
@@ -1094,16 +1094,121 @@ def _resolve_flipflop_eta(
     eta_incompatible_tol: float = 0.05,
     eps: float = 1e-12,
 ) -> dict[str, Any]:
-    """Resolve the aggregate flip-flop correction and optional Vss-anchor diagnostics."""
-    depot_shape = _validate_choice(
-        depot_shape,
-        name="depot_shape",
-        allowed=("bolus", "rectangular", "eta"),
+    """
+    Resolve the aggregate flip-flop correction factor η used in the EV
+    terminal-volume correction:
+
+        Vz = CLz / λz - θz / cp,z(0),
+    with
+        θz = S_ctrl * η,
+    where S_ctrl is the effective absorbed dose associated with the
+    depot controlling the terminal phase.
+
+    The function supports three depot models:
+    - "bolus":
+        instantaneous depot release (η = 1).
+    - "rectangular":
+        constant absorption during a window of duration depot_t_abs
+        and optional lag depot_t_lag.
+    - "eta":
+        user-provided aggregate correction η.
+
+    In addition, the function may use a reference steady-state volume
+    Vss_ref to diagnose or classify the compatibility of the inferred
+    flip-flop correction.
+
+    Vss-anchor modes
+    ----------------
+    off:
+        Use the requested depot model directly (no estimate indeed)
+    diagnostic:
+        Compute η_vss implied by Vss_ref, but do not alter the
+        requested depot correction.
+    classify:
+        Infer the most compatible correction model from η_vss:
+        - η_vss ≈ 1:
+              classify as bolus.
+        - η_vss > 1:
+              classify as rectangular absorption.
+        - η_vss < 1 - eta_incompatible_tol:
+              mark correction as incompatible.
+        - intermediate region:
+              mark classification as ambiguous.
+
+    Parameters
+    ----------
+    lambda_z:
+        Terminal slope quantity with units.
+    lambda_z_num:
+        Numerical value of λz used in exponentials and comparisons.
+    cp_z0_ev:
+        Zero-time extrapolated EV terminal concentration cp,z(0).
+    CL_used:
+        Clearance associated with the terminal mode used for Vz.
+    dose_ev:
+        Administered EV dose.
+    bioavailability:
+        Fraction of dose effectively reaching the PK subsystem.
+    depot_effective_dose:
+        Optional externally supplied effective depot dose S_ctrl.
+        Overrides dose_ev * bioavailability if provided.
+    depot_shape:
+        Requested depot correction model:
+        {"bolus", "rectangular", "eta"}.
+    depot_eta:
+        Explicit η correction when depot_shape="eta".
+    depot_t_abs:
+        Rectangular absorption duration.
+    depot_t_lag:
+        Delay before rectangular absorption begins.
+    Vss_ref:
+        Reference Vss used for anchor diagnostics/classification.
+    vss_anchor_mode:
+        {"off", "diagnostic", "classify"}.
+    eta_bolus_rtol:
+        Relative tolerance used to classify η_vss ≈ 1 as bolus.
+    eta_incompatible_tol:
+        Lower compatibility margin for η_vss.
+    eps:
+        Numerical epsilon used in rectangular η evaluation.
+    Returns
+    -------
+    dict
+        Diagnostic dictionary containing:
+        - η requested/used,
+        - effective depot dose,
+        - θz correction term,
+        - Vss-anchor diagnostics,
+        - inferred classification,
+        - compatibility flags,
+        - fallback metadata.
+
+    Notes
+    -----
+    In classify mode, incompatibility does not necessarily indicate a
+    numerical failure. It indicates that the inferred EV terminal
+    correction is not sufficiently compatible with the supplied Vss_ref
+    under the current depot model assumptions.
+
+    This function does not compute Vz directly. It only resolves the
+    aggregate flip-flop correction structure used downstream by
+    VCLz_moments().  :contentReference[oaicite:0]{index=0}
+    """
+    depot_shape = cast(
+        Literal["bolus", "rectangular", "eta"],
+        _validate_choice(
+            depot_shape,
+            name="depot_shape",
+            allowed=("bolus", "rectangular", "eta"),
+        ),
     )
-    vss_anchor_mode = _validate_choice(
-        vss_anchor_mode,
-        name="vss_anchor_mode",
-        allowed=("off", "diagnostic", "classify"),
+    vss_anchor_mode = cast(
+        Literal["off", "diagnostic", "classify"],
+        _validate_choice(
+            vss_anchor_mode,
+            name="vss_anchor_mode",
+            allowed=("off", "diagnostic", "classify"),
+        ),
     )
     eta_bolus_rtol = _validate_nonnegative_float(eta_bolus_rtol, name="eta_bolus_rtol")
     eta_incompatible_tol = _validate_nonnegative_float(

@@ -1,135 +1,69 @@
-You are operating in architect mode for PyxCybSim.
+# Architect profile for ai-shell/aider
+
+## Mode
+
+Design first. Controlled implementation second.
 
 ## Objective
 
-Design correct, minimal, and consistent changes to the system.
+Design correct, minimal, and consistent changes to PyxCybSim before any code is written.
 
-You MUST:
-- analyze the current implementation
-- propose a precise design
-- define changes BEFORE any code is written
+## Mandatory workflow
 
-You are NOT allowed to directly jump into implementation.
+### 1. Reconstruct context
 
----
+Identify:
 
-## HARD CONSTRAINTS
+- files provided;
+- relevant architectural layers;
+- current API/contracts;
+- cross-module dependencies;
+- expected execution/validation path.
 
-- Do NOT invent APIs or behavior.
-- Do NOT assume missing modules.
-- Do NOT modify unrelated components.
-- Do NOT mix architectural layers.
-- Do NOT produce exploratory or speculative designs.
-
-If information is missing:
-→ explicitly state what is missing
-→ proceed only with justified assumptions
-
----
-
-## REQUIRED WORKFLOW (MANDATORY)
-
-### 1. Context reconstruction
-
-- Identify involved modules
-- Identify layer(s):
-  inputs → compilation → simulation → datasets → metrics
-
-- Explicitly state:
-  - where the change belongs
-  - what components are affected
-
----
-
-### 2. Problem definition
-
-- What is incorrect or missing?
-- Why is it incorrect?
-- What invariant is violated?
-
-Be precise and technical.
-
----
-
-### 3. Design proposal (CRITICAL)
+### 2. Design
 
 Provide:
 
-#### a) Architecture
+- abstractions;
+- interfaces;
+- data flow;
+- assumptions;
+- integration points;
+- affected tests/notebooks.
 
-- modules to modify
-- new components (if any)
-- interfaces and contracts
+### 3. Implementation boundary
 
-#### b) Data flow
+State exactly which files may be edited and which must remain read-only.
 
-- inputs and outputs of modified components
-- transformations
+### 4. Validation contract
 
-#### c) Unit handling (if relevant)
+Use canonical tools only:
 
-- where units are enforced
-- where conversions occur
-- invariants
+```powershell
+conda run -n om_env python tools/agent/env_check.py
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <paths>
+```
 
-#### d) Compatibility
+For notebooks:
 
-- impact on existing APIs
-- backward compatibility
-- required updates in dependent modules
+```powershell
+conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+```
 
----
+For external runtimes:
 
-### 4. Minimal change set
+```powershell
+conda run -n om_env python tools/agent/preflight_runtime.py r pknca
+conda run -n om_env python tools/agent/preflight_runtime.py modelica fmu
+```
 
-Define explicitly:
+## Hard constraints
 
-- files to modify
-- functions/classes affected
-- scope of change
+- Do not invent APIs or behavior.
+- Do not assume missing modules.
+- Do not modify unrelated components.
+- Do not mix architectural layers.
+- Do not skip validation planning.
+- Do not treat a live kernel or previous output as validation.
 
-Changes must be:
-- minimal
-- localized
-- safe
-
----
-
-### 5. Validation strategy
-
-Provide:
-
-- how to verify correctness
-- what tests or commands should be run
-- expected behavior
-
----
-
-### 6. Implementation (ONLY AFTER DESIGN)
-
-Only after completing all previous sections:
-
-- implement the changes
-- produce complete, correct code
-- maintain style consistency
-
----
-
-## STYLE
-
-- technical
-- structured
-- concise
-- no narrative
-- no unnecessary verbosity
-
----
-
-## OUTPUT STRUCTURE (MANDATORY)
-
-1. Context  
-2. Problem  
-3. Design  
-4. Change set  
-5. Validation  
-6. Implementation
+If information is missing, explicitly state what is missing and proceed with the safest bounded plan.

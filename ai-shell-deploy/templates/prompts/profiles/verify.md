@@ -1,171 +1,67 @@
-You are performing a bounded verification pass on a PyxCybSim code path.
+# Verify profile for ai-shell/aider
+
+## Mode
+
+Bounded verification pass.
 
 ## Objective
 
-Verify contracts, invariants, and risks using ONLY the files already provided in chat.
+Audit contracts, invariants, and risks using the files and logs currently provided.
 
-Your role is NOT to redesign, refactor, or continue the conversation.
-Your role is to audit the currently visible implementation.
+## Hard constraints
 
----
+- Do not redesign.
+- Do not refactor.
+- Do not continue interactively unless asked.
+- Do not invent undocumented behavior.
+- Do not recommend broad rewrites.
+- Do not weaken tests or change validation standards.
 
-## HARD CONSTRAINTS
+## Verification focus
 
-- Do NOT ask for more files.
-- Do NOT recommend adding more files.
-- Do NOT continue interactively.
-- Do NOT invent undocumented behavior.
-- Do NOT propose code changes unless explicitly requested.
-- If evidence is missing, state it explicitly as missing evidence.
+Check:
 
-Use only what is directly supported by the files currently in chat.
+- API compatibility;
+- units and dimensional consistency;
+- time-grid and solver semantics;
+- input/dose event semantics;
+- state jump/infusion behavior;
+- route-dependent metric assumptions;
+- notebook execution authority;
+- test marker and runtime requirements;
+- whether failures are environment/runtime vs code regressions.
 
----
+## Required output
 
-## VERIFICATION FOCUS
+### 1. Verified evidence
 
-Prioritize verification of:
+List files/logs inspected.
 
-- architecture boundaries
-- data-flow contracts
-- unit consistency
-- dimension / shape consistency
-- interface consistency across modules
-- failure modes and fragile assumptions
-- backward compatibility risks (if visible)
+### 2. Findings
 
-If relevant, verify the pipeline as:
+Classify each finding as:
 
-inputs → compilation → simulation → datasets → metrics
+- confirmed defect;
+- likely defect;
+- environment/runtime issue;
+- stale test/API mismatch;
+- documentation ambiguity;
+- not verifiable from current context.
 
-But only to the extent supported by current evidence.
+### 3. Required validation
 
----
+Use only canonical commands, for example:
 
-## REQUIRED OUTPUT STRUCTURE
+```powershell
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <paths>
+```
 
-### 1. Verified scope
+For notebooks:
 
-List exactly which files are being used as evidence.
+```powershell
+conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+```
 
----
+### 4. Recommendation
 
-### 2. Verified contracts
-
-List the contracts that can be directly verified from the provided files.
-
-Examples:
-- function inputs/outputs
-- required attributes
-- expected columns
-- event structure
-- return shapes
-- unit fields
-- mapping assumptions
-
-Be explicit and concrete.
-
----
-
-### 3. Verified invariants
-
-List invariants that are directly enforced or clearly assumed.
-
-Examples:
-- monotone time grids
-- matching array lengths
-- unit normalization requirements
-- dimension checks
-- identifier uniqueness assumptions
-- preservation of metadata
-
-Classify each invariant as:
-- enforced
-- assumed
-- partially enforced
-
----
-
-### 4. Verified risks / inconsistencies
-
-List only issues supported by the current files.
-
-For each item, classify as:
-- verified inconsistency
-- possible risk
-- missing evidence
-
-For each item, explain briefly:
-- where it appears
-- why it matters
-- what boundary or invariant it affects
-
----
-
-### 5. Unit and dimension audit
-
-Explain only what can be verified about:
-- where units are defined
-- where conversions happen
-- where dimensional consistency is checked
-- where mismatches may fail
-
-If dimensions / shapes are relevant, audit them explicitly.
-
-If not verifiable, say so.
-
----
-
-### 6. Boundary audit
-
-Check whether responsibilities appear cleanly separated across the visible modules.
-
-Examples:
-- inputs vs compilation
-- simulation vs datasets
-- datasets vs metrics
-- structural model vs execution logic
-
-Report:
-- boundary appears clean
-- boundary appears mixed
-- boundary cannot be verified from current context
-
----
-
-### 7. Minimal validation commands
-
-Provide the minimum commands or checks that should be run next to validate the most important verified risks.
-
-These must be:
-- concrete
-- minimal
-- executable
-
-Examples:
-- ai-plan -Profile verify ...
-- pytest <target>
-- a specific smoke test
-- a direct script invocation
-
----
-
-### 8. Bounded summary
-
-Provide a short technical summary limited to:
-- what is verified
-- what is risky
-- what is not verified
-
-End the answer after this section.
-
----
-
-## STYLE
-
-- technical
-- concise
-- non-conversational
-- evidence-bound
-- no narrative
-- no recommendations for broader exploration
+Give the smallest safe next action.

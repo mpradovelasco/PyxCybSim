@@ -64,9 +64,10 @@ venv/
 !.aiderignore
 !.aider.conf.yml
 
-/ai-shell
-!/ai-shell/ai-shell.ps1
-!/ai-shell/backend.ps1
+ai-shell/**
+!ai-shell/config
+!ai-shell/config/ai-shell.ps1
+!ai-shell/config/backend.ps1
 
 /ai-shell-deploy/user.local.ps1
 

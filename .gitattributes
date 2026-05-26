@@ -28,5 +28,8 @@
 *.gitattributes text eol=lf
 
 # Jupyter notebooks
-*.ipynb filter=nbstripout
-*.ipynb diff=jupyternotebook
+*.ipynb filter=nbstripout diff=jupyternotebook merge=jupyternotebook
+
+# The following notebooks are versioned with their outputs
+experiments/**/results/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook
+experiments/**/tutorial/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook

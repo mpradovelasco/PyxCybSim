@@ -84,6 +84,7 @@ Use the narrowest validation compatible with the change.
 | Task type | Preferred validation |
 |---|---|
 | environment sanity | `conda run -n om_env python tools/agent/env_check.py` |
+| import-origin sanity after branch/checkout changes | `conda run -n om_env python -c "<core-origin check>"`; if it fails, run `conda run -n om_env python tools/agent/install_editable.py --no-deps` |
 | pure Python module, narrow change | `conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <test-paths>` |
 | pure Python cross-layer change | `conda run -n om_env python tools/agent/run_tests.py --scope sandbox-integration --paths <test-paths>` |
 | broad safe local validation | `conda run -n om_env python tools/agent/run_tests.py --scope sandbox` |
@@ -377,21 +378,52 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - Do not introduce broad renaming or structural refactors unless explicitly requested.
 - When uncertainty exists, stop and surface assumptions instead of guessing.
 
-## Editable install policy for agent worktrees
+## Editable install and import-origin policy
 
-When working in a newly created Git worktree or in any checkout path different from the currently installed editable package, first install this worktree into the active Python environment:
+<!-- pyxcybsim-editable-install-v2 -->
+
+Before running tests, notebooks, scripts, or any validation that imports project code, verify that the active Python environment imports `core` from the current repository checkout.
+
+This check is required not only for newly created Git worktrees, but also after:
+- switching branches;
+- working from a different clone or copied repository folder;
+- moving or renaming the repository directory;
+- reinstalling or recreating the Conda environment;
+- observing `ModuleNotFoundError: No module named 'core'`;
+- observing imports that resolve to a different PyxCybSim checkout;
+- any notebook/test failure that occurs before project logic is reached.
+
+Run from the repository root:
 
 ```powershell
+conda run -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+````
+If this check fails, or if core resolves outside the current checkout, install the current repository into the active environment:
+
+````powershell
 conda run -n om_env python tools/agent/install_editable.py --no-deps
 ````
+If dependencies, extras, packaging metadata, or environment completeness may have changed, run the full editable install instead:
 
-If dependencies or extras changed, or if the environment may be incomplete, run instead:
-````conda run -n om_env python tools/agent/install_editable.py````
+````powershell
+conda run -n om_env python tools/agent/install_editable.py
+````
+After installation, repeat the import-origin check. Do not run or interpret tests, notebooks, metrics, exports, or scientific results until core resolves to the current checkout.
 
-Before running notebooks or tests, verify that imports resolve to the current worktree. Do not fix import-origin problems with sys.path.insert, importlib.reload, sys.modules invalidation, or by copying Python modules between worktrees.
+Do not fix import-origin problems by:
 
-If import origin does not match the current worktree, stop and fix the editable installation before interpreting scientific or test results.
+- adding sys.path.insert(...) to notebooks or modules;
+- using importlib.reload(...);
+- mutating sys.modules;
+- copying project modules between checkouts;
+- relying on a live VS Code or Jupyter kernel where imports happen to work.
 
+If import origin cannot be made to match the current checkout, stop and report:
+- current working directory;
+- active Python executable;
+- core import origin, if any;
+- editable package location from python -m pip show PyxCybSim, if available;
+- exact command and exit code.
 
 ## Project-specific safeguards
 

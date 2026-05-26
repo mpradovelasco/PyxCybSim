@@ -13,15 +13,11 @@ description: Review an existing PyxCybSim Python module for correctness, contrac
 - Do not assume implicit slash-command resolution; if the file cannot be found at the canonical path, state that explicitly before proceeding.
 - Read `.github/copilot-instructions.md` as the base project instruction layer before applying this prompt.
 
-## Prompt execution contract
+## Base authority
 
-- Identify the affected PyxCybSim architectural layer before acting.
-- Preserve the separation of concerns between model definition, system instantiation, numerical execution, scenario orchestration, datasets/export, and metrics.
-- Preserve pint-based unit semantics and explicit conversion boundaries.
-- Prefer minimal, inspectable diffs and avoid unrelated reformatting.
-- State assumptions explicitly when required information is missing.
-- Use canonical `tools/agent/` scripts for validation when applicable.
-
+- `.github/copilot-instructions.md` is the execution authority for project-wide architecture, unit handling, validation discipline, and scientific constraints.
+- This prompt only narrows the active task scope. Do not duplicate or override the base instructions.
+- Select validation from the actual artifact being changed: module, notebook, dataset/export, integration, documentation, or prompt file.
 
 Use this prompt when the user asks to review, audit, diagnose, or critique an existing Python module.
 
@@ -62,20 +58,13 @@ Default behavior is read-first and evidence-based. Do not edit unless the user e
 If there are no confirmed issues, state that explicitly and still list residual risks if any.
 ---
 
-## Mandatory execution validation before completion
+## Module validation
 
-Default review mode is read-only. Do not run broad validation or edit files unless the user explicitly asks for fixes or validation.
-
-If the review leads to code changes, use the Python-module validation contract from `.github/copilot-instructions.md` and the canonical scripts:
+For Python module creation, extension, or review tasks that change code, validate with the narrowest relevant canonical command from the repository root:
 
 ```powershell
 conda run -n om_env python tools/agent/env_check.py
 conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <focused-test-path-or-package>
 ```
 
-If the review is diagnostic only, final output must distinguish:
-- evidence inspected;
-- confirmed issues;
-- risks or fragilities;
-- recommended minimal fixes;
-- exact canonical validation commands to run if those fixes are applied.
+Broaden only when the change crosses layers or depends on optional runtimes. Report commands, exit status, log paths when available, and blockers. Do not claim validation success when validation was blocked.

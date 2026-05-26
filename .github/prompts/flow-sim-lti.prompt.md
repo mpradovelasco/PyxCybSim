@@ -11,28 +11,31 @@ description: Workflow prompt for linear experiments using simulation_manager.
 - Do not assume implicit slash-command resolution; if the file cannot be found at the canonical path, state that explicitly before proceeding.
 - Read `.github/copilot-instructions.md` as the base project instruction layer before applying this prompt.
 
-## Prompt execution contract
+## Base authority
 
-- Identify the affected PyxCybSim architectural layer before acting.
-- Preserve the separation of concerns between model definition, system instantiation, numerical execution, scenario orchestration, datasets/export, and metrics.
-- Preserve pint-based unit semantics and explicit conversion boundaries.
-- Prefer minimal, inspectable diffs and avoid unrelated reformatting.
-- State assumptions explicitly when required information is missing.
-- Use canonical `tools/agent/` scripts for validation when applicable.
+- `.github/copilot-instructions.md` is the execution authority for project-wide architecture, unit handling, validation discipline, and scientific constraints.
+- This prompt only narrows the active task scope. Do not duplicate or override the base instructions.
+- Select validation from the actual artifact being changed: module, notebook, dataset/export, integration, documentation, or prompt file.
 
+## Artifact scope
 
+This `flow-*` prompt selects the architectural layer and workflow semantics. It does not by itself decide whether the output is a Python module, a notebook, a test, or documentation. Pair it with one of:
 
-Use this workflow when the notebook should be organized around the PyxCybSim linear simulation manager layer.
+- `module-create-python.prompt.md`, `module-extend-python.prompt.md`, or `module-review-python.prompt.md` for Python modules.
+- `notebook-model-evaluation-from-module.prompt.md`, `notebook-baseline-evaluation-from-module.prompt.md`, `review-failing-nb.prompt.md`, or `review-domain-nb.prompt.md` for notebooks.
+- `action-start.prompt.md`, `action-extend.prompt.md`, or `action-refactor-section.prompt.md` only as an action modifier, not as a substitute for the artifact prompt.
+
+Use this workflow when the task should be organized around the PyxCybSim linear simulation manager layer. It may apply to notebook cells, examples, tests, or source modules.
 
 Primary reference:
 - `SimulationManager_LinModel.ipynb`
 
 Scope:
 - Prefer SimSpec-like setup, manager-driven execution, and manager-compatible result inspection.
-- Keep the notebook in the simulation_manager layer unless the user explicitly asks to switch to sweeps, datasets, or declarative studies.
+- Keep the work in the `simulation_manager` layer unless the user explicitly asks to switch to sweeps, datasets, or declarative studies.
 - Reuse existing model/system objects if already present in earlier cells.
 
-When extending a notebook incrementally:
+When extending an artifact incrementally:
 1. Inspect prior cells and detect existing model/system objects.
 2. Add cells that wrap or extend the existing workflow through simulation_manager.
 3. Avoid redoing low-level model construction if it already exists.
@@ -47,45 +50,14 @@ Preferred additions:
 
 ---
 
-## PyxCybSim execution constraints
+## Validation selection
 
-This prompt narrows the working mode. The execution authority remains `.github/copilot-instructions.md`.
+Choose validation from the artifact and task scope, not from the workflow name alone.
 
-- Start by identifying the affected architectural layer: foundations, domain model, scenario inputs, scenario execution, datasets/export, metrics, R/Modelica integration, tests, docs, or infrastructure.
-- Inspect the referenced files before editing. Treat user-provided files and project sources as authoritative.
-- Preserve separation between model definition, system instantiation, numerical execution, scenario orchestration, datasets/export, and metrics.
-- Preserve public APIs, import paths, units, dimensions, and numerical behavior unless the user explicitly requests a change.
-- Use minimal coherent diffs. Do not reformat or refactor unrelated files.
-- For Python code, prefer explicit contracts, top-level picklable functions when multiprocessing may apply, type hints where useful, concise technical docstrings, and deterministic behavior.
-- When validation is required, prefer the canonical scripts under `tools/agent/` instead of manually composing equivalent commands.
-- Do not convert environment/runtime failures into project-code changes. First distinguish missing packages, shell activation, R/PKNCA, OpenModelica/FMUs, permissions, stale outputs, or project logic.
-- If evidence is insufficient, stop and state exactly what is missing instead of inventing implementation details.
+- Python module/source changes: prefer `conda run -n om_env python tools/agent/env_check.py` plus focused `conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <focused-test-path-or-package>`.
+- Notebook creation, editing, or repair: use `conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace`; use `inspect_notebook.py` first when diagnosing stale outputs or failures.
+- R/PKNCA work: run `conda run -n om_env python tools/agent/preflight_runtime.py r pknca` before R-dependent validation.
+- Modelica/FMU work: run `conda run -n om_env python tools/agent/preflight_runtime.py modelica fmu` before FMU/OpenModelica-dependent validation.
+- Prompt, guide, or documentation-only changes: static inspection is sufficient unless executable code or notebooks changed.
 
----
-## Mandatory execution validation before completion
-
-For notebook-generating, notebook-editing, or notebook-fixing tasks, do not finish after static edits only.
-Use the canonical notebook tool from the repository root:
-
-```powershell
-conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
-```
-
-Rules:
-1. Full top-to-bottom execution with `tools/agent/run_notebook.py` is the validation authority. Partial interactive execution is allowed only for debugging and must not be reported as full validation.
-2. For read-only inspection or diagnosis, use `tools/agent/inspect_notebook.py <notebook.ipynb> --summary --errors --large-outputs` when it helps avoid loading stale or excessive notebook outputs.
-3. If the notebook depends on an external runtime, run the relevant preflight before full execution:
-   - R/PKNCA: `conda run -n om_env python tools/agent/preflight_runtime.py r pknca`
-   - OpenModelica/FMU: `conda run -n om_env python tools/agent/preflight_runtime.py modelica fmu`
-   - Jupyter tooling: `conda run -n om_env python tools/agent/preflight_runtime.py jupyter`
-4. If execution fails, inspect the failing cell and traceback, apply the smallest coherent correction, clear outputs when needed, and rerun with `tools/agent/run_notebook.py`.
-5. Preserve the requested scientific scope. Do not add unrelated analyses while debugging.
-6. If execution is blocked by environment limitations, missing files, unavailable kernels, R/PKNCA, OpenModelica, permissions, or excessive runtime, report the exact blocker, attempted command, exit status, and log path. Do not claim execution success.
-
-Final response must include:
-- notebook path and execution scope;
-- canonical command(s) run;
-- log path(s) and exit status;
-- errors found and fixes applied;
-- final execution status;
-- remaining limitations, if any.
+Report commands attempted, exit status, log paths when available, final status, and any blocker. Do not claim validation success when validation was blocked.

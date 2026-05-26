@@ -11,15 +11,11 @@ description: Minimal resume prompt with automatic file naming and enforced sessi
 - Do not assume implicit slash-command resolution; if the file cannot be found at the canonical path, state that explicitly before proceeding.
 - Read `.github/copilot-instructions.md` as the base project instruction layer before applying this prompt.
 
-## Prompt execution contract
+## Base authority
 
-- Identify the affected PyxCybSim architectural layer before acting.
-- Preserve the separation of concerns between model definition, system instantiation, numerical execution, scenario orchestration, datasets/export, and metrics.
-- Preserve pint-based unit semantics and explicit conversion boundaries.
-- Prefer minimal, inspectable diffs and avoid unrelated reformatting.
-- State assumptions explicitly when required information is missing.
-- Use canonical `tools/agent/` scripts for validation when applicable.
-
+- `.github/copilot-instructions.md` is the execution authority for project-wide architecture, unit handling, validation discipline, and scientific constraints.
+- This prompt only narrows the active task scope. Do not duplicate or override the base instructions.
+- Select validation from the actual artifact being changed: module, notebook, dataset/export, integration, documentation, or prompt file.
 
 Use this prompt for the fastest possible continuation with minimal context.
 If more structure or traceability is needed, use `session-resume-general-short.prompt.md`.

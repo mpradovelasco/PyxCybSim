@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.sandbox
+
 from dataclasses import dataclass
 
 import numpy as np
@@ -154,3 +158,4 @@ def test_runners_propagate_return_mats_to_linear_manager():
     assert isinstance(outcomes[0], ResultCase)
     assert outcomes[0].result.mats is not None
     assert np.allclose(outcomes[0].result.mats.C, np.array([[2.0]]))
+

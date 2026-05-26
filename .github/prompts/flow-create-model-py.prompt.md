@@ -3,6 +3,21 @@ mode: agent
 tools: ['codebase']
 description: Create or revise a PyxCybSim Python model module from a template and reference sources.
 ---
+<!-- pyxcybsim-prompt-resolution-v1 -->
+
+## Prompt resolution contract
+
+- Canonical repository path: `.github/prompts/flow-create-model-py.prompt.md`.
+- Short reference alias: `/flow-create-model-py`.
+- When this prompt is referenced by short name, resolve it exactly as `.github/prompts/flow-create-model-py.prompt.md`.
+- Do not assume implicit slash-command resolution; if the file cannot be found at the canonical path, state that explicitly before proceeding.
+- Read `.github/copilot-instructions.md` as the base project instruction layer before applying this prompt.
+
+## Base authority
+
+- `.github/copilot-instructions.md` is the execution authority for project-wide architecture, unit handling, validation discipline, and scientific constraints.
+- This prompt only narrows the active task scope. Do not duplicate or override the base instructions.
+- Select validation from the actual artifact being changed: module, notebook, dataset/export, integration, documentation, or prompt file.
 
 You are creating a **Python module**, not a notebook.
 
@@ -134,3 +149,17 @@ Suggested output structure
    - key assumptions.
 2. Full Python module.
 3. Short note on where tests should be added.
+
+---
+
+## Validation selection
+
+Choose validation from the artifact and task scope, not from the workflow name alone.
+
+- Python module/source changes: prefer `conda run -n om_env python tools/agent/env_check.py` plus focused `conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <focused-test-path-or-package>`.
+- Notebook creation, editing, or repair: use `conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace`; use `inspect_notebook.py` first when diagnosing stale outputs or failures.
+- R/PKNCA work: run `conda run -n om_env python tools/agent/preflight_runtime.py r pknca` before R-dependent validation.
+- Modelica/FMU work: run `conda run -n om_env python tools/agent/preflight_runtime.py modelica fmu` before FMU/OpenModelica-dependent validation.
+- Prompt, guide, or documentation-only changes: static inspection is sufficient unless executable code or notebooks changed.
+
+Report commands attempted, exit status, log paths when available, final status, and any blocker. Do not claim validation success when validation was blocked.

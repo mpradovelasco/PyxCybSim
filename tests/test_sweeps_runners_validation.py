@@ -7,6 +7,11 @@ import sys
 import numpy as np
 import pytest
 
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 from core.scenarios.runners import (
     RunnerSpec,
     UnknownOverrideKeysError,
@@ -159,3 +164,4 @@ def test_study_api_propagates_allow_empty_draw():
     mc_node = plan.children[0].node
     assert isinstance(mc_node, MonteCarloNode)
     assert mc_node.allow_empty_draw is True
+

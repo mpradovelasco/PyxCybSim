@@ -28,13 +28,29 @@ with:
 - k13 = Q3 / Vc
 - k31 = Q3 / V3
 
-Extended realization (6 states, generic absorption branches)
--------------------------------------------------------------
+Extended realization (6 states, reduced default input interface)
+---------------------------------------------------------------
 States:
 - Ac, A2, A3, Aseq, Ad1, Ad2
 
-Inputs:
-- u_c, u_seq, u_d1, u_d2
+Default continuous input channels:
+- u_c, u_seq
+
+Notes:
+- The extended state vector retains three absorption/depot states:
+  Aseq, Ad1, and Ad2.
+- The default continuous input interface is intentionally reduced to two
+  channels: u_c and u_seq.
+- u_c(t) injects directly into Ac.
+- u_seq(t) injects into Aseq and represents the finite zero-order
+  sequential input window used by SL and Q1W route mappings.
+- Ad1 and Ad2 are direct first-order absorption depots. In the default
+  interface they are loaded externally by initial conditions or state
+  jumps, not by separate continuous input channels.
+- Advanced users may supply a different effective input matrix through
+  upper execution layers (e.g., B_override in SimSpec or through grouped
+  event-based scenario compilation). This is an execution-layer override,
+  not a change to the structural model.
 
 Administration metadata fields in ``BjornssonBPNLTIParams``
 ------------------------------------------------------------
@@ -103,32 +119,40 @@ Important:
 3. Input construction (external responsibility)
 ----------------------------------------------------------------------
 
-The LTI model defines input channels only:
+The LTI model defines default continuous input channels only:
 
     Core:
         u_c
 
-    Extended:
-        u_c, u_seq, u_d1, u_d2
+    Extended (default):
+        u_c, u_seq
 
 Users must construct inputs externally, consistent with the preset:
 
 Examples:
 
 SL:
-    u_seq(t): lagged finite zero-order window
-    u_d1(t):  direct input
-    u_d2(t):  0
+    u_c(t):   direct input component into Ac
+    u_seq(t): lagged finite zero-order window into Aseq
+    Ad1:      loaded via initial condition or state jump (first-order
+              absorption into Ac via ka_d1)
+    Ad2:      unused for this route (zero initial condition)
 
 Q1W:
-    u_seq(t): zero-order window (no lag)
-    u_d1(t):  direct input
-    u_d2(t):  0
+    u_c(t):   direct input component into Ac
+    u_seq(t): zero-order window into Aseq (no lag)
+    Ad1:      loaded via initial condition or state jump
+    Ad2:      unused for this route
 
 Q4W:
-    u_seq(t): 0
-    u_d1(t):  direct branch
-    u_d2(t):  slow direct branch
+    u_c(t):   direct input component into Ac
+    u_seq(t): unused for this route (zero)
+    Ad1:      loaded via initial condition or state jump (fast branch)
+    Ad2:      loaded via initial condition or state jump (slow branch)
+
+Route-dependent dose splitting, lag windows, finite zero-order inputs,
+dose-dependent bioavailability, covariates, and inter-individual
+variability remain responsibilities of the scenario/notebook layer.
 
 ----------------------------------------------------------------------
 4. Accessing core vs extended realizations
@@ -241,7 +265,7 @@ class BjornssonBPNLTIParams:
     state_names_core: Tuple[str, ...] = ("Ac", "A2", "A3")
     state_names_ext: Tuple[str, ...] = ("Ac", "A2", "A3", "Aseq", "Ad1", "Ad2")
     input_names_core: Tuple[str, ...] = ("u_c",)
-    input_names_ext: Tuple[str, ...] = ("u_c", "u_seq", "u_d1", "u_d2")
+    input_names_ext: Tuple[str, ...] = ("u_c", "u_seq")
 
     def n_core(self) -> int:
         return 3
@@ -339,8 +363,15 @@ def build_bjornsson_bpn_lti(params: BjornssonBPNLTIParams) -> LinMatrices:
 
     Input semantics:
     - Core: ``u_c`` injects Ac.
-    - Extended: ``u_c`` injects Ac; ``u_seq`` injects Aseq;
-      ``u_d1`` injects Ad1; ``u_d2`` injects Ad2.
+    - Extended (default): ``u_c`` injects Ac; ``u_seq`` injects Aseq.
+      ``Ad1`` and ``Ad2`` are direct first-order depot states retained in
+      ``Kext``. In the default interface they are loaded externally by
+      initial conditions or state jumps, not by separate continuous input
+      channels.
+    - Advanced users may supply a different effective input matrix through
+      upper execution layers (e.g., ``B_override`` in ``SimSpec``). This
+      is documented as an execution-layer override, not as a change to the
+      default structural model.
 
     Administration metadata fields are validated here for basic physical ranges,
     but they do not alter K directly.
@@ -390,11 +421,12 @@ def build_bjornsson_bpn_lti(params: BjornssonBPNLTIParams) -> LinMatrices:
     if not is_hurwitz(Kext):
         raise ValueError("Kext is not Hurwitz (unstable LTI system).")
 
-    Bext = np.zeros((p.n_ext(), 4), dtype=float)
+    Bext = np.zeros((p.n_ext(), 2), dtype=float)
     Bext[0, 0] = 1.0  # u_c -> Ac
     Bext[3, 1] = 1.0  # u_seq -> Aseq
-    Bext[4, 2] = 1.0  # u_d1 -> Ad1
-    Bext[5, 3] = 1.0  # u_d2 -> Ad2
+    # Ad1 (row 4) and Ad2 (row 5) remain as states in Kext but have no
+    # default continuous input channel; they are loaded externally via
+    # initial conditions or state jumps at the scenario/notebook layer.
     Bext = as_float_matrix(Bext, name="Bext")
 
     inv_vc = 1.0 / magnitude_in(p.Vc, p.V_unit)

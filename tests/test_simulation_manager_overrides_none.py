@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
+pytestmark = pytest.mark.sandbox
+
 from dataclasses import dataclass
 
 import numpy as np
@@ -121,3 +125,4 @@ def test_split_system_cache_key_handles_none_overrides() -> None:
 
     assert sys1 is sys2
     assert sys1.params.k == model.params.k
+

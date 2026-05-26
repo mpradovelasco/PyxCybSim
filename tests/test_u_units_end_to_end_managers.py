@@ -3,6 +3,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 from core.ownSetting.units import ureg
 from core.models_py.linmodels import LinMatrices, LinModel
 from core.models_py.nolinmodels import NonLinModel
@@ -342,3 +347,4 @@ def test_grouping_builder_linear_bolus_state_jump_uses_canonical_amount_unit():
     tj, dv = spec_group.state_jumps[0]
     assert tj == pytest.approx(12.0 / 24.0)
     np.testing.assert_allclose(np.asarray(dv, dtype=float), [3.0], rtol=0, atol=1e-12)
+

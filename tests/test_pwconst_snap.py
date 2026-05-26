@@ -1,3 +1,7 @@
+import pytest
+
+pytestmark = pytest.mark.sandbox
+
 import numpy as np
 from core.scenarios.runners import make_pwconst_u
 
@@ -58,3 +62,4 @@ def test_pwconst_multiple_intervals():
     # Near second knot
     t2 = 0.2 - 1e-14
     assert np.isclose(u(t2)[0], 3.0)
+

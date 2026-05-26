@@ -50,6 +50,12 @@ StateLike1D: TypeAlias = Any
 UInput: TypeAlias = Any
 
 
+def _resolve_A_out_unit_alias(*, A_out_unit: Any = None, A_unit: Any = None) -> Any:
+    if A_out_unit is not None and A_unit is not None:
+        raise ValueError("Use only one of A_out_unit or deprecated A_unit")
+    return A_out_unit if A_out_unit is not None else A_unit
+
+
 @dataclass(frozen=True)
 class SimSpecNL:
     """Simulation specification for non-linear systems."""
@@ -92,18 +98,22 @@ class SimResultNL:
     params
         Effective parameters used to build the ``NonLinSystem`` when
         ``return_params=True``; otherwise ``None``.
+    mats
+        Always ``None``. Present for uniform manager API compatibility with
+        linear and split managers.
 
     Notes
     -----
-    Non-linear runs intentionally do not expose a ``mats`` field. The effective
-    simulation object is a ``NonLinSystem`` rather than a linear realization, so
-    returning ``mats`` would be misleading.
+    The effective simulation object is a ``NonLinSystem`` rather than a linear
+    realization, so ``return_mats=True`` is accepted but still yields
+    ``mats=None``.
     """
 
     job: SimJobNL
     t: Any
     A: Any
     params: Any = None
+    mats: Any = None
 
 
 class LRUCache:
@@ -154,6 +164,7 @@ def _worker_run_chunk_nl(
     chunk: Sequence[SimJobNL],
     spec: SimSpecNL,
     return_params: bool,
+    return_mats: bool,
     t_unit: Any,
     A_out_unit: Any,
 ) -> List[SimResultNL]:
@@ -172,6 +183,7 @@ def _worker_run_chunk_nl(
             job,
             spec,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )
@@ -271,6 +283,7 @@ class SimulationManagerNL:
         spec: SimSpecNL,
         *,
         return_params: bool,
+        return_mats: bool,
         t_unit: Any,
         A_out_unit: Any,
     ) -> SimResultNL:
@@ -284,7 +297,7 @@ class SimulationManagerNL:
             quantity_name="time",
         )
         if effective_t_unit is None:
-            raise ValueError("Could not determine t_unit for nonlinear simulation")
+            effective_t_unit = 1.0
         effective_A_out_unit = A_out_unit if A_out_unit is not None else spec.A_out_unit
         if jumps:
             t_out, A_out = self._simulate_with_state_jumps(
@@ -300,6 +313,7 @@ class SimulationManagerNL:
             t=t_out,
             A=A_out,
             params=sys.params if return_params else None,
+            mats=None,
         )
 
     def _simulate_with_state_jumps(
@@ -429,8 +443,10 @@ class SimulationManagerNL:
         overrides: Mapping[str, Any] | None = None,
         tag: Optional[str] = None,
         return_params: bool = True,
+        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
+        A_unit: Any = None,
     ) -> SimResultNL:
         """Convenience wrapper for a single non-linear run.
 
@@ -448,7 +464,15 @@ class SimulationManagerNL:
         A_out_unit
             Optional state output unit override for this call only. When omitted,
             the default stored in ``spec.A_out_unit`` is used.
+        A_unit
+            Deprecated alias for ``A_out_unit`` kept for compatibility with the
+            lower-level non-linear simulation API.
+        return_mats
+            Accepted for uniform manager API compatibility. Non-linear systems
+            do not expose matrix realizations, so the result always carries
+            ``mats=None``.
         """
+        A_out_unit = _resolve_A_out_unit_alias(A_out_unit=A_out_unit, A_unit=A_unit)
         if job is not None and (overrides is not None or tag is not None):
             raise ValueError("Provide either job or overrides/tag, not both")
         if job is None:
@@ -457,6 +481,7 @@ class SimulationManagerNL:
             job,
             spec,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )
@@ -470,8 +495,10 @@ class SimulationManagerNL:
         chunk_size: Optional[int] = None,
         n_chunks: Optional[int] = None,
         return_params: bool = True,
+        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
+        A_unit: Any = None,
     ) -> List[SimResultNL]:
         """Run a batch of simulations.
 
@@ -489,22 +516,29 @@ class SimulationManagerNL:
             as ``ceil(len(jobs)/n_chunks)``.
         return_params
             If True, include effective parameters in each result.
+        return_mats
+            Accepted for uniform manager API compatibility. Non-linear results
+            always carry ``mats=None``.
         t_unit
             Optional time unit override applied only to this batch.
         A_out_unit
             Optional state output unit override applied only to this batch.
+        A_unit
+            Deprecated alias for ``A_out_unit``.
         Notes
         -----
-        Non-linear batch execution does not accept ``return_mats`` because the
-        effective runtime object is a ``NonLinSystem`` rather than a linear
-        matrix realization.
+        Non-linear batch execution accepts ``return_mats`` for parity with the
+        linear managers, but the effective runtime object is a ``NonLinSystem``
+        rather than a linear matrix realization.
         """
+        A_out_unit = _resolve_A_out_unit_alias(A_out_unit=A_out_unit, A_unit=A_unit)
         if self.backend == "serial" or self.n_workers == 1:
             return [
                 self._run_job(
                     j,
                     spec,
                     return_params=return_params,
+                    return_mats=return_mats,
                     t_unit=t_unit,
                     A_out_unit=A_out_unit,
                 )
@@ -540,6 +574,7 @@ class SimulationManagerNL:
                 chunk,
                 spec,
                 return_params,
+                return_mats,
                 t_unit,
                 A_out_unit,
             )
@@ -554,17 +589,21 @@ class SimulationManagerNL:
         jobs: Sequence[SimJobNL],
         *,
         return_params: bool = True,
+        return_mats: bool = False,
         t_unit: Any = None,
         A_out_unit: Any = None,
+        A_unit: Any = None,
         chunk_size: Optional[int] = None,
         n_chunks: Optional[int] = None,
     ) -> List[SimResultNL]:
+        A_out_unit = _resolve_A_out_unit_alias(A_out_unit=A_out_unit, A_unit=A_unit)
         return self.run(
             jobs,
             spec,
             chunk_size=chunk_size,
             n_chunks=n_chunks,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )

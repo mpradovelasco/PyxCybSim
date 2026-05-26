@@ -1,6 +1,11 @@
 import numpy as np
 import pytest
 
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 from core.ownSetting.units import (
     input_to_float_array_in_unit,
     resolve_input_rate_unit,
@@ -325,3 +330,4 @@ def test_linear_direct_simulation_smoke_with_quantity_input_fallback_A_over_t():
     # Exact solution of dA/dt = -A + 24 with A(0)=0 over one day.
     expected = 24.0 * (1.0 - np.exp(-1.0))
     np.testing.assert_allclose(A_out.to(ureg.milligram).magnitude[-1, 0], expected, rtol=1e-6)
+

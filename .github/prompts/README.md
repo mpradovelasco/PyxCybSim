@@ -1,0 +1,52 @@
+# PyxCybSim prompt files
+
+`copilot-instructions.md` is the only project-wide execution authority. Files under `.github/prompts/` are narrow task selectors. They should not restate the global architecture, unit, numerical, or validation policy except by referring to the canonical instruction file.
+
+## Prompt taxonomy
+
+- `flow-*`: selects the PyxCybSim architectural layer or workflow semantics. It is not a module/notebook action by itself.
+- `module-*`: owns Python module creation, extension, and review semantics.
+- `notebook-*` and `review-*-nb`: own notebook creation, evaluation, and diagnostic semantics.
+- `create-model-*`: specialized Python model-module creation/revision prompts; pair with `flow-create-model-py` when building modules from templates.
+- `model-*`: model-specific notebook prompts. Use them for notebooks, not for source-module refactors.
+- `action-*`: generic action modifiers (`start`, `extend`, `refactor-section`). Pair them with the appropriate artifact prompt.
+- `overlay-*`: notebook presentation/organization overlays. They inherit validation from the active notebook prompt.
+- `session-*`: session close/resume/handoff prompts. They do not perform code edits unless explicitly stated.
+
+## Composition rule
+
+Use at most one prompt from each role unless the task explicitly needs more:
+
+```text
+copilot-instructions
++ one artifact prompt: module-* or notebook-*/review-*-nb or create-model-*
++ optional flow-* layer selector
++ optional action-* modifier
++ optional overlay-* presentation modifier
++ concrete user task
+```
+
+## Examples
+
+Module extension:
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/flow-metrics-lti.prompt.md
+- .github/prompts/module-extend-python.prompt.md
+
+Task: Extend core/metrics/moments.py ...
+Validation: tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_extended.py
+```
+
+Notebook repair:
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/review-failing-nb.prompt.md
+
+Task: Diagnose and fix experiments/VdStudy/<notebook>.ipynb ...
+Validation: tools/agent/run_notebook.py <notebook>.ipynb --clear-first --inplace
+```

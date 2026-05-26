@@ -33,6 +33,7 @@ venv/
 /experiments/sim_output
 /artifacts/txt
 /artifacts/sources_bundles
+/notes/agent-runs
 
 # ========================================================
 # Local caches
@@ -42,6 +43,7 @@ venv/
 .mypy_cache/
 .ruff_cache/
 .pkmetrics_llm_cache
+.pytest_tmp*
 
 # ========================================================
 # VS Code
@@ -60,8 +62,13 @@ venv/
 
 .aider*
 !.aiderignore
+!.aider.conf.yml
 
-/ai-shell
+ai-shell/**
+!ai-shell/config
+!ai-shell/config/ai-shell.ps1
+!ai-shell/config/backend.ps1
+
 /ai-shell-deploy/user.local.ps1
 
 # ========================================================

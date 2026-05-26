@@ -5,6 +5,11 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 from core.models_py.linmodels import LinMatrices, LinModel, as_float_matrix
 from core.models_py.hybridmodels import HybridLinNLModel
 from core.scenarios.engines.simulation_manager import SimSpec, SimulationManager
@@ -189,3 +194,4 @@ def test_split_state_jump_does_not_change_prejump_trajectory_when_uniform_dt_is_
         res_jump.A,
         jump_time=jump_time,
     )
+

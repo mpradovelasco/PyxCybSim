@@ -1,6 +1,21 @@
 ---
 description: Minimal resume prompt with automatic file naming and enforced session persistence.
 ---
+<!-- pyxcybsim-prompt-resolution-v1 -->
+
+## Prompt resolution contract
+
+- Canonical repository path: `.github/prompts/session-resume-general-tiny.prompt.md`.
+- Short reference alias: `/session-resume-general-tiny`.
+- When this prompt is referenced by short name, resolve it exactly as `.github/prompts/session-resume-general-tiny.prompt.md`.
+- Do not assume implicit slash-command resolution; if the file cannot be found at the canonical path, state that explicitly before proceeding.
+- Read `.github/copilot-instructions.md` as the base project instruction layer before applying this prompt.
+
+## Base authority
+
+- `.github/copilot-instructions.md` is the execution authority for project-wide architecture, unit handling, validation discipline, and scientific constraints.
+- This prompt only narrows the active task scope. Do not duplicate or override the base instructions.
+- Select validation from the actual artifact being changed: module, notebook, dataset/export, integration, documentation, or prompt file.
 
 Use this prompt for the fastest possible continuation with minimal context.
 If more structure or traceability is needed, use `session-resume-general-short.prompt.md`.
@@ -26,6 +41,7 @@ Objetivo: [goal]
 Hecho: [done]  
 Pendiente: [next exact step]  
 Archivos: [path1], [path2]  
+Verificación: [canonical tools/agent command, log path, exit code | not run]  
 Restricciones: [minimal diff, preserve API, preserve units]
 
 ---
@@ -50,6 +66,7 @@ After execution:
    - Hecho
    - Pendiente
    - Archivos
+   - Verificación: canonical `tools/agent/` command, log path, exit code, or `not run`
    - Restricciones
 2. Derive the filename automatically from the content:
    - date = today unless the task already establishes a session date

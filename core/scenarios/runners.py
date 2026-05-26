@@ -166,6 +166,7 @@ from .input_compiler import (
 
 Backend = Literal["serial", "joblib"]
 UnknownOverridePolicy = Literal["error", "warn", "ignore"]
+LinearVariant = Literal["core", "extended"]
 
 
 # -------------------------
@@ -187,9 +188,16 @@ class RunnerSpec:
         Number of workers (meaningful only for backend="joblib").
     n_chunks, chunk_size:
         Chunking controls. Provide at most one.
+    variant:
+        Optional linear-model realization to use:
+        - None: use the manager default.
+        - "extended": simulate the extended realization.
+        - "core": simulate the core realization.
+        This option applies only to LinModel.
     cache:
-        Optional engine tuning knobs passed to SimulationManager constructor.
+        Optional engine tuning knobs passed to manager constructors.
         Common knobs: cache_zoh, cache_mats, max_cache, verbose, cache_systems, ...
+        Do not use this field for variant selection; use ``variant``.
     fail_fast:
         If True, batch-level exceptions are raised immediately.
         If False, batch failures fallback to serial per-case execution and return FailedCase.
@@ -204,6 +212,7 @@ class RunnerSpec:
     n_chunks: Optional[int] = None
     chunk_size: Optional[int] = None
     cache: Dict[str, Any] = field(default_factory=dict)
+    variant: Optional[LinearVariant] = None
     fail_fast: bool = False
     unknown_override_policy: UnknownOverridePolicy = "error"
 
@@ -216,6 +225,8 @@ class RunnerSpec:
             raise ValueError("chunk_size must be positive")
         if self.n_chunks is not None and self.chunk_size is not None:
             raise ValueError("Provide at most one of n_chunks or chunk_size")
+        if self.variant not in (None, "core", "extended"):
+            raise ValueError("variant must be None, 'core', or 'extended'")
         if self.unknown_override_policy not in ("error", "warn", "ignore"):
             raise ValueError(
                 "unknown_override_policy must be 'error', 'warn', or 'ignore'"
@@ -813,6 +824,52 @@ def run_cases(
 # -------------------------
 
 
+def _resolve_linear_manager_kwargs(
+    runner_spec: RunnerSpec,
+) -> tuple[dict[str, Any], Optional[LinearVariant]]:
+    """Return manager kwargs plus the effective linear realization.
+
+    ``RunnerSpec.variant`` is the public API. A legacy
+    ``cache["variant_default"]`` entry is accepted only for backward
+    compatibility and is removed from the free-form manager kwargs before
+    constructing the linear manager.
+    """
+    kwargs = dict(runner_spec.cache)
+    legacy_variant = kwargs.pop("variant_default", None)
+
+    if legacy_variant is not None:
+        if legacy_variant not in ("core", "extended"):
+            raise ValueError(
+                "cache['variant_default'] must be 'core' or 'extended'. "
+                "Prefer RunnerSpec(variant=...)."
+            )
+        if runner_spec.variant is not None and legacy_variant != runner_spec.variant:
+            raise ValueError(
+                "Conflicting linear variants: RunnerSpec.variant="
+                f"{runner_spec.variant!r} but "
+                f"cache['variant_default']={legacy_variant!r}."
+            )
+        warnings.warn(
+            "Passing 'variant_default' through RunnerSpec.cache is deprecated; "
+            "use RunnerSpec(variant=...) instead.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+
+    variant = runner_spec.variant if runner_spec.variant is not None else legacy_variant
+    return kwargs, variant
+
+
+def _raise_if_variant_requested_for_non_linear(runner_spec: RunnerSpec) -> None:
+    """Reject linear-realization selection for managers where it has no meaning."""
+    if runner_spec.variant is not None or "variant_default" in runner_spec.cache:
+        raise ValueError(
+            "RunnerSpec.variant is only supported for LinModel. "
+            "Do not pass variant_default through RunnerSpec.cache for nonlinear "
+            "or split models."
+        )
+
+
 def _make_manager(model: Any, runner_spec: RunnerSpec) -> Tuple[str, Any]:
     """Select and instantiate the appropriate SimulationManager for the model."""
     try:
@@ -836,16 +893,22 @@ def _make_manager(model: Any, runner_spec: RunnerSpec) -> Tuple[str, Any]:
     if LinModel is not None and isinstance(model, LinModel):
         from .engines.simulation_manager import SimulationManager
 
+        manager_kwargs, variant = _resolve_linear_manager_kwargs(runner_spec)
+        if variant is not None:
+            manager_kwargs["variant_default"] = variant
+
         mgr = SimulationManager(
             model,
             backend=runner_spec.backend,
             n_workers=runner_spec.n_workers,
-            **dict(runner_spec.cache),
+            **manager_kwargs,
         )
         return "lin", mgr
 
     if NonLinModel is not None and isinstance(model, NonLinModel):
         from .engines.simulation_manager_nl import SimulationManagerNL
+
+        _raise_if_variant_requested_for_non_linear(runner_spec)
 
         mgr = SimulationManagerNL(
             model,
@@ -856,6 +919,8 @@ def _make_manager(model: Any, runner_spec: RunnerSpec) -> Tuple[str, Any]:
         return "nl", mgr
 
     if SplitModelType is not None and isinstance(model, SplitModelType):  # pragma: no cover
+        _raise_if_variant_requested_for_non_linear(runner_spec)
+
         try:
             from .engines.simulation_manager_split import SimulationManagerSplit  # type: ignore
         except Exception as e:
@@ -970,6 +1035,7 @@ def _run_linear(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )
@@ -1026,6 +1092,7 @@ def _run_linear_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
                 A_out_unit=A_out_unit,
             )
@@ -1116,6 +1183,7 @@ def _run_nl(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )
@@ -1174,6 +1242,7 @@ def _run_nl_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
                 A_out_unit=A_out_unit,
             )
@@ -1192,6 +1261,7 @@ def _run_nl_grouped(
                             tag=_case_tag(c),
                         ),
                         return_params=return_params,
+                        return_mats=return_mats,
                         t_unit=t_unit,
                         A_out_unit=A_out_unit,
                     )
@@ -1225,6 +1295,7 @@ def _fallback_serial_nl(
                     tag=_case_tag(c),
                 ),
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
                 A_out_unit=A_out_unit,
             )
@@ -1285,6 +1356,7 @@ def _run_split_grouped(
                 n_chunks=runner_spec.n_chunks,
                 chunk_size=runner_spec.chunk_size,
                 return_params=return_params,
+                return_mats=return_mats,
                 t_unit=t_unit,
                 A_out_unit=A_out_unit,
             )
@@ -1336,6 +1408,7 @@ def _run_split(
             n_chunks=runner_spec.n_chunks,
             chunk_size=runner_spec.chunk_size,
             return_params=return_params,
+            return_mats=return_mats,
             t_unit=t_unit,
             A_out_unit=A_out_unit,
         )

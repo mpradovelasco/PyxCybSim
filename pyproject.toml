@@ -110,5 +110,15 @@ skip-magic-trailing-comma = false
 line-ending = "auto"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "core/llm/tests"]
 pythonpath = ["."]
+
+markers = [
+    "sandbox: safe in a generic Python sandbox without R, Modelica, FMU, LLM servers, large data, or network access",
+    "r: requires system R, Rscript, rpy2, or R packages such as PKNCA",
+    "modelica: requires OpenModelica, OMPython, FMPy, FMU artifacts, or Modelica toolchain support",
+    "llm: requires a local or remote LLM endpoint or embedding/generation server",
+    "slow: intentionally slow test, simulation, or integration workflow",
+    "notebook: notebook or notebook-derived execution",
+    "integration: cross-system integration test",
+]

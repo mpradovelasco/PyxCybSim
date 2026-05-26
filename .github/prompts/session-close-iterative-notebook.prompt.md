@@ -1,6 +1,21 @@
 ---
 description: Close an iterative notebook session and persist a reusable summary with automatic file naming.
 ---
+<!-- pyxcybsim-prompt-resolution-v1 -->
+
+## Prompt resolution contract
+
+- Canonical repository path: `.github/prompts/session-close-iterative-notebook.prompt.md`.
+- Short reference alias: `/session-close-iterative-notebook`.
+- When this prompt is referenced by short name, resolve it exactly as `.github/prompts/session-close-iterative-notebook.prompt.md`.
+- Do not assume implicit slash-command resolution; if the file cannot be found at the canonical path, state that explicitly before proceeding.
+- Read `.github/copilot-instructions.md` as the base project instruction layer before applying this prompt.
+
+## Base authority
+
+- `.github/copilot-instructions.md` is the execution authority for project-wide architecture, unit handling, validation discipline, and scientific constraints.
+- This prompt only narrows the active task scope. Do not duplicate or override the base instructions.
+- Select validation from the actual artifact being changed: module, notebook, dataset/export, integration, documentation, or prompt file.
 
 Use this prompt at the END of an iterative notebook workflow.
 
@@ -29,6 +44,7 @@ Use this prompt at the END of an iterative notebook workflow.
 ### Progress
 - What already works
 - What has been validated
+- Canonical `tools/agent/` commands run, with log paths and exit codes
 - What assumptions are now fixed
 
 ### Issues
@@ -103,9 +119,11 @@ Estado actual:
 Contexto:
 - Notebook:
 - Archivos:
+- Validación: [canonical command, log path, exit code | not run]
 
 Restricciones:
 - [units / architecture / solver / minimal diff]
 
 Notas:
 - [technical decisions or validation notes]
+- [remaining validation limitations, if any]

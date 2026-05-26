@@ -5,6 +5,11 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 from core.models_py.linmodels import LinMatrices, LinModel
 from core.models_py.nolinmodels import NonLinModel
 from core.models_py.hybridmodels import HybridLinNLModel
@@ -277,3 +282,4 @@ def test_public_regimen_builder_preserves_units_when_A0_sets_visible_output_unit
     tj, dv = spec.state_jumps[0]
     assert tj == pytest.approx(1.0)
     np.testing.assert_allclose(np.asarray(dv, dtype=float), np.array([1000.0]))
+

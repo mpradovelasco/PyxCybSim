@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+import pytest
+
+pytestmark = [
+    pytest.mark.sandbox,
+    pytest.mark.integration,
+]
+
 from dataclasses import dataclass
 
 import numpy as np
@@ -66,3 +73,4 @@ def test_split_engine_matches_odeint_for_weak_nonlinearity() -> None:
 
     err = float(np.max(np.abs(A_ref[:, 0] - np.asarray(res.A)[:, 0])))
     assert err < 5e-3
+

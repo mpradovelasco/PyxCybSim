@@ -1,0 +1,1168 @@
+# Guía personal ampliada de uso de prompt files en PyxCybSim: GitHub Copilot, Codex, aider y ai-shell
+
+**Fecha:** 2026-05-26  
+**Ámbito:** guía humana para escoger, combinar y aplicar prompt files del proyecto PyxCybSim. Esta guía no sustituye a `.github/copilot-instructions.md`; explica cómo usar los prompt files sin redundancia ni ambigüedad.
+
+---
+
+## 1. Principio rector
+
+En PyxCybSim debe existir una única fuente canónica para las reglas generales de arquitectura, estilo, validación, unidades, semántica científica y límites de actuación del agente:
+
+```text
+.github/copilot-instructions.md
+```
+
+Los prompt files de `.github/prompts/*.prompt.md` no deben repetir esa política global. Su función es acotar una tarea concreta por **artefacto**, **capa**, **acción**, **modelo específico**, **overlay** o **estado de sesión**.
+
+La regla práctica es:
+
+```text
+copilot-instructions.md
++ prompt de artefacto
++ prompt de capa/workflow, si procede
++ prompt de acción, si procede
++ prompt de modelo específico, si procede
++ overlay, solo si procede
++ tarea concreta del usuario
++ validación explícita
+```
+
+No conviene usar muchos prompt files a la vez. Conviene usar pocos, pero bien escogidos.
+
+---
+
+## 2. Separación de responsabilidades
+
+### 2.1 Prompt global
+
+| Archivo | Papel |
+|---|---|
+| `.github/copilot-instructions.md` | Autoridad global del repo. Debe contener arquitectura, contratos científicos, validación general, estilo, separación por capas y restricciones de PyxCybSim. |
+
+Este archivo se da por supuesto en Copilot cuando está bien configurado como instrucción de repositorio. En Codex, aider o ai-shell conviene nombrarlo explícitamente.
+
+### 2.2 Prompts de artefacto
+
+Estos definen **qué tipo de objeto se va a tocar**.
+
+| Familia | Uso correcto | No usar para |
+|---|---|---|
+| `module-*` | Módulos Python reutilizables: crear, extender, revisar. | Crear o arreglar notebooks completos. |
+| `notebook-*` | Crear o extender notebooks estructurados desde módulos. | Refactorizar módulos fuente. |
+| `review-*-nb` | Revisar notebooks ya existentes, fallidos o científicamente sospechosos. | Crear modelos o rediseñar módulos salvo causa demostrada. |
+| `create-model-*` | Crear módulos de modelos específicos LTI/NL/híbridos. | Notebooks de análisis. |
+| `session-*` | Cerrar, reanudar o transferir contexto. | Implementar cambios de código. |
+
+### 2.3 Prompts de capa o workflow
+
+Los `flow-*` no son prompts autosuficientes. Seleccionan la capa de PyxCybSim que debe guiar el razonamiento.
+
+| Familia | Papel |
+|---|---|
+| `flow-model-*` | Capa de definición/instanciación de modelos. |
+| `flow-sim-*` | Capa de ejecución numérica. |
+| `flow-sweeps` | Barridos, Monte Carlo y runners. |
+| `flow-study` | API declarativa de estudios. |
+| `flow-datasets` | Exportación y construcción de datasets. |
+| `flow-metrics-lti` | Métricas LTI y estimadores PK. |
+| `flow-pknca` | Integración PKNCA/R y tablas compatibles. |
+| `flow-create-model-py` | Creación de módulos de modelos Python. |
+
+Ejemplo: `flow-sim-lti.prompt.md` no significa “crea un notebook”. Significa “razona desde la capa de simulación LTI”. Para un módulo se combina con `module-*`; para un notebook se combina con `notebook-*` o `review-*-nb`.
+
+### 2.4 Prompts de acción
+
+Los `action-*` describen la intención de cambio, no el artefacto.
+
+| Prompt | Uso |
+|---|---|
+| `action-start.prompt.md` | Crear el primer andamiaje mínimo de un artefacto o sección. |
+| `action-extend.prompt.md` | Añadir una capacidad acotada a algo existente. |
+| `action-refactor-section.prompt.md` | Reorganizar una sección acotada sin cambiar semántica ni contrato. |
+
+No deben usarse solos. Siempre deben ir acompañados de un prompt de artefacto o de una instrucción concreta.
+
+### 2.5 Prompts de modelo específico
+
+Los `model-*` contienen contexto de modelos concretos o de módulos adjuntos.
+
+| Prompt | Uso principal |
+|---|---|
+| `model-bjornsson-lti.prompt.md` | Notebooks o análisis centrados en el modelo LTI de Bjornsson. |
+| `model-straube-lti.prompt.md` | Notebooks o análisis del modelo Straube LTI. |
+| `model-straube-nl.prompt.md` | Notebooks o análisis del modelo Straube NL. |
+| `model-generic-from-attached-module.prompt.md` | Notebook o evaluación a partir de un módulo adjunto no cubierto por prompts específicos. |
+
+Regla importante: un prompt `model-*` suele ser notebook-oriented. No debe utilizarse para refactorizar el módulo fuente salvo que la tarea lo diga explícitamente y se combine con `module-*`.
+
+### 2.6 Overlays
+
+Los `overlay-*` solo modifican la organización o presentación de un notebook existente. No deben cambiar la semántica científica.
+
+| Prompt | Uso |
+|---|---|
+| `overlay-hierarchy.prompt.md` | Añadir o refinar jerarquía cohorte/sujeto/terapia. |
+| `overlay-op.prompt.md` | Comparar puntos de operación preservando el workflow. |
+| `overlay-results.prompt.md` | Mejorar la presentación de resultados, tablas, figuras o resumen. |
+
+---
+
+## 3. Árbol de decisión rápido
+
+Antes de llamar a un agente, decide en este orden:
+
+### 3.1 ¿Qué artefacto se va a tocar?
+
+| Respuesta | Prompt principal |
+|---|---|
+| Módulo Python nuevo | `module-create-python.prompt.md` |
+| Módulo Python existente | `module-extend-python.prompt.md` o `module-review-python.prompt.md` |
+| Modelo Python nuevo | `create-model-*.prompt.md` + `flow-create-model-py.prompt.md` |
+| Notebook nuevo desde un módulo | `notebook-model-evaluation-from-module.prompt.md` |
+| Notebook baseline compacto | `notebook-baseline-evaluation-from-module.prompt.md` |
+| Notebook que falla | `review-failing-nb.prompt.md` |
+| Notebook que ejecuta pero no convence | `review-domain-nb.prompt.md` |
+| Cierre/reanudación de trabajo | `session-*.prompt.md` |
+
+### 3.2 ¿Qué capa científica o software domina?
+
+| Capa | Prompt de workflow |
+|---|---|
+| Modelo LTI | `flow-model-lti.prompt.md` |
+| Modelo NL | `flow-model-nl.prompt.md` |
+| Simulación LTI | `flow-sim-lti.prompt.md` |
+| Simulación NL | `flow-sim-nl.prompt.md` |
+| Simulación híbrida/split | `flow-sim-hybrid.prompt.md` |
+| Sweeps/runners | `flow-sweeps.prompt.md` |
+| Study API | `flow-study.prompt.md` |
+| Datasets/export | `flow-datasets.prompt.md` |
+| Métricas LTI/PK | `flow-metrics-lti.prompt.md` |
+| PKNCA/R | `flow-pknca.prompt.md` |
+| Creación de modelo Python | `flow-create-model-py.prompt.md` |
+
+### 3.3 ¿Qué acción se quiere?
+
+| Acción | Prompt adicional |
+|---|---|
+| Empezar desde cero | `action-start.prompt.md` |
+| Extender algo existente | `action-extend.prompt.md` |
+| Reordenar sin cambiar semántica | `action-refactor-section.prompt.md` |
+
+### 3.4 ¿Qué validación corresponde?
+
+| Artefacto/capa | Validación típica |
+|---|---|
+| Módulo Python | `tools/agent/run_tests.py` con tests focales. |
+| Notebook | `tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace`. |
+| Notebook fallido | `inspect_notebook.py` para localizar fallo + `run_notebook.py`. |
+| PKNCA/R | `preflight_runtime.py` para R/PKNCA + tests o notebook. |
+| OpenModelica/FMU | tests marcados `modelica`/`integration` o preflight específico si existe. |
+| Cambios de entorno | `env_check.py`. |
+
+---
+
+## 4. Catálogo detallado de prompt files
+
+### 4.1 `module-create-python.prompt.md`
+
+Úsalo cuando quieras crear un módulo Python reutilizable dentro de `core/`, `tests/` u otra parte estable del repo.
+
+**Patrón recomendado:**
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/module-create-python.prompt.md
+- .github/prompts/<flow>.prompt.md
+
+Task:
+Create <module path> to provide <capability>.
+Respect existing layer boundaries and public API conventions.
+
+Editable files:
+- <new module>
+- <test file>
+
+Validation:
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <test file>
+```
+
+**Cuándo combinarlo con `create-model-*`:** si el módulo nuevo es un modelo científico concreto, por ejemplo `core/models_py/models/newModel.py`.
+
+---
+
+### 4.2 `module-extend-python.prompt.md`
+
+Úsalo para añadir funcionalidad a un módulo existente con cambios mínimos y compatibles.
+
+**Adecuado para:**
+
+- añadir argumentos a una función pública;
+- corregir semántica de unidades;
+- ampliar un estimador;
+- añadir validaciones;
+- actualizar docstrings y tests focales.
+
+**No adecuado para:**
+
+- arreglar un notebook si no se ha demostrado que el fallo está en el módulo;
+- rediseñar varias capas simultáneamente;
+- crear un workflow experimental completo.
+
+**Ejemplo:**
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/module-extend-python.prompt.md
+- .github/prompts/flow-metrics-lti.prompt.md
+
+Editable files:
+- core/metrics/moments.py
+- tests/test_moments_extended.py
+
+Task:
+Extend VCLz_moments so that CL is always read from the explicit CL argument and never inferred internally.
+Do not preserve backward compatibility for removed arguments unless needed by tests.
+Update docstrings and focal tests.
+
+Validation:
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_extended.py
+```
+
+---
+
+### 4.3 `module-review-python.prompt.md`
+
+Úsalo cuando quieras auditoría técnica sin edición automática, o con edición solo tras identificar causa raíz.
+
+**Salida esperada:**
+
+- capa afectada;
+- contratos públicos;
+- riesgos de unidades/tiempo/eventos;
+- inconsistencias internas;
+- cambios mínimos propuestos;
+- tests recomendados.
+
+**Ejemplo:**
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/module-review-python.prompt.md
+- .github/prompts/flow-sim-lti.prompt.md
+
+Read-only files:
+- core/scenarios/engines/simulation_manager.py
+- core/scenarios/input_compiler.py
+- tests/test_state_jumps_uniform_dt_invariance.py
+
+Task:
+Review whether state jumps and ZOH policies are semantically consistent.
+Do not edit files. Report root causes, risks, and minimal tests if changes are needed.
+```
+
+---
+
+### 4.4 `create-model-lti.prompt.md`
+
+Úsalo para un modelo lineal general en coordenadas de cantidad:
+
+```text
+dA/dt = K A + B u(t)
+```
+
+**Debe producir:**
+
+- dataclass de parámetros con unidades;
+- builder de matrices;
+- `make_model()`;
+- metadatos de estados/inputs;
+- tests de importación, dimensiones y estabilidad si procede.
+
+**Combínalo con:** `flow-create-model-py.prompt.md` y, si aplica, `module-create-python.prompt.md`.
+
+---
+
+### 4.5 `create-model-lti-mammillary.prompt.md`
+
+Úsalo cuando el modelo es mamilar: compartimento central, periféricos conectados al central, transferencias sin periferia-periferia salvo justificación explícita.
+
+**Puntos críticos:**
+
+- convención `K[j,i] = k_{i→j}`;
+- eliminación central/periférica declarada;
+- volúmenes y clearances dimensionalmente consistentes;
+- separación entre estructura y administración.
+
+---
+
+### 4.6 `create-model-lti-pbpk-flt.prompt.md`
+
+Úsalo para PBPK lineal con tejidos limitados por flujo.
+
+**Puntos críticos:**
+
+- estados por tejido;
+- flujos fisiológicos;
+- partición tejido/plasma;
+- eliminación tisular si existe;
+- unidades de flujo, volumen y concentración;
+- interpretación de Vss/MRT por ruta de entrada.
+
+---
+
+### 4.7 `create-model-nl.prompt.md`
+
+Úsalo para un modelo no lineal que debe exponerse como `NonLinModel`.
+
+**No debe crear híbrido automáticamente.** Si quieres una descomposición lineal + corrección no lineal, usa `create-model-hybrid.prompt.md`.
+
+---
+
+### 4.8 `create-model-hybrid.prompt.md`
+
+Úsalo para modelos con forma:
+
+```text
+dA/dt = K A + B u(t) + g(A,t,u)
+```
+
+**Debe separar:**
+
+- parte lineal `K,B`;
+- término no lineal `g`;
+- unidades y dimensiones;
+- compatibilidad con split engine;
+- tests de consistencia mínima.
+
+---
+
+### 4.9 `notebook-model-evaluation-from-module.prompt.md`
+
+Úsalo para crear o extender un notebook técnico de evaluación de un modelo desde su módulo Python.
+
+**Estructura esperada del notebook:**
+
+1. objetivo y alcance;
+2. imports;
+3. configuración editable;
+4. carga de parámetros nominales;
+5. construcción de sistema;
+6. inspección de dimensiones y unidades;
+7. simulación mínima;
+8. métricas o checks si proceden;
+9. figuras/tablas;
+10. resumen técnico final.
+
+**Ejemplo:**
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/notebook-model-evaluation-from-module.prompt.md
+- .github/prompts/model-generic-from-attached-module.prompt.md
+- .github/prompts/flow-sim-lti.prompt.md
+
+Editable files:
+- experiments/ModelChecks/MyModel_eval.ipynb
+
+Context files:
+- core/models_py/models/myModel.py
+
+Task:
+Create an executable technical evaluation notebook for myModel.
+Use only public module functions. Do not invent route mappings.
+
+Validation:
+conda run -n om_env python tools/agent/run_notebook.py experiments/ModelChecks/MyModel_eval.ipynb --clear-first --inplace
+```
+
+---
+
+### 4.10 `notebook-baseline-evaluation-from-module.prompt.md`
+
+Úsalo para un notebook más corto, orientado a smoke test, baseline estructural o evaluación rápida.
+
+**Diferencia con `notebook-model-evaluation-from-module`:** menor profundidad, menos análisis de dominio, más foco en comprobar que el módulo construye y simula correctamente.
+
+---
+
+### 4.11 `review-failing-nb.prompt.md`
+
+Úsalo cuando el notebook falla computacionalmente.
+
+**Reglas importantes:**
+
+- trabajar sobre el notebook guardado en disco;
+- no depender del estado vivo del kernel;
+- localizar el primer fallo real;
+- distinguir síntoma de causa raíz;
+- aplicar cambio mínimo;
+- ejecutar con kernel limpio.
+
+**Ejemplo:**
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/review-failing-nb.prompt.md
+
+Editable files:
+- experiments/VdStudy/Vdis_BjornssonFull.ipynb
+
+Task:
+Diagnose and fix the failing cell. Do not add broad refactors.
+Preserve scientific semantics and route-specific assumptions.
+
+Validation:
+conda run -n om_env python tools/agent/run_notebook.py experiments/VdStudy/Vdis_BjornssonFull.ipynb --clear-first --inplace
+```
+
+---
+
+### 4.12 `review-domain-nb.prompt.md`
+
+Úsalo cuando el notebook ejecuta, pero los resultados no son plausibles o hay sospecha metodológica.
+
+**Ejemplos de uso:**
+
+- Vss/Vz con error inesperado;
+- PKNCA y NCA interno divergen;
+- rutas EV/IV no están emparejadas;
+- una métrica usa CLz extendida en vez de CLz core;
+- un gráfico contradice las tablas;
+- una conclusión no está soportada por outputs.
+
+**Debe revisar:**
+
+- hipótesis científicas;
+- ruta de entrada;
+- observables;
+- unidades;
+- dosis efectiva;
+- matrices core vs extended;
+- validación contra métricas true.
+
+---
+
+### 4.13 `flow-model-lti.prompt.md`
+
+Úsalo cuando la capa dominante es el modelo LTI y sus matrices.
+
+**Compatible con:**
+
+- `module-review-python` para revisar un modelo;
+- `module-extend-python` para ajustar builder/metadatos;
+- `notebook-*` para evaluar un modelo;
+- `create-model-lti*` para crear uno nuevo.
+
+**No implica notebook por sí mismo.**
+
+---
+
+### 4.14 `flow-sim-lti.prompt.md`
+
+Úsalo cuando la tarea depende de `SimulationManager`, `SimSpec`, ZOH, `B_override`, `state_jumps`, inputs o grid temporal.
+
+**Preguntas que debe forzar:**
+
+- ¿la entrada es callable, constante, pw-const o eventos?;
+- ¿hay bolos como state jumps?;
+- ¿hay infusiones que crean canales adicionales?;
+- ¿qué política ZOH se usa?;
+- ¿B original o `B_override`?;
+- ¿unidades de `A0`, `u`, `t` y salida?;
+- ¿se valida con notebook o tests de engine?
+
+---
+
+### 4.15 `flow-sim-nl.prompt.md`
+
+Úsalo para simulaciones con `SimulationManagerNL` o `NonLinModel`.
+
+**Puntos críticos:**
+
+- firma `rhs(A,t,u)`;
+- dimensión de `u`;
+- conversión de unidades;
+- composición `u_base + u_events`;
+- estabilidad numérica;
+- reproducibilidad del notebook.
+
+---
+
+### 4.16 `flow-sim-hybrid.prompt.md`
+
+Úsalo para split/hybrid engine.
+
+**Puntos críticos:**
+
+- separación `K A + B u` frente a `g(A,t,u)`;
+- elección de `nl_method`;
+- `nl_substeps`, `nl_dt_max`, `nl_clip_nonneg`;
+- posible Strang splitting;
+- preservación de semántica de eventos.
+
+---
+
+### 4.17 `flow-sweeps.prompt.md`
+
+Úsalo para barridos, Monte Carlo, `SweepPlan`, `Case`, `RunnerSpec`, agrupación y ejecución batch.
+
+**Adecuado para:**
+
+- arreglar keys de casos;
+- revisar metadatos de cohortes;
+- modificar una estructura de barrido;
+- garantizar agrupación por régimen;
+- depurar columnas ID o salida wide/long.
+
+---
+
+### 4.18 `flow-study.prompt.md`
+
+Úsalo para la API declarativa de estudios: cohortes, arms, regimens, execution policy.
+
+**Diferencia con `flow-sweeps`:** `flow-study` es más alto nivel y declarativo; `flow-sweeps` es más bajo nivel y operacional.
+
+---
+
+### 4.19 `flow-datasets.prompt.md`
+
+Úsalo para generación/exportación de datasets, `VarSpec`, long-form dataframes, NONMEM, PKNCA tables, Excel o formatos de análisis.
+
+**Puntos críticos:**
+
+- `ID` estable;
+- `CASE_IDX` estable;
+- unidades exportadas;
+- variables observables;
+- filtrado por `VAR`;
+- columnas mínimas sin ruido;
+- consistencia entre datasets relacionados.
+
+---
+
+### 4.20 `flow-metrics-lti.prompt.md`
+
+Úsalo para métricas LTI: Vss, Vz, CL, CLz, MRT, AUC/AUMC, flip-flop, terminal mode.
+
+**Puntos críticos:**
+
+- core vs extended;
+- observación central vs observable general `C`;
+- dirección de entrada `b`;
+- normalización de `u`;
+- terminal mode no forzado vs forzado;
+- compatibilidad con unidades;
+- relación con NCA/semi-NCA.
+
+---
+
+### 4.21 `flow-pknca.prompt.md`
+
+Úsalo cuando la tarea toca PKNCA, R wrapper, tablas de concentración/dosis o validación externa con R.
+
+**Puntos críticos:**
+
+- `conc` y `dose` tables separadas;
+- columnas `ID`, `TIME`, `CONC`, `DOSE`, `RATE`, `DUR` si aplica;
+- unidad de tiempo, dosis y concentración;
+- emparejamiento EV/IV;
+- compatibilidad con `PKNCAWrapper` y R script;
+- preflight de R.
+
+---
+
+### 4.22 `model-bjornsson-lti.prompt.md`
+
+Úsalo cuando el notebook o análisis depende del modelo Bjornsson buprenorfina LTI.
+
+**Recordatorios críticos:**
+
+- el módulo estructural separa estructura, administración y población;
+- el extended input por defecto es reducido;
+- depots directos pueden cargarse con IC/state jumps;
+- rutas SL, Q1W, Q4W requieren construcción externa del régimen;
+- evitar volver a patrones antiguos de vectores de entrada extendidos incorrectos.
+
+---
+
+### 4.23 `model-straube-lti.prompt.md` y `model-straube-nl.prompt.md`
+
+Úsalos para notebooks/modelos centrados en Straube.
+
+**LTI:** linealización, matrices, core/extended, depot, métricas true.  
+**NL:** TMDD completo, rhs no lineal, comparación con LTI/híbrido si procede.
+
+---
+
+### 4.24 `session-*`
+
+Úsalos para preservar continuidad entre sesiones de agentes.
+
+| Prompt | Uso |
+|---|---|
+| `session-close-general` | Cerrar cualquier sesión con resumen útil. |
+| `session-close-iterative-notebook` | Cerrar una sesión larga de notebook con estado exacto. |
+| `session-handoff-continue` | Continuar desde una nota en `notes/session-compress/`. |
+| `session-resume-general-short` | Reanudar con contexto estructurado medio. |
+| `session-resume-general-tiny` | Reanudar de forma mínima. |
+
+---
+
+## 5. Patrones de uso en GitHub Copilot
+
+### 5.1 Patrón general
+
+```text
+Usa el prompt file <prompt principal>.
+Combínalo con <prompt de capa> si procede.
+
+Contexto:
+- <archivos abiertos o seleccionados>
+
+Tarea:
+<instrucción precisa>
+
+Restricciones:
+- No cambies archivos fuera de <lista>.
+- No alteres semántica de unidades/tiempo/eventos.
+- Mantén compatibilidad pública salvo indicación explícita.
+
+Validación:
+<tools/agent command>
+```
+
+### 5.2 Copilot para edición pequeña de módulo
+
+```text
+Usa:
+- .github/prompts/module-extend-python.prompt.md
+- .github/prompts/flow-metrics-lti.prompt.md
+
+Contexto seleccionado:
+- función VCLz_moments en core/metrics/moments.py
+- tests/test_moments_extended.py
+
+Tarea:
+Simplifica la firma para que CL sea siempre explícito y elimina inferencias internas de CL.
+No mantengas compatibilidad atrás salvo que un test existente lo requiera.
+Actualiza docstring y tests focales.
+
+Validación:
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_extended.py
+```
+
+### 5.3 Copilot para revisión de dominio de notebook
+
+```text
+Usa:
+- .github/prompts/review-domain-nb.prompt.md
+- .github/prompts/flow-metrics-lti.prompt.md
+- .github/prompts/flow-pknca.prompt.md
+
+Contexto:
+- notebook ejecutado con outputs guardados
+- análisis previo en Markdown, si existe
+
+Tarea:
+Revisa si las conclusiones sobre Vss, Vz, CLz y PKNCA están soportadas por los outputs.
+Distingue error computacional, problema metodológico y limitación esperada del estimador.
+No edites todavía; entrega diagnóstico.
+```
+
+### 5.4 Copilot para añadir una sección a notebook
+
+```text
+Usa:
+- .github/prompts/notebook-model-evaluation-from-module.prompt.md
+- .github/prompts/action-extend.prompt.md
+- .github/prompts/overlay-results.prompt.md
+
+Contexto:
+- notebook actual
+- módulo del modelo
+
+Tarea:
+Añade una sección final de resumen técnico con una tabla compacta de métricas y un bloque Markdown de interpretación.
+No cambies las celdas de simulación previas.
+
+Validación:
+conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+```
+
+---
+
+## 6. Patrones de uso en Codex
+
+Codex debe recibir siempre rutas explícitas. No conviene decir solo “usa el prompt de métricas”; conviene listar los archivos.
+
+### 6.1 Patrón general Codex
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/<artifact>.prompt.md
+- .github/prompts/<flow>.prompt.md
+
+Editable files:
+- <file 1>
+- <file 2>
+
+Read-only context files:
+- <file 3>
+
+Task:
+<objetivo concreto>
+
+Constraints:
+- Minimal changes.
+- Preserve units, time semantics, event semantics and public API unless explicitly stated.
+- Do not edit files outside the editable list.
+
+Validation:
+<command>
+Report command, exit code and log path.
+```
+
+### 6.2 Codex para módulo + tests
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/module-extend-python.prompt.md
+- .github/prompts/flow-metrics-lti.prompt.md
+
+Editable files:
+- core/metrics/ltimetrics.py
+- tests/test_ltimetrics_terminal_mode.py
+
+Task:
+Add support for an explicit general observable C in the relevant terminal-volume helper.
+Preserve central-observation wrappers.
+Update tests to cover central and non-central observables.
+
+Validation:
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_ltimetrics_terminal_mode.py
+Report command, exit code and log path.
+```
+
+### 6.3 Codex para notebook fallido
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/review-failing-nb.prompt.md
+
+Editable files:
+- experiments/VdStudy/Vdis_BjornssonFull.ipynb
+
+Task:
+Diagnose the first failing cell from the saved notebook and apply the minimal correction.
+Do not rely on live kernel state.
+Do not add temporary diagnostic cells unless intentionally retained.
+
+Validation:
+conda run -n om_env python tools/agent/run_notebook.py experiments/VdStudy/Vdis_BjornssonFull.ipynb --clear-first --inplace
+Report command, exit code and log path.
+```
+
+### 6.4 Codex para dataset/Excel/PKNCA
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/flow-datasets.prompt.md
+- .github/prompts/flow-pknca.prompt.md
+- .github/prompts/module-extend-python.prompt.md
+
+Editable files:
+- core/scenarios/datasets.py
+- tests/test_pknca_helpers.py
+
+Task:
+Ensure that exported PKNCA dose and concentration tables use stable ID keys derived from df_long, and avoid extra columns that create noise in R import.
+Do not change simulation or metric semantics.
+
+Validation:
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_pknca_helpers.py
+```
+
+### 6.5 Codex para refactor acotado de una sección
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/module-extend-python.prompt.md
+- .github/prompts/action-refactor-section.prompt.md
+- .github/prompts/flow-sim-lti.prompt.md
+
+Editable files:
+- core/scenarios/engines/simulation_manager.py
+- tests/test_pwconst_snap.py
+
+Task:
+Refactor only the internal helper <name> for clarity.
+Do not change public behavior, public signatures or solver semantics.
+Add or update only focal tests if needed.
+
+Validation:
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_pwconst_snap.py
+```
+
+---
+
+## 7. Patrones para aider y ai-shell
+
+La política recomendada es no mantener prompts divergentes para aider/ai-shell. Deben reutilizar la misma fuente canónica.
+
+### 7.1 Patrón aider para módulo
+
+```text
+/read .github/copilot-instructions.md
+/read .github/prompts/module-extend-python.prompt.md
+/read .github/prompts/flow-metrics-lti.prompt.md
+
+Editable files:
+- core/metrics/moments.py
+- tests/test_moments_extended.py
+
+Task:
+<objetivo concreto>
+
+Validation:
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_extended.py
+```
+
+### 7.2 Patrón aider para notebook
+
+```text
+/read .github/copilot-instructions.md
+/read .github/prompts/review-failing-nb.prompt.md
+
+Editable file:
+- experiments/<path>/<notebook>.ipynb
+
+Task:
+Diagnose and fix the first failing cell with minimal changes.
+
+Validation:
+conda run -n om_env python tools/agent/run_notebook.py experiments/<path>/<notebook>.ipynb --clear-first --inplace
+```
+
+### 7.3 Patrón ai-shell
+
+En ai-shell conviene crear comandos o snippets que solo referencien los prompt files, no copien su contenido. Ejemplo conceptual:
+
+```text
+Use canonical prompts:
+- .github/copilot-instructions.md
+- .github/prompts/<artifact>.prompt.md
+- .github/prompts/<flow>.prompt.md
+
+Task:
+<user task>
+
+Validation:
+<tools/agent command>
+```
+
+---
+
+## 8. Combinaciones recomendadas por tarea frecuente
+
+| Tarea frecuente | Combinación recomendada |
+|---|---|
+| Crear modelo LTI genérico | `module-create-python` + `flow-create-model-py` + `create-model-lti` |
+| Crear modelo mamilar | `module-create-python` + `flow-create-model-py` + `create-model-lti-mammillary` |
+| Crear modelo PBPK-FLT | `module-create-python` + `flow-create-model-py` + `create-model-lti-pbpk-flt` |
+| Crear modelo NL | `module-create-python` + `flow-create-model-py` + `create-model-nl` |
+| Crear modelo híbrido | `module-create-python` + `flow-create-model-py` + `create-model-hybrid` |
+| Revisar modelo existente | `module-review-python` + `flow-model-lti` o `flow-model-nl` |
+| Extender simulación LTI | `module-extend-python` + `flow-sim-lti` |
+| Extender simulación NL | `module-extend-python` + `flow-sim-nl` |
+| Extender split engine | `module-extend-python` + `flow-sim-hybrid` |
+| Arreglar sweep | `module-extend-python` o `review-failing-nb` + `flow-sweeps` |
+| Arreglar export dataset | `module-extend-python` + `flow-datasets` |
+| Arreglar PKNCA | `module-extend-python` o `review-domain-nb` + `flow-pknca` |
+| Añadir métrica LTI | `module-extend-python` + `flow-metrics-lti` |
+| Crear notebook Bjornsson | `notebook-model-evaluation-from-module` + `model-bjornsson-lti` + `flow-sim-lti` |
+| Crear notebook Straube LTI | `notebook-model-evaluation-from-module` + `model-straube-lti` + `flow-sim-lti` |
+| Crear notebook Straube NL | `notebook-model-evaluation-from-module` + `model-straube-nl` + `flow-sim-nl` |
+| Revisar notebook fallido | `review-failing-nb` |
+| Revisar notebook científicamente sospechoso | `review-domain-nb` + `flow-*` correspondiente |
+| Mejorar presentación de resultados | prompt notebook/review + `overlay-results` |
+| Añadir jerarquía cohorte/sujeto | prompt notebook/review + `overlay-hierarchy` |
+| Comparar operating points | prompt notebook/review + `overlay-op` |
+| Cerrar sesión | `session-close-general` o `session-close-iterative-notebook` |
+
+---
+
+## 9. Combinaciones que conviene evitar
+
+| Combinación problemática | Motivo | Alternativa |
+|---|---|---|
+| `flow-model-lti` solo | Es un selector de capa, no una tarea. | Añadir `module-*`, `notebook-*` o `review-*`. |
+| `action-refactor-section` solo | No define artefacto ni capa. | Combinar con `module-extend-python` o prompt de notebook. |
+| `model-bjornsson-lti` para refactorizar `bjornssonLTI.py` | Es principalmente notebook/model-context; puede sesgar a outputs. | `module-review-python` + `flow-model-lti` + contexto Bjornsson. |
+| `notebook-model-evaluation-from-module` para corregir función interna | Lleva al agente hacia notebooks. | `module-extend-python` + flow adecuado. |
+| `review-failing-nb` para resultados raros sin error de ejecución | Se centra en fallo computacional. | `review-domain-nb`. |
+| `flow-pknca` sin artefacto principal | No decide si hay que tocar notebook, módulo o script R. | Añadir `module-*` o `review-*-nb`. |
+| Muchos `flow-*` simultáneos | Puede producir mezcla de capas. | Elegir el flujo dominante y mencionar capas secundarias en la tarea. |
+
+---
+
+## 10. Validación operacional
+
+### 10.1 Comandos base
+
+```powershell
+conda run -n om_env python tools/agent/env_check.py
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox
+conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+conda run -n om_env python tools/agent/inspect_notebook.py <notebook.ipynb>
+conda run -n om_env python tools/agent/preflight_runtime.py
+```
+
+### 10.2 Selección de validación por cambio
+
+| Cambio | Validación mínima |
+|---|---|
+| Solo docstring/comentario | Import/test focal si afecta API documentada; si no, revisión estática. |
+| Nueva función en módulo | Test focal nuevo o existente. |
+| Cambio en métrica | Test numérico con caso conocido + regresión existente. |
+| Cambio en simulación | Test de engine y, si procede, notebook smoke. |
+| Cambio en dataset/export | Test de columnas/IDs/unidades. |
+| Cambio en notebook | Ejecución completa con kernel limpio. |
+| Cambio PKNCA/R | Preflight R + test/notebook que construya tablas. |
+| Cambio Modelica/FMU | Tests `modelica`/`integration` si están disponibles. |
+
+### 10.3 Qué debe reportar el agente
+
+Siempre que ejecute validación debe reportar:
+
+```text
+Command:
+<command>
+
+Exit code:
+<0/nonzero>
+
+Log/path/output summary:
+<resumen>
+```
+
+No basta con decir “tests passed”.
+
+---
+
+## 11. Plantillas listas para copiar
+
+### 11.1 Plantilla mínima para módulo
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/module-extend-python.prompt.md
+- .github/prompts/<flow>.prompt.md
+
+Editable files:
+- <module.py>
+- <test.py>
+
+Task:
+<precise module task>
+
+Constraints:
+- Minimal changes.
+- Preserve public API unless explicitly requested.
+- Preserve units, time/event semantics and numerical meaning.
+
+Validation:
+conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <test.py>
+Report command, exit code and log path.
+```
+
+### 11.2 Plantilla mínima para notebook fallido
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/review-failing-nb.prompt.md
+
+Editable files:
+- <notebook.ipynb>
+
+Task:
+Diagnose and fix the first real failure from the saved notebook.
+Do not rely on live kernel state.
+Apply the minimal correction.
+
+Validation:
+conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+Report command, exit code and log path.
+```
+
+### 11.3 Plantilla mínima para revisión de dominio de notebook
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/review-domain-nb.prompt.md
+- .github/prompts/<dominant-flow>.prompt.md
+
+Read-only context:
+- <executed notebook.ipynb>
+- <previous analysis.md if any>
+
+Task:
+Review the scientific and computational consistency of the outputs.
+Separate expected estimator limitations from implementation errors.
+Do not edit files unless a root cause is demonstrated and explicitly requested.
+
+Output:
+- root-cause analysis
+- affected layers
+- evidence from notebook outputs
+- recommended minimal correction if needed
+```
+
+### 11.4 Plantilla para creación de notebook desde módulo
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/notebook-model-evaluation-from-module.prompt.md
+- .github/prompts/model-generic-from-attached-module.prompt.md
+- .github/prompts/<flow>.prompt.md
+
+Editable files:
+- <new_notebook.ipynb>
+
+Context files:
+- <model_module.py>
+
+Task:
+Create an executable technical evaluation notebook from the model module.
+Use public module functions and documented metadata only.
+Do not invent route mappings, covariates, or observables.
+
+Validation:
+conda run -n om_env python tools/agent/run_notebook.py <new_notebook.ipynb> --clear-first --inplace
+```
+
+### 11.5 Plantilla para cierre de sesión
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/session-close-general.prompt.md
+
+Task:
+Summarize the current work state for future continuation.
+Include changed files, decisions, validation commands, open issues, and next safe step.
+Do not perform new implementation work.
+```
+
+---
+
+## 12. Checklist antes de enviar una tarea al agente
+
+1. ¿El artefacto principal es módulo, notebook, modelo, dataset, sesión o documentación?
+2. ¿La capa dominante es modelo, input, ejecución, sweeps, study, datasets, métricas, PKNCA o integración externa?
+3. ¿Qué archivos puede editar y cuáles son solo contexto?
+4. ¿La tarea requiere cambios mínimos o rediseño explícito?
+5. ¿Qué unidades, observables, rutas de entrada o semántica temporal son críticas?
+6. ¿Qué comando exacto debe ejecutar para validar?
+7. ¿Debe reportar outputs, ruta de log y código de salida?
+8. ¿Hay dependencias opcionales como R, PKNCA, OpenModelica o FMU?
+9. ¿Hay notebooks con outputs guardados que deben leerse como evidencia?
+10. ¿Hay que preservar compatibilidad atrás o se permite ruptura deliberada?
+
+---
+
+## 13. Reglas de calidad específicas para PyxCybSim
+
+Estas reglas deben aparecer en la tarea concreta cuando el riesgo sea alto:
+
+- No mezclar definición de modelo con construcción de régimen.
+- No codificar covariates o dosis dentro de builders estructurales salvo que el modelo lo requiera explícitamente.
+- No alterar `K` para representar ventanas de dosificación que pertenecen a inputs/eventos.
+- No confundir core PK system con sistema extendido con depots.
+- No usar CLz extendida cuando el método exige CLz del core.
+- No sustituir observable general `C A` por concentración central salvo hipótesis explícita.
+- No cambiar unidades silenciosamente.
+- No depender del estado vivo del kernel en notebooks.
+- No usar comandos ad hoc si existe wrapper en `tools/agent`.
+- No introducir columnas de dataset que generen ruido si el objetivo es compatibilidad PKNCA/R.
+
+---
+
+## 14. Ejemplos de frases breves útiles
+
+### Para limitar alcance
+
+```text
+No hagas refactor amplio; cambia solo lo necesario para resolver este comportamiento.
+```
+
+```text
+No edites módulos fuente salvo que demuestres que el fallo del notebook procede de una función reutilizable.
+```
+
+### Para proteger semántica científica
+
+```text
+Preserva la distinción core vs extended y documenta cuál se usa en cada métrica.
+```
+
+```text
+No reemplaces un observable general C A por A_c/Vc salvo que la hipótesis sea explícita.
+```
+
+### Para validación
+
+```text
+Ejecuta el wrapper canónico de tools/agent y reporta comando, exit code y log path.
+```
+
+```text
+Si la validación falla, reporta el primer fallo real y no ocultes el error con cambios de entorno.
+```
+
+---
+
+## 15. Uso recomendado por entorno
+
+| Entorno | Mejor uso |
+|---|---|
+| GitHub Copilot en VS Code | Cambios locales, edición de funciones/celdas, ayuda contextual rápida. |
+| Codex | Tareas multiarchivo, ejecución de validación, arreglos completos con control de archivos. |
+| aider | Refactor de código con diffs claros, especialmente módulos y tests. |
+| ai-shell | Comandos repetibles y workflows predefinidos que referencian prompts canónicos. |
+| ChatGPT | Razonamiento científico/metodológico previo, derivaciones, diseño de cambios complejos. |
+
+La secuencia más segura para trabajos metodológicos complejos es:
+
+```text
+ChatGPT: derivación/diseño científico
+→ Codex/aider: implementación mínima siguiendo prompt files
+→ tools/agent: validación reproducible
+→ ChatGPT/Copilot: revisión de resultados y redacción
+```
+
+---
+
+## 16. Conclusión operativa
+
+La guía práctica se reduce a tres decisiones:
+
+1. **Artefacto:** módulo, notebook, modelo, review, dataset o sesión.
+2. **Capa:** modelo, simulación, sweeps, study, datasets, métricas, PKNCA.
+3. **Validación:** tests, notebook limpio, preflight externo o revisión estática.
+
+Con esas decisiones explícitas, los prompt files quedan composables y no redundan con `copilot-instructions.md`.

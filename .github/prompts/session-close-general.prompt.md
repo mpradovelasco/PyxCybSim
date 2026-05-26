@@ -1,6 +1,21 @@
 ---
 description: Close a development session and persist a structured, reproducible technical summary.
 ---
+<!-- pyxcybsim-prompt-resolution-v1 -->
+
+## Prompt resolution contract
+
+- Canonical repository path: `.github/prompts/session-close-general.prompt.md`.
+- Short reference alias: `/session-close-general`.
+- When this prompt is referenced by short name, resolve it exactly as `.github/prompts/session-close-general.prompt.md`.
+- Do not assume implicit slash-command resolution; if the file cannot be found at the canonical path, state that explicitly before proceeding.
+- Read `.github/copilot-instructions.md` as the base project instruction layer before applying this prompt.
+
+## Base authority
+
+- `.github/copilot-instructions.md` is the execution authority for project-wide architecture, unit handling, validation discipline, and scientific constraints.
+- This prompt only narrows the active task scope. Do not duplicate or override the base instructions.
+- Select validation from the actual artifact being changed: module, notebook, dataset/export, integration, documentation, or prompt file.
 
 Use this prompt at the END of any development session (code, tooling, architecture, debugging, or notebooks).
 
@@ -39,7 +54,7 @@ Use this prompt at the END of any development session (code, tooling, architectu
 ### Core state
 - Objective
 - Area:
-  `tooling | architecture | model | simulation | dataset | metrics | integration | debug`
+  `tooling | architecture | foundations | model | module | simulation | dataset | metrics | integration | tests | docs | infra | review | debug`
 
 ### Progress
 - Implemented:
@@ -62,14 +77,25 @@ Only include relevant files:
 - config files
 - modules involved
 
+### Module-task notes (when applicable)
+For any Python module creation, review, extension, or revision, also capture:
+- Module path and architectural layer.
+- Module responsibility and explicit non-responsibilities.
+- Public API added, preserved, or intentionally not exposed.
+- Upstream/downstream dependencies inspected.
+- Unit, dimension, and numerical contracts affected.
+- Tests added, updated, missing, or explicitly not run.
+- Validation commands needed for the next session.
+
 ### Validation commands (MANDATORY)
 Provide minimal commands to verify correctness in the next session.
 
 Examples:
-- ai-status
-- ai-plan "..."
-- pytest <target>
-- specific scripts
+- `conda run -n om_env python tools/agent/env_check.py`
+- `conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <focused-test-path>`
+- `conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace`
+- `conda run -n om_env python tools/agent/preflight_runtime.py r pknca`
+- other specific project scripts only when the task requires them
 
 Commands must be:
 - executable

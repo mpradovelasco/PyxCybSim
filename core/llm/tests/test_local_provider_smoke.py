@@ -1,6 +1,11 @@
 import os
 import pytest
 
+pytestmark = [
+    pytest.mark.llm,
+    pytest.mark.integration,
+]
+
 from core.llm import LLMClient, LLMConfig
 
 
@@ -144,3 +149,4 @@ def test_local_embed_optional() -> None:
     v0 = vecs[0]
     assert isinstance(v0, list) and len(v0) > 0
     assert all((x == x) and (abs(float(x)) < 1e100) for x in v0)
+

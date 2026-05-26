@@ -10,9 +10,78 @@
 *.npy
 *.npz
 
+# Additional binary / generated scientific artifacts
+*.fmi
+*.fmu.log
+*.csv.gz
+*.tsv.gz
+*.xlsx
+*.xls
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+
 # Generated outputs / heavy data
 sim_output/
 data/
+outputs/
+results/
+runs/
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+coverage.xml
+.coverage
+
+# Source bundles and generated context artifacts
+artifacts/sources_bundles/
+artifacts/**/*.txt
+artifacts/**/*.zip
+
+# FMU / Modelica generated folders
+models_mo/models/fmu/
+**/fmu/
+**/*.fmutmp/
+**/binaries/
+**/resources/
+**/sources/
+**/modelDescription.xml
 
 # Optional: notebook checkpoints and temp artifacts
 .ipynb_checkpoints/
+**/.ipynb_checkpoints/
+
+# Notebook execution / temporary files
+*.nbconvert.ipynb
+*.tmp.ipynb
+~$*
+*.tmp
+*.temp
+*.log
+*.bak
+*.orig
+*.rej
+
+# Python build / environment artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Local credentials / machine-specific configuration
+.env
+.env.*
+!.env.example
+ai-shell/config/user.local.ps1

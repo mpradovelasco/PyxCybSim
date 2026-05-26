@@ -139,7 +139,10 @@ def _resolve_target_units_from_manager_or_spec(mgr: Any | None, base_spec: Any) 
     A_unit = None
     try:
         if mgr is not None and hasattr(mgr, "build_mats"):
-            _params_eff, mats = mgr.build_mats({}, variant="extended")
+            # Respect the manager's effective linear realization. For linear
+            # managers this is controlled by SimulationManager.variant_default,
+            # which may now be set through RunnerSpec.variant.
+            _params_eff, mats = mgr.build_mats({})
             meta = getattr(mats, "meta", {}) or {}
             t_unit = meta.get("t_unit", None)
             u_unit = meta.get("u_unit", None)
@@ -288,8 +291,17 @@ def _infer_lin_split_dims(
         raise ValueError("Cannot infer linear/split dimensions from an empty case list.")
 
     param_over, _extra = _split_overrides_for_model(mgr.model, dict(cases[0].overrides))
-    sys0 = mgr.model.build(**param_over) if hasattr(mgr.model, "build") else mgr.model.builder(param_over)  # type: ignore[attr-defined]
-    mats = getattr(sys0, "mats", sys0)
+    if hasattr(mgr, "build_mats"):
+        # Use the manager path when available so dimension inference follows
+        # the same core/extended realization selected for execution.
+        _params_eff, mats = mgr.build_mats(param_over)
+    else:
+        sys0 = (
+            mgr.model.build(**param_over)
+            if hasattr(mgr.model, "build")
+            else mgr.model.builder(param_over)  # type: ignore[attr-defined]
+        )
+        mats = getattr(sys0, "mats", sys0)
 
     K = np.asarray(getattr(mats, "K"), dtype=float)
     B = np.asarray(getattr(mats, "B"), dtype=float)

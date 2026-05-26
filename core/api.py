@@ -158,6 +158,11 @@ from .scenarios.datasets import (
 # ---------------------------------------------------------------------
 
 from .metrics.moments import (
+    CL_moments,
+    VCLz_moments,
+    Vss_moments,
+    auc,
+    aumc,
     moment,
 )
 
@@ -266,12 +271,17 @@ __all__ = [
     "DatasetDoseSpec",
     "ExportedDoseUnits",
     "derive_exported_dose_units",
-    "outcomes_to_long_df",
-    "outcomes_to_pknca_tables",
-    "outcomes_to_nonmem_dataset",
+    "outcomes_to_long_dataframe",
+    "to_pknca_tables",
+    "to_nonmem_events",
 
     # Metrics
-    "partial_moment",
+    "moment",
+    "auc",
+    "aumc",
+    "CL_moments",
+    "Vss_moments",
+    "VCLz_moments",
     "AUC_AUMC_impulse_matrix",
     "Vss_general_matrix",
     "Vss_channel_matrix",

@@ -1,6 +1,6 @@
 ﻿Árbol de: C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim
 Profundidad máxima: 5
-Generado: 2026-05-22 17:46:58
+Generado: 2026-05-27 13:23:07
 ======================================================================
 ├── .aider.tags.cache.v4/
 │   └── cache.db
@@ -37,6 +37,7 @@ Generado: 2026-05-22 17:46:58
 │   │   ├── overlay-hierarchy.prompt.md
 │   │   ├── overlay-op.prompt.md
 │   │   ├── overlay-results.prompt.md
+│   │   ├── README.md
 │   │   ├── review-domain-nb.prompt.md
 │   │   ├── review-failing-nb.prompt.md
 │   │   ├── session-close-general.prompt.md
@@ -950,6 +951,18 @@ Generado: 2026-05-22 17:46:58
 │   ├── VdStudy/
 │   │   ├── images/
 │   │   │   └── Figure2Straube.png
+│   │   ├── results/
+│   │   │   ├── readme.md
+│   │   │   ├── Straube_pknca_ev_excluded_metrics_by_case.xlsx
+│   │   │   ├── Vdis_BjornssonFull_NCA_wide.xlsx
+│   │   │   ├── Vdis_BjornssonFull_PKNCA_tables.xlsx
+│   │   │   ├── Vdis_BjornssonFull.ipynb
+│   │   │   ├── Vdis_LTIStraubeFull_NCA_wide.xlsx
+│   │   │   ├── Vdis_LTIStraubeFull_PKNCA_tables.xlsx
+│   │   │   ├── Vdis_LTIStraubeFull.ipynb
+│   │   │   ├── Vdis_LTIStraubeLymphFull_NCA_wide.xlsx
+│   │   │   ├── Vdis_LTIStraubeLymphFull_PKNCA_tables.xlsx
+│   │   │   └── Vdis_LTIStraubeLymphFull.ipynb
 │   │   ├── Dataset_PKNCA_Straube.xlsx
 │   │   ├── Straube_pknca_ev_excluded_metrics_by_case.xlsx
 │   │   ├── StraubeLymph_pknca_ev_excluded_metrics_by_case.xlsx
@@ -968,6 +981,29 @@ Generado: 2026-05-22 17:46:58
 │   ├── Vdis_flipflopLTIStraube.ipynb
 │   └── Vdis_flipflopStraube.ipynb
 ├── notes/
+│   ├── agent-runs/
+│   │   ├── 2026-05-22/
+│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_183701.log
+│   │   │   ├── pytest_sandbox_all_testpaths_182416.log
+│   │   │   ├── pytest_sandbox_all_testpaths_183122.log
+│   │   │   ├── pytest_sandbox_all_testpaths_183304.log
+│   │   │   ├── pytest_sandbox_all_testpaths_183451.log
+│   │   │   ├── pytest_sandbox_all_testpaths_183603.log
+│   │   │   ├── pytest_sandbox_all_testpaths_184852.log
+│   │   │   └── pytest_sandbox_all_testpaths_185602.log
+│   │   ├── 2026-05-26/
+│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_202005.log
+│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_202439.log
+│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_210103.log
+│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_LTIStraubeFull.ipynb_113633.log
+│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_LTIStraubeFull.ipynb_124228.log
+│   │   │   └── nbconvert_experiments_VdStudy_Vdis_LTIStraubeLymphFull.ipynb_130240.log
+│   │   └── 2026-05-27/
+│   │       ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_115538.log
+│   │       ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_123748.log
+│   │       ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_124639.log
+│   │       ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_125151.log
+│   │       └── pytest_sandbox_tests_test_moments_extended.py_tests_test_moments_adaptive_tail.py_tests_test_moments_iv_bolus._122748.log
 │   ├── copilot-sessions/
 │   │   ├── 2026-04-10_bjornsson-vz-vss-routes_notebook.md
 │   │   ├── 2026-04-10_bjornsson-vztrue-slowest-branch_notebook.md
@@ -1020,17 +1056,33 @@ Generado: 2026-05-22 17:46:58
 │   ├── test_u_units_regression.py
 │   ├── test_units_cross_layers.py
 │   └── test_utils_r_system.py
+├── tools/
+│   ├── agent/
+│   │   ├── __init__.py
+│   │   ├── _common.py
+│   │   ├── env_check.py
+│   │   ├── inspect_notebook.py
+│   │   ├── install_editable.py
+│   │   ├── preflight_runtime.py
+│   │   ├── README.md
+│   │   ├── run_notebook.py
+│   │   └── run_tests.py
+│   └── __init__.py
 ├── .aider.chat.history.md
 ├── .aider.conf.yml
 ├── .aider.input.history
 ├── .aiderignore
+├── .condarc
 ├── .gitattributes
 ├── .gitignore
 ├── .jupyter_ystore.db
+├── AGENTS.md
+├── aider_ai_shell_manual_pyxcybsim.md
 ├── arbol.txt
 ├── Ayuda_IA_PKMetrics.md
 ├── disable_nbdime.ps1
 ├── enable_nbdime.ps1
+├── guia_prompt_files_copilot_codex.md
 ├── MARKED_TESTS_MANIFEST.md
 ├── normalize_notebooks.py
 ├── om_env.yml

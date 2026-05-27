@@ -2184,7 +2184,9 @@ def _VCLz_from_terminal_fits(
     Decision logic
     --------------
         - If ``lambda_z_EV`` ≈ ``lambda_z_IV`` (within ``flipflop_rtol``):
-            non-flip-flop → ``Vz = CLz_used / lambda_z_EV``.
+            non-flip-flop → ``Vz = CLz_used / lambda_z_EV``. Depot correction
+            inputs, Vss-anchor diagnostics/classification, and Vss fallback are
+            skipped.
         - If ``lambda_z_EV < lambda_z_IV``: flip-flop →
             ``Vz = CLz_used / lambda_z_EV - theta_z / cp_z0_EV``.
         - If ``lambda_z_EV > lambda_z_IV``: incompatible paired profile; always
@@ -2210,35 +2212,37 @@ def _VCLz_from_terminal_fits(
     )
 
     no_flipflop = np.isclose(lambda_ev_num, lambda_iv_num, rtol=flipflop_rtol, atol=eps)
-    correction_info: dict[str, Any] = {
-        "depot_shape_requested": depot_shape,
-        "depot_shape_used": None,
-        "depot_eta_requested": depot_eta,
-        "depot_eta_used": None,
-        "eta_used": None,
-        "depot_effective_dose": (
-            None
-            if depot_effective_dose is None
-            else _quantity_default_dose(depot_effective_dose, cp_z0_ev)
-        ),
-        "theta_z": None,
-        "Vss_ref": Vss_ref,
-        "theta_vss": None,
-        "eta_vss": None,
-        "vss_anchor_mode": vss_anchor_mode,
-        "vss_anchor_classification": "off" if vss_anchor_mode == "off" else None,
-        "fallback_used": False,
-        "fallback_reason": None,
-        "fallback_value": None,
-        "correction_compatible": True,
-        "compatibility_reason": None,
-    }
-
     if no_flipflop:
         Vz = CLz_used / lambda_ev
         flag = False
+        correction_info: dict[str, Any] = {
+            "depot_shape_requested": depot_shape,
+            "depot_shape_used": None,
+            "depot_eta_requested": None,
+            "depot_eta_used": None,
+            "eta_used": None,
+            "depot_effective_dose": None,
+            "theta_z": None,
+            "Vss_ref": None,
+            "theta_vss": None,
+            "eta_vss": None,
+            "vss_anchor_mode": vss_anchor_mode,
+            "vss_anchor_mode_effective": "skipped",
+            "vss_anchor_diagnostics_applied": False,
+            "vss_anchor_skip_reason": "flipflop=False",
+            "vss_anchor_classification": None,
+            "fallback_used": False,
+            "fallback_reason": None,
+            "fallback_value": None,
+            "correction_compatible": True,
+            "compatibility_reason": "depot_and_vss_anchor_skipped_non_flipflop",
+        }
     elif lambda_ev_num < lambda_iv_num:
         flag = True
+        if enforce_vz_ge_vss and Vss_ref is None:
+            raise ValueError("Vss_ref is required when enforce_vz_ge_vss=True.")
+        if fallback_to_vss and Vss_ref is None:
+            raise ValueError("Vss_ref is required when fallback_to_vss=True.")
         correction_info = _resolve_flipflop_eta(
             lambda_z=lambda_ev,
             lambda_z_num=lambda_ev_num,
@@ -2285,7 +2289,7 @@ def _VCLz_from_terminal_fits(
             "EV faster than IV is not hidden by fallback_to_vss."
         )
 
-    if enforce_vz_ge_vss and Vss_ref is not None:
+    if flag and enforce_vz_ge_vss and Vss_ref is not None:
         vz_num = float(strip_units_array(Vz))
         vss_num = float(strip_units_array(Vss_ref))
         if vz_num < vss_num - float(eps):
@@ -2456,7 +2460,8 @@ def VCLz_moments(
        the EV terminal phase is treated as disposition-controlled and
            Vz = CLz / lambda_z_ev.
 
-       No depot correction is needed, and ``depot_effective_dose`` may be omitted.
+       No depot correction is needed, and all depot-correction, Vss-anchor,
+       and Vss-fallback arguments are ignored in this branch.
 
     2. Flip-flop regime
        If ``lambda_z_ev < lambda_z_iv``, the EV terminal phase is treated as
@@ -2504,7 +2509,10 @@ def VCLz_moments(
     ----------------
     ``Vss_ref`` is optional and must refer to the same observable concentration.
     It can be used for diagnostics, classification, or an explicit exploratory
-    fallback.
+    fallback. Vss-anchor diagnostics and depot-shape classification apply only
+    after flip-flop has been detected. For non-flip-flop profiles these
+    diagnostics are skipped, ``vss_anchor_mode`` is not honored, and ``Vz`` is
+    returned as ``CLz / lambda_z_ev``.
     ``vss_anchor_mode="off"``
         Uses the requested depot correction directly.
 
@@ -2567,26 +2575,30 @@ def VCLz_moments(
     sensitivity_k:
         Number of terminal points removed per leave-k-out perturbation.
     depot_effective_dose:
-        Aggregate controlling absorbed depot dose ``S_ctrl``. Required when
-        flip-flop correction is needed and for Vss-anchor diagnostics or
-        classification. It is used directly and is not multiplied by any
-        bioavailability inside this function.
+        Aggregate controlling absorbed depot dose ``S_ctrl``. Required only
+        when flip-flop correction is needed. Ignored for non-flip-flop profiles,
+        including when Vss-anchor diagnostics or classification are requested.
+        It is used directly and is not multiplied by any bioavailability inside
+        this function.
     depot_shape:
         One of ``"bolus"``, ``"rectangular"``, or ``"eta"``.
     depot_eta:
         Direct dimensionless shape factor. Required when ``depot_shape="eta"``.
     depot_t_abs:
-        Duration of the rectangular input window. Required when
-        ``depot_shape="rectangular"`` or when ``vss_anchor_mode="classify"``
-        selects a rectangular-compatible correction.
+        Duration of the rectangular input window. Required in detected
+        flip-flop profiles when ``depot_shape="rectangular"`` or when
+        ``vss_anchor_mode="classify"`` selects a rectangular-compatible
+        correction.
     depot_t_lag:
         Optional lag before the rectangular input window begins. Defaults to zero.
     Vss_ref:
-        Reference apparent steady-state volume for the same observable. Required
-        for ``vss_anchor_mode`` values other than ``"off"``, for
-        ``fallback_to_vss=True``, and for ``enforce_vz_ge_vss=True``.
+        Reference apparent steady-state volume for the same observable. Used
+        only in detected flip-flop profiles for ``vss_anchor_mode`` values other
+        than ``"off"``, for ``fallback_to_vss=True``, and for
+        ``enforce_vz_ge_vss=True``. Ignored for non-flip-flop profiles.
     vss_anchor_mode:
-        One of ``"off"``, ``"diagnostic"``, or ``"classify"``.
+        One of ``"off"``, ``"diagnostic"``, or ``"classify"``. Diagnostic and
+        classification modes apply only to detected flip-flop profiles.
     eta_bolus_rtol:
         Relative tolerance used to classify ``eta_vss`` as bolus-compatible.
     eta_incompatible_tol:
@@ -2596,7 +2608,7 @@ def VCLz_moments(
         the ordering is not universal for arbitrary observables.
     fallback_to_vss:
         If True, return ``Vss_ref`` only when a detected flip-flop correction is
-        classified as incompatible.
+        classified as incompatible. Ignored for non-flip-flop profiles.
 
     Returns
     -------
@@ -2773,11 +2785,6 @@ def VCLz_moments(
     >>> str(Vz_q.units)
     'liter'
     """
-    depot_shape = _validate_choice(
-        depot_shape,
-        name="depot_shape",
-        allowed=("bolus", "rectangular", "eta"),
-    )
     vss_anchor_mode = _validate_choice(
         vss_anchor_mode,
         name="vss_anchor_mode",
@@ -2788,18 +2795,7 @@ def VCLz_moments(
         eta_incompatible_tol,
         name="eta_incompatible_tol",
     )
-    if depot_eta is not None:
-        _validate_positive_scalar(depot_eta, "depot_eta")
-    if depot_t_abs is not None:
-        _validate_positive_scalar(depot_t_abs, "depot_t_abs")
-    _validate_nonnegative_scalar(depot_t_lag, "depot_t_lag")
-    if Vss_ref is not None:
-        _validate_positive_scalar(Vss_ref, "Vss_ref")
     _validate_positive_scalar(CLz, "CLz")
-    if enforce_vz_ge_vss and Vss_ref is None:
-        raise ValueError("Vss_ref is required when enforce_vz_ge_vss=True.")
-    if fallback_to_vss and Vss_ref is None:
-        raise ValueError("Vss_ref is required when fallback_to_vss=True.")
     
     CLz_used = CLz
     
@@ -2848,7 +2844,7 @@ def VCLz_moments(
             "CLz_terminal_validity": "user_supplied_or_structurally_assumed",
             "Vz_observable_reference": "same_as_input_concentration",
             "Vss_ref_observable_reference": (
-                None if Vss_ref is None else "same_as_input_concentration"
+                None if (Vss_ref is None or not flag) else "same_as_input_concentration"
             ),
             "validity_note": (
                 "CLz is externally supplied and must refer to the same observable as "

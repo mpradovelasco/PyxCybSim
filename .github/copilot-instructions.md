@@ -63,8 +63,11 @@
 - Preferred command prefix in non-interactive shells:
 
   ```powershell
-  conda run -n om_env python tools/agent/<tool>.py ...
+  conda run --no-capture-output -n om_env python tools/agent/<tool>.py ...
   ```
+
+- Do not use multiline `python -c` commands. For any reusable, multi-step, notebook-extraction, result-extraction, or validation workflow, create or reuse a repository script under `tools/agent/` and invoke it through the preferred Conda prefix.
+- Single-line `python -c` is allowed only for narrow interpreter/import-origin checks or trivial diagnostics already documented in these instructions. Do not encode multiline scripts as escaped one-liners merely to avoid creating a tool script.
 
 - If `conda run` is unavailable, activate `om_env` first and verify `sys.executable` before running any validation command.
 - Do not use a live VS Code/Jupyter kernel, transient IDE state, or stale notebook outputs as final validation.
@@ -83,17 +86,17 @@ Use the narrowest validation compatible with the change.
 
 | Task type | Preferred validation |
 |---|---|
-| environment sanity | `conda run -n om_env python tools/agent/env_check.py` |
-| import-origin sanity after branch/checkout changes | `conda run -n om_env python -c "<core-origin check>"`; if it fails, run `conda run -n om_env python tools/agent/install_editable.py --no-deps` |
-| pure Python module, narrow change | `conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <test-paths>` |
-| pure Python cross-layer change | `conda run -n om_env python tools/agent/run_tests.py --scope sandbox-integration --paths <test-paths>` |
-| broad safe local validation | `conda run -n om_env python tools/agent/run_tests.py --scope sandbox` |
-| notebook inspection without modification | `conda run -n om_env python tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs` |
-| notebook full execution | `conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace` |
-| notebook depending on R/PKNCA | `conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace --preflight r --preflight pknca` |
-| R/PKNCA preflight only | `conda run -n om_env python tools/agent/preflight_runtime.py r pknca` |
-| Modelica/FMU preflight only | `conda run -n om_env python tools/agent/preflight_runtime.py modelica fmu` |
-| LLM/local provider tests | `conda run -n om_env python tools/agent/preflight_runtime.py llm` before `run_tests.py --scope llm` |
+| environment sanity | `conda run --no-capture-output -n om_env python tools/agent/env_check.py` |
+| import-origin sanity after branch/checkout changes | `conda run --no-capture-output -n om_env python -c "<core-origin check>"`; if it fails, run `conda run --no-capture-output -n om_env python tools/agent/install_editable.py --no-deps` |
+| pure Python module, narrow change | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths <test-paths>` |
+| pure Python cross-layer change | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox-integration --paths <test-paths>` |
+| broad safe local validation | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox` |
+| notebook inspection without modification | `conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs` |
+| notebook full execution | `conda run --no-capture-output -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace` |
+| notebook depending on R/PKNCA | `conda run --no-capture-output -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace --preflight r --preflight pknca` |
+| R/PKNCA preflight only | `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py r pknca` |
+| Modelica/FMU preflight only | `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu` |
+| LLM/local provider tests | `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py llm` before `run_tests.py --scope llm` |
 
 Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless the external runtime is relevant and available, or the user explicitly requests that validation.
 
@@ -149,13 +152,13 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - Prefer the canonical inspection tool for static review:
 
   ```powershell
-  conda run -n om_env python tools/agent/inspect_notebook.py path/to/notebook.ipynb --errors --large-outputs
+  conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py path/to/notebook.ipynb --errors --large-outputs
   ```
 
 - Prefer the canonical execution tool for full validation:
 
   ```powershell
-  conda run -n om_env python tools/agent/run_notebook.py path/to/notebook.ipynb --clear-first --inplace
+  conda run --no-capture-output -n om_env python tools/agent/run_notebook.py path/to/notebook.ipynb --clear-first --inplace
   ```
 
 - Full notebook validation means that the saved notebook executes top-to-bottom with exit code 0 from `tools/agent/run_notebook.py` or an explicitly documented equivalent command.
@@ -183,28 +186,28 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - For generic sandbox validation, prefer:
 
   ```powershell
-  conda run -n om_env python tools/agent/run_tests.py --scope sandbox
+  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
   ```
 
 - For focused validation, pass the relevant test path(s):
 
   ```powershell
-  conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_input_compiler_and_state_jumps.py
+  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_input_compiler_and_state_jumps.py
   ```
 
 - When the change spans several pure-Python layers but does not require external tools, use:
 
   ```powershell
-  conda run -n om_env python tools/agent/run_tests.py --scope sandbox-integration --paths <focused-test-paths>
+  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox-integration --paths <focused-test-paths>
   ```
 
 - Do not run `r`, `modelica`, `llm`, or `external` scopes unless the required runtime is relevant and available.
 - If running an external scope, rely on automatic or explicit preflight:
 
   ```powershell
-  conda run -n om_env python tools/agent/run_tests.py --scope r
-  conda run -n om_env python tools/agent/run_tests.py --scope modelica
-  conda run -n om_env python tools/agent/run_tests.py --scope llm
+  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope r
+  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica
+  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope llm
   ```
 
 - If a test is newly added, mark it explicitly according to its true runtime requirements: `sandbox`, `r`, `modelica`, `llm`, `slow`, `notebook`, and/or `integration`.
@@ -215,13 +218,14 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 
 <!-- pyxcybsim-conda-execution-v2 -->
 
+- Prefer `--no-capture-output` with `conda run` so stdout/stderr from notebooks, tests, and agent tools are streamed consistently in Windows and VS Code task terminals.
 - The project Conda environment is `om_env`. Do not assume the default Python interpreter is correct.
-- In non-interactive agent shells, use `conda run -n om_env ...` when available.
+- In non-interactive agent shells, use `conda run --no-capture-output -n om_env ...` when available.
 - On Windows or when `conda run` is unavailable, `conda activate om_env; python ...` is acceptable only after verifying `sys.executable` points to the intended environment.
 - Before broad validation, prefer:
 
   ```powershell
-  conda run -n om_env python tools/agent/env_check.py
+  conda run --no-capture-output -n om_env python tools/agent/env_check.py
   ```
 
 - For a minimal interpreter check after manual activation, use:
@@ -235,7 +239,7 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - On Windows, use a repository-local pytest temporary directory when running manual fallback commands:
 
   ```powershell
-  conda run -n om_env python -m pytest tests core\llm\tests -m "sandbox and not slow" -vv -s --tb=short --maxfail=1 --basetemp=.pytest_tmp
+  conda run --no-capture-output -n om_env python -m pytest tests core\llm\tests -m "sandbox and not slow" -vv -s --tb=short --maxfail=1 --basetemp=.pytest_tmp
   ```
 
 - If the selected interpreter lacks required packages such as `pytest`, `ruff`, `numpy`, `nbconvert`, or `nbformat`, stop and report the environment mismatch. Do not install dependencies unless the user explicitly asks.
@@ -251,13 +255,13 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - Examples:
 
   ```powershell
-  conda run -n om_env python tools/agent/preflight_runtime.py jupyter
-  conda run -n om_env python tools/agent/preflight_runtime.py r pknca
-  conda run -n om_env python tools/agent/preflight_runtime.py modelica fmu
-  conda run -n om_env python tools/agent/preflight_runtime.py llm
+  conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py jupyter
+  conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py r pknca
+  conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+  conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py llm
   ```
 
-- Use the same interpreter and shell path that will be used by the real validation command. An R/PKNCA notebook executed with `conda run -n om_env` must preflight R/PKNCA from `conda run -n om_env`, not from a different interactive VS Code kernel.
+- Use the same interpreter and shell path that will be used by the real validation command. An R/PKNCA notebook executed with `conda run --no-capture-output -n om_env` must preflight R/PKNCA from `conda run --no-capture-output -n om_env`, not from a different interactive VS Code kernel.
 - If a preflight fails, stop before running expensive downstream work. Report the exact failing import, command, package, executable, or endpoint and the minimum user action needed.
 - Do not bypass, stub, or weaken runtime-dependent branches such as PKNCA, Modelica, or FMU workflows unless the user explicitly requests a fallback mode.
 - If an external runtime works in an interactive editor but fails in terminal validation, treat it as an environment mismatch. Do not claim the artifact is reproducibly validated until the terminal command succeeds or the limitation is explicitly documented.
@@ -396,17 +400,17 @@ This check is required not only for newly created Git worktrees, but also after:
 Run from the repository root:
 
 ```powershell
-conda run -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
 ````
 If this check fails, or if core resolves outside the current checkout, install the current repository into the active environment:
 
 ````powershell
-conda run -n om_env python tools/agent/install_editable.py --no-deps
+conda run --no-capture-output -n om_env python tools/agent/install_editable.py --no-deps
 ````
 If dependencies, extras, packaging metadata, or environment completeness may have changed, run the full editable install instead:
 
 ````powershell
-conda run -n om_env python tools/agent/install_editable.py
+conda run --no-capture-output -n om_env python tools/agent/install_editable.py
 ````
 After installation, repeat the import-origin check. Do not run or interpret tests, notebooks, metrics, exports, or scientific results until core resolves to the current checkout.
 

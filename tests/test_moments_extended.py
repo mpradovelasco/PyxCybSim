@@ -233,6 +233,90 @@ def test_vclz_moments_non_flipflop_uses_supplied_clz():
 
 
 @pytest.mark.sandbox
+def test_vclz_moments_non_flipflop_info_reports_vss_anchor_skipped():
+    t_iv, c_iv, t_ev, c_ev = _paired_vclz_profiles(lambda_iv=0.2, lambda_ev=0.2)
+
+    vz, clz_used, flag, info = VCLz_moments(
+        t_iv,
+        c_iv,
+        t_ev,
+        c_ev,
+        CLz=2.0,
+        return_info=True,
+    )
+
+    assert vz == pytest.approx(clz_used / info["lambda_z_ev"], rel=5e-3)
+    assert flag is False
+    assert info["flipflop"] is False
+    assert info["theta_vss"] is None
+    assert info["eta_vss"] is None
+    assert info["vss_anchor_diagnostics_applied"] is False
+    assert info["vss_anchor_skip_reason"] == "flipflop=False"
+    assert info["vss_anchor_classification"] is None
+    assert info["depot_effective_dose"] is None
+    assert info["fallback_used"] is False
+
+
+@pytest.mark.sandbox
+@pytest.mark.parametrize("vss_anchor_mode", ["diagnostic", "classify"])
+def test_vclz_moments_non_flipflop_ignores_vss_anchor_modes_without_inputs(
+    vss_anchor_mode,
+):
+    t_iv, c_iv, t_ev, c_ev = _paired_vclz_profiles(lambda_iv=0.2, lambda_ev=0.2)
+
+    vz, clz_used, flag, info = VCLz_moments(
+        t_iv,
+        c_iv,
+        t_ev,
+        c_ev,
+        CLz=2.0,
+        vss_anchor_mode=vss_anchor_mode,
+        return_info=True,
+    )
+
+    assert vz == pytest.approx(10.0, rel=5e-3)
+    assert clz_used == pytest.approx(2.0)
+    assert flag is False
+    assert info["vss_anchor_mode"] == vss_anchor_mode
+    assert info["vss_anchor_mode_effective"] == "skipped"
+    assert info["vss_anchor_diagnostics_applied"] is False
+    assert info["vss_anchor_skip_reason"] == "flipflop=False"
+    assert info["theta_vss"] is None
+    assert info["eta_vss"] is None
+
+
+@pytest.mark.sandbox
+def test_vclz_moments_non_flipflop_ignores_depot_and_vss_fallback_arguments():
+    t_iv, c_iv, t_ev, c_ev = _paired_vclz_profiles(lambda_iv=0.2, lambda_ev=0.2)
+
+    vz, clz_used, flag, info = VCLz_moments(
+        t_iv,
+        c_iv,
+        t_ev,
+        c_ev,
+        CLz=2.0,
+        depot_effective_dose=None,
+        depot_shape="rectangular",
+        depot_eta=-1.0,
+        depot_t_abs=None,
+        Vss_ref=None,
+        vss_anchor_mode="classify",
+        fallback_to_vss=True,
+        return_info=True,
+    )
+
+    assert vz == pytest.approx(10.0, rel=5e-3)
+    assert clz_used == pytest.approx(2.0)
+    assert flag is False
+    assert info["depot_shape_used"] is None
+    assert info["depot_eta_requested"] is None
+    assert info["depot_effective_dose"] is None
+    assert info["Vss_ref"] is None
+    assert info["fallback_used"] is False
+    assert info["compatibility_reason"] == "depot_and_vss_anchor_skipped_non_flipflop"
+
+
+@pytest.mark.sandbox
 def test_vclz_moments_flipflop_bolus_requires_depot_effective_dose():
     t_iv, c_iv, t_ev, c_ev = _paired_vclz_profiles(lambda_iv=0.25, lambda_ev=0.1)
 
@@ -410,4 +494,3 @@ def test_vclz_moments_sensitivity_analysis_keeps_clz_fixed():
     assert sensitivity["CL_used"] == pytest.approx(0.0)
     assert np.isfinite(sensitivity["Vz"]) or np.isnan(sensitivity["Vz"])
     assert info["CLz_used"] == pytest.approx(2.0)
-

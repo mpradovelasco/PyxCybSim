@@ -1,0 +1,5 @@
+#.condarc
+allow_conda_run_stdin: true
+channels:
+    - conda-forge
+    - defaults

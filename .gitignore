@@ -83,3 +83,4 @@ ai-shell/**
 # ========================================================
 
 *_checkpoints/
+/experiments/VdStudy/.Rhistory

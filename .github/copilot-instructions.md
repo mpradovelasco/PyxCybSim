@@ -92,6 +92,7 @@ Use the narrowest validation compatible with the change.
 | pure Python cross-layer change | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox-integration --paths <test-paths>` |
 | broad safe local validation | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox` |
 | notebook inspection without modification | `conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs` |
+| notebook portability scan | `conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py <notebook.ipynb>` |
 | notebook full execution | `conda run --no-capture-output -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace` |
 | notebook depending on R/PKNCA | `conda run --no-capture-output -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace --preflight r --preflight pknca` |
 | R/PKNCA preflight only | `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py r pknca` |
@@ -169,6 +170,25 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - Avoid repeatedly reloading executed notebooks with many inline images into the agent context.
 - For post-run summaries, use a temporary external extraction script that reads the saved notebook or exported tables. Do not add temporary summary cells to the notebook unless the summary is intended to remain part of the scientific artifact.
 - When a notebook depends on an external runtime such as R/PKNCA, Modelica, FMU/FMPy, or local LLM services, run the relevant preflight before the full notebook execution.
+
+## Notebook editing and shell portability policy
+
+<!-- pyxcybsim-notebook-edit-portability-v1 -->
+
+- Do not use `apply_patch` on `.ipynb` files. Notebook edits must be performed with a notebook-aware Python script using `nbformat` or an existing canonical helper under `tools/agent/`.
+- For localized notebook edits, read the notebook from disk, identify the target cell deterministically, replace only the intended cell source, and write the notebook back preserving the notebook structure.
+- Do not edit notebook JSON with textual patches unless the user explicitly requests a raw JSON patch.
+- Do not assume `sh`, `bash`, POSIX shell syntax, heredocs, or Unix-only commands in notebooks or agent helper scripts on Windows.
+- Prefer Python `subprocess.run([...], shell=False)` with explicit argument lists. Prefer `sys.executable` instead of bare `python` when a notebook or helper script launches Python subprocesses.
+- Avoid `!sh`, `!bash`, `%%bash`, `%%sh`, `%%script bash`, `%%script sh`, `sh -c`, `bash -c`, heredocs such as `<<EOF`, and `subprocess` calls with `shell=True` unless the cell is explicitly documented as platform-specific.
+- If shell execution is unavoidable on Windows, use `pwsh` explicitly and document the dependency in the notebook or helper script.
+- Before full execution of a modified notebook that may contain shell commands, run:
+
+  ```powershell
+  conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py path/to/notebook.ipynb
+  ```
+
+- If notebook execution fails with errors such as `'sh' is not recognized as an internal or external command`, classify it as a shell-portability failure in the notebook or helper command, not as a scientific/modeling failure.
 
 ## Testing and formatting
 

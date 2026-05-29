@@ -240,6 +240,31 @@
       "problemMatcher": []
     },
     {
+      "label": "PyxCybSim: check prompted notebook portability",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "--no-capture-output",
+        "-n",
+        "om_env",
+        "python",
+        "tools/agent/check_notebook_portability.py",
+        "${input:notebookPath}"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "PyxCybSim: run active notebook clear inplace",
       "type": "shell",
       "command": "conda",

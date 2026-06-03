@@ -5,48 +5,52 @@ Model implementations and simulation utilities.
 Design note
 -----------
 Keep imports lightweight at package import time.
-Some submodules depend on optional packages (e.g. pint). This __init__ uses a
-best-effort re-export pattern so core modules (e.g. linmodels/nolinmodels)
-remain importable even when optional dependencies are missing.
+Some submodules depend on optional packages (e.g. pint), so stable package
+exports are resolved lazily on first attribute access.
 """
 
 from __future__ import annotations
 
-__all__: list[str] = []
+from importlib import import_module
+
+_LAZY_EXPORTS = {
+    "LinMatrices": "core.models_py.linmodels",
+    "LinModel": "core.models_py.linmodels",
+    "LinSystem": "core.models_py.linmodels",
+    "NonLinModel": "core.models_py.nolinmodels",
+    "NonLinSystem": "core.models_py.nolinmodels",
+    "make_rhs": "core.models_py.nolinmodels",
+    "lti_convolve_discrete": "core.models_py.linoperators",
+    "one_u": "core.models_py.linoperators",
+    "is_hurwitz": "core.models_py.linoperators",
+    "HybridLinNLModel": "core.models_py.hybridmodels",
+    "HybridSystem": "core.models_py.hybridmodels",
+    "NonlinearTerm": "core.models_py.hybridmodels",
+    "build_K_from_rates": "core.models_py.lin2cmp",
+    "extend_with_depot": "core.models_py.lin2cmp",
+    "example_non_mamillary": "core.models_py.lin2cmp",
+}
+
+_LAZY_SUBMODULES = {
+    "hybridmodels": "core.models_py.hybridmodels",
+    "linmodels": "core.models_py.linmodels",
+    "linoperators": "core.models_py.linoperators",
+    "models": "core.models_py.models",
+    "nolinmodels": "core.models_py.nolinmodels",
+    "specs": "core.models_py.specs",
+}
+
+__all__ = sorted([*_LAZY_EXPORTS, *_LAZY_SUBMODULES])
 
 
-def _try_export(modname: str, names: list[str]) -> None:
-    try:
-        mod = __import__(modname, fromlist=names)
-    except Exception:
-        return
-    globals().update({name: getattr(mod, name) for name in names if hasattr(mod, name)})
-    __all__.extend([name for name in names if hasattr(mod, name)])
-
-
-# Core infrastructure (should not require pint)
-_try_export("core.models_py.linmodels", ["LinMatrices", "LinModel", "LinSystem"])
-_try_export("core.models_py.nolinmodels", ["NonLinModel", "NonLinSystem", "make_rhs"])
-_try_export("core.models_py.linoperators", ["lti_convolve_discrete", "one_u", "is_hurwitz"])
-
-# Hybrid split (optional)
-_try_export("core.models_py.hybridmodels", ["HybridLinNLModel", "HybridSystem", "NonlinearTerm"])
-
-# Optional examples / helpers (may require pint)
-_try_export(
-    "core.models_py.lin3cmp",
-    ["build_K_from_rates", "extend_with_depot", "example_non_mamillary"],
-)
-_try_export(
-    "core.models_py.lin2cmp",
-    ["build_K_from_rates", "extend_with_depot", "example_non_mamillary"],
-)
-
-# Registry-like modules (may pull optional deps depending on your project layout)
-_try_export("core.models_py", ["linmodels", "nolinmodels"])  # type: ignore
-try:
-    from . import models  # noqa: F401
-
-    __all__.append("models")
-except Exception:
-    pass
+def __getattr__(name: str):
+    if name in _LAZY_EXPORTS:
+        module = import_module(_LAZY_EXPORTS[name])
+        value = getattr(module, name)
+        globals()[name] = value
+        return value
+    if name in _LAZY_SUBMODULES:
+        module = import_module(_LAZY_SUBMODULES[name])
+        globals()[name] = module
+        return module
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File .codex\\hooks\\pre_tool_use_policy.ps1",
+            "commandWindows": "powershell -NoProfile -ExecutionPolicy Bypass -File .codex\\hooks\\pre_tool_use_policy.ps1",
+            "timeout": 10,
+            "statusMessage": "Checking PyxCybSim Windows command policy"
+          }
+        ]
+      }
+    ]
+  }
+}

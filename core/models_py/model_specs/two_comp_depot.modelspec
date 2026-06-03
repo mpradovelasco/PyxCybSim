@@ -1,0 +1,72 @@
+MODEL: TwoCompDepot
+TYPE: linear
+VERSION: 0.1
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+PARAMETERS:
+CL = 1.2 L/h
+Vc = 10.0 L
+Q = 2.5 L/h
+Vp = 20.0 L
+ka = 0.8 1/h
+
+STATES CORE:
+Ac
+Ap
+
+STATES EXTENDED:
+Ac
+Ap
+Adep
+
+INPUTS CORE:
+u_c
+
+INPUTS EXTENDED:
+u_c
+u_dep
+
+KCORE NONZERO:
+K[Ac,Ac] = -(CL/Vc + Q/Vc)
+K[Ac,Ap] = Q/Vp
+K[Ap,Ac] = Q/Vc
+K[Ap,Ap] = -Q/Vp
+
+KEXT NONZERO:
+K[Ac,Ac] = -(CL/Vc + Q/Vc)
+K[Ac,Ap] = Q/Vp
+K[Ac,Adep] = ka
+K[Ap,Ac] = Q/Vc
+K[Ap,Ap] = -Q/Vp
+K[Adep,Adep] = -ka
+
+BCORE NONZERO:
+B[Ac,u_c] = 1
+
+BEXT NONZERO:
+B[Ac,u_c] = 1
+B[Adep,u_dep] = 1
+
+OBSERVABLES CORE:
+Cp = Ac / Vc
+A_total = Ac + Ap
+
+OBSERVABLES EXTENDED:
+Cp = Ac / Vc
+A_total = Ac + Ap + Adep
+
+META:
+family = two_compartment_mammillary_with_first_order_depot
+coordinate_system = amount
+direct_feedthrough_core = 0
+direct_feedthrough_extended = 0
+stability_note = Hurwitz for positive CL,Q,Vc,Vp,ka
+expected_nominal_Kext = [[-0.37,0.125,0.8],[0.25,-0.125,0.0],[0.0,0.0,-0.8]]
+expected_nominal_Bext = [[1.0,0.0],[0.0,0.0],[0.0,1.0]]
+expected_nominal_eigenvalues_h_inv = [-0.4626,-0.0324,-0.8]

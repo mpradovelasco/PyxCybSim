@@ -97,19 +97,19 @@ If this directory does not exist and the task requires a persisted spec file, cr
 Recommended file extension:
 
 ```text
-.linear
+.modelspec
 ```
 
 Recommended filename pattern:
 
 ```text
-<safe_snake_case_model_name>.linear
+<safe_snake_case_model_name>.modelspec
 ```
 
 Example:
 
 ```text
-core/models_py/model_specs/two_comp_depot.linear
+core/models_py/model_specs/two_comp_depot.modelspec
 ```
 
 Generated Python modules, when explicitly requested, should be written to:
@@ -142,7 +142,7 @@ Do not modify `core/models_py/models/__init__.py` unless the user explicitly req
    - nonzero `Bext` entries;
    - observables, if any;
    - whether code generation is requested or not.
-6. Create or update the `.linear` declarative model spec file.
+6. Create or update the `.modelspec` declarative model spec file.
 7. Validate the spec using the implemented parser / validator / lowering tests or a focused direct check.
 8. If and only if the user explicitly asks to generate the Python model module, invoke the codegen workflow and validate the generated module.
 9. Report files changed, validation commands, exit status, log path when available, and any deferred items.
@@ -400,22 +400,31 @@ Recommended direct validation pattern:
 conda run --no-capture-output -n om_env python -c "from pathlib import Path; from core.models_py.specs import parse_model_spec; from core.models_py.specs.validator import validate_linear_model_spec; from core.models_py.specs.lowering import lower_linear_model_spec; text=Path(r'<SPEC_PATH>').read_text(encoding='utf-8'); spec=parse_model_spec(text); report=validate_linear_model_spec(spec); lowered=lower_linear_model_spec(spec); print(spec.model_name, report.ok, lowered.core.K.shape, lowered.extended.K.shape)"
 ```
 
-For repository tests, prefer:
+### Persisted model specification validation
 
-```powershell
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_model_spec_parser_linear.py tests/test_model_spec_validator_units.py tests/test_model_spec_lowering.py tests/test_model_spec_codegen.py
+When a declarative model specification is created or modified under:
+
+    core/models_py/model_specs/
+
+validate that specific `.modelspec` file before finishing the task.
+
+The required validation pipeline for the created or modified specification is:
+
+```python
+text = spec_path.read_text(encoding="utf-8")
+
+spec = parse_model_spec(text)
+
+validate_linear_model_spec(spec)
+
+lower_linear_model_spec(spec)
 ```
 
-For codegen validation, generate to a temporary directory when testing unless the user explicitly wants the module written under `core/models_py/models/`.
+The validation must succeed without errors.
 
-For generated model validation, import the generated module and check:
+Do not require validating every persisted `.modelspec` in the directory as part of this prompt. Full-directory validation of all declared model specifications is a separate maintenance task and should only be performed when explicitly requested.
 
-- `nominal_params()` works;
-- `build_matrices(params)` returns matrices with expected shapes;
-- `make_model()` builds a `LinModel`;
-- matrices are parameterized, not frozen snapshots.
-
-Use PowerShell-compatible commands. Do not rely on `sh` or bash.
+This prompt must never silently skip validation of the specification that was created or modified in the current task.
 
 ## Reporting requirements
 

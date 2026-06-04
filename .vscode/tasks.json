@@ -42,6 +42,24 @@
       "type": "promptString",
       "description": "Question for ai-shell ask",
       "default": "Explain this error or suggest next steps"
+    },
+    {
+      "id": "modelSpecPath",
+      "type": "promptString",
+      "description": "Declarative model spec path relative to workspace",
+      "default": "core/models_py/model_specs/two_comp_depot.modelspec"
+    },
+    {
+      "id": "generatedModelModuleName",
+      "type": "promptString",
+      "description": "Optional generated Python module name (empty = derive from MODEL)",
+      "default": ""
+    },
+    {
+      "id": "generatedModelOverwrite",
+      "type": "promptString",
+      "description": "Overwrite existing generated Python model module? true/false",
+      "default": "false"
     }
   ],
   "tasks": [
@@ -174,6 +192,31 @@
         "1"
       ],
       "group": "test",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: generate Python model from model spec",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "--no-capture-output",
+        "-n",
+        "om_env",
+        "python",
+        "-c",
+        "from pathlib import Path; from core.models_py.specs.codegen import generate_linear_model_module_from_text; spec_path = Path(r'${input:modelSpecPath}'); text = spec_path.read_text(encoding='utf-8'); module_name = r'${input:generatedModelModuleName}'.strip() or None; overwrite = r'${input:generatedModelOverwrite}'.strip().lower() in {'1', 'true', 'yes', 'y'}; out_path = generate_linear_model_module_from_text(text, module_name=module_name, overwrite=overwrite); print(f'Generated Python model module: {out_path}')"
+      ],
+      "group": "build",
       "options": {
         "cwd": "${workspaceFolder}"
       },

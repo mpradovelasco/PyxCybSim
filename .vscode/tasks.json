@@ -50,12 +50,6 @@
       "default": "core/models_py/model_specs/two_comp_depot.modelspec"
     },
     {
-      "id": "generatedModelModuleName",
-      "type": "promptString",
-      "description": "Optional generated Python module name (empty = derive from MODEL)",
-      "default": ""
-    },
-    {
       "id": "generatedModelOverwrite",
       "type": "promptString",
       "description": "Overwrite existing generated Python model module? true/false",
@@ -213,8 +207,10 @@
         "-n",
         "om_env",
         "python",
-        "-c",
-        "from pathlib import Path; from core.models_py.specs.codegen import generate_linear_model_module_from_text; spec_path = Path(r'${input:modelSpecPath}'); text = spec_path.read_text(encoding='utf-8'); module_name = r'${input:generatedModelModuleName}'.strip() or None; overwrite = r'${input:generatedModelOverwrite}'.strip().lower() in {'1', 'true', 'yes', 'y'}; out_path = generate_linear_model_module_from_text(text, module_name=module_name, overwrite=overwrite); print(f'Generated Python model module: {out_path}')"
+        "tools/agent/generate_model_from_spec.py",
+        "${input:modelSpecPath}",
+        "--overwrite",
+        "${input:generatedModelOverwrite}"
       ],
       "group": "build",
       "options": {

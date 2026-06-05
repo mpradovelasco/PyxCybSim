@@ -120,6 +120,32 @@ $Global:AiShell = @{
 
 ## 5. Cómo usar prompts de `.github` desde ai-shell
 
+Los prompts de notebook deben elegirse según el objetivo:
+
+- `.github/prompts/notebook-baseline-evaluation-from-module.prompt.md`: crear un notebook compacto nuevo desde un módulo.
+- `.github/prompts/notebook-model-evaluation-from-module.prompt.md`: crear un notebook técnico más completo desde un módulo.
+- `.github/prompts/notebook-edit.prompt.md`: modificar o extender un notebook existente con cambios localizados.
+- `.github/prompts/review-failing-nb.prompt.md`: diagnosticar y corregir un notebook que falla.
+- `.github/prompts/review-domain-nb.prompt.md`: revisar un notebook que ejecuta pero cuyos resultados son científicamente sospechosos.
+
+Ejemplo para extender un notebook existente sin tratarlo como fallo:
+
+```powershell
+ai-arch "Add a compact SimulationManager section to this existing notebook; preserve current direct simulation cells" `
+  -Files experiments\tutorial\two_comp_depot_baseline_from_module.ipynb `
+  -ReadFiles .github\prompts\notebook-edit.prompt.md `
+  -ReadFiles .github\prompts\flow-sim-lti.prompt.md `
+  -ReadFiles .github\prompts\action-extend.prompt.md
+```
+
+Validación canónica para edición de notebooks:
+
+```powershell
+conda run -n om_env python tools/agent/inspect_notebook.py experiments\tutorial\two_comp_depot_baseline_from_module.ipynb --errors --large-outputs
+conda run -n om_env python tools/agent/run_notebook.py experiments\tutorial\two_comp_depot_baseline_from_module.ipynb --clear-first --inplace
+```
+
+
 Los prompts de `.github/prompts` se cargan como read-only context cuando la tarea lo requiere.
 
 Ejemplo para planificar métricas LTI:
@@ -434,7 +460,8 @@ $env:AIDER_MODEL = "o3"
 | Cambio pequeño con perfil | `ai-arch` |
 | Sesión multiarchivo interactiva | `aider` directo |
 | Validar tests | `tools/agent/run_tests.py` |
-| Validar notebook | `tools/agent/run_notebook.py` |
+| Validar notebook | `tools/agent/inspect_notebook.py` + `tools/agent/run_notebook.py` |
+| Editar notebook existente | `.github/prompts/notebook-edit.prompt.md` + prompt de flujo dominante |
 | Preflight externo | `tools/agent/preflight_runtime.py` |
 
 Flujo recomendado:

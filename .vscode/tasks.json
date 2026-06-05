@@ -207,7 +207,7 @@
         "-n",
         "om_env",
         "python",
-        "tools/agent/generate_model_from_spec.py",
+        "tools/agent/generate_model_from_spec_auto_name.py",
         "${input:modelSpecPath}",
         "--overwrite",
         "${input:generatedModelOverwrite}"

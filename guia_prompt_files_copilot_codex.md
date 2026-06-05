@@ -49,7 +49,7 @@ Estos definen **qué tipo de objeto se va a tocar**.
 | Familia | Uso correcto | No usar para |
 |---|---|---|
 | `module-*` | Módulos Python reutilizables: crear, extender, revisar. | Crear o arreglar notebooks completos. |
-| `notebook-*` | Crear o extender notebooks estructurados desde módulos. | Refactorizar módulos fuente. |
+| `notebook-*` | Crear notebooks desde módulos o editar notebooks existentes con cambios localizados. | Refactorizar módulos fuente. |
 | `review-*-nb` | Revisar notebooks ya existentes, fallidos o científicamente sospechosos. | Crear modelos o rediseñar módulos salvo causa demostrada. |
 | `create-model-*` | Crear módulos de modelos específicos LTI/NL/híbridos. | Notebooks de análisis. |
 | `session-*` | Cerrar, reanudar o transferir contexto. | Implementar cambios de código. |
@@ -121,6 +121,7 @@ Antes de llamar a un agente, decide en este orden:
 | Modelo Python nuevo | `create-model-*.prompt.md` + `flow-create-model-py.prompt.md` |
 | Notebook nuevo desde un módulo | `notebook-model-evaluation-from-module.prompt.md` |
 | Notebook baseline compacto | `notebook-baseline-evaluation-from-module.prompt.md` |
+| Notebook existente a extender/modificar localmente | `notebook-edit.prompt.md` + `action-extend.prompt.md` |
 | Notebook que falla | `review-failing-nb.prompt.md` |
 | Notebook que ejecuta pero no convence | `review-domain-nb.prompt.md` |
 | Cierre/reanudación de trabajo | `session-*.prompt.md` |
@@ -154,7 +155,7 @@ Antes de llamar a un agente, decide en este orden:
 | Artefacto/capa | Validación típica |
 |---|---|
 | Módulo Python | `tools/agent/run_tests.py` con tests focales. |
-| Notebook | `tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace`. |
+| Notebook | `tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs` + `tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace`. |
 | Notebook fallido | `inspect_notebook.py` para localizar fallo + `run_notebook.py`. |
 | PKNCA/R | `preflight_runtime.py` para R/PKNCA + tests o notebook. |
 | OpenModelica/FMU | tests marcados `modelica`/`integration` o preflight específico si existe. |
@@ -389,6 +390,64 @@ conda run -n om_env python tools/agent/run_notebook.py experiments/ModelChecks/M
 **Diferencia con `notebook-model-evaluation-from-module`:** menor profundidad, menos análisis de dominio, más foco en comprobar que el módulo construye y simula correctamente.
 
 ---
+
+
+### 4.10.1 `notebook-edit.prompt.md`
+
+Úsalo para **editar o extender un notebook existente** con cambios localizados, preservando su estructura, celdas ya validadas y semántica científica.
+
+**Adecuado para:**
+
+- añadir una sección nueva a un notebook que ya funciona;
+- incorporar una comparación, tabla, figura o interpretación breve;
+- añadir un ejemplo de `SimulationManager` a un notebook de simulación directa;
+- ajustar markdown a outputs ya validados;
+- hacer una reparación local de notebook cuando no se ha demostrado un bug reusable en módulos.
+
+**No adecuado para:**
+
+- crear un notebook completo desde cero;
+- diagnosticar el primer fallo real de un notebook roto;
+- revisar conclusiones científicas sospechosas sin error de ejecución;
+- refactorizar módulos fuente.
+
+**Combínalo con:**
+
+- `action-extend.prompt.md` para añadir secciones;
+- `action-refactor-section.prompt.md` para reorganizar una sección sin cambiar semántica;
+- `flow-sim-lti.prompt.md`, `flow-sim-nl.prompt.md`, `flow-datasets.prompt.md`, `flow-metrics-lti.prompt.md` u otro flujo dominante según la capa afectada;
+- overlays (`overlay-results`, `overlay-hierarchy`, `overlay-op`) si la modificación es principalmente de presentación u organización.
+
+**Validación mínima:**
+
+```powershell
+conda run -n om_env python tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs
+conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+```
+
+Si la edición es estrictamente markdown-only, la inspección estática es obligatoria y la ejecución limpia es recomendable; si se omite, el agente debe justificarlo.
+
+**Ejemplo:**
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/notebook-edit.prompt.md
+- .github/prompts/flow-sim-lti.prompt.md
+- .github/prompts/action-extend.prompt.md
+
+Editable files:
+- experiments/tutorial/two_comp_depot_baseline_from_module.ipynb
+
+Task:
+Add a compact SimulationManager section after the direct LinSystem simulation section.
+Preserve existing simulation cells and generated outputs semantics.
+
+Validation:
+conda run -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/two_comp_depot_baseline_from_module.ipynb --errors --large-outputs
+conda run -n om_env python tools/agent/run_notebook.py experiments/tutorial/two_comp_depot_baseline_from_module.ipynb --clear-first --inplace
+```
+
 
 ### 4.11 `review-failing-nb.prompt.md`
 
@@ -679,19 +738,20 @@ No edites todavía; entrega diagnóstico.
 
 ```text
 Usa:
-- .github/prompts/notebook-model-evaluation-from-module.prompt.md
+- .github/prompts/notebook-edit.prompt.md
 - .github/prompts/action-extend.prompt.md
 - .github/prompts/overlay-results.prompt.md
 
 Contexto:
 - notebook actual
-- módulo del modelo
+- módulo del modelo si la nueva sección depende de él
 
 Tarea:
 Añade una sección final de resumen técnico con una tabla compacta de métricas y un bloque Markdown de interpretación.
 No cambies las celdas de simulación previas.
 
 Validación:
+conda run -n om_env python tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs
 conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
 ```
 
@@ -891,6 +951,7 @@ Validation:
 | Arreglar PKNCA | `module-extend-python` o `review-domain-nb` + `flow-pknca` |
 | Añadir métrica LTI | `module-extend-python` + `flow-metrics-lti` |
 | Crear notebook Bjornsson | `notebook-model-evaluation-from-module` + `model-bjornsson-lti` + `flow-sim-lti` |
+| Editar notebook existente | `notebook-edit` + `action-extend` o `action-refactor-section` + flujo dominante |
 | Crear notebook Straube LTI | `notebook-model-evaluation-from-module` + `model-straube-lti` + `flow-sim-lti` |
 | Crear notebook Straube NL | `notebook-model-evaluation-from-module` + `model-straube-nl` + `flow-sim-nl` |
 | Revisar notebook fallido | `review-failing-nb` |
@@ -910,6 +971,7 @@ Validation:
 | `action-refactor-section` solo | No define artefacto ni capa. | Combinar con `module-extend-python` o prompt de notebook. |
 | `model-bjornsson-lti` para refactorizar `bjornssonLTI.py` | Es principalmente notebook/model-context; puede sesgar a outputs. | `module-review-python` + `flow-model-lti` + contexto Bjornsson. |
 | `notebook-model-evaluation-from-module` para corregir función interna | Lleva al agente hacia notebooks. | `module-extend-python` + flow adecuado. |
+| `notebook-model-evaluation-from-module` para una edición local de un notebook existente | Puede sobredimensionar la tarea como si fuese creación/evaluación completa. | `notebook-edit` + `action-extend` + flujo dominante. |
 | `review-failing-nb` para resultados raros sin error de ejecución | Se centra en fallo computacional. | `review-domain-nb`. |
 | `flow-pknca` sin artefacto principal | No decide si hay que tocar notebook, módulo o script R. | Añadir `module-*` o `review-*-nb`. |
 | Muchos `flow-*` simultáneos | Puede producir mezcla de capas. | Elegir el flujo dominante y mencionar capas secundarias en la tarea. |
@@ -1053,6 +1115,32 @@ Do not invent route mappings, covariates, or observables.
 
 Validation:
 conda run -n om_env python tools/agent/run_notebook.py <new_notebook.ipynb> --clear-first --inplace
+```
+
+### 11.5 Plantilla para editar un notebook existente
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/notebook-edit.prompt.md
+- .github/prompts/<dominant-flow>.prompt.md
+- .github/prompts/action-extend.prompt.md
+
+Editable files:
+- <notebook.ipynb>
+
+Context files:
+- <model_module.py if needed>
+
+Task:
+Add or modify only the requested focused section.
+Preserve existing working cells, variable names, units and scientific semantics.
+Do not edit modules unless a reusable bug is demonstrated and explicitly allowed.
+
+Validation:
+conda run -n om_env python tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs
+conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+Report command, exit code and log path.
 ```
 
 ### 11.5 Plantilla para cierre de sesión

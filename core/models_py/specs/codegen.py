@@ -15,14 +15,19 @@ from __future__ import annotations
 
 import keyword
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from textwrap import indent
-from typing import Any
+from typing import Any, Mapping
 
 from .expressions import BinaryExpr, ExprNode, NumberExpr, SymbolExpr, UnaryExpr
-from .ir import LinearModelSpec, LinearVariantSpec, MatrixEntrySpec
+from .ir import LinearModelSpec, LinearVariantSpec, MatrixEntrySpec, ObservableSpec
 from .lowering import lower_linear_model_spec
 from .parser import parse_model_spec
+
+
+_GENERATED_LINE_LENGTH = 88
+_CONTINUATION = "    "
 
 
 class ModelSpecCodegenError(ValueError):
@@ -37,6 +42,12 @@ class ModelSpecCodegenError(ValueError):
     """
 
 
+@dataclass(frozen=True)
+class _LinearObservableForm:
+    coefficients: Mapping[str, ExprNode]
+    offset: ExprNode
+
+
 def generate_linear_model_source(
     spec: LinearModelSpec,
     *,
@@ -45,11 +56,11 @@ def generate_linear_model_source(
 ) -> str:
     """Generate deterministic Python source for a LINEAR model spec.
 
-    The emitted module is parameterized: K/B entries are recomputed from the
-    supplied params object each time ``build_matrices`` runs, rather than being
-    hard-coded from nominal lowered constants. The generated source imports
-    NumPy, LinMatrices, LinModel, and ``ureg`` because the generated module is a
-    runtime model-definition module.
+    The emitted module is parameterized: K/B entries and linear-observable Cs
+    rows are recomputed from the supplied params object each time
+    ``build_matrices`` runs, rather than being hard-coded from nominal lowered
+    constants. The generated source imports NumPy, LinMatrices, LinModel, and
+    ``ureg`` because the generated module is a runtime model-definition module.
 
     This function is separate from parsing, validation, and numeric lowering:
     it calls the lowering layer to verify/collect metadata, then emits source.
@@ -60,10 +71,34 @@ def generate_linear_model_source(
     if not isinstance(spec, LinearModelSpec):
         raise ModelSpecCodegenError(f"expected LinearModelSpec, got {type(spec)!r}")
 
+    _validate_observable_linearity(spec.core)
+    _validate_observable_linearity(spec.extended)
     lowered = lower_linear_model_spec(spec, validate=validate)
     module_name_eff = _resolve_module_name(spec, module_name)
     class_name = _params_class_name(spec.model_name)
     output_names = tuple(lowered.extended.observable_units)
+    core_observers = _render_observer_matrices(
+        "Cs_core",
+        spec.core,
+        lowered.core.observable_units,
+    )
+    extended_observers = _render_observer_matrices(
+        "Cs_ext",
+        spec.extended,
+        lowered.extended.observable_units,
+    )
+    core_observable_units = _render_keyword_argument(
+        "observable_units",
+        _render_dict_literal(dict(lowered.core.observable_units)),
+    )
+    extended_observable_units = _render_keyword_argument(
+        "observable_units",
+        _render_dict_literal(dict(lowered.extended.observable_units)),
+    )
+    output_names_argument = _render_keyword_argument(
+        "output_names",
+        _render_tuple_literal(output_names),
+    )
 
     source = f'''"""Generated LINEAR model module from PyxCybSim model spec v0.1.
 
@@ -116,6 +151,8 @@ def build_matrices(p: {class_name}) -> LinMatrices:
     Bext = np.zeros(({len(spec.extended.state_names)}, {len(spec.extended.input_names)}), dtype=float)
     K_unit = 1 / p.t_unit
     B_unit = p.A_unit / (p.u_unit * p.t_unit)
+{indent(core_observers, "    ")}
+{indent(extended_observers, "    ")}
 {indent(_render_matrix_assignments("Kcore", spec.core.K_entries, spec.core, "K_unit"), "    ")}
 {indent(_render_matrix_assignments("Bcore", spec.core.B_entries, spec.core, "B_unit"), "    ")}
 {indent(_render_matrix_assignments("Kext", spec.extended.K_entries, spec.extended, "K_unit"), "    ")}
@@ -130,16 +167,18 @@ def build_matrices(p: {class_name}) -> LinMatrices:
         core=dict(
             K=Kcore,
             B=Bcore,
+            Cs=Cs_core,
             state_names=p.state_names_core,
             input_names=p.input_names_core,
-            observable_units={dict(lowered.core.observable_units)!r},
+{indent(core_observable_units, "            ")}
         ),
+        Cs=Cs_ext,
         t_unit=p.t_unit,
         A_unit=p.A_unit,
         u_unit=p.u_unit,
         state_names=p.state_names_ext,
         input_names=p.input_names_ext,
-        observable_units={dict(lowered.extended.observable_units)!r},
+{indent(extended_observable_units, "        ")}
     )
 {indent(_render_optional_volume_meta(spec), "    ")}
     return LinMatrices(K=Kext, B=Bext, meta=meta)
@@ -154,7 +193,7 @@ def make_model(params: Optional[{class_name}] = None) -> LinModel:
         builder=build_matrices,
         state_names=p.state_names_ext,
         input_names=p.input_names_ext,
-        output_names={output_names!r},
+{indent(output_names_argument, "        ")}
     )
 '''
     # Keep deterministic module name computation exercised even when callers
@@ -224,28 +263,60 @@ def _render_params_fields(spec: LinearModelSpec) -> str:
     lines: list[str] = []
     for parameter in spec.parameters:
         if parameter.unit is None:
-            lines.append(f"{parameter.name}: float = {parameter.value!r}")
+            lines.extend(
+                _render_annotated_assignment(
+                    parameter.name,
+                    "float",
+                    repr(parameter.value),
+                ).splitlines()
+            )
         else:
-            lines.append(
-                f"{parameter.name}: Any = {parameter.value!r} * {_render_unit_expr(parameter.unit)}"
+            lines.extend(
+                _render_annotated_assignment(
+                    parameter.name,
+                    "Any",
+                    _render_binary_source(
+                        repr(parameter.value),
+                        "*",
+                        _render_unit_expr(parameter.unit),
+                    ),
+                ).splitlines()
             )
     lines.extend(
         [
             "",
-            f"t_unit: Any = {_render_unit_expr(spec.units.time)}",
-            f"A_unit: Any = {_render_unit_expr(spec.units.amount)}",
-            f"u_unit: Any = {_render_unit_expr(spec.units.input)}",
+            _render_annotated_assignment("t_unit", "Any", _render_unit_expr(spec.units.time)),
+            _render_annotated_assignment("A_unit", "Any", _render_unit_expr(spec.units.amount)),
+            _render_annotated_assignment("u_unit", "Any", _render_unit_expr(spec.units.input)),
         ]
     )
     if spec.units.volume is not None:
-        lines.append(f"V_unit: Any = {_render_unit_expr(spec.units.volume)}")
+        lines.append(
+            _render_annotated_assignment("V_unit", "Any", _render_unit_expr(spec.units.volume))
+        )
     lines.extend(
         [
             "",
-            f"state_names_core: Tuple[str, ...] = {_tuple_literal(spec.core.state_names)}",
-            f"state_names_ext: Tuple[str, ...] = {_tuple_literal(spec.extended.state_names)}",
-            f"input_names_core: Tuple[str, ...] = {_tuple_literal(spec.core.input_names)}",
-            f"input_names_ext: Tuple[str, ...] = {_tuple_literal(spec.extended.input_names)}",
+            _render_annotated_assignment(
+                "state_names_core",
+                "Tuple[str, ...]",
+                _render_tuple_literal(spec.core.state_names),
+            ),
+            _render_annotated_assignment(
+                "state_names_ext",
+                "Tuple[str, ...]",
+                _render_tuple_literal(spec.extended.state_names),
+            ),
+            _render_annotated_assignment(
+                "input_names_core",
+                "Tuple[str, ...]",
+                _render_tuple_literal(spec.core.input_names),
+            ),
+            _render_annotated_assignment(
+                "input_names_ext",
+                "Tuple[str, ...]",
+                _render_tuple_literal(spec.extended.input_names),
+            ),
         ]
     )
     return "\n".join(lines)
@@ -268,9 +339,336 @@ def _render_matrix_assignments(
         expr_source = _render_expr(entry.expr)
         label = f"{entry.matrix}[{entry.row},{entry.col}]"
         lines.append(
-            f"{matrix_name}[{row}, {col}] = _to_magnitude({expr_source}, {unit_name}, {label!r})"
+            _render_assignment(
+                f"{matrix_name}[{row}, {col}]",
+                _render_call(
+                    "_to_magnitude",
+                    (expr_source, unit_name, repr(label)),
+                ),
+            )
         )
     return "\n".join(lines)
+
+
+def _render_observer_matrices(
+    variable_name: str,
+    variant: LinearVariantSpec,
+    observable_units: Mapping[str, str | None],
+) -> str:
+    lines = [f"{variable_name} = {{"]
+    for observable in variant.observables:
+        form = _linearize_observable(observable, variant.state_names)
+        try:
+            observable_unit = observable_units[observable.name]
+        except KeyError as exc:
+            raise ModelSpecCodegenError(
+                f"missing inferred unit for observable {observable.name!r}"
+            ) from exc
+        if observable_unit is None:
+            raise ModelSpecCodegenError(
+                f"missing inferred unit for observable {observable.name!r}"
+            )
+        coefficient_unit = _render_binary_source(
+            _render_unit_expr(observable_unit),
+            "/",
+            "p.A_unit",
+        )
+        values: list[str] = []
+        for state_name in variant.state_names:
+            coefficient = form.coefficients.get(state_name)
+            if coefficient is None:
+                values.append("0.0")
+                continue
+            label = f"observable {observable.name!r} coefficient for state {state_name!r}"
+            values.append(
+                _render_call(
+                    "_to_magnitude",
+                    (_render_expr(coefficient), coefficient_unit, repr(label)),
+                )
+            )
+        observer_array = _render_call(
+            "np.array",
+            (_render_nested_row(values),),
+            keyword_args=(("dtype", "float"),),
+        )
+        lines.extend(
+            _indent_text(
+                _render_dict_item(repr(observable.name), observer_array),
+                _CONTINUATION,
+            ).splitlines()
+        )
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def _validate_observable_linearity(variant: LinearVariantSpec) -> None:
+    for observable in variant.observables:
+        _linearize_observable(observable, variant.state_names)
+
+
+def _linearize_observable(
+    observable: ObservableSpec,
+    state_names: tuple[str, ...],
+) -> _LinearObservableForm:
+    form = _linearize_expr(observable.expr, set(state_names), observable=observable)
+    if not _is_zero_expr(form.offset):
+        raise ModelSpecCodegenError(
+            f"observable {observable.name!r} = {observable.source!r} is affine; "
+            "constant offsets are not supported for Cs"
+        )
+    return form
+
+
+def _linearize_expr(
+    expr: ExprNode,
+    state_names: set[str],
+    *,
+    observable: ObservableSpec,
+) -> _LinearObservableForm:
+    if isinstance(expr, NumberExpr):
+        return _LinearObservableForm(coefficients={}, offset=expr)
+    if isinstance(expr, SymbolExpr):
+        if expr.name in state_names:
+            return _LinearObservableForm(
+                coefficients={expr.name: NumberExpr(1.0)},
+                offset=NumberExpr(0.0),
+            )
+        return _LinearObservableForm(coefficients={}, offset=expr)
+    if isinstance(expr, UnaryExpr):
+        operand = _linearize_expr(expr.operand, state_names, observable=observable)
+        if expr.op == "+":
+            return operand
+        return _LinearObservableForm(
+            coefficients={
+                name: UnaryExpr(op="-", operand=coefficient)
+                for name, coefficient in operand.coefficients.items()
+            },
+            offset=UnaryExpr(op="-", operand=operand.offset),
+        )
+    if isinstance(expr, BinaryExpr):
+        left = _linearize_expr(expr.left, state_names, observable=observable)
+        right = _linearize_expr(expr.right, state_names, observable=observable)
+        if expr.op in {"+", "-"}:
+            return _combine_linear_forms(left, right, expr.op)
+        if expr.op == "*":
+            if left.coefficients and right.coefficients:
+                _raise_nonlinear_observable(observable)
+            if left.coefficients:
+                return _scale_linear_form(left, right.offset, "*", scalar_on_left=False)
+            if right.coefficients:
+                return _scale_linear_form(right, left.offset, "*", scalar_on_left=True)
+            return _LinearObservableForm(
+                coefficients={},
+                offset=BinaryExpr(op="*", left=left.offset, right=right.offset),
+            )
+        if expr.op == "/":
+            if right.coefficients:
+                _raise_nonlinear_observable(observable)
+            return _scale_linear_form(left, right.offset, "/", scalar_on_left=False)
+    raise ModelSpecCodegenError(
+        f"observable {observable.name!r} uses unsupported expression node {type(expr)!r}"
+    )
+
+
+def _combine_linear_forms(
+    left: _LinearObservableForm,
+    right: _LinearObservableForm,
+    op: str,
+) -> _LinearObservableForm:
+    coefficients = dict(left.coefficients)
+    for name, right_coefficient in right.coefficients.items():
+        left_coefficient = coefficients.get(name)
+        if left_coefficient is None:
+            coefficients[name] = (
+                right_coefficient
+                if op == "+"
+                else UnaryExpr(op="-", operand=right_coefficient)
+            )
+        else:
+            coefficients[name] = BinaryExpr(
+                op=op,
+                left=left_coefficient,
+                right=right_coefficient,
+            )
+    return _LinearObservableForm(
+        coefficients=coefficients,
+        offset=BinaryExpr(op=op, left=left.offset, right=right.offset),
+    )
+
+
+def _scale_linear_form(
+    form: _LinearObservableForm,
+    scalar: ExprNode,
+    op: str,
+    *,
+    scalar_on_left: bool,
+) -> _LinearObservableForm:
+    def combine(value: ExprNode) -> ExprNode:
+        if scalar_on_left:
+            return BinaryExpr(op=op, left=scalar, right=value)
+        return BinaryExpr(op=op, left=value, right=scalar)
+
+    return _LinearObservableForm(
+        coefficients={name: combine(value) for name, value in form.coefficients.items()},
+        offset=combine(form.offset),
+    )
+
+
+def _is_zero_expr(expr: ExprNode) -> bool:
+    if isinstance(expr, NumberExpr):
+        return expr.value == 0.0
+    if isinstance(expr, UnaryExpr):
+        return _is_zero_expr(expr.operand)
+    if isinstance(expr, BinaryExpr):
+        if expr.op in {"+", "-"}:
+            return _is_zero_expr(expr.left) and _is_zero_expr(expr.right)
+        if expr.op == "*":
+            return _is_zero_expr(expr.left) or _is_zero_expr(expr.right)
+        if expr.op == "/":
+            return _is_zero_expr(expr.left)
+    return False
+
+
+def _raise_nonlinear_observable(observable: ObservableSpec) -> None:
+    raise ModelSpecCodegenError(
+        f"observable {observable.name!r} = {observable.source!r} is nonlinear in states; "
+        "only linear state terms with parameter-only coefficients are supported for Cs"
+    )
+
+
+def _render_assignment(name: str, value: str) -> str:
+    compact = f"{name} = {value}"
+    if "\n" not in value and len(compact) <= _GENERATED_LINE_LENGTH - len(_CONTINUATION):
+        return compact
+    return "\n".join(
+        [
+            f"{name} = (",
+            _indent_text(value, _CONTINUATION),
+            ")",
+        ]
+    )
+
+
+def _render_annotated_assignment(name: str, annotation: str, value: str) -> str:
+    compact = f"{name}: {annotation} = {value}"
+    if "\n" not in value and len(compact) <= _GENERATED_LINE_LENGTH - len(_CONTINUATION):
+        return compact
+    return "\n".join(
+        [
+            f"{name}: {annotation} = (",
+            _indent_text(value, _CONTINUATION),
+            ")",
+        ]
+    )
+
+
+def _render_call(
+    function_name: str,
+    args: tuple[str, ...],
+    *,
+    keyword_args: tuple[tuple[str, str], ...] = (),
+) -> str:
+    lines = [f"{function_name}("]
+    for argument in args:
+        lines.extend(_indent_text(_with_trailing_comma(argument), _CONTINUATION).splitlines())
+    for name, value in keyword_args:
+        lines.extend(
+            _indent_text(
+                _render_keyword_argument(name, value),
+                _CONTINUATION,
+            ).splitlines()
+        )
+    lines.append(")")
+    return "\n".join(lines)
+
+
+def _render_keyword_argument(name: str, value: str) -> str:
+    compact = f"{name}={value},"
+    if "\n" not in value and len(compact) <= _GENERATED_LINE_LENGTH - 12:
+        return compact
+    return "\n".join(
+        [
+            f"{name}=(",
+            _indent_text(value, _CONTINUATION),
+            "),",
+        ]
+    )
+
+
+def _render_dict_item(key: str, value: str) -> str:
+    compact = f"{key}: {value},"
+    if "\n" not in value and len(compact) <= _GENERATED_LINE_LENGTH - 8:
+        return compact
+    return "\n".join(
+        [
+            f"{key}: (",
+            _indent_text(value, _CONTINUATION),
+            "),",
+        ]
+    )
+
+
+def _render_dict_literal(values: Mapping[str, Any]) -> str:
+    compact = repr(dict(values))
+    if len(compact) <= _GENERATED_LINE_LENGTH - 16:
+        return compact
+    lines = ["{"]
+    for key, value in values.items():
+        lines.extend(
+            _indent_text(
+                _render_dict_item(repr(key), repr(value)),
+                _CONTINUATION,
+            ).splitlines()
+        )
+    lines.append("}")
+    return "\n".join(lines)
+
+
+def _render_tuple_literal(values: tuple[str, ...]) -> str:
+    compact = repr(tuple(values))
+    if len(compact) <= _GENERATED_LINE_LENGTH - 24:
+        return compact
+    lines = ["("]
+    lines.extend(f"{_CONTINUATION}{value!r}," for value in values)
+    lines.append(")")
+    return "\n".join(lines)
+
+
+def _render_nested_row(values: list[str]) -> str:
+    lines = ["[", f"{_CONTINUATION}["]
+    for value in values:
+        lines.extend(
+            _indent_text(
+                _with_trailing_comma(value),
+                _CONTINUATION * 2,
+            ).splitlines()
+        )
+    lines.extend([f"{_CONTINUATION}],", "]"])
+    return "\n".join(lines)
+
+
+def _render_binary_source(left: str, op: str, right: str) -> str:
+    compact = f"({left} {op} {right})"
+    if "\n" not in left and "\n" not in right and len(compact) <= 60:
+        return compact
+    return "\n".join(
+        [
+            "(",
+            _indent_text(left, _CONTINUATION),
+            _indent_text(f"{op} {right}", _CONTINUATION),
+            ")",
+        ]
+    )
+
+
+def _with_trailing_comma(value: str) -> str:
+    lines = value.splitlines()
+    lines[-1] = f"{lines[-1]},"
+    return "\n".join(lines)
+
+
+def _indent_text(value: str, prefix: str) -> str:
+    return "\n".join(f"{prefix}{line}" for line in value.splitlines())
 
 
 def _render_expr(expr: ExprNode) -> str:
@@ -281,9 +679,24 @@ def _render_expr(expr: ExprNode) -> str:
             raise ModelSpecCodegenError(f"invalid symbol name for code generation: {expr.name!r}")
         return f"p.{expr.name}"
     if isinstance(expr, UnaryExpr):
-        return f"({expr.op}{_render_expr(expr.operand)})"
+        operand = _render_expr(expr.operand)
+        compact = f"({expr.op}{operand})"
+        if "\n" not in operand and len(compact) <= 60:
+            return compact
+        return "\n".join(
+            [
+                "(",
+                _indent_text(expr.op, _CONTINUATION),
+                _indent_text(operand, _CONTINUATION),
+                ")",
+            ]
+        )
     if isinstance(expr, BinaryExpr):
-        return f"({_render_expr(expr.left)} {expr.op} {_render_expr(expr.right)})"
+        return _render_binary_source(
+            _render_expr(expr.left),
+            expr.op,
+            _render_expr(expr.right),
+        )
     raise ModelSpecCodegenError(f"unsupported expression node {type(expr)!r}")
 
 
@@ -297,7 +710,10 @@ def _render_unit_expr(unit: str) -> str:
 
 
 def _tokenize_unit(unit: str) -> tuple[str, ...]:
-    tokens = re.findall(r"[A-Za-z_][A-Za-z0-9_]*|1|[*/()]", unit.replace(" ", ""))
+    tokens = re.findall(
+        r"[A-Za-z_][A-Za-z0-9_]*|\*\*|[+-]?\d+|[*/()]",
+        unit.replace(" ", ""),
+    )
     if "".join(tokens) != unit.replace(" ", ""):
         raise ModelSpecCodegenError(f"unit string cannot be safely rendered: {unit!r}")
     return tuple(tokens)
@@ -318,11 +734,24 @@ class _UnitExprParser:
         return expr
 
     def _parse_product(self) -> str:
-        expr = self._parse_atom()
+        expr = self._parse_power()
         while self._peek() in {"*", "/"}:
             op = self._advance()
-            right = self._parse_atom()
-            expr = f"({expr} {op} {right})"
+            right = self._parse_power()
+            expr = _render_binary_source(expr, op, right)
+        return expr
+
+    def _parse_power(self) -> str:
+        expr = self._parse_atom()
+        if self._peek() == "**":
+            self._advance()
+            exponent = self._peek()
+            if exponent is None or re.match(r"^[+-]?\d+$", exponent) is None:
+                raise ModelSpecCodegenError(
+                    f"unit power must be an integer in {self._source!r}"
+                )
+            self._advance()
+            expr = _render_binary_source(expr, "**", exponent)
         return expr
 
     def _parse_atom(self) -> str:
@@ -338,7 +767,7 @@ class _UnitExprParser:
             if self._peek() != ")":
                 raise ModelSpecCodegenError(f"missing ')' in unit string {self._source!r}")
             self._advance()
-            return f"({expr})"
+            return expr
         if _is_identifier(token):
             self._advance()
             return f"ureg.{token}"
@@ -384,10 +813,6 @@ def _to_snake_case(name: str) -> str:
 
 def _is_identifier(value: str) -> bool:
     return re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", value) is not None
-
-
-def _tuple_literal(values: tuple[str, ...]) -> str:
-    return repr(tuple(values))
 
 
 def _default_output_dir() -> Path:

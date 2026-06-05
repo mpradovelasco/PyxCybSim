@@ -1,15 +1,23 @@
 # build_sources_bundles.py
 #
-# python .\scripts\build_sources_bundles.py
+# Uso básico:
+#   python .\scripts\build_sources_bundles.py
+#
+# Opciones útiles:
+#   python .\scripts\build_sources_bundles.py --include-llm
+#   python .\scripts\build_sources_bundles.py --include-modelica
+#   python .\scripts\build_sources_bundles.py --no-tests
 #
 # El script producirá en artifacts/sources_bundles/:
 #
 # 01_foundations.txt
+# 02_declarative_model_specs.txt
 # 02_domain_models.txt
 # 03_scenarios_inputs.txt
 # 04_scenarios_execution.txt
 # 05_metrics_r.txt
-# 07_tests.txt
+# 06_optional_llm_modelica.txt si procede
+# 07_tests.txt si procede
 # 99_unassigned.txt si procede
 # manifest.json
 # INDEX.md
@@ -17,36 +25,99 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Sequence
 
 
 @dataclass(frozen=True)
 class BundleSpec:
+    """Declarative description of one source bundle.
+
+    Parameters
+    ----------
+    name:
+        Bundle file stem, without the ``.txt`` suffix.
+    description:
+        Human-readable description written to ``manifest.json`` and ``INDEX.md``.
+    include_globs:
+        Repository-root-relative glob patterns. Patterns are expanded with
+        ``Path.glob`` and are therefore anchored at ``repo_root``.
+    exclude_globs:
+        Repository-root-relative glob patterns used as a final exclusion filter.
+    source_suffixes:
+        Optional suffix filter for this bundle. If ``None``, the global source
+        suffix list passed to ``collect_files`` is used.
+    """
+
     name: str
     description: str
     include_globs: tuple[str, ...]
     exclude_globs: tuple[str, ...] = ()
+    source_suffixes: tuple[str, ...] | None = None
 
+
+DEFAULT_SOURCE_SUFFIXES = (
+    ".py",
+    ".modelspec",
+)
 
 DEFAULT_EXCLUDES = (
+    # Python/runtime caches, both at repository root and nested.
+    "__pycache__/**",
     "**/__pycache__/**",
-    "**/.ipynb_checkpoints/**",
+    ".pytest_cache/**",
     "**/.pytest_cache/**",
+    ".ruff_cache/**",
     "**/.ruff_cache/**",
+    ".mypy_cache/**",
+    "**/.mypy_cache/**",
+    ".ipynb_checkpoints/**",
+    "**/.ipynb_checkpoints/**",
+    ".pytest_tmp/**",
+    "**/.pytest_tmp/**",
+    # VCS, build products, virtual environments and generated artifacts.
+    ".git/**",
     "**/.git/**",
+    ".venv/**",
     "**/.venv/**",
+    "venv/**",
     "**/venv/**",
+    "build/**",
+    "**/build/**",
+    "dist/**",
+    "**/dist/**",
+    "*.egg-info/**",
+    "**/*.egg-info/**",
+    "artifacts/**",
     "**/artifacts/**",
 )
 
 
+def normalize_suffixes(suffixes: Iterable[str]) -> tuple[str, ...]:
+    """Normalize suffix filters to lower-case strings beginning with a dot."""
+    out: list[str] = []
+    for suffix in suffixes:
+        suffix_norm = suffix.strip().lower()
+        if not suffix_norm:
+            continue
+        if not suffix_norm.startswith("."):
+            suffix_norm = f".{suffix_norm}"
+        if suffix_norm not in out:
+            out.append(suffix_norm)
+    return tuple(out)
+
+
 def matches_any(path: Path, patterns: Iterable[str], root: Path) -> bool:
+    """Return True when ``path`` matches any repository-relative pattern."""
     rel = path.relative_to(root).as_posix()
+    rel_path = Path(rel)
     for pattern in patterns:
-        if Path(rel).match(pattern):
+        pattern_norm = pattern.replace("\\", "/")
+        if rel_path.match(pattern_norm) or fnmatchcase(rel, pattern_norm):
             return True
     return False
 
@@ -55,15 +126,34 @@ def collect_files(
     root: Path,
     include_globs: Iterable[str],
     exclude_globs: Iterable[str],
+    *,
+    source_suffixes: Iterable[str] = DEFAULT_SOURCE_SUFFIXES,
 ) -> list[Path]:
+    """Collect text source files matching anchored include globs.
+
+    ``Path.glob`` is used instead of filtering ``root.rglob('*.py')`` so that
+    non-Python declarative sources, such as ``*.modelspec``, can be bundled and
+    future layers can opt in by adding explicit include globs.
+    """
+    suffixes = normalize_suffixes(source_suffixes)
+    seen: set[str] = set()
     files: list[Path] = []
-    for file in root.rglob("*.py"):
-        if not file.is_file():
-            continue
-        if matches_any(file, exclude_globs, root):
-            continue
-        if matches_any(file, include_globs, root):
+
+    for pattern in include_globs:
+        pattern_norm = pattern.replace("\\", "/")
+        for file in root.glob(pattern_norm):
+            if not file.is_file():
+                continue
+            if suffixes and file.suffix.lower() not in suffixes:
+                continue
+            if matches_any(file, exclude_globs, root):
+                continue
+            rel = file.relative_to(root).as_posix()
+            if rel in seen:
+                continue
+            seen.add(rel)
             files.append(file)
+
     return sorted(files, key=lambda p: p.relative_to(root).as_posix().lower())
 
 
@@ -105,7 +195,9 @@ def make_bundle_specs(
             include_globs=(
                 "core/__init__.py",
                 "core/api.py",
+                "core/config/*.py",
                 "core/ownSetting/*.py",
+                "core/models_py/__init__.py",
                 "core/models_py/linmodels.py",
                 "core/models_py/nolinmodels.py",
                 "core/models_py/hybridmodels.py",
@@ -116,9 +208,23 @@ def make_bundle_specs(
             exclude_globs=DEFAULT_EXCLUDES,
         ),
         BundleSpec(
+            name="02_declarative_model_specs",
+            description=(
+                "Capa declarativa de especificación de modelos: parser, IR, "
+                "diagnósticos, validación, lowering, code generation y "
+                "declaraciones .modelspec."
+            ),
+            include_globs=(
+                "core/models_py/specs/*.py",
+                "core/models_py/model_specs/*.modelspec",
+            ),
+            exclude_globs=DEFAULT_EXCLUDES,
+        ),
+        BundleSpec(
             name="02_domain_models",
             description=(
-                "Modelos científicos concretos implementados sobre la infraestructura base."
+                "Modelos científicos concretos implementados o generados sobre "
+                "la infraestructura base."
             ),
             include_globs=(
                 "core/models_py/models/*.py",
@@ -144,7 +250,7 @@ def make_bundle_specs(
             name="04_scenarios_execution",
             description=(
                 "Ejecución y orquestación de simulaciones: engines, runners, sweeps, "
-                "study API, datasets y compilación declarativa."
+                "study API y datasets."
             ),
             include_globs=(
                 "core/scenarios/__init__.py",
@@ -209,7 +315,12 @@ def make_bundle_specs(
                 description=(
                     "Tests automáticos útiles como contrato funcional y regresión."
                 ),
-                include_globs=("tests/*.py",),
+                include_globs=(
+                    "tests/*.py",
+                    "tests/**/*.py",
+                    "core/**/tests/*.py",
+                    "core/**/tests/**/*.py",
+                ),
                 exclude_globs=DEFAULT_EXCLUDES,
             )
         )
@@ -281,20 +392,68 @@ def build_index_markdown(
     return "\n".join(lines).rstrip() + "\n"
 
 
-def main() -> None:
-    repo_root = Path(__file__).resolve().parents[1]
-    out_dir = repo_root / "artifacts" / "sources_bundles"
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    specs = make_bundle_specs(
-        include_tests=True,
-        include_llm=False,
-        include_models_mo=False,
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Build text bundles from repository source files, preserving explicit "
+            "FILE boundaries for LLM/code-review workflows."
+        )
     )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Repository root. Defaults to the parent of the script directory.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Output directory. Defaults to <repo-root>/artifacts/sources_bundles.",
+    )
+    parser.add_argument(
+        "--no-tests",
+        action="store_true",
+        help="Do not generate the tests bundle.",
+    )
+    parser.add_argument(
+        "--include-llm",
+        action="store_true",
+        help="Include the optional LLM infrastructure bundle.",
+    )
+    parser.add_argument(
+        "--include-modelica",
+        action="store_true",
+        help="Include the optional Python Modelica/FMU integration bundle.",
+    )
+    parser.add_argument(
+        "--source-suffix",
+        action="append",
+        default=None,
+        help=(
+            "Source suffix to consider for bundles and 99_unassigned. "
+            "May be repeated. Defaults to .py and .modelspec."
+        ),
+    )
+    return parser.parse_args(argv)
+
+
+def build_bundles(
+    *,
+    repo_root: Path,
+    out_dir: Path,
+    specs: list[BundleSpec],
+    source_suffixes: Iterable[str] = DEFAULT_SOURCE_SUFFIXES,
+) -> dict[str, object]:
+    """Build all configured bundles and return the manifest dictionary."""
+    repo_root = repo_root.resolve()
+    out_dir = out_dir.resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     manifest: dict[str, object] = {
         "repo_root": str(repo_root),
         "output_dir": str(out_dir),
+        "source_suffixes": list(normalize_suffixes(source_suffixes)),
         "bundles": [],
     }
 
@@ -305,6 +464,7 @@ def main() -> None:
             root=repo_root,
             include_globs=spec.include_globs,
             exclude_globs=spec.exclude_globs,
+            source_suffixes=spec.source_suffixes or source_suffixes,
         )
 
         unique_files: list[Path] = []
@@ -330,9 +490,12 @@ def main() -> None:
             )
         )
 
-    remaining = []
-    for file in sorted(repo_root.rglob("*.py")):
+    suffixes = normalize_suffixes(source_suffixes)
+    remaining: list[Path] = []
+    for file in sorted(repo_root.rglob("*")):
         if not file.is_file():
+            continue
+        if suffixes and file.suffix.lower() not in suffixes:
             continue
         rel = file.relative_to(repo_root).as_posix()
         if rel in assigned:
@@ -344,7 +507,7 @@ def main() -> None:
     if remaining:
         bundle_name = "99_unassigned"
         description = (
-            "Archivos Python no asignados a los bundles principales; revisar si deben "
+            "Archivos fuente no asignados a los bundles principales; revisar si deben "
             "reubicarse o si conviene crear un bundle temático adicional."
         )
         bundle_text = build_bundle_text(repo_root, remaining)
@@ -370,8 +533,40 @@ def main() -> None:
     )
     write_text(out_dir / "INDEX.md", index_md)
 
+    return manifest
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    args = parse_args(argv)
+
+    repo_root = (
+        args.repo_root.resolve()
+        if args.repo_root is not None
+        else Path(__file__).resolve().parents[1]
+    )
+    out_dir = (
+        args.output_dir.resolve()
+        if args.output_dir is not None
+        else repo_root / "artifacts" / "sources_bundles"
+    )
+    source_suffixes = normalize_suffixes(args.source_suffix or DEFAULT_SOURCE_SUFFIXES)
+
+    specs = make_bundle_specs(
+        include_tests=not args.no_tests,
+        include_llm=args.include_llm,
+        include_models_mo=args.include_modelica,
+    )
+
+    manifest = build_bundles(
+        repo_root=repo_root,
+        out_dir=out_dir,
+        specs=specs,
+        source_suffixes=source_suffixes,
+    )
+
     print(f"Bundles generados en: {out_dir}")
     print(f"Índice generado en: {out_dir / 'INDEX.md'}")
+    print(f"Bundles: {len(manifest.get('bundles', []))}")
 
 
 if __name__ == "__main__":

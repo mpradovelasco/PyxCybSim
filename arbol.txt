@@ -1,12 +1,11 @@
 ﻿Árbol de: C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim
 Profundidad máxima: 5
-Generado: 2026-06-03 20:48:55
+Generado: 2026-06-05 19:07:33
 ======================================================================
-├── .aider.tags.cache.v4/
-│   └── cache.db
 ├── .codex/
 │   ├── hooks/
 │   │   └── pre_tool_use_policy.ps1
+│   ├── config.toml
 │   └── hooks.json
 ├── .github/
 │   ├── prompts/
@@ -14,6 +13,7 @@ Generado: 2026-06-03 20:48:55
 │   │   ├── action-refactor-section.prompt.md
 │   │   ├── action-start.prompt.md
 │   │   ├── create-model-hybrid.prompt.md
+│   │   ├── create-model-linear-spec.prompt.md
 │   │   ├── create-model-lti-mammillary.prompt.md
 │   │   ├── create-model-lti-pbpk-flt.prompt.md
 │   │   ├── create-model-lti.prompt.md
@@ -37,6 +37,7 @@ Generado: 2026-06-03 20:48:55
 │   │   ├── module-extend-python.prompt.md
 │   │   ├── module-review-python.prompt.md
 │   │   ├── notebook-baseline-evaluation-from-module.prompt.md
+│   │   ├── notebook-edit.prompt.md
 │   │   ├── notebook-model-evaluation-from-module.prompt.md
 │   │   ├── overlay-hierarchy.prompt.md
 │   │   ├── overlay-op.prompt.md
@@ -75,10 +76,10 @@ Generado: 2026-06-03 20:48:55
 │   │   └── generated_two_comp_depot.py
 │   ├── test_generated_model_is_paramecurrent/
 │   │   └── generated_two_comp_depot.py
-│   ├── test_parse_model_spec_file0/
-│   │   └── two_comp_depot.linear
-│   ├── test_parse_model_spec_filecurrent/
-│   │   └── two_comp_depot.linear
+│   ├── test_generated_observers_are_p0/
+│   │   └── generated_two_comp_depot.py
+│   ├── test_generated_observers_are_pcurrent/
+│   │   └── generated_two_comp_depot.py
 │   ├── test_write_generated_module_an0/
 │   │   └── generated_two_comp_depot.py
 │   └── test_write_generated_module_ancurrent/
@@ -102,12 +103,7 @@ Generado: 2026-06-03 20:48:55
 │   │   ├── backend.ps1
 │   │   └── user.local.ps1
 │   ├── logs/
-│   │   ├── ask-20260409.log
-│   │   ├── ask-20260413.log
-│   │   ├── ask-20260416.log
-│   │   ├── ask-20260418.log
-│   │   ├── ask-20260419.log
-│   │   └── ask-20260421.log
+│   │   └── ask-20260524.log
 │   └── prompts/
 │       ├── profiles/
 │       │   ├── architect.md
@@ -145,17 +141,16 @@ Generado: 2026-06-03 20:48:55
 │   │   └── user.local.template.ps1
 │   └── install-ai-shell.ps1
 ├── artifacts/
-│   ├── sources_bundles/
-│   │   ├── 01_foundations.txt
-│   │   ├── 02_domain_models.txt
-│   │   ├── 03_scenarios_inputs.txt
-│   │   ├── 04_scenarios_execution.txt
-│   │   ├── 05_metrics_r.txt
-│   │   ├── 07_tests.txt
-│   │   ├── 99_unassigned.txt
-│   │   ├── INDEX.md
-│   │   └── manifest.json
-│   └── txt/
+│   └── sources_bundles/
+│       ├── 01_foundations.txt
+│       ├── 02_domain_models.txt
+│       ├── 03_scenarios_inputs.txt
+│       ├── 04_scenarios_execution.txt
+│       ├── 05_metrics_r.txt
+│       ├── 07_tests.txt
+│       ├── 99_unassigned.txt
+│       ├── INDEX.md
+│       └── manifest.json
 ├── core/
 │   ├── config/
 │   │   └── paths.py
@@ -195,6 +190,8 @@ Generado: 2026-06-03 20:48:55
 │   │   ├── export_fmu.py
 │   │   └── fmu_tools.py
 │   ├── models_py/
+│   │   ├── model_specs/
+│   │   │   └── two_comp_depot.modelspec
 │   │   ├── models/
 │   │   │   ├── __init__.py
 │   │   │   ├── bjornssonLTI.py
@@ -204,7 +201,8 @@ Generado: 2026-06-03 20:48:55
 │   │   │   ├── modelNL.py
 │   │   │   ├── straubeLTI_lymph.py
 │   │   │   ├── straubeLTI.py
-│   │   │   └── straubeNL.py
+│   │   │   ├── straubeNL.py
+│   │   │   └── two_comp_depot.py
 │   │   ├── specs/
 │   │   │   ├── __init__.py
 │   │   │   ├── codegen.py
@@ -809,138 +807,6 @@ Generado: 2026-06-03 20:48:55
 │   ├── references.bib
 │   └── Tree.ini
 ├── experiments/
-│   ├── sim_output/
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_01exo.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_01exo.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_02nls.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_02nls.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_03lsy.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_03lsy.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_04set.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_04set.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_05evt.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_05evt.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_06inz.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_06inz.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_07dly.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_07dly.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part0.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part0.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part1.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd_part1.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_08bnd.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_09alg.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_09alg.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_10asr.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_10asr.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_11mix.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_11mix.h
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_11mix.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_12jac.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_12jac.h
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_12jac.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_13opt.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_13opt.h
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_13opt.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_14lnz.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_14lnz.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_15syn.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_15syn.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_16dae.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_16dae.h
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_16dae.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_17inl.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_17inl.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_18spd.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_18spd.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_functions.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_functions.h
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_functions.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_includes.h
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_info.json
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_init.xml
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_JacA.bin
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_literals.h
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_model.h
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_prof.intdata
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_prof.realdata
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_records.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_records.o
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK_res.mat
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.bat
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.c
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.exe
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.libs
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.log
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.makefile
-│   │   ├── CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK.o
-│   │   ├── Test_01exo.c
-│   │   ├── Test_01exo.o
-│   │   ├── Test_02nls.c
-│   │   ├── Test_02nls.o
-│   │   ├── Test_03lsy.c
-│   │   ├── Test_03lsy.o
-│   │   ├── Test_04set.c
-│   │   ├── Test_04set.o
-│   │   ├── Test_05evt.c
-│   │   ├── Test_05evt.o
-│   │   ├── Test_06inz.c
-│   │   ├── Test_06inz.o
-│   │   ├── Test_07dly.c
-│   │   ├── Test_07dly.o
-│   │   ├── Test_08bnd_part0.c
-│   │   ├── Test_08bnd_part0.o
-│   │   ├── Test_08bnd_part1.c
-│   │   ├── Test_08bnd_part1.o
-│   │   ├── Test_08bnd.c
-│   │   ├── Test_08bnd.o
-│   │   ├── Test_09alg.c
-│   │   ├── Test_09alg.o
-│   │   ├── Test_10asr.c
-│   │   ├── Test_10asr.o
-│   │   ├── Test_11mix.c
-│   │   ├── Test_11mix.h
-│   │   ├── Test_11mix.o
-│   │   ├── Test_12jac.c
-│   │   ├── Test_12jac.h
-│   │   ├── Test_12jac.o
-│   │   ├── Test_13opt.c
-│   │   ├── Test_13opt.h
-│   │   ├── Test_13opt.o
-│   │   ├── Test_14lnz.c
-│   │   ├── Test_14lnz.o
-│   │   ├── Test_15syn.c
-│   │   ├── Test_15syn.o
-│   │   ├── Test_16dae.c
-│   │   ├── Test_16dae.h
-│   │   ├── Test_16dae.o
-│   │   ├── Test_17inl.c
-│   │   ├── Test_17inl.o
-│   │   ├── Test_18spd.c
-│   │   ├── Test_18spd.o
-│   │   ├── Test_functions.c
-│   │   ├── Test_functions.h
-│   │   ├── Test_functions.o
-│   │   ├── Test_includes.h
-│   │   ├── Test_info.json
-│   │   ├── Test_init.xml
-│   │   ├── Test_JacA.bin
-│   │   ├── Test_literals.h
-│   │   ├── Test_model.h
-│   │   ├── Test_prof.intdata
-│   │   ├── Test_prof.realdata
-│   │   ├── Test_records.c
-│   │   ├── Test_records.o
-│   │   ├── Test_res.mat
-│   │   ├── Test.bat
-│   │   ├── Test.c
-│   │   ├── Test.exe
-│   │   ├── Test.libs
-│   │   ├── Test.log
-│   │   ├── Test.makefile
-│   │   ├── Test.o
-│   │   └── Vdis_LTIStraubeLymph_structural.csv
 │   ├── TestsPKMetrics/
 │   │   ├── BuildingLTIStraube.ipynb
 │   │   ├── JupyterOMTest1.ipynb
@@ -954,6 +820,9 @@ Generado: 2026-06-03 20:48:55
 │   │   ├── Vdis_flipflopLTIStraube_TmddHybridSplit.ipynb
 │   │   └── VzVss_flipflop.ipynb
 │   ├── tutorial/
+│   │   ├── experiments/
+│   │   │   └── tutorial/
+│   │   │       └── two_comp_depot_baseline_dataset.csv
 │   │   ├── BuildingLTIStraube.ipynb
 │   │   ├── BuildingNonLinStraube.ipynb
 │   │   ├── calculateNCA.r
@@ -963,7 +832,8 @@ Generado: 2026-06-03 20:48:55
 │   │   ├── SimulationManager_Hybrid.ipynb
 │   │   ├── SimulationManager_LinModel.ipynb
 │   │   ├── SimulationManager_NonLinModel.ipynb
-│   │   └── Sweep_Runners.ipynb
+│   │   ├── Sweep_Runners.ipynb
+│   │   └── two_comp_depot_baseline_from_module.ipynb
 │   ├── VdStudy/
 │   │   ├── images/
 │   │   │   └── Figure2Straube.png
@@ -1011,46 +881,24 @@ Generado: 2026-06-03 20:48:55
 │   │   └── Vdis_NLStraube.ipynb
 │   ├── Vdis_flipflopLTIStraube.ipynb
 │   └── Vdis_flipflopStraube.ipynb
+├── figures/
+├── models_mo/
+├── models_py/
+├── models_r/
+├── modules_py/
 ├── notes/
 │   ├── agent-runs/
-│   │   ├── 2026-05-22/
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_183701.log
-│   │   │   ├── pytest_sandbox_all_testpaths_182416.log
-│   │   │   ├── pytest_sandbox_all_testpaths_183122.log
-│   │   │   ├── pytest_sandbox_all_testpaths_183304.log
-│   │   │   ├── pytest_sandbox_all_testpaths_183451.log
-│   │   │   ├── pytest_sandbox_all_testpaths_183603.log
-│   │   │   ├── pytest_sandbox_all_testpaths_184852.log
-│   │   │   └── pytest_sandbox_all_testpaths_185602.log
-│   │   ├── 2026-05-26/
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_202005.log
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_202439.log
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_210103.log
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_LTIStraubeFull.ipynb_113633.log
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_LTIStraubeFull.ipynb_124228.log
-│   │   │   └── nbconvert_experiments_VdStudy_Vdis_LTIStraubeLymphFull.ipynb_130240.log
-│   │   ├── 2026-05-27/
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_115538.log
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_123748.log
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_124639.log
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_125151.log
-│   │   │   └── pytest_sandbox_tests_test_moments_extended.py_tests_test_moments_adaptive_tail.py_tests_test_moments_iv_bolus._122748.log
-│   │   ├── 2026-05-28/
-│   │   │   ├── .keep
-│   │   │   └── nbconvert_experiments_VdStudy_Vdis_BjornssonFull.ipynb_191004.log
-│   │   ├── 2026-05-29/
-│   │   │   ├── nbconvert_experiments_VdStudy_Vdis_LTIStraubeFull.ipynb_185159.log
-│   │   │   └── nbconvert_experiments_VdStudy_Vdis_LTIStraubeFull.ipynb_185354.log
-│   │   └── 2026-06-03/
-│   │       ├── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_144039.log
-│   │       ├── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_145122.log
-│   │       ├── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_145254.log
-│   │       ├── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_184530.log
-│   │       ├── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_tests_test_model__191127.log
-│   │       ├── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_tests_test_model__192233.log
-│   │       ├── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_tests_test_model__193142.log
-│   │       ├── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_tests_test_model__193231.log
-│   │       └── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_tests_test_model__195420.log
+│   │   └── 2026-06-05/
+│   │       ├── nbconvert_experiments_tutorial_two_comp_depot_baseline_from_module.ipynb_182100.log
+│   │       ├── nbconvert_experiments_tutorial_two_comp_depot_baseline_from_module.ipynb_184110.log
+│   │       ├── pytest_sandbox_all_testpaths_120642.log
+│   │       ├── pytest_sandbox_tests_test_model_spec_codegen.py_173815.log
+│   │       ├── pytest_sandbox_tests_test_model_spec_codegen.py_173948.log
+│   │       ├── pytest_sandbox_tests_test_model_spec_codegen.py_175658.log
+│   │       ├── pytest_sandbox_tests_test_model_spec_codegen.py_tests_test_model_spec_codegen_contract.py_175836.log
+│   │       ├── pytest_sandbox_tests_test_model_spec_codegen.py_tests_test_model_spec_codegen_contract.py_175947.log
+│   │       ├── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_tests_test_model__120449.log
+│   │       └── pytest_sandbox_tests_test_model_spec_parser_linear.py_tests_test_model_spec_parser_errors.py_tests_test_model__174042.log
 │   ├── copilot-sessions/
 │   │   ├── 2026-04-10_bjornsson-vz-vss-routes_notebook.md
 │   │   ├── 2026-04-10_bjornsson-vztrue-slowest-branch_notebook.md
@@ -1061,10 +909,23 @@ Generado: 2026-06-03 20:48:55
 │   ├── dev-sessions/
 │   │   ├── 2026-04-20_tooling-ai-shell-ps5-ps7.md
 │   │   └── 2026-05-05_metrics-pknca-bioavailability.md
-│   └── session-compress/
-│       ├── 2026-04-29_moments-sandbox-handoff.md
-│       └── 2026-04-29_sandbox-api-compat-validation.md
-├── pytest_tmp_visible/
+│   ├── session-compress/
+│   │   ├── 2026-04-29_moments-sandbox-handoff.md
+│   │   └── 2026-04-29_sandbox-api-compat-validation.md
+│   └── model-spec-release-readiness-2026-06-05.md
+├── pkmetrics/
+│   ├── models_py/
+│   │   └── models/
+│   ├── models_r/
+│   ├── ownSetting/
+│   └── scenarios/
+│       └── engines/
+├── pkmetrics.egg-info/
+│   ├── dependency_links.txt
+│   ├── PKG-INFO
+│   ├── requires.txt
+│   ├── SOURCES.txt
+│   └── top_level.txt
 ├── PyxCybSim.egg-info/
 │   ├── dependency_links.txt
 │   ├── PKG-INFO
@@ -1075,8 +936,6 @@ Generado: 2026-06-03 20:48:55
 │   ├── build_sources_bundles.py
 │   └── example.py
 ├── tests/
-│   ├── smoke/
-│   │   └── artifacts/
 │   ├── conftest.py
 │   ├── test_canonical_units_followups.py
 │   ├── test_fmu_interface.py
@@ -1118,6 +977,7 @@ Generado: 2026-06-03 20:48:55
 │   │   ├── _common.py
 │   │   ├── check_notebook_portability.py
 │   │   ├── env_check.py
+│   │   ├── generate_model_from_spec_auto_name.py
 │   │   ├── inspect_notebook.py
 │   │   ├── install_editable.py
 │   │   ├── preflight_runtime.py
@@ -1125,14 +985,11 @@ Generado: 2026-06-03 20:48:55
 │   │   ├── run_notebook.py
 │   │   └── run_tests.py
 │   └── __init__.py
-├── .aider.chat.history.md
 ├── .aider.conf.yml
-├── .aider.input.history
 ├── .aiderignore
 ├── .condarc
 ├── .gitattributes
 ├── .gitignore
-├── .jupyter_ystore.db
 ├── AGENTS.md
 ├── aider_ai_shell_manual_pyxcybsim.md
 ├── arbol.txt

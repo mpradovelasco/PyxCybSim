@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -142,6 +143,34 @@ def test_generated_hybrid_source_compiles_is_deterministic_and_length_controlled
     assert source == generate_nonlinear_model_source(_spec())
     assert [(i, len(line)) for i, line in enumerate(source.splitlines(), 1)
             if len(line) > 88] == []
+
+
+def test_persisted_simple_tmdd_hybrid_source_is_length_controlled(tmp_path):
+    spec_path = (
+        Path(__file__).resolve().parents[1]
+        / "core"
+        / "models_py"
+        / "model_specs"
+        / "simple_tmdd_hybrid.modelspec"
+    )
+    spec = parse_model_spec(spec_path.read_text(encoding="utf-8"))
+
+    source = generate_nonlinear_model_source(spec)
+
+    compile(source, "<generated-simple-tmdd-hybrid>", "exec")
+    assert source == generate_nonlinear_model_source(spec)
+    assert [
+        (line_number, len(line))
+        for line_number, line in enumerate(source.splitlines(), 1)
+        if len(line) > 88
+    ] == []
+    module = _module(
+        tmp_path,
+        spec_path.read_text(encoding="utf-8"),
+        "generated_persisted_simple_tmdd_hybrid",
+    )
+    _, meta = module.build_rhs(module.nominal_params())
+    assert meta["declared_meta"] == dict(spec.meta)
 
 
 def test_write_generated_hybrid_module_and_import(tmp_path):

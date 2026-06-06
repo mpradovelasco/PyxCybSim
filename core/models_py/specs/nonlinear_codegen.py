@@ -669,9 +669,26 @@ def _render_literal_dict(values: Mapping[str, object]) -> str:
         return compact
     lines = ["{"]
     for key, value in values.items():
-        lines.extend(_indent_lines(_render_dict_item(repr(key), repr(value))))
+        lines.extend(_indent_lines(_render_dict_item(repr(key), _render_literal(value))))
     lines.append("}")
     return "\n".join(lines)
+
+
+def _render_literal(value: object) -> str:
+    rendered = repr(value)
+    if not isinstance(value, str) or len(rendered) <= 52:
+        return rendered
+    chunks: list[str] = []
+    remaining = value
+    while remaining:
+        chunk_length = 1
+        for candidate_length in range(1, len(remaining) + 1):
+            if len(repr(remaining[:candidate_length])) > 52:
+                break
+            chunk_length = candidate_length
+        chunks.append(repr(remaining[:chunk_length]))
+        remaining = remaining[chunk_length:]
+    return "\n".join(["(", *_indent_lines(chunks), ")"])
 
 
 def _render_tuple(values: tuple[str, ...]) -> str:

@@ -1,0 +1,65 @@
+MODEL: SimpleTMDDHybrid
+TYPE: nonlinear
+VERSION: 0.1
+
+UNITS:
+  time: day
+  amount: mg
+  input: mg/day
+  volume: L
+  concentration: mg/L
+
+PARAMETERS:
+  CL = 0.2 L/day
+  Vc = 3.0 L
+  kon = 0.8 L/(mg*day)
+  koff = 0.1 1/day
+  kint = 0.05 1/day
+
+STATES:
+  Ac
+  R
+  Cplx
+
+INPUTS:
+  u_c
+
+AUX:
+  Cc = Ac / Vc
+  Bind = kon * Cc * R
+
+RHS:
+  d/dt Ac = u_c - (CL/Vc)*Ac - Bind + koff*Cplx
+  d/dt R = -Bind + koff*Cplx
+  d/dt Cplx = Bind - (koff + kint)*Cplx
+
+OBSERVABLES:
+  Cp = Ac / Vc
+  Complex = Cplx
+
+STATE CONSTRAINTS:
+  Ac: nonnegative
+  R: nonnegative
+  Cplx: nonnegative
+
+HYBRID INPUTS:
+  u_c
+
+HYBRID K NONZERO:
+  K[Ac,Ac] = -(CL/Vc)
+  K[Cplx,Cplx] = -(koff + kint)
+
+HYBRID B NONZERO:
+  B[Ac,u_c] = 1
+
+HYBRID G:
+  g[Ac] = -Bind + koff*Cplx
+  g[R] = -Bind + koff*Cplx
+  g[Cplx] = Bind
+
+META:
+  family = simple_tmdd
+  coordinate_system = amount
+  hybrid_note = explicit split decomposition
+  positivity_policy = declared_nonnegative_metadata_only_no_clipping
+  equivalence_note = RHS and HYBRID split are intentionally not algebraically checked by the validator

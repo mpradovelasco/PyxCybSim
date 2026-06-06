@@ -1,0 +1,596 @@
+# Guía operativa de IA, agentes y validación en PyxCybSim
+
+Documento canónico para el uso operativo de agentes en PyxCybSim: GitHub Copilot, Codex, aider, `ai-shell`, tareas de VS Code y scripts de validación bajo `tools/agent/`.
+
+Esta guía sustituye a los documentos raíz históricos `Ayuda_IA_PKMetrics.md` y `aider_ai_shell_manual_pyxcybsim.md`, e incorpora únicamente lo todavía útil de `AI_SHELL_POWERSHELL_COMMANDS.md`. La guía humana para escoger prompt files se mantiene separada en:
+
+```text
+doc/guia_prompt_files_copilot_codex.md
+```
+
+## 1. Decisión de diseño
+
+PyxCybSim debe tener un único contrato operativo para agentes. La fuente normativa primaria sigue siendo:
+
+```text
+.github/copilot-instructions.md
+```
+
+Esta guía no reemplaza esas instrucciones. Su función es explicar cómo usar operativamente ese contrato desde terminal, VS Code, Codex, aider y `ai-shell`.
+
+La estructura recomendada queda:
+
+```text
+.github/copilot-instructions.md              # contrato global de agente
+.github/prompts/*.prompt.md                  # prompts de workflow, artefacto, acción y sesión
+doc/guia_operativa_agentes_pyxcybsim.md      # esta guía operativa
+doc/guia_prompt_files_copilot_codex.md       # guía humana de selección de prompt files
+tools/agent/*.py                             # wrappers canónicos de validación
+```
+
+No debe mantenerse una segunda guía operativa paralela en la raíz del repositorio.
+
+## 2. Separación de responsabilidades
+
+| Elemento | Papel | Lectura habitual por agentes |
+|---|---|---|
+| `.github/copilot-instructions.md` | Contrato global: arquitectura, ciencia, validación, comandos, límites. | Siempre. |
+| `.github/prompts/*.prompt.md` | Contexto acotado por artefacto, capa, acción, modelo o sesión. | Bajo demanda. |
+| `doc/guia_operativa_agentes_pyxcybsim.md` | Uso operativo de agentes, aider, ai-shell, validación y configuración. | Siempre en aider/ai-shell; útil en Codex si la tarea es operacional. |
+| `doc/guia_prompt_files_copilot_codex.md` | Ayuda humana para escoger y combinar prompt files. | No cargar siempre; usar cuando la tarea sea escoger prompts o documentar su uso. |
+| `tools/agent/*.py` | Ejecución reproducible: tests, notebooks, preflight, inspección. | Invocar, no reinterpretar. |
+
+Regla central: **los agentes no deben improvisar comandos de validación si existe un wrapper canónico bajo `tools/agent/`**.
+
+## 3. Modelo operativo recomendado
+
+PyxCybSim combina código científico, notebooks ejecutables, integración R/PKNCA, flujos OpenModelica/FMU, tests y documentación. Conviene separar cuatro roles:
+
+| Capa | Uso principal | Herramienta preferida |
+|---|---|---|
+| Edición incremental | Crear o modificar módulos/notebooks. | VS Code + GitHub Copilot, Codex o aider. |
+| Planificación y revisión | Reconstruir pipelines, diseñar cambios, revisar contratos. | Prompt files + Codex/aider/ai-shell. |
+| Ejecución reproducible | Tests, notebooks, preflights, inspección. | `tools/agent/*.py`. |
+| Cierre y transferencia | Resumen, comandos, logs, estado, riesgos. | Prompt files `session-*`. |
+
+La separación práctica es:
+
+- Copilot/Codex/aider editan o revisan artefactos.
+- Los prompt files delimitan la tarea.
+- `tools/agent/` valida contra disco y genera trazas reproducibles.
+- `ai-shell` ayuda a diagnosticar logs, planificar y lanzar tareas terminales acotadas.
+
+## 4. Contrato de ejecución para agentes
+
+### 4.1 Autoridad del estado
+
+El estado válido del proyecto es el guardado en disco. Un kernel vivo de VS Code, una salida anterior o una variable interactiva no validan cambios.
+
+Un agente solo debe declarar validado un cambio si puede reportar:
+
+- comando exacto;
+- exit code;
+- ruta de log cuando exista;
+- preflight usado si hay runtime externo;
+- tipo de validación: test focal, test de scope, inspección estática o ejecución completa de notebook.
+
+### 4.2 Entorno Python
+
+El entorno canónico es `om_env`. En shell no interactiva se debe preferir:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+```
+
+No debe usarse `python`, `pytest`, `jupyter` o `Rscript` sin verificar antes que corresponden al entorno esperado.
+
+### 4.3 Logs
+
+Los scripts canónicos escriben logs bajo:
+
+```text
+notes/agent-runs/YYYY-MM-DD/
+```
+
+Los resúmenes de sesión se guardan, cuando proceda, bajo:
+
+```text
+notes/session-compress/
+```
+
+## 5. Scripts canónicos bajo `tools/agent/`
+
+La carpeta esperada es:
+
+```text
+tools/
+  agent/
+    env_check.py
+    preflight_runtime.py
+    run_tests.py
+    run_notebook.py
+    inspect_notebook.py
+    check_notebook_portability.py
+    install_editable.py
+```
+
+### 5.1 `env_check.py`
+
+Verifica que el entorno básico de PyxCybSim es utilizable:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+```
+
+Con requisitos opcionales:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py --require excel
+conda run --no-capture-output -n om_env python tools/agent/env_check.py --require r --require fmu
+```
+
+Debe ser el primer comando recomendado al iniciar una sesión larga o tras cambiar de entorno, rama, worktree o clon.
+
+### 5.2 `preflight_runtime.py`
+
+Comprueba runtimes externos antes de ejecutar notebooks o tests costosos:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py jupyter
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py r rpy2 pknca
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py llm
+```
+
+Reglas:
+
+- si el notebook usa PKNCA, usar preflight `r pknca` o `run_notebook.py --preflight r --preflight pknca`;
+- si el test usa FMU/OpenModelica, usar preflight `modelica fmu` o scope `modelica`;
+- si el test usa LLM local/remoto, usar preflight `llm`.
+
+### 5.3 `run_tests.py`
+
+Wrapper canónico de pytest. Sustituye a comandos manuales equivalentes:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+```
+
+Validación focal:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_input_compiler_and_state_jumps.py
+```
+
+Scopes habituales:
+
+| Scope | Uso |
+|---|---|
+| `sandbox` | Validación local segura sin runtimes externos ni slow. |
+| `sandbox-integration` | Integración local sin R/Modelica/LLM. |
+| `notebook` | Tests marcados como notebook. |
+| `r` | Integración R/PKNCA. |
+| `modelica` | OpenModelica/FMU/FMPy. |
+| `llm` | Proveedores LLM locales/remotos. |
+| `external` | R, Modelica o LLM sin slow. |
+| `safe` | Todo lo que no requiere runtime externo ni slow. |
+| `all` | Todo salvo slow. |
+
+No ejecutar scopes externos salvo que el runtime sea relevante y esté disponible, o el usuario lo pida explícitamente.
+
+### 5.4 `run_notebook.py`
+
+Ejecuta notebooks de forma reproducible mediante `nbconvert` y genera log:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py experiments/VdStudy/Vdis_BjornssonFull.ipynb --clear-first --inplace
+```
+
+Con R/PKNCA:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py experiments/VdStudy/notebook.ipynb --clear-first --inplace --preflight r --preflight pknca
+```
+
+La validación final de un notebook es ejecución completa top-to-bottom contra el fichero guardado en disco. La ejecución parcial de celdas solo sirve para depuración.
+
+### 5.5 `inspect_notebook.py`
+
+Inspección no destructiva del notebook guardado en disco:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/VdStudy/notebook.ipynb --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/VdStudy/notebook.ipynb --cells
+```
+
+Debe usarse antes de revisar notebooks grandes ejecutados o cuando se sospeche que hay errores guardados en outputs.
+
+### 5.6 `check_notebook_portability.py`
+
+Revisión de portabilidad shell antes de ejecutar notebooks con comandos de sistema:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/VdStudy/notebook.ipynb
+```
+
+Debe evitar errores por `sh`, `bash`, heredocs o sintaxis POSIX en Windows.
+
+### 5.7 `install_editable.py`
+
+Si `core` no se importa desde el checkout activo, corregir con:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/install_editable.py --no-deps
+```
+
+Si cambiaron dependencias, extras o metadatos de empaquetado:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/install_editable.py
+```
+
+Después repetir la comprobación de origen de importación.
+
+## 6. Matriz de validación recomendada
+
+| Tipo de cambio | Validación mínima |
+|---|---|
+| Solo documentación/prompt | Revisión estática; no requiere tests salvo que toque comandos ejecutables. |
+| Módulo Python puro | `env_check.py` + `run_tests.py --scope sandbox --paths <tests>`. |
+| Cambio cross-layer puro | `run_tests.py --scope sandbox-integration` o paths focales. |
+| Notebook sin runtime externo | `inspect_notebook.py` si procede + `run_notebook.py --clear-first --inplace`. |
+| Notebook con R/PKNCA | `run_notebook.py --preflight r --preflight pknca --clear-first --inplace`. |
+| FMU/OpenModelica | `preflight_runtime.py modelica fmu` + test/notebook focal. |
+| LLM local/remoto | `preflight_runtime.py llm` + tests `--scope llm` solo si procede. |
+| Configuración de agente | Revisión estática + comando de comprobación mínimo si existe. |
+
+No convertir fallos de entorno en cambios de código. Primero clasificar: paquete ausente, intérprete incorrecto, fallo R/PKNCA, fallo OpenModelica/FMU, permisos/rutas, outputs obsoletos, tests obsoletos o regresión real.
+
+## 7. Uso desde VS Code: tareas recomendadas
+
+Las tareas de VS Code deben llamar a los mismos scripts canónicos que los agentes usan desde terminal. No sustituyen a los prompt files; facilitan lanzar validaciones desde `Terminal > Run Task...`.
+
+Tareas útiles:
+
+```text
+PyxCybSim: agent env check
+PyxCybSim: agent tests sandbox
+PyxCybSim: agent tests sandbox integration
+PyxCybSim: agent tests focused file
+PyxCybSim: agent tests focused file safe
+PyxCybSim: inspect active notebook
+PyxCybSim: inspect prompted notebook
+PyxCybSim: run active notebook clear inplace
+PyxCybSim: run prompted notebook clear inplace
+PyxCybSim: agent preflight Jupyter
+PyxCybSim: agent preflight R/PKNCA
+PyxCybSim: agent preflight Modelica/FMU
+PyxCybSim: agent preflight LLM
+Ruff: Lint (PyxCybSim)
+Ruff: Format (PyxCybSim)
+Ruff: Fix (PyxCybSim)
+Ruff: Lint (Current File)
+Ruff: Format (Current File)
+FMU: List models (prompt roots)
+FMU: Export (prompt model, ME)
+FMU: Export (prompt model, CS)
+FMU: Export (env CYBSIM_MODEL, ME)
+AI: Ask (PyxCybSim)
+AI: Ask about current file
+AI: Explain last command
+```
+
+## 8. GitHub Copilot, Codex y prompt files
+
+Los prompt files viven en:
+
+```text
+.github/prompts/*.prompt.md
+```
+
+Las instrucciones globales viven en:
+
+```text
+.github/copilot-instructions.md
+```
+
+La guía humana ampliada para escoger prompt files vive en:
+
+```text
+doc/guia_prompt_files_copilot_codex.md
+```
+
+Composición conceptual:
+
+1. **Artefacto:** módulo, notebook, modelo, review o sesión.
+2. **Flujo:** capa de trabajo: modelo, simulación, datasets, PKNCA, métricas, study, sweeps.
+3. **Overlay:** intención adicional sin cambiar la capa principal.
+4. **Acción:** comenzar, extender, revisar, refactorizar o cerrar sesión.
+
+Ejemplos:
+
+```text
+/model-straube-lti
+/flow-sim-lti
+/action-start
+```
+
+```text
+/flow-study
+/overlay-results
+/action-extend
+```
+
+```text
+/review-failing-nb
+```
+
+Los prompt files no deben contener comandos manuales extensos de `pytest` o `nbconvert`. Deben referir el contrato central y los wrappers bajo `tools/agent/`.
+
+## 9. Configuración recomendada de aider
+
+Aider debe cargar siempre un contexto pequeño y estable:
+
+```text
+.github/copilot-instructions.md
+doc/guia_operativa_agentes_pyxcybsim.md
+ai-shell/prompts/system/pyxcybsim-core.md
+ai-shell/prompts/system/shared-coding-conventions.md
+```
+
+No conviene cargar todo `.github/prompts/` automáticamente. Los prompts de workflow se cargan bajo demanda.
+
+Configuración recomendada de `.aider.conf.yml` en la raíz:
+
+```yaml
+auto-commits: false
+pretty: true
+dark-mode: true
+cache-prompts: true
+restore-chat-history: true
+watch-files: false
+edit-format: diff
+map-tokens: 4096
+
+read:
+  - .github/copilot-instructions.md
+  - doc/guia_operativa_agentes_pyxcybsim.md
+  - ai-shell/prompts/system/pyxcybsim-core.md
+  - ai-shell/prompts/system/shared-coding-conventions.md
+
+test-cmd: conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+lint-cmd: conda run --no-capture-output -n om_env python -m ruff check core tests tools --force-exclude
+```
+
+Criterios:
+
+- `read:` contiene contexto global, no workflows específicos;
+- `test-cmd` llama al wrapper canónico;
+- `auto-commits: false` evita commits automáticos no revisados;
+- `edit-format: diff` reduce ediciones destructivas.
+
+## 10. Configuración recomendada de `ai-shell`
+
+`ai-shell/config/ai-shell.ps1` debe incluir `CoreReadFiles` con la guía en `doc/`:
+
+```powershell
+$Global:AiShell = @{
+    Home                    = $aiShellHome
+    RepoRoot                = $repoRoot
+    LogDir                  = Join-Path $aiShellHome "logs"
+    PromptRoot              = Join-Path $aiShellHome "prompts"
+    Backend                 = "aider"
+    ReadOnly                = $true
+    AiderConfig             = Join-Path $repoRoot ".aider.conf.yml"
+    DefaultAskProfile       = "ask"
+    DefaultPlanProfile      = "plan"
+    DefaultEditProfile      = "refactor"
+    DefaultArchitectProfile = "architect"
+    AutoAcceptArchitect     = $false
+
+    CoreReadFiles           = @(
+        ".github\copilot-instructions.md",
+        "doc\guia_operativa_agentes_pyxcybsim.md",
+        "ai-shell\prompts\system\pyxcybsim-core.md",
+        "ai-shell\prompts\system\shared-coding-conventions.md"
+    )
+}
+```
+
+`backend.ps1` debe añadir esos `CoreReadFiles` como `--read` en todas las llamadas aider-backed. Así `ask`, `ai-plan` y `ai-arch` usan siempre el contrato operacional del proyecto.
+
+La carpeta `ai-shell/prompts` no debe duplicar `.github/prompts`. Debe contener solo perfiles terminales y reglas de backend:
+
+```text
+ai-shell/prompts/profiles/ask.md
+ai-shell/prompts/profiles/plan.md
+ai-shell/prompts/profiles/verify.md
+ai-shell/prompts/profiles/refactor.md
+ai-shell/prompts/profiles/architect.md
+ai-shell/prompts/system/pyxcybsim-core.md
+ai-shell/prompts/system/shared-coding-conventions.md
+```
+
+## 11. Comandos útiles de `ai-shell`
+
+Estos comandos pueden existir como envoltorios PowerShell bajo `ai-shell/bin/`. No necesitan una guía separada si quedan resumidos aquí.
+
+| Comando | Uso |
+|---|---|
+| `ask` | Consulta rápida con contexto del proyecto. |
+| `explain` | Explicar tracebacks, logs, avisos o salida de comandos. |
+| `ai-status` | Mostrar backend activo, repo root, modelo y claves disponibles. |
+| `ask-file` | Preguntar por un fichero concreto pequeño o mediano. |
+| `ask-last` | Analizar el último comando, `LASTEXITCODE` y último error PowerShell. |
+| `ask-cmd` | Generar comandos PowerShell acotados. |
+| `ai-plan` | Planificación/verificación sin editar. |
+| `ai-arch` | Diseño e implementación guiada si el backend lo permite. |
+
+Ejemplos:
+
+```powershell
+Get-Content notes\agent-runs\2026-05-22\pytest.log | explain
+```
+
+```powershell
+ai-plan "Plan the minimal fix" -ReadFiles .github\prompts\review-failing-nb.prompt.md
+```
+
+```powershell
+ai-arch "Refactor the input-compilation path minimally" `
+  -Files core\scenarios\input_compiler.py `
+  -Files tests\test_input_compiler_and_state_jumps.py `
+  -ReadFiles .github\prompts\flow-sim-lti.prompt.md
+```
+
+## 12. Uso de prompts `.github` desde `ai-shell`
+
+Regla: `ai-shell/prompts/profiles/*.md` define el modo terminal; `.github/prompts/*.prompt.md` define el workflow PyxCybSim.
+
+Ejemplo para extender un notebook existente:
+
+```powershell
+ai-arch "Add a compact SimulationManager section to this existing notebook; preserve current direct simulation cells" `
+  -Files experiments\tutorial\two_comp_depot_baseline_from_module.ipynb `
+  -ReadFiles .github\prompts\notebook-edit.prompt.md `
+  -ReadFiles .github\prompts\flow-sim-lti.prompt.md `
+  -ReadFiles .github\prompts\action-extend.prompt.md
+```
+
+Validación canónica:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments\tutorial\two_comp_depot_baseline_from_module.ipynb --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py experiments\tutorial\two_comp_depot_baseline_from_module.ipynb --clear-first --inplace
+```
+
+## 13. Uso de prompts `.github` desde aider directo
+
+Abrir aider desde la raíz:
+
+```powershell
+aider
+```
+
+Cargar workflow específico:
+
+```text
+/read .github/prompts/flow-metrics-lti.prompt.md
+```
+
+Añadir archivos editables:
+
+```text
+/add core/metrics/ltimetrics.py
+/add tests/test_ltimetrics_terminal_mode.py
+```
+
+Pedir el cambio:
+
+```text
+Apply the minimal implementation consistent with the loaded workflow prompt.
+```
+
+Validar fuera de aider:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_ltimetrics_terminal_mode.py
+```
+
+## 14. Cuándo usar cada herramienta
+
+| Situación | Recomendación |
+|---|---|
+| Cambio local pequeño en módulo o notebook | Copilot o Codex con prompt file específico. |
+| Refactor multiarchivo con diffs inspeccionables | aider directo. |
+| Planificación sin editar | `ai-plan` o Codex en modo análisis. |
+| Diagnóstico de log o traceback | `explain`. |
+| Validación reproducible | Siempre `tools/agent/*.py`. |
+| Trabajo largo con varias decisiones | aider directo o Codex con archivos editables explícitos. |
+| Selección de prompt files | Consultar `doc/guia_prompt_files_copilot_codex.md`. |
+
+## 15. Flujos prácticos recomendados
+
+### 15.1 Revisar o corregir un módulo Python
+
+1. Leer módulos implicados y reconstruir el pipeline.
+2. Aplicar el cambio mínimo.
+3. Ejecutar test focal.
+4. Ampliar a `sandbox` o `sandbox-integration` si toca contratos compartidos.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_nombre.py
+```
+
+### 15.2 Revisar un notebook con fallo
+
+1. Inspeccionar errores guardados.
+2. Identificar la primera celda fallida real.
+3. Editar con herramienta notebook-aware, no con `apply_patch` textual.
+4. Ejecutar completo desde disco.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/VdStudy/notebook.ipynb --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py experiments/VdStudy/notebook.ipynb --clear-first --inplace
+```
+
+### 15.3 Revisar un notebook con PKNCA
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py experiments/VdStudy/notebook.ipynb --clear-first --inplace --preflight r --preflight pknca
+```
+
+Si falla, reportar si el fallo procede de R, `rpy2`, paquete PKNCA, datos exportados, unidades o código Python.
+
+### 15.4 Revisar FMU/OpenModelica
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_fmu_interface.py tests/test_fmu_run_smoke.py
+```
+
+### 15.5 Cierre de sesión larga
+
+Usar un prompt `session-*` y guardar un resumen bajo:
+
+```text
+notes/session-compress/
+```
+
+El resumen debe incluir objetivo, capas afectadas, archivos leídos/modificados, comandos, exit codes, logs, riesgos, supuestos y siguiente paso recomendado.
+
+## 16. Migración de documentos
+
+Estado recomendado:
+
+```text
+doc/guia_operativa_agentes_pyxcybsim.md      # conservar; guía operativa única
+doc/guia_prompt_files_copilot_codex.md       # conservar; guía humana de prompts
+```
+
+Archivos raíz a retirar tras confirmar que no hay referencias internas:
+
+```text
+Ayuda_IA_PKMetrics.md
+aider_ai_shell_manual_pyxcybsim.md
+```
+
+Archivo `doc/AI_SHELL_POWERSHELL_COMMANDS.md`:
+
+- no debe mantenerse como guía separada si solo describe `explain`, `ai-status`, `ask-file`, `ask-last` y `ask-cmd`;
+- su contenido útil queda resumido en la sección 11;
+- puede conservarse solo si actúa como documentación técnica de instalación de scripts concretos bajo `ai-shell/bin/`, no como guía operativa general.
+
+## 17. Regla de oro
+
+Para cualquier tarea de agente en PyxCybSim:
+
+```text
+.github/copilot-instructions.md
++ prompt file específico bajo .github/prompts/ si procede
++ doc/guia_operativa_agentes_pyxcybsim.md para operación/validación
++ tools/agent/*.py para validar
+```
+
+No duplicar contratos, no validar desde estado interactivo y no convertir fallos de entorno en cambios científicos o de código.

@@ -1,5 +1,14 @@
 # Copilot instructions for PyxCybSim
 
+## Repository guidance sources
+
+- This file is the authoritative agent contract for PyxCybSim.
+- The operational guide for agent tooling, aider, ai-shell, Codex/Copilot validation workflows, and canonical command usage lives at `doc/guia_operativa_agentes_pyxcybsim.md`.
+- The human guide for choosing and combining prompt files lives at `doc/guia_prompt_files_copilot_codex.md`.
+- Do not reference or recreate the legacy root-level guides `Ayuda_IA_PKMetrics.md` and `aider_ai_shell_manual_pyxcybsim.md`; they are superseded by `doc/guia_operativa_agentes_pyxcybsim.md`.
+- Do not treat `doc/AI_SHELL_POWERSHELL_COMMANDS.md` as a separate operational policy. If retained, it is only low-level command documentation for ai-shell wrappers.
+
+
 ## Project style
 
 - Prefer clear, modular, scalable designs over quick fixes.
@@ -311,7 +320,7 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - Do not silently switch workflow layers when several prompt files are active.
 - When prompts are combined, preserve the workflow layer unless the user explicitly requests a change.
 - If a review workflow is active, diagnose across all relevant layers before proposing edits.
-- Prompt files should not duplicate long execution policies. They should refer back to these workspace instructions and to `tools/agent/` canonical commands.
+- Prompt files should not duplicate long execution policies. They should refer back to these workspace instructions, `doc/guia_operativa_agentes_pyxcybsim.md` when operational detail is needed, and `tools/agent/` canonical commands.
 
 ## Cross-layer notebook review policy
 

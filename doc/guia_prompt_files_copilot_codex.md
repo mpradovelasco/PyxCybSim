@@ -266,6 +266,57 @@ Do not edit files. Report root causes, risks, and minimal tests if changes are n
 ```
 
 ---
+### 4.4.x `create-model-linear-spec.prompt.md`
+
+La puntuación .x es porque esta entrada se ha añadido posteriormente y no se ha renumerado lo demás. 
+
+Úsalo para crear o revisar especificaciones declarativas `.modelspec` de modelos `TYPE: linear`.
+
+Debe producir como fuente de verdad un `.modelspec`, no un módulo Python escrito a mano. El modelo se declara como un sistema LTI en coordenadas de cantidad,
+
+```text
+dA/dt = K A + B u(t)
+```
+
+con estados, entradas, matrices `K` y `B`, observables y unidades explícitas. La convención matricial es siempre:
+
+```text
+K[destino, origen]
+```
+
+Adecuado para:
+
+* modelos LTI estructurales;
+* modelos mamilares o no mamilares lineales;
+* modelos con realización core/extended;
+* modelos con depots, absorción o extensiones lineales;
+* especificaciones que puedan generar `LinModel` mediante la capa declarativa.
+
+No adecuado para:
+
+* modelos no lineales o híbridos, que deben usar `create-model-nonlinear-hybrid-spec.prompt.md`;
+* modelos Python escritos directamente;
+* notebooks, escenarios, datasets, métricas, PKNCA, covariables poblacionales o lógica de régimen.
+
+### 4.4.x `create-model-nonlinear-hybrid-spec.prompt.md`
+
+Úsalo para crear o revisar especificaciones declarativas `.modelspec` de modelos `TYPE: nonlinear`, con o sin bloque híbrido explícito.
+
+Debe producir como fuente de verdad un `.modelspec`, no un módulo Python escrito a mano. Si se declara bloque híbrido, este debe incluir explícitamente `HYBRID INPUTS`, `HYBRID K NONZERO`, `HYBRID B NONZERO` y `HYBRID G`; el agente no debe inferir automáticamente la descomposición híbrida desde el RHS no lineal.
+
+Adecuado para:
+
+* modelos no lineales estructurales;
+* modelos TMDD u otros sistemas con términos racionales/productos no lineales compatibles con la gramática v0.1;
+* especificaciones que puedan generar `NonLinModel`;
+* especificaciones con split explícito para `HybridLinNLModel`.
+
+No adecuado para:
+
+* modelos lineales, que deben usar `create-model-linear-spec.prompt.md`;
+* modelos Python escritos directamente;
+* notebooks, escenarios, datasets, métricas, PKNCA o lógica poblacional.
+
 
 ### 4.4 `create-model-lti.prompt.md`
 

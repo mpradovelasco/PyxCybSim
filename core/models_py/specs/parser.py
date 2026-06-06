@@ -1,15 +1,14 @@
-"""Parser for human-readable LINEAR model specification text v0.1.
+"""Parser for human-readable LINEAR and NONLINEAR model specs v0.1.
 
-The parser accepts the declarative text format headed by MODEL, TYPE: linear,
-and VERSION: 0.1, then converts supported sections into the typed IR from
-``core.models_py.specs.ir``. It performs only structural validation that belongs
-at the model-definition boundary: required headers/sections, identifier syntax,
-duplicate declarations, matrix-entry shape, and context-specific symbol use.
+The parser dispatches from the shared MODEL/TYPE/VERSION header into the
+existing linear IR or the transitional nonlinear IR. It performs structural
+validation only: required sections, identifiers, duplicates, matrix-entry
+shape, symbol existence, complete nonlinear RHS coverage, and complete optional
+hybrid blocks.
 
-This module explicitly rejects nonlinear specifications because that syntax and
-IR are reserved for a later step. It does not perform dimensional validation,
-unit conversion, numeric K/B construction, matrix analysis, code generation, or
-integration with LinModel, scenarios, engines, datasets, notebooks, or metrics.
+It does not perform dimensional validation, unit conversion, lowering, code
+generation, runtime model construction, or integration with scenarios,
+datasets, notebooks, or metrics.
 """
 
 from __future__ import annotations
@@ -29,6 +28,14 @@ from .ir import (
     ParameterSpec,
     UnitSpec,
 )
+from .nonlinear_ir import (
+    AuxSpec,
+    GEntrySpec,
+    HybridSpec,
+    NonlinearModelSpec,
+    RhsSpec,
+    StateConstraintSpec,
+)
 
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -41,9 +48,18 @@ _MATRIX_RE = re.compile(
     r"(?P<col>[A-Za-z_][A-Za-z0-9_]*)\s*\]\s*=\s*(?P<expr>.+?)\s*$"
 )
 _ASSIGN_RE = re.compile(r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<expr>.+?)\s*$")
+_RHS_RE = re.compile(
+    r"^d\s*/\s*dt\s+(?P<state>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<expr>.+?)\s*$"
+)
+_G_RE = re.compile(
+    r"^g\s*\[\s*(?P<state>[A-Za-z_][A-Za-z0-9_]*)\s*\]\s*=\s*(?P<expr>.+?)\s*$"
+)
+_CONSTRAINT_RE = re.compile(
+    r"^(?P<state>[A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?P<constraint>\S.*?)\s*$"
+)
 
 _HEADER_KEYS = {"MODEL", "TYPE", "VERSION"}
-_SUPPORTED_SECTIONS = {
+_LINEAR_SECTIONS = {
     "UNITS",
     "PARAMETERS",
     "META",
@@ -58,7 +74,7 @@ _SUPPORTED_SECTIONS = {
     "OBSERVABLES CORE",
     "OBSERVABLES EXTENDED",
 }
-_REQUIRED_SECTIONS = {
+_LINEAR_REQUIRED_SECTIONS = {
     "UNITS",
     "PARAMETERS",
     "STATES CORE",
@@ -70,6 +86,29 @@ _REQUIRED_SECTIONS = {
     "BCORE NONZERO",
     "BEXT NONZERO",
 }
+_NONLINEAR_SECTIONS = {
+    "UNITS",
+    "PARAMETERS",
+    "STATES",
+    "INPUTS",
+    "AUX",
+    "RHS",
+    "OBSERVABLES",
+    "STATE CONSTRAINTS",
+    "HYBRID INPUTS",
+    "HYBRID K NONZERO",
+    "HYBRID B NONZERO",
+    "HYBRID G",
+    "META",
+}
+_NONLINEAR_REQUIRED_SECTIONS = {"UNITS", "PARAMETERS", "STATES", "INPUTS", "RHS"}
+_HYBRID_SECTIONS = {
+    "HYBRID INPUTS",
+    "HYBRID K NONZERO",
+    "HYBRID B NONZERO",
+    "HYBRID G",
+}
+_SUPPORTED_SECTIONS = _LINEAR_SECTIONS | _NONLINEAR_SECTIONS
 
 
 @dataclass(frozen=True)
@@ -78,8 +117,17 @@ class _Line:
     text: str
 
 
-def parse_model_spec(text: str) -> LinearModelSpec:
-    """Parse a declarative LINEAR v0.1 model specification."""
+def parse_model_spec(text: str) -> LinearModelSpec | NonlinearModelSpec:
+    """Parse a declarative v0.1 model specification and dispatch by ``TYPE``.
+
+    ``TYPE: linear`` preserves the established ``LinearModelSpec`` path.
+    ``TYPE: nonlinear`` returns the transitional immutable
+    ``NonlinearModelSpec`` parser IR. Unknown types and versions other than
+    ``0.1`` raise ``ModelSpecParseError``.
+
+    Parsing performs structural checks only. It does not validate dimensions,
+    infer units, lower expressions, generate source, or create runtime models.
+    """
 
     header, sections = _collect_header_and_sections(text)
     model_name = _require_header(header, "MODEL")
@@ -88,16 +136,25 @@ def parse_model_spec(text: str) -> LinearModelSpec:
 
     if not _is_identifier(model_name):
         raise ModelSpecParseError(f"invalid MODEL identifier {model_name!r}")
-    if model_type == "nonlinear":
-        raise ModelSpecParseError("TYPE: nonlinear is reserved for a future specification step")
-    if model_type != "linear":
-        raise ModelSpecParseError(f"unknown TYPE {model_type!r}")
     if version != "0.1":
         raise ModelSpecParseError(f"unsupported VERSION {version!r}; expected '0.1'")
+    if model_type == "linear":
+        return _parse_linear_model_spec(model_name, sections)
+    if model_type == "nonlinear":
+        return _parse_nonlinear_model_spec(model_name, sections)
+    raise ModelSpecParseError(f"unknown TYPE {model_type!r}")
 
-    missing = sorted(_REQUIRED_SECTIONS - set(sections))
-    if missing:
-        raise ModelSpecParseError(f"missing required section(s): {', '.join(missing)}")
+
+def _parse_linear_model_spec(
+    model_name: str,
+    sections: dict[str, tuple[_Line, ...]],
+) -> LinearModelSpec:
+    _require_sections_for_type(
+        sections,
+        supported=_LINEAR_SECTIONS,
+        required=_LINEAR_REQUIRED_SECTIONS,
+        model_type="linear",
+    )
 
     units = _parse_units(sections["UNITS"])
     parameters = _parse_parameters(sections["PARAMETERS"])
@@ -176,11 +233,106 @@ def parse_model_spec(text: str) -> LinearModelSpec:
     )
 
 
-def parse_model_spec_file(path: str | Path) -> LinearModelSpec:
-    """Read and parse a LINEAR v0.1 model specification file."""
+def _parse_nonlinear_model_spec(
+    model_name: str,
+    sections: dict[str, tuple[_Line, ...]],
+) -> NonlinearModelSpec:
+    _require_sections_for_type(
+        sections,
+        supported=_NONLINEAR_SECTIONS,
+        required=_NONLINEAR_REQUIRED_SECTIONS,
+        model_type="nonlinear",
+    )
+    units = _parse_units(sections["UNITS"])
+    parameters = _parse_parameters(sections["PARAMETERS"])
+    parameter_names = {parameter.name for parameter in parameters}
+    state_names = _parse_identifier_list(sections["STATES"], "STATES")
+    input_names = _parse_identifier_list(sections["INPUTS"], "INPUTS")
+    aux = _parse_aux(
+        sections.get("AUX", ()),
+        parameter_names=parameter_names,
+        state_names=state_names,
+        input_names=input_names,
+    )
+    aux_names = {entry.name for entry in aux}
+    rhs = _parse_rhs(
+        sections["RHS"],
+        state_names=state_names,
+        allowed_symbols=parameter_names | set(state_names) | set(input_names) | aux_names,
+    )
+    observables = _parse_nonlinear_observables(
+        sections.get("OBSERVABLES", ()),
+        parameter_names=parameter_names,
+        state_names=state_names,
+        input_names=input_names,
+        aux_names=aux_names,
+    )
+    state_constraints = _parse_state_constraints(
+        sections.get("STATE CONSTRAINTS", ()),
+        state_names=state_names,
+    )
+    hybrid = _parse_hybrid(
+        sections,
+        state_names=state_names,
+        parameter_names=parameter_names,
+        aux_names=aux_names,
+    )
+    return NonlinearModelSpec(
+        model_name=model_name,
+        version="0.1",
+        units=units,
+        parameters=parameters,
+        state_names=state_names,
+        input_names=input_names,
+        aux=aux,
+        rhs=rhs,
+        observables=observables,
+        state_constraints=state_constraints,
+        hybrid=hybrid,
+        meta=_parse_meta(sections.get("META", ())),
+    )
+
+
+def parse_nonlinear_model_spec(text: str) -> NonlinearModelSpec:
+    """Parse text and require an immutable NONLINEAR v0.1 parser IR.
+
+    This convenience wrapper uses ``parse_model_spec`` and rejects the linear
+    dispatch result. It performs no dimensional validation, lowering, code
+    generation, or runtime model construction.
+    """
+
+    spec = parse_model_spec(text)
+    if not isinstance(spec, NonlinearModelSpec):
+        raise ModelSpecParseError("expected TYPE: nonlinear")
+    return spec
+
+
+def parse_model_spec_file(path: str | Path) -> LinearModelSpec | NonlinearModelSpec:
+    """Read a model-spec file and dispatch its v0.1 parser IR by ``TYPE``.
+
+    The returned object is declarative parser output only; no validation,
+    lowering, code generation, or runtime integration occurs.
+    """
 
     spec_path = Path(path)
     return parse_model_spec(spec_path.read_text(encoding="utf-8"))
+
+
+def _require_sections_for_type(
+    sections: dict[str, tuple[_Line, ...]],
+    *,
+    supported: set[str],
+    required: set[str],
+    model_type: str,
+) -> None:
+    unexpected = sorted(set(sections) - supported)
+    if unexpected:
+        raise ModelSpecParseError(
+            f"section(s) not valid for TYPE: {model_type}: {', '.join(unexpected)}"
+        )
+    missing = sorted(required - set(sections))
+    if missing:
+        raise ModelSpecParseError(f"missing required section(s): {', '.join(missing)}")
 
 
 def _collect_header_and_sections(text: str) -> tuple[dict[str, str], dict[str, tuple[_Line, ...]]]:
@@ -422,6 +574,316 @@ def _parse_observables(
             )
         observables.append(ObservableSpec(name=name, expr=expr, source=expr_source))
     return tuple(observables)
+
+
+def _parse_aux(
+    lines: Iterable[_Line],
+    *,
+    parameter_names: set[str],
+    state_names: tuple[str, ...],
+    input_names: tuple[str, ...],
+) -> tuple[AuxSpec, ...]:
+    reserved = parameter_names | set(state_names) | set(input_names)
+    available = set(reserved)
+    seen: set[str] = set()
+    aux: list[AuxSpec] = []
+    for line in lines:
+        match = _ASSIGN_RE.match(line.text)
+        if match is None:
+            raise ModelSpecParseError(
+                "expected auxiliary assignment",
+                line=line.number,
+                section="AUX",
+            )
+        name = match.group("name")
+        if name in seen:
+            raise ModelSpecParseError(
+                f"duplicate auxiliary {name!r}",
+                line=line.number,
+                section="AUX",
+            )
+        if name in reserved:
+            raise ModelSpecParseError(
+                f"auxiliary name {name!r} collides with a parameter, state, or input",
+                line=line.number,
+                section="AUX",
+            )
+        expr_source = match.group("expr").strip()
+        expr = _parse_expr_at_line(expr_source, line.number, "AUX")
+        _require_known_symbols(
+            expr,
+            available,
+            line=line.number,
+            section="AUX",
+            label="auxiliary expression",
+        )
+        seen.add(name)
+        available.add(name)
+        aux.append(AuxSpec(name=name, expr=expr, source=expr_source))
+    return tuple(aux)
+
+
+def _parse_rhs(
+    lines: Iterable[_Line],
+    *,
+    state_names: tuple[str, ...],
+    allowed_symbols: set[str],
+) -> tuple[RhsSpec, ...]:
+    state_set = set(state_names)
+    by_state: dict[str, RhsSpec] = {}
+    for line in lines:
+        match = _RHS_RE.match(line.text)
+        if match is None:
+            raise ModelSpecParseError(
+                "expected RHS equation 'd/dt <state> = <expr>'",
+                line=line.number,
+                section="RHS",
+            )
+        state = match.group("state")
+        if state not in state_set:
+            raise ModelSpecParseError(
+                f"RHS state {state!r} is not declared in STATES",
+                line=line.number,
+                section="RHS",
+            )
+        if state in by_state:
+            raise ModelSpecParseError(
+                f"duplicate RHS for state {state!r}",
+                line=line.number,
+                section="RHS",
+            )
+        expr_source = match.group("expr").strip()
+        expr = _parse_expr_at_line(expr_source, line.number, "RHS")
+        _require_known_symbols(
+            expr,
+            allowed_symbols,
+            line=line.number,
+            section="RHS",
+            label="RHS expression",
+        )
+        by_state[state] = RhsSpec(state=state, expr=expr, source=expr_source)
+    _require_complete_state_entries(by_state, state_names, section="RHS", entry_label="RHS")
+    return tuple(by_state[state] for state in state_names)
+
+
+def _parse_nonlinear_observables(
+    lines: Iterable[_Line],
+    *,
+    parameter_names: set[str],
+    state_names: tuple[str, ...],
+    input_names: tuple[str, ...],
+    aux_names: set[str],
+) -> tuple[ObservableSpec, ...]:
+    allowed_symbols = parameter_names | set(state_names) | aux_names
+    input_set = set(input_names)
+    seen: set[str] = set()
+    observables: list[ObservableSpec] = []
+    for line in lines:
+        match = _ASSIGN_RE.match(line.text)
+        if match is None:
+            raise ModelSpecParseError(
+                "expected observable assignment",
+                line=line.number,
+                section="OBSERVABLES",
+            )
+        name = match.group("name")
+        if name in seen:
+            raise ModelSpecParseError(
+                f"duplicate observable {name!r}",
+                line=line.number,
+                section="OBSERVABLES",
+            )
+        expr_source = match.group("expr").strip()
+        expr = _parse_expr_at_line(expr_source, line.number, "OBSERVABLES")
+        input_symbols = sorted(iter_symbols(expr) & input_set)
+        if input_symbols:
+            raise ModelSpecParseError(
+                f"observable expression cannot reference inputs: {', '.join(input_symbols)}",
+                line=line.number,
+                section="OBSERVABLES",
+            )
+        _require_known_symbols(
+            expr,
+            allowed_symbols,
+            line=line.number,
+            section="OBSERVABLES",
+            label="observable expression",
+        )
+        seen.add(name)
+        observables.append(ObservableSpec(name=name, expr=expr, source=expr_source))
+    return tuple(observables)
+
+
+def _parse_state_constraints(
+    lines: Iterable[_Line],
+    *,
+    state_names: tuple[str, ...],
+) -> tuple[StateConstraintSpec, ...]:
+    state_set = set(state_names)
+    seen: set[str] = set()
+    constraints: list[StateConstraintSpec] = []
+    for line in lines:
+        match = _CONSTRAINT_RE.match(line.text)
+        if match is None:
+            raise ModelSpecParseError(
+                "expected state constraint '<state>: nonnegative'",
+                line=line.number,
+                section="STATE CONSTRAINTS",
+            )
+        state = match.group("state")
+        constraint = match.group("constraint")
+        if state not in state_set:
+            raise ModelSpecParseError(
+                f"state constraint references undeclared state {state!r}",
+                line=line.number,
+                section="STATE CONSTRAINTS",
+            )
+        if state in seen:
+            raise ModelSpecParseError(
+                f"duplicate state constraint for {state!r}",
+                line=line.number,
+                section="STATE CONSTRAINTS",
+            )
+        if constraint != "nonnegative":
+            raise ModelSpecParseError(
+                f"unsupported state constraint {constraint!r}; expected 'nonnegative'",
+                line=line.number,
+                section="STATE CONSTRAINTS",
+            )
+        seen.add(state)
+        constraints.append(
+            StateConstraintSpec(
+                state=state,
+                constraint="nonnegative",
+                source=line.text,
+            )
+        )
+    return tuple(constraints)
+
+
+def _parse_hybrid(
+    sections: dict[str, tuple[_Line, ...]],
+    *,
+    state_names: tuple[str, ...],
+    parameter_names: set[str],
+    aux_names: set[str],
+) -> HybridSpec | None:
+    present = _HYBRID_SECTIONS & set(sections)
+    if not present:
+        return None
+    missing = sorted(_HYBRID_SECTIONS - present)
+    if missing:
+        raise ModelSpecParseError(
+            f"incomplete hybrid block; missing section(s): {', '.join(missing)}"
+        )
+    input_names = _parse_identifier_list(sections["HYBRID INPUTS"], "HYBRID INPUTS")
+    K_entries = _parse_matrix_entries(
+        sections["HYBRID K NONZERO"],
+        "HYBRID K NONZERO",
+        "K",
+        states=state_names,
+        inputs=input_names,
+        parameter_names=parameter_names,
+    )
+    B_entries = _parse_matrix_entries(
+        sections["HYBRID B NONZERO"],
+        "HYBRID B NONZERO",
+        "B",
+        states=state_names,
+        inputs=input_names,
+        parameter_names=parameter_names,
+    )
+    g_entries = _parse_g_entries(
+        sections["HYBRID G"],
+        state_names=state_names,
+        allowed_symbols=parameter_names | set(state_names) | set(input_names) | aux_names,
+    )
+    return HybridSpec(
+        input_names=input_names,
+        K_entries=K_entries,
+        B_entries=B_entries,
+        g_entries=g_entries,
+    )
+
+
+def _parse_g_entries(
+    lines: Iterable[_Line],
+    *,
+    state_names: tuple[str, ...],
+    allowed_symbols: set[str],
+) -> tuple[GEntrySpec, ...]:
+    state_set = set(state_names)
+    by_state: dict[str, GEntrySpec] = {}
+    for line in lines:
+        match = _G_RE.match(line.text)
+        if match is None:
+            raise ModelSpecParseError(
+                "expected hybrid residual 'g[<state>] = <expr>'",
+                line=line.number,
+                section="HYBRID G",
+            )
+        state = match.group("state")
+        if state not in state_set:
+            raise ModelSpecParseError(
+                f"hybrid g state {state!r} is not declared in STATES",
+                line=line.number,
+                section="HYBRID G",
+            )
+        if state in by_state:
+            raise ModelSpecParseError(
+                f"duplicate hybrid g entry for state {state!r}",
+                line=line.number,
+                section="HYBRID G",
+            )
+        expr_source = match.group("expr").strip()
+        expr = _parse_expr_at_line(expr_source, line.number, "HYBRID G")
+        _require_known_symbols(
+            expr,
+            allowed_symbols,
+            line=line.number,
+            section="HYBRID G",
+            label="hybrid g expression",
+        )
+        by_state[state] = GEntrySpec(state=state, expr=expr, source=expr_source)
+    _require_complete_state_entries(
+        by_state,
+        state_names,
+        section="HYBRID G",
+        entry_label="hybrid g",
+    )
+    return tuple(by_state[state] for state in state_names)
+
+
+def _require_known_symbols(
+    expr,
+    allowed_symbols: set[str],
+    *,
+    line: int,
+    section: str,
+    label: str,
+) -> None:
+    unknown = sorted(iter_symbols(expr) - allowed_symbols)
+    if unknown:
+        raise ModelSpecParseError(
+            f"{label} contains undefined symbol(s): {', '.join(unknown)}",
+            line=line,
+            section=section,
+        )
+
+
+def _require_complete_state_entries(
+    entries: dict[str, object],
+    state_names: tuple[str, ...],
+    *,
+    section: str,
+    entry_label: str,
+) -> None:
+    missing = [state for state in state_names if state not in entries]
+    if missing:
+        raise ModelSpecParseError(
+            f"missing {entry_label} entry for state(s): {', '.join(missing)}",
+            section=section,
+        )
 
 
 def _parse_meta(lines: Iterable[_Line]) -> dict[str, str]:

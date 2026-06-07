@@ -5,7 +5,7 @@
 Read and follow:
 
 - `.github/copilot-instructions.md`
-- `Ayuda_IA_PKMetrics.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
 
 ## Prompt workflow policy
 

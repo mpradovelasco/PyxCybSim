@@ -1,0 +1,294 @@
+"""Immutable source-level IR for declarative experiment specifications.
+
+The declarations in this module preserve user intent without resolving units,
+importing models, validating semantics, or constructing runtime scenario
+objects.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import StrEnum
+from types import MappingProxyType
+
+type DeclaredValue = object
+
+
+def _empty_mapping() -> Mapping[str, DeclaredValue]:
+    return MappingProxyType({})
+
+
+def _freeze_mapping(value: Mapping[str, DeclaredValue]) -> Mapping[str, DeclaredValue]:
+    """Take a shallow immutable snapshot of a declaration mapping."""
+
+    return MappingProxyType(dict(value))
+
+
+class ExperimentEngine(StrEnum):
+    """Execution engine requested by an experiment declaration."""
+
+    LIN = "lin"
+
+
+class DoseEventKind(StrEnum):
+    """Supported source-level dose event forms."""
+
+    BOLUS = "bolus"
+    INFUSION = "infusion"
+
+
+class TimeGridKind(StrEnum):
+    """Supported source-level time grid forms."""
+
+    RANGE = "range"
+    VALUES = "values"
+
+
+class OutputSourceKind(StrEnum):
+    """Supported sources for declared output variables."""
+
+    OBSERVABLE = "observable"
+    STATE = "state"
+
+
+@dataclass(frozen=True)
+class ModelRefDecl:
+    """Reference to an existing model factory."""
+
+    module: str
+    factory: str
+    variant: str | None = None
+
+
+@dataclass(frozen=True)
+class UnitContextDecl:
+    """Default units declared by an experiment source."""
+
+    time: str
+    amount: str
+    input: str
+    volume: str | None = None
+    concentration: str | None = None
+
+
+@dataclass(frozen=True)
+class TimeGridDecl:
+    """Range or explicit-values simulation time declaration."""
+
+    kind: TimeGridKind
+    start: DeclaredValue | None = None
+    end: DeclaredValue | None = None
+    dt: DeclaredValue | None = None
+    values: tuple[DeclaredValue, ...] = ()
+    unit: str | None = None
+    include_end: bool = True
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "values", tuple(self.values))
+
+
+@dataclass(frozen=True)
+class InitialStateDecl:
+    """Declared initial state values and missing-state policy."""
+
+    values: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+    missing_state_policy: str = "error"
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "values", _freeze_mapping(self.values))
+
+
+@dataclass(frozen=True)
+class InputOptionsDecl:
+    """Source-level dose input conversion options."""
+
+    bolus_mode: str
+    default_bolus_duration: DeclaredValue | None = None
+
+
+@dataclass(frozen=True)
+class DoseEventDecl:
+    """Source-level bolus or finite-infusion event."""
+
+    kind: DoseEventKind
+    time: DeclaredValue
+    target: str | int | None = None
+    cmt: str | int | None = None
+    amount: DeclaredValue | None = None
+    rate: DeclaredValue | None = None
+    duration: DeclaredValue | None = None
+    ii: DeclaredValue | None = None
+    addl: int | None = None
+    ss: bool | int | None = None
+    tag: str | None = None
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
+class RegimenDecl:
+    """Named dose regimen with events in declaration order."""
+
+    name: str
+    events: tuple[DoseEventDecl, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "events", tuple(self.events))
+
+
+@dataclass(frozen=True)
+class ParameterOverrideDecl:
+    """Deterministic parameter override."""
+
+    parameter: str
+    value: DeclaredValue
+
+
+@dataclass(frozen=True)
+class GridDecl:
+    """Ordered deterministic values for a parameter or symbolic variable."""
+
+    name: str
+    parameter: str
+    values: tuple[DeclaredValue, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "values", tuple(self.values))
+
+
+@dataclass(frozen=True)
+class ArmDecl:
+    """Named study arm referencing a regimen."""
+
+    name: str
+    regimen: str
+    scales: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "scales", _freeze_mapping(self.scales))
+
+
+@dataclass(frozen=True)
+class CohortDecl:
+    """Deterministic cohort declarations in source order."""
+
+    name: str
+    overrides: tuple[ParameterOverrideDecl, ...] = ()
+    grids: tuple[GridDecl, ...] = ()
+    arms: tuple[ArmDecl, ...] = ()
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "overrides", tuple(self.overrides))
+        object.__setattr__(self, "grids", tuple(self.grids))
+        object.__setattr__(self, "arms", tuple(self.arms))
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
+class StudyDecl:
+    """Study cohorts in declaration order."""
+
+    cohorts: tuple[CohortDecl, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "cohorts", tuple(self.cohorts))
+
+
+@dataclass(frozen=True)
+class ExecutionDecl:
+    """Requested execution policy, without runtime objects."""
+
+    engine: ExperimentEngine
+    backend: str = "serial"
+    group_by: str | None = None
+    compile_inputs_from: str = "dose_events"
+    return_params: bool = False
+
+
+@dataclass(frozen=True)
+class VariableOutputDecl:
+    """Named observable or state requested as output."""
+
+    name: str
+    source_kind: OutputSourceKind
+    source_name: str
+    unit: str | None = None
+
+
+@dataclass(frozen=True)
+class OutputDecl:
+    """Output sampling and variable declarations."""
+
+    sample_policy: str = "simulation_grid"
+    variables: tuple[VariableOutputDecl, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "variables", tuple(self.variables))
+
+
+@dataclass(frozen=True)
+class DatasetDecl:
+    """Dataset request retained for later lowering."""
+
+    name: str
+    kind: str = "long"
+    variables: tuple[str, ...] = ()
+    include_failed: bool = False
+    include_dose_events: bool = False
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "variables", tuple(self.variables))
+
+
+@dataclass(frozen=True)
+class ExperimentSpec:
+    """Top-level immutable declaration for one simulation experiment."""
+
+    name: str
+    version: str
+    model: ModelRefDecl
+    units: UnitContextDecl
+    time: TimeGridDecl
+    initial: InitialStateDecl
+    regimens: tuple[RegimenDecl, ...]
+    study: StudyDecl
+    execution: ExecutionDecl
+    input_options: InputOptionsDecl | None = None
+    outputs: OutputDecl | None = None
+    datasets: tuple[DatasetDecl, ...] = ()
+    meta: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+    source_name: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "regimens", tuple(self.regimens))
+        object.__setattr__(self, "datasets", tuple(self.datasets))
+        object.__setattr__(self, "meta", _freeze_mapping(self.meta))
+
+
+__all__ = [
+    "ArmDecl",
+    "CohortDecl",
+    "DatasetDecl",
+    "DoseEventDecl",
+    "DoseEventKind",
+    "ExecutionDecl",
+    "ExperimentEngine",
+    "ExperimentSpec",
+    "GridDecl",
+    "InitialStateDecl",
+    "InputOptionsDecl",
+    "ModelRefDecl",
+    "OutputDecl",
+    "OutputSourceKind",
+    "ParameterOverrideDecl",
+    "RegimenDecl",
+    "StudyDecl",
+    "TimeGridDecl",
+    "TimeGridKind",
+    "UnitContextDecl",
+    "VariableOutputDecl",
+]

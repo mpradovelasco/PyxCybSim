@@ -8,7 +8,7 @@ The canonical project instructions are:
 
 - `.github/copilot-instructions.md`
 - `.github/prompts/*.prompt.md`
-- `Ayuda_IA_PKMetrics.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
 - `tools/agent/*.py`
 
 Do not duplicate workflow-specific rules here. This file only defines the stable

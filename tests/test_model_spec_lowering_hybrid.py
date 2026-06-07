@@ -5,8 +5,8 @@ import pytest
 from numpy.testing import assert_allclose
 
 from core.models_py.specs import parse_model_spec
-from core.models_py.specs.nonlinear_lowering import lower_nonlinear_model_spec
-from core.models_py.specs.nonlinear_validator import NonlinearModelSpecValidationError
+from core.models_py.specs.lowering import lower_nonlinear_model_spec
+from core.models_py.specs.validator import NonlinearModelSpecValidationError
 
 pytestmark = pytest.mark.sandbox
 

@@ -4,12 +4,12 @@ import pytest
 
 from core.models_py.specs import parse_model_spec
 from core.models_py.specs.expressions import ExprNode
-from core.models_py.specs.nonlinear_lowering import (
+from core.models_py.specs.lowering import (
     LoweredNonlinearModelSpec,
     NonlinearModelSpecLoweringError,
     lower_nonlinear_model_spec,
 )
-from core.models_py.specs.nonlinear_validator import NonlinearModelSpecValidationError
+from core.models_py.specs.validator import NonlinearModelSpecValidationError
 
 pytestmark = pytest.mark.sandbox
 

@@ -9,7 +9,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from core.models_py.specs import parse_model_spec
-from core.models_py.specs.nonlinear_codegen import (
+from core.models_py.specs.codegen import (
     NonlinearModelSpecCodegenError,
     generate_nonlinear_model_module_from_text,
     generate_nonlinear_model_source,

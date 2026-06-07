@@ -5,11 +5,10 @@ import pytest
 pytestmark = pytest.mark.sandbox
 
 from core.models_py.specs import parse_model_spec
-from core.models_py.specs.nonlinear_validator import (
+from core.models_py.specs.validator import (
     NonlinearModelSpecValidationError,
     validate_nonlinear_model_spec,
 )
-
 
 VALID_HYBRID_SPEC = """
 MODEL: SimpleTMDDHybrid

@@ -1,7 +1,7 @@
 """Parser for human-readable LINEAR and NONLINEAR model specs v0.1.
 
 The parser dispatches from the shared MODEL/TYPE/VERSION header into the
-existing linear IR or the transitional nonlinear IR. It performs structural
+consolidated common IR. It performs structural
 validation only: required sections, identifiers, duplicates, matrix-entry
 shape, symbol existence, complete nonlinear RHS coverage, and complete optional
 hybrid blocks.
@@ -21,22 +21,19 @@ from typing import Iterable
 from .diagnostics import ModelSpecParseError
 from .expressions import iter_symbols, parse_expr
 from .ir import (
-    LinearModelSpec,
-    LinearVariantSpec,
-    MatrixEntrySpec,
-    ObservableSpec,
-    ParameterSpec,
-    UnitSpec,
-)
-from .nonlinear_ir import (
     AuxSpec,
     GEntrySpec,
     HybridSpec,
+    LinearModelSpec,
+    LinearVariantSpec,
+    MatrixEntrySpec,
     NonlinearModelSpec,
+    ObservableSpec,
+    ParameterSpec,
     RhsSpec,
     StateConstraintSpec,
+    UnitSpec,
 )
-
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _NUMBER_RE = r"(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"

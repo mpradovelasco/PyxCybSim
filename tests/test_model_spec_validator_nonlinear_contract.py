@@ -9,11 +9,10 @@ import pytest
 pytestmark = pytest.mark.sandbox
 
 from core.models_py.specs import parse_model_spec
-from core.models_py.specs.nonlinear_validator import (
+from core.models_py.specs.validator import (
     NonlinearValidationReport,
     validate_nonlinear_model_spec,
 )
-
 
 MINIMAL_SPEC = """
 MODEL: MinimalValidatedNL
@@ -65,8 +64,8 @@ def test_import_specs_remains_lightweight():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_import_nonlinear_validator_may_load_units():
-    result = _run_import_check("import core.models_py.specs.nonlinear_validator; print('ok')")
+def test_import_validator_may_load_units():
+    result = _run_import_check("import core.models_py.specs.validator; print('ok')")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "ok" in result.stdout

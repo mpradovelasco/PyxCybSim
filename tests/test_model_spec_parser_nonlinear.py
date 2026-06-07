@@ -11,7 +11,6 @@ pytestmark = pytest.mark.sandbox
 
 from core.models_py.specs import NonlinearModelSpec, parse_model_spec
 
-
 NONLINEAR_SPEC = """
 MODEL: SimpleTMDD
 TYPE: nonlinear
@@ -90,7 +89,7 @@ def test_parse_nonlinear_spec_without_hybrid():
     assert spec.meta == {"family": "simple_tmdd", "coordinate_system": "amount"}
 
 
-def test_nonlinear_ir_is_frozen():
+def test_common_nonlinear_ir_is_frozen():
     spec = parse_model_spec(NONLINEAR_SPEC)
 
     with pytest.raises(FrozenInstanceError):

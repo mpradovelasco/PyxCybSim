@@ -29,9 +29,9 @@ def test_import_specs_remains_lightweight():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_import_nonlinear_codegen_succeeds_without_runtime_models():
+def test_import_codegen_succeeds_without_runtime_models():
     result = _run(
-        "import sys; import core.models_py.specs.nonlinear_codegen;"
+        "import sys; import core.models_py.specs.codegen;"
         "runtime={'core.models_py.nolinmodels','core.models_py.hybridmodels',"
         "'core.models_py.linmodels'};"
         "loaded=sorted(runtime & set(sys.modules)); print(','.join(loaded));"

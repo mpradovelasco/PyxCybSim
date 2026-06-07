@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from core.models_py.specs import parse_model_spec
-from core.models_py.specs.nonlinear_lowering import (
+from core.models_py.specs.lowering import (
     LoweredNonlinearModelSpec,
     lower_nonlinear_model_spec,
 )
@@ -66,10 +66,10 @@ def test_import_specs_remains_lightweight():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_import_nonlinear_lowering_succeeds_without_runtime_model_modules():
+def test_import_lowering_succeeds_without_runtime_model_modules():
     result = _run_import_check(
         "import sys;"
-        "import core.models_py.specs.nonlinear_lowering;"
+        "import core.models_py.specs.lowering;"
         "runtime={'core.models_py.linmodels','core.models_py.nolinmodels',"
         "'core.models_py.hybridmodels'};"
         "loaded=sorted(runtime & set(sys.modules));"

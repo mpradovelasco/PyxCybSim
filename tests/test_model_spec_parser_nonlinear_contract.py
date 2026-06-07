@@ -6,8 +6,6 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.sandbox
-
 from core.models_py.specs import (
     AuxSpec,
     GEntrySpec,
@@ -21,6 +19,7 @@ from core.models_py.specs import (
     parse_nonlinear_model_spec,
 )
 
+pytestmark = pytest.mark.sandbox
 
 NONLINEAR_CONTRACT_SPEC = """
 MODEL: OrderedNonlinear
@@ -253,10 +252,17 @@ def test_public_specs_import_contract_is_lightweight():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_public_nonlinear_ir_names_and_linmodel_import_succeed():
+def test_public_common_ir_names_and_linmodel_import_succeed():
     assert all(
-        cls.__module__ == "core.models_py.specs.nonlinear_ir"
-        for cls in (AuxSpec, RhsSpec, GEntrySpec, StateConstraintSpec, HybridSpec, NonlinearModelSpec)
+        cls.__module__ == "core.models_py.specs.ir"
+        for cls in (
+            AuxSpec,
+            RhsSpec,
+            GEntrySpec,
+            StateConstraintSpec,
+            HybridSpec,
+            NonlinearModelSpec,
+        )
     )
 
     result = _run_import_check("from core.models_py import LinModel; print(LinModel.__name__)")
@@ -265,7 +271,7 @@ def test_public_nonlinear_ir_names_and_linmodel_import_succeed():
     assert "LinModel" in result.stdout
 
 
-def test_nonlinear_ir_docstrings_describe_parser_only_boundaries():
+def test_common_ir_docstrings_describe_parser_only_boundaries():
     docstrings = [
         AuxSpec.__doc__,
         RhsSpec.__doc__,
@@ -282,4 +288,4 @@ def test_nonlinear_ir_docstrings_describe_parser_only_boundaries():
     assert "runtime" in combined
     assert "clipping" in combined
     assert "not inferred" in combined
-    assert "consolidation" in combined
+    assert "consolidated" in combined

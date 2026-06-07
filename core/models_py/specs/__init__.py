@@ -24,21 +24,19 @@ from .expressions import (
     parse_expr,
 )
 from .ir import (
+    AuxSpec,
+    GEntrySpec,
+    HybridSpec,
     LinearModelSpec,
     LinearVariantSpec,
     MatrixEntrySpec,
     ModelKind,
+    NonlinearModelSpec,
     ObservableSpec,
     ParameterSpec,
-    UnitSpec,
-)
-from .nonlinear_ir import (
-    AuxSpec,
-    GEntrySpec,
-    HybridSpec,
-    NonlinearModelSpec,
     RhsSpec,
     StateConstraintSpec,
+    UnitSpec,
 )
 from .parser import parse_model_spec, parse_model_spec_file, parse_nonlinear_model_spec
 

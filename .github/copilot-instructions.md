@@ -1,14 +1,5 @@
 # Copilot instructions for PyxCybSim
 
-## Repository guidance sources
-
-- This file is the authoritative agent contract for PyxCybSim.
-- The operational guide for agent tooling, aider, ai-shell, Codex/Copilot validation workflows, and canonical command usage lives at `doc/guia_operativa_agentes_pyxcybsim.md`.
-- The human guide for choosing and combining prompt files lives at `doc/guia_prompt_files_copilot_codex.md`.
-- Do not reference or recreate the legacy root-level guides `Ayuda_IA_PKMetrics.md` and `aider_ai_shell_manual_pyxcybsim.md`; they are superseded by `doc/guia_operativa_agentes_pyxcybsim.md`.
-- Do not treat `doc/AI_SHELL_POWERSHELL_COMMANDS.md` as a separate operational policy. If retained, it is only low-level command documentation for ai-shell wrappers.
-
-
 ## Project style
 
 - Prefer clear, modular, scalable designs over quick fixes.
@@ -88,6 +79,24 @@
   - relevant log tail or failing cell/test
   - whether the failure is environment, stale test/API mismatch, production-code regression, missing source, or permission-related
 - If `tools/agent/` is missing, report that the canonical tools are unavailable and fall back only to the equivalent explicit command. Do not silently ignore the missing tool layer.
+
+## Windows-first tooling policy
+
+<!-- pyxcybsim-windows-tooling-v1 -->
+
+- PyxCybSim is a Windows/PowerShell/Python-first project.
+- Do not assume Node.js, npm, npx, Bash, sh, GNU sed/awk, POSIX shell utilities, or Unix-only path conventions are installed or available.
+- For repository edits, prefer the editor/write tools provided by the agent environment. If scripted editing is needed, use PowerShell-native commands or small Python scripts executed through the canonical Conda environment.
+- Do not introduce Node-based, npm-based, or JavaScript-based helper scripts for file editing, validation, notebook manipulation, prompt maintenance, documentation maintenance, or repository automation unless the user explicitly requests a Node/JavaScript workflow.
+- For multi-step text transformations, prefer a temporary or reusable Python helper under `tools/agent/`, invoked from the repository root through:
+
+  ```powershell
+  conda run --no-capture-output -n om_env python tools/agent/<tool>.py ...
+  ```
+
+- For one-off PowerShell-native file operations, keep commands explicit, workspace-local, and path-checked before writing.
+- If an editing mechanism is blocked by permissions, report the blocked command and switch only to a supported PowerShell or Python path inside the workspace. Do not treat the failure as a project-code problem.
+- If a command fails because Node.js, npm/npx, Bash/sh, or POSIX utilities are unavailable, classify it as an unsupported-toolchain or shell-portability issue, not as a scientific/modeling failure.
 
 ## Canonical validation matrix
 
@@ -320,7 +329,7 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - Do not silently switch workflow layers when several prompt files are active.
 - When prompts are combined, preserve the workflow layer unless the user explicitly requests a change.
 - If a review workflow is active, diagnose across all relevant layers before proposing edits.
-- Prompt files should not duplicate long execution policies. They should refer back to these workspace instructions, `doc/guia_operativa_agentes_pyxcybsim.md` when operational detail is needed, and `tools/agent/` canonical commands.
+- Prompt files should not duplicate long execution policies. They should refer back to these workspace instructions and to `tools/agent/` canonical commands.
 
 ## Cross-layer notebook review policy
 

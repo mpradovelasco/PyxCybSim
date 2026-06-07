@@ -18,8 +18,13 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from typing import Callable
 
+from core.models_py.specs import parse_model_spec
+from core.models_py.specs.codegen import (
+    write_linear_model_module,
+    write_nonlinear_model_module,
+)
+from core.models_py.specs.ir import LinearModelSpec, NonlinearModelSpec
 
 _TRUE_VALUES = {"1", "true", "yes", "y", "on"}
 _FALSE_VALUES = {"0", "false", "no", "n", "off", ""}
@@ -34,47 +39,6 @@ def _parse_bool_text(value: str, *, name: str) -> bool:
         return False
     allowed = ", ".join(sorted(_TRUE_VALUES | _FALSE_VALUES))
     raise ValueError(f"{name} must be a boolean-like value ({allowed}); got {value!r}.")
-
-
-def _read_model_kind(text: str) -> str:
-    """Return the normalized ``TYPE`` field from a .modelspec text.
-
-    This lightweight pre-scan avoids instantiating the full parser just to choose
-    a codegen path. The selected codegen still performs the authoritative parse,
-    validation, and lowering for its own model kind.
-    """
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.upper().startswith("TYPE:"):
-            kind = line.split(":", 1)[1].strip().lower()
-            if kind:
-                return kind
-            raise ValueError("TYPE field is empty in .modelspec file.")
-    raise ValueError("Missing required TYPE field in .modelspec file.")
-
-
-def _resolve_generator(kind: str) -> Callable[..., Path]:
-    """Return the codegen entry point for a normalized model kind."""
-    if kind == "linear":
-        from core.models_py.specs.codegen import (
-            generate_linear_model_module_from_text,
-        )
-
-        return generate_linear_model_module_from_text
-
-    if kind == "nonlinear":
-        from core.models_py.specs.nonlinear_codegen import (
-            generate_nonlinear_model_module_from_text,
-        )
-
-        return generate_nonlinear_model_module_from_text
-
-    raise ValueError(
-        "Unsupported model TYPE in .modelspec file: "
-        f"{kind!r}. Supported values are 'linear' and 'nonlinear'."
-    )
 
 
 def main() -> int:
@@ -117,15 +81,26 @@ def main() -> int:
 
     text = spec_path.read_text(encoding="utf-8")
     overwrite = _parse_bool_text(args.overwrite, name="--overwrite")
-    kind = _read_model_kind(text)
-    generator = _resolve_generator(kind)
+    spec = parse_model_spec(text)
+    if isinstance(spec, LinearModelSpec):
+        kind = "linear"
+        out_path = write_linear_model_module(
+            spec,
+            output_dir=args.output_dir,
+            module_name=None,  # Derive from MODEL in the .modelspec.
+            overwrite=overwrite,
+        )
+    elif isinstance(spec, NonlinearModelSpec):
+        kind = "nonlinear"
+        out_path = write_nonlinear_model_module(
+            spec,
+            output_dir=args.output_dir,
+            module_name=None,  # Derive from MODEL in the .modelspec.
+            overwrite=overwrite,
+        )
+    else:
+        raise TypeError(f"Unsupported parsed model specification type: {type(spec)!r}")
 
-    out_path = generator(
-        text,
-        output_dir=args.output_dir,
-        module_name=None,  # Derive from MODEL in the .modelspec.
-        overwrite=overwrite,
-    )
     print(f"Generated {kind} Python model module: {out_path}")
     return 0
 

@@ -190,7 +190,7 @@ def test_prepare_rejects_invalid_spec_before_execution(monkeypatch: pytest.Monke
     monkeypatch.setattr("core.scenarios.study_api.run_study", forbidden)
 
     with pytest.raises(ExperimentSpecValidationError):
-        prepare_experiment(replace(_spec(), version="0.2"))
+        prepare_experiment(replace(_spec(), version="0.3"))
 
 
 def test_real_fixed_dose_experiment_executes_through_existing_backend() -> None:

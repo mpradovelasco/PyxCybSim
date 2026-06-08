@@ -33,6 +33,7 @@ from .model_binding import (
     resolve_model_contract,
     validate_experiment_spec_model_bound,
 )
+from .population import PopulationMaterialization, materialize_population
 
 
 class ExperimentSpecLoweringError(ExperimentSpecError):
@@ -112,6 +113,7 @@ class LoweredExperiment:
     output_specs: tuple[LoweredOutputSpec, ...]
     dataset_specs: tuple[LoweredDatasetSpec, ...]
     provenance: Mapping[str, Any]
+    population_materialization: PopulationMaterialization | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "output_specs", tuple(self.output_specs))
@@ -160,6 +162,11 @@ def lower_experiment_spec(
         contract = resolve_model_contract(spec)
 
     try:
+        population_materialization = (
+            materialize_population(spec, validate=not validate)
+            if spec.population is not None or spec.covariates
+            else None
+        )
         model = _instantiate_model(spec)
         time_vector = _lower_time_grid(spec)
         initial_state = _lower_initial_state(spec, contract)
@@ -189,6 +196,7 @@ def lower_experiment_spec(
         output_specs=output_specs,
         dataset_specs=dataset_specs,
         provenance=_provenance(spec),
+        population_materialization=population_materialization,
     )
 
 
@@ -453,9 +461,9 @@ def _lower_arm_specs(
             )
             for arm in cohort.arms
         )
-    if spec.version != "0.1.1":
+    if spec.version not in {"0.1.1", "0.2"}:
         raise ExperimentSpecLoweringError(
-            "Absolute dose assignment requires .experimentspec version 0.1.1."
+            "Absolute dose assignment requires .experimentspec version 0.1.1 or 0.2."
         )
     unsupported = tuple(
         assignment.kind
@@ -739,6 +747,7 @@ def _provenance(spec: ExperimentSpec) -> Mapping[str, Any]:
         "dataset_sample_time_unit": spec.units.time if spec.datasets else None,
         "absolute_dose_assignment_used": bool(assignment_arms),
         "absolute_dose_assignment_arms": assignment_arms,
+        "population_materialized": spec.population is not None or bool(spec.covariates),
     }
 
 

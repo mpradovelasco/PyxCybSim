@@ -16,14 +16,19 @@ from .diagnostics import (
     SourceSpan,
 )
 from .ir import (
+    CovariateDecl,
     DatasetSourceKind,
     DatasetVariableDecl,
+    DistributionDecl,
+    DistributionKind,
     DoseAssignmentKind,
     DoseEventDecl,
     DoseEventKind,
     ExperimentEngine,
     ExperimentSpec,
+    ExpressionDecl,
     OutputSourceKind,
+    PopulationCovariateDecl,
     TimeGridKind,
 )
 
@@ -33,9 +38,14 @@ _DOTTED_MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _LEADING_FLOAT = re.compile(r"^[\s]*([+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:[eE][+-]?\d+)?)")
 _FORBIDDEN_INPUT = re.compile(
-    r"\bu\s*\(|\bufun\b|\bufunctionevent\b|\blambda\b|\bcallable\b|\bfunction\b",
+    r"\bu\s*\(|\bufun\b|\bufunctionevent\b|\blambda\b|\bcallable\b|\bfunction\b|"
+    r"\beval\s*\(|\bexec\s*\(|\bimport\b",
     re.I,
 )
+_EXPRESSION_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_EXPRESSION_CALL = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+_EXPRESSION_CHARS = re.compile(r"[A-Za-z0-9_+\-*/^().,\s]*\Z")
+_ALLOWED_EXPRESSION_FUNCTIONS = {"exp", "log", "sqrt", "min", "max", "clip"}
 _SUPPORTED_MISSING_STATE_POLICIES = {"error", "zero"}
 _SUPPORTED_BOLUS_MODES = {"state_jump", "short_infusion"}
 _SUPPORTED_GROUP_BY = {"regimen"}
@@ -88,7 +98,7 @@ class _Issues:
 
 
 def validate_experiment_spec(spec: ExperimentSpec) -> ValidationReport:
-    """Validate v0.1 source-level consistency without importing a model."""
+    """Validate source-level consistency without importing a model."""
 
     if not isinstance(spec, ExperimentSpec):
         issues = _Issues(None)
@@ -107,6 +117,7 @@ def validate_experiment_spec(spec: ExperimentSpec) -> ValidationReport:
     _validate_execution(spec, issues)
     output_names = _validate_outputs(spec, issues)
     _validate_datasets(spec, output_names, issues)
+    _validate_population(spec, issues)
     _validate_metadata(spec.meta, "Experiment metadata", issues, section="META")
     return ValidationReport(tuple(issues.items))
 
@@ -156,9 +167,9 @@ def is_nonnegative_integer_like(value: object) -> bool | None:
 
 def _validate_top_level(spec: ExperimentSpec, issues: _Issues) -> None:
     _require_nonempty(spec.name, "Experiment name must be non-empty.", issues, "EXPERIMENT")
-    if spec.version not in {"0.1", "0.1.1"}:
+    if spec.version not in {"0.1", "0.1.1", "0.2"}:
         issues.error(
-            f"Experiment version {spec.version!r} is not supported; expected v0.1 or v0.1.1.",
+            f"Experiment version {spec.version!r} is not supported; expected v0.1, v0.1.1, or v0.2.",
             section="VERSION",
         )
 
@@ -445,7 +456,7 @@ def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issu
                 )
             assigned_tags: set[str] = set()
             for assignment in arm.dose_assignments:
-                if spec.version != "0.1.1":
+                if spec.version not in {"0.1.1", "0.2"}:
                     issues.error(
                         "Absolute dose assignment requires .experimentspec version 0.1.1.",
                         section="STUDY",
@@ -822,6 +833,406 @@ def _validate_dataset_variable(
             "DATASETS",
         )
         _reject_dataset_reserved_name(ref, "Dataset extractor reference", issues)
+
+
+def _validate_population(spec: ExperimentSpec, issues: _Issues) -> None:
+    if (spec.covariates or spec.population is not None) and spec.version != "0.2":
+        issues.error(
+            f"Population and covariate declarations require .experimentspec VERSION: 0.2, "
+            f"not {spec.version}.",
+            section="POPULATION",
+        )
+
+    covariate_names: set[str] = set()
+    for covariate in spec.covariates:
+        _validate_covariate(covariate, covariate_names, issues)
+
+    population = spec.population
+    if population is None:
+        return
+    if population.sampling is not None:
+        if isinstance(population.sampling.n, bool) or not isinstance(population.sampling.n, int):
+            issues.error("Population sampling n must be an integer.", section="POPULATION")
+        elif population.sampling.n <= 0:
+            issues.error("Population sampling n must be a positive integer.", section="POPULATION")
+        if isinstance(population.sampling.seed, bool) or not isinstance(
+            population.sampling.seed, int
+        ):
+            issues.error("Population sampling seed must be an integer.", section="POPULATION")
+
+    theta_names: set[str] = set()
+    for theta in population.theta:
+        if (
+            _validate_population_name(theta.name, "Theta", theta_names, issues)
+            and theta.name in covariate_names
+        ):
+            issues.error(
+                f"Theta name {theta.name!r} collides with a covariate name.",
+                section="POPULATION",
+            )
+        if _is_empty(theta.value):
+            issues.error(f"Theta {theta.name!r} requires a non-empty value.", section="POPULATION")
+        if callable(theta.value):
+            issues.error(f"Theta {theta.name!r} cannot store a callable.", section="POPULATION")
+
+    population_covariate_names: set[str] = set()
+    for source in population.covariates:
+        _validate_population_covariate_source(
+            source, covariate_names, population_covariate_names, issues
+        )
+    random_names: set[str] = set()
+    for random_effect in population.random_effects:
+        for name in random_effect.names:
+            if (
+                _validate_population_name(name, "Random-effect", random_names, issues)
+                and name in covariate_names | theta_names
+            ):
+                issues.error(
+                    f"Random-effect name {name!r} collides with a covariate or theta name.",
+                    section="POPULATION",
+                )
+        _validate_distribution(random_effect.names, random_effect.distribution, issues)
+
+    parameter_names: set[str] = set()
+    known_names = covariate_names | theta_names | random_names
+    unit_names = _declared_unit_names(spec)
+    for parameter in population.parameters:
+        _validate_population_name(parameter.name, "Population parameter", parameter_names, issues)
+        _validate_population_expression(
+            parameter.name,
+            parameter.expression,
+            known_names,
+            unit_names,
+            issues,
+        )
+
+
+def _validate_population_covariate_source(
+    source: PopulationCovariateDecl,
+    declared_names: set[str],
+    names: set[str],
+    issues: _Issues,
+) -> None:
+    if (
+        _validate_population_name(source.name, "Population covariate", names, issues)
+        and source.name not in declared_names
+    ):
+        issues.error(
+            f"Population covariate source {source.name!r} does not resolve to a "
+            "COVARIATES declaration.",
+            section="POPULATION",
+        )
+    has_value = source.value is not None
+    has_distribution = source.distribution is not None
+    if has_value == has_distribution:
+        issues.error(
+            f"Population covariate source {source.name!r} must declare exactly one fixed "
+            "value or distribution.",
+            section="POPULATION",
+        )
+    if callable(source.value):
+        issues.error(
+            f"Population covariate source {source.name!r} cannot store a callable.",
+            section="POPULATION",
+        )
+    if source.distribution is not None:
+        _validate_covariate_distribution(source.name, source.distribution, issues)
+
+
+def _validate_covariate_distribution(
+    name: str, distribution: DistributionDecl, issues: _Issues
+) -> None:
+    if distribution.kind == DistributionKind.MVNORMAL:
+        issues.error(
+            f"Population covariate {name!r} cannot use MVNormal; correlated covariates "
+            "are not supported in v0.2 phase 3.",
+            section="POPULATION",
+        )
+        return
+    _require_distribution_args(
+        distribution,
+        {
+            DistributionKind.NORMAL: {"mean", "sd"},
+            DistributionKind.LOGNORMAL: {"meanlog", "sdlog"},
+            DistributionKind.UNIFORM: {"low", "high"},
+            DistributionKind.CATEGORICAL: {"values", "probabilities"},
+        }.get(distribution.kind, set()),
+        issues,
+    )
+    if distribution.kind in {DistributionKind.NORMAL, DistributionKind.LOGNORMAL}:
+        key = "sd" if distribution.kind == DistributionKind.NORMAL else "sdlog"
+        if is_positive_source_quantity(distribution.args.get(key)) is False:
+            issues.error(
+                f"Population covariate {name!r} {distribution.kind.value} {key} must be positive.",
+                section="POPULATION",
+            )
+    elif distribution.kind == DistributionKind.UNIFORM:
+        low = try_parse_leading_float(distribution.args.get("low"))
+        high = try_parse_leading_float(distribution.args.get("high"))
+        if low is not None and high is not None and high <= low:
+            issues.error(
+                f"Population covariate {name!r} Uniform high must be greater than low.",
+                section="POPULATION",
+            )
+    elif distribution.kind == DistributionKind.CATEGORICAL:
+        _validate_categorical(distribution.args, issues)
+
+
+def _validate_covariate(covariate: CovariateDecl, names: set[str], issues: _Issues) -> None:
+    if (
+        _validate_population_name(covariate.name, "Covariate", names, issues)
+        and covariate.name == _SYNTHETIC_ROOT_NAME
+    ):
+        issues.error(
+            f"Covariate name {_SYNTHETIC_ROOT_NAME!r} is reserved.",
+            section="COVARIATES",
+        )
+    if covariate.unit is not None:
+        _require_nonempty(
+            covariate.unit,
+            f"Covariate {covariate.name!r} unit must be non-empty when declared.",
+            issues,
+            "COVARIATES",
+        )
+    if not isinstance(covariate.required, bool):
+        issues.error(
+            f"Covariate {covariate.name!r} required must be boolean.",
+            section="COVARIATES",
+        )
+    if (
+        covariate.default is not None
+        and covariate.unit
+        and (
+            isinstance(covariate.default, int | float)
+            or (
+                isinstance(covariate.default, str)
+                and try_parse_leading_float(covariate.default) is not None
+                and not _LEADING_FLOAT.sub("", covariate.default, count=1).strip()
+            )
+        )
+    ):
+        issues.error(
+            f"Covariate {covariate.name!r} default must carry declared unit {covariate.unit!r}.",
+            section="COVARIATES",
+        )
+
+
+def _validate_population_name(name: str, label: str, names: set[str], issues: _Issues) -> bool:
+    if not _require_nonempty(name, f"{label} name must be non-empty.", issues, "POPULATION"):
+        return False
+    if not _IDENTIFIER.fullmatch(name):
+        issues.error(f"{label} name {name!r} must be an identifier.", section="POPULATION")
+        return False
+    _check_duplicate(name, names, label.lower(), issues, "POPULATION")
+    return True
+
+
+def _validate_distribution(
+    names: tuple[str, ...], distribution: DistributionDecl, issues: _Issues
+) -> None:
+    kind = distribution.kind
+    args = distribution.args
+    if kind == DistributionKind.MVNORMAL:
+        if len(names) < 2:
+            issues.error(
+                "MVNormal must attach to at least two random effects.",
+                section="POPULATION",
+            )
+        _require_distribution_args(distribution, {"mean", "covariance"}, issues)
+        _validate_mvnormal(len(names), args, issues)
+        return
+    if len(names) != 1:
+        issues.error(
+            f"Scalar distribution {_enum_value(kind)!r} must attach to exactly one random effect.",
+            section="POPULATION",
+        )
+    if kind == DistributionKind.NORMAL:
+        _require_distribution_args(distribution, {"mean", "sd"}, issues)
+        _require_positive_distribution_arg(args.get("sd"), "Normal sd", issues)
+    elif kind == DistributionKind.LOGNORMAL:
+        _require_distribution_args(distribution, {"meanlog", "sdlog"}, issues)
+        _require_positive_distribution_arg(args.get("sdlog"), "LogNormal sdlog", issues)
+    elif kind == DistributionKind.UNIFORM:
+        _require_distribution_args(distribution, {"low", "high"}, issues)
+        low = _finite_number(args.get("low"))
+        high = _finite_number(args.get("high"))
+        if low is None or high is None:
+            issues.error("Uniform low and high must be finite numbers.", section="POPULATION")
+        elif high <= low:
+            issues.error("Uniform high must be greater than low.", section="POPULATION")
+    elif kind == DistributionKind.CATEGORICAL:
+        _require_distribution_args(distribution, {"values", "probabilities"}, issues)
+        _validate_categorical(args, issues)
+    else:
+        issues.error(f"Unsupported distribution kind {kind!r}.", section="POPULATION")
+
+
+def _require_distribution_args(
+    distribution: DistributionDecl, expected: set[str], issues: _Issues
+) -> None:
+    actual = set(distribution.args)
+    missing = sorted(expected - actual)
+    unknown = sorted(actual - expected)
+    if missing:
+        issues.error(
+            f"Distribution {distribution.kind.value} is missing argument(s): {', '.join(missing)}.",
+            section="POPULATION",
+        )
+    if unknown:
+        issues.error(
+            f"Distribution {distribution.kind.value} has unknown argument(s): {', '.join(unknown)}.",
+            section="POPULATION",
+        )
+
+
+def _require_positive_distribution_arg(value: object, label: str, issues: _Issues) -> None:
+    numeric = _finite_number(value)
+    if numeric is None or numeric <= 0:
+        issues.error(f"{label} must be a finite positive number.", section="POPULATION")
+
+
+def _validate_categorical(args: Mapping[str, object], issues: _Issues) -> None:
+    values = _sequence(args.get("values"))
+    probabilities = _sequence(args.get("probabilities"))
+    if not values:
+        issues.error("Categorical values must be non-empty.", section="POPULATION")
+    if len(values) != len(probabilities):
+        issues.error(
+            "Categorical probabilities must have the same length as values.",
+            section="POPULATION",
+        )
+        return
+    numeric = tuple(_finite_number(item) for item in probabilities)
+    if any(item is None or item < 0 for item in numeric):
+        issues.error(
+            "Categorical probabilities must be finite and non-negative.",
+            section="POPULATION",
+        )
+    elif not math.isclose(sum(item for item in numeric if item is not None), 1.0, abs_tol=1e-9):
+        issues.error("Categorical probabilities must sum to 1.", section="POPULATION")
+
+
+def _validate_mvnormal(dimension: int, args: Mapping[str, object], issues: _Issues) -> None:
+    mean = _sequence(args.get("mean"))
+    covariance = _sequence(args.get("covariance"))
+    if len(mean) != dimension:
+        issues.error(
+            f"MVNormal mean dimension {len(mean)} does not match {dimension} random effects.",
+            section="POPULATION",
+        )
+    elif any(_finite_number(value) is None for value in mean):
+        issues.error("MVNormal mean must contain finite numbers.", section="POPULATION")
+    rows = tuple(_sequence(row) for row in covariance)
+    if len(rows) != dimension or any(len(row) != dimension for row in rows):
+        issues.error(
+            f"MVNormal covariance must be a {dimension}x{dimension} square matrix.",
+            section="POPULATION",
+        )
+        return
+    numeric_rows = tuple(tuple(_finite_number(value) for value in row) for row in rows)
+    if any(value is None for row in numeric_rows for value in row):
+        issues.error("MVNormal covariance must contain finite numbers.", section="POPULATION")
+        return
+    matrix = tuple(tuple(float(value) for value in row) for row in numeric_rows)
+    if any(
+        not math.isclose(matrix[i][j], matrix[j][i], abs_tol=1e-12)
+        for i in range(dimension)
+        for j in range(i + 1, dimension)
+    ):
+        issues.error("MVNormal covariance must be symmetric.", section="POPULATION")
+        return
+    if not _is_positive_semidefinite(matrix):
+        issues.error("MVNormal covariance must be positive semidefinite.", section="POPULATION")
+
+
+def _is_positive_semidefinite(matrix: tuple[tuple[float, ...], ...]) -> bool:
+    tolerance = 1e-12
+    size = len(matrix)
+    lower = [[0.0] * size for _ in range(size)]
+    for row in range(size):
+        for column in range(row + 1):
+            residual = matrix[row][column] - sum(
+                lower[row][k] * lower[column][k] for k in range(column)
+            )
+            if row == column:
+                if residual < -tolerance:
+                    return False
+                lower[row][column] = math.sqrt(max(0.0, residual))
+            elif lower[column][column] > tolerance:
+                lower[row][column] = residual / lower[column][column]
+            elif abs(residual) > tolerance:
+                return False
+    return True
+
+
+def _validate_population_expression(
+    parameter_name: str,
+    expression: ExpressionDecl,
+    known_names: set[str],
+    unit_names: set[str],
+    issues: _Issues,
+) -> None:
+    source = expression.source
+    if not source.strip():
+        issues.error(
+            f"Population parameter {parameter_name!r} expression must be non-empty.",
+            section="POPULATION",
+        )
+        return
+    if _FORBIDDEN_INPUT.search(source) or not _EXPRESSION_CHARS.fullmatch(source):
+        issues.error(
+            f"Population parameter {parameter_name!r} expression contains unsupported syntax.",
+            section="POPULATION",
+        )
+    if source.count("(") != source.count(")"):
+        issues.error(
+            f"Population parameter {parameter_name!r} expression has unbalanced parentheses.",
+            section="POPULATION",
+        )
+    calls = set(_EXPRESSION_CALL.findall(source))
+    for function in sorted(calls - _ALLOWED_EXPRESSION_FUNCTIONS):
+        issues.error(
+            f"Population parameter {parameter_name!r} uses disallowed function {function!r}.",
+            section="POPULATION",
+        )
+    references = set(expression.referenced_names) or set(_EXPRESSION_NAME.findall(source))
+    unknown = references - known_names - unit_names - _ALLOWED_EXPRESSION_FUNCTIONS
+    if unknown:
+        issues.error(
+            f"Population parameter {parameter_name!r} references unknown name(s): "
+            f"{', '.join(sorted(unknown))}.",
+            section="POPULATION",
+        )
+
+
+def _declared_unit_names(spec: ExperimentSpec) -> set[str]:
+    sources: list[object] = [
+        spec.units.time,
+        spec.units.amount,
+        spec.units.input,
+        spec.units.volume,
+        spec.units.concentration,
+        *(covariate.unit for covariate in spec.covariates),
+    ]
+    if spec.population is not None:
+        sources.extend(theta.value for theta in spec.population.theta)
+    return {
+        name
+        for source in sources
+        if isinstance(source, str)
+        for name in _EXPRESSION_NAME.findall(_LEADING_FLOAT.sub("", source, count=1))
+    }
+
+
+def _sequence(value: object) -> tuple[object, ...]:
+    return tuple(value) if isinstance(value, tuple | list) else ()
+
+
+def _finite_number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    numeric = float(value)
+    return numeric if math.isfinite(numeric) else None
 
 
 def _reject_dataset_reserved_name(value: object, label: str, issues: _Issues) -> None:

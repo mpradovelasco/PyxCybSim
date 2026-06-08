@@ -212,8 +212,8 @@ def test_dataset_validation_rejects_reserved_names_and_bad_state_sum() -> None:
 
 def test_unsupported_version_is_rejected() -> None:
     assert any(
-        "version '0.2' is not supported" in message
-        for message in _messages(replace(_valid_spec(), version="0.2"))
+        "version '0.3' is not supported" in message
+        for message in _messages(replace(_valid_spec(), version="0.3"))
     )
 
 
@@ -354,7 +354,7 @@ def test_validation_report_separates_severities() -> None:
 
 
 def test_validation_error_carries_all_diagnostics() -> None:
-    spec = replace(_valid_spec(), version="0.2", initial=InitialStateDecl())
+    spec = replace(_valid_spec(), version="0.3", initial=InitialStateDecl())
 
     with pytest.raises(ExperimentSpecValidationError) as exc_info:
         raise_for_invalid_experiment_spec(spec)

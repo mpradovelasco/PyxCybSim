@@ -117,6 +117,11 @@ def run_experiment_spec_file(
 
 
 def _require_executable_v01(spec: ExperimentSpec) -> None:
+    if spec.population is not None or spec.covariates:
+        raise ExperimentSpecExecutionError(
+            "Population materialization/lowering is available, but population execution "
+            "is not implemented until .experimentspec v0.2 phase 4."
+        )
     scaled_arms = tuple(
         f"{cohort.name}/{arm.name}"
         for cohort in spec.study.cohorts

@@ -1,4 +1,4 @@
-"""Lazy model resolution and model-bound validation for ``.experimentspec`` v0.1."""
+"""Lazy model resolution and model-bound validation for ``.experimentspec``."""
 
 from __future__ import annotations
 
@@ -354,7 +354,50 @@ def _validate_bound_contract(
                     )
 
     _validate_parameters_and_grids(spec, contract, issues)
+    _validate_population_contract(spec, contract, issues)
     _validate_absolute_dose_assignments(spec, issues)
+
+
+def _validate_population_contract(
+    spec: ExperimentSpec, contract: ResolvedModelContract, issues: _Issues
+) -> None:
+    population = spec.population
+    if population is None and not spec.covariates:
+        return
+    if not contract.parameter_names:
+        issues.error(
+            f"Model {contract.module!r} factory {contract.factory!r} variant "
+            f"{contract.variant!r} does not expose parameter names required for "
+            "v0.2 population validation.",
+            section="POPULATION",
+        )
+        return
+
+    parameter_names = set(contract.parameter_names)
+    available = _available(contract.parameter_names)
+    if population is not None:
+        for parameter in population.parameters:
+            if parameter.name not in parameter_names:
+                issues.error(
+                    f"Population parameter target {parameter.name!r} is not a parameter of "
+                    f"model {contract.module!r} factory {contract.factory!r} variant "
+                    f"{contract.variant!r}. Available parameters include: {available}.",
+                    section="POPULATION",
+                )
+
+    source_names = {covariate.name for covariate in spec.covariates}
+    if population is not None:
+        source_names.update(theta.name for theta in population.theta)
+        source_names.update(
+            name for random_effect in population.random_effects for name in random_effect.names
+        )
+    collisions = tuple(name for name in contract.parameter_names if name in source_names)
+    if collisions:
+        issues.error(
+            "Population source name(s) collide with model parameter names and are ambiguous: "
+            f"{', '.join(collisions)}. Use distinct theta, covariate, and random-effect names.",
+            section="POPULATION",
+        )
 
 
 def _validate_absolute_dose_assignments(spec: ExperimentSpec, issues: _Issues) -> None:

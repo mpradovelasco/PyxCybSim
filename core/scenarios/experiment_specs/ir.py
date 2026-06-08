@@ -66,6 +66,16 @@ class DoseAssignmentKind(StrEnum):
     SET_AMOUNT = "set_amount"
 
 
+class DistributionKind(StrEnum):
+    """Supported source-level population distribution families."""
+
+    NORMAL = "Normal"
+    LOGNORMAL = "LogNormal"
+    UNIFORM = "Uniform"
+    CATEGORICAL = "Categorical"
+    MVNORMAL = "MVNormal"
+
+
 @dataclass(frozen=True)
 class ModelRefDecl:
     """Reference to an existing model factory."""
@@ -304,6 +314,113 @@ class DatasetDecl:
 
 
 @dataclass(frozen=True)
+class CovariateDecl:
+    """Source-level covariate declaration without subject values."""
+
+    name: str
+    unit: str | None = None
+    required: bool = False
+    default: DeclaredValue | None = None
+    description: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "default", _freeze_declared(self.default))
+
+
+@dataclass(frozen=True)
+class ThetaDecl:
+    """Named fixed population value."""
+
+    name: str
+    value: DeclaredValue
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "value", _freeze_declared(self.value))
+
+
+@dataclass(frozen=True)
+class DistributionDecl:
+    """Immutable source-level distribution declaration."""
+
+    kind: DistributionKind
+    args: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "args",
+            MappingProxyType({key: _freeze_declared(value) for key, value in self.args.items()}),
+        )
+
+
+@dataclass(frozen=True)
+class RandomEffectDecl:
+    """One scalar or correlated group of named random effects."""
+
+    names: tuple[str, ...]
+    distribution: DistributionDecl
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "names", tuple(self.names))
+
+
+@dataclass(frozen=True)
+class ExpressionDecl:
+    """Inert source expression plus lexically referenced names."""
+
+    source: str
+    referenced_names: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "referenced_names", tuple(self.referenced_names))
+
+
+@dataclass(frozen=True)
+class PopulationParameterDecl:
+    """Named population parameter function retained as source text."""
+
+    name: str
+    expression: ExpressionDecl
+
+
+@dataclass(frozen=True)
+class PopulationSamplingDecl:
+    """Explicit reproducible population materialization settings."""
+
+    n: int
+    seed: int
+
+
+@dataclass(frozen=True)
+class PopulationCovariateDecl:
+    """Fixed or distributed source for one declared covariate."""
+
+    name: str
+    value: DeclaredValue | None = None
+    distribution: DistributionDecl | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "value", _freeze_declared(self.value))
+
+
+@dataclass(frozen=True)
+class PopulationDecl:
+    """Population declarations in source order."""
+
+    theta: tuple[ThetaDecl, ...] = ()
+    random_effects: tuple[RandomEffectDecl, ...] = ()
+    parameters: tuple[PopulationParameterDecl, ...] = ()
+    sampling: PopulationSamplingDecl | None = None
+    covariates: tuple[PopulationCovariateDecl, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "theta", tuple(self.theta))
+        object.__setattr__(self, "covariates", tuple(self.covariates))
+        object.__setattr__(self, "random_effects", tuple(self.random_effects))
+        object.__setattr__(self, "parameters", tuple(self.parameters))
+
+
+@dataclass(frozen=True)
 class ExperimentSpec:
     """Top-level immutable declaration for one simulation experiment."""
 
@@ -321,19 +438,33 @@ class ExperimentSpec:
     datasets: tuple[DatasetDecl, ...] = ()
     meta: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
     source_name: str | None = None
+    covariates: tuple[CovariateDecl, ...] = ()
+    population: PopulationDecl | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "regimens", tuple(self.regimens))
         object.__setattr__(self, "datasets", tuple(self.datasets))
+        object.__setattr__(self, "covariates", tuple(self.covariates))
         object.__setattr__(self, "meta", _freeze_mapping(self.meta))
+
+
+def _freeze_declared(value: DeclaredValue) -> DeclaredValue:
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze_declared(item) for key, item in value.items()})
+    if isinstance(value, tuple | list):
+        return tuple(_freeze_declared(item) for item in value)
+    return value
 
 
 __all__ = [
     "ArmDecl",
     "CohortDecl",
+    "CovariateDecl",
     "DatasetDecl",
     "DatasetSourceKind",
     "DatasetVariableDecl",
+    "DistributionDecl",
+    "DistributionKind",
     "DoseAssignmentDecl",
     "DoseAssignmentKind",
     "DoseEventDecl",
@@ -341,6 +472,7 @@ __all__ = [
     "ExecutionDecl",
     "ExperimentEngine",
     "ExperimentSpec",
+    "ExpressionDecl",
     "GridDecl",
     "InitialStateDecl",
     "InputOptionsDecl",
@@ -348,10 +480,16 @@ __all__ = [
     "OutputDecl",
     "OutputSourceKind",
     "ParameterOverrideDecl",
+    "PopulationDecl",
+    "PopulationCovariateDecl",
+    "PopulationParameterDecl",
+    "PopulationSamplingDecl",
+    "RandomEffectDecl",
     "RegimenDecl",
     "StudyDecl",
     "TimeGridDecl",
     "TimeGridKind",
+    "ThetaDecl",
     "UnitContextDecl",
     "VariableOutputDecl",
 ]

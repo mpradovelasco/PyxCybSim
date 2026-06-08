@@ -1,7 +1,8 @@
-"""Lightweight parser for the controlled ``.experimentspec`` v0.1 DSL."""
+"""Lightweight parser for the controlled ``.experimentspec`` DSL."""
 
 from __future__ import annotations
 
+import ast
 import re
 import shlex
 from collections.abc import Iterable
@@ -18,15 +19,19 @@ from .diagnostics import (
 from .ir import (
     ArmDecl,
     CohortDecl,
+    CovariateDecl,
     DatasetDecl,
     DatasetSourceKind,
     DatasetVariableDecl,
+    DistributionDecl,
+    DistributionKind,
     DoseAssignmentDecl,
     DoseEventDecl,
     DoseEventKind,
     ExecutionDecl,
     ExperimentEngine,
     ExperimentSpec,
+    ExpressionDecl,
     GridDecl,
     InitialStateDecl,
     InputOptionsDecl,
@@ -34,8 +39,14 @@ from .ir import (
     OutputDecl,
     OutputSourceKind,
     ParameterOverrideDecl,
+    PopulationCovariateDecl,
+    PopulationDecl,
+    PopulationParameterDecl,
+    PopulationSamplingDecl,
+    RandomEffectDecl,
     RegimenDecl,
     StudyDecl,
+    ThetaDecl,
     TimeGridDecl,
     TimeGridKind,
     UnitContextDecl,
@@ -53,18 +64,34 @@ _SUPPORTED_SECTIONS = {
     "EXECUTION",
     "OUTPUTS",
     "DATASETS",
+    "COVARIATES",
+    "POPULATION",
     "META",
 }
 _REQUIRED_SECTIONS = {"MODEL", "UNITS", "TIME", "INITIAL", "REGIMENS", "STUDY", "EXECUTION"}
 _RESERVED_SECTIONS = {
-    "COVARIATES": "v0.2",
-    "POPULATION": "v0.2",
     "DISTRIBUTIONS": "v0.2",
     "METRICS": "v0.3",
     "MODELICA": "v0.5",
 }
-_FORBIDDEN_INPUT = re.compile(r"\bu\s*\(|\bufun\b|\blambda\b|\bcallable\b|\bfunction\b", re.I)
+_FORBIDDEN_INPUT = re.compile(
+    r"\bu\s*\(|\bufun\b|\blambda\b|\bcallable\b|\bfunction\b|"
+    r"\beval\s*\(|\bexec\s*\(|\bimport\b",
+    re.I,
+)
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*\Z")
+_POPULATION_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+_EXPRESSION_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_EXPRESSION_CALL = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+_EXPRESSION_CHARS = re.compile(r"[A-Za-z0-9_+\-*/^().,\s]*\Z")
+_ALLOWED_EXPRESSION_FUNCTIONS = {"exp", "log", "sqrt", "min", "max", "clip"}
+_DISTRIBUTION_POSITIONAL_ARGS = {
+    DistributionKind.NORMAL: ("mean", "sd"),
+    DistributionKind.LOGNORMAL: ("meanlog", "sdlog"),
+    DistributionKind.UNIFORM: ("low", "high"),
+    DistributionKind.CATEGORICAL: ("values", "probabilities"),
+    DistributionKind.MVNORMAL: ("mean", "covariance"),
+}
 
 
 @dataclass(frozen=True)
@@ -103,6 +130,14 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
     missing = sorted(_REQUIRED_SECTIONS - sections.keys())
     if missing:
         context.error(f"Missing required section(s): {', '.join(missing)}.")
+    for section in ("COVARIATES", "POPULATION"):
+        if section in sections and version != "0.2":
+            context.error(
+                f"Section {section} is supported in .experimentspec v0.2 and is not "
+                f"supported by VERSION: {version}.",
+                _first(sections[section]),
+                section=section,
+            )
 
     return ExperimentSpec(
         name=experiment_name,
@@ -117,6 +152,8 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
         execution=_parse_execution(sections["EXECUTION"], context),
         outputs=_parse_outputs(sections.get("OUTPUTS"), context),
         datasets=_parse_datasets(sections.get("DATASETS"), context),
+        covariates=_parse_covariates(sections.get("COVARIATES"), context),
+        population=_parse_population(sections.get("POPULATION"), context),
         meta=_parse_assignments(sections.get("META", ()), context, section="META"),
         source_name=source_name,
     )
@@ -148,7 +185,8 @@ def _prepare_lines(text: str, context: _Context) -> tuple[_Line, ...]:
         line = _Line(number, indent, stripped)
         if _FORBIDDEN_INPUT.search(stripped):
             context.error(
-                "Free u(t) and callable-like input declarations are not supported in v0.1.",
+                "Free u(t) and callable-like input declarations are not supported in "
+                "declarative .experimentspec sources.",
                 line,
             )
         lines.append(line)
@@ -178,15 +216,18 @@ def _split_top_level(
             continue
         if line.indent == 0 and re.fullmatch(r"[A-Z_]+:", line.text):
             section = line.text[:-1]
+            if section not in _SUPPORTED_SECTIONS and section not in _RESERVED_SECTIONS:
+                if current_section in {"COVARIATES", "POPULATION"}:
+                    sections[current_section].append(line)
+                    continue
+                context.error(f"Unknown top-level section {section}.", line, section=section)
             if section in _RESERVED_SECTIONS:
                 context.error(
                     f"Section {section} is reserved for .experimentspec "
-                    f"{_RESERVED_SECTIONS[section]} and is not supported in v0.1.",
+                    f"{_RESERVED_SECTIONS[section]} and is not supported by this parser.",
                     line,
                     section=section,
                 )
-            if section not in _SUPPORTED_SECTIONS:
-                context.error(f"Unknown top-level section {section}.", line, section=section)
             if section in sections:
                 context.error(f"Duplicate top-level section {section}.", line, section=section)
             sections[section] = []
@@ -513,6 +554,308 @@ def _parse_execution(lines: tuple[_Line, ...], context: _Context) -> ExecutionDe
             values.get("return_params", "false"), _first(lines), context, "EXECUTION"
         ),
     )
+
+
+def _parse_covariates(
+    lines: tuple[_Line, ...] | None, context: _Context
+) -> tuple[CovariateDecl, ...]:
+    if lines is None:
+        return ()
+    covariates: list[CovariateDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*):", header.text)
+        if header.indent != 0 or match is None:
+            context.error("Expected covariate <name>: declaration.", header, section="COVARIATES")
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "covariate", "COVARIATES")
+        block, index = _indented_block(lines, index)
+        values = _parse_assignments(block, context, section="COVARIATES")
+        _reject_unknown_keys(
+            values,
+            {"unit", "required", "default", "description"},
+            block,
+            context,
+            section="COVARIATES",
+        )
+        covariates.append(
+            CovariateDecl(
+                name=name,
+                unit=str(values["unit"]) if "unit" in values else None,
+                required=_parse_bool(
+                    values.get("required", "false"), _first(block), context, "COVARIATES"
+                ),
+                default=values.get("default"),
+                description=_unquote(str(values["description"]))
+                if "description" in values
+                else None,
+            )
+        )
+    return tuple(covariates)
+
+
+def _parse_population(lines: tuple[_Line, ...] | None, context: _Context) -> PopulationDecl | None:
+    if lines is None:
+        return None
+    sampling: PopulationSamplingDecl | None = None
+    theta: tuple[ThetaDecl, ...] = ()
+    covariates: tuple[PopulationCovariateDecl, ...] = ()
+    random_effects: tuple[RandomEffectDecl, ...] = ()
+    parameters: tuple[PopulationParameterDecl, ...] = ()
+    seen: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        subsection = header.text[:-1].lower() if header.text.endswith(":") else ""
+        if header.indent != 0 or subsection not in {
+            "sampling",
+            "theta",
+            "covariates",
+            "random_effects",
+            "parameters",
+        }:
+            context.error(
+                "Expected POPULATION subsection sampling:, theta:, covariates:, "
+                "random_effects:, or parameters:.",
+                header,
+                section="POPULATION",
+            )
+        _reject_duplicate(subsection, seen, header, context, "population subsection", "POPULATION")
+        block, index = _indented_block(lines, index)
+        if subsection == "sampling":
+            values = _parse_assignments(block, context, section="POPULATION")
+            _require_keys(values, ("n", "seed"), block, context, section="POPULATION")
+            _reject_unknown_keys(values, {"n", "seed"}, block, context, section="POPULATION")
+            sampling = PopulationSamplingDecl(
+                n=_parse_int(str(values["n"]), _first(block), context, "POPULATION"),
+                seed=_parse_int(str(values["seed"]), _first(block), context, "POPULATION"),
+            )
+        elif subsection == "theta":
+            values = _parse_assignments(block, context, section="POPULATION")
+            theta = tuple(ThetaDecl(name, value) for name, value in values.items())
+        elif subsection == "covariates":
+            covariates = _parse_population_covariates(block, context)
+        elif subsection == "random_effects":
+            random_effects = _parse_random_effects(block, context)
+        else:
+            values = _parse_assignments(block, context, section="POPULATION")
+            parameters = tuple(
+                PopulationParameterDecl(
+                    name, _parse_expression(str(source), _first(block), context)
+                )
+                for name, source in values.items()
+            )
+    return PopulationDecl(
+        sampling=sampling,
+        theta=theta,
+        covariates=covariates,
+        random_effects=random_effects,
+        parameters=parameters,
+    )
+
+
+def _parse_population_covariates(
+    lines: tuple[_Line, ...], context: _Context
+) -> tuple[PopulationCovariateDecl, ...]:
+    declarations: list[PopulationCovariateDecl] = []
+    names: set[str] = set()
+    for text, line in _logical_distribution_lines(lines, context):
+        if "~" in text:
+            match = re.fullmatch(
+                r"([A-Za-z_][A-Za-z0-9_]*)\s*~\s*([A-Za-z]+)\s*\((.*)\)",
+                text,
+            )
+            if match is None:
+                context.error(
+                    "Expected population covariate as <name> = <value> or "
+                    "<name> ~ Distribution(...).",
+                    line,
+                    section="POPULATION",
+                )
+            name = match.group(1)
+            _reject_duplicate(name, names, line, context, "population covariate", "POPULATION")
+            declarations.append(
+                PopulationCovariateDecl(
+                    name=name,
+                    distribution=_parse_distribution(match.group(2), match.group(3), line, context),
+                )
+            )
+            continue
+        assignment = _assignment(line)
+        if assignment is None:
+            context.error(
+                "Expected population covariate as <name> = <value> or <name> ~ Distribution(...).",
+                line,
+                section="POPULATION",
+            )
+        name, value = assignment
+        _reject_duplicate(name, names, line, context, "population covariate", "POPULATION")
+        declarations.append(PopulationCovariateDecl(name=name, value=value))
+    return tuple(declarations)
+
+
+def _parse_random_effects(
+    lines: tuple[_Line, ...], context: _Context
+) -> tuple[RandomEffectDecl, ...]:
+    declarations: list[RandomEffectDecl] = []
+    names: set[str] = set()
+    for text, line in _logical_distribution_lines(lines, context):
+        match = re.fullmatch(
+            r"([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)"
+            r"\s*~\s*([A-Za-z]+)\s*\((.*)\)",
+            text,
+        )
+        if match is None:
+            context.error(
+                "Expected random effects as <name>[, <name>] ~ Distribution(...).",
+                line,
+                section="POPULATION",
+            )
+        declared_names = tuple(item.strip() for item in match.group(1).split(","))
+        for name in declared_names:
+            _reject_duplicate(name, names, line, context, "random-effect", "POPULATION")
+        distribution = _parse_distribution(match.group(2), match.group(3), line, context)
+        declarations.append(RandomEffectDecl(declared_names, distribution))
+    return tuple(declarations)
+
+
+def _logical_distribution_lines(
+    lines: tuple[_Line, ...], context: _Context
+) -> tuple[tuple[str, _Line], ...]:
+    statements: list[tuple[str, _Line]] = []
+    pieces: list[str] = []
+    first: _Line | None = None
+    depth = 0
+    for line in lines:
+        if first is None:
+            first = line
+        pieces.append(line.text)
+        depth += sum(line.text.count(char) for char in "([")
+        depth -= sum(line.text.count(char) for char in ")]")
+        if depth < 0:
+            context.error("Unbalanced distribution delimiters.", line, section="POPULATION")
+        if depth == 0:
+            statements.append((" ".join(pieces), first))
+            pieces = []
+            first = None
+    if pieces:
+        context.error("Unbalanced distribution delimiters.", first, section="POPULATION")
+    return tuple(statements)
+
+
+def _parse_distribution(
+    kind_text: str, args_text: str, line: _Line, context: _Context
+) -> DistributionDecl:
+    kind_by_lower = {kind.value.lower(): kind for kind in DistributionKind}
+    kind = kind_by_lower.get(kind_text.lower())
+    if kind is None:
+        context.error(f"Unsupported distribution {kind_text!r}.", line, section="POPULATION")
+    raw_args = _split_commas(args_text, line, context)
+    args: dict[str, object] = {}
+    named = tuple("=" in item for item in raw_args)
+    if any(named) and not all(named):
+        context.error(
+            "Distribution arguments cannot mix positional and named forms.",
+            line,
+            section="POPULATION",
+        )
+    if all(named):
+        for raw in raw_args:
+            key, value = (part.strip() for part in raw.split("=", 1))
+            if not _POPULATION_IDENTIFIER.fullmatch(key) or not value:
+                context.error("Malformed distribution argument.", line, section="POPULATION")
+            _store_unique(
+                args,
+                key,
+                _parse_distribution_value(value, line, context),
+                line,
+                context,
+                "POPULATION",
+            )
+    else:
+        keys = _DISTRIBUTION_POSITIONAL_ARGS[kind]
+        if len(raw_args) != len(keys):
+            context.error(
+                f"Distribution {kind.value} requires {len(keys)} arguments.",
+                line,
+                section="POPULATION",
+            )
+        args.update(
+            (key, _parse_distribution_value(value, line, context))
+            for key, value in zip(keys, raw_args, strict=True)
+        )
+    return DistributionDecl(kind, args)
+
+
+def _parse_distribution_value(value: str, line: _Line, context: _Context) -> object:
+    value = value.strip()
+    if value.startswith("["):
+        if not value.endswith("]"):
+            context.error("Malformed distribution list value.", line, section="POPULATION")
+        return tuple(
+            _parse_distribution_value(item, line, context)
+            for item in _split_commas(value[1:-1], line, context)
+        )
+    try:
+        literal = ast.literal_eval(value)
+    except (SyntaxError, ValueError):
+        if _POPULATION_IDENTIFIER.fullmatch(value):
+            return value
+        if re.fullmatch(
+            r"[+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:[eE][+-]?\d+)?"
+            r"\s+[A-Za-z_][A-Za-z0-9_/*^.\-\s]*",
+            value,
+        ):
+            return value
+        context.error(
+            f"Distribution value {value!r} must be a literal, quantity, or identifier.",
+            line,
+            section="POPULATION",
+        )
+    if isinstance(literal, str | int | float | bool):
+        return literal
+    context.error(
+        f"Distribution value {value!r} must be a scalar or bracketed list.",
+        line,
+        section="POPULATION",
+    )
+
+
+def _parse_expression(source: str, line: _Line | None, context: _Context) -> ExpressionDecl:
+    if (
+        not source.strip()
+        or not _EXPRESSION_CHARS.fullmatch(source)
+        or re.search(r"[A-Za-z_][A-Za-z0-9_]*\s*\.", source)
+    ):
+        context.error(
+            "Population parameter expressions may contain identifiers, numeric literals, "
+            "parentheses, commas, and + - * / ^ ** operators only.",
+            line,
+            section="POPULATION",
+        )
+    if source.count("(") != source.count(")"):
+        context.error("Population parameter expression has unbalanced parentheses.", line)
+    calls = set(_EXPRESSION_CALL.findall(source))
+    unsupported = sorted(calls - _ALLOWED_EXPRESSION_FUNCTIONS)
+    if unsupported:
+        context.error(
+            f"Population parameter expression uses unsupported function(s): "
+            f"{', '.join(unsupported)}.",
+            line,
+            section="POPULATION",
+        )
+    names = tuple(dict.fromkeys(_EXPRESSION_NAME.findall(source)))
+    return ExpressionDecl(source=source, referenced_names=names)
+
+
+def _unquote(value: str) -> str:
+    try:
+        literal = ast.literal_eval(value)
+    except (SyntaxError, ValueError):
+        return value
+    return literal if isinstance(literal, str) else value
 
 
 def _parse_outputs(lines: tuple[_Line, ...] | None, context: _Context) -> OutputDecl | None:

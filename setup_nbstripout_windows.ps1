@@ -211,7 +211,30 @@ $gitattributes = @"
 **/.ipynb_checkpoints/
 "@
 
-Set-Content -Path ".gitattributes" -Value $gitattributes -Encoding UTF8
+function Assert-GitAttributeLine {
+    param(
+        [string]$Path,
+        [string]$Line
+    )
+
+    if (-not (Test-Path $Path)) {
+        Exit-WithError ".gitattributes no existe. Créalo desde la plantilla canónica del proyecto."
+    }
+
+    $content = Get-Content $Path -ErrorAction Stop
+
+    if ($content -notcontains $Line) {
+        Write-Warn "Falta en .gitattributes: $Line"
+        Write-Warn "No se modifica automáticamente para no destruir reglas específicas del repositorio."
+    } else {
+        Write-Ok "Regla presente: $Line"
+    }
+}
+
+Assert-GitAttributeLine ".gitattributes" "*.ipynb filter=nbstripout diff=jupyternotebook merge=jupyternotebook"
+Assert-GitAttributeLine ".gitattributes" "experiments/**/results/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook"
+Assert-GitAttributeLine ".gitattributes" "experiments/**/tutorial/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook"
+
 Write-Ok ".gitattributes actualizado."
 
 # 14) Mostrar configuración efectiva

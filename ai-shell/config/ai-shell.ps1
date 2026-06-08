@@ -15,11 +15,4 @@ $Global:AiShell = @{
     DefaultEditProfile      = "refactor"
     DefaultArchitectProfile = "architect"
     AutoAcceptArchitect     = $false
-
-    CoreReadFiles           = @(
-        ".github\copilot-instructions.md",
-        "Ayuda_IA_PKMetrics.md",
-        "ai-shell\prompts\system\pyxcybsim-core.md",
-        "ai-shell\prompts\system\shared-coding-conventions.md"
-    )
 }

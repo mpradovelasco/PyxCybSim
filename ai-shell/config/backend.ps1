@@ -52,30 +52,6 @@ function Resolve-ExistingPathOrThrow {
     return (Resolve-Path -LiteralPath $PathValue).Path
 }
 
-function Resolve-PathRelativeToRepo {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$PathValue,
-
-        [Parameter(Mandatory = $true)]
-        [hashtable]$Config
-    )
-
-    if ([string]::IsNullOrWhiteSpace($PathValue)) {
-        return $null
-    }
-
-    if ([System.IO.Path]::IsPathRooted($PathValue)) {
-        return $PathValue
-    }
-
-    if ($Config.ContainsKey("RepoRoot") -and -not [string]::IsNullOrWhiteSpace($Config.RepoRoot)) {
-        return (Join-Path $Config.RepoRoot $PathValue)
-    }
-
-    return $PathValue
-}
-
 function Resolve-OptionalExistingPaths {
     param(
         [string[]]$Paths,
@@ -93,36 +69,6 @@ function Resolve-OptionalExistingPaths {
             continue
         }
         $resolved.Add((Resolve-ExistingPathOrThrow -PathValue $p -Label $Label))
-    }
-
-    return $resolved.ToArray()
-}
-
-function Resolve-ConfiguredReadFiles {
-    param(
-        [hashtable]$Config,
-        [object]$Paths,
-        [switch]$IgnoreMissing
-    )
-
-    $resolved = New-Object System.Collections.Generic.List[string]
-
-    if (-not $Paths) {
-        return @()
-    }
-
-    foreach ($p in @($Paths)) {
-        if ([string]::IsNullOrWhiteSpace([string]$p)) {
-            continue
-        }
-
-        $candidate = Resolve-PathRelativeToRepo -PathValue ([string]$p) -Config $Config
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-            $resolved.Add((Resolve-Path -LiteralPath $candidate).Path)
-        }
-        elseif (-not $IgnoreMissing.IsPresent) {
-            throw "Configured read file not found: $candidate"
-        }
     }
 
     return $resolved.ToArray()
@@ -148,23 +94,6 @@ function Get-ProfilePromptPath {
     }
 
     throw "Prompt profile not found: $candidate"
-}
-
-function Add-UniquePath {
-    param(
-        [Parameter(Mandatory = $true)]
-        [System.Collections.Generic.List[string]]$List,
-
-        [string]$PathValue
-    )
-
-    if ([string]::IsNullOrWhiteSpace($PathValue)) {
-        return
-    }
-
-    if (-not $List.Contains($PathValue)) {
-        $List.Add($PathValue)
-    }
 }
 
 function Write-AiShellWarning {
@@ -239,23 +168,11 @@ function Invoke-AiBackend {
             $aiderExe = Get-AiderExecutable
 
             $resolvedFiles = Resolve-OptionalExistingPaths -Paths $Files -Label "Editable file"
-            $resolvedUserReadFiles = Resolve-OptionalExistingPaths -Paths $ReadFiles -Label "Read-only file"
-
-            $allReadFiles = New-Object System.Collections.Generic.List[string]
-
-            if ($cfg.ContainsKey("CoreReadFiles")) {
-                foreach ($rf in (Resolve-ConfiguredReadFiles -Config $cfg -Paths $cfg.CoreReadFiles -IgnoreMissing)) {
-                    Add-UniquePath -List $allReadFiles -PathValue $rf
-                }
-            }
-
-            foreach ($rf in $resolvedUserReadFiles) {
-                Add-UniquePath -List $allReadFiles -PathValue $rf
-            }
+            $resolvedReadFiles = Resolve-OptionalExistingPaths -Paths $ReadFiles -Label "Read-only file"
 
             $profilePrompt = Get-ProfilePromptPath -Profile $Profile
             if ($profilePrompt) {
-                Add-UniquePath -List $allReadFiles -PathValue $profilePrompt
+                $resolvedReadFiles = @($resolvedReadFiles + $profilePrompt)
             }
 
             $aiderArgs = New-Object System.Collections.Generic.List[string]
@@ -267,7 +184,7 @@ function Invoke-AiBackend {
                 }
             }
 
-            foreach ($rf in $allReadFiles.ToArray()) {
+            foreach ($rf in $resolvedReadFiles) {
                 $aiderArgs.Add("--read")
                 $aiderArgs.Add($rf)
             }

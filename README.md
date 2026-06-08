@@ -65,16 +65,16 @@ python -m pip install -e ".[all]"
 This app. avoids the tracking of output modifications in Notebooks. Execute in PowerShell and from root of PyxCybSim:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
 ```
 
 If nbdime is required (to develop new notebooks) execute:
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\enable_nbdime.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1 -CondaEnv om_env
 ```
 And to disable:
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\disable_nbdime.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\disable_nbdime.ps1
 ```
 
 

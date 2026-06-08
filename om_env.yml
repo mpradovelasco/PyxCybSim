@@ -30,6 +30,7 @@ dependencies:
   - pytest
   - ruff
   - nbstripout
+  - nbdime
   - black
   - nbqa
   

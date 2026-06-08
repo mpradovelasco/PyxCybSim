@@ -72,6 +72,13 @@ If nbdime is required (to develop new notebooks) execute:
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1 -CondaEnv om_env
 ```
+**Or better:** 
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1 -CondaEnvPath "C:\DesarrolloyDatos\Areas\Working\Python\om_env"
+````
+substituting the last path by the absolute path of the equipment to find even from base environment.
+
 And to disable:
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\disable_nbdime.ps1

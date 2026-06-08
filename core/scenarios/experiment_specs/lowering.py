@@ -18,7 +18,14 @@ from .diagnostics import (
     ExperimentSpecError,
     ExperimentSpecValidationError,
 )
-from .ir import DoseEventKind, ExperimentSpec, TimeGridKind
+from .ir import (
+    DatasetSourceKind,
+    DatasetVariableDecl,
+    DoseEventKind,
+    ExperimentSpec,
+    OutputSourceKind,
+    TimeGridKind,
+)
 from .model_binding import (
     ResolvedModelContract,
     resolve_model_contract,
@@ -41,17 +48,52 @@ class LoweredOutputSpec:
 
 
 @dataclass(frozen=True)
+class LoweredDatasetVariableSpec:
+    """Trusted declarative extractor plan without a user-provided callable."""
+
+    name: str
+    source_kind: str
+    refs: tuple[str, ...]
+    target_unit: str | None = None
+    label: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "refs", tuple(self.refs))
+
+
+@dataclass(frozen=True)
 class LoweredDatasetSpec:
-    """Declarative dataset metadata retained without constructing a dataframe."""
+    """Deterministic plan for constructing one dataset/export artifact."""
 
     name: str
     kind: str
-    variables: tuple[str, ...]
+    variables: tuple[LoweredDatasetVariableSpec, ...]
+    id_from_meta: str
+    meta_cols: tuple[str, ...]
+    sample_times: tuple[float, ...] | None
+    sample_time_unit: str
+    tol: float
+    interp: str
     include_failed: bool
     include_dose_events: bool
+    observations: str | None = None
+    obs_var: str | None = None
+    conc_var: str | None = None
+    id_col: str = "ID"
+    time_col: str = "TIME"
+    include_tag: bool = True
+    expand_addl: bool = False
+    require_exportable_regimen: bool = True
+    dose_time_unit: str | None = None
+    dose_amount_unit: str | None = None
+    dose_rate_unit: str | None = None
+    include_unit_cols: bool = True
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "variables", tuple(self.variables))
+        object.__setattr__(self, "meta_cols", tuple(self.meta_cols))
+        if self.sample_times is not None:
+            object.__setattr__(self, "sample_times", tuple(self.sample_times))
 
 
 @dataclass(frozen=True)
@@ -83,6 +125,8 @@ class _DesignValue:
 
 _SYMBOLS_META_KEY = "_experimentspec_symbols"
 _ARM_SCALES_META_KEY = "_experimentspec_scale_by_tag"
+_SYNTHETIC_ROOT_NAME = "__experiment_root__"
+_SYNTHETIC_ROOT_META_KEY = "_experimentspec_synthetic_root"
 
 
 def lower_experiment_spec(
@@ -110,7 +154,7 @@ def lower_experiment_spec(
             )
         contract = report.contract
     else:
-        _require_single_cohort_root(spec)
+        _require_lowerable_study(spec)
         contract = resolve_model_contract(spec)
 
     try:
@@ -146,13 +190,17 @@ def lower_experiment_spec(
     )
 
 
-def _require_single_cohort_root(spec: ExperimentSpec) -> None:
-    """Enforce the v0.1 execution-readiness contract before runtime imports."""
+def _require_lowerable_study(spec: ExperimentSpec) -> None:
+    """Defensively enforce structural contracts when validation is bypassed."""
 
-    if len(spec.study.cohorts) > 1:
+    if not spec.study.cohorts:
         raise ExperimentSpecLoweringError(
-            "Cannot lower .experimentspec v0.1 with multiple top-level cohorts; "
-            "the current StudyPlan compiler expects one root."
+            "Cannot lower .experimentspec v0.1 without a top-level cohort."
+        )
+    if any(cohort.name == _SYNTHETIC_ROOT_NAME for cohort in spec.study.cohorts):
+        raise ExperimentSpecLoweringError(
+            f"Cohort name {_SYNTHETIC_ROOT_NAME!r} is reserved for the internal "
+            ".experimentspec synthetic study root."
         )
 
 
@@ -311,6 +359,14 @@ def _lower_study(
     levels = tuple(
         _lower_cohort(cohort, regimens, study_api, spec) for cohort in spec.study.cohorts
     )
+    if len(levels) > 1:
+        levels = (
+            study_api.cohort(
+                _SYNTHETIC_ROOT_NAME,
+                meta={_SYNTHETIC_ROOT_META_KEY: True},
+                children=levels,
+            ),
+        )
     return study_api.StudyPlan(levels=levels, execution=execution_policy)
 
 
@@ -448,19 +504,74 @@ def _lower_outputs(spec: ExperimentSpec) -> tuple[LoweredOutputSpec, ...]:
 
 
 def _lower_datasets(spec: ExperimentSpec) -> tuple[LoweredDatasetSpec, ...]:
+    output_by_name = {
+        variable.name: variable
+        for variable in (() if spec.outputs is None else spec.outputs.variables)
+    }
     return tuple(
         LoweredDatasetSpec(
             name=dataset.name,
             kind=dataset.kind,
-            variables=dataset.variables,
+            variables=tuple(
+                _lower_dataset_variable(variable, output_by_name) for variable in dataset.variables
+            ),
+            id_from_meta=dataset.id_from_meta,
+            meta_cols=dataset.meta_cols,
+            sample_times=dataset.sample_times,
+            sample_time_unit=spec.units.time,
+            tol=float(dataset.tol),
+            interp=dataset.interp,
             include_failed=dataset.include_failed,
             include_dose_events=dataset.include_dose_events,
+            observations=dataset.observations,
+            obs_var=dataset.obs_var,
+            conc_var=dataset.conc_var,
+            id_col=dataset.id_col,
+            time_col=dataset.time_col,
+            include_tag=dataset.include_tag,
+            expand_addl=dataset.expand_addl,
+            require_exportable_regimen=dataset.require_exportable_regimen,
+            dose_time_unit=dataset.dose_time_unit,
+            dose_amount_unit=dataset.dose_amount_unit,
+            dose_rate_unit=dataset.dose_rate_unit,
+            include_unit_cols=dataset.include_unit_cols,
         )
         for dataset in spec.datasets
     )
 
 
+def _lower_dataset_variable(
+    variable: DatasetVariableDecl | str,
+    output_by_name: Mapping[str, Any],
+) -> LoweredDatasetVariableSpec:
+    if isinstance(variable, DatasetVariableDecl):
+        return LoweredDatasetVariableSpec(
+            name=variable.name,
+            source_kind=variable.source_kind.value,
+            refs=variable.refs,
+            target_unit=variable.target_unit,
+            label=variable.label,
+        )
+    output = output_by_name.get(variable)
+    if output is None:
+        raise ExperimentSpecLoweringError(
+            f"Legacy dataset variable {variable!r} does not resolve to a declared output."
+        )
+    source_kind = (
+        DatasetSourceKind.OUTPUT.value
+        if output.source_kind == OutputSourceKind.OBSERVABLE
+        else DatasetSourceKind.STATE.value
+    )
+    return LoweredDatasetVariableSpec(
+        name=output.name,
+        source_kind=source_kind,
+        refs=(output.source_name,),
+        target_unit=output.unit,
+    )
+
+
 def _provenance(spec: ExperimentSpec) -> Mapping[str, Any]:
+    synthetic_root_used = len(spec.study.cohorts) > 1
     return {
         "experiment_name": spec.name,
         "experiment_version": spec.version,
@@ -472,6 +583,11 @@ def _provenance(spec: ExperimentSpec) -> Mapping[str, Any]:
         "compile_inputs_from": spec.execution.compile_inputs_from,
         "group_by": spec.execution.group_by,
         "return_params": spec.execution.return_params,
+        "synthetic_root_used": synthetic_root_used,
+        "synthetic_root_name": _SYNTHETIC_ROOT_NAME if synthetic_root_used else None,
+        "top_level_user_cohorts": tuple(cohort.name for cohort in spec.study.cohorts),
+        "dataset_names": tuple(dataset.name for dataset in spec.datasets),
+        "dataset_sample_time_unit": spec.units.time if spec.datasets else None,
     }
 
 
@@ -517,6 +633,7 @@ def _optional_magnitude(value: Any, unit: Any, ureg: Any, label: str) -> float |
 __all__ = [
     "ExperimentSpecLoweringError",
     "LoweredDatasetSpec",
+    "LoweredDatasetVariableSpec",
     "LoweredExperiment",
     "LoweredOutputSpec",
     "lower_experiment_spec",

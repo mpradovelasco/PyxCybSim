@@ -8,6 +8,7 @@ import pytest
 
 from core.scenarios.experiment_specs import (
     ExperimentRunResult,
+    ExperimentSpecDatasetError,
     ExperimentSpecExecutionError,
     ExperimentSpecValidationError,
     LoweredExperiment,
@@ -76,6 +77,93 @@ SCALED_DOSE_SPEC = FIXED_DOSE_SPEC.replace(
     "      regimen = iv\n      scale tag iv by D\n",
 )
 
+MULTI_ROOT_SPEC = FIXED_DOSE_SPEC.replace(
+    """\
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+""",
+    """\
+STUDY:
+cohort healthy:
+  overrides:
+    CL = 1.2 L/h
+
+  arms:
+    arm IV:
+      regimen = iv
+
+cohort impaired:
+  overrides:
+    CL = 0.6 L/h
+
+  arms:
+    arm IV:
+      regimen = iv
+""",
+)
+
+DATASET_SPEC = (
+    FIXED_DOSE_SPEC
+    + """\
+
+DATASETS:
+dataset observations:
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  sample_times = [0, 0.5, 2, 4]
+  interp = linear
+  tol = 1e-9
+  variables:
+    Cp_obs = output:Cp unit=mg/L label="Central concentration"
+    Ac_state = state:Ac unit=mg label="Central amount"
+
+dataset amounts:
+  id_from_meta = arm
+  meta_cols = [cohort, arm]
+  sample_times = [0, 0.5, 4]
+  interp = zoh
+  variables:
+    A_systemic = state_sum:Ac,Ap unit=mg label="Systemic amount"
+"""
+)
+
+MULTI_ROOT_DATASET_SPEC = (
+    MULTI_ROOT_SPEC
+    + """\
+
+DATASETS:
+dataset observations:
+  id_from_meta = arm
+  meta_cols = [cohort, arm]
+  sample_times = [0, 2, 4]
+  variables:
+    Ac_state = state:Ac unit=mg
+"""
+)
+
+LEGACY_DATASET_SPEC = (
+    FIXED_DOSE_SPEC
+    + """\
+
+OUTPUTS:
+variables:
+  Cp:
+    source = observable
+    unit = mg/L
+  Ac:
+    source = state
+    unit = mg
+
+DATASETS:
+long:
+  variables = [Cp, Ac]
+  include_failed = false
+"""
+)
+
 
 def _spec():
     return parse_experiment_spec(FIXED_DOSE_SPEC, source_name="fixed.experimentspec")
@@ -119,6 +207,100 @@ def test_real_fixed_dose_experiment_executes_through_existing_backend() -> None:
     assert outcome.case.meta["dose_events"][0].amt == pytest.approx(10.0)
     assert outcome.case.meta["dose_input_options"].bolus_mode == "state_jump"
     assert outcome.case.meta["experimentspec_provenance"]["experiment_name"] == result.spec.name
+    assert result.datasets == {}
+
+
+def test_declared_datasets_are_constructed_from_existing_outcomes() -> None:
+    result = run_experiment_spec(DATASET_SPEC)
+
+    assert tuple(result.datasets) == ("observations", "amounts")
+    observations = result.datasets["observations"]
+    amounts = result.datasets["amounts"]
+    assert tuple(observations["VAR"].unique()) == ("Cp_obs", "Ac_state")
+    assert tuple(amounts["VAR"].unique()) == ("A_systemic",)
+    assert set(observations["cohort"]) == {"nominal"}
+    assert set(observations["arm"]) == {"IV"}
+    assert set(observations["regimen"]) == {"iv"}
+    assert np.isfinite(observations["VALUE"]).all()
+    assert np.isfinite(amounts["VALUE"]).all()
+    assert set(observations["UNIT"]) == {"milligram / liter", "milligram"}
+    assert set(amounts["UNIT"]) == {"milligram"}
+    assert tuple(observations["TIME"].unique()) == (0.0, 0.5, 2.0, 4.0)
+    assert tuple(amounts["TIME"].unique()) == (0.0, 0.5, 4.0)
+    systemic = amounts.loc[amounts["VAR"] == "A_systemic"].set_index("TIME")["VALUE"]
+    assert systemic.loc[0.5] == pytest.approx(systemic.loc[0.0])
+
+
+def test_legacy_dataset_grammar_constructs_declared_outputs() -> None:
+    result = run_experiment_spec(LEGACY_DATASET_SPEC)
+
+    assert tuple(result.datasets) == ("long",)
+    assert tuple(result.datasets["long"]["VAR"].unique()) == ("Cp", "Ac")
+
+
+def test_observable_extractor_requires_explicit_model_observable() -> None:
+    text = DATASET_SPEC.replace("output:Cp", "output:Cp_inferred")
+
+    with pytest.raises(ExperimentSpecValidationError) as exc_info:
+        run_experiment_spec(text)
+
+    assert any("unknown observable" in issue.message for issue in exc_info.value.diagnostics)
+
+
+def test_multi_root_dataset_preserves_user_cohorts_and_hides_synthetic_root() -> None:
+    result = run_experiment_spec(MULTI_ROOT_DATASET_SPEC)
+    dataframe = result.datasets["observations"]
+
+    assert set(dataframe["cohort"]) == {"healthy", "impaired"}
+    assert "__experiment_root__" not in dataframe.columns
+    assert (
+        not dataframe.astype(str)
+        .apply(lambda column: column.str.contains("__experiment_root__", regex=False).any())
+        .any()
+    )
+
+
+def test_missing_metadata_column_raises_dataset_error() -> None:
+    text = DATASET_SPEC.replace(
+        "meta_cols = [cohort, arm, regimen]",
+        "meta_cols = [cohort, missing_key]",
+    )
+
+    with pytest.raises(ExperimentSpecDatasetError, match="missing_key"):
+        run_experiment_spec(text)
+
+
+def test_incompatible_dataset_target_unit_raises_dataset_error() -> None:
+    text = DATASET_SPEC.replace("Ac_state = state:Ac unit=mg", "Ac_state = state:Ac unit=h")
+
+    with pytest.raises(ExperimentSpecDatasetError, match="Ac_state|dataset 'observations'"):
+        run_experiment_spec(text)
+
+
+def test_real_multi_root_experiment_executes_through_existing_backend() -> None:
+    result = run_experiment_spec(MULTI_ROOT_SPEC)
+
+    assert result.lowered.provenance["synthetic_root_used"] is True
+    assert len(result.outcomes) == 2
+    assert all(isinstance(outcome, ResultCase) for outcome in result.outcomes)
+    assert not any(isinstance(outcome, FailedCase) for outcome in result.outcomes)
+
+    cohort_names = {
+        next(name for name, _, _ in outcome.case.meta["path"] if name in {"healthy", "impaired"})
+        for outcome in result.outcomes
+    }
+    assert cohort_names == {"healthy", "impaired"}
+    for outcome in result.outcomes:
+        path_names = tuple(name for name, _, _ in outcome.case.meta["path"])
+        assert path_names[0] == "__experiment_root__"
+        assert path_names[1] in cohort_names
+        assert outcome.case.meta["_experimentspec_synthetic_root"] is True
+        assert outcome.case.meta["dose_events"][0].cmt == 1
+        assert outcome.case.meta["dose_events"][0].amt == pytest.approx(10.0)
+        assert outcome.case.meta["dose_input_options"].bolus_mode == "state_jump"
+        assert np.isfinite(outcome.result.A.magnitude).all()
+    assert result.lowered.study_plan.execution.compile_inputs_from == "dose_events"
+    assert result.lowered.study_plan.execution.group_by == "regimen"
 
 
 def test_run_experiment_spec_file_executes_utf8_file(tmp_path) -> None:

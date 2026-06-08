@@ -15,7 +15,7 @@ from .diagnostics import (
     SourceLocation,
     SourceSpan,
 )
-from .ir import ExperimentSpec, OutputSourceKind
+from .ir import DatasetSourceKind, DatasetVariableDecl, ExperimentSpec, OutputSourceKind
 from .validator import ValidationReport, validate_experiment_spec
 
 
@@ -324,6 +324,28 @@ def _validate_bound_contract(
                     f"{available_observables}.",
                     section="OUTPUTS",
                 )
+
+    available_observables = _available(contract.observable_names)
+    for dataset in spec.datasets:
+        for variable in dataset.variables:
+            if not isinstance(variable, DatasetVariableDecl):
+                continue
+            if variable.source_kind in {DatasetSourceKind.STATE, DatasetSourceKind.STATE_SUM}:
+                for ref in variable.refs:
+                    if ref not in state_set:
+                        issues.error(
+                            f"Dataset variable {variable.name!r} references unknown state {ref!r}. "
+                            f"Available states: {available_states}.",
+                            section="DATASETS",
+                        )
+            elif variable.source_kind == DatasetSourceKind.OUTPUT:
+                ref = variable.refs[0] if variable.refs else ""
+                if ref not in contract.observable_names:
+                    issues.error(
+                        f"Dataset variable {variable.name!r} references unknown observable {ref!r}. "
+                        f"Available observables: {available_observables}.",
+                        section="DATASETS",
+                    )
 
     _validate_parameters_and_grids(spec, contract, issues)
 

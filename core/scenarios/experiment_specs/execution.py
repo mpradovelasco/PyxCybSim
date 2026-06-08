@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from .datasets import ExperimentDatasetArtifact, build_experiment_dataset_artifacts
 from .diagnostics import ExperimentSpecError
 from .ir import ExperimentSpec
 from .lowering import LoweredExperiment, lower_experiment_spec
@@ -27,10 +28,18 @@ class ExperimentRunResult:
     lowered: LoweredExperiment
     outcomes: tuple[Any, ...]
     provenance: Mapping[str, Any]
+    datasets: Mapping[str, Any] = field(default_factory=dict)
+    dataset_artifacts: Mapping[str, ExperimentDatasetArtifact] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "outcomes", tuple(self.outcomes))
         object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+        object.__setattr__(self, "datasets", MappingProxyType(dict(self.datasets)))
+        object.__setattr__(
+            self,
+            "dataset_artifacts",
+            MappingProxyType(dict(self.dataset_artifacts)),
+        )
 
 
 def prepare_experiment(
@@ -81,11 +90,19 @@ def run_experiment_spec(
         )
     provenance = dict(lowered.provenance)
     provenance["execution_backend"] = "run_study"
+    artifacts = build_experiment_dataset_artifacts(lowered, outcomes)
+    datasets = {
+        name: artifact.tables["data"]
+        for name, artifact in artifacts.items()
+        if artifact.kind == "long"
+    }
     return ExperimentRunResult(
         spec=lowered.spec,
         lowered=lowered,
         outcomes=tuple(outcomes),
         provenance=provenance,
+        datasets=datasets,
+        dataset_artifacts=artifacts,
     )
 
 

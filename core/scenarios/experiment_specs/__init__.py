@@ -6,6 +6,12 @@ It does not define models or import experiment execution infrastructure.
 
 from __future__ import annotations
 
+from .datasets import (
+    ExperimentDatasetArtifact,
+    ExperimentSpecDatasetError,
+    build_experiment_dataset_artifacts,
+    build_experiment_datasets,
+)
 from .diagnostics import (
     DiagnosticSeverity,
     ExperimentSpecDiagnostic,
@@ -26,6 +32,8 @@ from .ir import (
     ArmDecl,
     CohortDecl,
     DatasetDecl,
+    DatasetSourceKind,
+    DatasetVariableDecl,
     DoseEventDecl,
     DoseEventKind,
     ExecutionDecl,
@@ -48,6 +56,7 @@ from .ir import (
 from .lowering import (
     ExperimentSpecLoweringError,
     LoweredDatasetSpec,
+    LoweredDatasetVariableSpec,
     LoweredExperiment,
     LoweredOutputSpec,
     lower_experiment_spec,
@@ -66,6 +75,8 @@ __all__ = [
     "ArmDecl",
     "CohortDecl",
     "DatasetDecl",
+    "DatasetSourceKind",
+    "DatasetVariableDecl",
     "DiagnosticSeverity",
     "DoseEventDecl",
     "DoseEventKind",
@@ -73,6 +84,7 @@ __all__ = [
     "ExperimentEngine",
     "ExperimentSpec",
     "ExperimentSpecDiagnostic",
+    "ExperimentSpecDatasetError",
     "ExperimentSpecError",
     "ExperimentSpecExecutionError",
     "ExperimentSpecLoweringError",
@@ -82,7 +94,9 @@ __all__ = [
     "InitialStateDecl",
     "InputOptionsDecl",
     "ExperimentRunResult",
+    "ExperimentDatasetArtifact",
     "LoweredDatasetSpec",
+    "LoweredDatasetVariableSpec",
     "LoweredExperiment",
     "LoweredOutputSpec",
     "ModelRefDecl",
@@ -111,4 +125,6 @@ __all__ = [
     "run_experiment_spec_file",
     "validate_experiment_spec",
     "validate_experiment_spec_model_bound",
+    "build_experiment_datasets",
+    "build_experiment_dataset_artifacts",
 ]

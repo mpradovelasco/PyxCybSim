@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,8 @@ from .ir import (
     ArmDecl,
     CohortDecl,
     DatasetDecl,
+    DatasetSourceKind,
+    DatasetVariableDecl,
     DoseEventDecl,
     DoseEventKind,
     ExecutionDecl,
@@ -552,44 +555,246 @@ def _parse_datasets(lines: tuple[_Line, ...] | None, context: _Context) -> tuple
     index = 0
     while index < len(lines):
         header = lines[index]
-        match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_.-]*):", header.text)
+        match = re.fullmatch(r"(?:dataset\s+)?([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
         if header.indent != 0 or match is None:
             context.error("Expected dataset <name>: declaration.", header, section="DATASETS")
         name = match.group(1)
         _reject_duplicate(name, names, header, context, "dataset", "DATASETS")
         block, index = _indented_block(lines, index)
-        values = _parse_assignments(block, context, section="DATASETS")
-        _require_keys(values, ("variables",), block, context, section="DATASETS")
+        values: dict[str, object] = {}
+        variables: tuple[DatasetVariableDecl, ...] | None = None
+        block_index = 0
+        while block_index < len(block):
+            line = block[block_index]
+            if line.text.lower() == "variables:":
+                if variables is not None:
+                    context.error("Duplicate dataset variables block.", line, section="DATASETS")
+                variable_block, block_index = _indented_block(block, block_index)
+                variables = _parse_dataset_variables(variable_block, context)
+                continue
+            assignment = _assignment(line)
+            if assignment is None:
+                context.error("Unknown dataset declaration.", line, section="DATASETS")
+            _store_unique(values, assignment[0], assignment[1], line, context, "DATASETS")
+            block_index += 1
+        kind = str(values.get("kind", "long")).lower()
+        if kind == "long" and variables is None and "variables" not in values:
+            context.error(
+                "Long dataset requires a variables declaration.", header, section="DATASETS"
+            )
         _reject_unknown_keys(
             values,
-            {"kind", "variables", "include_failed", "include_dose_events"},
+            {
+                "kind",
+                "variables",
+                "id_from_meta",
+                "meta_cols",
+                "sample_times",
+                "tol",
+                "interp",
+                "include_failed",
+                "include_dose_events",
+                "observations",
+                "obs_var",
+                "conc_var",
+                "id_col",
+                "time_col",
+                "include_tag",
+                "expand_addl",
+                "require_exportable_regimen",
+                "dose_time_unit",
+                "dose_amount_unit",
+                "dose_rate_unit",
+                "include_unit_cols",
+            },
             block,
             context,
             section="DATASETS",
         )
-        variables, unit = _parse_list_value(
-            str(values["variables"]), _first(block), context, "DATASETS"
-        )
-        if unit:
-            context.error(
-                "Dataset variable lists cannot have a trailing unit.",
-                _first(block),
-                section="DATASETS",
+        parsed_variables: tuple[DatasetVariableDecl | str, ...]
+        if variables is not None:
+            parsed_variables = variables
+        elif "variables" in values:
+            legacy_variables, unit = _parse_list_value(
+                str(values["variables"]), _first(block), context, "DATASETS"
             )
+            if unit:
+                context.error(
+                    "Dataset variable lists cannot have a trailing unit.",
+                    _first(block),
+                    section="DATASETS",
+                )
+            parsed_variables = tuple(str(value) for value in legacy_variables)
+        else:
+            parsed_variables = ()
+        meta_cols = _parse_optional_string_list(values.get("meta_cols"), block, context)
+        sample_times = _parse_optional_float_list(values.get("sample_times"), block, context)
         datasets.append(
             DatasetDecl(
                 name=name,
-                kind=str(values.get("kind", name)),
-                variables=tuple(str(value) for value in variables),
+                kind=kind,
+                variables=parsed_variables,
+                id_from_meta=str(values.get("id_from_meta", "subject_id")),
+                meta_cols=meta_cols,
+                sample_times=sample_times,
+                tol=_parse_float(values.get("tol", "0"), _first(block), context, "DATASETS"),
+                interp=str(values.get("interp", "linear")).lower(),
                 include_failed=_parse_bool(
                     values.get("include_failed", "false"), _first(block), context, "DATASETS"
                 ),
                 include_dose_events=_parse_bool(
                     values.get("include_dose_events", "false"), _first(block), context, "DATASETS"
                 ),
+                observations=str(values["observations"]) if "observations" in values else None,
+                obs_var=str(values["obs_var"]) if "obs_var" in values else None,
+                conc_var=str(values["conc_var"]) if "conc_var" in values else None,
+                id_col=str(values.get("id_col", "ID")),
+                time_col=str(values.get("time_col", "TIME")),
+                include_tag=_parse_bool(
+                    values.get("include_tag", "true"), _first(block), context, "DATASETS"
+                ),
+                expand_addl=_parse_bool(
+                    values.get("expand_addl", "false"), _first(block), context, "DATASETS"
+                ),
+                require_exportable_regimen=_parse_bool(
+                    values.get("require_exportable_regimen", "true"),
+                    _first(block),
+                    context,
+                    "DATASETS",
+                ),
+                dose_time_unit=str(values["dose_time_unit"])
+                if "dose_time_unit" in values
+                else None,
+                dose_amount_unit=(
+                    str(values["dose_amount_unit"]) if "dose_amount_unit" in values else None
+                ),
+                dose_rate_unit=str(values["dose_rate_unit"])
+                if "dose_rate_unit" in values
+                else None,
+                include_unit_cols=_parse_bool(
+                    values.get("include_unit_cols", "true"), _first(block), context, "DATASETS"
+                ),
             )
         )
     return tuple(datasets)
+
+
+def _parse_dataset_variables(
+    lines: tuple[_Line, ...], context: _Context
+) -> tuple[DatasetVariableDecl, ...]:
+    variables: list[DatasetVariableDecl] = []
+    names: set[str] = set()
+    for line in lines:
+        assignment = _assignment(line)
+        if assignment is None:
+            context.error(
+                "Dataset variables must use name = extractor syntax.", line, section="DATASETS"
+            )
+        name, declaration = assignment
+        _reject_duplicate(name, names, line, context, "dataset variable", "DATASETS")
+        try:
+            tokens = shlex.split(declaration)
+        except ValueError as exc:
+            context.error(
+                f"Malformed dataset variable declaration: {exc}", line, section="DATASETS"
+            )
+        if not tokens:
+            context.error("Dataset variable extractor is required.", line, section="DATASETS")
+        source_token = tokens[0]
+        options: dict[str, str] = {}
+        for token in tokens[1:]:
+            if "=" not in token:
+                context.error(
+                    f"Unsupported dataset variable option {token!r}.", line, section="DATASETS"
+                )
+            key, value = token.split("=", 1)
+            if key not in {"unit", "label"} or not value or key in options:
+                context.error(
+                    f"Unsupported or duplicate dataset variable option {key!r}.",
+                    line,
+                    section="DATASETS",
+                )
+            options[key] = value
+        source_kind, refs = _parse_dataset_extractor(source_token, line, context)
+        variables.append(
+            DatasetVariableDecl(
+                name=name,
+                source_kind=source_kind,
+                refs=refs,
+                target_unit=options.get("unit"),
+                label=options.get("label"),
+            )
+        )
+    return tuple(variables)
+
+
+def _parse_dataset_extractor(
+    token: str, line: _Line, context: _Context
+) -> tuple[DatasetSourceKind, tuple[str, ...]]:
+    if token == "state_total":
+        context.error(
+            "Dataset extractor state_total is not supported in v0.1 because the model "
+            "contract does not define an unambiguous total-state set; use explicit "
+            "state_sum:<state>,<state>,....",
+            line,
+            section="DATASETS",
+        )
+    match = re.fullmatch(r"(output|state|state_sum):(.+)", token)
+    if match is None:
+        context.error(
+            f"Unsupported dataset extractor syntax {token!r}; expected output:<name>, "
+            "state:<name> or state_sum:<name>,<name>,....",
+            line,
+            section="DATASETS",
+        )
+    kind_text, refs_text = match.groups()
+    refs = tuple(ref.strip() for ref in refs_text.split(",") if ref.strip())
+    if not refs or any(not _IDENTIFIER.fullmatch(ref) for ref in refs):
+        context.error("Dataset extractor references must be identifiers.", line, section="DATASETS")
+    kind = DatasetSourceKind(kind_text)
+    if kind in {DatasetSourceKind.OUTPUT, DatasetSourceKind.STATE} and len(refs) != 1:
+        context.error(
+            f"Dataset extractor {kind.value} requires exactly one reference.",
+            line,
+            section="DATASETS",
+        )
+    if kind is DatasetSourceKind.STATE_SUM and len(refs) < 2:
+        context.error(
+            "Dataset extractor state_sum requires at least two state references.",
+            line,
+            section="DATASETS",
+        )
+    return kind, refs
+
+
+def _parse_optional_string_list(
+    value: object | None,
+    lines: tuple[_Line, ...],
+    context: _Context,
+) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    items, unit = _parse_list_value(str(value), _first(lines), context, "DATASETS")
+    if unit:
+        context.error(
+            "Metadata columns cannot have a trailing unit.", _first(lines), section="DATASETS"
+        )
+    return tuple(items)
+
+
+def _parse_optional_float_list(
+    value: object | None,
+    lines: tuple[_Line, ...],
+    context: _Context,
+) -> tuple[float, ...] | None:
+    if value is None:
+        return None
+    items, unit = _parse_list_value(str(value), _first(lines), context, "DATASETS")
+    if unit:
+        context.error(
+            "Dataset sample_times cannot have a trailing unit.", _first(lines), section="DATASETS"
+        )
+    return tuple(_parse_float(item, _first(lines), context, "DATASETS") for item in items)
 
 
 def _parse_colon_values(
@@ -695,6 +900,13 @@ def _parse_int(value: str, line: _Line, context: _Context, section: str) -> int:
         return int(value)
     except ValueError:
         context.error(f"Expected an integer, got {value!r}.", line, section=section)
+
+
+def _parse_float(value: object, line: _Line, context: _Context, section: str) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        context.error(f"Expected a number, got {value!r}.", line, section=section)
 
 
 def _indented_block(lines: tuple[_Line, ...], index: int) -> tuple[tuple[_Line, ...], int]:

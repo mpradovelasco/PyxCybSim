@@ -7,6 +7,9 @@ from pathlib import Path
 import pytest
 
 from core.scenarios.experiment_specs import (
+    DatasetDecl,
+    DatasetSourceKind,
+    DatasetVariableDecl,
     DiagnosticSeverity,
     DoseEventDecl,
     ExperimentSpecDiagnostic,
@@ -118,21 +121,93 @@ def test_canonical_parsed_spec_validates_and_raise_helper_does_not_raise() -> No
     raise_for_invalid_experiment_spec(spec)
 
 
-def test_multiple_top_level_cohorts_are_rejected_for_v0_1_execution_readiness() -> None:
+def test_multiple_top_level_cohorts_are_valid_with_synthetic_root_lowering() -> None:
     spec = _valid_spec()
     nominal = spec.study.cohorts[0]
     alternate = replace(nominal, name="alternate")
 
     report = validate_experiment_spec(replace(spec, study=StudyDecl(cohorts=(nominal, alternate))))
-    message = next(
-        issue.message for issue in report.errors if "top-level cohort root" in issue.message
-    )
+
+    assert report.ok
+
+
+def test_zero_top_level_cohorts_remains_invalid() -> None:
+    report = validate_experiment_spec(replace(_valid_spec(), study=StudyDecl(cohorts=())))
 
     assert not report.ok
-    assert "v0.1" in message
-    assert "exactly one top-level cohort root" in message
-    assert "current StudyPlan compiler expects one root" in message
-    assert "Found 2 roots: nominal, alternate" in message
+    assert any("At least one cohort is required" in issue.message for issue in report.errors)
+
+
+def test_synthetic_root_name_is_reserved() -> None:
+    spec = _valid_spec()
+    reserved = replace(spec.study.cohorts[0], name="__experiment_root__")
+
+    report = validate_experiment_spec(replace(spec, study=StudyDecl(cohorts=(reserved,))))
+
+    assert not report.ok
+    assert any(
+        "__experiment_root__" in issue.message and "reserved" in issue.message
+        for issue in report.errors
+    )
+
+
+def test_declarative_dataset_validation_rejects_invalid_fields() -> None:
+    spec = _valid_spec()
+    variable = DatasetVariableDecl("value", DatasetSourceKind.STATE, ("Ac",))
+    datasets = (
+        DatasetDecl(
+            "observations",
+            variables=(variable, variable),
+            meta_cols=("arm", "arm"),
+            tol=-1.0,
+            interp="nearest",
+        ),
+        DatasetDecl("observations", variables=(variable,)),
+    )
+
+    messages = _messages(replace(spec, datasets=datasets))
+
+    assert any("Duplicate dataset name" in message for message in messages)
+    assert any("Duplicate dataset variable" in message for message in messages)
+    assert any("metadata column" in message and "Duplicate" in message for message in messages)
+    assert any("tol must be finite and non-negative" in message for message in messages)
+    assert any("interp must be 'linear' or 'zoh'" in message for message in messages)
+
+
+def test_dataset_validation_rejects_nonfinite_tolerance_and_sample_times() -> None:
+    spec = _valid_spec()
+    variable = DatasetVariableDecl("value", DatasetSourceKind.STATE, ("Ac",))
+    invalid = DatasetDecl(
+        "observations",
+        variables=(variable,),
+        tol=float("inf"),
+        sample_times=(0.0, float("nan")),
+    )
+
+    messages = _messages(replace(spec, datasets=(invalid,)))
+
+    assert any("tol must be finite and non-negative" in message for message in messages)
+    assert any("sample_times must be finite" in message for message in messages)
+
+
+def test_dataset_validation_rejects_reserved_names_and_bad_state_sum() -> None:
+    spec = _valid_spec()
+    invalid = DatasetDecl(
+        "__experiment_root__",
+        variables=(
+            DatasetVariableDecl(
+                "__experiment_root__",
+                DatasetSourceKind.STATE_SUM,
+                ("Ac",),
+            ),
+        ),
+        meta_cols=("__experiment_root__",),
+    )
+
+    messages = _messages(replace(spec, datasets=(invalid,)))
+
+    assert any("__experiment_root__" in message and "reserved" in message for message in messages)
+    assert any("state_sum requires at least two" in message for message in messages)
 
 
 def test_unsupported_version_is_rejected() -> None:

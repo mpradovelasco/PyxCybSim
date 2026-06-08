@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from core.scenarios.experiment_specs import (
+    DatasetSourceKind,
     DoseEventKind,
     ExperimentSpec,
     ExperimentSpecParseError,
@@ -138,13 +139,11 @@ def test_parse_canonical_full_v0_1_example() -> None:
     assert cohort.grids[0].values == ("30 mg", "100 mg", "300 mg")
     assert tuple(arm.name for arm in cohort.arms) == ("IV", "INF")
     assert cohort.arms[0].scales == {"iv": "D"}
-
     assert spec.execution.engine.value == "lin"
     assert spec.execution.backend == "serial"
     assert spec.execution.group_by == "regimen"
     assert spec.execution.compile_inputs_from == "dose_events"
     assert spec.execution.return_params is True
-
     assert spec.outputs is not None
     assert tuple(variable.name for variable in spec.outputs.variables) == ("Cp", "Ac")
     assert tuple(variable.source_kind for variable in spec.outputs.variables) == (
@@ -155,6 +154,78 @@ def test_parse_canonical_full_v0_1_example() -> None:
     assert spec.datasets[0].variables == ("Cp", "Ac")
     assert spec.datasets[0].include_dose_events is True
     assert spec.meta["purpose"] == "deterministic_lti_smoke_experiment"
+
+
+def test_parse_declarative_dataset_extractors_and_preserve_order() -> None:
+    text = CANONICAL_SPEC.replace(
+        """\
+DATASETS:
+long:
+  variables = [Cp, Ac]
+  include_failed = false
+  include_dose_events = true
+""",
+        """\
+DATASETS:
+dataset observations:
+  id_from_meta = arm
+  meta_cols = [cohort, arm]
+  sample_times = [0, 1, 4, 8]
+  interp = linear
+  tol = 1e-9
+  variables:
+    Cp_obs = output:Cp unit=mg/L label="Central concentration"
+    Ac_state = state:Ac unit=mg label="Central amount"
+
+dataset amounts:
+  variables:
+    A_systemic = state_sum:Ac,Ap unit=mg label="Systemic amount"
+""",
+    )
+
+    spec = parse_experiment_spec(text)
+
+    assert tuple(dataset.name for dataset in spec.datasets) == ("observations", "amounts")
+    observations = spec.datasets[0]
+    assert observations.meta_cols == ("cohort", "arm")
+    assert observations.sample_times == (0.0, 1.0, 4.0, 8.0)
+    assert tuple(variable.name for variable in observations.variables) == ("Cp_obs", "Ac_state")
+    assert observations.variables[0].source_kind is DatasetSourceKind.OUTPUT
+    assert observations.variables[0].refs == ("Cp",)
+    assert observations.variables[0].label == "Central concentration"
+    assert spec.datasets[1].variables[0].source_kind is DatasetSourceKind.STATE_SUM
+
+
+def test_old_dataset_grammar_remains_supported() -> None:
+    dataset = parse_experiment_spec(CANONICAL_SPEC).datasets[0]
+
+    assert dataset.name == "long"
+    assert dataset.variables == ("Cp", "Ac")
+
+
+@pytest.mark.parametrize("extractor", ["callable:thing", "state_total", "state_sum:Ac"])
+def test_invalid_dataset_extractor_syntax_fails_clearly(extractor: str) -> None:
+    text = CANONICAL_SPEC.replace(
+        """\
+DATASETS:
+long:
+  variables = [Cp, Ac]
+  include_failed = false
+  include_dose_events = true
+""",
+        f"""\
+DATASETS:
+dataset invalid:
+  variables:
+    bad = {extractor}
+""",
+    )
+
+    with pytest.raises(
+        ExperimentSpecParseError,
+        match="dataset|Dataset|state_sum|callable-like",
+    ):
+        parse_experiment_spec(text)
 
 
 def test_parse_explicit_time_values() -> None:

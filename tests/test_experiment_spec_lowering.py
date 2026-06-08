@@ -17,6 +17,7 @@ from core.scenarios.experiment_specs import (
     GridDecl,
     InitialStateDecl,
     LoweredDatasetSpec,
+    LoweredDatasetVariableSpec,
     LoweredExperiment,
     LoweredOutputSpec,
     lower_experiment_spec,
@@ -258,31 +259,57 @@ def test_parameter_grid_order_and_quantity_values_are_preserved() -> None:
     )
 
 
-def test_multiple_cohorts_are_rejected_through_validation_diagnostics() -> None:
+def test_multiple_cohorts_are_wrapped_in_neutral_synthetic_root() -> None:
     spec = _spec()
     nominal = spec.study.cohorts[0]
     alternate = replace(nominal, name="alternate")
-    invalid = replace(spec, study=StudyDecl(cohorts=(nominal, alternate)))
+    multi = replace(spec, study=StudyDecl(cohorts=(nominal, alternate)))
 
-    with pytest.raises(ExperimentSpecValidationError) as exc_info:
-        lower_experiment_spec(invalid)
+    lowered = lower_experiment_spec(multi)
+    root = lowered.study_plan.levels[0]
 
-    assert any(
-        "exactly one top-level cohort root" in issue.message for issue in exc_info.value.diagnostics
-    )
+    assert root.name == "__experiment_root__"
+    assert root.kind == "cohort"
+    assert root.payload.overrides == {}
+    assert root.payload.regimen is None
+    assert root.payload.meta == {"_experimentspec_synthetic_root": True}
+    assert tuple(child.name for child in root.children) == ("nominal", "alternate")
+    assert lowered.spec is multi
+    assert tuple(cohort.name for cohort in multi.study.cohorts) == ("nominal", "alternate")
+    assert lowered.provenance["synthetic_root_used"] is True
+    assert lowered.provenance["synthetic_root_name"] == "__experiment_root__"
+    assert lowered.provenance["top_level_user_cohorts"] == ("nominal", "alternate")
 
 
-def test_multiple_cohorts_are_rejected_when_validation_is_bypassed() -> None:
+def test_single_cohort_is_not_wrapped_in_synthetic_root() -> None:
+    lowered = _lowered()
+
+    assert tuple(level.name for level in lowered.study_plan.levels) == ("nominal",)
+    assert lowered.provenance["synthetic_root_used"] is False
+    assert lowered.provenance["synthetic_root_name"] is None
+    assert lowered.provenance["top_level_user_cohorts"] == ("nominal",)
+
+
+def test_multiple_cohorts_are_wrapped_when_validation_is_bypassed() -> None:
     spec = _spec()
     nominal = spec.study.cohorts[0]
     alternate = replace(nominal, name="alternate")
-    invalid = replace(spec, study=StudyDecl(cohorts=(nominal, alternate)))
+    multi = replace(spec, study=StudyDecl(cohorts=(nominal, alternate)))
 
-    with pytest.raises(
-        ExperimentSpecLoweringError,
-        match=r"multiple top-level cohorts.*StudyPlan compiler expects one root",
-    ):
-        lower_experiment_spec(invalid, validate=False)
+    lowered = lower_experiment_spec(multi, validate=False)
+
+    assert lowered.study_plan.levels[0].name == "__experiment_root__"
+
+
+def test_reserved_synthetic_root_name_is_rejected_when_validation_is_bypassed() -> None:
+    spec = _spec()
+    reserved = replace(spec.study.cohorts[0], name="__experiment_root__")
+
+    with pytest.raises(ExperimentSpecLoweringError, match="__experiment_root__.*reserved"):
+        lower_experiment_spec(
+            replace(spec, study=StudyDecl(cohorts=(reserved,))),
+            validate=False,
+        )
 
 
 def test_symbolic_dose_scaling_is_deferred_to_existing_study_metadata() -> None:
@@ -332,10 +359,58 @@ def test_output_and_dataset_specs_are_metadata_only() -> None:
         LoweredOutputSpec("Adep", "state", "Adep", "mg"),
     )
     assert lowered.dataset_specs == (
-        LoweredDatasetSpec("long", "long", ("Cp", "Adep"), False, True),
+        LoweredDatasetSpec(
+            name="long",
+            kind="long",
+            variables=(
+                LoweredDatasetVariableSpec("Cp", "output", ("Cp",), "mg/L"),
+                LoweredDatasetVariableSpec("Adep", "state", ("Adep",), "mg"),
+            ),
+            id_from_meta="subject_id",
+            meta_cols=(),
+            sample_times=None,
+            sample_time_unit="h",
+            tol=0.0,
+            interp="linear",
+            include_failed=False,
+            include_dose_events=True,
+        ),
     )
     assert not any(hasattr(item, "extractor") for item in lowered.output_specs)
     assert not any(hasattr(item, "dataframe") for item in lowered.dataset_specs)
+
+
+def test_declarative_dataset_lowering_is_ordered_and_contains_no_user_callable() -> None:
+    text = SPEC_TEXT.replace(
+        """\
+DATASETS:
+long:
+  variables = [Cp, Adep]
+  include_failed = false
+  include_dose_events = true
+""",
+        """\
+DATASETS:
+dataset observations:
+  sample_times = [0, 4, 8]
+  variables:
+    Cp_obs = output:Cp unit=mg/L
+    systemic = state_sum:Ac,Ap unit=mg
+""",
+    )
+
+    lowered = lower_experiment_spec(parse_experiment_spec(text))
+    dataset = lowered.dataset_specs[0]
+
+    assert dataset.name == "observations"
+    assert dataset.sample_times == (0.0, 4.0, 8.0)
+    assert dataset.sample_time_unit == "h"
+    assert tuple(variable.name for variable in dataset.variables) == ("Cp_obs", "systemic")
+    assert lowered.provenance["dataset_names"] == ("observations",)
+    assert lowered.provenance["dataset_sample_time_unit"] == "h"
+    assert not any(
+        callable(value) for variable in dataset.variables for value in vars(variable).values()
+    )
 
 
 def test_provenance_is_present_and_immutable() -> None:

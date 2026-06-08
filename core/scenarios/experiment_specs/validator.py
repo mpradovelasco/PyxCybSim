@@ -6,6 +6,7 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from .diagnostics import (
     DiagnosticSeverity,
@@ -15,6 +16,8 @@ from .diagnostics import (
     SourceSpan,
 )
 from .ir import (
+    DatasetSourceKind,
+    DatasetVariableDecl,
     DoseEventDecl,
     DoseEventKind,
     ExperimentEngine,
@@ -22,6 +25,8 @@ from .ir import (
     OutputSourceKind,
     TimeGridKind,
 )
+
+_SYNTHETIC_ROOT_NAME = "__experiment_root__"
 
 _DOTTED_MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\Z")
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
@@ -34,7 +39,7 @@ _SUPPORTED_MISSING_STATE_POLICIES = {"error", "zero"}
 _SUPPORTED_BOLUS_MODES = {"state_jump", "short_infusion"}
 _SUPPORTED_GROUP_BY = {"regimen"}
 _SUPPORTED_COMPILE_INPUTS_FROM = {"dose_events"}
-_SUPPORTED_DATASET_KINDS = {"long"}
+_SUPPORTED_DATASET_KINDS = {"long", "dose_events", "nonmem_events", "pknca_tables"}
 _SCALAR_METADATA_TYPES = (str, int, float, bool)
 
 
@@ -355,18 +360,16 @@ def _validate_event(event: DoseEventDecl, regimen_name: str, index: int, issues:
 def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issues) -> None:
     if not spec.study.cohorts:
         issues.error("At least one cohort is required.", section="STUDY")
-    elif len(spec.study.cohorts) > 1:
-        names = ", ".join(cohort.name or "<unnamed>" for cohort in spec.study.cohorts)
-        issues.error(
-            ".experimentspec v0.1 supports exactly one top-level cohort root because "
-            f"the current StudyPlan compiler expects one root. Found {len(spec.study.cohorts)} "
-            f"roots: {names}. Use one cohort with grids/arms, or wait for multi-root support.",
-            section="STUDY",
-        )
     cohort_names: set[str] = set()
     for cohort in spec.study.cohorts:
         if _require_nonempty(cohort.name, "Cohort name must be non-empty.", issues, "STUDY"):
             _check_duplicate(cohort.name, cohort_names, "cohort", issues, "STUDY")
+            if cohort.name == _SYNTHETIC_ROOT_NAME:
+                issues.error(
+                    f"Cohort name {_SYNTHETIC_ROOT_NAME!r} is reserved for the internal "
+                    ".experimentspec synthetic study root.",
+                    section="STUDY",
+                )
         override_names: set[str] = set()
         for override in cohort.overrides:
             if _require_nonempty(
@@ -514,32 +517,95 @@ def _validate_datasets(
     spec: ExperimentSpec, output_names: set[str] | None, issues: _Issues
 ) -> None:
     names: set[str] = set()
+    kinds: dict[str, str] = {}
+    variable_names: dict[str, set[str]] = {}
     for dataset in spec.datasets:
         if _require_nonempty(dataset.name, "Dataset name must be non-empty.", issues, "DATASETS"):
             _check_duplicate(dataset.name, names, "dataset", issues, "DATASETS")
+            _reject_dataset_reserved_name(dataset.name, "Dataset name", issues)
         if dataset.kind not in _SUPPORTED_DATASET_KINDS:
             issues.error(
-                f"Dataset {dataset.name!r} has unsupported v0.1 kind {dataset.kind!r}; expected 'long'.",
+                f"Dataset {dataset.name!r} has unsupported v0.1 kind {dataset.kind!r}; "
+                f"expected one of {', '.join(sorted(_SUPPORTED_DATASET_KINDS))}.",
                 section="DATASETS",
             )
-        if not dataset.variables:
+        if dataset.kind == "long" and not dataset.variables:
             issues.error(
                 f"Dataset {dataset.name!r} must reference at least one variable.",
                 section="DATASETS",
             )
+        current_variable_names: set[str] = set()
         for variable in dataset.variables:
-            if (
-                _require_nonempty(
-                    variable,
-                    f"Dataset {dataset.name!r} contains an empty variable reference.",
-                    issues,
-                    "DATASETS",
+            if isinstance(variable, str):
+                if (
+                    _require_nonempty(
+                        variable,
+                        f"Dataset {dataset.name!r} contains an empty variable reference.",
+                        issues,
+                        "DATASETS",
+                    )
+                    and output_names is not None
+                    and variable not in output_names
+                ):
+                    issues.error(
+                        f"Dataset {dataset.name!r} references unknown output variable {variable!r}.",
+                        section="DATASETS",
+                    )
+                continue
+            _validate_dataset_variable(dataset.name, variable, current_variable_names, issues)
+        variable_names[dataset.name] = current_variable_names or {
+            item for item in dataset.variables if isinstance(item, str)
+        }
+        _require_nonempty(
+            dataset.id_from_meta,
+            f"Dataset {dataset.name!r} id_from_meta must be non-empty.",
+            issues,
+            "DATASETS",
+        )
+        _reject_dataset_reserved_name(dataset.id_from_meta, "Dataset metadata key", issues)
+        _reject_dataset_reserved_name(dataset.id_col, "Dataset id_col", issues)
+        _reject_dataset_reserved_name(dataset.time_col, "Dataset time_col", issues)
+        meta_names: set[str] = set()
+        for meta_col in dataset.meta_cols:
+            if _require_nonempty(
+                meta_col,
+                f"Dataset {dataset.name!r} contains an empty metadata column.",
+                issues,
+                "DATASETS",
+            ):
+                _check_duplicate(
+                    meta_col, meta_names, "dataset metadata column", issues, "DATASETS"
                 )
-                and output_names is not None
-                and variable not in output_names
+                _reject_dataset_reserved_name(meta_col, "Dataset metadata column", issues)
+        if dataset.interp not in {"linear", "zoh"}:
+            issues.error(
+                f"Dataset {dataset.name!r} interp must be 'linear' or 'zoh'.",
+                section="DATASETS",
+            )
+        if (
+            not isinstance(dataset.tol, int | float)
+            or not math.isfinite(dataset.tol)
+            or dataset.tol < 0
+        ):
+            issues.error(
+                f"Dataset {dataset.name!r} tol must be finite and non-negative.",
+                section="DATASETS",
+            )
+        if dataset.sample_times is not None:
+            if any(
+                not isinstance(value, int | float) or not math.isfinite(value)
+                for value in dataset.sample_times
             ):
                 issues.error(
-                    f"Dataset {dataset.name!r} references unknown output variable {variable!r}.",
+                    f"Dataset {dataset.name!r} sample_times must be finite numbers.",
+                    section="DATASETS",
+                )
+            elif any(
+                right <= left
+                for left, right in zip(dataset.sample_times, dataset.sample_times[1:], strict=False)
+            ):
+                issues.error(
+                    f"Dataset {dataset.name!r} sample_times must be strictly increasing.",
                     section="DATASETS",
                 )
         if not isinstance(dataset.include_failed, bool):
@@ -551,6 +617,150 @@ def _validate_datasets(
                 f"Dataset {dataset.name!r} include_dose_events must be boolean.",
                 section="DATASETS",
             )
+        for unit_name, unit in (
+            ("dose_time_unit", dataset.dose_time_unit),
+            ("dose_amount_unit", dataset.dose_amount_unit),
+            ("dose_rate_unit", dataset.dose_rate_unit),
+        ):
+            if unit is not None:
+                _require_nonempty(
+                    unit,
+                    f"Dataset {dataset.name!r} {unit_name} must be non-empty.",
+                    issues,
+                    "DATASETS",
+                )
+        if not isinstance(dataset.include_unit_cols, bool):
+            issues.error(
+                f"Dataset {dataset.name!r} include_unit_cols must be boolean.",
+                section="DATASETS",
+            )
+        for field_name, value in (
+            ("include_tag", dataset.include_tag),
+            ("expand_addl", dataset.expand_addl),
+            ("require_exportable_regimen", dataset.require_exportable_regimen),
+        ):
+            if not isinstance(value, bool):
+                issues.error(
+                    f"Dataset {dataset.name!r} {field_name} must be boolean.",
+                    section="DATASETS",
+                )
+        for value in (dataset.observations, dataset.obs_var, dataset.conc_var):
+            if value is not None:
+                _reject_dataset_reserved_name(value, "Dataset reference", issues)
+        if dataset.kind in {"nonmem_events", "pknca_tables"}:
+            _validate_derived_dataset(dataset, kinds, variable_names, issues)
+        kinds[dataset.name] = dataset.kind
+
+
+def _validate_derived_dataset(
+    dataset: Any,
+    kinds: Mapping[str, str],
+    variable_names: Mapping[str, set[str]],
+    issues: _Issues,
+) -> None:
+    reference = dataset.observations
+    if not reference:
+        issues.error(
+            f"Dataset {dataset.name!r} kind {dataset.kind!r} requires observations.",
+            section="DATASETS",
+        )
+        return
+    if reference not in kinds:
+        issues.error(
+            f"Dataset {dataset.name!r} references unknown or later observations dataset "
+            f"{reference!r}; references must target an earlier declared long dataset.",
+            section="DATASETS",
+        )
+        return
+    if kinds[reference] != "long":
+        issues.error(
+            f"Dataset {dataset.name!r} observations reference {reference!r} must be kind 'long'.",
+            section="DATASETS",
+        )
+    variable = dataset.obs_var if dataset.kind == "nonmem_events" else dataset.conc_var
+    field = "obs_var" if dataset.kind == "nonmem_events" else "conc_var"
+    if not variable:
+        issues.error(
+            f"Dataset {dataset.name!r} kind {dataset.kind!r} requires {field}.",
+            section="DATASETS",
+        )
+    elif variable not in variable_names.get(reference, set()):
+        issues.error(
+            f"Dataset {dataset.name!r} {field} {variable!r} is not a variable of "
+            f"observations dataset {reference!r}.",
+            section="DATASETS",
+        )
+    for label, value in (("id_col", dataset.id_col), ("time_col", dataset.time_col)):
+        _require_nonempty(
+            value,
+            f"Dataset {dataset.name!r} {label} must be non-empty.",
+            issues,
+            "DATASETS",
+        )
+    if dataset.id_col != "ID":
+        issues.error(
+            f"Dataset {dataset.name!r} id_col must be 'ID' in .experimentspec v0.1 "
+            "because referenced long datasets use the canonical ID column.",
+            section="DATASETS",
+        )
+    if dataset.time_col != "TIME":
+        issues.error(
+            f"Dataset {dataset.name!r} time_col must be 'TIME' in .experimentspec v0.1 "
+            "because referenced long datasets use the canonical TIME column.",
+            section="DATASETS",
+        )
+
+
+def _validate_dataset_variable(
+    dataset_name: str,
+    variable: DatasetVariableDecl,
+    names: set[str],
+    issues: _Issues,
+) -> None:
+    if _require_nonempty(
+        variable.name,
+        f"Dataset {dataset_name!r} variable name must be non-empty.",
+        issues,
+        "DATASETS",
+    ):
+        _check_duplicate(variable.name, names, "dataset variable", issues, "DATASETS")
+        _reject_dataset_reserved_name(variable.name, "Dataset variable name", issues)
+    supported = {item.value for item in DatasetSourceKind}
+    source = getattr(variable.source_kind, "value", variable.source_kind)
+    if source not in supported:
+        issues.error(
+            f"Dataset variable {variable.name!r} has unsupported extractor source {source!r}.",
+            section="DATASETS",
+        )
+    if (
+        source in {DatasetSourceKind.OUTPUT.value, DatasetSourceKind.STATE.value}
+        and len(variable.refs) != 1
+    ):
+        issues.error(
+            f"Dataset variable {variable.name!r} source {source!r} requires exactly one reference.",
+            section="DATASETS",
+        )
+    if source == DatasetSourceKind.STATE_SUM.value and len(variable.refs) < 2:
+        issues.error(
+            f"Dataset variable {variable.name!r} state_sum requires at least two state references.",
+            section="DATASETS",
+        )
+    for ref in variable.refs:
+        _require_nonempty(
+            ref,
+            f"Dataset variable {variable.name!r} contains an empty reference.",
+            issues,
+            "DATASETS",
+        )
+        _reject_dataset_reserved_name(ref, "Dataset extractor reference", issues)
+
+
+def _reject_dataset_reserved_name(value: object, label: str, issues: _Issues) -> None:
+    if value == _SYNTHETIC_ROOT_NAME:
+        issues.error(
+            f"{label} {_SYNTHETIC_ROOT_NAME!r} is reserved for the internal synthetic root.",
+            section="DATASETS",
+        )
 
 
 def _validate_metadata(

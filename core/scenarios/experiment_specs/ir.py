@@ -52,6 +52,14 @@ class OutputSourceKind(StrEnum):
     STATE = "state"
 
 
+class DatasetSourceKind(StrEnum):
+    """Supported declarative dataset extractor families."""
+
+    OUTPUT = "output"
+    STATE = "state"
+    STATE_SUM = "state_sum"
+
+
 @dataclass(frozen=True)
 class ModelRefDecl:
     """Reference to an existing model factory."""
@@ -231,17 +239,51 @@ class OutputDecl:
 
 
 @dataclass(frozen=True)
+class DatasetVariableDecl:
+    """Declarative, non-executable dataset variable extractor."""
+
+    name: str
+    source_kind: DatasetSourceKind
+    refs: tuple[str, ...] = ()
+    target_unit: str | None = None
+    label: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "refs", tuple(self.refs))
+
+
+@dataclass(frozen=True)
 class DatasetDecl:
-    """Dataset request retained for later lowering."""
+    """Declarative dataset or export-artifact request."""
 
     name: str
     kind: str = "long"
-    variables: tuple[str, ...] = ()
+    variables: tuple[DatasetVariableDecl | str, ...] = ()
+    id_from_meta: str = "subject_id"
+    meta_cols: tuple[str, ...] = ()
+    sample_times: tuple[float, ...] | None = None
+    tol: float = 0.0
+    interp: str = "linear"
     include_failed: bool = False
     include_dose_events: bool = False
+    observations: str | None = None
+    obs_var: str | None = None
+    conc_var: str | None = None
+    id_col: str = "ID"
+    time_col: str = "TIME"
+    include_tag: bool = True
+    expand_addl: bool = False
+    require_exportable_regimen: bool = True
+    dose_time_unit: str | None = None
+    dose_amount_unit: str | None = None
+    dose_rate_unit: str | None = None
+    include_unit_cols: bool = True
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "variables", tuple(self.variables))
+        object.__setattr__(self, "meta_cols", tuple(self.meta_cols))
+        if self.sample_times is not None:
+            object.__setattr__(self, "sample_times", tuple(self.sample_times))
 
 
 @dataclass(frozen=True)
@@ -273,6 +315,8 @@ __all__ = [
     "ArmDecl",
     "CohortDecl",
     "DatasetDecl",
+    "DatasetSourceKind",
+    "DatasetVariableDecl",
     "DoseEventDecl",
     "DoseEventKind",
     "ExecutionDecl",

@@ -15,7 +15,13 @@ from .diagnostics import (
     SourceLocation,
     SourceSpan,
 )
-from .ir import DatasetSourceKind, DatasetVariableDecl, ExperimentSpec, OutputSourceKind
+from .ir import (
+    DatasetSourceKind,
+    DatasetVariableDecl,
+    DoseEventKind,
+    ExperimentSpec,
+    OutputSourceKind,
+)
 from .validator import ValidationReport, validate_experiment_spec
 
 
@@ -348,6 +354,69 @@ def _validate_bound_contract(
                     )
 
     _validate_parameters_and_grids(spec, contract, issues)
+    _validate_absolute_dose_assignments(spec, issues)
+
+
+def _validate_absolute_dose_assignments(spec: ExperimentSpec, issues: _Issues) -> None:
+    if not any(arm.dose_assignments for cohort in spec.study.cohorts for arm in cohort.arms):
+        return
+    regimen_by_name = {regimen.name: regimen for regimen in spec.regimens}
+    grid_by_cohort = {
+        cohort.name: {grid.parameter: grid for grid in cohort.grids}
+        for cohort in spec.study.cohorts
+    }
+    units = importlib.import_module("core.ownSetting.units")
+    try:
+        amount_unit = units.ureg.parse_units(spec.units.amount)
+    except Exception as exc:
+        issues.error(
+            f"Absolute dose assignment could not resolve declared amount unit "
+            f"{spec.units.amount!r}: {exc}",
+            section="UNITS",
+        )
+        return
+
+    for cohort in spec.study.cohorts:
+        grids = grid_by_cohort[cohort.name]
+        for arm in cohort.arms:
+            regimen = regimen_by_name.get(arm.regimen)
+            if regimen is None:
+                continue
+            for assignment in arm.dose_assignments:
+                matches = tuple(event for event in regimen.events if event.tag == assignment.tag)
+                if len(matches) != 1:
+                    issues.error(
+                        f"Absolute dose assignment for tag {assignment.tag!r} in arm "
+                        f"{arm.name!r} must match exactly one event in regimen "
+                        f"{arm.regimen!r}; found {len(matches)}.",
+                        section="STUDY",
+                    )
+                    continue
+                event = matches[0]
+                if event.kind != DoseEventKind.BOLUS:
+                    issues.error(
+                        f"Absolute dose assignment for tag {assignment.tag!r} in arm "
+                        f"{arm.name!r} supports bolus events only in v0.1.1.",
+                        section="STUDY",
+                    )
+                grid = grids.get(assignment.symbol)
+                if grid is None:
+                    continue
+                for value in grid.values:
+                    try:
+                        quantity = units.ureg.Quantity(value)
+                        if bool(getattr(quantity, "dimensionless", False)):
+                            raise ValueError("dose grid value must carry an amount unit")
+                        magnitude = float(quantity.to(amount_unit).magnitude)
+                        if magnitude <= 0:
+                            raise ValueError("dose grid value must be positive")
+                    except Exception as exc:
+                        issues.error(
+                            f"Absolute dose grid {grid.name!r} value {value!r} for symbol "
+                            f"{assignment.symbol!r} must be a positive amount-compatible "
+                            f"quantity in {spec.units.amount!r}: {exc}",
+                            section="STUDY",
+                        )
 
 
 def _validate_parameters_and_grids(
@@ -374,8 +443,15 @@ def _validate_parameters_and_grids(
         scaling_variables = {
             str(variable) for arm in cohort.arms for variable in arm.scales.values()
         }
+        assignment_variables = {
+            assignment.symbol for arm in cohort.arms for assignment in arm.dose_assignments
+        }
         for grid in cohort.grids:
-            if grid.parameter not in scaling_variables and grid.parameter not in parameter_set:
+            if (
+                grid.parameter not in scaling_variables
+                and grid.parameter not in assignment_variables
+                and grid.parameter not in parameter_set
+            ):
                 issues.error(
                     f"Grid {grid.name!r} references unknown model parameter "
                     f"{grid.parameter!r}; it is not used as an arm-scaling design variable.",

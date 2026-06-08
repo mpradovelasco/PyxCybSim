@@ -18,6 +18,7 @@ from .diagnostics import (
 from .ir import (
     DatasetSourceKind,
     DatasetVariableDecl,
+    DoseAssignmentKind,
     DoseEventDecl,
     DoseEventKind,
     ExperimentEngine,
@@ -155,9 +156,9 @@ def is_nonnegative_integer_like(value: object) -> bool | None:
 
 def _validate_top_level(spec: ExperimentSpec, issues: _Issues) -> None:
     _require_nonempty(spec.name, "Experiment name must be non-empty.", issues, "EXPERIMENT")
-    if spec.version != "0.1":
+    if spec.version not in {"0.1", "0.1.1"}:
         issues.error(
-            f"Experiment version {spec.version!r} is not supported; expected v0.1.",
+            f"Experiment version {spec.version!r} is not supported; expected v0.1 or v0.1.1.",
             section="VERSION",
         )
 
@@ -441,6 +442,74 @@ def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issu
                 )
                 _validate_no_forbidden_input(
                     variable, f"Arm {arm.name!r} scale", issues, section="STUDY"
+                )
+            assigned_tags: set[str] = set()
+            for assignment in arm.dose_assignments:
+                if spec.version != "0.1.1":
+                    issues.error(
+                        "Absolute dose assignment requires .experimentspec version 0.1.1.",
+                        section="STUDY",
+                    )
+                if assignment.kind != DoseAssignmentKind.SET_AMOUNT:
+                    issues.error(
+                        f"Dose assignment kind {assignment.kind!r} in arm {arm.name!r} "
+                        "is not supported in v0.1.1.",
+                        section="STUDY",
+                    )
+                if _require_nonempty(
+                    assignment.tag,
+                    f"Dose assignment tag in arm {arm.name!r} must be non-empty.",
+                    issues,
+                    "STUDY",
+                ):
+                    _check_duplicate(
+                        assignment.tag,
+                        assigned_tags,
+                        "dose assignment tag",
+                        issues,
+                        "STUDY",
+                    )
+                    if assignment.tag in arm.scales:
+                        issues.error(
+                            f"Tag {assignment.tag!r} in arm {arm.name!r} cannot be both "
+                            "multiplicatively scaled and assigned an absolute dose.",
+                            section="STUDY",
+                        )
+                    if assignment.tag == _SYNTHETIC_ROOT_NAME:
+                        issues.error(
+                            f"Dose assignment tag {_SYNTHETIC_ROOT_NAME!r} is reserved.",
+                            section="STUDY",
+                        )
+                if (
+                    _require_nonempty(
+                        assignment.symbol,
+                        f"Dose assignment symbol in arm {arm.name!r} must be non-empty.",
+                        issues,
+                        "STUDY",
+                    )
+                    and assignment.symbol not in grid_variables
+                ):
+                    issues.error(
+                        f"Dose assignment symbol {assignment.symbol!r} in arm {arm.name!r} "
+                        "must resolve to a cohort-local grid variable.",
+                        section="STUDY",
+                    )
+                if assignment.symbol == _SYNTHETIC_ROOT_NAME:
+                    issues.error(
+                        f"Dose assignment symbol {_SYNTHETIC_ROOT_NAME!r} is reserved.",
+                        section="STUDY",
+                    )
+                _validate_no_forbidden_input(
+                    assignment.tag,
+                    f"Arm {arm.name!r} dose assignment",
+                    issues,
+                    section="STUDY",
+                )
+                _validate_no_forbidden_input(
+                    assignment.symbol,
+                    f"Arm {arm.name!r} dose assignment",
+                    issues,
+                    section="STUDY",
                 )
         _validate_metadata(
             cohort.metadata, f"Cohort {cohort.name!r} metadata", issues, section="STUDY"

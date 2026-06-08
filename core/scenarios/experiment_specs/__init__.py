@@ -1,7 +1,8 @@
 """Declarative experiment specifications, distinct from model specifications.
 
-This package contains lightweight source-level declarations and diagnostics.
-It does not define models or import experiment execution infrastructure.
+This package re-exports lightweight declarations and orchestration facades. It
+does not define models, import referenced model modules, or execute at import
+time.
 """
 
 from __future__ import annotations
@@ -34,6 +35,8 @@ from .ir import (
     DatasetDecl,
     DatasetSourceKind,
     DatasetVariableDecl,
+    DoseAssignmentDecl,
+    DoseAssignmentKind,
     DoseEventDecl,
     DoseEventKind,
     ExecutionDecl,
@@ -78,6 +81,8 @@ __all__ = [
     "DatasetSourceKind",
     "DatasetVariableDecl",
     "DiagnosticSeverity",
+    "DoseAssignmentDecl",
+    "DoseAssignmentKind",
     "DoseEventDecl",
     "DoseEventKind",
     "ExecutionDecl",

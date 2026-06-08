@@ -60,6 +60,12 @@ class DatasetSourceKind(StrEnum):
     STATE_SUM = "state_sum"
 
 
+class DoseAssignmentKind(StrEnum):
+    """Supported absolute dose assignment forms."""
+
+    SET_AMOUNT = "set_amount"
+
+
 @dataclass(frozen=True)
 class ModelRefDecl:
     """Reference to an existing model factory."""
@@ -168,15 +174,26 @@ class GridDecl:
 
 
 @dataclass(frozen=True)
+class DoseAssignmentDecl:
+    """Assign one declared absolute amount to one tagged bolus event."""
+
+    tag: str
+    symbol: str
+    kind: DoseAssignmentKind = DoseAssignmentKind.SET_AMOUNT
+
+
+@dataclass(frozen=True)
 class ArmDecl:
     """Named study arm referencing a regimen."""
 
     name: str
     regimen: str
     scales: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+    dose_assignments: tuple[DoseAssignmentDecl, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "scales", _freeze_mapping(self.scales))
+        object.__setattr__(self, "dose_assignments", tuple(self.dose_assignments))
 
 
 @dataclass(frozen=True)
@@ -317,6 +334,8 @@ __all__ = [
     "DatasetDecl",
     "DatasetSourceKind",
     "DatasetVariableDecl",
+    "DoseAssignmentDecl",
+    "DoseAssignmentKind",
     "DoseEventDecl",
     "DoseEventKind",
     "ExecutionDecl",

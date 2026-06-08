@@ -1,0 +1,96 @@
+EXPERIMENT: TwoCompDepotV011AbsoluteDoseGrid
+VERSION: 0.1.1
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: extended
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 24 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+Adep = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=10 mg, tag=iv)
+
+REGIMEN depot:
+  bolus(time=0 h, cmt=Adep, amt=10 mg, tag=depot)
+
+STUDY:
+cohort nominal:
+  overrides:
+    CL = 1.2 L/h
+    Vc = 10 L
+    Q = 2.5 L/h
+    Vp = 20 L
+    ka = 0.8 1/h
+
+  grid dose:
+    D = [30, 100] mg
+
+  arms:
+    arm IV:
+      regimen = iv
+      set dose tag iv to D
+
+    arm DEPOT:
+      regimen = depot
+      set dose tag depot to D
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+OUTPUTS:
+sample = simulation_grid
+
+variables:
+  Cp:
+    source = observable
+    unit = mg/L
+
+  Ac:
+    source = state
+    unit = mg
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, original_arm, dose_symbol, dose_value, dose_unit]
+  sample_times = [0, 1, 2, 4, 8, 12, 24]
+  variables:
+    Cp = output:Cp unit=mg/L
+    Ac = state:Ac unit=mg
+
+dataset doses:
+  kind = dose_events
+  id_from_meta = arm
+  meta_cols = [cohort, original_arm, dose_symbol, dose_value, dose_unit]
+  dose_time_unit = h
+  dose_amount_unit = mg
+  dose_rate_unit = mg/h
+  include_unit_cols = true
+
+META:
+purpose = canonical_v0_1_1_absolute_dose_grid

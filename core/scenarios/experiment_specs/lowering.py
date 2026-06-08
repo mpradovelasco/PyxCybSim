@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import product
 from types import MappingProxyType
 from typing import Any
 
@@ -21,6 +22,7 @@ from .diagnostics import (
 from .ir import (
     DatasetSourceKind,
     DatasetVariableDecl,
+    DoseAssignmentKind,
     DoseEventKind,
     ExperimentSpec,
     OutputSourceKind,
@@ -379,14 +381,10 @@ def _lower_cohort(
     meta[_SYMBOLS_META_KEY] = symbols
     children: tuple[Any, ...] = ()
 
-    arm_specs = tuple(
-        study_api.ArmSpec(
-            name=arm.name,
-            regimen=regimens[arm.regimen],
-            meta={_ARM_SCALES_META_KEY: dict(arm.scales)} if arm.scales else {},
-        )
-        for arm in cohort.arms
-    )
+    assignment_variables = {
+        assignment.symbol for arm in cohort.arms for assignment in arm.dose_assignments
+    }
+    arm_specs = _lower_arm_specs(cohort, regimens, study_api, spec)
     if arm_specs:
         if any(arm.scales for arm in cohort.arms):
             children = (
@@ -402,6 +400,9 @@ def _lower_cohort(
 
     scaling_variables = {str(variable) for arm in cohort.arms for variable in arm.scales.values()}
     for grid_decl in reversed(cohort.grids):
+        if grid_decl.parameter in assignment_variables:
+            # Absolute-dose grids are materialized into concrete native ArmSpecs.
+            continue
         if grid_decl.parameter in scaling_variables:
             values = tuple(
                 _DesignValue(
@@ -430,6 +431,148 @@ def _lower_cohort(
         meta=meta,
         children=children,
     )
+
+
+def _lower_arm_specs(
+    cohort: Any,
+    regimens: Mapping[str, Any],
+    study_api: Any,
+    spec: ExperimentSpec,
+) -> tuple[Any, ...]:
+    assignment_symbols = tuple(
+        dict.fromkeys(
+            assignment.symbol for arm in cohort.arms for assignment in arm.dose_assignments
+        )
+    )
+    if not assignment_symbols:
+        return tuple(
+            study_api.ArmSpec(
+                name=arm.name,
+                regimen=regimens[arm.regimen],
+                meta={_ARM_SCALES_META_KEY: dict(arm.scales)} if arm.scales else {},
+            )
+            for arm in cohort.arms
+        )
+    if spec.version != "0.1.1":
+        raise ExperimentSpecLoweringError(
+            "Absolute dose assignment requires .experimentspec version 0.1.1."
+        )
+    unsupported = tuple(
+        assignment.kind
+        for arm in cohort.arms
+        for assignment in arm.dose_assignments
+        if assignment.kind != DoseAssignmentKind.SET_AMOUNT
+    )
+    if unsupported:
+        raise ExperimentSpecLoweringError(
+            f"Unsupported absolute dose assignment kind(s): {', '.join(map(str, unsupported))}."
+        )
+
+    grid_by_symbol = {grid.parameter: grid for grid in cohort.grids}
+    missing = tuple(symbol for symbol in assignment_symbols if symbol not in grid_by_symbol)
+    if missing:
+        raise ExperimentSpecLoweringError(
+            "Absolute dose assignment symbol(s) do not resolve to cohort-local grids: "
+            + ", ".join(missing)
+        )
+    choices = tuple(
+        tuple(
+            _DesignValue(symbol, _absolute_dose_magnitude(value, spec.units.amount))
+            for value in grid_by_symbol[symbol].values
+        )
+        for symbol in assignment_symbols
+    )
+
+    lowered: list[Any] = []
+    for selected in product(*choices):
+        values = {item.symbol: item.value for item in selected}
+        grid_names = {symbol: grid_by_symbol[symbol].name for symbol in assignment_symbols}
+        for arm in cohort.arms:
+            regimen = regimens[arm.regimen]
+            assignment_meta: dict[str, Any] = {}
+            if arm.dose_assignments:
+                regimen = _regimen_with_absolute_doses(regimen, arm, values, spec.units.amount)
+                assignment_meta = _dose_assignment_metadata(
+                    arm, values, grid_names, spec.units.amount
+                )
+            suffix = ",".join(
+                f"{symbol}={values[symbol]:g} {spec.units.amount}" for symbol in assignment_symbols
+            )
+            meta = {
+                "original_arm": arm.name,
+                "dose_grid_name": _single_or_tuple(
+                    tuple(grid_names[symbol] for symbol in assignment_symbols)
+                ),
+                "dose_symbol": _single_or_tuple(assignment_symbols),
+                "dose_value": _single_or_tuple(
+                    tuple(values[symbol] for symbol in assignment_symbols)
+                ),
+                "dose_unit": _single_or_tuple(tuple(spec.units.amount for _ in assignment_symbols)),
+                **assignment_meta,
+            }
+            if arm.scales:
+                meta[_ARM_SCALES_META_KEY] = dict(arm.scales)
+            lowered.append(
+                study_api.ArmSpec(
+                    name=f"{arm.name}[{suffix}]",
+                    regimen=regimen,
+                    meta=meta,
+                )
+            )
+    return tuple(lowered)
+
+
+def _regimen_with_absolute_doses(
+    regimen: Any, arm: Any, values: Mapping[str, float], amount_unit: str
+) -> Any:
+    assignments = {assignment.tag: assignment.symbol for assignment in arm.dose_assignments}
+    if assignments.keys() & arm.scales.keys():
+        raise ExperimentSpecLoweringError(
+            f"Arm {arm.name!r} cannot scale and assign the same dose tag."
+        )
+    matches = {tag: 0 for tag in assignments}
+    events: list[Any] = []
+    for event in regimen.events:
+        symbol = assignments.get(event.tag)
+        if symbol is None:
+            events.append(event)
+            continue
+        if event.rate is not None or event.tinf is not None:
+            raise ExperimentSpecLoweringError(
+                f"Absolute dose assignment for tag {event.tag!r} supports bolus events only."
+            )
+        matches[event.tag] += 1
+        events.append(replace(event, amt=values[symbol], amt_unit=amount_unit))
+    invalid = tuple(tag for tag, count in matches.items() if count != 1)
+    if invalid:
+        raise ExperimentSpecLoweringError(
+            f"Absolute dose assignment tag(s) must match exactly one event: {', '.join(invalid)}."
+        )
+    return replace(regimen, events=tuple(events))
+
+
+def _dose_assignment_metadata(
+    arm: Any,
+    values: Mapping[str, float],
+    grid_names: Mapping[str, str],
+    amount_unit: str,
+) -> dict[str, Any]:
+    assignments = tuple(arm.dose_assignments)
+    return {
+        "dose_assignment_tag": _single_or_tuple(tuple(item.tag for item in assignments)),
+        "dose_assignment_symbol": _single_or_tuple(tuple(item.symbol for item in assignments)),
+        "dose_assignment_grid": _single_or_tuple(
+            tuple(grid_names[item.symbol] for item in assignments)
+        ),
+        "dose_assignment_value": _single_or_tuple(
+            tuple(values[item.symbol] for item in assignments)
+        ),
+        "dose_assignment_unit": _single_or_tuple(tuple(amount_unit for _ in assignments)),
+    }
+
+
+def _single_or_tuple(values: tuple[Any, ...]) -> Any:
+    return values[0] if len(values) == 1 else values
 
 
 def _map_design_value(
@@ -572,6 +715,12 @@ def _lower_dataset_variable(
 
 def _provenance(spec: ExperimentSpec) -> Mapping[str, Any]:
     synthetic_root_used = len(spec.study.cohorts) > 1
+    assignment_arms = tuple(
+        f"{cohort.name}/{arm.name}"
+        for cohort in spec.study.cohorts
+        for arm in cohort.arms
+        if arm.dose_assignments
+    )
     return {
         "experiment_name": spec.name,
         "experiment_version": spec.version,
@@ -588,6 +737,8 @@ def _provenance(spec: ExperimentSpec) -> Mapping[str, Any]:
         "top_level_user_cohorts": tuple(cohort.name for cohort in spec.study.cohorts),
         "dataset_names": tuple(dataset.name for dataset in spec.datasets),
         "dataset_sample_time_unit": spec.units.time if spec.datasets else None,
+        "absolute_dose_assignment_used": bool(assignment_arms),
+        "absolute_dose_assignment_arms": assignment_arms,
     }
 
 
@@ -606,6 +757,23 @@ def _quantity_magnitude_in_default(value: Any, default_unit: str) -> float:
     return _quantity_magnitude(
         value, units.ureg.parse_units(default_unit), units.ureg, "grid value"
     )
+
+
+def _absolute_dose_magnitude(value: Any, amount_unit: str) -> float:
+    units = importlib.import_module("core.ownSetting.units")
+    try:
+        quantity = value if hasattr(value, "to") else units.ureg.Quantity(value)
+        if bool(getattr(quantity, "dimensionless", False)):
+            raise ValueError("absolute dose values must carry an amount unit")
+        magnitude = float(quantity.to(units.ureg.parse_units(amount_unit)).magnitude)
+        if magnitude <= 0:
+            raise ValueError("absolute dose values must be positive")
+        return magnitude
+    except Exception as exc:
+        raise ExperimentSpecLoweringError(
+            f"Absolute dose grid value {value!r} must be a positive amount-compatible "
+            f"quantity in {amount_unit!r}."
+        ) from exc
 
 
 def _quantity_magnitude(value: Any, unit: Any, ureg: Any, label: str) -> float:

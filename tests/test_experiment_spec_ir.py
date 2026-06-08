@@ -12,6 +12,8 @@ from core.scenarios.experiment_specs import (
     CohortDecl,
     DatasetDecl,
     DiagnosticSeverity,
+    DoseAssignmentDecl,
+    DoseAssignmentKind,
     DoseEventDecl,
     DoseEventKind,
     ExecutionDecl,
@@ -48,6 +50,8 @@ EXPECTED_EXPORTS = {
     "DatasetSourceKind",
     "DatasetVariableDecl",
     "DiagnosticSeverity",
+    "DoseAssignmentDecl",
+    "DoseAssignmentKind",
     "DoseEventDecl",
     "DoseEventKind",
     "ExecutionDecl",
@@ -124,7 +128,12 @@ def _minimal_spec() -> ExperimentSpec:
         metadata={"route": "iv"},
     )
     regimen = RegimenDecl(name="iv", events=(event,))
-    arm = ArmDecl(name="IV", regimen="iv", scales={"iv": "D"})
+    arm = ArmDecl(
+        name="IV",
+        regimen="iv",
+        scales={"iv": "D"},
+        dose_assignments=(DoseAssignmentDecl("depot", "D", DoseAssignmentKind.SET_AMOUNT),),
+    )
     cohort = CohortDecl(
         name="nominal",
         overrides=(ParameterOverrideDecl("CL", "1.2 L/h"),),

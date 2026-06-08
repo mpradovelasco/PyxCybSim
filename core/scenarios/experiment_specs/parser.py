@@ -21,6 +21,7 @@ from .ir import (
     DatasetDecl,
     DatasetSourceKind,
     DatasetVariableDecl,
+    DoseAssignmentDecl,
     DoseEventDecl,
     DoseEventKind,
     ExecutionDecl,
@@ -436,6 +437,8 @@ def _parse_arms(
         block, index = _indented_block(lines, index)
         regimen: str | None = None
         scales: dict[str, object] = {}
+        dose_assignments: list[DoseAssignmentDecl] = []
+        assigned_tags: set[str] = set()
         for line in block:
             assignment = _assignment(line)
             if assignment and assignment[0] == "regimen":
@@ -454,10 +457,34 @@ def _parse_arms(
                     )
                 scales[tag] = value.strip()
                 continue
+            dose_assignment = re.fullmatch(
+                r"set\s+dose\s+tag\s+([A-Za-z_][A-Za-z0-9_.-]*)\s+to\s+"
+                r"([A-Za-z_][A-Za-z0-9_.-]*)",
+                line.text,
+                re.I,
+            )
+            if dose_assignment:
+                tag, symbol = dose_assignment.groups()
+                if tag in assigned_tags:
+                    context.error(
+                        f"Duplicate absolute dose assignment for tag {tag}.",
+                        line,
+                        section="STUDY",
+                    )
+                assigned_tags.add(tag)
+                dose_assignments.append(DoseAssignmentDecl(tag=tag, symbol=symbol))
+                continue
             context.error("Unknown arm declaration.", line, section="STUDY")
         if regimen is None:
             context.error(f"Arm {name} requires a regimen declaration.", header, section="STUDY")
-        arms.append(ArmDecl(name=name, regimen=regimen, scales=scales))
+        arms.append(
+            ArmDecl(
+                name=name,
+                regimen=regimen,
+                scales=scales,
+                dose_assignments=tuple(dose_assignments),
+            )
+        )
     return tuple(arms)
 
 

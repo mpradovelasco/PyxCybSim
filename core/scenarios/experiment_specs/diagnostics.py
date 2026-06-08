@@ -45,6 +45,18 @@ class ExperimentSpecDiagnostic:
 class ExperimentSpecError(ValueError):
     """Base exception for declarative experiment specification failures."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        diagnostic: ExperimentSpecDiagnostic | None = None,
+        diagnostics: tuple[ExperimentSpecDiagnostic, ...] = (),
+    ) -> None:
+        self.message = message
+        self.diagnostics = diagnostics or (() if diagnostic is None else (diagnostic,))
+        self.diagnostic = diagnostic or (self.diagnostics[0] if self.diagnostics else None)
+        super().__init__(message)
+
 
 class ExperimentSpecParseError(ExperimentSpecError):
     """Raised when an experiment specification cannot be parsed."""

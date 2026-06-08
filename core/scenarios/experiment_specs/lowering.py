@@ -1,0 +1,523 @@
+"""Lower validated ``.experimentspec`` IR to existing PyxCybSim specifications.
+
+This module constructs runtime specification objects only. It does not compile
+dose events into inputs, execute studies, build datasets, or compute metrics.
+Runtime dependencies and referenced model modules are imported lazily when
+``lower_experiment_spec`` is called.
+"""
+
+from __future__ import annotations
+
+import importlib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Any
+
+from .diagnostics import (
+    ExperimentSpecError,
+    ExperimentSpecValidationError,
+)
+from .ir import DoseEventKind, ExperimentSpec, TimeGridKind
+from .model_binding import (
+    ResolvedModelContract,
+    resolve_model_contract,
+    validate_experiment_spec_model_bound,
+)
+
+
+class ExperimentSpecLoweringError(ExperimentSpecError):
+    """Raised when a validated experiment cannot be lowered."""
+
+
+@dataclass(frozen=True)
+class LoweredOutputSpec:
+    """Declarative output metadata retained for a later dataset stage."""
+
+    name: str
+    source_kind: str
+    source_name: str
+    unit: str | None = None
+
+
+@dataclass(frozen=True)
+class LoweredDatasetSpec:
+    """Declarative dataset metadata retained without constructing a dataframe."""
+
+    name: str
+    kind: str
+    variables: tuple[str, ...]
+    include_failed: bool
+    include_dose_events: bool
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "variables", tuple(self.variables))
+
+
+@dataclass(frozen=True)
+class LoweredExperiment:
+    """Existing runtime specifications produced from one experiment IR."""
+
+    spec: ExperimentSpec
+    model: Any
+    model_contract: ResolvedModelContract
+    sim_spec: Any
+    runner_spec: Any
+    study_plan: Any
+    input_options: Any
+    output_specs: tuple[LoweredOutputSpec, ...]
+    dataset_specs: tuple[LoweredDatasetSpec, ...]
+    provenance: Mapping[str, Any]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "output_specs", tuple(self.output_specs))
+        object.__setattr__(self, "dataset_specs", tuple(self.dataset_specs))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
+class _DesignValue:
+    symbol: str
+    value: Any
+
+
+_SYMBOLS_META_KEY = "_experimentspec_symbols"
+_ARM_SCALES_META_KEY = "_experimentspec_scale_by_tag"
+
+
+def lower_experiment_spec(
+    spec: ExperimentSpec,
+    *,
+    validate: bool = True,
+) -> LoweredExperiment:
+    """Lower an experiment IR to existing runtime specification objects.
+
+    Model-bound validation resolves a contract but intentionally does not retain
+    the model instance. Lowering therefore instantiates the referenced factory
+    once more, deterministically, to supply ``LoweredExperiment.model``.
+    """
+
+    if validate:
+        report = validate_experiment_spec_model_bound(spec)
+        if not report.ok:
+            raise ExperimentSpecValidationError(
+                f"Experiment specification has {len(report.errors)} validation error(s).",
+                diagnostics=report.errors,
+            )
+        if report.contract is None:
+            raise ExperimentSpecLoweringError(
+                "Model-bound validation succeeded without a resolved model contract."
+            )
+        contract = report.contract
+    else:
+        _require_single_cohort_root(spec)
+        contract = resolve_model_contract(spec)
+
+    try:
+        model = _instantiate_model(spec)
+        time_vector = _lower_time_grid(spec)
+        initial_state = _lower_initial_state(spec, contract)
+        input_options = _lower_input_options(spec)
+        regimens = _lower_regimens(spec, contract, input_options)
+        execution_policy = _lower_execution_policy(spec)
+        study_plan = _lower_study(spec, regimens, execution_policy)
+        sim_spec = _lower_sim_spec(time_vector, initial_state, contract)
+        runner_spec = _lower_runner_spec(spec)
+        output_specs = _lower_outputs(spec)
+        dataset_specs = _lower_datasets(spec)
+    except ExperimentSpecError:
+        raise
+    except Exception as exc:
+        raise ExperimentSpecLoweringError(
+            f"Could not lower experiment specification: {exc}"
+        ) from exc
+
+    return LoweredExperiment(
+        spec=spec,
+        model=model,
+        model_contract=contract,
+        sim_spec=sim_spec,
+        runner_spec=runner_spec,
+        study_plan=study_plan,
+        input_options=input_options,
+        output_specs=output_specs,
+        dataset_specs=dataset_specs,
+        provenance=_provenance(spec),
+    )
+
+
+def _require_single_cohort_root(spec: ExperimentSpec) -> None:
+    """Enforce the v0.1 execution-readiness contract before runtime imports."""
+
+    if len(spec.study.cohorts) > 1:
+        raise ExperimentSpecLoweringError(
+            "Cannot lower .experimentspec v0.1 with multiple top-level cohorts; "
+            "the current StudyPlan compiler expects one root."
+        )
+
+
+def _instantiate_model(spec: ExperimentSpec) -> Any:
+    module = importlib.import_module(spec.model.module)
+    factory = getattr(module, spec.model.factory)
+    return factory()
+
+
+def _lower_time_grid(spec: ExperimentSpec) -> Any:
+    np = importlib.import_module("numpy")
+    ureg = importlib.import_module("core.ownSetting.units").ureg
+    unit = ureg.parse_units(spec.time.unit or spec.units.time)
+
+    if spec.time.kind == TimeGridKind.VALUES:
+        values = [
+            _quantity_magnitude(value, unit, ureg, "TIME value") for value in spec.time.values
+        ]
+        return ureg.Quantity(np.asarray(values, dtype=float), unit)
+
+    if spec.time.kind != TimeGridKind.RANGE:
+        raise ExperimentSpecLoweringError(f"Unsupported time grid kind {spec.time.kind!r}.")
+    start = _quantity_magnitude(spec.time.start, unit, ureg, "TIME start")
+    end = _quantity_magnitude(spec.time.end, unit, ureg, "TIME end")
+    dt = _quantity_magnitude(spec.time.dt, unit, ureg, "TIME dt")
+    if dt <= 0 or end < start:
+        raise ExperimentSpecLoweringError("TIME range requires dt > 0 and end >= start.")
+
+    span_steps = (end - start) / dt
+    nearest_steps = round(span_steps)
+    tolerance = 1e-10 * max(1.0, abs(span_steps))
+    if spec.time.include_end:
+        if abs(span_steps - nearest_steps) > tolerance:
+            raise ExperimentSpecLoweringError(
+                "TIME end does not lie on the declared dt grid while include_end is true."
+            )
+        values = start + dt * np.arange(nearest_steps + 1, dtype=float)
+        values[-1] = end
+    else:
+        count = max(1, int(np.ceil(span_steps - tolerance)))
+        values = start + dt * np.arange(count, dtype=float)
+    return ureg.Quantity(values, unit)
+
+
+def _lower_initial_state(spec: ExperimentSpec, contract: ResolvedModelContract) -> Any:
+    np = importlib.import_module("numpy")
+    ureg = importlib.import_module("core.ownSetting.units").ureg
+    unit = ureg.parse_units(spec.units.amount)
+    values: list[float] = []
+    for state_name in contract.state_names:
+        if state_name in spec.initial.values:
+            value = _quantity_magnitude(
+                spec.initial.values[state_name],
+                unit,
+                ureg,
+                f"initial state {state_name!r}",
+            )
+        elif spec.initial.missing_state_policy == "zero":
+            value = 0.0
+        else:
+            raise ExperimentSpecLoweringError(
+                f"Initial state {state_name!r} is missing and missing-state policy is 'error'."
+            )
+        values.append(value)
+    return ureg.Quantity(np.asarray(values, dtype=float), unit)
+
+
+def _lower_input_options(spec: ExperimentSpec) -> Any:
+    InputOptions = importlib.import_module("core.scenarios.input_options").InputOptions
+    if spec.input_options is None:
+        return InputOptions()
+    default_dt = InputOptions().default_bolus_dt
+    if spec.input_options.default_bolus_duration is not None:
+        units = importlib.import_module("core.ownSetting.units")
+        default_dt = _quantity_magnitude(
+            spec.input_options.default_bolus_duration,
+            units.ureg.parse_units(spec.units.time),
+            units.ureg,
+            "default bolus duration",
+        )
+    return InputOptions(
+        bolus_mode=spec.input_options.bolus_mode,
+        default_bolus_dt=default_dt,
+    )
+
+
+def _lower_regimens(
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    input_options: Any,
+) -> Mapping[str, Any]:
+    study_api = importlib.import_module("core.scenarios.study_api")
+    lowered: dict[str, Any] = {}
+    for regimen in spec.regimens:
+        events = tuple(_lower_event(event, spec, contract) for event in regimen.events)
+        lowered[regimen.name] = study_api.RegimenSpec(
+            events=events,
+            input_options=input_options,
+            policy="replace",
+            label=regimen.name,
+        )
+    return MappingProxyType(lowered)
+
+
+def _lower_event(event: Any, spec: ExperimentSpec, contract: ResolvedModelContract) -> Any:
+    DoseEvent = importlib.import_module("core.scenarios.dose_events").DoseEvent
+    units = importlib.import_module("core.ownSetting.units")
+    time_unit = units.ureg.parse_units(spec.units.time)
+    amount_unit = units.ureg.parse_units(spec.units.amount)
+    rate_unit = units.ureg.parse_units(spec.units.input)
+    target = event.target if event.target is not None else event.cmt
+    if not isinstance(target, str) or target not in contract.state_names:
+        raise ExperimentSpecLoweringError(f"Cannot lower unresolved dose target {target!r}.")
+    cmt = contract.state_names.index(target) + 1
+
+    time = _quantity_magnitude(event.time, time_unit, units.ureg, "dose time")
+    amount = _optional_magnitude(event.amount, amount_unit, units.ureg, "dose amount")
+    rate = _optional_magnitude(event.rate, rate_unit, units.ureg, "infusion rate")
+    duration = _optional_magnitude(event.duration, time_unit, units.ureg, "infusion duration")
+    ii = _optional_magnitude(event.ii, time_unit, units.ureg, "dose interval")
+    if event.kind == DoseEventKind.BOLUS:
+        rate = None
+        duration = None
+
+    return DoseEvent(
+        time=time,
+        cmt=cmt,
+        amt=amount,
+        rate=rate,
+        tinf=duration,
+        ii=ii,
+        addl=event.addl,
+        ss=event.ss,
+        tag=event.tag,
+        time_unit=spec.units.time,
+        amt_unit=spec.units.amount,
+        rate_unit=spec.units.input if event.kind == DoseEventKind.INFUSION else None,
+        meta=dict(event.metadata),
+    )
+
+
+def _lower_execution_policy(spec: ExperimentSpec) -> Any:
+    ExecutionPolicy = importlib.import_module("core.scenarios.study_api").ExecutionPolicy
+    return ExecutionPolicy(
+        group_by=spec.execution.group_by or "none",
+        compile_inputs_from=spec.execution.compile_inputs_from,
+    )
+
+
+def _lower_study(
+    spec: ExperimentSpec,
+    regimens: Mapping[str, Any],
+    execution_policy: Any,
+) -> Any:
+    study_api = importlib.import_module("core.scenarios.study_api")
+    levels = tuple(
+        _lower_cohort(cohort, regimens, study_api, spec) for cohort in spec.study.cohorts
+    )
+    return study_api.StudyPlan(levels=levels, execution=execution_policy)
+
+
+def _lower_cohort(
+    cohort: Any, regimens: Mapping[str, Any], study_api: Any, spec: ExperimentSpec
+) -> Any:
+    overrides = {item.parameter: _source_quantity(item.value) for item in cohort.overrides}
+    symbols = dict(overrides)
+    meta = dict(cohort.metadata)
+    meta[_SYMBOLS_META_KEY] = symbols
+    children: tuple[Any, ...] = ()
+
+    arm_specs = tuple(
+        study_api.ArmSpec(
+            name=arm.name,
+            regimen=regimens[arm.regimen],
+            meta={_ARM_SCALES_META_KEY: dict(arm.scales)} if arm.scales else {},
+        )
+        for arm in cohort.arms
+    )
+    if arm_specs:
+        if any(arm.scales for arm in cohort.arms):
+            children = (
+                study_api.sequence(
+                    "arms",
+                    arm_specs,
+                    map_value=_arm_to_item_with_symbolic_scales,
+                ),
+            )
+        else:
+            # Native arm levels let run_study detect and preprocess dose regimens.
+            children = (study_api.arms(*arm_specs),)
+
+    scaling_variables = {str(variable) for arm in cohort.arms for variable in arm.scales.values()}
+    for grid_decl in reversed(cohort.grids):
+        if grid_decl.parameter in scaling_variables:
+            values = tuple(
+                _DesignValue(
+                    grid_decl.parameter,
+                    _quantity_magnitude_in_default(value, spec.units.amount),
+                )
+                for value in grid_decl.values
+            )
+            level = study_api.sequence(
+                grid_decl.name,
+                values,
+                map_value=_map_design_value,
+                children=children,
+            )
+        else:
+            level = study_api.grid(
+                grid_decl.name,
+                {grid_decl.parameter: tuple(_source_quantity(value) for value in grid_decl.values)},
+                children=children,
+            )
+        children = (level,)
+
+    return study_api.cohort(
+        cohort.name,
+        overrides=overrides,
+        meta=meta,
+        children=children,
+    )
+
+
+def _map_design_value(
+    value: _DesignValue, ctx: Mapping[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    symbols = dict(ctx.get(_SYMBOLS_META_KEY, {}) or {})
+    symbols[value.symbol] = value.value
+    return {}, {
+        "level": value.symbol,
+        "value": value.value,
+        "label": f"{value.symbol}={value.value}",
+        _SYMBOLS_META_KEY: symbols,
+    }
+
+
+def _arm_to_item_with_symbolic_scales(
+    arm: Any, ctx: Mapping[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    arm_to_item = importlib.import_module("core.scenarios.study_compile").arm_to_item
+    overrides, meta = arm_to_item(arm, ctx)
+    scale_variables = dict(meta.pop(_ARM_SCALES_META_KEY, {}) or {})
+    symbols = dict(ctx.get(_SYMBOLS_META_KEY, {}) or {})
+    if scale_variables:
+        meta["dose_scale_by_tag_therapy"] = {
+            str(tag): _scale_factor(symbols[str(variable)], str(variable))
+            for tag, variable in scale_variables.items()
+        }
+    return overrides, meta
+
+
+def _scale_factor(value: Any, symbol: str) -> float:
+    magnitude = getattr(value, "magnitude", value)
+    try:
+        return float(magnitude)
+    except Exception as exc:
+        raise ExperimentSpecLoweringError(
+            f"Scaling variable {symbol!r} could not be converted to a numeric factor."
+        ) from exc
+
+
+def _lower_sim_spec(
+    time_vector: Any,
+    initial_state: Any,
+    contract: ResolvedModelContract,
+) -> Any:
+    SimSpec = importlib.import_module("core.scenarios.engines.simulation_manager").SimSpec
+    # The existing dose-event runner merges events into a correctly-sized base input.
+    zero_input = tuple(0.0 for _ in contract.input_names)
+    return SimSpec(t=time_vector, A0=initial_state, u=zero_input)
+
+
+def _lower_runner_spec(spec: ExperimentSpec) -> Any:
+    RunnerSpec = importlib.import_module("core.scenarios.runners").RunnerSpec
+    return RunnerSpec(
+        backend=spec.execution.backend,
+        variant=spec.model.variant,
+    )
+
+
+def _lower_outputs(spec: ExperimentSpec) -> tuple[LoweredOutputSpec, ...]:
+    if spec.outputs is None:
+        return ()
+    return tuple(
+        LoweredOutputSpec(
+            name=variable.name,
+            source_kind=str(variable.source_kind.value),
+            source_name=variable.source_name,
+            unit=variable.unit,
+        )
+        for variable in spec.outputs.variables
+    )
+
+
+def _lower_datasets(spec: ExperimentSpec) -> tuple[LoweredDatasetSpec, ...]:
+    return tuple(
+        LoweredDatasetSpec(
+            name=dataset.name,
+            kind=dataset.kind,
+            variables=dataset.variables,
+            include_failed=dataset.include_failed,
+            include_dose_events=dataset.include_dose_events,
+        )
+        for dataset in spec.datasets
+    )
+
+
+def _provenance(spec: ExperimentSpec) -> Mapping[str, Any]:
+    return {
+        "experiment_name": spec.name,
+        "experiment_version": spec.version,
+        "source_name": spec.source_name,
+        "model_module": spec.model.module,
+        "model_factory": spec.model.factory,
+        "model_variant": spec.model.variant,
+        "engine": spec.execution.engine.value,
+        "compile_inputs_from": spec.execution.compile_inputs_from,
+        "group_by": spec.execution.group_by,
+        "return_params": spec.execution.return_params,
+    }
+
+
+def _source_quantity(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    ureg = importlib.import_module("core.ownSetting.units").ureg
+    try:
+        return ureg.Quantity(value)
+    except Exception as exc:
+        raise ExperimentSpecLoweringError(f"Could not parse source quantity {value!r}.") from exc
+
+
+def _quantity_magnitude_in_default(value: Any, default_unit: str) -> float:
+    units = importlib.import_module("core.ownSetting.units")
+    return _quantity_magnitude(
+        value, units.ureg.parse_units(default_unit), units.ureg, "grid value"
+    )
+
+
+def _quantity_magnitude(value: Any, unit: Any, ureg: Any, label: str) -> float:
+    if value is None:
+        raise ExperimentSpecLoweringError(f"{label} is required.")
+    try:
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            return float(value)
+        quantity = value if hasattr(value, "to") else ureg.Quantity(value)
+        if hasattr(quantity, "to"):
+            if bool(getattr(quantity, "dimensionless", False)):
+                return float(quantity.magnitude)
+            return float(quantity.to(unit).magnitude)
+        return float(quantity)
+    except Exception as exc:
+        raise ExperimentSpecLoweringError(
+            f"Could not lower {label} {value!r} to unit {unit!s}."
+        ) from exc
+
+
+def _optional_magnitude(value: Any, unit: Any, ureg: Any, label: str) -> float | None:
+    return None if value is None else _quantity_magnitude(value, unit, ureg, label)
+
+
+__all__ = [
+    "ExperimentSpecLoweringError",
+    "LoweredDatasetSpec",
+    "LoweredExperiment",
+    "LoweredOutputSpec",
+    "lower_experiment_spec",
+]

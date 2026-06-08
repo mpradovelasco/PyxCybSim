@@ -1,0 +1,778 @@
+"""Lightweight parser for the controlled ``.experimentspec`` v0.1 DSL."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+
+from .diagnostics import (
+    DiagnosticSeverity,
+    ExperimentSpecDiagnostic,
+    ExperimentSpecParseError,
+    SourceLocation,
+    SourceSpan,
+)
+from .ir import (
+    ArmDecl,
+    CohortDecl,
+    DatasetDecl,
+    DoseEventDecl,
+    DoseEventKind,
+    ExecutionDecl,
+    ExperimentEngine,
+    ExperimentSpec,
+    GridDecl,
+    InitialStateDecl,
+    InputOptionsDecl,
+    ModelRefDecl,
+    OutputDecl,
+    OutputSourceKind,
+    ParameterOverrideDecl,
+    RegimenDecl,
+    StudyDecl,
+    TimeGridDecl,
+    TimeGridKind,
+    UnitContextDecl,
+    VariableOutputDecl,
+)
+
+_SUPPORTED_SECTIONS = {
+    "MODEL",
+    "UNITS",
+    "TIME",
+    "INITIAL",
+    "INPUT_OPTIONS",
+    "REGIMENS",
+    "STUDY",
+    "EXECUTION",
+    "OUTPUTS",
+    "DATASETS",
+    "META",
+}
+_REQUIRED_SECTIONS = {"MODEL", "UNITS", "TIME", "INITIAL", "REGIMENS", "STUDY", "EXECUTION"}
+_RESERVED_SECTIONS = {
+    "COVARIATES": "v0.2",
+    "POPULATION": "v0.2",
+    "DISTRIBUTIONS": "v0.2",
+    "METRICS": "v0.3",
+    "MODELICA": "v0.5",
+}
+_FORBIDDEN_INPUT = re.compile(r"\bu\s*\(|\bufun\b|\blambda\b|\bcallable\b|\bfunction\b", re.I)
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*\Z")
+
+
+@dataclass(frozen=True)
+class _Line:
+    number: int
+    indent: int
+    text: str
+
+
+@dataclass(frozen=True)
+class _Context:
+    source_name: str | None
+
+    def error(self, message: str, line: _Line | None = None, *, section: str | None = None) -> None:
+        location = SourceLocation(
+            line=1 if line is None else line.number,
+            column=1 if line is None else line.indent + 1,
+            source_name=self.source_name,
+        )
+        diagnostic = ExperimentSpecDiagnostic(
+            severity=DiagnosticSeverity.ERROR,
+            message=message,
+            span=SourceSpan(start=location),
+            section=section,
+        )
+        raise ExperimentSpecParseError(message, diagnostic=diagnostic)
+
+
+def parse_experiment_spec(text: str, *, source_name: str | None = None) -> ExperimentSpec:
+    """Parse controlled v0.1 experiment specification text into immutable IR."""
+
+    context = _Context(source_name)
+    lines = _prepare_lines(text, context)
+    experiment_name, version, sections = _split_top_level(lines, context)
+
+    missing = sorted(_REQUIRED_SECTIONS - sections.keys())
+    if missing:
+        context.error(f"Missing required section(s): {', '.join(missing)}.")
+
+    return ExperimentSpec(
+        name=experiment_name,
+        version=version,
+        model=_parse_model(sections["MODEL"], context),
+        units=_parse_units(sections["UNITS"], context),
+        time=_parse_time(sections["TIME"], context),
+        initial=_parse_initial(sections["INITIAL"], context),
+        input_options=_parse_input_options(sections.get("INPUT_OPTIONS"), context),
+        regimens=_parse_regimens(sections["REGIMENS"], context),
+        study=_parse_study(sections["STUDY"], context),
+        execution=_parse_execution(sections["EXECUTION"], context),
+        outputs=_parse_outputs(sections.get("OUTPUTS"), context),
+        datasets=_parse_datasets(sections.get("DATASETS"), context),
+        meta=_parse_assignments(sections.get("META", ()), context, section="META"),
+        source_name=source_name,
+    )
+
+
+def parse_experiment_spec_file(path: str | Path) -> ExperimentSpec:
+    """Read a UTF-8 ``.experimentspec`` file and parse it into immutable IR."""
+
+    source_path = Path(path)
+    try:
+        text = source_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        message = f"Could not read experiment specification: {exc}"
+        raise ExperimentSpecParseError(message) from exc
+    return parse_experiment_spec(text, source_name=str(source_path))
+
+
+def _prepare_lines(text: str, context: _Context) -> tuple[_Line, ...]:
+    lines: list[_Line] = []
+    for number, raw in enumerate(text.splitlines(), start=1):
+        if "\t" in raw:
+            context.error(
+                "Tabs are not allowed; use spaces for indentation.", _Line(number, 0, raw)
+            )
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        line = _Line(number, indent, stripped)
+        if _FORBIDDEN_INPUT.search(stripped):
+            context.error(
+                "Free u(t) and callable-like input declarations are not supported in v0.1.",
+                line,
+            )
+        lines.append(line)
+    return tuple(lines)
+
+
+def _split_top_level(
+    lines: tuple[_Line, ...], context: _Context
+) -> tuple[str, str, dict[str, tuple[_Line, ...]]]:
+    experiment_name: str | None = None
+    version: str | None = None
+    sections: dict[str, list[_Line]] = {}
+    current_section: str | None = None
+
+    for line in lines:
+        if line.indent == 0 and line.text.upper().startswith("EXPERIMENT:"):
+            if experiment_name is not None:
+                context.error("Duplicate EXPERIMENT declaration.", line, section="EXPERIMENT")
+            experiment_name = _after_colon(line, context, section="EXPERIMENT")
+            current_section = None
+            continue
+        if line.indent == 0 and line.text.upper().startswith("VERSION:"):
+            if version is not None:
+                context.error("Duplicate VERSION declaration.", line, section="VERSION")
+            version = _after_colon(line, context, section="VERSION")
+            current_section = None
+            continue
+        if line.indent == 0 and re.fullmatch(r"[A-Z_]+:", line.text):
+            section = line.text[:-1]
+            if section in _RESERVED_SECTIONS:
+                context.error(
+                    f"Section {section} is reserved for .experimentspec "
+                    f"{_RESERVED_SECTIONS[section]} and is not supported in v0.1.",
+                    line,
+                    section=section,
+                )
+            if section not in _SUPPORTED_SECTIONS:
+                context.error(f"Unknown top-level section {section}.", line, section=section)
+            if section in sections:
+                context.error(f"Duplicate top-level section {section}.", line, section=section)
+            sections[section] = []
+            current_section = section
+            continue
+        if current_section is None:
+            context.error("Declaration must appear inside a supported top-level section.", line)
+        sections[current_section].append(line)
+
+    if not experiment_name:
+        context.error("Missing experiment name declared as EXPERIMENT: <name>.")
+    if not version:
+        context.error("Missing version declared as VERSION: <version>.")
+    return experiment_name, version, {name: tuple(value) for name, value in sections.items()}
+
+
+def _parse_model(lines: tuple[_Line, ...], context: _Context) -> ModelRefDecl:
+    values = _parse_colon_values(lines, context, section="MODEL")
+    _require_keys(values, ("module", "factory"), lines, context, section="MODEL")
+    _reject_unknown_keys(values, {"module", "factory", "variant"}, lines, context, section="MODEL")
+    return ModelRefDecl(values["module"], values["factory"], values.get("variant"))
+
+
+def _parse_units(lines: tuple[_Line, ...], context: _Context) -> UnitContextDecl:
+    values = _parse_colon_values(lines, context, section="UNITS")
+    _require_keys(values, ("time", "amount", "input"), lines, context, section="UNITS")
+    _reject_unknown_keys(
+        values,
+        {"time", "amount", "input", "volume", "concentration"},
+        lines,
+        context,
+        section="UNITS",
+    )
+    return UnitContextDecl(
+        time=values["time"],
+        amount=values["amount"],
+        input=values["input"],
+        volume=values.get("volume"),
+        concentration=values.get("concentration"),
+    )
+
+
+def _parse_time(lines: tuple[_Line, ...], context: _Context) -> TimeGridDecl:
+    values = _parse_assignments(lines, context, section="TIME")
+    _reject_unknown_keys(
+        values,
+        {"start", "end", "dt", "values", "unit", "include_end"},
+        lines,
+        context,
+        section="TIME",
+    )
+    if "values" in values:
+        if any(key in values for key in ("start", "end", "dt")):
+            context.error(
+                "TIME cannot mix explicit values with range fields.", _first(lines), section="TIME"
+            )
+        parsed_values, trailing_unit = _parse_list_value(
+            str(values["values"]), _first(lines), context, "TIME"
+        )
+        return TimeGridDecl(
+            kind=TimeGridKind.VALUES,
+            values=parsed_values,
+            unit=str(values.get("unit", trailing_unit))
+            if values.get("unit", trailing_unit)
+            else None,
+            include_end=_parse_bool(
+                values.get("include_end", "true"), _first(lines), context, "TIME"
+            ),
+        )
+    _require_keys(values, ("start", "end", "dt"), lines, context, section="TIME")
+    return TimeGridDecl(
+        kind=TimeGridKind.RANGE,
+        start=values["start"],
+        end=values["end"],
+        dt=values["dt"],
+        unit=str(values["unit"]) if "unit" in values else None,
+        include_end=_parse_bool(values.get("include_end", "true"), _first(lines), context, "TIME"),
+    )
+
+
+def _parse_initial(lines: tuple[_Line, ...], context: _Context) -> InitialStateDecl:
+    values = _parse_assignments(lines, context, section="INITIAL")
+    policy = str(values.pop("missing_states", "error"))
+    return InitialStateDecl(values=values, missing_state_policy=policy)
+
+
+def _parse_input_options(
+    lines: tuple[_Line, ...] | None, context: _Context
+) -> InputOptionsDecl | None:
+    if lines is None:
+        return None
+    values = _parse_assignments(lines, context, section="INPUT_OPTIONS")
+    _require_keys(values, ("bolus_mode",), lines, context, section="INPUT_OPTIONS")
+    _reject_unknown_keys(
+        values,
+        {"bolus_mode", "default_bolus_dt"},
+        lines,
+        context,
+        section="INPUT_OPTIONS",
+    )
+    return InputOptionsDecl(
+        bolus_mode=str(values["bolus_mode"]),
+        default_bolus_duration=values.get("default_bolus_dt"),
+    )
+
+
+def _parse_regimens(lines: tuple[_Line, ...], context: _Context) -> tuple[RegimenDecl, ...]:
+    regimens: list[RegimenDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"REGIMEN\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error("Expected REGIMEN <name>: declaration.", header, section="REGIMENS")
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "regimen", "REGIMENS")
+        index += 1
+        events: list[DoseEventDecl] = []
+        while index < len(lines) and lines[index].indent > header.indent:
+            events.append(_parse_event(lines[index], context))
+            index += 1
+        regimens.append(RegimenDecl(name=name, events=tuple(events)))
+    return tuple(regimens)
+
+
+def _parse_event(line: _Line, context: _Context) -> DoseEventDecl:
+    match = re.fullmatch(r"(bolus|infusion)\s*\((.*)\)", line.text, re.I)
+    if match is None:
+        context.error(
+            "Malformed dose event; expected bolus(...) or infusion(...).", line, section="REGIMENS"
+        )
+    kind = DoseEventKind(match.group(1).lower())
+    args = _parse_event_args(match.group(2), line, context)
+    allowed = {
+        "time",
+        "target",
+        "cmt",
+        "amt",
+        "rate",
+        "tinf",
+        "duration",
+        "ii",
+        "addl",
+        "ss",
+        "tag",
+    }
+    unknown = args.keys() - allowed
+    if unknown:
+        context.error(
+            f"Unknown dose event field(s): {', '.join(sorted(unknown))}.", line, section="REGIMENS"
+        )
+    if "time" not in args:
+        context.error("Dose event requires a time field.", line, section="REGIMENS")
+    return DoseEventDecl(
+        kind=kind,
+        time=args["time"],
+        target=args.get("target"),
+        cmt=args.get("cmt"),
+        amount=args.get("amt"),
+        rate=args.get("rate"),
+        duration=args.get("tinf", args.get("duration")),
+        ii=args.get("ii"),
+        addl=_parse_int(args["addl"], line, context, "REGIMENS") if "addl" in args else None,
+        ss=_parse_bool_or_int(args["ss"], line, context, "REGIMENS") if "ss" in args else None,
+        tag=str(args["tag"]) if "tag" in args else None,
+    )
+
+
+def _parse_study(lines: tuple[_Line, ...], context: _Context) -> StudyDecl:
+    cohorts: list[CohortDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"cohort\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error("Expected cohort <name>: declaration.", header, section="STUDY")
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "cohort", "STUDY")
+        index += 1
+        body_start = index
+        while index < len(lines) and lines[index].indent > header.indent:
+            index += 1
+        cohorts.append(_parse_cohort(name, lines[body_start:index], context))
+    return StudyDecl(cohorts=tuple(cohorts))
+
+
+def _parse_cohort(name: str, lines: tuple[_Line, ...], context: _Context) -> CohortDecl:
+    overrides: list[ParameterOverrideDecl] = []
+    grids: list[GridDecl] = []
+    arms: list[ArmDecl] = []
+    grid_names: set[str] = set()
+    arm_names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if line.indent != 2:
+            context.error(
+                "Expected a cohort subsection at two-space indentation.", line, section="STUDY"
+            )
+        if line.text.lower() == "overrides:":
+            block, index = _indented_block(lines, index)
+            values = _parse_assignments(block, context, section="STUDY")
+            overrides.extend(
+                ParameterOverrideDecl(parameter=key, value=value) for key, value in values.items()
+            )
+            continue
+        grid_match = re.fullmatch(r"grid\s+([A-Za-z_][A-Za-z0-9_.-]*):", line.text, re.I)
+        if grid_match:
+            grid_name = grid_match.group(1)
+            _reject_duplicate(grid_name, grid_names, line, context, "grid", "STUDY")
+            block, index = _indented_block(lines, index)
+            values = _parse_assignments(block, context, section="STUDY")
+            if len(values) != 1:
+                context.error(
+                    "Each grid must declare exactly one parameter or symbol.", line, section="STUDY"
+                )
+            parameter, raw_values = next(iter(values.items()))
+            parsed_values, unit = _parse_list_value(
+                str(raw_values), _first(block), context, "STUDY"
+            )
+            if unit:
+                parsed_values = tuple(f"{value} {unit}" for value in parsed_values)
+            grids.append(GridDecl(name=grid_name, parameter=parameter, values=parsed_values))
+            continue
+        if line.text.lower() == "arms:":
+            block, index = _indented_block(lines, index)
+            parsed_arms = _parse_arms(block, context, arm_names)
+            arms.extend(parsed_arms)
+            continue
+        context.error("Unknown cohort subsection.", line, section="STUDY")
+    return CohortDecl(name=name, overrides=tuple(overrides), grids=tuple(grids), arms=tuple(arms))
+
+
+def _parse_arms(
+    lines: tuple[_Line, ...], context: _Context, names: set[str]
+) -> tuple[ArmDecl, ...]:
+    arms: list[ArmDecl] = []
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"arm\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 4 or match is None:
+            context.error("Expected arm <name>: declaration.", header, section="STUDY")
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "arm", "STUDY")
+        block, index = _indented_block(lines, index)
+        regimen: str | None = None
+        scales: dict[str, object] = {}
+        for line in block:
+            assignment = _assignment(line)
+            if assignment and assignment[0] == "regimen":
+                if regimen is not None:
+                    context.error(
+                        f"Duplicate regimen declaration in arm {name}.", line, section="STUDY"
+                    )
+                regimen = assignment[1]
+                continue
+            scale = re.fullmatch(r"scale\s+tag\s+(\S+)\s+by\s+(.+)", line.text, re.I)
+            if scale:
+                tag, value = scale.groups()
+                if tag in scales:
+                    context.error(
+                        f"Duplicate scale declaration for tag {tag}.", line, section="STUDY"
+                    )
+                scales[tag] = value.strip()
+                continue
+            context.error("Unknown arm declaration.", line, section="STUDY")
+        if regimen is None:
+            context.error(f"Arm {name} requires a regimen declaration.", header, section="STUDY")
+        arms.append(ArmDecl(name=name, regimen=regimen, scales=scales))
+    return tuple(arms)
+
+
+def _parse_execution(lines: tuple[_Line, ...], context: _Context) -> ExecutionDecl:
+    values = _parse_assignments(lines, context, section="EXECUTION")
+    _require_keys(values, ("engine",), lines, context, section="EXECUTION")
+    _reject_unknown_keys(
+        values,
+        {"engine", "backend", "group_by", "compile_inputs_from", "return_params"},
+        lines,
+        context,
+        section="EXECUTION",
+    )
+    try:
+        engine = ExperimentEngine(str(values["engine"]).lower())
+    except ValueError:
+        context.error(
+            f"Unsupported v0.1 engine {values['engine']!r}.", _first(lines), section="EXECUTION"
+        )
+    return ExecutionDecl(
+        engine=engine,
+        backend=str(values.get("backend", "serial")),
+        group_by=str(values["group_by"]) if "group_by" in values else None,
+        compile_inputs_from=str(values.get("compile_inputs_from", "dose_events")),
+        return_params=_parse_bool(
+            values.get("return_params", "false"), _first(lines), context, "EXECUTION"
+        ),
+    )
+
+
+def _parse_outputs(lines: tuple[_Line, ...] | None, context: _Context) -> OutputDecl | None:
+    if lines is None:
+        return None
+    sample_policy = "simulation_grid"
+    variables: list[VariableOutputDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        assignment = _assignment(line)
+        if line.indent == 0 and assignment and assignment[0] == "sample":
+            sample_policy = assignment[1]
+            index += 1
+            continue
+        if line.indent == 0 and line.text.lower() == "variables:":
+            block, index = _indented_block(lines, index)
+            variables.extend(_parse_output_variables(block, context, names))
+            continue
+        context.error("Unknown OUTPUTS declaration.", line, section="OUTPUTS")
+    return OutputDecl(sample_policy=sample_policy, variables=tuple(variables))
+
+
+def _parse_output_variables(
+    lines: tuple[_Line, ...], context: _Context, names: set[str]
+) -> tuple[VariableOutputDecl, ...]:
+    variables: list[VariableOutputDecl] = []
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_.-]*):", header.text)
+        if header.indent != 2 or match is None:
+            context.error(
+                "Expected output variable <name>: declaration.", header, section="OUTPUTS"
+            )
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "output variable", "OUTPUTS")
+        block, index = _indented_block(lines, index)
+        values = _parse_assignments(block, context, section="OUTPUTS")
+        _require_keys(values, ("source",), block, context, section="OUTPUTS")
+        _reject_unknown_keys(
+            values, {"source", "source_name", "unit"}, block, context, section="OUTPUTS"
+        )
+        try:
+            source_kind = OutputSourceKind(str(values["source"]).lower())
+        except ValueError:
+            context.error(
+                f"Unknown output source {values['source']!r}.", _first(block), section="OUTPUTS"
+            )
+        variables.append(
+            VariableOutputDecl(
+                name=name,
+                source_kind=source_kind,
+                source_name=str(values.get("source_name", name)),
+                unit=str(values["unit"]) if "unit" in values else None,
+            )
+        )
+    return tuple(variables)
+
+
+def _parse_datasets(lines: tuple[_Line, ...] | None, context: _Context) -> tuple[DatasetDecl, ...]:
+    if lines is None:
+        return ()
+    datasets: list[DatasetDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_.-]*):", header.text)
+        if header.indent != 0 or match is None:
+            context.error("Expected dataset <name>: declaration.", header, section="DATASETS")
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "dataset", "DATASETS")
+        block, index = _indented_block(lines, index)
+        values = _parse_assignments(block, context, section="DATASETS")
+        _require_keys(values, ("variables",), block, context, section="DATASETS")
+        _reject_unknown_keys(
+            values,
+            {"kind", "variables", "include_failed", "include_dose_events"},
+            block,
+            context,
+            section="DATASETS",
+        )
+        variables, unit = _parse_list_value(
+            str(values["variables"]), _first(block), context, "DATASETS"
+        )
+        if unit:
+            context.error(
+                "Dataset variable lists cannot have a trailing unit.",
+                _first(block),
+                section="DATASETS",
+            )
+        datasets.append(
+            DatasetDecl(
+                name=name,
+                kind=str(values.get("kind", name)),
+                variables=tuple(str(value) for value in variables),
+                include_failed=_parse_bool(
+                    values.get("include_failed", "false"), _first(block), context, "DATASETS"
+                ),
+                include_dose_events=_parse_bool(
+                    values.get("include_dose_events", "false"), _first(block), context, "DATASETS"
+                ),
+            )
+        )
+    return tuple(datasets)
+
+
+def _parse_colon_values(
+    lines: Iterable[_Line], context: _Context, *, section: str
+) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for line in lines:
+        if line.indent != 0 or ":" not in line.text:
+            context.error("Expected key: value declaration.", line, section=section)
+        key, value = (part.strip() for part in line.text.split(":", 1))
+        _store_unique(values, key, value, line, context, section)
+    return values
+
+
+def _parse_assignments(
+    lines: Iterable[_Line], context: _Context, *, section: str
+) -> dict[str, object]:
+    values: dict[str, object] = {}
+    for line in lines:
+        assignment = _assignment(line)
+        if assignment is None:
+            context.error("Expected key = value declaration.", line, section=section)
+        key, value = assignment
+        _store_unique(values, key, value, line, context, section)
+    return values
+
+
+def _assignment(line: _Line) -> tuple[str, str] | None:
+    if "=" not in line.text:
+        return None
+    key, value = (part.strip() for part in line.text.split("=", 1))
+    if not key or not value or not _IDENTIFIER.fullmatch(key):
+        return None
+    return key, value
+
+
+def _parse_event_args(text: str, line: _Line, context: _Context) -> dict[str, str]:
+    args: dict[str, str] = {}
+    for raw_arg in _split_commas(text, line, context):
+        if "=" not in raw_arg:
+            context.error(
+                "Dose event arguments must use key=value syntax.", line, section="REGIMENS"
+            )
+        key, value = (part.strip() for part in raw_arg.split("=", 1))
+        if not key or not value or not _IDENTIFIER.fullmatch(key):
+            context.error("Malformed dose event argument.", line, section="REGIMENS")
+        _store_unique(args, key, value, line, context, "REGIMENS")
+    return args
+
+
+def _split_commas(text: str, line: _Line, context: _Context) -> tuple[str, ...]:
+    parts: list[str] = []
+    start = 0
+    depth = 0
+    for index, char in enumerate(text):
+        if char in "([":
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+            if depth < 0:
+                context.error("Unbalanced delimiters.", line)
+        elif char == "," and depth == 0:
+            parts.append(text[start:index].strip())
+            start = index + 1
+    if depth != 0:
+        context.error("Unbalanced delimiters.", line)
+    final = text[start:].strip()
+    if final:
+        parts.append(final)
+    return tuple(parts)
+
+
+def _parse_list_value(
+    value: str, line: _Line, context: _Context, section: str
+) -> tuple[tuple[str, ...], str | None]:
+    match = re.fullmatch(r"\[(.*)]\s*(.*)", value)
+    if match is None:
+        context.error("Expected a bracketed list.", line, section=section)
+    body, unit = match.groups()
+    items = tuple(item.strip() for item in body.split(",") if item.strip())
+    if not items:
+        context.error("List declaration cannot be empty.", line, section=section)
+    return items, unit.strip() or None
+
+
+def _parse_bool(value: object, line: _Line, context: _Context, section: str) -> bool:
+    normalized = str(value).lower()
+    if normalized == "true":
+        return True
+    if normalized == "false":
+        return False
+    context.error(f"Expected true or false, got {value!r}.", line, section=section)
+
+
+def _parse_bool_or_int(value: str, line: _Line, context: _Context, section: str) -> bool | int:
+    if value.lower() in {"true", "false"}:
+        return _parse_bool(value, line, context, section)
+    return _parse_int(value, line, context, section)
+
+
+def _parse_int(value: str, line: _Line, context: _Context, section: str) -> int:
+    try:
+        return int(value)
+    except ValueError:
+        context.error(f"Expected an integer, got {value!r}.", line, section=section)
+
+
+def _indented_block(lines: tuple[_Line, ...], index: int) -> tuple[tuple[_Line, ...], int]:
+    header = lines[index]
+    index += 1
+    start = index
+    while index < len(lines) and lines[index].indent > header.indent:
+        index += 1
+    return lines[start:index], index
+
+
+def _after_colon(line: _Line, context: _Context, *, section: str) -> str:
+    value = line.text.split(":", 1)[1].strip()
+    if not value:
+        context.error(f"{section} declaration requires a value.", line, section=section)
+    return value
+
+
+def _store_unique(
+    values: dict[str, object],
+    key: str,
+    value: object,
+    line: _Line,
+    context: _Context,
+    section: str,
+) -> None:
+    if key in values:
+        context.error(f"Duplicate declaration for {key}.", line, section=section)
+    values[key] = value
+
+
+def _reject_duplicate(
+    name: str,
+    names: set[str],
+    line: _Line,
+    context: _Context,
+    kind: str,
+    section: str,
+) -> None:
+    if name in names:
+        context.error(f"Duplicate {kind} name {name}.", line, section=section)
+    names.add(name)
+
+
+def _require_keys(
+    values: dict[str, object],
+    keys: tuple[str, ...],
+    lines: Iterable[_Line],
+    context: _Context,
+    *,
+    section: str,
+) -> None:
+    missing = [key for key in keys if key not in values]
+    if missing:
+        context.error(
+            f"Missing required declaration(s): {', '.join(missing)}.",
+            _first(lines),
+            section=section,
+        )
+
+
+def _reject_unknown_keys(
+    values: dict[str, object],
+    allowed: set[str],
+    lines: Iterable[_Line],
+    context: _Context,
+    *,
+    section: str,
+) -> None:
+    unknown = sorted(values.keys() - allowed)
+    if unknown:
+        context.error(
+            f"Unknown declaration(s): {', '.join(unknown)}.", _first(lines), section=section
+        )
+
+
+def _first(lines: Iterable[_Line]) -> _Line | None:
+    return next(iter(lines), None)
+
+
+__all__ = ["parse_experiment_spec", "parse_experiment_spec_file"]

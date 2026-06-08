@@ -1,0 +1,419 @@
+"""Lazy model resolution and model-bound validation for ``.experimentspec`` v0.1."""
+
+from __future__ import annotations
+
+import importlib
+from collections.abc import Mapping
+from dataclasses import dataclass, fields, is_dataclass
+from types import MappingProxyType
+from typing import Any
+
+from .diagnostics import (
+    DiagnosticSeverity,
+    ExperimentSpecDiagnostic,
+    ExperimentSpecValidationError,
+    SourceLocation,
+    SourceSpan,
+)
+from .ir import ExperimentSpec, OutputSourceKind
+from .validator import ValidationReport, validate_experiment_spec
+
+
+@dataclass(frozen=True)
+class ResolvedModelContract:
+    """Immutable source-relevant contract inspected from a referenced model."""
+
+    module: str
+    factory: str
+    variant: str | None
+    model_name: str | None
+    model_type: str
+    lin_compatible: bool
+    state_names: tuple[str, ...]
+    input_names: tuple[str, ...]
+    output_names: tuple[str, ...]
+    observable_names: tuple[str, ...]
+    parameter_names: tuple[str, ...]
+    meta: Mapping[str, Any]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "state_names", tuple(self.state_names))
+        object.__setattr__(self, "input_names", tuple(self.input_names))
+        object.__setattr__(self, "output_names", tuple(self.output_names))
+        object.__setattr__(self, "observable_names", tuple(self.observable_names))
+        object.__setattr__(self, "parameter_names", tuple(self.parameter_names))
+        object.__setattr__(self, "meta", MappingProxyType(dict(self.meta)))
+
+
+@dataclass(frozen=True)
+class ModelBindingReport:
+    """Combined static and model-bound validation result."""
+
+    static_report: ValidationReport
+    issues: tuple[ExperimentSpecDiagnostic, ...] = ()
+    contract: ResolvedModelContract | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "issues", tuple(self.issues))
+
+    @property
+    def errors(self) -> tuple[ExperimentSpecDiagnostic, ...]:
+        return self.static_report.errors + tuple(
+            issue for issue in self.issues if issue.severity is DiagnosticSeverity.ERROR
+        )
+
+    @property
+    def warnings(self) -> tuple[ExperimentSpecDiagnostic, ...]:
+        return self.static_report.warnings + tuple(
+            issue for issue in self.issues if issue.severity is DiagnosticSeverity.WARNING
+        )
+
+    @property
+    def infos(self) -> tuple[ExperimentSpecDiagnostic, ...]:
+        return self.static_report.infos + tuple(
+            issue for issue in self.issues if issue.severity is DiagnosticSeverity.INFO
+        )
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
+class _Issues:
+    def __init__(self, source_name: str | None) -> None:
+        self.source_name = source_name
+        self.items: list[ExperimentSpecDiagnostic] = []
+
+    def error(self, message: str, *, section: str) -> None:
+        self._add(DiagnosticSeverity.ERROR, message, section)
+
+    def warning(self, message: str, *, section: str) -> None:
+        self._add(DiagnosticSeverity.WARNING, message, section)
+
+    def _add(self, severity: DiagnosticSeverity, message: str, section: str) -> None:
+        self.items.append(
+            ExperimentSpecDiagnostic(
+                severity=severity,
+                message=message,
+                span=SourceSpan(SourceLocation(1, 1, self.source_name)),
+                section=section,
+            )
+        )
+
+
+def resolve_model_contract(spec: ExperimentSpec) -> ResolvedModelContract:
+    """Import, instantiate, and inspect the model referenced by ``spec``.
+
+    ``model.build()`` is called only for LinModel-compatible objects because
+    variant-specific names and observables are stored in deterministic matrix
+    metadata by generated LTI models.
+    """
+
+    issues = _Issues(spec.source_name)
+    contract = _try_resolve_model_contract(spec, issues)
+    if contract is None:
+        raise ExperimentSpecValidationError(
+            "Could not resolve experiment model contract.",
+            diagnostics=tuple(issues.items),
+        )
+    return contract
+
+
+def validate_experiment_spec_model_bound(spec: ExperimentSpec) -> ModelBindingReport:
+    """Run static validation, then resolve and validate the referenced model."""
+
+    static_report = validate_experiment_spec(spec)
+    if not static_report.ok:
+        return ModelBindingReport(static_report=static_report)
+
+    issues = _Issues(spec.source_name)
+    contract = _try_resolve_model_contract(spec, issues)
+    if contract is not None:
+        _validate_bound_contract(spec, contract, issues)
+    return ModelBindingReport(
+        static_report=static_report,
+        issues=tuple(issues.items),
+        contract=contract,
+    )
+
+
+def raise_for_invalid_experiment_spec_model_bound(spec: ExperimentSpec) -> None:
+    """Raise when static or model-bound validation reports errors."""
+
+    report = validate_experiment_spec_model_bound(spec)
+    if report.ok:
+        return
+    raise ExperimentSpecValidationError(
+        f"Experiment specification has {len(report.errors)} model-bound validation error(s).",
+        diagnostics=report.errors,
+    )
+
+
+def _try_resolve_model_contract(
+    spec: ExperimentSpec, issues: _Issues
+) -> ResolvedModelContract | None:
+    try:
+        module = importlib.import_module(spec.model.module)
+    except Exception as exc:
+        issues.error(
+            f"Could not import model module {spec.model.module!r}: {exc}",
+            section="MODEL",
+        )
+        return None
+
+    if not hasattr(module, spec.model.factory):
+        issues.error(
+            f"Model factory {spec.model.factory!r} was not found in module {spec.model.module!r}.",
+            section="MODEL",
+        )
+        return None
+    factory = getattr(module, spec.model.factory)
+    if not callable(factory):
+        issues.error(
+            f"Model factory attribute {spec.model.factory!r} in module "
+            f"{spec.model.module!r} is not callable.",
+            section="MODEL",
+        )
+        return None
+    try:
+        model = factory()
+    except Exception as exc:
+        issues.error(
+            f"Model factory {spec.model.factory!r} raised while creating the model: {exc}",
+            section="MODEL",
+        )
+        return None
+
+    model_type = f"{type(model).__module__}.{type(model).__qualname__}"
+    variant = spec.model.variant
+    if variant is None:
+        issues.error(
+            "MODEL variant is required for model-bound validation; choose 'extended' or 'core'.",
+            section="MODEL",
+        )
+        return None
+    if variant not in {"extended", "core"}:
+        issues.error(
+            f"Unsupported model variant {variant!r}; v0.1 supports 'extended' and 'core'.",
+            section="MODEL",
+        )
+        return None
+
+    parameter_names = _parameter_names(getattr(model, "params", None))
+    model_name = _optional_name(getattr(model, "name", None))
+    state_names = _names(getattr(model, "state_names", None))
+    input_names = _names(getattr(model, "input_names", None))
+    output_names = _names(getattr(model, "output_names", None))
+    observable_names = output_names
+    selected_meta: Mapping[str, Any] = {}
+
+    lin_compatible = _is_lin_model(model)
+    if lin_compatible:
+        try:
+            system = model.build()
+        except Exception as exc:
+            issues.error(
+                f"Model {model_name or model_type!r} could not be built for contract inspection: {exc}",
+                section="MODEL",
+            )
+            return None
+        built_meta = system.mats.meta or {}
+        if variant == "core":
+            core = built_meta.get("core")
+            if not isinstance(core, Mapping):
+                issues.error(
+                    "Variant 'core' was requested, but the model does not expose core metadata.",
+                    section="MODEL",
+                )
+                return None
+            selected_meta = core
+        else:
+            selected_meta = built_meta
+        state_names = _names(selected_meta.get("state_names")) or state_names
+        input_names = _names(selected_meta.get("input_names")) or input_names
+        observable_names = _mapping_names(selected_meta.get("Cs")) or output_names
+        output_names = observable_names or output_names
+
+    return ResolvedModelContract(
+        module=spec.model.module,
+        factory=spec.model.factory,
+        variant=variant,
+        model_name=model_name,
+        model_type=model_type,
+        lin_compatible=lin_compatible,
+        state_names=state_names,
+        input_names=input_names,
+        output_names=output_names,
+        observable_names=observable_names,
+        parameter_names=parameter_names,
+        meta=_metadata_snapshot(selected_meta),
+    )
+
+
+def _validate_bound_contract(
+    spec: ExperimentSpec, contract: ResolvedModelContract, issues: _Issues
+) -> None:
+    if not contract.lin_compatible:
+        issues.error(
+            f"Execution engine 'lin' requires a LinModel-compatible model, but factory "
+            f"{contract.factory!r} returned {contract.model_type!r}.",
+            section="EXECUTION",
+        )
+    if not contract.state_names:
+        issues.error(
+            f"Variant {contract.variant!r} does not expose state names.",
+            section="MODEL",
+        )
+    if not contract.input_names:
+        issues.error(
+            f"Variant {contract.variant!r} does not expose input names.",
+            section="MODEL",
+        )
+
+    available_states = _available(contract.state_names)
+    for state_name in spec.initial.values:
+        if state_name not in contract.state_names:
+            issues.error(
+                f"Initial state {state_name!r} is not a state of variant "
+                f"{contract.variant!r}. Available states: {available_states}.",
+                section="INITIAL",
+            )
+
+    state_set = set(contract.state_names)
+    input_set = set(contract.input_names)
+    for regimen in spec.regimens:
+        for event in regimen.events:
+            target = event.target if event.target is not None else event.cmt
+            if isinstance(target, int):
+                issues.error(
+                    f"Numeric dose target {target!r} in regimen {regimen.name!r} is not "
+                    "supported by model-bound v0.1 validation; use a named state.",
+                    section="REGIMENS",
+                )
+            elif isinstance(target, str):
+                if target in state_set and target in input_set:
+                    issues.error(
+                        f"Dose target {target!r} in regimen {regimen.name!r} is ambiguous "
+                        "between state and input namespaces.",
+                        section="REGIMENS",
+                    )
+                elif target not in state_set:
+                    issues.error(
+                        f"Dose target {target!r} in regimen {regimen.name!r} is not a state "
+                        f"of variant {contract.variant!r}. Available states: {available_states}.",
+                        section="REGIMENS",
+                    )
+
+    if spec.outputs is not None:
+        available_observables = _available(contract.observable_names)
+        for variable in spec.outputs.variables:
+            if variable.source_kind == OutputSourceKind.STATE:
+                if variable.source_name not in state_set:
+                    issues.error(
+                        f"Output variable {variable.name!r} references unknown state "
+                        f"{variable.source_name!r}. Available states: {available_states}.",
+                        section="OUTPUTS",
+                    )
+            elif (
+                variable.source_kind == OutputSourceKind.OBSERVABLE
+                and variable.source_name not in contract.observable_names
+            ):
+                issues.error(
+                    f"Output variable {variable.name!r} references unknown observable "
+                    f"{variable.source_name!r}. Available observables: "
+                    f"{available_observables}.",
+                    section="OUTPUTS",
+                )
+
+    _validate_parameters_and_grids(spec, contract, issues)
+
+
+def _validate_parameters_and_grids(
+    spec: ExperimentSpec, contract: ResolvedModelContract, issues: _Issues
+) -> None:
+    if not contract.parameter_names:
+        if any(cohort.overrides for cohort in spec.study.cohorts):
+            issues.warning(
+                "Model parameter names could not be discovered; cohort overrides were not "
+                "checked against the model.",
+                section="STUDY",
+            )
+        return
+    parameter_set = set(contract.parameter_names)
+    available = _available(contract.parameter_names)
+    for cohort in spec.study.cohorts:
+        for override in cohort.overrides:
+            if override.parameter not in parameter_set:
+                issues.error(
+                    f"Cohort {cohort.name!r} overrides unknown parameter "
+                    f"{override.parameter!r}. Available parameters include: {available}.",
+                    section="STUDY",
+                )
+        scaling_variables = {
+            str(variable) for arm in cohort.arms for variable in arm.scales.values()
+        }
+        for grid in cohort.grids:
+            if grid.parameter not in scaling_variables and grid.parameter not in parameter_set:
+                issues.error(
+                    f"Grid {grid.name!r} references unknown model parameter "
+                    f"{grid.parameter!r}; it is not used as an arm-scaling design variable.",
+                    section="STUDY",
+                )
+
+
+def _is_lin_model(model: object) -> bool:
+    linmodels = importlib.import_module("core.models_py.linmodels")
+    return isinstance(model, linmodels.LinModel)
+
+
+def _parameter_names(params: object) -> tuple[str, ...]:
+    if params is None:
+        return ()
+    if is_dataclass(params):
+        return tuple(field.name for field in fields(params))
+    if hasattr(params, "__dict__"):
+        return tuple(name for name in vars(params) if not name.startswith("_"))
+    return ()
+
+
+def _metadata_snapshot(meta: Mapping[str, Any]) -> Mapping[str, Any]:
+    snapshot: dict[str, Any] = {}
+    for key in ("model", "variant", "state_names", "input_names", "observable_units"):
+        value = meta.get(key)
+        if isinstance(value, Mapping):
+            snapshot[key] = MappingProxyType(dict(value))
+        elif isinstance(value, tuple | list):
+            snapshot[key] = tuple(value)
+        elif isinstance(value, str | int | float | bool) or value is None:
+            snapshot[key] = value
+    return MappingProxyType(snapshot)
+
+
+def _mapping_names(value: object) -> tuple[str, ...]:
+    return tuple(str(name) for name in value) if isinstance(value, Mapping) else ()
+
+
+def _names(value: object) -> tuple[str, ...]:
+    if isinstance(value, str) or value is None:
+        return ()
+    try:
+        return tuple(str(name) for name in value)
+    except TypeError:
+        return ()
+
+
+def _optional_name(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _available(names: tuple[str, ...]) -> str:
+    return ", ".join(names) if names else "<none exposed>"
+
+
+__all__ = [
+    "ModelBindingReport",
+    "ResolvedModelContract",
+    "raise_for_invalid_experiment_spec_model_bound",
+    "resolve_model_contract",
+    "validate_experiment_spec_model_bound",
+]

@@ -53,23 +53,43 @@ EXPECTED_EXPORTS = {
     "ExperimentSpec",
     "ExperimentSpecDiagnostic",
     "ExperimentSpecError",
+    "ExperimentSpecExecutionError",
+    "ExperimentSpecLoweringError",
     "ExperimentSpecParseError",
     "ExperimentSpecValidationError",
     "GridDecl",
     "InitialStateDecl",
     "InputOptionsDecl",
+    "ExperimentRunResult",
+    "LoweredDatasetSpec",
+    "LoweredExperiment",
+    "LoweredOutputSpec",
     "ModelRefDecl",
+    "ModelBindingReport",
     "OutputDecl",
     "OutputSourceKind",
     "ParameterOverrideDecl",
     "RegimenDecl",
+    "ResolvedModelContract",
     "SourceLocation",
     "SourceSpan",
     "StudyDecl",
     "TimeGridDecl",
     "TimeGridKind",
     "UnitContextDecl",
+    "ValidationReport",
     "VariableOutputDecl",
+    "parse_experiment_spec",
+    "parse_experiment_spec_file",
+    "prepare_experiment",
+    "lower_experiment_spec",
+    "raise_for_invalid_experiment_spec_model_bound",
+    "raise_for_invalid_experiment_spec",
+    "resolve_model_contract",
+    "run_experiment_spec",
+    "run_experiment_spec_file",
+    "validate_experiment_spec",
+    "validate_experiment_spec_model_bound",
 }
 
 FORBIDDEN_IMPORT_ROOTS = {
@@ -198,14 +218,12 @@ def test_mutable_defaults_are_not_shared() -> None:
     assert event_a.metadata is not event_b.metadata
 
 
-def test_package_exports_only_stage_one_skeleton_symbols() -> None:
+def test_package_exports_current_experimentspec_symbols() -> None:
     package = importlib.import_module("core.scenarios.experiment_specs")
 
     assert set(package.__all__) == EXPECTED_EXPORTS
-    assert not hasattr(package, "parse_experiment_spec")
-    assert not hasattr(package, "validate_experiment_spec")
-    assert not hasattr(package, "lower_experiment_spec")
-    assert not hasattr(package, "run_experiment_spec")
+    assert hasattr(package, "lower_experiment_spec")
+    assert hasattr(package, "run_experiment_spec")
 
 
 def test_experiment_spec_modules_do_not_import_runtime_or_model_spec_layers() -> None:

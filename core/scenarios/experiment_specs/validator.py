@@ -1,0 +1,617 @@
+"""Static validation for immutable ``.experimentspec`` declarations."""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from .diagnostics import (
+    DiagnosticSeverity,
+    ExperimentSpecDiagnostic,
+    ExperimentSpecValidationError,
+    SourceLocation,
+    SourceSpan,
+)
+from .ir import (
+    DoseEventDecl,
+    DoseEventKind,
+    ExperimentEngine,
+    ExperimentSpec,
+    OutputSourceKind,
+    TimeGridKind,
+)
+
+_DOTTED_MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\Z")
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+_LEADING_FLOAT = re.compile(r"^[\s]*([+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:[eE][+-]?\d+)?)")
+_FORBIDDEN_INPUT = re.compile(
+    r"\bu\s*\(|\bufun\b|\bufunctionevent\b|\blambda\b|\bcallable\b|\bfunction\b",
+    re.I,
+)
+_SUPPORTED_MISSING_STATE_POLICIES = {"error", "zero"}
+_SUPPORTED_BOLUS_MODES = {"state_jump", "short_infusion"}
+_SUPPORTED_GROUP_BY = {"regimen"}
+_SUPPORTED_COMPILE_INPUTS_FROM = {"dose_events"}
+_SUPPORTED_DATASET_KINDS = {"long"}
+_SCALAR_METADATA_TYPES = (str, int, float, bool)
+
+
+@dataclass(frozen=True)
+class ValidationReport:
+    """Immutable collection of static experiment-specification diagnostics."""
+
+    issues: tuple[ExperimentSpecDiagnostic, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "issues", tuple(self.issues))
+
+    @property
+    def errors(self) -> tuple[ExperimentSpecDiagnostic, ...]:
+        return tuple(issue for issue in self.issues if issue.severity is DiagnosticSeverity.ERROR)
+
+    @property
+    def warnings(self) -> tuple[ExperimentSpecDiagnostic, ...]:
+        return tuple(issue for issue in self.issues if issue.severity is DiagnosticSeverity.WARNING)
+
+    @property
+    def infos(self) -> tuple[ExperimentSpecDiagnostic, ...]:
+        return tuple(issue for issue in self.issues if issue.severity is DiagnosticSeverity.INFO)
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
+class _Issues:
+    def __init__(self, source_name: str | None) -> None:
+        self.source_name = source_name
+        self.items: list[ExperimentSpecDiagnostic] = []
+
+    def error(self, message: str, *, section: str, hint: str | None = None) -> None:
+        self.items.append(
+            ExperimentSpecDiagnostic(
+                severity=DiagnosticSeverity.ERROR,
+                message=message,
+                span=SourceSpan(SourceLocation(line=1, column=1, source_name=self.source_name)),
+                section=section,
+                hint=hint,
+            )
+        )
+
+
+def validate_experiment_spec(spec: ExperimentSpec) -> ValidationReport:
+    """Validate v0.1 source-level consistency without importing a model."""
+
+    if not isinstance(spec, ExperimentSpec):
+        issues = _Issues(None)
+        issues.error("Expected an ExperimentSpec instance.", section="EXPERIMENT")
+        return ValidationReport(tuple(issues.items))
+
+    issues = _Issues(spec.source_name)
+    _validate_top_level(spec, issues)
+    _validate_model(spec, issues)
+    _validate_units(spec, issues)
+    _validate_time(spec, issues)
+    _validate_initial(spec, issues)
+    _validate_input_options(spec, issues)
+    regimen_names = _validate_regimens(spec, issues)
+    _validate_study(spec, regimen_names, issues)
+    _validate_execution(spec, issues)
+    output_names = _validate_outputs(spec, issues)
+    _validate_datasets(spec, output_names, issues)
+    _validate_metadata(spec.meta, "Experiment metadata", issues, section="META")
+    return ValidationReport(tuple(issues.items))
+
+
+def raise_for_invalid_experiment_spec(spec: ExperimentSpec) -> None:
+    """Raise when static validation reports one or more errors."""
+
+    report = validate_experiment_spec(spec)
+    if report.ok:
+        return
+    message = f"Experiment specification has {len(report.errors)} static validation error(s)."
+    raise ExperimentSpecValidationError(message, diagnostics=report.errors)
+
+
+def try_parse_leading_float(value: object) -> float | None:
+    """Return a finite leading numeric magnitude when it is safe to inspect."""
+
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        numeric = float(value)
+        return numeric if math.isfinite(numeric) else None
+    if not isinstance(value, str):
+        return None
+    match = _LEADING_FLOAT.match(value)
+    if match is None:
+        return None
+    numeric = float(match.group(1))
+    return numeric if math.isfinite(numeric) else None
+
+
+def is_positive_source_quantity(value: object) -> bool | None:
+    """Return whether a safely inspectable leading magnitude is positive."""
+
+    numeric = try_parse_leading_float(value)
+    return None if numeric is None else numeric > 0
+
+
+def is_nonnegative_integer_like(value: object) -> bool | None:
+    """Return whether a safely inspectable value is an integer greater than or equal to zero."""
+
+    if isinstance(value, bool):
+        return False
+    numeric = try_parse_leading_float(value)
+    return None if numeric is None else numeric >= 0 and numeric.is_integer()
+
+
+def _validate_top_level(spec: ExperimentSpec, issues: _Issues) -> None:
+    _require_nonempty(spec.name, "Experiment name must be non-empty.", issues, "EXPERIMENT")
+    if spec.version != "0.1":
+        issues.error(
+            f"Experiment version {spec.version!r} is not supported; expected v0.1.",
+            section="VERSION",
+        )
+
+
+def _validate_model(spec: ExperimentSpec, issues: _Issues) -> None:
+    module = spec.model.module
+    factory = spec.model.factory
+    if _require_nonempty(
+        module, "Model module must be non-empty.", issues, "MODEL"
+    ) and not _DOTTED_MODULE.fullmatch(module):
+        issues.error(
+            f"Model module {module!r} is not a valid dotted Python module path.",
+            section="MODEL",
+        )
+    if _require_nonempty(
+        factory, "Model factory must be non-empty.", issues, "MODEL"
+    ) and not _IDENTIFIER.fullmatch(factory):
+        issues.error(f"Model factory {factory!r} is not a valid identifier.", section="MODEL")
+    if spec.model.variant is not None:
+        _require_nonempty(
+            spec.model.variant, "Model variant must be non-empty when declared.", issues, "MODEL"
+        )
+
+
+def _validate_units(spec: ExperimentSpec, issues: _Issues) -> None:
+    for label, value in (
+        ("Time", spec.units.time),
+        ("Amount", spec.units.amount),
+        ("Input", spec.units.input),
+    ):
+        _require_nonempty(value, f"{label} unit must be non-empty.", issues, "UNITS")
+    for label, value in (
+        ("Volume", spec.units.volume),
+        ("Concentration", spec.units.concentration),
+    ):
+        if value is not None:
+            _require_nonempty(
+                value, f"{label} unit must be non-empty when declared.", issues, "UNITS"
+            )
+
+
+def _validate_time(spec: ExperimentSpec, issues: _Issues) -> None:
+    time = spec.time
+    if not isinstance(time.include_end, bool):
+        issues.error("TIME include_end must be boolean.", section="TIME")
+    if time.kind == TimeGridKind.RANGE:
+        for label, value in (("start", time.start), ("end", time.end), ("dt", time.dt)):
+            if _is_empty(value):
+                issues.error(f"TIME range requires {label}.", section="TIME")
+        if time.dt is not None and is_positive_source_quantity(time.dt) is False:
+            issues.error("TIME dt must have a positive numeric magnitude.", section="TIME")
+        start = try_parse_leading_float(time.start)
+        end = try_parse_leading_float(time.end)
+        if (
+            start is not None
+            and end is not None
+            and _same_textual_unit(time.start, time.end)
+            and end < start
+        ):
+            issues.error("TIME end must be greater than or equal to start.", section="TIME")
+    elif time.kind == TimeGridKind.VALUES:
+        if not time.values:
+            issues.error("Explicit TIME values must be non-empty.", section="TIME")
+        numeric = tuple(try_parse_leading_float(value) for value in time.values)
+        if all(value is not None for value in numeric):
+            concrete = tuple(value for value in numeric if value is not None)
+            if any(right < left for left, right in zip(concrete, concrete[1:], strict=False)):
+                issues.error(
+                    "Explicit TIME values must be monotonically non-decreasing.", section="TIME"
+                )
+    else:
+        issues.error(f"Unsupported TIME grid kind {time.kind!r}.", section="TIME")
+
+
+def _validate_initial(spec: ExperimentSpec, issues: _Issues) -> None:
+    if not spec.initial.values:
+        issues.error("At least one initial state assignment is required.", section="INITIAL")
+    for name, value in spec.initial.values.items():
+        _require_nonempty(name, "Initial state name must be non-empty.", issues, "INITIAL")
+        if _is_empty(value):
+            issues.error(
+                f"Initial state {name!r} requires a non-empty source value.", section="INITIAL"
+            )
+    if spec.initial.missing_state_policy not in _SUPPORTED_MISSING_STATE_POLICIES:
+        issues.error(
+            f"Unsupported missing-state policy {spec.initial.missing_state_policy!r}; "
+            "supported v0.1 policies are error and zero.",
+            section="INITIAL",
+        )
+
+
+def _validate_input_options(spec: ExperimentSpec, issues: _Issues) -> None:
+    options = spec.input_options
+    if options is None:
+        return
+    if options.bolus_mode not in _SUPPORTED_BOLUS_MODES:
+        issues.error(
+            f"Unsupported bolus mode {options.bolus_mode!r}; supported v0.1 modes are "
+            "state_jump and short_infusion.",
+            section="INPUT_OPTIONS",
+        )
+    if (
+        options.default_bolus_duration is not None
+        and is_positive_source_quantity(options.default_bolus_duration) is False
+    ):
+        issues.error("Default bolus duration must be positive.", section="INPUT_OPTIONS")
+
+
+def _validate_regimens(spec: ExperimentSpec, issues: _Issues) -> set[str]:
+    if not spec.regimens:
+        issues.error("At least one regimen is required.", section="REGIMENS")
+    names: set[str] = set()
+    for regimen in spec.regimens:
+        if _require_nonempty(regimen.name, "Regimen name must be non-empty.", issues, "REGIMENS"):
+            if regimen.name in names:
+                issues.error(f"Duplicate regimen name {regimen.name!r}.", section="REGIMENS")
+            names.add(regimen.name)
+        if not regimen.events:
+            issues.error(
+                f"Regimen {regimen.name!r} must contain at least one event.", section="REGIMENS"
+            )
+        for index, event in enumerate(regimen.events, start=1):
+            _validate_event(event, regimen.name, index, issues)
+    return names
+
+
+def _validate_event(event: DoseEventDecl, regimen_name: str, index: int, issues: _Issues) -> None:
+    label = f"Event {index} in regimen {regimen_name!r}"
+    if event.kind not in {DoseEventKind.BOLUS, DoseEventKind.INFUSION}:
+        issues.error(f"{label} has unsupported event kind {event.kind!r}.", section="REGIMENS")
+    if _is_empty(event.time):
+        issues.error(f"{label} requires a time.", section="REGIMENS")
+    if _is_empty(event.target) and _is_empty(event.cmt):
+        issues.error(f"{label} requires a target or cmt.", section="REGIMENS")
+    if not _is_empty(event.target) and not _is_empty(event.cmt):
+        issues.error(f"{label} declares both target and cmt; choose one.", section="REGIMENS")
+    if event.tag is not None:
+        _require_nonempty(
+            event.tag, f"{label} tag must be non-empty when declared.", issues, "REGIMENS"
+        )
+    if event.kind == DoseEventKind.BOLUS:
+        if _is_empty(event.amount):
+            issues.error(
+                f"Dose amount for bolus event in regimen {regimen_name!r} is required.",
+                section="REGIMENS",
+            )
+        elif is_positive_source_quantity(event.amount) is False:
+            issues.error(
+                f"Dose amount for bolus event in regimen {regimen_name!r} must be positive.",
+                section="REGIMENS",
+            )
+        if event.rate is not None or event.duration is not None:
+            issues.error(
+                f"Bolus event in regimen {regimen_name!r} cannot declare rate or duration.",
+                section="REGIMENS",
+            )
+    elif event.kind == DoseEventKind.INFUSION:
+        if _is_empty(event.rate):
+            issues.error(
+                f"Infusion event in regimen {regimen_name!r} requires a rate.", section="REGIMENS"
+            )
+        elif is_positive_source_quantity(event.rate) is False:
+            issues.error(
+                f"Infusion rate in regimen {regimen_name!r} must be positive.", section="REGIMENS"
+            )
+        if _is_empty(event.duration):
+            issues.error(
+                f"Infusion event in regimen {regimen_name!r} requires a duration.",
+                section="REGIMENS",
+            )
+        elif is_positive_source_quantity(event.duration) is False:
+            issues.error(
+                f"Infusion duration in regimen {regimen_name!r} must be positive.",
+                section="REGIMENS",
+            )
+    if event.addl is not None and is_nonnegative_integer_like(event.addl) is not True:
+        issues.error(
+            f"{label} addl must be an integer greater than or equal to zero.", section="REGIMENS"
+        )
+    if event.ii is not None and is_positive_source_quantity(event.ii) is False:
+        issues.error(f"{label} ii must be positive.", section="REGIMENS")
+    if event.ss is not None and not (
+        isinstance(event.ss, bool) or isinstance(event.ss, int) and event.ss in {0, 1}
+    ):
+        issues.error(f"{label} ss must be boolean-compatible.", section="REGIMENS")
+    for value in (
+        event.time,
+        event.target,
+        event.cmt,
+        event.amount,
+        event.rate,
+        event.duration,
+        event.ii,
+        event.tag,
+    ):
+        _validate_no_forbidden_input(value, label, issues, section="REGIMENS")
+    _validate_no_forbidden_input(event.metadata, label, issues, section="REGIMENS")
+
+
+def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issues) -> None:
+    if not spec.study.cohorts:
+        issues.error("At least one cohort is required.", section="STUDY")
+    elif len(spec.study.cohorts) > 1:
+        names = ", ".join(cohort.name or "<unnamed>" for cohort in spec.study.cohorts)
+        issues.error(
+            ".experimentspec v0.1 supports exactly one top-level cohort root because "
+            f"the current StudyPlan compiler expects one root. Found {len(spec.study.cohorts)} "
+            f"roots: {names}. Use one cohort with grids/arms, or wait for multi-root support.",
+            section="STUDY",
+        )
+    cohort_names: set[str] = set()
+    for cohort in spec.study.cohorts:
+        if _require_nonempty(cohort.name, "Cohort name must be non-empty.", issues, "STUDY"):
+            _check_duplicate(cohort.name, cohort_names, "cohort", issues, "STUDY")
+        override_names: set[str] = set()
+        for override in cohort.overrides:
+            if _require_nonempty(
+                override.parameter, "Override name must be non-empty.", issues, "STUDY"
+            ):
+                _check_duplicate(override.parameter, override_names, "override", issues, "STUDY")
+            if _is_empty(override.value):
+                issues.error(
+                    f"Override {override.parameter!r} requires a non-empty value.", section="STUDY"
+                )
+            _validate_no_forbidden_input(
+                override.value, f"Override {override.parameter!r}", issues, section="STUDY"
+            )
+        grid_names: set[str] = set()
+        grid_variables: set[str] = set()
+        for grid in cohort.grids:
+            if _require_nonempty(grid.name, "Grid name must be non-empty.", issues, "STUDY"):
+                _check_duplicate(grid.name, grid_names, "grid", issues, "STUDY")
+            if _require_nonempty(
+                grid.parameter, "Grid variable must be non-empty.", issues, "STUDY"
+            ):
+                _check_duplicate(grid.parameter, grid_variables, "grid variable", issues, "STUDY")
+            if not grid.values:
+                issues.error(
+                    f"Grid {grid.name!r} must contain at least one value.", section="STUDY"
+                )
+            for value in grid.values:
+                if _is_empty(value):
+                    issues.error(f"Grid {grid.name!r} contains an empty value.", section="STUDY")
+                _validate_no_forbidden_input(value, f"Grid {grid.name!r}", issues, section="STUDY")
+        available_scale_variables = override_names | grid_variables
+        arm_names: set[str] = set()
+        for arm in cohort.arms:
+            if _require_nonempty(arm.name, "Arm name must be non-empty.", issues, "STUDY"):
+                _check_duplicate(arm.name, arm_names, "arm", issues, "STUDY")
+            if (
+                _require_nonempty(
+                    arm.regimen,
+                    f"Arm {arm.name!r} requires a regimen reference.",
+                    issues,
+                    "STUDY",
+                )
+                and arm.regimen not in regimen_names
+            ):
+                issues.error(
+                    f"Arm {arm.name!r} references unknown regimen {arm.regimen!r}.",
+                    section="STUDY",
+                )
+            for target, variable in arm.scales.items():
+                _require_nonempty(
+                    target, f"Scale target in arm {arm.name!r} must be non-empty.", issues, "STUDY"
+                )
+                if (
+                    _require_nonempty(
+                        variable,
+                        f"Scale variable in arm {arm.name!r} must be non-empty.",
+                        issues,
+                        "STUDY",
+                    )
+                    and variable not in available_scale_variables
+                ):
+                    issues.error(
+                        f"Scale variable {variable!r} in arm {arm.name!r} does not resolve "
+                        "to a grid variable or override in the same cohort.",
+                        section="STUDY",
+                    )
+                _validate_no_forbidden_input(
+                    target, f"Arm {arm.name!r} scale", issues, section="STUDY"
+                )
+                _validate_no_forbidden_input(
+                    variable, f"Arm {arm.name!r} scale", issues, section="STUDY"
+                )
+        _validate_metadata(
+            cohort.metadata, f"Cohort {cohort.name!r} metadata", issues, section="STUDY"
+        )
+
+
+def _validate_execution(spec: ExperimentSpec, issues: _Issues) -> None:
+    engine = _enum_value(spec.execution.engine)
+    if engine != ExperimentEngine.LIN.value:
+        if engine == "modelica":
+            message = (
+                "Execution engine 'modelica' is reserved for .experimentspec v0.5 "
+                "and is not supported in v0.1."
+            )
+        else:
+            message = f"Execution engine {engine!r} is not supported in .experimentspec v0.1."
+        issues.error(message, section="EXECUTION")
+    _require_nonempty(
+        spec.execution.backend, "Execution backend must be non-empty.", issues, "EXECUTION"
+    )
+    if spec.execution.group_by is not None and spec.execution.group_by not in _SUPPORTED_GROUP_BY:
+        issues.error(
+            f"Unsupported group_by {spec.execution.group_by!r}; v0.1 supports regimen.",
+            section="EXECUTION",
+        )
+    if spec.execution.compile_inputs_from not in _SUPPORTED_COMPILE_INPUTS_FROM:
+        issues.error(
+            f"Unsupported compile_inputs_from {spec.execution.compile_inputs_from!r}; "
+            "v0.1 supports dose_events.",
+            section="EXECUTION",
+        )
+    if not isinstance(spec.execution.return_params, bool):
+        issues.error("Execution return_params must be boolean.", section="EXECUTION")
+
+
+def _validate_outputs(spec: ExperimentSpec, issues: _Issues) -> set[str] | None:
+    outputs = spec.outputs
+    if outputs is None:
+        return None
+    _require_nonempty(
+        outputs.sample_policy, "Output sample policy must be non-empty.", issues, "OUTPUTS"
+    )
+    names: set[str] = set()
+    for variable in outputs.variables:
+        if _require_nonempty(
+            variable.name, "Output variable name must be non-empty.", issues, "OUTPUTS"
+        ):
+            _check_duplicate(variable.name, names, "output variable", issues, "OUTPUTS")
+        if _enum_value(variable.source_kind) not in {
+            OutputSourceKind.OBSERVABLE.value,
+            OutputSourceKind.STATE.value,
+        }:
+            issues.error(
+                f"Output variable {variable.name!r} has unsupported source kind {variable.source_kind!r}.",
+                section="OUTPUTS",
+            )
+        _require_nonempty(
+            variable.source_name,
+            f"Output variable {variable.name!r} requires a source name.",
+            issues,
+            "OUTPUTS",
+        )
+        if variable.unit is not None:
+            _require_nonempty(
+                variable.unit,
+                f"Output variable {variable.name!r} unit must be non-empty when declared.",
+                issues,
+                "OUTPUTS",
+            )
+    return names
+
+
+def _validate_datasets(
+    spec: ExperimentSpec, output_names: set[str] | None, issues: _Issues
+) -> None:
+    names: set[str] = set()
+    for dataset in spec.datasets:
+        if _require_nonempty(dataset.name, "Dataset name must be non-empty.", issues, "DATASETS"):
+            _check_duplicate(dataset.name, names, "dataset", issues, "DATASETS")
+        if dataset.kind not in _SUPPORTED_DATASET_KINDS:
+            issues.error(
+                f"Dataset {dataset.name!r} has unsupported v0.1 kind {dataset.kind!r}; expected 'long'.",
+                section="DATASETS",
+            )
+        if not dataset.variables:
+            issues.error(
+                f"Dataset {dataset.name!r} must reference at least one variable.",
+                section="DATASETS",
+            )
+        for variable in dataset.variables:
+            if (
+                _require_nonempty(
+                    variable,
+                    f"Dataset {dataset.name!r} contains an empty variable reference.",
+                    issues,
+                    "DATASETS",
+                )
+                and output_names is not None
+                and variable not in output_names
+            ):
+                issues.error(
+                    f"Dataset {dataset.name!r} references unknown output variable {variable!r}.",
+                    section="DATASETS",
+                )
+        if not isinstance(dataset.include_failed, bool):
+            issues.error(
+                f"Dataset {dataset.name!r} include_failed must be boolean.", section="DATASETS"
+            )
+        if not isinstance(dataset.include_dose_events, bool):
+            issues.error(
+                f"Dataset {dataset.name!r} include_dose_events must be boolean.",
+                section="DATASETS",
+            )
+
+
+def _validate_metadata(
+    metadata: Mapping[object, object], label: str, issues: _Issues, *, section: str
+) -> None:
+    for key, value in metadata.items():
+        _require_nonempty(key, f"{label} key must be non-empty.", issues, section)
+        if value is not None and not isinstance(value, _SCALAR_METADATA_TYPES):
+            issues.error(
+                f"{label} value for {key!r} must be a simple scalar value.", section=section
+            )
+        _validate_no_forbidden_input(value, label, issues, section=section)
+
+
+def _validate_no_forbidden_input(
+    value: object, label: str, issues: _Issues, *, section: str
+) -> None:
+    if isinstance(value, str) and _FORBIDDEN_INPUT.search(value):
+        issues.error(
+            f"{label} contains unsupported free or callable input syntax.", section=section
+        )
+    elif isinstance(value, Mapping):
+        for nested_key, nested_value in value.items():
+            _validate_no_forbidden_input(nested_key, label, issues, section=section)
+            _validate_no_forbidden_input(nested_value, label, issues, section=section)
+    elif isinstance(value, tuple | list):
+        for nested_value in value:
+            _validate_no_forbidden_input(nested_value, label, issues, section=section)
+
+
+def _require_nonempty(value: object, message: str, issues: _Issues, section: str) -> bool:
+    if _is_empty(value):
+        issues.error(message, section=section)
+        return False
+    return True
+
+
+def _is_empty(value: object) -> bool:
+    return value is None or isinstance(value, str) and not value.strip()
+
+
+def _check_duplicate(name: str, names: set[str], kind: str, issues: _Issues, section: str) -> None:
+    if name in names:
+        issues.error(f"Duplicate {kind} name {name!r}.", section=section)
+    names.add(name)
+
+
+def _same_textual_unit(left: object, right: object) -> bool:
+    if not isinstance(left, str) or not isinstance(right, str):
+        return True
+    left_unit = _LEADING_FLOAT.sub("", left, count=1).strip()
+    right_unit = _LEADING_FLOAT.sub("", right, count=1).strip()
+    return left_unit == right_unit
+
+
+def _enum_value(value: object) -> str:
+    return str(getattr(value, "value", value)).lower()
+
+
+__all__ = [
+    "ValidationReport",
+    "raise_for_invalid_experiment_spec",
+    "validate_experiment_spec",
+]

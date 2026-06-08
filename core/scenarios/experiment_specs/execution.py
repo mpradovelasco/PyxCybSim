@@ -68,7 +68,7 @@ def run_experiment_spec(
     """Prepare and execute an experiment through the existing ``run_study`` path."""
 
     lowered = prepare_experiment(spec_or_text, source_name=source_name, validate=validate)
-    _require_executable_v01(lowered.spec)
+    _require_executable_experiment(lowered.spec)
     run_study = importlib.import_module("core.scenarios.study_api").run_study
     try:
         outcomes = run_study(
@@ -116,12 +116,7 @@ def run_experiment_spec_file(
     return run_experiment_spec(parse_experiment_spec_file(path), validate=validate)
 
 
-def _require_executable_v01(spec: ExperimentSpec) -> None:
-    if spec.population is not None or spec.covariates:
-        raise ExperimentSpecExecutionError(
-            "Population materialization/lowering is available, but population execution "
-            "is not implemented until .experimentspec v0.2 phase 4."
-        )
+def _require_executable_experiment(spec: ExperimentSpec) -> None:
     scaled_arms = tuple(
         f"{cohort.name}/{arm.name}"
         for cohort in spec.study.cohorts

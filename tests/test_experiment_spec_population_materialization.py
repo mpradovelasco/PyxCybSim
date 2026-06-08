@@ -355,13 +355,18 @@ def test_lowering_validate_false_still_rejects_impossible_materialization() -> N
         lower_experiment_spec(replace(spec, population=population), validate=False)
 
 
-def test_population_execution_is_blocked_after_successful_lowering(
+def test_population_execution_reaches_existing_run_study_after_successful_lowering(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    reached = False
+
     def forbidden(*args, **kwargs):
+        nonlocal reached
+        reached = True
         raise AssertionError("population experiment reached run_study")
 
     monkeypatch.setattr("core.scenarios.study_api.run_study", forbidden)
 
-    with pytest.raises(ExperimentSpecExecutionError, match="phase 4"):
+    with pytest.raises(ExperimentSpecExecutionError, match="run_study"):
         run_experiment_spec(_spec())
+    assert reached is True

@@ -173,7 +173,12 @@ def lower_experiment_spec(
         input_options = _lower_input_options(spec)
         regimens = _lower_regimens(spec, contract, input_options)
         execution_policy = _lower_execution_policy(spec)
-        study_plan = _lower_study(spec, regimens, execution_policy)
+        study_plan = _lower_study(
+            spec,
+            regimens,
+            execution_policy,
+            population_materialization=population_materialization,
+        )
         sim_spec = _lower_sim_spec(time_vector, initial_state, contract)
         runner_spec = _lower_runner_spec(spec)
         output_specs = _lower_outputs(spec)
@@ -364,10 +369,19 @@ def _lower_study(
     spec: ExperimentSpec,
     regimens: Mapping[str, Any],
     execution_policy: Any,
+    *,
+    population_materialization: PopulationMaterialization | None,
 ) -> Any:
     study_api = importlib.import_module("core.scenarios.study_api")
     levels = tuple(
-        _lower_cohort(cohort, regimens, study_api, spec) for cohort in spec.study.cohorts
+        _lower_cohort(
+            cohort,
+            regimens,
+            study_api,
+            spec,
+            population_materialization=population_materialization,
+        )
+        for cohort in spec.study.cohorts
     )
     if len(levels) > 1:
         levels = (
@@ -381,7 +395,12 @@ def _lower_study(
 
 
 def _lower_cohort(
-    cohort: Any, regimens: Mapping[str, Any], study_api: Any, spec: ExperimentSpec
+    cohort: Any,
+    regimens: Mapping[str, Any],
+    study_api: Any,
+    spec: ExperimentSpec,
+    *,
+    population_materialization: PopulationMaterialization | None,
 ) -> Any:
     overrides = {item.parameter: _source_quantity(item.value) for item in cohort.overrides}
     symbols = dict(overrides)
@@ -433,12 +452,75 @@ def _lower_cohort(
             )
         children = (level,)
 
+    if population_materialization is not None:
+        children = (
+            study_api.subjects(
+                population_materialization.n,
+                sampler=_population_subject_sampler(population_materialization),
+                seed=population_materialization.seed,
+                subject_id_key="subject_id",
+                meta_seed_key="population_seed",
+                name="population_subjects",
+                children=children,
+            ),
+        )
+
     return study_api.cohort(
         cohort.name,
         overrides=overrides,
         meta=meta,
         children=children,
     )
+
+
+def _population_subject_sampler(
+    materialization: PopulationMaterialization,
+) -> Any:
+    subjects = tuple(materialization.subjects)
+
+    def _sample(
+        _rng: Any, _ctx: Mapping[str, Any], index: int
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        try:
+            subject = subjects[index]
+        except IndexError as exc:
+            raise ExperimentSpecLoweringError(
+                f"Population subject index {index} is outside the materialized population."
+            ) from exc
+        return (
+            dict(subject.parameter_overrides),
+            _population_subject_metadata(subject, materialization),
+        )
+
+    return _sample
+
+
+def _population_subject_metadata(
+    subject: Any,
+    materialization: PopulationMaterialization,
+) -> dict[str, Any]:
+    meta = {
+        "subject_id": subject.subject_id,
+        "population_seed": materialization.seed,
+    }
+    meta.update(dict(subject.metadata))
+    for name, value in subject.covariates.items():
+        meta[f"covariate.{name}"] = _metadata_scalar(value)
+    for name, value in subject.random_effects.items():
+        meta[f"eta.{name}"] = _metadata_scalar(value)
+    return meta
+
+
+def _metadata_scalar(value: Any) -> Any:
+    magnitude = getattr(value, "magnitude", value)
+    try:
+        if hasattr(magnitude, "item"):
+            magnitude = magnitude.item()
+    except Exception:
+        pass
+    if isinstance(magnitude, int | float | str | bool) or magnitude is None:
+        return magnitude
+    return str(magnitude)
 
 
 def _lower_arm_specs(

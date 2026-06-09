@@ -1,0 +1,82 @@
+EXPERIMENT: TwoCompDepotMatrixMetricsSmoke
+VERSION: 0.3
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: core
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 24 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=100 mg, tag=iv)
+
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+METRICS:
+metric vss_iv:
+  kind = vss_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  unit = L
+
+metric cl_iv:
+  kind = cl_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  unit = L/h
+
+metric clz_terminal:
+  kind = clz_matrix
+  source = model
+  observable = Cp
+  variant = core
+  unit = L/h
+
+metric vz_terminal:
+  kind = vz_terminal_matrix
+  source = model
+  observable = Cp
+  variant = core
+  unit = L
+
+metric mrt_iv:
+  kind = mrt_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  unit = h

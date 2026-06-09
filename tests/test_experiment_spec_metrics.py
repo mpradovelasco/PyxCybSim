@@ -1,17 +1,25 @@
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError, replace
-from types import MappingProxyType
+from pathlib import Path
+from types import MappingProxyType, SimpleNamespace
 
+import pandas as pd
 import pytest
 
 from core.scenarios.experiment_specs import (
+    ExperimentDatasetArtifact,
     ExperimentSpecExecutionError,
+    ExperimentSpecMetricError,
     ExperimentSpecParseError,
+    LoweredMetricSpec,
     MetricDecl,
     MetricKind,
     MetricSourceDecl,
     MetricSourceKind,
+    build_experiment_metric_artifacts,
+    build_experiment_metrics,
+    is_executable_matrix_metric,
     lower_experiment_spec,
     parse_experiment_spec,
     run_experiment_spec,
@@ -20,6 +28,21 @@ from core.scenarios.experiment_specs import (
 )
 
 pytestmark = pytest.mark.sandbox
+
+EXAMPLE_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "experiments"
+    / "experiment_specs"
+    / "tests"
+    / "two_comp_depot_v0_3_dataset_metrics.experimentspec"
+)
+MATRIX_EXAMPLE_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "experiments"
+    / "experiment_specs"
+    / "tests"
+    / "two_comp_depot_v0_3_matrix_metrics.experimentspec"
+)
 
 
 BASE_V0_3_SPEC = """\
@@ -83,6 +106,67 @@ dataset observations:
 """
 
 
+CORE_V0_3_SPEC = """\
+EXPERIMENT: MatrixMetricsCore
+VERSION: 0.3
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: core
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 4 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=10 mg, tag=iv)
+
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+OUTPUTS:
+variables:
+  Cp:
+    source = observable
+    unit = mg/L
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [arm, regimen]
+  variables:
+    Cp = output:Cp unit=mg/L
+"""
+
+
 METRICS_BLOCK = """\
 
 METRICS:
@@ -128,8 +212,95 @@ metric vclz_profile:
 """
 
 
+EXECUTABLE_METRICS_BLOCK = """\
+
+METRICS:
+metric auc_cp:
+  kind = auc
+  source = dataset observations
+  variable = Cp
+  group_by = [arm, regimen]
+  unit = h*mg/L
+
+metric aumc_cp:
+  kind = aumc
+  source = dataset observations
+  variable = Cp
+  group_by = [arm, regimen]
+  unit = h*h*mg/L
+
+metric cmax_cp:
+  kind = cmax
+  source = dataset observations
+  variable = Cp
+  group_by = [arm, regimen]
+  unit = mg/L
+
+metric tmax_cp:
+  kind = tmax
+  source = dataset observations
+  variable = Cp
+  group_by = [arm, regimen]
+  unit = h
+
+metric clast_cp:
+  kind = clast
+  source = dataset observations
+  variable = Cp
+  group_by = [arm, regimen]
+  unit = mg/L
+"""
+
+
+MATRIX_METRICS_BLOCK = """\
+
+METRICS:
+metric vss_iv:
+  kind = vss_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  unit = L
+
+metric cl_iv:
+  kind = cl_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  unit = L/h
+
+metric clz_terminal:
+  kind = clz_matrix
+  source = model
+  observable = Cp
+  variant = core
+  unit = L/h
+
+metric vz_terminal:
+  kind = vz_terminal_matrix
+  source = model
+  observable = Cp
+  variant = core
+  unit = L
+
+metric mrt_iv:
+  kind = mrt_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  unit = h
+"""
+
+
 def _spec_text(metrics: str = METRICS_BLOCK) -> str:
     return BASE_V0_3_SPEC + metrics
+
+
+def _core_spec_text(metrics: str = MATRIX_METRICS_BLOCK) -> str:
+    return CORE_V0_3_SPEC + metrics
 
 
 def _messages(text: str) -> tuple[str, ...]:
@@ -143,6 +314,46 @@ def _bound_messages(text: str) -> tuple[str, ...]:
         issue.message
         for issue in validate_experiment_spec_model_bound(parse_experiment_spec(text)).errors
     )
+
+
+def _metric_spec(kind: str, **options: object) -> LoweredMetricSpec:
+    return LoweredMetricSpec(
+        name=f"{kind}_cp",
+        kind=kind,
+        source_type="dataset",
+        source_name="observations",
+        options={"variable": "Cp", **options},
+        group_by=("arm",),
+        unit="unit",
+    )
+
+
+def _metric_table() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "ID": [1, 1, 1, 1, 1, 1, 1],
+            "TIME": [0.0, 1.0, 2.0, 0.0, 1.0, 2.0, 3.0],
+            "VAR": ["Cp", "Cp", "Cp", "Cp", "Cp", "Cp", "Other"],
+            "VALUE": [0.0, 2.0, 2.0, 1.0, float("nan"), 3.0, 100.0],
+            "UNIT": ["mg/L"] * 7,
+            "arm": ["IV", "IV", "IV", "EV", "EV", "EV", "EV"],
+        }
+    )
+
+
+def _metric_artifacts(table: pd.DataFrame | None = None) -> dict[str, ExperimentDatasetArtifact]:
+    return {
+        "observations": ExperimentDatasetArtifact(
+            name="observations",
+            kind="long",
+            tables={"data": _metric_table() if table is None else table},
+            provenance={},
+        )
+    }
+
+
+def _lowered_core_matrix_spec():
+    return lower_experiment_spec(parse_experiment_spec(_core_spec_text()))
 
 
 def test_metric_ir_is_immutable_and_declarative() -> None:
@@ -397,6 +608,178 @@ def test_model_matrix_metric_bound_validation_accepts_extended_depot_input() -> 
     assert validate_experiment_spec_model_bound(parse_experiment_spec(text)).ok
 
 
+@pytest.mark.parametrize(
+    ("kind", "expected"),
+    [
+        ("auc", {"IV": 3.0, "EV": 4.0}),
+        ("aumc", {"IV": 4.0, "EV": 6.0}),
+        ("cmax", {"IV": 2.0, "EV": 3.0}),
+        ("tmax", {"IV": 1.0, "EV": 2.0}),
+        ("clast", {"IV": 2.0, "EV": 3.0}),
+    ],
+)
+def test_dataset_profile_metric_computation_from_in_memory_dataframe(
+    kind: str, expected: dict[str, float]
+) -> None:
+    result = build_experiment_metrics((_metric_spec(kind),), _metric_artifacts())[f"{kind}_cp"]
+
+    assert tuple(result.columns) == ("arm", "metric", "kind", "value", "unit")
+    assert result.set_index("arm")["value"].to_dict() == expected
+    assert result["unit"].unique().tolist() == ["unit"]
+
+
+def test_tmax_uses_earliest_time_when_cmax_ties() -> None:
+    metric = _metric_spec("tmax", time_col="TIME", value_col="VALUE", id_col="ID")
+    result = build_experiment_metrics((metric,), _metric_artifacts())["tmax_cp"]
+
+    assert result.loc[result["arm"] == "IV", "value"].iloc[0] == 1.0
+
+
+@pytest.mark.parametrize("kind", ["auc", "aumc"])
+def test_auc_and_aumc_require_two_finite_points(kind: str) -> None:
+    table = pd.DataFrame(
+        {
+            "ID": [1],
+            "TIME": [0.0],
+            "VAR": ["Cp"],
+            "VALUE": [1.0],
+            "UNIT": ["mg/L"],
+            "arm": ["IV"],
+        }
+    )
+
+    with pytest.raises(ExperimentSpecMetricError, match="at least two finite observations"):
+        build_experiment_metrics((_metric_spec(kind),), _metric_artifacts(table))
+
+
+def test_dataset_profile_metric_execution_rejects_duplicate_times() -> None:
+    table = pd.DataFrame(
+        {
+            "ID": [1, 1],
+            "TIME": [0.0, 0.0],
+            "VAR": ["Cp", "Cp"],
+            "VALUE": [1.0, 2.0],
+            "UNIT": ["mg/L", "mg/L"],
+            "arm": ["IV", "IV"],
+        }
+    )
+
+    with pytest.raises(ExperimentSpecMetricError, match="duplicate finite time"):
+        build_experiment_metrics((_metric_spec("clast"),), _metric_artifacts(table))
+
+
+def test_dataset_profile_metric_execution_rejects_missing_columns() -> None:
+    table = _metric_table().drop(columns=["VALUE"])
+
+    with pytest.raises(ExperimentSpecMetricError, match="missing column"):
+        build_experiment_metrics((_metric_spec("cmax"),), _metric_artifacts(table))
+
+
+def test_matrix_metric_predicate_accepts_model_lti_metrics() -> None:
+    lowered = _lowered_core_matrix_spec()
+
+    assert all(is_executable_matrix_metric(metric) for metric in lowered.metric_specs)
+
+
+def test_matrix_lti_metric_adapter_computes_positive_values() -> None:
+    from core.scenarios.runners import ResultCase
+    from core.scenarios.sweeps import Case
+
+    lowered = _lowered_core_matrix_spec()
+    outcome = ResultCase(
+        case=Case(overrides={}, meta={"cohort": "nominal", "arm": "IV", "regimen": "iv"}),
+        result=SimpleNamespace(),
+    )
+
+    artifacts = build_experiment_metric_artifacts(
+        lowered.metric_specs,
+        {},
+        lowered=lowered,
+        outcomes=(outcome,),
+    )
+
+    assert tuple(artifacts) == ("vss_iv", "cl_iv", "clz_terminal", "vz_terminal", "mrt_iv")
+    for artifact in artifacts.values():
+        dataframe = artifact.data
+        assert {"CASE_IDX", "arm", "regimen", "metric", "kind", "value", "unit"} <= set(
+            dataframe.columns
+        )
+        assert dataframe["value"].iloc[0] > 0
+
+
+def test_matrix_lti_metric_adapter_rejects_unknown_input() -> None:
+    from core.scenarios.runners import ResultCase
+    from core.scenarios.sweeps import Case
+
+    lowered = _lowered_core_matrix_spec()
+    metric = replace(
+        lowered.metric_specs[0],
+        options={**lowered.metric_specs[0].options, "input": "u_missing"},
+    )
+    outcome = ResultCase(case=Case(overrides={}, meta={}), result=SimpleNamespace())
+
+    with pytest.raises(ExperimentSpecMetricError, match="unknown input 'u_missing'"):
+        build_experiment_metric_artifacts((metric,), {}, lowered=lowered, outcomes=(outcome,))
+
+
+def test_matrix_lti_metric_adapter_rejects_non_central_observable() -> None:
+    from core.scenarios.runners import ResultCase
+    from core.scenarios.sweeps import Case
+
+    lowered = _lowered_core_matrix_spec()
+    metric = replace(
+        lowered.metric_specs[0],
+        options={**lowered.metric_specs[0].options, "observable": "A_total"},
+    )
+    outcome = ResultCase(case=Case(overrides={}, meta={}), result=SimpleNamespace())
+
+    with pytest.raises(ExperimentSpecMetricError, match="central concentration observable"):
+        build_experiment_metric_artifacts((metric,), {}, lowered=lowered, outcomes=(outcome,))
+
+
+def test_matrix_lti_metric_adapter_rejects_non_lti_context() -> None:
+    from core.scenarios.runners import ResultCase
+    from core.scenarios.sweeps import Case
+
+    lowered = replace(_lowered_core_matrix_spec(), model=object())
+    outcome = ResultCase(case=Case(overrides={}, meta={}), result=SimpleNamespace())
+
+    with pytest.raises(ExperimentSpecMetricError, match="linear/LTI model with accessible K/B"):
+        build_experiment_metric_artifacts(
+            (lowered.metric_specs[0],),
+            {},
+            lowered=lowered,
+            outcomes=(outcome,),
+        )
+
+
+def test_matrix_lti_metric_adapter_rejects_missing_matrices() -> None:
+    from core.models_py.linmodels import LinModel
+    from core.models_py.models.two_comp_depot import nominal_params
+    from core.scenarios.runners import ResultCase
+    from core.scenarios.sweeps import Case
+
+    lowered = _lowered_core_matrix_spec()
+    bad_model = LinModel(
+        name="BadMatrices",
+        params=nominal_params(),
+        builder=lambda params: SimpleNamespace(K=None, B=None, meta={}),
+        state_names=("Ac", "Ap"),
+        input_names=("u_c",),
+        output_names=("Cp",),
+    )
+    lowered = replace(lowered, model=bad_model)
+    outcome = ResultCase(case=Case(overrides={}, meta={}), result=SimpleNamespace())
+
+    with pytest.raises(ExperimentSpecMetricError, match="linear/LTI model with accessible K/B"):
+        build_experiment_metric_artifacts(
+            (lowered.metric_specs[0],),
+            {},
+            lowered=lowered,
+            outcomes=(outcome,),
+        )
+
+
 def test_moment_metric_bound_validation_rejects_unknown_profile_dataset() -> None:
     text = _spec_text().replace(
         "metric vclz_profile:\n  kind = vclz_moments\n  source = dataset observations",
@@ -503,7 +886,235 @@ def test_lowering_preserves_metrics_as_inert_metadata() -> None:
     assert not any(hasattr(metric, "function") for metric in lowered.metric_specs)
 
 
-def test_run_experiment_spec_rejects_metrics_before_backend_execution(
+def test_run_experiment_spec_executes_supported_dataset_profile_metrics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from core.scenarios import study_api
+
+    original_run_study = study_api.run_study
+    calls: list[str] = []
+
+    def spy_run_study(*args, **kwargs):
+        calls.append("run_study")
+        return original_run_study(*args, **kwargs)
+
+    monkeypatch.setattr(study_api, "run_study", spy_run_study)
+
+    result = run_experiment_spec(parse_experiment_spec(_spec_text(EXECUTABLE_METRICS_BLOCK)))
+
+    assert calls == ["run_study"]
+    assert result.outcomes
+    assert tuple(result.datasets) == ("observations",)
+    assert tuple(result.metrics) == ("auc_cp", "aumc_cp", "cmax_cp", "tmax_cp", "clast_cp")
+    auc = result.metrics["auc_cp"]
+    assert tuple(auc.columns) == ("arm", "regimen", "metric", "kind", "value", "unit")
+    assert auc["metric"].tolist() == ["auc_cp"]
+    assert auc["kind"].tolist() == ["auc"]
+    assert auc["unit"].tolist() == ["h*mg/L"]
+    observations = result.datasets["observations"]
+    cp = observations[observations["VAR"] == "Cp"].sort_values("TIME")
+    expected_auc = sum(
+        0.5 * (left.VALUE + right.VALUE) * (right.TIME - left.TIME)
+        for left, right in zip(cp.itertuples(), cp.iloc[1:].itertuples(), strict=False)
+    )
+    assert auc["value"].iloc[0] == pytest.approx(expected_auc)
+    assert result.metric_artifacts["auc_cp"].metadata["source_name"] == "observations"
+
+
+def test_dataset_profile_metrics_example_executes() -> None:
+    assert EXAMPLE_PATH.is_file()
+
+    result = run_experiment_spec(
+        EXAMPLE_PATH.read_text(encoding="utf-8"), source_name=str(EXAMPLE_PATH)
+    )
+
+    assert tuple(result.datasets) == ("observations",)
+    assert tuple(result.metrics) == ("auc_cp", "cmax_cp", "tmax_cp", "clast_cp")
+    assert result.metrics["auc_cp"]["value"].iloc[0] > 0
+
+
+def test_run_experiment_spec_executes_matrix_lti_metrics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from core.scenarios import study_api
+
+    original_run_study = study_api.run_study
+    calls: list[str] = []
+
+    def spy_run_study(*args, **kwargs):
+        calls.append("run_study")
+        return original_run_study(*args, **kwargs)
+
+    monkeypatch.setattr(study_api, "run_study", spy_run_study)
+
+    result = run_experiment_spec(parse_experiment_spec(_core_spec_text()))
+
+    assert calls == ["run_study"]
+    assert result.outcomes
+    assert tuple(result.metrics) == ("vss_iv", "cl_iv", "clz_terminal", "vz_terminal", "mrt_iv")
+    for name, dataframe in result.metrics.items():
+        assert {"CASE_IDX", "arm", "regimen", "metric", "kind", "value", "unit"} <= set(
+            dataframe.columns
+        )
+        assert dataframe["metric"].tolist() == [name]
+        assert dataframe["value"].iloc[0] > 0
+    assert result.metric_artifacts["vss_iv"].metadata["source_type"] == "model"
+
+
+def test_matrix_metrics_example_executes() -> None:
+    assert MATRIX_EXAMPLE_PATH.is_file()
+
+    result = run_experiment_spec(
+        MATRIX_EXAMPLE_PATH.read_text(encoding="utf-8"), source_name=str(MATRIX_EXAMPLE_PATH)
+    )
+
+    assert tuple(result.metrics) == ("vss_iv", "cl_iv", "clz_terminal", "vz_terminal", "mrt_iv")
+    assert all(dataframe["value"].iloc[0] > 0 for dataframe in result.metrics.values())
+
+
+def test_run_experiment_spec_executes_mixed_dataset_and_matrix_metrics() -> None:
+    mixed = (
+        EXECUTABLE_METRICS_BLOCK.rstrip()
+        + """\
+
+metric vss_iv:
+  kind = vss_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  unit = L
+"""
+    )
+
+    result = run_experiment_spec(parse_experiment_spec(_core_spec_text(mixed)))
+
+    assert "auc_cp" in result.metrics
+    assert "vss_iv" in result.metrics
+    assert result.metrics["auc_cp"]["value"].iloc[0] > 0
+    assert result.metrics["vss_iv"]["value"].iloc[0] > 0
+
+
+def test_matrix_metrics_are_case_specific_for_population_overrides() -> None:
+    population_spec = """\
+EXPERIMENT: MatrixMetricsPopulation
+VERSION: 0.3
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: core
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 8 h
+dt = 2 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=100 mg, tag=iv)
+
+COVARIATES:
+WT:
+  unit = kg
+  required = true
+
+POPULATION:
+sampling:
+  n = 5
+  seed = 12345
+
+theta:
+  CL_pop = 1.2 L/h
+  Vc_pop = 10 L
+
+covariates:
+  WT ~ Normal(mean = 70 kg, sd = 5 kg)
+
+random_effects:
+  eta_CL, eta_Vc ~ MVNormal(
+    mean = [0, 0],
+    covariance = [[0.04, 0.01], [0.01, 0.09]]
+  )
+
+parameters:
+  CL = CL_pop * (WT / 70 kg)^0.75 * exp(eta_CL)
+  Vc = Vc_pop * (WT / 70 kg)^1.0 * exp(eta_Vc)
+
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+METRICS:
+metric cl_iv:
+  kind = cl_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  group_by = [subject_id]
+  unit = L/h
+
+metric vss_iv:
+  kind = vss_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  group_by = [subject_id]
+  unit = L
+"""
+
+    first = run_experiment_spec(parse_experiment_spec(population_spec))
+    second = run_experiment_spec(parse_experiment_spec(population_spec))
+    cl = first.metrics["cl_iv"]
+    vss = first.metrics["vss_iv"]
+
+    assert set(cl["subject_id"]) == {1, 2, 3, 4, 5}
+    assert cl["value"].nunique() > 1
+    assert vss["value"].nunique() > 1
+    pd.testing.assert_frame_equal(cl, second.metrics["cl_iv"])
+
+
+@pytest.mark.parametrize(
+    "metrics",
+    [
+        """\
+
+METRICS:
+metric vclz_profile:
+  kind = vclz_moments
+  source = dataset observations
+  concentration_variable = Cp
+""",
+        METRICS_BLOCK,
+    ],
+)
+def test_run_experiment_spec_rejects_unsupported_metrics_before_backend_execution(
+    metrics: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def forbidden(*args, **kwargs):
@@ -511,8 +1122,33 @@ def test_run_experiment_spec_rejects_metrics_before_backend_execution(
 
     monkeypatch.setattr("core.scenarios.study_api.run_study", forbidden)
 
-    with pytest.raises(ExperimentSpecExecutionError, match="metric execution is not implemented"):
-        run_experiment_spec(parse_experiment_spec(_spec_text()))
+    with pytest.raises(ExperimentSpecExecutionError, match="v0.3 phase 3B"):
+        run_experiment_spec(parse_experiment_spec(_spec_text(metrics)))
+
+
+def test_run_experiment_spec_rejects_unsupported_matrix_options_before_backend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def forbidden(*args, **kwargs):
+        raise AssertionError("unsupported matrix metric reached run_study")
+
+    monkeypatch.setattr("core.scenarios.study_api.run_study", forbidden)
+    text = _core_spec_text(
+        """\
+
+METRICS:
+metric vz_flipflop:
+  kind = vz_terminal_matrix
+  source = model
+  observable = Cp
+  variant = core
+  ka = 0.8
+  unit = L
+"""
+    )
+
+    with pytest.raises(ExperimentSpecExecutionError, match="flip-flop"):
+        run_experiment_spec(parse_experiment_spec(text))
 
 
 def test_v0_3_without_metrics_still_executes_existing_backend() -> None:
@@ -520,3 +1156,4 @@ def test_v0_3_without_metrics_still_executes_existing_backend() -> None:
 
     assert result.outcomes
     assert result.lowered.metric_specs == ()
+    assert result.metrics == {}

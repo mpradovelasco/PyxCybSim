@@ -23,8 +23,10 @@ from .diagnostics import (
     SourceSpan,
 )
 from .execution import (
+    ExperimentMetricArtifact,
     ExperimentRunResult,
     ExperimentSpecExecutionError,
+    ExperimentSpecMetricError,
     prepare_experiment,
     run_experiment_spec,
     run_experiment_spec_file,
@@ -79,6 +81,14 @@ from .lowering import (
     LoweredOutputSpec,
     lower_experiment_spec,
 )
+from .metrics import (
+    build_experiment_metric_artifacts,
+    build_experiment_metrics,
+    is_executable_dataset_metric,
+    is_executable_matrix_metric,
+    unsupported_matrix_option_names,
+    unsupported_metric_names,
+)
 from .model_binding import (
     ModelBindingReport,
     ResolvedModelContract,
@@ -116,6 +126,7 @@ __all__ = [
     "ExperimentSpecDatasetError",
     "ExperimentSpecError",
     "ExperimentSpecExecutionError",
+    "ExperimentSpecMetricError",
     "ExperimentSpecLoweringError",
     "ExperimentSpecParseError",
     "ExperimentSpecValidationError",
@@ -127,6 +138,7 @@ __all__ = [
     "MetricKind",
     "MetricSourceDecl",
     "MetricSourceKind",
+    "ExperimentMetricArtifact",
     "ExperimentRunResult",
     "ExperimentDatasetArtifact",
     "LoweredDatasetSpec",
@@ -172,4 +184,10 @@ __all__ = [
     "validate_experiment_spec_model_bound",
     "build_experiment_datasets",
     "build_experiment_dataset_artifacts",
+    "build_experiment_metric_artifacts",
+    "build_experiment_metrics",
+    "is_executable_dataset_metric",
+    "is_executable_matrix_metric",
+    "unsupported_matrix_option_names",
+    "unsupported_metric_names",
 ]

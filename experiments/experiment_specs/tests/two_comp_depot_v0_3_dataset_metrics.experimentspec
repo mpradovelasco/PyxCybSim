@@ -1,0 +1,90 @@
+EXPERIMENT: TwoCompDepotDatasetMetricsSmoke
+VERSION: 0.3
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: extended
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 24 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+Adep = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=100 mg, tag=iv)
+
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+OUTPUTS:
+variables:
+  Cp:
+    source = observable
+    unit = mg/L
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  sample_times = [0, 1, 2, 4, 8, 12, 24]
+  interp = linear
+  tol = 1e-9
+  variables:
+    Cp = output:Cp unit=mg/L label="Central concentration"
+
+METRICS:
+metric auc_cp:
+  kind = auc
+  source = dataset observations
+  variable = Cp
+  group_by = [arm, regimen]
+  unit = h*mg/L
+
+metric cmax_cp:
+  kind = cmax
+  source = dataset observations
+  variable = Cp
+  group_by = [arm, regimen]
+  unit = mg/L
+
+metric tmax_cp:
+  kind = tmax
+  source = dataset observations
+  variable = Cp
+  group_by = [arm, regimen]
+  unit = h
+
+metric clast_cp:
+  kind = clast
+  source = dataset observations
+  variable = Cp
+  group_by = [arm, regimen]
+  unit = mg/L

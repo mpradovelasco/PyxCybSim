@@ -24,6 +24,7 @@ from .ir import (
     DoseAssignmentKind,
     DoseEventDecl,
     DoseEventKind,
+    ExecutionMode,
     ExperimentEngine,
     ExperimentSpec,
     ExpressionDecl,
@@ -140,6 +141,7 @@ def validate_experiment_spec(spec: ExperimentSpec) -> ValidationReport:
     output_names = _validate_outputs(spec, issues)
     dataset_kinds, dataset_variables = _validate_datasets(spec, output_names, issues)
     _validate_metrics(spec, dataset_kinds, dataset_variables, issues)
+    _validate_metrics_only_mode(spec, issues)
     _validate_population(spec, issues)
     _validate_metadata(spec.meta, "Experiment metadata", issues, section="META")
     return ValidationReport(tuple(issues.items))
@@ -237,6 +239,10 @@ def _validate_units(spec: ExperimentSpec, issues: _Issues) -> None:
 
 def _validate_time(spec: ExperimentSpec, issues: _Issues) -> None:
     time = spec.time
+    if time is None:
+        if not _is_metrics_only(spec):
+            issues.error("TIME is required unless EXECUTION mode is metrics_only.", section="TIME")
+        return
     if not isinstance(time.include_end, bool):
         issues.error("TIME include_end must be boolean.", section="TIME")
     if time.kind == TimeGridKind.RANGE:
@@ -269,6 +275,12 @@ def _validate_time(spec: ExperimentSpec, issues: _Issues) -> None:
 
 
 def _validate_initial(spec: ExperimentSpec, issues: _Issues) -> None:
+    if spec.initial is None:
+        if not _is_metrics_only(spec):
+            issues.error(
+                "INITIAL is required unless EXECUTION mode is metrics_only.", section="INITIAL"
+            )
+        return
     if not spec.initial.values:
         issues.error("At least one initial state assignment is required.", section="INITIAL")
     for name, value in spec.initial.values.items():
@@ -304,7 +316,9 @@ def _validate_input_options(spec: ExperimentSpec, issues: _Issues) -> None:
 
 def _validate_regimens(spec: ExperimentSpec, issues: _Issues) -> set[str]:
     if not spec.regimens:
-        issues.error("At least one regimen is required.", section="REGIMENS")
+        if not _is_metrics_only(spec):
+            issues.error("At least one regimen is required.", section="REGIMENS")
+        return set()
     names: set[str] = set()
     for regimen in spec.regimens:
         if _require_nonempty(regimen.name, "Regimen name must be non-empty.", issues, "REGIMENS"):
@@ -441,7 +455,9 @@ def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issu
         for arm in cohort.arms:
             if _require_nonempty(arm.name, "Arm name must be non-empty.", issues, "STUDY"):
                 _check_duplicate(arm.name, arm_names, "arm", issues, "STUDY")
-            if (
+            if _is_metrics_only(spec) and arm.regimen == "none":
+                pass
+            elif (
                 _require_nonempty(
                     arm.regimen,
                     f"Arm {arm.name!r} requires a regimen reference.",
@@ -552,6 +568,17 @@ def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issu
 
 
 def _validate_execution(spec: ExperimentSpec, issues: _Issues) -> None:
+    mode = _enum_value(spec.execution.mode)
+    if mode not in {ExecutionMode.SIMULATION.value, ExecutionMode.METRICS_ONLY.value}:
+        issues.error(
+            f"Unsupported execution mode {mode!r}; expected simulation or metrics_only.",
+            section="EXECUTION",
+        )
+    if mode == ExecutionMode.METRICS_ONLY.value and spec.version != "0.3":
+        issues.error(
+            "EXECUTION mode metrics_only is supported in .experimentspec VERSION: 0.3 only.",
+            section="EXECUTION",
+        )
     engine = _enum_value(spec.execution.engine)
     if engine != ExperimentEngine.LIN.value:
         if engine == "modelica":
@@ -578,6 +605,23 @@ def _validate_execution(spec: ExperimentSpec, issues: _Issues) -> None:
         )
     if not isinstance(spec.execution.return_params, bool):
         issues.error("Execution return_params must be boolean.", section="EXECUTION")
+
+
+def _validate_metrics_only_mode(spec: ExperimentSpec, issues: _Issues) -> None:
+    if not _is_metrics_only(spec):
+        return
+    if not spec.metrics:
+        issues.error("EXECUTION mode metrics_only requires a METRICS block.", section="METRICS")
+        return
+    for metric in spec.metrics:
+        kind = _enum_value(metric.kind)
+        source_type = _enum_value(metric.source.source_type)
+        if kind not in _MATRIX_METRIC_KINDS or source_type != MetricSourceKind.MODEL.value:
+            issues.error(
+                "metrics_only execution requires source=model matrix/LTI metrics and a "
+                "linear/LTI model with accessible matrices.",
+                section="METRICS",
+            )
 
 
 def _validate_outputs(spec: ExperimentSpec, issues: _Issues) -> set[str] | None:
@@ -1025,10 +1069,11 @@ def _validate_moment_metric(
     dataset_kinds: Mapping[str, str],
     issues: _Issues,
 ) -> None:
+    kind = _enum_value(metric.kind)
     source_type = _enum_value(metric.source.source_type)
     if source_type not in {MetricSourceKind.DATASET.value, MetricSourceKind.ARTIFACT.value}:
         issues.error(
-            f"Metric {metric.name!r} kind {_enum_value(metric.kind)!r} requires a dataset or artifact source.",
+            f"Metric {metric.name!r} kind {kind!r} requires a dataset or artifact source.",
             section="METRICS",
         )
     if (
@@ -1041,17 +1086,36 @@ def _validate_moment_metric(
             f"Metric {metric.name!r} references unknown dataset {metric.source.name!r}.",
             section="METRICS",
         )
-    concentration = (
-        metric.options.get("concentration_variable")
-        or metric.options.get("concentration")
-        or metric.options.get("variable")
-    )
-    _require_nonempty(
-        concentration,
-        f"Metric {metric.name!r} requires a concentration variable declaration.",
-        issues,
-        "METRICS",
-    )
+    if kind == MetricKind.VCLZ_MOMENTS.value:
+        _validate_vclz_moment_metric(metric, issues)
+    else:
+        concentration = (
+            metric.options.get("concentration_variable")
+            or metric.options.get("concentration")
+            or metric.options.get("variable")
+        )
+        _require_nonempty(
+            concentration,
+            f"Metric {metric.name!r} requires a concentration variable declaration.",
+            issues,
+            "METRICS",
+        )
+    if kind in {
+        MetricKind.CL_MOMENTS.value,
+        MetricKind.VSS_MOMENTS.value,
+    } and not metric.options.get("dose_artifact"):
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} requires dose_artifact.",
+            section="METRICS",
+        )
+    if kind == MetricKind.VSS_MOMENTS.value and not (
+        metric.options.get("route") or metric.options.get("dose_interpretation")
+    ):
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} requires route or dose_interpretation "
+            "to identify an IV/systemic profile.",
+            section="METRICS",
+        )
     for field_name in ("dose_source", "dose_artifact", "iv_profile", "ev_profile"):
         value = metric.options.get(field_name)
         if value is not None:
@@ -1061,6 +1125,78 @@ def _validate_moment_metric(
                 issues,
                 "METRICS",
             )
+    for field_name in ("route", "dose_interpretation", "dose_amount_col"):
+        value = metric.options.get(field_name)
+        if value is not None:
+            _require_nonempty(
+                value,
+                f"Metric {metric.name!r} {field_name} must be non-empty when declared.",
+                issues,
+                "METRICS",
+            )
+
+
+def _validate_vclz_moment_metric(metric: Any, issues: _Issues) -> None:
+    for field_name in ("iv_dataset", "iv_variable", "ev_dataset", "ev_variable", "CLz_source"):
+        _require_nonempty(
+            _metric_option_any(metric, field_name),
+            f"Metric {metric.name!r} kind 'vclz_moments' requires {field_name}.",
+            issues,
+            "METRICS",
+        )
+    clz_source = _metric_option_any(metric, "CLz_source")
+    if clz_source is not None:
+        _validate_metric_source_syntax(metric, "CLz_source", clz_source, issues)
+    mode = _metric_option_any(metric, "vss_anchor_mode") or "off"
+    if mode not in {"off", "diagnostic", "classify"}:
+        issues.error(
+            f"Metric {metric.name!r} vss_anchor_mode must be 'off', 'diagnostic', or 'classify'.",
+            section="METRICS",
+        )
+    vss_ref_source = _metric_option_any(metric, "Vss_ref_source")
+    if mode in {"diagnostic", "classify"} and not vss_ref_source:
+        issues.error(
+            f"Metric {metric.name!r} kind 'vclz_moments' requires Vss_ref_source when "
+            f"vss_anchor_mode = {mode}.",
+            section="METRICS",
+        )
+    if vss_ref_source is not None:
+        _validate_metric_source_syntax(metric, "Vss_ref_source", vss_ref_source, issues)
+    for field_name in ("fallback_to_vss", "enforce_vz_ge_vss", "sensitivity_analysis"):
+        value = _metric_option_any(metric, field_name)
+        if value is not None and str(value).lower() not in {"true", "false", "yes", "no", "1", "0"}:
+            issues.error(
+                f"Metric {metric.name!r} {field_name} must be boolean when declared.",
+                section="METRICS",
+            )
+    depot_shape = _metric_option_any(metric, "depot_shape")
+    if depot_shape is not None and depot_shape not in {"bolus", "rectangular", "eta"}:
+        issues.error(
+            f"Metric {metric.name!r} depot_shape must be 'bolus', 'rectangular', or 'eta'.",
+            section="METRICS",
+        )
+
+
+def _validate_metric_source_syntax(
+    metric: Any,
+    option_name: str,
+    value: Any,
+    issues: _Issues,
+) -> None:
+    parts = str(value).split()
+    if len(parts) != 2 or parts[0] != "metric" or not parts[1].strip():
+        issues.error(
+            f"Metric {metric.name!r} {option_name} must use 'metric <name>' syntax.",
+            section="METRICS",
+        )
+
+
+def _metric_option_any(metric: Any, option_name: str) -> Any:
+    option_norm = option_name.lower()
+    for key, value in metric.options.items():
+        if str(key).lower() == option_norm:
+            return value
+    return None
 
 
 def _validate_population(spec: ExperimentSpec, issues: _Issues) -> None:
@@ -1546,6 +1682,10 @@ def _same_textual_unit(left: object, right: object) -> bool:
 
 def _enum_value(value: object) -> str:
     return str(getattr(value, "value", value)).lower()
+
+
+def _is_metrics_only(spec: ExperimentSpec) -> bool:
+    return _enum_value(spec.execution.mode) == ExecutionMode.METRICS_ONLY.value
 
 
 __all__ = [

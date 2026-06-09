@@ -24,6 +24,7 @@ from .ir import (
     DatasetVariableDecl,
     DoseAssignmentKind,
     DoseEventKind,
+    ExecutionMode,
     ExperimentSpec,
     MetricDecl,
     OutputSourceKind,
@@ -190,8 +191,6 @@ def lower_experiment_spec(
             else None
         )
         model = _instantiate_model(spec)
-        time_vector = _lower_time_grid(spec)
-        initial_state = _lower_initial_state(spec, contract)
         input_options = _lower_input_options(spec)
         regimens = _lower_regimens(spec, contract, input_options)
         execution_policy = _lower_execution_policy(spec)
@@ -201,7 +200,12 @@ def lower_experiment_spec(
             execution_policy,
             population_materialization=population_materialization,
         )
-        sim_spec = _lower_sim_spec(time_vector, initial_state, contract)
+        if spec.execution.mode == ExecutionMode.METRICS_ONLY:
+            sim_spec = None
+        else:
+            time_vector = _lower_time_grid(spec)
+            initial_state = _lower_initial_state(spec, contract)
+            sim_spec = _lower_sim_spec(time_vector, initial_state, contract)
         runner_spec = _lower_runner_spec(spec)
         output_specs = _lower_outputs(spec)
         dataset_specs = _lower_datasets(spec)
@@ -250,6 +254,8 @@ def _instantiate_model(spec: ExperimentSpec) -> Any:
 
 
 def _lower_time_grid(spec: ExperimentSpec) -> Any:
+    if spec.time is None:
+        raise ExperimentSpecLoweringError("TIME is required for simulation execution.")
     np = importlib.import_module("numpy")
     ureg = importlib.import_module("core.ownSetting.units").ureg
     unit = ureg.parse_units(spec.time.unit or spec.units.time)
@@ -285,6 +291,8 @@ def _lower_time_grid(spec: ExperimentSpec) -> Any:
 
 
 def _lower_initial_state(spec: ExperimentSpec, contract: ResolvedModelContract) -> Any:
+    if spec.initial is None:
+        raise ExperimentSpecLoweringError("INITIAL is required for simulation execution.")
     np = importlib.import_module("numpy")
     ureg = importlib.import_module("core.ownSetting.units").ureg
     unit = ureg.parse_units(spec.units.amount)
@@ -562,7 +570,7 @@ def _lower_arm_specs(
         return tuple(
             study_api.ArmSpec(
                 name=arm.name,
-                regimen=regimens[arm.regimen],
+                regimen=None if arm.regimen == "none" else regimens[arm.regimen],
                 meta={_ARM_SCALES_META_KEY: dict(arm.scales)} if arm.scales else {},
             )
             for arm in cohort.arms
@@ -602,9 +610,13 @@ def _lower_arm_specs(
         values = {item.symbol: item.value for item in selected}
         grid_names = {symbol: grid_by_symbol[symbol].name for symbol in assignment_symbols}
         for arm in cohort.arms:
-            regimen = regimens[arm.regimen]
+            regimen = None if arm.regimen == "none" else regimens[arm.regimen]
             assignment_meta: dict[str, Any] = {}
             if arm.dose_assignments:
+                if regimen is None:
+                    raise ExperimentSpecLoweringError(
+                        f"Arm {arm.name!r} cannot assign absolute doses without a regimen."
+                    )
                 regimen = _regimen_with_absolute_doses(regimen, arm, values, spec.units.amount)
                 assignment_meta = _dose_assignment_metadata(
                     arm, values, grid_names, spec.units.amount
@@ -861,6 +873,7 @@ def _provenance(spec: ExperimentSpec) -> Mapping[str, Any]:
         "model_factory": spec.model.factory,
         "model_variant": spec.model.variant,
         "engine": spec.execution.engine.value,
+        "execution_mode": spec.execution.mode.value,
         "compile_inputs_from": spec.execution.compile_inputs_from,
         "group_by": spec.execution.group_by,
         "return_params": spec.execution.return_params,

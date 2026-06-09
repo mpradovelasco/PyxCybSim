@@ -18,6 +18,7 @@ _SUPPORTED_DATASET_METRICS = frozenset({"auc", "aumc", "cmax", "tmax", "clast"})
 _SUPPORTED_MATRIX_METRICS = frozenset(
     {"vss_matrix", "vz_terminal_matrix", "cl_matrix", "clz_matrix", "mrt_matrix"}
 )
+_SUPPORTED_MOMENT_METRICS = frozenset({"cl_moments", "vss_moments", "vclz_moments"})
 _MATRIX_METRICS_REQUIRING_INPUT = frozenset({"vss_matrix", "cl_matrix", "mrt_matrix"})
 _UNSUPPORTED_MATRIX_OPTIONS = frozenset(
     {"absorption_input", "depot", "depot_state", "flip_flop", "ka"}
@@ -48,6 +49,7 @@ def build_experiment_metric_artifacts(
     *,
     lowered: LoweredExperiment | None = None,
     outcomes: Sequence[Any] = (),
+    materialized_cases: Sequence[Any] = (),
 ) -> Mapping[str, ExperimentMetricArtifact]:
     """Compute supported metrics after backend execution and dataset construction."""
 
@@ -61,15 +63,23 @@ def build_experiment_metric_artifacts(
                 metric,
                 lowered=lowered,
                 outcomes=outcomes,
+                materialized_cases=materialized_cases,
+            )
+            continue
+        if is_executable_moment_metric(metric):
+            artifacts[metric.name] = _build_moment_metric_artifact(
+                metric, dataset_artifacts, artifacts
             )
             continue
         raise ExperimentSpecMetricError(
             f"Metric {metric.name!r} kind {metric.kind!r} with source "
             f"{_source_label(metric)!r} is not executable in .experimentspec "
-            "v0.3 phase 3B; supported metrics are dataset/profile metrics "
+            "v0.3 phase 3C.2; supported metrics are dataset/profile metrics "
             "auc, aumc, cmax, tmax, clast with source = dataset <long_dataset> "
             "and Matrix/LTI metrics vss_matrix, vz_terminal_matrix, cl_matrix, "
-            "clz_matrix, mrt_matrix with source = model."
+            "clz_matrix, mrt_matrix with source = model, plus restricted moment "
+            "metrics cl_moments, vss_moments, and vclz_moments with source = "
+            "dataset <long_dataset>."
         )
     return MappingProxyType(artifacts)
 
@@ -116,13 +126,19 @@ def _build_matrix_metric_artifact(
     *,
     lowered: LoweredExperiment | None,
     outcomes: Sequence[Any],
+    materialized_cases: Sequence[Any],
 ) -> ExperimentMetricArtifact:
     if lowered is None:
         raise ExperimentSpecMetricError(
             f"Matrix/LTI metric {metric.name!r} kind {metric.kind!r} requires lowered "
             "experiment context for case-specific matrix reconstruction."
         )
-    table = _compute_matrix_metric(metric, lowered, outcomes)
+    table = _compute_matrix_metric(
+        metric,
+        lowered,
+        outcomes=outcomes,
+        materialized_cases=materialized_cases,
+    )
     return ExperimentMetricArtifact(
         name=metric.name,
         kind=metric.kind,
@@ -138,10 +154,58 @@ def _build_matrix_metric_artifact(
     )
 
 
+def _build_moment_metric_artifact(
+    metric: LoweredMetricSpec,
+    dataset_artifacts: Mapping[str, ExperimentDatasetArtifact],
+    metric_artifacts: Mapping[str, ExperimentMetricArtifact],
+) -> ExperimentMetricArtifact:
+    dataset_name = metric.source_name
+    dataset_artifact = dataset_artifacts.get(str(dataset_name))
+    if dataset_artifact is None:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} references profile "
+            f"dataset {dataset_name!r}, but no built dataset artifact with that name exists."
+        )
+    if dataset_artifact.kind != "long":
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} references profile "
+            f"dataset {dataset_name!r} of kind {dataset_artifact.kind!r}; expected kind 'long'."
+        )
+    if "data" not in dataset_artifact.tables:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} references profile "
+            f"dataset {dataset_name!r}, but the built artifact has no 'data' table."
+        )
+    table = _compute_moment_metric(
+        metric,
+        dataset_artifact.tables["data"],
+        dataset_artifacts,
+        metric_artifacts,
+    )
+    return ExperimentMetricArtifact(
+        name=metric.name,
+        kind=metric.kind,
+        data=table,
+        metadata={
+            "metric_name": metric.name,
+            "metric_kind": metric.kind,
+            "source_type": metric.source_type,
+            "source_name": metric.source_name,
+            "unit": metric.unit,
+            "group_by": metric.group_by,
+            "dose_artifact": _option_string(metric, "dose_artifact"),
+            "dose_interpretation": _dose_interpretation(metric),
+            "tail": False,
+        },
+    )
+
+
 def _compute_matrix_metric(
     metric: LoweredMetricSpec,
     lowered: LoweredExperiment,
+    *,
     outcomes: Sequence[Any],
+    materialized_cases: Sequence[Any],
 ) -> Any:
     pandas = importlib.import_module("pandas")
     numpy = importlib.import_module("numpy")
@@ -150,18 +214,8 @@ def _compute_matrix_metric(
     _require_lti_metric_eligible(metric, lowered)
     rows: list[dict[str, Any]] = []
     meta_columns: list[str] = []
-    for case_idx, outcome in enumerate(outcomes):
-        case = getattr(outcome, "case", None)
-        if case is None:
-            raise ExperimentSpecMetricError(
-                f"Matrix/LTI metric {metric.name!r} kind {metric.kind!r} cannot identify "
-                f"case metadata for outcome index {case_idx}."
-            )
-        if not hasattr(outcome, "result"):
-            raise ExperimentSpecMetricError(
-                f"Matrix/LTI metric {metric.name!r} kind {metric.kind!r} cannot be computed "
-                f"for failed outcome at case index {case_idx}."
-            )
+    cases = _matrix_metric_cases(metric, outcomes=outcomes, materialized_cases=materialized_cases)
+    for case_idx, case in enumerate(cases):
         try:
             system = _case_linear_system(metric, lowered, case)
             K = numpy.asarray(system.mats.K, dtype=float)
@@ -191,7 +245,7 @@ def _compute_matrix_metric(
                 f"{_metric_observable(metric, system=None)!r}, input "
                 f"{_option_string(metric, 'input')!r}: {exc}"
             ) from exc
-        row = _case_row(metric, case, case_idx=case_idx)
+        row = _case_row(metric, case, case_idx=getattr(case, "case_idx", case_idx))
         for column in row:
             if column not in meta_columns:
                 meta_columns.append(column)
@@ -210,6 +264,7 @@ def build_experiment_metrics(
     *,
     lowered: LoweredExperiment | None = None,
     outcomes: Sequence[Any] = (),
+    materialized_cases: Sequence[Any] = (),
 ) -> Mapping[str, Any]:
     """Return the compatibility mapping of metric name to result DataFrame."""
 
@@ -218,6 +273,7 @@ def build_experiment_metrics(
         dataset_artifacts,
         lowered=lowered,
         outcomes=outcomes,
+        materialized_cases=materialized_cases,
     )
     return MappingProxyType({name: artifact.data for name, artifact in artifacts.items()})
 
@@ -234,13 +290,23 @@ def is_executable_matrix_metric(metric: LoweredMetricSpec) -> bool:
     return metric.kind in _SUPPORTED_MATRIX_METRICS and metric.source_type == "model"
 
 
+def is_executable_moment_metric(metric: LoweredMetricSpec) -> bool:
+    """Return whether a lowered metric is an executable restricted moment metric."""
+
+    return metric.kind in _SUPPORTED_MOMENT_METRICS and metric.source_type == "dataset"
+
+
 def unsupported_metric_names(metric_specs: Sequence[LoweredMetricSpec]) -> tuple[str, ...]:
-    """Return names of metric families phase 3B must reject before backend execution."""
+    """Return names of metric families phase 3C.2 must reject before backend execution."""
 
     return tuple(
         metric.name
         for metric in metric_specs
-        if not (is_executable_dataset_metric(metric) or is_executable_matrix_metric(metric))
+        if not (
+            is_executable_dataset_metric(metric)
+            or is_executable_matrix_metric(metric)
+            or is_executable_moment_metric(metric)
+        )
     )
 
 
@@ -254,6 +320,37 @@ def unsupported_matrix_option_names(metric_specs: Sequence[LoweredMetricSpec]) -
         if _UNSUPPORTED_MATRIX_OPTIONS.intersection(metric.options):
             unsupported.append(metric.name)
     return tuple(unsupported)
+
+
+def _matrix_metric_cases(
+    metric: LoweredMetricSpec,
+    *,
+    outcomes: Sequence[Any],
+    materialized_cases: Sequence[Any],
+) -> tuple[Any, ...]:
+    if materialized_cases:
+        if outcomes and len(outcomes) != len(materialized_cases):
+            raise ExperimentSpecMetricError(
+                f"Matrix/LTI metric {metric.name!r} kind {metric.kind!r} received "
+                f"{len(materialized_cases)} materialized case(s) but {len(outcomes)} "
+                "backend outcome(s)."
+            )
+        return tuple(materialized_cases)
+    cases: list[Any] = []
+    for case_idx, outcome in enumerate(outcomes):
+        case = getattr(outcome, "case", None)
+        if case is None:
+            raise ExperimentSpecMetricError(
+                f"Matrix/LTI metric {metric.name!r} kind {metric.kind!r} cannot identify "
+                f"case metadata for outcome index {case_idx}."
+            )
+        if not hasattr(outcome, "result"):
+            raise ExperimentSpecMetricError(
+                f"Matrix/LTI metric {metric.name!r} kind {metric.kind!r} cannot be computed "
+                f"for failed outcome at case index {case_idx}."
+            )
+        cases.append(case)
+    return tuple(cases)
 
 
 def _compute_dataset_metric(metric: LoweredMetricSpec, table: Any) -> Any:
@@ -359,6 +456,666 @@ def _metric_value(metric: LoweredMetricSpec, points: tuple[tuple[float, float], 
         f"Metric {metric.name!r} kind {metric.kind!r} is not an executable dataset/profile "
         "metric in v0.3 phase 3B."
     )
+
+
+def _compute_moment_metric(
+    metric: LoweredMetricSpec,
+    table: Any,
+    dataset_artifacts: Mapping[str, ExperimentDatasetArtifact],
+    metric_artifacts: Mapping[str, ExperimentMetricArtifact],
+) -> Any:
+    pandas = importlib.import_module("pandas")
+    moments = importlib.import_module("core.metrics.moments")
+
+    if metric.kind == "vclz_moments":
+        return _compute_vclz_moment_metric(metric, moments, dataset_artifacts, metric_artifacts)
+
+    variable = _metric_concentration_variable(metric)
+    if variable is None:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} requires option "
+            "'variable' or 'concentration_variable'."
+        )
+    time_col = _option_string(metric, "time_col") or "TIME"
+    value_col = _option_string(metric, "value_col") or "VALUE"
+    id_col = _option_string(metric, "id_col") or "ID"
+    dose_artifact_name = _option_string(metric, "dose_artifact")
+    if dose_artifact_name is None:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} requires option "
+            "'dose_artifact' naming a declared dose_events artifact."
+        )
+    dose_table = _dose_events_table(metric, dataset_artifacts, dose_artifact_name)
+    dose_amount_col = _option_string(metric, "dose_amount_col") or "AMT"
+    if dose_amount_col not in dose_table.columns:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} dose artifact "
+            f"{dose_artifact_name!r} is missing dose amount column {dose_amount_col!r}."
+        )
+    if _moment_tail_requested(metric):
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} uses observed-profile "
+            "moment integration in phase 3C.1; terminal tail extrapolation is not supported."
+        )
+    if metric.kind == "vss_moments":
+        _require_systemic_vss_profile(metric)
+
+    group_by = _moment_group_by(metric, table)
+    required = ("VAR", time_col, value_col, id_col, *group_by)
+    missing = tuple(column for column in required if column not in table.columns)
+    if missing:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} on dataset "
+            f"{metric.source_name!r} requires missing column(s): {', '.join(missing)}."
+        )
+
+    filtered = table[table["VAR"] == variable]
+    groups = _iter_groups(filtered, group_by)
+    rows: list[dict[str, Any]] = []
+    for group_values, group_table in groups:
+        points = _finite_profile_points(metric, group_table, time_col=time_col, value_col=value_col)
+        if len(points) < 2:
+            raise ExperimentSpecMetricError(
+                f"Moment metric {metric.name!r} kind {metric.kind!r} on dataset "
+                f"{metric.source_name!r} variable {variable!r} requires at least two "
+                "finite observations per profile."
+            )
+        dose = _match_single_dose(
+            metric,
+            dose_table,
+            group_values,
+            group_table,
+            dose_amount_col=dose_amount_col,
+        )
+        try:
+            value = _moment_metric_value(metric, moments, points, dose.amount)
+        except ExperimentSpecMetricError:
+            raise
+        except Exception as exc:
+            raise ExperimentSpecMetricError(
+                f"Moment metric {metric.name!r} kind {metric.kind!r} failed for dataset "
+                f"{metric.source_name!r} variable {variable!r} profile "
+                f"{_profile_label(group_values)}: {exc}"
+            ) from exc
+        row = dict(group_values)
+        row.update(
+            {
+                "metric": metric.name,
+                "kind": metric.kind,
+                "value": value,
+                "unit": metric.unit,
+                "dose": dose.amount,
+                "dose_unit": dose.unit,
+                "dose_interpretation": _dose_interpretation(metric),
+                "route": _route_label(metric),
+                "profile_variable": variable,
+            }
+        )
+        rows.append(row)
+    columns = [
+        *group_by,
+        "metric",
+        "kind",
+        "value",
+        "unit",
+        "dose",
+        "dose_unit",
+        "dose_interpretation",
+        "route",
+        "profile_variable",
+    ]
+    return pandas.DataFrame.from_records(rows, columns=columns)
+
+
+@dataclass(frozen=True)
+class _MatchedDose:
+    amount: float
+    unit: str | None
+
+
+def _dose_events_table(
+    metric: LoweredMetricSpec,
+    dataset_artifacts: Mapping[str, ExperimentDatasetArtifact],
+    dose_artifact_name: str,
+) -> Any:
+    artifact = dataset_artifacts.get(dose_artifact_name)
+    if artifact is None:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} references dose_artifact "
+            f"{dose_artifact_name!r}, but no built dataset artifact with that name exists."
+        )
+    if artifact.kind != "dose_events":
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} dose_artifact "
+            f"{dose_artifact_name!r} has kind {artifact.kind!r}; expected 'dose_events'."
+        )
+    if "dose_events" not in artifact.tables:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} dose_artifact "
+            f"{dose_artifact_name!r} has no 'dose_events' table."
+        )
+    return artifact.tables["dose_events"]
+
+
+def _moment_group_by(metric: LoweredMetricSpec, table: Any) -> tuple[str, ...]:
+    groups: list[str] = list(metric.group_by)
+    for fallback in ("CASE_IDX", "ID"):
+        if fallback in table.columns and fallback not in groups:
+            groups.insert(0, fallback)
+            break
+    return tuple(groups)
+
+
+def _match_single_dose(
+    metric: LoweredMetricSpec,
+    dose_table: Any,
+    group_values: Mapping[str, Any],
+    group_table: Any,
+    *,
+    dose_amount_col: str,
+) -> _MatchedDose:
+    selector = None
+    match_keys: list[str] = []
+    profile_first = group_table.iloc[0]
+    candidates = dict(group_values)
+    for key in ("ID", "arm", "regimen", "cohort", "subject_id"):
+        if key not in candidates and key in group_table.columns:
+            candidates[key] = profile_first[key]
+    for key, value in candidates.items():
+        if key not in dose_table.columns or key == "CASE_IDX":
+            continue
+        current = dose_table[key] == value
+        selector = current if selector is None else selector & current
+        match_keys.append(key)
+    if selector is None:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} cannot match profile "
+            f"{_profile_label(group_values)} to dose artifact rows; no shared metadata "
+            "columns are available."
+        )
+    matches = dose_table[selector]
+    if matches.empty:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} found no dose row for "
+            f"profile {_profile_label(group_values)} using match column(s): "
+            f"{', '.join(match_keys)}."
+        )
+    if len(matches) != 1:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} found {len(matches)} "
+            f"dose rows for profile {_profile_label(group_values)}; multiple-dose "
+            "profiles are not supported in phase 3C.1."
+        )
+    row = matches.iloc[0]
+    try:
+        amount = float(row[dose_amount_col])
+    except (TypeError, ValueError) as exc:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} dose amount column "
+            f"{dose_amount_col!r} for profile {_profile_label(group_values)} must be numeric."
+        ) from exc
+    if not math.isfinite(amount) or amount <= 0.0:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} dose amount for "
+            f"profile {_profile_label(group_values)} must be finite and positive."
+        )
+    unit_col = _option_string(metric, "dose_unit_col") or "AMT_UNIT"
+    unit = str(row[unit_col]) if unit_col in matches.columns and row[unit_col] is not None else None
+    return _MatchedDose(amount=amount, unit=unit)
+
+
+def _moment_metric_value(
+    metric: LoweredMetricSpec,
+    moments: Any,
+    points: tuple[tuple[float, float], ...],
+    dose: float,
+) -> float:
+    numpy = importlib.import_module("numpy")
+    t = numpy.asarray([time for time, _ in points], dtype=float)
+    c = numpy.asarray([value for _, value in points], dtype=float)
+    kwargs = {
+        "tail": False,
+        "bioavailability": _option_float(metric, "bioavailability", default=1.0),
+        "iv_bolus": _option_bool(metric, "iv_bolus", default=False),
+    }
+    if metric.kind == "cl_moments":
+        value = moments.CL_moments(t, c, dose, **kwargs)
+    elif metric.kind == "vss_moments":
+        value = moments.Vss_moments(
+            t,
+            c,
+            dose,
+            t_inf=_option_float(metric, "t_inf", default=0.0),
+            **kwargs,
+        )[0]
+    else:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} is not executable "
+            "through the CL/Vss moment adapter."
+        )
+    value = float(value)
+    if not math.isfinite(value) or value <= 0.0:
+        raise ExperimentSpecMetricError(
+            f"Moment metric {metric.name!r} kind {metric.kind!r} produced non-physical "
+            f"value {value!r}."
+        )
+    return value
+
+
+def _metric_concentration_variable(metric: LoweredMetricSpec) -> str | None:
+    return (
+        _option_string(metric, "variable")
+        or _option_string(metric, "concentration_variable")
+        or _option_string(metric, "concentration")
+    )
+
+
+def _moment_tail_requested(metric: LoweredMetricSpec) -> bool:
+    return _option_bool(metric, "tail", default=False)
+
+
+def _require_systemic_vss_profile(metric: LoweredMetricSpec) -> None:
+    route = (_route_label(metric) or "").lower()
+    dose_interpretation = _dose_interpretation(metric).lower()
+    if route in {"iv", "systemic"} or dose_interpretation in {"systemic", "iv"}:
+        return
+    raise ExperimentSpecMetricError(
+        f"vss_moments metric {metric.name!r} requires an unambiguous systemic/IV profile "
+        "or explicitly supported dose/profile declaration; extravascular or ambiguous "
+        "profiles are not supported in phase 3C.1."
+    )
+
+
+def _route_label(metric: LoweredMetricSpec) -> str | None:
+    return _option_string(metric, "route")
+
+
+def _dose_interpretation(metric: LoweredMetricSpec) -> str:
+    return _option_string(metric, "dose_interpretation") or "administered"
+
+
+def _profile_label(group_values: Mapping[str, Any]) -> str:
+    if not group_values:
+        return "<ungrouped>"
+    return ", ".join(f"{key}={value!r}" for key, value in group_values.items())
+
+
+def _compute_vclz_moment_metric(
+    metric: LoweredMetricSpec,
+    moments: Any,
+    dataset_artifacts: Mapping[str, ExperimentDatasetArtifact],
+    metric_artifacts: Mapping[str, ExperimentMetricArtifact],
+) -> Any:
+    pandas = importlib.import_module("pandas")
+    numpy = importlib.import_module("numpy")
+
+    iv_dataset_name = _option_string_any(metric, "iv_dataset")
+    ev_dataset_name = _option_string_any(metric, "ev_dataset")
+    iv_variable = _option_string_any(metric, "iv_variable")
+    ev_variable = _option_string_any(metric, "ev_variable")
+    if not all((iv_dataset_name, ev_dataset_name, iv_variable, ev_variable)):
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} requires iv_dataset, iv_variable, "
+            "ev_dataset, and ev_variable declarations."
+        )
+    iv_table = _long_data_table(metric, dataset_artifacts, str(iv_dataset_name), label="iv_dataset")
+    ev_table = _long_data_table(metric, dataset_artifacts, str(ev_dataset_name), label="ev_dataset")
+    time_col = _option_string(metric, "time_col") or "TIME"
+    value_col = _option_string(metric, "value_col") or "VALUE"
+    group_by = tuple(metric.group_by)
+
+    iv_filtered = _filtered_profile_table(
+        metric,
+        iv_table,
+        variable=str(iv_variable),
+        prefix="iv",
+        time_col=time_col,
+        value_col=value_col,
+        group_by=group_by,
+    )
+    ev_filtered = _filtered_profile_table(
+        metric,
+        ev_table,
+        variable=str(ev_variable),
+        prefix="ev",
+        time_col=time_col,
+        value_col=value_col,
+        group_by=group_by,
+    )
+    iv_groups = _groups_by_key(iv_filtered, group_by)
+    ev_groups = _groups_by_key(ev_filtered, group_by)
+    if set(iv_groups) != set(ev_groups):
+        missing_iv = tuple(key for key in ev_groups if key not in iv_groups)
+        missing_ev = tuple(key for key in iv_groups if key not in ev_groups)
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} cannot pair IV/EV profiles one-to-one; "
+            f"missing IV group(s): {missing_iv}; missing EV group(s): {missing_ev}."
+        )
+
+    vss_anchor_mode = _vss_anchor_mode(metric)
+    rows: list[dict[str, Any]] = []
+    for key, iv_group in iv_groups.items():
+        ev_group = ev_groups[key]
+        group_values = dict(zip(group_by, key, strict=True)) if group_by else {}
+        iv_points = _finite_profile_points(metric, iv_group, time_col=time_col, value_col=value_col)
+        ev_points = _finite_profile_points(metric, ev_group, time_col=time_col, value_col=value_col)
+        if len(iv_points) < 3 or len(ev_points) < 3:
+            raise ExperimentSpecMetricError(
+                f"vclz_moments metric {metric.name!r} profile {_profile_label(group_values)} "
+                "requires at least three finite IV and EV observations for terminal fitting."
+            )
+        clz, clz_source = _dependency_metric_value(
+            metric,
+            metric_artifacts,
+            option_name="CLz_source",
+            allowed_kinds={"clz_matrix"},
+            group_values=group_values,
+        )
+        vss_ref = None
+        vss_ref_source = None
+        if vss_anchor_mode != "off" or _option_string_any(metric, "Vss_ref_source"):
+            vss_ref, vss_ref_source = _dependency_metric_value(
+                metric,
+                metric_artifacts,
+                option_name="Vss_ref_source",
+                allowed_kinds={"vss_matrix", "vss_moments"},
+                group_values=group_values,
+            )
+
+        kwargs = _vclz_kwargs(metric, clz=clz, vss_ref=vss_ref, vss_anchor_mode=vss_anchor_mode)
+        try:
+            result = moments.VCLz_moments(
+                numpy.asarray([time for time, _ in iv_points], dtype=float),
+                numpy.asarray([value for _, value in iv_points], dtype=float),
+                numpy.asarray([time for time, _ in ev_points], dtype=float),
+                numpy.asarray([value for _, value in ev_points], dtype=float),
+                **kwargs,
+            )
+        except Exception as exc:
+            raise ExperimentSpecMetricError(
+                f"vclz_moments metric {metric.name!r} failed for profile "
+                f"{_profile_label(group_values)}: {exc}"
+            ) from exc
+        value, clz_used, flipflop, sensitivity, info = _unpack_vclz_result(result)
+        if not math.isfinite(value) or value <= 0.0:
+            raise ExperimentSpecMetricError(
+                f"vclz_moments metric {metric.name!r} produced non-physical value {value!r} "
+                f"for profile {_profile_label(group_values)}."
+            )
+        row = dict(group_values)
+        row.update(
+            {
+                "metric": metric.name,
+                "kind": metric.kind,
+                "value": value,
+                "unit": metric.unit,
+                "iv_dataset": iv_dataset_name,
+                "ev_dataset": ev_dataset_name,
+                "iv_variable": iv_variable,
+                "ev_variable": ev_variable,
+                "CLz": float(clz_used),
+                "CLz_source": clz_source,
+                "Vss_ref": None if vss_ref is None else float(vss_ref),
+                "Vss_ref_source": vss_ref_source,
+                "vss_anchor_mode": vss_anchor_mode,
+                "flipflop": bool(flipflop),
+                "lambda_z_iv": _info_float(info, "lambda_z_iv"),
+                "lambda_z_ev": _info_float(info, "lambda_z_ev"),
+                "eta_used": _info_float(info, "eta_used"),
+                "theta_z": _info_float(info, "theta_z"),
+                "depot_shape_used": info.get("depot_shape_used") if info else None,
+                "tail_quality": info.get("tail_quality_class") if info else None,
+                "sensitivity_vz": None if sensitivity is None else sensitivity.get("Vz"),
+            }
+        )
+        rows.append(row)
+    columns = [
+        *group_by,
+        "metric",
+        "kind",
+        "value",
+        "unit",
+        "iv_dataset",
+        "ev_dataset",
+        "iv_variable",
+        "ev_variable",
+        "CLz",
+        "CLz_source",
+        "Vss_ref",
+        "Vss_ref_source",
+        "vss_anchor_mode",
+        "flipflop",
+        "lambda_z_iv",
+        "lambda_z_ev",
+        "eta_used",
+        "theta_z",
+        "depot_shape_used",
+        "tail_quality",
+        "sensitivity_vz",
+    ]
+    return pandas.DataFrame.from_records(rows, columns=columns)
+
+
+def _long_data_table(
+    metric: LoweredMetricSpec,
+    dataset_artifacts: Mapping[str, ExperimentDatasetArtifact],
+    dataset_name: str,
+    *,
+    label: str,
+) -> Any:
+    artifact = dataset_artifacts.get(dataset_name)
+    if artifact is None:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} {label} references unknown built dataset "
+            f"{dataset_name!r}."
+        )
+    if artifact.kind != "long" or "data" not in artifact.tables:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} {label} {dataset_name!r} must be a "
+            "built long dataset with a 'data' table."
+        )
+    return artifact.tables["data"]
+
+
+def _filtered_profile_table(
+    metric: LoweredMetricSpec,
+    table: Any,
+    *,
+    variable: str,
+    prefix: str,
+    time_col: str,
+    value_col: str,
+    group_by: tuple[str, ...],
+) -> Any:
+    required = ("VAR", time_col, value_col, *group_by)
+    missing = tuple(column for column in required if column not in table.columns)
+    if missing:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} {prefix.upper()} profile requires "
+            f"missing column(s): {', '.join(missing)}."
+        )
+    filtered = table[table["VAR"] == variable]
+    for column, value in _filter_options(metric, prefix).items():
+        if column not in filtered.columns:
+            raise ExperimentSpecMetricError(
+                f"vclz_moments metric {metric.name!r} {prefix}_filter column {column!r} "
+                "is not available in the profile dataset."
+            )
+        filtered = filtered[filtered[column].astype(str) == str(value)]
+    if filtered.empty:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} {prefix.upper()} profile filter "
+            f"matched no rows for variable {variable!r}."
+        )
+    return filtered
+
+
+def _groups_by_key(table: Any, group_by: tuple[str, ...]) -> dict[tuple[Any, ...], Any]:
+    if not group_by:
+        return {(): table}
+    return {
+        tuple(group_values.values()): group for group_values, group in _iter_groups(table, group_by)
+    }
+
+
+def _dependency_metric_value(
+    metric: LoweredMetricSpec,
+    metric_artifacts: Mapping[str, ExperimentMetricArtifact],
+    *,
+    option_name: str,
+    allowed_kinds: set[str],
+    group_values: Mapping[str, Any],
+) -> tuple[float, str]:
+    source = _metric_source_option(metric, option_name)
+    if source is None:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} requires {option_name} = metric <name>."
+        )
+    artifact = metric_artifacts.get(source)
+    if artifact is None:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} {option_name} references metric {source!r}, "
+            "but it has not been computed. Declare dependency metrics earlier in METRICS."
+        )
+    if artifact.kind not in allowed_kinds:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} {option_name} references metric "
+            f"{source!r} of kind {artifact.kind!r}; expected one of {_available(tuple(allowed_kinds))}."
+        )
+    table = artifact.data
+    matches = table
+    for column, value in group_values.items():
+        if column in matches.columns:
+            matches = matches[matches[column] == value]
+    filter_prefix = option_name.removesuffix("_source")
+    for column, value in _filter_options(metric, filter_prefix).items():
+        if column not in matches.columns:
+            raise ExperimentSpecMetricError(
+                f"vclz_moments metric {metric.name!r} {option_name} filter column "
+                f"{column!r} is not available in dependency metric {source!r}."
+            )
+        matches = matches[matches[column].astype(str) == str(value)]
+    if matches.empty:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} {option_name} found no matching row "
+            f"in dependency metric {source!r} for profile {_profile_label(group_values)}."
+        )
+    if len(matches) != 1:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} {option_name} found {len(matches)} "
+            f"matching rows in dependency metric {source!r} for profile "
+            f"{_profile_label(group_values)}; dependency results must be unique."
+        )
+    value = float(matches.iloc[0]["value"])
+    if not math.isfinite(value) or value <= 0.0:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} {option_name} dependency metric "
+            f"{source!r} has non-physical value {value!r}."
+        )
+    return value, source
+
+
+def _vclz_kwargs(
+    metric: LoweredMetricSpec,
+    *,
+    clz: float,
+    vss_ref: float | None,
+    vss_anchor_mode: str,
+) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {
+        "CLz": clz,
+        "Vss_ref": vss_ref,
+        "vss_anchor_mode": vss_anchor_mode,
+        "return_info": True,
+        "sensitivity_analysis": _option_bool_any(metric, "sensitivity_analysis", default=False),
+        "min_terminal_points": int(_option_float_any(metric, "min_terminal_points", default=3.0)),
+        "r2_min": _option_float_any(metric, "r2_min", default=0.8),
+        "require_monotonic_terminal": _option_bool_any(
+            metric, "require_monotonic_terminal", default=True
+        ),
+        "flipflop_rtol": _option_float_any(metric, "flipflop_rtol", default=0.05),
+        "fallback_to_vss": _option_bool_any(metric, "fallback_to_vss", default=False),
+        "enforce_vz_ge_vss": _option_bool_any(metric, "enforce_vz_ge_vss", default=False),
+    }
+    for option_name in ("depot_effective_dose", "depot_eta", "depot_t_abs", "depot_t_lag"):
+        value = _option_string_any(metric, option_name)
+        if value is not None:
+            kwargs[option_name] = _option_float_any(metric, option_name, default=0.0)
+    depot_shape = _option_string_any(metric, "depot_shape")
+    if depot_shape is not None:
+        kwargs["depot_shape"] = depot_shape
+    return kwargs
+
+
+def _unpack_vclz_result(
+    result: Any,
+) -> tuple[float, float, bool, Mapping[str, Any] | None, dict[str, Any]]:
+    if len(result) == 5:
+        value, clz_used, flipflop, sensitivity, info = result
+        return float(value), float(clz_used), bool(flipflop), sensitivity, dict(info)
+    if len(result) == 4:
+        value, clz_used, flipflop, info = result
+        return float(value), float(clz_used), bool(flipflop), None, dict(info)
+    value, clz_used, flipflop = result
+    return float(value), float(clz_used), bool(flipflop), None, {}
+
+
+def _vss_anchor_mode(metric: LoweredMetricSpec) -> str:
+    mode = _option_string_any(metric, "vss_anchor_mode") or "off"
+    if mode not in {"off", "diagnostic", "classify"}:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} vss_anchor_mode must be one of "
+            "'off', 'diagnostic', or 'classify'."
+        )
+    return mode
+
+
+def _metric_source_option(metric: LoweredMetricSpec, option_name: str) -> str | None:
+    raw = _option_string_any(metric, option_name)
+    if raw is None:
+        return None
+    parts = raw.split()
+    if len(parts) == 2 and parts[0] == "metric" and parts[1].strip():
+        return parts[1]
+    raise ExperimentSpecMetricError(
+        f"vclz_moments metric {metric.name!r} option {option_name!r} must use "
+        "'metric <name>' syntax."
+    )
+
+
+def _filter_options(metric: LoweredMetricSpec, prefix: str) -> dict[str, str]:
+    prefix_norm = prefix.lower()
+    out: dict[str, str] = {}
+    direct = _option_string_any(metric, f"{prefix_norm}_filter")
+    if direct:
+        if ":" not in direct:
+            raise ExperimentSpecMetricError(
+                f"Metric {metric.name!r} option {prefix_norm}_filter must use column:value syntax."
+            )
+        column, value = direct.split(":", 1)
+        out[column.strip()] = value.strip()
+    for key, value in metric.options.items():
+        key_text = str(key)
+        key_norm = key_text.lower()
+        marker = f"{prefix_norm}_filter_"
+        if key_norm.startswith(marker):
+            column = key_text[len(marker) :]
+            if not column:
+                raise ExperimentSpecMetricError(
+                    f"Metric {metric.name!r} option {key_text!r} has an empty filter column."
+                )
+            out[column] = str(value)
+    return out
+
+
+def _info_float(info: Mapping[str, Any], key: str) -> float | None:
+    if not info or key not in info:
+        return None
+    try:
+        value = float(info[key])
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
 
 
 @dataclass(frozen=True)
@@ -617,6 +1374,87 @@ def _option_string(metric: LoweredMetricSpec, option_name: str) -> str | None:
     return value if isinstance(value, str) and value.strip() else None
 
 
+def _option_value_any(metric: LoweredMetricSpec, option_name: str) -> Any:
+    option_norm = option_name.lower()
+    for key, value in metric.options.items():
+        if str(key).lower() == option_norm:
+            return value
+    return None
+
+
+def _option_string_any(metric: LoweredMetricSpec, option_name: str) -> str | None:
+    value = _option_value_any(metric, option_name)
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def _option_float(metric: LoweredMetricSpec, option_name: str, *, default: float) -> float:
+    value = metric.options.get(option_name)
+    return _parse_option_float(metric, option_name, value, default=default)
+
+
+def _option_float_any(metric: LoweredMetricSpec, option_name: str, *, default: float) -> float:
+    value = _option_value_any(metric, option_name)
+    return _parse_option_float(metric, option_name, value, default=default)
+
+
+def _parse_option_float(
+    metric: LoweredMetricSpec,
+    option_name: str,
+    value: Any,
+    *,
+    default: float,
+) -> float:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        raise ExperimentSpecMetricError(
+            f"Metric {metric.name!r} kind {metric.kind!r} option {option_name!r} must be numeric."
+        )
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ExperimentSpecMetricError(
+            f"Metric {metric.name!r} kind {metric.kind!r} option {option_name!r} must be numeric."
+        ) from exc
+    if not math.isfinite(parsed):
+        raise ExperimentSpecMetricError(
+            f"Metric {metric.name!r} kind {metric.kind!r} option {option_name!r} must be finite."
+        )
+    return parsed
+
+
+def _option_bool(metric: LoweredMetricSpec, option_name: str, *, default: bool) -> bool:
+    value = metric.options.get(option_name)
+    return _parse_option_bool(metric, option_name, value, default=default)
+
+
+def _option_bool_any(metric: LoweredMetricSpec, option_name: str, *, default: bool) -> bool:
+    value = _option_value_any(metric, option_name)
+    return _parse_option_bool(metric, option_name, value, default=default)
+
+
+def _parse_option_bool(
+    metric: LoweredMetricSpec,
+    option_name: str,
+    value: Any,
+    *,
+    default: bool,
+) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "yes", "1"}:
+            return True
+        if normalized in {"false", "no", "0"}:
+            return False
+    raise ExperimentSpecMetricError(
+        f"Metric {metric.name!r} kind {metric.kind!r} option {option_name!r} must be boolean."
+    )
+
+
 def _source_label(metric: LoweredMetricSpec) -> str:
     return (
         metric.source_type
@@ -632,6 +1470,7 @@ __all__ = [
     "build_experiment_metrics",
     "is_executable_dataset_metric",
     "is_executable_matrix_metric",
+    "is_executable_moment_metric",
     "unsupported_matrix_option_names",
     "unsupported_metric_names",
 ]

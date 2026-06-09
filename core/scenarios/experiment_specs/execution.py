@@ -9,9 +9,10 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from .cases import MaterializedExperimentCase, materialize_experiment_cases
 from .datasets import ExperimentDatasetArtifact, build_experiment_dataset_artifacts
 from .diagnostics import ExperimentSpecError
-from .ir import ExperimentSpec
+from .ir import ExecutionMode, ExperimentSpec
 from .lowering import LoweredExperiment, lower_experiment_spec
 from .metrics import (
     ExperimentMetricArtifact,
@@ -39,6 +40,7 @@ class ExperimentRunResult:
     dataset_artifacts: Mapping[str, ExperimentDatasetArtifact] = field(default_factory=dict)
     metrics: Mapping[str, Any] = field(default_factory=dict)
     metric_artifacts: Mapping[str, ExperimentMetricArtifact] = field(default_factory=dict)
+    materialized_cases: tuple[MaterializedExperimentCase, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "outcomes", tuple(self.outcomes))
@@ -55,6 +57,7 @@ class ExperimentRunResult:
             "metric_artifacts",
             MappingProxyType(dict(self.metric_artifacts)),
         )
+        object.__setattr__(self, "materialized_cases", tuple(self.materialized_cases))
 
 
 def prepare_experiment(
@@ -84,6 +87,36 @@ def run_experiment_spec(
 
     lowered = prepare_experiment(spec_or_text, source_name=source_name, validate=validate)
     _require_executable_experiment(lowered)
+    base_meta = {"experimentspec_provenance": dict(lowered.provenance)}
+    materialized_cases = materialize_experiment_cases(lowered, base_meta=base_meta)
+    if lowered.spec.execution.mode == ExecutionMode.METRICS_ONLY:
+        try:
+            metric_artifacts = build_experiment_metric_artifacts(
+                lowered.metric_specs,
+                {},
+                lowered=lowered,
+                materialized_cases=materialized_cases,
+            )
+        except ExperimentSpecMetricError:
+            raise
+        except Exception as exc:
+            raise ExperimentSpecMetricError(
+                f"Could not compute declared metrics for experiment {lowered.spec.name!r}: {exc}"
+            ) from exc
+        metrics = {name: artifact.data for name, artifact in metric_artifacts.items()}
+        provenance = dict(lowered.provenance)
+        provenance["execution_backend"] = "metrics_only"
+        return ExperimentRunResult(
+            spec=lowered.spec,
+            lowered=lowered,
+            outcomes=(),
+            provenance=provenance,
+            datasets={},
+            dataset_artifacts={},
+            metrics=metrics,
+            metric_artifacts=metric_artifacts,
+            materialized_cases=materialized_cases,
+        )
     run_study = importlib.import_module("core.scenarios.study_api").run_study
     try:
         outcomes = run_study(
@@ -91,7 +124,7 @@ def run_experiment_spec(
             lowered.study_plan,
             lowered.sim_spec,
             lowered.runner_spec,
-            base_meta={"experimentspec_provenance": dict(lowered.provenance)},
+            base_meta=base_meta,
             return_params=lowered.spec.execution.return_params,
         )
     except Exception as exc:
@@ -117,6 +150,7 @@ def run_experiment_spec(
             artifacts,
             lowered=lowered,
             outcomes=outcomes,
+            materialized_cases=materialized_cases,
         )
     except ExperimentSpecMetricError:
         raise
@@ -134,6 +168,7 @@ def run_experiment_spec(
         dataset_artifacts=artifacts,
         metrics=metrics,
         metric_artifacts=metric_artifacts,
+        materialized_cases=materialized_cases,
     )
 
 
@@ -154,9 +189,31 @@ def _require_executable_experiment(lowered: LoweredExperiment) -> None:
         raise ExperimentSpecExecutionError(
             "Only dataset/profile METRICS with kinds auc, aumc, cmax, tmax, clast "
             "and Matrix/LTI METRICS with kinds vss_matrix, vz_terminal_matrix, "
-            "cl_matrix, clz_matrix, and mrt_matrix are executable in .experimentspec "
-            f"v0.3 phase 3B. Unsupported metric(s) were declared: {names}."
+            "cl_matrix, clz_matrix, mrt_matrix, and restricted moment/profile "
+            "METRICS with kinds cl_moments, vss_moments, and vclz_moments are executable in "
+            ".experimentspec v0.3 phase 3C.2. Unsupported metric(s) were "
+            f"declared: {names}."
         )
+    if lowered.spec.execution.mode == ExecutionMode.METRICS_ONLY:
+        if not lowered.metric_specs:
+            raise ExperimentSpecExecutionError(
+                "metrics_only execution requires source=model matrix/LTI metrics and a "
+                "linear/LTI model with accessible matrices."
+            )
+        invalid = tuple(
+            metric.name
+            for metric in lowered.metric_specs
+            if metric.source_type != "model"
+            or metric.kind
+            not in {"vss_matrix", "vz_terminal_matrix", "cl_matrix", "clz_matrix", "mrt_matrix"}
+        )
+        if invalid:
+            names = ", ".join(invalid)
+            raise ExperimentSpecExecutionError(
+                "metrics_only execution requires source=model matrix/LTI metrics and a "
+                "linear/LTI model with accessible matrices. Unsupported metric(s): "
+                f"{names}."
+            )
     unsupported_matrix_options = unsupported_matrix_option_names(lowered.metric_specs)
     if unsupported_matrix_options:
         names = ", ".join(unsupported_matrix_options)

@@ -7,6 +7,11 @@ time.
 
 from __future__ import annotations
 
+from .cases import (
+    ExperimentSpecCaseMaterializationError,
+    MaterializedExperimentCase,
+    materialize_experiment_cases,
+)
 from .datasets import (
     ExperimentDatasetArtifact,
     ExperimentSpecDatasetError,
@@ -45,6 +50,7 @@ from .ir import (
     DoseEventDecl,
     DoseEventKind,
     ExecutionDecl,
+    ExecutionMode,
     ExperimentEngine,
     ExperimentSpec,
     ExpressionDecl,
@@ -86,6 +92,7 @@ from .metrics import (
     build_experiment_metrics,
     is_executable_dataset_metric,
     is_executable_matrix_metric,
+    is_executable_moment_metric,
     unsupported_matrix_option_names,
     unsupported_metric_names,
 )
@@ -120,11 +127,13 @@ __all__ = [
     "DoseEventDecl",
     "DoseEventKind",
     "ExecutionDecl",
+    "ExecutionMode",
     "ExperimentEngine",
     "ExperimentSpec",
     "ExperimentSpecDiagnostic",
     "ExperimentSpecDatasetError",
     "ExperimentSpecError",
+    "ExperimentSpecCaseMaterializationError",
     "ExperimentSpecExecutionError",
     "ExperimentSpecMetricError",
     "ExperimentSpecLoweringError",
@@ -146,6 +155,7 @@ __all__ = [
     "LoweredExperiment",
     "LoweredMetricSpec",
     "LoweredOutputSpec",
+    "MaterializedExperimentCase",
     "ModelRefDecl",
     "ModelBindingReport",
     "OutputDecl",
@@ -174,6 +184,7 @@ __all__ = [
     "parse_experiment_spec_file",
     "prepare_experiment",
     "lower_experiment_spec",
+    "materialize_experiment_cases",
     "materialize_population",
     "raise_for_invalid_experiment_spec_model_bound",
     "raise_for_invalid_experiment_spec",
@@ -188,6 +199,7 @@ __all__ = [
     "build_experiment_metrics",
     "is_executable_dataset_metric",
     "is_executable_matrix_metric",
+    "is_executable_moment_metric",
     "unsupported_matrix_option_names",
     "unsupported_metric_names",
 ]

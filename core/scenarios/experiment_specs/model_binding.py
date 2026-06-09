@@ -302,13 +302,14 @@ def _validate_bound_contract(
         )
 
     available_states = _available(contract.state_names)
-    for state_name in spec.initial.values:
-        if state_name not in contract.state_names:
-            issues.error(
-                f"Initial state {state_name!r} is not a state of variant "
-                f"{contract.variant!r}. Available states: {available_states}.",
-                section="INITIAL",
-            )
+    if spec.initial is not None:
+        for state_name in spec.initial.values:
+            if state_name not in contract.state_names:
+                issues.error(
+                    f"Initial state {state_name!r} is not a state of variant "
+                    f"{contract.variant!r}. Available states: {available_states}.",
+                    section="INITIAL",
+                )
 
     state_set = set(contract.state_names)
     input_set = set(contract.input_names)
@@ -393,6 +394,7 @@ def _validate_metric_bindings(
     dataset_variables = {
         dataset.name: _dataset_variable_names(dataset) for dataset in spec.datasets
     }
+    prior_metrics: dict[str, MetricDecl] = {}
     for metric in spec.metrics:
         kind = _enum_value(metric.kind)
         _validate_metric_unit(metric, issues)
@@ -401,7 +403,10 @@ def _validate_metric_bindings(
         elif kind in _MATRIX_METRIC_KINDS:
             _validate_matrix_metric_binding(metric, contract, issues)
         elif kind in _MOMENT_METRIC_KINDS:
-            _validate_moment_metric_binding(metric, dataset_by_name, dataset_variables, issues)
+            _validate_moment_metric_binding(
+                metric, dataset_by_name, dataset_variables, prior_metrics, issues
+            )
+        prior_metrics[metric.name] = metric
 
 
 def _validate_dataset_metric_binding(
@@ -509,6 +514,7 @@ def _validate_moment_metric_binding(
     metric: MetricDecl,
     dataset_by_name: Mapping[str, Any],
     dataset_variables: Mapping[str, set[str]],
+    prior_metrics: Mapping[str, MetricDecl],
     issues: _Issues,
 ) -> None:
     kind = _enum_value(metric.kind)
@@ -559,12 +565,26 @@ def _validate_moment_metric_binding(
             _validate_artifact_reference(
                 metric, reference, dataset_by_name, issues, label=option_name
             )
+            if option_name == "dose_artifact" and kind in {
+                MetricKind.CL_MOMENTS.value,
+                MetricKind.VSS_MOMENTS.value,
+            }:
+                dataset = dataset_by_name.get(reference)
+                if dataset is not None and dataset.kind != "dose_events":
+                    issues.error(
+                        f"Metric {metric.name!r} kind {kind!r} {option_name} "
+                        f"{reference!r} has dataset kind {dataset.kind!r}; expected "
+                        "dose_events for phase 3C.1 moment execution.",
+                        section="METRICS",
+                    )
     for option_name in ("iv_dataset", "ev_dataset"):
-        reference = _option_string(metric, option_name)
+        reference = _option_string_any(metric, option_name)
         if reference:
             _validate_profile_dataset_reference(
                 metric, reference, dataset_by_name, dataset_variables, issues, label=option_name
             )
+    if kind == MetricKind.VCLZ_MOMENTS.value:
+        _validate_vclz_metric_dependencies(metric, prior_metrics, issues)
 
 
 def _validate_artifact_reference(
@@ -618,12 +638,77 @@ def _validate_profile_dataset_reference(
             section="METRICS",
         )
         return
-    concentration = _metric_concentration_variable(metric)
+    if kind == MetricKind.VCLZ_MOMENTS.value and label == "iv_dataset":
+        concentration = _option_string_any(metric, "iv_variable")
+    elif kind == MetricKind.VCLZ_MOMENTS.value and label == "ev_dataset":
+        concentration = _option_string_any(metric, "ev_variable")
+    else:
+        concentration = _metric_concentration_variable(metric)
     if concentration and concentration not in dataset_variables.get(reference, set()):
         issues.error(
             f"Metric {metric.name!r} kind {kind!r} concentration variable "
             f"{concentration!r} is not a declared variable of {label} dataset "
             f"{reference!r}.",
+            section="METRICS",
+        )
+
+
+def _validate_vclz_metric_dependencies(
+    metric: MetricDecl,
+    prior_metrics: Mapping[str, MetricDecl],
+    issues: _Issues,
+) -> None:
+    _validate_metric_dependency_source(
+        metric,
+        prior_metrics,
+        "CLz_source",
+        allowed_kinds={MetricKind.CLZ_MATRIX.value},
+        issues=issues,
+    )
+    mode = _option_string_any(metric, "vss_anchor_mode") or "off"
+    if mode in {"diagnostic", "classify"} or _option_string_any(metric, "Vss_ref_source"):
+        _validate_metric_dependency_source(
+            metric,
+            prior_metrics,
+            "Vss_ref_source",
+            allowed_kinds={MetricKind.VSS_MATRIX.value, MetricKind.VSS_MOMENTS.value},
+            issues=issues,
+        )
+
+
+def _validate_metric_dependency_source(
+    metric: MetricDecl,
+    prior_metrics: Mapping[str, MetricDecl],
+    option_name: str,
+    *,
+    allowed_kinds: set[str],
+    issues: _Issues,
+) -> None:
+    source = _option_string_any(metric, option_name)
+    if not source:
+        issues.error(
+            f"Metric {metric.name!r} kind 'vclz_moments' requires {option_name} = metric <name>.",
+            section="METRICS",
+        )
+        return
+    parts = source.split()
+    if len(parts) != 2 or parts[0] != "metric":
+        return
+    name = parts[1]
+    dependency = prior_metrics.get(name)
+    if dependency is None:
+        issues.error(
+            f"Metric {metric.name!r} kind 'vclz_moments' {option_name} references metric "
+            f"{name!r}, but dependency metrics must be declared earlier in METRICS.",
+            section="METRICS",
+        )
+        return
+    dependency_kind = _enum_value(dependency.kind)
+    if dependency_kind not in allowed_kinds:
+        issues.error(
+            f"Metric {metric.name!r} kind 'vclz_moments' {option_name} references metric "
+            f"{name!r} of kind {dependency_kind!r}; expected one of "
+            f"{', '.join(sorted(allowed_kinds))}.",
             section="METRICS",
         )
 
@@ -682,6 +767,14 @@ def _dataset_available_columns(dataset: Any) -> set[str]:
 def _option_string(metric: MetricDecl, option_name: str) -> str | None:
     value = metric.options.get(option_name)
     return value if isinstance(value, str) and value.strip() else None
+
+
+def _option_string_any(metric: MetricDecl, option_name: str) -> str | None:
+    option_norm = option_name.lower()
+    for key, value in metric.options.items():
+        if str(key).lower() == option_norm and isinstance(value, str) and value.strip():
+            return value
+    return None
 
 
 def _option_strings(metric: MetricDecl, option_name: str) -> tuple[str, ...]:

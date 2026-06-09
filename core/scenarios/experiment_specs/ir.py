@@ -31,6 +31,13 @@ class ExperimentEngine(StrEnum):
     LIN = "lin"
 
 
+class ExecutionMode(StrEnum):
+    """Experiment execution mode requested by a declaration."""
+
+    SIMULATION = "simulation"
+    METRICS_ONLY = "metrics_only"
+
+
 class DoseEventKind(StrEnum):
     """Supported source-level dose event forms."""
 
@@ -264,6 +271,7 @@ class ExecutionDecl:
     """Requested execution policy, without runtime objects."""
 
     engine: ExperimentEngine
+    mode: ExecutionMode = ExecutionMode.SIMULATION
     backend: str = "serial"
     group_by: str | None = None
     compile_inputs_from: str = "dose_events"
@@ -480,8 +488,8 @@ class ExperimentSpec:
     version: str
     model: ModelRefDecl
     units: UnitContextDecl
-    time: TimeGridDecl
-    initial: InitialStateDecl
+    time: TimeGridDecl | None
+    initial: InitialStateDecl | None
     regimens: tuple[RegimenDecl, ...]
     study: StudyDecl
     execution: ExecutionDecl
@@ -539,6 +547,7 @@ __all__ = [
     "DoseEventDecl",
     "DoseEventKind",
     "ExecutionDecl",
+    "ExecutionMode",
     "ExperimentEngine",
     "ExperimentSpec",
     "ExpressionDecl",

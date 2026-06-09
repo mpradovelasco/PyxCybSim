@@ -29,6 +29,7 @@ from .ir import (
     DoseEventDecl,
     DoseEventKind,
     ExecutionDecl,
+    ExecutionMode,
     ExperimentEngine,
     ExperimentSpec,
     ExpressionDecl,
@@ -73,7 +74,16 @@ _SUPPORTED_SECTIONS = {
     "METRICS",
     "META",
 }
-_REQUIRED_SECTIONS = {"MODEL", "UNITS", "TIME", "INITIAL", "REGIMENS", "STUDY", "EXECUTION"}
+_SIMULATION_REQUIRED_SECTIONS = {
+    "MODEL",
+    "UNITS",
+    "TIME",
+    "INITIAL",
+    "REGIMENS",
+    "STUDY",
+    "EXECUTION",
+}
+_METRICS_ONLY_REQUIRED_SECTIONS = {"MODEL", "UNITS", "STUDY", "EXECUTION", "METRICS"}
 _RESERVED_SECTIONS = {
     "DISTRIBUTIONS": "v0.2",
     "MODELICA": "v0.5",
@@ -131,7 +141,13 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
     lines = _prepare_lines(text, context)
     experiment_name, version, sections = _split_top_level(lines, context)
 
-    missing = sorted(_REQUIRED_SECTIONS - sections.keys())
+    execution_mode = _section_execution_mode(sections.get("EXECUTION"), context)
+    required_sections = (
+        _METRICS_ONLY_REQUIRED_SECTIONS
+        if execution_mode == ExecutionMode.METRICS_ONLY
+        else _SIMULATION_REQUIRED_SECTIONS
+    )
+    missing = sorted(required_sections - sections.keys())
     if missing:
         context.error(f"Missing required section(s): {', '.join(missing)}.")
     for section in ("COVARIATES", "POPULATION"):
@@ -154,10 +170,10 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
         version=version,
         model=_parse_model(sections["MODEL"], context),
         units=_parse_units(sections["UNITS"], context),
-        time=_parse_time(sections["TIME"], context),
-        initial=_parse_initial(sections["INITIAL"], context),
+        time=_parse_time(sections["TIME"], context) if "TIME" in sections else None,
+        initial=_parse_initial(sections["INITIAL"], context) if "INITIAL" in sections else None,
         input_options=_parse_input_options(sections.get("INPUT_OPTIONS"), context),
-        regimens=_parse_regimens(sections["REGIMENS"], context),
+        regimens=_parse_regimens(sections["REGIMENS"], context) if "REGIMENS" in sections else (),
         study=_parse_study(sections["STUDY"], context),
         execution=_parse_execution(sections["EXECUTION"], context),
         outputs=_parse_outputs(sections.get("OUTPUTS"), context),
@@ -545,7 +561,7 @@ def _parse_execution(lines: tuple[_Line, ...], context: _Context) -> ExecutionDe
     _require_keys(values, ("engine",), lines, context, section="EXECUTION")
     _reject_unknown_keys(
         values,
-        {"engine", "backend", "group_by", "compile_inputs_from", "return_params"},
+        {"engine", "mode", "backend", "group_by", "compile_inputs_from", "return_params"},
         lines,
         context,
         section="EXECUTION",
@@ -556,8 +572,17 @@ def _parse_execution(lines: tuple[_Line, ...], context: _Context) -> ExecutionDe
         context.error(
             f"Unsupported v0.1 engine {values['engine']!r}.", _first(lines), section="EXECUTION"
         )
+    try:
+        mode = ExecutionMode(str(values.get("mode", ExecutionMode.SIMULATION.value)).lower())
+    except ValueError:
+        context.error(
+            f"Unsupported execution mode {values.get('mode')!r}; expected simulation or metrics_only.",
+            _first(lines),
+            section="EXECUTION",
+        )
     return ExecutionDecl(
         engine=engine,
+        mode=mode,
         backend=str(values.get("backend", "serial")),
         group_by=str(values["group_by"]) if "group_by" in values else None,
         compile_inputs_from=str(values.get("compile_inputs_from", "dose_events")),
@@ -565,6 +590,24 @@ def _parse_execution(lines: tuple[_Line, ...], context: _Context) -> ExecutionDe
             values.get("return_params", "false"), _first(lines), context, "EXECUTION"
         ),
     )
+
+
+def _section_execution_mode(
+    lines: tuple[_Line, ...] | None,
+    context: _Context,
+) -> ExecutionMode:
+    if lines is None:
+        return ExecutionMode.SIMULATION
+    values = _parse_assignments(lines, context, section="EXECUTION")
+    raw_mode = values.get("mode", ExecutionMode.SIMULATION.value)
+    try:
+        return ExecutionMode(str(raw_mode).lower())
+    except ValueError:
+        context.error(
+            f"Unsupported execution mode {raw_mode!r}; expected simulation or metrics_only.",
+            _first(lines),
+            section="EXECUTION",
+        )
 
 
 def _parse_covariates(

@@ -1,0 +1,96 @@
+EXPERIMENT: TwoCompDepotVCLzMomentsSmoke
+VERSION: 0.3
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: extended
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 48 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+Adep = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=100 mg, tag=iv)
+
+REGIMEN ev:
+  bolus(time=0 h, cmt=Adep, amt=100 mg, tag=ev)
+
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+    arm EV:
+      regimen = ev
+
+EXECUTION:
+mode = simulation
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  sample_times = [0, 1, 2, 4, 8, 12, 24, 48]
+  interp = linear
+  tol = 1e-9
+  variables:
+    Cp = output:Cp unit=mg/L label="Central concentration"
+
+METRICS:
+metric clz_terminal:
+  kind = clz_matrix
+  source = model
+  observable = Cp
+  variant = extended
+  unit = L/h
+
+metric vss_iv:
+  kind = vss_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = extended
+  unit = L
+
+metric vclz_ev:
+  kind = vclz_moments
+  source = dataset observations
+  iv_dataset = observations
+  iv_variable = Cp
+  iv_filter_arm = IV
+  ev_dataset = observations
+  ev_variable = Cp
+  ev_filter_arm = EV
+  CLz_source = metric clz_terminal
+  CLz_filter_arm = IV
+  Vss_ref_source = metric vss_iv
+  Vss_ref_filter_arm = IV
+  vss_anchor_mode = diagnostic
+  fallback_to_vss = false
+  enforce_vz_ge_vss = false
+  group_by = [cohort]
+  unit = L

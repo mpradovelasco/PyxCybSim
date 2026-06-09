@@ -60,6 +60,32 @@ class DatasetSourceKind(StrEnum):
     STATE_SUM = "state_sum"
 
 
+class MetricKind(StrEnum):
+    """Supported declarative metric request names."""
+
+    AUC = "auc"
+    AUMC = "aumc"
+    CMAX = "cmax"
+    TMAX = "tmax"
+    CLAST = "clast"
+    VSS_MATRIX = "vss_matrix"
+    VZ_TERMINAL_MATRIX = "vz_terminal_matrix"
+    CL_MATRIX = "cl_matrix"
+    CLZ_MATRIX = "clz_matrix"
+    MRT_MATRIX = "mrt_matrix"
+    CL_MOMENTS = "cl_moments"
+    VSS_MOMENTS = "vss_moments"
+    VCLZ_MOMENTS = "vclz_moments"
+
+
+class MetricSourceKind(StrEnum):
+    """Supported declarative metric source families."""
+
+    DATASET = "dataset"
+    MODEL = "model"
+    ARTIFACT = "artifact"
+
+
 class DoseAssignmentKind(StrEnum):
     """Supported absolute dose assignment forms."""
 
@@ -314,6 +340,32 @@ class DatasetDecl:
 
 
 @dataclass(frozen=True)
+class MetricSourceDecl:
+    """Declarative source reference for a metric request."""
+
+    source_type: MetricSourceKind
+    name: str | None = None
+
+
+@dataclass(frozen=True)
+class MetricDecl:
+    """Declarative, inert metric request retained without executable bindings."""
+
+    name: str
+    kind: MetricKind
+    source: MetricSourceDecl
+    options: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+    group_by: tuple[str, ...] = ()
+    unit: str | None = None
+    label: str | None = None
+    description: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "options", _freeze_metric_options(self.options))
+        object.__setattr__(self, "group_by", tuple(self.group_by))
+
+
+@dataclass(frozen=True)
 class CovariateDecl:
     """Source-level covariate declaration without subject values."""
 
@@ -436,6 +488,7 @@ class ExperimentSpec:
     input_options: InputOptionsDecl | None = None
     outputs: OutputDecl | None = None
     datasets: tuple[DatasetDecl, ...] = ()
+    metrics: tuple[MetricDecl, ...] = ()
     meta: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
     source_name: str | None = None
     covariates: tuple[CovariateDecl, ...] = ()
@@ -444,6 +497,7 @@ class ExperimentSpec:
     def __post_init__(self) -> None:
         object.__setattr__(self, "regimens", tuple(self.regimens))
         object.__setattr__(self, "datasets", tuple(self.datasets))
+        object.__setattr__(self, "metrics", tuple(self.metrics))
         object.__setattr__(self, "covariates", tuple(self.covariates))
         object.__setattr__(self, "meta", _freeze_mapping(self.meta))
 
@@ -453,6 +507,21 @@ def _freeze_declared(value: DeclaredValue) -> DeclaredValue:
         return MappingProxyType({key: _freeze_declared(item) for key, item in value.items()})
     if isinstance(value, tuple | list):
         return tuple(_freeze_declared(item) for item in value)
+    return value
+
+
+def _freeze_metric_options(value: Mapping[str, DeclaredValue]) -> Mapping[str, DeclaredValue]:
+    frozen = {key: _freeze_metric_value(item) for key, item in value.items()}
+    return MappingProxyType(frozen)
+
+
+def _freeze_metric_value(value: DeclaredValue) -> DeclaredValue:
+    if callable(value):
+        raise TypeError("Metric declarations cannot store callables.")
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze_metric_value(item) for key, item in value.items()})
+    if isinstance(value, tuple | list):
+        return tuple(_freeze_metric_value(item) for item in value)
     return value
 
 
@@ -476,6 +545,10 @@ __all__ = [
     "GridDecl",
     "InitialStateDecl",
     "InputOptionsDecl",
+    "MetricDecl",
+    "MetricKind",
+    "MetricSourceDecl",
+    "MetricSourceKind",
     "ModelRefDecl",
     "OutputDecl",
     "OutputSourceKind",

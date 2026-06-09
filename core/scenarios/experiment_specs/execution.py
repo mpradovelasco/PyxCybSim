@@ -117,6 +117,12 @@ def run_experiment_spec_file(
 
 
 def _require_executable_experiment(spec: ExperimentSpec) -> None:
+    if spec.metrics:
+        names = ", ".join(metric.name for metric in spec.metrics)
+        raise ExperimentSpecExecutionError(
+            "METRICS declarations are validated but metric execution is not implemented "
+            f"until v0.3 phase 3. Declared metrics: {names}."
+        )
     scaled_arms = tuple(
         f"{cohort.name}/{arm.name}"
         for cohort in spec.study.cohorts

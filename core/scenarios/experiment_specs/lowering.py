@@ -25,6 +25,7 @@ from .ir import (
     DoseAssignmentKind,
     DoseEventKind,
     ExperimentSpec,
+    MetricDecl,
     OutputSourceKind,
     TimeGridKind,
 )
@@ -100,6 +101,25 @@ class LoweredDatasetSpec:
 
 
 @dataclass(frozen=True)
+class LoweredMetricSpec:
+    """Inert metric declaration preserved for later v0.3 execution phases."""
+
+    name: str
+    kind: str
+    source_type: str
+    source_name: str | None = None
+    options: Mapping[str, Any] = MappingProxyType({})
+    group_by: tuple[str, ...] = ()
+    unit: str | None = None
+    label: str | None = None
+    description: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
+        object.__setattr__(self, "group_by", tuple(self.group_by))
+
+
+@dataclass(frozen=True)
 class LoweredExperiment:
     """Existing runtime specifications produced from one experiment IR."""
 
@@ -112,12 +132,14 @@ class LoweredExperiment:
     input_options: Any
     output_specs: tuple[LoweredOutputSpec, ...]
     dataset_specs: tuple[LoweredDatasetSpec, ...]
+    metric_specs: tuple[LoweredMetricSpec, ...]
     provenance: Mapping[str, Any]
     population_materialization: PopulationMaterialization | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "output_specs", tuple(self.output_specs))
         object.__setattr__(self, "dataset_specs", tuple(self.dataset_specs))
+        object.__setattr__(self, "metric_specs", tuple(self.metric_specs))
         object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
 
 
@@ -183,6 +205,7 @@ def lower_experiment_spec(
         runner_spec = _lower_runner_spec(spec)
         output_specs = _lower_outputs(spec)
         dataset_specs = _lower_datasets(spec)
+        metric_specs = _lower_metrics(spec)
     except ExperimentSpecError:
         raise
     except Exception as exc:
@@ -200,6 +223,7 @@ def lower_experiment_spec(
         input_options=input_options,
         output_specs=output_specs,
         dataset_specs=dataset_specs,
+        metric_specs=metric_specs,
         provenance=_provenance(spec),
         population_materialization=population_materialization,
     )
@@ -543,9 +567,9 @@ def _lower_arm_specs(
             )
             for arm in cohort.arms
         )
-    if spec.version not in {"0.1.1", "0.2"}:
+    if spec.version not in {"0.1.1", "0.2", "0.3"}:
         raise ExperimentSpecLoweringError(
-            "Absolute dose assignment requires .experimentspec version 0.1.1 or 0.2."
+            "Absolute dose assignment requires .experimentspec version 0.1.1, 0.2, or 0.3."
         )
     unsupported = tuple(
         assignment.kind
@@ -773,6 +797,24 @@ def _lower_datasets(spec: ExperimentSpec) -> tuple[LoweredDatasetSpec, ...]:
     )
 
 
+def _lower_metrics(spec: ExperimentSpec) -> tuple[LoweredMetricSpec, ...]:
+    return tuple(_lower_metric(metric) for metric in spec.metrics)
+
+
+def _lower_metric(metric: MetricDecl) -> LoweredMetricSpec:
+    return LoweredMetricSpec(
+        name=metric.name,
+        kind=metric.kind.value,
+        source_type=metric.source.source_type.value,
+        source_name=metric.source.name,
+        options=metric.options,
+        group_by=metric.group_by,
+        unit=metric.unit,
+        label=metric.label,
+        description=metric.description,
+    )
+
+
 def _lower_dataset_variable(
     variable: DatasetVariableDecl | str,
     output_by_name: Mapping[str, Any],
@@ -827,6 +869,7 @@ def _provenance(spec: ExperimentSpec) -> Mapping[str, Any]:
         "top_level_user_cohorts": tuple(cohort.name for cohort in spec.study.cohorts),
         "dataset_names": tuple(dataset.name for dataset in spec.datasets),
         "dataset_sample_time_unit": spec.units.time if spec.datasets else None,
+        "metric_names": tuple(metric.name for metric in spec.metrics),
         "absolute_dose_assignment_used": bool(assignment_arms),
         "absolute_dose_assignment_arms": assignment_arms,
         "population_materialized": spec.population is not None or bool(spec.covariates),
@@ -894,6 +937,7 @@ __all__ = [
     "LoweredDatasetSpec",
     "LoweredDatasetVariableSpec",
     "LoweredExperiment",
+    "LoweredMetricSpec",
     "LoweredOutputSpec",
     "lower_experiment_spec",
 ]

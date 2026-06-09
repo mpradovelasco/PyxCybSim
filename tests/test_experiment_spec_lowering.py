@@ -427,7 +427,7 @@ def test_provenance_is_present_and_immutable() -> None:
 
 
 def test_lowering_surfaces_model_bound_validation_diagnostics() -> None:
-    invalid = replace(_spec(), version="0.3")
+    invalid = replace(_spec(), version="0.4")
 
     with pytest.raises(ExperimentSpecValidationError) as exc_info:
         lower_experiment_spec(invalid)

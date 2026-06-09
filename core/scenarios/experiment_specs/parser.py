@@ -35,6 +35,10 @@ from .ir import (
     GridDecl,
     InitialStateDecl,
     InputOptionsDecl,
+    MetricDecl,
+    MetricKind,
+    MetricSourceDecl,
+    MetricSourceKind,
     ModelRefDecl,
     OutputDecl,
     OutputSourceKind,
@@ -66,12 +70,12 @@ _SUPPORTED_SECTIONS = {
     "DATASETS",
     "COVARIATES",
     "POPULATION",
+    "METRICS",
     "META",
 }
 _REQUIRED_SECTIONS = {"MODEL", "UNITS", "TIME", "INITIAL", "REGIMENS", "STUDY", "EXECUTION"}
 _RESERVED_SECTIONS = {
     "DISTRIBUTIONS": "v0.2",
-    "METRICS": "v0.3",
     "MODELICA": "v0.5",
 }
 _FORBIDDEN_INPUT = re.compile(
@@ -131,13 +135,19 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
     if missing:
         context.error(f"Missing required section(s): {', '.join(missing)}.")
     for section in ("COVARIATES", "POPULATION"):
-        if section in sections and version != "0.2":
+        if section in sections and version not in {"0.2", "0.3"}:
             context.error(
                 f"Section {section} is supported in .experimentspec v0.2 and is not "
                 f"supported by VERSION: {version}.",
                 _first(sections[section]),
                 section=section,
             )
+    if "METRICS" in sections and version != "0.3":
+        context.error(
+            f"METRICS is supported in .experimentspec VERSION: 0.3, not VERSION: {version}.",
+            _first(sections["METRICS"]),
+            section="METRICS",
+        )
 
     return ExperimentSpec(
         name=experiment_name,
@@ -152,6 +162,7 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
         execution=_parse_execution(sections["EXECUTION"], context),
         outputs=_parse_outputs(sections.get("OUTPUTS"), context),
         datasets=_parse_datasets(sections.get("DATASETS"), context),
+        metrics=_parse_metrics(sections.get("METRICS"), context),
         covariates=_parse_covariates(sections.get("COVARIATES"), context),
         population=_parse_population(sections.get("POPULATION"), context),
         meta=_parse_assignments(sections.get("META", ()), context, section="META"),
@@ -1047,6 +1058,115 @@ def _parse_datasets(lines: tuple[_Line, ...] | None, context: _Context) -> tuple
             )
         )
     return tuple(datasets)
+
+
+def _parse_metrics(lines: tuple[_Line, ...] | None, context: _Context) -> tuple[MetricDecl, ...]:
+    if lines is None:
+        return ()
+    metrics: list[MetricDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"metric\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error("Expected metric <name>: declaration.", header, section="METRICS")
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "metric", "METRICS")
+        block, index = _indented_block(lines, index)
+        values = _parse_assignments(block, context, section="METRICS")
+        _require_keys(values, ("kind", "source"), block, context, section="METRICS")
+        group_by = _parse_metric_string_list(values.pop("group_by", None), block, context)
+        source = _parse_metric_source(str(values.pop("source")), _first(block), context)
+        unit = _optional_metric_string(values.pop("unit", None))
+        label = _optional_metric_string(values.pop("label", None))
+        description = _optional_metric_string(values.pop("description", None))
+        try:
+            kind = MetricKind(str(values.pop("kind")).lower())
+        except ValueError:
+            context.error("Unknown metric kind.", _first(block), section="METRICS")
+        options = {
+            key: _parse_metric_option(value, _first(block), context)
+            for key, value in values.items()
+        }
+        metrics.append(
+            MetricDecl(
+                name=name,
+                kind=kind,
+                source=source,
+                options=options,
+                group_by=group_by,
+                unit=unit,
+                label=label,
+                description=description,
+            )
+        )
+    return tuple(metrics)
+
+
+def _parse_metric_source(value: str, line: _Line | None, context: _Context) -> MetricSourceDecl:
+    try:
+        tokens = shlex.split(value)
+    except ValueError as exc:
+        context.error(f"Malformed metric source: {exc}", line, section="METRICS")
+    if not tokens:
+        context.error("Metric source declaration cannot be empty.", line, section="METRICS")
+    if len(tokens) > 2:
+        context.error(
+            "Metric source must be 'dataset <name>', 'artifact <name>', or 'model'.",
+            line,
+            section="METRICS",
+        )
+    try:
+        source_type = MetricSourceKind(tokens[0].lower())
+    except ValueError:
+        context.error(f"Unsupported metric source kind {tokens[0]!r}.", line, section="METRICS")
+    if source_type is MetricSourceKind.MODEL:
+        if len(tokens) != 1:
+            context.error(
+                "Metric source 'model' does not accept a source name.", line, section="METRICS"
+            )
+        return MetricSourceDecl(source_type=source_type)
+    if len(tokens) != 2 or not tokens[1].strip():
+        context.error(
+            f"Metric source {source_type.value!r} requires a source name.",
+            line,
+            section="METRICS",
+        )
+    return MetricSourceDecl(source_type=source_type, name=tokens[1])
+
+
+def _parse_metric_string_list(
+    value: object | None,
+    lines: tuple[_Line, ...],
+    context: _Context,
+) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    items, unit = _parse_list_value(str(value), _first(lines), context, "METRICS")
+    if unit:
+        context.error(
+            "Metric group_by lists cannot have a trailing unit.", _first(lines), section="METRICS"
+        )
+    return tuple(str(item) for item in items)
+
+
+def _parse_metric_option(value: object, line: _Line | None, context: _Context) -> object:
+    text = str(value)
+    if text.startswith("["):
+        items, unit = _parse_list_value(text, line, context, "METRICS")
+        if unit:
+            context.error(
+                "Metric option lists cannot have a trailing unit.", line, section="METRICS"
+            )
+        return items
+    return _optional_metric_string(text)
+
+
+def _optional_metric_string(value: object | None) -> str | None:
+    if value is None:
+        return None
+    return str(_unquote(str(value)))
 
 
 def _parse_dataset_variables(

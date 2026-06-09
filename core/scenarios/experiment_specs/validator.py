@@ -27,6 +27,8 @@ from .ir import (
     ExperimentEngine,
     ExperimentSpec,
     ExpressionDecl,
+    MetricKind,
+    MetricSourceKind,
     OutputSourceKind,
     PopulationCovariateDecl,
     TimeGridKind,
@@ -52,6 +54,26 @@ _SUPPORTED_GROUP_BY = {"regimen"}
 _SUPPORTED_COMPILE_INPUTS_FROM = {"dose_events"}
 _SUPPORTED_DATASET_KINDS = {"long", "dose_events", "nonmem_events", "pknca_tables"}
 _SCALAR_METADATA_TYPES = (str, int, float, bool)
+_SUPPORTED_VERSIONS = {"0.1", "0.1.1", "0.2", "0.3"}
+_DATASET_METRIC_KINDS = {
+    MetricKind.AUC.value,
+    MetricKind.AUMC.value,
+    MetricKind.CMAX.value,
+    MetricKind.TMAX.value,
+    MetricKind.CLAST.value,
+}
+_MATRIX_METRIC_KINDS = {
+    MetricKind.VSS_MATRIX.value,
+    MetricKind.VZ_TERMINAL_MATRIX.value,
+    MetricKind.CL_MATRIX.value,
+    MetricKind.CLZ_MATRIX.value,
+    MetricKind.MRT_MATRIX.value,
+}
+_MOMENT_METRIC_KINDS = {
+    MetricKind.CL_MOMENTS.value,
+    MetricKind.VSS_MOMENTS.value,
+    MetricKind.VCLZ_MOMENTS.value,
+}
 
 
 @dataclass(frozen=True)
@@ -116,7 +138,8 @@ def validate_experiment_spec(spec: ExperimentSpec) -> ValidationReport:
     _validate_study(spec, regimen_names, issues)
     _validate_execution(spec, issues)
     output_names = _validate_outputs(spec, issues)
-    _validate_datasets(spec, output_names, issues)
+    dataset_kinds, dataset_variables = _validate_datasets(spec, output_names, issues)
+    _validate_metrics(spec, dataset_kinds, dataset_variables, issues)
     _validate_population(spec, issues)
     _validate_metadata(spec.meta, "Experiment metadata", issues, section="META")
     return ValidationReport(tuple(issues.items))
@@ -167,9 +190,10 @@ def is_nonnegative_integer_like(value: object) -> bool | None:
 
 def _validate_top_level(spec: ExperimentSpec, issues: _Issues) -> None:
     _require_nonempty(spec.name, "Experiment name must be non-empty.", issues, "EXPERIMENT")
-    if spec.version not in {"0.1", "0.1.1", "0.2"}:
+    if spec.version not in _SUPPORTED_VERSIONS:
         issues.error(
-            f"Experiment version {spec.version!r} is not supported; expected v0.1, v0.1.1, or v0.2.",
+            "Experiment version "
+            f"{spec.version!r} is not supported; expected v0.1, v0.1.1, v0.2, or v0.3.",
             section="VERSION",
         )
 
@@ -456,7 +480,7 @@ def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issu
                 )
             assigned_tags: set[str] = set()
             for assignment in arm.dose_assignments:
-                if spec.version not in {"0.1.1", "0.2"}:
+                if spec.version not in {"0.1.1", "0.2", "0.3"}:
                     issues.error(
                         "Absolute dose assignment requires .experimentspec version 0.1.1.",
                         section="STUDY",
@@ -595,7 +619,7 @@ def _validate_outputs(spec: ExperimentSpec, issues: _Issues) -> set[str] | None:
 
 def _validate_datasets(
     spec: ExperimentSpec, output_names: set[str] | None, issues: _Issues
-) -> None:
+) -> tuple[Mapping[str, str], Mapping[str, set[str]]]:
     names: set[str] = set()
     kinds: dict[str, str] = {}
     variable_names: dict[str, set[str]] = {}
@@ -730,6 +754,7 @@ def _validate_datasets(
         if dataset.kind in {"nonmem_events", "pknca_tables"}:
             _validate_derived_dataset(dataset, kinds, variable_names, issues)
         kinds[dataset.name] = dataset.kind
+    return kinds, variable_names
 
 
 def _validate_derived_dataset(
@@ -835,8 +860,211 @@ def _validate_dataset_variable(
         _reject_dataset_reserved_name(ref, "Dataset extractor reference", issues)
 
 
+def _validate_metrics(
+    spec: ExperimentSpec,
+    dataset_kinds: Mapping[str, str],
+    dataset_variables: Mapping[str, set[str]],
+    issues: _Issues,
+) -> None:
+    if spec.metrics and spec.version != "0.3":
+        issues.error(
+            f"METRICS is supported in .experimentspec VERSION: 0.3, not VERSION: {spec.version}.",
+            section="METRICS",
+        )
+    names: set[str] = set()
+    for metric in spec.metrics:
+        if _require_nonempty(metric.name, "Metric name must be non-empty.", issues, "METRICS"):
+            _check_duplicate(metric.name, names, "metric", issues, "METRICS")
+            _reject_metric_reserved_name(metric.name, "Metric name", issues)
+        kind = _enum_value(metric.kind)
+        supported = _DATASET_METRIC_KINDS | _MATRIX_METRIC_KINDS | _MOMENT_METRIC_KINDS
+        if kind not in supported:
+            issues.error(f"Unsupported metric kind {kind!r}.", section="METRICS")
+        source = metric.source
+        source_type = _enum_value(source.source_type)
+        if source_type not in {item.value for item in MetricSourceKind}:
+            issues.error(
+                f"Metric {metric.name!r} has unsupported source kind {source_type!r}.",
+                section="METRICS",
+            )
+        if source_type in {MetricSourceKind.DATASET.value, MetricSourceKind.ARTIFACT.value}:
+            _require_nonempty(
+                source.name,
+                f"Metric {metric.name!r} source {source_type!r} requires a name.",
+                issues,
+                "METRICS",
+            )
+        if source.name is not None:
+            _reject_metric_reserved_name(source.name, "Metric source reference", issues)
+        _validate_metric_common_fields(metric, issues)
+        if kind in _DATASET_METRIC_KINDS:
+            _validate_dataset_metric(metric, dataset_kinds, dataset_variables, issues)
+        elif kind in _MATRIX_METRIC_KINDS:
+            _validate_matrix_metric(metric, issues)
+        elif kind in _MOMENT_METRIC_KINDS:
+            _validate_moment_metric(metric, dataset_kinds, issues)
+
+
+def _validate_metric_common_fields(metric: Any, issues: _Issues) -> None:
+    group_names: set[str] = set()
+    for group in metric.group_by:
+        if _require_nonempty(
+            group,
+            f"Metric {metric.name!r} group_by entries must be non-empty.",
+            issues,
+            "METRICS",
+        ):
+            _check_duplicate(group, group_names, "metric group_by column", issues, "METRICS")
+            _reject_metric_reserved_name(group, "Metric group_by column", issues)
+    for label, value in (
+        ("unit", metric.unit),
+        ("label", metric.label),
+        ("description", metric.description),
+    ):
+        if value is None:
+            continue
+        if not isinstance(value, str):
+            issues.error(
+                f"Metric {metric.name!r} {label} must be a scalar string.",
+                section="METRICS",
+            )
+            continue
+        if label == "unit":
+            _require_nonempty(
+                value,
+                f"Metric {metric.name!r} unit must be non-empty when declared.",
+                issues,
+                "METRICS",
+            )
+        _reject_metric_reserved_name(value, f"Metric {label}", issues)
+        _validate_no_forbidden_input(
+            value, f"Metric {metric.name!r} {label}", issues, section="METRICS"
+        )
+    _validate_no_forbidden_input(
+        metric.options, f"Metric {metric.name!r}", issues, section="METRICS"
+    )
+    _validate_no_callable(metric.options, f"Metric {metric.name!r}", issues)
+
+
+def _validate_dataset_metric(
+    metric: Any,
+    dataset_kinds: Mapping[str, str],
+    dataset_variables: Mapping[str, set[str]],
+    issues: _Issues,
+) -> None:
+    if _enum_value(metric.source.source_type) != MetricSourceKind.DATASET.value:
+        issues.error(
+            f"Metric {metric.name!r} kind {_enum_value(metric.kind)!r} requires source = dataset <name>.",
+            section="METRICS",
+        )
+        return
+    dataset_name = metric.source.name
+    if dataset_name in dataset_kinds and dataset_kinds[dataset_name] != "long":
+        issues.error(
+            f"Metric {metric.name!r} dataset source {dataset_name!r} must reference a long dataset.",
+            section="METRICS",
+        )
+    if dataset_name and dataset_kinds and dataset_name not in dataset_kinds:
+        issues.error(
+            f"Metric {metric.name!r} references unknown dataset {dataset_name!r}.",
+            section="METRICS",
+        )
+    variable = metric.options.get("variable")
+    if (
+        _require_nonempty(
+            variable,
+            f"Metric {metric.name!r} requires a variable declaration.",
+            issues,
+            "METRICS",
+        )
+        and dataset_name in dataset_variables
+    ):
+        known = dataset_variables[dataset_name]
+        if known and str(variable) not in known:
+            issues.error(
+                f"Metric {metric.name!r} variable {variable!r} is not a variable of dataset "
+                f"{dataset_name!r}.",
+                section="METRICS",
+            )
+    for column in ("time_col", "value_col", "id_col"):
+        value = metric.options.get(column)
+        if value is not None:
+            _require_nonempty(
+                value,
+                f"Metric {metric.name!r} {column} must be non-empty when declared.",
+                issues,
+                "METRICS",
+            )
+
+
+def _validate_matrix_metric(metric: Any, issues: _Issues) -> None:
+    if _enum_value(metric.source.source_type) != MetricSourceKind.MODEL.value:
+        issues.error(
+            f"Metric {metric.name!r} kind {_enum_value(metric.kind)!r} requires source = model.",
+            section="METRICS",
+        )
+    variant = metric.options.get("variant")
+    if variant is not None and variant not in {"core", "extended"}:
+        issues.error(
+            f"Metric {metric.name!r} variant must be 'core' or 'extended' when declared.",
+            section="METRICS",
+        )
+    for field_name in ("observable", "input"):
+        value = metric.options.get(field_name)
+        if value is not None:
+            _require_nonempty(
+                value,
+                f"Metric {metric.name!r} {field_name} must be non-empty when declared.",
+                issues,
+                "METRICS",
+            )
+
+
+def _validate_moment_metric(
+    metric: Any,
+    dataset_kinds: Mapping[str, str],
+    issues: _Issues,
+) -> None:
+    source_type = _enum_value(metric.source.source_type)
+    if source_type not in {MetricSourceKind.DATASET.value, MetricSourceKind.ARTIFACT.value}:
+        issues.error(
+            f"Metric {metric.name!r} kind {_enum_value(metric.kind)!r} requires a dataset or artifact source.",
+            section="METRICS",
+        )
+    if (
+        source_type == MetricSourceKind.DATASET.value
+        and metric.source.name
+        and dataset_kinds
+        and metric.source.name not in dataset_kinds
+    ):
+        issues.error(
+            f"Metric {metric.name!r} references unknown dataset {metric.source.name!r}.",
+            section="METRICS",
+        )
+    concentration = (
+        metric.options.get("concentration_variable")
+        or metric.options.get("concentration")
+        or metric.options.get("variable")
+    )
+    _require_nonempty(
+        concentration,
+        f"Metric {metric.name!r} requires a concentration variable declaration.",
+        issues,
+        "METRICS",
+    )
+    for field_name in ("dose_source", "dose_artifact", "iv_profile", "ev_profile"):
+        value = metric.options.get(field_name)
+        if value is not None:
+            _require_nonempty(
+                value,
+                f"Metric {metric.name!r} {field_name} must be non-empty when declared.",
+                issues,
+                "METRICS",
+            )
+
+
 def _validate_population(spec: ExperimentSpec, issues: _Issues) -> None:
-    if (spec.covariates or spec.population is not None) and spec.version != "0.2":
+    if (spec.covariates or spec.population is not None) and spec.version not in {"0.2", "0.3"}:
         issues.error(
             f"Population and covariate declarations require .experimentspec VERSION: 0.2, "
             f"not {spec.version}.",
@@ -1243,6 +1471,14 @@ def _reject_dataset_reserved_name(value: object, label: str, issues: _Issues) ->
         )
 
 
+def _reject_metric_reserved_name(value: object, label: str, issues: _Issues) -> None:
+    if value == _SYNTHETIC_ROOT_NAME:
+        issues.error(
+            f"{label} {_SYNTHETIC_ROOT_NAME!r} is reserved for the internal synthetic root.",
+            section="METRICS",
+        )
+
+
 def _validate_metadata(
     metadata: Mapping[object, object], label: str, issues: _Issues, *, section: str
 ) -> None:
@@ -1269,6 +1505,18 @@ def _validate_no_forbidden_input(
     elif isinstance(value, tuple | list):
         for nested_value in value:
             _validate_no_forbidden_input(nested_value, label, issues, section=section)
+
+
+def _validate_no_callable(value: object, label: str, issues: _Issues) -> None:
+    if callable(value):
+        issues.error(f"{label} cannot store a callable.", section="METRICS")
+    elif isinstance(value, Mapping):
+        for nested_key, nested_value in value.items():
+            _validate_no_callable(nested_key, label, issues)
+            _validate_no_callable(nested_value, label, issues)
+    elif isinstance(value, tuple | list):
+        for nested_value in value:
+            _validate_no_callable(nested_value, label, issues)
 
 
 def _require_nonempty(value: object, message: str, issues: _Issues, section: str) -> bool:

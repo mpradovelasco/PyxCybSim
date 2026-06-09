@@ -20,9 +20,34 @@ from .ir import (
     DatasetVariableDecl,
     DoseEventKind,
     ExperimentSpec,
+    MetricDecl,
+    MetricKind,
+    MetricSourceKind,
     OutputSourceKind,
 )
 from .validator import ValidationReport, validate_experiment_spec
+
+_DATASET_METRIC_KINDS = {
+    MetricKind.AUC.value,
+    MetricKind.AUMC.value,
+    MetricKind.CMAX.value,
+    MetricKind.TMAX.value,
+    MetricKind.CLAST.value,
+}
+_MATRIX_METRIC_KINDS = {
+    MetricKind.VSS_MATRIX.value,
+    MetricKind.VZ_TERMINAL_MATRIX.value,
+    MetricKind.CL_MATRIX.value,
+    MetricKind.CLZ_MATRIX.value,
+    MetricKind.MRT_MATRIX.value,
+}
+_MOMENT_METRIC_KINDS = {
+    MetricKind.CL_MOMENTS.value,
+    MetricKind.VSS_MOMENTS.value,
+    MetricKind.VCLZ_MOMENTS.value,
+}
+_ARTIFACT_DATASET_KINDS = {"dose_events", "nonmem_events", "pknca_tables"}
+_LONG_DATASET_COLUMNS = {"ID", "TIME", "VAR", "VALUE", "UNIT"}
 
 
 @dataclass(frozen=True)
@@ -356,6 +381,329 @@ def _validate_bound_contract(
     _validate_parameters_and_grids(spec, contract, issues)
     _validate_population_contract(spec, contract, issues)
     _validate_absolute_dose_assignments(spec, issues)
+    _validate_metric_bindings(spec, contract, issues)
+
+
+def _validate_metric_bindings(
+    spec: ExperimentSpec, contract: ResolvedModelContract, issues: _Issues
+) -> None:
+    if not spec.metrics:
+        return
+    dataset_by_name = {dataset.name: dataset for dataset in spec.datasets}
+    dataset_variables = {
+        dataset.name: _dataset_variable_names(dataset) for dataset in spec.datasets
+    }
+    for metric in spec.metrics:
+        kind = _enum_value(metric.kind)
+        _validate_metric_unit(metric, issues)
+        if kind in _DATASET_METRIC_KINDS:
+            _validate_dataset_metric_binding(metric, dataset_by_name, dataset_variables, issues)
+        elif kind in _MATRIX_METRIC_KINDS:
+            _validate_matrix_metric_binding(metric, contract, issues)
+        elif kind in _MOMENT_METRIC_KINDS:
+            _validate_moment_metric_binding(metric, dataset_by_name, dataset_variables, issues)
+
+
+def _validate_dataset_metric_binding(
+    metric: MetricDecl,
+    dataset_by_name: Mapping[str, Any],
+    dataset_variables: Mapping[str, set[str]],
+    issues: _Issues,
+) -> None:
+    kind = _enum_value(metric.kind)
+    if _enum_value(metric.source.source_type) != MetricSourceKind.DATASET.value:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} requires source = dataset <name>, "
+            f"not {_metric_source_label(metric)}.",
+            section="METRICS",
+        )
+        return
+    dataset_name = metric.source.name
+    dataset = dataset_by_name.get(str(dataset_name))
+    if dataset is None:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} references unknown dataset {dataset_name!r}.",
+            section="METRICS",
+        )
+        return
+    if dataset.kind != "long":
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} dataset source {dataset.name!r} "
+            f"has kind {dataset.kind!r}; expected kind 'long'.",
+            section="METRICS",
+        )
+    variable = _option_string(metric, "variable")
+    if variable and variable not in dataset_variables.get(dataset.name, set()):
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} variable {variable!r} is not a "
+            f"declared variable of dataset {dataset.name!r}. Available variables: "
+            f"{_available(tuple(sorted(dataset_variables.get(dataset.name, set()))))}.",
+            section="METRICS",
+        )
+
+    available_columns = _dataset_available_columns(dataset)
+    for column_option in ("time_col", "value_col", "id_col"):
+        column = _option_string(metric, column_option)
+        if column and column not in available_columns:
+            issues.error(
+                f"Metric {metric.name!r} kind {kind!r} {column_option} {column!r} "
+                f"is not a statically available column of dataset {dataset.name!r}. "
+                f"Available columns: {_available(tuple(sorted(available_columns)))}.",
+                section="METRICS",
+            )
+    for column in metric.group_by:
+        if column not in available_columns:
+            issues.error(
+                f"Metric {metric.name!r} kind {kind!r} group_by column {column!r} "
+                f"is not a statically available column of dataset {dataset.name!r}. "
+                f"Available columns: {_available(tuple(sorted(available_columns)))}.",
+                section="METRICS",
+            )
+
+
+def _validate_matrix_metric_binding(
+    metric: MetricDecl, contract: ResolvedModelContract, issues: _Issues
+) -> None:
+    kind = _enum_value(metric.kind)
+    if _enum_value(metric.source.source_type) != MetricSourceKind.MODEL.value:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} requires source = model, "
+            f"not {_metric_source_label(metric)}.",
+            section="METRICS",
+        )
+        return
+    variant = _option_string(metric, "variant")
+    if variant and variant != contract.variant:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} requests model variant {variant!r}, "
+            f"but the resolved model contract is variant {contract.variant!r}.",
+            section="METRICS",
+        )
+    observable = _option_string(metric, "observable")
+    if observable and observable not in contract.observable_names:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} references unknown observable "
+            f"{observable!r}. Available observables: {_available(contract.observable_names)}.",
+            section="METRICS",
+        )
+    input_name = _option_string(metric, "input")
+    if input_name and input_name not in contract.input_names:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} references unknown input "
+            f"{input_name!r} for variant {contract.variant!r}. Available inputs: "
+            f"{_available(contract.input_names)}.",
+            section="METRICS",
+        )
+    for option_name in ("state", "central_state", "depot_state"):
+        _validate_metric_state_option(metric, option_name, contract, issues)
+    for state_name in _option_strings(metric, "states"):
+        if state_name not in contract.state_names:
+            issues.error(
+                f"Metric {metric.name!r} kind {kind!r} references unknown state "
+                f"{state_name!r}. Available states: {_available(contract.state_names)}.",
+                section="METRICS",
+            )
+
+
+def _validate_moment_metric_binding(
+    metric: MetricDecl,
+    dataset_by_name: Mapping[str, Any],
+    dataset_variables: Mapping[str, set[str]],
+    issues: _Issues,
+) -> None:
+    kind = _enum_value(metric.kind)
+    source_type = _enum_value(metric.source.source_type)
+    if source_type == MetricSourceKind.DATASET.value:
+        dataset_name = metric.source.name
+        dataset = dataset_by_name.get(str(dataset_name))
+        if dataset is None:
+            issues.error(
+                f"Metric {metric.name!r} kind {kind!r} references unknown profile dataset "
+                f"{dataset_name!r}.",
+                section="METRICS",
+            )
+        elif dataset.kind != "long":
+            issues.error(
+                f"Metric {metric.name!r} kind {kind!r} profile source {dataset.name!r} "
+                f"has kind {dataset.kind!r}; expected kind 'long'.",
+                section="METRICS",
+            )
+        else:
+            concentration = _metric_concentration_variable(metric)
+            if concentration and concentration not in dataset_variables.get(dataset.name, set()):
+                issues.error(
+                    f"Metric {metric.name!r} kind {kind!r} concentration variable "
+                    f"{concentration!r} is not a declared variable of profile dataset "
+                    f"{dataset.name!r}. Available variables: "
+                    f"{_available(tuple(sorted(dataset_variables.get(dataset.name, set()))))}.",
+                    section="METRICS",
+                )
+    elif source_type == MetricSourceKind.ARTIFACT.value:
+        _validate_artifact_reference(
+            metric,
+            metric.source.name,
+            dataset_by_name,
+            issues,
+            label="source artifact",
+        )
+    else:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} requires a dataset or artifact source, "
+            f"not {_metric_source_label(metric)}.",
+            section="METRICS",
+        )
+
+    for option_name in ("dose_artifact", "dose_source"):
+        reference = _option_string(metric, option_name)
+        if reference:
+            _validate_artifact_reference(
+                metric, reference, dataset_by_name, issues, label=option_name
+            )
+    for option_name in ("iv_dataset", "ev_dataset"):
+        reference = _option_string(metric, option_name)
+        if reference:
+            _validate_profile_dataset_reference(
+                metric, reference, dataset_by_name, dataset_variables, issues, label=option_name
+            )
+
+
+def _validate_artifact_reference(
+    metric: MetricDecl,
+    reference: str | None,
+    dataset_by_name: Mapping[str, Any],
+    issues: _Issues,
+    *,
+    label: str,
+) -> None:
+    kind = _enum_value(metric.kind)
+    dataset = dataset_by_name.get(str(reference))
+    if dataset is None:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} {label} references unknown artifact "
+            f"{reference!r}.",
+            section="METRICS",
+        )
+        return
+    if dataset.kind not in _ARTIFACT_DATASET_KINDS:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} {label} {reference!r} has dataset "
+            f"kind {dataset.kind!r}; expected one of "
+            f"{', '.join(sorted(_ARTIFACT_DATASET_KINDS))}.",
+            section="METRICS",
+        )
+
+
+def _validate_profile_dataset_reference(
+    metric: MetricDecl,
+    reference: str,
+    dataset_by_name: Mapping[str, Any],
+    dataset_variables: Mapping[str, set[str]],
+    issues: _Issues,
+    *,
+    label: str,
+) -> None:
+    kind = _enum_value(metric.kind)
+    dataset = dataset_by_name.get(reference)
+    if dataset is None:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} {label} references unknown dataset "
+            f"{reference!r}.",
+            section="METRICS",
+        )
+        return
+    if dataset.kind != "long":
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} {label} {reference!r} has kind "
+            f"{dataset.kind!r}; expected kind 'long'.",
+            section="METRICS",
+        )
+        return
+    concentration = _metric_concentration_variable(metric)
+    if concentration and concentration not in dataset_variables.get(reference, set()):
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} concentration variable "
+            f"{concentration!r} is not a declared variable of {label} dataset "
+            f"{reference!r}.",
+            section="METRICS",
+        )
+
+
+def _validate_metric_state_option(
+    metric: MetricDecl,
+    option_name: str,
+    contract: ResolvedModelContract,
+    issues: _Issues,
+) -> None:
+    state_name = _option_string(metric, option_name)
+    if state_name and state_name not in contract.state_names:
+        issues.error(
+            f"Metric {metric.name!r} kind {_enum_value(metric.kind)!r} {option_name} "
+            f"{state_name!r} is not a state of variant {contract.variant!r}. "
+            f"Available states: {_available(contract.state_names)}.",
+            section="METRICS",
+        )
+
+
+def _validate_metric_unit(metric: MetricDecl, issues: _Issues) -> None:
+    if metric.unit is None:
+        return
+    units = importlib.import_module("core.ownSetting.units")
+    try:
+        units.ureg.parse_expression(metric.unit)
+    except Exception as exc:
+        issues.error(
+            f"Metric {metric.name!r} kind {_enum_value(metric.kind)!r} unit "
+            f"{metric.unit!r} is not parseable: {exc}",
+            section="METRICS",
+        )
+
+
+def _dataset_variable_names(dataset: Any) -> set[str]:
+    names: set[str] = set()
+    for variable in dataset.variables:
+        if isinstance(variable, DatasetVariableDecl):
+            names.add(variable.name)
+        elif isinstance(variable, str):
+            names.add(variable)
+    return names
+
+
+def _dataset_available_columns(dataset: Any) -> set[str]:
+    columns = set(_LONG_DATASET_COLUMNS if dataset.kind == "long" else ())
+    columns.add(dataset.id_from_meta)
+    columns.update(dataset.meta_cols)
+    if getattr(dataset, "include_dose_events", False):
+        columns.update({"EVID", "CMT", "AMT", "RATE", "DUR", "II", "ADDL", "SS", "TAG"})
+    if getattr(dataset, "include_unit_cols", False):
+        columns.add("UNIT")
+    return columns
+
+
+def _option_string(metric: MetricDecl, option_name: str) -> str | None:
+    value = metric.options.get(option_name)
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def _option_strings(metric: MetricDecl, option_name: str) -> tuple[str, ...]:
+    value = metric.options.get(option_name)
+    if isinstance(value, str) and value.strip():
+        return (value,)
+    if isinstance(value, tuple | list):
+        return tuple(item for item in value if isinstance(item, str) and item.strip())
+    return ()
+
+
+def _metric_concentration_variable(metric: MetricDecl) -> str | None:
+    for option_name in ("concentration_variable", "concentration", "variable"):
+        value = _option_string(metric, option_name)
+        if value:
+            return value
+    return None
+
+
+def _metric_source_label(metric: MetricDecl) -> str:
+    source_type = _enum_value(metric.source.source_type)
+    return source_type if metric.source.name is None else f"{source_type} {metric.source.name}"
 
 
 def _validate_population_contract(
@@ -549,6 +897,10 @@ def _optional_name(value: object) -> str | None:
 
 def _available(names: tuple[str, ...]) -> str:
     return ", ".join(names) if names else "<none exposed>"
+
+
+def _enum_value(value: object) -> str:
+    return str(getattr(value, "value", value)).lower()
 
 
 __all__ = [

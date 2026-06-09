@@ -1,0 +1,46 @@
+EXPERIMENT: StraubeHybridV04Declaration
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model_hybrid
+kind: hybrid
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN depot:
+  bolus(time=0 h, cmt=Depot, amt=1e-9 mol, tag=dose)
+
+STUDY:
+cohort nominal:
+  overrides:
+    F = 0.42
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+return_params = true

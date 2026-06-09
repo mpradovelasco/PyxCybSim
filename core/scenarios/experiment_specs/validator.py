@@ -30,6 +30,7 @@ from .ir import (
     ExpressionDecl,
     MetricKind,
     MetricSourceKind,
+    ModelKind,
     OutputSourceKind,
     PopulationCovariateDecl,
     TimeGridKind,
@@ -55,7 +56,7 @@ _SUPPORTED_GROUP_BY = {"regimen"}
 _SUPPORTED_COMPILE_INPUTS_FROM = {"dose_events"}
 _SUPPORTED_DATASET_KINDS = {"long", "dose_events", "nonmem_events", "pknca_tables"}
 _SCALAR_METADATA_TYPES = (str, int, float, bool)
-_SUPPORTED_VERSIONS = {"0.1", "0.1.1", "0.2", "0.3"}
+_SUPPORTED_VERSIONS = {"0.1", "0.1.1", "0.2", "0.3", "0.4"}
 _DATASET_METRIC_KINDS = {
     MetricKind.AUC.value,
     MetricKind.AUMC.value,
@@ -195,7 +196,7 @@ def _validate_top_level(spec: ExperimentSpec, issues: _Issues) -> None:
     if spec.version not in _SUPPORTED_VERSIONS:
         issues.error(
             "Experiment version "
-            f"{spec.version!r} is not supported; expected v0.1, v0.1.1, v0.2, or v0.3.",
+            f"{spec.version!r} is not supported; expected v0.1, v0.1.1, v0.2, v0.3, or v0.4.",
             section="VERSION",
         )
 
@@ -218,6 +219,18 @@ def _validate_model(spec: ExperimentSpec, issues: _Issues) -> None:
         _require_nonempty(
             spec.model.variant, "Model variant must be non-empty when declared.", issues, "MODEL"
         )
+    if spec.model.kind is not None:
+        kind = _enum_value(spec.model.kind)
+        if kind not in {item.value for item in ModelKind}:
+            issues.error(
+                f"Unsupported MODEL kind {kind!r}; expected linear, nonlinear, or hybrid.",
+                section="MODEL",
+            )
+        if spec.version != "0.4":
+            issues.error(
+                "MODEL kind declarations are supported in .experimentspec VERSION: 0.4 only.",
+                section="MODEL",
+            )
 
 
 def _validate_units(spec: ExperimentSpec, issues: _Issues) -> None:
@@ -325,7 +338,7 @@ def _validate_regimens(spec: ExperimentSpec, issues: _Issues) -> set[str]:
             if regimen.name in names:
                 issues.error(f"Duplicate regimen name {regimen.name!r}.", section="REGIMENS")
             names.add(regimen.name)
-        if not regimen.events:
+        if not regimen.events and not _allows_empty_dynamic_regimen(spec):
             issues.error(
                 f"Regimen {regimen.name!r} must contain at least one event.", section="REGIMENS"
             )
@@ -496,7 +509,7 @@ def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issu
                 )
             assigned_tags: set[str] = set()
             for assignment in arm.dose_assignments:
-                if spec.version not in {"0.1.1", "0.2", "0.3"}:
+                if spec.version not in {"0.1.1", "0.2", "0.3", "0.4"}:
                     issues.error(
                         "Absolute dose assignment requires .experimentspec version 0.1.1.",
                         section="STUDY",
@@ -574,9 +587,9 @@ def _validate_execution(spec: ExperimentSpec, issues: _Issues) -> None:
             f"Unsupported execution mode {mode!r}; expected simulation or metrics_only.",
             section="EXECUTION",
         )
-    if mode == ExecutionMode.METRICS_ONLY.value and spec.version != "0.3":
+    if mode == ExecutionMode.METRICS_ONLY.value and spec.version not in {"0.3", "0.4"}:
         issues.error(
-            "EXECUTION mode metrics_only is supported in .experimentspec VERSION: 0.3 only.",
+            "EXECUTION mode metrics_only is supported in .experimentspec VERSION: 0.3 and later.",
             section="EXECUTION",
         )
     engine = _enum_value(spec.execution.engine)
@@ -613,6 +626,12 @@ def _validate_metrics_only_mode(spec: ExperimentSpec, issues: _Issues) -> None:
     if not spec.metrics:
         issues.error("EXECUTION mode metrics_only requires a METRICS block.", section="METRICS")
         return
+    if _enum_value(spec.model.kind) in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+        issues.error(
+            "metrics_only execution requires source=model matrix/LTI metrics and a "
+            "linear/LTI model with accessible matrices.",
+            section="EXECUTION",
+        )
     for metric in spec.metrics:
         kind = _enum_value(metric.kind)
         source_type = _enum_value(metric.source.source_type)
@@ -910,9 +929,10 @@ def _validate_metrics(
     dataset_variables: Mapping[str, set[str]],
     issues: _Issues,
 ) -> None:
-    if spec.metrics and spec.version != "0.3":
+    if spec.metrics and spec.version not in {"0.3", "0.4"}:
         issues.error(
-            f"METRICS is supported in .experimentspec VERSION: 0.3, not VERSION: {spec.version}.",
+            f"METRICS is supported in .experimentspec VERSION: 0.3 and later, "
+            f"not VERSION: {spec.version}.",
             section="METRICS",
         )
     names: set[str] = set()
@@ -945,6 +965,15 @@ def _validate_metrics(
             _validate_dataset_metric(metric, dataset_kinds, dataset_variables, issues)
         elif kind in _MATRIX_METRIC_KINDS:
             _validate_matrix_metric(metric, issues)
+            if _enum_value(spec.model.kind) in {
+                ModelKind.NONLINEAR.value,
+                ModelKind.HYBRID.value,
+            }:
+                issues.error(
+                    f"Matrix/LTI metric {metric.name!r} requires a linear/LTI model; "
+                    "nonlinear/hybrid models are not supported by this metric family.",
+                    section="METRICS",
+                )
         elif kind in _MOMENT_METRIC_KINDS:
             _validate_moment_metric(metric, dataset_kinds, issues)
 
@@ -1200,10 +1229,14 @@ def _metric_option_any(metric: Any, option_name: str) -> Any:
 
 
 def _validate_population(spec: ExperimentSpec, issues: _Issues) -> None:
-    if (spec.covariates or spec.population is not None) and spec.version not in {"0.2", "0.3"}:
+    if (spec.covariates or spec.population is not None) and spec.version not in {
+        "0.2",
+        "0.3",
+        "0.4",
+    }:
         issues.error(
-            f"Population and covariate declarations require .experimentspec VERSION: 0.2, "
-            f"not {spec.version}.",
+            "Population and covariate declarations require .experimentspec VERSION: 0.2 "
+            f"or later, not {spec.version}.",
             section="POPULATION",
         )
 
@@ -1686,6 +1719,13 @@ def _enum_value(value: object) -> str:
 
 def _is_metrics_only(spec: ExperimentSpec) -> bool:
     return _enum_value(spec.execution.mode) == ExecutionMode.METRICS_ONLY.value
+
+
+def _allows_empty_dynamic_regimen(spec: ExperimentSpec) -> bool:
+    return spec.version == "0.4" and _enum_value(spec.model.kind) in {
+        ModelKind.NONLINEAR.value,
+        ModelKind.HYBRID.value,
+    }
 
 
 __all__ = [

@@ -427,13 +427,13 @@ def test_provenance_is_present_and_immutable() -> None:
 
 
 def test_lowering_surfaces_model_bound_validation_diagnostics() -> None:
-    invalid = replace(_spec(), version="0.4")
+    invalid = replace(_spec(), initial=InitialStateDecl({"BadState": "0 mg"}))
 
     with pytest.raises(ExperimentSpecValidationError) as exc_info:
         lower_experiment_spec(invalid)
 
     assert exc_info.value.diagnostics
-    assert any("version" in issue.message.lower() for issue in exc_info.value.diagnostics)
+    assert any("BadState" in issue.message for issue in exc_info.value.diagnostics)
 
 
 def test_lowering_does_not_execute_or_compile_or_build_datasets(

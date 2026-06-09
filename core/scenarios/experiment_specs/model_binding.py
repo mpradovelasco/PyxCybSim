@@ -23,6 +23,7 @@ from .ir import (
     MetricDecl,
     MetricKind,
     MetricSourceKind,
+    ModelKind,
     OutputSourceKind,
 )
 from .validator import ValidationReport, validate_experiment_spec
@@ -58,6 +59,7 @@ class ResolvedModelContract:
     factory: str
     variant: str | None
     model_name: str | None
+    model_kind: str
     model_type: str
     lin_compatible: bool
     state_names: tuple[str, ...]
@@ -216,16 +218,32 @@ def _try_resolve_model_contract(
         return None
 
     model_type = f"{type(model).__module__}.{type(model).__qualname__}"
+    actual_model_kind = _model_kind(model)
+    declared_model_kind = _enum_value(spec.model.kind) if spec.model.kind is not None else None
+    if declared_model_kind is not None and declared_model_kind != actual_model_kind:
+        issues.error(
+            f"MODEL kind {declared_model_kind!r} does not match factory result "
+            f"{model_type!r}, which is {actual_model_kind!r}.",
+            section="MODEL",
+        )
+        return None
     variant = spec.model.variant
-    if variant is None:
+    if actual_model_kind == ModelKind.LINEAR.value and variant is None:
         issues.error(
             "MODEL variant is required for model-bound validation; choose 'extended' or 'core'.",
             section="MODEL",
         )
         return None
-    if variant not in {"extended", "core"}:
+    if actual_model_kind == ModelKind.LINEAR.value and variant not in {"extended", "core"}:
         issues.error(
             f"Unsupported model variant {variant!r}; v0.1 supports 'extended' and 'core'.",
+            section="MODEL",
+        )
+        return None
+    if actual_model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value} and variant:
+        issues.error(
+            "MODEL variant is not supported for nonlinear/hybrid declarations in "
+            ".experimentspec v0.4 phase 1; use MODEL kind instead.",
             section="MODEL",
         )
         return None
@@ -270,6 +288,7 @@ def _try_resolve_model_contract(
         factory=spec.model.factory,
         variant=variant,
         model_name=model_name,
+        model_kind=actual_model_kind,
         model_type=model_type,
         lin_compatible=lin_compatible,
         state_names=state_names,
@@ -284,20 +303,40 @@ def _try_resolve_model_contract(
 def _validate_bound_contract(
     spec: ExperimentSpec, contract: ResolvedModelContract, issues: _Issues
 ) -> None:
-    if not contract.lin_compatible:
+    if contract.model_kind == "unknown":
+        issues.error(
+            f"Model factory {contract.factory!r} returned unsupported model type "
+            f"{contract.model_type!r}; expected linear, nonlinear, or hybrid PyxCybSim model.",
+            section="MODEL",
+        )
+    if spec.version != "0.4" and contract.model_kind in {
+        ModelKind.NONLINEAR.value,
+        ModelKind.HYBRID.value,
+    }:
+        issues.error(
+            "Nonlinear/hybrid model declarations require .experimentspec VERSION: 0.4.",
+            section="MODEL",
+        )
+    if not contract.lin_compatible and (contract.model_kind == "unknown" or spec.version != "0.4"):
         issues.error(
             f"Execution engine 'lin' requires a LinModel-compatible model, but factory "
             f"{contract.factory!r} returned {contract.model_type!r}.",
             section="EXECUTION",
         )
+    if _enum_value(spec.execution.mode) == "metrics_only" and not contract.lin_compatible:
+        issues.error(
+            "metrics_only execution requires source=model matrix/LTI metrics and a "
+            "linear/LTI model with accessible matrices.",
+            section="EXECUTION",
+        )
     if not contract.state_names:
         issues.error(
-            f"Variant {contract.variant!r} does not expose state names.",
+            f"Model kind {contract.model_kind!r} does not expose state names.",
             section="MODEL",
         )
     if not contract.input_names:
         issues.error(
-            f"Variant {contract.variant!r} does not expose input names.",
+            f"Model kind {contract.model_kind!r} does not expose input names.",
             section="MODEL",
         )
 
@@ -308,6 +347,20 @@ def _validate_bound_contract(
                 issues.error(
                     f"Initial state {state_name!r} is not a state of variant "
                     f"{contract.variant!r}. Available states: {available_states}.",
+                    section="INITIAL",
+                )
+        if contract.model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+            missing_states = tuple(
+                state_name
+                for state_name in contract.state_names
+                if state_name not in spec.initial.values
+            )
+            if missing_states and spec.initial.missing_state_policy != "zero":
+                missing = ", ".join(repr(name) for name in missing_states)
+                issues.error(
+                    "Nonlinear/hybrid runtime contracts require explicit initial values "
+                    "for all model states unless model defaults are exposed; missing "
+                    f"state(s): {missing}.",
                     section="INITIAL",
                 )
 
@@ -359,6 +412,8 @@ def _validate_bound_contract(
 
     available_observables = _available(contract.observable_names)
     for dataset in spec.datasets:
+        if contract.model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+            _validate_dynamic_dataset_binding(dataset, issues)
         for variable in dataset.variables:
             if not isinstance(variable, DatasetVariableDecl):
                 continue
@@ -383,6 +438,36 @@ def _validate_bound_contract(
     _validate_population_contract(spec, contract, issues)
     _validate_absolute_dose_assignments(spec, issues)
     _validate_metric_bindings(spec, contract, issues)
+
+
+def _validate_dynamic_dataset_binding(dataset: Any, issues: _Issues) -> None:
+    if dataset.kind != "long":
+        issues.error(
+            f"Dynamic dataset {dataset.name!r} has kind {dataset.kind!r}; "
+            "v0.4 phase 5 supports dynamic DATASETS with kind = long only.",
+            section="DATASETS",
+        )
+    for variable in dataset.variables:
+        if isinstance(variable, str):
+            issues.error(
+                f"Dynamic dataset {dataset.name!r} variable {variable!r} must use explicit "
+                "state:<name> syntax in v0.4 phase 5.",
+                section="DATASETS",
+            )
+            continue
+        if variable.source_kind == DatasetSourceKind.OUTPUT:
+            ref = variable.refs[0] if variable.refs else variable.name
+            issues.error(
+                f"Dynamic observable {ref!r} is not available for dataset extraction "
+                "in v0.4 phase 5.",
+                section="DATASETS",
+            )
+        elif variable.source_kind != DatasetSourceKind.STATE:
+            issues.error(
+                f"Dynamic dataset {dataset.name!r} variable {variable.name!r} uses "
+                f"{variable.source_kind.value!r}; v0.4 phase 5 supports state:<name> only.",
+                section="DATASETS",
+            )
 
 
 def _validate_metric_bindings(
@@ -474,6 +559,13 @@ def _validate_matrix_metric_binding(
         issues.error(
             f"Metric {metric.name!r} kind {kind!r} requires source = model, "
             f"not {_metric_source_label(metric)}.",
+            section="METRICS",
+        )
+        return
+    if not contract.lin_compatible:
+        issues.error(
+            f"Matrix/LTI metric {metric.name!r} requires a linear/LTI model; "
+            "nonlinear/hybrid models are not supported by this metric family.",
             section="METRICS",
         )
         return
@@ -946,6 +1038,18 @@ def _validate_parameters_and_grids(
 def _is_lin_model(model: object) -> bool:
     linmodels = importlib.import_module("core.models_py.linmodels")
     return isinstance(model, linmodels.LinModel)
+
+
+def _model_kind(model: object) -> str:
+    if _is_lin_model(model):
+        return ModelKind.LINEAR.value
+    nolinmodels = importlib.import_module("core.models_py.nolinmodels")
+    if isinstance(model, nolinmodels.NonLinModel):
+        return ModelKind.NONLINEAR.value
+    hybridmodels = importlib.import_module("core.models_py.hybridmodels")
+    if isinstance(model, hybridmodels.HybridLinNLModel):
+        return ModelKind.HYBRID.value
+    return "unknown"
 
 
 def _parameter_names(params: object) -> tuple[str, ...]:

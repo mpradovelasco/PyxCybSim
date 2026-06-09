@@ -42,6 +42,9 @@ def build_experiment_dataset_artifacts(
 ) -> Mapping[str, ExperimentDatasetArtifact]:
     """Build all declared artifacts deterministically in declaration order."""
 
+    if lowered.dynamic_runtime is not None:
+        return _build_dynamic_dataset_artifacts(lowered, outcomes)
+
     datasets_api = importlib.import_module("core.scenarios.datasets")
     artifacts: dict[str, ExperimentDatasetArtifact] = {}
     long_tables: dict[str, Any] = {}
@@ -87,6 +90,153 @@ def build_experiment_dataset_artifacts(
                 f"for experiment {lowered.spec.name!r}: {exc}"
             ) from exc
     return MappingProxyType(artifacts)
+
+
+def _build_dynamic_dataset_artifacts(
+    lowered: LoweredExperiment,
+    outcomes: Sequence[Any],
+) -> Mapping[str, ExperimentDatasetArtifact]:
+    artifacts: dict[str, ExperimentDatasetArtifact] = {}
+    for dataset in lowered.dataset_specs:
+        try:
+            if dataset.kind != "long":
+                raise ExperimentSpecDatasetError(
+                    "Dynamic datasets support kind 'long' only in v0.4 phase 5; "
+                    f"dataset {dataset.name!r} has kind {dataset.kind!r}."
+                )
+            table = _dynamic_long_table(dataset, outcomes)
+            artifacts[dataset.name] = ExperimentDatasetArtifact(
+                name=dataset.name,
+                kind=dataset.kind,
+                tables={"data": table},
+                provenance={
+                    "experiment_name": lowered.spec.name,
+                    "dataset_name": dataset.name,
+                    "dataset_kind": dataset.kind,
+                    "table_keys": ("data",),
+                    "sample_time_unit": dataset.sample_time_unit,
+                    "dynamic_runtime": lowered.dynamic_runtime.model_kind.value,
+                },
+            )
+        except Exception as exc:
+            raise ExperimentSpecDatasetError(
+                f"Could not construct dynamic dataset {dataset.name!r} of kind "
+                f"{dataset.kind!r} for experiment {lowered.spec.name!r}: {exc}"
+            ) from exc
+    return MappingProxyType(artifacts)
+
+
+def _dynamic_long_table(dataset: LoweredDatasetSpec, outcomes: Sequence[Any]) -> Any:
+    pandas = importlib.import_module("pandas")
+    rows: list[dict[str, Any]] = []
+    for outcome in outcomes:
+        _require_dynamic_outcome(outcome)
+        t_src = _dynamic_time_values(outcome, dataset.sample_time_unit)
+        sample_indices, t_req = _dynamic_sample_indices(dataset, t_src)
+        base = _dynamic_base_row(dataset, outcome)
+        for variable in dataset.variables:
+            values, unit = _dynamic_variable_values(variable, outcome)
+            for index, time_value in zip(sample_indices, t_req, strict=True):
+                row = dict(base)
+                row.update(
+                    {
+                        "TIME": float(time_value),
+                        "VAR": variable.name,
+                        "VALUE": float(values[index]),
+                        "UNIT": unit,
+                        "LABEL": variable.label,
+                    }
+                )
+                rows.append(row)
+    columns = ["CASE_IDX", "ID", "TIME", "VAR", "VALUE", "UNIT", "LABEL", *dataset.meta_cols]
+    return pandas.DataFrame.from_records(rows, columns=columns)
+
+
+def _require_dynamic_outcome(outcome: Any) -> None:
+    from .dynamic import DynamicRunOutcome
+
+    if not isinstance(outcome, DynamicRunOutcome):
+        raise ExperimentSpecDatasetError(
+            f"Dynamic dataset extraction expected DynamicRunOutcome, got {type(outcome).__name__}."
+        )
+
+
+def _dynamic_time_values(outcome: Any, unit: str) -> Any:
+    np = importlib.import_module("numpy")
+    times = outcome.t
+    if hasattr(times, "to"):
+        times = times.to(unit).magnitude
+    return np.asarray(times, dtype=float)
+
+
+def _dynamic_sample_indices(dataset: LoweredDatasetSpec, t_src: Any) -> tuple[tuple[int, ...], Any]:
+    np = importlib.import_module("numpy")
+    if dataset.sample_times is None:
+        return tuple(range(len(t_src))), t_src
+    requested = np.asarray(tuple(dataset.sample_times), dtype=float)
+    indices: list[int] = []
+    tolerance = max(float(dataset.tol), 1e-12)
+    for value in requested:
+        matches = np.where(np.abs(t_src - value) <= tolerance)[0]
+        if matches.size != 1:
+            raise ExperimentSpecDatasetError(
+                f"Dynamic dataset {dataset.name!r} sample_times must be a subset of the "
+                "executed time grid in v0.4 phase 5; interpolation/extrapolation is not supported."
+            )
+        indices.append(int(matches[0]))
+    return tuple(indices), requested
+
+
+def _dynamic_base_row(dataset: LoweredDatasetSpec, outcome: Any) -> dict[str, Any]:
+    missing = tuple(key for key in dataset.meta_cols if key not in outcome.meta)
+    if missing:
+        raise ExperimentSpecDatasetError(
+            "Requested metadata column(s) are unavailable after dynamic execution: "
+            f"{', '.join(missing)}"
+        )
+    return {
+        "CASE_IDX": outcome.case_idx,
+        "ID": outcome.meta.get(dataset.id_from_meta, outcome.case_idx),
+        **{key: outcome.meta[key] for key in dataset.meta_cols},
+    }
+
+
+def _dynamic_variable_values(
+    variable: LoweredDatasetVariableSpec,
+    outcome: Any,
+) -> tuple[Any, str | None]:
+    np = importlib.import_module("numpy")
+    if variable.source_kind == "output":
+        observable = variable.refs[0] if variable.refs else variable.name
+        raise ExperimentSpecDatasetError(
+            f"Dynamic observable {observable!r} is not available for dataset extraction "
+            "in v0.4 phase 5."
+        )
+    if variable.source_kind != "state":
+        raise ExperimentSpecDatasetError(
+            "Dynamic datasets support state:<name> variables only in v0.4 phase 5; "
+            f"variable {variable.name!r} uses {variable.source_kind!r}."
+        )
+    state = variable.refs[0]
+    if state not in outcome.state_names:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic dataset variable {variable.name!r} references unknown state {state!r}. "
+            f"Available states: {', '.join(outcome.state_names)}."
+        )
+    index = outcome.state_names.index(state)
+    values = outcome.A[:, index]
+    unit: str | None = None
+    if hasattr(values, "to"):
+        if variable.target_unit is not None:
+            values = values.to(variable.target_unit)
+        unit = str(values.units)
+        values = values.magnitude
+    elif variable.target_unit is not None:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic state trajectory for {state!r} is unitless but target unit "
+            f"{variable.target_unit!r} was declared."
+        )
+    return np.asarray(values, dtype=float), (variable.target_unit or unit)
 
 
 def build_experiment_datasets(

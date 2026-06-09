@@ -1,0 +1,49 @@
+EXPERIMENT: SimpleTMDDNonlinearDataset
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.simple_tmdd_hybrid
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: day
+amount: mg
+input: mg/day
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 day
+end = 1 day
+dt = 0.5 day
+
+INITIAL:
+Ac = 1 mg
+R = 1 mg
+Cplx = 0 mg
+
+REGIMENS:
+REGIMEN structural:
+
+STUDY:
+cohort nominal:
+  overrides:
+    CL = 0.25 L/day
+  arms:
+    arm structural:
+      regimen = structural
+
+EXECUTION:
+engine = lin
+backend = serial
+return_params = true
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+    Cplx = state:Cplx unit=mg label="Complex amount"

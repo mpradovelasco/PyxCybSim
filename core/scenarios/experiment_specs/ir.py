@@ -38,6 +38,14 @@ class ExecutionMode(StrEnum):
     METRICS_ONLY = "metrics_only"
 
 
+class ModelKind(StrEnum):
+    """Declared model dynamics family for an experiment reference."""
+
+    LINEAR = "linear"
+    NONLINEAR = "nonlinear"
+    HYBRID = "hybrid"
+
+
 class DoseEventKind(StrEnum):
     """Supported source-level dose event forms."""
 
@@ -116,6 +124,7 @@ class ModelRefDecl:
     module: str
     factory: str
     variant: str | None = None
+    kind: ModelKind | None = None
 
 
 @dataclass(frozen=True)
@@ -558,6 +567,7 @@ __all__ = [
     "MetricKind",
     "MetricSourceDecl",
     "MetricSourceKind",
+    "ModelKind",
     "ModelRefDecl",
     "OutputDecl",
     "OutputSourceKind",

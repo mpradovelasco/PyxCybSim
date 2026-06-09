@@ -300,7 +300,7 @@ def test_missing_or_unsupported_variant_is_rejected(variant: str | None) -> None
 def test_static_errors_prevent_model_import(monkeypatch: pytest.MonkeyPatch) -> None:
     spec = replace(
         _valid_spec(),
-        version="0.4",
+        version="9.9",
         model=ModelRefDecl("tests.must_not_import", "make_model", "extended"),
     )
     imported: list[str] = []
@@ -323,7 +323,7 @@ def test_static_errors_prevent_model_import(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_report_combines_static_and_bound_diagnostics() -> None:
-    static_error = replace(_valid_spec(), version="0.4")
+    static_error = replace(_valid_spec(), version="9.9")
     static_report = validate_experiment_spec_model_bound(static_error)
     bound_report = validate_experiment_spec_model_bound(
         replace(

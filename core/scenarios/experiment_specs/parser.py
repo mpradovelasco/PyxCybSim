@@ -40,6 +40,7 @@ from .ir import (
     MetricKind,
     MetricSourceDecl,
     MetricSourceKind,
+    ModelKind,
     ModelRefDecl,
     OutputDecl,
     OutputSourceKind,
@@ -151,16 +152,17 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
     if missing:
         context.error(f"Missing required section(s): {', '.join(missing)}.")
     for section in ("COVARIATES", "POPULATION"):
-        if section in sections and version not in {"0.2", "0.3"}:
+        if section in sections and version not in {"0.2", "0.3", "0.4"}:
             context.error(
                 f"Section {section} is supported in .experimentspec v0.2 and is not "
                 f"supported by VERSION: {version}.",
                 _first(sections[section]),
                 section=section,
             )
-    if "METRICS" in sections and version != "0.3":
+    if "METRICS" in sections and version not in {"0.3", "0.4"}:
         context.error(
-            f"METRICS is supported in .experimentspec VERSION: 0.3, not VERSION: {version}.",
+            f"METRICS is supported in .experimentspec VERSION: 0.3 and later, "
+            f"not VERSION: {version}.",
             _first(sections["METRICS"]),
             section="METRICS",
         )
@@ -274,8 +276,24 @@ def _split_top_level(
 def _parse_model(lines: tuple[_Line, ...], context: _Context) -> ModelRefDecl:
     values = _parse_colon_values(lines, context, section="MODEL")
     _require_keys(values, ("module", "factory"), lines, context, section="MODEL")
-    _reject_unknown_keys(values, {"module", "factory", "variant"}, lines, context, section="MODEL")
-    return ModelRefDecl(values["module"], values["factory"], values.get("variant"))
+    _reject_unknown_keys(
+        values,
+        {"module", "factory", "variant", "kind"},
+        lines,
+        context,
+        section="MODEL",
+    )
+    kind: ModelKind | None = None
+    if "kind" in values:
+        try:
+            kind = ModelKind(values["kind"].lower())
+        except ValueError:
+            context.error(
+                "Unsupported MODEL kind; expected linear, nonlinear, or hybrid.",
+                _first(lines),
+                section="MODEL",
+            )
+    return ModelRefDecl(values["module"], values["factory"], values.get("variant"), kind)
 
 
 def _parse_units(lines: tuple[_Line, ...], context: _Context) -> UnitContextDecl:

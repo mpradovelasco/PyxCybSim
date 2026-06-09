@@ -12,6 +12,11 @@ from typing import Any
 from .cases import MaterializedExperimentCase, materialize_experiment_cases
 from .datasets import ExperimentDatasetArtifact, build_experiment_dataset_artifacts
 from .diagnostics import ExperimentSpecError
+from .dynamic import (
+    DynamicRunOutcome,
+    ExperimentSpecDynamicExecutionError,
+    execute_dynamic_experiment,
+)
 from .ir import ExecutionMode, ExperimentSpec
 from .lowering import LoweredExperiment, lower_experiment_spec
 from .metrics import (
@@ -86,8 +91,41 @@ def run_experiment_spec(
     """Prepare and execute an experiment through the existing ``run_study`` path."""
 
     lowered = prepare_experiment(spec_or_text, source_name=source_name, validate=validate)
-    _require_executable_experiment(lowered)
     base_meta = {"experimentspec_provenance": dict(lowered.provenance)}
+    if lowered.model_contract.model_kind in {"nonlinear", "hybrid"}:
+        materialized_cases = materialize_experiment_cases(lowered, base_meta=base_meta)
+        try:
+            outcomes = execute_dynamic_experiment(lowered, materialized_cases)
+        except ExperimentSpecDynamicExecutionError as exc:
+            raise ExperimentSpecExecutionError(str(exc)) from exc
+        except Exception as exc:
+            raise ExperimentSpecExecutionError(
+                f"Could not execute nonlinear/hybrid experiment {lowered.spec.name!r}: {exc}"
+            ) from exc
+        provenance = dict(lowered.provenance)
+        provenance["execution_backend"] = (
+            "dynamic_hybrid_split"
+            if lowered.model_contract.model_kind == "hybrid"
+            else "dynamic_nonlinear"
+        )
+        artifacts = build_experiment_dataset_artifacts(lowered, outcomes)
+        datasets = {
+            name: artifact.tables["data"]
+            for name, artifact in artifacts.items()
+            if artifact.kind == "long"
+        }
+        return ExperimentRunResult(
+            spec=lowered.spec,
+            lowered=lowered,
+            outcomes=outcomes,
+            provenance=provenance,
+            datasets=datasets,
+            dataset_artifacts=artifacts,
+            metrics={},
+            metric_artifacts={},
+            materialized_cases=materialized_cases,
+        )
+    _require_executable_experiment(lowered)
     materialized_cases = materialize_experiment_cases(lowered, base_meta=base_meta)
     if lowered.spec.execution.mode == ExecutionMode.METRICS_ONLY:
         try:
@@ -183,6 +221,11 @@ def run_experiment_spec_file(
 
 
 def _require_executable_experiment(lowered: LoweredExperiment) -> None:
+    if lowered.model_contract.model_kind in {"nonlinear", "hybrid"}:
+        raise ExperimentSpecExecutionError(
+            "Nonlinear/hybrid experiment lowering is available in v0.4 phase 2, "
+            "but nonlinear/hybrid simulation execution is deferred to a later v0.4 phase."
+        )
     unsupported = unsupported_metric_names(lowered.metric_specs)
     if unsupported:
         names = ", ".join(unsupported)
@@ -239,7 +282,9 @@ def _require_executable_experiment(lowered: LoweredExperiment) -> None:
 
 __all__ = [
     "ExperimentRunResult",
+    "DynamicRunOutcome",
     "ExperimentMetricArtifact",
+    "ExperimentSpecDynamicExecutionError",
     "ExperimentSpecExecutionError",
     "ExperimentSpecMetricError",
     "prepare_experiment",

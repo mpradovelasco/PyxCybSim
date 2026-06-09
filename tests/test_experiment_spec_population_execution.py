@@ -264,6 +264,7 @@ def test_experiment_spec_code_does_not_contain_manual_simulation_loop() -> None:
     source = "\n".join(
         path.read_text(encoding="utf-8")
         for path in Path("core/scenarios/experiment_specs").glob("*.py")
+        if path.name != "dynamic.py"
     )
 
     assert "SimulationManager" not in source

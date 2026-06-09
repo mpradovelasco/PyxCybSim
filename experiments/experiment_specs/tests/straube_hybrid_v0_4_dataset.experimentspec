@@ -1,0 +1,51 @@
+EXPERIMENT: StraubeHybridV04Dataset
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model_hybrid
+kind: hybrid
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 0.5 h
+
+INITIAL:
+MD = 1e-9 mol
+MR = 1e-9 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN structural:
+
+STUDY:
+cohort nominal:
+  overrides:
+    F = 0.42
+  arms:
+    arm structural:
+      regimen = structural
+
+EXECUTION:
+engine = lin
+backend = serial
+return_params = true
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  variables:
+    MD = state:MD unit=mol label="Central drug amount"
+    MDR = state:MDR unit=mol label="Complex amount"

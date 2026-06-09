@@ -27,6 +27,8 @@ from .ir import (
     ExecutionMode,
     ExperimentSpec,
     MetricDecl,
+    ModelKind,
+    ModelRefDecl,
     OutputSourceKind,
     TimeGridKind,
 )
@@ -121,6 +123,40 @@ class LoweredMetricSpec:
 
 
 @dataclass(frozen=True)
+class LoweredDynamicRuntimeSpec:
+    """Inert runtime contract for future nonlinear/hybrid execution phases."""
+
+    model_kind: ModelKind
+    model_ref: ModelRefDecl
+    model_contract: ResolvedModelContract
+    state_names: tuple[str, ...]
+    input_names: tuple[str, ...]
+    observable_names: tuple[str, ...]
+    parameter_names: tuple[str, ...]
+    time_start: Any | None
+    time_end: Any | None
+    time_dt: Any | None
+    time_unit: str | None
+    time_grid: tuple[float, ...] | None
+    initial_state: Mapping[str, Any]
+    input_policy: Mapping[str, Any]
+    execution_policy: Mapping[str, Any]
+    metadata: Mapping[str, Any] = MappingProxyType({})
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "state_names", tuple(self.state_names))
+        object.__setattr__(self, "input_names", tuple(self.input_names))
+        object.__setattr__(self, "observable_names", tuple(self.observable_names))
+        object.__setattr__(self, "parameter_names", tuple(self.parameter_names))
+        if self.time_grid is not None:
+            object.__setattr__(self, "time_grid", tuple(float(value) for value in self.time_grid))
+        object.__setattr__(self, "initial_state", MappingProxyType(dict(self.initial_state)))
+        object.__setattr__(self, "input_policy", MappingProxyType(dict(self.input_policy)))
+        object.__setattr__(self, "execution_policy", MappingProxyType(dict(self.execution_policy)))
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+
+@dataclass(frozen=True)
 class LoweredExperiment:
     """Existing runtime specifications produced from one experiment IR."""
 
@@ -136,6 +172,7 @@ class LoweredExperiment:
     metric_specs: tuple[LoweredMetricSpec, ...]
     provenance: Mapping[str, Any]
     population_materialization: PopulationMaterialization | None = None
+    dynamic_runtime: LoweredDynamicRuntimeSpec | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "output_specs", tuple(self.output_specs))
@@ -200,7 +237,11 @@ def lower_experiment_spec(
             execution_policy,
             population_materialization=population_materialization,
         )
+        dynamic_runtime = None
         if spec.execution.mode == ExecutionMode.METRICS_ONLY:
+            sim_spec = None
+        elif contract.model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+            dynamic_runtime = _lower_dynamic_runtime_spec(spec, contract)
             sim_spec = None
         else:
             time_vector = _lower_time_grid(spec)
@@ -230,6 +271,7 @@ def lower_experiment_spec(
         metric_specs=metric_specs,
         provenance=_provenance(spec),
         population_materialization=population_materialization,
+        dynamic_runtime=dynamic_runtime,
     )
 
 
@@ -313,6 +355,66 @@ def _lower_initial_state(spec: ExperimentSpec, contract: ResolvedModelContract) 
             )
         values.append(value)
     return ureg.Quantity(np.asarray(values, dtype=float), unit)
+
+
+def _lower_dynamic_runtime_spec(
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+) -> LoweredDynamicRuntimeSpec:
+    """Lower nonlinear/hybrid declarations into an explicit inert contract."""
+
+    if spec.time is None:
+        raise ExperimentSpecLoweringError(
+            "TIME is required to lower nonlinear/hybrid runtime contracts."
+        )
+    if spec.initial is None:
+        raise ExperimentSpecLoweringError(
+            "INITIAL is required to lower nonlinear/hybrid runtime contracts."
+        )
+    time_vector = _lower_time_grid(spec)
+    time_magnitudes = getattr(time_vector, "magnitude", time_vector)
+    time_grid = tuple(float(value) for value in time_magnitudes)
+    input_policy = {
+        "bolus_mode": getattr(spec.input_options, "bolus_mode", None)
+        if spec.input_options is not None
+        else None,
+        "default_bolus_duration": getattr(spec.input_options, "default_bolus_duration", None)
+        if spec.input_options is not None
+        else None,
+        "compile_inputs_from": spec.execution.compile_inputs_from,
+    }
+    execution_policy = {
+        "mode": _decl_value(spec.execution.mode),
+        "engine": _decl_value(spec.execution.engine),
+        "backend": _decl_value(spec.execution.backend),
+        "group_by": spec.execution.group_by,
+        "return_params": spec.execution.return_params,
+    }
+    dose_event_count = sum(len(regimen.events) for regimen in spec.regimens)
+    return LoweredDynamicRuntimeSpec(
+        model_kind=ModelKind(contract.model_kind),
+        model_ref=spec.model,
+        model_contract=contract,
+        state_names=contract.state_names,
+        input_names=contract.input_names,
+        observable_names=contract.observable_names,
+        parameter_names=contract.parameter_names,
+        time_start=spec.time.start,
+        time_end=spec.time.end,
+        time_dt=spec.time.dt,
+        time_unit=spec.time.unit or spec.units.time,
+        time_grid=time_grid,
+        initial_state=spec.initial.values,
+        input_policy=input_policy,
+        execution_policy=execution_policy,
+        metadata={
+            "time_kind": spec.time.kind.value,
+            "include_end": spec.time.include_end,
+            "regimen_names": tuple(regimen.name for regimen in spec.regimens),
+            "dose_event_count": dose_event_count,
+            "study_cohorts": tuple(cohort.name for cohort in spec.study.cohorts),
+        },
+    )
 
 
 def _lower_input_options(spec: ExperimentSpec) -> Any:
@@ -575,9 +677,9 @@ def _lower_arm_specs(
             )
             for arm in cohort.arms
         )
-    if spec.version not in {"0.1.1", "0.2", "0.3"}:
+    if spec.version not in {"0.1.1", "0.2", "0.3", "0.4"}:
         raise ExperimentSpecLoweringError(
-            "Absolute dose assignment requires .experimentspec version 0.1.1, 0.2, or 0.3."
+            "Absolute dose assignment requires .experimentspec version 0.1.1, 0.2, 0.3, or 0.4."
         )
     unsupported = tuple(
         assignment.kind
@@ -899,6 +1001,10 @@ def _source_quantity(value: Any) -> Any:
         raise ExperimentSpecLoweringError(f"Could not parse source quantity {value!r}.") from exc
 
 
+def _decl_value(value: Any) -> Any:
+    return value.value if hasattr(value, "value") else value
+
+
 def _quantity_magnitude_in_default(value: Any, default_unit: str) -> float:
     units = importlib.import_module("core.ownSetting.units")
     return _quantity_magnitude(
@@ -949,6 +1055,7 @@ __all__ = [
     "ExperimentSpecLoweringError",
     "LoweredDatasetSpec",
     "LoweredDatasetVariableSpec",
+    "LoweredDynamicRuntimeSpec",
     "LoweredExperiment",
     "LoweredMetricSpec",
     "LoweredOutputSpec",

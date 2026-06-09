@@ -98,6 +98,26 @@
 - If an editing mechanism is blocked by permissions, report the blocked command and switch only to a supported PowerShell or Python path inside the workspace. Do not treat the failure as a project-code problem.
 - If a command fails because Node.js, npm/npx, Bash/sh, or POSIX utilities are unavailable, classify it as an unsupported-toolchain or shell-portability issue, not as a scientific/modeling failure.
 
+
+## Codex Windows sandbox and managed-escalation policy
+
+<!-- pyxcybsim-codex-windows-sandbox-v1 -->
+
+- Primary validated Codex configuration for native Windows work on this repository:
+
+  ```toml
+  sandbox_mode = "workspace-write"
+
+  [windows]
+  sandbox = "elevated"
+  ```
+
+- In this configuration, the normal restricted sandbox user may fail to enter the real repository path or to launch Conda directly. Errors such as `Access denied`, `Set-Location denied`, `conda.exe` denied, or `CreateProcessWithLogonW failed: 5` are permission/sandbox-operation signals, not project-code failures.
+- For validation commands, environment checks, pytest, notebook execution, generated-code tools, documentation helpers, and other repository-local tooling, retry through Codex managed escalation before changing project code or recommending a different sandbox mode.
+- Treat successful execution through managed escalation as valid expected operation when the command runs from the repository root, uses `om_env`, preserves `workspace-write`, and leaves `git status --short` clean.
+- Do not recommend `danger-full-access`, broad ACL weakening, or global permission workarounds as routine fixes. Use the narrowest managed escalation needed for the command.
+- If a command still fails after managed escalation, report the exact command, exit code, sandbox user, elevated user if shown, current working directory, and whether the failure is permissions/sandbox, Conda/environment, stale test/API mismatch, missing source, or production-code regression.
+
 ## Canonical validation matrix
 
 Use the narrowest validation compatible with the change.

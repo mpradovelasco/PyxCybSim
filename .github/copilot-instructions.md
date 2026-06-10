@@ -4,6 +4,7 @@
 
 - Prefer clear, modular, scalable designs over quick fixes.
 - Preserve separation of concerns between:
+  - declarative model and experiment specifications
   - model definition
   - system instantiation
   - numerical execution
@@ -38,21 +39,45 @@
 
 - Before proposing or applying edits, identify the affected architectural layer(s):
   - foundations: units, utilities, LTI/NL/hybrid primitives
-  - domain models: concrete PK/PBPK model definitions
+  - declarative model specs: `core/models_py/model_specs/*.modelspec` and `core/models_py/specs/`
+  - domain models: concrete hand-written or generated PK/PBPK model definitions
   - scenarios/inputs: dose events, input options, input compilation, preprocessing, grouping
+  - declarative experiment specs: `.experimentspec` sources and `core/scenarios/experiment_specs/`
   - scenarios/execution: engines, runners, sweeps, study API
   - datasets/export
   - metrics and R/PKNCA integration
   - tools/agent and other developer tooling
-- Respect the pipeline when reasoning across layers:
+- Respect the executable pipeline when reasoning across layers:
 
   ```text
   dose_events -> compiled inputs -> SimulationManager / runners -> datasets -> metrics
   ```
 
+- Respect the declarative model pipeline:
+
+  ```text
+  .modelspec -> parser/IR -> validation -> lowering -> codegen -> generated model module -> simulation
+  ```
+
+- Respect the declarative experiment pipeline:
+
+  ```text
+  .experimentspec -> parser/IR -> validation/model binding -> lowering -> cases/execution -> datasets/metrics
+  ```
+
 - Do not move orchestration, study, dataset, or metrics concerns into model modules.
-- Do not move model-definition concerns into execution engines or datasets.
+- Do not move model-definition concerns into execution engines, datasets, or experiment specifications.
 - Do not convert environment failures into project-code changes.
+
+
+## Declarative specification policy
+
+- Treat `.modelspec` and `.experimentspec` files as declarative sources, not executable Python.
+- For model specs, preserve declaration order, units, state/input names, observables, dimensional checks, and `K[dest, origin]`.
+- For experiment specs, preserve experiment structure, model references, unit context, time grid, initial states, regimens, cohorts, arms, grids, execution policy, outputs, datasets, metrics, and metadata semantics.
+- Parsing must build declarations and diagnostics only. Validation must reject invalid semantics without mutating scientific meaning. Lowering may materialize executable plans but must not rewrite source declarations silently.
+- Do not edit generated model modules, lowered experiment plans, datasets, or notebooks when the source declaration, parser, validator, lowering, codegen, or model-binding layer is the root cause.
+- Keep `.experimentspec` logic model-agnostic where possible: it may bind declared model contracts, but it must not define model dynamics or embed notebook-only analysis.
 
 ## Agent execution command contract
 
@@ -127,6 +152,8 @@ Use the narrowest validation compatible with the change.
 | environment sanity | `conda run --no-capture-output -n om_env python tools/agent/env_check.py` |
 | import-origin sanity after branch/checkout changes | `conda run --no-capture-output -n om_env python -c "<core-origin check>"`; if it fails, run `conda run --no-capture-output -n om_env python tools/agent/install_editable.py --no-deps` |
 | pure Python module, narrow change | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths <test-paths>` |
+| model-spec DSL or `.modelspec` change | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_model_spec_*.py` |
+| experiment-spec DSL or `.experimentspec` change | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_*.py` |
 | pure Python cross-layer change | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox-integration --paths <test-paths>` |
 | broad safe local validation | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox` |
 | notebook inspection without modification | `conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs` |
@@ -142,6 +169,7 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 ## Model-module generation policy
 
 - When asked to create or revise a model `.py` file, stay in the model-definition layer unless the user explicitly requests broader changes.
+- If the module is generated from a `.modelspec`, modify the declaration or generator first unless the user explicitly asks for a generated-file patch.
 - Inspect the referenced template and all user-named source modules before proposing edits.
 - Preserve the public PyxCybSim construction pattern for the requested model class:
   - LTI: parameter dataclass + `nominal_params()` + top-level matrix builder + `make_model()`
@@ -490,6 +518,7 @@ If import origin cannot be made to match the current checkout, stop and report:
 ## Project-specific safeguards
 
 - In PyxCybSim, preserve the separation between:
+  - declarative model and experiment specifications
   - reusable model templates
   - realized systems
   - simulation specifications
@@ -497,6 +526,7 @@ If import origin cannot be made to match the current checkout, stop and report:
   - exported datasets and metrics
 - Never silently convert or reinterpret time, amount, concentration, input rate, or state units.
 - Do not merge orchestration concerns into model definitions.
+- Do not merge `.experimentspec` parsing/lowering concerns into engines, datasets, metrics, or model modules.
 - In notebooks, prefer examples that can later migrate into reusable modules.
 
 ## LTI-template conventions

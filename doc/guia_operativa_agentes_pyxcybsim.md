@@ -112,6 +112,7 @@ tools/
     inspect_notebook.py
     check_notebook_portability.py
     install_editable.py
+    generate_model_from_spec.py     # .modelspec -> generated model module
 ```
 
 ### 5.1 `env_check.py`
@@ -231,11 +232,28 @@ conda run --no-capture-output -n om_env python tools/agent/install_editable.py
 
 Después repetir la comprobación de origen de importación.
 
+### 5.8 `generate_model_from_spec.py`
+
+Es el wrapper operativo para generar módulos Python derivados de `.modelspec`:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/generate_model_from_spec.py core/models_py/model_specs/<model>.modelspec --overwrite
+```
+
+Reglas:
+
+- usarlo para `.modelspec` -> `core/models_py/models/*.py` cuando se solicite generación;
+- no editar módulos generados a mano si la fuente de verdad es el `.modelspec`;
+- validar después con tests focales de parser/validator/lowering/codegen o import/build del modelo generado;
+- no usarlo para `.experimentspec`: todavía no hay script equivalente de generación de experimentos.
+
 ## 6. Matriz de validación recomendada
 
 | Tipo de cambio | Validación mínima |
 |---|---|
 | Solo documentación/prompt | Revisión estática; no requiere tests salvo que toque comandos ejecutables. |
+| `.modelspec` | Parse/validate/lower del fichero; si se genera módulo, usar `generate_model_from_spec.py` cuando exista + tests focales. |
+| `.experimentspec` | Parse/validate/model-bound/lower del fichero; ejecución con `run_experiment_spec_file` solo si se pide o se cambia ejecución/datasets/métricas. |
 | Módulo Python puro | `env_check.py` + `run_tests.py --scope sandbox --paths <tests>`. |
 | Cambio cross-layer puro | `run_tests.py --scope sandbox-integration` o paths focales. |
 | Notebook sin runtime externo | `inspect_notebook.py` si procede + `run_notebook.py --clear-first --inplace`. |
@@ -308,6 +326,13 @@ Composición conceptual:
 4. **Acción:** comenzar, extender, revisar, refactorizar o cerrar sesión.
 
 Ejemplos:
+
+```text
+/create-model-linear-spec
+/create-model-nonlinear-hybrid-spec
+/create-experiment-spec
+/flow-study
+```
 
 ```text
 /model-straube-lti
@@ -509,9 +534,48 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 | Trabajo largo con varias decisiones | aider directo o Codex con archivos editables explícitos. |
 | Selección de prompt files | Consultar `doc/guia_prompt_files_copilot_codex.md`. |
 
-## 15. Flujos prácticos recomendados
+## 15. Flujos declarativos de modelos y experimentos
 
-### 15.1 Revisar o corregir un módulo Python
+### 15.1 Crear o actualizar un `.modelspec`
+
+Usar:
+
+```text
+.github/copilot-instructions.md
+.github/prompts/create-model-linear-spec.prompt.md
+# o
+.github/prompts/create-model-nonlinear-hybrid-spec.prompt.md
+```
+
+Si se solicita el módulo Python derivado y el wrapper existe:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/generate_model_from_spec.py core/models_py/model_specs/<model>.modelspec --overwrite
+```
+
+Después validar con tests focales de `tests/test_model_spec_*` o import/build del modelo generado.
+
+### 15.2 Crear o actualizar un `.experimentspec`
+
+Usar:
+
+```text
+.github/copilot-instructions.md
+.github/prompts/create-experiment-spec.prompt.md
+.github/prompts/<flujo dominante>.prompt.md
+```
+
+Validación mínima directa:
+
+```powershell
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; from core.scenarios.experiment_specs import parse_experiment_spec_file, validate_experiment_spec, validate_experiment_spec_model_bound, lower_experiment_spec; p=Path(r'<SPEC_PATH>'); spec=parse_experiment_spec_file(p); r=validate_experiment_spec(spec); rb=validate_experiment_spec_model_bound(spec); lowered=lower_experiment_spec(spec); print(spec.name, r.ok, rb.ok, len(lowered.dataset_specs), len(lowered.metric_specs))"
+```
+
+No existe todavía un `generate_experiment_from_spec.py`; la ejecución debe usar las APIs implementadas (`run_experiment_spec` / `run_experiment_spec_file`) y solo cuando proceda.
+
+## 16. Flujos prácticos recomendados
+
+### 16.1 Revisar o corregir un módulo Python
 
 1. Leer módulos implicados y reconstruir el pipeline.
 2. Aplicar el cambio mínimo.
@@ -523,7 +587,7 @@ conda run --no-capture-output -n om_env python tools/agent/env_check.py
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_nombre.py
 ```
 
-### 15.2 Revisar un notebook con fallo
+### 16.2 Revisar un notebook con fallo
 
 1. Inspeccionar errores guardados.
 2. Identificar la primera celda fallida real.
@@ -535,7 +599,7 @@ conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py e
 conda run --no-capture-output -n om_env python tools/agent/run_notebook.py experiments/VdStudy/notebook.ipynb --clear-first --inplace
 ```
 
-### 15.3 Revisar un notebook con PKNCA
+### 16.3 Revisar un notebook con PKNCA
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/run_notebook.py experiments/VdStudy/notebook.ipynb --clear-first --inplace --preflight r --preflight pknca
@@ -543,14 +607,14 @@ conda run --no-capture-output -n om_env python tools/agent/run_notebook.py exper
 
 Si falla, reportar si el fallo procede de R, `rpy2`, paquete PKNCA, datos exportados, unidades o código Python.
 
-### 15.4 Revisar FMU/OpenModelica
+### 16.4 Revisar FMU/OpenModelica
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_fmu_interface.py tests/test_fmu_run_smoke.py
 ```
 
-### 15.5 Cierre de sesión larga
+### 16.5 Cierre de sesión larga
 
 Usar un prompt `session-*` y guardar un resumen bajo:
 
@@ -560,7 +624,7 @@ notes/session-compress/
 
 El resumen debe incluir objetivo, capas afectadas, archivos leídos/modificados, comandos, exit codes, logs, riesgos, supuestos y siguiente paso recomendado.
 
-## 16. Migración de documentos
+## 17. Migración de documentos
 
 Estado recomendado:
 
@@ -582,7 +646,7 @@ Archivo `doc/AI_SHELL_POWERSHELL_COMMANDS.md`:
 - su contenido útil queda resumido en la sección 11;
 - puede conservarse solo si actúa como documentación técnica de instalación de scripts concretos bajo `ai-shell/bin/`, no como guía operativa general.
 
-## 17. Regla de oro
+## 18. Regla de oro
 
 Para cualquier tarea de agente en PyxCybSim:
 

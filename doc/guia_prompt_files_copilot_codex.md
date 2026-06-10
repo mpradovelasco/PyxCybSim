@@ -51,7 +51,8 @@ Estos definen **qué tipo de objeto se va a tocar**.
 | `module-*` | Módulos Python reutilizables: crear, extender, revisar. | Crear o arreglar notebooks completos. |
 | `notebook-*` | Crear notebooks desde módulos o editar notebooks existentes con cambios localizados. | Refactorizar módulos fuente. |
 | `review-*-nb` | Revisar notebooks ya existentes, fallidos o científicamente sospechosos. | Crear modelos o rediseñar módulos salvo causa demostrada. |
-| `create-model-*` | Crear módulos de modelos específicos LTI/NL/híbridos. | Notebooks de análisis. |
+| `create-model-*` | Crear módulos o especificaciones declarativas de modelos. | Notebooks de análisis. |
+| `create-experiment-spec` | Crear o revisar experimentos declarativos `.experimentspec`. | Modelos estructurales, notebooks o módulos Python directos. |
 | `session-*` | Cerrar, reanudar o transferir contexto. | Implementar cambios de código. |
 
 ### 2.3 Prompts de capa o workflow
@@ -119,6 +120,8 @@ Antes de llamar a un agente, decide en este orden:
 | Módulo Python nuevo | `module-create-python.prompt.md` |
 | Módulo Python existente | `module-extend-python.prompt.md` o `module-review-python.prompt.md` |
 | Modelo Python nuevo | `create-model-*.prompt.md` + `flow-create-model-py.prompt.md` |
+| Modelo declarativo `.modelspec` | `create-model-linear-spec.prompt.md` o `create-model-nonlinear-hybrid-spec.prompt.md` |
+| Experimento declarativo `.experimentspec` | `create-experiment-spec.prompt.md` + flujo dominante (`flow-study`, `flow-sweeps`, `flow-datasets`, `flow-metrics-lti`, etc.) |
 | Notebook nuevo desde un módulo | `notebook-model-evaluation-from-module.prompt.md` |
 | Notebook baseline compacto | `notebook-baseline-evaluation-from-module.prompt.md` |
 | Notebook existente a extender/modificar localmente | `notebook-edit.prompt.md` + `action-extend.prompt.md` |
@@ -136,7 +139,7 @@ Antes de llamar a un agente, decide en este orden:
 | Simulación NL | `flow-sim-nl.prompt.md` |
 | Simulación híbrida/split | `flow-sim-hybrid.prompt.md` |
 | Sweeps/runners | `flow-sweeps.prompt.md` |
-| Study API | `flow-study.prompt.md` |
+| Study API / `.experimentspec` | `flow-study.prompt.md`; para crear el fichero declarativo usar además `create-experiment-spec.prompt.md` |
 | Datasets/export | `flow-datasets.prompt.md` |
 | Métricas LTI/PK | `flow-metrics-lti.prompt.md` |
 | PKNCA/R | `flow-pknca.prompt.md` |
@@ -154,6 +157,8 @@ Antes de llamar a un agente, decide en este orden:
 
 | Artefacto/capa | Validación típica |
 |---|---|
+| `.modelspec` | Parse/validate/lower del fichero; si se genera módulo, usar `tools/agent/generate_model_from_spec.py` y tests focales. |
+| `.experimentspec` | Parse/validate/model-bound/lower del fichero; ejecución con `run_experiment_spec_file` solo si la tarea lo pide. |
 | Módulo Python | `tools/agent/run_tests.py` con tests focales. |
 | Notebook | `tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs` + `tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace`. |
 | Notebook fallido | `inspect_notebook.py` para localizar fallo + `run_notebook.py`. |
@@ -298,6 +303,8 @@ No adecuado para:
 * modelos Python escritos directamente;
 * notebooks, escenarios, datasets, métricas, PKNCA, covariables poblacionales o lógica de régimen.
 
+Si se solicita generar el módulo Python derivado, usar la capa operativa `tools/agent/generate_model_from_spec.py` cuando esté disponible, no escribir el módulo generado a mano.
+
 ### 4.4.x `create-model-nonlinear-hybrid-spec.prompt.md`
 
 Úsalo para crear o revisar especificaciones declarativas `.modelspec` de modelos `TYPE: nonlinear`, con o sin bloque híbrido explícito.
@@ -316,6 +323,34 @@ No adecuado para:
 * modelos lineales, que deben usar `create-model-linear-spec.prompt.md`;
 * modelos Python escritos directamente;
 * notebooks, escenarios, datasets, métricas, PKNCA o lógica poblacional.
+
+### 4.4.x `create-experiment-spec.prompt.md`
+
+Úsalo para crear o revisar especificaciones declarativas `.experimentspec` de experimentos in silico.
+
+Debe producir como fuente de verdad un fichero `.experimentspec`, no un notebook ni un script Python. La especificación puede declarar modelo enlazado, unidades, tiempo, estados iniciales, regímenes, cohortes, arms, grids, ejecución, outputs, datasets, métricas, población o entradas dinámicas según la versión soportada por `core/scenarios/experiment_specs`.
+
+Adecuado para:
+
+* estudios declarativos sobre modelos PyxCybSim existentes;
+* grids de dosis, cohorts, arms y regimens;
+* datasets long, dose-events, NONMEM/PKNCA y métricas declarativas cuando estén soportadas;
+* experimentos reproducibles que deban bajar a `run_experiment_spec[_file]`.
+
+No adecuado para:
+
+* declarar ecuaciones estructurales de modelos, que pertenecen a `.modelspec`;
+* generar módulos Python de modelo;
+* notebooks de análisis;
+* callables Python arbitrarios o lógica de simulación manual.
+
+Validación típica:
+
+```powershell
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; from core.scenarios.experiment_specs import parse_experiment_spec_file, validate_experiment_spec, validate_experiment_spec_model_bound, lower_experiment_spec; p=Path(r'<SPEC_PATH>'); spec=parse_experiment_spec_file(p); r=validate_experiment_spec(spec); rb=validate_experiment_spec_model_bound(spec); lowered=lower_experiment_spec(spec); print(spec.name, r.ok, rb.ok, len(lowered.dataset_specs), len(lowered.metric_specs))"
+```
+
+No existe todavía un script equivalente a `generate_model_from_spec.py` para `.experimentspec`.
 
 
 ### 4.4 `create-model-lti.prompt.md`
@@ -988,6 +1023,9 @@ Validation:
 
 | Tarea frecuente | Combinación recomendada |
 |---|---|
+| Crear modelo declarativo lineal | `create-model-linear-spec` |
+| Crear modelo declarativo no lineal/híbrido | `create-model-nonlinear-hybrid-spec` |
+| Crear experimento declarativo | `create-experiment-spec` + flujo dominante (`flow-study`, `flow-datasets`, `flow-metrics-lti`, etc.) |
 | Crear modelo LTI genérico | `module-create-python` + `flow-create-model-py` + `create-model-lti` |
 | Crear modelo mamilar | `module-create-python` + `flow-create-model-py` + `create-model-lti-mammillary` |
 | Crear modelo PBPK-FLT | `module-create-python` + `flow-create-model-py` + `create-model-lti-pbpk-flt` |
@@ -1168,7 +1206,32 @@ Validation:
 conda run -n om_env python tools/agent/run_notebook.py <new_notebook.ipynb> --clear-first --inplace
 ```
 
-### 11.5 Plantilla para editar un notebook existente
+### 11.5 Plantilla para crear `.experimentspec`
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/create-experiment-spec.prompt.md
+- .github/prompts/<dominant-flow>.prompt.md
+
+Editable files:
+- experiments/experiment_specs/<experiment>.experimentspec
+
+Context files:
+- core/models_py/models/<model>.py
+- core/models_py/model_specs/<model>.modelspec, if the model is generated
+
+Task:
+Create a declarative in-silico experiment specification.
+Use only implemented `.experimentspec` language features.
+Do not write notebooks, ad-hoc Python execution scripts, or arbitrary callables.
+
+Validation:
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; from core.scenarios.experiment_specs import parse_experiment_spec_file, validate_experiment_spec, validate_experiment_spec_model_bound, lower_experiment_spec; p=Path(r'<SPEC_PATH>'); spec=parse_experiment_spec_file(p); r=validate_experiment_spec(spec); rb=validate_experiment_spec_model_bound(spec); lowered=lower_experiment_spec(spec); print(spec.name, r.ok, rb.ok, len(lowered.dataset_specs), len(lowered.metric_specs))"
+Report command, exit code and log path if available.
+```
+
+### 11.6 Plantilla para editar un notebook existente
 
 ```text
 Read and follow:
@@ -1194,7 +1257,7 @@ conda run -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-
 Report command, exit code and log path.
 ```
 
-### 11.5 Plantilla para cierre de sesión
+### 11.7 Plantilla para cierre de sesión
 
 ```text
 Read and follow:

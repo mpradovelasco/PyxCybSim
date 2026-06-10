@@ -14,6 +14,7 @@
 # 02_declarative_model_specs.txt
 # 02_domain_models.txt
 # 03_scenarios_inputs.txt
+# 04_declarative_experiment_specs.txt
 # 04_scenarios_execution.txt
 # 05_metrics_r.txt
 # 06_optional_llm_modelica.txt si procede
@@ -63,6 +64,7 @@ class BundleSpec:
 DEFAULT_SOURCE_SUFFIXES = (
     ".py",
     ".modelspec",
+    ".experimentspec",
 )
 
 DEFAULT_EXCLUDES = (
@@ -247,6 +249,28 @@ def make_bundle_specs(
             exclude_globs=DEFAULT_EXCLUDES,
         ),
         BundleSpec(
+            name="04_declarative_experiment_specs",
+            description=(
+                "Capa declarativa de especificación de experimentos in silico: "
+                "IR, parser, validación, lowering, binding dinámico y contratos "
+                "de ejecución declarativa."
+            ),
+            include_globs=(
+                "core/scenarios/experiment_specs/*.py",
+                "core/scenarios/experiment_specs/**/*.py",
+                "core/scenarios/experiment_specs/*.experimentspec",
+                "core/scenarios/experiment_specs/**/*.experimentspec",
+            ),
+            exclude_globs=DEFAULT_EXCLUDES + (
+                "core/scenarios/experiment_specs/test_*.py",
+                "core/scenarios/experiment_specs/**/test_*.py",
+                "core/scenarios/experiment_specs/tests/*",
+                "core/scenarios/experiment_specs/tests/**/*",
+                "core/scenarios/experiment_specs/**/tests/*",
+                "core/scenarios/experiment_specs/**/tests/**/*",
+            ),
+        ),
+        BundleSpec(
             name="04_scenarios_execution",
             description=(
                 "Ejecución y orquestación de simulaciones: engines, runners, sweeps, "
@@ -320,6 +344,7 @@ def make_bundle_specs(
                     "tests/**/*.py",
                     "core/**/tests/*.py",
                     "core/**/tests/**/*.py",
+                    "core/**/test_*.py",
                 ),
                 exclude_globs=DEFAULT_EXCLUDES,
             )
@@ -432,7 +457,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=None,
         help=(
             "Source suffix to consider for bundles and 99_unassigned. "
-            "May be repeated. Defaults to .py and .modelspec."
+            "May be repeated. Defaults to .py, .modelspec and .experimentspec."
         ),
     )
     return parser.parse_args(argv)

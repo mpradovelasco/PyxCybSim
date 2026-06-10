@@ -30,11 +30,24 @@ Workflow prompt files live in:
 
 Do not duplicate or rewrite those prompts. When a task names a workflow, read the corresponding `.github/prompts/*.prompt.md` file and apply it.
 
+## Declarative source policy
+
+PyxCybSim has two declarative source families:
+
+- model specifications: `core/models_py/model_specs/*.modelspec` with implementation under `core/models_py/specs/`;
+- experiment specifications: `.experimentspec` sources lowered through `core/scenarios/experiment_specs/`.
+
+Treat these files as source declarations, not Python. Do not repair generated or lowered artifacts when the declaration, parser, validator, lowering layer, or binding layer is the root cause.
+
+
 ## Validation policy
 
 Use canonical wrappers under `tools/agent/`.
 
 Do not replace them with ad-hoc `pytest` or `nbconvert` commands unless explicitly requested.
+
+For `.modelspec` or `core/models_py/specs` changes, prefer focused `tests/test_model_spec_*.py` validation. For `.experimentspec` or `core/scenarios/experiment_specs` changes, prefer focused `tests/test_experiment_spec_*.py` validation. Use `tools/agent/run_tests.py` with the narrowest relevant paths.
+
 
 Typical commands:
 

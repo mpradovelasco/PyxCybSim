@@ -28,6 +28,10 @@ from .ir import (
     DoseAssignmentDecl,
     DoseEventDecl,
     DoseEventKind,
+    DynamicInfusionDecl,
+    DynamicInputDecl,
+    DynamicInputKind,
+    DynamicStateJumpDecl,
     ExecutionDecl,
     ExecutionMode,
     ExperimentEngine,
@@ -65,6 +69,8 @@ _SUPPORTED_SECTIONS = {
     "TIME",
     "INITIAL",
     "INPUT_OPTIONS",
+    "DYNAMIC_INPUT",
+    "DYNAMIC_STATE_JUMPS",
     "REGIMENS",
     "STUDY",
     "EXECUTION",
@@ -166,6 +172,19 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
             _first(sections["METRICS"]),
             section="METRICS",
         )
+    if "DYNAMIC_INPUT" in sections and version != "0.4":
+        context.error(
+            f"DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4, not VERSION: {version}.",
+            _first(sections["DYNAMIC_INPUT"]),
+            section="DYNAMIC_INPUT",
+        )
+    if "DYNAMIC_STATE_JUMPS" in sections and version != "0.4":
+        context.error(
+            "DYNAMIC_STATE_JUMPS is supported in .experimentspec VERSION: 0.4, "
+            f"not VERSION: {version}.",
+            _first(sections["DYNAMIC_STATE_JUMPS"]),
+            section="DYNAMIC_STATE_JUMPS",
+        )
 
     return ExperimentSpec(
         name=experiment_name,
@@ -179,6 +198,10 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
         study=_parse_study(sections["STUDY"], context),
         execution=_parse_execution(sections["EXECUTION"], context),
         outputs=_parse_outputs(sections.get("OUTPUTS"), context),
+        dynamic_input=_parse_dynamic_input(sections.get("DYNAMIC_INPUT"), context),
+        dynamic_state_jumps=_parse_dynamic_state_jumps(
+            sections.get("DYNAMIC_STATE_JUMPS"), context
+        ),
         datasets=_parse_datasets(sections.get("DATASETS"), context),
         metrics=_parse_metrics(sections.get("METRICS"), context),
         covariates=_parse_covariates(sections.get("COVARIATES"), context),
@@ -377,6 +400,262 @@ def _parse_input_options(
         bolus_mode=str(values["bolus_mode"]),
         default_bolus_duration=values.get("default_bolus_dt"),
     )
+
+
+def _parse_dynamic_input(
+    lines: tuple[_Line, ...] | None, context: _Context
+) -> DynamicInputDecl | None:
+    if lines is None:
+        return None
+    values: dict[str, object] = {}
+    input_values: dict[str, object] | None = None
+    input_units: dict[str, str | None] = {}
+    infusions: tuple[DynamicInfusionDecl, ...] = ()
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if line.indent != 0:
+            context.error(
+                "Expected DYNAMIC_INPUT declaration at zero indentation.",
+                line,
+                section="DYNAMIC_INPUT",
+            )
+        if line.text.lower() == "values:":
+            if input_values is not None:
+                context.error(
+                    "Duplicate DYNAMIC_INPUT values block.", line, section="DYNAMIC_INPUT"
+                )
+            block, index = _indented_block(lines, index)
+            input_values = {}
+            for value_line in block:
+                assignment = _assignment(value_line)
+                if assignment is None:
+                    context.error(
+                        "DYNAMIC_INPUT values must use input_name = value syntax.",
+                        value_line,
+                        section="DYNAMIC_INPUT",
+                    )
+                name, raw_value = assignment
+                _store_unique(input_values, name, raw_value, value_line, context, "DYNAMIC_INPUT")
+                if str(raw_value).startswith("["):
+                    parsed_values, unit = _parse_list_value(
+                        str(raw_value), value_line, context, "DYNAMIC_INPUT"
+                    )
+                    input_values[name] = parsed_values
+                    input_units[name] = unit
+                else:
+                    input_units[name] = None
+            continue
+        if line.text.lower() == "events:":
+            if infusions:
+                context.error(
+                    "Duplicate DYNAMIC_INPUT events block.", line, section="DYNAMIC_INPUT"
+                )
+            block, index = _indented_block(lines, index)
+            infusions = _parse_dynamic_input_events(block, context)
+            continue
+        assignment = _assignment(line)
+        if assignment is None:
+            context.error(
+                "Expected key = value declaration in DYNAMIC_INPUT.",
+                line,
+                section="DYNAMIC_INPUT",
+            )
+        _store_unique(values, assignment[0], assignment[1], line, context, "DYNAMIC_INPUT")
+        index += 1
+    _require_keys(values, ("kind",), lines, context, section="DYNAMIC_INPUT")
+    _reject_unknown_keys(values, {"kind", "times"}, lines, context, section="DYNAMIC_INPUT")
+    try:
+        kind = DynamicInputKind(str(values["kind"]).lower())
+    except ValueError:
+        context.error(
+            "Unsupported DYNAMIC_INPUT kind; expected constant, piecewise_constant, or infusion.",
+            _first(lines),
+            section="DYNAMIC_INPUT",
+        )
+    if kind is DynamicInputKind.ZERO:
+        context.error(
+            "DYNAMIC_INPUT kind zero is reserved for implicit lowering; omit the block instead.",
+            _first(lines),
+            section="DYNAMIC_INPUT",
+        )
+    if kind is DynamicInputKind.INFUSION:
+        if input_values is not None:
+            context.error(
+                "DYNAMIC_INPUT kind infusion does not accept a values block.",
+                _first(lines),
+                section="DYNAMIC_INPUT",
+            )
+        if "times" in values:
+            context.error(
+                "DYNAMIC_INPUT kind infusion does not accept times.",
+                _first(lines),
+                section="DYNAMIC_INPUT",
+            )
+        if not infusions:
+            context.error(
+                "DYNAMIC_INPUT kind infusion requires an events block.",
+                _first(lines),
+                section="DYNAMIC_INPUT",
+            )
+        return DynamicInputDecl(kind=kind, infusions=infusions)
+    if input_values is None:
+        context.error(
+            "DYNAMIC_INPUT requires a values block.", _first(lines), section="DYNAMIC_INPUT"
+        )
+    if infusions:
+        context.error(
+            "DYNAMIC_INPUT events are supported only with kind = infusion.",
+            _first(lines),
+            section="DYNAMIC_INPUT",
+        )
+    times: tuple[str, ...] = ()
+    time_unit: str | None = None
+    if "times" in values:
+        times, time_unit = _parse_list_value(
+            str(values["times"]), _first(lines), context, "DYNAMIC_INPUT"
+        )
+    elif kind is DynamicInputKind.PIECEWISE_CONSTANT:
+        context.error(
+            "DYNAMIC_INPUT kind piecewise_constant requires times.",
+            _first(lines),
+            section="DYNAMIC_INPUT",
+        )
+    if kind is DynamicInputKind.CONSTANT and "times" in values:
+        context.error(
+            "DYNAMIC_INPUT kind constant does not accept times.",
+            _first(lines),
+            section="DYNAMIC_INPUT",
+        )
+    return DynamicInputDecl(
+        kind=kind,
+        values=input_values,
+        value_units=input_units,
+        times=times,
+        time_unit=time_unit,
+    )
+
+
+def _parse_dynamic_input_events(
+    lines: tuple[_Line, ...],
+    context: _Context,
+) -> tuple[DynamicInfusionDecl, ...]:
+    infusions: list[DynamicInfusionDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"infusion\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if match is None:
+            context.error(
+                "Expected infusion <name>: declaration in DYNAMIC_INPUT events.",
+                header,
+                section="DYNAMIC_INPUT",
+            )
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "dynamic infusion", "DYNAMIC_INPUT")
+        index += 1
+        body: list[_Line] = []
+        while index < len(lines) and lines[index].indent > header.indent:
+            body.append(lines[index])
+            index += 1
+        if not body:
+            context.error(
+                f"DYNAMIC_INPUT infusion {name!r} requires assignments.",
+                header,
+                section="DYNAMIC_INPUT",
+            )
+        body_lines = tuple(body)
+        assignments = _parse_assignments(body_lines, context, section="DYNAMIC_INPUT")
+        _require_keys(
+            assignments,
+            ("input", "start", "duration"),
+            body_lines,
+            context,
+            section="DYNAMIC_INPUT",
+        )
+        _reject_unknown_keys(
+            assignments,
+            {"input", "start", "duration", "amount", "rate"},
+            body_lines,
+            context,
+            section="DYNAMIC_INPUT",
+        )
+        if "amount" not in assignments and "rate" not in assignments:
+            context.error(
+                f"DYNAMIC_INPUT infusion {name!r} requires amount or rate.",
+                header,
+                section="DYNAMIC_INPUT",
+            )
+        infusions.append(
+            DynamicInfusionDecl(
+                name=name,
+                input=str(assignments["input"]),
+                start=assignments["start"],
+                duration=assignments["duration"],
+                amount=assignments.get("amount"),
+                rate=assignments.get("rate"),
+            )
+        )
+    return tuple(infusions)
+
+
+def _parse_dynamic_state_jumps(
+    lines: tuple[_Line, ...] | None,
+    context: _Context,
+) -> tuple[DynamicStateJumpDecl, ...]:
+    if lines is None:
+        return ()
+    jumps: list[DynamicStateJumpDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"jump\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error(
+                "Expected jump <name>: declaration.",
+                header,
+                section="DYNAMIC_STATE_JUMPS",
+            )
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "dynamic state jump", "DYNAMIC_STATE_JUMPS")
+        index += 1
+        body: list[_Line] = []
+        while index < len(lines) and lines[index].indent > header.indent:
+            body.append(lines[index])
+            index += 1
+        if not body:
+            context.error(
+                f"DYNAMIC_STATE_JUMPS jump {name!r} requires assignments.",
+                header,
+                section="DYNAMIC_STATE_JUMPS",
+            )
+        body_lines = tuple(body)
+        assignments = _parse_assignments(body_lines, context, section="DYNAMIC_STATE_JUMPS")
+        _require_keys(
+            assignments,
+            ("target_state", "time", "amount"),
+            body_lines,
+            context,
+            section="DYNAMIC_STATE_JUMPS",
+        )
+        _reject_unknown_keys(
+            assignments,
+            {"target_state", "time", "amount"},
+            body_lines,
+            context,
+            section="DYNAMIC_STATE_JUMPS",
+        )
+        jumps.append(
+            DynamicStateJumpDecl(
+                name=name,
+                target_state=str(assignments["target_state"]),
+                time=assignments["time"],
+                amount=assignments["amount"],
+            )
+        )
+    return tuple(jumps)
 
 
 def _parse_regimens(lines: tuple[_Line, ...], context: _Context) -> tuple[RegimenDecl, ...]:
@@ -1081,6 +1360,7 @@ def _parse_datasets(lines: tuple[_Line, ...] | None, context: _Context) -> tuple
                 sample_times=sample_times,
                 tol=_parse_float(values.get("tol", "0"), _first(block), context, "DATASETS"),
                 interp=str(values.get("interp", "linear")).lower(),
+                interp_explicit="interp" in values,
                 include_failed=_parse_bool(
                     values.get("include_failed", "false"), _first(block), context, "DATASETS"
                 ),

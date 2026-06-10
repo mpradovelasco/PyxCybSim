@@ -12,6 +12,10 @@ from core.scenarios.experiment_specs import (
     DatasetVariableDecl,
     DiagnosticSeverity,
     DoseEventDecl,
+    DynamicInfusionDecl,
+    DynamicInputDecl,
+    DynamicInputKind,
+    DynamicStateJumpDecl,
     ExperimentSpecDiagnostic,
     ExperimentSpecValidationError,
     InitialStateDecl,
@@ -351,6 +355,215 @@ def test_validation_report_separates_severities() -> None:
     assert tuple(issue.message for issue in report.warnings) == ("warning",)
     assert tuple(issue.message for issue in report.infos) == ("info",)
     assert not report.ok
+
+
+def test_dynamic_input_rejected_before_v0_4() -> None:
+    invalid = replace(
+        _valid_spec(),
+        dynamic_input=DynamicInputDecl(
+            DynamicInputKind.CONSTANT,
+            values={"u": "1.0 mg/h"},
+        ),
+    )
+
+    assert any(
+        "DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4" in message
+        for message in _messages(invalid)
+    )
+
+
+def test_dynamic_input_static_rejects_nonfinite_values() -> None:
+    invalid = replace(
+        _valid_spec(),
+        version="0.4",
+        dynamic_input=DynamicInputDecl(
+            DynamicInputKind.CONSTANT,
+            values={"u": float("inf")},
+        ),
+    )
+
+    assert any("finite number" in message for message in _messages(invalid))
+
+
+def test_dynamic_input_static_rejects_nonincreasing_times() -> None:
+    invalid = replace(
+        _valid_spec(),
+        version="0.4",
+        dynamic_input=DynamicInputDecl(
+            DynamicInputKind.PIECEWISE_CONSTANT,
+            values={"u": ("0.0", "1.0", "0.0")},
+            value_units={"u": "mg/h"},
+            times=("0", "1", "1"),
+            time_unit="h",
+        ),
+    )
+
+    assert any("times must be strictly increasing" in message for message in _messages(invalid))
+
+
+def test_dynamic_input_static_rejects_malformed_series_length() -> None:
+    invalid = replace(
+        _valid_spec(),
+        version="0.4",
+        dynamic_input=DynamicInputDecl(
+            DynamicInputKind.PIECEWISE_CONSTANT,
+            values={"u": ("0.0", "1.0")},
+            value_units={"u": "mg/h"},
+            times=("0", "1", "2"),
+            time_unit="h",
+        ),
+    )
+
+    assert any("same length as times" in message for message in _messages(invalid))
+
+
+def test_dynamic_input_infusion_static_rejects_invalid_values() -> None:
+    invalid = replace(
+        _valid_spec(),
+        version="0.4",
+        dynamic_input=DynamicInputDecl(
+            DynamicInputKind.INFUSION,
+            infusions=(
+                DynamicInfusionDecl(
+                    name="dose1",
+                    input="u_c",
+                    start="0 h",
+                    duration="0 h",
+                    amount="-1 mg",
+                ),
+            ),
+        ),
+    )
+
+    messages = _messages(invalid)
+
+    assert any("duration must be positive" in message for message in messages)
+    assert any("amount must be non-negative" in message for message in messages)
+
+
+def test_dynamic_input_infusion_static_rejects_inconsistent_amount_and_rate() -> None:
+    invalid = replace(
+        _valid_spec(),
+        version="0.4",
+        dynamic_input=DynamicInputDecl(
+            DynamicInputKind.INFUSION,
+            infusions=(
+                DynamicInfusionDecl(
+                    name="dose1",
+                    input="u_c",
+                    start="0 h",
+                    duration="0.25 h",
+                    amount="10 mg",
+                    rate="10 mg/h",
+                ),
+            ),
+        ),
+    )
+
+    assert any("amount must equal rate * duration" in message for message in _messages(invalid))
+
+
+def test_dynamic_input_infusion_static_rejects_callable_like_source() -> None:
+    invalid = replace(
+        _valid_spec(),
+        version="0.4",
+        dynamic_input=DynamicInputDecl(
+            DynamicInputKind.INFUSION,
+            infusions=(
+                DynamicInfusionDecl(
+                    name="dose1",
+                    input="u_c",
+                    start="lambda t: t",
+                    duration="0.25 h",
+                    amount="10 mg",
+                ),
+            ),
+        ),
+    )
+
+    assert any(
+        "unsupported free or callable input syntax" in message for message in _messages(invalid)
+    )
+
+
+def test_dynamic_state_jumps_rejected_before_v0_4() -> None:
+    invalid = replace(
+        _valid_spec(),
+        dynamic_state_jumps=(
+            DynamicStateJumpDecl(
+                name="loading",
+                target_state="Ac",
+                time="0 h",
+                amount="1 mg",
+            ),
+        ),
+    )
+
+    assert any(
+        "DYNAMIC_STATE_JUMPS is supported in .experimentspec VERSION: 0.4" in message
+        for message in _messages(invalid)
+    )
+
+
+def test_dynamic_state_jumps_static_rejects_nonfinite_time_and_amount() -> None:
+    invalid = replace(
+        _valid_spec(),
+        version="0.4",
+        dynamic_state_jumps=(
+            DynamicStateJumpDecl(
+                name="bad_time",
+                target_state="Ac",
+                time=float("inf"),
+                amount="1 mg",
+            ),
+            DynamicStateJumpDecl(
+                name="bad_amount",
+                target_state="Ac",
+                time="0 h",
+                amount=float("nan"),
+            ),
+        ),
+    )
+    messages = _messages(invalid)
+
+    assert any("time must be finite" in message for message in messages)
+    assert any("amount must be finite" in message for message in messages)
+
+
+def test_dynamic_state_jumps_static_rejects_negative_amount() -> None:
+    invalid = replace(
+        _valid_spec(),
+        version="0.4",
+        dynamic_state_jumps=(
+            DynamicStateJumpDecl(
+                name="negative",
+                target_state="Ac",
+                time="0 h",
+                amount="-1 mg",
+            ),
+        ),
+    )
+
+    assert any("amount must be non-negative" in message for message in _messages(invalid))
+
+
+def test_dynamic_state_jumps_static_rejects_callable_like_source() -> None:
+    invalid = replace(
+        _valid_spec(),
+        version="0.4",
+        dynamic_state_jumps=(
+            DynamicStateJumpDecl(
+                name="callable",
+                target_state="Ac",
+                time="lambda t: t",
+                amount="1 mg",
+            ),
+        ),
+    )
+
+    assert any(
+        "unsupported free or callable input syntax" in message for message in _messages(invalid)
+    )
 
 
 def test_validation_error_carries_all_diagnostics() -> None:

@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import FrozenInstanceError
+import types
+from dataclasses import FrozenInstanceError, dataclass
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from core.scenarios.experiment_specs import (
+    DynamicInputKind,
     ExperimentSpecDatasetError,
     ExperimentSpecExecutionError,
     ExperimentSpecParseError,
@@ -146,12 +148,227 @@ parameters:
     )
 
 
+def _simple_tmdd_population_spec(*, seed: int = 12345) -> str:
+    return (
+        _simple_tmdd_execution_spec().replace(
+            """  overrides:
+    CL = 0.25 L/day
+""",
+            "",
+        )
+        + f"""
+COVARIATES:
+WT:
+  unit = kg
+  required = true
+
+POPULATION:
+sampling:
+  n = 3
+  seed = {seed}
+
+theta:
+  CL_pop = 0.25 L/day
+
+covariates:
+  WT ~ Normal(mean = 70 kg, sd = 5 kg)
+
+random_effects:
+  eta_CL ~ Normal(mean = 0, sd = 0.1)
+
+parameters:
+  CL = CL_pop * (WT / 70 kg)^0.75 * exp(eta_CL)
+"""
+    )
+
+
+def _simple_tmdd_population_dataset_spec(*, seed: int = 12345) -> str:
+    return (
+        _simple_tmdd_population_spec(seed=seed)
+        + """
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = subject_id
+  meta_cols = [subject_id, population_seed, covariate.WT, eta.eta_CL]
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+"""
+    )
+
+
+def _hybrid_population_spec() -> str:
+    return (
+        _straube_hybrid_execution_spec().replace(
+            """  overrides:
+    F = 0.42
+""",
+            "",
+        )
+        + """
+POPULATION:
+sampling:
+  n = 2
+  seed = 12345
+
+theta:
+  F_pop = 0.42
+
+parameters:
+  F = F_pop
+"""
+    )
+
+
 def _simple_tmdd_execution_spec() -> str:
     return EXECUTION_EXAMPLE_PATH.read_text(encoding="utf-8")
 
 
 def _straube_hybrid_execution_spec() -> str:
     return HYBRID_EXECUTION_EXAMPLE_PATH.read_text(encoding="utf-8")
+
+
+def _with_dynamic_input(source: str, block: str) -> str:
+    return source.replace("REGIMENS:", f"{block}\nREGIMENS:", 1)
+
+
+def _with_dynamic_state_jumps(source: str, block: str) -> str:
+    return source.replace("REGIMENS:", f"{block}\nREGIMENS:", 1)
+
+
+def _install_dynamic_observable_module(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    name: str,
+    kind: str,
+    evaluator: str = "normal",
+    expose_evaluator: bool = True,
+) -> str:
+    module = types.ModuleType(name)
+
+    @dataclass(frozen=True)
+    class Params:
+        k: float = 0.0
+
+    from core.ownSetting.units import ureg
+
+    def _observable(A: object, _t: object, _params: object) -> object:
+        values = A[:, 0]
+        if evaluator == "short":
+            return values[:-1]
+        if evaluator == "nan":
+            return np.asarray([np.nan for _ in range(len(values))], dtype=float)
+        return values * 2.0
+
+    meta = {
+        "model": name,
+        "state_names": ("Ac",),
+        "input_names": ("u",),
+        "output_names": ("DoubleAc",),
+        "observable_names": ("DoubleAc",),
+        "observable_units": {"DoubleAc": "mg"},
+        "observable_labels": {"DoubleAc": "Double central amount"},
+        "t_unit": ureg.day,
+        "A_unit": ureg.mg,
+        "u_unit": ureg("mg/day"),
+    }
+    if expose_evaluator:
+        meta["observable_evaluators"] = {"DoubleAc": _observable}
+
+    if kind == "nonlinear":
+        from core.models_py.nolinmodels import NonLinModel
+
+        def build_rhs(_params: Params) -> tuple[object, dict[str, object]]:
+            def rhs_user(A: object, _t: float, _u: object) -> object:
+                return np.zeros_like(A, dtype=float)
+
+            return rhs_user, dict(meta)
+
+        module.make_model = lambda: NonLinModel(  # type: ignore[attr-defined]
+            name=name,
+            params=Params(),
+            builder=build_rhs,
+            state_names=("Ac",),
+            input_names=("u",),
+        )
+    else:
+        from core.models_py.hybridmodels import HybridLinNLModel
+        from core.models_py.linmodels import LinMatrices
+
+        def build_hybrid(_params: Params) -> tuple[object, object]:
+            mats = LinMatrices(
+                K=np.zeros((1, 1), dtype=float),
+                B=np.zeros((1, 1), dtype=float),
+                meta=dict(meta),
+            )
+
+            def g(_A: object, _t: float, _u: object) -> object:
+                return np.zeros(1, dtype=float)
+
+            return mats, g
+
+        module.make_model = lambda: HybridLinNLModel(  # type: ignore[attr-defined]
+            name=name,
+            params=Params(),
+            builder=build_hybrid,
+            state_names=("Ac",),
+            input_names=("u",),
+            output_names=("DoubleAc",),
+        )
+
+    monkeypatch.setitem(sys.modules, name, module)
+    return name
+
+
+def _observable_dataset_spec(module_name: str, *, kind: str, variable: str = "DoubleAc") -> str:
+    return f"""\
+EXPERIMENT: DynamicObservableDataset
+VERSION: 0.4
+
+MODEL:
+module: {module_name}
+factory: make_model
+kind: {kind}
+
+UNITS:
+time: day
+amount: mg
+input: mg/day
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 day
+end = 2 day
+dt = 1 day
+
+INITIAL:
+Ac = 2 mg
+
+REGIMENS:
+REGIMEN structural:
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = structural
+
+EXECUTION:
+engine = lin
+backend = serial
+return_params = true
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+    Double = output:{variable} unit=mg label="Double central amount"
+"""
 
 
 def _forbid_nonlinear_adapter(monkeypatch: pytest.MonkeyPatch) -> dict[str, bool]:
@@ -219,6 +436,97 @@ def test_nonlinear_model_bound_contract_resolves_without_execution() -> None:
     assert report.contract.state_names == ("MD", "MR", "MDR", "MDP", "Depot")
     assert report.contract.input_names == ("u_depot",)
     assert "F" in report.contract.parameter_names
+
+
+def test_dynamic_input_unknown_model_input_rejects_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = constant
+values:
+  missing = 1.0 mg/day
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any("unknown model input" in issue.message for issue in report.errors)
+
+
+def test_dynamic_input_missing_model_input_rejects_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_input(
+            _straube_hybrid_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = constant
+values:
+  u_depot = 0.0 mol/h
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any("must declare all model inputs" in issue.message for issue in report.errors)
+
+
+def test_dynamic_input_complete_named_mapping_passes_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_input(
+            _straube_hybrid_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = constant
+values:
+  u_depot = 0.0 mol/h
+  u_synR = 1e-12 mol/h
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert report.ok
+
+
+def test_dynamic_input_unit_mismatch_rejects_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = constant
+values:
+  u_c = 1.0 mg
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any("not compatible with input unit" in issue.message for issue in report.errors)
+
+
+def test_piecewise_dynamic_input_off_grid_rejects_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = piecewise_constant
+times = [0, 0.25, 1.0] day
+values:
+  u_c = [0.0, 1.0, 0.0] mg/day
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any("present in the simulation TIME grid" in issue.message for issue in report.errors)
 
 
 def test_hybrid_model_bound_contract_resolves_from_existing_fixture() -> None:
@@ -359,6 +667,8 @@ def test_nonlinear_spec_lowers_to_inert_dynamic_runtime_descriptor() -> None:
     assert runtime.model_kind is ModelKind.NONLINEAR
     assert runtime.state_names == ("MD", "MR", "MDR", "MDP", "Depot")
     assert runtime.input_names == ("u_depot",)
+    assert runtime.dynamic_input.kind is DynamicInputKind.ZERO
+    assert runtime.dynamic_input.values == (0.0,)
     assert runtime.observable_names == ()
     assert "F" in runtime.parameter_names
     assert runtime.time_unit == "h"
@@ -383,9 +693,59 @@ def test_hybrid_spec_lowers_to_inert_dynamic_runtime_descriptor() -> None:
     assert runtime.model_kind is ModelKind.HYBRID
     assert runtime.state_names == ("MD", "MR", "MDR", "MDP", "Depot")
     assert runtime.input_names == ("u_depot", "u_synR")
+    assert runtime.dynamic_input.kind is DynamicInputKind.ZERO
+    assert runtime.dynamic_input.values == (0.0, 0.0)
     assert runtime.time_grid == (0.0, 1.0)
     with pytest.raises(FrozenInstanceError):
         runtime.model_kind = ModelKind.LINEAR  # type: ignore[misc]
+
+
+def test_constant_dynamic_input_lowers_to_inert_numeric_descriptor() -> None:
+    lowered = prepare_experiment(
+        parse_experiment_spec(
+            _with_dynamic_input(
+                _simple_tmdd_execution_spec(),
+                """DYNAMIC_INPUT:
+kind = constant
+values:
+  u_c = 1.0 mg/day
+""",
+            )
+        )
+    )
+
+    runtime = lowered.dynamic_runtime
+    assert runtime is not None
+    assert runtime.dynamic_input.kind is DynamicInputKind.CONSTANT
+    assert runtime.dynamic_input.input_names == ("u_c",)
+    assert runtime.dynamic_input.values == (1.0,)
+    assert runtime.dynamic_input.times == ()
+    assert runtime.dynamic_input.series == ()
+    assert not callable(runtime.dynamic_input.values)
+
+
+def test_piecewise_dynamic_input_lowers_to_inert_numeric_descriptor() -> None:
+    lowered = prepare_experiment(
+        parse_experiment_spec(
+            _with_dynamic_input(
+                _simple_tmdd_execution_spec(),
+                """DYNAMIC_INPUT:
+kind = piecewise_constant
+times = [0, 0.5, 1.0] day
+values:
+  u_c = [0.0, 1.0, 0.0] mg/day
+""",
+            )
+        )
+    )
+
+    runtime = lowered.dynamic_runtime
+    assert runtime is not None
+    assert runtime.dynamic_input.kind is DynamicInputKind.PIECEWISE_CONSTANT
+    assert runtime.dynamic_input.input_names == ("u_c",)
+    assert runtime.dynamic_input.times == (0.0, 0.5, 1.0)
+    assert runtime.dynamic_input.series == ((0.0,), (1.0,), (0.0,))
+    assert not callable(runtime.dynamic_input.series)
 
 
 def test_nonlinear_cases_materialize_without_simulation_execution() -> None:
@@ -415,6 +775,231 @@ def test_nonlinear_population_cases_materialize_subject_metadata_and_overrides()
     assert all(case.meta["regimen"] == "depot" for case in cases)
     assert lowered.population_materialization is not None
     assert len(lowered.population_materialization.subjects) == 2
+
+
+def test_nonlinear_dynamic_population_cases_materialize_subject_metadata_and_overrides() -> None:
+    lowered = prepare_experiment(parse_experiment_spec(_simple_tmdd_population_spec()))
+
+    cases = materialize_experiment_cases(lowered)
+
+    assert tuple(case.case_idx for case in cases) == (0, 1, 2)
+    assert tuple(case.meta["subject_id"] for case in cases) == (1, 2, 3)
+    assert all(case.meta["population_seed"] == 12345 for case in cases)
+    assert all("covariate.WT" in case.meta for case in cases)
+    assert all("eta.eta_CL" in case.meta for case in cases)
+    assert all("CL" in case.overrides for case in cases)
+    assert len({float(case.overrides["CL"].to("L/day").magnitude) for case in cases}) > 1
+    assert lowered.population_materialization is not None
+    assert len(lowered.population_materialization.subjects) == 3
+
+
+def test_dynamic_population_unknown_parameter_target_rejects_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _simple_tmdd_population_spec().replace(
+            "  CL = CL_pop * (WT / 70 kg)^0.75 * exp(eta_CL)",
+            "  MissingParameter = CL_pop * (WT / 70 kg)^0.75 * exp(eta_CL)",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any(
+        "Population parameter target 'MissingParameter'" in issue.message for issue in report.errors
+    )
+
+
+def test_nonlinear_dynamic_population_seed_reproducibility() -> None:
+    first = run_experiment_spec(_simple_tmdd_population_dataset_spec(seed=12345))
+    second = run_experiment_spec(_simple_tmdd_population_dataset_spec(seed=12345))
+    different = run_experiment_spec(_simple_tmdd_population_dataset_spec(seed=54321))
+
+    first_dataset = (
+        first.datasets["observations"]
+        .sort_values(["CASE_IDX", "VAR", "TIME"])
+        .reset_index(drop=True)
+    )
+    second_dataset = (
+        second.datasets["observations"]
+        .sort_values(["CASE_IDX", "VAR", "TIME"])
+        .reset_index(drop=True)
+    )
+    different_dataset = (
+        different.datasets["observations"]
+        .sort_values(["CASE_IDX", "VAR", "TIME"])
+        .reset_index(drop=True)
+    )
+
+    assert first_dataset.equals(second_dataset)
+    assert not first_dataset["covariate.WT"].equals(different_dataset["covariate.WT"])
+
+
+def test_nonlinear_dynamic_population_executes_subject_cases_without_run_study(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import core.scenarios.study_api as study_api
+
+    called = False
+
+    def fake_run_study(*_args: object, **_kwargs: object) -> tuple[object, ...]:
+        nonlocal called
+        called = True
+        return (object(),)
+
+    monkeypatch.setattr(study_api, "run_study", fake_run_study)
+
+    result = run_experiment_spec(_simple_tmdd_population_spec())
+
+    assert called is False
+    assert result.provenance["execution_backend"] == "dynamic_nonlinear"
+    assert len(result.materialized_cases) == 3
+    assert len(result.outcomes) == 3
+    assert tuple(outcome.case_idx for outcome in result.outcomes) == (0, 1, 2)
+    assert tuple(outcome.meta["subject_id"] for outcome in result.outcomes) == (1, 2, 3)
+    assert all(outcome.meta["population_seed"] == 12345 for outcome in result.outcomes)
+    assert (
+        len({float(outcome.overrides["CL"].to("L/day").magnitude) for outcome in result.outcomes})
+        > 1
+    )
+    trajectories = [
+        np.asarray(getattr(outcome.A, "magnitude", outcome.A), dtype=float)
+        for outcome in result.outcomes
+    ]
+    assert all(np.isfinite(values).all() for values in trajectories)
+    assert not np.allclose(trajectories[0], trajectories[1])
+
+
+def test_nonlinear_dynamic_population_inputs_infusions_and_state_jumps_apply_per_subject() -> None:
+    source = _with_dynamic_state_jumps(
+        _with_dynamic_input(
+            _simple_tmdd_population_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion input1:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        ),
+        """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.0 day
+  amount = 2.0 mg
+""",
+    )
+
+    result = run_experiment_spec(source)
+
+    assert len(result.outcomes) == 3
+    ac_index = result.outcomes[0].state_names.index("Ac")
+    for outcome in result.outcomes:
+        values = np.asarray(getattr(outcome.A, "magnitude", outcome.A), dtype=float)
+        assert values[0, ac_index] == pytest.approx(3.0)
+        assert np.isfinite(values).all()
+
+
+def test_nonlinear_dynamic_population_dataset_preserves_subject_metadata() -> None:
+    result = run_experiment_spec(_simple_tmdd_population_dataset_spec())
+
+    table = result.datasets["observations"]
+    assert len(result.outcomes) == 3
+    assert set(table["CASE_IDX"]) == {0, 1, 2}
+    assert set(table["ID"]) == {1, 2, 3}
+    assert set(table["subject_id"]) == {1, 2, 3}
+    assert set(table["population_seed"]) == {12345}
+    assert {"covariate.WT", "eta.eta_CL"} <= set(table.columns)
+    assert "__experiment_root__" not in table.columns
+    assert table.groupby("CASE_IDX")["ID"].nunique().eq(1).all()
+
+
+def test_nonlinear_dynamic_population_observable_dataset_uses_explicit_outputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module_name = _install_dynamic_observable_module(
+        monkeypatch,
+        name="fake_dynamic_observable_population",
+        kind="nonlinear",
+    )
+    source = (
+        _observable_dataset_spec(module_name, kind="nonlinear")
+        .replace("id_from_meta = arm", "id_from_meta = subject_id")
+        .replace(
+            "meta_cols = [cohort, arm, regimen]",
+            "meta_cols = [subject_id, population_seed]",
+        )
+        .replace(
+            "DATASETS:",
+            """POPULATION:
+sampling:
+  n = 2
+  seed = 12345
+
+theta:
+  k_pop = 0.0
+
+parameters:
+  k = k_pop
+
+DATASETS:""",
+        )
+    )
+
+    result = run_experiment_spec(source)
+
+    table = result.datasets["observations"]
+    assert set(table["ID"]) == {1, 2}
+    assert set(table["VAR"]) == {"Ac", "Double"}
+    assert set(table["subject_id"]) == {1, 2}
+    assert set(table["population_seed"]) == {12345}
+
+
+def test_nonlinear_dynamic_population_profile_metrics_group_per_subject() -> None:
+    source = (
+        _simple_tmdd_population_dataset_spec()
+        + """
+
+METRICS:
+metric cmax_ac:
+  kind = cmax
+  source = dataset observations
+  variable = Ac
+  unit = mg
+
+metric auc_ac:
+  kind = auc
+  source = dataset observations
+  variable = Ac
+  group_by = [CASE_IDX, ID]
+  unit = day*mg
+"""
+    )
+
+    result = run_experiment_spec(source)
+
+    cmax = result.metrics["cmax_ac"]
+    auc = result.metrics["auc_ac"]
+    assert cmax["CASE_IDX"].tolist() == [0, 1, 2]
+    assert cmax["ID"].tolist() == [1, 2, 3]
+    assert auc["CASE_IDX"].tolist() == [0, 1, 2]
+    assert auc["ID"].tolist() == [1, 2, 3]
+    assert cmax["value"].notna().all()
+    assert auc["value"].notna().all()
+
+
+def test_hybrid_dynamic_population_executes_subject_cases() -> None:
+    result = run_experiment_spec(_hybrid_population_spec())
+
+    assert result.provenance["execution_backend"] == "dynamic_hybrid_split"
+    assert len(result.materialized_cases) == 2
+    assert len(result.outcomes) == 2
+    assert tuple(outcome.case_idx for outcome in result.outcomes) == (0, 1)
+    assert tuple(outcome.meta["subject_id"] for outcome in result.outcomes) == (1, 2)
+    assert all(outcome.meta["population_seed"] == 12345 for outcome in result.outcomes)
+    assert all("F" in outcome.overrides for outcome in result.outcomes)
+    assert all(outcome.model_kind == "hybrid" for outcome in result.outcomes)
 
 
 def test_nonlinear_dose_event_rejects_before_run_study_and_adapter(
@@ -533,7 +1118,7 @@ def test_hybrid_split_state_dataset_executes_from_dynamic_outcomes() -> None:
     assert np.allclose(md_values, out_values)
 
 
-def test_hybrid_execution_rejects_declared_metrics() -> None:
+def test_hybrid_dataset_profile_metric_executes_after_dynamic_dataset() -> None:
     source = (
         _straube_hybrid_execution_spec()
         + """
@@ -553,14 +1138,21 @@ metric cmax_md:
 """
     )
 
-    with pytest.raises(
-        ExperimentSpecExecutionError,
-        match="metric execution is deferred",
-    ):
-        run_experiment_spec(source)
+    result = run_experiment_spec(source)
+
+    assert tuple(result.metrics) == ("cmax_md",)
+    metric = result.metrics["cmax_md"]
+    profile = result.datasets["observations"]
+    md_profile = profile[profile["VAR"] == "MD"]
+    expected = md_profile["VALUE"].max()
+    assert tuple(metric.columns) == ("CASE_IDX", "ID", "metric", "kind", "value", "unit")
+    assert metric["CASE_IDX"].iloc[0] == 0
+    assert metric["ID"].iloc[0] == md_profile["ID"].iloc[0]
+    assert metric["kind"].iloc[0] == "cmax"
+    assert metric["value"].iloc[0] == pytest.approx(expected)
 
 
-def test_hybrid_population_execution_remains_guarded() -> None:
+def test_hybrid_population_with_compact_dose_events_remains_rejected() -> None:
     source = (
         _straube_population_spec()
         .replace("factory: make_model", "factory: make_model_hybrid")
@@ -569,7 +1161,7 @@ def test_hybrid_population_execution_remains_guarded() -> None:
 
     with pytest.raises(
         ExperimentSpecExecutionError,
-        match="population execution is deferred",
+        match="dose-event execution is not implemented",
     ):
         run_experiment_spec(source)
 
@@ -666,6 +1258,558 @@ def test_supported_nonlinear_spec_executes_deterministically_without_run_study(
     assert outcome.params is not None
 
 
+def test_nonlinear_constant_dynamic_input_changes_state_trajectory() -> None:
+    zero_result = run_experiment_spec_file(EXECUTION_EXAMPLE_PATH)
+    input_result = run_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = constant
+values:
+  u_c = 1.0 mg/day
+""",
+        )
+    )
+
+    zero_values = np.asarray(
+        getattr(zero_result.outcomes[0].A, "magnitude", zero_result.outcomes[0].A)
+    )
+    input_values = np.asarray(
+        getattr(input_result.outcomes[0].A, "magnitude", input_result.outcomes[0].A)
+    )
+    assert input_result.outcomes[0].state_names == ("Ac", "R", "Cplx")
+    assert np.isfinite(input_values).all()
+    assert not np.allclose(input_values, zero_values)
+
+
+def test_nonlinear_piecewise_dynamic_input_on_time_grid_executes() -> None:
+    result = run_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = piecewise_constant
+times = [0, 0.5, 1.0] day
+values:
+  u_c = [0.0, 1.0, 0.0] mg/day
+""",
+        )
+    )
+
+    values = np.asarray(getattr(result.outcomes[0].A, "magnitude", result.outcomes[0].A))
+    assert values.shape == (3, 3)
+    assert np.isfinite(values).all()
+
+
+def test_dynamic_state_jump_known_target_passes_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_state_jumps(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.5 day
+  amount = 1.0 mg
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert report.ok
+
+
+@pytest.mark.parametrize("target_state", ["u_c", "Cp"])
+def test_dynamic_state_jump_does_not_fallback_to_input_or_observable_names(
+    target_state: str,
+) -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_state_jumps(
+            _simple_tmdd_execution_spec(),
+            f"""DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = {target_state}
+  time = 0.5 day
+  amount = 1.0 mg
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any("unknown model state" in issue.message for issue in report.errors)
+
+
+def test_dynamic_state_jump_off_grid_rejects_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_state_jumps(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.25 day
+  amount = 1.0 mg
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any(
+        "must be present in the simulation TIME grid" in issue.message for issue in report.errors
+    )
+
+
+def test_dynamic_state_jump_lowers_to_inert_ordered_specs() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_state_jumps(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.5 day
+  amount = 1.0 mg
+
+jump receptor:
+  target_state = R
+  time = 0.5 day
+  amount = 2.0 mg
+""",
+        )
+    )
+
+    lowered = prepare_experiment(spec)
+
+    jumps = lowered.dynamic_runtime.dynamic_state_jumps
+    assert tuple(jump.name for jump in jumps) == ("loading", "receptor")
+    assert tuple(jump.target_state for jump in jumps) == ("Ac", "R")
+    assert tuple(jump.state_index for jump in jumps) == (0, 1)
+    assert tuple(jump.time for jump in jumps) == (0.5, 0.5)
+    assert tuple(jump.amount for jump in jumps) == (1.0, 2.0)
+    with pytest.raises(FrozenInstanceError):
+        jumps[0].amount = 3.0  # type: ignore[misc]
+
+
+def test_nonlinear_state_jump_at_t0_is_reported_post_jump() -> None:
+    zero_result = run_experiment_spec_file(EXECUTION_EXAMPLE_PATH)
+    jump_result = run_experiment_spec(
+        _with_dynamic_state_jumps(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.0 day
+  amount = 2.0 mg
+""",
+        )
+    )
+
+    zero_values = np.asarray(
+        getattr(zero_result.outcomes[0].A, "magnitude", zero_result.outcomes[0].A)
+    )
+    jump_values = np.asarray(
+        getattr(jump_result.outcomes[0].A, "magnitude", jump_result.outcomes[0].A)
+    )
+    assert jump_values[0, 0] - zero_values[0, 0] == pytest.approx(2.0)
+
+
+def test_nonlinear_same_time_state_jumps_sum_deterministically() -> None:
+    zero_result = run_experiment_spec_file(EXECUTION_EXAMPLE_PATH)
+    jump_result = run_experiment_spec(
+        _with_dynamic_state_jumps(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_STATE_JUMPS:
+jump loading_a:
+  target_state = Ac
+  time = 0.0 day
+  amount = 1.0 mg
+
+jump loading_b:
+  target_state = Ac
+  time = 0.0 day
+  amount = 2.0 mg
+""",
+        )
+    )
+
+    zero_values = np.asarray(
+        getattr(zero_result.outcomes[0].A, "magnitude", zero_result.outcomes[0].A)
+    )
+    jump_values = np.asarray(
+        getattr(jump_result.outcomes[0].A, "magnitude", jump_result.outcomes[0].A)
+    )
+    assert jump_values[0, 0] - zero_values[0, 0] == pytest.approx(3.0)
+
+
+def test_nonlinear_mid_grid_state_jump_preserves_pre_jump_trajectory() -> None:
+    zero_result = run_experiment_spec_file(EXECUTION_EXAMPLE_PATH)
+    jump_result = run_experiment_spec(
+        _with_dynamic_state_jumps(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_STATE_JUMPS:
+jump rescue:
+  target_state = Ac
+  time = 0.5 day
+  amount = 1.0 mg
+""",
+        )
+    )
+
+    zero_values = np.asarray(
+        getattr(zero_result.outcomes[0].A, "magnitude", zero_result.outcomes[0].A)
+    )
+    jump_values = np.asarray(
+        getattr(jump_result.outcomes[0].A, "magnitude", jump_result.outcomes[0].A)
+    )
+    assert np.allclose(jump_values[0], zero_values[0])
+    assert jump_values[1, 0] - zero_values[1, 0] == pytest.approx(1.0)
+
+
+def test_nonlinear_state_jump_combines_with_constant_input() -> None:
+    constant_source = _with_dynamic_input(
+        _simple_tmdd_execution_spec(),
+        """DYNAMIC_INPUT:
+kind = constant
+values:
+  u_c = 1.0 mg/day
+""",
+    )
+    jump_result = run_experiment_spec(
+        _with_dynamic_state_jumps(
+            constant_source,
+            """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.0 day
+  amount = 2.0 mg
+""",
+        )
+    )
+
+    values = np.asarray(getattr(jump_result.outcomes[0].A, "magnitude", jump_result.outcomes[0].A))
+    assert values[0, 0] == pytest.approx(3.0)
+    assert np.isfinite(values).all()
+
+
+def test_nonlinear_state_jump_and_infusion_boundary_share_grid_knot() -> None:
+    infusion_source = _with_dynamic_input(
+        _simple_tmdd_execution_spec(),
+        """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion dose1:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+    )
+    infusion_result = run_experiment_spec(infusion_source)
+    jump_result = run_experiment_spec(
+        _with_dynamic_state_jumps(
+            infusion_source,
+            """DYNAMIC_STATE_JUMPS:
+jump rescue:
+  target_state = Ac
+  time = 0.5 day
+  amount = 1.0 mg
+""",
+        )
+    )
+
+    infusion_values = np.asarray(
+        getattr(infusion_result.outcomes[0].A, "magnitude", infusion_result.outcomes[0].A)
+    )
+    jump_values = np.asarray(
+        getattr(jump_result.outcomes[0].A, "magnitude", jump_result.outcomes[0].A)
+    )
+    assert np.allclose(jump_values[0], infusion_values[0])
+    assert jump_values[1, 0] - infusion_values[1, 0] == pytest.approx(1.0)
+
+
+def test_dynamic_infusion_known_input_passes_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion dose1:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert report.ok
+
+
+def test_dynamic_infusion_unknown_input_rejects_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion dose1:
+    input = missing_input
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any("unknown model input" in issue.message for issue in report.errors)
+
+
+def test_dynamic_infusion_does_not_fallback_to_state_names() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion dose1:
+    input = Ac
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any("unknown model input" in issue.message for issue in report.errors)
+
+
+def test_dynamic_infusion_lowers_to_inert_ordered_events() -> None:
+    spec = parse_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion dose1:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+  infusion inf2:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    rate = 2.0 mg/day
+""",
+        )
+    )
+
+    lowered = prepare_experiment(spec)
+
+    dynamic_input = lowered.dynamic_runtime.dynamic_input
+    assert dynamic_input.kind is DynamicInputKind.INFUSION
+    assert tuple(event.name for event in dynamic_input.infusions) == ("dose1", "inf2")
+    assert tuple(event.rate for event in dynamic_input.infusions) == (2.0, 2.0)
+    with pytest.raises(FrozenInstanceError):
+        dynamic_input.infusions[0].rate = 3.0  # type: ignore[misc]
+
+
+def test_nonlinear_infusion_matches_equivalent_piecewise_input() -> None:
+    infusion_result = run_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion dose1:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        )
+    )
+    piecewise_result = run_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = piecewise_constant
+times = [0.0, 0.5, 1.0] day
+values:
+  u_c = [2.0, 0.0, 0.0] mg/day
+""",
+        )
+    )
+
+    infusion_values = np.asarray(
+        getattr(infusion_result.outcomes[0].A, "magnitude", infusion_result.outcomes[0].A)
+    )
+    piecewise_values = np.asarray(
+        getattr(piecewise_result.outcomes[0].A, "magnitude", piecewise_result.outcomes[0].A)
+    )
+    assert np.allclose(infusion_values, piecewise_values)
+
+
+def test_nonlinear_overlapping_infusions_sum() -> None:
+    infusion_result = run_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion dose1:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+  infusion dose2:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        )
+    )
+    piecewise_result = run_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = piecewise_constant
+times = [0.0, 0.5, 1.0] day
+values:
+  u_c = [4.0, 0.0, 0.0] mg/day
+""",
+        )
+    )
+
+    infusion_values = np.asarray(
+        getattr(infusion_result.outcomes[0].A, "magnitude", infusion_result.outcomes[0].A)
+    )
+    piecewise_values = np.asarray(
+        getattr(piecewise_result.outcomes[0].A, "magnitude", piecewise_result.outcomes[0].A)
+    )
+    assert np.allclose(infusion_values, piecewise_values)
+
+
+def test_hybrid_constant_dynamic_input_executes_via_split_path() -> None:
+    zero_result = run_experiment_spec_file(HYBRID_EXECUTION_EXAMPLE_PATH)
+    input_result = run_experiment_spec(
+        _with_dynamic_input(
+            _straube_hybrid_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = constant
+values:
+  u_depot = 0.0 mol/h
+  u_synR = 1e-12 mol/h
+""",
+        )
+    )
+
+    zero_values = np.asarray(
+        getattr(zero_result.outcomes[0].A, "magnitude", zero_result.outcomes[0].A)
+    )
+    input_values = np.asarray(
+        getattr(input_result.outcomes[0].A, "magnitude", input_result.outcomes[0].A)
+    )
+    assert input_result.provenance["execution_backend"] == "dynamic_hybrid_split"
+    assert input_result.outcomes[0].state_names == ("MD", "MR", "MDR", "MDP", "Depot")
+    assert np.isfinite(input_values).all()
+    assert np.max(np.abs(input_values - zero_values)) > 1e-13
+
+
+def test_hybrid_piecewise_dynamic_input_on_time_grid_executes() -> None:
+    result = run_experiment_spec(
+        _with_dynamic_input(
+            _straube_hybrid_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = piecewise_constant
+times = [0, 0.5, 1.0] h
+values:
+  u_depot = [0.0, 1e-12, 0.0] mol/h
+  u_synR = [1e-12, 1e-12, 0.0] mol/h
+""",
+        )
+    )
+
+    values = np.asarray(getattr(result.outcomes[0].A, "magnitude", result.outcomes[0].A))
+    assert values.shape == (3, 5)
+    assert np.isfinite(values).all()
+
+
+def test_hybrid_infusion_matches_equivalent_piecewise_input() -> None:
+    infusion_result = run_experiment_spec(
+        _with_dynamic_input(
+            _straube_hybrid_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion inf1:
+    input = u_synR
+    start = 0.0 h
+    duration = 0.5 h
+    rate = 1e-12 mol/h
+""",
+        )
+    )
+    piecewise_result = run_experiment_spec(
+        _with_dynamic_input(
+            _straube_hybrid_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = piecewise_constant
+times = [0.0, 0.5, 1.0] h
+values:
+  u_depot = [0.0, 0.0, 0.0] mol/h
+  u_synR = [1e-12, 0.0, 0.0] mol/h
+""",
+        )
+    )
+
+    infusion_values = np.asarray(
+        getattr(infusion_result.outcomes[0].A, "magnitude", infusion_result.outcomes[0].A)
+    )
+    piecewise_values = np.asarray(
+        getattr(piecewise_result.outcomes[0].A, "magnitude", piecewise_result.outcomes[0].A)
+    )
+    assert infusion_result.provenance["execution_backend"] == "dynamic_hybrid_split"
+    assert np.allclose(infusion_values, piecewise_values)
+
+
+def test_hybrid_split_state_jump_executes_post_jump() -> None:
+    zero_result = run_experiment_spec_file(HYBRID_EXECUTION_EXAMPLE_PATH)
+    jump_result = run_experiment_spec(
+        _with_dynamic_state_jumps(
+            _straube_hybrid_execution_spec(),
+            """DYNAMIC_STATE_JUMPS:
+jump receptor:
+  target_state = MR
+  time = 0.0 h
+  amount = 1e-10 mol
+""",
+        )
+    )
+
+    zero_values = np.asarray(
+        getattr(zero_result.outcomes[0].A, "magnitude", zero_result.outcomes[0].A)
+    )
+    jump_values = np.asarray(
+        getattr(jump_result.outcomes[0].A, "magnitude", jump_result.outcomes[0].A)
+    )
+    assert jump_result.provenance["execution_backend"] == "dynamic_hybrid_split"
+    assert jump_result.outcomes[0].state_names == ("MD", "MR", "MDR", "MDP", "Depot")
+    assert jump_values[0, 1] - zero_values[0, 1] == pytest.approx(1e-10)
+    assert np.isfinite(jump_values).all()
+
+
 def test_nonlinear_input_options_reject_zero_input_guard(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -745,6 +1889,47 @@ def test_dynamic_dataset_sample_times_off_grid_rejects_without_interpolation() -
         run_experiment_spec(source)
 
 
+def test_dynamic_dataset_sample_times_off_grid_linear_interpolates_state() -> None:
+    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+        "  variables:",
+        "  sample_times = [0.25]\n  interp = linear\n  variables:",
+    )
+
+    baseline = run_experiment_spec_file(NONLINEAR_DATASET_EXAMPLE_PATH)
+    result = run_experiment_spec(source)
+
+    outcome = baseline.outcomes[0]
+    ac_index = outcome.state_names.index("Ac")
+    ac_values = np.asarray(outcome.A[:, ac_index].to("mg").magnitude)
+    expected = 0.5 * (ac_values[0] + ac_values[1])
+    table = result.datasets["observations"]
+    observed = table[(table["VAR"] == "Ac") & (table["TIME"] == 0.25)]["VALUE"].iloc[0]
+    assert observed == pytest.approx(expected)
+
+
+def test_dynamic_dataset_interp_zoh_rejects_for_dynamic_model() -> None:
+    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+        "  variables:",
+        "  sample_times = [0.25]\n  interp = zoh\n  variables:",
+    )
+    spec = parse_experiment_spec(source)
+
+    report = validate_experiment_spec(spec)
+
+    assert not report.ok
+    assert any("interp must be 'linear' when declared" in issue.message for issue in report.errors)
+
+
+def test_dynamic_dataset_sample_times_extrapolation_rejects() -> None:
+    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+        "  variables:",
+        "  sample_times = [2.0]\n  interp = linear\n  variables:",
+    )
+
+    with pytest.raises(ExperimentSpecDatasetError, match="extrapolation is not supported"):
+        run_experiment_spec(source)
+
+
 def test_dynamic_dataset_unknown_state_rejects_model_bound() -> None:
     source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
         'Ac = state:Ac unit=mg label="Central amount"',
@@ -758,7 +1943,7 @@ def test_dynamic_dataset_unknown_state_rejects_model_bound() -> None:
     assert any("unknown state 'Missing'" in issue.message for issue in report.errors)
 
 
-def test_dynamic_dataset_output_observable_rejects_phase_5() -> None:
+def test_dynamic_dataset_output_observable_without_explicit_support_rejects() -> None:
     source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
         'Ac = state:Ac unit=mg label="Central amount"',
         'Cp = output:Cp unit=mg/L label="Central concentration"',
@@ -773,6 +1958,256 @@ def test_dynamic_dataset_output_observable_rejects_phase_5() -> None:
     )
 
 
+def test_dynamic_dataset_output_state_name_fallback_rejects() -> None:
+    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+        'Ac = state:Ac unit=mg label="Central amount"',
+        'AcOut = output:Ac unit=mg label="No fallback"',
+    )
+    spec = parse_experiment_spec(source)
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any(
+        "Dynamic observable 'Ac' is not available" in issue.message for issue in report.errors
+    )
+
+
+def test_dynamic_dataset_output_observable_requires_evaluator(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module_name = _install_dynamic_observable_module(
+        monkeypatch,
+        name="fake_dynamic_observable_no_eval",
+        kind="nonlinear",
+        expose_evaluator=False,
+    )
+    spec = parse_experiment_spec(_observable_dataset_spec(module_name, kind="nonlinear"))
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any(
+        "Dynamic observable 'DoubleAc' is not available" in issue.message for issue in report.errors
+    )
+
+
+def test_dynamic_dataset_output_observable_executes_for_nonlinear_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module_name = _install_dynamic_observable_module(
+        monkeypatch,
+        name="fake_dynamic_observable_nl",
+        kind="nonlinear",
+    )
+
+    result = run_experiment_spec(_observable_dataset_spec(module_name, kind="nonlinear"))
+
+    outcome = result.outcomes[0]
+    table = result.datasets["observations"]
+    assert "DoubleAc" in outcome.outputs
+    assert outcome.output_units["DoubleAc"] == "mg"
+    assert outcome.output_labels["DoubleAc"] == "Double central amount"
+    state_values = table[table["VAR"] == "Ac"].sort_values("TIME")["VALUE"].to_numpy()
+    output_values = table[table["VAR"] == "Double"].sort_values("TIME")["VALUE"].to_numpy()
+    assert np.allclose(output_values, 2.0 * state_values)
+    assert set(table["UNIT"]) == {"mg"}
+    assert set(table["LABEL"]) == {"Central amount", "Double central amount"}
+
+
+def test_dynamic_dataset_output_observable_executes_for_hybrid_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module_name = _install_dynamic_observable_module(
+        monkeypatch,
+        name="fake_dynamic_observable_hybrid",
+        kind="hybrid",
+    )
+
+    result = run_experiment_spec(_observable_dataset_spec(module_name, kind="hybrid"))
+
+    table = result.datasets["observations"]
+    state_values = table[table["VAR"] == "Ac"].sort_values("TIME")["VALUE"].to_numpy()
+    output_values = table[table["VAR"] == "Double"].sort_values("TIME")["VALUE"].to_numpy()
+    assert result.provenance["execution_backend"] == "dynamic_hybrid_split"
+    assert np.allclose(output_values, 2.0 * state_values)
+
+
+def test_dynamic_dataset_observable_length_mismatch_rejects_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module_name = _install_dynamic_observable_module(
+        monkeypatch,
+        name="fake_dynamic_observable_short",
+        kind="nonlinear",
+        evaluator="short",
+    )
+
+    with pytest.raises(ExperimentSpecExecutionError, match="trajectory length"):
+        run_experiment_spec(_observable_dataset_spec(module_name, kind="nonlinear"))
+
+
+def test_dynamic_dataset_observable_non_finite_rejects_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module_name = _install_dynamic_observable_module(
+        monkeypatch,
+        name="fake_dynamic_observable_nan",
+        kind="nonlinear",
+        evaluator="nan",
+    )
+
+    with pytest.raises(ExperimentSpecExecutionError, match="non-finite"):
+        run_experiment_spec(_observable_dataset_spec(module_name, kind="nonlinear"))
+
+
+def test_dynamic_dataset_observable_sample_times_subset_uses_exact_grid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module_name = _install_dynamic_observable_module(
+        monkeypatch,
+        name="fake_dynamic_observable_subset",
+        kind="nonlinear",
+    )
+    source = _observable_dataset_spec(module_name, kind="nonlinear").replace(
+        "  variables:",
+        "  sample_times = [0, 2]\n  variables:",
+    )
+
+    result = run_experiment_spec(source)
+
+    table = result.datasets["observations"]
+    assert tuple(sorted(table["TIME"].unique())) == (0.0, 2.0)
+    assert set(table["VAR"]) == {"Ac", "Double"}
+
+
+def test_dynamic_dataset_observable_off_grid_linear_interpolates_attached_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module_name = _install_dynamic_observable_module(
+        monkeypatch,
+        name="fake_dynamic_observable_interp",
+        kind="nonlinear",
+    )
+    source = _observable_dataset_spec(module_name, kind="nonlinear").replace(
+        "  variables:",
+        "  sample_times = [0.5]\n  interp = linear\n  variables:",
+    )
+
+    result = run_experiment_spec(source)
+
+    table = result.datasets["observations"]
+    output_value = table[table["VAR"] == "Double"].sort_values("TIME")["VALUE"].iloc[0]
+    assert output_value == pytest.approx(4.0)
+    assert set(table["UNIT"]) == {"mg"}
+    assert set(table["LABEL"]) == {"Central amount", "Double central amount"}
+
+
+def test_dynamic_dataset_state_jump_discontinuity_times_are_recorded_once() -> None:
+    result = run_experiment_spec(
+        _with_dynamic_input(
+            _with_dynamic_state_jumps(
+                _simple_tmdd_execution_spec(),
+                """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.5 day
+  amount = 1.0 mg
+
+jump loading_extra:
+  target_state = R
+  time = 0.5 day
+  amount = 1.0 mg
+""",
+            ),
+            """DYNAMIC_INPUT:
+kind = piecewise_constant
+times = [0, 0.5, 1.0] day
+values:
+  u_c = [0.0, 1.0, 0.0] mg/day
+""",
+        )
+    )
+
+    assert result.outcomes[0].discontinuity_times == (0.5,)
+
+
+def test_dynamic_dataset_input_and_infusion_boundaries_are_not_discontinuities() -> None:
+    piecewise = run_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = piecewise_constant
+times = [0, 0.5, 1.0] day
+values:
+  u_c = [0.0, 1.0, 0.0] mg/day
+""",
+        )
+    )
+    infusion = run_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion inf:
+    input = u_c
+    start = 0.5 day
+    duration = 0.5 day
+    rate = 1.0 mg/day
+""",
+        )
+    )
+
+    assert piecewise.outcomes[0].discontinuity_times == ()
+    assert infusion.outcomes[0].discontinuity_times == ()
+
+
+def test_dynamic_dataset_interpolation_rejects_interval_before_state_jump() -> None:
+    source = _with_dynamic_state_jumps(
+        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+            "  variables:",
+            "  sample_times = [0.25]\n  interp = linear\n  variables:",
+        ),
+        """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.5 day
+  amount = 1.0 mg
+""",
+    )
+
+    with pytest.raises(ExperimentSpecDatasetError, match="state discontinuity"):
+        run_experiment_spec(source)
+
+
+def test_dynamic_dataset_interpolation_after_state_jump_uses_post_jump_endpoint() -> None:
+    source = _with_dynamic_state_jumps(
+        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+            "  variables:",
+            "  sample_times = [0.75]\n  interp = linear\n  variables:",
+        ),
+        """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.5 day
+  amount = 1.0 mg
+""",
+    )
+
+    result = run_experiment_spec(source)
+
+    outcome = result.outcomes[0]
+    ac_index = outcome.state_names.index("Ac")
+    ac_values = np.asarray(outcome.A[:, ac_index].to("mg").magnitude)
+    expected = 0.5 * (ac_values[1] + ac_values[2])
+    observed = result.datasets["observations"][
+        (result.datasets["observations"]["VAR"] == "Ac")
+        & (result.datasets["observations"]["TIME"] == 0.75)
+    ]["VALUE"].iloc[0]
+    assert observed == pytest.approx(expected)
+
+
 def test_dynamic_dataset_state_sum_rejects_phase_5() -> None:
     source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
         'Ac = state:Ac unit=mg label="Central amount"',
@@ -783,7 +2218,9 @@ def test_dynamic_dataset_state_sum_rejects_phase_5() -> None:
     report = validate_experiment_spec_model_bound(spec)
 
     assert not report.ok
-    assert any("supports state:<name> only" in issue.message for issue in report.errors)
+    assert any(
+        "supports state:<name> and output:<name> only" in issue.message for issue in report.errors
+    )
 
 
 @pytest.mark.parametrize("kind", ["dose_events", "nonmem_events", "pknca_tables"])
@@ -813,7 +2250,7 @@ dataset derived:
     assert any("kind = long only" in issue.message for issue in report.errors)
 
 
-def test_nonlinear_execution_rejects_declared_metrics() -> None:
+def test_nonlinear_dataset_profile_metrics_execute_from_built_dataset() -> None:
     source = (
         _simple_tmdd_execution_spec()
         + """
@@ -825,6 +2262,112 @@ dataset observations:
     Ac = state:Ac unit=mg label="Central amount"
 
 METRICS:
+metric auc_ac:
+  kind = auc
+  source = dataset observations
+  variable = Ac
+  group_by = [CASE_IDX, ID]
+  unit = day*mg
+
+metric aumc_ac:
+  kind = aumc
+  source = dataset observations
+  variable = Ac
+  group_by = [CASE_IDX, ID]
+  unit = day^2*mg
+
+metric cmax_ac:
+  kind = cmax
+  source = dataset observations
+  variable = Ac
+  group_by = [CASE_IDX, ID]
+  unit = mg
+
+metric tmax_ac:
+  kind = tmax
+  source = dataset observations
+  variable = Ac
+  group_by = [CASE_IDX, ID]
+  unit = day
+
+metric clast_ac:
+  kind = clast
+  source = dataset observations
+  variable = Ac
+  group_by = [CASE_IDX, ID]
+  unit = mg
+"""
+    )
+
+    result = run_experiment_spec(source)
+
+    assert tuple(result.metrics) == (
+        "auc_ac",
+        "aumc_ac",
+        "cmax_ac",
+        "tmax_ac",
+        "clast_ac",
+    )
+    profile = (
+        result.datasets["observations"][result.datasets["observations"]["VAR"] == "Ac"]
+        .sort_values("TIME")
+        .reset_index(drop=True)
+    )
+    times = profile["TIME"].to_numpy(dtype=float)
+    values = profile["VALUE"].to_numpy(dtype=float)
+    expected_auc = sum(
+        0.5 * (left_value + right_value) * (right_time - left_time)
+        for left_time, right_time, left_value, right_value in zip(
+            times,
+            times[1:],
+            values,
+            values[1:],
+            strict=False,
+        )
+    )
+    expected_aumc = sum(
+        0.5 * (left_time * left_value + right_time * right_value) * (right_time - left_time)
+        for left_time, right_time, left_value, right_value in zip(
+            times,
+            times[1:],
+            values,
+            values[1:],
+            strict=False,
+        )
+    )
+    assert result.metrics["auc_ac"]["value"].iloc[0] == pytest.approx(expected_auc)
+    assert result.metrics["aumc_ac"]["value"].iloc[0] == pytest.approx(expected_aumc)
+    assert result.metrics["cmax_ac"]["value"].iloc[0] == pytest.approx(values.max())
+    assert result.metrics["tmax_ac"]["value"].iloc[0] == pytest.approx(times[np.argmax(values)])
+    assert result.metrics["clast_ac"]["value"].iloc[0] == pytest.approx(values[-1])
+    assert {"CASE_IDX", "ID", "metric", "kind", "value", "unit"} <= set(
+        result.metrics["auc_ac"].columns
+    )
+
+
+def test_dynamic_profile_metric_default_grouping_does_not_pool_cases() -> None:
+    source = (
+        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+            """STUDY:
+cohort nominal:
+  overrides:
+    CL = 0.25 L/day
+  arms:
+    arm structural:
+      regimen = structural
+""",
+            """STUDY:
+cohort nominal:
+  grid CL_grid:
+    CL = [0.2, 0.3] L/day
+  arms:
+    arm structural:
+      regimen = structural
+""",
+        )
+        + """
+
+METRICS:
 metric cmax_ac:
   kind = cmax
   source = dataset observations
@@ -833,17 +2376,75 @@ metric cmax_ac:
 """
     )
 
-    with pytest.raises(
-        ExperimentSpecExecutionError,
-        match="metric execution is deferred",
-    ):
-        run_experiment_spec(source)
+    result = run_experiment_spec(source)
+
+    metric = result.metrics["cmax_ac"]
+    assert tuple(metric.columns) == ("CASE_IDX", "ID", "metric", "kind", "value", "unit")
+    assert metric["CASE_IDX"].tolist() == [0, 1]
+    assert metric["ID"].tolist() == ["structural", "structural"]
 
 
-def test_nonlinear_population_execution_remains_guarded() -> None:
+def test_dynamic_profile_metric_uses_interpolated_dataset_rows() -> None:
+    source = (
+        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+            "  variables:",
+            "  sample_times = [0.0, 0.25, 0.5]\n  interp = linear\n  variables:",
+        )
+        + """
+
+METRICS:
+metric auc_ac:
+  kind = auc
+  source = dataset observations
+  variable = Ac
+  group_by = [CASE_IDX, ID]
+  unit = day*mg
+"""
+    )
+
+    result = run_experiment_spec(source)
+
+    profile = (
+        result.datasets["observations"][result.datasets["observations"]["VAR"] == "Ac"]
+        .sort_values("TIME")
+        .reset_index(drop=True)
+    )
+    assert tuple(profile["TIME"]) == (0.0, 0.25, 0.5)
+    expected = sum(
+        0.5 * (left.VALUE + right.VALUE) * (right.TIME - left.TIME)
+        for left, right in zip(profile.itertuples(), profile.iloc[1:].itertuples(), strict=False)
+    )
+    assert result.metrics["auc_ac"]["value"].iloc[0] == pytest.approx(expected)
+
+
+def test_dynamic_moment_metric_remains_rejected_static() -> None:
+    source = (
+        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8")
+        + """
+
+METRICS:
+metric cl_ac:
+  kind = cl_moments
+  source = dataset observations
+  variable = Ac
+  dose_artifact = dose_events
+"""
+    )
+    spec = parse_experiment_spec(source)
+
+    report = validate_experiment_spec(spec)
+
+    assert not report.ok
+    assert any(
+        "not supported for nonlinear/hybrid dynamic experiments" in issue.message
+        for issue in report.errors
+    )
+
+
+def test_nonlinear_population_with_compact_dose_events_remains_rejected() -> None:
     with pytest.raises(
         ExperimentSpecExecutionError,
-        match="population execution is deferred",
+        match="dose-event execution is not implemented",
     ):
         run_experiment_spec(_straube_population_spec())
 

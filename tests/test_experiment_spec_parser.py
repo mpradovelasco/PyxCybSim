@@ -8,6 +8,7 @@ import pytest
 from core.scenarios.experiment_specs import (
     DatasetSourceKind,
     DoseEventKind,
+    DynamicInputKind,
     ExperimentSpec,
     ExperimentSpecParseError,
     OutputSourceKind,
@@ -189,6 +190,8 @@ dataset amounts:
     observations = spec.datasets[0]
     assert observations.meta_cols == ("cohort", "arm")
     assert observations.sample_times == (0.0, 1.0, 4.0, 8.0)
+    assert observations.interp == "linear"
+    assert observations.interp_explicit is True
     assert tuple(variable.name for variable in observations.variables) == ("Cp_obs", "Ac_state")
     assert observations.variables[0].source_kind is DatasetSourceKind.OUTPUT
     assert observations.variables[0].refs == ("Cp",)
@@ -201,6 +204,7 @@ def test_old_dataset_grammar_remains_supported() -> None:
 
     assert dataset.name == "long"
     assert dataset.variables == ("Cp", "Ac")
+    assert dataset.interp_explicit is False
 
 
 @pytest.mark.parametrize("extractor", ["callable:thing", "state_total", "state_sum:Ac"])
@@ -239,6 +243,315 @@ def test_parse_explicit_time_values() -> None:
     assert spec.time.kind is TimeGridKind.VALUES
     assert spec.time.values == ("0", "1", "2", "4", "8")
     assert spec.time.unit == "h"
+
+
+def test_parse_v0_4_constant_dynamic_input_block() -> None:
+    text = """\
+EXPERIMENT: DynamicInputConstant
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.simple_tmdd_hybrid
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: day
+amount: mg
+input: mg/day
+
+TIME:
+start = 0 day
+end = 1 day
+dt = 1 day
+
+INITIAL:
+Ac = 1 mg
+R = 1 mg
+Cplx = 0 mg
+
+REGIMENS:
+REGIMEN structural:
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = structural
+
+EXECUTION:
+engine = lin
+backend = serial
+
+DYNAMIC_INPUT:
+kind = constant
+values:
+  u = 1.0 mg/day
+"""
+
+    spec = parse_experiment_spec(text)
+
+    assert spec.dynamic_input is not None
+    assert spec.dynamic_input.kind is DynamicInputKind.CONSTANT
+    assert spec.dynamic_input.values == {"u": "1.0 mg/day"}
+    assert spec.dynamic_input.value_units == {"u": None}
+
+
+def test_parse_v0_4_piecewise_dynamic_input_block() -> None:
+    text = """\
+EXPERIMENT: DynamicInputPiecewise
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.simple_tmdd_hybrid
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: day
+amount: mg
+input: mg/day
+
+TIME:
+start = 0 day
+end = 1 day
+dt = 0.5 day
+
+INITIAL:
+Ac = 1 mg
+R = 1 mg
+Cplx = 0 mg
+
+REGIMENS:
+REGIMEN structural:
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = structural
+
+EXECUTION:
+engine = lin
+backend = serial
+
+DYNAMIC_INPUT:
+kind = piecewise_constant
+times = [0, 0.5, 1.0] day
+values:
+  u = [0.0, 1.0, 0.0] mg/day
+"""
+
+    spec = parse_experiment_spec(text)
+
+    assert spec.dynamic_input is not None
+    assert spec.dynamic_input.kind is DynamicInputKind.PIECEWISE_CONSTANT
+    assert spec.dynamic_input.times == ("0", "0.5", "1.0")
+    assert spec.dynamic_input.time_unit == "day"
+    assert spec.dynamic_input.values["u"] == ("0.0", "1.0", "0.0")
+    assert spec.dynamic_input.value_units["u"] == "mg/day"
+
+
+def test_dynamic_input_unknown_kind_is_rejected_by_parser() -> None:
+    text = (
+        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        + """\
+
+DYNAMIC_INPUT:
+kind = tabular
+values:
+  u = 1.0 mg/h
+"""
+    )
+
+    with pytest.raises(ExperimentSpecParseError, match="Unsupported DYNAMIC_INPUT kind"):
+        parse_experiment_spec(text)
+
+
+def test_duplicate_dynamic_input_names_are_rejected_by_parser() -> None:
+    text = (
+        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        + """\
+
+DYNAMIC_INPUT:
+kind = constant
+values:
+  u = 1.0 mg/h
+  u = 2.0 mg/h
+"""
+    )
+
+    with pytest.raises(ExperimentSpecParseError, match="Duplicate declaration for u"):
+        parse_experiment_spec(text)
+
+
+def test_parse_v0_4_amount_based_infusion_dynamic_input_block() -> None:
+    text = (
+        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        + """\
+
+DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion dose1:
+    input = u_c
+    start = 0.0 h
+    duration = 0.25 h
+    amount = 10.0 mg
+"""
+    )
+
+    spec = parse_experiment_spec(text)
+
+    assert spec.dynamic_input is not None
+    assert spec.dynamic_input.kind is DynamicInputKind.INFUSION
+    assert len(spec.dynamic_input.infusions) == 1
+    event = spec.dynamic_input.infusions[0]
+    assert event.name == "dose1"
+    assert event.input == "u_c"
+    assert event.start == "0.0 h"
+    assert event.duration == "0.25 h"
+    assert event.amount == "10.0 mg"
+    assert event.rate is None
+
+
+def test_parse_v0_4_rate_based_and_overlapping_infusion_dynamic_input_block() -> None:
+    text = (
+        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        + """\
+
+DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion inf1:
+    input = u_c
+    start = 0.0 h
+    duration = 0.25 h
+    rate = 40.0 mg/h
+  infusion inf2:
+    input = u_c
+    start = 0.0 h
+    duration = 0.25 h
+    amount = 10.0 mg
+    rate = 40.0 mg/h
+"""
+    )
+
+    spec = parse_experiment_spec(text)
+
+    assert spec.dynamic_input is not None
+    assert tuple(event.name for event in spec.dynamic_input.infusions) == ("inf1", "inf2")
+    assert spec.dynamic_input.infusions[0].rate == "40.0 mg/h"
+    assert spec.dynamic_input.infusions[1].amount == "10.0 mg"
+
+
+def test_dynamic_input_infusion_missing_required_field_is_rejected_by_parser() -> None:
+    text = (
+        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        + """\
+
+DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion dose1:
+    start = 0.0 h
+    duration = 0.25 h
+    amount = 10.0 mg
+"""
+    )
+
+    with pytest.raises(ExperimentSpecParseError, match="Missing required declaration"):
+        parse_experiment_spec(text)
+
+
+def test_parse_v0_4_dynamic_state_jumps_block() -> None:
+    text = (
+        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        + """\
+
+DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.0 h
+  amount = 10.0 mg
+
+jump rescue:
+  target_state = Ap
+  time = 1.0 h
+  amount = 2.5 mg
+"""
+    )
+
+    spec = parse_experiment_spec(text)
+
+    assert tuple(jump.name for jump in spec.dynamic_state_jumps) == ("loading", "rescue")
+    assert spec.dynamic_state_jumps[0].target_state == "Ac"
+    assert spec.dynamic_state_jumps[0].time == "0.0 h"
+    assert spec.dynamic_state_jumps[0].amount == "10.0 mg"
+    assert spec.dynamic_state_jumps[1].target_state == "Ap"
+
+
+@pytest.mark.parametrize("missing_field", ["target_state", "time", "amount"])
+def test_dynamic_state_jump_missing_required_field_is_rejected_by_parser(
+    missing_field: str,
+) -> None:
+    fields = {
+        "target_state": "  target_state = Ac",
+        "time": "  time = 0.0 h",
+        "amount": "  amount = 10.0 mg",
+    }
+    body = "\n".join(value for key, value in fields.items() if key != missing_field)
+    text = (
+        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        + f"""\
+
+DYNAMIC_STATE_JUMPS:
+jump loading:
+{body}
+"""
+    )
+
+    with pytest.raises(ExperimentSpecParseError, match="Missing required declaration"):
+        parse_experiment_spec(text)
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["cmt", "route", "bioavailability", "input", "rate", "duration", "tinf", "ii", "addl", "ss"],
+)
+def test_dynamic_state_jump_rejects_regimen_like_fields(field: str) -> None:
+    text = (
+        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        + f"""\
+
+DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.0 h
+  amount = 10.0 mg
+  {field} = forbidden
+"""
+    )
+
+    with pytest.raises(ExperimentSpecParseError, match="Unknown declaration"):
+        parse_experiment_spec(text)
+
+
+def test_dynamic_state_jumps_before_v0_4_are_rejected_by_parser() -> None:
+    text = (
+        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.3")
+        + """\
+
+DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.0 h
+  amount = 10.0 mg
+"""
+    )
+
+    with pytest.raises(ExperimentSpecParseError, match="DYNAMIC_STATE_JUMPS is supported"):
+        parse_experiment_spec(text)
 
 
 def test_parse_experiment_spec_file_reads_utf8(tmp_path: Path) -> None:

@@ -46,6 +46,15 @@ class ModelKind(StrEnum):
     HYBRID = "hybrid"
 
 
+class DynamicInputKind(StrEnum):
+    """Supported declarative dynamic input descriptions."""
+
+    ZERO = "zero"
+    CONSTANT = "constant"
+    PIECEWISE_CONSTANT = "piecewise_constant"
+    INFUSION = "infusion"
+
+
 class DoseEventKind(StrEnum):
     """Supported source-level dose event forms."""
 
@@ -171,6 +180,54 @@ class InputOptionsDecl:
 
     bolus_mode: str
     default_bolus_duration: DeclaredValue | None = None
+
+
+@dataclass(frozen=True)
+class DynamicInfusionDecl:
+    """Declarative finite infusion into one named dynamic input channel."""
+
+    name: str
+    input: str
+    start: DeclaredValue
+    duration: DeclaredValue
+    amount: DeclaredValue | None = None
+    rate: DeclaredValue | None = None
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
+class DynamicStateJumpDecl:
+    """Declarative additive jump into one named dynamic state."""
+
+    name: str
+    target_state: str
+    time: DeclaredValue
+    amount: DeclaredValue
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
+class DynamicInputDecl:
+    """Declarative external dynamic input retained without callables."""
+
+    kind: DynamicInputKind
+    values: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+    value_units: Mapping[str, str | None] = field(default_factory=_empty_mapping)
+    times: tuple[DeclaredValue, ...] = ()
+    time_unit: str | None = None
+    infusions: tuple[DynamicInfusionDecl, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "values", _freeze_declared_mapping(self.values))
+        object.__setattr__(self, "value_units", MappingProxyType(dict(self.value_units)))
+        object.__setattr__(self, "times", tuple(_freeze_declared(value) for value in self.times))
+        object.__setattr__(self, "infusions", tuple(self.infusions))
 
 
 @dataclass(frozen=True)
@@ -334,6 +391,7 @@ class DatasetDecl:
     sample_times: tuple[float, ...] | None = None
     tol: float = 0.0
     interp: str = "linear"
+    interp_explicit: bool = False
     include_failed: bool = False
     include_dose_events: bool = False
     observations: str | None = None
@@ -503,6 +561,8 @@ class ExperimentSpec:
     study: StudyDecl
     execution: ExecutionDecl
     input_options: InputOptionsDecl | None = None
+    dynamic_input: DynamicInputDecl | None = None
+    dynamic_state_jumps: tuple[DynamicStateJumpDecl, ...] = ()
     outputs: OutputDecl | None = None
     datasets: tuple[DatasetDecl, ...] = ()
     metrics: tuple[MetricDecl, ...] = ()
@@ -513,6 +573,7 @@ class ExperimentSpec:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "regimens", tuple(self.regimens))
+        object.__setattr__(self, "dynamic_state_jumps", tuple(self.dynamic_state_jumps))
         object.__setattr__(self, "datasets", tuple(self.datasets))
         object.__setattr__(self, "metrics", tuple(self.metrics))
         object.__setattr__(self, "covariates", tuple(self.covariates))
@@ -525,6 +586,12 @@ def _freeze_declared(value: DeclaredValue) -> DeclaredValue:
     if isinstance(value, tuple | list):
         return tuple(_freeze_declared(item) for item in value)
     return value
+
+
+def _freeze_declared_mapping(
+    value: Mapping[str, DeclaredValue],
+) -> Mapping[str, DeclaredValue]:
+    return MappingProxyType({key: _freeze_declared(item) for key, item in value.items()})
 
 
 def _freeze_metric_options(value: Mapping[str, DeclaredValue]) -> Mapping[str, DeclaredValue]:
@@ -555,6 +622,10 @@ __all__ = [
     "DoseAssignmentKind",
     "DoseEventDecl",
     "DoseEventKind",
+    "DynamicInputDecl",
+    "DynamicInfusionDecl",
+    "DynamicInputKind",
+    "DynamicStateJumpDecl",
     "ExecutionDecl",
     "ExecutionMode",
     "ExperimentEngine",

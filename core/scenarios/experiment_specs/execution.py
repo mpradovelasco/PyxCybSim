@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -114,6 +114,23 @@ def run_experiment_spec(
             for name, artifact in artifacts.items()
             if artifact.kind == "long"
         }
+        try:
+            metric_specs = _dynamic_metric_specs_with_safe_grouping(lowered, artifacts)
+            metric_artifacts = build_experiment_metric_artifacts(
+                metric_specs,
+                artifacts,
+                lowered=lowered,
+                outcomes=outcomes,
+                materialized_cases=materialized_cases,
+            )
+        except ExperimentSpecMetricError:
+            raise
+        except Exception as exc:
+            raise ExperimentSpecMetricError(
+                f"Could not compute declared dynamic metrics for experiment "
+                f"{lowered.spec.name!r}: {exc}"
+            ) from exc
+        metrics = {name: artifact.data for name, artifact in metric_artifacts.items()}
         return ExperimentRunResult(
             spec=lowered.spec,
             lowered=lowered,
@@ -121,8 +138,8 @@ def run_experiment_spec(
             provenance=provenance,
             datasets=datasets,
             dataset_artifacts=artifacts,
-            metrics={},
-            metric_artifacts={},
+            metrics=metrics,
+            metric_artifacts=metric_artifacts,
             materialized_cases=materialized_cases,
         )
     _require_executable_experiment(lowered)
@@ -278,6 +295,23 @@ def _require_executable_experiment(lowered: LoweredExperiment) -> None:
             f".experimentspec v0.1 through the current run_study preprocessing contract. "
             f"Scaled arms: {names}."
         )
+
+
+def _dynamic_metric_specs_with_safe_grouping(
+    lowered: LoweredExperiment,
+    artifacts: Mapping[str, ExperimentDatasetArtifact],
+) -> tuple[Any, ...]:
+    metric_specs = []
+    for metric in lowered.metric_specs:
+        if metric.group_by or metric.source_type != "dataset":
+            metric_specs.append(metric)
+            continue
+        artifact = artifacts.get(str(metric.source_name))
+        table = None if artifact is None else artifact.tables.get("data")
+        columns = set(()) if table is None else set(table.columns)
+        group_by = tuple(column for column in ("CASE_IDX", "ID") if column in columns)
+        metric_specs.append(replace(metric, group_by=group_by))
+    return tuple(metric_specs)
 
 
 __all__ = [

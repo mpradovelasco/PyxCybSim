@@ -19,12 +19,14 @@ from .ir import (
     DatasetSourceKind,
     DatasetVariableDecl,
     DoseEventKind,
+    DynamicInputKind,
     ExperimentSpec,
     MetricDecl,
     MetricKind,
     MetricSourceKind,
     ModelKind,
     OutputSourceKind,
+    TimeGridKind,
 )
 from .validator import ValidationReport, validate_experiment_spec
 
@@ -48,7 +50,7 @@ _MOMENT_METRIC_KINDS = {
     MetricKind.VCLZ_MOMENTS.value,
 }
 _ARTIFACT_DATASET_KINDS = {"dose_events", "nonmem_events", "pknca_tables"}
-_LONG_DATASET_COLUMNS = {"ID", "TIME", "VAR", "VALUE", "UNIT"}
+_LONG_DATASET_COLUMNS = {"CASE_IDX", "ID", "TIME", "VAR", "VALUE", "UNIT", "LABEL"}
 
 
 @dataclass(frozen=True)
@@ -282,6 +284,25 @@ def _try_resolve_model_contract(
         input_names = _names(selected_meta.get("input_names")) or input_names
         observable_names = _mapping_names(selected_meta.get("Cs")) or output_names
         output_names = observable_names or output_names
+    elif actual_model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+        requested_outputs = _requested_dynamic_dataset_outputs(spec)
+        if output_names or requested_outputs:
+            try:
+                dynamic_meta = _build_dynamic_metadata(model, actual_model_kind)
+            except Exception as exc:
+                issues.error(
+                    f"Model {model_name or model_type!r} could not be built for dynamic "
+                    f"observable contract inspection: {exc}",
+                    section="MODEL",
+                )
+                return None
+            selected_meta = dynamic_meta
+            output_names = (
+                _names(dynamic_meta.get("output_names"))
+                or _names(dynamic_meta.get("observable_names"))
+                or output_names
+            )
+            observable_names = _dynamic_evaluator_observable_names(output_names, dynamic_meta)
 
     return ResolvedModelContract(
         module=spec.model.module,
@@ -339,6 +360,8 @@ def _validate_bound_contract(
             f"Model kind {contract.model_kind!r} does not expose input names.",
             section="MODEL",
         )
+    _validate_dynamic_input_binding(spec, contract, issues)
+    _validate_dynamic_state_jump_binding(spec, contract, issues)
 
     available_states = _available(contract.state_names)
     if spec.initial is not None:
@@ -413,7 +436,7 @@ def _validate_bound_contract(
     available_observables = _available(contract.observable_names)
     for dataset in spec.datasets:
         if contract.model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
-            _validate_dynamic_dataset_binding(dataset, issues)
+            _validate_dynamic_dataset_binding(dataset, contract, issues)
         for variable in dataset.variables:
             if not isinstance(variable, DatasetVariableDecl):
                 continue
@@ -440,32 +463,270 @@ def _validate_bound_contract(
     _validate_metric_bindings(spec, contract, issues)
 
 
-def _validate_dynamic_dataset_binding(dataset: Any, issues: _Issues) -> None:
+def _validate_dynamic_input_binding(
+    spec: ExperimentSpec, contract: ResolvedModelContract, issues: _Issues
+) -> None:
+    dynamic_input = spec.dynamic_input
+    if dynamic_input is None:
+        return
+    if contract.model_kind not in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+        issues.error(
+            "DYNAMIC_INPUT is supported only for nonlinear/hybrid dynamic execution in "
+            ".experimentspec v0.4 phase 6.",
+            section="DYNAMIC_INPUT",
+        )
+        return
+    if _enum_value(dynamic_input.kind) == DynamicInputKind.INFUSION.value:
+        _validate_dynamic_infusion_binding(spec, contract, issues)
+        return
+    declared_names = tuple(dynamic_input.values.keys())
+    unknown = tuple(name for name in declared_names if name not in contract.input_names)
+    if unknown:
+        issues.error(
+            "DYNAMIC_INPUT references unknown model input(s): "
+            f"{', '.join(unknown)}. Available inputs: {_available(contract.input_names)}.",
+            section="DYNAMIC_INPUT",
+        )
+    missing = tuple(name for name in contract.input_names if name not in dynamic_input.values)
+    if missing:
+        issues.error(
+            "DYNAMIC_INPUT must declare all model inputs in v0.4 phase 6B; missing: "
+            f"{', '.join(missing)}.",
+            section="DYNAMIC_INPUT",
+        )
+    _validate_dynamic_input_units(spec, issues)
+    if _enum_value(dynamic_input.kind) != DynamicInputKind.PIECEWISE_CONSTANT.value:
+        return
+    try:
+        time_grid = _declared_time_grid_magnitudes(spec)
+        knots = tuple(
+            _source_quantity_magnitude(value, spec.units.time, unit=dynamic_input.time_unit)
+            for value in dynamic_input.times
+        )
+    except Exception as exc:
+        issues.error(
+            f"Could not validate DYNAMIC_INPUT times against TIME grid: {exc}",
+            section="DYNAMIC_INPUT",
+        )
+        return
+    if not time_grid:
+        return
+    start = time_grid[0]
+    end = time_grid[-1]
+    tolerance = 1e-9 * max(1.0, abs(end - start))
+    if any(knot < start - tolerance or knot > end + tolerance for knot in knots):
+        issues.error(
+            "DYNAMIC_INPUT piecewise_constant times must lie within the experiment TIME domain.",
+            section="DYNAMIC_INPUT",
+        )
+    off_grid = tuple(
+        knot for knot in knots if not any(abs(knot - time) <= tolerance for time in time_grid)
+    )
+    if off_grid:
+        issues.error(
+            "DYNAMIC_INPUT piecewise_constant times must be present in the simulation TIME grid "
+            "in v0.4 phase 6B.",
+            section="DYNAMIC_INPUT",
+        )
+
+
+def _validate_dynamic_infusion_binding(
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    issues: _Issues,
+) -> None:
+    dynamic_input = spec.dynamic_input
+    if dynamic_input is None:
+        return
+    unknown = tuple(
+        event.input for event in dynamic_input.infusions if event.input not in contract.input_names
+    )
+    if unknown:
+        issues.error(
+            "DYNAMIC_INPUT infusion references unknown model input(s): "
+            f"{', '.join(unknown)}. Available inputs: {_available(contract.input_names)}.",
+            section="DYNAMIC_INPUT",
+        )
+    try:
+        time_grid = _declared_time_grid_magnitudes(spec)
+    except Exception as exc:
+        issues.error(
+            f"Could not validate DYNAMIC_INPUT infusion times against TIME grid: {exc}",
+            section="DYNAMIC_INPUT",
+        )
+        return
+    if not time_grid:
+        return
+    start_domain = time_grid[0]
+    end_domain = time_grid[-1]
+    tolerance = 1e-9 * max(1.0, abs(end_domain - start_domain))
+    for event in dynamic_input.infusions:
+        try:
+            start = _source_quantity_magnitude(event.start, spec.units.time)
+            duration = _source_quantity_magnitude(event.duration, spec.units.time)
+            rate = (
+                _source_quantity_magnitude(event.rate, spec.units.input)
+                if event.rate is not None
+                else None
+            )
+            amount = (
+                _source_quantity_magnitude(event.amount, spec.units.amount)
+                if event.amount is not None
+                else None
+            )
+        except Exception as exc:
+            issues.error(
+                f"Could not validate DYNAMIC_INPUT infusion {event.name!r} units: {exc}",
+                section="DYNAMIC_INPUT",
+            )
+            continue
+        end = start + duration
+        if start < start_domain - tolerance or end > end_domain + tolerance:
+            issues.error(
+                f"DYNAMIC_INPUT infusion {event.name!r} must lie within the experiment "
+                "TIME domain.",
+                section="DYNAMIC_INPUT",
+            )
+        boundary_off_grid = tuple(
+            value
+            for value in (start, end)
+            if not any(abs(value - time) <= tolerance for time in time_grid)
+        )
+        if boundary_off_grid:
+            issues.error(
+                f"DYNAMIC_INPUT infusion {event.name!r} start/end must be present in "
+                "the simulation TIME grid in v0.4 phase 6C.",
+                section="DYNAMIC_INPUT",
+            )
+        if amount is not None and rate is not None:
+            expected = rate * duration
+            amount_tolerance = 1e-9 * max(1.0, abs(amount), abs(expected))
+            if abs(amount - expected) > amount_tolerance:
+                issues.error(
+                    f"DYNAMIC_INPUT infusion {event.name!r} amount must equal "
+                    "rate * duration after unit conversion.",
+                    section="DYNAMIC_INPUT",
+                )
+
+
+def _validate_dynamic_state_jump_binding(
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    issues: _Issues,
+) -> None:
+    if not spec.dynamic_state_jumps:
+        return
+    if contract.model_kind not in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+        issues.error(
+            "DYNAMIC_STATE_JUMPS is supported only for nonlinear/hybrid dynamic execution "
+            "in .experimentspec v0.4 phase 6D.",
+            section="DYNAMIC_STATE_JUMPS",
+        )
+        return
+    available_states = _available(contract.state_names)
+    unknown = tuple(
+        jump.target_state
+        for jump in spec.dynamic_state_jumps
+        if jump.target_state not in contract.state_names
+    )
+    if unknown:
+        issues.error(
+            "DYNAMIC_STATE_JUMPS references unknown model state(s): "
+            f"{', '.join(unknown)}. Available states: {available_states}.",
+            section="DYNAMIC_STATE_JUMPS",
+        )
+    try:
+        time_grid = _declared_time_grid_magnitudes(spec)
+    except Exception as exc:
+        issues.error(
+            f"Could not validate DYNAMIC_STATE_JUMPS times against TIME grid: {exc}",
+            section="DYNAMIC_STATE_JUMPS",
+        )
+        return
+    if not time_grid:
+        return
+    start_domain = time_grid[0]
+    end_domain = time_grid[-1]
+    tolerance = 1e-9 * max(1.0, abs(end_domain - start_domain))
+    for jump in spec.dynamic_state_jumps:
+        try:
+            time = _source_quantity_magnitude(jump.time, spec.units.time)
+            amount = _source_quantity_magnitude(jump.amount, spec.units.amount)
+        except Exception as exc:
+            issues.error(
+                f"Could not validate DYNAMIC_STATE_JUMPS jump {jump.name!r} units: {exc}",
+                section="DYNAMIC_STATE_JUMPS",
+            )
+            continue
+        if amount < 0.0:
+            issues.error(
+                f"DYNAMIC_STATE_JUMPS jump {jump.name!r} amount must be non-negative.",
+                section="DYNAMIC_STATE_JUMPS",
+            )
+        if time < start_domain - tolerance or time > end_domain + tolerance:
+            issues.error(
+                f"DYNAMIC_STATE_JUMPS jump {jump.name!r} time must lie within the "
+                "experiment TIME domain.",
+                section="DYNAMIC_STATE_JUMPS",
+            )
+        if not any(abs(time - grid_time) <= tolerance for grid_time in time_grid):
+            issues.error(
+                f"DYNAMIC_STATE_JUMPS jump {jump.name!r} time must be present in the "
+                "simulation TIME grid in v0.4 phase 6D.",
+                section="DYNAMIC_STATE_JUMPS",
+            )
+
+
+def _validate_dynamic_input_units(spec: ExperimentSpec, issues: _Issues) -> None:
+    dynamic_input = spec.dynamic_input
+    if dynamic_input is None:
+        return
+    for name, value in dynamic_input.values.items():
+        unit = dynamic_input.value_units.get(name)
+        values = value if isinstance(value, tuple) else (value,)
+        for item in values:
+            try:
+                _source_quantity_magnitude(item, spec.units.input, unit=unit)
+            except Exception:
+                issues.error(
+                    f"DYNAMIC_INPUT value for input {name!r} is not compatible with "
+                    f"input unit {spec.units.input!r}.",
+                    section="DYNAMIC_INPUT",
+                )
+                break
+
+
+def _validate_dynamic_dataset_binding(
+    dataset: Any, contract: ResolvedModelContract, issues: _Issues
+) -> None:
     if dataset.kind != "long":
         issues.error(
             f"Dynamic dataset {dataset.name!r} has kind {dataset.kind!r}; "
-            "v0.4 phase 5 supports dynamic DATASETS with kind = long only.",
+            "v0.4 dynamic DATASETS support kind = long only.",
             section="DATASETS",
         )
     for variable in dataset.variables:
         if isinstance(variable, str):
             issues.error(
                 f"Dynamic dataset {dataset.name!r} variable {variable!r} must use explicit "
-                "state:<name> syntax in v0.4 phase 5.",
+                "state:<name> or output:<name> syntax in v0.4 phase 7.",
                 section="DATASETS",
             )
             continue
         if variable.source_kind == DatasetSourceKind.OUTPUT:
             ref = variable.refs[0] if variable.refs else variable.name
-            issues.error(
-                f"Dynamic observable {ref!r} is not available for dataset extraction "
-                "in v0.4 phase 5.",
-                section="DATASETS",
-            )
+            if ref not in contract.observable_names:
+                issues.error(
+                    f"Dynamic observable {ref!r} is not available for dataset extraction "
+                    "in v0.4 phase 7; the resolved dynamic model exposes no explicit "
+                    "observable evaluator for that name.",
+                    section="DATASETS",
+                )
         elif variable.source_kind != DatasetSourceKind.STATE:
             issues.error(
                 f"Dynamic dataset {dataset.name!r} variable {variable.name!r} uses "
-                f"{variable.source_kind.value!r}; v0.4 phase 5 supports state:<name> only.",
+                f"{variable.source_kind.value!r}; v0.4 phase 7 supports state:<name> "
+                "and output:<name> only.",
                 section="DATASETS",
             )
 
@@ -1062,12 +1323,78 @@ def _parameter_names(params: object) -> tuple[str, ...]:
     return ()
 
 
-def _metadata_snapshot(meta: Mapping[str, Any]) -> Mapping[str, Any]:
-    snapshot: dict[str, Any] = {}
-    for key in ("model", "variant", "state_names", "input_names", "observable_units"):
+def _requested_dynamic_dataset_outputs(spec: ExperimentSpec) -> tuple[str, ...]:
+    names: list[str] = []
+    for dataset in spec.datasets:
+        for variable in dataset.variables:
+            if (
+                isinstance(variable, DatasetVariableDecl)
+                and variable.source_kind is DatasetSourceKind.OUTPUT
+                and variable.refs
+                and variable.refs[0] not in names
+            ):
+                names.append(variable.refs[0])
+    return tuple(names)
+
+
+def _build_dynamic_metadata(model: object, model_kind: str) -> Mapping[str, Any]:
+    if model_kind == ModelKind.NONLINEAR.value:
+        system = model.build()  # type: ignore[attr-defined]
+        meta = getattr(system, "meta", None)
+        return meta if isinstance(meta, Mapping) else {}
+    if model_kind == ModelKind.HYBRID.value:
+        system = model.build()  # type: ignore[attr-defined]
+        mats = getattr(system, "mats", None)
+        meta = getattr(mats, "meta", None)
+        return meta if isinstance(meta, Mapping) else {}
+    return {}
+
+
+def _dynamic_evaluator_observable_names(
+    output_names: tuple[str, ...], meta: Mapping[str, Any]
+) -> tuple[str, ...]:
+    evaluator_names = _dynamic_observable_evaluator_names(meta)
+    if not evaluator_names:
+        return ()
+    explicit_names = (
+        _names(meta.get("observable_names")) or _names(meta.get("output_names")) or output_names
+    )
+    if explicit_names:
+        return tuple(name for name in explicit_names if name in evaluator_names)
+    return evaluator_names
+
+
+def _dynamic_observable_evaluator_names(meta: Mapping[str, Any]) -> tuple[str, ...]:
+    for key in ("observable_evaluators", "output_evaluators"):
         value = meta.get(key)
         if isinstance(value, Mapping):
-            snapshot[key] = MappingProxyType(dict(value))
+            return tuple(str(name) for name in value)
+    return ()
+
+
+def _metadata_snapshot(meta: Mapping[str, Any]) -> Mapping[str, Any]:
+    snapshot: dict[str, Any] = {}
+    for key in (
+        "model",
+        "variant",
+        "state_names",
+        "input_names",
+        "output_names",
+        "observable_names",
+        "observable_units",
+        "output_units",
+        "observable_labels",
+        "output_labels",
+    ):
+        value = meta.get(key)
+        if isinstance(value, Mapping):
+            snapshot[key] = MappingProxyType(
+                {
+                    item_key: item_value
+                    for item_key, item_value in value.items()
+                    if not callable(item_value)
+                }
+            )
         elif isinstance(value, tuple | list):
             snapshot[key] = tuple(value)
         elif isinstance(value, str | int | float | bool) or value is None:
@@ -1094,6 +1421,53 @@ def _optional_name(value: object) -> str | None:
 
 def _available(names: tuple[str, ...]) -> str:
     return ", ".join(names) if names else "<none exposed>"
+
+
+def _declared_time_grid_magnitudes(spec: ExperimentSpec) -> tuple[float, ...]:
+    if spec.time is None:
+        return ()
+    unit = spec.time.unit or spec.units.time
+    if spec.time.kind == TimeGridKind.VALUES:
+        return tuple(
+            _source_quantity_magnitude(value, spec.units.time, unit=unit)
+            for value in spec.time.values
+        )
+    if spec.time.kind != TimeGridKind.RANGE:
+        return ()
+    start = _source_quantity_magnitude(spec.time.start, spec.units.time, unit=unit)
+    end = _source_quantity_magnitude(spec.time.end, spec.units.time, unit=unit)
+    dt = _source_quantity_magnitude(spec.time.dt, spec.units.time, unit=unit)
+    if dt <= 0 or end < start:
+        return ()
+    span_steps = (end - start) / dt
+    nearest_steps = round(span_steps)
+    tolerance = 1e-10 * max(1.0, abs(span_steps))
+    if spec.time.include_end:
+        if abs(span_steps - nearest_steps) > tolerance:
+            return ()
+        values = [start + dt * index for index in range(nearest_steps + 1)]
+        values[-1] = end
+        return tuple(float(value) for value in values)
+    count = max(1, int(span_steps + 1.0 - tolerance))
+    return tuple(float(start + dt * index) for index in range(count))
+
+
+def _source_quantity_magnitude(
+    value: Any,
+    default_unit: str,
+    *,
+    unit: str | None = None,
+) -> float:
+    units = importlib.import_module("core.ownSetting.units")
+    ureg = units.ureg
+    target_unit = ureg.parse_units(default_unit)
+    source_unit = unit or default_unit
+    quantity = value if hasattr(value, "to") else ureg.Quantity(value)
+    if hasattr(quantity, "to"):
+        if bool(getattr(quantity, "dimensionless", False)):
+            quantity = float(quantity.magnitude) * ureg.parse_units(source_unit)
+        return float(quantity.to(target_unit).magnitude)
+    return float(ureg.Quantity(float(quantity), source_unit).to(target_unit).magnitude)
 
 
 def _enum_value(value: object) -> str:

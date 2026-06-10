@@ -9,6 +9,7 @@ Runtime dependencies and referenced model modules are imported lazily when
 from __future__ import annotations
 
 import importlib
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from itertools import product
@@ -24,6 +25,7 @@ from .ir import (
     DatasetVariableDecl,
     DoseAssignmentKind,
     DoseEventKind,
+    DynamicInputKind,
     ExecutionMode,
     ExperimentSpec,
     MetricDecl,
@@ -83,6 +85,7 @@ class LoweredDatasetSpec:
     interp: str
     include_failed: bool
     include_dose_events: bool
+    interp_explicit: bool = False
     observations: str | None = None
     obs_var: str | None = None
     conc_var: str | None = None
@@ -123,6 +126,69 @@ class LoweredMetricSpec:
 
 
 @dataclass(frozen=True)
+class LoweredDynamicInfusionSpec:
+    """Inert finite-infusion event lowered to one dynamic input channel."""
+
+    name: str
+    input_name: str
+    input_index: int
+    start: float
+    end: float
+    duration: float
+    rate: float
+    amount: float | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "input_index", int(self.input_index))
+        object.__setattr__(self, "start", float(self.start))
+        object.__setattr__(self, "end", float(self.end))
+        object.__setattr__(self, "duration", float(self.duration))
+        object.__setattr__(self, "rate", float(self.rate))
+        if self.amount is not None:
+            object.__setattr__(self, "amount", float(self.amount))
+
+
+@dataclass(frozen=True)
+class LoweredDynamicInputSpec:
+    """Inert numeric dynamic input descriptor without runtime callables."""
+
+    kind: DynamicInputKind
+    input_names: tuple[str, ...]
+    values: tuple[float, ...] = ()
+    times: tuple[float, ...] = ()
+    series: tuple[tuple[float, ...], ...] = ()
+    infusions: tuple[LoweredDynamicInfusionSpec, ...] = ()
+    unit: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "input_names", tuple(self.input_names))
+        object.__setattr__(self, "values", tuple(float(value) for value in self.values))
+        object.__setattr__(self, "times", tuple(float(value) for value in self.times))
+        object.__setattr__(
+            self,
+            "series",
+            tuple(tuple(float(item) for item in row) for row in self.series),
+        )
+        object.__setattr__(self, "infusions", tuple(self.infusions))
+
+
+@dataclass(frozen=True)
+class LoweredDynamicStateJumpSpec:
+    """Inert numeric additive jump into one dynamic state."""
+
+    name: str
+    target_state: str
+    state_index: int
+    time: float
+    amount: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "state_index", int(self.state_index))
+        object.__setattr__(self, "time", float(self.time))
+        object.__setattr__(self, "amount", float(self.amount))
+
+
+@dataclass(frozen=True)
 class LoweredDynamicRuntimeSpec:
     """Inert runtime contract for future nonlinear/hybrid execution phases."""
 
@@ -139,8 +205,10 @@ class LoweredDynamicRuntimeSpec:
     time_unit: str | None
     time_grid: tuple[float, ...] | None
     initial_state: Mapping[str, Any]
+    dynamic_input: LoweredDynamicInputSpec
     input_policy: Mapping[str, Any]
     execution_policy: Mapping[str, Any]
+    dynamic_state_jumps: tuple[LoweredDynamicStateJumpSpec, ...] = ()
     metadata: Mapping[str, Any] = MappingProxyType({})
 
     def __post_init__(self) -> None:
@@ -151,6 +219,7 @@ class LoweredDynamicRuntimeSpec:
         if self.time_grid is not None:
             object.__setattr__(self, "time_grid", tuple(float(value) for value in self.time_grid))
         object.__setattr__(self, "initial_state", MappingProxyType(dict(self.initial_state)))
+        object.__setattr__(self, "dynamic_state_jumps", tuple(self.dynamic_state_jumps))
         object.__setattr__(self, "input_policy", MappingProxyType(dict(self.input_policy)))
         object.__setattr__(self, "execution_policy", MappingProxyType(dict(self.execution_policy)))
         object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
@@ -374,6 +443,8 @@ def _lower_dynamic_runtime_spec(
     time_vector = _lower_time_grid(spec)
     time_magnitudes = getattr(time_vector, "magnitude", time_vector)
     time_grid = tuple(float(value) for value in time_magnitudes)
+    dynamic_input = _lower_dynamic_input_spec(spec, contract, time_grid)
+    dynamic_state_jumps = _lower_dynamic_state_jumps(spec, contract, time_grid)
     input_policy = {
         "bolus_mode": getattr(spec.input_options, "bolus_mode", None)
         if spec.input_options is not None
@@ -382,6 +453,7 @@ def _lower_dynamic_runtime_spec(
         if spec.input_options is not None
         else None,
         "compile_inputs_from": spec.execution.compile_inputs_from,
+        "dynamic_input_kind": dynamic_input.kind.value,
     }
     execution_policy = {
         "mode": _decl_value(spec.execution.mode),
@@ -405,8 +477,10 @@ def _lower_dynamic_runtime_spec(
         time_unit=spec.time.unit or spec.units.time,
         time_grid=time_grid,
         initial_state=spec.initial.values,
+        dynamic_input=dynamic_input,
         input_policy=input_policy,
         execution_policy=execution_policy,
+        dynamic_state_jumps=dynamic_state_jumps,
         metadata={
             "time_kind": spec.time.kind.value,
             "include_end": spec.time.include_end,
@@ -415,6 +489,273 @@ def _lower_dynamic_runtime_spec(
             "study_cohorts": tuple(cohort.name for cohort in spec.study.cohorts),
         },
     )
+
+
+def _lower_dynamic_input_spec(
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    time_grid: tuple[float, ...],
+) -> LoweredDynamicInputSpec:
+    units = importlib.import_module("core.ownSetting.units")
+    input_unit = units.ureg.parse_units(spec.units.input)
+    input_names = tuple(contract.input_names)
+    if spec.dynamic_input is None:
+        return LoweredDynamicInputSpec(
+            kind=DynamicInputKind.ZERO,
+            input_names=input_names,
+            values=tuple(0.0 for _ in input_names),
+            unit=spec.units.input,
+        )
+
+    dynamic_input = spec.dynamic_input
+    if dynamic_input.kind == DynamicInputKind.CONSTANT:
+        values = tuple(
+            _finite_dynamic_input_magnitude(
+                dynamic_input.values[name],
+                input_unit,
+                units.ureg,
+                f"DYNAMIC_INPUT value for {name!r}",
+                source_unit=dynamic_input.value_units.get(name),
+            )
+            for name in input_names
+        )
+        return LoweredDynamicInputSpec(
+            kind=DynamicInputKind.CONSTANT,
+            input_names=input_names,
+            values=values,
+            unit=spec.units.input,
+        )
+
+    if dynamic_input.kind == DynamicInputKind.PIECEWISE_CONSTANT:
+        time_unit = units.ureg.parse_units(spec.time.unit or spec.units.time)
+        times = tuple(
+            _finite_dynamic_input_magnitude(
+                value,
+                time_unit,
+                units.ureg,
+                "DYNAMIC_INPUT time",
+                source_unit=dynamic_input.time_unit,
+            )
+            for value in dynamic_input.times
+        )
+        _require_dynamic_input_knots_on_grid(times, time_grid)
+        rows: list[tuple[float, ...]] = []
+        for idx in range(len(times)):
+            rows.append(
+                tuple(
+                    _finite_dynamic_input_magnitude(
+                        dynamic_input.values[name][idx],  # type: ignore[index]
+                        input_unit,
+                        units.ureg,
+                        f"DYNAMIC_INPUT value for {name!r} at index {idx}",
+                        source_unit=dynamic_input.value_units.get(name),
+                    )
+                    for name in input_names
+                )
+            )
+        return LoweredDynamicInputSpec(
+            kind=DynamicInputKind.PIECEWISE_CONSTANT,
+            input_names=input_names,
+            times=times,
+            series=tuple(rows),
+            unit=spec.units.input,
+        )
+
+    if dynamic_input.kind == DynamicInputKind.INFUSION:
+        time_unit = units.ureg.parse_units(spec.time.unit or spec.units.time)
+        amount_unit = units.ureg.parse_units(spec.units.amount)
+        infusions: list[LoweredDynamicInfusionSpec] = []
+        boundaries: list[float] = []
+        for event in dynamic_input.infusions:
+            start = _finite_dynamic_input_magnitude(
+                event.start,
+                time_unit,
+                units.ureg,
+                f"DYNAMIC_INPUT infusion {event.name!r} start",
+            )
+            duration = _finite_dynamic_input_magnitude(
+                event.duration,
+                time_unit,
+                units.ureg,
+                f"DYNAMIC_INPUT infusion {event.name!r} duration",
+            )
+            if duration <= 0.0:
+                raise ExperimentSpecLoweringError(
+                    f"DYNAMIC_INPUT infusion {event.name!r} duration must be positive."
+                )
+            amount = (
+                _finite_dynamic_input_magnitude(
+                    event.amount,
+                    amount_unit,
+                    units.ureg,
+                    f"DYNAMIC_INPUT infusion {event.name!r} amount",
+                )
+                if event.amount is not None
+                else None
+            )
+            rate = (
+                _finite_dynamic_input_magnitude(
+                    event.rate,
+                    input_unit,
+                    units.ureg,
+                    f"DYNAMIC_INPUT infusion {event.name!r} rate",
+                )
+                if event.rate is not None
+                else None
+            )
+            if amount is None and rate is None:
+                raise ExperimentSpecLoweringError(
+                    f"DYNAMIC_INPUT infusion {event.name!r} requires amount or rate."
+                )
+            if amount is not None and amount < 0.0:
+                raise ExperimentSpecLoweringError(
+                    f"DYNAMIC_INPUT infusion {event.name!r} amount must be non-negative."
+                )
+            if rate is not None and rate < 0.0:
+                raise ExperimentSpecLoweringError(
+                    f"DYNAMIC_INPUT infusion {event.name!r} rate must be non-negative."
+                )
+            if rate is None:
+                rate = amount / duration  # type: ignore[operator]
+            elif amount is None:
+                amount = rate * duration
+            else:
+                expected = rate * duration
+                tolerance = 1e-9 * max(1.0, abs(amount), abs(expected))
+                if abs(amount - expected) > tolerance:
+                    raise ExperimentSpecLoweringError(
+                        f"DYNAMIC_INPUT infusion {event.name!r} amount must equal "
+                        "rate * duration after unit conversion."
+                    )
+            end = start + duration
+            boundaries.extend((start, end))
+            infusions.append(
+                LoweredDynamicInfusionSpec(
+                    name=event.name,
+                    input_name=event.input,
+                    input_index=input_names.index(event.input),
+                    start=start,
+                    end=end,
+                    duration=duration,
+                    rate=rate,
+                    amount=amount,
+                )
+            )
+        _require_dynamic_input_knots_on_grid(
+            tuple(boundaries),
+            time_grid,
+            label="DYNAMIC_INPUT infusion start/end times",
+            phase="v0.4 phase 6C",
+        )
+        return LoweredDynamicInputSpec(
+            kind=DynamicInputKind.INFUSION,
+            input_names=input_names,
+            infusions=tuple(infusions),
+            unit=spec.units.input,
+        )
+
+    raise ExperimentSpecLoweringError(
+        f"Unsupported DYNAMIC_INPUT kind {dynamic_input.kind.value!r}."
+    )
+
+
+def _lower_dynamic_state_jumps(
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    time_grid: tuple[float, ...],
+) -> tuple[LoweredDynamicStateJumpSpec, ...]:
+    if not spec.dynamic_state_jumps:
+        return ()
+    units = importlib.import_module("core.ownSetting.units")
+    time_unit = units.ureg.parse_units(spec.time.unit or spec.units.time)  # type: ignore[union-attr]
+    amount_unit = units.ureg.parse_units(spec.units.amount)
+    state_indexes = {name: idx for idx, name in enumerate(contract.state_names)}
+    lowered: list[LoweredDynamicStateJumpSpec] = []
+    jump_times: list[float] = []
+    for jump in spec.dynamic_state_jumps:
+        if jump.target_state not in state_indexes:
+            raise ExperimentSpecLoweringError(
+                f"DYNAMIC_STATE_JUMPS jump {jump.name!r} references unknown state "
+                f"{jump.target_state!r}."
+            )
+        time = _finite_dynamic_input_magnitude(
+            jump.time,
+            time_unit,
+            units.ureg,
+            f"DYNAMIC_STATE_JUMPS jump {jump.name!r} time",
+        )
+        amount = _finite_dynamic_input_magnitude(
+            jump.amount,
+            amount_unit,
+            units.ureg,
+            f"DYNAMIC_STATE_JUMPS jump {jump.name!r} amount",
+        )
+        if amount < 0.0:
+            raise ExperimentSpecLoweringError(
+                f"DYNAMIC_STATE_JUMPS jump {jump.name!r} amount must be non-negative."
+            )
+        lowered.append(
+            LoweredDynamicStateJumpSpec(
+                name=jump.name,
+                target_state=jump.target_state,
+                state_index=state_indexes[jump.target_state],
+                time=time,
+                amount=amount,
+            )
+        )
+        jump_times.append(time)
+    _require_dynamic_input_knots_on_grid(
+        tuple(jump_times),
+        time_grid,
+        label="DYNAMIC_STATE_JUMPS jump times",
+        phase="v0.4 phase 6D",
+    )
+    return tuple(lowered)
+
+
+def _finite_dynamic_input_magnitude(
+    value: Any,
+    target_unit: Any,
+    ureg: Any,
+    label: str,
+    *,
+    source_unit: str | None = None,
+) -> float:
+    source = ureg.parse_units(source_unit) if source_unit else target_unit
+    try:
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            quantity = float(value) * source
+        else:
+            quantity = value if hasattr(value, "to") else ureg.Quantity(value)
+            if hasattr(quantity, "to") and bool(getattr(quantity, "dimensionless", False)):
+                quantity = float(quantity.magnitude) * source
+        magnitude = (
+            float(quantity.to(target_unit).magnitude)
+            if hasattr(quantity, "to")
+            else float(quantity)
+        )
+    except Exception as exc:
+        raise ExperimentSpecLoweringError(
+            f"Could not lower {label} {value!r} to unit {target_unit!s}."
+        ) from exc
+    if not math.isfinite(magnitude):
+        raise ExperimentSpecLoweringError(f"{label} must be finite.")
+    return magnitude
+
+
+def _require_dynamic_input_knots_on_grid(
+    times: tuple[float, ...],
+    time_grid: tuple[float, ...],
+    *,
+    label: str = "DYNAMIC_INPUT piecewise_constant times",
+    phase: str = "v0.4 phase 6B",
+) -> None:
+    tolerance = 1e-10 * max(1.0, *(abs(value) for value in time_grid))
+    for knot in times:
+        if not any(abs(knot - grid_value) <= tolerance for grid_value in time_grid):
+            raise ExperimentSpecLoweringError(
+                f"{label} must be present on the declared TIME grid in {phase}."
+            )
 
 
 def _lower_input_options(spec: ExperimentSpec) -> Any:
@@ -892,6 +1233,7 @@ def _lower_datasets(spec: ExperimentSpec) -> tuple[LoweredDatasetSpec, ...]:
             sample_time_unit=spec.units.time,
             tol=float(dataset.tol),
             interp=dataset.interp,
+            interp_explicit=dataset.interp_explicit,
             include_failed=dataset.include_failed,
             include_dose_events=dataset.include_dose_events,
             observations=dataset.observations,
@@ -1055,7 +1397,10 @@ __all__ = [
     "ExperimentSpecLoweringError",
     "LoweredDatasetSpec",
     "LoweredDatasetVariableSpec",
+    "LoweredDynamicInfusionSpec",
+    "LoweredDynamicInputSpec",
     "LoweredDynamicRuntimeSpec",
+    "LoweredDynamicStateJumpSpec",
     "LoweredExperiment",
     "LoweredMetricSpec",
     "LoweredOutputSpec",

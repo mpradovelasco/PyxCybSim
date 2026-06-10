@@ -24,6 +24,8 @@ from .ir import (
     DoseAssignmentKind,
     DoseEventDecl,
     DoseEventKind,
+    DynamicInputKind,
+    DynamicStateJumpDecl,
     ExecutionMode,
     ExperimentEngine,
     ExperimentSpec,
@@ -136,6 +138,8 @@ def validate_experiment_spec(spec: ExperimentSpec) -> ValidationReport:
     _validate_time(spec, issues)
     _validate_initial(spec, issues)
     _validate_input_options(spec, issues)
+    _validate_dynamic_input(spec, issues)
+    _validate_dynamic_state_jumps(spec, issues)
     regimen_names = _validate_regimens(spec, issues)
     _validate_study(spec, regimen_names, issues)
     _validate_execution(spec, issues)
@@ -325,6 +329,303 @@ def _validate_input_options(spec: ExperimentSpec, issues: _Issues) -> None:
         and is_positive_source_quantity(options.default_bolus_duration) is False
     ):
         issues.error("Default bolus duration must be positive.", section="INPUT_OPTIONS")
+
+
+def _validate_dynamic_input(spec: ExperimentSpec, issues: _Issues) -> None:
+    dynamic_input = spec.dynamic_input
+    if dynamic_input is None:
+        return
+    if spec.version != "0.4":
+        issues.error(
+            f"DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4, not {spec.version}.",
+            section="DYNAMIC_INPUT",
+        )
+    kind = _enum_value(dynamic_input.kind)
+    if kind not in {
+        DynamicInputKind.CONSTANT.value,
+        DynamicInputKind.PIECEWISE_CONSTANT.value,
+        DynamicInputKind.INFUSION.value,
+    }:
+        issues.error(
+            f"Unsupported DYNAMIC_INPUT kind {kind!r}; expected constant, "
+            "piecewise_constant, or infusion.",
+            section="DYNAMIC_INPUT",
+        )
+        return
+    if kind == DynamicInputKind.INFUSION.value:
+        _validate_dynamic_infusion_input(dynamic_input, issues)
+        return
+    if not dynamic_input.values:
+        issues.error(
+            "DYNAMIC_INPUT values must declare at least one input.", section="DYNAMIC_INPUT"
+        )
+    names: set[str] = set()
+    for name, value in dynamic_input.values.items():
+        _require_nonempty(
+            name, "DYNAMIC_INPUT input name must be non-empty.", issues, "DYNAMIC_INPUT"
+        )
+        _check_duplicate(name, names, "dynamic input", issues, "DYNAMIC_INPUT")
+        if not _IDENTIFIER.fullmatch(str(name)):
+            issues.error(
+                f"DYNAMIC_INPUT input name {name!r} must be an identifier.",
+                section="DYNAMIC_INPUT",
+            )
+        _validate_no_forbidden_input(
+            value, f"DYNAMIC_INPUT {name!r}", issues, section="DYNAMIC_INPUT"
+        )
+        if kind == DynamicInputKind.CONSTANT.value:
+            if isinstance(value, tuple | list):
+                issues.error(
+                    f"DYNAMIC_INPUT constant value for {name!r} must be scalar.",
+                    section="DYNAMIC_INPUT",
+                )
+            elif _finite_leading_float(value) is None:
+                issues.error(
+                    f"DYNAMIC_INPUT constant value for {name!r} must start with a finite number.",
+                    section="DYNAMIC_INPUT",
+                )
+        elif not isinstance(value, tuple | list):
+            issues.error(
+                f"DYNAMIC_INPUT piecewise value for {name!r} must be a bracketed series.",
+                section="DYNAMIC_INPUT",
+            )
+        else:
+            for item in value:
+                if _finite_leading_float(item) is None:
+                    issues.error(
+                        f"DYNAMIC_INPUT piecewise value for {name!r} must contain finite numbers.",
+                        section="DYNAMIC_INPUT",
+                    )
+    if kind == DynamicInputKind.CONSTANT.value and dynamic_input.times:
+        issues.error("DYNAMIC_INPUT constant kind does not accept times.", section="DYNAMIC_INPUT")
+    if kind == DynamicInputKind.PIECEWISE_CONSTANT.value:
+        if not dynamic_input.times:
+            issues.error(
+                "DYNAMIC_INPUT piecewise_constant kind requires times.",
+                section="DYNAMIC_INPUT",
+            )
+        parsed_times = tuple(_finite_leading_float(value) for value in dynamic_input.times)
+        if any(value is None for value in parsed_times):
+            issues.error(
+                "DYNAMIC_INPUT times must contain finite numeric values.",
+                section="DYNAMIC_INPUT",
+            )
+        elif any(
+            next_value <= value
+            for value, next_value in zip(parsed_times, parsed_times[1:], strict=False)
+            if value is not None and next_value is not None
+        ):
+            issues.error(
+                "DYNAMIC_INPUT times must be strictly increasing.",
+                section="DYNAMIC_INPUT",
+            )
+        for name, value in dynamic_input.values.items():
+            if isinstance(value, tuple | list) and len(value) != len(dynamic_input.times):
+                issues.error(
+                    f"DYNAMIC_INPUT piecewise value series for {name!r} must have "
+                    "the same length as times.",
+                    section="DYNAMIC_INPUT",
+                )
+
+
+def _validate_dynamic_infusion_input(dynamic_input: Any, issues: _Issues) -> None:
+    if dynamic_input.values:
+        issues.error("DYNAMIC_INPUT kind infusion does not accept values.", section="DYNAMIC_INPUT")
+    if dynamic_input.times:
+        issues.error("DYNAMIC_INPUT kind infusion does not accept times.", section="DYNAMIC_INPUT")
+    if not dynamic_input.infusions:
+        issues.error(
+            "DYNAMIC_INPUT kind infusion requires at least one infusion event.",
+            section="DYNAMIC_INPUT",
+        )
+        return
+    names: set[str] = set()
+    for event in dynamic_input.infusions:
+        _require_nonempty(
+            event.name,
+            "DYNAMIC_INPUT infusion name must be non-empty.",
+            issues,
+            "DYNAMIC_INPUT",
+        )
+        _check_duplicate(event.name, names, "dynamic infusion", issues, "DYNAMIC_INPUT")
+        if not _IDENTIFIER.fullmatch(str(event.name)):
+            issues.error(
+                f"DYNAMIC_INPUT infusion name {event.name!r} must be an identifier.",
+                section="DYNAMIC_INPUT",
+            )
+        _require_nonempty(
+            event.input,
+            f"DYNAMIC_INPUT infusion {event.name!r} input must be non-empty.",
+            issues,
+            "DYNAMIC_INPUT",
+        )
+        if not _IDENTIFIER.fullmatch(str(event.input)):
+            issues.error(
+                f"DYNAMIC_INPUT infusion {event.name!r} input {event.input!r} "
+                "must be an identifier.",
+                section="DYNAMIC_INPUT",
+            )
+        for label, value in (
+            ("start", event.start),
+            ("duration", event.duration),
+            ("amount", event.amount),
+            ("rate", event.rate),
+        ):
+            if value is not None:
+                _validate_no_forbidden_input(
+                    value,
+                    f"DYNAMIC_INPUT infusion {event.name!r} {label}",
+                    issues,
+                    section="DYNAMIC_INPUT",
+                )
+        start = _finite_leading_float(event.start)
+        duration = _finite_leading_float(event.duration)
+        amount = _finite_leading_float(event.amount) if event.amount is not None else None
+        rate = _finite_leading_float(event.rate) if event.rate is not None else None
+        if start is None:
+            issues.error(
+                f"DYNAMIC_INPUT infusion {event.name!r} start must be finite.",
+                section="DYNAMIC_INPUT",
+            )
+        if duration is None:
+            issues.error(
+                f"DYNAMIC_INPUT infusion {event.name!r} duration must be finite.",
+                section="DYNAMIC_INPUT",
+            )
+        elif duration <= 0.0:
+            issues.error(
+                f"DYNAMIC_INPUT infusion {event.name!r} duration must be positive.",
+                section="DYNAMIC_INPUT",
+            )
+        if event.amount is None and event.rate is None:
+            issues.error(
+                f"DYNAMIC_INPUT infusion {event.name!r} requires amount or rate.",
+                section="DYNAMIC_INPUT",
+            )
+        if event.amount is not None:
+            if amount is None:
+                issues.error(
+                    f"DYNAMIC_INPUT infusion {event.name!r} amount must be finite.",
+                    section="DYNAMIC_INPUT",
+                )
+            elif amount < 0.0:
+                issues.error(
+                    f"DYNAMIC_INPUT infusion {event.name!r} amount must be non-negative.",
+                    section="DYNAMIC_INPUT",
+                )
+        if event.rate is not None:
+            if rate is None:
+                issues.error(
+                    f"DYNAMIC_INPUT infusion {event.name!r} rate must be finite.",
+                    section="DYNAMIC_INPUT",
+                )
+            elif rate < 0.0:
+                issues.error(
+                    f"DYNAMIC_INPUT infusion {event.name!r} rate must be non-negative.",
+                    section="DYNAMIC_INPUT",
+                )
+        if amount is not None and rate is not None and duration is not None:
+            expected = rate * duration
+            tolerance = 1e-9 * max(1.0, abs(amount), abs(expected))
+            if abs(amount - expected) > tolerance:
+                issues.error(
+                    f"DYNAMIC_INPUT infusion {event.name!r} amount must equal rate * duration.",
+                    section="DYNAMIC_INPUT",
+                )
+
+
+def _validate_dynamic_state_jumps(spec: ExperimentSpec, issues: _Issues) -> None:
+    jumps = spec.dynamic_state_jumps
+    if not jumps:
+        return
+    if spec.version != "0.4":
+        issues.error(
+            f"DYNAMIC_STATE_JUMPS is supported in .experimentspec VERSION: 0.4, not {spec.version}.",
+            section="DYNAMIC_STATE_JUMPS",
+        )
+    names: set[str] = set()
+    forbidden_metadata = {
+        "cmt",
+        "route",
+        "bioavailability",
+        "input",
+        "rate",
+        "duration",
+        "tinf",
+        "ii",
+        "addl",
+        "ss",
+    }
+    for jump in jumps:
+        if not isinstance(jump, DynamicStateJumpDecl):
+            issues.error(
+                "DYNAMIC_STATE_JUMPS entries must be DynamicStateJumpDecl declarations.",
+                section="DYNAMIC_STATE_JUMPS",
+            )
+            continue
+        _require_nonempty(
+            jump.name,
+            "DYNAMIC_STATE_JUMPS jump name must be non-empty.",
+            issues,
+            "DYNAMIC_STATE_JUMPS",
+        )
+        _check_duplicate(jump.name, names, "dynamic state jump", issues, "DYNAMIC_STATE_JUMPS")
+        _require_nonempty(
+            jump.target_state,
+            f"DYNAMIC_STATE_JUMPS jump {jump.name!r} target_state must be non-empty.",
+            issues,
+            "DYNAMIC_STATE_JUMPS",
+        )
+        if not _IDENTIFIER.fullmatch(str(jump.target_state)):
+            issues.error(
+                f"DYNAMIC_STATE_JUMPS jump {jump.name!r} target_state "
+                f"{jump.target_state!r} must be an identifier.",
+                section="DYNAMIC_STATE_JUMPS",
+            )
+        for label, value in (("time", jump.time), ("amount", jump.amount)):
+            _validate_no_forbidden_input(
+                value,
+                f"DYNAMIC_STATE_JUMPS jump {jump.name!r} {label}",
+                issues,
+                section="DYNAMIC_STATE_JUMPS",
+            )
+            numeric = _finite_leading_float(value)
+            if numeric is None:
+                issues.error(
+                    f"DYNAMIC_STATE_JUMPS jump {jump.name!r} {label} must be finite.",
+                    section="DYNAMIC_STATE_JUMPS",
+                )
+            elif label == "amount" and numeric < 0.0:
+                issues.error(
+                    f"DYNAMIC_STATE_JUMPS jump {jump.name!r} amount must be non-negative.",
+                    section="DYNAMIC_STATE_JUMPS",
+                )
+        if jump.metadata:
+            unknown = sorted(str(key) for key in jump.metadata)
+            issues.error(
+                f"DYNAMIC_STATE_JUMPS does not accept extra field(s): {', '.join(unknown)}.",
+                section="DYNAMIC_STATE_JUMPS",
+            )
+            for key, value in jump.metadata.items():
+                if str(key).lower() in forbidden_metadata:
+                    issues.error(
+                        f"DYNAMIC_STATE_JUMPS field {key!r} is regimen-like and is not supported.",
+                        section="DYNAMIC_STATE_JUMPS",
+                    )
+                _validate_no_forbidden_input(
+                    value,
+                    f"DYNAMIC_STATE_JUMPS jump {jump.name!r} metadata {key!r}",
+                    issues,
+                    section="DYNAMIC_STATE_JUMPS",
+                )
+
+
+def _finite_leading_float(value: object) -> float | None:
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        numeric = float(value)
+        return numeric if math.isfinite(numeric) else None
+    parsed = try_parse_leading_float(value)
+    return parsed if parsed is not None and math.isfinite(parsed) else None
 
 
 def _validate_regimens(spec: ExperimentSpec, issues: _Issues) -> set[str]:
@@ -744,9 +1045,22 @@ def _validate_datasets(
                     meta_col, meta_names, "dataset metadata column", issues, "DATASETS"
                 )
                 _reject_dataset_reserved_name(meta_col, "Dataset metadata column", issues)
-        if dataset.interp not in {"linear", "zoh"}:
+        dynamic_dataset = spec.model.kind is not None and spec.model.kind.value in {
+            "nonlinear",
+            "hybrid",
+        }
+        allowed_interp = {"linear", "zoh", "none"} if dynamic_dataset else {"linear", "zoh"}
+        if dataset.interp not in allowed_interp:
+            allowed = "'linear', 'zoh', or 'none'" if dynamic_dataset else "'linear' or 'zoh'"
             issues.error(
-                f"Dataset {dataset.name!r} interp must be 'linear' or 'zoh'.",
+                f"Dataset {dataset.name!r} interp must be {allowed}.",
+                section="DATASETS",
+            )
+        elif dynamic_dataset and dataset.interp_explicit and dataset.interp != "linear":
+            issues.error(
+                f"Dynamic dataset {dataset.name!r} interp must be 'linear' when declared; "
+                "zoh and other interpolation modes are not supported for dynamic state/output "
+                "datasets in v0.4 phase 8.",
                 section="DATASETS",
             )
         if (
@@ -976,6 +1290,17 @@ def _validate_metrics(
                 )
         elif kind in _MOMENT_METRIC_KINDS:
             _validate_moment_metric(metric, dataset_kinds, issues)
+            if _enum_value(spec.model.kind) in {
+                ModelKind.NONLINEAR.value,
+                ModelKind.HYBRID.value,
+            }:
+                issues.error(
+                    f"Moment/profile PK metric {metric.name!r} kind {kind!r} is not "
+                    "supported for nonlinear/hybrid dynamic experiments in v0.4 phase 9; "
+                    "only dataset/profile metrics auc, aumc, cmax, tmax, and clast are "
+                    "supported.",
+                    section="METRICS",
+                )
 
 
 def _validate_metric_common_fields(metric: Any, issues: _Issues) -> None:

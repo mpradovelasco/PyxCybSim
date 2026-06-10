@@ -132,17 +132,24 @@ def _dynamic_long_table(dataset: LoweredDatasetSpec, outcomes: Sequence[Any]) ->
     for outcome in outcomes:
         _require_dynamic_outcome(outcome)
         t_src = _dynamic_time_values(outcome, dataset.sample_time_unit)
-        sample_indices, t_req = _dynamic_sample_indices(dataset, t_src)
+        t_req = _dynamic_sample_times(dataset, t_src)
         base = _dynamic_base_row(dataset, outcome)
         for variable in dataset.variables:
             values, unit = _dynamic_variable_values(variable, outcome)
-            for index, time_value in zip(sample_indices, t_req, strict=True):
+            sampled_values = _dynamic_sample_values(
+                dataset,
+                outcome,
+                t_src,
+                values,
+                t_req,
+            )
+            for value, time_value in zip(sampled_values, t_req, strict=True):
                 row = dict(base)
                 row.update(
                     {
                         "TIME": float(time_value),
                         "VAR": variable.name,
-                        "VALUE": float(values[index]),
+                        "VALUE": float(value),
                         "UNIT": unit,
                         "LABEL": variable.label,
                     }
@@ -169,22 +176,100 @@ def _dynamic_time_values(outcome: Any, unit: str) -> Any:
     return np.asarray(times, dtype=float)
 
 
-def _dynamic_sample_indices(dataset: LoweredDatasetSpec, t_src: Any) -> tuple[tuple[int, ...], Any]:
+def _dynamic_sample_times(dataset: LoweredDatasetSpec, t_src: Any) -> Any:
     np = importlib.import_module("numpy")
     if dataset.sample_times is None:
-        return tuple(range(len(t_src))), t_src
+        return t_src
     requested = np.asarray(tuple(dataset.sample_times), dtype=float)
+    if requested.size and (requested[0] < t_src[0] or requested[-1] > t_src[-1]):
+        raise ExperimentSpecDatasetError(
+            f"Dynamic dataset {dataset.name!r} sample_times must lie within the executed "
+            "time grid; extrapolation is not supported in v0.4 phase 8."
+        )
+    return requested
+
+
+def _dynamic_sample_values(
+    dataset: LoweredDatasetSpec,
+    outcome: Any,
+    t_src: Any,
+    values: Any,
+    t_req: Any,
+) -> Any:
+    np = importlib.import_module("numpy")
+    source = np.asarray(values, dtype=float)
+    requested = np.asarray(t_req, dtype=float)
+    if requested.size == 0:
+        return requested
+    exact = _dynamic_exact_sample_values(dataset, t_src, source, requested)
+    if exact is not None:
+        return exact
+    if not dataset.interp_explicit or dataset.interp != "linear":
+        raise ExperimentSpecDatasetError(
+            f"Dynamic dataset {dataset.name!r} sample_times must be a subset of the "
+            "executed time grid unless interp = linear is declared; extrapolation is not "
+            "supported."
+        )
+    return _dynamic_linear_interpolate_values(dataset, outcome, t_src, source, requested)
+
+
+def _dynamic_exact_sample_values(
+    dataset: LoweredDatasetSpec, t_src: Any, values: Any, t_req: Any
+) -> Any:
+    np = importlib.import_module("numpy")
+    sampled: list[float] = []
     indices: list[int] = []
     tolerance = max(float(dataset.tol), 1e-12)
-    for value in requested:
+    for value in t_req:
         matches = np.where(np.abs(t_src - value) <= tolerance)[0]
         if matches.size != 1:
-            raise ExperimentSpecDatasetError(
-                f"Dynamic dataset {dataset.name!r} sample_times must be a subset of the "
-                "executed time grid in v0.4 phase 5; interpolation/extrapolation is not supported."
-            )
+            return None
         indices.append(int(matches[0]))
-    return tuple(indices), requested
+    sampled.extend(float(values[index]) for index in indices)
+    return np.asarray(sampled, dtype=float)
+
+
+def _dynamic_linear_interpolate_values(
+    dataset: LoweredDatasetSpec,
+    outcome: Any,
+    t_src: Any,
+    values: Any,
+    t_req: Any,
+) -> Any:
+    np = importlib.import_module("numpy")
+    sampled: list[float] = []
+    tolerance = max(float(dataset.tol), 1e-12)
+    discontinuities = tuple(float(value) for value in outcome.discontinuity_times)
+    for time_value in t_req:
+        exact_matches = np.where(np.abs(t_src - time_value) <= tolerance)[0]
+        if exact_matches.size == 1:
+            sampled.append(float(values[int(exact_matches[0])]))
+            continue
+        right = int(np.searchsorted(t_src, time_value, side="right"))
+        left = right - 1
+        if left < 0 or right >= len(t_src):
+            raise ExperimentSpecDatasetError(
+                f"Dynamic dataset {dataset.name!r} sample_times must lie within the executed "
+                "time grid; extrapolation is not supported in v0.4 phase 8."
+            )
+        left_time = float(t_src[left])
+        right_time = float(t_src[right])
+        blocked = tuple(
+            jump_time
+            for jump_time in discontinuities
+            if left_time + tolerance < jump_time <= right_time + tolerance
+        )
+        if blocked:
+            raise ExperimentSpecDatasetError(
+                f"Dynamic dataset {dataset.name!r} cannot interpolate sample time "
+                f"{float(time_value):g} across state discontinuity at {blocked[0]:g}; "
+                "pre-jump values are not available in v0.4 phase 8."
+            )
+        fraction = (float(time_value) - left_time) / (right_time - left_time)
+        sampled.append(
+            float(values[left]) + fraction * (float(values[right]) - float(values[left]))
+        )
+    return np.asarray(sampled, dtype=float)
 
 
 def _dynamic_base_row(dataset: LoweredDatasetSpec, outcome: Any) -> dict[str, Any]:
@@ -208,13 +293,34 @@ def _dynamic_variable_values(
     np = importlib.import_module("numpy")
     if variable.source_kind == "output":
         observable = variable.refs[0] if variable.refs else variable.name
-        raise ExperimentSpecDatasetError(
-            f"Dynamic observable {observable!r} is not available for dataset extraction "
-            "in v0.4 phase 5."
-        )
+        if observable not in outcome.outputs:
+            raise ExperimentSpecDatasetError(
+                f"Dynamic observable {observable!r} is not available for dataset extraction "
+                "because the DynamicRunOutcome does not include that output trajectory."
+            )
+        values = outcome.outputs[observable]
+        unit: str | None = outcome.output_units.get(observable)
+        if hasattr(values, "to"):
+            if variable.target_unit is not None:
+                values = values.to(variable.target_unit)
+            unit = str(values.units)
+            values = values.magnitude
+        elif variable.target_unit is not None:
+            raise ExperimentSpecDatasetError(
+                f"Dynamic observable trajectory for {observable!r} is unitless but target "
+                f"unit {variable.target_unit!r} was declared."
+            )
+        values = np.asarray(values, dtype=float)
+        if values.ndim != 1:
+            raise ExperimentSpecDatasetError(
+                f"Dynamic observable {observable!r} trajectory must be one-dimensional; "
+                f"got shape {values.shape}."
+            )
+        return values, (variable.target_unit or unit)
     if variable.source_kind != "state":
         raise ExperimentSpecDatasetError(
-            "Dynamic datasets support state:<name> variables only in v0.4 phase 5; "
+            "Dynamic datasets support state:<name> and output:<name> variables only "
+            "in v0.4 phase 7; "
             f"variable {variable.name!r} uses {variable.source_kind!r}."
         )
     state = variable.refs[0]

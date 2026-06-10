@@ -54,6 +54,24 @@
       "type": "promptString",
       "description": "Overwrite existing generated Python model module? true/false",
       "default": "false"
+    },
+    {
+      "id": "generatedModelDryRun",
+      "type": "promptString",
+      "description": "Validate/lower/codegen the .modelspec without writing the generated module? true/false",
+      "default": "false"
+    },
+    {
+      "id": "generatedModelOutputDir",
+      "type": "promptString",
+      "description": "Optional output directory for generated Python model module; empty uses codegen default",
+      "default": ""
+    },
+    {
+      "id": "generatedModelShowTraceback",
+      "type": "promptString",
+      "description": "Show Python traceback if generation fails? true/false",
+      "default": "false"
     }
   ],
   "tasks": [
@@ -198,6 +216,35 @@
       "problemMatcher": []
     },
     {
+      "label": "PyxCybSim: validate model spec (dry-run)",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "--no-capture-output",
+        "-n",
+        "om_env",
+        "python",
+        "scripts/modelspec_generate.py",
+        "${input:modelSpecPath}",
+        "--dry-run",
+        "true",
+        "--show-traceback",
+        "${input:generatedModelShowTraceback}"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "PyxCybSim: generate Python model from model spec",
       "type": "shell",
       "command": "conda",
@@ -207,10 +254,16 @@
         "-n",
         "om_env",
         "python",
-        "tools/agent/generate_model_from_spec.py",
+        "scripts/modelspec_generate.py",
         "${input:modelSpecPath}",
         "--overwrite",
-        "${input:generatedModelOverwrite}"
+        "${input:generatedModelOverwrite}",
+        "--dry-run",
+        "${input:generatedModelDryRun}",
+        "--output-dir",
+        "${input:generatedModelOutputDir}",
+        "--show-traceback",
+        "${input:generatedModelShowTraceback}"
       ],
       "group": "build",
       "options": {

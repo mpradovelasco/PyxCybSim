@@ -15,8 +15,10 @@ from typing import Any
 
 from .cases import MaterializedExperimentCase
 from .diagnostics import ExperimentSpecError
-from .ir import ExecutionMode, ModelKind
+from .ir import DynamicInputKind, ExecutionMode, ModelKind
 from .lowering import LoweredDynamicRuntimeSpec, LoweredExperiment
+
+_DYNAMIC_DATASET_METRICS = frozenset({"auc", "aumc", "cmax", "tmax", "clast"})
 
 
 class ExperimentSpecDynamicExecutionError(ExperimentSpecError):
@@ -33,6 +35,10 @@ class DynamicRunOutcome:
     A: Any
     params: Any = None
     state_names: tuple[str, ...] = ()
+    outputs: Mapping[str, Any] = field(default_factory=dict)
+    output_units: Mapping[str, str | None] = field(default_factory=dict)
+    output_labels: Mapping[str, str | None] = field(default_factory=dict)
+    discontinuity_times: tuple[float, ...] = ()
     result: Any = None
     meta: Mapping[str, Any] = field(default_factory=dict)
     overrides: Mapping[str, Any] = field(default_factory=dict)
@@ -40,6 +46,14 @@ class DynamicRunOutcome:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "state_names", tuple(self.state_names))
+        object.__setattr__(self, "outputs", _freeze_mapping(self.outputs))
+        object.__setattr__(self, "output_units", _freeze_mapping(self.output_units))
+        object.__setattr__(self, "output_labels", _freeze_mapping(self.output_labels))
+        object.__setattr__(
+            self,
+            "discontinuity_times",
+            tuple(float(value) for value in self.discontinuity_times),
+        )
         object.__setattr__(self, "meta", _freeze_mapping(self.meta))
         object.__setattr__(self, "overrides", _freeze_mapping(self.overrides))
         object.__setattr__(self, "provenance", _freeze_mapping(self.provenance))
@@ -103,13 +117,17 @@ def _require_common_dynamic_subset(
         raise ExperimentSpecDynamicExecutionError(
             f"{label} execution in v0.4 requires EXECUTION mode = simulation."
         )
-    if spec.metrics or lowered.metric_specs:
+    invalid_metrics = tuple(
+        metric.name
+        for metric in lowered.metric_specs
+        if metric.kind not in _DYNAMIC_DATASET_METRICS or metric.source_type != "dataset"
+    )
+    if invalid_metrics:
         raise ExperimentSpecDynamicExecutionError(
-            f"{label} metric execution is deferred beyond v0.4 phase 5."
-        )
-    if lowered.population_materialization is not None:
-        raise ExperimentSpecDynamicExecutionError(
-            f"{label} population execution is deferred beyond v0.4 phase 4."
+            f"{label} dynamic metric execution in v0.4 phase 9 supports only "
+            "dataset/profile metrics auc, aumc, cmax, tmax, and clast with "
+            "source = dataset <long_dataset>. Unsupported metric(s): "
+            f"{', '.join(invalid_metrics)}."
         )
     if any(regimen.events for regimen in spec.regimens):
         raise ExperimentSpecDynamicExecutionError(
@@ -144,8 +162,10 @@ def _execute_nonlinear_cases(
 
     t = _time_quantity(runtime, ureg)
     a0 = _initial_state_quantity(lowered, runtime, ureg)
-    u = _zero_input_quantity(lowered, runtime, ureg)
-    sim_spec = SimSpecNL(t=t, A0=a0, u=u)
+    u, _ = _dynamic_input_runtime(lowered, runtime, ureg)
+    state_jumps = _dynamic_state_jumps_runtime(lowered, runtime, ureg)
+    discontinuity_times = _dynamic_state_discontinuity_times(runtime)
+    sim_spec = SimSpecNL(t=t, A0=a0, u=u, state_jumps=state_jumps)
     jobs = (
         SimJobNL(overrides=_parameter_overrides(case, runtime), tag=str(case.case_idx))
         for case in materialized_cases
@@ -175,21 +195,30 @@ def _execute_nonlinear_cases(
         "experiment_version": lowered.spec.version,
         "execution_backend": "dynamic_nonlinear",
     }
-    return tuple(
-        DynamicRunOutcome(
-            case_idx=case.case_idx,
-            model_kind=runtime.model_kind.value,
-            t=result.t,
-            A=result.A,
-            params=result.params,
-            state_names=runtime.state_names,
-            result=result,
-            meta=case.meta,
-            overrides=case.overrides,
-            provenance=provenance,
+    outcomes: list[DynamicRunOutcome] = []
+    for case, result in zip(materialized_cases, results, strict=True):
+        outputs, output_units, output_labels = _dynamic_observable_outputs(
+            lowered, runtime, case, result
         )
-        for case, result in zip(materialized_cases, results, strict=True)
-    )
+        outcomes.append(
+            DynamicRunOutcome(
+                case_idx=case.case_idx,
+                model_kind=runtime.model_kind.value,
+                t=result.t,
+                A=result.A,
+                params=result.params,
+                state_names=runtime.state_names,
+                outputs=outputs,
+                output_units=output_units,
+                output_labels=output_labels,
+                discontinuity_times=discontinuity_times,
+                result=result,
+                meta=case.meta,
+                overrides=case.overrides,
+                provenance=provenance,
+            )
+        )
+    return tuple(outcomes)
 
 
 def _execute_hybrid_cases(
@@ -210,8 +239,17 @@ def _execute_hybrid_cases(
 
     t = _time_quantity(runtime, ureg)
     a0 = _initial_state_quantity(lowered, runtime, ureg)
-    u = _zero_input_quantity(lowered, runtime, ureg)
-    split_spec = SplitSpec(t=t, A0=a0, u=u, A_out_unit=ureg.parse_units(lowered.spec.units.amount))
+    u, u_change_times = _dynamic_input_runtime(lowered, runtime, ureg)
+    state_jumps = _dynamic_state_jumps_runtime(lowered, runtime, ureg)
+    discontinuity_times = _dynamic_state_discontinuity_times(runtime)
+    split_spec = SplitSpec(
+        t=t,
+        A0=a0,
+        u=u,
+        u_change_times=u_change_times,
+        state_jumps=state_jumps,
+        A_out_unit=ureg.parse_units(lowered.spec.units.amount),
+    )
     jobs = (
         SimJobSplit(overrides=_parameter_overrides(case, runtime), tag=str(case.case_idx))
         for case in materialized_cases
@@ -242,21 +280,160 @@ def _execute_hybrid_cases(
         "experiment_version": lowered.spec.version,
         "execution_backend": "dynamic_hybrid_split",
     }
-    return tuple(
-        DynamicRunOutcome(
-            case_idx=case.case_idx,
-            model_kind=runtime.model_kind.value,
-            t=result.t,
-            A=result.A,
-            params=result.params,
-            state_names=runtime.state_names,
-            result=result,
-            meta=case.meta,
-            overrides=case.overrides,
-            provenance=provenance,
+    outcomes: list[DynamicRunOutcome] = []
+    for case, result in zip(materialized_cases, results, strict=True):
+        outputs, output_units, output_labels = _dynamic_observable_outputs(
+            lowered, runtime, case, result
         )
-        for case, result in zip(materialized_cases, results, strict=True)
+        outcomes.append(
+            DynamicRunOutcome(
+                case_idx=case.case_idx,
+                model_kind=runtime.model_kind.value,
+                t=result.t,
+                A=result.A,
+                params=result.params,
+                state_names=runtime.state_names,
+                outputs=outputs,
+                output_units=output_units,
+                output_labels=output_labels,
+                discontinuity_times=discontinuity_times,
+                result=result,
+                meta=case.meta,
+                overrides=case.overrides,
+                provenance=provenance,
+            )
+        )
+    return tuple(outcomes)
+
+
+def _dynamic_observable_outputs(
+    lowered: LoweredExperiment,
+    runtime: LoweredDynamicRuntimeSpec,
+    case: MaterializedExperimentCase,
+    result: Any,
+) -> tuple[Mapping[str, Any], Mapping[str, str | None], Mapping[str, str | None]]:
+    requested = _requested_dynamic_observables(lowered)
+    if not requested:
+        return MappingProxyType({}), MappingProxyType({}), MappingProxyType({})
+
+    precomputed = getattr(result, "outputs", None)
+    output_units = dict(getattr(result, "output_units", {}) or {})
+    output_labels = dict(getattr(result, "output_labels", {}) or {})
+    if isinstance(precomputed, Mapping) and all(name in precomputed for name in requested):
+        outputs = {
+            name: _validated_observable_trajectory(name, precomputed[name], result.t)
+            for name in requested
+        }
+        return (
+            MappingProxyType(outputs),
+            MappingProxyType({name: output_units.get(name) for name in requested}),
+            MappingProxyType({name: output_labels.get(name) for name in requested}),
+        )
+
+    try:
+        system = _build_case_system(lowered, runtime, case)
+    except Exception as exc:
+        raise ExperimentSpecDynamicExecutionError(
+            f"Could not rebuild case-specific dynamic model for observable extraction "
+            f"in case {case.case_idx}: {exc}"
+        ) from exc
+    meta = _dynamic_system_meta(system)
+    evaluators = _observable_evaluators(meta)
+    outputs: dict[str, Any] = {}
+    units = _metadata_mapping(meta, "observable_units", "output_units")
+    labels = _metadata_mapping(meta, "observable_labels", "output_labels")
+    for name in requested:
+        evaluator = evaluators.get(name)
+        if not callable(evaluator):
+            raise ExperimentSpecDynamicExecutionError(
+                f"Dynamic observable {name!r} is not available for runtime extraction "
+                "because the model exposes no explicit observable evaluator."
+            )
+        try:
+            values = evaluator(result.A, result.t, getattr(system, "params", result.params))
+        except Exception as exc:
+            raise ExperimentSpecDynamicExecutionError(
+                f"Dynamic observable {name!r} evaluation failed for case {case.case_idx}: {exc}"
+            ) from exc
+        outputs[name] = _validated_observable_trajectory(name, values, result.t)
+    return (
+        MappingProxyType(outputs),
+        MappingProxyType({name: units.get(name) for name in requested}),
+        MappingProxyType({name: labels.get(name) for name in requested}),
     )
+
+
+def _requested_dynamic_observables(lowered: LoweredExperiment) -> tuple[str, ...]:
+    names: list[str] = []
+    for dataset in lowered.dataset_specs:
+        for variable in dataset.variables:
+            if variable.source_kind == "output" and variable.refs:
+                name = variable.refs[0]
+                if name not in names:
+                    names.append(name)
+    return tuple(names)
+
+
+def _build_case_system(
+    lowered: LoweredExperiment,
+    runtime: LoweredDynamicRuntimeSpec,
+    case: MaterializedExperimentCase,
+) -> Any:
+    overrides = dict(_parameter_overrides(case, runtime))
+    if runtime.model_kind is ModelKind.NONLINEAR:
+        return lowered.model.build(overrides=overrides)
+    if runtime.model_kind is ModelKind.HYBRID:
+        return lowered.model.build(**overrides)
+    raise ExperimentSpecDynamicExecutionError(
+        f"Dynamic observable extraction does not support model kind {runtime.model_kind.value!r}."
+    )
+
+
+def _dynamic_system_meta(system: Any) -> Mapping[str, Any]:
+    meta = getattr(system, "meta", None)
+    if isinstance(meta, Mapping):
+        return meta
+    mats = getattr(system, "mats", None)
+    meta = getattr(mats, "meta", None)
+    return meta if isinstance(meta, Mapping) else {}
+
+
+def _observable_evaluators(meta: Mapping[str, Any]) -> Mapping[str, Any]:
+    for key in ("observable_evaluators", "output_evaluators"):
+        value = meta.get(key)
+        if isinstance(value, Mapping):
+            return value
+    return {}
+
+
+def _metadata_mapping(meta: Mapping[str, Any], *keys: str) -> Mapping[str, Any]:
+    for key in keys:
+        value = meta.get(key)
+        if isinstance(value, Mapping):
+            return value
+    return {}
+
+
+def _validated_observable_trajectory(name: str, values: Any, t: Any) -> Any:
+    np = importlib.import_module("numpy")
+    magnitudes = getattr(values, "magnitude", values)
+    array = np.asarray(magnitudes, dtype=float)
+    if array.ndim != 1:
+        raise ExperimentSpecDynamicExecutionError(
+            f"Dynamic observable {name!r} trajectory must be one-dimensional; "
+            f"got shape {array.shape}."
+        )
+    time_values = getattr(t, "magnitude", t)
+    if array.shape[0] != len(time_values):
+        raise ExperimentSpecDynamicExecutionError(
+            f"Dynamic observable {name!r} trajectory length {array.shape[0]} does not "
+            f"match executed time grid length {len(time_values)}."
+        )
+    if not np.all(np.isfinite(array)):
+        raise ExperimentSpecDynamicExecutionError(
+            f"Dynamic observable {name!r} trajectory contains non-finite values."
+        )
+    return values
 
 
 def _time_quantity(runtime: LoweredDynamicRuntimeSpec, ureg: Any) -> Any:
@@ -281,14 +458,102 @@ def _initial_state_quantity(
     return ureg.Quantity(np.asarray(values, dtype=float), unit)
 
 
-def _zero_input_quantity(
+def _dynamic_input_runtime(
     lowered: LoweredExperiment,
     runtime: LoweredDynamicRuntimeSpec,
     ureg: Any,
-) -> Any:
+) -> tuple[Any, Any | None]:
     np = importlib.import_module("numpy")
     unit = ureg.parse_units(lowered.spec.units.input)
-    return ureg.Quantity(np.zeros(len(runtime.input_names), dtype=float), unit)
+    dynamic_input = runtime.dynamic_input
+    if dynamic_input.kind == DynamicInputKind.ZERO:
+        return (
+            ureg.Quantity(np.zeros(len(runtime.input_names), dtype=float), unit),
+            None,
+        )
+    if dynamic_input.kind == DynamicInputKind.CONSTANT:
+        return (
+            ureg.Quantity(np.asarray(dynamic_input.values, dtype=float), unit),
+            None,
+        )
+    if dynamic_input.kind == DynamicInputKind.PIECEWISE_CONSTANT:
+        make_pwconst_u = importlib.import_module("core.scenarios.input_compiler").make_pwconst_u
+        times = np.asarray(dynamic_input.times, dtype=float)
+        values = np.asarray(dynamic_input.series, dtype=float)
+        base_u = make_pwconst_u(times, values)
+
+        def u_of_t(t_value: Any) -> Any:
+            return ureg.Quantity(base_u(t_value), unit)
+
+        time_unit = ureg.parse_units(runtime.time_unit or lowered.spec.units.time)
+        return u_of_t, ureg.Quantity(times, time_unit)
+    if dynamic_input.kind == DynamicInputKind.INFUSION:
+        make_pwconst_u = importlib.import_module("core.scenarios.input_compiler").make_pwconst_u
+        times, values = _infusion_piecewise_table(runtime)
+        base_u = make_pwconst_u(times, values)
+
+        def u_of_t(t_value: Any) -> Any:
+            return ureg.Quantity(base_u(t_value), unit)
+
+        time_unit = ureg.parse_units(runtime.time_unit or lowered.spec.units.time)
+        return u_of_t, ureg.Quantity(times, time_unit)
+    raise ExperimentSpecDynamicExecutionError(
+        f"Unsupported dynamic input kind {dynamic_input.kind.value!r}."
+    )
+
+
+def _dynamic_state_jumps_runtime(
+    lowered: LoweredExperiment,
+    runtime: LoweredDynamicRuntimeSpec,
+    ureg: Any,
+) -> tuple[tuple[float, Any], ...] | None:
+    if not runtime.dynamic_state_jumps:
+        return None
+    np = importlib.import_module("numpy")
+    amount_unit = ureg.parse_units(lowered.spec.units.amount)
+    jumps: list[tuple[float, Any]] = []
+    n_states = len(runtime.state_names)
+    for jump in runtime.dynamic_state_jumps:
+        if jump.state_index < 0 or jump.state_index >= n_states:
+            raise ExperimentSpecDynamicExecutionError(
+                f"DYNAMIC_STATE_JUMPS jump {jump.name!r} targets invalid state index "
+                f"{jump.state_index}."
+            )
+        delta = np.zeros(n_states, dtype=float)
+        delta[jump.state_index] = jump.amount
+        jumps.append((jump.time, ureg.Quantity(delta, amount_unit)))
+    return tuple(jumps)
+
+
+def _dynamic_state_discontinuity_times(runtime: LoweredDynamicRuntimeSpec) -> tuple[float, ...]:
+    return tuple(sorted({float(jump.time) for jump in runtime.dynamic_state_jumps}))
+
+
+def _infusion_piecewise_table(runtime: LoweredDynamicRuntimeSpec) -> tuple[Any, Any]:
+    np = importlib.import_module("numpy")
+    dynamic_input = runtime.dynamic_input
+    if not dynamic_input.infusions:
+        raise ExperimentSpecDynamicExecutionError(
+            "DYNAMIC_INPUT infusion runtime requires at least one lowered infusion."
+        )
+    time_grid = tuple(runtime.time_grid or ())
+    if not time_grid:
+        raise ExperimentSpecDynamicExecutionError(
+            "DYNAMIC_INPUT infusion runtime requires a lowered TIME grid."
+        )
+    knots = {float(time_grid[0])}
+    for event in dynamic_input.infusions:
+        knots.add(float(event.start))
+        knots.add(float(event.end))
+    ordered = tuple(sorted(knots))
+    rows: list[list[float]] = []
+    for knot in ordered:
+        row = [0.0 for _ in runtime.input_names]
+        for event in dynamic_input.infusions:
+            if event.start <= knot < event.end:
+                row[event.input_index] += event.rate
+        rows.append(row)
+    return np.asarray(ordered, dtype=float), np.asarray(rows, dtype=float)
 
 
 def _parameter_overrides(

@@ -2010,6 +2010,200 @@ events:
     assert np.allclose(compact_values, explicit_values)
 
 
+def test_dynamic_events_artifact_records_explicit_dynamic_primitives() -> None:
+    source = (
+        _with_dynamic_input(
+            _with_dynamic_state_jumps(
+                _simple_tmdd_execution_spec(),
+                """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.0 day
+  amount = 2.0 mg
+""",
+            ),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion maintain:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        )
+        + """
+
+DATASETS:
+dataset dynamic_events:
+  kind = dynamic_events
+  meta_cols = [cohort, arm, regimen]
+"""
+    )
+
+    result = run_experiment_spec(source)
+
+    assert result.datasets == {}
+    artifact = result.dataset_artifacts["dynamic_events"]
+    assert artifact.kind == "dynamic_events"
+    assert tuple(artifact.tables) == ("dynamic_events",)
+    table = artifact.tables["dynamic_events"]
+    assert tuple(table["EVENT_KIND"]) == ("infusion", "state_jump")
+    assert tuple(table["SOURCE"]) == ("dynamic_input_infusion", "dynamic_state_jump")
+    assert tuple(table["TARGET_KIND"]) == ("input", "state")
+    assert tuple(table["TARGET"]) == ("u_c", "Ac")
+    assert tuple(table["TIME"]) == (0.0, 0.0)
+    assert table.loc[0, "END_TIME"] == pytest.approx(0.5)
+    assert table.loc[0, "RATE"] == pytest.approx(2.0)
+    assert table.loc[0, "DURATION"] == pytest.approx(0.5)
+    assert table.loc[1, "AMOUNT"] == pytest.approx(2.0)
+    assert table.loc[0, "TIME_UNIT"] == "day"
+    assert table.loc[0, "RATE_UNIT"] == "mg/day"
+    assert table.loc[1, "AMOUNT_UNIT"] == "mg"
+    assert set(table["cohort"]) == {"nominal"}
+    assert set(table["arm"]) == {"structural"}
+    assert set(table["regimen"]) == {"structural"}
+
+
+def test_dynamic_events_artifact_records_compact_regimen_repeats_and_provenance() -> None:
+    source = (
+        _with_compact_regimen(
+            _simple_tmdd_execution_spec(),
+            """REGIMENS:
+REGIMEN structural:
+  infusion maintain:
+    input = u_c
+    time = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+    ii = 0.5 day
+    addl = 1
+    tag = inf
+  bolus loading:
+    target_state = Ac
+    time = 0.0 day
+    amount = 1.0 mg
+    ii = 0.5 day
+    addl = 2
+    tag = load
+""",
+        )
+        + """
+
+DATASETS:
+dataset dynamic_events:
+  kind = dynamic_events
+"""
+    )
+
+    result = run_experiment_spec(source)
+
+    table = result.dataset_artifacts["dynamic_events"].tables["dynamic_events"]
+    assert len(table) == 5
+    assert set(table["SOURCE"]) == {"regimen"}
+    assert set(table["SOURCE_REGIMEN"]) == {"structural"}
+    assert table[table["EVENT_KIND"] == "infusion"]["SOURCE_EVENT"].tolist() == [
+        "maintain",
+        "maintain",
+    ]
+    assert table[table["EVENT_KIND"] == "infusion"]["REPEAT_INDEX"].tolist() == [0, 1]
+    assert table[table["EVENT_KIND"] == "infusion"]["TAG"].tolist() == ["inf", "inf"]
+    assert table[table["EVENT_KIND"] == "state_jump"]["SOURCE_EVENT"].tolist() == [
+        "loading",
+        "loading",
+        "loading",
+    ]
+    assert table[table["EVENT_KIND"] == "state_jump"]["REPEAT_INDEX"].tolist() == [0, 1, 2]
+    assert table[table["EVENT_KIND"] == "state_jump"]["TAG"].tolist() == [
+        "load",
+        "load",
+        "load",
+    ]
+    assert table[table["EVENT_KIND"] == "state_jump"]["TIME"].tolist() == [0.0, 0.5, 1.0]
+    assert table[table["EVENT_KIND"] == "infusion"]["END_TIME"].tolist() == [0.5, 1.0]
+
+
+def test_dynamic_events_artifact_replicates_shared_regimen_per_population_subject() -> None:
+    source = (
+        _with_compact_regimen(
+            _simple_tmdd_population_spec(),
+            """REGIMENS:
+REGIMEN structural:
+  bolus loading:
+    target_state = Ac
+    time = 0.0 day
+    amount = 1.0 mg
+    tag = load
+""",
+        )
+        + """
+
+DATASETS:
+dataset dynamic_events:
+  kind = dynamic_events
+  id_from_meta = subject_id
+  meta_cols = [subject_id, population_seed, covariate.WT, eta.eta_CL]
+"""
+    )
+
+    result = run_experiment_spec(source)
+
+    table = result.dataset_artifacts["dynamic_events"].tables["dynamic_events"]
+    assert table["CASE_IDX"].tolist() == [0, 1, 2]
+    assert table["ID"].tolist() == [1, 2, 3]
+    assert table["subject_id"].tolist() == [1, 2, 3]
+    assert set(table["population_seed"]) == {12345}
+    assert table["SOURCE"].tolist() == ["regimen", "regimen", "regimen"]
+    assert table["SOURCE_EVENT"].tolist() == ["loading", "loading", "loading"]
+    assert table["REPEAT_INDEX"].tolist() == [0, 0, 0]
+
+
+def test_dynamic_events_dataset_rejects_profile_options_static() -> None:
+    spec = parse_experiment_spec(
+        _simple_tmdd_execution_spec()
+        + """
+
+DATASETS:
+dataset dynamic_events:
+  kind = dynamic_events
+  sample_times = [0.0]
+  variables:
+    Ac = state:Ac unit=mg
+"""
+    )
+
+    report = validate_experiment_spec(spec)
+
+    assert not report.ok
+    messages = "\n".join(issue.message for issue in report.errors)
+    assert "does not accept variables" in messages
+    assert "does not accept sample_times" in messages
+
+
+def test_dynamic_events_artifact_is_not_profile_metric_source() -> None:
+    spec = parse_experiment_spec(
+        _simple_tmdd_execution_spec()
+        + """
+
+DATASETS:
+dataset events:
+  kind = dynamic_events
+
+METRICS:
+metric cmax_event:
+  kind = cmax
+  source = dataset events
+  variable = AMOUNT
+  unit = mg
+"""
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any("must reference a long dataset" in issue.message for issue in report.errors)
+
+
 def test_nonlinear_infusion_matches_equivalent_piecewise_input() -> None:
     infusion_result = run_experiment_spec(
         _with_dynamic_input(
@@ -2631,7 +2825,7 @@ dataset derived:
     report = validate_experiment_spec_model_bound(spec)
 
     assert not report.ok
-    assert any("kind = long only" in issue.message for issue in report.errors)
+    assert any("kind = long or kind = dynamic_events" in issue.message for issue in report.errors)
 
 
 def test_nonlinear_dataset_profile_metrics_execute_from_built_dataset() -> None:
@@ -2801,7 +2995,233 @@ metric auc_ac:
     assert result.metrics["auc_ac"]["value"].iloc[0] == pytest.approx(expected)
 
 
-def test_dynamic_moment_metric_remains_rejected_static() -> None:
+def test_dynamic_explicit_dose_moment_metrics_execute_from_built_dataset() -> None:
+    source = (
+        _simple_tmdd_execution_spec()
+        + """
+
+DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+
+METRICS:
+metric cl_ac:
+  kind = cl_moments
+  source = dataset observations
+  variable = Ac
+  dose = 10 mg
+  group_by = [CASE_IDX, ID]
+  unit = 1/day
+
+metric mrt_ac:
+  kind = mrt_moments
+  source = dataset observations
+  variable = Ac
+  dose = 10 mg
+  group_by = [CASE_IDX, ID]
+  unit = day
+
+metric vss_ac:
+  kind = vss_moments
+  source = dataset observations
+  variable = Ac
+  dose = 10 mg
+  group_by = [CASE_IDX, ID]
+  unit = 1
+"""
+    )
+
+    result = run_experiment_spec(source)
+
+    profile = (
+        result.datasets["observations"][result.datasets["observations"]["VAR"] == "Ac"]
+        .sort_values("TIME")
+        .reset_index(drop=True)
+    )
+    times = profile["TIME"].to_numpy(dtype=float)
+    values = profile["VALUE"].to_numpy(dtype=float)
+    auc = sum(
+        0.5 * (left_value + right_value) * (right_time - left_time)
+        for left_time, right_time, left_value, right_value in zip(
+            times,
+            times[1:],
+            values,
+            values[1:],
+            strict=False,
+        )
+    )
+    aumc = sum(
+        0.5 * (left_time * left_value + right_time * right_value) * (right_time - left_time)
+        for left_time, right_time, left_value, right_value in zip(
+            times,
+            times[1:],
+            values,
+            values[1:],
+            strict=False,
+        )
+    )
+    expected_cl = 10.0 / auc
+    expected_mrt = aumc / auc
+    expected_vss = expected_cl * expected_mrt
+
+    assert result.metrics["cl_ac"]["value"].iloc[0] == pytest.approx(expected_cl)
+    assert result.metrics["mrt_ac"]["value"].iloc[0] == pytest.approx(expected_mrt)
+    assert result.metrics["vss_ac"]["value"].iloc[0] == pytest.approx(expected_vss)
+    assert result.metric_artifacts["cl_ac"].metadata["dose_source"] == "explicit"
+    assert result.metric_artifacts["cl_ac"].metadata["dose"] == pytest.approx(10.0)
+    assert result.metric_artifacts["cl_ac"].metadata["dose_unit"] == "mg"
+
+
+def test_dynamic_vclz_moments_executes_with_explicit_profiles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    moments = __import__("core.metrics.moments", fromlist=["VCLz_moments"])
+    calls: list[dict[str, object]] = []
+
+    def fake_vclz(t_iv, c_iv, t_ev, c_ev, **kwargs):
+        calls.append(
+            {
+                "t_iv": tuple(float(value) for value in t_iv),
+                "c_iv": tuple(float(value) for value in c_iv),
+                "t_ev": tuple(float(value) for value in t_ev),
+                "c_ev": tuple(float(value) for value in c_ev),
+                "kwargs": kwargs,
+            }
+        )
+        return (
+            6.5,
+            kwargs["CLz"],
+            False,
+            {
+                "lambda_z_iv": 0.1,
+                "lambda_z_ev": 0.1,
+                "depot_shape_used": None,
+                "tail_quality_class": "ok",
+            },
+        )
+
+    monkeypatch.setattr(moments, "VCLz_moments", fake_vclz)
+    source = (
+        _simple_tmdd_execution_spec()
+        + """
+
+DATASETS:
+dataset ev_profiles:
+  kind = long
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+
+dataset iv_profiles:
+  kind = long
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+
+METRICS:
+metric vz_ac:
+  kind = vclz_moments
+  source = dataset ev_profiles
+  variable = Ac
+  reference_source = dataset iv_profiles
+  reference_variable = Ac
+  dose = 10 mg
+  reference_dose = 10 mg
+  clz = 0.25 L/day
+  vss_ref = 4 L
+  depot_shape = bolus
+  depot_effective_dose = 10 mg
+  vss_anchor_mode = diagnostic
+  group_by = [CASE_IDX, ID]
+  reference_group_by = [CASE_IDX, ID]
+  unit = L
+"""
+    )
+
+    result = run_experiment_spec(source)
+
+    assert len(calls) == 1
+    assert calls[0]["kwargs"]["CLz"] == pytest.approx(0.25)
+    assert calls[0]["kwargs"]["Vss_ref"] == pytest.approx(4.0)
+    assert calls[0]["kwargs"]["depot_effective_dose"] == pytest.approx(10.0)
+    assert calls[0]["kwargs"]["depot_shape"] == "bolus"
+    metric = result.metrics["vz_ac"]
+    assert metric["value"].iloc[0] == pytest.approx(6.5)
+    assert metric["CLz"].iloc[0] == pytest.approx(0.25)
+    assert metric["CLz_unit"].iloc[0] == "L/day"
+    assert metric["dose"].iloc[0] == pytest.approx(10.0)
+    assert metric["reference_dose"].iloc[0] == pytest.approx(10.0)
+    assert metric["source_dataset"].iloc[0] == "ev_profiles"
+    assert metric["reference_dataset"].iloc[0] == "iv_profiles"
+
+
+def test_dynamic_explicit_dose_moment_metrics_use_interpolated_rows() -> None:
+    source = (
+        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+            "  variables:",
+            "  sample_times = [0.0, 0.25, 0.5]\n  interp = linear\n  variables:",
+        )
+        + """
+
+METRICS:
+metric cl_ac:
+  kind = cl_moments
+  source = dataset observations
+  variable = Ac
+  dose = 10 mg
+  group_by = [CASE_IDX, ID]
+  unit = 1/day
+"""
+    )
+
+    result = run_experiment_spec(source)
+
+    profile = (
+        result.datasets["observations"][result.datasets["observations"]["VAR"] == "Ac"]
+        .sort_values("TIME")
+        .reset_index(drop=True)
+    )
+    assert tuple(profile["TIME"]) == (0.0, 0.25, 0.5)
+    expected_auc = sum(
+        0.5 * (left.VALUE + right.VALUE) * (right.TIME - left.TIME)
+        for left, right in zip(profile.itertuples(), profile.iloc[1:].itertuples(), strict=False)
+    )
+    assert result.metrics["cl_ac"]["value"].iloc[0] == pytest.approx(10.0 / expected_auc)
+
+
+@pytest.mark.parametrize(
+    ("dose_line", "expected"),
+    [
+        ("", "requires explicit positive scalar dose"),
+        ("  dose = 10\n", "amount unit"),
+        ("  dose = 0 mg\n", "finite and positive"),
+        ("  dose = -1 mg\n", "finite and positive"),
+        ("  dose = dose_from_events\n", "must start with"),
+    ],
+)
+def test_dynamic_explicit_dose_moment_metric_requires_scalar_dose(
+    dose_line: str, expected: str
+) -> None:
+    source = (
+        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8")
+        + f"""
+
+METRICS:
+metric cl_ac:
+  kind = cl_moments
+  source = dataset observations
+  variable = Ac
+{dose_line}"""
+    )
+    spec = parse_experiment_spec(source)
+
+    report = validate_experiment_spec(spec)
+
+    assert not report.ok
+    assert any(expected in issue.message for issue in report.errors)
+
+
+def test_dynamic_explicit_dose_moment_metric_rejects_pk_inference_options() -> None:
     source = (
         NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8")
         + """
@@ -2811,7 +3231,10 @@ metric cl_ac:
   kind = cl_moments
   source = dataset observations
   variable = Ac
-  dose_artifact = dose_events
+  dose = 10 mg
+  route = iv
+  bioavailability = 1
+  systemic_dose = 10 mg
 """
     )
     spec = parse_experiment_spec(source)
@@ -2819,10 +3242,191 @@ metric cl_ac:
     report = validate_experiment_spec(spec)
 
     assert not report.ok
+    messages = [issue.message for issue in report.errors]
+    assert any("option 'route'" in message for message in messages)
+    assert any("option 'bioavailability'" in message for message in messages)
+    assert any("option 'systemic_dose'" in message for message in messages)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("  clz = 0.25 L/day\n", "", "requires explicit clz"),
+        ("  reference_source = dataset observations\n", "", "requires reference_source"),
+        ("  reference_dose = 10 mg\n", "", "requires explicit reference_dose"),
+        ("  dose = 10 mg\n", "", "requires explicit dose"),
+        ("  clz = 0.25 L/day\n", "  clz = 0 L/day\n", "clz must be finite and positive"),
+        ("  dose = 10 mg\n", "  dose = -1 mg\n", "dose must be finite and positive"),
+        (
+            "  reference_dose = 10 mg\n",
+            "  reference_dose = dose_from_events\n",
+            "reference_dose must start",
+        ),
+    ],
+)
+def test_dynamic_vclz_moments_requires_explicit_scalar_options(
+    old: str, new: str, expected: str
+) -> None:
+    options = """\
+  reference_source = dataset observations
+  reference_variable = Ac
+  dose = 10 mg
+  reference_dose = 10 mg
+  clz = 0.25 L/day
+"""
+    source = (
+        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8")
+        + """
+
+METRICS:
+metric vclz_ac:
+  kind = vclz_moments
+  source = dataset observations
+  variable = Ac
+"""
+        + options.replace(old, new)
+    )
+    spec = parse_experiment_spec(source)
+
+    report = validate_experiment_spec(spec)
+
+    assert not report.ok
+    assert any(expected in issue.message for issue in report.errors)
+
+
+def test_dynamic_vclz_moments_rejects_pk_inference_options() -> None:
+    source = (
+        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8")
+        + """
+
+METRICS:
+metric vclz_ac:
+  kind = vclz_moments
+  source = dataset observations
+  variable = Ac
+  reference_source = dataset observations
+  reference_variable = Ac
+  dose = 10 mg
+  reference_dose = 10 mg
+  clz = 0.25 L/day
+  route = iv
+  bioavailability = 1
+  systemic_dose = 10 mg
+  terminal_slope = -0.1
+"""
+    )
+    spec = parse_experiment_spec(source)
+
+    report = validate_experiment_spec(spec)
+
+    assert not report.ok
+    messages = [issue.message for issue in report.errors]
+    assert any("option 'route'" in message for message in messages)
+    assert any("option 'bioavailability'" in message for message in messages)
+    assert any("option 'systemic_dose'" in message for message in messages)
+    assert any("option 'terminal_slope'" in message for message in messages)
+
+
+def test_dynamic_vclz_moments_rejects_dynamic_events_reference_source() -> None:
+    source = (
+        _simple_tmdd_execution_spec()
+        + """
+
+DATASETS:
+dataset ev_profiles:
+  kind = long
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+
+dataset events:
+  kind = dynamic_events
+
+METRICS:
+metric vz_ac:
+  kind = vclz_moments
+  source = dataset ev_profiles
+  variable = Ac
+  reference_source = dataset events
+  reference_variable = AMOUNT
+  dose = 10 mg
+  reference_dose = 10 mg
+  clz = 0.25 L/day
+"""
+    )
+    spec = parse_experiment_spec(source)
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
     assert any(
-        "not supported for nonlinear/hybrid dynamic experiments" in issue.message
+        "reference_source" in issue.message and "long dataset" in issue.message
         for issue in report.errors
     )
+
+
+def test_dynamic_moment_metric_rejects_dynamic_events_source() -> None:
+    source = (
+        _simple_tmdd_execution_spec()
+        + """
+
+DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+
+dataset events:
+  kind = dynamic_events
+
+METRICS:
+metric cl_events:
+  kind = cl_moments
+  source = dataset events
+  variable = AMOUNT
+  dose = 10 mg
+"""
+    )
+    spec = parse_experiment_spec(source)
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any("must reference a long dataset" in issue.message for issue in report.errors)
+
+
+def test_dynamic_population_explicit_dose_moments_do_not_pool_subjects() -> None:
+    source = (
+        _simple_tmdd_population_dataset_spec()
+        + """
+
+METRICS:
+metric cl_ac:
+  kind = cl_moments
+  source = dataset observations
+  variable = Ac
+  dose = 10 mg
+  unit = 1/day
+"""
+    )
+
+    result = run_experiment_spec(source)
+
+    metric = result.metrics["cl_ac"]
+    assert tuple(metric.columns) == (
+        "CASE_IDX",
+        "ID",
+        "metric",
+        "kind",
+        "value",
+        "unit",
+        "dose",
+        "dose_unit",
+        "dose_source",
+        "profile_variable",
+    )
+    assert metric["CASE_IDX"].tolist() == [0, 1, 2]
+    assert metric["ID"].tolist() == [1, 2, 3]
+    assert metric["value"].notna().all()
 
 
 def test_nonlinear_population_with_compact_dose_events_remains_rejected() -> None:

@@ -19,6 +19,8 @@ from .ir import DynamicInputKind, ExecutionMode, ModelKind
 from .lowering import LoweredDynamicRuntimeSpec, LoweredExperiment
 
 _DYNAMIC_DATASET_METRICS = frozenset({"auc", "aumc", "cmax", "tmax", "clast"})
+_DYNAMIC_EXPLICIT_DOSE_MOMENT_METRICS = frozenset({"cl_moments", "vss_moments", "mrt_moments"})
+_DYNAMIC_EXPLICIT_VCLZ_METRICS = frozenset({"vclz_moments"})
 
 
 class ExperimentSpecDynamicExecutionError(ExperimentSpecError):
@@ -120,13 +122,18 @@ def _require_common_dynamic_subset(
     invalid_metrics = tuple(
         metric.name
         for metric in lowered.metric_specs
-        if metric.kind not in _DYNAMIC_DATASET_METRICS or metric.source_type != "dataset"
+        if metric.kind
+        not in _DYNAMIC_DATASET_METRICS
+        | _DYNAMIC_EXPLICIT_DOSE_MOMENT_METRICS
+        | _DYNAMIC_EXPLICIT_VCLZ_METRICS
+        or metric.source_type != "dataset"
     )
     if invalid_metrics:
         raise ExperimentSpecDynamicExecutionError(
-            f"{label} dynamic metric execution in v0.4 phase 9 supports only "
-            "dataset/profile metrics auc, aumc, cmax, tmax, and clast with "
-            "source = dataset <long_dataset>. Unsupported metric(s): "
+            f"{label} dynamic metric execution supports dataset/profile metrics "
+            "auc, aumc, cmax, tmax, clast, plus explicit-dose dynamic moment "
+            "metrics cl_moments, vss_moments, mrt_moments, and vclz_moments, "
+            "with source = dataset <long_dataset>. Unsupported metric(s): "
             f"{', '.join(invalid_metrics)}."
         )
     unsupported_regimen_events = _unsupported_dynamic_regimen_events(spec)

@@ -56,7 +56,13 @@ _SUPPORTED_MISSING_STATE_POLICIES = {"error", "zero"}
 _SUPPORTED_BOLUS_MODES = {"state_jump", "short_infusion"}
 _SUPPORTED_GROUP_BY = {"regimen"}
 _SUPPORTED_COMPILE_INPUTS_FROM = {"dose_events"}
-_SUPPORTED_DATASET_KINDS = {"long", "dose_events", "nonmem_events", "pknca_tables"}
+_SUPPORTED_DATASET_KINDS = {
+    "long",
+    "dose_events",
+    "dynamic_events",
+    "nonmem_events",
+    "pknca_tables",
+}
 _SCALAR_METADATA_TYPES = (str, int, float, bool)
 _SUPPORTED_VERSIONS = {"0.1", "0.1.1", "0.2", "0.3", "0.4"}
 _DATASET_METRIC_KINDS = {
@@ -76,7 +82,70 @@ _MATRIX_METRIC_KINDS = {
 _MOMENT_METRIC_KINDS = {
     MetricKind.CL_MOMENTS.value,
     MetricKind.VSS_MOMENTS.value,
+    MetricKind.MRT_MOMENTS.value,
     MetricKind.VCLZ_MOMENTS.value,
+}
+_DYNAMIC_EXPLICIT_DOSE_MOMENT_METRICS = {
+    MetricKind.CL_MOMENTS.value,
+    MetricKind.VSS_MOMENTS.value,
+    MetricKind.MRT_MOMENTS.value,
+}
+_DYNAMIC_EXPLICIT_VCLZ_METRICS = {MetricKind.VCLZ_MOMENTS.value}
+_DYNAMIC_MOMENT_FORBIDDEN_OPTIONS = {
+    "CLz_source",
+    "F",
+    "F_route",
+    "Vss_ref_source",
+    "apparent_dose",
+    "bioavailable_dose",
+    "bioavailability",
+    "depot_effective_dose",
+    "dose_artifact",
+    "dose_interpretation",
+    "dose_source",
+    "ev_dataset",
+    "ev_profile",
+    "ev_variable",
+    "fallback_to_vss",
+    "half_life",
+    "iv_dataset",
+    "iv_profile",
+    "iv_variable",
+    "lambda_z",
+    "route",
+    "systemic_dose",
+    "tail",
+    "terminal",
+    "terminal_slope",
+    "vss_anchor_mode",
+}
+_DYNAMIC_VCLZ_FORBIDDEN_OPTIONS = {
+    "CLz_source",
+    "F",
+    "F_route",
+    "Vss_ref_source",
+    "apparent_dose",
+    "bioavailable_dose",
+    "bioavailability",
+    "cmt",
+    "dose_artifact",
+    "dose_interpretation",
+    "dose_source",
+    "ev_dataset",
+    "ev_profile",
+    "ev_variable",
+    "half_life",
+    "iv_dataset",
+    "iv_profile",
+    "iv_variable",
+    "lambda_z",
+    "pknca_lambda_z",
+    "route",
+    "systemic_dose",
+    "tail",
+    "terminal",
+    "terminal_lambda",
+    "terminal_slope",
 }
 
 
@@ -1202,6 +1271,14 @@ def _validate_datasets(
             "nonlinear",
             "hybrid",
         }
+        if dynamic_dataset and dataset.kind == "dynamic_events":
+            _validate_dynamic_events_dataset(dataset, issues)
+        elif dataset.kind == "dynamic_events":
+            issues.error(
+                f"Dataset {dataset.name!r} kind 'dynamic_events' requires a nonlinear/hybrid "
+                "dynamic model.",
+                section="DATASETS",
+            )
         allowed_interp = {"linear", "zoh", "none"} if dynamic_dataset else {"linear", "zoh"}
         if dataset.interp not in allowed_interp:
             allowed = "'linear', 'zoh', or 'none'" if dynamic_dataset else "'linear' or 'zoh'"
@@ -1285,6 +1362,49 @@ def _validate_datasets(
             _validate_derived_dataset(dataset, kinds, variable_names, issues)
         kinds[dataset.name] = dataset.kind
     return kinds, variable_names
+
+
+def _validate_dynamic_events_dataset(dataset: Any, issues: _Issues) -> None:
+    if dataset.variables:
+        issues.error(
+            f"Dataset {dataset.name!r} kind 'dynamic_events' does not accept variables; "
+            "it exports expanded dynamic event rows.",
+            section="DATASETS",
+        )
+    if dataset.sample_times is not None:
+        issues.error(
+            f"Dataset {dataset.name!r} kind 'dynamic_events' does not accept sample_times.",
+            section="DATASETS",
+        )
+    if dataset.interp_explicit:
+        issues.error(
+            f"Dataset {dataset.name!r} kind 'dynamic_events' does not accept interp.",
+            section="DATASETS",
+        )
+    unsupported = {
+        "tol": dataset.tol != 0.0,
+        "include_failed": dataset.include_failed,
+        "include_dose_events": dataset.include_dose_events,
+        "observations": dataset.observations is not None,
+        "obs_var": dataset.obs_var is not None,
+        "conc_var": dataset.conc_var is not None,
+        "id_col": dataset.id_col != "ID",
+        "time_col": dataset.time_col != "TIME",
+        "include_tag": not dataset.include_tag,
+        "expand_addl": dataset.expand_addl,
+        "require_exportable_regimen": not dataset.require_exportable_regimen,
+        "dose_time_unit": dataset.dose_time_unit is not None,
+        "dose_amount_unit": dataset.dose_amount_unit is not None,
+        "dose_rate_unit": dataset.dose_rate_unit is not None,
+        "include_unit_cols": not dataset.include_unit_cols,
+    }
+    fields = tuple(name for name, is_unsupported in unsupported.items() if is_unsupported)
+    if fields:
+        issues.error(
+            f"Dataset {dataset.name!r} kind 'dynamic_events' does not support option(s): "
+            f"{', '.join(fields)}.",
+            section="DATASETS",
+        )
 
 
 def _validate_derived_dataset(
@@ -1442,18 +1562,21 @@ def _validate_metrics(
                     section="METRICS",
                 )
         elif kind in _MOMENT_METRIC_KINDS:
-            _validate_moment_metric(metric, dataset_kinds, issues)
             if _enum_value(spec.model.kind) in {
                 ModelKind.NONLINEAR.value,
                 ModelKind.HYBRID.value,
             }:
-                issues.error(
-                    f"Moment/profile PK metric {metric.name!r} kind {kind!r} is not "
-                    "supported for nonlinear/hybrid dynamic experiments in v0.4 phase 9; "
-                    "only dataset/profile metrics auc, aumc, cmax, tmax, and clast are "
-                    "supported.",
-                    section="METRICS",
+                _validate_dynamic_explicit_dose_moment_metric(
+                    metric, dataset_kinds, dataset_variables, issues
                 )
+            else:
+                if kind == MetricKind.MRT_MOMENTS.value:
+                    issues.error(
+                        f"Metric {metric.name!r} kind 'mrt_moments' is supported only for "
+                        "nonlinear/hybrid dynamic experiments with an explicit scalar dose.",
+                        section="METRICS",
+                    )
+                _validate_moment_metric(metric, dataset_kinds, issues)
 
 
 def _validate_metric_common_fields(metric: Any, issues: _Issues) -> None:
@@ -1632,6 +1755,242 @@ def _validate_moment_metric(
                 issues,
                 "METRICS",
             )
+
+
+def _validate_dynamic_explicit_dose_moment_metric(
+    metric: Any,
+    dataset_kinds: Mapping[str, str],
+    dataset_variables: Mapping[str, set[str]],
+    issues: _Issues,
+) -> None:
+    kind = _enum_value(metric.kind)
+    if kind in _DYNAMIC_EXPLICIT_VCLZ_METRICS:
+        _validate_dynamic_vclz_moment_metric(metric, dataset_kinds, dataset_variables, issues)
+        return
+    if kind not in _DYNAMIC_EXPLICIT_DOSE_MOMENT_METRICS:
+        issues.error(
+            f"Moment/profile PK metric {metric.name!r} kind {kind!r} is not supported for "
+            "nonlinear/hybrid dynamic experiments in v0.7; supported explicit-dose dynamic "
+            "moment metrics are cl_moments, vss_moments, mrt_moments, and vclz_moments.",
+            section="METRICS",
+        )
+        return
+    _validate_dataset_metric(metric, dataset_kinds, dataset_variables, issues)
+    _validate_dynamic_moment_dose(metric, issues)
+    for option_name in sorted(_DYNAMIC_MOMENT_FORBIDDEN_OPTIONS):
+        if _metric_option_any(metric, option_name) is not None:
+            issues.error(
+                f"Metric {metric.name!r} kind {kind!r} option {option_name!r} is not "
+                "supported for nonlinear/hybrid dynamic explicit-dose moment metrics.",
+                section="METRICS",
+            )
+
+
+def _validate_dynamic_vclz_moment_metric(
+    metric: Any,
+    dataset_kinds: Mapping[str, str],
+    dataset_variables: Mapping[str, set[str]],
+    issues: _Issues,
+) -> None:
+    kind = _enum_value(metric.kind)
+    _validate_dataset_metric(metric, dataset_kinds, dataset_variables, issues)
+    reference = _metric_dataset_source_option(metric, "reference_source", issues)
+    reference_variable = _metric_option_any(metric, "reference_variable")
+    _require_nonempty(
+        reference,
+        f"Metric {metric.name!r} kind 'vclz_moments' requires reference_source = dataset <name>.",
+        issues,
+        "METRICS",
+    )
+    if reference and dataset_kinds.get(reference) != "long":
+        issues.error(
+            f"Metric {metric.name!r} reference_source {reference!r} must reference a long dataset.",
+            section="METRICS",
+        )
+    if reference and reference not in dataset_kinds:
+        issues.error(
+            f"Metric {metric.name!r} references unknown reference dataset {reference!r}.",
+            section="METRICS",
+        )
+    if (
+        _require_nonempty(
+            reference_variable,
+            f"Metric {metric.name!r} kind 'vclz_moments' requires reference_variable.",
+            issues,
+            "METRICS",
+        )
+        and reference in dataset_variables
+        and str(reference_variable) not in dataset_variables[reference]
+    ):
+        issues.error(
+            f"Metric {metric.name!r} reference_variable {reference_variable!r} is not a "
+            f"variable of dataset {reference!r}.",
+            section="METRICS",
+        )
+    _validate_dynamic_quantity_option(metric, "dose", issues, allow_unitless=False)
+    _validate_dynamic_quantity_option(metric, "reference_dose", issues, allow_unitless=False)
+    _validate_dynamic_quantity_option(metric, "clz", issues, allow_unitless=False)
+    for option_name in ("vss_ref", "depot_effective_dose", "depot_t_abs"):
+        if _metric_option_any(metric, option_name) is not None:
+            _validate_dynamic_quantity_option(metric, option_name, issues, allow_unitless=False)
+    if _metric_option_any(metric, "depot_t_lag") is not None:
+        _validate_dynamic_quantity_option(
+            metric, "depot_t_lag", issues, allow_unitless=False, allow_zero=True
+        )
+    if _metric_option_any(metric, "depot_eta") is not None:
+        _validate_dynamic_quantity_option(metric, "depot_eta", issues, allow_unitless=True)
+    for option_name in sorted(_DYNAMIC_VCLZ_FORBIDDEN_OPTIONS):
+        if _metric_option_any(metric, option_name) is not None:
+            issues.error(
+                f"Metric {metric.name!r} kind {kind!r} option {option_name!r} is not "
+                "supported for nonlinear/hybrid dynamic vclz_moments.",
+                section="METRICS",
+            )
+    mode = _metric_option_any(metric, "vss_anchor_mode") or "off"
+    if mode not in {"off", "diagnostic", "classify"}:
+        issues.error(
+            f"Metric {metric.name!r} vss_anchor_mode must be 'off', 'diagnostic', or 'classify'.",
+            section="METRICS",
+        )
+    if mode in {"diagnostic", "classify"} and _metric_option_any(metric, "vss_ref") is None:
+        issues.error(
+            f"Metric {metric.name!r} kind 'vclz_moments' requires vss_ref when "
+            f"vss_anchor_mode = {mode}.",
+            section="METRICS",
+        )
+    depot_shape = _metric_option_any(metric, "depot_shape")
+    if depot_shape is not None and depot_shape not in {"bolus", "rectangular", "eta"}:
+        issues.error(
+            f"Metric {metric.name!r} depot_shape must be 'bolus', 'rectangular', or 'eta'.",
+            section="METRICS",
+        )
+    if _metric_option_any(metric, "depot_effective_dose") is not None and depot_shape is None:
+        issues.error(
+            f"Metric {metric.name!r} depot_shape must be explicit when "
+            "depot_effective_dose is declared.",
+            section="METRICS",
+        )
+    for field_name in ("fallback_to_vss", "enforce_vz_ge_vss", "sensitivity_analysis"):
+        value = _metric_option_any(metric, field_name)
+        if value is not None and str(value).lower() not in {"true", "false", "yes", "no", "1", "0"}:
+            issues.error(
+                f"Metric {metric.name!r} {field_name} must be boolean when declared.",
+                section="METRICS",
+            )
+
+
+def _metric_dataset_source_option(metric: Any, option_name: str, issues: _Issues) -> str | None:
+    value = _metric_option_any(metric, option_name)
+    if _is_empty(value):
+        return None
+    parts = str(value).split()
+    if len(parts) != 2 or parts[0] != "dataset" or not parts[1].strip():
+        issues.error(
+            f"Metric {metric.name!r} {option_name} must use 'dataset <name>' syntax.",
+            section="METRICS",
+        )
+        return None
+    return parts[1]
+
+
+def _validate_dynamic_quantity_option(
+    metric: Any,
+    option_name: str,
+    issues: _Issues,
+    *,
+    allow_unitless: bool,
+    allow_zero: bool = False,
+) -> None:
+    value = _metric_option_any(metric, option_name)
+    if _is_empty(value):
+        issues.error(
+            f"Metric {metric.name!r} kind {_enum_value(metric.kind)!r} requires explicit "
+            f"{option_name}.",
+            section="METRICS",
+        )
+        return
+    if not isinstance(value, str):
+        issues.error(
+            f"Metric {metric.name!r} {option_name} must be a scalar quantity.",
+            section="METRICS",
+        )
+        return
+    text = value.strip()
+    match = _LEADING_FLOAT.match(text)
+    if match is None:
+        issues.error(
+            f"Metric {metric.name!r} {option_name} must start with a finite numeric magnitude.",
+            section="METRICS",
+        )
+        return
+    try:
+        magnitude = float(match.group(1))
+    except ValueError:
+        magnitude = math.nan
+    if not math.isfinite(magnitude) or magnitude < 0.0 or (magnitude == 0.0 and not allow_zero):
+        sign = "non-negative" if allow_zero else "positive"
+        issues.error(
+            f"Metric {metric.name!r} {option_name} must be finite and {sign}.",
+            section="METRICS",
+        )
+    unit_text = text[match.end() :].strip()
+    if not allow_unitless and not unit_text:
+        issues.error(
+            f"Metric {metric.name!r} {option_name} must include a unit.",
+            section="METRICS",
+        )
+    if any(token in text for token in ("(", ")", "=", ",")):
+        issues.error(
+            f"Metric {metric.name!r} {option_name} must be a scalar quantity, not an expression.",
+            section="METRICS",
+        )
+
+
+def _validate_dynamic_moment_dose(metric: Any, issues: _Issues) -> None:
+    dose = _metric_option_any(metric, "dose")
+    if _is_empty(dose):
+        issues.error(
+            f"Metric {metric.name!r} kind {_enum_value(metric.kind)!r} requires explicit "
+            "positive scalar dose with an amount unit.",
+            section="METRICS",
+        )
+        return
+    if not isinstance(dose, str):
+        issues.error(
+            f"Metric {metric.name!r} dose must be declared as a scalar quantity with an "
+            "amount unit, for example dose = 10 mg.",
+            section="METRICS",
+        )
+        return
+    text = dose.strip()
+    match = _LEADING_FLOAT.match(text)
+    if match is None:
+        issues.error(
+            f"Metric {metric.name!r} dose must start with a finite positive numeric "
+            "magnitude and include an amount unit.",
+            section="METRICS",
+        )
+        return
+    try:
+        magnitude = float(match.group(1))
+    except ValueError:
+        magnitude = math.nan
+    if not math.isfinite(magnitude) or magnitude <= 0.0:
+        issues.error(
+            f"Metric {metric.name!r} dose must be finite and positive.",
+            section="METRICS",
+        )
+    unit_text = text[match.end() :].strip()
+    if not unit_text:
+        issues.error(
+            f"Metric {metric.name!r} dose must include an amount unit.",
+            section="METRICS",
+        )
+    if any(token in text for token in ("(", ")", "=", ",")):
+        issues.error(
+            f"Metric {metric.name!r} dose must be a scalar quantity, not an expression.",
+            section="METRICS",
+        )
     for field_name in ("route", "dose_interpretation", "dose_amount_col"):
         value = metric.options.get(field_name)
         if value is not None:

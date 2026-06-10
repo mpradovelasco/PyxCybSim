@@ -99,21 +99,26 @@ def _build_dynamic_dataset_artifacts(
     artifacts: dict[str, ExperimentDatasetArtifact] = {}
     for dataset in lowered.dataset_specs:
         try:
-            if dataset.kind != "long":
+            if dataset.kind == "long":
+                table = _dynamic_long_table(dataset, outcomes)
+                tables = {"data": table}
+            elif dataset.kind == "dynamic_events":
+                table = _dynamic_events_table(lowered, dataset, outcomes)
+                tables = {"dynamic_events": table}
+            else:
                 raise ExperimentSpecDatasetError(
-                    "Dynamic datasets support kind 'long' only in v0.4 phase 5; "
+                    "Dynamic datasets support kind 'long' and kind 'dynamic_events'; "
                     f"dataset {dataset.name!r} has kind {dataset.kind!r}."
                 )
-            table = _dynamic_long_table(dataset, outcomes)
             artifacts[dataset.name] = ExperimentDatasetArtifact(
                 name=dataset.name,
                 kind=dataset.kind,
-                tables={"data": table},
+                tables=tables,
                 provenance={
                     "experiment_name": lowered.spec.name,
                     "dataset_name": dataset.name,
                     "dataset_kind": dataset.kind,
-                    "table_keys": ("data",),
+                    "table_keys": tuple(tables),
                     "sample_time_unit": dataset.sample_time_unit,
                     "dynamic_runtime": lowered.dynamic_runtime.model_kind.value,
                 },
@@ -157,6 +162,155 @@ def _dynamic_long_table(dataset: LoweredDatasetSpec, outcomes: Sequence[Any]) ->
                 rows.append(row)
     columns = ["CASE_IDX", "ID", "TIME", "VAR", "VALUE", "UNIT", "LABEL", *dataset.meta_cols]
     return pandas.DataFrame.from_records(rows, columns=columns)
+
+
+def _dynamic_events_table(
+    lowered: LoweredExperiment,
+    dataset: LoweredDatasetSpec,
+    outcomes: Sequence[Any],
+) -> Any:
+    pandas = importlib.import_module("pandas")
+    runtime = lowered.dynamic_runtime
+    if runtime is None:
+        raise ExperimentSpecDatasetError(
+            "Dynamic event artifacts require a lowered nonlinear/hybrid runtime contract."
+        )
+    columns = [
+        "CASE_IDX",
+        "ID",
+        "EVENT_IDX",
+        "EVENT_KIND",
+        "TIME",
+        "TIME_UNIT",
+        "TARGET_KIND",
+        "TARGET",
+        "AMOUNT",
+        "AMOUNT_UNIT",
+        "RATE",
+        "RATE_UNIT",
+        "DURATION",
+        "DURATION_UNIT",
+        "END_TIME",
+        "TAG",
+        "SOURCE",
+        "SOURCE_REGIMEN",
+        "SOURCE_EVENT",
+        "SOURCE_ORDER",
+        "REPEAT_INDEX",
+        *dataset.meta_cols,
+    ]
+    rows: list[dict[str, Any]] = []
+    for outcome in outcomes:
+        _require_dynamic_outcome(outcome)
+        base = _dynamic_base_row(dataset, outcome)
+        events = tuple(
+            sorted(
+                (
+                    *(
+                        _dynamic_state_jump_event_row(
+                            jump,
+                            lowered=lowered,
+                            dataset=dataset,
+                        )
+                        for jump in runtime.dynamic_state_jumps
+                        if _dynamic_event_applies_to_outcome(jump, outcome)
+                    ),
+                    *(
+                        _dynamic_infusion_event_row(
+                            event,
+                            lowered=lowered,
+                            dataset=dataset,
+                        )
+                        for event in runtime.dynamic_input.infusions
+                        if _dynamic_event_applies_to_outcome(event, outcome)
+                    ),
+                ),
+                key=_dynamic_event_sort_key,
+            )
+        )
+        for event_idx, event in enumerate(events):
+            row = dict(base)
+            row["EVENT_IDX"] = event_idx
+            row.update(event)
+            rows.append(row)
+    return pandas.DataFrame.from_records(rows, columns=columns)
+
+
+def _dynamic_state_jump_event_row(
+    jump: Any,
+    *,
+    lowered: LoweredExperiment,
+    dataset: LoweredDatasetSpec,
+) -> dict[str, Any]:
+    provenance = dict(jump.provenance)
+    return {
+        "EVENT_KIND": "state_jump",
+        "TIME": float(jump.time),
+        "TIME_UNIT": dataset.sample_time_unit,
+        "TARGET_KIND": "state",
+        "TARGET": jump.target_state,
+        "AMOUNT": float(jump.amount),
+        "AMOUNT_UNIT": lowered.spec.units.amount,
+        "RATE": None,
+        "RATE_UNIT": None,
+        "DURATION": None,
+        "DURATION_UNIT": None,
+        "END_TIME": None,
+        "TAG": provenance.get("tag"),
+        "SOURCE": "regimen" if provenance.get("source") == "regimen" else "dynamic_state_jump",
+        "SOURCE_REGIMEN": provenance.get("regimen"),
+        "SOURCE_EVENT": provenance.get("event", jump.name),
+        "SOURCE_ORDER": provenance.get("source_order"),
+        "REPEAT_INDEX": provenance.get("repeat_index", 0),
+    }
+
+
+def _dynamic_infusion_event_row(
+    event: Any,
+    *,
+    lowered: LoweredExperiment,
+    dataset: LoweredDatasetSpec,
+) -> dict[str, Any]:
+    provenance = dict(event.provenance)
+    return {
+        "EVENT_KIND": "infusion",
+        "TIME": float(event.start),
+        "TIME_UNIT": dataset.sample_time_unit,
+        "TARGET_KIND": "input",
+        "TARGET": event.input_name,
+        "AMOUNT": None if event.amount is None else float(event.amount),
+        "AMOUNT_UNIT": lowered.spec.units.amount,
+        "RATE": float(event.rate),
+        "RATE_UNIT": lowered.spec.units.input,
+        "DURATION": float(event.duration),
+        "DURATION_UNIT": dataset.sample_time_unit,
+        "END_TIME": float(event.end),
+        "TAG": provenance.get("tag"),
+        "SOURCE": "regimen" if provenance.get("source") == "regimen" else "dynamic_input_infusion",
+        "SOURCE_REGIMEN": provenance.get("regimen"),
+        "SOURCE_EVENT": provenance.get("event", event.name),
+        "SOURCE_ORDER": provenance.get("source_order"),
+        "REPEAT_INDEX": provenance.get("repeat_index", 0),
+    }
+
+
+def _dynamic_event_sort_key(row: Mapping[str, Any]) -> tuple[float, int, int, str, str]:
+    source_order = row["SOURCE_ORDER"]
+    repeat_index = row["REPEAT_INDEX"]
+    return (
+        float(row["TIME"]),
+        int(source_order) if source_order is not None else 0,
+        int(repeat_index) if repeat_index is not None else 0,
+        str(row["EVENT_KIND"]),
+        str(row["SOURCE_EVENT"]),
+    )
+
+
+def _dynamic_event_applies_to_outcome(event: Any, outcome: Any) -> bool:
+    provenance = getattr(event, "provenance", {})
+    if provenance.get("source") != "regimen":
+        return True
+    return provenance.get("regimen") == outcome.meta.get("regimen")
 
 
 def _require_dynamic_outcome(outcome: Any) -> None:

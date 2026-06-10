@@ -250,7 +250,8 @@ def _require_executable_experiment(lowered: LoweredExperiment) -> None:
             "Only dataset/profile METRICS with kinds auc, aumc, cmax, tmax, clast "
             "and Matrix/LTI METRICS with kinds vss_matrix, vz_terminal_matrix, "
             "cl_matrix, clz_matrix, mrt_matrix, and restricted moment/profile "
-            "METRICS with kinds cl_moments, vss_moments, and vclz_moments are executable in "
+            "METRICS with kinds cl_moments, mrt_moments, vss_moments, and "
+            "vclz_moments are executable in "
             ".experimentspec v0.3 phase 3C.2. Unsupported metric(s) were "
             f"declared: {names}."
         )

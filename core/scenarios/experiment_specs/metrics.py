@@ -18,7 +18,9 @@ _SUPPORTED_DATASET_METRICS = frozenset({"auc", "aumc", "cmax", "tmax", "clast"})
 _SUPPORTED_MATRIX_METRICS = frozenset(
     {"vss_matrix", "vz_terminal_matrix", "cl_matrix", "clz_matrix", "mrt_matrix"}
 )
-_SUPPORTED_MOMENT_METRICS = frozenset({"cl_moments", "vss_moments", "vclz_moments"})
+_SUPPORTED_MOMENT_METRICS = frozenset({"cl_moments", "vss_moments", "mrt_moments", "vclz_moments"})
+_DYNAMIC_EXPLICIT_DOSE_MOMENT_METRICS = frozenset({"cl_moments", "vss_moments", "mrt_moments"})
+_DYNAMIC_EXPLICIT_VCLZ_METRICS = frozenset({"vclz_moments"})
 _MATRIX_METRICS_REQUIRING_INPUT = frozenset({"vss_matrix", "cl_matrix", "mrt_matrix"})
 _UNSUPPORTED_MATRIX_OPTIONS = frozenset(
     {"absorption_input", "depot", "depot_state", "flip_flop", "ka"}
@@ -67,9 +69,19 @@ def build_experiment_metric_artifacts(
             )
             continue
         if is_executable_moment_metric(metric):
-            artifacts[metric.name] = _build_moment_metric_artifact(
-                metric, dataset_artifacts, artifacts
-            )
+            if (
+                lowered is not None
+                and lowered.dynamic_runtime is not None
+                and metric.kind
+                in _DYNAMIC_EXPLICIT_DOSE_MOMENT_METRICS | _DYNAMIC_EXPLICIT_VCLZ_METRICS
+            ):
+                artifacts[metric.name] = _build_dynamic_moment_metric_artifact(
+                    metric, dataset_artifacts, lowered
+                )
+            else:
+                artifacts[metric.name] = _build_moment_metric_artifact(
+                    metric, dataset_artifacts, artifacts
+                )
             continue
         raise ExperimentSpecMetricError(
             f"Metric {metric.name!r} kind {metric.kind!r} with source "
@@ -195,6 +207,92 @@ def _build_moment_metric_artifact(
             "group_by": metric.group_by,
             "dose_artifact": _option_string(metric, "dose_artifact"),
             "dose_interpretation": _dose_interpretation(metric),
+            "tail": False,
+        },
+    )
+
+
+def _build_dynamic_moment_metric_artifact(
+    metric: LoweredMetricSpec,
+    dataset_artifacts: Mapping[str, ExperimentDatasetArtifact],
+    lowered: LoweredExperiment,
+) -> ExperimentMetricArtifact:
+    if metric.kind == "vclz_moments":
+        return _build_dynamic_vclz_moment_metric_artifact(metric, dataset_artifacts, lowered)
+    dataset_name = metric.source_name
+    dataset_artifact = dataset_artifacts.get(str(dataset_name))
+    if dataset_artifact is None:
+        raise ExperimentSpecMetricError(
+            f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} references profile "
+            f"dataset {dataset_name!r}, but no built dataset artifact with that name exists."
+        )
+    if dataset_artifact.kind != "long":
+        raise ExperimentSpecMetricError(
+            f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} references profile "
+            f"dataset {dataset_name!r} of kind {dataset_artifact.kind!r}; expected kind 'long'."
+        )
+    if "data" not in dataset_artifact.tables:
+        raise ExperimentSpecMetricError(
+            f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} references profile "
+            f"dataset {dataset_name!r}, but the built artifact has no 'data' table."
+        )
+    dose = _explicit_dynamic_metric_dose(metric, lowered)
+    table = _compute_dynamic_moment_metric(metric, dataset_artifact.tables["data"], dose)
+    return ExperimentMetricArtifact(
+        name=metric.name,
+        kind=metric.kind,
+        data=table,
+        metadata={
+            "metric_name": metric.name,
+            "metric_kind": metric.kind,
+            "source_type": metric.source_type,
+            "source_name": metric.source_name,
+            "unit": metric.unit,
+            "group_by": metric.group_by,
+            "dose": dose.amount,
+            "dose_unit": dose.unit,
+            "dose_source": "explicit",
+            "tail": False,
+        },
+    )
+
+
+def _build_dynamic_vclz_moment_metric_artifact(
+    metric: LoweredMetricSpec,
+    dataset_artifacts: Mapping[str, ExperimentDatasetArtifact],
+    lowered: LoweredExperiment,
+) -> ExperimentMetricArtifact:
+    moments = importlib.import_module("core.metrics.moments")
+    source_name = str(metric.source_name)
+    reference_name = _dataset_source_option(metric, "reference_source")
+    source_table = _long_data_table(metric, dataset_artifacts, source_name, label="source")
+    reference_table = _long_data_table(
+        metric, dataset_artifacts, reference_name, label="reference_source"
+    )
+    table = _compute_dynamic_vclz_moment_metric(
+        metric,
+        moments,
+        source_table,
+        reference_table,
+        lowered,
+        source_name=source_name,
+        reference_name=reference_name,
+    )
+    return ExperimentMetricArtifact(
+        name=metric.name,
+        kind=metric.kind,
+        data=table,
+        metadata={
+            "metric_name": metric.name,
+            "metric_kind": metric.kind,
+            "source_type": metric.source_type,
+            "source_name": metric.source_name,
+            "reference_source": reference_name,
+            "unit": metric.unit,
+            "group_by": metric.group_by,
+            "reference_group_by": _option_strings(metric, "reference_group_by"),
+            "dose_source": "explicit",
+            "reference_dose_source": "explicit",
             "tail": False,
         },
     )
@@ -567,10 +665,393 @@ def _compute_moment_metric(
     return pandas.DataFrame.from_records(rows, columns=columns)
 
 
+def _compute_dynamic_moment_metric(
+    metric: LoweredMetricSpec,
+    table: Any,
+    dose: _MatchedDose,
+) -> Any:
+    pandas = importlib.import_module("pandas")
+    variable = _metric_concentration_variable(metric)
+    if variable is None:
+        raise ExperimentSpecMetricError(
+            f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} requires option "
+            "'variable'."
+        )
+    time_col = _option_string(metric, "time_col") or "TIME"
+    value_col = _option_string(metric, "value_col") or "VALUE"
+    id_col = _option_string(metric, "id_col") or "ID"
+    group_by = _dynamic_moment_group_by(metric, table)
+    required = ("VAR", time_col, value_col, id_col, *group_by)
+    missing = tuple(column for column in required if column not in table.columns)
+    if missing:
+        raise ExperimentSpecMetricError(
+            f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} on dataset "
+            f"{metric.source_name!r} requires missing column(s): {', '.join(missing)}."
+        )
+
+    filtered = table[table["VAR"] == variable]
+    groups = _iter_groups(filtered, group_by)
+    rows: list[dict[str, Any]] = []
+    for group_values, group_table in groups:
+        points = _finite_profile_points(metric, group_table, time_col=time_col, value_col=value_col)
+        if len(points) < 2:
+            raise ExperimentSpecMetricError(
+                f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} on dataset "
+                f"{metric.source_name!r} variable {variable!r} requires at least two finite "
+                "observations per profile."
+            )
+        auc, aumc = _profile_auc_aumc(points)
+        if not math.isfinite(auc) or auc <= 0.0:
+            raise ExperimentSpecMetricError(
+                f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} on dataset "
+                f"{metric.source_name!r} variable {variable!r} requires positive finite AUC."
+            )
+        if not math.isfinite(aumc):
+            raise ExperimentSpecMetricError(
+                f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} on dataset "
+                f"{metric.source_name!r} variable {variable!r} produced non-finite AUMC."
+            )
+        value = _dynamic_moment_value(metric, dose.amount, auc, aumc)
+        row = dict(group_values)
+        row.update(
+            {
+                "metric": metric.name,
+                "kind": metric.kind,
+                "value": value,
+                "unit": metric.unit,
+                "dose": dose.amount,
+                "dose_unit": dose.unit,
+                "dose_source": "explicit",
+                "profile_variable": variable,
+            }
+        )
+        rows.append(row)
+    columns = [
+        *group_by,
+        "metric",
+        "kind",
+        "value",
+        "unit",
+        "dose",
+        "dose_unit",
+        "dose_source",
+        "profile_variable",
+    ]
+    return pandas.DataFrame.from_records(rows, columns=columns)
+
+
+def _dynamic_moment_group_by(metric: LoweredMetricSpec, table: Any) -> tuple[str, ...]:
+    groups = list(metric.group_by)
+    for fallback in ("CASE_IDX", "ID"):
+        if fallback in table.columns and fallback not in groups:
+            groups.append(fallback)
+    return tuple(groups)
+
+
+def _profile_auc_aumc(points: tuple[tuple[float, float], ...]) -> tuple[float, float]:
+    auc = sum(
+        0.5 * (left[1] + right[1]) * (right[0] - left[0])
+        for left, right in zip(points, points[1:], strict=False)
+    )
+    aumc = sum(
+        0.5 * (left[0] * left[1] + right[0] * right[1]) * (right[0] - left[0])
+        for left, right in zip(points, points[1:], strict=False)
+    )
+    return auc, aumc
+
+
+def _dynamic_moment_value(
+    metric: LoweredMetricSpec,
+    dose: float,
+    auc: float,
+    aumc: float,
+) -> float:
+    if metric.kind == "cl_moments":
+        return dose / auc
+    if metric.kind == "mrt_moments":
+        return aumc / auc
+    if metric.kind == "vss_moments":
+        return (dose / auc) * (aumc / auc)
+    raise ExperimentSpecMetricError(
+        f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} is not supported "
+        "in v0.7 phase 1."
+    )
+
+
+def _compute_dynamic_vclz_moment_metric(
+    metric: LoweredMetricSpec,
+    moments: Any,
+    source_table: Any,
+    reference_table: Any,
+    lowered: LoweredExperiment,
+    *,
+    source_name: str,
+    reference_name: str,
+) -> Any:
+    pandas = importlib.import_module("pandas")
+    numpy = importlib.import_module("numpy")
+    variable = _option_string(metric, "variable")
+    reference_variable = _option_string_any(metric, "reference_variable")
+    if variable is None or reference_variable is None:
+        raise ExperimentSpecMetricError(
+            f"Dynamic vclz_moments metric {metric.name!r} requires variable and reference_variable."
+        )
+    time_col = _option_string(metric, "time_col") or "TIME"
+    value_col = _option_string(metric, "value_col") or "VALUE"
+    source_group_by = tuple(metric.group_by) or _default_dynamic_pair_group_by(
+        source_table, reference_table
+    )
+    reference_group_by = _option_strings(metric, "reference_group_by") or source_group_by
+    if len(source_group_by) != len(reference_group_by):
+        raise ExperimentSpecMetricError(
+            f"Dynamic vclz_moments metric {metric.name!r} requires source group_by and "
+            "reference_group_by to have the same length for one-to-one pairing."
+        )
+    source_filtered = _filtered_profile_table(
+        metric,
+        source_table,
+        variable=variable,
+        prefix="source",
+        time_col=time_col,
+        value_col=value_col,
+        group_by=source_group_by,
+    )
+    reference_filtered = _filtered_profile_table(
+        metric,
+        reference_table,
+        variable=reference_variable,
+        prefix="reference",
+        time_col=time_col,
+        value_col=value_col,
+        group_by=reference_group_by,
+    )
+    source_groups = _groups_by_key(source_filtered, source_group_by)
+    reference_groups = _groups_by_key(reference_filtered, reference_group_by)
+    if set(source_groups) != set(reference_groups):
+        missing_source = tuple(key for key in reference_groups if key not in source_groups)
+        missing_reference = tuple(key for key in source_groups if key not in reference_groups)
+        raise ExperimentSpecMetricError(
+            f"Dynamic vclz_moments metric {metric.name!r} cannot pair source/reference "
+            "profiles one-to-one; missing source group(s): "
+            f"{missing_source}; missing reference group(s): {missing_reference}."
+        )
+    clz = _explicit_metric_quantity(metric, lowered, "clz", _clearance_unit(lowered))
+    dose = _explicit_dynamic_metric_dose(metric, lowered)
+    reference_dose = _explicit_metric_quantity(
+        metric, lowered, "reference_dose", lowered.spec.units.amount
+    )
+    vss_ref = None
+    if _option_string_any(metric, "vss_ref") is not None:
+        vss_ref = _explicit_metric_quantity(metric, lowered, "vss_ref", _volume_unit(lowered))
+    kwargs = _dynamic_vclz_kwargs(metric, lowered, clz=clz.amount, vss_ref=vss_ref)
+    rows: list[dict[str, Any]] = []
+    for key, source_group in source_groups.items():
+        reference_group = reference_groups[key]
+        group_values = dict(zip(source_group_by, key, strict=True)) if source_group_by else {}
+        source_points = _finite_profile_points(
+            metric, source_group, time_col=time_col, value_col=value_col
+        )
+        reference_points = _finite_profile_points(
+            metric, reference_group, time_col=time_col, value_col=value_col
+        )
+        if len(source_points) < 3 or len(reference_points) < 3:
+            raise ExperimentSpecMetricError(
+                f"Dynamic vclz_moments metric {metric.name!r} profile "
+                f"{_profile_label(group_values)} requires at least three finite source "
+                "and reference observations."
+            )
+        try:
+            result = moments.VCLz_moments(
+                numpy.asarray([time for time, _ in reference_points], dtype=float),
+                numpy.asarray([value for _, value in reference_points], dtype=float),
+                numpy.asarray([time for time, _ in source_points], dtype=float),
+                numpy.asarray([value for _, value in source_points], dtype=float),
+                **kwargs,
+            )
+        except Exception as exc:
+            raise ExperimentSpecMetricError(
+                f"Dynamic vclz_moments metric {metric.name!r} failed for profile "
+                f"{_profile_label(group_values)}: {exc}"
+            ) from exc
+        value, clz_used, flipflop, sensitivity, info = _unpack_vclz_result(result)
+        if not math.isfinite(value) or value <= 0.0:
+            raise ExperimentSpecMetricError(
+                f"Dynamic vclz_moments metric {metric.name!r} produced non-physical "
+                f"value {value!r} for profile {_profile_label(group_values)}."
+            )
+        row = dict(group_values)
+        row.update(
+            {
+                "metric": metric.name,
+                "kind": metric.kind,
+                "value": value,
+                "unit": metric.unit,
+                "source_dataset": source_name,
+                "reference_dataset": reference_name,
+                "variable": variable,
+                "reference_variable": reference_variable,
+                "dose": dose.amount,
+                "dose_unit": dose.unit,
+                "reference_dose": reference_dose.amount,
+                "reference_dose_unit": reference_dose.unit,
+                "CLz": float(clz_used),
+                "CLz_unit": clz.unit,
+                "Vss_ref": None if vss_ref is None else vss_ref.amount,
+                "Vss_ref_unit": None if vss_ref is None else vss_ref.unit,
+                "vss_anchor_mode": _vss_anchor_mode(metric),
+                "flipflop": bool(flipflop),
+                "lambda_z_reference": _info_float(info, "lambda_z_iv"),
+                "lambda_z_source": _info_float(info, "lambda_z_ev"),
+                "eta_used": _info_float(info, "eta_used"),
+                "theta_z": _info_float(info, "theta_z"),
+                "depot_shape_used": info.get("depot_shape_used") if info else None,
+                "tail_quality": info.get("tail_quality_class") if info else None,
+                "sensitivity_vz": None if sensitivity is None else sensitivity.get("Vz"),
+            }
+        )
+        rows.append(row)
+    columns = [
+        *source_group_by,
+        "metric",
+        "kind",
+        "value",
+        "unit",
+        "source_dataset",
+        "reference_dataset",
+        "variable",
+        "reference_variable",
+        "dose",
+        "dose_unit",
+        "reference_dose",
+        "reference_dose_unit",
+        "CLz",
+        "CLz_unit",
+        "Vss_ref",
+        "Vss_ref_unit",
+        "vss_anchor_mode",
+        "flipflop",
+        "lambda_z_reference",
+        "lambda_z_source",
+        "eta_used",
+        "theta_z",
+        "depot_shape_used",
+        "tail_quality",
+        "sensitivity_vz",
+    ]
+    return pandas.DataFrame.from_records(rows, columns=columns)
+
+
+def _default_dynamic_pair_group_by(source_table: Any, reference_table: Any) -> tuple[str, ...]:
+    return tuple(
+        column
+        for column in ("CASE_IDX", "ID")
+        if column in source_table.columns and column in reference_table.columns
+    )
+
+
 @dataclass(frozen=True)
 class _MatchedDose:
     amount: float
     unit: str | None
+
+
+def _explicit_dynamic_metric_dose(
+    metric: LoweredMetricSpec,
+    lowered: LoweredExperiment,
+) -> _MatchedDose:
+    return _explicit_metric_quantity(metric, lowered, "dose", lowered.spec.units.amount)
+
+
+def _explicit_metric_quantity(
+    metric: LoweredMetricSpec,
+    lowered: LoweredExperiment,
+    option_name: str,
+    target_unit: str,
+    *,
+    allow_zero: bool = False,
+) -> _MatchedDose:
+    raw = _option_value_any(metric, option_name)
+    if not isinstance(raw, str) or not raw.strip():
+        raise ExperimentSpecMetricError(
+            f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} requires explicit "
+            f"scalar option {option_name!r} with a unit."
+        )
+    units = importlib.import_module("core.ownSetting.units")
+    unit = units.ureg.parse_units(target_unit)
+    try:
+        quantity = units.ureg.Quantity(raw)
+        if bool(getattr(quantity, "dimensionless", False)):
+            raise ValueError(f"{option_name} is unitless")
+        amount = float(quantity.to(unit).magnitude)
+    except Exception as exc:
+        raise ExperimentSpecMetricError(
+            f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} option "
+            f"{option_name!r} value {raw!r} is not convertible to unit {target_unit!r}: {exc}"
+        ) from exc
+    if not math.isfinite(amount) or amount < 0.0 or (amount == 0.0 and not allow_zero):
+        sign = "non-negative" if allow_zero else "finite and positive"
+        raise ExperimentSpecMetricError(
+            f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} option "
+            f"{option_name!r} must be {sign}."
+        )
+    return _MatchedDose(amount=amount, unit=target_unit)
+
+
+def _dynamic_vclz_kwargs(
+    metric: LoweredMetricSpec,
+    lowered: LoweredExperiment,
+    *,
+    clz: float,
+    vss_ref: _MatchedDose | None,
+) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {
+        "CLz": clz,
+        "Vss_ref": None if vss_ref is None else vss_ref.amount,
+        "vss_anchor_mode": _vss_anchor_mode(metric),
+        "return_info": True,
+        "sensitivity_analysis": _option_bool_any(metric, "sensitivity_analysis", default=False),
+        "min_terminal_points": int(_option_float_any(metric, "min_terminal_points", default=3.0)),
+        "r2_min": _option_float_any(metric, "r2_min", default=0.8),
+        "require_monotonic_terminal": _option_bool_any(
+            metric, "require_monotonic_terminal", default=True
+        ),
+        "flipflop_rtol": _option_float_any(metric, "flipflop_rtol", default=0.05),
+        "fallback_to_vss": _option_bool_any(metric, "fallback_to_vss", default=False),
+        "enforce_vz_ge_vss": _option_bool_any(metric, "enforce_vz_ge_vss", default=False),
+    }
+    depot_effective_dose = _option_string_any(metric, "depot_effective_dose")
+    if depot_effective_dose is not None:
+        kwargs["depot_effective_dose"] = _explicit_metric_quantity(
+            metric, lowered, "depot_effective_dose", lowered.spec.units.amount
+        ).amount
+    depot_t_abs = _option_string_any(metric, "depot_t_abs")
+    if depot_t_abs is not None:
+        kwargs["depot_t_abs"] = _explicit_metric_quantity(
+            metric, lowered, "depot_t_abs", lowered.spec.units.time
+        ).amount
+    depot_t_lag = _option_string_any(metric, "depot_t_lag")
+    if depot_t_lag is not None:
+        kwargs["depot_t_lag"] = _explicit_metric_quantity(
+            metric, lowered, "depot_t_lag", lowered.spec.units.time, allow_zero=True
+        ).amount
+    depot_eta = _option_string_any(metric, "depot_eta")
+    if depot_eta is not None:
+        try:
+            eta = float(depot_eta)
+        except ValueError as exc:
+            raise ExperimentSpecMetricError(
+                f"Dynamic vclz_moments metric {metric.name!r} depot_eta must be numeric."
+            ) from exc
+        if not math.isfinite(eta) or eta <= 0.0:
+            raise ExperimentSpecMetricError(
+                f"Dynamic vclz_moments metric {metric.name!r} depot_eta must be finite "
+                "and positive."
+            )
+        kwargs["depot_eta"] = eta
+    depot_shape = _option_string_any(metric, "depot_shape")
+    if depot_shape is not None:
+        kwargs["depot_shape"] = depot_shape
+    return kwargs
 
 
 def _dose_events_table(
@@ -1083,6 +1564,21 @@ def _metric_source_option(metric: LoweredMetricSpec, option_name: str) -> str | 
     )
 
 
+def _dataset_source_option(metric: LoweredMetricSpec, option_name: str) -> str:
+    raw = _option_string_any(metric, option_name)
+    if raw is None:
+        raise ExperimentSpecMetricError(
+            f"vclz_moments metric {metric.name!r} requires {option_name} = dataset <name>."
+        )
+    parts = raw.split()
+    if len(parts) == 2 and parts[0] == "dataset" and parts[1].strip():
+        return parts[1]
+    raise ExperimentSpecMetricError(
+        f"vclz_moments metric {metric.name!r} option {option_name!r} must use "
+        "'dataset <name>' syntax."
+    )
+
+
 def _filter_options(metric: LoweredMetricSpec, prefix: str) -> dict[str, str]:
     prefix_norm = prefix.lower()
     out: dict[str, str] = {}
@@ -1385,6 +1881,23 @@ def _option_value_any(metric: LoweredMetricSpec, option_name: str) -> Any:
 def _option_string_any(metric: LoweredMetricSpec, option_name: str) -> str | None:
     value = _option_value_any(metric, option_name)
     return value if isinstance(value, str) and value.strip() else None
+
+
+def _option_strings(metric: LoweredMetricSpec, option_name: str) -> tuple[str, ...]:
+    value = _option_value_any(metric, option_name)
+    if isinstance(value, str) and value.strip():
+        return (value,)
+    if isinstance(value, tuple | list):
+        return tuple(str(item) for item in value if isinstance(item, str) and item.strip())
+    return ()
+
+
+def _clearance_unit(lowered: LoweredExperiment) -> str:
+    return f"{_volume_unit(lowered)}/{lowered.spec.units.time}"
+
+
+def _volume_unit(lowered: LoweredExperiment) -> str:
+    return lowered.spec.units.volume or "L"
 
 
 def _option_float(metric: LoweredMetricSpec, option_name: str, *, default: float) -> float:

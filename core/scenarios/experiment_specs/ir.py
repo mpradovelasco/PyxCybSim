@@ -99,6 +99,7 @@ class MetricKind(StrEnum):
     MRT_MATRIX = "mrt_matrix"
     CL_MOMENTS = "cl_moments"
     VSS_MOMENTS = "vss_moments"
+    MRT_MOMENTS = "mrt_moments"
     VCLZ_MOMENTS = "vclz_moments"
 
 

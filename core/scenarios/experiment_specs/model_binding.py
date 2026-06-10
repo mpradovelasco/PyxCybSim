@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, is_dataclass
 from types import MappingProxyType
@@ -47,9 +48,16 @@ _MATRIX_METRIC_KINDS = {
 _MOMENT_METRIC_KINDS = {
     MetricKind.CL_MOMENTS.value,
     MetricKind.VSS_MOMENTS.value,
+    MetricKind.MRT_MOMENTS.value,
     MetricKind.VCLZ_MOMENTS.value,
 }
-_ARTIFACT_DATASET_KINDS = {"dose_events", "nonmem_events", "pknca_tables"}
+_DYNAMIC_EXPLICIT_DOSE_MOMENT_METRICS = {
+    MetricKind.CL_MOMENTS.value,
+    MetricKind.VSS_MOMENTS.value,
+    MetricKind.MRT_MOMENTS.value,
+}
+_DYNAMIC_EXPLICIT_VCLZ_METRICS = {MetricKind.VCLZ_MOMENTS.value}
+_ARTIFACT_DATASET_KINDS = {"dose_events", "dynamic_events", "nonmem_events", "pknca_tables"}
 _LONG_DATASET_COLUMNS = {"CASE_IDX", "ID", "TIME", "VAR", "VALUE", "UNIT", "LABEL"}
 
 
@@ -763,10 +771,17 @@ def _validate_dynamic_regimen_bindings(
 def _validate_dynamic_dataset_binding(
     dataset: Any, contract: ResolvedModelContract, issues: _Issues
 ) -> None:
+    if dataset.kind == "dynamic_events":
+        if dataset.variables:
+            issues.error(
+                f"Dynamic event artifact {dataset.name!r} must not declare variables.",
+                section="DATASETS",
+            )
+        return
     if dataset.kind != "long":
         issues.error(
             f"Dynamic dataset {dataset.name!r} has kind {dataset.kind!r}; "
-            "v0.4 dynamic DATASETS support kind = long only.",
+            "dynamic DATASETS support kind = long or kind = dynamic_events.",
             section="DATASETS",
         )
     for variable in dataset.variables:
@@ -813,9 +828,14 @@ def _validate_metric_bindings(
         elif kind in _MATRIX_METRIC_KINDS:
             _validate_matrix_metric_binding(metric, contract, issues)
         elif kind in _MOMENT_METRIC_KINDS:
-            _validate_moment_metric_binding(
-                metric, dataset_by_name, dataset_variables, prior_metrics, issues
-            )
+            if contract.model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+                _validate_dynamic_moment_metric_binding(
+                    metric, dataset_by_name, dataset_variables, spec, issues
+                )
+            else:
+                _validate_moment_metric_binding(
+                    metric, dataset_by_name, dataset_variables, prior_metrics, issues
+                )
         prior_metrics[metric.name] = metric
 
 
@@ -1002,6 +1022,188 @@ def _validate_moment_metric_binding(
             )
     if kind == MetricKind.VCLZ_MOMENTS.value:
         _validate_vclz_metric_dependencies(metric, prior_metrics, issues)
+
+
+def _validate_dynamic_moment_metric_binding(
+    metric: MetricDecl,
+    dataset_by_name: Mapping[str, Any],
+    dataset_variables: Mapping[str, set[str]],
+    spec: ExperimentSpec,
+    issues: _Issues,
+) -> None:
+    kind = _enum_value(metric.kind)
+    if kind in _DYNAMIC_EXPLICIT_VCLZ_METRICS:
+        _validate_dynamic_vclz_metric_binding(
+            metric, dataset_by_name, dataset_variables, spec, issues
+        )
+        return
+    if kind not in _DYNAMIC_EXPLICIT_DOSE_MOMENT_METRICS:
+        return
+    _validate_dataset_metric_binding(metric, dataset_by_name, dataset_variables, issues)
+    dose = _option_string_any(metric, "dose")
+    if dose is None:
+        return
+    try:
+        units = importlib.import_module("core.ownSetting.units")
+        quantity = units.ureg.Quantity(dose)
+        if bool(getattr(quantity, "dimensionless", False)):
+            raise ValueError("dose is unitless")
+        value = float(quantity.to(units.ureg.parse_units(spec.units.amount)).magnitude)
+    except Exception as exc:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} dose {dose!r} is not convertible to "
+            f"experiment amount unit {spec.units.amount!r}: {exc}",
+            section="METRICS",
+        )
+        return
+    if not math.isfinite(value) or value <= 0.0:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} dose must be finite and positive.",
+            section="METRICS",
+        )
+
+
+def _validate_dynamic_vclz_metric_binding(
+    metric: MetricDecl,
+    dataset_by_name: Mapping[str, Any],
+    dataset_variables: Mapping[str, set[str]],
+    spec: ExperimentSpec,
+    issues: _Issues,
+) -> None:
+    kind = _enum_value(metric.kind)
+    _validate_dataset_metric_binding(metric, dataset_by_name, dataset_variables, issues)
+    reference = _metric_dataset_source_option(metric, "reference_source", issues)
+    if reference is not None:
+        dataset = dataset_by_name.get(reference)
+        if dataset is None:
+            issues.error(
+                f"Metric {metric.name!r} kind {kind!r} references unknown reference dataset "
+                f"{reference!r}.",
+                section="METRICS",
+            )
+        elif dataset.kind != "long":
+            issues.error(
+                f"Metric {metric.name!r} kind {kind!r} reference_source {reference!r} "
+                f"has kind {dataset.kind!r}; expected kind 'long'.",
+                section="METRICS",
+            )
+        else:
+            reference_variable = _option_string_any(metric, "reference_variable")
+            if reference_variable and reference_variable not in dataset_variables.get(
+                reference, set()
+            ):
+                issues.error(
+                    f"Metric {metric.name!r} kind {kind!r} reference_variable "
+                    f"{reference_variable!r} is not a declared variable of dataset "
+                    f"{reference!r}. Available variables: "
+                    f"{_available(tuple(sorted(dataset_variables.get(reference, set()))))}.",
+                    section="METRICS",
+                )
+            available_columns = _dataset_available_columns(dataset)
+            for column in _option_strings(metric, "reference_group_by"):
+                if column not in available_columns:
+                    issues.error(
+                        f"Metric {metric.name!r} kind {kind!r} reference_group_by column "
+                        f"{column!r} is not a statically available column of dataset "
+                        f"{reference!r}. Available columns: "
+                        f"{_available(tuple(sorted(available_columns)))}.",
+                        section="METRICS",
+                    )
+    units = importlib.import_module("core.ownSetting.units")
+    unit_targets = {
+        "dose": units.ureg.parse_units(spec.units.amount),
+        "reference_dose": units.ureg.parse_units(spec.units.amount),
+        "depot_effective_dose": units.ureg.parse_units(spec.units.amount),
+        "clz": units.ureg.parse_units(_clearance_unit(spec)),
+        "vss_ref": units.ureg.parse_units(_volume_unit(spec)),
+        "depot_t_abs": units.ureg.parse_units(spec.units.time),
+        "depot_t_lag": units.ureg.parse_units(spec.units.time),
+    }
+    for option_name, target_unit in unit_targets.items():
+        value = _option_string_any(metric, option_name)
+        if value is None:
+            continue
+        allow_zero = option_name == "depot_t_lag"
+        _validate_dynamic_quantity_convertible(
+            metric,
+            option_name,
+            value,
+            target_unit=target_unit,
+            issues=issues,
+            allow_zero=allow_zero,
+        )
+    eta = _option_string_any(metric, "depot_eta")
+    if eta is not None:
+        try:
+            parsed = float(eta)
+        except ValueError as exc:
+            issues.error(
+                f"Metric {metric.name!r} kind {kind!r} depot_eta {eta!r} must be a "
+                f"positive finite scalar: {exc}",
+                section="METRICS",
+            )
+        else:
+            if not math.isfinite(parsed) or parsed <= 0.0:
+                issues.error(
+                    f"Metric {metric.name!r} kind {kind!r} depot_eta must be finite and positive.",
+                    section="METRICS",
+                )
+
+
+def _metric_dataset_source_option(
+    metric: MetricDecl, option_name: str, issues: _Issues
+) -> str | None:
+    value = _option_string_any(metric, option_name)
+    if value is None:
+        return None
+    parts = value.split()
+    if len(parts) != 2 or parts[0] != "dataset" or not parts[1].strip():
+        issues.error(
+            f"Metric {metric.name!r} kind {_enum_value(metric.kind)!r} {option_name} "
+            "must use 'dataset <name>' syntax.",
+            section="METRICS",
+        )
+        return None
+    return parts[1]
+
+
+def _validate_dynamic_quantity_convertible(
+    metric: MetricDecl,
+    option_name: str,
+    value: str,
+    *,
+    target_unit: Any,
+    issues: _Issues,
+    allow_zero: bool,
+) -> None:
+    kind = _enum_value(metric.kind)
+    units = importlib.import_module("core.ownSetting.units")
+    try:
+        quantity = units.ureg.Quantity(value)
+        if bool(getattr(quantity, "dimensionless", False)):
+            raise ValueError(f"{option_name} is unitless")
+        magnitude = float(quantity.to(target_unit).magnitude)
+    except Exception as exc:
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} {option_name} {value!r} is not "
+            f"convertible to expected unit {target_unit!s}: {exc}",
+            section="METRICS",
+        )
+        return
+    if not math.isfinite(magnitude) or magnitude < 0.0 or (magnitude == 0.0 and not allow_zero):
+        sign = "non-negative" if allow_zero else "positive"
+        issues.error(
+            f"Metric {metric.name!r} kind {kind!r} {option_name} must be finite and {sign}.",
+            section="METRICS",
+        )
+
+
+def _clearance_unit(spec: ExperimentSpec) -> str:
+    return f"{_volume_unit(spec)}/{spec.units.time}"
+
+
+def _volume_unit(spec: ExperimentSpec) -> str:
+    return spec.units.volume or "L"
 
 
 def _validate_artifact_reference(

@@ -236,6 +236,9 @@ class DoseEventDecl:
 
     kind: DoseEventKind
     time: DeclaredValue
+    name: str | None = None
+    target_state: str | None = None
+    input: str | None = None
     target: str | int | None = None
     cmt: str | int | None = None
     amount: DeclaredValue | None = None

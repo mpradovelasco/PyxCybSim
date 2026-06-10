@@ -672,25 +672,112 @@ def _parse_regimens(lines: tuple[_Line, ...], context: _Context) -> tuple[Regime
         index += 1
         events: list[DoseEventDecl] = []
         while index < len(lines) and lines[index].indent > header.indent:
-            events.append(_parse_event(lines[index], context))
-            index += 1
+            event_line = lines[index]
+            block_event = re.fullmatch(
+                r"(bolus|infusion)\s+([A-Za-z_][A-Za-z0-9_.-]*):",
+                event_line.text,
+                re.I,
+            )
+            if block_event is not None:
+                body: list[_Line] = []
+                index += 1
+                while index < len(lines) and lines[index].indent > event_line.indent:
+                    body.append(lines[index])
+                    index += 1
+                events.append(_parse_event_block(event_line, tuple(body), context))
+            else:
+                events.append(_parse_event(event_line, context))
+                index += 1
         regimens.append(RegimenDecl(name=name, events=tuple(events)))
     return tuple(regimens)
+
+
+def _parse_event_block(
+    header: _Line,
+    body: tuple[_Line, ...],
+    context: _Context,
+) -> DoseEventDecl:
+    match = re.fullmatch(r"(bolus|infusion)\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+    if match is None:
+        context.error(
+            "Malformed dose event; expected bolus(...) or infusion(...), or "
+            "bolus <name>: / infusion <name>: block syntax.",
+            header,
+            section="REGIMENS",
+        )
+    if not body:
+        context.error(
+            f"Dose event {match.group(2)!r} requires assignments.",
+            header,
+            section="REGIMENS",
+        )
+    kind = DoseEventKind(match.group(1).lower())
+    assignments = _parse_assignments(body, context, section="REGIMENS")
+    allowed = {
+        "target_state",
+        "input",
+        "time",
+        "target",
+        "cmt",
+        "amt",
+        "amount",
+        "rate",
+        "tinf",
+        "duration",
+        "ii",
+        "addl",
+        "ss",
+        "tag",
+    }
+    unknown = assignments.keys() - allowed
+    if unknown:
+        context.error(
+            f"Unknown dose event field(s): {', '.join(sorted(unknown))}.",
+            header,
+            section="REGIMENS",
+        )
+    _require_keys(assignments, ("time",), body, context, section="REGIMENS")
+    return DoseEventDecl(
+        kind=kind,
+        name=match.group(2),
+        time=assignments["time"],
+        target_state=str(assignments["target_state"]) if "target_state" in assignments else None,
+        input=str(assignments["input"]) if "input" in assignments else None,
+        target=assignments.get("target"),
+        cmt=assignments.get("cmt"),
+        amount=assignments.get("amount", assignments.get("amt")),
+        rate=assignments.get("rate"),
+        duration=assignments.get("tinf", assignments.get("duration")),
+        ii=assignments.get("ii"),
+        addl=_parse_int(assignments["addl"], header, context, "REGIMENS")
+        if "addl" in assignments
+        else None,
+        ss=_parse_bool_or_int(assignments["ss"], header, context, "REGIMENS")
+        if "ss" in assignments
+        else None,
+        tag=str(assignments["tag"]) if "tag" in assignments else None,
+    )
 
 
 def _parse_event(line: _Line, context: _Context) -> DoseEventDecl:
     match = re.fullmatch(r"(bolus|infusion)\s*\((.*)\)", line.text, re.I)
     if match is None:
         context.error(
-            "Malformed dose event; expected bolus(...) or infusion(...).", line, section="REGIMENS"
+            "Malformed dose event; expected bolus(...) or infusion(...), or "
+            "bolus <name>: / infusion <name>: block syntax.",
+            line,
+            section="REGIMENS",
         )
     kind = DoseEventKind(match.group(1).lower())
     args = _parse_event_args(match.group(2), line, context)
     allowed = {
         "time",
+        "target_state",
+        "input",
         "target",
         "cmt",
         "amt",
+        "amount",
         "rate",
         "tinf",
         "duration",
@@ -709,9 +796,11 @@ def _parse_event(line: _Line, context: _Context) -> DoseEventDecl:
     return DoseEventDecl(
         kind=kind,
         time=args["time"],
+        target_state=str(args["target_state"]) if "target_state" in args else None,
+        input=str(args["input"]) if "input" in args else None,
         target=args.get("target"),
         cmt=args.get("cmt"),
-        amount=args.get("amt"),
+        amount=args.get("amount", args.get("amt")),
         rate=args.get("rate"),
         duration=args.get("tinf", args.get("duration")),
         ii=args.get("ii"),

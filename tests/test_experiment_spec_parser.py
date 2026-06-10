@@ -157,6 +157,77 @@ def test_parse_canonical_full_v0_1_example() -> None:
     assert spec.meta["purpose"] == "deterministic_lti_smoke_experiment"
 
 
+def test_parse_named_compact_dynamic_regimen_blocks() -> None:
+    spec = parse_experiment_spec(
+        """\
+EXPERIMENT: DynamicRegimenBlocks
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.simple_tmdd_hybrid
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: day
+amount: mg
+input: mg/day
+
+TIME:
+start = 0 day
+end = 2 day
+dt = 1 day
+
+INITIAL:
+Ac = 0 mg
+R = 1 mg
+Cplx = 0 mg
+
+REGIMENS:
+regimen compact:
+  bolus loading:
+    target_state = Ac
+    time = 0 day
+    amount = 10 mg
+    ii = 1 day
+    addl = 2
+    tag = load
+  infusion maintain:
+    input = u_c
+    time = 0 day
+    duration = 1 day
+    rate = 2 mg/day
+    tag = inf
+
+STUDY:
+cohort nominal:
+  arms:
+    arm compact:
+      regimen = compact
+
+EXECUTION:
+engine = lin
+backend = serial
+"""
+    )
+
+    regimen = spec.regimens[0]
+    bolus, infusion = regimen.events
+    assert bolus.kind is DoseEventKind.BOLUS
+    assert bolus.name == "loading"
+    assert bolus.target_state == "Ac"
+    assert bolus.amount == "10 mg"
+    assert bolus.ii == "1 day"
+    assert bolus.addl == 2
+    assert bolus.tag == "load"
+    assert infusion.kind is DoseEventKind.INFUSION
+    assert infusion.name == "maintain"
+    assert infusion.input == "u_c"
+    assert infusion.duration == "1 day"
+    assert infusion.rate == "2 mg/day"
+    assert infusion.tag == "inf"
+
+
 def test_parse_declarative_dataset_extractors_and_preserve_order() -> None:
     text = CANONICAL_SPEC.replace(
         """\

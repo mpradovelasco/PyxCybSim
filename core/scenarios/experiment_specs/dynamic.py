@@ -129,9 +129,12 @@ def _require_common_dynamic_subset(
             "source = dataset <long_dataset>. Unsupported metric(s): "
             f"{', '.join(invalid_metrics)}."
         )
-    if any(regimen.events for regimen in spec.regimens):
+    unsupported_regimen_events = _unsupported_dynamic_regimen_events(spec)
+    if unsupported_regimen_events:
         raise ExperimentSpecDynamicExecutionError(
-            "Nonlinear/hybrid dose-event execution is not implemented in v0.4 phase 3."
+            "Nonlinear/hybrid compact regimen execution in V0.6 phase 2 requires "
+            "explicit bolus target_state or infusion input declarations; unsupported "
+            f"event(s): {', '.join(unsupported_regimen_events)}."
         )
     time_grid = runtime.time_grid
     if time_grid is None or len(time_grid) < 2:
@@ -142,6 +145,26 @@ def _require_common_dynamic_subset(
         raise ExperimentSpecDynamicExecutionError(
             f"{label} execution requires strictly increasing TIME values."
         )
+
+
+def _unsupported_dynamic_regimen_events(lowered_spec: Any) -> tuple[str, ...]:
+    unsupported: list[str] = []
+    for regimen in lowered_spec.regimens:
+        for event in regimen.events:
+            event_name = event.name or event.kind.value
+            label = f"{regimen.name}.{event_name}"
+            if event.cmt is not None or event.target is not None or event.ss is not None:
+                unsupported.append(label)
+                continue
+            if event.kind.value == "bolus":
+                if not event.target_state or event.input is not None:
+                    unsupported.append(label)
+            elif event.kind.value == "infusion":
+                if not event.input or event.target_state is not None:
+                    unsupported.append(label)
+            else:
+                unsupported.append(label)
+    return tuple(unsupported)
 
 
 def _execute_nonlinear_cases(
@@ -160,16 +183,6 @@ def _execute_nonlinear_cases(
     SimulationManagerNL = manager_mod.SimulationManagerNL
     ureg = importlib.import_module("core.ownSetting.units").ureg
 
-    t = _time_quantity(runtime, ureg)
-    a0 = _initial_state_quantity(lowered, runtime, ureg)
-    u, _ = _dynamic_input_runtime(lowered, runtime, ureg)
-    state_jumps = _dynamic_state_jumps_runtime(lowered, runtime, ureg)
-    discontinuity_times = _dynamic_state_discontinuity_times(runtime)
-    sim_spec = SimSpecNL(t=t, A0=a0, u=u, state_jumps=state_jumps)
-    jobs = (
-        SimJobNL(overrides=_parameter_overrides(case, runtime), tag=str(case.case_idx))
-        for case in materialized_cases
-    )
     try:
         with SimulationManagerNL(
             lowered.model,
@@ -177,14 +190,26 @@ def _execute_nonlinear_cases(
             n_workers=1,
             cache_systems=False,
         ) as manager:
-            results = manager.run(
-                tuple(jobs),
-                sim_spec,
-                return_params=lowered.spec.execution.return_params,
-                return_mats=False,
-                t_unit=ureg.parse_units(runtime.time_unit or lowered.spec.units.time),
-                A_out_unit=ureg.parse_units(lowered.spec.units.amount),
-            )
+            results = []
+            for case in materialized_cases:
+                t = _time_quantity(runtime, ureg)
+                a0 = _initial_state_quantity(lowered, runtime, ureg)
+                u, _ = _dynamic_input_runtime(lowered, runtime, ureg, case=case)
+                state_jumps = _dynamic_state_jumps_runtime(lowered, runtime, ureg, case=case)
+                sim_spec = SimSpecNL(t=t, A0=a0, u=u, state_jumps=state_jumps)
+                job = SimJobNL(
+                    overrides=_parameter_overrides(case, runtime), tag=str(case.case_idx)
+                )
+                results.append(
+                    manager.run_one(
+                        sim_spec,
+                        job,
+                        return_params=lowered.spec.execution.return_params,
+                        return_mats=False,
+                        t_unit=ureg.parse_units(runtime.time_unit or lowered.spec.units.time),
+                        A_out_unit=ureg.parse_units(lowered.spec.units.amount),
+                    )
+                )
     except Exception as exc:
         raise ExperimentSpecDynamicExecutionError(
             f"Nonlinear dynamic execution failed for experiment {lowered.spec.name!r}: {exc}"
@@ -197,6 +222,7 @@ def _execute_nonlinear_cases(
     }
     outcomes: list[DynamicRunOutcome] = []
     for case, result in zip(materialized_cases, results, strict=True):
+        discontinuity_times = _dynamic_state_discontinuity_times(runtime, case=case)
         outputs, output_units, output_labels = _dynamic_observable_outputs(
             lowered, runtime, case, result
         )
@@ -237,23 +263,6 @@ def _execute_hybrid_cases(
     SimulationManagerSplit = manager_mod.SimulationManagerSplit
     ureg = importlib.import_module("core.ownSetting.units").ureg
 
-    t = _time_quantity(runtime, ureg)
-    a0 = _initial_state_quantity(lowered, runtime, ureg)
-    u, u_change_times = _dynamic_input_runtime(lowered, runtime, ureg)
-    state_jumps = _dynamic_state_jumps_runtime(lowered, runtime, ureg)
-    discontinuity_times = _dynamic_state_discontinuity_times(runtime)
-    split_spec = SplitSpec(
-        t=t,
-        A0=a0,
-        u=u,
-        u_change_times=u_change_times,
-        state_jumps=state_jumps,
-        A_out_unit=ureg.parse_units(lowered.spec.units.amount),
-    )
-    jobs = (
-        SimJobSplit(overrides=_parameter_overrides(case, runtime), tag=str(case.case_idx))
-        for case in materialized_cases
-    )
     try:
         with SimulationManagerSplit(
             lowered.model,
@@ -262,14 +271,34 @@ def _execute_hybrid_cases(
             cache_systems=False,
             cache_zoh=False,
         ) as manager:
-            results = manager.run(
-                tuple(jobs),
-                split_spec,
-                return_params=lowered.spec.execution.return_params,
-                return_mats=False,
-                t_unit=ureg.parse_units(runtime.time_unit or lowered.spec.units.time),
-                A_out_unit=ureg.parse_units(lowered.spec.units.amount),
-            )
+            results = []
+            for case in materialized_cases:
+                t = _time_quantity(runtime, ureg)
+                a0 = _initial_state_quantity(lowered, runtime, ureg)
+                u, u_change_times = _dynamic_input_runtime(lowered, runtime, ureg, case=case)
+                state_jumps = _dynamic_state_jumps_runtime(lowered, runtime, ureg, case=case)
+                split_spec = SplitSpec(
+                    t=t,
+                    A0=a0,
+                    u=u,
+                    u_change_times=u_change_times,
+                    state_jumps=state_jumps,
+                    A_out_unit=ureg.parse_units(lowered.spec.units.amount),
+                )
+                job = SimJobSplit(
+                    overrides=_parameter_overrides(case, runtime),
+                    tag=str(case.case_idx),
+                )
+                results.append(
+                    manager.run_one(
+                        split_spec,
+                        job,
+                        return_params=lowered.spec.execution.return_params,
+                        return_mats=False,
+                        t_unit=ureg.parse_units(runtime.time_unit or lowered.spec.units.time),
+                        A_out_unit=ureg.parse_units(lowered.spec.units.amount),
+                    )
+                )
     except Exception as exc:
         raise ExperimentSpecDynamicExecutionError(
             f"Hybrid split dynamic execution failed for experiment {lowered.spec.name!r}: {exc}"
@@ -282,6 +311,7 @@ def _execute_hybrid_cases(
     }
     outcomes: list[DynamicRunOutcome] = []
     for case, result in zip(materialized_cases, results, strict=True):
+        discontinuity_times = _dynamic_state_discontinuity_times(runtime, case=case)
         outputs, output_units, output_labels = _dynamic_observable_outputs(
             lowered, runtime, case, result
         )
@@ -462,6 +492,8 @@ def _dynamic_input_runtime(
     lowered: LoweredExperiment,
     runtime: LoweredDynamicRuntimeSpec,
     ureg: Any,
+    *,
+    case: MaterializedExperimentCase | None = None,
 ) -> tuple[Any, Any | None]:
     np = importlib.import_module("numpy")
     unit = ureg.parse_units(lowered.spec.units.input)
@@ -489,7 +521,7 @@ def _dynamic_input_runtime(
         return u_of_t, ureg.Quantity(times, time_unit)
     if dynamic_input.kind == DynamicInputKind.INFUSION:
         make_pwconst_u = importlib.import_module("core.scenarios.input_compiler").make_pwconst_u
-        times, values = _infusion_piecewise_table(runtime)
+        times, values = _infusion_piecewise_table(runtime, case=case)
         base_u = make_pwconst_u(times, values)
 
         def u_of_t(t_value: Any) -> Any:
@@ -506,6 +538,8 @@ def _dynamic_state_jumps_runtime(
     lowered: LoweredExperiment,
     runtime: LoweredDynamicRuntimeSpec,
     ureg: Any,
+    *,
+    case: MaterializedExperimentCase | None = None,
 ) -> tuple[tuple[float, Any], ...] | None:
     if not runtime.dynamic_state_jumps:
         return None
@@ -513,7 +547,7 @@ def _dynamic_state_jumps_runtime(
     amount_unit = ureg.parse_units(lowered.spec.units.amount)
     jumps: list[tuple[float, Any]] = []
     n_states = len(runtime.state_names)
-    for jump in runtime.dynamic_state_jumps:
+    for jump in _applicable_dynamic_state_jumps(runtime, case):
         if jump.state_index < 0 or jump.state_index >= n_states:
             raise ExperimentSpecDynamicExecutionError(
                 f"DYNAMIC_STATE_JUMPS jump {jump.name!r} targets invalid state index "
@@ -525,13 +559,34 @@ def _dynamic_state_jumps_runtime(
     return tuple(jumps)
 
 
-def _dynamic_state_discontinuity_times(runtime: LoweredDynamicRuntimeSpec) -> tuple[float, ...]:
-    return tuple(sorted({float(jump.time) for jump in runtime.dynamic_state_jumps}))
+def _dynamic_state_discontinuity_times(
+    runtime: LoweredDynamicRuntimeSpec,
+    *,
+    case: MaterializedExperimentCase | None = None,
+) -> tuple[float, ...]:
+    return tuple(
+        sorted({float(jump.time) for jump in _applicable_dynamic_state_jumps(runtime, case)})
+    )
 
 
-def _infusion_piecewise_table(runtime: LoweredDynamicRuntimeSpec) -> tuple[Any, Any]:
+def _infusion_piecewise_table(
+    runtime: LoweredDynamicRuntimeSpec,
+    *,
+    case: MaterializedExperimentCase | None = None,
+) -> tuple[Any, Any]:
     np = importlib.import_module("numpy")
     dynamic_input = runtime.dynamic_input
+    infusions = _applicable_dynamic_infusions(runtime, case)
+    if not infusions:
+        time_grid = tuple(runtime.time_grid or ())
+        if not time_grid:
+            raise ExperimentSpecDynamicExecutionError(
+                "DYNAMIC_INPUT infusion runtime requires a lowered TIME grid."
+            )
+        return (
+            np.asarray((float(time_grid[0]),), dtype=float),
+            np.zeros((1, len(runtime.input_names)), dtype=float),
+        )
     if not dynamic_input.infusions:
         raise ExperimentSpecDynamicExecutionError(
             "DYNAMIC_INPUT infusion runtime requires at least one lowered infusion."
@@ -542,18 +597,43 @@ def _infusion_piecewise_table(runtime: LoweredDynamicRuntimeSpec) -> tuple[Any, 
             "DYNAMIC_INPUT infusion runtime requires a lowered TIME grid."
         )
     knots = {float(time_grid[0])}
-    for event in dynamic_input.infusions:
+    for event in infusions:
         knots.add(float(event.start))
         knots.add(float(event.end))
     ordered = tuple(sorted(knots))
     rows: list[list[float]] = []
     for knot in ordered:
         row = [0.0 for _ in runtime.input_names]
-        for event in dynamic_input.infusions:
+        for event in infusions:
             if event.start <= knot < event.end:
                 row[event.input_index] += event.rate
         rows.append(row)
     return np.asarray(ordered, dtype=float), np.asarray(rows, dtype=float)
+
+
+def _applicable_dynamic_infusions(
+    runtime: LoweredDynamicRuntimeSpec,
+    case: MaterializedExperimentCase | None,
+) -> tuple[Any, ...]:
+    return tuple(
+        event for event in runtime.dynamic_input.infusions if _applies_to_case(event, case)
+    )
+
+
+def _applicable_dynamic_state_jumps(
+    runtime: LoweredDynamicRuntimeSpec,
+    case: MaterializedExperimentCase | None,
+) -> tuple[Any, ...]:
+    return tuple(jump for jump in runtime.dynamic_state_jumps if _applies_to_case(jump, case))
+
+
+def _applies_to_case(event: Any, case: MaterializedExperimentCase | None) -> bool:
+    source = event.provenance.get("source") if hasattr(event, "provenance") else None
+    if source != "regimen":
+        return True
+    if case is None:
+        return False
+    return event.provenance.get("regimen") == case.meta.get("regimen")
 
 
 def _parameter_overrides(

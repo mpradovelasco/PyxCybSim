@@ -30,7 +30,11 @@ bolus_mode = state_jump
 
 REGIMENS:
 REGIMEN depot:
-  bolus(time=0 h, cmt=Depot, amt=1e-9 mol, tag=dose)
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+    tag = dose
 
 STUDY:
 cohort nominal:

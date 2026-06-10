@@ -141,6 +141,7 @@ def validate_experiment_spec(spec: ExperimentSpec) -> ValidationReport:
     _validate_dynamic_input(spec, issues)
     _validate_dynamic_state_jumps(spec, issues)
     regimen_names = _validate_regimens(spec, issues)
+    _validate_dynamic_regimen_coexistence(spec, issues)
     _validate_study(spec, regimen_names, issues)
     _validate_execution(spec, issues)
     output_names = _validate_outputs(spec, issues)
@@ -184,6 +185,13 @@ def is_positive_source_quantity(value: object) -> bool | None:
 
     numeric = try_parse_leading_float(value)
     return None if numeric is None else numeric > 0
+
+
+def is_nonnegative_source_quantity(value: object) -> bool | None:
+    """Return whether a safely inspectable leading magnitude is non-negative."""
+
+    numeric = try_parse_leading_float(value)
+    return None if numeric is None else numeric >= 0
 
 
 def is_nonnegative_integer_like(value: object) -> bool | None:
@@ -644,16 +652,25 @@ def _validate_regimens(spec: ExperimentSpec, issues: _Issues) -> set[str]:
                 f"Regimen {regimen.name!r} must contain at least one event.", section="REGIMENS"
             )
         for index, event in enumerate(regimen.events, start=1):
-            _validate_event(event, regimen.name, index, issues)
+            _validate_event(event, regimen.name, index, spec, issues)
     return names
 
 
-def _validate_event(event: DoseEventDecl, regimen_name: str, index: int, issues: _Issues) -> None:
+def _validate_event(
+    event: DoseEventDecl,
+    regimen_name: str,
+    index: int,
+    spec: ExperimentSpec,
+    issues: _Issues,
+) -> None:
     label = f"Event {index} in regimen {regimen_name!r}"
     if event.kind not in {DoseEventKind.BOLUS, DoseEventKind.INFUSION}:
         issues.error(f"{label} has unsupported event kind {event.kind!r}.", section="REGIMENS")
     if _is_empty(event.time):
         issues.error(f"{label} requires a time.", section="REGIMENS")
+    if _uses_dynamic_regimen_syntax(spec):
+        _validate_dynamic_regimen_event(event, regimen_name, index, issues)
+        return
     if _is_empty(event.target) and _is_empty(event.cmt):
         issues.error(f"{label} requires a target or cmt.", section="REGIMENS")
     if not _is_empty(event.target) and not _is_empty(event.cmt):
@@ -719,6 +736,142 @@ def _validate_event(event: DoseEventDecl, regimen_name: str, index: int, issues:
     ):
         _validate_no_forbidden_input(value, label, issues, section="REGIMENS")
     _validate_no_forbidden_input(event.metadata, label, issues, section="REGIMENS")
+
+
+def _validate_dynamic_regimen_event(
+    event: DoseEventDecl,
+    regimen_name: str,
+    index: int,
+    issues: _Issues,
+) -> None:
+    label = f"Event {index} in regimen {regimen_name!r}"
+    if _is_empty(event.name):
+        issues.error(
+            f"{label} must use named block syntax for nonlinear/hybrid compact regimens.",
+            section="REGIMENS",
+        )
+    if event.cmt is not None:
+        issues.error(
+            f"{label} declares cmt; nonlinear/hybrid compact regimens require explicit "
+            "target_state for bolus or input for infusion.",
+            section="REGIMENS",
+        )
+    if event.target is not None:
+        issues.error(
+            f"{label} declares target; nonlinear/hybrid compact regimens require explicit "
+            "target_state for bolus or input for infusion.",
+            section="REGIMENS",
+        )
+    if event.ss is not None:
+        issues.error(
+            f"{label} declares ss; steady-state dosing is not supported for "
+            "nonlinear/hybrid compact regimens.",
+            section="REGIMENS",
+        )
+    if event.tag is not None:
+        _require_nonempty(
+            event.tag, f"{label} tag must be non-empty when declared.", issues, "REGIMENS"
+        )
+    if event.kind == DoseEventKind.BOLUS:
+        if _is_empty(event.target_state):
+            issues.error(
+                f"{label} bolus requires target_state for nonlinear/hybrid compact regimens.",
+                section="REGIMENS",
+            )
+        if event.input is not None:
+            issues.error(f"{label} bolus cannot declare input.", section="REGIMENS")
+        if _is_empty(event.amount):
+            issues.error(f"{label} bolus requires amount.", section="REGIMENS")
+        elif is_positive_source_quantity(event.amount) is False:
+            issues.error(f"{label} bolus amount must be positive.", section="REGIMENS")
+        if event.rate is not None or event.duration is not None:
+            issues.error(f"{label} bolus cannot declare rate or duration.", section="REGIMENS")
+    elif event.kind == DoseEventKind.INFUSION:
+        if _is_empty(event.input):
+            issues.error(
+                f"{label} infusion requires input for nonlinear/hybrid compact regimens.",
+                section="REGIMENS",
+            )
+        if event.target_state is not None:
+            issues.error(f"{label} infusion cannot declare target_state.", section="REGIMENS")
+        if _is_empty(event.duration):
+            issues.error(f"{label} infusion requires duration.", section="REGIMENS")
+        elif is_positive_source_quantity(event.duration) is False:
+            issues.error(f"{label} infusion duration must be positive.", section="REGIMENS")
+        if _is_empty(event.amount) and _is_empty(event.rate):
+            issues.error(f"{label} infusion requires amount or rate.", section="REGIMENS")
+        if event.amount is not None and is_nonnegative_source_quantity(event.amount) is False:
+            issues.error(f"{label} infusion amount must be non-negative.", section="REGIMENS")
+        if event.rate is not None and is_nonnegative_source_quantity(event.rate) is False:
+            issues.error(f"{label} infusion rate must be non-negative.", section="REGIMENS")
+        if event.amount is not None and event.rate is not None and event.duration is not None:
+            _validate_dynamic_regimen_infusion_consistency(event, label, issues)
+    if event.addl is not None and is_nonnegative_integer_like(event.addl) is not True:
+        issues.error(
+            f"{label} addl must be an integer greater than or equal to zero.",
+            section="REGIMENS",
+        )
+    if event.ii is not None and is_positive_source_quantity(event.ii) is False:
+        issues.error(f"{label} ii must be positive.", section="REGIMENS")
+    if event.addl is not None and int(event.addl) > 0 and event.ii is None:
+        issues.error(f"{label} addl requires ii for deterministic expansion.", section="REGIMENS")
+    if event.ii is not None and event.addl is None:
+        issues.error(f"{label} ii requires addl for deterministic expansion.", section="REGIMENS")
+    for value in (
+        event.name,
+        event.target_state,
+        event.input,
+        event.time,
+        event.amount,
+        event.rate,
+        event.duration,
+        event.ii,
+        event.tag,
+    ):
+        _validate_no_forbidden_input(value, label, issues, section="REGIMENS")
+    _validate_no_forbidden_input(event.metadata, label, issues, section="REGIMENS")
+
+
+def _validate_dynamic_regimen_infusion_consistency(
+    event: DoseEventDecl,
+    label: str,
+    issues: _Issues,
+) -> None:
+    try:
+        amount = try_parse_leading_float(event.amount)
+        rate = try_parse_leading_float(event.rate)
+        duration = try_parse_leading_float(event.duration)
+    except Exception:
+        return
+    if amount is None or rate is None or duration is None:
+        return
+    expected = rate * duration
+    tolerance = 1e-9 * max(1.0, abs(amount), abs(expected))
+    if abs(amount - expected) > tolerance:
+        issues.error(
+            f"{label} infusion amount must equal rate * duration.",
+            section="REGIMENS",
+        )
+
+
+def _validate_dynamic_regimen_coexistence(spec: ExperimentSpec, issues: _Issues) -> None:
+    if not _is_dynamic_model_spec(spec):
+        return
+    has_compact_infusion = any(
+        event.kind == DoseEventKind.INFUSION
+        for regimen in spec.regimens
+        for event in regimen.events
+    )
+    if (
+        has_compact_infusion
+        and spec.dynamic_input is not None
+        and spec.dynamic_input.kind not in {DynamicInputKind.ZERO, DynamicInputKind.INFUSION}
+    ):
+        issues.error(
+            "Compact nonlinear/hybrid infusion regimens can coexist only with absent "
+            "DYNAMIC_INPUT or DYNAMIC_INPUT kind = infusion in V0.6 phase 2.",
+            section="REGIMENS",
+        )
 
 
 def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issues) -> None:
@@ -2046,11 +2199,27 @@ def _is_metrics_only(spec: ExperimentSpec) -> bool:
     return _enum_value(spec.execution.mode) == ExecutionMode.METRICS_ONLY.value
 
 
-def _allows_empty_dynamic_regimen(spec: ExperimentSpec) -> bool:
+def _is_dynamic_model_spec(spec: ExperimentSpec) -> bool:
     return spec.version == "0.4" and _enum_value(spec.model.kind) in {
         ModelKind.NONLINEAR.value,
         ModelKind.HYBRID.value,
     }
+
+
+def _uses_dynamic_regimen_syntax(spec: ExperimentSpec) -> bool:
+    if _is_dynamic_model_spec(spec):
+        return True
+    if spec.version != "0.4" or spec.model.kind is not None:
+        return False
+    return any(
+        event.target_state is not None or event.input is not None
+        for regimen in spec.regimens
+        for event in regimen.events
+    )
+
+
+def _allows_empty_dynamic_regimen(spec: ExperimentSpec) -> bool:
+    return _is_dynamic_model_spec(spec)
 
 
 __all__ = [

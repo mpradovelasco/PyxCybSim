@@ -137,6 +137,7 @@ class LoweredDynamicInfusionSpec:
     duration: float
     rate: float
     amount: float | None = None
+    provenance: Mapping[str, Any] = MappingProxyType({})
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "input_index", int(self.input_index))
@@ -146,6 +147,7 @@ class LoweredDynamicInfusionSpec:
         object.__setattr__(self, "rate", float(self.rate))
         if self.amount is not None:
             object.__setattr__(self, "amount", float(self.amount))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
 
 
 @dataclass(frozen=True)
@@ -181,11 +183,13 @@ class LoweredDynamicStateJumpSpec:
     state_index: int
     time: float
     amount: float
+    provenance: Mapping[str, Any] = MappingProxyType({})
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "state_index", int(self.state_index))
         object.__setattr__(self, "time", float(self.time))
         object.__setattr__(self, "amount", float(self.amount))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
 
 
 @dataclass(frozen=True)
@@ -444,7 +448,22 @@ def _lower_dynamic_runtime_spec(
     time_magnitudes = getattr(time_vector, "magnitude", time_vector)
     time_grid = tuple(float(value) for value in time_magnitudes)
     dynamic_input = _lower_dynamic_input_spec(spec, contract, time_grid)
-    dynamic_state_jumps = _lower_dynamic_state_jumps(spec, contract, time_grid)
+    compact_infusions = _lower_dynamic_regimen_infusions(spec, contract, time_grid)
+    dynamic_input = _merge_dynamic_regimen_infusions(dynamic_input, compact_infusions)
+    dynamic_state_jumps = tuple(
+        sorted(
+            (
+                *_lower_dynamic_state_jumps(spec, contract, time_grid),
+                *_lower_dynamic_regimen_state_jumps(spec, contract, time_grid),
+            ),
+            key=lambda jump: (
+                jump.time,
+                int(jump.provenance.get("source_order", 0)),
+                int(jump.provenance.get("repeat_index", 0)),
+                jump.name,
+            ),
+        )
+    )
     input_policy = {
         "bolus_mode": getattr(spec.input_options, "bolus_mode", None)
         if spec.input_options is not None
@@ -713,6 +732,282 @@ def _lower_dynamic_state_jumps(
     return tuple(lowered)
 
 
+def _lower_dynamic_regimen_infusions(
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    time_grid: tuple[float, ...],
+) -> tuple[LoweredDynamicInfusionSpec, ...]:
+    if contract.model_kind not in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+        return ()
+    units = importlib.import_module("core.ownSetting.units")
+    time_unit = units.ureg.parse_units(spec.time.unit or spec.units.time)  # type: ignore[union-attr]
+    amount_unit = units.ureg.parse_units(spec.units.amount)
+    input_unit = units.ureg.parse_units(spec.units.input)
+    infusions: list[LoweredDynamicInfusionSpec] = []
+    boundaries: list[float] = []
+    for source_order, regimen, event, repeat_index, start in _expanded_dynamic_regimen_events(
+        spec, time_unit
+    ):
+        if event.kind != DoseEventKind.INFUSION:
+            continue
+        if event.input not in contract.input_names:
+            raise ExperimentSpecLoweringError(
+                f"Regimen {regimen.name!r} infusion {event.name!r} references unknown "
+                f"input {event.input!r}."
+            )
+        duration = _finite_dynamic_input_magnitude(
+            event.duration,
+            time_unit,
+            units.ureg,
+            f"regimen {regimen.name!r} infusion {event.name!r} duration",
+        )
+        amount = (
+            _finite_dynamic_input_magnitude(
+                event.amount,
+                amount_unit,
+                units.ureg,
+                f"regimen {regimen.name!r} infusion {event.name!r} amount",
+            )
+            if event.amount is not None
+            else None
+        )
+        rate = (
+            _finite_dynamic_input_magnitude(
+                event.rate,
+                input_unit,
+                units.ureg,
+                f"regimen {regimen.name!r} infusion {event.name!r} rate",
+            )
+            if event.rate is not None
+            else None
+        )
+        if rate is None:
+            if amount is None:
+                raise ExperimentSpecLoweringError(
+                    f"Regimen {regimen.name!r} infusion {event.name!r} requires amount or rate."
+                )
+            rate = _rate_from_amount_duration(
+                amount,
+                duration,
+                amount_unit=amount_unit,
+                time_unit=time_unit,
+                input_unit=input_unit,
+            )
+        elif amount is None:
+            amount = _amount_from_rate_duration(
+                rate,
+                duration,
+                amount_unit=amount_unit,
+                time_unit=time_unit,
+                input_unit=input_unit,
+            )
+        end = start + duration
+        boundaries.extend((start, end))
+        infusions.append(
+            LoweredDynamicInfusionSpec(
+                name=_dynamic_regimen_event_name(regimen.name, event.name, repeat_index),
+                input_name=str(event.input),
+                input_index=contract.input_names.index(str(event.input)),
+                start=start,
+                end=end,
+                duration=duration,
+                rate=rate,
+                amount=amount,
+                provenance={
+                    "source": "regimen",
+                    "regimen": regimen.name,
+                    "event": event.name,
+                    "tag": event.tag,
+                    "source_order": source_order,
+                    "repeat_index": repeat_index,
+                },
+            )
+        )
+    if boundaries:
+        _require_dynamic_input_knots_on_grid(
+            tuple(boundaries),
+            time_grid,
+            label="compact nonlinear/hybrid regimen infusion start/end times",
+            phase="V0.6 phase 2",
+        )
+    return tuple(
+        sorted(
+            infusions,
+            key=lambda event: (
+                event.start,
+                int(event.provenance.get("source_order", 0)),
+                int(event.provenance.get("repeat_index", 0)),
+                event.name,
+            ),
+        )
+    )
+
+
+def _merge_dynamic_regimen_infusions(
+    dynamic_input: LoweredDynamicInputSpec,
+    compact_infusions: tuple[LoweredDynamicInfusionSpec, ...],
+) -> LoweredDynamicInputSpec:
+    if not compact_infusions:
+        return dynamic_input
+    if dynamic_input.kind == DynamicInputKind.ZERO:
+        return LoweredDynamicInputSpec(
+            kind=DynamicInputKind.INFUSION,
+            input_names=dynamic_input.input_names,
+            infusions=compact_infusions,
+            unit=dynamic_input.unit,
+        )
+    if dynamic_input.kind == DynamicInputKind.INFUSION:
+        return LoweredDynamicInputSpec(
+            kind=DynamicInputKind.INFUSION,
+            input_names=dynamic_input.input_names,
+            infusions=tuple((*dynamic_input.infusions, *compact_infusions)),
+            unit=dynamic_input.unit,
+        )
+    raise ExperimentSpecLoweringError(
+        "Compact nonlinear/hybrid infusion regimens can coexist only with absent "
+        "DYNAMIC_INPUT or DYNAMIC_INPUT kind = infusion in V0.6 phase 2."
+    )
+
+
+def _lower_dynamic_regimen_state_jumps(
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    time_grid: tuple[float, ...],
+) -> tuple[LoweredDynamicStateJumpSpec, ...]:
+    if contract.model_kind not in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+        return ()
+    units = importlib.import_module("core.ownSetting.units")
+    time_unit = units.ureg.parse_units(spec.time.unit or spec.units.time)  # type: ignore[union-attr]
+    amount_unit = units.ureg.parse_units(spec.units.amount)
+    jumps: list[LoweredDynamicStateJumpSpec] = []
+    for source_order, regimen, event, repeat_index, time in _expanded_dynamic_regimen_events(
+        spec, time_unit
+    ):
+        if event.kind != DoseEventKind.BOLUS:
+            continue
+        if event.target_state not in contract.state_names:
+            raise ExperimentSpecLoweringError(
+                f"Regimen {regimen.name!r} bolus {event.name!r} references unknown "
+                f"target_state {event.target_state!r}."
+            )
+        amount = _finite_dynamic_input_magnitude(
+            event.amount,
+            amount_unit,
+            units.ureg,
+            f"regimen {regimen.name!r} bolus {event.name!r} amount",
+        )
+        jumps.append(
+            LoweredDynamicStateJumpSpec(
+                name=_dynamic_regimen_event_name(regimen.name, event.name, repeat_index),
+                target_state=str(event.target_state),
+                state_index=contract.state_names.index(str(event.target_state)),
+                time=time,
+                amount=amount,
+                provenance={
+                    "source": "regimen",
+                    "regimen": regimen.name,
+                    "event": event.name,
+                    "tag": event.tag,
+                    "source_order": source_order,
+                    "repeat_index": repeat_index,
+                },
+            )
+        )
+    if jumps:
+        _require_dynamic_input_knots_on_grid(
+            tuple(jump.time for jump in jumps),
+            time_grid,
+            label="compact nonlinear/hybrid regimen bolus times",
+            phase="V0.6 phase 2",
+        )
+    return tuple(
+        sorted(
+            jumps,
+            key=lambda jump: (
+                jump.time,
+                int(jump.provenance.get("source_order", 0)),
+                int(jump.provenance.get("repeat_index", 0)),
+                jump.name,
+            ),
+        )
+    )
+
+
+def _expanded_dynamic_regimen_events(
+    spec: ExperimentSpec,
+    time_unit: Any,
+) -> tuple[tuple[int, Any, Any, int, float], ...]:
+    units = importlib.import_module("core.ownSetting.units")
+    expanded: list[tuple[int, Any, Any, int, float]] = []
+    source_order = 0
+    for regimen in spec.regimens:
+        for event in regimen.events:
+            base_time = _finite_dynamic_input_magnitude(
+                event.time,
+                time_unit,
+                units.ureg,
+                f"regimen {regimen.name!r} event {event.name!r} time",
+            )
+            addl = int(event.addl or 0)
+            interval = (
+                _finite_dynamic_input_magnitude(
+                    event.ii,
+                    time_unit,
+                    units.ureg,
+                    f"regimen {regimen.name!r} event {event.name!r} ii",
+                )
+                if addl > 0
+                else 0.0
+            )
+            for repeat_index in range(addl + 1):
+                expanded.append(
+                    (
+                        source_order,
+                        regimen,
+                        event,
+                        repeat_index,
+                        base_time + repeat_index * interval,
+                    )
+                )
+            source_order += 1
+    return tuple(sorted(expanded, key=lambda item: (item[4], item[0], item[3])))
+
+
+def _dynamic_regimen_event_name(
+    regimen_name: str,
+    event_name: str | None,
+    repeat_index: int,
+) -> str:
+    base = f"{regimen_name}.{event_name or 'event'}"
+    if repeat_index == 0:
+        return base
+    return f"{base}.{repeat_index}"
+
+
+def _rate_from_amount_duration(
+    amount: float,
+    duration: float,
+    *,
+    amount_unit: Any,
+    time_unit: Any,
+    input_unit: Any,
+) -> float:
+    quantity = (amount * amount_unit) / (duration * time_unit)
+    return float(quantity.to(input_unit).magnitude)
+
+
+def _amount_from_rate_duration(
+    rate: float,
+    duration: float,
+    *,
+    amount_unit: Any,
+    time_unit: Any,
+    input_unit: Any,
+) -> float:
+    quantity = (rate * input_unit) * (duration * time_unit)
+    return float(quantity.to(amount_unit).magnitude)
+
+
 def _finite_dynamic_input_magnitude(
     value: Any,
     target_unit: Any,
@@ -785,7 +1080,11 @@ def _lower_regimens(
     study_api = importlib.import_module("core.scenarios.study_api")
     lowered: dict[str, Any] = {}
     for regimen in spec.regimens:
-        events = tuple(_lower_event(event, spec, contract) for event in regimen.events)
+        events = (
+            ()
+            if contract.model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}
+            else tuple(_lower_event(event, spec, contract) for event in regimen.events)
+        )
         lowered[regimen.name] = study_api.RegimenSpec(
             events=events,
             input_options=input_options,

@@ -389,28 +389,39 @@ def _validate_bound_contract(
 
     state_set = set(contract.state_names)
     input_set = set(contract.input_names)
-    for regimen in spec.regimens:
-        for event in regimen.events:
-            target = event.target if event.target is not None else event.cmt
-            if isinstance(target, int):
-                issues.error(
-                    f"Numeric dose target {target!r} in regimen {regimen.name!r} is not "
-                    "supported by model-bound v0.1 validation; use a named state.",
-                    section="REGIMENS",
-                )
-            elif isinstance(target, str):
-                if target in state_set and target in input_set:
+    if contract.model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
+        _validate_dynamic_regimen_bindings(spec, contract, issues)
+    else:
+        for regimen in spec.regimens:
+            for event in regimen.events:
+                if event.target_state is not None or event.input is not None:
                     issues.error(
-                        f"Dose target {target!r} in regimen {regimen.name!r} is ambiguous "
-                        "between state and input namespaces.",
+                        f"Dose event in regimen {regimen.name!r} uses dynamic "
+                        "target_state/input fields, but the resolved model is not "
+                        "nonlinear/hybrid.",
                         section="REGIMENS",
                     )
-                elif target not in state_set:
+                target = event.target if event.target is not None else event.cmt
+                if isinstance(target, int):
                     issues.error(
-                        f"Dose target {target!r} in regimen {regimen.name!r} is not a state "
-                        f"of variant {contract.variant!r}. Available states: {available_states}.",
+                        f"Numeric dose target {target!r} in regimen {regimen.name!r} is not "
+                        "supported by model-bound v0.1 validation; use a named state.",
                         section="REGIMENS",
                     )
+                elif isinstance(target, str):
+                    if target in state_set and target in input_set:
+                        issues.error(
+                            f"Dose target {target!r} in regimen {regimen.name!r} is ambiguous "
+                            "between state and input namespaces.",
+                            section="REGIMENS",
+                        )
+                    elif target not in state_set:
+                        issues.error(
+                            f"Dose target {target!r} in regimen {regimen.name!r} is not a state "
+                            f"of variant {contract.variant!r}. Available states: "
+                            f"{available_states}.",
+                            section="REGIMENS",
+                        )
 
     if spec.outputs is not None:
         available_observables = _available(contract.observable_names)
@@ -694,6 +705,59 @@ def _validate_dynamic_input_units(spec: ExperimentSpec, issues: _Issues) -> None
                     section="DYNAMIC_INPUT",
                 )
                 break
+
+
+def _validate_dynamic_regimen_bindings(
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    issues: _Issues,
+) -> None:
+    available_states = _available(contract.state_names)
+    available_inputs = _available(contract.input_names)
+    state_set = set(contract.state_names)
+    input_set = set(contract.input_names)
+    for regimen in spec.regimens:
+        for event in regimen.events:
+            event_label = event.name if event.name is not None else event.kind.value
+            label = f"Regimen {regimen.name!r} event {event_label!r}"
+            if event.cmt is not None:
+                issues.error(
+                    f"{label} declares cmt; nonlinear/hybrid compact regimens require "
+                    "explicit target_state for bolus or input for infusion.",
+                    section="REGIMENS",
+                )
+            if event.target is not None:
+                issues.error(
+                    f"{label} declares target; nonlinear/hybrid compact regimens require "
+                    "explicit target_state for bolus or input for infusion.",
+                    section="REGIMENS",
+                )
+            if event.kind == DoseEventKind.BOLUS:
+                if event.target_state not in state_set:
+                    issues.error(
+                        f"{label} references unknown target_state {event.target_state!r}. "
+                        f"Available states: {available_states}.",
+                        section="REGIMENS",
+                    )
+                if event.input is not None:
+                    issues.error(
+                        f"{label} bolus cannot declare input for nonlinear/hybrid compact "
+                        "regimens.",
+                        section="REGIMENS",
+                    )
+            elif event.kind == DoseEventKind.INFUSION:
+                if event.input not in input_set:
+                    issues.error(
+                        f"{label} references unknown input {event.input!r}. "
+                        f"Available inputs: {available_inputs}.",
+                        section="REGIMENS",
+                    )
+                if event.target_state is not None:
+                    issues.error(
+                        f"{label} infusion cannot declare target_state for "
+                        "nonlinear/hybrid compact regimens.",
+                        section="REGIMENS",
+                    )
 
 
 def _validate_dynamic_dataset_binding(

@@ -13,6 +13,7 @@ from core.scenarios.experiment_specs import (
     ExperimentSpecDatasetError,
     ExperimentSpecExecutionError,
     ExperimentSpecParseError,
+    ExperimentSpecValidationError,
     LoweredDynamicRuntimeSpec,
     ModelKind,
     materialize_experiment_cases,
@@ -98,7 +99,11 @@ bolus_mode = state_jump
 
 REGIMENS:
 REGIMEN depot:
-  bolus(time=0 h, cmt=Depot, amt=1e-9 mol, tag=dose)
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+    tag = dose
 
 STUDY:
 cohort nominal:
@@ -113,6 +118,23 @@ engine = lin
 backend = serial
 return_params = true
 """
+
+
+def _straube_legacy_cmt_spec(*, factory: str = "make_model", kind: str | None = "nonlinear") -> str:
+    return _straube_spec(factory=factory, kind=kind).replace(
+        """REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+    tag = dose
+""",
+        """REGIMENS:
+REGIMEN depot:
+  bolus(time=0 h, cmt=Depot, amt=1e-9 mol, tag=dose)
+""",
+    )
 
 
 def _straube_population_spec() -> str:
@@ -235,6 +257,10 @@ def _with_dynamic_input(source: str, block: str) -> str:
 
 def _with_dynamic_state_jumps(source: str, block: str) -> str:
     return source.replace("REGIMENS:", f"{block}\nREGIMENS:", 1)
+
+
+def _with_compact_regimen(source: str, block: str) -> str:
+    return source.replace("REGIMENS:\nREGIMEN structural:\n", block, 1)
 
 
 def _install_dynamic_observable_module(
@@ -901,6 +927,39 @@ jump loading:
         assert np.isfinite(values).all()
 
 
+def test_nonlinear_dynamic_population_compact_regimen_matches_explicit_primitive() -> None:
+    compact = run_experiment_spec(
+        _with_compact_regimen(
+            _simple_tmdd_population_spec(),
+            """REGIMENS:
+REGIMEN structural:
+  bolus loading:
+    target_state = Ac
+    time = 0.0 day
+    amount = 1.0 mg
+""",
+        )
+    )
+    explicit = run_experiment_spec(
+        _with_dynamic_state_jumps(
+            _simple_tmdd_population_spec(),
+            """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.0 day
+  amount = 1.0 mg
+""",
+        )
+    )
+
+    assert len(compact.outcomes) == len(explicit.outcomes) == 3
+    assert all(outcome.meta["population_seed"] == 12345 for outcome in compact.outcomes)
+    for compact_outcome, explicit_outcome in zip(compact.outcomes, explicit.outcomes, strict=True):
+        compact_values = np.asarray(getattr(compact_outcome.A, "magnitude", compact_outcome.A))
+        explicit_values = np.asarray(getattr(explicit_outcome.A, "magnitude", explicit_outcome.A))
+        assert np.allclose(compact_values, explicit_values)
+
+
 def test_nonlinear_dynamic_population_dataset_preserves_subject_metadata() -> None:
     result = run_experiment_spec(_simple_tmdd_population_dataset_spec())
 
@@ -1016,15 +1075,11 @@ def test_nonlinear_dose_event_rejects_before_run_study_and_adapter(
 
     monkeypatch.setattr(study_api, "run_study", fake_run_study)
     adapter = _forbid_nonlinear_adapter(monkeypatch)
-    spec = parse_experiment_spec(_straube_spec(kind="nonlinear"))
-    lowered = prepare_experiment(spec)
+    spec = parse_experiment_spec(_straube_legacy_cmt_spec(kind="nonlinear"))
 
-    assert lowered.model_contract.model_kind == "nonlinear"
-    with pytest.raises(
-        ExperimentSpecExecutionError,
-        match="dose-event execution is not implemented",
-    ):
+    with pytest.raises(ExperimentSpecValidationError) as exc_info:
         run_experiment_spec(spec)
+    assert any("declares cmt" in issue.message for issue in exc_info.value.diagnostics)
     assert called is False
     assert adapter["called"] is False
 
@@ -1076,7 +1131,7 @@ def test_hybrid_dose_event_rejects_before_split_manager(
 
     with pytest.raises(
         ExperimentSpecExecutionError,
-        match="dose-event execution is not implemented",
+        match="input/event execution is not implemented",
     ):
         run_experiment_spec_file(EXAMPLE_PATH)
     assert split_manager["called"] is False
@@ -1154,16 +1209,32 @@ metric cmax_md:
 
 def test_hybrid_population_with_compact_dose_events_remains_rejected() -> None:
     source = (
-        _straube_population_spec()
-        .replace("factory: make_model", "factory: make_model_hybrid")
-        .replace("kind: nonlinear", "kind: hybrid")
+        _straube_legacy_cmt_spec(kind="nonlinear").replace(
+            """  overrides:
+    F = 0.42
+""",
+            "",
+        )
+        + """
+POPULATION:
+sampling:
+  n = 2
+  seed = 12345
+
+theta:
+  F_pop = 0.42
+
+parameters:
+  F = F_pop
+"""
+    )
+    source = source.replace("factory: make_model", "factory: make_model_hybrid").replace(
+        "kind: nonlinear", "kind: hybrid"
     )
 
-    with pytest.raises(
-        ExperimentSpecExecutionError,
-        match="dose-event execution is not implemented",
-    ):
+    with pytest.raises(ExperimentSpecValidationError) as exc_info:
         run_experiment_spec(source)
+    assert any("declares cmt" in issue.message for issue in exc_info.value.diagnostics)
 
 
 def test_hybrid_metrics_only_rejects_static() -> None:
@@ -1624,6 +1695,321 @@ events:
         dynamic_input.infusions[0].rate = 3.0  # type: ignore[misc]
 
 
+def test_compact_dynamic_regimen_known_targets_pass_model_bound() -> None:
+    spec = parse_experiment_spec(
+        _with_compact_regimen(
+            _simple_tmdd_execution_spec(),
+            """REGIMENS:
+REGIMEN structural:
+  bolus loading:
+    target_state = Ac
+    time = 0.0 day
+    amount = 1.0 mg
+  infusion maintain:
+    input = u_c
+    time = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        )
+    )
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert report.ok
+
+
+@pytest.mark.parametrize(
+    ("event_block", "message"),
+    [
+        (
+            """  bolus loading:
+    time = 0.0 day
+    amount = 1.0 mg
+""",
+            "requires target_state",
+        ),
+        (
+            """  infusion maintain:
+    time = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+            "requires input",
+        ),
+        (
+            """  bolus loading:
+    target_state = Ac
+    time = 0.0 day
+    amount = 1.0 mg
+    ss = true
+""",
+            "steady-state dosing is not supported",
+        ),
+    ],
+)
+def test_compact_dynamic_regimen_static_guards(event_block: str, message: str) -> None:
+    spec = parse_experiment_spec(
+        _with_compact_regimen(
+            _simple_tmdd_execution_spec(),
+            f"""REGIMENS:
+REGIMEN structural:
+{event_block}""",
+        )
+    )
+
+    report = validate_experiment_spec(spec)
+
+    assert not report.ok
+    assert any(message in issue.message for issue in report.errors)
+
+
+def test_compact_dynamic_regimen_rejects_public_cmt() -> None:
+    spec = parse_experiment_spec(
+        _with_compact_regimen(
+            _simple_tmdd_execution_spec(),
+            """REGIMENS:
+REGIMEN structural:
+  bolus loading:
+    target_state = Ac
+    cmt = 1
+    time = 0.0 day
+    amount = 1.0 mg
+""",
+        )
+    )
+
+    report = validate_experiment_spec(spec)
+
+    assert not report.ok
+    assert any("declares cmt" in issue.message for issue in report.errors)
+
+
+def test_compact_dynamic_regimen_unknown_state_or_input_rejects_model_bound() -> None:
+    source = _with_compact_regimen(
+        _simple_tmdd_execution_spec(),
+        """REGIMENS:
+REGIMEN structural:
+  bolus loading:
+    target_state = missing_state
+    time = 0.0 day
+    amount = 1.0 mg
+  infusion maintain:
+    input = missing_input
+    time = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+    )
+    spec = parse_experiment_spec(source)
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert not report.ok
+    assert any("unknown target_state" in issue.message for issue in report.errors)
+    assert any("unknown input" in issue.message for issue in report.errors)
+
+
+def test_compact_dynamic_regimen_lowers_to_inert_dynamic_primitives() -> None:
+    spec = parse_experiment_spec(
+        _with_compact_regimen(
+            _simple_tmdd_execution_spec(),
+            """REGIMENS:
+REGIMEN structural:
+  infusion maintain:
+    input = u_c
+    time = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+    tag = inf
+  bolus loading:
+    target_state = Ac
+    time = 0.0 day
+    amount = 1.0 mg
+    ii = 0.5 day
+    addl = 2
+    tag = load
+""",
+        )
+    )
+
+    lowered = prepare_experiment(spec)
+
+    runtime = lowered.dynamic_runtime
+    assert runtime.dynamic_input.kind is DynamicInputKind.INFUSION
+    infusion = runtime.dynamic_input.infusions[0]
+    assert infusion.name == "structural.maintain"
+    assert infusion.input_name == "u_c"
+    assert infusion.rate == pytest.approx(2.0)
+    assert infusion.provenance["source"] == "regimen"
+    assert infusion.provenance["tag"] == "inf"
+    jumps = runtime.dynamic_state_jumps
+    assert tuple(jump.name for jump in jumps) == (
+        "structural.loading",
+        "structural.loading.1",
+        "structural.loading.2",
+    )
+    assert tuple(jump.time for jump in jumps) == (0.0, 0.5, 1.0)
+    assert all(jump.provenance["tag"] == "load" for jump in jumps)
+    with pytest.raises(FrozenInstanceError):
+        jumps[0].amount = 3.0  # type: ignore[misc]
+
+
+def test_compact_dynamic_bolus_matches_equivalent_explicit_state_jump() -> None:
+    compact = run_experiment_spec(
+        _with_compact_regimen(
+            _simple_tmdd_execution_spec(),
+            """REGIMENS:
+REGIMEN structural:
+  bolus loading:
+    target_state = Ac
+    time = 0.0 day
+    amount = 2.0 mg
+""",
+        )
+    )
+    explicit = run_experiment_spec(
+        _with_dynamic_state_jumps(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0.0 day
+  amount = 2.0 mg
+""",
+        )
+    )
+
+    compact_values = np.asarray(getattr(compact.outcomes[0].A, "magnitude", compact.outcomes[0].A))
+    explicit_values = np.asarray(
+        getattr(explicit.outcomes[0].A, "magnitude", explicit.outcomes[0].A)
+    )
+    assert np.allclose(compact_values, explicit_values)
+
+
+def test_compact_dynamic_infusion_matches_equivalent_explicit_infusion() -> None:
+    compact = run_experiment_spec(
+        _with_compact_regimen(
+            _simple_tmdd_execution_spec(),
+            """REGIMENS:
+REGIMEN structural:
+  infusion maintain:
+    input = u_c
+    time = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        )
+    )
+    explicit = run_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion maintain:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        )
+    )
+
+    compact_values = np.asarray(getattr(compact.outcomes[0].A, "magnitude", compact.outcomes[0].A))
+    explicit_values = np.asarray(
+        getattr(explicit.outcomes[0].A, "magnitude", explicit.outcomes[0].A)
+    )
+    assert np.allclose(compact_values, explicit_values)
+
+
+def test_compact_dynamic_repeated_bolus_matches_explicit_repeated_jumps() -> None:
+    compact = run_experiment_spec(
+        _with_compact_regimen(
+            _simple_tmdd_execution_spec(),
+            """REGIMENS:
+REGIMEN structural:
+  bolus loading:
+    target_state = Ac
+    time = 0.0 day
+    amount = 1.0 mg
+    ii = 0.5 day
+    addl = 2
+""",
+        )
+    )
+    explicit = run_experiment_spec(
+        _with_dynamic_state_jumps(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_STATE_JUMPS:
+jump loading0:
+  target_state = Ac
+  time = 0.0 day
+  amount = 1.0 mg
+
+jump loading1:
+  target_state = Ac
+  time = 0.5 day
+  amount = 1.0 mg
+
+jump loading2:
+  target_state = Ac
+  time = 1.0 day
+  amount = 1.0 mg
+""",
+        )
+    )
+
+    compact_values = np.asarray(getattr(compact.outcomes[0].A, "magnitude", compact.outcomes[0].A))
+    explicit_values = np.asarray(
+        getattr(explicit.outcomes[0].A, "magnitude", explicit.outcomes[0].A)
+    )
+    assert np.allclose(compact_values, explicit_values)
+
+
+def test_compact_dynamic_repeated_infusion_matches_explicit_repeated_infusions() -> None:
+    compact = run_experiment_spec(
+        _with_compact_regimen(
+            _simple_tmdd_execution_spec(),
+            """REGIMENS:
+REGIMEN structural:
+  infusion maintain:
+    input = u_c
+    time = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+    ii = 0.5 day
+    addl = 1
+""",
+        )
+    )
+    explicit = run_experiment_spec(
+        _with_dynamic_input(
+            _simple_tmdd_execution_spec(),
+            """DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion maintain0:
+    input = u_c
+    start = 0.0 day
+    duration = 0.5 day
+    amount = 1.0 mg
+  infusion maintain1:
+    input = u_c
+    start = 0.5 day
+    duration = 0.5 day
+    amount = 1.0 mg
+""",
+        )
+    )
+
+    compact_values = np.asarray(getattr(compact.outcomes[0].A, "magnitude", compact.outcomes[0].A))
+    explicit_values = np.asarray(
+        getattr(explicit.outcomes[0].A, "magnitude", explicit.outcomes[0].A)
+    )
+    assert np.allclose(compact_values, explicit_values)
+
+
 def test_nonlinear_infusion_matches_equivalent_piecewise_input() -> None:
     infusion_result = run_experiment_spec(
         _with_dynamic_input(
@@ -1836,11 +2222,9 @@ def test_nonlinear_infusion_event_rejects_before_adapter(
         "REGIMEN structural:\n  infusion(time=0 day, cmt=Ac, rate=1 mg/day, tinf=0.5 day, tag=inf)",
     )
 
-    with pytest.raises(
-        ExperimentSpecExecutionError,
-        match="dose-event execution is not implemented",
-    ):
+    with pytest.raises(ExperimentSpecValidationError) as exc_info:
         run_experiment_spec(source)
+    assert any("declares cmt" in diagnostic.message for diagnostic in exc_info.value.diagnostics)
     assert adapter["called"] is False
 
 
@@ -2442,11 +2826,28 @@ metric cl_ac:
 
 
 def test_nonlinear_population_with_compact_dose_events_remains_rejected() -> None:
-    with pytest.raises(
-        ExperimentSpecExecutionError,
-        match="dose-event execution is not implemented",
-    ):
-        run_experiment_spec(_straube_population_spec())
+    with pytest.raises(ExperimentSpecValidationError) as exc_info:
+        run_experiment_spec(
+            _straube_legacy_cmt_spec(kind="nonlinear").replace(
+                """  overrides:
+    F = 0.42
+""",
+                "",
+            )
+            + """
+POPULATION:
+sampling:
+  n = 2
+  seed = 12345
+
+theta:
+  F_pop = 0.42
+
+parameters:
+  F = F_pop
+"""
+        )
+    assert any("declares cmt" in issue.message for issue in exc_info.value.diagnostics)
 
 
 def test_linear_v0_4_still_uses_existing_run_study_path(monkeypatch: pytest.MonkeyPatch) -> None:

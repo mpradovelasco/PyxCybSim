@@ -27,6 +27,8 @@ from .ir import (
     MetricSourceKind,
     ModelKind,
     OutputSourceKind,
+    ResidualErrorKind,
+    SummarySourceKind,
     TimeGridKind,
 )
 from .validator import ValidationReport, validate_experiment_spec
@@ -59,6 +61,7 @@ _DYNAMIC_EXPLICIT_DOSE_MOMENT_METRICS = {
 _DYNAMIC_EXPLICIT_VCLZ_METRICS = {MetricKind.VCLZ_MOMENTS.value}
 _ARTIFACT_DATASET_KINDS = {"dose_events", "dynamic_events", "nonmem_events", "pknca_tables"}
 _LONG_DATASET_COLUMNS = {"CASE_IDX", "ID", "TIME", "VAR", "VALUE", "UNIT", "LABEL"}
+_METRIC_RESULT_COLUMNS = {"metric", "kind", "value", "unit"}
 
 
 @dataclass(frozen=True)
@@ -455,7 +458,7 @@ def _validate_bound_contract(
     available_observables = _available(contract.observable_names)
     for dataset in spec.datasets:
         if contract.model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
-            _validate_dynamic_dataset_binding(dataset, contract, issues)
+            _validate_dynamic_dataset_binding(dataset, spec, contract, issues)
         for variable in dataset.variables:
             if not isinstance(variable, DatasetVariableDecl):
                 continue
@@ -480,6 +483,9 @@ def _validate_bound_contract(
     _validate_population_contract(spec, contract, issues)
     _validate_absolute_dose_assignments(spec, issues)
     _validate_metric_bindings(spec, contract, issues)
+    _validate_residual_error_bindings(spec, issues)
+    _validate_iov_bindings(spec, contract, issues)
+    _validate_summary_bindings(spec, issues)
 
 
 def _validate_dynamic_input_binding(
@@ -769,7 +775,10 @@ def _validate_dynamic_regimen_bindings(
 
 
 def _validate_dynamic_dataset_binding(
-    dataset: Any, contract: ResolvedModelContract, issues: _Issues
+    dataset: Any,
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    issues: _Issues,
 ) -> None:
     if dataset.kind == "dynamic_events":
         if dataset.variables:
@@ -778,10 +787,14 @@ def _validate_dynamic_dataset_binding(
                 section="DATASETS",
             )
         return
+    if dataset.kind in {"nonmem_events", "pknca_tables"}:
+        _validate_dynamic_export_dataset_binding(dataset, spec, contract, issues)
+        return
     if dataset.kind != "long":
         issues.error(
             f"Dynamic dataset {dataset.name!r} has kind {dataset.kind!r}; "
-            "dynamic DATASETS support kind = long or kind = dynamic_events.",
+            "dynamic DATASETS support kind = long, kind = dynamic_events, "
+            "kind = nonmem_events, or kind = pknca_tables.",
             section="DATASETS",
         )
     for variable in dataset.variables:
@@ -806,6 +819,90 @@ def _validate_dynamic_dataset_binding(
                 f"Dynamic dataset {dataset.name!r} variable {variable.name!r} uses "
                 f"{variable.source_kind.value!r}; v0.4 phase 7 supports state:<name> "
                 "and output:<name> only.",
+                section="DATASETS",
+            )
+
+
+def _validate_dynamic_export_dataset_binding(
+    dataset: Any,
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    issues: _Issues,
+) -> None:
+    dataset_by_name = {item.name: item for item in spec.datasets}
+    dataset_index = {item.name: index for index, item in enumerate(spec.datasets)}
+    residual_targets = {
+        (error.applies_to_dataset, error.applies_to_variable) for error in spec.residual_errors
+    }
+    source = dataset_by_name.get(dataset.observations)
+    variable = dataset.obs_var if dataset.kind == "nonmem_events" else dataset.conc_var
+    if source is None:
+        return
+    if source.kind != "long":
+        return
+    if dataset_index[source.name] >= dataset_index[dataset.name]:
+        issues.error(
+            f"Dynamic export dataset {dataset.name!r} observations source "
+            f"{source.name!r} must be declared earlier.",
+            section="DATASETS",
+        )
+    if variable not in _dataset_variable_names(source):
+        return
+    event_source_name = getattr(dataset, "events", None)
+    if not event_source_name:
+        issues.error(
+            f"Dynamic export dataset {dataset.name!r} requires events = "
+            "<dynamic_events dataset> in V0.9 phase 2.",
+            section="DATASETS",
+        )
+    else:
+        event_source = dataset_by_name.get(event_source_name)
+        if event_source is None:
+            issues.error(
+                f"Dynamic export dataset {dataset.name!r} references unknown events "
+                f"dataset {event_source_name!r}.",
+                section="DATASETS",
+            )
+        elif event_source.kind != "dynamic_events":
+            issues.error(
+                f"Dynamic export dataset {dataset.name!r} events source "
+                f"{event_source_name!r} must be kind 'dynamic_events'.",
+                section="DATASETS",
+            )
+        elif dataset_index[event_source.name] >= dataset_index[dataset.name]:
+            issues.error(
+                f"Dynamic export dataset {dataset.name!r} events source "
+                f"{event_source.name!r} must be declared earlier.",
+                section="DATASETS",
+            )
+    if (
+        getattr(dataset, "value_column", "VALUE") == "OBS_VALUE"
+        and (
+            source.name,
+            str(variable),
+        )
+        not in residual_targets
+    ):
+        issues.error(
+            f"Dynamic export dataset {dataset.name!r} value_column 'OBS_VALUE' "
+            f"requires a matching RESIDUAL_ERROR declaration for dataset "
+            f"{source.name!r} variable {variable!r}.",
+            section="DATASETS",
+        )
+    target_cmt = getattr(dataset, "target_cmt", {})
+    if dataset.kind == "nonmem_events" and not target_cmt:
+        issues.error(
+            f"Dynamic NONMEM export dataset {dataset.name!r} requires explicit "
+            "target_cmt mapping for dynamic dose rows; CMT is not inferred.",
+            section="DATASETS",
+        )
+    valid_targets = set(contract.state_names) | set(contract.input_names)
+    for target in target_cmt:
+        if target not in valid_targets:
+            issues.error(
+                f"Dynamic export dataset {dataset.name!r} target_cmt references "
+                f"unknown dynamic target {target!r}. Available targets: "
+                f"{_available(tuple(sorted(valid_targets)))}.",
                 section="DATASETS",
             )
 
@@ -837,6 +934,265 @@ def _validate_metric_bindings(
                     metric, dataset_by_name, dataset_variables, prior_metrics, issues
                 )
         prior_metrics[metric.name] = metric
+
+
+def _validate_residual_error_bindings(spec: ExperimentSpec, issues: _Issues) -> None:
+    if not spec.residual_errors:
+        return
+    dataset_by_name = {dataset.name: dataset for dataset in spec.datasets}
+    variable_by_dataset = {
+        dataset.name: {
+            variable.name: variable
+            for variable in dataset.variables
+            if isinstance(variable, DatasetVariableDecl)
+        }
+        for dataset in spec.datasets
+    }
+    for error in spec.residual_errors:
+        dataset = dataset_by_name.get(error.applies_to_dataset)
+        if dataset is None:
+            issues.error(
+                f"Residual-error {error.name!r} references unknown dataset "
+                f"{error.applies_to_dataset!r}.",
+                section="RESIDUAL_ERROR",
+            )
+            continue
+        if dataset.kind != "long":
+            message = (
+                "dynamic_events artifacts cannot be targeted by residual error."
+                if dataset.kind == "dynamic_events"
+                else "expected kind 'long'."
+            )
+            issues.error(
+                f"Residual-error {error.name!r} targets dataset {dataset.name!r} "
+                f"of kind {dataset.kind!r}; {message}",
+                section="RESIDUAL_ERROR",
+            )
+            continue
+        variable = variable_by_dataset.get(dataset.name, {}).get(error.applies_to_variable)
+        if variable is None:
+            issues.error(
+                f"Residual-error {error.name!r} references unknown variable "
+                f"{error.applies_to_variable!r} in dataset {dataset.name!r}.",
+                section="RESIDUAL_ERROR",
+            )
+            continue
+        _validate_residual_error_units(spec, error, variable, issues)
+
+
+def _validate_residual_error_units(
+    spec: ExperimentSpec,
+    error: Any,
+    variable: DatasetVariableDecl,
+    issues: _Issues,
+) -> None:
+    kind = _enum_value(error.kind)
+    target_unit = _residual_variable_unit(spec, variable)
+    if (
+        kind in {ResidualErrorKind.ADDITIVE.value, ResidualErrorKind.COMBINED.value}
+        and error.sigma_add is not None
+    ):
+        if target_unit is None:
+            issues.error(
+                f"Residual-error {error.name!r} sigma_add requires an explicit unit for "
+                f"dataset variable {variable.name!r}.",
+                section="RESIDUAL_ERROR",
+            )
+        else:
+            _validate_residual_quantity_convertible(
+                error,
+                "sigma_add",
+                error.sigma_add,
+                target_unit=target_unit,
+                issues=issues,
+                require_dimensionless=False,
+            )
+    for field_name, value in (("sigma_prop", error.sigma_prop), ("sigma_log", error.sigma_log)):
+        if value is not None:
+            _validate_residual_quantity_convertible(
+                error,
+                field_name,
+                value,
+                target_unit=None,
+                issues=issues,
+                require_dimensionless=True,
+            )
+
+
+def _residual_variable_unit(spec: ExperimentSpec, variable: DatasetVariableDecl) -> str | None:
+    if variable.target_unit:
+        return variable.target_unit
+    if variable.source_kind is DatasetSourceKind.STATE:
+        return spec.units.amount
+    return None
+
+
+def _validate_residual_quantity_convertible(
+    error: Any,
+    field_name: str,
+    value: Any,
+    *,
+    target_unit: str | None,
+    issues: _Issues,
+    require_dimensionless: bool,
+) -> None:
+    units = importlib.import_module("core.ownSetting.units")
+    try:
+        quantity = units.ureg.Quantity(value)
+        dimensionless = bool(getattr(quantity, "dimensionless", False))
+        if require_dimensionless:
+            if not dimensionless:
+                raise ValueError(f"{field_name} must be dimensionless")
+            magnitude = float(quantity.magnitude)
+        else:
+            if dimensionless:
+                raise ValueError(f"{field_name} is unitless")
+            magnitude = float(quantity.to(units.ureg.parse_units(str(target_unit))).magnitude)
+    except Exception as exc:
+        expected = "dimensionless" if require_dimensionless else str(target_unit)
+        issues.error(
+            f"Residual-error {error.name!r} {field_name} {value!r} is not compatible "
+            f"with expected unit {expected!r}: {exc}",
+            section="RESIDUAL_ERROR",
+        )
+        return
+    if not math.isfinite(magnitude) or magnitude < 0.0:
+        issues.error(
+            f"Residual-error {error.name!r} {field_name} must be finite and non-negative.",
+            section="RESIDUAL_ERROR",
+        )
+
+
+def _validate_iov_bindings(
+    spec: ExperimentSpec,
+    contract: ResolvedModelContract,
+    issues: _Issues,
+) -> None:
+    if not spec.iov_effects:
+        return
+    if not contract.parameter_names:
+        issues.error(
+            f"Model {contract.module!r} factory {contract.factory!r} variant "
+            f"{contract.variant!r} does not expose parameter names required for "
+            "IOV target validation.",
+            section="IOV",
+        )
+        return
+    parameter_names = set(contract.parameter_names)
+    available = _available(contract.parameter_names)
+    for effect in spec.iov_effects:
+        if effect.target_kind != "parameter":
+            continue
+        if effect.target_name not in parameter_names:
+            issues.error(
+                f"IOV effect {effect.name!r} target parameter {effect.target_name!r} "
+                f"is not a parameter of model {contract.module!r} factory "
+                f"{contract.factory!r} variant {contract.variant!r}. Available "
+                f"parameters include: {available}.",
+                section="IOV",
+            )
+
+
+def _validate_summary_bindings(spec: ExperimentSpec, issues: _Issues) -> None:
+    if not spec.summaries:
+        return
+    dataset_by_name = {dataset.name: dataset for dataset in spec.datasets}
+    dataset_variables = {
+        dataset.name: _dataset_variable_names(dataset) for dataset in spec.datasets
+    }
+    metric_by_name = {metric.name: metric for metric in spec.metrics}
+    residual_targets = {
+        (error.applies_to_dataset, error.applies_to_variable) for error in spec.residual_errors
+    }
+    for summary in spec.summaries:
+        source_kind = _enum_value(summary.source_kind)
+        if source_kind == SummarySourceKind.DATASET.value:
+            _validate_dataset_summary_binding(
+                summary,
+                dataset_by_name,
+                dataset_variables,
+                residual_targets,
+                issues,
+            )
+        elif source_kind == SummarySourceKind.METRIC.value:
+            _validate_metric_summary_binding(summary, metric_by_name, issues)
+
+
+def _validate_dataset_summary_binding(
+    summary: Any,
+    dataset_by_name: Mapping[str, Any],
+    dataset_variables: Mapping[str, set[str]],
+    residual_targets: set[tuple[str, str]],
+    issues: _Issues,
+) -> None:
+    dataset = dataset_by_name.get(summary.source_name)
+    if dataset is None:
+        issues.error(
+            f"Summary {summary.name!r} references unknown dataset {summary.source_name!r}.",
+            section="SUMMARIES",
+        )
+        return
+    if dataset.kind != "long":
+        message = (
+            "dynamic_events artifacts are not valid summary sources in V0.8 phase 7."
+            if dataset.kind == "dynamic_events"
+            else "expected kind 'long'."
+        )
+        issues.error(
+            f"Summary {summary.name!r} references dataset {dataset.name!r} of kind "
+            f"{dataset.kind!r}; {message}",
+            section="SUMMARIES",
+        )
+        return
+    variable = summary.variable
+    if variable not in dataset_variables.get(dataset.name, set()):
+        issues.error(
+            f"Summary {summary.name!r} references unknown variable {variable!r} in "
+            f"dataset {dataset.name!r}. Available variables: "
+            f"{_available(tuple(sorted(dataset_variables.get(dataset.name, set()))))}.",
+            section="SUMMARIES",
+        )
+    available_columns = _dataset_available_columns(dataset)
+    for column in summary.group_by:
+        if column not in available_columns:
+            issues.error(
+                f"Summary {summary.name!r} group_by column {column!r} is not a "
+                f"statically available column of dataset {dataset.name!r}. Available "
+                f"columns: {_available(tuple(sorted(available_columns)))}.",
+                section="SUMMARIES",
+            )
+    if (summary.value_column or "VALUE") == "OBS_VALUE" and (
+        dataset.name,
+        str(variable),
+    ) not in residual_targets:
+        issues.error(
+            f"Summary {summary.name!r} value_column 'OBS_VALUE' requires a matching "
+            f"RESIDUAL_ERROR declaration for dataset {dataset.name!r} variable {variable!r}.",
+            section="SUMMARIES",
+        )
+
+
+def _validate_metric_summary_binding(
+    summary: Any,
+    metric_by_name: Mapping[str, MetricDecl],
+    issues: _Issues,
+) -> None:
+    metric = metric_by_name.get(summary.source_name)
+    if metric is None:
+        issues.error(
+            f"Summary {summary.name!r} references unknown metric {summary.source_name!r}.",
+            section="SUMMARIES",
+        )
+        return
+    available_columns = set(metric.group_by) | _METRIC_RESULT_COLUMNS
+    for column in summary.group_by:
+        if column not in available_columns:
+            issues.error(
+                f"Summary {summary.name!r} group_by column {column!r} is not a "
+                f"statically available output column of metric {metric.name!r}. Available "
+                f"columns: {_available(tuple(sorted(available_columns)))}.",
+                section="SUMMARIES",
+            )
 
 
 def _validate_dataset_metric_binding(

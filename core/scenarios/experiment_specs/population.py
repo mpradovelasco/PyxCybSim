@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
-import ast
 import importlib
 import math
-import operator
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
 from .diagnostics import ExperimentSpecError, ExperimentSpecValidationError
+from .expressions import (
+    BinaryExpr,
+    CallExpr,
+    ExperimentSpecExpressionError,
+    ExprNode,
+    QuantityExpr,
+    UnaryExpr,
+    evaluate_scalar_expr,
+    parse_expr,
+)
 from .ir import DistributionDecl, DistributionKind, ExperimentSpec, ExpressionDecl
 from .model_binding import validate_experiment_spec_model_bound
 
@@ -52,22 +59,6 @@ class PopulationMaterialization:
         object.__setattr__(self, "subjects", tuple(self.subjects))
         object.__setattr__(self, "theta", _freeze_mapping(self.theta))
         object.__setattr__(self, "provenance", _freeze_mapping(self.provenance))
-
-
-_QUANTITY_LITERAL = re.compile(
-    r"(?<![A-Za-z0-9_.])"
-    r"([+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:[eE][+-]?\d+)?)"
-    r"\s+([A-Za-z_][A-Za-z0-9_]*)"
-)
-_BINARY_OPERATORS = {
-    ast.Add: operator.add,
-    ast.Sub: operator.sub,
-    ast.Mult: operator.mul,
-    ast.Div: operator.truediv,
-    ast.Pow: operator.pow,
-}
-_UNARY_OPERATORS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
-_ALLOWED_FUNCTIONS = {"exp", "log", "sqrt", "min", "max", "clip"}
 
 
 def materialize_population(
@@ -132,6 +123,7 @@ def materialize_population(
         if name in covariate_sources or declaration.default is not None
     }
     random_draws = _materialize_random_effects(population.random_effects, n, rng, np)
+    target_base_values = _population_target_base_values(spec)
     subjects: list[PopulationSubject] = []
     for index in range(n):
         covariates = {name: values[index] for name, values in covariate_draws.items()}
@@ -139,7 +131,12 @@ def materialize_population(
         environment = {**theta, **covariates, **random_effects}
         overrides = {
             parameter.name: _ensure_finite_value(
-                _evaluate_expression(parameter.expression, environment, ureg, np),
+                _validate_population_parameter_override(
+                    parameter.name,
+                    _evaluate_expression(parameter.expression, environment, ureg, np),
+                    target_base_values,
+                    ureg,
+                ),
                 f"population parameter {parameter.name!r}",
             )
             for parameter in population.parameters
@@ -391,59 +388,116 @@ def _ensure_finite_value(value: Any, label: str) -> Any:
     return value
 
 
-def _evaluate_expression(
-    expression: ExpressionDecl, environment: Mapping[str, Any], ureg: Any, np: Any
-) -> Any:
-    source = _QUANTITY_LITERAL.sub(r"(\1 * \2)", expression.source.replace("^", "**"))
+def _population_target_base_values(spec: ExperimentSpec) -> Mapping[str, Any]:
+    population = spec.population
+    if population is None:
+        return MappingProxyType({})
     try:
-        tree = ast.parse(source, mode="eval")
-        return _evaluate_node(tree.body, environment, ureg, np)
-    except PopulationMaterializationError:
-        raise
+        module = importlib.import_module(spec.model.module)
+        factory = getattr(module, spec.model.factory)
+        model = factory()
+        params = getattr(model, "params", None)
     except Exception as exc:
         raise PopulationMaterializationError(
-            f"Could not evaluate population expression {expression.source!r}."
+            f"Could not resolve nominal model parameters for population expressions: {exc}"
+        ) from exc
+    values: dict[str, Any] = {}
+    for parameter in population.parameters:
+        if params is None or not hasattr(params, parameter.name):
+            raise PopulationMaterializationError(
+                f"Population parameter target {parameter.name!r} could not be resolved "
+                "to a nominal model parameter value."
+            )
+        values[parameter.name] = getattr(params, parameter.name)
+    return MappingProxyType(values)
+
+
+def _validate_population_parameter_override(
+    parameter_name: str,
+    value: Any,
+    target_base_values: Mapping[str, Any],
+    ureg: Any,
+) -> Any:
+    if parameter_name not in target_base_values:
+        raise PopulationMaterializationError(
+            f"Population parameter target {parameter_name!r} could not be resolved "
+            "to a nominal model parameter value."
+        )
+    target = target_base_values[parameter_name]
+    if hasattr(target, "to"):
+        target_unit = target.units
+        if hasattr(value, "to"):
+            try:
+                return value.to(target_unit)
+            except Exception as exc:
+                raise PopulationMaterializationError(
+                    f"Population parameter {parameter_name!r} expression result "
+                    f"{value!r} is not compatible with target unit {target_unit!r}."
+                ) from exc
+        try:
+            numeric = _dimensionless_float(value)
+        except PopulationMaterializationError as exc:
+            raise PopulationMaterializationError(
+                f"Population parameter {parameter_name!r} expression result "
+                f"{value!r} cannot be interpreted as a magnitude in target unit "
+                f"{target_unit!r}."
+            ) from exc
+        return ureg.Quantity(numeric, target_unit)
+    if hasattr(value, "to"):
+        if not bool(getattr(value, "dimensionless", False)):
+            raise PopulationMaterializationError(
+                f"Population parameter {parameter_name!r} is dimensionless/numeric, "
+                f"but expression result {value!r} carries non-dimensionless units."
+            )
+        return _dimensionless_float(value)
+    return value
+
+
+def _evaluate_expression(
+    expression: ExpressionDecl, environment: Mapping[str, Any], ureg: Any, _np: Any
+) -> Any:
+    source = expression.source.replace("^", "**")
+    try:
+        expr = parse_expr(source)
+        unit_namespace = _unit_namespace_for_expression(expr, ureg)
+        return evaluate_scalar_expr(expr, environment, unit_namespace=unit_namespace)
+    except ExperimentSpecExpressionError as exc:
+        raise PopulationMaterializationError(
+            f"Could not evaluate population expression {expression.source!r}: {exc}"
         ) from exc
 
 
-def _evaluate_node(node: ast.AST, environment: Mapping[str, Any], ureg: Any, np: Any) -> Any:
-    if isinstance(node, ast.Constant) and isinstance(node.value, int | float):
-        return node.value
-    if isinstance(node, ast.Name):
-        if node.id in environment:
-            return environment[node.id]
-        try:
-            return ureg.parse_units(node.id)
-        except Exception as exc:
-            raise PopulationMaterializationError(
-                f"Population expression references unknown name {node.id!r}."
-            ) from exc
-    if isinstance(node, ast.BinOp) and type(node.op) in _BINARY_OPERATORS:
-        return _BINARY_OPERATORS[type(node.op)](
-            _evaluate_node(node.left, environment, ureg, np),
-            _evaluate_node(node.right, environment, ureg, np),
-        )
-    if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPERATORS:
-        return _UNARY_OPERATORS[type(node.op)](_evaluate_node(node.operand, environment, ureg, np))
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-        name = node.func.id
-        if name not in _ALLOWED_FUNCTIONS or node.keywords:
-            raise PopulationMaterializationError(
-                f"Population expression function {name!r} is not allowed."
-            )
-        args = tuple(_evaluate_node(item, environment, ureg, np) for item in node.args)
-        functions = {
-            "exp": np.exp,
-            "log": np.log,
-            "sqrt": np.sqrt,
-            "min": min,
-            "max": max,
-            "clip": np.clip,
-        }
-        return functions[name](*args)
-    raise PopulationMaterializationError(
-        f"Population expression contains unsupported syntax {type(node).__name__}."
-    )
+def _unit_namespace_for_expression(expr: ExprNode, ureg: Any) -> Mapping[str, Any]:
+    units: dict[str, Any] = {}
+
+    def visit(node: ExprNode) -> None:
+        if isinstance(node, QuantityExpr):
+            if node.unit not in units:
+                units[node.unit] = _parse_population_expression_unit(node.unit, ureg)
+            return
+        if isinstance(node, UnaryExpr):
+            visit(node.operand)
+            return
+        if isinstance(node, BinaryExpr):
+            visit(node.left)
+            visit(node.right)
+            return
+        if isinstance(node, CallExpr):
+            for arg in node.args:
+                visit(arg)
+            return
+
+    visit(expr)
+    return MappingProxyType(units)
+
+
+def _parse_population_expression_unit(unit_text: str, ureg: Any) -> Any:
+    try:
+        return ureg.parse_units(unit_text)
+    except Exception as exc:
+        raise ExperimentSpecExpressionError(
+            f"population expression quantity unit {unit_text!r} is not recognized"
+        ) from exc
 
 
 def _freeze_mapping(value: Mapping[str, Any]) -> Mapping[str, Any]:

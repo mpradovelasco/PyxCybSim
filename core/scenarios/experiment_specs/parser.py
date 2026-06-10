@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import re
 import shlex
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +16,7 @@ from .diagnostics import (
     SourceLocation,
     SourceSpan,
 )
+from .expressions import ExperimentSpecExpressionError, iter_symbols, parse_expr
 from .ir import (
     ArmDecl,
     CohortDecl,
@@ -40,12 +41,18 @@ from .ir import (
     GridDecl,
     InitialStateDecl,
     InputOptionsDecl,
+    IOVDistributionDecl,
+    IOVDistributionKind,
+    IOVEffectDecl,
+    IOVTransformKind,
     MetricDecl,
     MetricKind,
     MetricSourceDecl,
     MetricSourceKind,
     ModelKind,
     ModelRefDecl,
+    OccasionDecl,
+    OccasionIntervalDecl,
     OutputDecl,
     OutputSourceKind,
     ParameterOverrideDecl,
@@ -55,7 +62,13 @@ from .ir import (
     PopulationSamplingDecl,
     RandomEffectDecl,
     RegimenDecl,
+    ResidualErrorDecl,
+    ResidualErrorKind,
+    ResidualErrorTargetDecl,
     StudyDecl,
+    SummaryDecl,
+    SummarySourceKind,
+    SummaryStatisticKind,
     ThetaDecl,
     TimeGridDecl,
     TimeGridKind,
@@ -79,6 +92,10 @@ _SUPPORTED_SECTIONS = {
     "COVARIATES",
     "POPULATION",
     "METRICS",
+    "SUMMARIES",
+    "RESIDUAL_ERROR",
+    "OCCASIONS",
+    "IOV",
     "META",
 }
 _SIMULATION_REQUIRED_SECTIONS = {
@@ -172,6 +189,12 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
             _first(sections["METRICS"]),
             section="METRICS",
         )
+    if "SUMMARIES" in sections and version != "0.4":
+        context.error(
+            f"SUMMARIES is supported in .experimentspec VERSION: 0.4, not VERSION: {version}.",
+            _first(sections["SUMMARIES"]),
+            section="SUMMARIES",
+        )
     if "DYNAMIC_INPUT" in sections and version != "0.4":
         context.error(
             f"DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4, not VERSION: {version}.",
@@ -185,6 +208,19 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
             _first(sections["DYNAMIC_STATE_JUMPS"]),
             section="DYNAMIC_STATE_JUMPS",
         )
+    if "RESIDUAL_ERROR" in sections and version != "0.4":
+        context.error(
+            f"RESIDUAL_ERROR is supported in .experimentspec VERSION: 0.4, not VERSION: {version}.",
+            _first(sections["RESIDUAL_ERROR"]),
+            section="RESIDUAL_ERROR",
+        )
+    for section in ("OCCASIONS", "IOV"):
+        if section in sections and version != "0.4":
+            context.error(
+                f"{section} is supported in .experimentspec VERSION: 0.4, not VERSION: {version}.",
+                _first(sections[section]),
+                section=section,
+            )
 
     return ExperimentSpec(
         name=experiment_name,
@@ -204,6 +240,10 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
         ),
         datasets=_parse_datasets(sections.get("DATASETS"), context),
         metrics=_parse_metrics(sections.get("METRICS"), context),
+        summaries=_parse_summaries(sections.get("SUMMARIES"), context),
+        residual_errors=_parse_residual_errors(sections.get("RESIDUAL_ERROR"), context),
+        occasions=_parse_occasions(sections.get("OCCASIONS"), context),
+        iov_effects=_parse_iov_effects(sections.get("IOV"), context),
         covariates=_parse_covariates(sections.get("COVARIATES"), context),
         population=_parse_population(sections.get("POPULATION"), context),
         meta=_parse_assignments(sections.get("META", ()), context, section="META"),
@@ -1286,7 +1326,11 @@ def _parse_expression(source: str, line: _Line | None, context: _Context) -> Exp
             line,
             section="POPULATION",
         )
-    names = tuple(dict.fromkeys(_EXPRESSION_NAME.findall(source)))
+    try:
+        names = iter_symbols(parse_expr(source.replace("^", "**")))
+    except ExperimentSpecExpressionError as exc:
+        context.error(str(exc), line, section="POPULATION")
+        names = tuple(dict.fromkeys(_EXPRESSION_NAME.findall(source)))
     return ExpressionDecl(source=source, referenced_names=names)
 
 
@@ -1405,10 +1449,13 @@ def _parse_datasets(lines: tuple[_Line, ...] | None, context: _Context) -> tuple
                 "include_failed",
                 "include_dose_events",
                 "observations",
+                "events",
                 "obs_var",
                 "conc_var",
+                "value_column",
                 "id_col",
                 "time_col",
+                "target_cmt",
                 "include_tag",
                 "expand_addl",
                 "require_exportable_regimen",
@@ -1457,10 +1504,13 @@ def _parse_datasets(lines: tuple[_Line, ...] | None, context: _Context) -> tuple
                     values.get("include_dose_events", "false"), _first(block), context, "DATASETS"
                 ),
                 observations=str(values["observations"]) if "observations" in values else None,
+                events=str(values["events"]) if "events" in values else None,
                 obs_var=str(values["obs_var"]) if "obs_var" in values else None,
                 conc_var=str(values["conc_var"]) if "conc_var" in values else None,
+                value_column=str(values.get("value_column", "VALUE")),
                 id_col=str(values.get("id_col", "ID")),
                 time_col=str(values.get("time_col", "TIME")),
+                target_cmt=_parse_target_cmt(values.get("target_cmt"), _first(block), context),
                 include_tag=_parse_bool(
                     values.get("include_tag", "true"), _first(block), context, "DATASETS"
                 ),
@@ -1532,6 +1582,378 @@ def _parse_metrics(lines: tuple[_Line, ...] | None, context: _Context) -> tuple[
             )
         )
     return tuple(metrics)
+
+
+def _parse_summaries(
+    lines: tuple[_Line, ...] | None,
+    context: _Context,
+) -> tuple[SummaryDecl, ...]:
+    if lines is None:
+        return ()
+    summaries: list[SummaryDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"summary\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error("Expected summary <name>: declaration.", header, section="SUMMARIES")
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "summary", "SUMMARIES")
+        block, index = _indented_block(lines, index)
+        values = _parse_assignments(block, context, section="SUMMARIES")
+        _require_keys(
+            values, ("source", "group_by", "statistics"), block, context, section="SUMMARIES"
+        )
+        _reject_unknown_keys(
+            values,
+            {"source", "variable", "value_column", "group_by", "statistics"},
+            block,
+            context,
+            section="SUMMARIES",
+        )
+        source_kind, source_name = _parse_summary_source(
+            str(values["source"]),
+            _first(block),
+            context,
+        )
+        group_by = _parse_summary_string_list(values["group_by"], block, context, "group_by")
+        statistics = _parse_summary_statistics(values["statistics"], block, context)
+        variable = values.get("variable")
+        value_column = values.get("value_column")
+        summaries.append(
+            SummaryDecl(
+                name=name,
+                source_kind=source_kind,
+                source_name=source_name,
+                variable=str(variable) if variable is not None else None,
+                value_column=str(value_column) if value_column is not None else None,
+                group_by=group_by,
+                statistics=statistics,
+            )
+        )
+    return tuple(summaries)
+
+
+def _parse_summary_source(
+    value: str,
+    line: _Line | None,
+    context: _Context,
+) -> tuple[SummarySourceKind, str]:
+    try:
+        tokens = shlex.split(value)
+    except ValueError as exc:
+        context.error(f"Malformed summary source: {exc}", line, section="SUMMARIES")
+    if len(tokens) != 2:
+        context.error(
+            "Summary source must be 'dataset <name>' or 'metric <name>'.",
+            line,
+            section="SUMMARIES",
+        )
+    try:
+        source_kind = SummarySourceKind(tokens[0].lower())
+    except ValueError:
+        context.error(f"Unsupported summary source kind {tokens[0]!r}.", line, section="SUMMARIES")
+    source_name = tokens[1]
+    if not _IDENTIFIER.fullmatch(source_name):
+        context.error("Summary source name must be an identifier.", line, section="SUMMARIES")
+    return source_kind, source_name
+
+
+def _parse_summary_string_list(
+    value: object,
+    lines: tuple[_Line, ...],
+    context: _Context,
+    label: str,
+) -> tuple[str, ...]:
+    items, unit = _parse_list_value(str(value), _first(lines), context, "SUMMARIES")
+    if unit:
+        context.error(
+            f"Summary {label} lists cannot have a trailing unit.",
+            _first(lines),
+            section="SUMMARIES",
+        )
+    return tuple(str(item) for item in items)
+
+
+def _parse_summary_statistics(
+    value: object,
+    lines: tuple[_Line, ...],
+    context: _Context,
+) -> tuple[SummaryStatisticKind, ...]:
+    items = _parse_summary_string_list(value, lines, context, "statistics")
+    statistics: list[SummaryStatisticKind] = []
+    for item in items:
+        try:
+            statistics.append(SummaryStatisticKind(item.lower()))
+        except ValueError:
+            context.error(
+                f"Unsupported summary statistic {item!r}.",
+                _first(lines),
+                section="SUMMARIES",
+            )
+    return tuple(statistics)
+
+
+def _parse_residual_errors(
+    lines: tuple[_Line, ...] | None, context: _Context
+) -> tuple[ResidualErrorDecl, ...]:
+    if lines is None:
+        return ()
+    errors: list[ResidualErrorDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"error\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error("Expected error <name>: declaration.", header, section="RESIDUAL_ERROR")
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "residual error", "RESIDUAL_ERROR")
+        block, index = _indented_block(lines, index)
+        values = _parse_assignments(block, context, section="RESIDUAL_ERROR")
+        _require_keys(values, ("applies_to", "kind"), block, context, section="RESIDUAL_ERROR")
+        _reject_unknown_keys(
+            values,
+            {
+                "applies_to",
+                "kind",
+                "sigma_add",
+                "sigma_prop",
+                "sigma_log",
+                "seed",
+            },
+            block,
+            context,
+            section="RESIDUAL_ERROR",
+        )
+        target = _parse_residual_error_target(str(values["applies_to"]), _first(block), context)
+        try:
+            kind = ResidualErrorKind(str(values["kind"]).lower())
+        except ValueError:
+            context.error(
+                f"Unknown residual-error kind {values['kind']!r}.",
+                _first(block),
+                section="RESIDUAL_ERROR",
+            )
+        errors.append(
+            ResidualErrorDecl(
+                name=name,
+                target=target,
+                kind=kind,
+                sigma_add=values.get("sigma_add"),
+                sigma_prop=values.get("sigma_prop"),
+                sigma_log=values.get("sigma_log"),
+                seed=values.get("seed"),
+            )
+        )
+    return tuple(errors)
+
+
+def _parse_residual_error_target(
+    value: str, line: _Line | None, context: _Context
+) -> ResidualErrorTargetDecl:
+    try:
+        tokens = shlex.split(value)
+    except ValueError as exc:
+        context.error(f"Malformed residual-error applies_to: {exc}", line, section="RESIDUAL_ERROR")
+    if len(tokens) != 4 or tokens[0].lower() != "dataset" or tokens[2].lower() != "variable":
+        context.error(
+            "Residual-error applies_to must be 'dataset <name> variable <name>'.",
+            line,
+            section="RESIDUAL_ERROR",
+        )
+    dataset, variable = tokens[1], tokens[3]
+    if not _IDENTIFIER.fullmatch(dataset) or not _IDENTIFIER.fullmatch(variable):
+        context.error(
+            "Residual-error applies_to dataset and variable names must be identifiers.",
+            line,
+            section="RESIDUAL_ERROR",
+        )
+    return ResidualErrorTargetDecl(dataset=dataset, variable=variable)
+
+
+def _parse_occasions(
+    lines: tuple[_Line, ...] | None, context: _Context
+) -> tuple[OccasionDecl, ...]:
+    if lines is None:
+        return ()
+    occasions: list[OccasionDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"occasion\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error("Expected occasion <name>: declaration.", header, section="OCCASIONS")
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "occasion", "OCCASIONS")
+        block, index = _indented_block(lines, index)
+        intervals = _parse_occasion_block(block, context)
+        occasions.append(OccasionDecl(name=name, intervals=intervals))
+    return tuple(occasions)
+
+
+def _parse_occasion_block(
+    lines: tuple[_Line, ...], context: _Context
+) -> tuple[OccasionIntervalDecl, ...]:
+    if not lines:
+        context.error("Occasion declaration requires intervals:.", None, section="OCCASIONS")
+    seen: set[str] = set()
+    intervals: tuple[OccasionIntervalDecl, ...] | None = None
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        subsection = header.text[:-1].lower() if header.text.endswith(":") else ""
+        if subsection != "intervals":
+            context.error(
+                "Occasion declarations support only an intervals: subsection.",
+                header,
+                section="OCCASIONS",
+            )
+        _reject_duplicate(subsection, seen, header, context, "occasion subsection", "OCCASIONS")
+        block, index = _indented_block(lines, index)
+        intervals = _parse_occasion_intervals(block, context)
+    if intervals is None:
+        context.error(
+            "Occasion declaration requires intervals:.", _first(lines), section="OCCASIONS"
+        )
+    return intervals
+
+
+def _parse_occasion_intervals(
+    lines: tuple[_Line, ...], context: _Context
+) -> tuple[OccasionIntervalDecl, ...]:
+    intervals: list[OccasionIntervalDecl] = []
+    labels: set[str] = set()
+    for line in lines:
+        assignment = _assignment(line)
+        if assignment is None:
+            context.error("Expected interval_label = [start, end) unit.", line, section="OCCASIONS")
+        label, value = assignment
+        _reject_duplicate(label, labels, line, context, "occasion interval", "OCCASIONS")
+        intervals.append(_parse_occasion_interval(label, value, line, context))
+    if not intervals:
+        context.error("Occasion intervals cannot be empty.", _first(lines), section="OCCASIONS")
+    return tuple(intervals)
+
+
+def _parse_occasion_interval(
+    label: str,
+    value: str,
+    line: _Line,
+    context: _Context,
+) -> OccasionIntervalDecl:
+    match = re.fullmatch(r"\[\s*([^,]+?)\s*,\s*([^)]+?)\s*\)\s*(.*)", value)
+    if match is None:
+        context.error(
+            "Occasion interval must use '[start, end) unit' syntax.",
+            line,
+            section="OCCASIONS",
+        )
+    start, end, unit = (part.strip() for part in match.groups())
+    if not start or not end:
+        context.error(
+            "Occasion interval start and end must be non-empty.", line, section="OCCASIONS"
+        )
+    unit = unit or None
+    return OccasionIntervalDecl(
+        label=label,
+        start=f"{start} {unit}" if unit else start,
+        end=f"{end} {unit}" if unit else end,
+        unit=unit,
+    )
+
+
+def _parse_iov_effects(
+    lines: tuple[_Line, ...] | None, context: _Context
+) -> tuple[IOVEffectDecl, ...]:
+    if lines is None:
+        return ()
+    effects: list[IOVEffectDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"effect\s+([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error("Expected effect <name>: declaration.", header, section="IOV")
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "IOV effect", "IOV")
+        block, index = _indented_block(lines, index)
+        values = _parse_assignments(block, context, section="IOV")
+        _require_keys(
+            values,
+            ("target", "occasion", "distribution", "transform"),
+            block,
+            context,
+            section="IOV",
+        )
+        _reject_unknown_keys(
+            values,
+            {"target", "occasion", "distribution", "transform", "seed"},
+            block,
+            context,
+            section="IOV",
+        )
+        target_kind, target_name = _parse_iov_target(str(values["target"]), _first(block), context)
+        distribution = _parse_iov_distribution(str(values["distribution"]), _first(block), context)
+        try:
+            transform = IOVTransformKind(str(values["transform"]).lower())
+        except ValueError:
+            context.error(
+                f"Unsupported IOV transform {values['transform']!r}.",
+                _first(block),
+                section="IOV",
+            )
+        effects.append(
+            IOVEffectDecl(
+                name=name,
+                target_kind=target_kind,
+                target_name=target_name,
+                occasion=str(values["occasion"]),
+                distribution=distribution,
+                transform=transform,
+                seed=values.get("seed"),
+            )
+        )
+    return tuple(effects)
+
+
+def _parse_iov_target(
+    value: str,
+    line: _Line | None,
+    context: _Context,
+) -> tuple[str, str]:
+    try:
+        tokens = shlex.split(value)
+    except ValueError as exc:
+        context.error(f"Malformed IOV target: {exc}", line, section="IOV")
+    if len(tokens) != 2:
+        context.error("IOV target must be '<kind> <name>'.", line, section="IOV")
+    kind, name = tokens[0].lower(), tokens[1]
+    if not _IDENTIFIER.fullmatch(name):
+        context.error("IOV target name must be an identifier.", line, section="IOV")
+    return kind, name
+
+
+def _parse_iov_distribution(
+    value: str,
+    line: _Line | None,
+    context: _Context,
+) -> IOVDistributionDecl:
+    match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)\((.*)\)", value.strip())
+    if match is None:
+        context.error("IOV distribution must use Normal(mean, sigma) syntax.", line, section="IOV")
+    kind_text, args_text = match.groups()
+    try:
+        kind = IOVDistributionKind(kind_text)
+    except ValueError:
+        context.error(f"Unsupported IOV distribution {kind_text!r}.", line, section="IOV")
+    args = _split_commas(args_text, line or _Line(0, 0, value), context)
+    if len(args) != 2:
+        context.error("IOV Normal distribution requires mean and sigma.", line, section="IOV")
+    return IOVDistributionDecl(kind=kind, mean=args[0], sigma=args[1])
 
 
 def _parse_metric_source(value: str, line: _Line | None, context: _Context) -> MetricSourceDecl:
@@ -1715,6 +2137,65 @@ def _parse_optional_float_list(
             "Dataset sample_times cannot have a trailing unit.", _first(lines), section="DATASETS"
         )
     return tuple(_parse_float(item, _first(lines), context, "DATASETS") for item in items)
+
+
+def _parse_target_cmt(
+    value: object | None,
+    line: _Line,
+    context: _Context,
+) -> Mapping[str, int]:
+    if value is None:
+        return {}
+    text = str(value).strip()
+    if not (text.startswith("{") and text.endswith("}")):
+        context.error(
+            "target_cmt must use explicit map syntax like {u_c: 1, Ac: 2}.",
+            line,
+            section="DATASETS",
+        )
+    body = text[1:-1].strip()
+    if not body:
+        context.error("target_cmt map must not be empty.", line, section="DATASETS")
+    mapping: dict[str, int] = {}
+    for item in body.split(","):
+        entry = item.strip()
+        if not entry:
+            context.error("target_cmt map contains an empty entry.", line, section="DATASETS")
+        if ":" not in entry:
+            context.error(
+                f"target_cmt entry {entry!r} must be written as target: cmt.",
+                line,
+                section="DATASETS",
+            )
+        target, cmt_text = (part.strip() for part in entry.split(":", maxsplit=1))
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", target):
+            context.error(
+                f"target_cmt target {target!r} must be a non-empty target name.",
+                line,
+                section="DATASETS",
+            )
+        if target in mapping:
+            context.error(
+                f"Duplicate target_cmt mapping for target {target!r}.",
+                line,
+                section="DATASETS",
+            )
+        try:
+            cmt = int(cmt_text)
+        except ValueError:
+            context.error(
+                f"target_cmt value for {target!r} must be a positive integer.",
+                line,
+                section="DATASETS",
+            )
+        if str(cmt) != cmt_text or cmt <= 0:
+            context.error(
+                f"target_cmt value for {target!r} must be a positive integer.",
+                line,
+                section="DATASETS",
+            )
+        mapping[target] = cmt
+    return mapping
 
 
 def _parse_colon_values(

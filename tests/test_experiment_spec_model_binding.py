@@ -136,6 +136,438 @@ def test_resolve_model_contract_preserves_known_extended_contract() -> None:
     assert contract.meta["variant"] == "extended"
 
 
+def _dynamic_residual_spec(residual_block: str, *, dataset_block: str | None = None):
+    dataset_text = (
+        dataset_block
+        or """DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Depot = state:Depot unit=mol
+"""
+    )
+    return parse_experiment_spec(
+        f"""\
+EXPERIMENT: ResidualBinding
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+
+{dataset_text}
+
+RESIDUAL_ERROR:
+{residual_block}
+"""
+    )
+
+
+def test_residual_error_model_bound_accepts_known_dataset_variable_and_units() -> None:
+    spec = _dynamic_residual_spec(
+        """error depot_err:
+  applies_to = dataset observations variable Depot
+  kind = combined
+  sigma_add = 0.01 mol
+  sigma_prop = 0.10
+  seed = 123
+"""
+    )
+
+    assert validate_experiment_spec_model_bound(spec).ok
+
+
+def test_residual_error_model_bound_rejects_unknown_dataset() -> None:
+    spec = _dynamic_residual_spec(
+        """error depot_err:
+  applies_to = dataset missing variable Depot
+  kind = proportional
+  sigma_prop = 0.10
+"""
+    )
+
+    assert any("unknown dataset" in item for item in _messages(spec))
+
+
+def test_residual_error_model_bound_rejects_unknown_variable() -> None:
+    spec = _dynamic_residual_spec(
+        """error depot_err:
+  applies_to = dataset observations variable Missing
+  kind = proportional
+  sigma_prop = 0.10
+"""
+    )
+
+    assert any("unknown variable" in item for item in _messages(spec))
+
+
+def test_residual_error_model_bound_rejects_dynamic_events_target() -> None:
+    spec = _dynamic_residual_spec(
+        """error events_err:
+  applies_to = dataset events variable Depot
+  kind = proportional
+  sigma_prop = 0.10
+""",
+        dataset_block="""DATASETS:
+dataset events:
+  kind = dynamic_events
+""",
+    )
+
+    assert any("dynamic_events" in item for item in _messages(spec))
+
+
+def test_residual_error_model_bound_rejects_additive_incompatible_unit() -> None:
+    spec = _dynamic_residual_spec(
+        """error depot_err:
+  applies_to = dataset observations variable Depot
+  kind = additive
+  sigma_add = 1 h
+"""
+    )
+
+    assert any("sigma_add" in item and "expected unit" in item for item in _messages(spec))
+
+
+@pytest.mark.parametrize("field", ("sigma_prop", "sigma_log"))
+def test_residual_error_model_bound_rejects_dimensionless_sigma_with_unit(field: str) -> None:
+    kind = "proportional" if field == "sigma_prop" else "lognormal"
+    spec = _dynamic_residual_spec(
+        f"""error depot_err:
+  applies_to = dataset observations variable Depot
+  kind = {kind}
+  {field} = 0.10 mol
+"""
+    )
+
+    assert any(field in item and "dimensionless" in item for item in _messages(spec))
+
+
+def _dynamic_iov_spec(target: str):
+    return parse_experiment_spec(
+        f"""\
+EXPERIMENT: IOVBinding
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+
+OCCASIONS:
+occasion period:
+  intervals:
+    occ1 = [0, 1) h
+
+IOV:
+effect f_iov:
+  target = parameter {target}
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+  seed = 222
+"""
+    )
+
+
+def test_iov_model_bound_accepts_known_parameter_target() -> None:
+    assert validate_experiment_spec_model_bound(_dynamic_iov_spec("F")).ok
+
+
+def test_iov_model_bound_rejects_unknown_parameter_target() -> None:
+    messages = _messages(_dynamic_iov_spec("MissingParameter"))
+
+    assert any(
+        "IOV effect 'f_iov' target parameter 'MissingParameter' is not a parameter" in item
+        for item in messages
+    )
+
+
+@pytest.mark.parametrize("target", ("Depot", "u_c", "Cp"))
+def test_iov_model_bound_does_not_fallback_to_state_input_or_observable(target: str) -> None:
+    messages = _messages(_dynamic_iov_spec(target))
+
+    assert any(f"target parameter '{target}' is not a parameter" in item for item in messages)
+
+
+def _dynamic_summary_spec(
+    summary_block: str,
+    *,
+    dataset_block: str | None = None,
+    residual_block: str = "",
+    metrics_block: str = "",
+):
+    dataset_text = (
+        dataset_block
+        or """DATASETS:
+dataset observations:
+  kind = long
+  meta_cols = [arm]
+  variables:
+    Depot = state:Depot unit=mol
+"""
+    )
+    residual_text = f"\nRESIDUAL_ERROR:\n{residual_block}" if residual_block else ""
+    metrics_text = f"\nMETRICS:\n{metrics_block}" if metrics_block else ""
+    return parse_experiment_spec(
+        f"""\
+EXPERIMENT: SummaryBinding
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+
+{dataset_text}{metrics_text}{residual_text}
+
+SUMMARIES:
+{summary_block}
+"""
+    )
+
+
+def test_summary_model_bound_accepts_long_dataset_variable_and_grouping() -> None:
+    spec = _dynamic_summary_spec(
+        """summary depot_summary:
+  source = dataset observations
+  variable = Depot
+  group_by = [TIME, arm]
+  statistics = [n, mean]
+"""
+    )
+
+    assert validate_experiment_spec_model_bound(spec).ok
+
+
+def test_summary_model_bound_rejects_unknown_dataset() -> None:
+    spec = _dynamic_summary_spec(
+        """summary depot_summary:
+  source = dataset missing
+  variable = Depot
+  group_by = [TIME]
+  statistics = [n]
+"""
+    )
+
+    assert any("unknown dataset" in item for item in _messages(spec))
+
+
+def test_summary_model_bound_rejects_non_long_dataset() -> None:
+    spec = _dynamic_summary_spec(
+        """summary event_summary:
+  source = dataset events
+  variable = Depot
+  group_by = [TIME]
+  statistics = [n]
+""",
+        dataset_block="""DATASETS:
+dataset events:
+  kind = dynamic_events
+""",
+    )
+
+    assert any("dynamic_events" in item for item in _messages(spec))
+
+
+def test_summary_model_bound_rejects_unknown_dataset_variable() -> None:
+    spec = _dynamic_summary_spec(
+        """summary depot_summary:
+  source = dataset observations
+  variable = Missing
+  group_by = [TIME]
+  statistics = [n]
+"""
+    )
+
+    assert any("unknown variable" in item for item in _messages(spec))
+
+
+def test_summary_model_bound_rejects_unknown_dataset_group_by_column() -> None:
+    spec = _dynamic_summary_spec(
+        """summary depot_summary:
+  source = dataset observations
+  variable = Depot
+  group_by = [missing_column]
+  statistics = [n]
+"""
+    )
+
+    assert any("group_by column 'missing_column'" in item for item in _messages(spec))
+
+
+def test_summary_model_bound_rejects_observed_value_without_residual_error() -> None:
+    spec = _dynamic_summary_spec(
+        """summary depot_summary:
+  source = dataset observations
+  variable = Depot
+  value_column = OBS_VALUE
+  group_by = [TIME]
+  statistics = [n]
+"""
+    )
+
+    assert any("requires a matching RESIDUAL_ERROR" in item for item in _messages(spec))
+
+
+def test_summary_model_bound_accepts_observed_value_with_matching_residual_error() -> None:
+    spec = _dynamic_summary_spec(
+        """summary depot_summary:
+  source = dataset observations
+  variable = Depot
+  value_column = OBS_VALUE
+  group_by = [TIME]
+  statistics = [n]
+""",
+        residual_block="""error depot_err:
+  applies_to = dataset observations variable Depot
+  kind = proportional
+  sigma_prop = 0.10
+""",
+    )
+
+    assert validate_experiment_spec_model_bound(spec).ok
+
+
+def test_summary_model_bound_rejects_unknown_metric() -> None:
+    spec = _dynamic_summary_spec(
+        """summary auc_summary:
+  source = metric missing
+  group_by = [CASE_IDX]
+  statistics = [n]
+"""
+    )
+
+    assert any("unknown metric" in item for item in _messages(spec))
+
+
+def test_summary_model_bound_accepts_known_metric_summary() -> None:
+    spec = _dynamic_summary_spec(
+        """summary auc_summary:
+  source = metric auc_depot
+  group_by = [CASE_IDX]
+  statistics = [n, mean]
+""",
+        metrics_block="""metric auc_depot:
+  kind = auc
+  source = dataset observations
+  variable = Depot
+  group_by = [CASE_IDX, ID]
+""",
+    )
+
+    assert validate_experiment_spec_model_bound(spec).ok
+
+
 @pytest.mark.parametrize(
     ("model_ref", "message"),
     [

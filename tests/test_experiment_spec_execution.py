@@ -11,6 +11,7 @@ from core.scenarios.experiment_specs import (
     ExperimentSpecDatasetError,
     ExperimentSpecExecutionError,
     ExperimentSpecValidationError,
+    ExperimentSummaryArtifact,
     LoweredExperiment,
     parse_experiment_spec,
     prepare_experiment,
@@ -410,3 +411,360 @@ def test_facade_does_not_call_parallel_or_postprocessing_paths(
     monkeypatch.setattr("core.metrics.moments.auc", forbidden)
 
     assert run_experiment_spec(_spec()).outcomes
+
+
+def test_residual_error_execution_applies_after_clean_dataset_construction() -> None:
+    text = """\
+EXPERIMENT: ResidualExecutionGuard
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+
+DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Depot = state:Depot unit=mol
+
+RESIDUAL_ERROR:
+error depot_err:
+  applies_to = dataset observations variable Depot
+  kind = proportional
+  sigma_prop = 0.10
+  seed = 12345
+"""
+
+    result = run_experiment_spec(text)
+    table = result.datasets["observations"]
+
+    assert {"OBS_VALUE", "OBS_UNIT", "RESIDUAL_MODEL", "RESIDUAL_SEED", "EPS_PROP"} <= set(
+        table.columns
+    )
+    assert tuple(table["VALUE"]) != tuple(table["OBS_VALUE"])
+    assert set(table["OBS_UNIT"]) == {"mol"}
+    assert set(table["RESIDUAL_MODEL"]) == {"depot_err"}
+
+
+def test_population_summary_constructs_clean_dataset_summary() -> None:
+    text = (
+        DATASET_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        + """\
+
+SUMMARIES:
+summary cp_profile_summary:
+  source = dataset observations
+  variable = Cp_obs
+  value_column = VALUE
+  group_by = [TIME, arm]
+  statistics = [n, mean, sd, median, p05, p95]
+"""
+    )
+
+    result = run_experiment_spec(text)
+    artifact = result.summary_artifacts["cp_profile_summary"]
+    summary = artifact.data
+    source = result.datasets["observations"]
+    expected = source[source["VAR"] == "Cp_obs"].groupby(["TIME", "arm"], sort=False, dropna=False)[
+        "VALUE"
+    ]
+
+    assert isinstance(artifact, ExperimentSummaryArtifact)
+    assert tuple(result.summary_artifacts) == ("cp_profile_summary",)
+    assert tuple(summary.columns) == ("TIME", "arm", "n", "mean", "sd", "median", "p05", "p95")
+    assert tuple(summary["TIME"]) == tuple(expected.mean().reset_index()["TIME"])
+    assert tuple(summary["n"]) == tuple(int(value) for value in expected.count())
+    assert tuple(summary["mean"]) == pytest.approx(tuple(expected.mean()))
+    assert tuple(summary["sd"].fillna(-1.0)) == pytest.approx(tuple(expected.std().fillna(-1.0)))
+    assert tuple(summary["median"]) == pytest.approx(tuple(expected.median()))
+    assert tuple(summary["p05"]) == pytest.approx(tuple(expected.quantile(0.05)))
+    assert tuple(summary["p95"]) == pytest.approx(tuple(expected.quantile(0.95)))
+    assert "OBS_VALUE" not in source.columns
+
+
+def test_population_summary_constructs_observed_dataset_summary() -> None:
+    text = """\
+EXPERIMENT: ObservedSummary
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+
+DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Depot = state:Depot unit=mol
+
+RESIDUAL_ERROR:
+error depot_err:
+  applies_to = dataset observations variable Depot
+  kind = proportional
+  sigma_prop = 0.10
+  seed = 12345
+
+SUMMARIES:
+summary observed_depot_summary:
+  source = dataset observations
+  variable = Depot
+  value_column = OBS_VALUE
+  group_by = [TIME]
+  statistics = [n, mean]
+"""
+
+    result = run_experiment_spec(text)
+    summary = result.summary_artifacts["observed_depot_summary"].data
+    source = result.datasets["observations"]
+    expected = source.groupby(["TIME"], sort=False, dropna=False)["OBS_VALUE"]
+
+    assert tuple(summary.columns) == ("TIME", "n", "mean")
+    assert tuple(summary["n"]) == tuple(int(value) for value in expected.count())
+    assert tuple(summary["mean"]) == pytest.approx(tuple(expected.mean()))
+    assert tuple(source["VALUE"]) != tuple(source["OBS_VALUE"])
+
+
+def test_population_summary_constructs_metric_summary_without_recomputing_metric() -> None:
+    text = (
+        DATASET_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        + """\
+
+METRICS:
+metric auc_cp:
+  kind = auc
+  source = dataset observations
+  variable = Cp_obs
+  group_by = [arm]
+  unit = h*mg/L
+
+SUMMARIES:
+summary auc_summary:
+  source = metric auc_cp
+  group_by = [metric]
+  statistics = [n, mean, sd]
+"""
+    )
+
+    result = run_experiment_spec(text)
+    metric_table = result.metric_artifacts["auc_cp"].data.copy(deep=True)
+    summary = result.summary_artifacts["auc_summary"].data
+    expected = metric_table.groupby(["metric"], sort=False, dropna=False)["value"]
+
+    assert tuple(summary.columns) == ("metric", "n", "mean", "sd")
+    assert tuple(summary["metric"]) == ("auc_cp",)
+    assert tuple(summary["n"]) == tuple(int(value) for value in expected.count())
+    assert tuple(summary["mean"]) == pytest.approx(tuple(expected.mean()))
+    assert tuple(summary["sd"].fillna(-1.0)) == pytest.approx(tuple(expected.std().fillna(-1.0)))
+    assert result.metric_artifacts["auc_cp"].data.equals(metric_table)
+
+
+def test_dynamic_iov_execution_no_longer_rejects_accepted_occasion_as_case_specs() -> None:
+    text = """\
+EXPERIMENT: IOVExecutionGuard
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+
+OCCASIONS:
+occasion period:
+  intervals:
+    occ1 = [0, 1) h
+
+IOV:
+effect f_iov:
+  target = parameter F
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+  seed = 222
+"""
+
+    result = run_experiment_spec(text)
+
+    assert len(result.materialized_cases) == 1
+    assert result.materialized_cases[0].meta["occasion"] == "occ1"
+    assert "F" in result.materialized_cases[0].overrides
+
+
+def test_population_summary_execution_no_longer_rejects_accepted_summaries() -> None:
+    text = """\
+EXPERIMENT: SummaryExecutionGuard
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+
+DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Depot = state:Depot unit=mol
+
+SUMMARIES:
+summary depot_summary:
+  source = dataset observations
+  variable = Depot
+  group_by = [TIME]
+  statistics = [n, mean]
+"""
+
+    result = run_experiment_spec(text)
+
+    assert tuple(result.summary_artifacts) == ("depot_summary",)
+    assert tuple(result.summary_artifacts["depot_summary"].data.columns) == (
+        "TIME",
+        "n",
+        "mean",
+    )

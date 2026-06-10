@@ -641,6 +641,410 @@ def test_validator_imports_remain_lightweight() -> None:
     )
 
 
+def _valid_spec_with_residual(block: str):
+    text = VALID_SPEC_TEXT.replace("VERSION: 0.1", "VERSION: 0.4") + f"\nRESIDUAL_ERROR:\n{block}"
+    return parse_experiment_spec(text)
+
+
+@pytest.mark.parametrize(
+    ("kind", "fields", "message"),
+    (
+        ("additive", "", "requires sigma_add"),
+        ("proportional", "", "requires sigma_prop"),
+        ("combined", "  sigma_add = 0.05 mg/L\n", "requires sigma_prop"),
+        ("lognormal", "", "requires sigma_log"),
+    ),
+)
+def test_residual_error_static_validation_requires_kind_sigma(
+    kind: str, fields: str, message: str
+) -> None:
+    spec = _valid_spec_with_residual(
+        f"""error cp_err:
+  applies_to = dataset long variable Cp
+  kind = {kind}
+{fields}"""
+    )
+
+    assert any(message in item for item in _messages(spec))
+
+
+@pytest.mark.parametrize("field", ("sigma_add", "sigma_prop", "sigma_log"))
+def test_residual_error_static_validation_rejects_negative_sigma(field: str) -> None:
+    kind = {"sigma_add": "additive", "sigma_prop": "proportional", "sigma_log": "lognormal"}[field]
+    spec = _valid_spec_with_residual(
+        f"""error cp_err:
+  applies_to = dataset long variable Cp
+  kind = {kind}
+  {field} = -0.1
+"""
+    )
+
+    assert any("must be non-negative" in item for item in _messages(spec))
+
+
+def test_residual_error_static_validation_rejects_non_finite_sigma() -> None:
+    spec = _valid_spec_with_residual(
+        """error cp_err:
+  applies_to = dataset long variable Cp
+  kind = proportional
+  sigma_prop = nan
+"""
+    )
+
+    assert any("sigma_prop must be finite" in item for item in _messages(spec))
+
+
+def test_residual_error_static_validation_rejects_non_integer_seed() -> None:
+    spec = _valid_spec_with_residual(
+        """error cp_err:
+  applies_to = dataset long variable Cp
+  kind = proportional
+  sigma_prop = 0.10
+  seed = 12.5
+"""
+    )
+
+    assert any("seed must be a finite integer" in item for item in _messages(spec))
+
+
+def test_residual_error_static_validation_rejects_unsupported_kind() -> None:
+    spec = _valid_spec_with_residual(
+        """error cp_err:
+  applies_to = dataset long variable Cp
+  kind = proportional
+  sigma_prop = 0.10
+"""
+    )
+    invalid = replace(spec, residual_errors=(replace(spec.residual_errors[0], kind="weird"),))
+
+    assert any("unsupported kind" in item for item in _messages(invalid))
+
+
+def test_residual_error_none_rejects_sigma_fields() -> None:
+    spec = _valid_spec_with_residual(
+        """error cp_err:
+  applies_to = dataset long variable Cp
+  kind = none
+  sigma_prop = 0.10
+"""
+    )
+
+    assert any("kind 'none' does not accept sigma" in item for item in _messages(spec))
+
+
+def test_metric_value_column_is_reserved_for_future_noisy_metrics() -> None:
+    spec = parse_experiment_spec(
+        VALID_SPEC_TEXT.replace("VERSION: 0.1", "VERSION: 0.3")
+        + """
+METRICS:
+metric auc_cp:
+  kind = auc
+  source = dataset long
+  variable = Cp
+  value_column = OBS_VALUE
+"""
+    )
+
+    assert any("value_column" in item and "future noisy metric" in item for item in _messages(spec))
+
+
+def _valid_spec_with_iov(occasion_block: str, iov_block: str):
+    text = (
+        VALID_SPEC_TEXT.replace("VERSION: 0.1", "VERSION: 0.4")
+        + f"\nOCCASIONS:\n{occasion_block}\nIOV:\n{iov_block}"
+    )
+    return parse_experiment_spec(text)
+
+
+def test_iov_static_validation_accepts_declared_occasion_and_effect() -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [0, 7) h
+    occ2 = [7, 14) h
+""",
+        """effect ka_iov:
+  target = parameter ka
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+  seed = 222
+""",
+    )
+
+    assert not any("IOV" in item or "Occasion" in item for item in _messages(spec))
+
+
+def test_iov_static_validation_rejects_interval_end_before_start() -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [7, 7) h
+""",
+        "",
+    )
+
+    assert any("end must be greater than start" in item for item in _messages(spec))
+
+
+def test_iov_static_validation_rejects_overlapping_intervals() -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [0, 7) h
+    occ2 = [6, 14) h
+""",
+        "",
+    )
+
+    assert any("overlap" in item for item in _messages(spec))
+
+
+def test_iov_static_validation_rejects_non_finite_interval_times() -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [nan, 7) h
+""",
+        "",
+    )
+
+    assert any("must be finite" in item for item in _messages(spec))
+
+
+def test_iov_static_validation_rejects_unknown_occasion_reference() -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [0, 7) h
+""",
+        """effect ka_iov:
+  target = parameter ka
+  occasion = missing
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+""",
+    )
+
+    assert any("references unknown occasion" in item for item in _messages(spec))
+
+
+def test_iov_static_validation_rejects_negative_sigma() -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [0, 7) h
+""",
+        """effect ka_iov:
+  target = parameter ka
+  occasion = period
+  distribution = Normal(0, -0.2)
+  transform = lognormal
+""",
+    )
+
+    assert any("sigma must be non-negative" in item for item in _messages(spec))
+
+
+@pytest.mark.parametrize("distribution", ("Normal(nan, 0.2)", "Normal(0, inf)"))
+def test_iov_static_validation_rejects_non_finite_distribution_values(
+    distribution: str,
+) -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [0, 7) h
+""",
+        f"""effect ka_iov:
+  target = parameter ka
+  occasion = period
+  distribution = {distribution}
+  transform = lognormal
+""",
+    )
+
+    assert any("must be finite" in item for item in _messages(spec))
+
+
+def test_iov_static_validation_rejects_non_integer_seed() -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [0, 7) h
+""",
+        """effect ka_iov:
+  target = parameter ka
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+  seed = 12.5
+""",
+    )
+
+    assert any("seed must be a finite integer" in item for item in _messages(spec))
+
+
+def test_iov_static_validation_rejects_unsupported_distribution() -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [0, 7) h
+""",
+        """effect ka_iov:
+  target = parameter ka
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+""",
+    )
+    effect = spec.iov_effects[0]
+    invalid_effect = replace(effect, distribution=replace(effect.distribution, kind="LogNormal"))
+    invalid = replace(spec, iov_effects=(invalid_effect,))
+
+    assert any("distribution must be Normal" in item for item in _messages(invalid))
+
+
+def test_iov_static_validation_rejects_unsupported_transform() -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [0, 7) h
+""",
+        """effect ka_iov:
+  target = parameter ka
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+""",
+    )
+    invalid = replace(spec, iov_effects=(replace(spec.iov_effects[0], transform="additive"),))
+
+    assert any("transform must be 'lognormal'" in item for item in _messages(invalid))
+
+
+@pytest.mark.parametrize(
+    "target_kind", ("state", "input", "event", "residual", "metric", "initial", "dose")
+)
+def test_iov_static_validation_rejects_unsupported_target_kinds(target_kind: str) -> None:
+    spec = _valid_spec_with_iov(
+        """occasion period:
+  intervals:
+    occ1 = [0, 7) h
+""",
+        f"""effect ka_iov:
+  target = {target_kind} ka
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+""",
+    )
+
+    assert any("target kind" in item and "parameter" in item for item in _messages(spec))
+
+
+def _valid_spec_with_summary(block: str):
+    text = VALID_SPEC_TEXT.replace("VERSION: 0.1", "VERSION: 0.4") + f"\nSUMMARIES:\n{block}"
+    return parse_experiment_spec(text)
+
+
+def test_summary_static_validation_accepts_dataset_and_metric_summaries() -> None:
+    spec = _valid_spec_with_summary(
+        """summary cp_summary:
+  source = dataset long
+  variable = Cp
+  group_by = [TIME]
+  statistics = [n, mean, sd, median, p05, p95]
+
+summary auc_summary:
+  source = metric auc_cp
+  group_by = [arm]
+  statistics = [n, mean]
+"""
+    )
+
+    assert not any("Summary" in item for item in _messages(spec))
+
+
+def test_summary_static_validation_rejects_dataset_summary_missing_variable() -> None:
+    spec = _valid_spec_with_summary(
+        """summary cp_summary:
+  source = dataset long
+  group_by = [TIME]
+  statistics = [n]
+"""
+    )
+
+    assert any("requires variable" in item for item in _messages(spec))
+
+
+def test_summary_static_validation_rejects_metric_summary_with_variable() -> None:
+    spec = _valid_spec_with_summary(
+        """summary auc_summary:
+  source = metric auc_cp
+  variable = Cp
+  group_by = [arm]
+  statistics = [n]
+"""
+    )
+
+    assert any("must not declare variable" in item for item in _messages(spec))
+
+
+def test_summary_static_validation_rejects_metric_summary_with_value_column() -> None:
+    spec = _valid_spec_with_summary(
+        """summary auc_summary:
+  source = metric auc_cp
+  value_column = VALUE
+  group_by = [arm]
+  statistics = [n]
+"""
+    )
+
+    assert any("must not declare value_column" in item for item in _messages(spec))
+
+
+def test_summary_static_validation_rejects_invalid_dataset_value_column() -> None:
+    spec = _valid_spec_with_summary(
+        """summary cp_summary:
+  source = dataset long
+  variable = Cp
+  value_column = EPS_ADD
+  group_by = [TIME]
+  statistics = [n]
+"""
+    )
+
+    assert any("value_column" in item and "VALUE or OBS_VALUE" in item for item in _messages(spec))
+
+
+def test_summary_static_validation_rejects_unsupported_source_kind() -> None:
+    spec = _valid_spec_with_summary(
+        """summary cp_summary:
+  source = dataset long
+  variable = Cp
+  group_by = [TIME]
+  statistics = [n]
+"""
+    )
+    invalid = replace(spec, summaries=(replace(spec.summaries[0], source_kind="artifact"),))
+
+    assert any("unsupported source kind" in item for item in _messages(invalid))
+
+
+def test_summary_static_validation_rejects_callable_like_fields() -> None:
+    spec = _valid_spec_with_summary(
+        """summary cp_summary:
+  source = dataset long
+  variable = Cp
+  group_by = [TIME]
+  statistics = [n]
+"""
+    )
+    invalid = replace(spec, summaries=(replace(spec.summaries[0], group_by=("lambda t",)),))
+
+    assert any("unsupported free or callable input syntax" in item for item in _messages(invalid))
+
+
 def _with_event(spec, event: DoseEventDecl):
     regimen = replace(spec.regimens[0], events=(event,))
     return replace(spec, regimens=(regimen, *spec.regimens[1:]))

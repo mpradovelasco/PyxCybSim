@@ -32,6 +32,7 @@ from .ir import (
     ModelKind,
     ModelRefDecl,
     OutputSourceKind,
+    SummaryDecl,
     TimeGridKind,
 )
 from .model_binding import (
@@ -87,10 +88,13 @@ class LoweredDatasetSpec:
     include_dose_events: bool
     interp_explicit: bool = False
     observations: str | None = None
+    events: str | None = None
     obs_var: str | None = None
     conc_var: str | None = None
+    value_column: str = "VALUE"
     id_col: str = "ID"
     time_col: str = "TIME"
+    target_cmt: Mapping[str, int] = MappingProxyType({})
     include_tag: bool = True
     expand_addl: bool = False
     require_exportable_regimen: bool = True
@@ -102,6 +106,7 @@ class LoweredDatasetSpec:
     def __post_init__(self) -> None:
         object.__setattr__(self, "variables", tuple(self.variables))
         object.__setattr__(self, "meta_cols", tuple(self.meta_cols))
+        object.__setattr__(self, "target_cmt", MappingProxyType(dict(self.target_cmt)))
         if self.sample_times is not None:
             object.__setattr__(self, "sample_times", tuple(self.sample_times))
 
@@ -123,6 +128,103 @@ class LoweredMetricSpec:
     def __post_init__(self) -> None:
         object.__setattr__(self, "options", MappingProxyType(dict(self.options)))
         object.__setattr__(self, "group_by", tuple(self.group_by))
+
+
+@dataclass(frozen=True)
+class LoweredSummarySpec:
+    """Inert population-summary declaration retained without computed tables."""
+
+    name: str
+    source_kind: str
+    source_name: str
+    variable: str | None = None
+    value_column: str = "VALUE"
+    group_by: tuple[str, ...] = ()
+    statistics: tuple[str, ...] = ()
+    provenance: Mapping[str, Any] = MappingProxyType({})
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "group_by", tuple(self.group_by))
+        object.__setattr__(self, "statistics", tuple(self.statistics))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
+class LoweredResidualErrorSpec:
+    """Inert residual-error declaration for future dataset observation layers."""
+
+    name: str
+    target_dataset: str
+    target_variable: str
+    kind: str
+    sigma_add: float | None = None
+    sigma_add_unit: str | None = None
+    sigma_prop: float | None = None
+    sigma_log: float | None = None
+    seed: int | None = None
+    provenance: Mapping[str, Any] = MappingProxyType({})
+
+    def __post_init__(self) -> None:
+        if self.sigma_add is not None:
+            object.__setattr__(self, "sigma_add", float(self.sigma_add))
+        if self.sigma_prop is not None:
+            object.__setattr__(self, "sigma_prop", float(self.sigma_prop))
+        if self.sigma_log is not None:
+            object.__setattr__(self, "sigma_log", float(self.sigma_log))
+        if self.seed is not None:
+            object.__setattr__(self, "seed", int(self.seed))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
+class LoweredOccasionIntervalSpec:
+    """Inert occasion interval normalized to experiment time units."""
+
+    label: str
+    start: float
+    end: float
+    unit: str
+    provenance: Mapping[str, Any] = MappingProxyType({})
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "start", float(self.start))
+        object.__setattr__(self, "end", float(self.end))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
+class LoweredOccasionSpec:
+    """Inert lowered occasion declaration."""
+
+    name: str
+    intervals: tuple[LoweredOccasionIntervalSpec, ...]
+    provenance: Mapping[str, Any] = MappingProxyType({})
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "intervals", tuple(self.intervals))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
+class LoweredIOVEffectSpec:
+    """Inert IOV effect declaration retained without sampled eta values."""
+
+    name: str
+    target_parameter: str
+    occasion: str
+    distribution: str
+    mean: float
+    sigma: float
+    transform: str
+    seed: int | None = None
+    provenance: Mapping[str, Any] = MappingProxyType({})
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "mean", float(self.mean))
+        object.__setattr__(self, "sigma", float(self.sigma))
+        if self.seed is not None:
+            object.__setattr__(self, "seed", int(self.seed))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
 
 
 @dataclass(frozen=True)
@@ -243,6 +345,10 @@ class LoweredExperiment:
     output_specs: tuple[LoweredOutputSpec, ...]
     dataset_specs: tuple[LoweredDatasetSpec, ...]
     metric_specs: tuple[LoweredMetricSpec, ...]
+    summary_specs: tuple[LoweredSummarySpec, ...]
+    residual_error_specs: tuple[LoweredResidualErrorSpec, ...]
+    occasion_specs: tuple[LoweredOccasionSpec, ...]
+    iov_effect_specs: tuple[LoweredIOVEffectSpec, ...]
     provenance: Mapping[str, Any]
     population_materialization: PopulationMaterialization | None = None
     dynamic_runtime: LoweredDynamicRuntimeSpec | None = None
@@ -251,6 +357,10 @@ class LoweredExperiment:
         object.__setattr__(self, "output_specs", tuple(self.output_specs))
         object.__setattr__(self, "dataset_specs", tuple(self.dataset_specs))
         object.__setattr__(self, "metric_specs", tuple(self.metric_specs))
+        object.__setattr__(self, "summary_specs", tuple(self.summary_specs))
+        object.__setattr__(self, "residual_error_specs", tuple(self.residual_error_specs))
+        object.__setattr__(self, "occasion_specs", tuple(self.occasion_specs))
+        object.__setattr__(self, "iov_effect_specs", tuple(self.iov_effect_specs))
         object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
 
 
@@ -324,6 +434,10 @@ def lower_experiment_spec(
         output_specs = _lower_outputs(spec)
         dataset_specs = _lower_datasets(spec)
         metric_specs = _lower_metrics(spec)
+        summary_specs = _lower_summaries(spec)
+        residual_error_specs = _lower_residual_errors(spec)
+        occasion_specs = _lower_occasions(spec)
+        iov_effect_specs = _lower_iov_effects(spec)
     except ExperimentSpecError:
         raise
     except Exception as exc:
@@ -342,6 +456,10 @@ def lower_experiment_spec(
         output_specs=output_specs,
         dataset_specs=dataset_specs,
         metric_specs=metric_specs,
+        summary_specs=summary_specs,
+        residual_error_specs=residual_error_specs,
+        occasion_specs=occasion_specs,
+        iov_effect_specs=iov_effect_specs,
         provenance=_provenance(spec),
         population_materialization=population_materialization,
         dynamic_runtime=dynamic_runtime,
@@ -1536,10 +1654,13 @@ def _lower_datasets(spec: ExperimentSpec) -> tuple[LoweredDatasetSpec, ...]:
             include_failed=dataset.include_failed,
             include_dose_events=dataset.include_dose_events,
             observations=dataset.observations,
+            events=dataset.events,
             obs_var=dataset.obs_var,
             conc_var=dataset.conc_var,
+            value_column=dataset.value_column,
             id_col=dataset.id_col,
             time_col=dataset.time_col,
+            target_cmt=dataset.target_cmt,
             include_tag=dataset.include_tag,
             expand_addl=dataset.expand_addl,
             require_exportable_regimen=dataset.require_exportable_regimen,
@@ -1556,6 +1677,123 @@ def _lower_metrics(spec: ExperimentSpec) -> tuple[LoweredMetricSpec, ...]:
     return tuple(_lower_metric(metric) for metric in spec.metrics)
 
 
+def _lower_summaries(spec: ExperimentSpec) -> tuple[LoweredSummarySpec, ...]:
+    return tuple(_lower_summary(summary, index) for index, summary in enumerate(spec.summaries))
+
+
+def _lower_summary(summary: SummaryDecl, index: int) -> LoweredSummarySpec:
+    return LoweredSummarySpec(
+        name=summary.name,
+        source_kind=summary.source_kind.value,
+        source_name=summary.source_name,
+        variable=summary.variable,
+        value_column=summary.value_column or "VALUE",
+        group_by=summary.group_by,
+        statistics=tuple(statistic.value for statistic in summary.statistics),
+        provenance={
+            "source": "summaries",
+            "source_order": index,
+            "source_kind": summary.source_kind.value,
+            "source_name": summary.source_name,
+        },
+    )
+
+
+def _lower_residual_errors(spec: ExperimentSpec) -> tuple[LoweredResidualErrorSpec, ...]:
+    dataset_by_name = {dataset.name: dataset for dataset in spec.datasets}
+    lowered: list[LoweredResidualErrorSpec] = []
+    for index, error in enumerate(spec.residual_errors):
+        dataset = dataset_by_name[error.applies_to_dataset]
+        variable = next(
+            variable
+            for variable in dataset.variables
+            if isinstance(variable, DatasetVariableDecl)
+            and variable.name == error.applies_to_variable
+        )
+        target_unit = _residual_variable_unit(spec, variable)
+        sigma_add, sigma_add_unit = _lower_residual_sigma_add(
+            error.sigma_add,
+            target_unit=target_unit,
+        )
+        lowered.append(
+            LoweredResidualErrorSpec(
+                name=error.name,
+                target_dataset=error.applies_to_dataset,
+                target_variable=error.applies_to_variable,
+                kind=error.kind.value,
+                sigma_add=sigma_add,
+                sigma_add_unit=sigma_add_unit,
+                sigma_prop=_lower_residual_dimensionless(error.sigma_prop),
+                sigma_log=_lower_residual_dimensionless(error.sigma_log),
+                seed=_lower_residual_seed(error.seed),
+                provenance={
+                    "source": "residual_error",
+                    "source_order": index,
+                    "target_dataset": error.applies_to_dataset,
+                    "target_variable": error.applies_to_variable,
+                },
+            )
+        )
+    return tuple(lowered)
+
+
+def _lower_occasions(spec: ExperimentSpec) -> tuple[LoweredOccasionSpec, ...]:
+    lowered: list[LoweredOccasionSpec] = []
+    for occasion_index, occasion in enumerate(spec.occasions):
+        intervals: list[LoweredOccasionIntervalSpec] = []
+        for interval_index, interval in enumerate(occasion.intervals):
+            intervals.append(
+                LoweredOccasionIntervalSpec(
+                    label=interval.label,
+                    start=_lower_time_quantity(interval.start, spec.units.time),
+                    end=_lower_time_quantity(interval.end, spec.units.time),
+                    unit=spec.units.time,
+                    provenance={
+                        "source": "occasion",
+                        "source_order": occasion_index,
+                        "interval_order": interval_index,
+                        "occasion": occasion.name,
+                    },
+                )
+            )
+        lowered.append(
+            LoweredOccasionSpec(
+                name=occasion.name,
+                intervals=tuple(intervals),
+                provenance={
+                    "source": "occasion",
+                    "source_order": occasion_index,
+                },
+            )
+        )
+    return tuple(lowered)
+
+
+def _lower_iov_effects(spec: ExperimentSpec) -> tuple[LoweredIOVEffectSpec, ...]:
+    lowered: list[LoweredIOVEffectSpec] = []
+    for index, effect in enumerate(spec.iov_effects):
+        lowered.append(
+            LoweredIOVEffectSpec(
+                name=effect.name,
+                target_parameter=effect.target_name,
+                occasion=effect.occasion,
+                distribution=effect.distribution.kind.value,
+                mean=_lower_iov_dimensionless(effect.distribution.mean),
+                sigma=_lower_iov_dimensionless(effect.distribution.sigma),
+                transform=effect.transform.value,
+                seed=_lower_iov_seed(effect.seed),
+                provenance={
+                    "source": "iov",
+                    "source_order": index,
+                    "target_kind": effect.target_kind,
+                    "target_parameter": effect.target_name,
+                    "occasion": effect.occasion,
+                },
+            )
+        )
+    return tuple(lowered)
+
+
 def _lower_metric(metric: MetricDecl) -> LoweredMetricSpec:
     return LoweredMetricSpec(
         name=metric.name,
@@ -1568,6 +1806,67 @@ def _lower_metric(metric: MetricDecl) -> LoweredMetricSpec:
         label=metric.label,
         description=metric.description,
     )
+
+
+def _residual_variable_unit(spec: ExperimentSpec, variable: DatasetVariableDecl) -> str | None:
+    if variable.target_unit:
+        return variable.target_unit
+    if variable.source_kind is DatasetSourceKind.STATE:
+        return spec.units.amount
+    return None
+
+
+def _lower_residual_sigma_add(
+    value: Any | None,
+    *,
+    target_unit: str | None,
+) -> tuple[float | None, str | None]:
+    if value is None:
+        return None, None
+    if target_unit is None:
+        raise ExperimentSpecLoweringError(
+            "Residual-error sigma_add requires a validated target variable unit."
+        )
+    units = importlib.import_module("core.ownSetting.units")
+    unit = units.ureg.parse_units(target_unit)
+    quantity = units.ureg.Quantity(value).to(unit)
+    return float(quantity.magnitude), target_unit
+
+
+def _lower_residual_dimensionless(value: Any | None) -> float | None:
+    if value is None:
+        return None
+    units = importlib.import_module("core.ownSetting.units")
+    quantity = units.ureg.Quantity(value)
+    if not bool(getattr(quantity, "dimensionless", False)):
+        raise ExperimentSpecLoweringError("Residual-error sigma must be dimensionless.")
+    return float(quantity.magnitude)
+
+
+def _lower_residual_seed(value: Any | None) -> int | None:
+    if value is None:
+        return None
+    return int(value)
+
+
+def _lower_time_quantity(value: Any, target_unit: str) -> float:
+    units = importlib.import_module("core.ownSetting.units")
+    quantity = units.ureg.Quantity(value).to(target_unit)
+    return float(quantity.magnitude)
+
+
+def _lower_iov_dimensionless(value: Any) -> float:
+    units = importlib.import_module("core.ownSetting.units")
+    quantity = units.ureg.Quantity(value)
+    if not bool(getattr(quantity, "dimensionless", False)):
+        raise ExperimentSpecLoweringError("IOV distribution values must be dimensionless.")
+    return float(quantity.magnitude)
+
+
+def _lower_iov_seed(value: Any | None) -> int | None:
+    if value is None:
+        return None
+    return int(value)
 
 
 def _lower_dataset_variable(
@@ -1701,7 +2000,12 @@ __all__ = [
     "LoweredDynamicRuntimeSpec",
     "LoweredDynamicStateJumpSpec",
     "LoweredExperiment",
+    "LoweredIOVEffectSpec",
     "LoweredMetricSpec",
+    "LoweredOccasionIntervalSpec",
+    "LoweredOccasionSpec",
     "LoweredOutputSpec",
+    "LoweredResidualErrorSpec",
+    "LoweredSummarySpec",
     "lower_experiment_spec",
 ]

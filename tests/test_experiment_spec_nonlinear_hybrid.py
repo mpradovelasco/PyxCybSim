@@ -247,6 +247,33 @@ def _simple_tmdd_execution_spec() -> str:
     return EXECUTION_EXAMPLE_PATH.read_text(encoding="utf-8")
 
 
+def _simple_tmdd_residual_dataset_spec(
+    *,
+    kind: str,
+    sigma_fields: str,
+    seed: int = 12345,
+) -> str:
+    return (
+        _simple_tmdd_execution_spec()
+        + f"""
+
+DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+    R = state:R unit=mg label="Receptor amount"
+
+RESIDUAL_ERROR:
+error ac_err:
+  applies_to = dataset observations variable Ac
+  kind = {kind}
+{sigma_fields}
+  seed = {seed}
+"""
+    )
+
+
 def _straube_hybrid_execution_spec() -> str:
     return HYBRID_EXECUTION_EXAMPLE_PATH.read_text(encoding="utf-8")
 
@@ -2786,6 +2813,168 @@ jump loading:
     assert observed == pytest.approx(expected)
 
 
+@pytest.mark.parametrize(
+    ("kind", "sigma_fields"),
+    [
+        ("none", ""),
+        ("additive", "  sigma_add = 0.05 mg\n"),
+        ("proportional", "  sigma_prop = 0.10\n"),
+        ("combined", "  sigma_add = 0.05 mg\n  sigma_prop = 0.10\n"),
+        ("lognormal", "  sigma_log = 0.10\n"),
+    ],
+)
+def test_residual_error_applies_to_targeted_dynamic_long_rows_only(
+    kind: str,
+    sigma_fields: str,
+) -> None:
+    result = run_experiment_spec(
+        _simple_tmdd_residual_dataset_spec(kind=kind, sigma_fields=sigma_fields)
+    )
+    table = result.datasets["observations"]
+
+    assert list(table.columns[-7:]) == [
+        "OBS_VALUE",
+        "OBS_UNIT",
+        "RESIDUAL_MODEL",
+        "RESIDUAL_SEED",
+        "EPS_ADD",
+        "EPS_PROP",
+        "EPS_LOG",
+    ]
+
+    ac_rows = table[table["VAR"] == "Ac"]
+    r_rows = table[table["VAR"] == "R"]
+    assert np.allclose(r_rows["OBS_VALUE"], r_rows["VALUE"])
+    assert r_rows["RESIDUAL_MODEL"].isna().all()
+    assert r_rows[["EPS_ADD", "EPS_PROP", "EPS_LOG"]].isna().all().all()
+    assert set(ac_rows["OBS_UNIT"]) == {"mg"}
+    assert set(ac_rows["RESIDUAL_MODEL"]) == {"ac_err"}
+    ac_value = np.asarray(ac_rows["VALUE"], dtype=float)
+    ac_obs = np.asarray(ac_rows["OBS_VALUE"], dtype=float)
+
+    if kind == "none":
+        assert np.allclose(ac_obs, ac_value)
+        assert ac_rows[["EPS_ADD", "EPS_PROP", "EPS_LOG"]].isna().all().all()
+    elif kind == "additive":
+        eps_add = np.asarray(ac_rows["EPS_ADD"], dtype=float)
+        assert np.allclose(ac_obs, ac_value + eps_add)
+        assert ac_rows[["EPS_PROP", "EPS_LOG"]].isna().all().all()
+    elif kind == "proportional":
+        eps_prop = np.asarray(ac_rows["EPS_PROP"], dtype=float)
+        assert np.allclose(ac_obs, ac_value * (1.0 + eps_prop))
+        assert ac_rows[["EPS_ADD", "EPS_LOG"]].isna().all().all()
+    elif kind == "combined":
+        eps_add = np.asarray(ac_rows["EPS_ADD"], dtype=float)
+        eps_prop = np.asarray(ac_rows["EPS_PROP"], dtype=float)
+        assert np.allclose(ac_obs, ac_value + eps_add + ac_value * eps_prop)
+        assert ac_rows["EPS_LOG"].isna().all()
+    else:
+        eps_log = np.asarray(ac_rows["EPS_LOG"], dtype=float)
+        assert np.allclose(ac_obs, ac_value * np.exp(eps_log))
+        assert ac_rows[["EPS_ADD", "EPS_PROP"]].isna().all().all()
+
+
+def test_residual_error_seed_is_reproducible_and_does_not_change_clean_values() -> None:
+    first = run_experiment_spec(
+        _simple_tmdd_residual_dataset_spec(
+            kind="additive",
+            sigma_fields="  sigma_add = 0.05 mg\n",
+            seed=101,
+        )
+    ).datasets["observations"]
+    repeated = run_experiment_spec(
+        _simple_tmdd_residual_dataset_spec(
+            kind="additive",
+            sigma_fields="  sigma_add = 0.05 mg\n",
+            seed=101,
+        )
+    ).datasets["observations"]
+    changed = run_experiment_spec(
+        _simple_tmdd_residual_dataset_spec(
+            kind="additive",
+            sigma_fields="  sigma_add = 0.05 mg\n",
+            seed=202,
+        )
+    ).datasets["observations"]
+
+    assert np.allclose(first["VALUE"], repeated["VALUE"])
+    assert np.allclose(first["OBS_VALUE"], repeated["OBS_VALUE"])
+    assert np.allclose(first["VALUE"], changed["VALUE"])
+    ac_first = first[first["VAR"] == "Ac"]
+    ac_changed = changed[changed["VAR"] == "Ac"]
+    assert not np.allclose(ac_first["OBS_VALUE"], ac_changed["OBS_VALUE"])
+
+
+def test_residual_error_does_not_change_dynamic_profile_metrics() -> None:
+    clean_source = (
+        _simple_tmdd_execution_spec()
+        + """
+
+DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+
+METRICS:
+metric auc_ac:
+  kind = auc
+  source = dataset observations
+  variable = Ac
+  group_by = [CASE_IDX, ID]
+  unit = day*mg
+"""
+    )
+    residual_source = clean_source.replace(
+        "\nMETRICS:",
+        """
+RESIDUAL_ERROR:
+error ac_err:
+  applies_to = dataset observations variable Ac
+  kind = additive
+  sigma_add = 0.05 mg
+  seed = 12345
+
+METRICS:""",
+    )
+
+    clean = run_experiment_spec(clean_source)
+    residual = run_experiment_spec(residual_source)
+
+    assert "OBS_VALUE" in residual.datasets["observations"].columns
+    assert residual.metrics["auc_ac"]["value"].iloc[0] == pytest.approx(
+        clean.metrics["auc_ac"]["value"].iloc[0]
+    )
+
+
+def test_residual_error_applies_per_dynamic_population_subject_reproducibly() -> None:
+    def source(seed: int) -> str:
+        return (
+            _simple_tmdd_population_dataset_spec()
+            + f"""
+
+RESIDUAL_ERROR:
+error ac_err:
+  applies_to = dataset observations variable Ac
+  kind = proportional
+  sigma_prop = 0.10
+  seed = {seed}
+"""
+        )
+
+    first = run_experiment_spec(source(101)).datasets["observations"]
+    repeated = run_experiment_spec(source(101)).datasets["observations"]
+    changed = run_experiment_spec(source(202)).datasets["observations"]
+
+    assert set(first["ID"]) == {1, 2, 3}
+    assert set(first["subject_id"]) == {1, 2, 3}
+    assert set(first["population_seed"]) == {12345}
+    assert np.allclose(first["VALUE"], repeated["VALUE"])
+    assert np.allclose(first["OBS_VALUE"], repeated["OBS_VALUE"])
+    assert np.allclose(first["VALUE"], changed["VALUE"])
+    assert not np.allclose(first["OBS_VALUE"], changed["OBS_VALUE"])
+
+
 def test_dynamic_dataset_state_sum_rejects_phase_5() -> None:
     source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
         'Ac = state:Ac unit=mg label="Central amount"',
@@ -2802,7 +2991,7 @@ def test_dynamic_dataset_state_sum_rejects_phase_5() -> None:
 
 
 @pytest.mark.parametrize("kind", ["dose_events", "nonmem_events", "pknca_tables"])
-def test_dynamic_dataset_artifact_kinds_reject_phase_5(kind: str) -> None:
+def test_dynamic_dataset_artifact_kinds_reject_without_required_v09_options(kind: str) -> None:
     if kind == "dose_events":
         source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
             "kind = long",
@@ -2825,7 +3014,14 @@ dataset derived:
     report = validate_experiment_spec_model_bound(spec)
 
     assert not report.ok
-    assert any("kind = long or kind = dynamic_events" in issue.message for issue in report.errors)
+    if kind == "dose_events":
+        assert any(
+            "kind = long, kind = dynamic_events, kind = nonmem_events, or kind = pknca_tables"
+            in issue.message
+            for issue in report.errors
+        )
+    else:
+        assert any("requires events" in issue.message for issue in report.errors)
 
 
 def test_nonlinear_dataset_profile_metrics_execute_from_built_dataset() -> None:

@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import inspect
+import sys
 from dataclasses import replace
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 
 import pytest
 
+import core.scenarios.experiment_specs.population as population_module
 from core.scenarios.experiment_specs import (
     DistributionDecl,
     DistributionKind,
     ExperimentSpecExecutionError,
     ExpressionDecl,
+    ModelRefDecl,
     PopulationDecl,
     PopulationMaterialization,
     PopulationMaterializationError,
@@ -309,6 +313,110 @@ def test_safe_expression_evaluator_supports_all_approved_functions() -> None:
         subject.parameter_overrides["CL"].to("L/h").magnitude == pytest.approx(2.4)
         for subject in materialization.subjects
     )
+
+
+def test_population_expression_converts_compatible_result_to_target_unit() -> None:
+    spec = _spec()
+    parameter = replace(
+        spec.population.parameters[0],
+        expression=ExpressionDecl("1200 mL/h", ()),
+    )
+    population = replace(spec.population, parameters=(parameter,))
+
+    materialization = materialize_population(replace(spec, population=population))
+
+    assert all(
+        subject.parameter_overrides["CL"].to("L/h").magnitude == pytest.approx(1.2)
+        for subject in materialization.subjects
+    )
+
+
+def test_population_numeric_expression_for_unit_target_uses_target_unit() -> None:
+    spec = _spec()
+    parameter = replace(
+        spec.population.parameters[0],
+        expression=ExpressionDecl("1.5", ()),
+    )
+    population = replace(spec.population, parameters=(parameter,))
+
+    materialization = materialize_population(replace(spec, population=population))
+
+    assert all(
+        subject.parameter_overrides["CL"].to("L/h").magnitude == pytest.approx(1.5)
+        for subject in materialization.subjects
+    )
+
+
+@pytest.mark.parametrize(
+    ("target", "expression", "message"),
+    [
+        ("CL", "70 kg", "not compatible"),
+        ("Vc", "1 mg/L", "not compatible"),
+        ("CL", "exp(WT)", "dimensionless"),
+        ("CL", "min(1 kg, 2 L)", "incompatible"),
+        ("CL", "clip(1 kg, 0 L, 2 L)", "incompatible"),
+    ],
+)
+def test_population_expression_rejects_dimensionally_invalid_results(
+    target: str,
+    expression: str,
+    message: str,
+) -> None:
+    spec = _spec()
+    index = 0 if target == "CL" else 1
+    parameter = replace(
+        spec.population.parameters[index],
+        expression=ExpressionDecl(expression, ()),
+    )
+    parameters = list(spec.population.parameters)
+    parameters[index] = parameter
+    population = replace(spec.population, parameters=tuple(parameters))
+
+    with pytest.raises(PopulationMaterializationError, match=message):
+        materialize_population(replace(spec, population=population), validate=False)
+
+
+def test_population_expression_rejects_unknown_target_when_validation_is_bypassed() -> None:
+    spec = _spec()
+    parameter = replace(spec.population.parameters[0], name="UNKNOWN")
+    population = replace(spec.population, parameters=(parameter,))
+
+    with pytest.raises(PopulationMaterializationError, match="UNKNOWN.*nominal"):
+        materialize_population(replace(spec, population=population), validate=False)
+
+
+def test_population_expression_rejects_unit_result_for_dimensionless_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module_name = "tests.fake_dimensionless_population_model"
+    module = SimpleNamespace(
+        make_model=lambda: SimpleNamespace(params=SimpleNamespace(F=1.0)),
+    )
+    monkeypatch.setitem(sys.modules, module_name, module)
+    spec = _spec()
+    population = replace(
+        spec.population,
+        parameters=(PopulationParameterDecl("F", ExpressionDecl("1 kg", ())),),
+    )
+
+    with pytest.raises(PopulationMaterializationError, match="dimensionless|numeric"):
+        materialize_population(
+            replace(
+                spec,
+                model=ModelRefDecl(module_name, "make_model", "extended"),
+                population=population,
+            ),
+            validate=False,
+        )
+
+
+def test_population_expression_evaluator_uses_experiment_expression_interpreter() -> None:
+    source = inspect.getsource(population_module)
+
+    assert "ast.parse" not in source
+    assert "eval(" not in source
+    assert "exec(" not in source
+    assert "evaluate_scalar_expr" in source
 
 
 def test_materialized_subjects_and_provenance_are_immutable_snapshots() -> None:

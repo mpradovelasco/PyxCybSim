@@ -55,6 +55,28 @@ class DynamicInputKind(StrEnum):
     INFUSION = "infusion"
 
 
+class ResidualErrorKind(StrEnum):
+    """Supported declarative residual-error forms."""
+
+    NONE = "none"
+    ADDITIVE = "additive"
+    PROPORTIONAL = "proportional"
+    COMBINED = "combined"
+    LOGNORMAL = "lognormal"
+
+
+class IOVDistributionKind(StrEnum):
+    """Supported declarative IOV distribution families."""
+
+    NORMAL = "Normal"
+
+
+class IOVTransformKind(StrEnum):
+    """Supported declarative IOV parameter transforms."""
+
+    LOGNORMAL = "lognormal"
+
+
 class DoseEventKind(StrEnum):
     """Supported source-level dose event forms."""
 
@@ -109,6 +131,24 @@ class MetricSourceKind(StrEnum):
     DATASET = "dataset"
     MODEL = "model"
     ARTIFACT = "artifact"
+
+
+class SummarySourceKind(StrEnum):
+    """Supported declarative population-summary source families."""
+
+    DATASET = "dataset"
+    METRIC = "metric"
+
+
+class SummaryStatisticKind(StrEnum):
+    """Supported population-summary statistic names."""
+
+    N = "n"
+    MEAN = "mean"
+    SD = "sd"
+    MEDIAN = "median"
+    P05 = "p05"
+    P95 = "p95"
 
 
 class DoseAssignmentKind(StrEnum):
@@ -399,10 +439,13 @@ class DatasetDecl:
     include_failed: bool = False
     include_dose_events: bool = False
     observations: str | None = None
+    events: str | None = None
     obs_var: str | None = None
     conc_var: str | None = None
+    value_column: str = "VALUE"
     id_col: str = "ID"
     time_col: str = "TIME"
+    target_cmt: Mapping[str, int] = field(default_factory=_empty_mapping)
     include_tag: bool = True
     expand_addl: bool = False
     require_exportable_regimen: bool = True
@@ -414,6 +457,7 @@ class DatasetDecl:
     def __post_init__(self) -> None:
         object.__setattr__(self, "variables", tuple(self.variables))
         object.__setattr__(self, "meta_cols", tuple(self.meta_cols))
+        object.__setattr__(self, "target_cmt", _freeze_mapping(self.target_cmt))
         if self.sample_times is not None:
             object.__setattr__(self, "sample_times", tuple(self.sample_times))
 
@@ -442,6 +486,107 @@ class MetricDecl:
     def __post_init__(self) -> None:
         object.__setattr__(self, "options", _freeze_metric_options(self.options))
         object.__setattr__(self, "group_by", tuple(self.group_by))
+
+
+@dataclass(frozen=True)
+class SummaryDecl:
+    """Declarative population-summary request retained without computation."""
+
+    name: str
+    source_kind: SummarySourceKind
+    source_name: str
+    variable: str | None = None
+    value_column: str | None = None
+    group_by: tuple[str, ...] = ()
+    statistics: tuple[SummaryStatisticKind, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "group_by", tuple(self.group_by))
+        object.__setattr__(self, "statistics", tuple(self.statistics))
+
+
+@dataclass(frozen=True)
+class ResidualErrorTargetDecl:
+    """Dataset variable selected for future residual-error application."""
+
+    dataset: str
+    variable: str
+
+
+@dataclass(frozen=True)
+class ResidualErrorDecl:
+    """Declarative residual-error model retained without RNG state."""
+
+    name: str
+    target: ResidualErrorTargetDecl
+    kind: ResidualErrorKind
+    sigma_add: DeclaredValue | None = None
+    sigma_prop: DeclaredValue | None = None
+    sigma_log: DeclaredValue | None = None
+    seed: DeclaredValue | None = None
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    @property
+    def applies_to_dataset(self) -> str:
+        """Dataset name targeted by this residual-error declaration."""
+
+        return self.target.dataset
+
+    @property
+    def applies_to_variable(self) -> str:
+        """Dataset variable targeted by this residual-error declaration."""
+
+        return self.target.variable
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
+class OccasionIntervalDecl:
+    """One labeled source-level occasion interval."""
+
+    label: str
+    start: DeclaredValue
+    end: DeclaredValue
+    unit: str | None = None
+
+
+@dataclass(frozen=True)
+class OccasionDecl:
+    """Declarative occasion set retained without execution semantics."""
+
+    name: str
+    intervals: tuple[OccasionIntervalDecl, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "intervals", tuple(self.intervals))
+
+
+@dataclass(frozen=True)
+class IOVDistributionDecl:
+    """Source-level IOV distribution declaration without RNG state."""
+
+    kind: IOVDistributionKind
+    mean: DeclaredValue
+    sigma: DeclaredValue
+
+
+@dataclass(frozen=True)
+class IOVEffectDecl:
+    """Declarative inter-occasion variability effect retained inertly."""
+
+    name: str
+    target_kind: str
+    target_name: str
+    occasion: str
+    distribution: IOVDistributionDecl
+    transform: IOVTransformKind
+    seed: DeclaredValue | None = None
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
 
 
 @dataclass(frozen=True)
@@ -570,6 +715,10 @@ class ExperimentSpec:
     outputs: OutputDecl | None = None
     datasets: tuple[DatasetDecl, ...] = ()
     metrics: tuple[MetricDecl, ...] = ()
+    summaries: tuple[SummaryDecl, ...] = ()
+    residual_errors: tuple[ResidualErrorDecl, ...] = ()
+    occasions: tuple[OccasionDecl, ...] = ()
+    iov_effects: tuple[IOVEffectDecl, ...] = ()
     meta: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
     source_name: str | None = None
     covariates: tuple[CovariateDecl, ...] = ()
@@ -580,6 +729,10 @@ class ExperimentSpec:
         object.__setattr__(self, "dynamic_state_jumps", tuple(self.dynamic_state_jumps))
         object.__setattr__(self, "datasets", tuple(self.datasets))
         object.__setattr__(self, "metrics", tuple(self.metrics))
+        object.__setattr__(self, "summaries", tuple(self.summaries))
+        object.__setattr__(self, "residual_errors", tuple(self.residual_errors))
+        object.__setattr__(self, "occasions", tuple(self.occasions))
+        object.__setattr__(self, "iov_effects", tuple(self.iov_effects))
         object.__setattr__(self, "covariates", tuple(self.covariates))
         object.__setattr__(self, "meta", _freeze_mapping(self.meta))
 
@@ -638,12 +791,18 @@ __all__ = [
     "GridDecl",
     "InitialStateDecl",
     "InputOptionsDecl",
+    "IOVDistributionDecl",
+    "IOVDistributionKind",
+    "IOVEffectDecl",
+    "IOVTransformKind",
     "MetricDecl",
     "MetricKind",
     "MetricSourceDecl",
     "MetricSourceKind",
     "ModelKind",
     "ModelRefDecl",
+    "OccasionDecl",
+    "OccasionIntervalDecl",
     "OutputDecl",
     "OutputSourceKind",
     "ParameterOverrideDecl",
@@ -653,7 +812,13 @@ __all__ = [
     "PopulationSamplingDecl",
     "RandomEffectDecl",
     "RegimenDecl",
+    "ResidualErrorDecl",
+    "ResidualErrorKind",
+    "ResidualErrorTargetDecl",
     "StudyDecl",
+    "SummaryDecl",
+    "SummarySourceKind",
+    "SummaryStatisticKind",
     "TimeGridDecl",
     "TimeGridKind",
     "ThetaDecl",

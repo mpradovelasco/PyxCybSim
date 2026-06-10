@@ -11,7 +11,12 @@ from core.scenarios.experiment_specs import (
     DynamicInputKind,
     ExperimentSpec,
     ExperimentSpecParseError,
+    IOVDistributionKind,
+    IOVTransformKind,
     OutputSourceKind,
+    ResidualErrorKind,
+    SummarySourceKind,
+    SummaryStatisticKind,
     TimeGridKind,
     parse_experiment_spec,
     parse_experiment_spec_file,
@@ -710,3 +715,426 @@ def test_parser_imports_remain_lightweight() -> None:
     assert not any(
         module.startswith(prefix) for module in imported_modules for prefix in forbidden_prefixes
     )
+
+
+def _with_residual_error_block(block: str) -> str:
+    return CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4").replace(
+        "\nMETA:\n",
+        f"\nRESIDUAL_ERROR:\n{block}\nMETA:\n",
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "fields"),
+    (
+        ("additive", "  sigma_add = 0.05 mg/L\n"),
+        ("proportional", "  sigma_prop = 0.10\n"),
+        ("combined", "  sigma_add = 0.05 mg/L\n  sigma_prop = 0.10\n"),
+        ("lognormal", "  sigma_log = 0.20\n"),
+        ("none", ""),
+    ),
+)
+def test_parse_residual_error_block(kind: str, fields: str) -> None:
+    spec = parse_experiment_spec(
+        _with_residual_error_block(
+            f"""error cp_err:
+  applies_to = dataset long variable Cp
+  kind = {kind}
+{fields}  seed = 12345
+"""
+        )
+    )
+
+    residual = spec.residual_errors[0]
+    assert residual.name == "cp_err"
+    assert residual.kind is ResidualErrorKind(kind)
+    assert residual.applies_to_dataset == "long"
+    assert residual.applies_to_variable == "Cp"
+    assert residual.seed == "12345"
+
+
+def test_parse_residual_errors_preserves_declaration_order() -> None:
+    spec = parse_experiment_spec(
+        _with_residual_error_block(
+            """error first:
+  applies_to = dataset long variable Cp
+  kind = proportional
+  sigma_prop = 0.10
+
+error second:
+  applies_to = dataset long variable Ac
+  kind = additive
+  sigma_add = 1 mg
+"""
+        )
+    )
+
+    assert tuple(error.name for error in spec.residual_errors) == ("first", "second")
+
+
+def test_parse_residual_error_rejects_duplicate_names() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Duplicate residual error"):
+        parse_experiment_spec(
+            _with_residual_error_block(
+                """error cp_err:
+  applies_to = dataset long variable Cp
+  kind = proportional
+  sigma_prop = 0.10
+
+error cp_err:
+  applies_to = dataset long variable Ac
+  kind = additive
+  sigma_add = 1 mg
+"""
+            )
+        )
+
+
+def test_parse_residual_error_rejects_malformed_applies_to() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="applies_to"):
+        parse_experiment_spec(
+            _with_residual_error_block(
+                """error cp_err:
+  applies_to = output Cp
+  kind = proportional
+  sigma_prop = 0.10
+"""
+            )
+        )
+
+
+def test_parse_residual_error_rejects_unknown_key() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Unknown declaration"):
+        parse_experiment_spec(
+            _with_residual_error_block(
+                """error cp_err:
+  applies_to = dataset long variable Cp
+  kind = proportional
+  sigma_prop = 0.10
+  route = oral
+"""
+            )
+        )
+
+
+def _with_summaries_block(block: str) -> str:
+    return CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4").replace(
+        "\nMETA:\n",
+        f"\nSUMMARIES:\n{block}\nMETA:\n",
+    )
+
+
+def test_parse_dataset_summary_defaults_to_clean_value_column() -> None:
+    spec = parse_experiment_spec(
+        _with_summaries_block(
+            """summary cp_profile_summary:
+  source = dataset observations
+  variable = Cp
+  group_by = [TIME, arm]
+  statistics = [n, mean, sd, median, p05, p95]
+"""
+        )
+    )
+
+    summary = spec.summaries[0]
+    assert summary.name == "cp_profile_summary"
+    assert summary.source_kind is SummarySourceKind.DATASET
+    assert summary.source_name == "observations"
+    assert summary.variable == "Cp"
+    assert summary.value_column is None
+    assert summary.group_by == ("TIME", "arm")
+    assert summary.statistics == (
+        SummaryStatisticKind.N,
+        SummaryStatisticKind.MEAN,
+        SummaryStatisticKind.SD,
+        SummaryStatisticKind.MEDIAN,
+        SummaryStatisticKind.P05,
+        SummaryStatisticKind.P95,
+    )
+
+
+def test_parse_dataset_summary_accepts_explicit_observed_value_column() -> None:
+    spec = parse_experiment_spec(
+        _with_summaries_block(
+            """summary cp_observed_summary:
+  source = dataset observations
+  variable = Cp
+  value_column = OBS_VALUE
+  group_by = [TIME, arm]
+  statistics = [n, mean]
+"""
+        )
+    )
+
+    assert spec.summaries[0].value_column == "OBS_VALUE"
+
+
+def test_parse_metric_summary() -> None:
+    spec = parse_experiment_spec(
+        _with_summaries_block(
+            """summary auc_summary:
+  source = metric auc_cp
+  group_by = [arm]
+  statistics = [n, mean, sd]
+"""
+        )
+    )
+
+    summary = spec.summaries[0]
+    assert summary.source_kind is SummarySourceKind.METRIC
+    assert summary.source_name == "auc_cp"
+    assert summary.variable is None
+    assert summary.value_column is None
+
+
+def test_parse_summaries_preserves_declaration_order() -> None:
+    spec = parse_experiment_spec(
+        _with_summaries_block(
+            """summary first:
+  source = metric auc_cp
+  group_by = [arm]
+  statistics = [n]
+
+summary second:
+  source = dataset observations
+  variable = Cp
+  group_by = [TIME, arm]
+  statistics = [mean]
+"""
+        )
+    )
+
+    assert tuple(summary.name for summary in spec.summaries) == ("first", "second")
+
+
+def test_parse_summaries_rejects_duplicate_names() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Duplicate summary"):
+        parse_experiment_spec(
+            _with_summaries_block(
+                """summary repeated:
+  source = metric auc_cp
+  group_by = [arm]
+  statistics = [n]
+
+summary repeated:
+  source = metric cmax_cp
+  group_by = [arm]
+  statistics = [mean]
+"""
+            )
+        )
+
+
+def test_parse_summaries_rejects_malformed_source() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Summary source"):
+        parse_experiment_spec(
+            _with_summaries_block(
+                """summary bad:
+  source = dataset
+  variable = Cp
+  group_by = [TIME]
+  statistics = [n]
+"""
+            )
+        )
+
+
+def test_parse_summaries_rejects_unknown_key() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Unknown declaration"):
+        parse_experiment_spec(
+            _with_summaries_block(
+                """summary bad:
+  source = metric auc_cp
+  group_by = [arm]
+  statistics = [n]
+  route = oral
+"""
+            )
+        )
+
+
+def test_parse_summaries_rejects_unsupported_statistic() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Unsupported summary statistic"):
+        parse_experiment_spec(
+            _with_summaries_block(
+                """summary bad:
+  source = metric auc_cp
+  group_by = [arm]
+  statistics = [geomean]
+"""
+            )
+        )
+
+
+@pytest.mark.parametrize("field", ("group_by", "statistics"))
+def test_parse_summaries_rejects_empty_lists(field: str) -> None:
+    with pytest.raises(ExperimentSpecParseError, match="List declaration cannot be empty"):
+        parse_experiment_spec(
+            _with_summaries_block(
+                f"""summary bad:
+  source = metric auc_cp
+  group_by = [{"arm" if field == "statistics" else ""}]
+  statistics = [{"n" if field == "group_by" else ""}]
+"""
+            )
+        )
+
+
+def _with_iov_blocks(occasion_block: str, iov_block: str) -> str:
+    return CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4").replace(
+        "\nMETA:\n",
+        f"\nOCCASIONS:\n{occasion_block}\nIOV:\n{iov_block}\nMETA:\n",
+    )
+
+
+def test_parse_occasions_and_iov_effect() -> None:
+    spec = parse_experiment_spec(
+        _with_iov_blocks(
+            """occasion period:
+  intervals:
+    occ1 = [0, 7) day
+    occ2 = [7, 14) day
+""",
+            """effect ka_iov:
+  target = parameter ka
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+  seed = 222
+""",
+        )
+    )
+
+    assert tuple(occasion.name for occasion in spec.occasions) == ("period",)
+    intervals = spec.occasions[0].intervals
+    assert tuple(interval.label for interval in intervals) == ("occ1", "occ2")
+    assert intervals[0].start == "0 day"
+    assert intervals[0].end == "7 day"
+    assert intervals[0].unit == "day"
+    effect = spec.iov_effects[0]
+    assert effect.name == "ka_iov"
+    assert effect.target_kind == "parameter"
+    assert effect.target_name == "ka"
+    assert effect.occasion == "period"
+    assert effect.distribution.kind is IOVDistributionKind.NORMAL
+    assert effect.distribution.mean == "0"
+    assert effect.distribution.sigma == "0.2"
+    assert effect.transform is IOVTransformKind.LOGNORMAL
+    assert effect.seed == "222"
+
+
+def test_parse_occasions_and_iov_preserve_declaration_order() -> None:
+    spec = parse_experiment_spec(
+        _with_iov_blocks(
+            """occasion first:
+  intervals:
+    occ1 = [0, 1) h
+
+occasion second:
+  intervals:
+    occ1 = [1, 2) h
+""",
+            """effect first_iov:
+  target = parameter CL
+  occasion = first
+  distribution = Normal(0, 0.1)
+  transform = lognormal
+
+effect second_iov:
+  target = parameter Vc
+  occasion = second
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+""",
+        )
+    )
+
+    assert tuple(occasion.name for occasion in spec.occasions) == ("first", "second")
+    assert tuple(effect.name for effect in spec.iov_effects) == ("first_iov", "second_iov")
+
+
+def test_parse_occasions_rejects_duplicate_names() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Duplicate occasion"):
+        parse_experiment_spec(
+            _with_iov_blocks(
+                """occasion period:
+  intervals:
+    occ1 = [0, 7) day
+
+occasion period:
+  intervals:
+    occ2 = [7, 14) day
+""",
+                "",
+            )
+        )
+
+
+def test_parse_occasions_rejects_duplicate_interval_labels() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Duplicate occasion interval"):
+        parse_experiment_spec(
+            _with_iov_blocks(
+                """occasion period:
+  intervals:
+    occ1 = [0, 7) day
+    occ1 = [7, 14) day
+""",
+                "",
+            )
+        )
+
+
+def test_parse_iov_rejects_duplicate_effect_names() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Duplicate IOV effect"):
+        parse_experiment_spec(
+            _with_iov_blocks(
+                """occasion period:
+  intervals:
+    occ1 = [0, 7) day
+""",
+                """effect ka_iov:
+  target = parameter ka
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+
+effect ka_iov:
+  target = parameter CL
+  occasion = period
+  distribution = Normal(0, 0.3)
+  transform = lognormal
+""",
+            )
+        )
+
+
+def test_parse_occasions_rejects_malformed_interval() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Occasion interval"):
+        parse_experiment_spec(
+            _with_iov_blocks(
+                """occasion period:
+  intervals:
+    occ1 = 0 to 7 day
+""",
+                "",
+            )
+        )
+
+
+def test_parse_iov_rejects_unknown_key() -> None:
+    with pytest.raises(ExperimentSpecParseError, match="Unknown declaration"):
+        parse_experiment_spec(
+            _with_iov_blocks(
+                """occasion period:
+  intervals:
+    occ1 = [0, 7) day
+""",
+                """effect ka_iov:
+  target = parameter ka
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+  route = oral
+""",
+            )
+        )

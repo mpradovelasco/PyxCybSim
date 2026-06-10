@@ -17,8 +17,17 @@ from .dynamic import (
     ExperimentSpecDynamicExecutionError,
     execute_dynamic_experiment,
 )
+from .iov import (
+    ExperimentSpecIOVExecutionError,
+    materialize_iov_occasion_cases,
+    require_supported_iov_execution,
+)
 from .ir import ExecutionMode, ExperimentSpec
 from .lowering import LoweredExperiment, lower_experiment_spec
+from .lti_cases import (
+    ExperimentSpecLTICaseExecutionError,
+    execute_lti_materialized_cases,
+)
 from .metrics import (
     ExperimentMetricArtifact,
     ExperimentSpecMetricError,
@@ -27,6 +36,11 @@ from .metrics import (
     unsupported_metric_names,
 )
 from .parser import parse_experiment_spec, parse_experiment_spec_file
+from .summaries import (
+    ExperimentSpecSummaryError,
+    ExperimentSummaryArtifact,
+    build_experiment_summary_artifacts,
+)
 
 
 class ExperimentSpecExecutionError(ExperimentSpecError):
@@ -45,6 +59,7 @@ class ExperimentRunResult:
     dataset_artifacts: Mapping[str, ExperimentDatasetArtifact] = field(default_factory=dict)
     metrics: Mapping[str, Any] = field(default_factory=dict)
     metric_artifacts: Mapping[str, ExperimentMetricArtifact] = field(default_factory=dict)
+    summary_artifacts: Mapping[str, ExperimentSummaryArtifact] = field(default_factory=dict)
     materialized_cases: tuple[MaterializedExperimentCase, ...] = ()
 
     def __post_init__(self) -> None:
@@ -61,6 +76,11 @@ class ExperimentRunResult:
             self,
             "metric_artifacts",
             MappingProxyType(dict(self.metric_artifacts)),
+        )
+        object.__setattr__(
+            self,
+            "summary_artifacts",
+            MappingProxyType(dict(self.summary_artifacts)),
         )
         object.__setattr__(self, "materialized_cases", tuple(self.materialized_cases))
 
@@ -91,9 +111,17 @@ def run_experiment_spec(
     """Prepare and execute an experiment through the existing ``run_study`` path."""
 
     lowered = prepare_experiment(spec_or_text, source_name=source_name, validate=validate)
+    try:
+        require_supported_iov_execution(lowered)
+    except ExperimentSpecIOVExecutionError as exc:
+        raise ExperimentSpecExecutionError(str(exc)) from exc
     base_meta = {"experimentspec_provenance": dict(lowered.provenance)}
     if lowered.model_contract.model_kind in {"nonlinear", "hybrid"}:
         materialized_cases = materialize_experiment_cases(lowered, base_meta=base_meta)
+        try:
+            materialized_cases = materialize_iov_occasion_cases(lowered, materialized_cases)
+        except ExperimentSpecIOVExecutionError as exc:
+            raise ExperimentSpecExecutionError(str(exc)) from exc
         try:
             outcomes = execute_dynamic_experiment(lowered, materialized_cases)
         except ExperimentSpecDynamicExecutionError as exc:
@@ -131,6 +159,11 @@ def run_experiment_spec(
                 f"{lowered.spec.name!r}: {exc}"
             ) from exc
         metrics = {name: artifact.data for name, artifact in metric_artifacts.items()}
+        summary_artifacts = build_experiment_summary_artifacts(
+            lowered.summary_specs,
+            artifacts,
+            metric_artifacts,
+        )
         return ExperimentRunResult(
             spec=lowered.spec,
             lowered=lowered,
@@ -140,6 +173,7 @@ def run_experiment_spec(
             dataset_artifacts=artifacts,
             metrics=metrics,
             metric_artifacts=metric_artifacts,
+            summary_artifacts=summary_artifacts,
             materialized_cases=materialized_cases,
         )
     _require_executable_experiment(lowered)
@@ -159,6 +193,11 @@ def run_experiment_spec(
                 f"Could not compute declared metrics for experiment {lowered.spec.name!r}: {exc}"
             ) from exc
         metrics = {name: artifact.data for name, artifact in metric_artifacts.items()}
+        summary_artifacts = build_experiment_summary_artifacts(
+            lowered.summary_specs,
+            {},
+            metric_artifacts,
+        )
         provenance = dict(lowered.provenance)
         provenance["execution_backend"] = "metrics_only"
         return ExperimentRunResult(
@@ -170,7 +209,25 @@ def run_experiment_spec(
             dataset_artifacts={},
             metrics=metrics,
             metric_artifacts=metric_artifacts,
+            summary_artifacts=summary_artifacts,
             materialized_cases=materialized_cases,
+        )
+    if lowered.iov_effect_specs:
+        try:
+            materialized_cases = materialize_iov_occasion_cases(lowered, materialized_cases)
+            outcomes = execute_lti_materialized_cases(lowered, materialized_cases)
+        except (ExperimentSpecIOVExecutionError, ExperimentSpecLTICaseExecutionError) as exc:
+            raise ExperimentSpecExecutionError(str(exc)) from exc
+        if not outcomes:
+            raise ExperimentSpecExecutionError(
+                f"Experiment {lowered.spec.name!r} produced no outcomes through "
+                "the materialized-case LTI IOV bridge."
+            )
+        return _lti_run_result(
+            lowered,
+            outcomes,
+            materialized_cases=materialized_cases,
+            execution_backend="run_cases_lti_iov",
         )
     run_study = importlib.import_module("core.scenarios.study_api").run_study
     try:
@@ -191,8 +248,23 @@ def run_experiment_spec(
         raise ExperimentSpecExecutionError(
             f"Experiment {lowered.spec.name!r} produced no outcomes through run_study."
         )
+    return _lti_run_result(
+        lowered,
+        outcomes,
+        materialized_cases=materialized_cases,
+        execution_backend="run_study",
+    )
+
+
+def _lti_run_result(
+    lowered: LoweredExperiment,
+    outcomes: Any,
+    *,
+    materialized_cases: tuple[MaterializedExperimentCase, ...],
+    execution_backend: str,
+) -> ExperimentRunResult:
     provenance = dict(lowered.provenance)
-    provenance["execution_backend"] = "run_study"
+    provenance["execution_backend"] = execution_backend
     artifacts = build_experiment_dataset_artifacts(lowered, outcomes)
     datasets = {
         name: artifact.tables["data"]
@@ -214,6 +286,11 @@ def run_experiment_spec(
             f"Could not compute declared metrics for experiment {lowered.spec.name!r}: {exc}"
         ) from exc
     metrics = {name: artifact.data for name, artifact in metric_artifacts.items()}
+    summary_artifacts = build_experiment_summary_artifacts(
+        lowered.summary_specs,
+        artifacts,
+        metric_artifacts,
+    )
     return ExperimentRunResult(
         spec=lowered.spec,
         lowered=lowered,
@@ -223,6 +300,7 @@ def run_experiment_spec(
         dataset_artifacts=artifacts,
         metrics=metrics,
         metric_artifacts=metric_artifacts,
+        summary_artifacts=summary_artifacts,
         materialized_cases=materialized_cases,
     )
 
@@ -322,6 +400,8 @@ __all__ = [
     "ExperimentSpecDynamicExecutionError",
     "ExperimentSpecExecutionError",
     "ExperimentSpecMetricError",
+    "ExperimentSpecSummaryError",
+    "ExperimentSummaryArtifact",
     "prepare_experiment",
     "run_experiment_spec",
     "run_experiment_spec_file",

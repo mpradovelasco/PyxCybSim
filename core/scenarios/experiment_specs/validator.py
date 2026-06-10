@@ -15,6 +15,7 @@ from .diagnostics import (
     SourceLocation,
     SourceSpan,
 )
+from .expressions import ExperimentSpecExpressionError, iter_symbols, parse_expr
 from .ir import (
     CovariateDecl,
     DatasetSourceKind,
@@ -30,11 +31,16 @@ from .ir import (
     ExperimentEngine,
     ExperimentSpec,
     ExpressionDecl,
+    IOVDistributionKind,
+    IOVTransformKind,
     MetricKind,
     MetricSourceKind,
     ModelKind,
     OutputSourceKind,
     PopulationCovariateDecl,
+    ResidualErrorKind,
+    SummarySourceKind,
+    SummaryStatisticKind,
     TimeGridKind,
 )
 
@@ -63,6 +69,8 @@ _SUPPORTED_DATASET_KINDS = {
     "nonmem_events",
     "pknca_tables",
 }
+_SUPPORTED_SUMMARY_STATISTICS = {item.value for item in SummaryStatisticKind}
+_SUPPORTED_SUMMARY_VALUE_COLUMNS = {"VALUE", "OBS_VALUE"}
 _SCALAR_METADATA_TYPES = (str, int, float, bool)
 _SUPPORTED_VERSIONS = {"0.1", "0.1.1", "0.2", "0.3", "0.4"}
 _DATASET_METRIC_KINDS = {
@@ -216,6 +224,9 @@ def validate_experiment_spec(spec: ExperimentSpec) -> ValidationReport:
     output_names = _validate_outputs(spec, issues)
     dataset_kinds, dataset_variables = _validate_datasets(spec, output_names, issues)
     _validate_metrics(spec, dataset_kinds, dataset_variables, issues)
+    _validate_summaries(spec, issues)
+    _validate_residual_errors(spec, dataset_kinds, dataset_variables, issues)
+    _validate_iov(spec, issues)
     _validate_metrics_only_mode(spec, issues)
     _validate_population(spec, issues)
     _validate_metadata(spec.meta, "Experiment metadata", issues, section="META")
@@ -1355,9 +1366,62 @@ def _validate_datasets(
                     f"Dataset {dataset.name!r} {field_name} must be boolean.",
                     section="DATASETS",
                 )
-        for value in (dataset.observations, dataset.obs_var, dataset.conc_var):
+        value_column = getattr(dataset, "value_column", "VALUE")
+        if value_column not in {"VALUE", "OBS_VALUE"}:
+            issues.error(
+                f"Dataset {dataset.name!r} value_column must be VALUE or OBS_VALUE.",
+                section="DATASETS",
+            )
+        target_cmt = getattr(dataset, "target_cmt", {})
+        if target_cmt:
+            for target, cmt in target_cmt.items():
+                if not isinstance(target, str) or not target:
+                    issues.error(
+                        f"Dataset {dataset.name!r} target_cmt contains an empty target.",
+                        section="DATASETS",
+                    )
+                if not isinstance(cmt, int) or isinstance(cmt, bool) or cmt <= 0:
+                    issues.error(
+                        f"Dataset {dataset.name!r} target_cmt for target {target!r} "
+                        "must be a positive integer.",
+                        section="DATASETS",
+                    )
+        for value in (
+            dataset.observations,
+            getattr(dataset, "events", None),
+            dataset.obs_var,
+            dataset.conc_var,
+        ):
             if value is not None:
                 _reject_dataset_reserved_name(value, "Dataset reference", issues)
+        if dataset.kind not in {"nonmem_events", "pknca_tables"}:
+            unsupported_export_options = []
+            if getattr(dataset, "events", None) is not None:
+                unsupported_export_options.append("events")
+            if value_column != "VALUE":
+                unsupported_export_options.append("value_column")
+            if target_cmt:
+                unsupported_export_options.append("target_cmt")
+            if unsupported_export_options:
+                issues.error(
+                    f"Dataset {dataset.name!r} kind {dataset.kind!r} does not support "
+                    f"dynamic export option(s): {', '.join(unsupported_export_options)}.",
+                    section="DATASETS",
+                )
+        elif not dynamic_dataset:
+            unsupported_lti_options = []
+            if getattr(dataset, "events", None) is not None:
+                unsupported_lti_options.append("events")
+            if value_column != "VALUE":
+                unsupported_lti_options.append("value_column")
+            if target_cmt:
+                unsupported_lti_options.append("target_cmt")
+            if unsupported_lti_options:
+                issues.error(
+                    f"Dataset {dataset.name!r} kind {dataset.kind!r} supports option(s) "
+                    f"{', '.join(unsupported_lti_options)} only for dynamic V0.9 export.",
+                    section="DATASETS",
+                )
         if dataset.kind in {"nonmem_events", "pknca_tables"}:
             _validate_derived_dataset(dataset, kinds, variable_names, issues)
         kinds[dataset.name] = dataset.kind
@@ -1386,10 +1450,13 @@ def _validate_dynamic_events_dataset(dataset: Any, issues: _Issues) -> None:
         "include_failed": dataset.include_failed,
         "include_dose_events": dataset.include_dose_events,
         "observations": dataset.observations is not None,
+        "events": getattr(dataset, "events", None) is not None,
         "obs_var": dataset.obs_var is not None,
         "conc_var": dataset.conc_var is not None,
+        "value_column": getattr(dataset, "value_column", "VALUE") != "VALUE",
         "id_col": dataset.id_col != "ID",
         "time_col": dataset.time_col != "TIME",
+        "target_cmt": bool(getattr(dataset, "target_cmt", {})),
         "include_tag": not dataset.include_tag,
         "expand_addl": dataset.expand_addl,
         "require_exportable_regimen": not dataset.require_exportable_regimen,
@@ -1579,6 +1646,472 @@ def _validate_metrics(
                 _validate_moment_metric(metric, dataset_kinds, issues)
 
 
+def _validate_summaries(
+    spec: ExperimentSpec,
+    issues: _Issues,
+) -> None:
+    if not spec.summaries:
+        return
+    if spec.version != "0.4":
+        issues.error(
+            f"SUMMARIES is supported in .experimentspec VERSION: 0.4, not {spec.version}.",
+            section="SUMMARIES",
+        )
+    names: set[str] = set()
+    for summary in spec.summaries:
+        if _require_nonempty(
+            summary.name,
+            "Summary declaration name must be non-empty.",
+            issues,
+            "SUMMARIES",
+        ):
+            _check_duplicate(summary.name, names, "summary", issues, "SUMMARIES")
+        source_kind = _enum_value(summary.source_kind)
+        if source_kind not in {item.value for item in SummarySourceKind}:
+            issues.error(
+                f"Summary {summary.name!r} has unsupported source kind {source_kind!r}.",
+                section="SUMMARIES",
+            )
+            continue
+        _require_nonempty(
+            summary.source_name,
+            f"Summary {summary.name!r} source name must be non-empty.",
+            issues,
+            "SUMMARIES",
+        )
+        if not summary.group_by:
+            issues.error(
+                f"Summary {summary.name!r} requires non-empty group_by.",
+                section="SUMMARIES",
+            )
+        if not summary.statistics:
+            issues.error(
+                f"Summary {summary.name!r} requires non-empty statistics.",
+                section="SUMMARIES",
+            )
+        for statistic in summary.statistics:
+            statistic_value = _enum_value(statistic)
+            if statistic_value not in _SUPPORTED_SUMMARY_STATISTICS:
+                issues.error(
+                    f"Summary {summary.name!r} has unsupported statistic {statistic_value!r}.",
+                    section="SUMMARIES",
+                )
+        if source_kind == SummarySourceKind.DATASET.value:
+            _validate_dataset_summary(summary, issues)
+        elif source_kind == SummarySourceKind.METRIC.value:
+            _validate_metric_summary(summary, issues)
+        _validate_summary_forbidden_inputs(summary, issues)
+
+
+def _validate_dataset_summary(summary: Any, issues: _Issues) -> None:
+    _require_nonempty(
+        summary.variable,
+        f"Dataset summary {summary.name!r} requires variable.",
+        issues,
+        "SUMMARIES",
+    )
+    value_column = summary.value_column or "VALUE"
+    if value_column not in _SUPPORTED_SUMMARY_VALUE_COLUMNS:
+        issues.error(
+            f"Dataset summary {summary.name!r} value_column {value_column!r} is not "
+            "supported; expected VALUE or OBS_VALUE.",
+            section="SUMMARIES",
+        )
+
+
+def _validate_metric_summary(summary: Any, issues: _Issues) -> None:
+    if summary.variable is not None:
+        issues.error(
+            f"Metric summary {summary.name!r} must not declare variable in V0.8 phase 7.",
+            section="SUMMARIES",
+        )
+    if summary.value_column is not None:
+        issues.error(
+            f"Metric summary {summary.name!r} must not declare value_column in V0.8 phase 7.",
+            section="SUMMARIES",
+        )
+
+
+def _validate_summary_forbidden_inputs(summary: Any, issues: _Issues) -> None:
+    values: list[tuple[str, object]] = [
+        ("source_name", summary.source_name),
+        ("variable", summary.variable),
+        ("value_column", summary.value_column),
+        *[(f"group_by {index}", value) for index, value in enumerate(summary.group_by)],
+        *[(f"statistic {index}", value) for index, value in enumerate(summary.statistics)],
+    ]
+    for label, value in values:
+        if value is not None:
+            _validate_no_forbidden_input(
+                value,
+                f"Summary {summary.name!r} {label}",
+                issues,
+                section="SUMMARIES",
+            )
+
+
+def _validate_residual_errors(
+    spec: ExperimentSpec,
+    dataset_kinds: Mapping[str, str],
+    dataset_variables: Mapping[str, set[str]],
+    issues: _Issues,
+) -> None:
+    if not spec.residual_errors:
+        return
+    if spec.version != "0.4":
+        issues.error(
+            f"RESIDUAL_ERROR is supported in .experimentspec VERSION: 0.4, not {spec.version}.",
+            section="RESIDUAL_ERROR",
+        )
+    names: set[str] = set()
+    for error in spec.residual_errors:
+        if _require_nonempty(
+            error.name,
+            "Residual-error declaration name must be non-empty.",
+            issues,
+            "RESIDUAL_ERROR",
+        ):
+            _check_duplicate(error.name, names, "residual error", issues, "RESIDUAL_ERROR")
+        dataset = error.applies_to_dataset
+        variable = error.applies_to_variable
+        _require_nonempty(
+            dataset,
+            f"Residual-error {error.name!r} applies_to dataset must be non-empty.",
+            issues,
+            "RESIDUAL_ERROR",
+        )
+        _require_nonempty(
+            variable,
+            f"Residual-error {error.name!r} applies_to variable must be non-empty.",
+            issues,
+            "RESIDUAL_ERROR",
+        )
+        kind = _enum_value(error.kind)
+        if kind not in {item.value for item in ResidualErrorKind}:
+            issues.error(
+                f"Residual-error {error.name!r} has unsupported kind {kind!r}.",
+                section="RESIDUAL_ERROR",
+            )
+            continue
+        if dataset in dataset_kinds:
+            if dataset_kinds[dataset] != "long":
+                issues.error(
+                    f"Residual-error {error.name!r} targets dataset {dataset!r} of kind "
+                    f"{dataset_kinds[dataset]!r}; expected kind 'long'.",
+                    section="RESIDUAL_ERROR",
+                )
+            elif variable and variable not in dataset_variables.get(dataset, set()):
+                issues.error(
+                    f"Residual-error {error.name!r} targets unknown variable {variable!r} "
+                    f"in dataset {dataset!r}. Available variables: "
+                    f"{_available(tuple(sorted(dataset_variables.get(dataset, set()))))}.",
+                    section="RESIDUAL_ERROR",
+                )
+        _validate_residual_error_kind_requirements(error, kind, issues)
+        _validate_residual_error_seed(error, issues)
+        for label, value in (
+            ("sigma_add", error.sigma_add),
+            ("sigma_prop", error.sigma_prop),
+            ("sigma_log", error.sigma_log),
+            ("seed", error.seed),
+        ):
+            if value is not None:
+                _validate_no_forbidden_input(
+                    value,
+                    f"Residual-error {error.name!r} {label}",
+                    issues,
+                    section="RESIDUAL_ERROR",
+                )
+
+
+def _validate_residual_error_kind_requirements(error: Any, kind: str, issues: _Issues) -> None:
+    required = {
+        ResidualErrorKind.NONE.value: (),
+        ResidualErrorKind.ADDITIVE.value: ("sigma_add",),
+        ResidualErrorKind.PROPORTIONAL.value: ("sigma_prop",),
+        ResidualErrorKind.COMBINED.value: ("sigma_add", "sigma_prop"),
+        ResidualErrorKind.LOGNORMAL.value: ("sigma_log",),
+    }[kind]
+    provided = {
+        "sigma_add": error.sigma_add,
+        "sigma_prop": error.sigma_prop,
+        "sigma_log": error.sigma_log,
+    }
+    for field_name in required:
+        if provided[field_name] is None:
+            issues.error(
+                f"Residual-error {error.name!r} kind {kind!r} requires {field_name}.",
+                section="RESIDUAL_ERROR",
+            )
+    if kind == ResidualErrorKind.NONE.value:
+        extras = tuple(name for name, value in provided.items() if value is not None)
+        if extras:
+            issues.error(
+                f"Residual-error {error.name!r} kind 'none' does not accept sigma field(s): "
+                f"{', '.join(extras)}.",
+                section="RESIDUAL_ERROR",
+            )
+    for field_name, value in provided.items():
+        if value is None:
+            continue
+        numeric = _finite_leading_float(value)
+        if numeric is None:
+            issues.error(
+                f"Residual-error {error.name!r} {field_name} must be finite.",
+                section="RESIDUAL_ERROR",
+            )
+        elif numeric < 0.0:
+            issues.error(
+                f"Residual-error {error.name!r} {field_name} must be non-negative.",
+                section="RESIDUAL_ERROR",
+            )
+
+
+def _validate_residual_error_seed(error: Any, issues: _Issues) -> None:
+    if error.seed is None:
+        return
+    if isinstance(error.seed, bool):
+        numeric = None
+    elif isinstance(error.seed, int):
+        numeric = error.seed
+    elif isinstance(error.seed, float) and math.isfinite(error.seed) and error.seed.is_integer():
+        numeric = int(error.seed)
+    elif isinstance(error.seed, str):
+        stripped = error.seed.strip()
+        numeric = int(stripped) if re.fullmatch(r"[+-]?\d+", stripped) else None
+    else:
+        numeric = None
+    if numeric is None:
+        issues.error(
+            f"Residual-error {error.name!r} seed must be a finite integer.",
+            section="RESIDUAL_ERROR",
+        )
+
+
+def _validate_iov(spec: ExperimentSpec, issues: _Issues) -> None:
+    if not spec.occasions and not spec.iov_effects:
+        return
+    if spec.version != "0.4":
+        issues.error(
+            f"OCCASIONS/IOV are supported in .experimentspec VERSION: 0.4, not {spec.version}.",
+            section="IOV",
+        )
+    occasion_names = _validate_occasions(spec, issues)
+    _validate_iov_effects(spec, occasion_names, issues)
+
+
+def _validate_occasions(spec: ExperimentSpec, issues: _Issues) -> set[str]:
+    names: set[str] = set()
+    for occasion in spec.occasions:
+        if _require_nonempty(
+            occasion.name,
+            "Occasion declaration name must be non-empty.",
+            issues,
+            "OCCASIONS",
+        ):
+            _check_duplicate(occasion.name, names, "occasion", issues, "OCCASIONS")
+        labels: set[str] = set()
+        intervals: list[tuple[float, float, str]] = []
+        if not occasion.intervals:
+            issues.error(
+                f"Occasion {occasion.name!r} requires at least one interval.",
+                section="OCCASIONS",
+            )
+        for interval in occasion.intervals:
+            if _require_nonempty(
+                interval.label,
+                f"Occasion {occasion.name!r} interval label must be non-empty.",
+                issues,
+                "OCCASIONS",
+            ):
+                _check_duplicate(
+                    interval.label,
+                    labels,
+                    "occasion interval",
+                    issues,
+                    "OCCASIONS",
+                )
+            if interval.unit is None:
+                issues.error(
+                    f"Occasion {occasion.name!r} interval {interval.label!r} must include "
+                    "a time unit.",
+                    section="OCCASIONS",
+                )
+                continue
+            start = _time_quantity_magnitude(
+                interval.start,
+                spec.units.time,
+                f"Occasion {occasion.name!r} interval {interval.label!r} start",
+                issues,
+                section="OCCASIONS",
+            )
+            end = _time_quantity_magnitude(
+                interval.end,
+                spec.units.time,
+                f"Occasion {occasion.name!r} interval {interval.label!r} end",
+                issues,
+                section="OCCASIONS",
+            )
+            if start is None or end is None:
+                continue
+            if end <= start:
+                issues.error(
+                    f"Occasion {occasion.name!r} interval {interval.label!r} end must be "
+                    "greater than start.",
+                    section="OCCASIONS",
+                )
+            intervals.append((start, end, interval.label))
+            _validate_no_forbidden_input(
+                interval.start,
+                f"Occasion {occasion.name!r} interval {interval.label!r} start",
+                issues,
+                section="OCCASIONS",
+            )
+            _validate_no_forbidden_input(
+                interval.end,
+                f"Occasion {occasion.name!r} interval {interval.label!r} end",
+                issues,
+                section="OCCASIONS",
+            )
+        for left, right in zip(
+            sorted(intervals, key=lambda item: (item[0], item[1], item[2])),
+            sorted(intervals, key=lambda item: (item[0], item[1], item[2]))[1:],
+            strict=False,
+        ):
+            if right[0] < left[1]:
+                issues.error(
+                    f"Occasion {occasion.name!r} intervals {left[2]!r} and {right[2]!r} overlap.",
+                    section="OCCASIONS",
+                )
+    return names
+
+
+def _validate_iov_effects(
+    spec: ExperimentSpec,
+    occasion_names: set[str],
+    issues: _Issues,
+) -> None:
+    names: set[str] = set()
+    for effect in spec.iov_effects:
+        if _require_nonempty(effect.name, "IOV effect name must be non-empty.", issues, "IOV"):
+            _check_duplicate(effect.name, names, "IOV effect", issues, "IOV")
+        if effect.occasion not in occasion_names:
+            issues.error(
+                f"IOV effect {effect.name!r} references unknown occasion {effect.occasion!r}. "
+                f"Available occasions: {_available(tuple(sorted(occasion_names)))}.",
+                section="IOV",
+            )
+        if effect.target_kind != "parameter":
+            issues.error(
+                f"IOV effect {effect.name!r} target kind {effect.target_kind!r} is not "
+                "supported; V0.8 phase 5 supports target = parameter <name> only.",
+                section="IOV",
+            )
+        _require_nonempty(
+            effect.target_name,
+            f"IOV effect {effect.name!r} target parameter must be non-empty.",
+            issues,
+            "IOV",
+        )
+        distribution_kind = _enum_value(effect.distribution.kind)
+        if distribution_kind != IOVDistributionKind.NORMAL.value.lower():
+            issues.error(
+                f"IOV effect {effect.name!r} distribution must be Normal.",
+                section="IOV",
+            )
+        _validate_iov_dimensionless_distribution_value(
+            effect.name,
+            "mean",
+            effect.distribution.mean,
+            allow_zero=True,
+            issues=issues,
+        )
+        _validate_iov_dimensionless_distribution_value(
+            effect.name,
+            "sigma",
+            effect.distribution.sigma,
+            allow_zero=True,
+            issues=issues,
+        )
+        sigma = _finite_leading_float(effect.distribution.sigma)
+        if sigma is not None and sigma < 0.0:
+            issues.error(
+                f"IOV effect {effect.name!r} distribution sigma must be non-negative.",
+                section="IOV",
+            )
+        transform = _enum_value(effect.transform)
+        if transform != IOVTransformKind.LOGNORMAL.value:
+            issues.error(
+                f"IOV effect {effect.name!r} transform must be 'lognormal'.",
+                section="IOV",
+            )
+        _validate_iov_seed(effect, issues)
+        for label, value in (
+            ("target", effect.target_name),
+            ("occasion", effect.occasion),
+            ("distribution mean", effect.distribution.mean),
+            ("distribution sigma", effect.distribution.sigma),
+            ("seed", effect.seed),
+            ("metadata", effect.metadata),
+        ):
+            if value is not None:
+                _validate_no_forbidden_input(
+                    value,
+                    f"IOV effect {effect.name!r} {label}",
+                    issues,
+                    section="IOV",
+                )
+
+
+def _validate_iov_dimensionless_distribution_value(
+    effect_name: str,
+    field_name: str,
+    value: object,
+    *,
+    allow_zero: bool,
+    issues: _Issues,
+) -> None:
+    numeric = _finite_leading_float(value)
+    if numeric is None:
+        issues.error(
+            f"IOV effect {effect_name!r} distribution {field_name} must be finite.",
+            section="IOV",
+        )
+        return
+    if not allow_zero and numeric <= 0.0:
+        issues.error(
+            f"IOV effect {effect_name!r} distribution {field_name} must be positive.",
+            section="IOV",
+        )
+    unit = _textual_unit(value)
+    if unit:
+        issues.error(
+            f"IOV effect {effect_name!r} distribution {field_name} must be dimensionless.",
+            section="IOV",
+        )
+
+
+def _validate_iov_seed(effect: Any, issues: _Issues) -> None:
+    if effect.seed is None:
+        return
+    if isinstance(effect.seed, bool):
+        numeric = None
+    elif isinstance(effect.seed, int):
+        numeric = effect.seed
+    elif isinstance(effect.seed, float) and math.isfinite(effect.seed) and effect.seed.is_integer():
+        numeric = int(effect.seed)
+    elif isinstance(effect.seed, str):
+        stripped = effect.seed.strip()
+        numeric = int(stripped) if re.fullmatch(r"[+-]?\d+", stripped) else None
+    else:
+        numeric = None
+    if numeric is None:
+        issues.error(
+            f"IOV effect {effect.name!r} seed must be a finite integer.",
+            section="IOV",
+        )
+
+
 def _validate_metric_common_fields(metric: Any, issues: _Issues) -> None:
     group_names: set[str] = set()
     for group in metric.group_by:
@@ -1618,6 +2151,12 @@ def _validate_metric_common_fields(metric: Any, issues: _Issues) -> None:
         metric.options, f"Metric {metric.name!r}", issues, section="METRICS"
     )
     _validate_no_callable(metric.options, f"Metric {metric.name!r}", issues)
+    if "value_column" in metric.options:
+        issues.error(
+            f"Metric {metric.name!r} option 'value_column' is reserved for a future noisy "
+            "metric policy and is not supported in V0.8 phase 2.",
+            section="METRICS",
+        )
 
 
 def _validate_dataset_metric(
@@ -2429,7 +2968,14 @@ def _validate_population_expression(
             f"Population parameter {parameter_name!r} uses disallowed function {function!r}.",
             section="POPULATION",
         )
-    references = set(expression.referenced_names) or set(_EXPRESSION_NAME.findall(source))
+    try:
+        references = set(iter_symbols(parse_expr(source.replace("^", "**"))))
+    except ExperimentSpecExpressionError as exc:
+        issues.error(
+            f"Population parameter {parameter_name!r} expression contains unsupported syntax: {exc}",
+            section="POPULATION",
+        )
+        references = set(expression.referenced_names) or set(_EXPRESSION_NAME.findall(source))
     unknown = references - known_names - unit_names - _ALLOWED_EXPRESSION_FUNCTIONS
     if unknown:
         issues.error(
@@ -2550,8 +3096,42 @@ def _same_textual_unit(left: object, right: object) -> bool:
     return left_unit == right_unit
 
 
+def _textual_unit(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    return _LEADING_FLOAT.sub("", value, count=1).strip()
+
+
+def _time_quantity_magnitude(
+    value: object,
+    target_unit: str,
+    label: str,
+    issues: _Issues,
+    *,
+    section: str,
+) -> float | None:
+    try:
+        units = __import__("core.ownSetting.units", fromlist=["ureg"])
+        quantity = units.ureg.Quantity(value).to(target_unit)
+        numeric = float(quantity.magnitude)
+    except Exception:
+        issues.error(
+            f"{label} must be a finite time quantity compatible with {target_unit!r}.",
+            section=section,
+        )
+        return None
+    if not math.isfinite(numeric):
+        issues.error(f"{label} must be finite.", section=section)
+        return None
+    return numeric
+
+
 def _enum_value(value: object) -> str:
     return str(getattr(value, "value", value)).lower()
+
+
+def _available(names: tuple[str, ...]) -> str:
+    return ", ".join(names) if names else "<none>"
 
 
 def _is_metrics_only(spec: ExperimentSpec) -> bool:

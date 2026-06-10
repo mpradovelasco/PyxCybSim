@@ -174,8 +174,6 @@ def test_parser_preserves_covariate_population_and_distribution_order() -> None:
     assert spec.population.parameters[0].expression.referenced_names == (
         "CL_pop",
         "WT",
-        "kg",
-        "exp",
         "eta_CL",
     )
 
@@ -413,7 +411,7 @@ def test_model_bound_population_rejects_source_name_collision_with_model_paramet
     expression = replace(
         spec.population.parameters[0].expression,
         source="CL * (WT / 70 kg)^0.75 * exp(eta_CL)",
-        referenced_names=("CL", "WT", "kg", "exp", "eta_CL"),
+        referenced_names=("CL", "WT", "eta_CL"),
     )
     parameter = replace(spec.population.parameters[0], expression=expression)
     population = replace(

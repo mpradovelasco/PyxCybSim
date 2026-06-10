@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 from types import MappingProxyType
 
 import numpy as np
@@ -469,3 +469,337 @@ def test_referenced_model_is_imported_only_when_lowering_is_called() -> None:
     result = subprocess.run([sys.executable, "-c", code], check=False)
 
     assert result.returncode == 0
+
+
+def _residual_lowering_spec() -> str:
+    return """\
+EXPERIMENT: ResidualLowering
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+
+DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Depot = state:Depot unit=mol
+
+RESIDUAL_ERROR:
+error depot_err:
+  applies_to = dataset observations variable Depot
+  kind = combined
+  sigma_add = 0.01 mol
+  sigma_prop = 0.10
+  seed = 12345
+"""
+
+
+def test_residual_error_lowers_to_inert_descriptor() -> None:
+    lowered = lower_experiment_spec(parse_experiment_spec(_residual_lowering_spec()))
+
+    assert len(lowered.residual_error_specs) == 1
+    residual = lowered.residual_error_specs[0]
+    assert residual.name == "depot_err"
+    assert residual.target_dataset == "observations"
+    assert residual.target_variable == "Depot"
+    assert residual.kind == "combined"
+    assert residual.sigma_add == pytest.approx(0.01)
+    assert residual.sigma_add_unit == "mol"
+    assert residual.sigma_prop == pytest.approx(0.10)
+    assert residual.sigma_log is None
+    assert residual.seed == 12345
+    assert residual.provenance["source_order"] == 0
+    for forbidden in ("rng", "epsilons", "dataset", "table", "model", "runtime", "callable"):
+        assert not hasattr(residual, forbidden)
+
+
+def test_residual_error_lowered_descriptor_is_immutable() -> None:
+    residual = lower_experiment_spec(
+        parse_experiment_spec(_residual_lowering_spec())
+    ).residual_error_specs[0]
+
+    with pytest.raises(FrozenInstanceError):
+        residual.seed = 99  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        residual.provenance["source_order"] = 1
+
+
+def _iov_lowering_spec() -> str:
+    return """\
+EXPERIMENT: IOVLowering
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 48 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+
+OCCASIONS:
+occasion period:
+  intervals:
+    occ1 = [0, 1) day
+    occ2 = [1, 2) day
+
+IOV:
+effect f_iov:
+  target = parameter F
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+  seed = 222
+"""
+
+
+def test_iov_lowers_to_inert_descriptors() -> None:
+    lowered = lower_experiment_spec(parse_experiment_spec(_iov_lowering_spec()))
+
+    assert len(lowered.occasion_specs) == 1
+    occasion = lowered.occasion_specs[0]
+    assert occasion.name == "period"
+    assert tuple(interval.label for interval in occasion.intervals) == ("occ1", "occ2")
+    assert occasion.intervals[0].start == pytest.approx(0.0)
+    assert occasion.intervals[0].end == pytest.approx(24.0)
+    assert occasion.intervals[0].unit == "h"
+    assert occasion.intervals[0].provenance["interval_order"] == 0
+    assert len(lowered.iov_effect_specs) == 1
+    effect = lowered.iov_effect_specs[0]
+    assert effect.name == "f_iov"
+    assert effect.target_parameter == "F"
+    assert effect.occasion == "period"
+    assert effect.distribution == "Normal"
+    assert effect.mean == pytest.approx(0.0)
+    assert effect.sigma == pytest.approx(0.2)
+    assert effect.transform == "lognormal"
+    assert effect.seed == 222
+    assert effect.provenance["source_order"] == 0
+    for descriptor in (occasion, occasion.intervals[0], effect):
+        for forbidden in (
+            "rng",
+            "eta",
+            "etas",
+            "case",
+            "cases",
+            "dataset",
+            "metric",
+            "runtime",
+            "model",
+            "callable",
+        ):
+            assert not hasattr(descriptor, forbidden)
+
+
+def test_iov_lowered_descriptors_are_immutable() -> None:
+    lowered = lower_experiment_spec(parse_experiment_spec(_iov_lowering_spec()))
+    occasion = lowered.occasion_specs[0]
+    effect = lowered.iov_effect_specs[0]
+
+    with pytest.raises(FrozenInstanceError):
+        effect.seed = 999  # type: ignore[misc]
+    with pytest.raises(FrozenInstanceError):
+        occasion.intervals[0].end = 99.0  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        effect.provenance["source_order"] = 1
+
+
+def _summary_lowering_spec() -> str:
+    return """\
+EXPERIMENT: SummaryLowering
+VERSION: 0.4
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+MD = 0 mol
+MR = 0 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN depot:
+  bolus dose:
+    target_state = Depot
+    time = 0 h
+    amount = 1e-9 mol
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = depot
+
+EXECUTION:
+engine = lin
+backend = serial
+
+DATASETS:
+dataset observations:
+  kind = long
+  meta_cols = [arm]
+  variables:
+    Depot = state:Depot unit=mol
+
+METRICS:
+metric auc_depot:
+  kind = auc
+  source = dataset observations
+  variable = Depot
+  group_by = [CASE_IDX, ID]
+
+RESIDUAL_ERROR:
+error depot_err:
+  applies_to = dataset observations variable Depot
+  kind = proportional
+  sigma_prop = 0.10
+
+SUMMARIES:
+summary depot_summary:
+  source = dataset observations
+  variable = Depot
+  value_column = OBS_VALUE
+  group_by = [TIME, arm]
+  statistics = [n, mean, sd]
+
+summary auc_summary:
+  source = metric auc_depot
+  group_by = [CASE_IDX]
+  statistics = [n, median, p05, p95]
+"""
+
+
+def test_summaries_lower_to_inert_descriptors() -> None:
+    lowered = lower_experiment_spec(parse_experiment_spec(_summary_lowering_spec()))
+
+    assert tuple(summary.name for summary in lowered.summary_specs) == (
+        "depot_summary",
+        "auc_summary",
+    )
+    dataset_summary = lowered.summary_specs[0]
+    assert dataset_summary.source_kind == "dataset"
+    assert dataset_summary.source_name == "observations"
+    assert dataset_summary.variable == "Depot"
+    assert dataset_summary.value_column == "OBS_VALUE"
+    assert dataset_summary.group_by == ("TIME", "arm")
+    assert dataset_summary.statistics == ("n", "mean", "sd")
+    assert dataset_summary.provenance["source_order"] == 0
+    metric_summary = lowered.summary_specs[1]
+    assert metric_summary.source_kind == "metric"
+    assert metric_summary.source_name == "auc_depot"
+    assert metric_summary.variable is None
+    assert metric_summary.value_column == "VALUE"
+    assert metric_summary.group_by == ("CASE_IDX",)
+    assert metric_summary.statistics == ("n", "median", "p05", "p95")
+    for summary in lowered.summary_specs:
+        for forbidden in (
+            "dataframe",
+            "table",
+            "tables",
+            "result",
+            "groupby",
+            "computed",
+            "runtime",
+            "model",
+            "callable",
+        ):
+            assert not hasattr(summary, forbidden)
+
+
+def test_summary_lowered_descriptors_are_immutable() -> None:
+    summary = lower_experiment_spec(parse_experiment_spec(_summary_lowering_spec())).summary_specs[
+        0
+    ]
+
+    with pytest.raises(FrozenInstanceError):
+        summary.value_column = "VALUE"  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        summary.provenance["source_order"] = 1

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -10,7 +11,12 @@ from types import MappingProxyType
 from typing import Any
 
 from .diagnostics import ExperimentSpecError
-from .lowering import LoweredDatasetSpec, LoweredDatasetVariableSpec, LoweredExperiment
+from .lowering import (
+    LoweredDatasetSpec,
+    LoweredDatasetVariableSpec,
+    LoweredExperiment,
+    LoweredResidualErrorSpec,
+)
 
 
 class ExperimentSpecDatasetError(ExperimentSpecError):
@@ -101,13 +107,19 @@ def _build_dynamic_dataset_artifacts(
         try:
             if dataset.kind == "long":
                 table = _dynamic_long_table(dataset, outcomes)
+                table = _apply_residual_errors_to_long_table(lowered, dataset, table)
                 tables = {"data": table}
             elif dataset.kind == "dynamic_events":
                 table = _dynamic_events_table(lowered, dataset, outcomes)
                 tables = {"dynamic_events": table}
+            elif dataset.kind == "pknca_tables":
+                tables = _dynamic_pknca_tables(dataset, artifacts)
+            elif dataset.kind == "nonmem_events":
+                tables = {"events": _dynamic_nonmem_events_table(dataset, artifacts)}
             else:
                 raise ExperimentSpecDatasetError(
-                    "Dynamic datasets support kind 'long' and kind 'dynamic_events'; "
+                    "Dynamic datasets support kind 'long', kind 'dynamic_events', "
+                    "kind 'pknca_tables', and kind 'nonmem_events'; "
                     f"dataset {dataset.name!r} has kind {dataset.kind!r}."
                 )
             artifacts[dataset.name] = ExperimentDatasetArtifact(
@@ -119,7 +131,14 @@ def _build_dynamic_dataset_artifacts(
                     "dataset_name": dataset.name,
                     "dataset_kind": dataset.kind,
                     "table_keys": tuple(tables),
+                    "observations": dataset.observations,
+                    "events": dataset.events,
+                    "value_column": dataset.value_column,
                     "sample_time_unit": dataset.sample_time_unit,
+                    "dose_time_unit": dataset.dose_time_unit,
+                    "dose_amount_unit": dataset.dose_amount_unit,
+                    "dose_rate_unit": dataset.dose_rate_unit,
+                    "include_unit_cols": dataset.include_unit_cols,
                     "dynamic_runtime": lowered.dynamic_runtime.model_kind.value,
                 },
             )
@@ -311,6 +330,323 @@ def _dynamic_event_applies_to_outcome(event: Any, outcome: Any) -> bool:
     if provenance.get("source") != "regimen":
         return True
     return provenance.get("regimen") == outcome.meta.get("regimen")
+
+
+def _dynamic_pknca_tables(
+    dataset: LoweredDatasetSpec,
+    artifacts: Mapping[str, ExperimentDatasetArtifact],
+) -> Mapping[str, Any]:
+    pandas = importlib.import_module("pandas")
+    observations = _dynamic_observation_source(dataset, artifacts)
+    events = _dynamic_event_source(dataset, artifacts)
+    event_rows = _iter_dynamic_export_events(dataset, events)
+    rows = _dynamic_selected_observation_rows(
+        dataset,
+        observations,
+        variable=dataset.conc_var,
+        value_label="conc_var",
+    )
+    _require_columns(rows, ("ID", "TIME", dataset.value_column, *dataset.meta_cols))
+    conc = rows[["ID", "TIME", dataset.value_column, *dataset.meta_cols]].copy()
+    conc = conc.rename(columns={dataset.value_column: "CONC"})
+    conc = conc[["ID", "TIME", "CONC", *dataset.meta_cols]]
+    dose_rows = [_dynamic_pknca_dose_row(dataset, event) for event in event_rows]
+    base_cols = ["ID", "TIME", "DOSE", "RATE", "DUR"]
+    if dataset.include_unit_cols:
+        base_cols += ["TIME_UNIT", "DOSE_UNIT", "RATE_UNIT", "DUR_UNIT"]
+    dose = pandas.DataFrame.from_records(dose_rows, columns=[*base_cols, *dataset.meta_cols])
+    if not dose.empty:
+        dose = dose.sort_values(["ID", "TIME"], kind="mergesort").reset_index(drop=True)
+    return {"conc": conc.reset_index(drop=True), "dose": dose}
+
+
+def _dynamic_nonmem_events_table(
+    dataset: LoweredDatasetSpec,
+    artifacts: Mapping[str, ExperimentDatasetArtifact],
+) -> Any:
+    pandas = importlib.import_module("pandas")
+    observations = _dynamic_observation_source(dataset, artifacts)
+    events = _dynamic_event_source(dataset, artifacts)
+    rows = _dynamic_selected_observation_rows(
+        dataset,
+        observations,
+        variable=dataset.obs_var,
+        value_label="obs_var",
+    )
+    _require_columns(rows, ("ID", "TIME", dataset.value_column, *dataset.meta_cols))
+    obs = rows[["ID", "TIME", dataset.value_column, *dataset.meta_cols]].copy()
+    obs["EVID"] = 0
+    obs["AMT"] = 0.0
+    obs["DV"] = obs[dataset.value_column].astype(float)
+    obs["MDV"] = 0
+    obs["CMT"] = 0
+    obs["RATE"] = 0.0
+    obs["DUR"] = 0.0
+    obs["II"] = pandas.NA
+    obs["ADDL"] = pandas.NA
+    obs["SS"] = pandas.NA
+    if dataset.include_unit_cols:
+        obs["TIME_UNIT"] = pandas.NA
+        obs["AMT_UNIT"] = pandas.NA
+        obs["RATE_UNIT"] = pandas.NA
+        obs["DUR_UNIT"] = pandas.NA
+    if dataset.include_tag:
+        obs["TAG"] = ""
+    obs = obs[_dynamic_nonmem_columns(dataset)]
+    event_rows = _iter_dynamic_export_events(dataset, events)
+    _require_dynamic_target_cmt_matches(dataset, event_rows)
+    dose = pandas.DataFrame.from_records(
+        [_dynamic_nonmem_dose_row(dataset, event) for event in event_rows],
+        columns=_dynamic_nonmem_columns(dataset),
+    )
+    combined = pandas.concat([dose, obs], ignore_index=True)
+    return combined.sort_values(["ID", "TIME", "EVID"], kind="mergesort").reset_index(drop=True)
+
+
+def _dynamic_observation_source(
+    dataset: LoweredDatasetSpec,
+    artifacts: Mapping[str, ExperimentDatasetArtifact],
+) -> Any:
+    if not dataset.observations:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic export dataset {dataset.name!r} requires observations."
+        )
+    artifact = artifacts.get(dataset.observations)
+    if artifact is None:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic export dataset {dataset.name!r} references observations "
+            f"{dataset.observations!r}, but no earlier artifact with that name was built."
+        )
+    if artifact.kind != "long" or "data" not in artifact.tables:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic export dataset {dataset.name!r} observations source "
+            f"{dataset.observations!r} must be an earlier long dataset."
+        )
+    return artifact.tables["data"]
+
+
+def _dynamic_event_source(
+    dataset: LoweredDatasetSpec,
+    artifacts: Mapping[str, ExperimentDatasetArtifact],
+) -> Any:
+    if not dataset.events:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic export dataset {dataset.name!r} requires events = <dynamic_events dataset>."
+        )
+    artifact = artifacts.get(dataset.events)
+    if artifact is None:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic export dataset {dataset.name!r} references events "
+            f"{dataset.events!r}, but no earlier artifact with that name was built."
+        )
+    if artifact.kind != "dynamic_events" or "dynamic_events" not in artifact.tables:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic export dataset {dataset.name!r} events source {dataset.events!r} "
+            "must be an earlier dynamic_events artifact."
+        )
+    return artifact.tables["dynamic_events"]
+
+
+def _dynamic_selected_observation_rows(
+    dataset: LoweredDatasetSpec,
+    observations: Any,
+    *,
+    variable: str | None,
+    value_label: str,
+) -> Any:
+    if not variable:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic export dataset {dataset.name!r} requires {value_label}."
+        )
+    _require_columns(observations, ("VAR", dataset.value_column))
+    rows = observations[observations["VAR"] == variable].copy()
+    if rows.empty:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic export dataset {dataset.name!r} found no rows for {value_label}={variable!r}."
+        )
+    return rows
+
+
+def _iter_dynamic_export_events(
+    dataset: LoweredDatasetSpec, events: Any
+) -> list[Mapping[str, Any]]:
+    required = (
+        "ID",
+        "TIME",
+        "EVENT_KIND",
+        "TARGET",
+        "AMOUNT",
+        "RATE",
+        "DURATION",
+        "TIME_UNIT",
+        "AMOUNT_UNIT",
+        "RATE_UNIT",
+        "DURATION_UNIT",
+        *dataset.meta_cols,
+    )
+    _require_columns(events, required)
+    rows = events.sort_values(["ID", "TIME", "EVENT_IDX"], kind="mergesort")
+    return [dict(row) for _, row in rows.iterrows()]
+
+
+def _dynamic_pknca_dose_row(
+    dataset: LoweredDatasetSpec,
+    event: Mapping[str, Any],
+) -> dict[str, Any]:
+    q = _dynamic_export_event_quantities(dataset, event, cmt=1)
+    row = {
+        "ID": event["ID"],
+        "TIME": float(q["TIME"]),
+        "DOSE": _required_export_quantity(q["DOSE"], dataset=dataset, column="DOSE"),
+        "RATE": 0.0 if q["RATE"] is None else float(q["RATE"]),
+        "DUR": 0.0 if q["DUR"] is None else float(q["DUR"]),
+        **{key: event.get(key) for key in dataset.meta_cols},
+    }
+    if dataset.include_unit_cols:
+        row.update(
+            {
+                "TIME_UNIT": q["TIME_UNIT"],
+                "DOSE_UNIT": q["DOSE_UNIT"],
+                "RATE_UNIT": q["RATE_UNIT"],
+                "DUR_UNIT": q["DUR_UNIT"],
+            }
+        )
+    return row
+
+
+def _dynamic_nonmem_dose_row(
+    dataset: LoweredDatasetSpec,
+    event: Mapping[str, Any],
+) -> dict[str, Any]:
+    target = str(event["TARGET"])
+    if target not in dataset.target_cmt:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic NONMEM dataset {dataset.name!r} has no target_cmt mapping "
+            f"for dynamic event target {target!r}; CMT is not inferred."
+        )
+    q = _dynamic_export_event_quantities(dataset, event, cmt=int(dataset.target_cmt[target]))
+    row = {
+        "ID": event["ID"],
+        "TIME": float(q["TIME"]),
+        "EVID": 1,
+        "AMT": _required_export_quantity(q["AMT"], dataset=dataset, column="AMT"),
+        "DV": 0.0,
+        "MDV": 1,
+        "CMT": int(dataset.target_cmt[target]),
+        "RATE": 0.0 if q["RATE"] is None else float(q["RATE"]),
+        "DUR": 0.0 if q["DUR"] is None else float(q["DUR"]),
+        "II": None,
+        "ADDL": None,
+        "SS": None,
+        **{key: event.get(key) for key in dataset.meta_cols},
+    }
+    if dataset.include_tag:
+        row["TAG"] = "" if event.get("TAG") is None else str(event.get("TAG"))
+    if dataset.include_unit_cols:
+        row.update(
+            {
+                "TIME_UNIT": q["TIME_UNIT"],
+                "AMT_UNIT": q["AMT_UNIT"],
+                "RATE_UNIT": q["RATE_UNIT"],
+                "DUR_UNIT": q["DUR_UNIT"],
+            }
+        )
+    return row
+
+
+def _require_dynamic_target_cmt_matches(
+    dataset: LoweredDatasetSpec,
+    events: Sequence[Mapping[str, Any]],
+) -> None:
+    event_targets = {str(event["TARGET"]) for event in events}
+    missing = tuple(sorted(target for target in event_targets if target not in dataset.target_cmt))
+    if missing:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic NONMEM dataset {dataset.name!r} is missing target_cmt mapping "
+            f"for dynamic event target(s): {', '.join(missing)}."
+        )
+    unused = tuple(sorted(target for target in dataset.target_cmt if target not in event_targets))
+    if unused:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic NONMEM dataset {dataset.name!r} target_cmt references target(s) "
+            f"not present in dynamic event rows: {', '.join(unused)}."
+        )
+
+
+def _dynamic_nonmem_columns(dataset: LoweredDatasetSpec) -> list[str]:
+    columns = [
+        "ID",
+        "TIME",
+        "EVID",
+        "AMT",
+        "DV",
+        "MDV",
+        "CMT",
+        "RATE",
+        "DUR",
+        "II",
+        "ADDL",
+        "SS",
+    ]
+    if dataset.include_tag:
+        columns.append("TAG")
+    if dataset.include_unit_cols:
+        columns.extend(["TIME_UNIT", "AMT_UNIT", "RATE_UNIT", "DUR_UNIT"])
+    columns.extend(dataset.meta_cols)
+    return columns
+
+
+def _dynamic_export_event_quantities(
+    dataset: LoweredDatasetSpec,
+    event: Mapping[str, Any],
+    *,
+    cmt: int,
+) -> Mapping[str, Any]:
+    dose_events = importlib.import_module("core.scenarios.dose_events")
+    datasets_api = importlib.import_module("core.scenarios.datasets")
+    amount = event.get("AMOUNT")
+    if amount is None:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic export dataset {dataset.name!r} cannot export event target "
+            f"{event.get('TARGET')!r} at TIME={event.get('TIME')!r}: AMOUNT is missing."
+        )
+    rate = event.get("RATE")
+    duration = event.get("DURATION")
+    dose_event = dose_events.DoseEvent(
+        time=float(event["TIME"]),
+        cmt=int(cmt),
+        amt=float(amount),
+        rate=None if rate is None else float(rate),
+        tinf=None if duration is None else float(duration),
+        tag=event.get("TAG"),
+        time_unit=event.get("TIME_UNIT"),
+        amt_unit=event.get("AMOUNT_UNIT"),
+        rate_unit=event.get("RATE_UNIT"),
+    )
+    dose_spec = datasets_api.DoseSpec(
+        time_unit=dataset.dose_time_unit,
+        dose_unit=dataset.dose_amount_unit,
+        rate_unit=dataset.dose_rate_unit,
+        include_unit_cols=dataset.include_unit_cols,
+    )
+    return datasets_api._export_dose_event_quantities(dose_event, dose_spec=dose_spec)
+
+
+def _required_export_quantity(value: Any, *, dataset: LoweredDatasetSpec, column: str) -> float:
+    if value is None:
+        raise ExperimentSpecDatasetError(
+            f"Dynamic export dataset {dataset.name!r} could not populate required "
+            f"{column} value from dynamic event rows."
+        )
+    return float(value)
+
+
+def _require_columns(table: Any, columns: Sequence[str | None]) -> None:
+    missing = tuple(column for column in columns if column and column not in table.columns)
+    if missing:
+        raise ExperimentSpecDatasetError(
+            f"Required source column(s) are missing for dynamic export: {', '.join(missing)}."
+        )
 
 
 def _require_dynamic_outcome(outcome: Any) -> None:
@@ -542,6 +878,7 @@ def _build_tables(
             interp=dataset.interp,
             include_failed=dataset.include_failed,
         )
+        table = _apply_residual_errors_to_long_table(lowered, dataset, table)
         return {"data": table}
     if dataset.kind == "dose_events":
         return {"dose_events": _dose_event_table(dataset, outcomes, datasets_api, dose_spec)}
@@ -575,6 +912,143 @@ def _build_tables(
             include_unit_cols=dataset.include_unit_cols,
         )
     raise ExperimentSpecDatasetError(f"Unsupported lowered dataset kind {dataset.kind!r}.")
+
+
+def _apply_residual_errors_to_long_table(
+    lowered: LoweredExperiment,
+    dataset: LoweredDatasetSpec,
+    table: Any,
+) -> Any:
+    residuals = tuple(
+        residual
+        for residual in lowered.residual_error_specs
+        if residual.target_dataset == dataset.name
+    )
+    if not residuals:
+        return table
+    if dataset.kind != "long":
+        raise ExperimentSpecDatasetError(
+            f"RESIDUAL_ERROR declarations can target only long datasets; "
+            f"dataset {dataset.name!r} has kind {dataset.kind!r}."
+        )
+    residual_by_var: dict[str, LoweredResidualErrorSpec] = {}
+    for residual in residuals:
+        previous = residual_by_var.setdefault(residual.target_variable, residual)
+        if previous is not residual:
+            raise ExperimentSpecDatasetError(
+                f"Multiple RESIDUAL_ERROR declarations target dataset {dataset.name!r} "
+                f"variable {residual.target_variable!r}; only one residual model per "
+                "dataset variable is supported."
+            )
+    missing = [name for name in residual_by_var if name not in set(table["VAR"])]
+    if missing:
+        raise ExperimentSpecDatasetError(
+            f"RESIDUAL_ERROR target variable(s) are absent from built dataset "
+            f"{dataset.name!r}: {', '.join(missing)}."
+        )
+
+    observed = table.copy()
+    observed["OBS_VALUE"] = observed["VALUE"]
+    observed["OBS_UNIT"] = observed["UNIT"] if "UNIT" in observed.columns else None
+    observed["RESIDUAL_MODEL"] = None
+    observed["RESIDUAL_SEED"] = None
+    observed["EPS_ADD"] = None
+    observed["EPS_PROP"] = None
+    observed["EPS_LOG"] = None
+
+    for row_index, row in observed.iterrows():
+        variable = str(row["VAR"])
+        residual = residual_by_var.get(variable)
+        if residual is None:
+            continue
+        clean_value = float(row["VALUE"])
+        if not _is_finite_number(clean_value):
+            raise ExperimentSpecDatasetError(
+                f"RESIDUAL_ERROR {residual.name!r} cannot be applied to non-finite "
+                f"VALUE in dataset {dataset.name!r} variable {variable!r}."
+            )
+        effective_seed = _residual_row_seed(residual, dataset, row, row_index)
+        eps_add, eps_prop, eps_log, obs_value = _residual_observed_value(
+            residual,
+            dataset=dataset,
+            variable=variable,
+            clean_value=clean_value,
+            effective_seed=effective_seed,
+        )
+        observed.at[row_index, "OBS_VALUE"] = obs_value
+        observed.at[row_index, "OBS_UNIT"] = row["UNIT"] if "UNIT" in observed.columns else None
+        observed.at[row_index, "RESIDUAL_MODEL"] = residual.name
+        observed.at[row_index, "RESIDUAL_SEED"] = effective_seed
+        observed.at[row_index, "EPS_ADD"] = eps_add
+        observed.at[row_index, "EPS_PROP"] = eps_prop
+        observed.at[row_index, "EPS_LOG"] = eps_log
+    return observed
+
+
+def _residual_observed_value(
+    residual: LoweredResidualErrorSpec,
+    *,
+    dataset: LoweredDatasetSpec,
+    variable: str,
+    clean_value: float,
+    effective_seed: int,
+) -> tuple[float | None, float | None, float | None, float]:
+    np = importlib.import_module("numpy")
+    rng = np.random.default_rng(effective_seed)
+    if residual.kind == "none":
+        return None, None, None, clean_value
+    if residual.kind == "additive":
+        eps_add = float(rng.normal(0.0, float(residual.sigma_add)))
+        return eps_add, None, None, clean_value + eps_add
+    if residual.kind == "proportional":
+        eps_prop = float(rng.normal(0.0, float(residual.sigma_prop)))
+        return None, eps_prop, None, clean_value * (1.0 + eps_prop)
+    if residual.kind == "combined":
+        eps_add = float(rng.normal(0.0, float(residual.sigma_add)))
+        eps_prop = float(rng.normal(0.0, float(residual.sigma_prop)))
+        return eps_add, eps_prop, None, clean_value + eps_add + clean_value * eps_prop
+    if residual.kind == "lognormal":
+        if clean_value <= 0.0:
+            raise ExperimentSpecDatasetError(
+                f"RESIDUAL_ERROR {residual.name!r} with kind 'lognormal' requires "
+                f"positive clean VALUE for dataset {dataset.name!r} variable {variable!r}."
+            )
+        eps_log = float(rng.normal(0.0, float(residual.sigma_log)))
+        return None, None, eps_log, float(clean_value * np.exp(eps_log))
+    raise ExperimentSpecDatasetError(f"Unsupported lowered RESIDUAL_ERROR kind {residual.kind!r}.")
+
+
+def _residual_row_seed(
+    residual: LoweredResidualErrorSpec,
+    dataset: LoweredDatasetSpec,
+    row: Any,
+    row_index: Any,
+) -> int:
+    base_seed = residual.seed if residual.seed is not None else 0
+    parts = (
+        str(base_seed),
+        residual.name,
+        dataset.name,
+        residual.target_variable,
+        _stable_seed_part(row.get("CASE_IDX")),
+        _stable_seed_part(row.get("ID")),
+        _stable_seed_part(row.get("TIME")),
+        _stable_seed_part(row_index),
+    )
+    payload = "\x1f".join(parts).encode("utf-8")
+    digest = hashlib.blake2b(payload, digest_size=8).digest()
+    return int.from_bytes(digest, byteorder="little", signed=False) & ((1 << 63) - 1)
+
+
+def _stable_seed_part(value: Any) -> str:
+    if value is None:
+        return "<none>"
+    return repr(value)
+
+
+def _is_finite_number(value: float) -> bool:
+    np = importlib.import_module("numpy")
+    return bool(np.isfinite(value))
 
 
 def _dose_event_table(

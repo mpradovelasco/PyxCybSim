@@ -278,6 +278,84 @@
       "problemMatcher": []
     },
     {
+      "label": "PyxCybSim: experimentspec generate runner dry-run",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "--no-capture-output",
+        "-n",
+        "om_env",
+        "python",
+        "scripts/experimentspec_generate.py",
+        "${file}",
+        "--dry-run"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: experimentspec generate runner",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "--no-capture-output",
+        "-n",
+        "om_env",
+        "python",
+        "scripts/experimentspec_generate.py",
+        "${file}",
+        "--overwrite"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: experimentspec generate notebook",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "--no-capture-output",
+        "-n",
+        "om_env",
+        "python",
+        "scripts/experimentspec_py_to_notebook.py",
+        "${file}",
+        "--overwrite"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
       "label": "PyxCybSim: inspect active notebook",
       "type": "shell",
       "command": "conda",

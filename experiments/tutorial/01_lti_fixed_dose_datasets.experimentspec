@@ -1,0 +1,115 @@
+EXPERIMENT: LTIFixedDoseDatasets
+VERSION: 1.0
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: extended
+kind: linear
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 24 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+Adep = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+default_bolus_dt = 1e-3 h
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=10 mg, tag=iv)
+
+REGIMEN depot:
+  bolus(time=0 h, cmt=Adep, amt=10 mg, tag=depot)
+
+STUDY:
+cohort nominal:
+  overrides:
+    CL = 1.2 L/h
+    Vc = 10 L
+    Q = 2.5 L/h
+    Vp = 20 L
+    ka = 0.8 1/h
+
+  grid dose:
+    D = [30, 100] mg
+
+  arms:
+    arm IV:
+      regimen = iv
+      set dose tag iv to D
+
+    arm DEPOT:
+      regimen = depot
+      set dose tag depot to D
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+OUTPUTS:
+variables:
+  Cp:
+    source = observable
+    unit = mg/L
+  Ac:
+    source = state
+    source_name = Ac
+    unit = mg
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, original_arm, regimen, dose_symbol, dose_value, dose_unit]
+  sample_times = [0, 1, 2, 4, 8, 12, 24]
+  interp = linear
+  variables:
+    Cp = output:Cp unit=mg/L label="Central concentration"
+    Ac = state:Ac unit=mg label="Central amount"
+
+dataset doses:
+  kind = dose_events
+  meta_cols = [cohort, arm, original_arm, regimen, dose_symbol, dose_value, dose_unit]
+  dose_time_unit = h
+  dose_amount_unit = mg
+  dose_rate_unit = mg/h
+  include_unit_cols = true
+
+METRICS:
+metric auc_cp:
+  kind = auc
+  source = dataset observations
+  variable = Cp
+  group_by = [original_arm, dose_value]
+  unit = h*mg/L
+
+metric cmax_cp:
+  kind = cmax
+  source = dataset observations
+  variable = Cp
+  group_by = [original_arm, dose_value]
+  unit = mg/L
+
+metric tmax_cp:
+  kind = tmax
+  source = dataset observations
+  variable = Cp
+  group_by = [original_arm, dose_value]
+  unit = h

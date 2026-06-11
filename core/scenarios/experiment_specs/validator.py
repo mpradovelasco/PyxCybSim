@@ -72,7 +72,11 @@ _SUPPORTED_DATASET_KINDS = {
 _SUPPORTED_SUMMARY_STATISTICS = {item.value for item in SummaryStatisticKind}
 _SUPPORTED_SUMMARY_VALUE_COLUMNS = {"VALUE", "OBS_VALUE"}
 _SCALAR_METADATA_TYPES = (str, int, float, bool)
-_SUPPORTED_VERSIONS = {"0.1", "0.1.1", "0.2", "0.3", "0.4"}
+_SUPPORTED_VERSIONS = {"0.1", "0.1.1", "0.2", "0.3", "0.4", "1.0"}
+_ABSOLUTE_DOSE_VERSIONS = {"0.1.1", "0.2", "0.3", "0.4", "1.0"}
+_POPULATION_VERSIONS = {"0.2", "0.3", "0.4", "1.0"}
+_METRICS_VERSIONS = {"0.3", "0.4", "1.0"}
+_FULL_CONTRACT_VERSIONS = {"0.4", "1.0"}
 _DATASET_METRIC_KINDS = {
     MetricKind.AUC.value,
     MetricKind.AUMC.value,
@@ -288,7 +292,7 @@ def _validate_top_level(spec: ExperimentSpec, issues: _Issues) -> None:
     if spec.version not in _SUPPORTED_VERSIONS:
         issues.error(
             "Experiment version "
-            f"{spec.version!r} is not supported; expected v0.1, v0.1.1, v0.2, v0.3, or v0.4.",
+            f"{spec.version!r} is not supported; expected 0.1, 0.1.1, 0.2, 0.3, 0.4, or 1.0.",
             section="VERSION",
         )
 
@@ -318,9 +322,9 @@ def _validate_model(spec: ExperimentSpec, issues: _Issues) -> None:
                 f"Unsupported MODEL kind {kind!r}; expected linear, nonlinear, or hybrid.",
                 section="MODEL",
             )
-        if spec.version != "0.4":
+        if spec.version not in _FULL_CONTRACT_VERSIONS:
             issues.error(
-                "MODEL kind declarations are supported in .experimentspec VERSION: 0.4 only.",
+                "MODEL kind declarations are supported in .experimentspec VERSION: 0.4 or 1.0.",
                 section="MODEL",
             )
 
@@ -423,9 +427,10 @@ def _validate_dynamic_input(spec: ExperimentSpec, issues: _Issues) -> None:
     dynamic_input = spec.dynamic_input
     if dynamic_input is None:
         return
-    if spec.version != "0.4":
+    if spec.version not in _FULL_CONTRACT_VERSIONS:
         issues.error(
-            f"DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4, not {spec.version}.",
+            "DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            f"not {spec.version}.",
             section="DYNAMIC_INPUT",
         )
     kind = _enum_value(dynamic_input.kind)
@@ -626,9 +631,10 @@ def _validate_dynamic_state_jumps(spec: ExperimentSpec, issues: _Issues) -> None
     jumps = spec.dynamic_state_jumps
     if not jumps:
         return
-    if spec.version != "0.4":
+    if spec.version not in _FULL_CONTRACT_VERSIONS:
         issues.error(
-            f"DYNAMIC_STATE_JUMPS is supported in .experimentspec VERSION: 0.4, not {spec.version}.",
+            "DYNAMIC_STATE_JUMPS is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            f"not {spec.version}.",
             section="DYNAMIC_STATE_JUMPS",
         )
     names: set[str] = set()
@@ -1043,7 +1049,7 @@ def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issu
                 )
             assigned_tags: set[str] = set()
             for assignment in arm.dose_assignments:
-                if spec.version not in {"0.1.1", "0.2", "0.3", "0.4"}:
+                if spec.version not in _ABSOLUTE_DOSE_VERSIONS:
                     issues.error(
                         "Absolute dose assignment requires .experimentspec version 0.1.1.",
                         section="STUDY",
@@ -1121,7 +1127,7 @@ def _validate_execution(spec: ExperimentSpec, issues: _Issues) -> None:
             f"Unsupported execution mode {mode!r}; expected simulation or metrics_only.",
             section="EXECUTION",
         )
-    if mode == ExecutionMode.METRICS_ONLY.value and spec.version not in {"0.3", "0.4"}:
+    if mode == ExecutionMode.METRICS_ONLY.value and spec.version not in _METRICS_VERSIONS:
         issues.error(
             "EXECUTION mode metrics_only is supported in .experimentspec VERSION: 0.3 and later.",
             section="EXECUTION",
@@ -1583,7 +1589,7 @@ def _validate_metrics(
     dataset_variables: Mapping[str, set[str]],
     issues: _Issues,
 ) -> None:
-    if spec.metrics and spec.version not in {"0.3", "0.4"}:
+    if spec.metrics and spec.version not in _METRICS_VERSIONS:
         issues.error(
             f"METRICS is supported in .experimentspec VERSION: 0.3 and later, "
             f"not VERSION: {spec.version}.",
@@ -1652,9 +1658,9 @@ def _validate_summaries(
 ) -> None:
     if not spec.summaries:
         return
-    if spec.version != "0.4":
+    if spec.version not in _FULL_CONTRACT_VERSIONS:
         issues.error(
-            f"SUMMARIES is supported in .experimentspec VERSION: 0.4, not {spec.version}.",
+            f"SUMMARIES is supported in .experimentspec VERSION: 0.4 or 1.0, not {spec.version}.",
             section="SUMMARIES",
         )
     names: set[str] = set()
@@ -1758,9 +1764,10 @@ def _validate_residual_errors(
 ) -> None:
     if not spec.residual_errors:
         return
-    if spec.version != "0.4":
+    if spec.version not in _FULL_CONTRACT_VERSIONS:
         issues.error(
-            f"RESIDUAL_ERROR is supported in .experimentspec VERSION: 0.4, not {spec.version}.",
+            "RESIDUAL_ERROR is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            f"not {spec.version}.",
             section="RESIDUAL_ERROR",
         )
     names: set[str] = set()
@@ -1891,9 +1898,9 @@ def _validate_residual_error_seed(error: Any, issues: _Issues) -> None:
 def _validate_iov(spec: ExperimentSpec, issues: _Issues) -> None:
     if not spec.occasions and not spec.iov_effects:
         return
-    if spec.version != "0.4":
+    if spec.version not in _FULL_CONTRACT_VERSIONS:
         issues.error(
-            f"OCCASIONS/IOV are supported in .experimentspec VERSION: 0.4, not {spec.version}.",
+            f"OCCASIONS/IOV are supported in .experimentspec VERSION: 0.4 or 1.0, not {spec.version}.",
             section="IOV",
         )
     occasion_names = _validate_occasions(spec, issues)
@@ -2605,11 +2612,9 @@ def _metric_option_any(metric: Any, option_name: str) -> Any:
 
 
 def _validate_population(spec: ExperimentSpec, issues: _Issues) -> None:
-    if (spec.covariates or spec.population is not None) and spec.version not in {
-        "0.2",
-        "0.3",
-        "0.4",
-    }:
+    if (
+        spec.covariates or spec.population is not None
+    ) and spec.version not in _POPULATION_VERSIONS:
         issues.error(
             "Population and covariate declarations require .experimentspec VERSION: 0.2 "
             f"or later, not {spec.version}.",
@@ -3139,7 +3144,7 @@ def _is_metrics_only(spec: ExperimentSpec) -> bool:
 
 
 def _is_dynamic_model_spec(spec: ExperimentSpec) -> bool:
-    return spec.version == "0.4" and _enum_value(spec.model.kind) in {
+    return spec.version in _FULL_CONTRACT_VERSIONS and _enum_value(spec.model.kind) in {
         ModelKind.NONLINEAR.value,
         ModelKind.HYBRID.value,
     }
@@ -3148,7 +3153,7 @@ def _is_dynamic_model_spec(spec: ExperimentSpec) -> bool:
 def _uses_dynamic_regimen_syntax(spec: ExperimentSpec) -> bool:
     if _is_dynamic_model_spec(spec):
         return True
-    if spec.version != "0.4" or spec.model.kind is not None:
+    if spec.version not in _FULL_CONTRACT_VERSIONS or spec.model.kind is not None:
         return False
     return any(
         event.target_state is not None or event.input is not None

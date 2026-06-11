@@ -42,6 +42,8 @@ from .model_binding import (
 )
 from .population import PopulationMaterialization, materialize_population
 
+_ABSOLUTE_DOSE_VERSIONS = {"0.1.1", "0.2", "0.3", "0.4", "1.0"}
+
 
 class ExperimentSpecLoweringError(ExperimentSpecError):
     """Raised when a validated experiment cannot be lowered."""
@@ -1435,9 +1437,10 @@ def _lower_arm_specs(
             )
             for arm in cohort.arms
         )
-    if spec.version not in {"0.1.1", "0.2", "0.3", "0.4"}:
+    if spec.version not in _ABSOLUTE_DOSE_VERSIONS:
         raise ExperimentSpecLoweringError(
-            "Absolute dose assignment requires .experimentspec version 0.1.1, 0.2, 0.3, or 0.4."
+            "Absolute dose assignment requires .experimentspec version "
+            "0.1.1, 0.2, 0.3, 0.4, or 1.0."
         )
     unsupported = tuple(
         assignment.kind

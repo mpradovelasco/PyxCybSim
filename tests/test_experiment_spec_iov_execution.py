@@ -159,6 +159,16 @@ def test_dynamic_iov_expands_cases_and_metadata_propagates_to_dataset() -> None:
     }
 
 
+def test_dynamic_iov_executes_with_v1_0_source_version() -> None:
+    result = run_experiment_spec(
+        _simple_tmdd_iov_spec(mean=0.0, sigma=0.0).replace("VERSION: 0.4", "VERSION: 1.0")
+    )
+
+    assert result.spec.version == "1.0"
+    assert len(result.materialized_cases) == 2
+    assert set(result.datasets["observations"]["occasion"]) == {"occ1", "occ2"}
+
+
 def test_iov_case_expansion_is_reproducible_and_seed_sensitive() -> None:
     first = run_experiment_spec(_simple_tmdd_iov_spec(seed=222))
     second = run_experiment_spec(_simple_tmdd_iov_spec(seed=222))

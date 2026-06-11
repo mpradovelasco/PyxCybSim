@@ -1138,3 +1138,156 @@ def test_parse_iov_rejects_unknown_key() -> None:
 """,
             )
         )
+
+
+def test_version_1_0_parses_full_contract_sections() -> None:
+    spec = parse_experiment_spec(
+        """\
+EXPERIMENT: V10FullContractSyntax
+VERSION: 1.0
+
+MODEL:
+module: core.models_py.models.simple_tmdd_hybrid
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: day
+amount: mg
+input: mg/day
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 day
+end = 1 day
+dt = 0.5 day
+
+INITIAL:
+Ac = 1 mg
+R = 1 mg
+Cplx = 0 mg
+
+DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion maintain:
+    input = u_c
+    start = 0 day
+    duration = 0.5 day
+    amount = 1 mg
+
+DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0 day
+  amount = 0 mg
+
+REGIMENS:
+REGIMEN structural:
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = structural
+
+EXECUTION:
+engine = lin
+backend = serial
+return_params = true
+
+DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Ac = state:Ac unit=mg
+
+dataset dyn_events:
+  kind = dynamic_events
+
+dataset pknca:
+  kind = pknca_tables
+  observations = observations
+  events = dyn_events
+  conc_var = Ac
+
+dataset nonmem:
+  kind = nonmem_events
+  observations = observations
+  events = dyn_events
+  obs_var = Ac
+  target_cmt = {u_c: 1}
+
+METRICS:
+metric auc_ac:
+  kind = auc
+  source = dataset observations
+  variable = Ac
+  group_by = [arm]
+  unit = day*mg
+
+RESIDUAL_ERROR:
+error ac_err:
+  applies_to = dataset observations variable Ac
+  kind = proportional
+  sigma_prop = 0.10
+  seed = 12345
+
+OCCASIONS:
+occasion period:
+  intervals:
+    occ1 = [0, 1) day
+    occ2 = [1, 2) day
+
+IOV:
+effect cl_iov:
+  target = parameter CL
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+  seed = 222
+
+SUMMARIES:
+summary ac_summary:
+  source = dataset observations
+  variable = Ac
+  group_by = [arm]
+  statistics = [n, mean]
+
+COVARIATES:
+WT:
+  unit = kg
+  required = true
+
+POPULATION:
+sampling:
+  n = 1
+  seed = 12345
+
+theta:
+  CL_pop = 0.25 L/day
+
+covariates:
+  WT = 70 kg
+
+parameters:
+  CL = CL_pop * (WT / 70 kg)^0.75
+"""
+    )
+
+    assert spec.version == "1.0"
+    assert spec.dynamic_input is not None
+    assert len(spec.dynamic_state_jumps) == 1
+    assert tuple(dataset.kind for dataset in spec.datasets) == (
+        "long",
+        "dynamic_events",
+        "pknca_tables",
+        "nonmem_events",
+    )
+    assert len(spec.metrics) == 1
+    assert len(spec.residual_errors) == 1
+    assert len(spec.occasions) == 1
+    assert len(spec.iov_effects) == 1
+    assert len(spec.summaries) == 1
+    assert spec.population is not None

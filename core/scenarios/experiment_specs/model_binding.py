@@ -62,6 +62,7 @@ _DYNAMIC_EXPLICIT_VCLZ_METRICS = {MetricKind.VCLZ_MOMENTS.value}
 _ARTIFACT_DATASET_KINDS = {"dose_events", "dynamic_events", "nonmem_events", "pknca_tables"}
 _LONG_DATASET_COLUMNS = {"CASE_IDX", "ID", "TIME", "VAR", "VALUE", "UNIT", "LABEL"}
 _METRIC_RESULT_COLUMNS = {"metric", "kind", "value", "unit"}
+_FULL_CONTRACT_VERSIONS = {"0.4", "1.0"}
 
 
 @dataclass(frozen=True)
@@ -341,15 +342,17 @@ def _validate_bound_contract(
             f"{contract.model_type!r}; expected linear, nonlinear, or hybrid PyxCybSim model.",
             section="MODEL",
         )
-    if spec.version != "0.4" and contract.model_kind in {
+    if spec.version not in _FULL_CONTRACT_VERSIONS and contract.model_kind in {
         ModelKind.NONLINEAR.value,
         ModelKind.HYBRID.value,
     }:
         issues.error(
-            "Nonlinear/hybrid model declarations require .experimentspec VERSION: 0.4.",
+            "Nonlinear/hybrid model declarations require .experimentspec VERSION: 0.4 or 1.0.",
             section="MODEL",
         )
-    if not contract.lin_compatible and (contract.model_kind == "unknown" or spec.version != "0.4"):
+    if not contract.lin_compatible and (
+        contract.model_kind == "unknown" or spec.version not in _FULL_CONTRACT_VERSIONS
+    ):
         issues.error(
             f"Execution engine 'lin' requires a LinModel-compatible model, but factory "
             f"{contract.factory!r} returned {contract.model_type!r}.",

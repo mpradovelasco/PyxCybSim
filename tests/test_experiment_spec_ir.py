@@ -45,6 +45,8 @@ pytestmark = pytest.mark.sandbox
 
 EXPECTED_EXPORTS = {
     "ArmDecl",
+    "BinaryExpr",
+    "CallExpr",
     "CohortDecl",
     "CovariateDecl",
     "DatasetDecl",
@@ -75,6 +77,7 @@ EXPECTED_EXPORTS = {
     "ExperimentSpecDynamicExecutionError",
     "ExperimentSpecError",
     "ExperimentSpecExecutionError",
+    "ExperimentSpecExpressionError",
     "ExperimentSpecIOVExecutionError",
     "ExperimentSpecLoweringError",
     "ExperimentSpecMetricError",
@@ -82,6 +85,7 @@ EXPECTED_EXPORTS = {
     "ExperimentSpecParseError",
     "ExperimentSpecValidationError",
     "ExpressionDecl",
+    "ExprNode",
     "GridDecl",
     "InitialStateDecl",
     "InputOptionsDecl",
@@ -94,6 +98,7 @@ EXPECTED_EXPORTS = {
     "MetricSourceDecl",
     "MetricSourceKind",
     "ModelKind",
+    "NumberExpr",
     "ExperimentRunResult",
     "LoweredDatasetSpec",
     "LoweredDatasetVariableSpec",
@@ -124,6 +129,7 @@ EXPECTED_EXPORTS = {
     "PopulationParameterDecl",
     "PopulationSamplingDecl",
     "PopulationSubject",
+    "QuantityExpr",
     "RandomEffectDecl",
     "RegimenDecl",
     "ResidualErrorDecl",
@@ -136,22 +142,28 @@ EXPECTED_EXPORTS = {
     "SummaryDecl",
     "SummarySourceKind",
     "SummaryStatisticKind",
+    "SymbolExpr",
     "TimeGridDecl",
     "TimeGridKind",
     "ThetaDecl",
     "UnitContextDecl",
+    "UnaryExpr",
     "ValidationReport",
     "VariableOutputDecl",
     "build_experiment_datasets",
     "build_experiment_dataset_artifacts",
     "build_experiment_metric_artifacts",
     "build_experiment_metrics",
+    "evaluate_scalar_expr",
     "execute_dynamic_experiment",
+    "expr_to_source",
     "is_executable_dataset_metric",
     "is_executable_matrix_metric",
     "is_executable_moment_metric",
+    "iter_symbols",
     "parse_experiment_spec",
     "parse_experiment_spec_file",
+    "parse_expr",
     "prepare_experiment",
     "lower_experiment_spec",
     "materialize_experiment_cases",
@@ -306,6 +318,30 @@ def test_package_exports_current_experimentspec_symbols() -> None:
     assert set(package.__all__) == EXPECTED_EXPORTS
     assert hasattr(package, "lower_experiment_spec")
     assert hasattr(package, "run_experiment_spec")
+
+
+def test_package_exports_expression_api_without_private_parser_internals() -> None:
+    package = importlib.import_module("core.scenarios.experiment_specs")
+
+    for name in {
+        "BinaryExpr",
+        "CallExpr",
+        "ExperimentSpecExpressionError",
+        "ExprNode",
+        "NumberExpr",
+        "QuantityExpr",
+        "SymbolExpr",
+        "UnaryExpr",
+        "evaluate_scalar_expr",
+        "expr_to_source",
+        "iter_symbols",
+        "parse_expr",
+    }:
+        assert name in package.__all__
+        assert hasattr(package, name)
+
+    assert "_ExpressionParser" not in package.__all__
+    assert "_Token" not in package.__all__
 
 
 def test_experiment_spec_modules_do_not_import_runtime_or_model_spec_layers() -> None:

@@ -130,6 +130,9 @@ _DISTRIBUTION_POSITIONAL_ARGS = {
     DistributionKind.CATEGORICAL: ("values", "probabilities"),
     DistributionKind.MVNORMAL: ("mean", "covariance"),
 }
+_POPULATION_VERSIONS = {"0.2", "0.3", "0.4", "1.0"}
+_METRICS_VERSIONS = {"0.3", "0.4", "1.0"}
+_FULL_CONTRACT_VERSIONS = {"0.4", "1.0"}
 
 
 @dataclass(frozen=True)
@@ -175,49 +178,53 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
     if missing:
         context.error(f"Missing required section(s): {', '.join(missing)}.")
     for section in ("COVARIATES", "POPULATION"):
-        if section in sections and version not in {"0.2", "0.3", "0.4"}:
+        if section in sections and version not in _POPULATION_VERSIONS:
             context.error(
                 f"Section {section} is supported in .experimentspec v0.2 and is not "
                 f"supported by VERSION: {version}.",
                 _first(sections[section]),
                 section=section,
             )
-    if "METRICS" in sections and version not in {"0.3", "0.4"}:
+    if "METRICS" in sections and version not in _METRICS_VERSIONS:
         context.error(
             f"METRICS is supported in .experimentspec VERSION: 0.3 and later, "
             f"not VERSION: {version}.",
             _first(sections["METRICS"]),
             section="METRICS",
         )
-    if "SUMMARIES" in sections and version != "0.4":
+    if "SUMMARIES" in sections and version not in _FULL_CONTRACT_VERSIONS:
         context.error(
-            f"SUMMARIES is supported in .experimentspec VERSION: 0.4, not VERSION: {version}.",
+            "SUMMARIES is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            f"not VERSION: {version}.",
             _first(sections["SUMMARIES"]),
             section="SUMMARIES",
         )
-    if "DYNAMIC_INPUT" in sections and version != "0.4":
+    if "DYNAMIC_INPUT" in sections and version not in _FULL_CONTRACT_VERSIONS:
         context.error(
-            f"DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4, not VERSION: {version}.",
+            "DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            f"not VERSION: {version}.",
             _first(sections["DYNAMIC_INPUT"]),
             section="DYNAMIC_INPUT",
         )
-    if "DYNAMIC_STATE_JUMPS" in sections and version != "0.4":
+    if "DYNAMIC_STATE_JUMPS" in sections and version not in _FULL_CONTRACT_VERSIONS:
         context.error(
-            "DYNAMIC_STATE_JUMPS is supported in .experimentspec VERSION: 0.4, "
+            "DYNAMIC_STATE_JUMPS is supported in .experimentspec VERSION: 0.4 or 1.0, "
             f"not VERSION: {version}.",
             _first(sections["DYNAMIC_STATE_JUMPS"]),
             section="DYNAMIC_STATE_JUMPS",
         )
-    if "RESIDUAL_ERROR" in sections and version != "0.4":
+    if "RESIDUAL_ERROR" in sections and version not in _FULL_CONTRACT_VERSIONS:
         context.error(
-            f"RESIDUAL_ERROR is supported in .experimentspec VERSION: 0.4, not VERSION: {version}.",
+            "RESIDUAL_ERROR is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            f"not VERSION: {version}.",
             _first(sections["RESIDUAL_ERROR"]),
             section="RESIDUAL_ERROR",
         )
     for section in ("OCCASIONS", "IOV"):
-        if section in sections and version != "0.4":
+        if section in sections and version not in _FULL_CONTRACT_VERSIONS:
             context.error(
-                f"{section} is supported in .experimentspec VERSION: 0.4, not VERSION: {version}.",
+                f"{section} is supported in .experimentspec VERSION: 0.4 or 1.0, "
+                f"not VERSION: {version}.",
                 _first(sections[section]),
                 section=section,
             )

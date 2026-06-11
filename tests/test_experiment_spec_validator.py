@@ -221,6 +221,170 @@ def test_unsupported_version_is_rejected() -> None:
     )
 
 
+@pytest.mark.parametrize("version", ("0.1", "0.1.1", "0.2", "0.3", "0.4", "1.0"))
+def test_accepted_source_versions_remain_valid_for_baseline_contract(version: str) -> None:
+    report = validate_experiment_spec(replace(_valid_spec(), version=version))
+
+    assert report.ok
+
+
+def test_version_1_0_validates_full_implemented_contract() -> None:
+    spec = parse_experiment_spec(
+        """\
+EXPERIMENT: V10FullContractValidation
+VERSION: 1.0
+
+MODEL:
+module: core.models_py.models.simple_tmdd_hybrid
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: day
+amount: mg
+input: mg/day
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 day
+end = 1 day
+dt = 0.5 day
+
+INITIAL:
+Ac = 1 mg
+R = 1 mg
+Cplx = 0 mg
+
+DYNAMIC_INPUT:
+kind = infusion
+events:
+  infusion maintain:
+    input = u_c
+    start = 0 day
+    duration = 0.5 day
+    amount = 1 mg
+
+DYNAMIC_STATE_JUMPS:
+jump loading:
+  target_state = Ac
+  time = 0 day
+  amount = 0 mg
+
+REGIMENS:
+REGIMEN structural:
+
+STUDY:
+cohort nominal:
+  arms:
+    arm structural:
+      regimen = structural
+
+EXECUTION:
+engine = lin
+backend = serial
+return_params = true
+
+DATASETS:
+dataset observations:
+  kind = long
+  variables:
+    Ac = state:Ac unit=mg
+
+dataset dyn_events:
+  kind = dynamic_events
+
+dataset pknca:
+  kind = pknca_tables
+  observations = observations
+  events = dyn_events
+  conc_var = Ac
+
+dataset nonmem:
+  kind = nonmem_events
+  observations = observations
+  events = dyn_events
+  obs_var = Ac
+  target_cmt = {u_c: 1}
+
+METRICS:
+metric auc_ac:
+  kind = auc
+  source = dataset observations
+  variable = Ac
+  group_by = [arm]
+  unit = day*mg
+
+RESIDUAL_ERROR:
+error ac_err:
+  applies_to = dataset observations variable Ac
+  kind = proportional
+  sigma_prop = 0.10
+  seed = 12345
+
+OCCASIONS:
+occasion period:
+  intervals:
+    occ1 = [0, 1) day
+    occ2 = [1, 2) day
+
+IOV:
+effect cl_iov:
+  target = parameter CL
+  occasion = period
+  distribution = Normal(0, 0.2)
+  transform = lognormal
+  seed = 222
+
+SUMMARIES:
+summary ac_summary:
+  source = dataset observations
+  variable = Ac
+  group_by = [arm]
+  statistics = [n, mean]
+
+COVARIATES:
+WT:
+  unit = kg
+  required = true
+
+POPULATION:
+sampling:
+  n = 1
+  seed = 12345
+
+theta:
+  CL_pop = 0.25 L/day
+
+covariates:
+  WT = 70 kg
+
+parameters:
+  CL = CL_pop * (WT / 70 kg)^0.75
+"""
+    )
+
+    report = validate_experiment_spec(spec)
+
+    assert report.ok
+
+
+def test_version_1_0_keeps_noisy_metric_value_column_guard() -> None:
+    spec = parse_experiment_spec(
+        VALID_SPEC_TEXT.replace("VERSION: 0.1", "VERSION: 1.0")
+        + """
+METRICS:
+metric auc_cp:
+  kind = auc
+  source = dataset long
+  variable = Cp
+  value_column = OBS_VALUE
+"""
+    )
+
+    assert any("value_column" in item and "future noisy metric" in item for item in _messages(spec))
+
+
 @pytest.mark.parametrize(
     ("field", "replacement_value", "message"),
     [

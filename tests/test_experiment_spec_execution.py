@@ -25,7 +25,7 @@ pytestmark = pytest.mark.sandbox
 
 FIXED_DOSE_SPEC = """\
 EXPERIMENT: TwoCompFixedDoseExecution
-VERSION: 0.1
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -416,7 +416,7 @@ def test_facade_does_not_call_parallel_or_postprocessing_paths(
 def test_residual_error_execution_applies_after_clean_dataset_construction() -> None:
     text = """\
 EXPERIMENT: ResidualExecutionGuard
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL
@@ -486,7 +486,7 @@ error depot_err:
 
 def test_population_summary_constructs_clean_dataset_summary() -> None:
     text = (
-        DATASET_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        DATASET_SPEC.replace("VERSION: 1.0", "VERSION: 1.0")
         + """\
 
 SUMMARIES:
@@ -523,7 +523,7 @@ summary cp_profile_summary:
 def test_population_summary_constructs_observed_dataset_summary() -> None:
     text = """\
 EXPERIMENT: ObservedSummary
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL
@@ -601,7 +601,7 @@ summary observed_depot_summary:
 
 def test_population_summary_constructs_metric_summary_without_recomputing_metric() -> None:
     text = (
-        DATASET_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        DATASET_SPEC.replace("VERSION: 1.0", "VERSION: 1.0")
         + """\
 
 METRICS:
@@ -636,7 +636,7 @@ summary auc_summary:
 def test_dynamic_iov_execution_no_longer_rejects_accepted_occasion_as_case_specs() -> None:
     text = """\
 EXPERIMENT: IOVExecutionGuard
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL
@@ -703,7 +703,7 @@ effect f_iov:
 def test_population_summary_execution_no_longer_rejects_accepted_summaries() -> None:
     text = """\
 EXPERIMENT: SummaryExecutionGuard
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL

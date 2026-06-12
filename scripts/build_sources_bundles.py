@@ -28,10 +28,10 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Iterable, Sequence
 
 
 @dataclass(frozen=True)
@@ -96,6 +96,11 @@ DEFAULT_EXCLUDES = (
     "**/*.egg-info/**",
     "artifacts/**",
     "**/artifacts/**",
+    # Historical archives are kept for traceability, not active source bundles.
+    "doc/archive/**",
+    "**/doc/archive/**",
+    "experiments/archive/**",
+    "**/experiments/archive/**",
 )
 
 
@@ -163,11 +168,7 @@ def build_bundle_text(root: Path, files: list[Path]) -> str:
     parts: list[str] = []
     for file in files:
         rel = file.relative_to(root).as_posix()
-        header = (
-            "=" * 80 + "\n"
-            f"FILE: {rel}\n"
-            + "=" * 80 + "\n"
-        )
+        header = "=" * 80 + f"\nFILE: {rel}\n" + "=" * 80 + "\n"
         try:
             content = file.read_text(encoding="utf-8")
         except UnicodeDecodeError:
@@ -228,9 +229,7 @@ def make_bundle_specs(
                 "Modelos científicos concretos implementados o generados sobre "
                 "la infraestructura base."
             ),
-            include_globs=(
-                "core/models_py/models/*.py",
-            ),
+            include_globs=("core/models_py/models/*.py",),
             exclude_globs=DEFAULT_EXCLUDES,
         ),
         BundleSpec(
@@ -260,8 +259,11 @@ def make_bundle_specs(
                 "core/scenarios/experiment_specs/**/*.py",
                 "core/scenarios/experiment_specs/*.experimentspec",
                 "core/scenarios/experiment_specs/**/*.experimentspec",
+                "experiments/tutorial/*.experimentspec",
+                "experiments/tutorial/*.py",
             ),
-            exclude_globs=DEFAULT_EXCLUDES + (
+            exclude_globs=DEFAULT_EXCLUDES
+            + (
                 "core/scenarios/experiment_specs/test_*.py",
                 "core/scenarios/experiment_specs/**/test_*.py",
                 "core/scenarios/experiment_specs/tests/*",
@@ -290,9 +292,7 @@ def make_bundle_specs(
         ),
         BundleSpec(
             name="05_metrics_r",
-            description=(
-                "Métricas PK/NCA y puente con R/PKNCA."
-            ),
+            description=("Métricas PK/NCA y puente con R/PKNCA."),
             include_globs=(
                 "core/metrics/*.py",
                 "core/models_r/*.py",
@@ -336,9 +336,7 @@ def make_bundle_specs(
         specs.append(
             BundleSpec(
                 name="07_tests",
-                description=(
-                    "Tests automáticos útiles como contrato funcional y regresión."
-                ),
+                description=("Tests automáticos útiles como contrato funcional y regresión."),
                 include_globs=(
                     "tests/*.py",
                     "tests/**/*.py",

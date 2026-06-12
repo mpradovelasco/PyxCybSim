@@ -22,17 +22,99 @@ from core.scenarios.sweeps import generate_cases
 pytestmark = pytest.mark.sandbox
 
 
-EXAMPLE_PATH = Path(
-    "experiments/experiment_specs/tests/two_comp_depot_v0_2_population.experimentspec"
-)
+POPULATION_EXECUTION_SPEC = """\
+EXPERIMENT: TwoCompDepotPopulationSmoke
+VERSION: 1.0
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: extended
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 24 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+Adep = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=100 mg, tag=iv)
+
+COVARIATES:
+WT:
+  unit = kg
+  required = true
+
+POPULATION:
+sampling:
+  n = 5
+  seed = 12345
+
+theta:
+  CL_pop = 1.2 L/h
+  Vc_pop = 10 L
+
+covariates:
+  WT ~ Normal(mean = 70 kg, sd = 5 kg)
+
+random_effects:
+  eta_CL, eta_Vc ~ MVNormal(
+    mean = [0, 0],
+    covariance = [[0.04, 0.01], [0.01, 0.09]]
+  )
+
+parameters:
+  CL = CL_pop * (WT / 70 kg)^0.75 * exp(eta_CL)
+  Vc = Vc_pop * (WT / 70 kg)^1.0 * exp(eta_Vc)
+
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = subject_id
+  meta_cols = [subject_id, cohort, arm, regimen, covariate.WT]
+  sample_times = [0, 1, 2, 4, 8, 12, 24]
+  interp = linear
+  tol = 1e-9
+  variables:
+    Cp = output:Cp unit=mg/L label="Central concentration"
+    Ac = state:Ac unit=mg label="Central amount"
+"""
 
 
 def _example_text() -> str:
-    return EXAMPLE_PATH.read_text(encoding="utf-8")
+    return POPULATION_EXECUTION_SPEC
 
 
 def _example_spec():
-    return parse_experiment_spec(_example_text(), source_name=str(EXAMPLE_PATH))
+    return parse_experiment_spec(_example_text(), source_name="population_execution.experimentspec")
 
 
 def _override_snapshot(spec) -> tuple[tuple[float, float], ...]:

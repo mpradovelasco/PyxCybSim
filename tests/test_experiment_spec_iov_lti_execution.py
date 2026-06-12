@@ -161,7 +161,7 @@ effect cl_iov:
 
     return f"""\
 EXPERIMENT: LTIIOV
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -445,7 +445,7 @@ def test_lti_iov_population_expands_subject_cases_without_perturbing_population_
 def test_lti_metrics_only_iov_rejects_with_clear_diagnostic() -> None:
     text = """\
 EXPERIMENT: LTIIOVMetricsOnly
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot

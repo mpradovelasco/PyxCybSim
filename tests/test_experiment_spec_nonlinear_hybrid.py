@@ -3,7 +3,6 @@ from __future__ import annotations
 import sys
 import types
 from dataclasses import FrozenInstanceError, dataclass
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -18,10 +17,8 @@ from core.scenarios.experiment_specs import (
     ModelKind,
     materialize_experiment_cases,
     parse_experiment_spec,
-    parse_experiment_spec_file,
     prepare_experiment,
     run_experiment_spec,
-    run_experiment_spec_file,
     validate_experiment_spec,
     validate_experiment_spec_model_bound,
 )
@@ -29,48 +26,11 @@ from core.scenarios.experiment_specs import (
 pytestmark = pytest.mark.sandbox
 
 
-EXAMPLE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "straube_hybrid_v0_4_declaration.experimentspec"
-)
-EXECUTION_EXAMPLE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "simple_tmdd_nonlinear_v0_4_execution.experimentspec"
-)
-HYBRID_EXECUTION_EXAMPLE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "straube_hybrid_v0_4_execution.experimentspec"
-)
-NONLINEAR_DATASET_EXAMPLE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "simple_tmdd_nonlinear_v0_4_dataset.experimentspec"
-)
-HYBRID_DATASET_EXAMPLE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "straube_hybrid_v0_4_dataset.experimentspec"
-)
-
-
 def _straube_spec(*, factory: str = "make_model", kind: str | None = "nonlinear") -> str:
     kind_line = "" if kind is None else f"kind: {kind}\n"
     return f"""\
 EXPERIMENT: StraubeV04
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL
@@ -244,7 +204,65 @@ parameters:
 
 
 def _simple_tmdd_execution_spec() -> str:
-    return EXECUTION_EXAMPLE_PATH.read_text(encoding="utf-8")
+    return """\
+EXPERIMENT: SimpleTMDDNonlinearExecution
+VERSION: 1.0
+
+MODEL:
+module: core.models_py.models.simple_tmdd_hybrid
+factory: make_model
+kind: nonlinear
+
+UNITS:
+time: day
+amount: mg
+input: mg/day
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 day
+end = 1 day
+dt = 0.5 day
+
+INITIAL:
+Ac = 1 mg
+R = 1 mg
+Cplx = 0 mg
+
+REGIMENS:
+REGIMEN structural:
+
+STUDY:
+cohort nominal:
+  overrides:
+    CL = 0.25 L/day
+  arms:
+    arm structural:
+      regimen = structural
+
+EXECUTION:
+engine = lin
+backend = serial
+return_params = true
+"""
+
+
+def _simple_tmdd_dataset_spec() -> str:
+    return (
+        _simple_tmdd_execution_spec()
+        + """
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  variables:
+    Ac = state:Ac unit=mg label="Central amount"
+    Cplx = state:Cplx unit=mg label="Complex amount"
+"""
+    )
 
 
 def _simple_tmdd_residual_dataset_spec(
@@ -275,7 +293,67 @@ error ac_err:
 
 
 def _straube_hybrid_execution_spec() -> str:
-    return HYBRID_EXECUTION_EXAMPLE_PATH.read_text(encoding="utf-8")
+    return """\
+EXPERIMENT: StraubeHybridExecution
+VERSION: 1.0
+
+MODEL:
+module: core.models_py.models.straubeNL
+factory: make_model_hybrid
+kind: hybrid
+
+UNITS:
+time: h
+amount: mol
+input: mol/h
+volume: L
+concentration: mol/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 0.5 h
+
+INITIAL:
+MD = 1e-9 mol
+MR = 1e-9 mol
+MDR = 0 mol
+MDP = 0 mol
+Depot = 0 mol
+
+REGIMENS:
+REGIMEN structural:
+
+STUDY:
+cohort nominal:
+  overrides:
+    F = 0.42
+  arms:
+    arm structural:
+      regimen = structural
+
+EXECUTION:
+engine = lin
+backend = serial
+return_params = true
+"""
+
+
+def _straube_hybrid_dataset_spec() -> str:
+    return (
+        _straube_hybrid_execution_spec()
+        + """
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  variables:
+    MD = state:MD unit=mol label="Central drug amount"
+    MDR = state:MDR unit=mol label="Complex amount"
+"""
+    )
 
 
 def _with_dynamic_input(source: str, block: str) -> str:
@@ -377,7 +455,7 @@ def _install_dynamic_observable_module(
 def _observable_dataset_spec(module_name: str, *, kind: str, variable: str = "DoubleAc") -> str:
     return f"""\
 EXPERIMENT: DynamicObservableDataset
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: {module_name}
@@ -451,11 +529,11 @@ def _forbid_hybrid_manager(monkeypatch: pytest.MonkeyPatch) -> dict[str, bool]:
     return marker
 
 
-def test_v0_4_accepts_declared_nonlinear_and_hybrid_model_kinds() -> None:
+def test_v1_0_accepts_declared_nonlinear_and_hybrid_model_kinds() -> None:
     nonlinear = parse_experiment_spec(_straube_spec(kind="nonlinear"))
     hybrid = parse_experiment_spec(_straube_spec(factory="make_model_hybrid", kind="hybrid"))
 
-    assert nonlinear.version == "0.4"
+    assert nonlinear.version == "1.0"
     assert nonlinear.model.kind is ModelKind.NONLINEAR
     assert hybrid.model.kind is ModelKind.HYBRID
     assert validate_experiment_spec(nonlinear).ok
@@ -467,15 +545,12 @@ def test_unknown_model_kind_is_rejected_by_parser() -> None:
         parse_experiment_spec(_straube_spec(kind="stochastic"))
 
 
-def test_model_kind_before_v0_4_is_rejected_static() -> None:
-    spec = parse_experiment_spec(
-        _straube_spec(kind="nonlinear").replace("VERSION: 0.4", "VERSION: 0.3")
-    )
+@pytest.mark.parametrize("version", ["0.1", "0.1.1", "0.2", "0.3", "0.4"])
+def test_model_kind_with_historical_source_version_is_rejected(version: str) -> None:
+    text = _straube_spec(kind="nonlinear").replace("VERSION: 1.0", f"VERSION: {version}")
 
-    report = validate_experiment_spec(spec)
-
-    assert not report.ok
-    assert any("MODEL kind declarations" in issue.message for issue in report.errors)
+    with pytest.raises(ExperimentSpecParseError, match=r"Experiment version .*expected 1\.0"):
+        parse_experiment_spec(text)
 
 
 def test_nonlinear_model_bound_contract_resolves_without_execution() -> None:
@@ -582,8 +657,8 @@ values:
     assert any("present in the simulation TIME grid" in issue.message for issue in report.errors)
 
 
-def test_hybrid_model_bound_contract_resolves_from_existing_fixture() -> None:
-    spec = parse_experiment_spec_file(EXAMPLE_PATH)
+def test_hybrid_model_bound_contract_resolves_from_inline_source() -> None:
+    spec = parse_experiment_spec(_straube_spec(factory="make_model_hybrid", kind="hybrid"))
 
     report = validate_experiment_spec_model_bound(spec)
 
@@ -644,7 +719,7 @@ def test_declared_kind_mismatch_fails_model_bound_validation() -> None:
 def test_metrics_only_rejects_declared_nonlinear_static() -> None:
     source = """\
 EXPERIMENT: NonlinearMetricsOnly
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL
@@ -738,7 +813,8 @@ def test_nonlinear_spec_lowers_to_inert_dynamic_runtime_descriptor() -> None:
 
 
 def test_hybrid_spec_lowers_to_inert_dynamic_runtime_descriptor() -> None:
-    lowered = prepare_experiment(parse_experiment_spec_file(EXAMPLE_PATH))
+    spec = parse_experiment_spec(_straube_spec(factory="make_model_hybrid", kind="hybrid"))
+    lowered = prepare_experiment(spec)
 
     runtime = lowered.dynamic_runtime
     assert isinstance(runtime, LoweredDynamicRuntimeSpec)
@@ -1126,7 +1202,7 @@ def test_supported_hybrid_split_spec_executes_deterministically_without_run_stud
     monkeypatch.setattr(study_api, "run_study", fake_run_study)
     adapter = _forbid_nonlinear_adapter(monkeypatch)
 
-    result = run_experiment_spec_file(HYBRID_EXECUTION_EXAMPLE_PATH)
+    result = run_experiment_spec(_straube_hybrid_execution_spec())
 
     assert called is False
     assert adapter["called"] is False
@@ -1160,7 +1236,7 @@ def test_hybrid_dose_event_rejects_before_split_manager(
         ExperimentSpecExecutionError,
         match="input/event execution is not implemented",
     ):
-        run_experiment_spec_file(EXAMPLE_PATH)
+        run_experiment_spec(_straube_spec(factory="make_model_hybrid", kind="hybrid"))
     assert split_manager["called"] is False
 
 
@@ -1182,7 +1258,7 @@ def test_hybrid_input_options_reject_zero_input_guard(
 
 
 def test_hybrid_split_state_dataset_executes_from_dynamic_outcomes() -> None:
-    result = run_experiment_spec_file(HYBRID_DATASET_EXAMPLE_PATH)
+    result = run_experiment_spec(_straube_hybrid_dataset_spec())
 
     assert len(result.outcomes) == 1
     assert result.metrics == {}
@@ -1332,7 +1408,7 @@ def test_supported_nonlinear_spec_executes_deterministically_without_run_study(
 
     monkeypatch.setattr(study_api, "run_study", fake_run_study)
 
-    result = run_experiment_spec_file(EXECUTION_EXAMPLE_PATH)
+    result = run_experiment_spec(_simple_tmdd_execution_spec())
 
     assert called is False
     assert result.provenance["execution_backend"] == "dynamic_nonlinear"
@@ -1357,7 +1433,7 @@ def test_supported_nonlinear_spec_executes_deterministically_without_run_study(
 
 
 def test_nonlinear_constant_dynamic_input_changes_state_trajectory() -> None:
-    zero_result = run_experiment_spec_file(EXECUTION_EXAMPLE_PATH)
+    zero_result = run_experiment_spec(_simple_tmdd_execution_spec())
     input_result = run_experiment_spec(
         _with_dynamic_input(
             _simple_tmdd_execution_spec(),
@@ -1490,7 +1566,7 @@ jump receptor:
 
 
 def test_nonlinear_state_jump_at_t0_is_reported_post_jump() -> None:
-    zero_result = run_experiment_spec_file(EXECUTION_EXAMPLE_PATH)
+    zero_result = run_experiment_spec(_simple_tmdd_execution_spec())
     jump_result = run_experiment_spec(
         _with_dynamic_state_jumps(
             _simple_tmdd_execution_spec(),
@@ -1513,7 +1589,7 @@ jump loading:
 
 
 def test_nonlinear_same_time_state_jumps_sum_deterministically() -> None:
-    zero_result = run_experiment_spec_file(EXECUTION_EXAMPLE_PATH)
+    zero_result = run_experiment_spec(_simple_tmdd_execution_spec())
     jump_result = run_experiment_spec(
         _with_dynamic_state_jumps(
             _simple_tmdd_execution_spec(),
@@ -1541,7 +1617,7 @@ jump loading_b:
 
 
 def test_nonlinear_mid_grid_state_jump_preserves_pre_jump_trajectory() -> None:
-    zero_result = run_experiment_spec_file(EXECUTION_EXAMPLE_PATH)
+    zero_result = run_experiment_spec(_simple_tmdd_execution_spec())
     jump_result = run_experiment_spec(
         _with_dynamic_state_jumps(
             _simple_tmdd_execution_spec(),
@@ -2309,7 +2385,7 @@ values:
 
 
 def test_hybrid_constant_dynamic_input_executes_via_split_path() -> None:
-    zero_result = run_experiment_spec_file(HYBRID_EXECUTION_EXAMPLE_PATH)
+    zero_result = run_experiment_spec(_straube_hybrid_execution_spec())
     input_result = run_experiment_spec(
         _with_dynamic_input(
             _straube_hybrid_execution_spec(),
@@ -2392,7 +2468,7 @@ values:
 
 
 def test_hybrid_split_state_jump_executes_post_jump() -> None:
-    zero_result = run_experiment_spec_file(HYBRID_EXECUTION_EXAMPLE_PATH)
+    zero_result = run_experiment_spec(_straube_hybrid_execution_spec())
     jump_result = run_experiment_spec(
         _with_dynamic_state_jumps(
             _straube_hybrid_execution_spec(),
@@ -2450,7 +2526,7 @@ def test_nonlinear_infusion_event_rejects_before_adapter(
 
 
 def test_nonlinear_state_dataset_executes_from_dynamic_outcomes() -> None:
-    result = run_experiment_spec_file(NONLINEAR_DATASET_EXAMPLE_PATH)
+    result = run_experiment_spec(_simple_tmdd_dataset_spec())
 
     assert len(result.outcomes) == 1
     assert result.metrics == {}
@@ -2469,7 +2545,7 @@ def test_nonlinear_state_dataset_executes_from_dynamic_outcomes() -> None:
 
 
 def test_dynamic_dataset_sample_times_subset_uses_exact_grid() -> None:
-    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+    source = _simple_tmdd_dataset_spec().replace(
         "  variables:",
         "  sample_times = [0, 1]\n  variables:",
     )
@@ -2482,7 +2558,7 @@ def test_dynamic_dataset_sample_times_subset_uses_exact_grid() -> None:
 
 
 def test_dynamic_dataset_sample_times_off_grid_rejects_without_interpolation() -> None:
-    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+    source = _simple_tmdd_dataset_spec().replace(
         "  variables:",
         "  sample_times = [0.25]\n  variables:",
     )
@@ -2495,12 +2571,12 @@ def test_dynamic_dataset_sample_times_off_grid_rejects_without_interpolation() -
 
 
 def test_dynamic_dataset_sample_times_off_grid_linear_interpolates_state() -> None:
-    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+    source = _simple_tmdd_dataset_spec().replace(
         "  variables:",
         "  sample_times = [0.25]\n  interp = linear\n  variables:",
     )
 
-    baseline = run_experiment_spec_file(NONLINEAR_DATASET_EXAMPLE_PATH)
+    baseline = run_experiment_spec(_simple_tmdd_dataset_spec())
     result = run_experiment_spec(source)
 
     outcome = baseline.outcomes[0]
@@ -2513,7 +2589,7 @@ def test_dynamic_dataset_sample_times_off_grid_linear_interpolates_state() -> No
 
 
 def test_dynamic_dataset_interp_zoh_rejects_for_dynamic_model() -> None:
-    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+    source = _simple_tmdd_dataset_spec().replace(
         "  variables:",
         "  sample_times = [0.25]\n  interp = zoh\n  variables:",
     )
@@ -2526,7 +2602,7 @@ def test_dynamic_dataset_interp_zoh_rejects_for_dynamic_model() -> None:
 
 
 def test_dynamic_dataset_sample_times_extrapolation_rejects() -> None:
-    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+    source = _simple_tmdd_dataset_spec().replace(
         "  variables:",
         "  sample_times = [2.0]\n  interp = linear\n  variables:",
     )
@@ -2536,7 +2612,7 @@ def test_dynamic_dataset_sample_times_extrapolation_rejects() -> None:
 
 
 def test_dynamic_dataset_unknown_state_rejects_model_bound() -> None:
-    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+    source = _simple_tmdd_dataset_spec().replace(
         'Ac = state:Ac unit=mg label="Central amount"',
         'Missing = state:Missing unit=mg label="Missing amount"',
     )
@@ -2549,7 +2625,7 @@ def test_dynamic_dataset_unknown_state_rejects_model_bound() -> None:
 
 
 def test_dynamic_dataset_output_observable_without_explicit_support_rejects() -> None:
-    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+    source = _simple_tmdd_dataset_spec().replace(
         'Ac = state:Ac unit=mg label="Central amount"',
         'Cp = output:Cp unit=mg/L label="Central concentration"',
     )
@@ -2564,7 +2640,7 @@ def test_dynamic_dataset_output_observable_without_explicit_support_rejects() ->
 
 
 def test_dynamic_dataset_output_state_name_fallback_rejects() -> None:
-    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+    source = _simple_tmdd_dataset_spec().replace(
         'Ac = state:Ac unit=mg label="Central amount"',
         'AcOut = output:Ac unit=mg label="No fallback"',
     )
@@ -2770,7 +2846,7 @@ events:
 
 def test_dynamic_dataset_interpolation_rejects_interval_before_state_jump() -> None:
     source = _with_dynamic_state_jumps(
-        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+        _simple_tmdd_dataset_spec().replace(
             "  variables:",
             "  sample_times = [0.25]\n  interp = linear\n  variables:",
         ),
@@ -2788,7 +2864,7 @@ jump loading:
 
 def test_dynamic_dataset_interpolation_after_state_jump_uses_post_jump_endpoint() -> None:
     source = _with_dynamic_state_jumps(
-        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+        _simple_tmdd_dataset_spec().replace(
             "  variables:",
             "  sample_times = [0.75]\n  interp = linear\n  variables:",
         ),
@@ -2976,7 +3052,7 @@ error ac_err:
 
 
 def test_dynamic_dataset_state_sum_rejects_phase_5() -> None:
-    source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+    source = _simple_tmdd_dataset_spec().replace(
         'Ac = state:Ac unit=mg label="Central amount"',
         'Total = state_sum:Ac,R unit=mg label="Total amount"',
     )
@@ -2986,21 +3062,22 @@ def test_dynamic_dataset_state_sum_rejects_phase_5() -> None:
 
     assert not report.ok
     assert any(
-        "supports state:<name> and output:<name> only" in issue.message for issue in report.errors
+        "dynamic datasets support state:<name> and output:<name> only" in issue.message
+        for issue in report.errors
     )
 
 
 @pytest.mark.parametrize("kind", ["dose_events", "nonmem_events", "pknca_tables"])
 def test_dynamic_dataset_artifact_kinds_reject_without_required_v09_options(kind: str) -> None:
     if kind == "dose_events":
-        source = NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+        source = _simple_tmdd_dataset_spec().replace(
             "kind = long",
             "kind = dose_events",
         )
     else:
         field = "obs_var" if kind == "nonmem_events" else "conc_var"
         source = (
-            NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8")
+            _simple_tmdd_dataset_spec()
             + f"""
 
 dataset derived:
@@ -3121,7 +3198,7 @@ metric clast_ac:
 
 def test_dynamic_profile_metric_default_grouping_does_not_pool_cases() -> None:
     source = (
-        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+        _simple_tmdd_dataset_spec().replace(
             """STUDY:
 cohort nominal:
   overrides:
@@ -3160,7 +3237,7 @@ metric cmax_ac:
 
 def test_dynamic_profile_metric_uses_interpolated_dataset_rows() -> None:
     source = (
-        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+        _simple_tmdd_dataset_spec().replace(
             "  variables:",
             "  sample_times = [0.0, 0.25, 0.5]\n  interp = linear\n  variables:",
         )
@@ -3353,7 +3430,7 @@ metric vz_ac:
 
 def test_dynamic_explicit_dose_moment_metrics_use_interpolated_rows() -> None:
     source = (
-        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8").replace(
+        _simple_tmdd_dataset_spec().replace(
             "  variables:",
             "  sample_times = [0.0, 0.25, 0.5]\n  interp = linear\n  variables:",
         )
@@ -3399,7 +3476,7 @@ def test_dynamic_explicit_dose_moment_metric_requires_scalar_dose(
     dose_line: str, expected: str
 ) -> None:
     source = (
-        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8")
+        _simple_tmdd_dataset_spec()
         + f"""
 
 METRICS:
@@ -3419,7 +3496,7 @@ metric cl_ac:
 
 def test_dynamic_explicit_dose_moment_metric_rejects_pk_inference_options() -> None:
     source = (
-        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8")
+        _simple_tmdd_dataset_spec()
         + """
 
 METRICS:
@@ -3471,7 +3548,7 @@ def test_dynamic_vclz_moments_requires_explicit_scalar_options(
   clz = 0.25 L/day
 """
     source = (
-        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8")
+        _simple_tmdd_dataset_spec()
         + """
 
 METRICS:
@@ -3492,7 +3569,7 @@ metric vclz_ac:
 
 def test_dynamic_vclz_moments_rejects_pk_inference_options() -> None:
     source = (
-        NONLINEAR_DATASET_EXAMPLE_PATH.read_text(encoding="utf-8")
+        _simple_tmdd_dataset_spec()
         + """
 
 METRICS:
@@ -3650,7 +3727,7 @@ parameters:
     assert any("declares cmt" in issue.message for issue in exc_info.value.diagnostics)
 
 
-def test_linear_v0_4_still_uses_existing_run_study_path(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_linear_v1_0_still_uses_existing_run_study_path(monkeypatch: pytest.MonkeyPatch) -> None:
     import core.scenarios.study_api as study_api
 
     called = False
@@ -3663,7 +3740,7 @@ def test_linear_v0_4_still_uses_existing_run_study_path(monkeypatch: pytest.Monk
     monkeypatch.setattr(study_api, "run_study", fake_run_study)
     source = """\
 EXPERIMENT: LinearV04
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot

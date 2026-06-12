@@ -83,7 +83,7 @@ parameters:
 """
     return f"""\
 EXPERIMENT: SimpleTMDDIOV
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.simple_tmdd_hybrid
@@ -161,7 +161,7 @@ def test_dynamic_iov_expands_cases_and_metadata_propagates_to_dataset() -> None:
 
 def test_dynamic_iov_executes_with_v1_0_source_version() -> None:
     result = run_experiment_spec(
-        _simple_tmdd_iov_spec(mean=0.0, sigma=0.0).replace("VERSION: 0.4", "VERSION: 1.0")
+        _simple_tmdd_iov_spec(mean=0.0, sigma=0.0).replace("VERSION: 1.0", "VERSION: 1.0")
     )
 
     assert result.spec.version == "1.0"
@@ -278,7 +278,7 @@ def test_summary_can_group_by_requested_occasion_metadata() -> None:
 def test_lti_iov_execution_uses_materialized_case_bridge() -> None:
     text = """\
 EXPERIMENT: LTIIOVGuard
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot

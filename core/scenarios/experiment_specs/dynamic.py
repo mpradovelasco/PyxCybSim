@@ -29,7 +29,7 @@ class ExperimentSpecDynamicExecutionError(ExperimentSpecError):
 
 @dataclass(frozen=True)
 class DynamicRunOutcome:
-    """Minimal outcome wrapper for controlled dynamic v0.4 execution."""
+    """Minimal outcome wrapper for controlled dynamic execution."""
 
     case_idx: int
     model_kind: str
@@ -79,7 +79,7 @@ def execute_dynamic_experiment(
         _require_supported_hybrid_subset(lowered, runtime)
         return _execute_hybrid_cases(lowered, runtime, tuple(materialized_cases))
     raise ExperimentSpecDynamicExecutionError(
-        "Dynamic execution in v0.4 supports only the restricted nonlinear and "
+        "Dynamic execution supports only the restricted nonlinear and "
         "HybridLinNLModel split execution subsets."
     )
 
@@ -91,7 +91,7 @@ def _require_supported_nonlinear_subset(
     _require_common_dynamic_subset(lowered, runtime, label="Nonlinear")
     if lowered.spec.input_options is not None:
         raise ExperimentSpecDynamicExecutionError(
-            "Nonlinear input/event execution is not implemented in v0.4 phase 3; "
+            "Nonlinear input/event execution is not implemented; "
             "zero-input execution is allowed only for specs without declared nonlinear input events."
         )
 
@@ -103,7 +103,7 @@ def _require_supported_hybrid_subset(
     _require_common_dynamic_subset(lowered, runtime, label="Hybrid split")
     if lowered.spec.input_options is not None:
         raise ExperimentSpecDynamicExecutionError(
-            "Hybrid split input/event execution is not implemented in v0.4 phase 4; "
+            "Hybrid split input/event execution is not implemented; "
             "zero-input execution is allowed only for specs without declared hybrid input events."
         )
 
@@ -117,7 +117,7 @@ def _require_common_dynamic_subset(
     spec = lowered.spec
     if spec.execution.mode != ExecutionMode.SIMULATION:
         raise ExperimentSpecDynamicExecutionError(
-            f"{label} execution in v0.4 requires EXECUTION mode = simulation."
+            f"{label} execution requires EXECUTION mode = simulation."
         )
     invalid_metrics = tuple(
         metric.name

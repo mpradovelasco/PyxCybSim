@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
 
 from core.scenarios.experiment_specs import (
     lower_experiment_spec,
-    parse_experiment_spec_file,
-    run_experiment_spec_file,
+    parse_experiment_spec,
+    run_experiment_spec,
     validate_experiment_spec,
     validate_experiment_spec_model_bound,
 )
@@ -18,24 +16,119 @@ from core.scenarios.runners import FailedCase, ResultCase
 pytestmark = pytest.mark.sandbox
 
 
-EXAMPLE_PATH = (
-    Path(__file__).parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "two_comp_depot_v0_1_smoke.experimentspec"
-)
+SMOKE_SPEC = """\
+EXPERIMENT: TwoCompDepotV1Smoke
+VERSION: 1.0
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: extended
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 24 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+Adep = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv_30:
+  bolus(time=0 h, cmt=Ac, amt=30 mg, tag=iv_30)
+
+REGIMEN iv_100:
+  bolus(time=0 h, cmt=Ac, amt=100 mg, tag=iv_100)
+
+REGIMEN depot_30:
+  bolus(time=0 h, cmt=Adep, amt=30 mg, tag=depot_30)
+
+REGIMEN depot_100:
+  bolus(time=0 h, cmt=Adep, amt=100 mg, tag=depot_100)
+
+STUDY:
+cohort nominal:
+  overrides:
+    CL = 1.2 L/h
+    Vc = 10 L
+    Q = 2.5 L/h
+    Vp = 20 L
+    ka = 0.8 1/h
+
+  arms:
+    arm IV_30:
+      regimen = iv_30
+
+    arm IV_100:
+      regimen = iv_100
+
+    arm DEPOT_30:
+      regimen = depot_30
+
+    arm DEPOT_100:
+      regimen = depot_100
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+OUTPUTS:
+sample = simulation_grid
+
+variables:
+  Cp:
+    source = observable
+    unit = mg/L
+
+  Ac:
+    source = state
+    unit = mg
+
+  A_total:
+    source = observable
+    unit = mg
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  sample_times = [0, 1, 2, 4, 8, 12, 24]
+  interp = linear
+  tol = 1e-9
+  variables:
+    Cp = output:Cp unit=mg/L label="Central concentration"
+    Ac = state:Ac unit=mg label="Central amount"
+    A_systemic = state_sum:Ac,Ap unit=mg label="Systemic amount"
+    A_total = output:A_total unit=mg label="Total model amount"
+
+META:
+purpose = canonical_v1_smoke
+"""
 
 
-def test_canonical_v0_1_smoke_example_exercises_full_pipeline() -> None:
-    assert EXAMPLE_PATH.is_file()
-
-    text = EXAMPLE_PATH.read_text(encoding="utf-8")
+def test_canonical_v1_0_smoke_example_exercises_full_pipeline() -> None:
+    text = SMOKE_SPEC
     assert "scale tag" not in text.lower()
     assert "set dose tag" not in text.lower()
     assert "state_total" not in text
 
-    spec = parse_experiment_spec_file(EXAMPLE_PATH)
+    spec = parse_experiment_spec(text, source_name="v1_smoke.experimentspec")
 
     assert spec.model.module == "core.models_py.models.two_comp_depot"
     assert spec.model.factory == "make_model"
@@ -81,9 +174,9 @@ def test_canonical_v0_1_smoke_example_exercises_full_pipeline() -> None:
     assert lowered.provenance["compile_inputs_from"] == "dose_events"
     assert lowered.provenance["group_by"] == "regimen"
 
-    result = run_experiment_spec_file(EXAMPLE_PATH)
+    result = run_experiment_spec(text, source_name="v1_smoke.experimentspec")
 
-    assert result.spec.source_name == str(EXAMPLE_PATH)
+    assert result.spec.source_name == "v1_smoke.experimentspec"
     assert tuple(result.datasets) == ("observations",)
     assert tuple(result.dataset_artifacts) == ("observations",)
     assert result.outcomes
@@ -126,7 +219,7 @@ def test_canonical_v0_1_smoke_example_exercises_full_pipeline() -> None:
     assert not observations.astype(str).eq("__experiment_root__").any().any()
 
 
-def test_canonical_v0_1_smoke_example_avoids_non_v0_1_side_paths(
+def test_canonical_v1_0_smoke_example_avoids_side_paths(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def forbidden(*args, **kwargs):
@@ -140,7 +233,7 @@ def test_canonical_v0_1_smoke_example_avoids_non_v0_1_side_paths(
     monkeypatch.setattr("core.metrics.moments.auc", forbidden)
     monkeypatch.setattr("core.metrics.moments.aumc", forbidden)
 
-    result = run_experiment_spec_file(EXAMPLE_PATH)
+    result = run_experiment_spec(SMOKE_SPEC)
 
     assert result.outcomes
     assert tuple(result.datasets) == ("observations",)

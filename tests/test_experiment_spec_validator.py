@@ -37,7 +37,7 @@ pytestmark = pytest.mark.sandbox
 
 VALID_SPEC_TEXT = """\
 EXPERIMENT: StaticValidationExample
-VERSION: 0.1
+VERSION: 1.0
 
 MODEL:
 module: example.models.one_comp
@@ -216,16 +216,23 @@ def test_dataset_validation_rejects_reserved_names_and_bad_state_sum() -> None:
 
 def test_unsupported_version_is_rejected() -> None:
     assert any(
-        "version '9.9' is not supported" in message
+        "version '9.9' is not supported; expected 1.0" in message
         for message in _messages(replace(_valid_spec(), version="9.9"))
     )
 
 
-@pytest.mark.parametrize("version", ("0.1", "0.1.1", "0.2", "0.3", "0.4", "1.0"))
-def test_accepted_source_versions_remain_valid_for_baseline_contract(version: str) -> None:
-    report = validate_experiment_spec(replace(_valid_spec(), version=version))
+def test_version_1_0_remains_valid_for_baseline_contract() -> None:
+    report = validate_experiment_spec(_valid_spec())
 
     assert report.ok
+
+
+@pytest.mark.parametrize("version", ("0.1", "0.1.1", "0.2", "0.3", "0.4", "9.9"))
+def test_historical_source_versions_are_rejected_by_static_validator(version: str) -> None:
+    assert any(
+        f"version {version!r} is not supported; expected 1.0" in message
+        for message in _messages(replace(_valid_spec(), version=version))
+    )
 
 
 def test_version_1_0_validates_full_implemented_contract() -> None:
@@ -371,7 +378,7 @@ parameters:
 
 def test_version_1_0_keeps_noisy_metric_value_column_guard() -> None:
     spec = parse_experiment_spec(
-        VALID_SPEC_TEXT.replace("VERSION: 0.1", "VERSION: 1.0")
+        VALID_SPEC_TEXT.replace("VERSION: 1.0", "VERSION: 1.0")
         + """
 METRICS:
 metric auc_cp:
@@ -472,9 +479,9 @@ def test_unknown_arm_regimen_and_scale_variable_are_rejected() -> None:
 @pytest.mark.parametrize(
     ("engine", "message"),
     [
-        ("modelica", "reserved for .experimentspec v0.5"),
-        ("nl", "not supported in .experimentspec v0.1"),
-        ("split", "not supported in .experimentspec v0.1"),
+        ("modelica", "reserved for future .experimentspec extensions"),
+        ("nl", "not supported in .experimentspec V1.0"),
+        ("split", "not supported in .experimentspec V1.0"),
     ],
 )
 def test_unsupported_engines_are_rejected(engine: str, message: str) -> None:
@@ -521,9 +528,10 @@ def test_validation_report_separates_severities() -> None:
     assert not report.ok
 
 
-def test_dynamic_input_rejected_before_v0_4() -> None:
+def test_dynamic_input_in_historical_version_reports_source_version() -> None:
     invalid = replace(
         _valid_spec(),
+        version="0.4",
         dynamic_input=DynamicInputDecl(
             DynamicInputKind.CONSTANT,
             values={"u": "1.0 mg/h"},
@@ -531,15 +539,14 @@ def test_dynamic_input_rejected_before_v0_4() -> None:
     )
 
     assert any(
-        "DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4" in message
-        for message in _messages(invalid)
+        "version '0.4' is not supported; expected 1.0" in message for message in _messages(invalid)
     )
 
 
 def test_dynamic_input_static_rejects_nonfinite_values() -> None:
     invalid = replace(
         _valid_spec(),
-        version="0.4",
+        version="1.0",
         dynamic_input=DynamicInputDecl(
             DynamicInputKind.CONSTANT,
             values={"u": float("inf")},
@@ -552,7 +559,7 @@ def test_dynamic_input_static_rejects_nonfinite_values() -> None:
 def test_dynamic_input_static_rejects_nonincreasing_times() -> None:
     invalid = replace(
         _valid_spec(),
-        version="0.4",
+        version="1.0",
         dynamic_input=DynamicInputDecl(
             DynamicInputKind.PIECEWISE_CONSTANT,
             values={"u": ("0.0", "1.0", "0.0")},
@@ -568,7 +575,7 @@ def test_dynamic_input_static_rejects_nonincreasing_times() -> None:
 def test_dynamic_input_static_rejects_malformed_series_length() -> None:
     invalid = replace(
         _valid_spec(),
-        version="0.4",
+        version="1.0",
         dynamic_input=DynamicInputDecl(
             DynamicInputKind.PIECEWISE_CONSTANT,
             values={"u": ("0.0", "1.0")},
@@ -584,7 +591,7 @@ def test_dynamic_input_static_rejects_malformed_series_length() -> None:
 def test_dynamic_input_infusion_static_rejects_invalid_values() -> None:
     invalid = replace(
         _valid_spec(),
-        version="0.4",
+        version="1.0",
         dynamic_input=DynamicInputDecl(
             DynamicInputKind.INFUSION,
             infusions=(
@@ -608,7 +615,7 @@ def test_dynamic_input_infusion_static_rejects_invalid_values() -> None:
 def test_dynamic_input_infusion_static_rejects_inconsistent_amount_and_rate() -> None:
     invalid = replace(
         _valid_spec(),
-        version="0.4",
+        version="1.0",
         dynamic_input=DynamicInputDecl(
             DynamicInputKind.INFUSION,
             infusions=(
@@ -630,7 +637,7 @@ def test_dynamic_input_infusion_static_rejects_inconsistent_amount_and_rate() ->
 def test_dynamic_input_infusion_static_rejects_callable_like_source() -> None:
     invalid = replace(
         _valid_spec(),
-        version="0.4",
+        version="1.0",
         dynamic_input=DynamicInputDecl(
             DynamicInputKind.INFUSION,
             infusions=(
@@ -650,9 +657,10 @@ def test_dynamic_input_infusion_static_rejects_callable_like_source() -> None:
     )
 
 
-def test_dynamic_state_jumps_rejected_before_v0_4() -> None:
+def test_dynamic_state_jumps_in_historical_version_reports_source_version() -> None:
     invalid = replace(
         _valid_spec(),
+        version="0.4",
         dynamic_state_jumps=(
             DynamicStateJumpDecl(
                 name="loading",
@@ -664,15 +672,14 @@ def test_dynamic_state_jumps_rejected_before_v0_4() -> None:
     )
 
     assert any(
-        "DYNAMIC_STATE_JUMPS is supported in .experimentspec VERSION: 0.4" in message
-        for message in _messages(invalid)
+        "version '0.4' is not supported; expected 1.0" in message for message in _messages(invalid)
     )
 
 
 def test_dynamic_state_jumps_static_rejects_nonfinite_time_and_amount() -> None:
     invalid = replace(
         _valid_spec(),
-        version="0.4",
+        version="1.0",
         dynamic_state_jumps=(
             DynamicStateJumpDecl(
                 name="bad_time",
@@ -697,7 +704,7 @@ def test_dynamic_state_jumps_static_rejects_nonfinite_time_and_amount() -> None:
 def test_dynamic_state_jumps_static_rejects_negative_amount() -> None:
     invalid = replace(
         _valid_spec(),
-        version="0.4",
+        version="1.0",
         dynamic_state_jumps=(
             DynamicStateJumpDecl(
                 name="negative",
@@ -714,7 +721,7 @@ def test_dynamic_state_jumps_static_rejects_negative_amount() -> None:
 def test_dynamic_state_jumps_static_rejects_callable_like_source() -> None:
     invalid = replace(
         _valid_spec(),
-        version="0.4",
+        version="1.0",
         dynamic_state_jumps=(
             DynamicStateJumpDecl(
                 name="callable",
@@ -806,7 +813,7 @@ def test_validator_imports_remain_lightweight() -> None:
 
 
 def _valid_spec_with_residual(block: str):
-    text = VALID_SPEC_TEXT.replace("VERSION: 0.1", "VERSION: 0.4") + f"\nRESIDUAL_ERROR:\n{block}"
+    text = VALID_SPEC_TEXT.replace("VERSION: 1.0", "VERSION: 1.0") + f"\nRESIDUAL_ERROR:\n{block}"
     return parse_experiment_spec(text)
 
 
@@ -898,7 +905,7 @@ def test_residual_error_none_rejects_sigma_fields() -> None:
 
 def test_metric_value_column_is_reserved_for_future_noisy_metrics() -> None:
     spec = parse_experiment_spec(
-        VALID_SPEC_TEXT.replace("VERSION: 0.1", "VERSION: 0.3")
+        VALID_SPEC_TEXT.replace("VERSION: 1.0", "VERSION: 1.0")
         + """
 METRICS:
 metric auc_cp:
@@ -914,7 +921,7 @@ metric auc_cp:
 
 def _valid_spec_with_iov(occasion_block: str, iov_block: str):
     text = (
-        VALID_SPEC_TEXT.replace("VERSION: 0.1", "VERSION: 0.4")
+        VALID_SPEC_TEXT.replace("VERSION: 1.0", "VERSION: 1.0")
         + f"\nOCCASIONS:\n{occasion_block}\nIOV:\n{iov_block}"
     )
     return parse_experiment_spec(text)
@@ -1107,7 +1114,7 @@ def test_iov_static_validation_rejects_unsupported_target_kinds(target_kind: str
 
 
 def _valid_spec_with_summary(block: str):
-    text = VALID_SPEC_TEXT.replace("VERSION: 0.1", "VERSION: 0.4") + f"\nSUMMARIES:\n{block}"
+    text = VALID_SPEC_TEXT.replace("VERSION: 1.0", "VERSION: 1.0") + f"\nSUMMARIES:\n{block}"
     return parse_experiment_spec(text)
 
 

@@ -42,7 +42,7 @@ from .model_binding import (
 )
 from .population import PopulationMaterialization, materialize_population
 
-_ABSOLUTE_DOSE_VERSIONS = {"0.1.1", "0.2", "0.3", "0.4", "1.0"}
+_ABSOLUTE_DOSE_VERSIONS = {"1.0"}
 
 
 class ExperimentSpecLoweringError(ExperimentSpecError):
@@ -115,7 +115,7 @@ class LoweredDatasetSpec:
 
 @dataclass(frozen=True)
 class LoweredMetricSpec:
-    """Inert metric declaration preserved for later v0.3 execution phases."""
+    """Inert metric declaration preserved for execution."""
 
     name: str
     kind: str
@@ -473,7 +473,7 @@ def _require_lowerable_study(spec: ExperimentSpec) -> None:
 
     if not spec.study.cohorts:
         raise ExperimentSpecLoweringError(
-            "Cannot lower .experimentspec v0.1 without a top-level cohort."
+            "Cannot lower .experimentspec source without a top-level cohort."
         )
     if any(cohort.name == _SYNTHETIC_ROOT_NAME for cohort in spec.study.cohorts):
         raise ExperimentSpecLoweringError(
@@ -784,7 +784,7 @@ def _lower_dynamic_input_spec(
             tuple(boundaries),
             time_grid,
             label="DYNAMIC_INPUT infusion start/end times",
-            phase="v0.4 phase 6C",
+            phase="dynamic execution",
         )
         return LoweredDynamicInputSpec(
             kind=DynamicInputKind.INFUSION,
@@ -847,7 +847,7 @@ def _lower_dynamic_state_jumps(
         tuple(jump_times),
         time_grid,
         label="DYNAMIC_STATE_JUMPS jump times",
-        phase="v0.4 phase 6D",
+        phase="dynamic execution",
     )
     return tuple(lowered)
 
@@ -1163,7 +1163,7 @@ def _require_dynamic_input_knots_on_grid(
     time_grid: tuple[float, ...],
     *,
     label: str = "DYNAMIC_INPUT piecewise_constant times",
-    phase: str = "v0.4 phase 6B",
+    phase: str = "dynamic execution",
 ) -> None:
     tolerance = 1e-10 * max(1.0, *(abs(value) for value in time_grid))
     for knot in times:
@@ -1439,8 +1439,7 @@ def _lower_arm_specs(
         )
     if spec.version not in _ABSOLUTE_DOSE_VERSIONS:
         raise ExperimentSpecLoweringError(
-            "Absolute dose assignment requires .experimentspec version "
-            "0.1.1, 0.2, 0.3, 0.4, or 1.0."
+            "Absolute dose assignment requires .experimentspec VERSION: 1.0."
         )
     unsupported = tuple(
         assignment.kind

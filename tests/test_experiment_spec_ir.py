@@ -230,7 +230,7 @@ def _minimal_spec() -> ExperimentSpec:
     )
     return ExperimentSpec(
         name="DoseGrid",
-        version="0.1",
+        version="1.0",
         model=ModelRefDecl("example.model", "make_model", "extended"),
         units=UnitContextDecl(time="h", amount="mg", input="mg/h", concentration="mg/L"),
         time=TimeGridDecl(

@@ -27,7 +27,7 @@ pytestmark = pytest.mark.sandbox
 
 CANONICAL_SPEC = """\
 EXPERIMENT: TwoCompDepotDoseGrid
-VERSION: 0.1
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -110,13 +110,13 @@ purpose = deterministic_lti_smoke_experiment
 """
 
 
-def test_parse_canonical_full_v0_1_example() -> None:
+def test_parse_canonical_v1_0_example() -> None:
     spec = parse_experiment_spec(CANONICAL_SPEC, source_name="canonical.experimentspec")
 
     assert isinstance(spec, ExperimentSpec)
     assert (spec.name, spec.version, spec.source_name) == (
         "TwoCompDepotDoseGrid",
-        "0.1",
+        "1.0",
         "canonical.experimentspec",
     )
     assert (spec.model.module, spec.model.factory, spec.model.variant) == (
@@ -166,7 +166,7 @@ def test_parse_named_compact_dynamic_regimen_blocks() -> None:
     spec = parse_experiment_spec(
         """\
 EXPERIMENT: DynamicRegimenBlocks
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.simple_tmdd_hybrid
@@ -321,10 +321,10 @@ def test_parse_explicit_time_values() -> None:
     assert spec.time.unit == "h"
 
 
-def test_parse_v0_4_constant_dynamic_input_block() -> None:
+def test_parse_v1_0_constant_dynamic_input_block() -> None:
     text = """\
 EXPERIMENT: DynamicInputConstant
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.simple_tmdd_hybrid
@@ -373,10 +373,10 @@ values:
     assert spec.dynamic_input.value_units == {"u": None}
 
 
-def test_parse_v0_4_piecewise_dynamic_input_block() -> None:
+def test_parse_v1_0_piecewise_dynamic_input_block() -> None:
     text = """\
 EXPERIMENT: DynamicInputPiecewise
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.simple_tmdd_hybrid
@@ -430,7 +430,7 @@ values:
 
 def test_dynamic_input_unknown_kind_is_rejected_by_parser() -> None:
     text = (
-        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0")
         + """\
 
 DYNAMIC_INPUT:
@@ -446,7 +446,7 @@ values:
 
 def test_duplicate_dynamic_input_names_are_rejected_by_parser() -> None:
     text = (
-        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0")
         + """\
 
 DYNAMIC_INPUT:
@@ -461,9 +461,9 @@ values:
         parse_experiment_spec(text)
 
 
-def test_parse_v0_4_amount_based_infusion_dynamic_input_block() -> None:
+def test_parse_v1_0_amount_based_infusion_dynamic_input_block() -> None:
     text = (
-        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0")
         + """\
 
 DYNAMIC_INPUT:
@@ -491,9 +491,9 @@ events:
     assert event.rate is None
 
 
-def test_parse_v0_4_rate_based_and_overlapping_infusion_dynamic_input_block() -> None:
+def test_parse_v1_0_rate_based_and_overlapping_infusion_dynamic_input_block() -> None:
     text = (
-        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0")
         + """\
 
 DYNAMIC_INPUT:
@@ -523,7 +523,7 @@ events:
 
 def test_dynamic_input_infusion_missing_required_field_is_rejected_by_parser() -> None:
     text = (
-        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0")
         + """\
 
 DYNAMIC_INPUT:
@@ -540,9 +540,9 @@ events:
         parse_experiment_spec(text)
 
 
-def test_parse_v0_4_dynamic_state_jumps_block() -> None:
+def test_parse_v1_0_dynamic_state_jumps_block() -> None:
     text = (
-        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0")
         + """\
 
 DYNAMIC_STATE_JUMPS:
@@ -578,7 +578,7 @@ def test_dynamic_state_jump_missing_required_field_is_rejected_by_parser(
     }
     body = "\n".join(value for key, value in fields.items() if key != missing_field)
     text = (
-        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0")
         + f"""\
 
 DYNAMIC_STATE_JUMPS:
@@ -597,7 +597,7 @@ jump loading:
 )
 def test_dynamic_state_jump_rejects_regimen_like_fields(field: str) -> None:
     text = (
-        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4")
+        CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0")
         + f"""\
 
 DYNAMIC_STATE_JUMPS:
@@ -613,20 +613,11 @@ jump loading:
         parse_experiment_spec(text)
 
 
-def test_dynamic_state_jumps_before_v0_4_are_rejected_by_parser() -> None:
-    text = (
-        CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.3")
-        + """\
+@pytest.mark.parametrize("version", ["0.1", "0.1.1", "0.2", "0.3", "0.4", "9.9"])
+def test_unsupported_source_versions_are_rejected_by_parser(version: str) -> None:
+    text = CANONICAL_SPEC.replace("VERSION: 1.0", f"VERSION: {version}")
 
-DYNAMIC_STATE_JUMPS:
-jump loading:
-  target_state = Ac
-  time = 0.0 h
-  amount = 10.0 mg
-"""
-    )
-
-    with pytest.raises(ExperimentSpecParseError, match="DYNAMIC_STATE_JUMPS is supported"):
+    with pytest.raises(ExperimentSpecParseError, match=r"Experiment version .*expected 1\.0"):
         parse_experiment_spec(text)
 
 
@@ -669,10 +660,10 @@ def test_malformed_event_syntax_is_rejected() -> None:
         parse_experiment_spec(text)
 
 
-def test_reserved_section_is_rejected_with_version_message() -> None:
+def test_malformed_population_section_is_rejected() -> None:
     text = CANONICAL_SPEC + "\nPOPULATION:\nWT = 70 kg\n"
 
-    with pytest.raises(ExperimentSpecParseError, match=r"POPULATION.*v0\.2.*not supported"):
+    with pytest.raises(ExperimentSpecParseError, match="Expected POPULATION subsection"):
         parse_experiment_spec(text)
 
 
@@ -718,7 +709,7 @@ def test_parser_imports_remain_lightweight() -> None:
 
 
 def _with_residual_error_block(block: str) -> str:
-    return CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4").replace(
+    return CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0").replace(
         "\nMETA:\n",
         f"\nRESIDUAL_ERROR:\n{block}\nMETA:\n",
     )
@@ -818,7 +809,7 @@ def test_parse_residual_error_rejects_unknown_key() -> None:
 
 
 def _with_summaries_block(block: str) -> str:
-    return CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4").replace(
+    return CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0").replace(
         "\nMETA:\n",
         f"\nSUMMARIES:\n{block}\nMETA:\n",
     )
@@ -981,7 +972,7 @@ def test_parse_summaries_rejects_empty_lists(field: str) -> None:
 
 
 def _with_iov_blocks(occasion_block: str, iov_block: str) -> str:
-    return CANONICAL_SPEC.replace("VERSION: 0.1", "VERSION: 0.4").replace(
+    return CANONICAL_SPEC.replace("VERSION: 1.0", "VERSION: 1.0").replace(
         "\nMETA:\n",
         f"\nOCCASIONS:\n{occasion_block}\nIOV:\n{iov_block}\nMETA:\n",
     )

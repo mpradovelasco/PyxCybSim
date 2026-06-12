@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -25,7 +24,7 @@ pytestmark = pytest.mark.sandbox
 
 ABSOLUTE_DOSE_GRID_SPEC = """\
 EXPERIMENT: TwoCompDepotAbsoluteDoseGrid
-VERSION: 0.1.1
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -99,15 +98,6 @@ dataset doses:
 """
 
 
-EXAMPLE_PATH = (
-    Path(__file__).parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "two_comp_depot_v0_1_1_absolute_dose_grid.experimentspec"
-)
-
-
 def _messages(text: str) -> tuple[str, ...]:
     spec = parse_experiment_spec(text)
     return tuple(issue.message for issue in validate_experiment_spec_model_bound(spec).errors)
@@ -117,7 +107,7 @@ def test_parser_distinguishes_absolute_assignment_from_multiplicative_scale() ->
     spec = parse_experiment_spec(ABSOLUTE_DOSE_GRID_SPEC)
     iv, depot = spec.study.cohorts[0].arms
 
-    assert spec.version == "0.1.1"
+    assert spec.version == "1.0"
     assert iv.dose_assignments == (DoseAssignmentDecl("iv", "D"),)
     assert depot.dose_assignments == (DoseAssignmentDecl("depot", "D"),)
     assert iv.scales == {}
@@ -167,13 +157,12 @@ def test_static_validation_rejects_unknown_symbol_and_scale_collision() -> None:
     )
 
 
-def test_absolute_assignment_requires_v0_1_1_version() -> None:
-    spec = parse_experiment_spec(ABSOLUTE_DOSE_GRID_SPEC.replace("VERSION: 0.1.1", "VERSION: 0.1"))
+@pytest.mark.parametrize("version", ["0.1", "0.1.1", "0.2", "0.3", "0.4"])
+def test_historical_versions_are_rejected_before_absolute_assignment(version: str) -> None:
+    text = ABSOLUTE_DOSE_GRID_SPEC.replace("VERSION: 1.0", f"VERSION: {version}")
 
-    assert any(
-        "requires .experimentspec version 0.1.1" in issue.message
-        for issue in validate_experiment_spec(spec).errors
-    )
+    with pytest.raises(ExperimentSpecParseError, match=r"Experiment version .*expected 1\.0"):
+        parse_experiment_spec(text)
 
 
 @pytest.mark.parametrize(
@@ -298,15 +287,13 @@ def test_multiplicative_scale_remains_non_executable() -> None:
         run_experiment_spec(text)
 
 
-def test_v0_1_1_example_executes_and_v0_1_smoke_remains_separate() -> None:
-    assert EXAMPLE_PATH.is_file()
-    text = EXAMPLE_PATH.read_text(encoding="utf-8")
-    assert "set dose tag" in text.lower()
-    assert "scale tag" not in text.lower()
-    spec = parse_experiment_spec_file(EXAMPLE_PATH)
-    result = run_experiment_spec_file(EXAMPLE_PATH)
+def test_v1_0_absolute_dose_grid_file_executes(tmp_path) -> None:
+    spec_path = tmp_path / "absolute_dose_grid.experimentspec"
+    spec_path.write_text(ABSOLUTE_DOSE_GRID_SPEC, encoding="utf-8")
+    spec = parse_experiment_spec_file(spec_path)
+    result = run_experiment_spec_file(spec_path)
 
-    assert spec.version == "0.1.1"
+    assert spec.version == "1.0"
     assert spec.study.cohorts[0].arms[0].dose_assignments
     assert {outcome.case.meta["dose_events"][0].amt for outcome in result.outcomes} == {
         30.0,

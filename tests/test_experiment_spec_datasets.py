@@ -19,7 +19,7 @@ pytestmark = pytest.mark.sandbox
 
 BASE_SPEC = """\
 EXPERIMENT: AdvancedDatasetArtifacts
-VERSION: 0.1
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -189,7 +189,7 @@ long:
 @pytest.mark.parametrize(
     ("replacement", "expected"),
     [
-        ("kind = dose_events", "unsupported v0.1 kind"),
+        ("kind = dose_events", "unsupported kind"),
         ("observations = observations", "unknown or later observations dataset"),
         ("obs_var = Cp", "not a variable"),
         ("conc_var = Cp", "not a variable"),

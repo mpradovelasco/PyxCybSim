@@ -72,11 +72,11 @@ _SUPPORTED_DATASET_KINDS = {
 _SUPPORTED_SUMMARY_STATISTICS = {item.value for item in SummaryStatisticKind}
 _SUPPORTED_SUMMARY_VALUE_COLUMNS = {"VALUE", "OBS_VALUE"}
 _SCALAR_METADATA_TYPES = (str, int, float, bool)
-_SUPPORTED_VERSIONS = {"0.1", "0.1.1", "0.2", "0.3", "0.4", "1.0"}
-_ABSOLUTE_DOSE_VERSIONS = {"0.1.1", "0.2", "0.3", "0.4", "1.0"}
-_POPULATION_VERSIONS = {"0.2", "0.3", "0.4", "1.0"}
-_METRICS_VERSIONS = {"0.3", "0.4", "1.0"}
-_FULL_CONTRACT_VERSIONS = {"0.4", "1.0"}
+_SUPPORTED_VERSIONS = {"1.0"}
+_ABSOLUTE_DOSE_VERSIONS = {"1.0"}
+_POPULATION_VERSIONS = {"1.0"}
+_METRICS_VERSIONS = {"1.0"}
+_FULL_CONTRACT_VERSIONS = {"1.0"}
 _DATASET_METRIC_KINDS = {
     MetricKind.AUC.value,
     MetricKind.AUMC.value,
@@ -291,8 +291,7 @@ def _validate_top_level(spec: ExperimentSpec, issues: _Issues) -> None:
     _require_nonempty(spec.name, "Experiment name must be non-empty.", issues, "EXPERIMENT")
     if spec.version not in _SUPPORTED_VERSIONS:
         issues.error(
-            "Experiment version "
-            f"{spec.version!r} is not supported; expected 0.1, 0.1.1, 0.2, 0.3, 0.4, or 1.0.",
+            f"Experiment version {spec.version!r} is not supported; expected 1.0.",
             section="VERSION",
         )
 
@@ -324,7 +323,7 @@ def _validate_model(spec: ExperimentSpec, issues: _Issues) -> None:
             )
         if spec.version not in _FULL_CONTRACT_VERSIONS:
             issues.error(
-                "MODEL kind declarations are supported in .experimentspec VERSION: 0.4 or 1.0.",
+                "MODEL kind declarations are part of the .experimentspec VERSION: 1.0 contract.",
                 section="MODEL",
             )
 
@@ -401,7 +400,7 @@ def _validate_initial(spec: ExperimentSpec, issues: _Issues) -> None:
     if spec.initial.missing_state_policy not in _SUPPORTED_MISSING_STATE_POLICIES:
         issues.error(
             f"Unsupported missing-state policy {spec.initial.missing_state_policy!r}; "
-            "supported v0.1 policies are error and zero.",
+            "supported policies are error and zero.",
             section="INITIAL",
         )
 
@@ -412,7 +411,7 @@ def _validate_input_options(spec: ExperimentSpec, issues: _Issues) -> None:
         return
     if options.bolus_mode not in _SUPPORTED_BOLUS_MODES:
         issues.error(
-            f"Unsupported bolus mode {options.bolus_mode!r}; supported v0.1 modes are "
+            f"Unsupported bolus mode {options.bolus_mode!r}; supported modes are "
             "state_jump and short_infusion.",
             section="INPUT_OPTIONS",
         )
@@ -429,7 +428,7 @@ def _validate_dynamic_input(spec: ExperimentSpec, issues: _Issues) -> None:
         return
     if spec.version not in _FULL_CONTRACT_VERSIONS:
         issues.error(
-            "DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            "DYNAMIC_INPUT is part of the .experimentspec VERSION: 1.0 contract, "
             f"not {spec.version}.",
             section="DYNAMIC_INPUT",
         )
@@ -633,7 +632,7 @@ def _validate_dynamic_state_jumps(spec: ExperimentSpec, issues: _Issues) -> None
         return
     if spec.version not in _FULL_CONTRACT_VERSIONS:
         issues.error(
-            "DYNAMIC_STATE_JUMPS is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            "DYNAMIC_STATE_JUMPS is part of the .experimentspec VERSION: 1.0 contract, "
             f"not {spec.version}.",
             section="DYNAMIC_STATE_JUMPS",
         )
@@ -1051,13 +1050,13 @@ def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issu
             for assignment in arm.dose_assignments:
                 if spec.version not in _ABSOLUTE_DOSE_VERSIONS:
                     issues.error(
-                        "Absolute dose assignment requires .experimentspec version 0.1.1.",
+                        "Absolute dose assignment requires .experimentspec VERSION: 1.0.",
                         section="STUDY",
                     )
                 if assignment.kind != DoseAssignmentKind.SET_AMOUNT:
                     issues.error(
                         f"Dose assignment kind {assignment.kind!r} in arm {arm.name!r} "
-                        "is not supported in v0.1.1.",
+                        "is not supported.",
                         section="STUDY",
                     )
                 if _require_nonempty(
@@ -1129,31 +1128,31 @@ def _validate_execution(spec: ExperimentSpec, issues: _Issues) -> None:
         )
     if mode == ExecutionMode.METRICS_ONLY.value and spec.version not in _METRICS_VERSIONS:
         issues.error(
-            "EXECUTION mode metrics_only is supported in .experimentspec VERSION: 0.3 and later.",
+            "EXECUTION mode metrics_only is part of the .experimentspec VERSION: 1.0 contract.",
             section="EXECUTION",
         )
     engine = _enum_value(spec.execution.engine)
     if engine != ExperimentEngine.LIN.value:
         if engine == "modelica":
             message = (
-                "Execution engine 'modelica' is reserved for .experimentspec v0.5 "
-                "and is not supported in v0.1."
+                "Execution engine 'modelica' is reserved for future .experimentspec "
+                "extensions and is not supported."
             )
         else:
-            message = f"Execution engine {engine!r} is not supported in .experimentspec v0.1."
+            message = f"Execution engine {engine!r} is not supported in .experimentspec V1.0."
         issues.error(message, section="EXECUTION")
     _require_nonempty(
         spec.execution.backend, "Execution backend must be non-empty.", issues, "EXECUTION"
     )
     if spec.execution.group_by is not None and spec.execution.group_by not in _SUPPORTED_GROUP_BY:
         issues.error(
-            f"Unsupported group_by {spec.execution.group_by!r}; v0.1 supports regimen.",
+            f"Unsupported group_by {spec.execution.group_by!r}; supported value is regimen.",
             section="EXECUTION",
         )
     if spec.execution.compile_inputs_from not in _SUPPORTED_COMPILE_INPUTS_FROM:
         issues.error(
             f"Unsupported compile_inputs_from {spec.execution.compile_inputs_from!r}; "
-            "v0.1 supports dose_events.",
+            "supported value is dose_events.",
             section="EXECUTION",
         )
     if not isinstance(spec.execution.return_params, bool):
@@ -1232,7 +1231,7 @@ def _validate_datasets(
             _reject_dataset_reserved_name(dataset.name, "Dataset name", issues)
         if dataset.kind not in _SUPPORTED_DATASET_KINDS:
             issues.error(
-                f"Dataset {dataset.name!r} has unsupported v0.1 kind {dataset.kind!r}; "
+                f"Dataset {dataset.name!r} has unsupported kind {dataset.kind!r}; "
                 f"expected one of {', '.join(sorted(_SUPPORTED_DATASET_KINDS))}.",
                 section="DATASETS",
             )
@@ -1307,7 +1306,7 @@ def _validate_datasets(
             issues.error(
                 f"Dynamic dataset {dataset.name!r} interp must be 'linear' when declared; "
                 "zoh and other interpolation modes are not supported for dynamic state/output "
-                "datasets in v0.4 phase 8.",
+                "datasets.",
                 section="DATASETS",
             )
         if (
@@ -1527,13 +1526,13 @@ def _validate_derived_dataset(
         )
     if dataset.id_col != "ID":
         issues.error(
-            f"Dataset {dataset.name!r} id_col must be 'ID' in .experimentspec v0.1 "
+            f"Dataset {dataset.name!r} id_col must be 'ID' "
             "because referenced long datasets use the canonical ID column.",
             section="DATASETS",
         )
     if dataset.time_col != "TIME":
         issues.error(
-            f"Dataset {dataset.name!r} time_col must be 'TIME' in .experimentspec v0.1 "
+            f"Dataset {dataset.name!r} time_col must be 'TIME' "
             "because referenced long datasets use the canonical TIME column.",
             section="DATASETS",
         )
@@ -1591,7 +1590,7 @@ def _validate_metrics(
 ) -> None:
     if spec.metrics and spec.version not in _METRICS_VERSIONS:
         issues.error(
-            f"METRICS is supported in .experimentspec VERSION: 0.3 and later, "
+            f"METRICS is part of the .experimentspec VERSION: 1.0 contract, "
             f"not VERSION: {spec.version}.",
             section="METRICS",
         )
@@ -1660,7 +1659,7 @@ def _validate_summaries(
         return
     if spec.version not in _FULL_CONTRACT_VERSIONS:
         issues.error(
-            f"SUMMARIES is supported in .experimentspec VERSION: 0.4 or 1.0, not {spec.version}.",
+            f"SUMMARIES is part of the .experimentspec VERSION: 1.0 contract, not {spec.version}.",
             section="SUMMARIES",
         )
     names: set[str] = set()
@@ -1766,7 +1765,7 @@ def _validate_residual_errors(
         return
     if spec.version not in _FULL_CONTRACT_VERSIONS:
         issues.error(
-            "RESIDUAL_ERROR is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            "RESIDUAL_ERROR is part of the .experimentspec VERSION: 1.0 contract, "
             f"not {spec.version}.",
             section="RESIDUAL_ERROR",
         )
@@ -1900,7 +1899,8 @@ def _validate_iov(spec: ExperimentSpec, issues: _Issues) -> None:
         return
     if spec.version not in _FULL_CONTRACT_VERSIONS:
         issues.error(
-            f"OCCASIONS/IOV are supported in .experimentspec VERSION: 0.4 or 1.0, not {spec.version}.",
+            "OCCASIONS/IOV are part of the .experimentspec VERSION: 1.0 contract, "
+            f"not {spec.version}.",
             section="IOV",
         )
     occasion_names = _validate_occasions(spec, issues)
@@ -2616,8 +2616,8 @@ def _validate_population(spec: ExperimentSpec, issues: _Issues) -> None:
         spec.covariates or spec.population is not None
     ) and spec.version not in _POPULATION_VERSIONS:
         issues.error(
-            "Population and covariate declarations require .experimentspec VERSION: 0.2 "
-            f"or later, not {spec.version}.",
+            "Population and covariate declarations are part of the .experimentspec "
+            f"VERSION: 1.0 contract, not {spec.version}.",
             section="POPULATION",
         )
 
@@ -2723,7 +2723,7 @@ def _validate_covariate_distribution(
     if distribution.kind == DistributionKind.MVNORMAL:
         issues.error(
             f"Population covariate {name!r} cannot use MVNormal; correlated covariates "
-            "are not supported in v0.2 phase 3.",
+            "are not supported.",
             section="POPULATION",
         )
         return

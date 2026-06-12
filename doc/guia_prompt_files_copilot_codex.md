@@ -1215,7 +1215,7 @@ Read and follow:
 - .github/prompts/<dominant-flow>.prompt.md
 
 Editable files:
-- experiments/experiment_specs/<experiment>.experimentspec
+- experiments/tutorial/<example>.experimentspec
 
 Context files:
 - core/models_py/models/<model>.py

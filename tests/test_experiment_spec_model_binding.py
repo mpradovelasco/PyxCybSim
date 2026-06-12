@@ -28,7 +28,7 @@ pytestmark = pytest.mark.sandbox
 
 VALID_SPEC_TEXT = """\
 EXPERIMENT: TwoCompDepotBoundValidation
-VERSION: 0.1
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -149,7 +149,7 @@ dataset observations:
     return parse_experiment_spec(
         f"""\
 EXPERIMENT: ResidualBinding
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL
@@ -284,7 +284,7 @@ def _dynamic_iov_spec(target: str):
     return parse_experiment_spec(
         f"""\
 EXPERIMENT: IOVBinding
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL
@@ -385,7 +385,7 @@ dataset observations:
     return parse_experiment_spec(
         f"""\
 EXPERIMENT: SummaryBinding
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL

@@ -33,7 +33,7 @@ pytestmark = pytest.mark.sandbox
 
 MATERIALIZATION_SPEC = """\
 EXPERIMENT: TwoCompDepotPopulationMaterialization
-VERSION: 0.2
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot

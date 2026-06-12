@@ -27,7 +27,7 @@ class ExperimentSpecDatasetError(ExperimentSpecError):
 class ExperimentDatasetArtifact:
     """One named dataset/export artifact containing one or more tables.
 
-    Stable v0.1 table keys are ``data`` for long datasets, ``dose_events`` for
+    Stable table keys are ``data`` for long datasets, ``dose_events`` for
     dose-event tables, ``events`` for NONMEM-compatible tables, and
     ``conc``/``dose`` for PKNCA-compatible input tables.
     """
@@ -674,7 +674,7 @@ def _dynamic_sample_times(dataset: LoweredDatasetSpec, t_src: Any) -> Any:
     if requested.size and (requested[0] < t_src[0] or requested[-1] > t_src[-1]):
         raise ExperimentSpecDatasetError(
             f"Dynamic dataset {dataset.name!r} sample_times must lie within the executed "
-            "time grid; extrapolation is not supported in v0.4 phase 8."
+            "time grid; extrapolation is not supported."
         )
     return requested
 
@@ -740,7 +740,7 @@ def _dynamic_linear_interpolate_values(
         if left < 0 or right >= len(t_src):
             raise ExperimentSpecDatasetError(
                 f"Dynamic dataset {dataset.name!r} sample_times must lie within the executed "
-                "time grid; extrapolation is not supported in v0.4 phase 8."
+                "time grid; extrapolation is not supported."
             )
         left_time = float(t_src[left])
         right_time = float(t_src[right])
@@ -753,7 +753,7 @@ def _dynamic_linear_interpolate_values(
             raise ExperimentSpecDatasetError(
                 f"Dynamic dataset {dataset.name!r} cannot interpolate sample time "
                 f"{float(time_value):g} across state discontinuity at {blocked[0]:g}; "
-                "pre-jump values are not available in v0.4 phase 8."
+                "pre-jump values are not available."
             )
         fraction = (float(time_value) - left_time) / (right_time - left_time)
         sampled.append(
@@ -810,7 +810,6 @@ def _dynamic_variable_values(
     if variable.source_kind != "state":
         raise ExperimentSpecDatasetError(
             "Dynamic datasets support state:<name> and output:<name> variables only "
-            "in v0.4 phase 7; "
             f"variable {variable.name!r} uses {variable.source_kind!r}."
         )
     state = variable.refs[0]
@@ -1083,7 +1082,7 @@ def _dose_event_table(
         identifier = outcome.case.meta.get(dataset.id_from_meta, case_index)
         for event in datasets_api.extract_case_events(outcome):
             if not isinstance(event, dose_events.DoseEvent):
-                raise ValueError("Only finite DoseEvent records are exportable in v0.1.")
+                raise ValueError("Only finite DoseEvent records are exportable.")
             # No public standalone dose-event export helper exists. Keep this private
             # conversion dependency localized so it can be replaced in one place.
             values = datasets_api._export_dose_event_quantities(event, dose_spec=dose_spec)

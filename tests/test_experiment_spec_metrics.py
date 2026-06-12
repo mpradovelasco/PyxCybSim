@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError, replace
-from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 
 import pandas as pd
@@ -34,46 +33,9 @@ from core.scenarios.experiment_specs import (
 
 pytestmark = pytest.mark.sandbox
 
-EXAMPLE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "two_comp_depot_v0_3_dataset_metrics.experimentspec"
-)
-MATRIX_EXAMPLE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "two_comp_depot_v0_3_matrix_metrics.experimentspec"
-)
-MATRIX_ONLY_EXAMPLE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "two_comp_depot_v0_3_matrix_only_metrics.experimentspec"
-)
-MOMENT_EXAMPLE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "two_comp_depot_v0_3_moment_metrics.experimentspec"
-)
-VCLZ_EXAMPLE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "experiments"
-    / "experiment_specs"
-    / "tests"
-    / "two_comp_depot_v0_3_vclz_moments.experimentspec"
-)
-
-
 BASE_V0_3_SPEC = """\
 EXPERIMENT: MetricsPhaseOne
-VERSION: 0.3
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -134,7 +96,7 @@ dataset observations:
 
 CORE_V0_3_SPEC = """\
 EXPERIMENT: MatrixMetricsCore
-VERSION: 0.3
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -370,9 +332,152 @@ metric mrt_iv:
 """
 
 
+MATRIX_ONLY_SMOKE_METRICS_BLOCK = """\
+
+METRICS:
+metric vss:
+  kind = vss_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  unit = L
+
+metric cl:
+  kind = cl_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  unit = L/h
+
+metric clz:
+  kind = clz_matrix
+  source = model
+  observable = Cp
+  variant = core
+  unit = L/h
+
+metric vz:
+  kind = vz_terminal_matrix
+  source = model
+  observable = Cp
+  variant = core
+  unit = L
+
+metric mrt:
+  kind = mrt_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = core
+  unit = h
+"""
+
+
+VCLZ_SMOKE_SPEC = """\
+EXPERIMENT: TwoCompDepotVCLzMomentsSmoke
+VERSION: 1.0
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: extended
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+volume: L
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 48 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+Adep = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=100 mg, tag=iv)
+
+REGIMEN ev:
+  bolus(time=0 h, cmt=Adep, amt=100 mg, tag=ev)
+
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+    arm EV:
+      regimen = ev
+
+EXECUTION:
+mode = simulation
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  sample_times = [0, 1, 2, 4, 8, 12, 24, 48]
+  interp = linear
+  tol = 1e-9
+  variables:
+    Cp = output:Cp unit=mg/L label="Central concentration"
+
+METRICS:
+metric clz_terminal:
+  kind = clz_matrix
+  source = model
+  observable = Cp
+  variant = extended
+  unit = L/h
+
+metric vss_iv:
+  kind = vss_matrix
+  source = model
+  input = u_c
+  observable = Cp
+  variant = extended
+  unit = L
+
+metric vclz_ev:
+  kind = vclz_moments
+  source = dataset observations
+  iv_dataset = observations
+  iv_variable = Cp
+  iv_filter_arm = IV
+  ev_dataset = observations
+  ev_variable = Cp
+  ev_filter_arm = EV
+  CLz_source = metric clz_terminal
+  CLz_filter_arm = IV
+  Vss_ref_source = metric vss_iv
+  Vss_ref_filter_arm = IV
+  vss_anchor_mode = diagnostic
+  fallback_to_vss = false
+  enforce_vz_ge_vss = false
+  group_by = [cohort]
+  unit = L
+"""
+
+
 MATRIX_ONLY_BASE_SPEC = """\
 EXPERIMENT: MatrixOnlyMetrics
-VERSION: 0.3
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -663,7 +768,7 @@ def test_metric_ir_is_immutable_and_declarative() -> None:
 def test_parse_metrics_block_preserves_declaration_order_and_fields() -> None:
     spec = parse_experiment_spec(_spec_text(), source_name="metrics.experimentspec")
 
-    assert spec.version == "0.3"
+    assert spec.version == "1.0"
     assert tuple(metric.name for metric in spec.metrics) == (
         "auc_cp",
         "cmax_cp",
@@ -713,7 +818,7 @@ def test_metric_parser_rejects_duplicate_malformed_or_callable_syntax(
         parse_experiment_spec(BASE_V0_3_SPEC + "\n" + metrics)
 
 
-def test_v0_3_accepts_population_constructs_plus_metrics() -> None:
+def test_v1_0_accepts_population_constructs_plus_metrics() -> None:
     text = (
         _spec_text()
         + """\
@@ -738,7 +843,7 @@ parameters:
     spec = parse_experiment_spec(text)
     report = validate_experiment_spec(spec)
 
-    assert spec.version == "0.3"
+    assert spec.version == "1.0"
     assert spec.covariates
     assert spec.metrics
     assert report.ok
@@ -1200,11 +1305,11 @@ def test_model_bound_validation_rejects_vclz_incompatible_clz_source_kind() -> N
     assert any("expected one of clz_matrix" in message for message in _bound_messages(text))
 
 
-@pytest.mark.parametrize("version", ["0.1", "0.1.1", "0.2"])
-def test_metrics_section_is_version_gated_before_v0_3(version: str) -> None:
-    text = _spec_text().replace("VERSION: 0.3", f"VERSION: {version}")
+@pytest.mark.parametrize("version", ["0.1", "0.1.1", "0.2", "0.3", "0.4"])
+def test_metrics_section_rejects_historical_source_versions(version: str) -> None:
+    text = _spec_text().replace("VERSION: 1.0", f"VERSION: {version}")
 
-    with pytest.raises(ExperimentSpecParseError, match=rf"METRICS.*VERSION: 0\.3.*{version}"):
+    with pytest.raises(ExperimentSpecParseError, match=r"Experiment version .*expected 1\.0"):
         parse_experiment_spec(text)
 
 
@@ -1477,14 +1582,13 @@ def test_pure_vclz_moments_rejects_bad_profile_pairing(
 
 
 def test_dataset_profile_metrics_example_executes() -> None:
-    assert EXAMPLE_PATH.is_file()
-
     result = run_experiment_spec(
-        EXAMPLE_PATH.read_text(encoding="utf-8"), source_name=str(EXAMPLE_PATH)
+        _spec_text(EXECUTABLE_METRICS_BLOCK),
+        source_name="dataset_profile_metrics_smoke.experimentspec",
     )
 
     assert tuple(result.datasets) == ("observations",)
-    assert tuple(result.metrics) == ("auc_cp", "cmax_cp", "tmax_cp", "clast_cp")
+    assert tuple(result.metrics) == ("auc_cp", "aumc_cp", "cmax_cp", "tmax_cp", "clast_cp")
     assert result.metrics["auc_cp"]["value"].iloc[0] > 0
 
 
@@ -1531,10 +1635,9 @@ def test_run_experiment_spec_executes_supported_moment_metrics(
 
 
 def test_moment_metrics_example_executes() -> None:
-    assert MOMENT_EXAMPLE_PATH.is_file()
-
     result = run_experiment_spec(
-        MOMENT_EXAMPLE_PATH.read_text(encoding="utf-8"), source_name=str(MOMENT_EXAMPLE_PATH)
+        _moment_spec_text(),
+        source_name="moment_metrics_smoke.experimentspec",
     )
 
     assert tuple(result.metrics) == ("cl_mom", "vss_mom")
@@ -1542,10 +1645,9 @@ def test_moment_metrics_example_executes() -> None:
 
 
 def test_vclz_moments_example_executes() -> None:
-    assert VCLZ_EXAMPLE_PATH.is_file()
-
     result = run_experiment_spec(
-        VCLZ_EXAMPLE_PATH.read_text(encoding="utf-8"), source_name=str(VCLZ_EXAMPLE_PATH)
+        VCLZ_SMOKE_SPEC,
+        source_name="vclz_moments_smoke.experimentspec",
     )
 
     assert result.outcomes
@@ -1600,10 +1702,9 @@ def test_run_experiment_spec_executes_matrix_lti_metrics(
 
 
 def test_matrix_metrics_example_executes() -> None:
-    assert MATRIX_EXAMPLE_PATH.is_file()
-
     result = run_experiment_spec(
-        MATRIX_EXAMPLE_PATH.read_text(encoding="utf-8"), source_name=str(MATRIX_EXAMPLE_PATH)
+        _core_spec_text(),
+        source_name="matrix_metrics_smoke.experimentspec",
     )
 
     assert tuple(result.metrics) == ("vss_iv", "cl_iv", "clz_terminal", "vz_terminal", "mrt_iv")
@@ -1632,11 +1733,9 @@ def test_metrics_only_matrix_metrics_execute_without_run_study(
 
 
 def test_matrix_only_metrics_example_executes_without_profiles() -> None:
-    assert MATRIX_ONLY_EXAMPLE_PATH.is_file()
-
     result = run_experiment_spec(
-        MATRIX_ONLY_EXAMPLE_PATH.read_text(encoding="utf-8"),
-        source_name=str(MATRIX_ONLY_EXAMPLE_PATH),
+        _matrix_only_spec_text(MATRIX_ONLY_SMOKE_METRICS_BLOCK),
+        source_name="matrix_only_metrics_smoke.experimentspec",
     )
 
     assert result.outcomes == ()
@@ -1751,7 +1850,7 @@ metric vss_iv:
 def test_matrix_metrics_are_case_specific_for_population_overrides() -> None:
     population_spec = """\
 EXPERIMENT: MatrixMetricsPopulation
-VERSION: 0.3
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -1855,7 +1954,7 @@ metric vss_iv:
 def test_metrics_only_population_materializes_subject_specific_matrix_metrics() -> None:
     population_spec = """\
 EXPERIMENT: MatrixOnlyPopulation
-VERSION: 0.3
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -2005,7 +2104,7 @@ metric vz_flipflop:
         run_experiment_spec(parse_experiment_spec(text))
 
 
-def test_v0_3_without_metrics_still_executes_existing_backend() -> None:
+def test_v1_0_without_metrics_still_executes_existing_backend() -> None:
     result = run_experiment_spec(parse_experiment_spec(BASE_V0_3_SPEC))
 
     assert result.outcomes

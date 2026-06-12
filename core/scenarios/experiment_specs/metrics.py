@@ -86,7 +86,7 @@ def build_experiment_metric_artifacts(
         raise ExperimentSpecMetricError(
             f"Metric {metric.name!r} kind {metric.kind!r} with source "
             f"{_source_label(metric)!r} is not executable in .experimentspec "
-            "v0.3 phase 3C.2; supported metrics are dataset/profile metrics "
+            "V1.0; supported metrics are dataset/profile metrics "
             "auc, aumc, cmax, tmax, clast with source = dataset <long_dataset> "
             "and Matrix/LTI metrics vss_matrix, vz_terminal_matrix, cl_matrix, "
             "clz_matrix, mrt_matrix with source = model, plus restricted moment "
@@ -551,8 +551,7 @@ def _metric_value(metric: LoweredMetricSpec, points: tuple[tuple[float, float], 
     if metric.kind == "clast":
         return points[-1][1]
     raise ExperimentSpecMetricError(
-        f"Metric {metric.name!r} kind {metric.kind!r} is not an executable dataset/profile "
-        "metric in v0.3 phase 3B."
+        f"Metric {metric.name!r} kind {metric.kind!r} is not an executable dataset/profile metric."
     )
 
 
@@ -1780,8 +1779,7 @@ def _matrix_metric_value(
     if metric.kind == "vz_terminal_matrix":
         return float(ltimetrics.Vz_no_flipflop_matrix(K, central_volume, central_idx=central_idx))
     raise ExperimentSpecMetricError(
-        f"Metric {metric.name!r} kind {metric.kind!r} is not an executable Matrix/LTI "
-        "metric in v0.3 phase 3B."
+        f"Metric {metric.name!r} kind {metric.kind!r} is not an executable Matrix/LTI metric."
     )
 
 

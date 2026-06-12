@@ -108,10 +108,7 @@ _SIMULATION_REQUIRED_SECTIONS = {
     "EXECUTION",
 }
 _METRICS_ONLY_REQUIRED_SECTIONS = {"MODEL", "UNITS", "STUDY", "EXECUTION", "METRICS"}
-_RESERVED_SECTIONS = {
-    "DISTRIBUTIONS": "v0.2",
-    "MODELICA": "v0.5",
-}
+_RESERVED_SECTIONS = {"DISTRIBUTIONS", "MODELICA"}
 _FORBIDDEN_INPUT = re.compile(
     r"\bu\s*\(|\bufun\b|\blambda\b|\bcallable\b|\bfunction\b|"
     r"\beval\s*\(|\bexec\s*\(|\bimport\b",
@@ -130,9 +127,10 @@ _DISTRIBUTION_POSITIONAL_ARGS = {
     DistributionKind.CATEGORICAL: ("values", "probabilities"),
     DistributionKind.MVNORMAL: ("mean", "covariance"),
 }
-_POPULATION_VERSIONS = {"0.2", "0.3", "0.4", "1.0"}
-_METRICS_VERSIONS = {"0.3", "0.4", "1.0"}
-_FULL_CONTRACT_VERSIONS = {"0.4", "1.0"}
+_SUPPORTED_VERSIONS = {"1.0"}
+_POPULATION_VERSIONS = {"1.0"}
+_METRICS_VERSIONS = {"1.0"}
+_FULL_CONTRACT_VERSIONS = {"1.0"}
 
 
 @dataclass(frozen=True)
@@ -162,11 +160,16 @@ class _Context:
 
 
 def parse_experiment_spec(text: str, *, source_name: str | None = None) -> ExperimentSpec:
-    """Parse controlled v0.1 experiment specification text into immutable IR."""
+    """Parse controlled V1.0 experiment specification text into immutable IR."""
 
     context = _Context(source_name)
     lines = _prepare_lines(text, context)
     experiment_name, version, sections = _split_top_level(lines, context)
+    if version not in _SUPPORTED_VERSIONS:
+        context.error(
+            f"Experiment version {version!r} is not supported; expected 1.0.",
+            section="VERSION",
+        )
 
     execution_mode = _section_execution_mode(sections.get("EXECUTION"), context)
     required_sections = (
@@ -180,42 +183,42 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
     for section in ("COVARIATES", "POPULATION"):
         if section in sections and version not in _POPULATION_VERSIONS:
             context.error(
-                f"Section {section} is supported in .experimentspec v0.2 and is not "
-                f"supported by VERSION: {version}.",
+                f"Section {section} is part of the .experimentspec VERSION: 1.0 contract, "
+                f"not VERSION: {version}.",
                 _first(sections[section]),
                 section=section,
             )
     if "METRICS" in sections and version not in _METRICS_VERSIONS:
         context.error(
-            f"METRICS is supported in .experimentspec VERSION: 0.3 and later, "
+            f"METRICS is part of the .experimentspec VERSION: 1.0 contract, "
             f"not VERSION: {version}.",
             _first(sections["METRICS"]),
             section="METRICS",
         )
     if "SUMMARIES" in sections and version not in _FULL_CONTRACT_VERSIONS:
         context.error(
-            "SUMMARIES is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            "SUMMARIES is part of the .experimentspec VERSION: 1.0 contract, "
             f"not VERSION: {version}.",
             _first(sections["SUMMARIES"]),
             section="SUMMARIES",
         )
     if "DYNAMIC_INPUT" in sections and version not in _FULL_CONTRACT_VERSIONS:
         context.error(
-            "DYNAMIC_INPUT is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            "DYNAMIC_INPUT is part of the .experimentspec VERSION: 1.0 contract, "
             f"not VERSION: {version}.",
             _first(sections["DYNAMIC_INPUT"]),
             section="DYNAMIC_INPUT",
         )
     if "DYNAMIC_STATE_JUMPS" in sections and version not in _FULL_CONTRACT_VERSIONS:
         context.error(
-            "DYNAMIC_STATE_JUMPS is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            "DYNAMIC_STATE_JUMPS is part of the .experimentspec VERSION: 1.0 contract, "
             f"not VERSION: {version}.",
             _first(sections["DYNAMIC_STATE_JUMPS"]),
             section="DYNAMIC_STATE_JUMPS",
         )
     if "RESIDUAL_ERROR" in sections and version not in _FULL_CONTRACT_VERSIONS:
         context.error(
-            "RESIDUAL_ERROR is supported in .experimentspec VERSION: 0.4 or 1.0, "
+            "RESIDUAL_ERROR is part of the .experimentspec VERSION: 1.0 contract, "
             f"not VERSION: {version}.",
             _first(sections["RESIDUAL_ERROR"]),
             section="RESIDUAL_ERROR",
@@ -223,7 +226,7 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
     for section in ("OCCASIONS", "IOV"):
         if section in sections and version not in _FULL_CONTRACT_VERSIONS:
             context.error(
-                f"{section} is supported in .experimentspec VERSION: 0.4 or 1.0, "
+                f"{section} is part of the .experimentspec VERSION: 1.0 contract, "
                 f"not VERSION: {version}.",
                 _first(sections[section]),
                 section=section,
@@ -322,8 +325,8 @@ def _split_top_level(
                 context.error(f"Unknown top-level section {section}.", line, section=section)
             if section in _RESERVED_SECTIONS:
                 context.error(
-                    f"Section {section} is reserved for .experimentspec "
-                    f"{_RESERVED_SECTIONS[section]} and is not supported by this parser.",
+                    f"Section {section} is reserved for future .experimentspec extensions "
+                    "and is not supported by this parser.",
                     line,
                     section=section,
                 )
@@ -1003,7 +1006,9 @@ def _parse_execution(lines: tuple[_Line, ...], context: _Context) -> ExecutionDe
         engine = ExperimentEngine(str(values["engine"]).lower())
     except ValueError:
         context.error(
-            f"Unsupported v0.1 engine {values['engine']!r}.", _first(lines), section="EXECUTION"
+            f"Unsupported execution engine {values['engine']!r}.",
+            _first(lines),
+            section="EXECUTION",
         )
     try:
         mode = ExecutionMode(str(values.get("mode", ExecutionMode.SIMULATION.value)).lower())
@@ -2082,8 +2087,8 @@ def _parse_dataset_extractor(
 ) -> tuple[DatasetSourceKind, tuple[str, ...]]:
     if token == "state_total":
         context.error(
-            "Dataset extractor state_total is not supported in v0.1 because the model "
-            "contract does not define an unambiguous total-state set; use explicit "
+            "Dataset extractor state_total is not supported because the model contract "
+            "does not define an unambiguous total-state set; use explicit "
             "state_sum:<state>,<state>,....",
             line,
             section="DATASETS",

@@ -62,7 +62,7 @@ _DYNAMIC_EXPLICIT_VCLZ_METRICS = {MetricKind.VCLZ_MOMENTS.value}
 _ARTIFACT_DATASET_KINDS = {"dose_events", "dynamic_events", "nonmem_events", "pknca_tables"}
 _LONG_DATASET_COLUMNS = {"CASE_IDX", "ID", "TIME", "VAR", "VALUE", "UNIT", "LABEL"}
 _METRIC_RESULT_COLUMNS = {"metric", "kind", "value", "unit"}
-_FULL_CONTRACT_VERSIONS = {"0.4", "1.0"}
+_FULL_CONTRACT_VERSIONS = {"1.0"}
 
 
 @dataclass(frozen=True)
@@ -250,14 +250,14 @@ def _try_resolve_model_contract(
         return None
     if actual_model_kind == ModelKind.LINEAR.value and variant not in {"extended", "core"}:
         issues.error(
-            f"Unsupported model variant {variant!r}; v0.1 supports 'extended' and 'core'.",
+            f"Unsupported model variant {variant!r}; supported variants are 'extended' and 'core'.",
             section="MODEL",
         )
         return None
     if actual_model_kind in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value} and variant:
         issues.error(
             "MODEL variant is not supported for nonlinear/hybrid declarations in "
-            ".experimentspec v0.4 phase 1; use MODEL kind instead.",
+            ".experimentspec sources; use MODEL kind instead.",
             section="MODEL",
         )
         return None
@@ -347,7 +347,7 @@ def _validate_bound_contract(
         ModelKind.HYBRID.value,
     }:
         issues.error(
-            "Nonlinear/hybrid model declarations require .experimentspec VERSION: 0.4 or 1.0.",
+            "Nonlinear/hybrid model declarations require .experimentspec VERSION: 1.0.",
             section="MODEL",
         )
     if not contract.lin_compatible and (
@@ -419,7 +419,7 @@ def _validate_bound_contract(
                 if isinstance(target, int):
                     issues.error(
                         f"Numeric dose target {target!r} in regimen {regimen.name!r} is not "
-                        "supported by model-bound v0.1 validation; use a named state.",
+                        "supported by model-bound validation; use a named state.",
                         section="REGIMENS",
                     )
                 elif isinstance(target, str):
@@ -500,7 +500,7 @@ def _validate_dynamic_input_binding(
     if contract.model_kind not in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
         issues.error(
             "DYNAMIC_INPUT is supported only for nonlinear/hybrid dynamic execution in "
-            ".experimentspec v0.4 phase 6.",
+            ".experimentspec sources.",
             section="DYNAMIC_INPUT",
         )
         return
@@ -518,8 +518,7 @@ def _validate_dynamic_input_binding(
     missing = tuple(name for name in contract.input_names if name not in dynamic_input.values)
     if missing:
         issues.error(
-            "DYNAMIC_INPUT must declare all model inputs in v0.4 phase 6B; missing: "
-            f"{', '.join(missing)}.",
+            f"DYNAMIC_INPUT must declare all model inputs; missing: {', '.join(missing)}.",
             section="DYNAMIC_INPUT",
         )
     _validate_dynamic_input_units(spec, issues)
@@ -553,7 +552,7 @@ def _validate_dynamic_input_binding(
     if off_grid:
         issues.error(
             "DYNAMIC_INPUT piecewise_constant times must be present in the simulation TIME grid "
-            "in v0.4 phase 6B.",
+            "for dynamic execution.",
             section="DYNAMIC_INPUT",
         )
 
@@ -623,7 +622,7 @@ def _validate_dynamic_infusion_binding(
         if boundary_off_grid:
             issues.error(
                 f"DYNAMIC_INPUT infusion {event.name!r} start/end must be present in "
-                "the simulation TIME grid in v0.4 phase 6C.",
+                "the simulation TIME grid.",
                 section="DYNAMIC_INPUT",
             )
         if amount is not None and rate is not None:
@@ -647,7 +646,7 @@ def _validate_dynamic_state_jump_binding(
     if contract.model_kind not in {ModelKind.NONLINEAR.value, ModelKind.HYBRID.value}:
         issues.error(
             "DYNAMIC_STATE_JUMPS is supported only for nonlinear/hybrid dynamic execution "
-            "in .experimentspec v0.4 phase 6D.",
+            "in .experimentspec sources.",
             section="DYNAMIC_STATE_JUMPS",
         )
         return
@@ -700,7 +699,7 @@ def _validate_dynamic_state_jump_binding(
         if not any(abs(time - grid_time) <= tolerance for grid_time in time_grid):
             issues.error(
                 f"DYNAMIC_STATE_JUMPS jump {jump.name!r} time must be present in the "
-                "simulation TIME grid in v0.4 phase 6D.",
+                "simulation TIME grid.",
                 section="DYNAMIC_STATE_JUMPS",
             )
 
@@ -804,7 +803,7 @@ def _validate_dynamic_dataset_binding(
         if isinstance(variable, str):
             issues.error(
                 f"Dynamic dataset {dataset.name!r} variable {variable!r} must use explicit "
-                "state:<name> or output:<name> syntax in v0.4 phase 7.",
+                "state:<name> or output:<name> syntax.",
                 section="DATASETS",
             )
             continue
@@ -813,14 +812,14 @@ def _validate_dynamic_dataset_binding(
             if ref not in contract.observable_names:
                 issues.error(
                     f"Dynamic observable {ref!r} is not available for dataset extraction "
-                    "in v0.4 phase 7; the resolved dynamic model exposes no explicit "
+                    "because the resolved dynamic model exposes no explicit "
                     "observable evaluator for that name.",
                     section="DATASETS",
                 )
         elif variable.source_kind != DatasetSourceKind.STATE:
             issues.error(
                 f"Dynamic dataset {dataset.name!r} variable {variable.name!r} uses "
-                f"{variable.source_kind.value!r}; v0.4 phase 7 supports state:<name> "
+                f"{variable.source_kind.value!r}; dynamic datasets support state:<name> "
                 "and output:<name> only.",
                 section="DATASETS",
             )
@@ -1787,7 +1786,7 @@ def _validate_population_contract(
         issues.error(
             f"Model {contract.module!r} factory {contract.factory!r} variant "
             f"{contract.variant!r} does not expose parameter names required for "
-            "v0.2 population validation.",
+            "population validation.",
             section="POPULATION",
         )
         return
@@ -1858,7 +1857,7 @@ def _validate_absolute_dose_assignments(spec: ExperimentSpec, issues: _Issues) -
                 if event.kind != DoseEventKind.BOLUS:
                     issues.error(
                         f"Absolute dose assignment for tag {assignment.tag!r} in arm "
-                        f"{arm.name!r} supports bolus events only in v0.1.1.",
+                        f"{arm.name!r} supports bolus events only.",
                         section="STUDY",
                     )
                 grid = grids.get(assignment.symbol)

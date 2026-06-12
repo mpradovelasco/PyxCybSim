@@ -1,4 +1,4 @@
-"""Trusted, reproducible population materialization for ``.experimentspec`` v0.2."""
+"""Trusted, reproducible population materialization for ``.experimentspec``."""
 
 from __future__ import annotations
 

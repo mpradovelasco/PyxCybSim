@@ -33,7 +33,7 @@ pytestmark = pytest.mark.sandbox
 
 SPEC_TEXT = """\
 EXPERIMENT: TwoCompDepotLowering
-VERSION: 0.1
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -474,7 +474,7 @@ def test_referenced_model_is_imported_only_when_lowering_is_called() -> None:
 def _residual_lowering_spec() -> str:
     return """\
 EXPERIMENT: ResidualLowering
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL
@@ -566,7 +566,7 @@ def test_residual_error_lowered_descriptor_is_immutable() -> None:
 def _iov_lowering_spec() -> str:
     return """\
 EXPERIMENT: IOVLowering
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL
@@ -679,7 +679,7 @@ def test_iov_lowered_descriptors_are_immutable() -> None:
 def _summary_lowering_spec() -> str:
     return """\
 EXPERIMENT: SummaryLowering
-VERSION: 0.4
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.straubeNL

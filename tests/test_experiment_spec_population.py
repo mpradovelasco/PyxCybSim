@@ -31,7 +31,7 @@ pytestmark = pytest.mark.sandbox
 
 POPULATION_SPEC = """\
 EXPERIMENT: TwoCompDepotPopulationSketch
-VERSION: 0.2
+VERSION: 1.0
 
 MODEL:
 module: core.models_py.models.two_comp_depot
@@ -196,14 +196,14 @@ def test_parser_accepts_scalar_distribution_positional_arguments() -> None:
 
 
 @pytest.mark.parametrize("version", ["0.1", "0.1.1"])
-def test_pre_v0_2_versions_reject_population_sections(version: str) -> None:
-    text = POPULATION_SPEC.replace("VERSION: 0.2", f"VERSION: {version}")
+def test_historical_versions_reject_population_sections(version: str) -> None:
+    text = POPULATION_SPEC.replace("VERSION: 1.0", f"VERSION: {version}")
 
-    with pytest.raises(ExperimentSpecParseError, match=r"COVARIATES.*v0\.2.*not supported"):
+    with pytest.raises(ExperimentSpecParseError, match=r"Experiment version .*expected 1\.0"):
         parse_experiment_spec(text)
 
 
-def test_v0_2_accepts_v0_1_1_absolute_dose_assignment_syntax() -> None:
+def test_v1_0_accepts_absolute_dose_assignment_syntax() -> None:
     text = POPULATION_SPEC.replace(
         "cohort nominal:\n  arms:",
         "cohort nominal:\n  grid dose:\n    D = [30, 100] mg\n\n  arms:",
@@ -256,7 +256,7 @@ def test_parser_rejects_executable_population_expression_syntax(source: str) -> 
         parse_experiment_spec(text)
 
 
-def test_valid_v0_2_population_sketch_passes_static_validation() -> None:
+def test_valid_v1_0_population_sketch_passes_static_validation() -> None:
     report = validate_experiment_spec(_valid_spec())
 
     assert report.ok
@@ -351,7 +351,7 @@ def test_population_name_collisions_and_duplicate_etas_are_rejected() -> None:
 def test_static_validator_version_gates_manually_constructed_population_ir() -> None:
     spec = replace(_valid_spec(), version="0.1.1")
 
-    assert any("require .experimentspec VERSION: 0.2" in item for item in _messages(spec))
+    assert any("version '0.1.1' is not supported; expected 1.0" in item for item in _messages(spec))
 
 
 def test_static_validator_rejects_reserved_covariate_name_and_callable_theta() -> None:
@@ -447,7 +447,8 @@ def test_model_bound_population_requires_discoverable_parameter_names(
     messages = _bound_messages(spec)
 
     assert any(
-        "does not expose parameter names required for v0.2" in message for message in messages
+        "does not expose parameter names required for population validation" in message
+        for message in messages
     )
 
 
@@ -496,11 +497,11 @@ def test_population_specs_are_rejected_before_run_study(monkeypatch: pytest.Monk
         run_experiment_spec(_valid_spec())
 
 
-def test_deterministic_v0_2_without_population_can_lower_and_execute() -> None:
+def test_deterministic_v1_0_without_population_can_lower_and_execute() -> None:
     spec = replace(_valid_spec(), covariates=(), population=None)
 
     lowered = lower_experiment_spec(spec)
     result = run_experiment_spec(spec)
 
-    assert lowered.spec.version == "0.2"
+    assert lowered.spec.version == "1.0"
     assert result.outcomes

@@ -318,8 +318,8 @@ def run_experiment_spec_file(
 def _require_executable_experiment(lowered: LoweredExperiment) -> None:
     if lowered.model_contract.model_kind in {"nonlinear", "hybrid"}:
         raise ExperimentSpecExecutionError(
-            "Nonlinear/hybrid experiment lowering is available in v0.4 phase 2, "
-            "but nonlinear/hybrid simulation execution is deferred to a later v0.4 phase."
+            "Nonlinear/hybrid experiment lowering is available, but nonlinear/hybrid "
+            "simulation execution remains restricted to the implemented dynamic subset."
         )
     unsupported = unsupported_metric_names(lowered.metric_specs)
     if unsupported:
@@ -329,8 +329,7 @@ def _require_executable_experiment(lowered: LoweredExperiment) -> None:
             "and Matrix/LTI METRICS with kinds vss_matrix, vz_terminal_matrix, "
             "cl_matrix, clz_matrix, mrt_matrix, and restricted moment/profile "
             "METRICS with kinds cl_moments, mrt_moments, vss_moments, and "
-            "vclz_moments are executable in "
-            ".experimentspec v0.3 phase 3C.2. Unsupported metric(s) were "
+            "vclz_moments are executable. Unsupported metric(s) were "
             f"declared: {names}."
         )
     if lowered.spec.execution.mode == ExecutionMode.METRICS_ONLY:
@@ -358,7 +357,7 @@ def _require_executable_experiment(lowered: LoweredExperiment) -> None:
         names = ", ".join(unsupported_matrix_options)
         raise ExperimentSpecExecutionError(
             "Matrix/LTI METRICS with flip-flop, depot, or absorption-controlled terminal "
-            "options are not executable in .experimentspec v0.3 phase 3B. Unsupported "
+            "options are not executable. Unsupported "
             f"matrix metric option(s) were declared on: {names}."
         )
     scaled_arms = tuple(
@@ -371,7 +370,7 @@ def _require_executable_experiment(lowered: LoweredExperiment) -> None:
         names = ", ".join(scaled_arms)
         raise ExperimentSpecExecutionError(
             "Symbolic dose scaling is preserved by lowering but is not executable in "
-            f".experimentspec v0.1 through the current run_study preprocessing contract. "
+            f"the current run_study preprocessing contract. "
             f"Scaled arms: {names}."
         )
 

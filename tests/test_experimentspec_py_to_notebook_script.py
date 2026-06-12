@@ -20,9 +20,31 @@ raise RuntimeError("runner should not be imported during notebook generation")
 """
 
 
-def _write_runner(tmp_path: Path, name: str = "example_runner.py") -> Path:
+DIDACTIC_RUNNER_TEXT = """\
+raise RuntimeError("didactic runner should not be imported during notebook generation")
+
+
+def prepare():
+    raise AssertionError("prepare should not be called during notebook generation")
+
+
+def print_lowering_summary(lowered):
+    raise AssertionError("print_lowering_summary should not be called during notebook generation")
+
+
+def materialize_cases_preview(lowered, *, limit=5):
+    raise AssertionError("materialize_cases_preview should not be called during notebook generation")
+"""
+
+
+def _write_runner(
+    tmp_path: Path,
+    name: str = "example_runner.py",
+    *,
+    text: str = RUNNER_TEXT,
+) -> Path:
     runner_path = tmp_path / name
-    runner_path.write_text(RUNNER_TEXT, encoding="utf-8")
+    runner_path.write_text(text, encoding="utf-8")
     return runner_path
 
 
@@ -112,7 +134,7 @@ def test_output_must_be_ipynb(tmp_path: Path) -> None:
         write_notebook_from_runner(runner_path, output_path=tmp_path / "bad.txt")
 
 
-def test_generated_notebook_is_valid_json_with_expected_cell_order(tmp_path: Path) -> None:
+def test_ordinary_runner_generates_previous_generic_cell_order(tmp_path: Path) -> None:
     runner_path = _write_runner(tmp_path, name="01_lti_fixed_dose.py")
     output_path = write_notebook_from_runner(runner_path)
     document = _read_notebook(output_path)
@@ -138,28 +160,82 @@ def test_generated_notebook_is_valid_json_with_expected_cell_order(tmp_path: Pat
     assert "def load_runner" in str(cells[2]["source"])
     assert "RUNNER_PATH" in str(cells[3]["source"])
     assert "result = runner.run()" in str(cells[4]["source"])
+    assert "runner.prepare()" not in str(cells[4]["source"])
     assert "outcomes" in str(cells[5]["source"])
     assert "datasets" in str(cells[6]["source"])
     assert "dataset_artifacts" in str(cells[7]["source"])
     assert "metric_artifacts" in str(cells[8]["source"])
     assert "summary_artifacts" in str(cells[9]["source"])
     assert "source of truth" in str(cells[10]["source"])
+    assert "Pre-execution lowering" not in "\n".join(str(cell["source"]) for cell in cells)
 
 
-def test_generated_notebook_has_no_outputs_counts_or_widget_metadata(tmp_path: Path) -> None:
-    runner_path = _write_runner(tmp_path)
+def test_didactic_runner_gets_lowering_cells_before_main_execution(tmp_path: Path) -> None:
+    runner_path = _write_runner(tmp_path, text=DIDACTIC_RUNNER_TEXT)
 
     document = generate_notebook_document(
         runner_path,
         output_path=tmp_path / "example_runner.ipynb",
     )
+    cells = _cells(document)
+    sources = [str(cell["source"]) for cell in cells]
 
-    assert "widgets" not in document.get("metadata", {})
-    for cell in _cells(document):
-        assert cell.get("metadata") == {}
-        if cell["cell_type"] == "code":
-            assert cell["execution_count"] is None
-            assert cell["outputs"] == []
+    assert [cell["cell_type"] for cell in cells] == [
+        "markdown",
+        "markdown",
+        "code",
+        "code",
+        "markdown",
+        "code",
+        "markdown",
+        "code",
+        "code",
+        "code",
+        "code",
+        "code",
+        "code",
+        "code",
+        "markdown",
+    ]
+    assert sources[4].startswith("## Pre-execution lowering")
+    assert "parse" in sources[4].lower()
+    assert "validates" in sources[4]
+    assert "model binding" in sources[4]
+    assert "lowers" in sources[4]
+    assert "does not run the solver" in sources[4]
+    assert "spec, lowered = runner.prepare()" in sources[5]
+    assert "runner.print_lowering_summary(lowered)" in sources[5]
+    assert sources[6].startswith("## Materialized cases")
+    assert "without running the simulation" in sources[6]
+    assert "cases = runner.materialize_cases_preview(lowered, limit=5)" in sources[7]
+    assert "result = runner.run()" in sources[8]
+
+
+def test_didactic_generation_does_not_import_or_execute_runner(tmp_path: Path) -> None:
+    runner_path = _write_runner(tmp_path, text=DIDACTIC_RUNNER_TEXT)
+
+    output_path = write_notebook_from_runner(runner_path)
+
+    assert output_path.exists()
+    sources = [str(cell["source"]) for cell in _cells(_read_notebook(output_path))]
+    assert any("runner.prepare()" in source for source in sources)
+
+
+def test_generated_notebook_has_no_outputs_counts_or_widget_metadata(tmp_path: Path) -> None:
+    for source_text in (RUNNER_TEXT, DIDACTIC_RUNNER_TEXT):
+        runner_path = _write_runner(tmp_path, text=source_text)
+
+        document = generate_notebook_document(
+            runner_path,
+            output_path=tmp_path / "example_runner.ipynb",
+        )
+
+        assert "widgets" not in document.get("metadata", {})
+        for cell in _cells(document):
+            assert cell.get("metadata") == {}
+            if cell["cell_type"] == "code":
+                assert cell["execution_count"] is None
+                assert cell["outputs"] == []
 
 
 def test_generated_notebook_uses_relative_runner_and_spec_paths_when_possible(

@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -45,18 +46,18 @@ def generate_notebook_document(runner_path: Path, *, output_path: Path) -> dict[
     runner_display = runner_ref.as_posix()
     spec_display = runner_ref.with_suffix(".experimentspec").as_posix()
     title = _readable_title(runner_path.stem)
+    has_didactic_lowering = _runner_has_didactic_lowering_helpers(runner_path)
 
-    return {
-        "cells": [
-            _markdown_cell(f"# {title}\n\nTutorial notebook generated from `{runner_display}`.\n"),
-            _markdown_cell(
-                "This notebook runs a declarative PyxCybSim `.experimentspec` "
-                "experiment and inspects the resulting outcomes, datasets, "
-                "artifacts, metrics, and summaries when available.\n\n"
-                f"The inferred colocated specification is `{spec_display}`.\n"
-            ),
-            _code_cell(
-                """\
+    cells = [
+        _markdown_cell(f"# {title}\n\nTutorial notebook generated from `{runner_display}`.\n"),
+        _markdown_cell(
+            "This notebook runs a declarative PyxCybSim `.experimentspec` "
+            "experiment and inspects the resulting outcomes, datasets, "
+            "artifacts, metrics, and summaries when available.\n\n"
+            f"The inferred colocated specification is `{spec_display}`.\n"
+        ),
+        _code_cell(
+            """\
 from pathlib import Path
 import importlib.util
 
@@ -114,9 +115,9 @@ def show_table(table, rows: int = 5):
     else:
         display(table)
 """
-            ),
-            _code_cell(
-                f"""\
+        ),
+        _code_cell(
+            f"""\
 RUNNER_PATH = Path({runner_literal})
 SPEC_PATH = RUNNER_PATH.with_suffix(".experimentspec")
 
@@ -125,7 +126,14 @@ runner = load_runner(RUNNER_PATH)
 print(f"Runner: {{RUNNER_PATH}}")
 print(f"Spec: {{SPEC_PATH}}")
 """
-            ),
+        ),
+    ]
+
+    if has_didactic_lowering:
+        cells.extend(_didactic_lowering_cells())
+
+    cells.extend(
+        [
             _code_cell(
                 """\
 result = runner.run()
@@ -219,7 +227,11 @@ else:
                 "Extend this notebook with additional analyses, plots, scenarios, "
                 "or experiments derived from the first one.\n"
             ),
-        ],
+        ]
+    )
+
+    return {
+        "cells": cells,
         "metadata": {
             "kernelspec": {
                 "display_name": "Python 3",
@@ -351,6 +363,48 @@ def _code_cell(source: str) -> dict[str, Any]:
         "outputs": [],
         "source": source,
     }
+
+
+def _didactic_lowering_cells() -> list[dict[str, Any]]:
+    return [
+        _markdown_cell(
+            "## Pre-execution lowering\n\n"
+            "The `.experimentspec` file is the declarative source of truth. "
+            "Before simulation, PyxCybSim parses the source, validates it, "
+            "resolves the model binding, and lowers the declaration into "
+            "executable descriptors. This stage does not run the solver.\n"
+        ),
+        _code_cell(
+            """\
+spec, lowered = runner.prepare()
+runner.print_lowering_summary(lowered)
+"""
+        ),
+        _markdown_cell(
+            "## Materialized cases\n\n"
+            "Case materialization expands the declared study structure into "
+            "concrete execution cases without running the simulation. This is "
+            "useful for inspecting arms, grids, metadata, and dose-event "
+            "mappings before execution.\n"
+        ),
+        _code_cell(
+            """\
+cases = runner.materialize_cases_preview(lowered, limit=5)
+"""
+        ),
+    ]
+
+
+def _runner_has_didactic_lowering_helpers(runner_path: Path) -> bool:
+    source = runner_path.read_text(encoding="utf-8")
+    return all(
+        re.search(rf"(?m)^\s*def\s+{name}\s*\(", source) is not None
+        for name in (
+            "prepare",
+            "print_lowering_summary",
+            "materialize_cases_preview",
+        )
+    )
 
 
 def _readable_title(stem: str) -> str:

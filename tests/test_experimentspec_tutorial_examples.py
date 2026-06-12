@@ -25,6 +25,38 @@ EXAMPLES = (
     "06_safe_population_expressions",
 )
 
+GENERIC_NOTEBOOK_CELL_TYPES = [
+    "markdown",
+    "markdown",
+    "code",
+    "code",
+    "code",
+    "code",
+    "code",
+    "code",
+    "code",
+    "code",
+    "markdown",
+]
+
+DIDACTIC_NOTEBOOK_CELL_TYPES = [
+    "markdown",
+    "markdown",
+    "code",
+    "code",
+    "markdown",
+    "code",
+    "markdown",
+    "code",
+    "code",
+    "code",
+    "code",
+    "code",
+    "code",
+    "code",
+    "markdown",
+]
+
 
 def _import_runner(path: Path, *, suffix: str = "") -> ModuleType:
     module_name = f"tutorial_{path.stem}{suffix}"
@@ -42,6 +74,18 @@ def _artifact_table(result: Any, artifact_name: str, table_name: str = "data") -
 
 def _read_notebook(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _runner_has_didactic_lowering_helpers(path: Path) -> bool:
+    source = path.read_text(encoding="utf-8")
+    return all(
+        marker in source
+        for marker in (
+            "def prepare(",
+            "def print_lowering_summary(",
+            "def materialize_cases_preview(",
+        )
+    )
 
 
 @pytest.mark.parametrize("name", EXAMPLES)
@@ -82,22 +126,23 @@ def test_generated_tutorial_runners_are_import_inert(
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_generated_tutorial_notebooks_are_clean_scaffolds(name: str) -> None:
     notebook = _read_notebook(TUTORIAL_DIR / f"{name}.ipynb")
+    runner_path = TUTORIAL_DIR / f"{name}.py"
     cells = notebook["cells"]
+    has_didactic_lowering = _runner_has_didactic_lowering_helpers(runner_path)
 
     assert notebook["nbformat"] == 4
-    assert [cell["cell_type"] for cell in cells] == [
-        "markdown",
-        "markdown",
-        "code",
-        "code",
-        "code",
-        "code",
-        "code",
-        "code",
-        "code",
-        "code",
-        "markdown",
-    ]
+    assert [cell["cell_type"] for cell in cells] == (
+        DIDACTIC_NOTEBOOK_CELL_TYPES if has_didactic_lowering else GENERIC_NOTEBOOK_CELL_TYPES
+    )
+    if has_didactic_lowering:
+        assert "Pre-execution lowering" in cells[4]["source"]
+        assert "runner.prepare()" in cells[5]["source"]
+        assert "runner.print_lowering_summary(lowered)" in cells[5]["source"]
+        assert "Materialized cases" in cells[6]["source"]
+        assert "runner.materialize_cases_preview(lowered, limit=5)" in cells[7]["source"]
+        assert "result = runner.run()" in cells[8]["source"]
+    else:
+        assert "result = runner.run()" in cells[4]["source"]
     for cell in cells:
         if cell["cell_type"] == "code":
             assert cell["execution_count"] is None

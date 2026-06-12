@@ -14,8 +14,7 @@
 
 
   /* === Python / entorno === */
-  "python.defaultInterpreterPath": "${env:CONDA_PREFIX}\\python.exe",
-  "python.terminal.activateEnvironment": true,
+  "python.terminal.activateEnvironment": false,
 
   /* === Ruff (único formatter + fixes) === */
   "ruff.enable": true,
@@ -71,13 +70,12 @@
   "python.analysis.typeCheckingMode": "basic",
   "python.analysis.autoImportCompletions": true,
   "python-envs.defaultEnvManager": "ms-python.python:conda",
-  "python-envs.defaultPackageManager": "ms-python.python:conda"
+  "python-envs.defaultPackageManager": "ms-python.python:conda",
 
   /* ===================================
     Avoid contamination of R terminal
   */
   "r.alwaysUseActiveTerminal": false,
-  "python.terminal.activateEnvironment": false,
   "python-envs.terminal.autoActivationType": "off"
   
 

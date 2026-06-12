@@ -60,6 +60,8 @@ venv/
 # Local AI / shell tooling
 # ========================================================
 
+.github/prompts/latex-operational-local.prompt.md
+
 .aider*
 !.aiderignore
 !.aider.conf.yml

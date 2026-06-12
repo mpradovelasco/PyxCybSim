@@ -123,6 +123,26 @@
 - If an editing mechanism is blocked by permissions, report the blocked command and switch only to a supported PowerShell or Python path inside the workspace. Do not treat the failure as a project-code problem.
 - If a command fails because Node.js, npm/npx, Bash/sh, or POSIX utilities are unavailable, classify it as an unsupported-toolchain or shell-portability issue, not as a scientific/modeling failure.
 
+## LaTeX book tooling policy
+
+Before any substantive LaTeX book editing or compilation task, the agent must check for:
+
+```text
+.github/prompts/latex-operational-local.prompt.md
+```
+
+If it exists, read it and follow it. Do not regenerate it automatically.
+
+If it does not exist, run/follow:
+
+```text
+.github/prompts/latex-operational-bootstrap-windows.prompt.md
+```
+
+to audit the local Windows/MiKTeX/WinEdt tooling, validate a temporary probe, and generate the non-versioned local prompt before substantive LaTeX book work.
+
+LaTeX environment failures must not be converted into project-code changes.
+
 
 ## Codex Windows sandbox and managed-escalation policy
 

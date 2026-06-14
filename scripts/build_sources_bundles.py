@@ -11,14 +11,21 @@
 # El script producirá en artifacts/sources_bundles/:
 #
 # 01_foundations.txt
+# 02_model_infrastructure.txt
 # 02_declarative_model_specs.txt
 # 02_domain_models.txt
 # 03_scenarios_inputs.txt
 # 04_declarative_experiment_specs.txt
+# 04_declarative_experiment_tutorials.txt
+# 04_declarative_experiment_tooling.txt
+# 04_declarative_experiment_tests.txt
 # 04_scenarios_execution.txt
+# 05_datasets_export.txt
 # 05_metrics_r.txt
-# 06_optional_llm_modelica.txt si procede
+# 06_modelica_fmu.txt
+# 06_llm.txt
 # 07_tests.txt si procede
+# 08_agent_tooling.txt
 # 99_unassigned.txt si procede
 # manifest.json
 # INDEX.md
@@ -52,6 +59,9 @@ class BundleSpec:
     source_suffixes:
         Optional suffix filter for this bundle. If ``None``, the global source
         suffix list passed to ``collect_files`` is used.
+    allow_duplicates:
+        When True, files may appear in this bundle even if a previous bundle
+        already claimed them. Use only for cross-cutting contract surfaces.
     """
 
     name: str
@@ -59,6 +69,7 @@ class BundleSpec:
     include_globs: tuple[str, ...]
     exclude_globs: tuple[str, ...] = ()
     source_suffixes: tuple[str, ...] | None = None
+    allow_duplicates: bool = False
 
 
 DEFAULT_SOURCE_SUFFIXES = (
@@ -81,9 +92,18 @@ DEFAULT_EXCLUDES = (
     "**/.ipynb_checkpoints/**",
     ".pytest_tmp/**",
     "**/.pytest_tmp/**",
+    ".virtual_documents/**",
+    "**/.virtual_documents/**",
     # VCS, build products, virtual environments and generated artifacts.
     ".git/**",
     "**/.git/**",
+    ".aider*",
+    ".aider*/**",
+    "**/.aider*/**",
+    ".codex/**",
+    "**/.codex/**",
+    ".agents/**",
+    "**/.agents/**",
     ".venv/**",
     "**/.venv/**",
     "venv/**",
@@ -96,11 +116,41 @@ DEFAULT_EXCLUDES = (
     "**/*.egg-info/**",
     "artifacts/**",
     "**/artifacts/**",
-    # Historical archives are kept for traceability, not active source bundles.
+    "notes/agent-runs/**",
+    "**/notes/agent-runs/**",
+    # Book/documentation sources and historical archives are intentionally not
+    # part of the active implementation/test/tooling source bundles.
+    "DocSources/**",
+    "**/DocSources/**",
+    "doc/**",
+    "**/doc/**",
+    "DocSources/_minted*/**",
+    "**/DocSources/_minted*/**",
     "doc/archive/**",
     "**/doc/archive/**",
     "experiments/archive/**",
     "**/experiments/archive/**",
+    "experiments/**/results/**",
+    "**/experiments/**/results/**",
+    "core/models_mo/models/fmu/**",
+    "**/core/models_mo/models/fmu/**",
+    # Large/generated binary and rendered artifacts.
+    "*.ipynb",
+    "**/*.ipynb",
+    "*.pdf",
+    "**/*.pdf",
+    "*.png",
+    "**/*.png",
+    "*.jpg",
+    "**/*.jpg",
+    "*.jpeg",
+    "**/*.jpeg",
+    "*.svg",
+    "**/*.svg",
+    "*.xlsx",
+    "**/*.xlsx",
+    "*.fmu",
+    "**/*.fmu",
 )
 
 
@@ -192,14 +242,25 @@ def make_bundle_specs(
         BundleSpec(
             name="01_foundations",
             description=(
-                "Abstracciones y utilidades base: API pública mínima, unidades, "
-                "infraestructura LTI/NL/híbrida y utilidades matemáticas de modelos."
+                "API pública mínima, configuración, unidades y utilidades base compartidas."
             ),
             include_globs=(
                 "core/__init__.py",
                 "core/api.py",
                 "core/config/*.py",
                 "core/ownSetting/*.py",
+                "core/utils/*.py",
+                "core/modules_py/*.py",
+            ),
+            exclude_globs=DEFAULT_EXCLUDES,
+        ),
+        BundleSpec(
+            name="02_model_infrastructure",
+            description=(
+                "Infraestructura de modelos Python: primitivas LTI, no lineales, "
+                "híbridas y operadores lineales."
+            ),
+            include_globs=(
                 "core/models_py/__init__.py",
                 "core/models_py/linmodels.py",
                 "core/models_py/nolinmodels.py",
@@ -220,6 +281,10 @@ def make_bundle_specs(
             include_globs=(
                 "core/models_py/specs/*.py",
                 "core/models_py/model_specs/*.modelspec",
+                "scripts/modelspec_generate.py",
+                "tools/agent/generate_model_from_spec.py",
+                "tests/test_model_spec_*.py",
+                "tests/test_modelspec_*.py",
             ),
             exclude_globs=DEFAULT_EXCLUDES,
         ),
@@ -250,17 +315,15 @@ def make_bundle_specs(
         BundleSpec(
             name="04_declarative_experiment_specs",
             description=(
-                "Capa declarativa de especificación de experimentos in silico: "
-                "IR, parser, validación, lowering, binding dinámico y contratos "
-                "de ejecución declarativa."
+                "Implementación de la capa declarativa de especificación de "
+                "experimentos in silico: IR, parser, validación, lowering, "
+                "binding dinámico y contratos de ejecución declarativa."
             ),
             include_globs=(
                 "core/scenarios/experiment_specs/*.py",
                 "core/scenarios/experiment_specs/**/*.py",
                 "core/scenarios/experiment_specs/*.experimentspec",
                 "core/scenarios/experiment_specs/**/*.experimentspec",
-                "experiments/tutorial/*.experimentspec",
-                "experiments/tutorial/*.py",
             ),
             exclude_globs=DEFAULT_EXCLUDES
             + (
@@ -271,6 +334,46 @@ def make_bundle_specs(
                 "core/scenarios/experiment_specs/**/tests/*",
                 "core/scenarios/experiment_specs/**/tests/**/*",
             ),
+        ),
+        BundleSpec(
+            name="04_declarative_experiment_tutorials",
+            description=(
+                "Fuentes tutoriales activas de la DSL .experimentspec V1.0: "
+                "declaraciones y runners Python generados/editables."
+            ),
+            include_globs=(
+                "experiments/tutorial/*.experimentspec",
+                "experiments/tutorial/*.py",
+            ),
+            exclude_globs=DEFAULT_EXCLUDES,
+            source_suffixes=(".experimentspec", ".py"),
+        ),
+        BundleSpec(
+            name="04_declarative_experiment_tooling",
+            description=(
+                "Herramientas de generación y empaquetado relacionadas con la DSL "
+                ".experimentspec: runner Python y notebook tutorial."
+            ),
+            include_globs=(
+                "scripts/experimentspec_generate.py",
+                "scripts/experimentspec_py_to_notebook.py",
+            ),
+            exclude_globs=DEFAULT_EXCLUDES,
+            source_suffixes=(".py",),
+        ),
+        BundleSpec(
+            name="04_declarative_experiment_tests",
+            description=(
+                "Tests focales de la DSL .experimentspec: contratos de parser, "
+                "validación, lowering, ejecución, IOV, exports, expresiones, "
+                "generadores y regresión tutorial."
+            ),
+            include_globs=(
+                "tests/test_experiment_spec_*.py",
+                "tests/test_experimentspec_*.py",
+            ),
+            exclude_globs=DEFAULT_EXCLUDES,
+            source_suffixes=(".py",),
         ),
         BundleSpec(
             name="04_scenarios_execution",
@@ -286,9 +389,25 @@ def make_bundle_specs(
                 "core/scenarios/study_api.py",
                 "core/scenarios/study_compile.py",
                 "core/scenarios/montecarlo.py",
-                "core/scenarios/datasets.py",
             ),
             exclude_globs=DEFAULT_EXCLUDES,
+        ),
+        BundleSpec(
+            name="05_datasets_export",
+            description=(
+                "Contratos de datasets y exports: tablas PyxCybSim, NONMEM, "
+                "PKNCA y exports dinámicos."
+            ),
+            include_globs=(
+                "core/scenarios/datasets.py",
+                "core/scenarios/experiment_specs/datasets.py",
+                "tests/test_experiment_spec_datasets.py",
+                "tests/test_experiment_spec_dynamic_exports.py",
+                "tests/test_pknca_units_resolution.py",
+            ),
+            exclude_globs=DEFAULT_EXCLUDES,
+            source_suffixes=(".py",),
+            allow_duplicates=True,
         ),
         BundleSpec(
             name="05_metrics_r",
@@ -296,41 +415,42 @@ def make_bundle_specs(
             include_globs=(
                 "core/metrics/*.py",
                 "core/models_r/*.py",
+                "experiments/tutorial/calculateNCA.r",
+                "tests/test_ltimetrics_terminal_mode.py",
+                "tests/test_moments_*.py",
+                "tests/test_pknca_helpers.py",
+                "tests/test_utils_r_system.py",
             ),
             exclude_globs=DEFAULT_EXCLUDES,
+            source_suffixes=(".py", ".r"),
+        ),
+        BundleSpec(
+            name="06_modelica_fmu",
+            description=(
+                "Integración Modelica/FMU: helpers Python y tests de interfaz/smoke "
+                "sin artefactos FMU generados."
+            ),
+            include_globs=(
+                "core/models_mo/*.py",
+                "tests/test_fmu_*.py",
+                "experiments/tests/SpiOMtest1.py",
+                "scripts/example.py",
+            ),
+            exclude_globs=DEFAULT_EXCLUDES,
+            source_suffixes=(".py",),
+        ),
+        BundleSpec(
+            name="06_llm",
+            description=("Infraestructura LLM opcional y sus tests focales."),
+            include_globs=(
+                "core/llm/*.py",
+                "core/llm/providers/*.py",
+                "core/llm/tests/*.py",
+            ),
+            exclude_globs=DEFAULT_EXCLUDES,
+            source_suffixes=(".py",),
         ),
     ]
-
-    if include_llm or include_models_mo:
-        include: list[str] = []
-        desc_parts: list[str] = []
-
-        if include_llm:
-            include.extend(
-                [
-                    "core/llm/*.py",
-                    "core/llm/providers/*.py",
-                    "core/llm/tests/*.py",
-                ]
-            )
-            desc_parts.append("infraestructura LLM")
-
-        if include_models_mo:
-            include.extend(
-                [
-                    "core/models_mo/*.py",
-                ]
-            )
-            desc_parts.append("integración Modelica/FMU")
-
-        specs.append(
-            BundleSpec(
-                name="06_optional_llm_modelica",
-                description="Componentes opcionales: " + " y ".join(desc_parts) + ".",
-                include_globs=tuple(include),
-                exclude_globs=DEFAULT_EXCLUDES,
-            )
-        )
 
     if include_tests:
         specs.append(
@@ -347,6 +467,31 @@ def make_bundle_specs(
                 exclude_globs=DEFAULT_EXCLUDES,
             )
         )
+
+    specs.append(
+        BundleSpec(
+            name="08_agent_tooling",
+            description=(
+                "Herramientas operativas para agentes: wrappers canónicos, prompts, "
+                "instrucciones globales, tareas VS Code y metadatos de validación."
+            ),
+            include_globs=(
+                "scripts/build_sources_bundles.py",
+                "normalize_notebooks.py",
+                "tools/__init__.py",
+                "tools/agent/*.py",
+                "tools/agent/README.md",
+                ".github/copilot-instructions.md",
+                ".github/prompts/*.prompt.md",
+                ".github/prompts/README.md",
+                "AGENTS.md",
+                ".vscode/tasks.json",
+                "pyproject.toml",
+            ),
+            exclude_globs=DEFAULT_EXCLUDES,
+            source_suffixes=(".py", ".md", ".json", ".toml"),
+        )
+    )
 
     return specs
 
@@ -442,12 +587,17 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--include-llm",
         action="store_true",
-        help="Include the optional LLM infrastructure bundle.",
+        help=(
+            "Backward-compatible no-op: LLM sources are now emitted as the dedicated 06_llm bundle."
+        ),
     )
     parser.add_argument(
         "--include-modelica",
         action="store_true",
-        help="Include the optional Python Modelica/FMU integration bundle.",
+        help=(
+            "Backward-compatible no-op: Modelica/FMU sources are now emitted as "
+            "the dedicated 06_modelica_fmu bundle."
+        ),
     )
     parser.add_argument(
         "--source-suffix",
@@ -493,7 +643,7 @@ def build_bundles(
         unique_files: list[Path] = []
         for file in files:
             rel = file.relative_to(repo_root).as_posix()
-            if rel not in assigned:
+            if spec.allow_duplicates or rel not in assigned:
                 unique_files.append(file)
                 assigned.add(rel)
 

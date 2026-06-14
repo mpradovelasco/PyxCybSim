@@ -19,7 +19,7 @@ description: Create or revise a declarative PyxCybSim .experimentspec in-silico 
 
 ## Purpose
 
-Create or revise a human-readable `.experimentspec` file that defines an in-silico experiment over existing PyxCybSim model modules. The `.experimentspec` is the source of truth for the experiment declaration. It must not be replaced by notebook code, ad-hoc Python scripts, hidden callables, or manual scenario construction unless the user explicitly requests a non-declarative workflow.
+Create or revise a human-readable `.experimentspec` file that defines an in-silico experiment over existing PyxCybSim model modules. The `.experimentspec` is a declarative source file: it is not Python, not generated Python, and not a notebook surrogate. It must not be replaced by notebook code, ad-hoc Python scripts, hidden callables, or manual scenario construction unless the user explicitly requests a non-declarative workflow.
 
 Intended pipeline:
 
@@ -27,10 +27,10 @@ Intended pipeline:
 user scientific study requirements
   -> .experimentspec declaration
   -> parser / typed IR
-  -> validation and model binding
+  -> validation / model binding
   -> lowering
-  -> run_experiment_spec[_file]
-  -> outcomes, datasets, metrics
+  -> execution
+  -> datasets / metrics
 ```
 
 ## Target layer
@@ -41,7 +41,7 @@ Use the declarative experiment layer under:
 core/scenarios/experiment_specs/
 ```
 
-Expected components include parser, IR, diagnostics, validator, lowering, model binding, population, cases, execution, datasets, metrics, and dynamic runtime support. Do not put `.experimentspec` logic into model modules, engines, datasets, metrics, notebooks, or generated model code.
+The workflow may need to reason about parser/IR, diagnostics, validator, model binding, lowering, cases, execution, datasets, metrics, population, and dynamic runtime support. Keep ownership separated: do not put `.experimentspec` declaration concerns into model modules, simulation engines, dataset/export code, metrics code, notebooks, or generated model code.
 
 Default experiment-spec location, unless the user states otherwise:
 
@@ -59,7 +59,7 @@ Recommended filename pattern:
 
 A `.experimentspec` may bind an existing model, define units, time grid, initial state, regimens, cohorts, arms, execution policy, outputs, datasets, metrics, population declarations, and dynamic inputs/state jumps when supported by the current version.
 
-It must not define structural model equations. Use `.modelspec` prompts for model declarations. Use `tools/agent/generate_model_from_spec.py` only for `.modelspec` -> Python model generation; there is currently no equivalent generation tool for `.experimentspec`.
+It must not define structural model equations, dataset/export implementation, simulation orchestration internals, or metric algorithms. Use `.modelspec` prompts for model declarations. Use `tools/agent/generate_model_from_spec.py` only for `.modelspec` -> Python model generation; there is currently no equivalent generation tool for `.experimentspec`.
 
 Do not use arbitrary Python callables, `lambda`, `eval`, `exec`, imports, notebook variables, or external runtime state inside `.experimentspec` files.
 
@@ -74,9 +74,9 @@ Do not use arbitrary Python callables, `lambda`, `eval`, `exec`, imports, notebo
    - v0.4: dynamic input and dynamic state jumps when supported.
 3. State the design before editing: model binding, units, time grid, initial states, regimens or dynamic inputs, cohorts/arms/grids, execution, outputs, datasets, metrics, and assumptions.
 4. Create or update the `.experimentspec` file.
-5. Validate with the implemented parser/validator/model-binding/lowering and focused tests where appropriate.
+5. Validate with implemented parser/validator/model-binding/lowering support and focused tests where appropriate, using canonical `tools/agent/` wrappers from the repository root.
 6. Do not claim successful validation if tooling is absent or not executed.
-7. Report changed files, assumptions, validation commands, exit status, and deferred items.
+7. Report modified files, affected layers, commands executed, exit status, validation outcome, assumptions, risks, and deferred items.
 
 ## Core syntax
 
@@ -373,34 +373,34 @@ Rules:
 
 ## Validation
 
-Prefer canonical wrappers under `tools/agent/` and focused tests.
-
-For a `.experimentspec` file, first inspect available public APIs, then use the narrowest working validation. Typical direct check:
+Prefer canonical wrappers under `tools/agent/` and focused tests, invoked from the repository root with the project Conda environment:
 
 ```powershell
-conda run --no-capture-output -n om_env python -c "from pathlib import Path; from core.scenarios.experiment_specs import parse_experiment_spec_file, validate_experiment_spec, validate_experiment_spec_model_bound, lower_experiment_spec; p=Path(r'<SPEC_PATH>'); spec=parse_experiment_spec_file(p); r=validate_experiment_spec(spec); rb=validate_experiment_spec_model_bound(spec); lowered=lower_experiment_spec(spec); print(spec.name, r.ok, rb.ok, len(lowered.dataset_specs), len(lowered.metric_specs))"
+conda run --no-capture-output -n om_env python tools/agent/<helper>.py ...
 ```
 
-If quoting is fragile or the check becomes multi-step, create or reuse a small helper under `tools/agent/` rather than using multiline `python -c`.
+For a `.experimentspec` file, first inspect available public APIs, then use the narrowest working validation that covers parser/IR, validation, model binding, and lowering. If no suitable helper exists and the check becomes multi-step, create or reuse a small helper under `tools/agent/` rather than embedding long `python -c` commands in the workflow or final instructions.
 
-Focused tests, depending on touched features:
+For focused tests, use the narrowest relevant experiment-spec test paths:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_parser.py tests/test_experiment_spec_validator.py tests/test_experiment_spec_lowering.py
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_execution.py tests/test_experiment_spec_datasets.py tests/test_experiment_spec_metrics.py
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_model_binding.py tests/test_experiment_spec_population.py tests/test_experiment_spec_dose_grid.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths <relevant-experiment-spec-tests>
 ```
 
-If execution is requested, prefer `run_experiment_spec_file` through implemented APIs. There is no current `generate_experiment_from_spec.py` equivalent.
+If execution is requested, prefer `run_experiment_spec_file` through implemented APIs, ideally via an existing or focused `tools/agent/` helper. There is no current `generate_experiment_from_spec.py` equivalent.
+
+For documentation-only or prompt-only edits, static review is sufficient unless executable commands or helper scripts are changed. Report explicitly when tests are not run.
 
 ## Reporting
 
 At completion, report:
 
-1. Created or modified `.experimentspec` files.
-2. Design summary: model binding, units, time grid, regimens/dynamic input, cohorts/arms, outputs, datasets, metrics.
-3. Assumptions and unsupported/deferred language features.
-4. Validation commands attempted, exit status, and log paths when available.
-5. Whether the result is declaration-only or was also executed.
+1. Modified files.
+2. Affected architectural layers.
+3. Design summary: model binding, units, time grid, regimens/dynamic input, cohorts/arms, outputs, datasets, metrics.
+4. Commands executed, exit status, and log paths when available.
+5. Validation outcome, including whether tests were not run.
+6. Assumptions, risks, unsupported features, and deferred work.
+7. Whether the result is declaration-only or was also executed.
 
 Do not claim validation success if validation was blocked, absent, or not executed.

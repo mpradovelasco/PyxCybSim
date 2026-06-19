@@ -4,11 +4,17 @@ Markers added by file:
 
 - `core/llm/tests/test_local_provider_smoke.py`: llm, integration
 - `tests/test_canonical_units_followups.py`: sandbox, integration
-- `tests/test_fmu_interface.py`: modelica, integration
-- `tests/test_fmu_run_smoke.py`: modelica, integration
+- `tests/test_external_adapter.py`: sandbox
+- `tests/test_external_case_runner.py`: sandbox, integration, modelica
+- `tests/test_external_runner.py`: sandbox, integration, modelica
+- `tests/test_fmu_interface.py`: sandbox, integration
+- `tests/test_fmu_runtime.py`: sandbox
+- `tests/test_fmu_run_smoke.py`: sandbox, integration, modelica
 - `tests/test_grouping_regression.py`: sandbox, integration
 - `tests/test_input_compiler_and_state_jumps.py`: sandbox, integration
+- `tests/test_models_mo_config.py`: sandbox
 - `tests/test_nl_dose_events_u_dim.py`: sandbox, integration
+- `tests/test_om_session.py`: sandbox
 - `tests/test_pknca_units_resolution.py`: sandbox, integration
 - `tests/test_pwconst_snap.py`: sandbox
 - `tests/test_return_mats_regression.py`: sandbox

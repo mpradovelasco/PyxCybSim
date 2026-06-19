@@ -27,6 +27,7 @@ dependencies:
   # --- Utilities / infrastructure ---
   - rich
   - pydantic
+  - pyzmq
   - pytest
   - ruff
   - nbstripout
@@ -57,3 +58,4 @@ dependencies:
 
       # Jupyter AI
       - "jupyter-ai[all]==3.0.0b9"
+      - OMPython

@@ -9,9 +9,7 @@ Core features
 - Attempts to load the Modelica Standard Library (MSL) via `loadModel(Modelica)`; warns if
   not available.
 - Lists models under selected package roots.
-- Filters listed models to:
-    * instantiable `model` classes (non-partial)
-    * direct inheritance: Modelica source contains `extends ... livingStructures`
+- Filters listed classes to instantiable `model` classes (non-partial).
 - Exports FMU as Model Exchange (ME), Co-Simulation (CS), or combined (ME+CS via fmuType="me_cs"), FMI 2.0 by default.
 
 - FMU export uses `OpenModelica.Scripting.buildModelFMU` and sets the destination folder by
@@ -40,7 +38,7 @@ Configuration via environment variables
 - CYBSIM_MODEL   : default model name if --model is omitted
 - CYBSIM_ROOTS   : default roots string if --roots is omitted (space/comma/semicolon separated)
 - CYBSIM_LIB     : path to CybSim library folder containing package.mo (defaults to repo ./CybSim)
-- FMU_OUT_DIR    : output directory (default: "models_mo/models/fmu")
+- FMU_OUT_DIR    : output directory (default: "core/models_mo/models/fmu")
 - FMU_TYPE       : "me" or "cs" (default: "me")
 - FMU_VERSION    : FMI version string (default: "2.0")
 - FMU_SUFFIX     : optional suffix appended to FMU filename
@@ -48,8 +46,7 @@ Configuration via environment variables
 Notes
 -----
 - Some OpenModelica versions do not support `outputDirectory` for buildModelFMU; this script uses cd().
-- The livingStructures filter is based on direct textual inheritance (source contains
-  `extends livingStructures;`). Indirect inheritance is not evaluated.
+- Phase 2 does not parse Modelica source to infer inheritance or scientific semantics.
 - If `loadModel(Modelica)` returns false, the script warns; exports may still succeed if
   MSL is not required by the target model/library.
 """
@@ -60,20 +57,20 @@ import argparse
 import os
 import re
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Any, Iterable, Optional
 
-from OMPython import OMCSessionZMQ
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CYBSIM_LIB = PROJECT_ROOT / "CybSim"
-DEFAULT_FMU_OUT_DIR = Path(__file__).resolve().parent / "models" / "fmu"
-
-_EXTENDS_LS = re.compile(r"\bextends\s+([A-Za-z_]\w*\.)*livingStructures\b", re.IGNORECASE)
+from core.models_mo.config import cybsim_root, fmu_output_root
+from core.models_mo.om_session import (
+    OMFMUExportRequest,
+    OMSessionController,
+    create_ompython_session,
+    norm_om_path,
+)
 
 
 def _norm_path(p: str) -> str:
     """Normalize paths for OpenModelica (prefers forward slashes)."""
-    return p.replace("\\", "/")
+    return norm_om_path(p)
 
 
 def _parse_roots(s: str) -> list[str]:
@@ -85,66 +82,34 @@ def _parse_roots(s: str) -> list[str]:
     return [p for p in parts if p]
 
 
-def _load_libraries(omc: OMCSessionZMQ, *, cybsim_lib_dir: Path) -> Path:
+def _make_omc_session() -> Any:
+    """Create an OMPython session lazily so importing this module stays safe."""
+    return create_ompython_session()
+
+
+def _load_libraries(omc: Any, *, cybsim_lib_dir: Path) -> Path:
     """Load MSL (best-effort) and CybSim from a folder containing package.mo."""
-    cybsim_lib_dir = cybsim_lib_dir.resolve()
-    if not cybsim_lib_dir.exists():
-        raise FileNotFoundError(f"CybSim lib dir not found: {cybsim_lib_dir}")
-
-    package_mo = cybsim_lib_dir / "package.mo"
-    if not package_mo.exists():
-        raise FileNotFoundError(f"package.mo not found in: {cybsim_lib_dir}")
-
-    ok_msl = omc.sendExpression("loadModel(Modelica)")
-    if not ok_msl:
-        print(
-            "WARNING: loadModel(Modelica) returned false. "
-            "If CybSim depends on MSL, export may fail. "
-            "Check OpenModelica installation / MODELICAPATH."
-        )
-        try:
-            mp = omc.sendExpression("getModelicaPath()")
-            print(f"ModelicaPath: {mp}")
-        except Exception:
-            pass
-
-    pkg_path = _norm_path(str(package_mo))
-    ok_cybsim = omc.sendExpression(f'loadFile("{pkg_path}")')
-    if not ok_cybsim:
-        msg = omc.sendExpression("getErrorString()")
-        raise RuntimeError(f"Failed to load CybSim from {package_mo}\n{msg}")
-
+    package_mo = cybsim_lib_dir.resolve() / "package.mo"
+    controller = OMSessionController(omc)
+    result = controller.load_cybsim(package_mo)
+    for diagnostic in result.diagnostics:
+        if diagnostic.severity == "warning":
+            print(f"WARNING: {diagnostic.message}")
+    if result.success is False:
+        messages = "\n".join(d.message for d in result.diagnostics) or result.raw_response
+        raise RuntimeError(f"Failed to load CybSim from {package_mo}\n{messages}")
     return package_mo
 
 
-def list_models_livingstructures(omc: OMCSessionZMQ, *, roots: Iterable[str]) -> list[str]:
-    """Return models under `roots` that are non-partial and directly extend livingStructures."""
-    roots = list(roots)
+def list_models_livingstructures(omc: Any, *, roots: Iterable[str]) -> list[str]:
+    """Return non-partial model classes under `roots`.
 
-    classes: list[str] = []
-    for root in roots:
-        sub = omc.sendExpression(f"getClassNames({root}, recursive=true)")
-        if sub:
-            classes.extend(sub)
+    The legacy function name is preserved for the CLI. Phase 2 deliberately
+    avoids parsing Modelica source to infer ``livingStructures`` inheritance.
+    """
+    result = OMSessionController(omc).list_candidate_models(tuple(roots))
+    return list(result.parsed_value or ())
 
-    candidates: list[str] = []
-    for cls in classes:
-        try:
-            if omc.sendExpression(f"isModel({cls})") and not omc.sendExpression(f"isPartial({cls})"):
-                candidates.append(cls)
-        except Exception:
-            continue
-
-    out: list[str] = []
-    for cls in candidates:
-        try:
-            txt = omc.sendExpression(f"list({cls})") or ""
-        except Exception:
-            continue
-        if _EXTENDS_LS.search(txt):
-            out.append(cls)
-
-    return sorted(out)
 
 def _omc_class_exists(omc, class_name: str) -> bool:
     """Best-effort check that a Modelica class exists in the loaded OMC environment.
@@ -155,35 +120,11 @@ def _omc_class_exists(omc, class_name: str) -> bool:
       2) checkModel(<name>)   (best-effort; may compile)
       3) list(<name>)         (returns source if available)
     """
-    class_name = (class_name or "").strip()
-    if not class_name:
-        return False
-
-    try:
-        res = omc.sendExpression(f"existClass({class_name})")
-        if isinstance(res, bool):
-            return res
-    except Exception:
-        pass
-
-    try:
-        res = omc.sendExpression(f"checkModel({class_name})")
-        if isinstance(res, bool):
-            return res
-        if res:
-            return True
-    except Exception:
-        pass
-
-    try:
-        txt = omc.sendExpression(f"list({class_name})")
-        return bool(txt)
-    except Exception:
-        return False
+    return bool(OMSessionController(omc).class_exists(class_name).parsed_value)
 
 
 def export_fmu(
-    omc: OMCSessionZMQ,
+    omc: Any,
     *,
     model: str,
     out_dir: Path,
@@ -193,91 +134,31 @@ def export_fmu(
     clean: bool = False,
 ) -> Path:
     """Export `model` to an FMU file and return the resulting path."""
-    if fmu_type not in {"me", "cs", "me_cs"}:
-        raise ValueError("fmu_type must be 'me', 'cs', or 'me_cs'")
-
-    out_dir = out_dir.resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    safe_model = model.replace(".", "_")
-    fmu_name = safe_model + (f"__{suffix}" if suffix else "")
-    fmu_path = out_dir / f"{fmu_name}.fmu"
-
-    if clean and fmu_path.exists():
-        fmu_path.unlink()
-
-    out_path_str = _norm_path(str(out_dir))
-
-    # OpenModelica's buildModelFMU signature differs across versions. In particular, some
-    # builds do NOT support an `outputDirectory` argument. To keep the script compatible,
-    # we set the destination by temporarily changing the OMC working directory via
-    # OpenModelica.Scripting.cd(), then call buildModelFMU without `outputDirectory`.
-    cmd = (
-        f'OpenModelica.Scripting.buildModelFMU({model}, version="{version}", fmuType="{fmu_type}", '
-        f'fileNamePrefix="{fmu_name}")'
+    request = OMFMUExportRequest(
+        model=model,
+        out_dir=out_dir,
+        fmu_type=fmu_type,
+        version=version,
+        suffix=suffix,
+        clean=clean,
+        require_output_exists=True,
     )
-
-    old_cwd = None
-    res = None
-    try:
-        # Get current working directory (cd("") returns the current directory)
-        old_cwd = omc.sendExpression('OpenModelica.Scripting.cd("")')
-        omc.sendExpression(f'OpenModelica.Scripting.cd("{out_path_str}")')
-        res = omc.sendExpression(cmd)
-    except Exception as e:
-        # Read errors in RAW mode to avoid OMPython parsing issues.
-        try:
-            omc_err_raw = omc.sendExpression("getErrorString()", parsed=False)
-        except Exception as ee:
-            omc_err_raw = f"<getErrorString failed: {ee}>"
-        raise RuntimeError(
-            "FMU export failed.\n"
-            f"CMD: {cmd}\n"
-            f"EXC: {e}\n"
-            f"getErrorString() raw: {omc_err_raw!r}"
-        ) from e
-    finally:
-        # Restore working directory (best-effort, do not mask the original error)
-        if old_cwd:
-            try:
-                old_cwd_str = str(old_cwd).strip().strip('"')
-                omc.sendExpression(f'OpenModelica.Scripting.cd("{_norm_path(old_cwd_str)}")')
-            except Exception:
-                pass
-
-    # buildModelFMU should return the generated FMU filename (often an absolute path)
-    res_path: Optional[Path] = None
-    if isinstance(res, str):
-        res_str = res.strip().strip('"')
-        if res_str:
-            rp = Path(res_str)
-            res_path = rp if rp.is_absolute() else (out_dir / rp)
-
-
-
-    # Prefer the path returned by buildModelFMU, but keep the deterministic expected name
-    # as a fallback (some OMC builds may return only the prefix or a relative path).
-    candidate = res_path or fmu_path
-
-    if not candidate.exists():
-        try:
-            msg_raw = omc.sendExpression("getErrorString()", parsed=False)
-        except Exception:
-            msg_raw = "<getErrorString parse failed>"
+    result = OMSessionController(omc).export_fmu(request)
+    if not result.ok or result.produced_path is None:
+        messages = "\n".join(d.message for d in result.diagnostics) or repr(result.command_result.raw_response)
         raise RuntimeError(
             "FMU export did not produce expected file:\n"
-            f"  expected: {fmu_path}\n"
-            f"  returned: {res!r}\n"
-            f"  checked: {candidate}\n"
-            f"  OpenModelica errors (raw):\n{msg_raw}"
+            f"  expected: {result.expected_path}\n"
+            f"  returned: {result.command_result.raw_response!r}\n"
+            f"  checked: {result.produced_path or result.returned_path or result.expected_path}\n"
+            f"  diagnostics:\n{messages}"
         )
-
-    return candidate
+    return result.produced_path
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Export FMU via OpenModelica/OMPython.")
-    parser.add_argument("--list", action="store_true", help="List available models (filtered) and exit.")
+    parser.add_argument("--list", action="store_true", help="List candidate non-partial model classes and exit.")
     parser.add_argument(
         "--roots",
         default=os.environ.get("CYBSIM_ROOTS", "CybSim.Test CybSim.UseCases"),
@@ -297,13 +178,13 @@ def main() -> int:
     )
     parser.add_argument(
         "--cybsim-lib",
-        default=os.environ.get("CYBSIM_LIB", str(DEFAULT_CYBSIM_LIB)),
+        default=str(cybsim_root()),
         help="Path to CybSim library folder containing package.mo (default: repo ./CybSim).",
     )
     parser.add_argument(
         "--out",
-        default=os.environ.get("FMU_OUT_DIR", str(DEFAULT_FMU_OUT_DIR)),
-        help="Output directory (relative to workspace or absolute). Default: models_mo/models/fmu",
+        default=str(fmu_output_root()),
+        help="Output directory (relative to workspace or absolute). Default: core/models_mo/models/fmu",
     )
     parser.add_argument("--type", default=os.environ.get("FMU_TYPE", "me"), choices=["me", "cs", "me_cs"])
     parser.add_argument("--version", default=os.environ.get("FMU_VERSION", "2.0"))
@@ -316,22 +197,20 @@ def main() -> int:
     out_dir = Path(args.out)
     suffix = args.suffix.strip() or None
 
-    omc = OMCSessionZMQ()
-    
+    omc = _make_omc_session()
+
     print("OMC version:", omc.sendExpression("getVersion()"))
     try:
         print("Has OM.Scripting:", bool(omc.sendExpression("list(OpenModelica.Scripting)")))
     except Exception:
         pass
-    
 
-    
     _load_libraries(omc, cybsim_lib_dir=cybsim_lib_dir)
 
     if args.list:
         roots = _parse_roots(args.roots)
         models = list_models_livingstructures(omc, roots=roots)
-        print("\nAvailable models (filtered by roots + extends livingStructures):\n")
+        print("\nAvailable candidate models (filtered by roots + non-partial model classes):\n")
         for m in models:
             print(f"  {m}")
         return 0

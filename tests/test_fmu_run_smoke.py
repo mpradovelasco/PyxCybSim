@@ -15,7 +15,9 @@ Notes:
 
 Requirements:
 - pip/conda install fmpy
-- The FMU must include binaries for your platform.
+- A local FMU fixture/artifact with binaries for your platform.
+- Set MODELFMU to a relative subdirectory below
+  core.models_mo.fmu_tools.default_fmu_root() to narrow discovery.
 
 Optional configuration:
 - PKMETRICS_FMU_INTERFACE:
@@ -38,31 +40,20 @@ Use:
 
 from __future__ import annotations
 
-from pathlib import Path
-import math
 import os
+import math
+from pathlib import Path
+
 import pytest
 
 pytestmark = [
-    pytest.mark.modelica,
+    pytest.mark.sandbox,
     pytest.mark.integration,
+    pytest.mark.modelica,
 ]
-import numpy as np
-
-fmpy = pytest.importorskip("fmpy")
-from fmpy import simulate_fmu, read_model_description
-
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-base_dir = PROJECT_ROOT / "models_mo" / "models" / "fmu"
-model_subdir = os.environ.get("MODELFMU", "").strip()
-if model_subdir:
-    sub_path = Path(model_subdir)
-    if sub_path.is_absolute():
-        raise ValueError("MODELFMU must be a relative subdirectory name.")
-    FMU_DIR = (base_dir / sub_path).resolve()
-else:
-    FMU_DIR = base_dir
+from core.models_mo import fmu_tools
+from core.models_mo.config import fmu_search_root
+from core.models_mo.fmu_runtime import FMPyRuntimeBackend, FMUSimulationRequest
 
 
 # Optional strict filename pinning:
@@ -72,20 +63,14 @@ EXPECTED = os.environ.get("PKMETRICS_FMU_INTERFACE", "either").strip().lower()
 
 
 def _get_fmu_path() -> Path:
-    # If you prefer strict reproducibility, uncomment FMU_NAME above and use it here.
-    # return FMU_DIR / FMU_NAME
-    fmus = list(FMU_DIR.glob("*.fmu"))
+    search_root = fmu_search_root(relative_subdir=os.environ.get("MODELFMU", "").strip())
+    fmus = fmu_tools.find_fmus(search_root)
     if not fmus:
-        raise FileNotFoundError(f"No .fmu found in {FMU_DIR}")
-    if len(fmus) > 1:
-        raise RuntimeError(
-            f"Multiple FMUs found in {FMU_DIR}. "
-            "Specify FMU_NAME explicitly in this test."
-        )
+        pytest.skip(f"No .fmu fixtures/artifacts found in {search_root}")
     return fmus[0]
 
 
-def _pick_probe_variable(md) -> str | None:
+def _pick_probe_variable(metadata) -> str | None:
     """
     Pick a variable to probe from results.
 
@@ -94,10 +79,10 @@ def _pick_probe_variable(md) -> str | None:
     2) any Real (excluding 'time')
     Returns variable name or None (if no suitable variable found).
     """
-    reals = [v for v in md.modelVariables if getattr(v, "type", None) and v.type == "Real"]
+    reals = [v for v in metadata.variables if v.variable_type == "Real"]
     if not reals:
         return None
-    out_reals = [v for v in reals if getattr(v, "causality", None) == "output"]
+    out_reals = [v for v in reals if v.causality == "output"]
     candidates = out_reals if out_reals else reals
     for v in candidates:
         if v.name != "time":
@@ -106,11 +91,13 @@ def _pick_probe_variable(md) -> str | None:
 
 
 def test_fmu_simulates_with_fmpy_smoke():
+    pytest.importorskip("fmpy")
     fmu_path = _get_fmu_path()
-    md = read_model_description(str(fmu_path))
+    backend = FMPyRuntimeBackend()
+    metadata = backend.inspect_metadata(fmu_path)
 
-    has_me = md.modelExchange is not None
-    has_cs = md.coSimulation is not None
+    has_me = metadata.has_model_exchange is True
+    has_cs = metadata.has_co_simulation is True
     assert has_me or has_cs, "FMU exposes neither ModelExchange nor CoSimulation."
 
     if EXPECTED == "me":
@@ -125,34 +112,34 @@ def test_fmu_simulates_with_fmpy_smoke():
     stop_time = 0.1
     step_size = 0.05
 
-    probe = _pick_probe_variable(md)
+    probe = _pick_probe_variable(metadata)
 
-    # simulate_fmu returns a numpy structured array with fields, including 'time'
-    result = simulate_fmu(
-        filename=str(fmu_path),
-        start_time=start_time,
-        stop_time=stop_time,
-        step_size=step_size,
-        output=[probe] if probe else None,  # if None, FMPy chooses defaults
+    result = backend.simulate(
+        FMUSimulationRequest(
+            fmu_path=fmu_path,
+            start_time=start_time,
+            stop_time=stop_time,
+            output_interval=step_size,
+            output_variables=(probe,) if probe else (),
+        )
     )
 
     assert result is not None
-    assert len(result) >= 2, "Expected at least 2 time points."
+    assert len(result.time) >= 2, "Expected at least 2 time points."
 
     # time monotone (non-decreasing) and finite
-    times = result["time"].astype(float)
-    assert np.all(np.isfinite(times)), "Non-finite time values."
+    times = result.time
+    assert all(math.isfinite(t) for t in times), "Non-finite time values."
     assert times[0] == pytest.approx(start_time)
     assert times[-1] == pytest.approx(stop_time)
 
     # Allow repeated time stamps due to event handling (common in ME)
-    dt = np.diff(times)
-    assert np.all(dt >= -1e-12), f"Non-monotone time grid (min dt={dt.min()})."
-    assert np.any(dt > 1e-12), "No effective time advance detected."
+    dt = [b - a for a, b in zip(times, times[1:])]
+    assert all(value >= -1e-12 for value in dt), f"Non-monotone time grid (min dt={min(dt)})."
+    assert any(value > 1e-12 for value in dt), "No effective time advance detected."
 
     # If we probed a variable, ensure it is present and finite (no NaN/Inf)
     if probe:
-        assert probe in result.dtype.names, f"Probe variable '{probe}' missing from result."
-        vals = result[probe].astype(float)
-        assert np.all(np.isfinite(vals)), f"Non-finite values in '{probe}'."
-
+        assert probe in result.variables, f"Probe variable '{probe}' missing from result."
+        vals = [float(value) for value in result.variables[probe]]
+        assert all(math.isfinite(value) for value in vals), f"Non-finite values in '{probe}'."

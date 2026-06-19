@@ -2,12 +2,12 @@
 FMU utilities for CybSim / Modelica-derived models.
 
 Location / conventions (project-relative):
-- This module is stored in: <project_root>/models_mo/fmu_tools.py
-- FMUs are stored under:    <project_root>/models_mo/models/**/**/*.fmu
-  e.g. <project_root>/models_mo/models/ryu2022/<...>/model.fmu
+- This module is stored in: <project_root>/core/models_mo/fmu_tools.py
+- FMUs are stored under:    <project_root>/core/models_mo/models/**/*.fmu
+  e.g. <project_root>/core/models_mo/models/fmu/ryu2022/<...>/model.fmu
 
 Main capabilities:
-- Discover FMUs recursively under models_mo/models/
+- Discover FMUs recursively under core/models_mo/models/
 - Inspect modelDescription.xml (variables, inputs/outputs/parameters, FMI type)
 - Simulate FMUs using FMPy for both:
   - ME (Model Exchange): external solver (default CVode via FMPy)
@@ -19,7 +19,7 @@ Notes on OpenModelica exports:
 - CS FMUs integrate internally; you choose a communication step size.
 
 Dependencies:
-- Required for simulation/inspection: fmpy
+- Required for runtime simulation and FMPy metadata helpers: fmpy
 - Optional for DataFrame convenience: pandas
 - Optional for plotting helpers: matplotlib (only used in notebook/examples)
 
@@ -30,24 +30,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Literal, Optional, Sequence, Any, Dict, Tuple, List
+from typing import Literal, Optional, Sequence, Any, Dict, List
 
-import zipfile
-import xml.etree.ElementTree as ET
+from .config import fmu_models_root
+from .fmu_runtime import (
+    FMPyRuntimeBackend,
+    FMUSimulationRequest,
+    inspect_fmu_xml,
+    read_model_description_xml as _read_model_description_xml,
+)
 
 
 FMIInterface = Literal["me", "cs", "both", "either"]
 PreferInterface = Literal["auto", "me", "cs"]
 
 
-def _project_root_from_models_mo() -> Path:
-    # models_mo/ is expected to be directly under project root
-    return Path(__file__).resolve().parents[1]
-
-
 def default_fmu_root() -> Path:
-    """Return default FMU root folder: <project_root>/models_mo/models"""
-    return Path(__file__).resolve().parent / "models"
+    """Return default FMU root folder: <project_root>/core/models_mo/models."""
+    return fmu_models_root()
 
 
 @dataclass(frozen=True)
@@ -76,7 +76,7 @@ def find_fmus(
     pattern: str = "*.fmu",
 ) -> List[Path]:
     """
-    Recursively list FMU files under `root` (default: models_mo/models).
+    Recursively list FMU files under `root` (default: core/models_mo/models).
 
     Returns a sorted list of Paths.
     """
@@ -88,10 +88,7 @@ def find_fmus(
 
 def read_model_description_xml(fmu_path: Path) -> str:
     """Read modelDescription.xml content from an FMU (zip)."""
-    fmu_path = Path(fmu_path)
-    with zipfile.ZipFile(fmu_path, "r") as z:
-        xml = z.read("modelDescription.xml")
-    return xml.decode("utf-8", errors="replace")
+    return _read_model_description_xml(fmu_path)
 
 
 def inspect_fmu(fmu_path: Path) -> FMUInfo:
@@ -100,24 +97,15 @@ def inspect_fmu(fmu_path: Path) -> FMUInfo:
 
     Detects if the FMU exposes ModelExchange and/or CoSimulation interfaces.
     """
-    fmu_path = Path(fmu_path)
-    xml = read_model_description_xml(fmu_path)
-    root = ET.fromstring(xml)
-
-    ns = ""
-    if root.tag.startswith("{"):
-        ns = root.tag.split("}")[0] + "}"
-
-    has_me = root.find(f"{ns}ModelExchange") is not None
-    has_cs = root.find(f"{ns}CoSimulation") is not None
+    metadata = inspect_fmu_xml(fmu_path)
 
     return FMUInfo(
-        path=fmu_path,
-        fmi_version=root.attrib.get("fmiVersion"),
-        has_me=has_me,
-        has_cs=has_cs,
-        model_name=root.attrib.get("modelName"),
-        description=root.attrib.get("description"),
+        path=Path(fmu_path),
+        fmi_version=metadata.fmi_version,
+        has_me=metadata.has_model_exchange is True,
+        has_cs=metadata.has_co_simulation is True,
+        model_name=metadata.model_name,
+        description=metadata.description,
     )
 
 
@@ -265,43 +253,41 @@ def simulate(
     -------
     Numpy structured array as returned by fmpy.simulate_fmu().
     """
-    _require_fmpy()
-    from fmpy import simulate_fmu
-
     fmu_path = Path(fmu_path)
     md = read_model_description(fmu_path)
     fmi_type = choose_interface(md, prefer=prefer)  # "ModelExchange" / "CoSimulation" / None
 
-    kwargs: Dict[str, Any] = {
-        "filename": str(fmu_path),
-        "start_time": float(start_time),
-        "stop_time": float(stop_time),
-        "step_size": float(step_size),
-        "output": list(outputs) if outputs else None,
-        "start_values": dict(start_values) if start_values is not None else {},
-        "debug_logging": bool(debug_logging),
+    backend_options: Dict[str, Any] = {
+        "solver": solver,
+        "relative_tolerance": relative_tolerance,
+        "debug_logging": debug_logging,
+        "fmi_type": fmi_type,
     }
-
-    # ME-specific knobs (safe to pass; but some FMPy versions may not accept them)
-    if solver is not None:
-        kwargs["solver"] = solver
-    if relative_tolerance is not None:
-        kwargs["relative_tolerance"] = float(relative_tolerance)
     if absolute_tolerance is not None:
-        kwargs["absolute_tolerance"] = float(absolute_tolerance)
+        backend_options["absolute_tolerance"] = absolute_tolerance
 
-    # Interface selection (safe: but some FMPy versions use 'fmi_type', some may not)
-    if fmi_type is not None:
-        kwargs["fmi_type"] = fmi_type
+    result = FMPyRuntimeBackend().simulate(
+        FMUSimulationRequest(
+            fmu_path=fmu_path,
+            start_time=start_time,
+            stop_time=stop_time,
+            output_interval=step_size,
+            start_values=start_values or {},
+            output_variables=tuple(outputs or ()),
+            backend_options=backend_options,
+        )
+    )
 
-    # Call with graceful fallback if older/newer FMPy signature differs
     try:
-        return simulate_fmu(**kwargs)
-    except TypeError as e:
-        # Remove arguments that commonly vary across FMPy versions
-        for k in ["fmi_type", "absolute_tolerance", "debug_logging"]:
-            kwargs.pop(k, None)
-        return simulate_fmu(**kwargs)
+        import numpy as np
+
+        dtype = [("time", float), *[(name, object) for name in result.variables]]
+        rows = []
+        for index, t_value in enumerate(result.time):
+            rows.append((t_value, *[values[index] for values in result.variables.values()]))
+        return np.array(rows, dtype=dtype)
+    except Exception:
+        return result
 
 
 def result_to_dataframe(result: Any):
@@ -315,4 +301,3 @@ def result_to_dataframe(result: Any):
         return pd.DataFrame(result)
     except Exception:
         return result
-

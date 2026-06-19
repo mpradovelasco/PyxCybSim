@@ -32,7 +32,7 @@ excel = ["openpyxl"]
 llm = ["openai", "google-genai", "groq", "jupyter-ai==3.0.0b9"]
 
 # Not in om_env.yml, but commonly needed for OpenModelica integration.
-om = ["OMPython"]
+om = ["OMPython", "pyzmq"]
 
 # FMU integration
 fmi = ["fmpy>=0.3"]
@@ -59,6 +59,7 @@ all = [
   "jupyter-ai==3.0.0b9",
   # om
   "OMPython",
+  "pyzmq",
   # fmi
   "fmpy>=0.3",
   # r

@@ -5,8 +5,17 @@ Markers added by file:
 - `core/llm/tests/test_local_provider_smoke.py`: llm, integration
 - `tests/test_canonical_units_followups.py`: sandbox, integration
 - `tests/test_external_adapter.py`: sandbox
+- `tests/test_external_batch_runner.py`: sandbox
 - `tests/test_external_case_runner.py`: sandbox, integration, modelica
+- `tests/test_external_dataset_bridge.py`: sandbox
+- `tests/test_external_datasets.py`: sandbox
+- `tests/test_external_exports.py`: sandbox
+- `tests/test_external_population.py`: sandbox
+- `tests/test_external_reloads.py`: sandbox
+- `tests/test_external_roundtrip_demo.py`: sandbox
 - `tests/test_external_runner.py`: sandbox, integration, modelica
+- `tests/test_external_study.py`: sandbox
+- `tests/test_external_timeseries_metrics.py`: sandbox
 - `tests/test_fmu_interface.py`: sandbox, integration
 - `tests/test_fmu_runtime.py`: sandbox
 - `tests/test_fmu_run_smoke.py`: sandbox, integration, modelica
@@ -14,6 +23,7 @@ Markers added by file:
 - `tests/test_input_compiler_and_state_jumps.py`: sandbox, integration
 - `tests/test_models_mo_config.py`: sandbox
 - `tests/test_nl_dose_events_u_dim.py`: sandbox, integration
+- `tests/test_om_runtime.py`: sandbox
 - `tests/test_om_session.py`: sandbox
 - `tests/test_pknca_units_resolution.py`: sandbox, integration
 - `tests/test_pwconst_snap.py`: sandbox

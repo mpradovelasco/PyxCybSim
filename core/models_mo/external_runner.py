@@ -1,14 +1,15 @@
-"""Minimal Python API runner for single-FMU external simulations."""
+"""Minimal Python API runners for external FMU simulations."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from .external_adapter import (
     DefaultExternalResultAdapter,
+    ExternalDiagnostic,
     ExternalModelRef,
     ExternalResultAdapter,
     ExternalSimulationOutcome,
@@ -66,6 +67,118 @@ class ExternalCaseSpec:
 
 
 ExternalFMURunner = Callable[..., ExternalSimulationOutcome]
+ExternalCaseRunner = Callable[[ExternalCaseSpec], ExternalSimulationOutcome]
+
+
+@dataclass(frozen=True)
+class ExternalExecutionPolicy:
+    """Execution policy for an explicit external batch."""
+
+    fail_fast: bool = False
+    preserve_order: bool = True
+    max_cases: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.max_cases is not None:
+            max_cases = int(self.max_cases)
+            if max_cases < 1:
+                raise ValueError("ExternalExecutionPolicy.max_cases must be positive when provided.")
+            object.__setattr__(self, "max_cases", max_cases)
+
+
+@dataclass(frozen=True)
+class ExternalBatchSpec:
+    """Explicit batch of external cases, independent of core.scenarios."""
+
+    cases: Sequence[ExternalCaseSpec]
+    batch_id: str | None = None
+    label: str | None = None
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+    execution_policy: ExternalExecutionPolicy = field(default_factory=ExternalExecutionPolicy)
+    shared_backend_options: Mapping[str, Any] = field(default_factory=dict)
+    shared_requested_outputs: Sequence[str | ExternalVariableRef] = ()
+
+    def __post_init__(self) -> None:
+        cases = tuple(self.cases)
+        for case in cases:
+            if not isinstance(case, ExternalCaseSpec):
+                raise TypeError("ExternalBatchSpec.cases must contain ExternalCaseSpec objects.")
+        if self.execution_policy.max_cases is not None and len(cases) > self.execution_policy.max_cases:
+            raise ValueError(
+                f"External batch has {len(cases)} cases, exceeding max_cases={self.execution_policy.max_cases}."
+            )
+        object.__setattr__(self, "cases", cases)
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+        object.__setattr__(self, "shared_backend_options", MappingProxyType(dict(self.shared_backend_options)))
+        object.__setattr__(self, "shared_requested_outputs", tuple(self.shared_requested_outputs))
+
+
+@dataclass(frozen=True)
+class ExternalFailedCase:
+    """Failed execution of one external case."""
+
+    case_index: int
+    case_id: str | None
+    case: ExternalCaseSpec
+    exception_type: str
+    error_message: str
+    diagnostics: tuple[ExternalDiagnostic, ...] = ()
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "case_index", int(self.case_index))
+        object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
+class ExternalBatchResult:
+    """Structured external batch result with successes and failures."""
+
+    batch: ExternalBatchSpec
+    outcomes: tuple[ExternalSimulationOutcome, ...] = ()
+    failures: tuple[ExternalFailedCase, ...] = ()
+    case_order: tuple[str | None, ...] = ()
+    diagnostics: tuple[ExternalDiagnostic, ...] = ()
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "outcomes", tuple(self.outcomes))
+        object.__setattr__(self, "failures", tuple(self.failures))
+        if not self.case_order:
+            object.__setattr__(self, "case_order", tuple(_case_identifier(case) for case in self.batch.cases))
+        else:
+            object.__setattr__(self, "case_order", tuple(self.case_order))
+        object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+    @property
+    def ok(self) -> bool:
+        """Whether all declared cases completed successfully."""
+        return self.n_failed == 0 and self.n_success == self.n_cases
+
+    @property
+    def n_cases(self) -> int:
+        """Number of cases declared by the batch."""
+        return len(self.batch.cases)
+
+    @property
+    def n_success(self) -> int:
+        """Number of successful external outcomes returned."""
+        return len(self.outcomes)
+
+    @property
+    def n_failed(self) -> int:
+        """Number of failed external cases returned."""
+        return len(self.failures)
+
+
+class ExternalBatchError(RuntimeError):
+    """Raised when an external batch specification cannot be executed."""
 
 
 def build_fmu_external_request(
@@ -241,6 +354,64 @@ def run_fmu_external_case(
     )
 
 
+def run_external_batch(
+    batch: ExternalBatchSpec | Iterable[ExternalCaseSpec],
+    *,
+    runner: ExternalCaseRunner | None = None,
+    batch_id: str | None = None,
+    label: str | None = None,
+    metadata: Mapping[str, Any] | None = None,
+    provenance: Mapping[str, Any] | None = None,
+    execution_policy: ExternalExecutionPolicy | None = None,
+    shared_backend_options: Mapping[str, Any] | None = None,
+    shared_requested_outputs: Sequence[str | ExternalVariableRef] = (),
+) -> ExternalBatchResult:
+    """Run an explicit external batch sequentially.
+
+    The runner always returns an ``ExternalBatchResult``. When ``fail_fast`` is
+    true, execution stops after the first failed case and returns the partial
+    successes plus that failure. When ``fail_fast`` is false, execution
+    continues and all failures are collected.
+    """
+    batch_spec = _coerce_batch_spec(
+        batch,
+        batch_id=batch_id,
+        label=label,
+        metadata=metadata,
+        provenance=provenance,
+        execution_policy=execution_policy,
+        shared_backend_options=shared_backend_options,
+        shared_requested_outputs=shared_requested_outputs,
+    )
+    run_case = runner or run_fmu_external_case
+    outcomes: list[ExternalSimulationOutcome] = []
+    failures: list[ExternalFailedCase] = []
+
+    for index, case in enumerate(batch_spec.cases):
+        execution_case = _case_with_batch_defaults(case, batch_spec)
+        try:
+            outcomes.append(run_case(execution_case))
+        except Exception as exc:
+            failures.append(_failed_case_from_exception(index, case, batch_spec, exc))
+            if batch_spec.execution_policy.fail_fast:
+                break
+
+    batch_diagnostics = tuple(diagnostic for failure in failures for diagnostic in failure.diagnostics)
+    provenance_payload = {
+        **dict(batch_spec.provenance),
+        "batch_id": batch_spec.batch_id,
+        "batch_label": batch_spec.label,
+    }
+    return ExternalBatchResult(
+        batch=batch_spec,
+        outcomes=tuple(outcomes),
+        failures=tuple(failures),
+        case_order=tuple(_case_identifier(case) for case in batch_spec.cases),
+        diagnostics=batch_diagnostics,
+        provenance=provenance_payload,
+    )
+
+
 def _resolve_fmu_path(fmu_path: str | Path, *, require_exists: bool) -> Path:
     if fmu_path is None:
         raise ValueError("FMU path is required.")
@@ -318,10 +489,124 @@ def _case_provenance(case: ExternalCaseSpec) -> dict[str, Any]:
     return case_provenance
 
 
+def _coerce_batch_spec(
+    batch: ExternalBatchSpec | Iterable[ExternalCaseSpec],
+    *,
+    batch_id: str | None,
+    label: str | None,
+    metadata: Mapping[str, Any] | None,
+    provenance: Mapping[str, Any] | None,
+    execution_policy: ExternalExecutionPolicy | None,
+    shared_backend_options: Mapping[str, Any] | None,
+    shared_requested_outputs: Sequence[str | ExternalVariableRef],
+) -> ExternalBatchSpec:
+    if isinstance(batch, ExternalBatchSpec):
+        if any(
+            value is not None
+            for value in (batch_id, label, metadata, provenance, execution_policy, shared_backend_options)
+        ) or shared_requested_outputs:
+            raise ExternalBatchError(
+                "Pass either an ExternalBatchSpec or explicit batch options, not both."
+            )
+        return batch
+    return ExternalBatchSpec(
+        cases=tuple(batch),
+        batch_id=batch_id,
+        label=label,
+        metadata=dict(metadata or {}),
+        provenance=dict(provenance or {}),
+        execution_policy=execution_policy or ExternalExecutionPolicy(),
+        shared_backend_options=dict(shared_backend_options or {}),
+        shared_requested_outputs=tuple(shared_requested_outputs),
+    )
+
+
+def _case_with_batch_defaults(case: ExternalCaseSpec, batch: ExternalBatchSpec) -> ExternalCaseSpec:
+    backend_options = {**dict(batch.shared_backend_options), **dict(case.backend_options)}
+    requested_outputs = tuple(case.requested_outputs) or tuple(batch.shared_requested_outputs)
+    case_metadata = {**dict(batch.metadata), **dict(case.case_metadata)}
+    provenance = {**dict(batch.provenance), **dict(case.provenance)}
+    if batch.batch_id is not None:
+        provenance.setdefault("batch_id", batch.batch_id)
+    if batch.label is not None:
+        provenance.setdefault("batch_label", batch.label)
+    return ExternalCaseSpec(
+        fmu_path=case.fmu_path,
+        case_id=case.case_id,
+        label=case.label,
+        start_time=case.start_time,
+        stop_time=case.stop_time,
+        output_interval=case.output_interval,
+        output_times=case.output_times,
+        requested_outputs=requested_outputs,
+        parameter_overrides=case.parameter_overrides,
+        start_value_overrides=case.start_value_overrides,
+        backend_options=backend_options,
+        case_metadata=case_metadata,
+        provenance=provenance,
+        require_exists=case.require_exists,
+    )
+
+
+def _failed_case_from_exception(
+    index: int,
+    case: ExternalCaseSpec,
+    batch: ExternalBatchSpec,
+    exc: BaseException,
+) -> ExternalFailedCase:
+    diagnostics = _diagnostics_from_exception(exc)
+    metadata = {**dict(batch.metadata), **dict(case.case_metadata)}
+    provenance = {**dict(batch.provenance), **dict(case.provenance)}
+    if batch.batch_id is not None:
+        provenance.setdefault("batch_id", batch.batch_id)
+    if batch.label is not None:
+        provenance.setdefault("batch_label", batch.label)
+    return ExternalFailedCase(
+        case_index=index,
+        case_id=_case_identifier(case),
+        case=case,
+        exception_type=type(exc).__name__,
+        error_message=str(exc),
+        diagnostics=diagnostics,
+        metadata=metadata,
+        provenance=provenance,
+    )
+
+
+def _diagnostics_from_exception(exc: BaseException) -> tuple[ExternalDiagnostic, ...]:
+    diagnostics = getattr(exc, "diagnostics", ())
+    if diagnostics:
+        return tuple(
+            diagnostic
+            if isinstance(diagnostic, ExternalDiagnostic)
+            else ExternalDiagnostic(message=str(diagnostic), exception_type=type(exc).__name__)
+            for diagnostic in diagnostics
+        )
+    return (
+        ExternalDiagnostic(
+            message=str(exc),
+            severity="error",
+            source="external_batch",
+            exception_type=type(exc).__name__,
+            exception_message=str(exc),
+        ),
+    )
+
+
+def _case_identifier(case: ExternalCaseSpec) -> str | None:
+    return case.case_id or case.label
+
+
 __all__ = [
+    "ExternalBatchError",
+    "ExternalBatchResult",
+    "ExternalBatchSpec",
     "ExternalCaseSpec",
+    "ExternalExecutionPolicy",
+    "ExternalFailedCase",
     "build_fmu_external_request",
     "external_case_to_fmu_request",
     "run_fmu_external",
     "run_fmu_external_case",
+    "run_external_batch",
 ]

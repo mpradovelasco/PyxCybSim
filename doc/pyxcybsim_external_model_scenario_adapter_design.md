@@ -2,6 +2,19 @@
 
 Phase 4 design note for CybSim/OpenModelica access.
 
+> Phase 13 boundary update: this document records the earlier adapter design,
+> but the active roadmap now treats external Modelica/FMU/CybSim workflows as
+> first-class standalone external workflows under `core.models_mo` by default.
+> External outcomes should not be converted to internal `SimResult`,
+> `ResultCase`, `FailedCase`, `RunOutcome`, `StudyPlan`, or `.experimentspec`
+> semantics unless a later explicit bridge is designed and approved. See
+> `doc/pyxcybsim_external_model_standalone_workflow_roadmap.md`.
+>
+> Phase 18 update: the approved next bridge is a dataset/table bridge only,
+> documented in `doc/pyxcybsim_external_dataset_bridge_design.md`. It maps
+> external outcomes and external batch results to explicit time-series tables;
+> it does not convert external runs into internal scenario execution objects.
+
 ## Scope
 
 This document designs the adapter boundary between external Modelica/FMU
@@ -360,3 +373,126 @@ metadata, overrides, requested outputs, diagnostics, and provenance while
 delegating execution to the Phase 6 single-FMU runner. It remains outside
 `core.scenarios` and does not add `.experimentspec`, study, runner, PyFMI, or
 multi-FMU integration.
+
+## Phase 8 Implementation Note
+
+Phase 8 added `core.models_mo.external_datasets` with pure long- and wide-form
+pandas extraction helpers for `ExternalSimulationOutcome`. The helpers preserve
+time, variable order, units, roles, descriptions, case metadata, diagnostics,
+and provenance when requested. They consume only PyxCybSim-owned external
+outcome contracts and do not integrate with `core.scenarios.datasets`, study
+execution, `.experimentspec`, PyFMI, notebooks, or external runtime backends.
+
+## Phase 9 Implementation Note
+
+Phase 9 added `core.models_mo.external_exports` with explicit CSV and optional
+Parquet table export plus JSON sidecars for metadata, diagnostics, and a
+deterministic manifest. The helpers export `ExternalSimulationOutcome` objects
+or prebuilt external outcome DataFrames without simulating, calling optional
+runtime backends, converting to internal scenario result types, or integrating
+with `core.scenarios.datasets`, study execution, `.experimentspec`, PyFMI,
+notebooks, or PKNCA/NONMEM export.
+
+## Phase 10 Implementation Note
+
+Phase 10 extended `core.models_mo.external_exports` with explicit reload
+helpers for Phase 9 artifacts. Reload returns `ExternalLoadedExport`, preserving
+the manifest, long/wide DataFrames, metadata, diagnostics, provenance, artifact
+paths, warnings, and reconstruction notes. It intentionally does not silently
+reconstruct `ExternalSimulationOutcome`, convert loaded exports to internal
+scenario result types, or integrate with `core.scenarios.datasets`, study
+execution, `.experimentspec`, PyFMI, notebooks, or PKNCA/NONMEM import.
+
+## Phase 11 Implementation Note
+
+Phase 11 added `experiments/tutorial/external_fmu_roundtrip_demo.py`, a
+script-based tutorial for the explicit external FMU path:
+`ExternalCaseSpec -> run_fmu_external_case -> ExternalSimulationOutcome ->
+long/wide DataFrames -> export -> reload -> consistency checks`. The script
+uses the stable Python APIs from Phases 7--10, writes generated artifacts under
+`experiments/sim_output/external_fmu_roundtrip_demo`, and skips gracefully when
+FMPy or a local FMU artifact is unavailable. It does not update notebooks,
+preserve legacy notebook APIs, or integrate with `core.scenarios.datasets`,
+study execution, `.experimentspec`, PyFMI, or PKNCA/NONMEM workflows.
+
+## Phase 12 Documentation Note
+
+Phase 12 added `doc/pyxcybsim_external_model_api_status.md` as the current API
+status and stability review for the external model layer. It documents the
+intended-public `core.models_mo` APIs, optional dependency boundaries, notebook
+policy, PyFMI policy, non-goals, and technical debt before any future
+`core.scenarios` or `.experimentspec` integration. No runtime feature,
+scenario runner, notebook update, PyFMI backend, or CybSim repository change was
+introduced in Phase 12.
+
+## Phase 13 Boundary Note
+
+Phase 13 added
+`doc/pyxcybsim_external_model_standalone_workflow_roadmap.md` and reframed the
+remaining roadmap around standalone external workflows. External Modelica, FMU,
+and CybSim systems are treated as general external DAE/dynamic systems rather
+than internal PK/PBPK/PD scenario results. Future external batch, study, and
+population/ensemble APIs should live under `core.models_mo` unless a later
+bridge is explicitly justified. No runtime feature, scenario conversion,
+`.experimentspec` integration, PyFMI backend, notebook update, or CybSim
+repository change was introduced in Phase 13.
+
+## Phase 14 Implementation Note
+
+Phase 14 added `run_external_batch` and external batch result contracts under
+`core.models_mo.external_runner`. The batch runner is serial, deterministic,
+and external-only: successful cases remain `ExternalSimulationOutcome` objects,
+failed cases are `ExternalFailedCase` objects, and no internal
+`core.scenarios` runner/result type or `.experimentspec` integration is used.
+
+## Phase 15 Implementation Note
+
+Phase 15 added `core.models_mo.external_study`, a pure external study/case
+definition layer that constructs `ExternalCaseSpec` and `ExternalBatchSpec`
+objects from external parameter sets, start-value sets, explicit case
+definitions, and simple grids. It does not execute, import external runtimes,
+reuse internal `StudyPlan`, add `.experimentspec`, or convert external outcomes
+to internal scenario structures.
+
+## Phase 16 Design Note
+
+Phase 16 added `doc/pyxcybsim_external_population_ensemble_design.md` as a
+design-only boundary for future external population and ensemble declarations.
+The design keeps population concepts under the standalone `core.models_mo`
+workflow and treats subjects, members, replicates, covariates, random variables,
+and perturbations as neutral external-system descriptors. Future builders should
+materialize explicit `ExternalCaseDefinition` or `ExternalCaseSpec` objects
+before any execution path. No population engine, runtime call, internal
+scenario conversion, `.experimentspec` integration, PyFMI backend, notebook
+update, or CybSim repository change was introduced.
+
+## Phase 17 Implementation Note
+
+Phase 17 added `core.models_mo.external_population`, a pure prototype that
+expands explicit external ensemble and population declarations to
+`ExternalCaseDefinition`, `ExternalCaseSpec`, and `ExternalBatchSpec`. The
+prototype uses `member` as the canonical neutral identity and reserves
+`subject` for population-specific declarations. It supports deterministic
+replicate/provided-sample rows but does not execute simulations, sample
+distributions, import optional runtime backends, infer pharmacometric
+semantics, convert to internal scenario result types, or integrate with
+`.experimentspec`.
+
+## Phase 18 Design Note
+
+Phase 18 added `doc/pyxcybsim_external_dataset_bridge_design.md`. The approved
+bridge direction is a table bridge from `ExternalSimulationOutcome` or
+`ExternalBatchResult` to explicit PyxCybSim-compatible time-series artifacts.
+It requires caller-supplied mappings for variables, time, identity, units,
+metadata, diagnostics, and failure handling. It does not convert external
+outcomes into `SimResult`, `ResultCase`, `FailedCase`, `RunOutcome`,
+`StudyPlan`, `.experimentspec`, or any internal scenario execution object.
+
+## Phase 22D Direct OpenModelica Note
+
+Phase 22D adds `doc/pyxcybsim_direct_openmodelica_runtime_design.md` as the
+current design for direct OpenModelica execution. The intended direct OM path is
+parallel to the FMU path and normalizes into `ExternalSimulationOutcome` before
+using the existing dataset bridge, metrics, and export layers. It is not a
+scenario adapter, does not introduce `engine = modelica`, and does not convert
+direct OM results into internal scenario result objects.

@@ -390,6 +390,12 @@ def lower_experiment_spec(
     once more, deterministically, to supply ``LoweredExperiment.model``.
     """
 
+    if spec.external is not None:
+        raise ExperimentSpecLoweringError(
+            "External .experimentspec declarations are parsed and validated only in Phase 28; "
+            "external execution/lowering is deferred to a later phase."
+        )
+
     if validate:
         report = validate_experiment_spec_model_bound(spec)
         if not report.ok:

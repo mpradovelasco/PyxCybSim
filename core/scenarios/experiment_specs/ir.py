@@ -31,6 +31,13 @@ class ExperimentEngine(StrEnum):
     LIN = "lin"
 
 
+class ExternalBackendKind(StrEnum):
+    """Supported external model backends for declarative external specs."""
+
+    FMU = "fmu"
+    OPENMODELICA = "openmodelica"
+
+
 class ExecutionMode(StrEnum):
     """Experiment execution mode requested by a declaration."""
 
@@ -165,6 +172,128 @@ class DistributionKind(StrEnum):
     UNIFORM = "Uniform"
     CATEGORICAL = "Categorical"
     MVNORMAL = "MVNormal"
+
+
+@dataclass(frozen=True)
+class ExternalModelRefDecl:
+    """Reference to an external model artifact or Modelica class."""
+
+    backend: ExternalBackendKind
+    model_id: str | None = None
+    fmu_path: str | None = None
+    model_class: str | None = None
+    package_path: str | None = None
+    library_paths: tuple[str, ...] = ()
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "library_paths", tuple(self.library_paths))
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
+class ExternalRuntimeDecl:
+    """External runtime settings retained without executing a backend."""
+
+    start_time: DeclaredValue | None = None
+    stop_time: DeclaredValue | None = None
+    number_of_intervals: DeclaredValue | None = None
+    output_interval: DeclaredValue | None = None
+    time_unit: str | None = None
+    tolerance: DeclaredValue | None = None
+    solver: str | None = None
+    result_file: str | None = None
+    result_format: str | None = None
+    variable_filter: str | None = None
+    working_directory: str | None = None
+    timeout_seconds: DeclaredValue | None = None
+    cleanup_policy: str | None = None
+    query_variable_metadata: bool = False
+    parameter_overrides: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+    start_value_overrides: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+    backend_options: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "parameter_overrides", _freeze_mapping(self.parameter_overrides))
+        object.__setattr__(
+            self, "start_value_overrides", _freeze_mapping(self.start_value_overrides)
+        )
+        object.__setattr__(self, "backend_options", _freeze_mapping(self.backend_options))
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
+class ExternalVariableDecl:
+    """Requested external variable declaration."""
+
+    name: str
+    source: str
+    alias: str | None = None
+    role: str = "observable"
+    required: bool = True
+    unit: str | None = None
+    unit_source: str | None = None
+    description: str | None = None
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
+class ExternalDoseSourceDecl:
+    """Explicit external dose/event source for table-only exports."""
+
+    name: str
+    source: str = "table"
+    table: str | None = None
+    file: str | None = None
+    id_column: str = "ID"
+    time_column: str = "TIME"
+    amount_column: str = "AMT"
+    cmt_column: str | None = None
+    unit: str | None = None
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
+class ExternalPKExportDecl:
+    """Table-only external PKNCA/NONMEM export declaration."""
+
+    name: str
+    kind: str
+    observation_variable: str | None = None
+    dose_source: str | None = None
+    concentration_column: str = "CONC"
+    dv_column: str = "DV"
+    cmt: DeclaredValue | None = None
+    require_cmt: bool = False
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
+class ExternalExperimentDecl:
+    """Explicit external branch for VERSION 1.1 declarations."""
+
+    model: ExternalModelRefDecl
+    runtime: ExternalRuntimeDecl
+    variables: tuple[ExternalVariableDecl, ...]
+    dose_sources: tuple[ExternalDoseSourceDecl, ...] = ()
+    exports: tuple[ExternalPKExportDecl, ...] = ()
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "variables", tuple(self.variables))
+        object.__setattr__(self, "dose_sources", tuple(self.dose_sources))
+        object.__setattr__(self, "exports", tuple(self.exports))
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
 
 
 @dataclass(frozen=True)
@@ -702,13 +831,13 @@ class ExperimentSpec:
 
     name: str
     version: str
-    model: ModelRefDecl
-    units: UnitContextDecl
-    time: TimeGridDecl | None
-    initial: InitialStateDecl | None
-    regimens: tuple[RegimenDecl, ...]
-    study: StudyDecl
-    execution: ExecutionDecl
+    model: ModelRefDecl | None = None
+    units: UnitContextDecl | None = None
+    time: TimeGridDecl | None = None
+    initial: InitialStateDecl | None = None
+    regimens: tuple[RegimenDecl, ...] = ()
+    study: StudyDecl | None = None
+    execution: ExecutionDecl | None = None
     input_options: InputOptionsDecl | None = None
     dynamic_input: DynamicInputDecl | None = None
     dynamic_state_jumps: tuple[DynamicStateJumpDecl, ...] = ()
@@ -723,6 +852,7 @@ class ExperimentSpec:
     source_name: str | None = None
     covariates: tuple[CovariateDecl, ...] = ()
     population: PopulationDecl | None = None
+    external: ExternalExperimentDecl | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "regimens", tuple(self.regimens))
@@ -785,6 +915,13 @@ __all__ = [
     "DynamicStateJumpDecl",
     "ExecutionDecl",
     "ExecutionMode",
+    "ExternalBackendKind",
+    "ExternalDoseSourceDecl",
+    "ExternalExperimentDecl",
+    "ExternalModelRefDecl",
+    "ExternalPKExportDecl",
+    "ExternalRuntimeDecl",
+    "ExternalVariableDecl",
     "ExperimentEngine",
     "ExperimentSpec",
     "ExpressionDecl",

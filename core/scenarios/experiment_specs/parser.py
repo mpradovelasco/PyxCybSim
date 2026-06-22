@@ -35,6 +35,13 @@ from .ir import (
     DynamicStateJumpDecl,
     ExecutionDecl,
     ExecutionMode,
+    ExternalBackendKind,
+    ExternalDoseSourceDecl,
+    ExternalExperimentDecl,
+    ExternalModelRefDecl,
+    ExternalPKExportDecl,
+    ExternalRuntimeDecl,
+    ExternalVariableDecl,
     ExperimentEngine,
     ExperimentSpec,
     ExpressionDecl,
@@ -97,6 +104,11 @@ _SUPPORTED_SECTIONS = {
     "OCCASIONS",
     "IOV",
     "META",
+    "EXTERNAL_MODEL",
+    "EXTERNAL_RUNTIME",
+    "EXTERNAL_VARIABLES",
+    "EXTERNAL_DOSE_SOURCES",
+    "EXTERNAL_EXPORTS",
 }
 _SIMULATION_REQUIRED_SECTIONS = {
     "MODEL",
@@ -127,7 +139,16 @@ _DISTRIBUTION_POSITIONAL_ARGS = {
     DistributionKind.CATEGORICAL: ("values", "probabilities"),
     DistributionKind.MVNORMAL: ("mean", "covariance"),
 }
-_SUPPORTED_VERSIONS = {"1.0"}
+_SUPPORTED_VERSIONS = {"1.0", "1.1"}
+_INTERNAL_VERSIONS = {"1.0"}
+_EXTERNAL_VERSION = "1.1"
+_EXTERNAL_SECTIONS = {
+    "EXTERNAL_MODEL",
+    "EXTERNAL_RUNTIME",
+    "EXTERNAL_VARIABLES",
+    "EXTERNAL_DOSE_SOURCES",
+    "EXTERNAL_EXPORTS",
+}
 _POPULATION_VERSIONS = {"1.0"}
 _METRICS_VERSIONS = {"1.0"}
 _FULL_CONTRACT_VERSIONS = {"1.0"}
@@ -160,14 +181,53 @@ class _Context:
 
 
 def parse_experiment_spec(text: str, *, source_name: str | None = None) -> ExperimentSpec:
-    """Parse controlled V1.0 experiment specification text into immutable IR."""
+    """Parse controlled experiment specification text into immutable IR."""
 
     context = _Context(source_name)
     lines = _prepare_lines(text, context)
     experiment_name, version, sections = _split_top_level(lines, context)
     if version not in _SUPPORTED_VERSIONS:
         context.error(
-            f"Experiment version {version!r} is not supported; expected 1.0.",
+            f"Experiment version {version!r} is not supported; expected 1.0 or 1.1.",
+            section="VERSION",
+        )
+
+    external_sections = _EXTERNAL_SECTIONS.intersection(sections)
+    if external_sections:
+        if version != _EXTERNAL_VERSION:
+            first_section = sorted(external_sections)[0]
+            context.error(
+                "External .experimentspec sections require VERSION: 1.1.",
+                _first(sections[first_section]),
+                section=first_section,
+            )
+        internal_sections = sorted(set(sections) - _EXTERNAL_SECTIONS - {"META"})
+        if internal_sections:
+            context.error(
+                "External VERSION: 1.1 specs cannot mix internal section(s): "
+                f"{', '.join(internal_sections)}.",
+                _first(sections[internal_sections[0]]),
+                section=internal_sections[0],
+            )
+        missing_external = {"EXTERNAL_MODEL", "EXTERNAL_RUNTIME", "EXTERNAL_VARIABLES"} - set(
+            sections
+        )
+        if missing_external:
+            context.error(
+                f"Missing required external section(s): {', '.join(sorted(missing_external))}.",
+                section="EXTERNAL",
+            )
+        return ExperimentSpec(
+            name=experiment_name,
+            version=version,
+            external=_parse_external_experiment(sections, context),
+            meta=_parse_assignments(sections.get("META", ()), context, section="META"),
+            source_name=source_name,
+        )
+
+    if version != "1.0":
+        context.error(
+            "VERSION: 1.1 is reserved for explicit external .experimentspec declarations.",
             section="VERSION",
         )
 
@@ -344,6 +404,361 @@ def _split_top_level(
     if not version:
         context.error("Missing version declared as VERSION: <version>.")
     return experiment_name, version, {name: tuple(value) for name, value in sections.items()}
+
+
+def _parse_external_experiment(
+    sections: Mapping[str, tuple[_Line, ...]],
+    context: _Context,
+) -> ExternalExperimentDecl:
+    return ExternalExperimentDecl(
+        model=_parse_external_model(sections["EXTERNAL_MODEL"], context),
+        runtime=_parse_external_runtime(sections["EXTERNAL_RUNTIME"], context),
+        variables=_parse_external_variables(sections["EXTERNAL_VARIABLES"], context),
+        dose_sources=_parse_external_dose_sources(
+            sections.get("EXTERNAL_DOSE_SOURCES"), context
+        ),
+        exports=_parse_external_exports(sections.get("EXTERNAL_EXPORTS"), context),
+    )
+
+
+def _parse_external_model(
+    lines: tuple[_Line, ...], context: _Context
+) -> ExternalModelRefDecl:
+    values = _parse_assignments(lines, context, section="EXTERNAL_MODEL")
+    _require_keys(values, ("backend",), lines, context, section="EXTERNAL_MODEL")
+    _reject_unknown_keys(
+        values,
+        {
+            "backend",
+            "model_id",
+            "fmu_path",
+            "model_class",
+            "package_path",
+            "library_paths",
+        },
+        lines,
+        context,
+        section="EXTERNAL_MODEL",
+    )
+    backend = _parse_external_backend(str(values["backend"]), _first(lines), context)
+    library_paths: tuple[str, ...] = ()
+    if "library_paths" in values:
+        parsed, unit = _parse_list_value(
+            str(values["library_paths"]), _first(lines), context, "EXTERNAL_MODEL"
+        )
+        if unit:
+            context.error(
+                "EXTERNAL_MODEL library_paths cannot have a trailing unit.",
+                _first(lines),
+                section="EXTERNAL_MODEL",
+            )
+        library_paths = tuple(str(item) for item in parsed)
+    return ExternalModelRefDecl(
+        backend=backend,
+        model_id=str(values["model_id"]) if "model_id" in values else None,
+        fmu_path=str(values["fmu_path"]) if "fmu_path" in values else None,
+        model_class=str(values["model_class"]) if "model_class" in values else None,
+        package_path=str(values["package_path"]) if "package_path" in values else None,
+        library_paths=library_paths,
+    )
+
+
+def _parse_external_backend(
+    value: str, line: _Line | None, context: _Context
+) -> ExternalBackendKind:
+    normalized = value.lower()
+    if normalized == "direct_om":
+        normalized = ExternalBackendKind.OPENMODELICA.value
+    try:
+        return ExternalBackendKind(normalized)
+    except ValueError:
+        context.error(
+            "Unsupported EXTERNAL_MODEL backend; expected fmu, openmodelica, or direct_om.",
+            line,
+            section="EXTERNAL_MODEL",
+        )
+
+
+def _parse_external_runtime(
+    lines: tuple[_Line, ...], context: _Context
+) -> ExternalRuntimeDecl:
+    values: dict[str, object] = {}
+    parameter_overrides: Mapping[str, object] = {}
+    start_value_overrides: Mapping[str, object] = {}
+    backend_options: Mapping[str, object] = {}
+    metadata: Mapping[str, object] = {}
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        lower = line.text.lower()
+        if lower in {"parameters:", "parameter_overrides:"}:
+            block, index = _indented_block(lines, index)
+            parameter_overrides = _parse_assignments(
+                block, context, section="EXTERNAL_RUNTIME"
+            )
+            continue
+        if lower in {"start_values:", "start_value_overrides:"}:
+            block, index = _indented_block(lines, index)
+            start_value_overrides = _parse_assignments(
+                block, context, section="EXTERNAL_RUNTIME"
+            )
+            continue
+        if lower == "backend_options:":
+            block, index = _indented_block(lines, index)
+            backend_options = _parse_assignments(block, context, section="EXTERNAL_RUNTIME")
+            continue
+        if lower == "metadata:":
+            block, index = _indented_block(lines, index)
+            metadata = _parse_assignments(block, context, section="EXTERNAL_RUNTIME")
+            continue
+        assignment = _assignment(line)
+        if assignment is None:
+            context.error(
+                "Expected key = value declaration in EXTERNAL_RUNTIME.",
+                line,
+                section="EXTERNAL_RUNTIME",
+            )
+        _store_unique(values, assignment[0], assignment[1], line, context, "EXTERNAL_RUNTIME")
+        index += 1
+    _reject_unknown_keys(
+        values,
+        {
+            "start_time",
+            "stop_time",
+            "number_of_intervals",
+            "output_interval",
+            "time_unit",
+            "tolerance",
+            "solver",
+            "result_file",
+            "result_format",
+            "variable_filter",
+            "working_directory",
+            "timeout_seconds",
+            "cleanup_policy",
+            "cleanup",
+            "query_variable_metadata",
+            "input_trajectory",
+            "batch",
+        },
+        lines,
+        context,
+        section="EXTERNAL_RUNTIME",
+    )
+    return ExternalRuntimeDecl(
+        start_time=values.get("start_time"),
+        stop_time=values.get("stop_time"),
+        number_of_intervals=values.get("number_of_intervals"),
+        output_interval=values.get("output_interval"),
+        time_unit=str(values["time_unit"]) if "time_unit" in values else None,
+        tolerance=values.get("tolerance"),
+        solver=str(values["solver"]) if "solver" in values else None,
+        result_file=str(values["result_file"]) if "result_file" in values else None,
+        result_format=str(values["result_format"]) if "result_format" in values else None,
+        variable_filter=str(values["variable_filter"]) if "variable_filter" in values else None,
+        working_directory=str(values["working_directory"])
+        if "working_directory" in values
+        else None,
+        timeout_seconds=values.get("timeout_seconds"),
+        cleanup_policy=str(values.get("cleanup_policy", values.get("cleanup")))
+        if "cleanup_policy" in values or "cleanup" in values
+        else None,
+        query_variable_metadata=_parse_bool(
+            values.get("query_variable_metadata", "false"),
+            _first(lines),
+            context,
+            "EXTERNAL_RUNTIME",
+        ),
+        parameter_overrides=parameter_overrides,
+        start_value_overrides=start_value_overrides,
+        backend_options=backend_options,
+        metadata=metadata,
+    )
+
+
+def _parse_external_variables(
+    lines: tuple[_Line, ...], context: _Context
+) -> tuple[ExternalVariableDecl, ...]:
+    variables: list[ExternalVariableDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"(?:variable\s+)?([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error(
+                "Expected variable <name>: declaration.",
+                header,
+                section="EXTERNAL_VARIABLES",
+            )
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "external variable", "EXTERNAL_VARIABLES")
+        block, index = _indented_block(lines, index)
+        values: dict[str, object] = {}
+        metadata: Mapping[str, object] = {}
+        block_index = 0
+        while block_index < len(block):
+            line = block[block_index]
+            if line.text.lower() == "metadata:":
+                metadata_block, block_index = _indented_block(block, block_index)
+                metadata = _parse_assignments(
+                    metadata_block, context, section="EXTERNAL_VARIABLES"
+                )
+                continue
+            assignment = _assignment(line)
+            if assignment is None:
+                context.error(
+                    "Expected key = value declaration in EXTERNAL_VARIABLES.",
+                    line,
+                    section="EXTERNAL_VARIABLES",
+                )
+            _store_unique(values, assignment[0], assignment[1], line, context, "EXTERNAL_VARIABLES")
+            block_index += 1
+        _require_keys(values, ("source",), block, context, section="EXTERNAL_VARIABLES")
+        _reject_unknown_keys(
+            values,
+            {"source", "alias", "role", "required", "unit", "unit_source", "description"},
+            block,
+            context,
+            section="EXTERNAL_VARIABLES",
+        )
+        unit = values.get("unit")
+        if isinstance(unit, str) and unit.lower() in {"null", "none"}:
+            unit = None
+        unit_source = values.get("unit_source")
+        if isinstance(unit_source, str) and unit_source.lower() in {"null", "none"}:
+            unit_source = None
+        variables.append(
+            ExternalVariableDecl(
+                name=name,
+                source=str(values["source"]),
+                alias=str(values["alias"]) if "alias" in values else None,
+                role=str(values.get("role", "observable")),
+                required=_parse_bool(
+                    values.get("required", "true"),
+                    _first(block),
+                    context,
+                    "EXTERNAL_VARIABLES",
+                ),
+                unit=str(unit) if unit is not None else None,
+                unit_source=str(unit_source) if unit_source is not None else None,
+                description=str(values["description"]) if "description" in values else None,
+                metadata=metadata,
+            )
+        )
+    return tuple(variables)
+
+
+def _parse_external_dose_sources(
+    lines: tuple[_Line, ...] | None, context: _Context
+) -> tuple[ExternalDoseSourceDecl, ...]:
+    if lines is None:
+        return ()
+    sources: list[ExternalDoseSourceDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"(?:dose_source\s+)?([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error(
+                "Expected dose_source <name>: declaration.",
+                header,
+                section="EXTERNAL_DOSE_SOURCES",
+            )
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "external dose source", "EXTERNAL_DOSE_SOURCES")
+        block, index = _indented_block(lines, index)
+        values = _parse_assignments(block, context, section="EXTERNAL_DOSE_SOURCES")
+        _reject_unknown_keys(
+            values,
+            {
+                "source",
+                "table",
+                "file",
+                "id_column",
+                "time_column",
+                "amount_column",
+                "cmt_column",
+                "unit",
+            },
+            block,
+            context,
+            section="EXTERNAL_DOSE_SOURCES",
+        )
+        sources.append(
+            ExternalDoseSourceDecl(
+                name=name,
+                source=str(values.get("source", "table")),
+                table=str(values["table"]) if "table" in values else None,
+                file=str(values["file"]) if "file" in values else None,
+                id_column=str(values.get("id_column", "ID")),
+                time_column=str(values.get("time_column", "TIME")),
+                amount_column=str(values.get("amount_column", "AMT")),
+                cmt_column=str(values["cmt_column"]) if "cmt_column" in values else None,
+                unit=str(values["unit"]) if "unit" in values else None,
+            )
+        )
+    return tuple(sources)
+
+
+def _parse_external_exports(
+    lines: tuple[_Line, ...] | None, context: _Context
+) -> tuple[ExternalPKExportDecl, ...]:
+    if lines is None:
+        return ()
+    exports: list[ExternalPKExportDecl] = []
+    names: set[str] = set()
+    index = 0
+    while index < len(lines):
+        header = lines[index]
+        match = re.fullmatch(r"(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*):", header.text, re.I)
+        if header.indent != 0 or match is None:
+            context.error(
+                "Expected export <name>: declaration.",
+                header,
+                section="EXTERNAL_EXPORTS",
+            )
+        name = match.group(1)
+        _reject_duplicate(name, names, header, context, "external export", "EXTERNAL_EXPORTS")
+        block, index = _indented_block(lines, index)
+        values = _parse_assignments(block, context, section="EXTERNAL_EXPORTS")
+        _require_keys(values, ("kind",), block, context, section="EXTERNAL_EXPORTS")
+        _reject_unknown_keys(
+            values,
+            {
+                "kind",
+                "observation_variable",
+                "dose_source",
+                "concentration_column",
+                "dv_column",
+                "cmt",
+                "require_cmt",
+            },
+            block,
+            context,
+            section="EXTERNAL_EXPORTS",
+        )
+        exports.append(
+            ExternalPKExportDecl(
+                name=name,
+                kind=str(values["kind"]).lower(),
+                observation_variable=str(values["observation_variable"])
+                if "observation_variable" in values
+                else None,
+                dose_source=str(values["dose_source"]) if "dose_source" in values else None,
+                concentration_column=str(values.get("concentration_column", "CONC")),
+                dv_column=str(values.get("dv_column", "DV")),
+                cmt=values.get("cmt"),
+                require_cmt=_parse_bool(
+                    values.get("require_cmt", "false"),
+                    _first(block),
+                    context,
+                    "EXTERNAL_EXPORTS",
+                ),
+            )
+        )
+    return tuple(exports)
 
 
 def _parse_model(lines: tuple[_Line, ...], context: _Context) -> ModelRefDecl:

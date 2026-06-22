@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+import core.models_mo.om_runtime as om_runtime_module
 from core.models_mo.external_dataset_bridge import (
     ExternalDatasetBridgeSpec,
     ExternalIdentityBridgeSpec,
@@ -147,7 +148,10 @@ def test_variable_request_validation_and_unit_defaults():
     variable = OMVariableRequest(name="central.c[lvchems.MD]", alias="CENTRAL", unit="mol/m3")
 
     assert variable.output_name == "CENTRAL"
-    assert variable.unit_source == "user"
+    assert variable.unit_source == "request"
+
+    legacy = OMVariableRequest(name="legacy", unit="mol", unit_source="user")
+    assert legacy.unit_source == "request"
 
     unknown = OMVariableRequest(name="x")
     assert unknown.unit is None
@@ -192,8 +196,13 @@ def test_fake_backend_forms_simulate_and_val_commands(tmp_path):
     assert isinstance(result, OMSimulationResult)
     assert result.outputs["X"] == (1.0, 2.0, 3.0)
     assert result.output_units["X"] == "mol"
-    assert result.output_unit_sources["X"] == "user"
+    assert result.output_unit_sources["X"] == "request"
     assert result.result_file == tmp_path / "Demo_res.mat"
+    assert result.provenance["result_file_format"] == "mat"
+    assert result.provenance["result_file_source"] == "openmodelica_response"
+    assert result.provenance["working_directory_owner"] == "caller_supplied"
+    assert result.provenance["cleanup_status"] == "preserved_caller_owned"
+    assert result.provenance["result_file_extraction_policy"] == "deferred"
     assert "simulate(Demo.Model, startTime=0, stopTime=1, numberOfIntervals=2)" in controller.calls
     assert "val(x, 0)" in controller.calls
     assert "val(x, 0.5)" in controller.calls
@@ -252,9 +261,9 @@ def test_modelica_default_and_unknown_unit_policies(tmp_path):
     )
     fallback_result = OMDirectRuntimeBackend(FakeOMController(_responses())).simulate(fallback)
     assert fallback_result.output_units["X"] is None
-    assert fallback_result.output_unit_sources["X"] == "modelica_si_default"
+    assert fallback_result.output_unit_sources["X"] == "modelica_si_fallback"
     assert fallback_result.metadata["time_unit"] == "s"
-    assert fallback_result.metadata["time_unit_source"] == "modelica_si_default"
+    assert fallback_result.metadata["time_unit_source"] == "modelica_si_fallback"
 
     unknown = _request(
         tmp_path,
@@ -308,7 +317,114 @@ def test_om_result_converts_to_external_outcome(tmp_path):
     assert outcome.variables[0].external_name == "x"
     assert outcome.variables[0].name == "X"
     assert outcome.variables[0].unit == "mol"
-    assert outcome.variables[0].provenance["unit_source"] == "user"
+    assert outcome.variables[0].provenance["unit_source"] == "request"
+    assert outcome.variables[0].provenance["normalized_unit_source"] == "request"
+
+
+def test_metadata_query_can_supply_unit_when_request_unit_is_missing(tmp_path):
+    responses = {
+        **_responses(),
+        "getComponentModifierValue(Demo.Model, x.unit)": '"kg"',
+        "getComponentModifierValue(Demo.Model, x.displayUnit)": '"g"',
+        "getComponentModifierValue(Demo.Model, x.quantity)": '"Mass"',
+        "getComponentComment(Demo.Model, x)": '"mass-like output"',
+    }
+    request = _request(
+        tmp_path,
+        variables=(OMVariableRequest(name="x", alias="X", role="output"),),
+        use_modelica_default_units=False,
+        query_variable_metadata=True,
+    )
+
+    result = OMDirectRuntimeBackend(FakeOMController(responses)).simulate(request)
+
+    assert result.output_units["X"] == "kg"
+    assert result.output_unit_sources["X"] == "openmodelica_metadata"
+    metadata = result.metadata["variable_metadata"]["x"]
+    assert metadata["unit"] == "kg"
+    assert metadata["display_unit"] == "g"
+    assert metadata["quantity"] == "Mass"
+    assert metadata["description"] == "mass-like output"
+
+
+def test_metadata_query_failure_is_warning_not_simulation_failure(tmp_path):
+    request = _request(
+        tmp_path,
+        variables=(OMVariableRequest(name="x", alias="X", role="output"),),
+        use_modelica_default_units=False,
+        query_variable_metadata=True,
+    )
+    responses = {
+        **_responses(),
+        "getComponentModifierValue(Demo.Model, x.unit)": RuntimeError("metadata unavailable"),
+    }
+
+    result = OMDirectRuntimeBackend(FakeOMController(responses)).simulate(request)
+
+    assert result.outputs["X"] == (1.0, 2.0, 3.0)
+    assert result.output_units["X"] is None
+    assert result.output_unit_sources["X"] == "unknown"
+    assert any(
+        diagnostic.source == "metadata" and diagnostic.exception_type == "RuntimeError"
+        for diagnostic in result.diagnostics
+    )
+
+
+def test_request_unit_wins_over_conflicting_metadata_with_diagnostic(tmp_path):
+    request = _request(
+        tmp_path,
+        variables=(OMVariableRequest(name="x", alias="X", unit="mol", role="output"),),
+        use_modelica_default_units=False,
+        query_variable_metadata=True,
+    )
+    responses = {
+        **_responses(),
+        "getComponentModifierValue(Demo.Model, x.unit)": '"kg"',
+    }
+
+    result = OMDirectRuntimeBackend(FakeOMController(responses)).simulate(request)
+
+    assert result.output_units["X"] == "mol"
+    assert result.output_unit_sources["X"] == "request"
+    assert any("conflicts" in diagnostic.message for diagnostic in result.diagnostics)
+
+
+def test_runtime_temporary_cleanup_lock_is_nonfatal_diagnostic(monkeypatch, tmp_path):
+    class LockedTempDir:
+        def cleanup(self):
+            raise PermissionError("[WinError 32] result file is locked")
+
+    runtime_dir = tmp_path / "runtime-owned"
+
+    def fake_working_directory_for_request(request):
+        runtime_dir.mkdir()
+        return runtime_dir, LockedTempDir()
+
+    monkeypatch.setattr(
+        om_runtime_module,
+        "_working_directory_for_request",
+        fake_working_directory_for_request,
+    )
+    request = OMSimulationRequest(
+        model_class="Demo.Model",
+        variables=(OMVariableRequest(name="x", alias="X", unit="mol", role="output"),),
+        start_time=0.0,
+        stop_time=1.0,
+        number_of_intervals=2,
+        load_cybsim=False,
+        require_class_exists=False,
+    )
+
+    result = OMDirectRuntimeBackend(FakeOMController(_responses())).simulate(request)
+
+    assert result.outputs["X"] == (1.0, 2.0, 3.0)
+    assert result.provenance["cleanup_status"] == "failed_best_effort"
+    assert result.provenance["windows_file_lock"] is True
+    assert any(
+        diagnostic.source == "result_file_cleanup"
+        and diagnostic.exception_type == "PermissionError"
+        for diagnostic in result.diagnostics
+    )
 
 
 def test_run_om_external_and_case_helpers(tmp_path):

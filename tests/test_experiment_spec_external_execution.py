@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import pandas as pd
+import pytest
+
+from core.models_mo.external_adapter import (
+    ExternalModelRef,
+    ExternalSimulationOutcome,
+    ExternalVariableRef,
+)
+from core.models_mo.om_runtime import OMSimulationRequest
+from core.scenarios.experiment_specs import (
+    ExperimentSpecExternalExecutionError,
+    ExperimentSpecLoweringError,
+    lower_experiment_spec,
+    parse_experiment_spec,
+    prepare_external_experiment,
+    run_experiment_spec,
+    run_external_experiment_spec,
+)
+
+pytestmark = pytest.mark.sandbox
+
+
+FMU_SPEC = """\
+EXPERIMENT: ExternalFMU
+VERSION: 1.1
+
+EXTERNAL_MODEL:
+  backend = fmu
+  model_id = ryu2022
+  fmu_path = models/ryu2022.fmu
+
+EXTERNAL_RUNTIME:
+  start_time = 0
+  stop_time = 2
+  number_of_intervals = 2
+  time_unit = h
+  parameters:
+    CL = 1.2
+  start_values:
+    depot = 0
+
+EXTERNAL_VARIABLES:
+variable central:
+  source = central.c
+  alias = central_concentration
+  role = observable
+  required = true
+  unit = mg/L
+  unit_source = request
+
+EXTERNAL_DOSE_SOURCES:
+dose_source dosing:
+  source = table
+  table = dose_records
+  id_column = ID
+  time_column = TIME
+  amount_column = AMT
+  cmt_column = CMT
+  unit = mg
+
+EXTERNAL_EXPORTS:
+export pk_tables:
+  kind = pknca
+  observation_variable = central_concentration
+  concentration_column = CONC
+  dose_source = dosing
+"""
+
+
+OM_SPEC = """\
+EXPERIMENT: ExternalOM
+VERSION: 1.1
+
+EXTERNAL_MODEL:
+  backend = direct_om
+  model_id = bicmpk
+  model_class = CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK
+  package_path = CybSim/package.mo
+
+EXTERNAL_RUNTIME:
+  start_time = 0
+  stop_time = 1
+  number_of_intervals = 1
+  query_variable_metadata = true
+
+EXTERNAL_VARIABLES:
+variable central:
+  source = central.c[lvchems.MD]
+  alias = central_concentration
+  role = observable
+  required = true
+  unit = none
+  unit_source = unknown
+"""
+
+
+def _outcome(
+    requested_outputs: Sequence[ExternalVariableRef],
+    *,
+    backend_name: str = "fake",
+) -> ExternalSimulationOutcome:
+    variables = tuple(requested_outputs)
+    return ExternalSimulationOutcome(
+        t=(0.0, 1.0, 2.0),
+        values={variables[0].external_name: (1.0, 0.7, 0.3)},
+        variables=variables,
+        model=ExternalModelRef(name="fake-model", backend_family="external"),
+        backend_name=backend_name,
+        provenance={
+            "case_metadata": {
+                "ID": "S1",
+                "case_id": "S1__case",
+                "experimentspec": "ExternalFMU",
+                "backend": backend_name,
+                "model": "fake-model",
+            }
+        },
+    )
+
+
+def _dose_table() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "ID": ["S1"],
+            "TIME": [0.0],
+            "AMT": [100.0],
+            "CMT": [1],
+            "case_id": ["S1__case"],
+        }
+    )
+
+
+def test_prepare_external_experiment_lowers_single_run_descriptors() -> None:
+    lowered = prepare_external_experiment(FMU_SPEC)
+
+    assert lowered.model.backend.value == "fmu"
+    assert lowered.model.fmu_path == "models/ryu2022.fmu"
+    assert lowered.runtime.start_time == 0.0
+    assert lowered.runtime.stop_time == 2.0
+    assert lowered.runtime.output_interval == 1.0
+    assert lowered.variables[0].source == "central.c"
+    assert lowered.variables[0].output_name == "central_concentration"
+    assert lowered.variables[0].unit_source == "request"
+    assert lowered.exports[0].kind == "pknca"
+
+
+def test_run_external_fmu_spec_uses_explicit_runner_and_preserves_variable_metadata() -> None:
+    calls: dict[str, object] = {}
+
+    def fake_runner(fmu_path: str, **kwargs):
+        requested = tuple(kwargs["requested_outputs"])
+        calls["fmu_path"] = fmu_path
+        calls["kwargs"] = kwargs
+        return _outcome(requested, backend_name="fake-fmu")
+
+    result = run_external_experiment_spec(
+        FMU_SPEC,
+        fmu_runner=fake_runner,
+        dose_tables={"dose_records": _dose_table()},
+    )
+
+    kwargs = calls["kwargs"]
+    requested = tuple(kwargs["requested_outputs"])  # type: ignore[index]
+    assert calls["fmu_path"] == "models/ryu2022.fmu"
+    assert kwargs["start_time"] == 0.0  # type: ignore[index]
+    assert kwargs["stop_time"] == 2.0  # type: ignore[index]
+    assert kwargs["output_interval"] == 1.0  # type: ignore[index]
+    assert requested[0].external_name == "central.c"
+    assert requested[0].name == "central_concentration"
+    assert requested[0].unit == "mg/L"
+    assert requested[0].provenance["unit_source"] == "request"
+    assert result.outcome is not None
+    assert result.dataset_artifact is not None
+    assert result.dataset_artifact.long_dataframe["VAR"].tolist() == [
+        "central_concentration",
+        "central_concentration",
+        "central_concentration",
+    ]
+    assert "pk_tables" in result.export_artifacts
+    assert result.export_artifacts["pk_tables"].metadata["table_only"] is True
+    assert result.success
+
+
+def test_run_external_direct_om_spec_builds_single_om_request_without_real_backend() -> None:
+    captured: dict[str, OMSimulationRequest] = {}
+
+    def fake_om_runner(request: OMSimulationRequest):
+        captured["request"] = request
+        variable = request.variables[0]
+        return _outcome(
+            (
+                ExternalVariableRef(
+                    external_name=variable.name,
+                    name=variable.output_name,
+                    unit=variable.unit,
+                    provenance={"unit_source": variable.unit_source},
+                ),
+            ),
+            backend_name="fake-om",
+        )
+
+    result = run_external_experiment_spec(OM_SPEC, om_runner=fake_om_runner)
+
+    request = captured["request"]
+    assert request.model_class.endswith("biCmpPK")
+    assert str(request.cybsim_package) == "CybSim\\package.mo"
+    assert request.query_variable_metadata is True
+    assert request.variables[0].name == "central.c[lvchems.MD]"
+    assert request.variables[0].alias == "central_concentration"
+    assert request.variables[0].unit is None
+    assert request.variables[0].unit_source == "unknown"
+    assert result.outcome is not None
+    assert result.outcome.backend_name == "fake-om"
+
+
+def test_external_export_requires_explicit_dose_table_at_execution_time() -> None:
+    def fake_runner(_fmu_path: str, **kwargs):
+        return _outcome(tuple(kwargs["requested_outputs"]))
+
+    with pytest.raises(ExperimentSpecExternalExecutionError, match="requires dose table"):
+        run_external_experiment_spec(FMU_SPEC, fmu_runner=fake_runner)
+
+
+def test_internal_lowering_and_execution_do_not_handle_external_specs() -> None:
+    spec = parse_experiment_spec(FMU_SPEC)
+
+    with pytest.raises(ExperimentSpecLoweringError, match="External .experimentspec"):
+        lower_experiment_spec(spec)
+    with pytest.raises(ExperimentSpecLoweringError, match="External .experimentspec"):
+        run_experiment_spec(spec)

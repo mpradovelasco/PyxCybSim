@@ -14,6 +14,20 @@ from tempfile import TemporaryDirectory
 from types import MappingProxyType
 from typing import Any, Literal, Mapping, Sequence
 
+from ._om_metadata import (
+    NormalizedOMUnitSource,
+    OMMetadataDiagnostic,
+    OMMetadataLookup,
+    OMVariableMetadata,
+    normalize_unit_source,
+    query_openmodelica_variable_metadata,
+)
+from ._om_result_files import (
+    OMResultFileDiagnostic,
+    WorkingDirectoryOwner,
+    cleanup_working_directory,
+    normalize_result_file,
+)
 from .external_adapter import (
     ExternalDiagnostic,
     ExternalModelRef,
@@ -25,7 +39,7 @@ from .om_session import OMCommandResult, OMSessionConfig, OMSessionController, q
 
 
 OM_BACKEND_NAME = "openmodelica-direct"
-OMUnitSource = Literal["openmodelica", "user", "modelica_si_default", "unknown"]
+OMUnitSource = NormalizedOMUnitSource | Literal["openmodelica", "user", "modelica_si_default"]
 OMVariableRole = Literal["time", "state", "output", "input", "parameter", "local", "unknown"]
 DiagnosticSeverity = Literal["info", "warning", "error"]
 
@@ -81,9 +95,8 @@ class OMVariableRequest:
             )
         unit_source = self.unit_source
         if unit_source is None:
-            unit_source = "user" if self.unit is not None else "unknown"
-        if unit_source not in {"openmodelica", "user", "modelica_si_default", "unknown"}:
-            raise ValueError("unit_source must be 'openmodelica', 'user', 'modelica_si_default', or 'unknown'.")
+            unit_source = "request" if self.unit is not None else "unknown"
+        unit_source = normalize_unit_source(unit_source)
         if self.unit is not None and not str(self.unit).strip():
             raise ValueError("OMVariableRequest.unit must be non-empty when provided.")
         object.__setattr__(self, "unit_source", unit_source)
@@ -117,6 +130,7 @@ class OMSimulationRequest:
     cybsim_package: str | Path | None = None
     load_cybsim: bool = True
     require_class_exists: bool = True
+    query_variable_metadata: bool = False
     metadata: Mapping[str, Any] = field(default_factory=dict)
     provenance: Mapping[str, Any] = field(default_factory=dict)
     label: str | None = None
@@ -174,6 +188,7 @@ class OMSimulationRequest:
         object.__setattr__(self, "number_of_intervals", number_of_intervals)
         object.__setattr__(self, "working_directory", working_directory)
         object.__setattr__(self, "cybsim_package", cybsim_package)
+        object.__setattr__(self, "query_variable_metadata", bool(self.query_variable_metadata))
         object.__setattr__(self, "parameter_overrides", MappingProxyType(parameters))
         object.__setattr__(self, "start_value_overrides", MappingProxyType(starts))
         object.__setattr__(self, "simulation_options", MappingProxyType(dict(self.simulation_options)))
@@ -280,6 +295,12 @@ class OMDirectRuntimeBackend:
         diagnostics: list[OMSimulationDiagnostic] = []
         old_cwd: str | None = None
         temp_dir: TemporaryDirectory[str] | None = None
+        result: OMSimulationResult | None = None
+        working_dir: Path | None = None
+        result_file: Path | None = None
+        working_dir_owner: WorkingDirectoryOwner = (
+            "caller_supplied" if request.working_directory is not None else "runtime_temporary"
+        )
 
         try:
             if request.load_cybsim:
@@ -302,6 +323,14 @@ class OMDirectRuntimeBackend:
                     )
                     raise OMRuntimeError(f"OpenModelica class not found: {request.model_class}", diagnostics)
 
+            version_result = controller.send("getVersion()", false_is_error=False)
+            diagnostics.extend(_diagnostics_from_command(version_result, source="metadata"))
+            openmodelica_version = (
+                str(version_result.parsed_value).strip().strip('"')
+                if isinstance(version_result.parsed_value, str)
+                else None
+            )
+
             old_cwd_result = controller.send('OpenModelica.Scripting.cd("")', false_is_error=False)
             diagnostics.extend(_diagnostics_from_command(old_cwd_result, source="working_directory"))
             if old_cwd_result.parsed_value:
@@ -320,14 +349,30 @@ class OMDirectRuntimeBackend:
             if not simulate_result.ok:
                 raise OMRuntimeError("OpenModelica simulation failed.", diagnostics)
 
-            result_file = _result_file_from_response(simulate_result.raw_response, working_dir)
+            result_file_provenance = _result_file_from_response(
+                simulate_result.raw_response,
+                working_dir,
+                working_dir_owner=working_dir_owner,
+            )
+            result_file = result_file_provenance.path
+            metadata_lookup = (
+                query_openmodelica_variable_metadata(
+                    controller,
+                    model_class=request.model_class,
+                    variable_names=tuple(variable.name for variable in request.variables),
+                )
+                if request.query_variable_metadata
+                else OMMetadataLookup()
+            )
+            diagnostics.extend(_diagnostics_from_metadata(metadata_lookup.diagnostics))
             outputs, units, unit_sources, extraction_diagnostics = _extract_outputs(
                 controller,
                 request,
+                metadata_lookup.variables,
             )
             diagnostics.extend(extraction_diagnostics)
 
-            return OMSimulationResult(
+            result = OMSimulationResult(
                 model_class=request.model_class,
                 time=tuple(request.output_times or ()),
                 outputs=outputs,
@@ -341,16 +386,21 @@ class OMDirectRuntimeBackend:
                     **dict(request.metadata),
                     "time_unit": _time_unit(request),
                     "time_unit_source": _time_unit_source(request),
+                    "metadata_query_enabled": request.query_variable_metadata,
+                    "variable_metadata": _metadata_lookup_payload(metadata_lookup),
                 },
                 diagnostics=tuple(diagnostics),
                 provenance={
                     **dict(request.provenance),
                     "backend": self.backend_name,
+                    "openmodelica_version": openmodelica_version,
                     "simulate_command": command,
-                    "working_directory": str(working_dir),
-                    "result_file": None if result_file is None else str(result_file),
+                    **result_file_provenance.to_provenance(),
                     "temporary_working_directory": request.working_directory is None,
                     "extraction_policy": "val",
+                    "result_file_extraction_policy": "deferred",
+                    "metadata_query_enabled": request.query_variable_metadata,
+                    "metadata_query_policy": metadata_lookup.provenance.get("metadata_query_policy", "disabled"),
                     "time_unit": _time_unit(request),
                     "time_unit_source": _time_unit_source(request),
                     "parameter_overrides": dict(request.parameter_overrides),
@@ -361,8 +411,32 @@ class OMDirectRuntimeBackend:
         finally:
             if old_cwd:
                 controller.send(f"OpenModelica.Scripting.cd({quote_om_string(old_cwd)})", false_is_error=False)
-            if temp_dir is not None:
-                temp_dir.cleanup()
+            cleanup_report = cleanup_working_directory(
+                temp_dir.cleanup if temp_dir is not None else None,
+                working_directory=working_dir,
+                owner=working_dir_owner,
+                result_file=result_file,
+            )
+            if result is not None:
+                result = replace(
+                    result,
+                    diagnostics=(
+                        *result.diagnostics,
+                        *_diagnostics_from_result_file(cleanup_report.diagnostics),
+                    ),
+                    provenance={
+                        **dict(result.provenance),
+                        **dict(cleanup_report.provenance),
+                    },
+                    metadata={
+                        **dict(result.metadata),
+                        "cleanup_status": cleanup_report.status,
+                    },
+                )
+
+        if result is None:
+            raise OMRuntimeError("OpenModelica simulation did not produce a result.", diagnostics)
+        return result
 
     def _get_controller(self) -> OMSessionController:
         if self._controller is None:
@@ -415,7 +489,10 @@ def om_result_to_external_outcome(
             provenance={
                 "source": "openmodelica-direct",
                 "unit_source": result.output_unit_sources.get(name, "unknown"),
+                "normalized_unit_source": normalize_unit_source(result.output_unit_sources.get(name, "unknown")),
                 "extraction_policy": "val",
+                "result_file_extraction_policy": result.provenance.get("result_file_extraction_policy", "deferred"),
+                "metadata": dict(result.metadata.get("variable_metadata", {})).get(request.name, {}),
                 **dict(request.provenance),
             },
             required=request.required,
@@ -479,6 +556,7 @@ def run_om_external(
     cybsim_package: str | Path | None = None,
     load_cybsim: bool = True,
     require_class_exists: bool = True,
+    query_variable_metadata: bool = False,
     metadata: Mapping[str, Any] | None = None,
     provenance: Mapping[str, Any] | None = None,
     label: str | None = None,
@@ -503,6 +581,7 @@ def run_om_external(
         cybsim_package=cybsim_package,
         load_cybsim=load_cybsim,
         require_class_exists=require_class_exists,
+        query_variable_metadata=query_variable_metadata,
         metadata=dict(metadata or {}),
         provenance=dict(provenance or {}),
         label=label,
@@ -659,11 +738,13 @@ def _override_value(value: Any) -> str:
 def _extract_outputs(
     controller: OMSessionController,
     request: OMSimulationRequest,
+    variable_metadata: Mapping[str, OMVariableMetadata] | None = None,
 ) -> tuple[dict[str, tuple[Any, ...]], dict[str, str | None], dict[str, OMUnitSource], tuple[OMSimulationDiagnostic, ...]]:
     outputs: dict[str, tuple[Any, ...]] = {}
     units: dict[str, str | None] = {}
     unit_sources: dict[str, OMUnitSource] = {}
     diagnostics: list[OMSimulationDiagnostic] = []
+    metadata_by_name = dict(variable_metadata or {})
 
     for variable in request.variables:
         values: list[Any] = []
@@ -700,19 +781,59 @@ def _extract_outputs(
         diagnostics.extend(variable_diagnostics)
         output_name = variable.output_name
         outputs[output_name] = tuple(values)
-        units[output_name], unit_sources[output_name] = _unit_for_variable(variable, request)
+        unit, unit_source, unit_diagnostics = _unit_for_variable(
+            variable,
+            request,
+            metadata_by_name.get(variable.name),
+        )
+        units[output_name] = unit
+        unit_sources[output_name] = unit_source
+        diagnostics.extend(unit_diagnostics)
 
     return outputs, units, unit_sources, tuple(diagnostics)
 
 
-def _unit_for_variable(variable: OMVariableRequest, request: OMSimulationRequest) -> tuple[str | None, OMUnitSource]:
-    if variable.unit_source == "openmodelica":
-        return variable.unit, "openmodelica"
+def _unit_for_variable(
+    variable: OMVariableRequest,
+    request: OMSimulationRequest,
+    metadata: OMVariableMetadata | None = None,
+) -> tuple[str | None, OMUnitSource, tuple[OMSimulationDiagnostic, ...]]:
+    diagnostics: list[OMSimulationDiagnostic] = []
+    variable_unit_source = normalize_unit_source(variable.unit_source)
     if variable.unit is not None:
-        return variable.unit, "user"
+        if (
+            variable_unit_source == "request"
+            and metadata is not None
+            and metadata.unit is not None
+            and metadata.unit != variable.unit
+        ):
+            diagnostics.append(
+                OMSimulationDiagnostic(
+                    message=(
+                        f"Requested unit for {variable.name!r} conflicts with "
+                        f"OpenModelica metadata unit {metadata.unit!r}; preserving request unit."
+                    ),
+                    severity="warning",
+                    source="metadata",
+                    provenance={
+                        "variable": variable.name,
+                        "request_unit": variable.unit,
+                        "metadata_unit": metadata.unit,
+                        "unit_source": "request",
+                        "metadata_unit_source": metadata.unit_source,
+                    },
+                )
+            )
+        return variable.unit, variable_unit_source, tuple(diagnostics)
+    if metadata is not None and metadata.unit is not None:
+        return metadata.unit, "openmodelica_metadata", tuple(diagnostics)
+    if variable_unit_source == "openmodelica_metadata":
+        return variable.unit, "openmodelica_metadata", tuple(diagnostics)
+    if variable_unit_source == "result_file_metadata":
+        return variable.unit, "result_file_metadata", tuple(diagnostics)
     if request.use_modelica_default_units:
-        return None, "modelica_si_default"
-    return None, "unknown"
+        return None, "modelica_si_fallback", tuple(diagnostics)
+    return None, "unknown", tuple(diagnostics)
 
 
 def _diagnostics_from_command(result: OMCommandResult, *, source: str) -> tuple[OMSimulationDiagnostic, ...]:
@@ -729,6 +850,58 @@ def _diagnostics_from_command(result: OMCommandResult, *, source: str) -> tuple[
         for diagnostic in result.diagnostics
     ]
     return tuple(diagnostics)
+
+
+def _diagnostics_from_metadata(
+    diagnostics: Sequence[OMMetadataDiagnostic],
+) -> tuple[OMSimulationDiagnostic, ...]:
+    return tuple(
+        OMSimulationDiagnostic(
+            message=diagnostic.message,
+            severity=diagnostic.severity,
+            command=diagnostic.command,
+            raw_result=diagnostic.raw_result,
+            source=diagnostic.source,
+            exception_type=diagnostic.exception_type,
+            exception_message=diagnostic.exception_message,
+            provenance=diagnostic.provenance,
+        )
+        for diagnostic in diagnostics
+    )
+
+
+def _diagnostics_from_result_file(
+    diagnostics: Sequence[OMResultFileDiagnostic],
+) -> tuple[OMSimulationDiagnostic, ...]:
+    return tuple(
+        OMSimulationDiagnostic(
+            message=diagnostic.message,
+            severity=diagnostic.severity,
+            source=diagnostic.source,
+            exception_type=diagnostic.exception_type,
+            exception_message=diagnostic.exception_message,
+            provenance=diagnostic.provenance,
+        )
+        for diagnostic in diagnostics
+    )
+
+
+def _metadata_lookup_payload(lookup: OMMetadataLookup) -> dict[str, dict[str, Any]]:
+    payload: dict[str, dict[str, Any]] = {}
+    for name, metadata in lookup.variables.items():
+        payload[name] = {
+            "name": metadata.name,
+            "unit": metadata.unit,
+            "unit_source": metadata.unit_source,
+            "display_unit": metadata.display_unit,
+            "quantity": metadata.quantity,
+            "description": metadata.description,
+            "variability": metadata.variability,
+            "causality": metadata.causality,
+            "source": metadata.source,
+            "provenance": dict(metadata.provenance),
+        }
+    return payload
 
 
 def _coerce_om_value(value: Any) -> Any:
@@ -758,20 +931,34 @@ def _working_directory_for_request(
     return Path(temp_dir.name).resolve(), temp_dir
 
 
-def _result_file_from_response(response: Any, working_dir: Path) -> Path | None:
+def _result_file_from_response(
+    response: Any,
+    working_dir: Path,
+    *,
+    working_dir_owner: WorkingDirectoryOwner,
+):
     if isinstance(response, Mapping):
         for key in ("resultFile", "result_file"):
             if key in response and response[key]:
-                return _resolve_result_path(response[key], working_dir)
+                return normalize_result_file(
+                    response[key],
+                    working_directory=working_dir,
+                    source="openmodelica_response",
+                    working_directory_owner=working_dir_owner,
+                )
     if isinstance(response, str) and response.strip():
-        return _resolve_result_path(response, working_dir)
-    return None
-
-
-def _resolve_result_path(value: Any, working_dir: Path) -> Path:
-    text = str(value).strip().strip('"')
-    path = Path(text)
-    return path if path.is_absolute() else working_dir / path
+        return normalize_result_file(
+            response,
+            working_directory=working_dir,
+            source="openmodelica_response",
+            working_directory_owner=working_dir_owner,
+        )
+    return normalize_result_file(
+        None,
+        working_directory=working_dir,
+        source="unknown",
+        working_directory_owner=working_dir_owner,
+    )
 
 
 def _time_unit(request: OMSimulationRequest) -> str | None:
@@ -784,9 +971,9 @@ def _time_unit(request: OMSimulationRequest) -> str | None:
 
 def _time_unit_source(request: OMSimulationRequest) -> str:
     if request.time_unit is not None:
-        return "user"
+        return "request"
     if request.use_modelica_default_units:
-        return "modelica_si_default"
+        return "modelica_si_fallback"
     return "unknown"
 
 

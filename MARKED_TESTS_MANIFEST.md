@@ -11,11 +11,16 @@ Markers added by file:
 - `tests/test_external_datasets.py`: sandbox
 - `tests/test_external_exports.py`: sandbox
 - `tests/test_external_population.py`: sandbox
+- `tests/test_external_pk_exports.py`: sandbox
 - `tests/test_external_reloads.py`: sandbox
 - `tests/test_external_roundtrip_demo.py`: sandbox
 - `tests/test_external_runner.py`: sandbox, integration, modelica
 - `tests/test_external_study.py`: sandbox
+- `tests/test_external_stochastic_population.py`: sandbox
 - `tests/test_external_timeseries_metrics.py`: sandbox
+- `tests/test_experiment_spec_external_execution.py`: sandbox
+- `tests/test_experiment_spec_external_parser.py`: sandbox
+- `tests/test_experiment_spec_external_validator.py`: sandbox
 - `tests/test_fmu_interface.py`: sandbox, integration
 - `tests/test_fmu_runtime.py`: sandbox
 - `tests/test_fmu_run_smoke.py`: sandbox, integration, modelica
@@ -39,3 +44,136 @@ Markers added by file:
 - `tests/test_u_units_regression.py`: sandbox, integration
 - `tests/test_units_cross_layers.py`: sandbox, integration
 - `tests/test_utils_r_system.py`: sandbox, integration
+
+Phase 22F note:
+
+- The direct OpenModelica real CybSim smoke is currently a guarded tutorial
+  notebook section in
+  `experiments/tutorial/external_openmodelica_fmu_control_tutorial.ipynb`.
+  It skips when OMPython/OpenModelica, `CybSim/package.mo`, the target class,
+  simulation execution, or `central.c[lvchems.MD]` extraction is unavailable.
+- No new marked real-OpenModelica production test was added in Phase 22F.
+  Optional marked real OM smoke belongs to the Phase 22H prototype after the
+  Phase 22G metadata/result-extraction design.
+
+Phase 22G note:
+
+- Phase 22G is documentation/design only and adds no marked tests.
+- `doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`
+  recommends optional marked real-OM smoke for Phase 22H, with explicit skips
+  for unavailable OMPython/OpenModelica, missing `CybSim/package.mo`, missing
+  target class, simulation failure, requested-variable failure, parser
+  unavailability, or Windows result-file cleanup locks.
+- Mandatory Phase 22H behavior should be covered by fake OM/session tests; real
+  OpenModelica smoke should remain optional and skip-friendly.
+
+Phase 22H note:
+
+- Phase 22H adds no new marked real-OpenModelica test.
+- The implemented metadata/result-file lifecycle prototype is covered by fake
+  tests in `tests/test_om_runtime.py`.
+- Optional real OpenModelica/CybSim smoke remains skip-friendly tutorial or
+  future marked-test material, not a normal CI requirement.
+
+Phase 22I note:
+
+- Phase 22I is documentation/design only and adds no marked tests.
+- `doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`
+  recommends keeping any future direct OM batch prototype fake-tested first,
+  with optional marked real-OM smoke only after sequential execution,
+  per-case working directories, result-file naming, cleanup diagnostics, and
+  skip behavior are implemented.
+- Normal CI should still not require real OpenModelica, OMPython, CybSim
+  runtime resources, or FMU execution.
+
+Phase 23 note:
+
+- Phase 23 is documentation/design only and adds no marked tests.
+- `doc/pyxcybsim_external_stochastic_population_design.md` recommends that
+  the Phase 24 prototype be fake/request-level and materialization-first:
+  random variables, deterministic covariates, parameter/start override
+  materialization, stable subject/case tables, and reproducibility tests.
+- Normal CI should still not require stochastic runtime execution, direct OM
+  batch execution, direct OM input trajectories, PKNCA/NONMEM export,
+  `.experimentspec` integration, PyFMI, or real OpenModelica/FMU resources.
+
+Phase 24 note:
+
+- Phase 24 adds `tests/test_external_stochastic_population.py` with the
+  standard `sandbox` marker.
+- The tests cover materialization-only stochastic population behavior:
+  distribution validation, deterministic covariates, reproducibility, stable
+  subject/case IDs, metadata/provenance, and fake/request-level FMU/direct OM
+  mappings.
+- No marked real-runtime smoke was added. Normal CI still should not require
+  real FMU execution, real OpenModelica execution, direct OM batch execution,
+  direct OM input trajectories, PKNCA/NONMEM export, `.experimentspec`
+  integration, PyFMI, or direct CybSim resources.
+
+Phase 25 note:
+
+- Phase 25 is documentation/design only and adds no marked tests.
+- `doc/pyxcybsim_external_pknca_nonmem_export_design.md` recommends that
+  Phase 26 use fake table tests for table-only PKNCA/NONMEM export artifacts:
+  explicit observation mappings, explicit dose/event inputs, unit diagnostics,
+  population metadata propagation, CSV/JSON/manifest outputs, and no runtime
+  execution.
+- Normal CI still should not require R, PKNCA, NONMEM, real FMU execution,
+  real OpenModelica execution, direct OM batch execution, direct OM input
+  trajectories, real stochastic execution, `.experimentspec` integration,
+  PyFMI, or direct CybSim resources.
+
+Phase 26 note:
+
+- Phase 26 adds `tests/test_external_pk_exports.py` with the standard
+  `sandbox` marker.
+- The tests cover table-only PKNCA/NONMEM export behavior: explicit
+  observation mappings, explicit dose tables, unit metadata preservation and
+  diagnostics, population/covariate metadata propagation, explicit CMT policy,
+  deterministic column/file artifacts, and validation of non-finite values and
+  missing sources.
+- No marked real-runtime smoke was added. Normal CI still should not require
+  R, PKNCA, NONMEM, real FMU execution, real OpenModelica execution, direct OM
+  batch execution, direct OM input trajectories, real stochastic execution,
+  `.experimentspec` integration, PyFMI, or direct CybSim resources.
+
+Phase 27 note:
+
+- Phase 27 is documentation/design only and adds no marked tests.
+- `doc/pyxcybsim_external_experimentspec_integration_design.md` recommends
+  that Phase 28 use fake parser/IR/validation tests for external
+  `.experimentspec` declarations.
+- Recommended Phase 28 tests should not require real FMU execution, real
+  OpenModelica execution, R, PKNCA, NONMEM, direct OM batch execution, direct
+  OM input trajectories, real stochastic execution, PyFMI, or direct CybSim
+  resources.
+
+Phase 28 note:
+
+- Phase 28 adds `tests/test_experiment_spec_external_parser.py` and
+  `tests/test_experiment_spec_external_validator.py` with the standard
+  `sandbox` marker.
+- The tests cover the V1.1 external branch gate, minimal FMU and direct OM
+  declarations, requested-variable order/aliases/roles/required flags,
+  parameter/start override parsing, explicit dose-source and table-only export
+  declarations, static validation errors, and defensive rejection from the
+  internal lowering path.
+- No marked real-runtime smoke was added. Normal CI still should not require
+  real FMU execution, real OpenModelica execution, R, PKNCA, NONMEM, direct OM
+  batch execution, direct OM input trajectories, real stochastic execution,
+  PyFMI, or direct CybSim resources.
+
+Phase 29 note:
+
+- Phase 29 adds `tests/test_experiment_spec_external_execution.py` with the
+  standard `sandbox` marker.
+- The tests cover explicit external preparation/lowering descriptors, fake FMU
+  single-run execution mapping, fake direct OM single-run request mapping,
+  variable alias/unit/role/required/unit_source preservation, default external
+  bridge artifact construction, table-only PKNCA export construction from an
+  explicit dose table, missing dose-table errors, and continued rejection from
+  the internal lowering/execution path.
+- No marked real-runtime smoke was added. Normal CI still should not require
+  real FMU execution, real OpenModelica execution, R, PKNCA, NONMEM, direct OM
+  batch execution, direct OM input trajectories, direct OM parallel execution,
+  real stochastic execution, PyFMI, or direct CybSim resources.

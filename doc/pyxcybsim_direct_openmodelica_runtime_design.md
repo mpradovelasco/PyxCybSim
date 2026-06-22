@@ -707,7 +707,10 @@ Phase 22E should implement the smallest useful direct OM runtime:
    - result-file parsing;
    - metadata-driven unit extraction;
    - input trajectories;
-   - notebooks, except for a later Phase 22F/23 update.
+   - notebooks, until the later Phase 22F tutorial migration.
+
+Phase 22E/22F status notes below supersede this original recommendation where
+implementation has already occurred.
 
 ## Recommended Tests for Phase 22E
 
@@ -828,13 +831,213 @@ consume or overload the FMU-specific `ExternalCaseSpec`. It only merges
 case-level metadata/provenance into an `OMSimulationRequest` before calling the
 direct OM runner.
 
+Phase 22G completed the metadata/result extraction design in
+`doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`.
+
 Still deferred:
 
-- result-file parsing;
-- reliable OpenModelica-provided unit metadata extraction;
-- input trajectories;
-- OM batch execution;
+- Phase 22I: design richer simulation options, input trajectories/external
+  inputs, direct OM batch execution, relationship to `ExternalBatchSpec`,
+  reuse or non-reuse of `ExternalExecutionPolicy`, failure handling,
+  per-case working directories, and parallel execution safety;
 - declarative external OM specs;
-- tutorial notebook migration from notebook-local `controller.send(...)` to
+- optional marked real-CybSim integration tests for the direct OM runtime
+  after the metadata/result extraction design is accepted.
+
+Direct OM input trajectories may require Modelica-specific mechanisms such as
+tables, `CombiTimeTable`, external files, or model changes. They remain a
+Phase 22I design topic and must not be prototyped before that design.
+
+## Phase 22F Tutorial Migration and Gated CybSim Smoke Note
+
+Phase 22F migrated
+`experiments/tutorial/external_openmodelica_fmu_control_tutorial.ipynb` from
+notebook-local direct `OMSessionController.send("simulate(...)")` /
+`send("val(...)")` calls to the public `core.models_mo.om_runtime` API.
+
+The primary notebook path is now:
+
+```text
+OMVariableRequest
+  -> OMSimulationRequest
+  -> run_om_external(...)
+  -> ExternalSimulationOutcome
+  -> external_dataset_bridge
+  -> external_timeseries_metrics
+  -> matplotlib plot
+```
+
+The inspected `run_om_external(...)` helper returns an
+`ExternalSimulationOutcome` directly. The notebook therefore does not perform a
+duplicate conversion. The lower-level backend path remains available and
+documented as:
+
+```text
+OMDirectRuntimeBackend.simulate(...)
+  -> OMSimulationResult
+  -> om_result_to_external_outcome(...)
+  -> ExternalSimulationOutcome
+```
+
+Manual `OMSessionController.send(...)` examples remain only in the low-level
+diagnostic/control subsection.
+
+The real CybSim smoke attempts the class:
+
+```text
+CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK
+```
+
+with:
+
+```python
+OMVariableRequest(
+    name="central.c[lvchems.MD]",
+    alias="central_concentration",
+    unit=None,
+    unit_source="unknown",
+    required=True,
+    role="output",
+    description="Central concentration of MD from the historical CybSim notebook",
+)
+```
+
+The smoke is explicitly optional and skips if OMPython, OpenModelica,
+`CybSim/package.mo`, the target Modelica class, simulation execution, or the
+requested variable is unavailable. When skipped, the notebook uses a clearly
+labelled synthetic `ExternalSimulationOutcome` only for the downstream
+bridge/metrics/plot demonstration.
+
+Unit policy remains conservative:
+
+- units are not inferred from `central.c[lvchems.MD]`;
+- Phase 22F does not add unit metadata querying;
+- the tutorial uses `unit=None` and `unit_source="unknown"` for the requested
+  central concentration;
+- the current `OMVariableRequest.role` contract does not include
+  `"observable"`, so the runtime request uses `role="output"` and the dataset
+  bridge maps the variable to `role="observable"`;
+- future reliable metadata or a user-declared unit can be preserved through the
+  same request and bridge path.
+
+The Ryu2022 FMU tutorial section remains a separate FMU/FMPy path and continues
+to use the recursive FMU search root `core/models_mo/models` plus the
+bundled-family convention `core/models_mo/models/fmu/<model_family>/`.
+
+## Phase 22G Metadata and Result Extraction Design Note
+
+Phase 22G added the focused design document
+`doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`.
+
+The design keeps the current direct OM API contract intact and recommends that
+Phase 22H preserve `val(...)` as the default extraction path while introducing
+metadata/result-file provenance and cleanup diagnostics behind private helper
+boundaries. Result-file parsing remains secondary until parser reliability,
+metadata availability, and Windows result-file lifecycle behavior are proven.
+
+The recommended conceptual `unit_source` vocabulary is:
+
+- `request`;
+- `openmodelica_metadata`;
+- `result_file_metadata`;
+- `modelica_si_fallback`;
+- `unknown`.
+
+The current implementation values (`user`, `openmodelica`,
+`modelica_si_default`, and `unknown`) must remain backward-compatible if Phase
+22H normalizes or extends this vocabulary.
+
+The design explicitly incorporates the Phase 22F/22G Windows result-file lock
+observation:
+
+```text
+PermissionError [WinError 32] ... *_res.mat
+```
+
+Future cleanup failures should be surfaced as diagnostics and should not make a
+successful non-strict simulation fail solely because OpenModelica still holds a
+result-file handle. Phase 22G did not implement this behavior; it only designs
+it for Phase 22H.
+
+## Phase 22H Metadata and Result Extraction Prototype Note
+
+Phase 22H implemented the conservative metadata/provenance and result-file
+lifecycle prototype while preserving the direct OM public execution paths:
+
+```text
+OMVariableRequest
+  -> OMSimulationRequest
+  -> run_om_external(...)
+  -> ExternalSimulationOutcome
+```
+
+and:
+
+```text
+OMDirectRuntimeBackend.simulate(...)
+  -> OMSimulationResult
+  -> om_result_to_external_outcome(...)
+  -> ExternalSimulationOutcome
+```
+
+The primary result extraction mechanism remains repeated `val(...)`. Phase 22H
+does not parse MAT or CSV result files and does not make result-file parsing
+primary.
+
+Implemented runtime scaffolding:
+
+- private `core.models_mo._om_metadata` helpers for normalized unit-source
+  provenance and optional, failure-tolerant metadata queries;
+- private `core.models_mo._om_result_files` helpers for result-file path,
+  format, source, ownership, and cleanup provenance;
+- optional `query_variable_metadata=False` on `OMSimulationRequest` and
   `run_om_external(...)`;
-- gated real-CybSim integration tests for the direct OM runtime.
+- normalized new unit-source values: `request`, `openmodelica_metadata`,
+  `result_file_metadata`, `modelica_si_fallback`, and `unknown`;
+- backward-compatible acceptance of legacy `user`, `openmodelica`, and
+  `modelica_si_default` request values;
+- best-effort cleanup diagnostics for runtime-owned temporary directories,
+  including non-fatal `PermissionError [WinError 32]` result-file locks.
+
+Caller-supplied working directories are recorded as caller-owned and are not
+deleted by the runtime. Runtime-owned cleanup failure is reported through
+diagnostics/provenance and does not turn successful `val(...)` extraction into
+a failed simulation.
+
+Still deferred after Phase 22H:
+
+- result-file parsing;
+- making result-file parsing primary;
+- richer simulation options;
+- input trajectories or external input tables;
+- direct OM batch execution;
+- `ExternalBatchSpec` / `ExternalExecutionPolicy` integration;
+- parallel OM execution;
+- `.experimentspec` integration.
+
+## Phase 22I Execution Options, Inputs, and Batch Design Note
+
+Phase 22I added
+`doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`.
+It is a design-only phase and does not change production runtime behavior.
+
+The design keeps the post-22H baseline intact:
+
+- `run_om_external(...)` remains the primary direct OM API path for one run;
+- `OMDirectRuntimeBackend.simulate(...)` remains the lower-level explicit path;
+- repeated OpenModelica `val(...)` remains the primary extraction mechanism;
+- result-file parsing remains secondary/deferred;
+- optional metadata querying remains failure-tolerant;
+- direct OM and FMU/FMPy execution remain separate paths.
+
+Phase 22I recommends that future direct OM simulation options be explicit,
+allowlisted, provenance-recorded fields rather than arbitrary OpenModelica
+command strings. It also concludes that direct OM input trajectories require
+Modelica-specific design because they may depend on tables,
+`CombiTimeTable`, external files, wrapper models, redeclarations, or model
+changes.
+
+The roadmap recommendation from Phase 22I is to continue directly to Phase 23:
+External Stochastic Population Design. Direct OM batch execution, per-case
+working directories, result-file collision policy, timeout policy, and parallel
+execution safety remain non-blocking implementation debt for a later prototype.

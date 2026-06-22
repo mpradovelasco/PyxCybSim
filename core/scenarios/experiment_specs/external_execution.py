@@ -1,0 +1,792 @@
+"""Explicit external .experimentspec preparation and execution.
+
+This module is intentionally separate from the internal scenario lowering and
+execution path.  External declarations lower to external descriptors and run
+through ``core.models_mo`` contracts; they are never converted into StudyPlan,
+RunOutcome, ResultCase, or SimResult objects.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, Literal
+
+import pandas as pd
+
+from core.models_mo.external_adapter import ExternalSimulationOutcome, ExternalVariableRef
+from core.models_mo.external_dataset_bridge import (
+    ExternalBridgedDatasetArtifact,
+    ExternalDatasetBridgeSpec,
+    ExternalIdentityBridgeSpec,
+    ExternalVariableBridgeSpec,
+    external_outcomes_to_bridged_dataset_artifact,
+)
+from core.models_mo.external_pk_exports import (
+    ExternalDoseTableSpec,
+    ExternalNONMEMExportArtifact,
+    ExternalNONMEMExportSpec,
+    ExternalObservationMapping,
+    ExternalPKNCAExportArtifact,
+    ExternalPKNCAExportSpec,
+    build_external_nonmem_dataset,
+    build_external_pknca_tables,
+)
+from core.models_mo.external_runner import run_fmu_external
+from core.models_mo.om_runtime import OMVariableRequest, OMSimulationRequest, run_om_external
+
+from .diagnostics import ExperimentSpecError, ExperimentSpecValidationError
+from .ir import (
+    ExternalBackendKind,
+    ExternalDoseSourceDecl,
+    ExternalExperimentDecl,
+    ExternalModelRefDecl,
+    ExternalPKExportDecl,
+    ExternalRuntimeDecl,
+    ExternalVariableDecl,
+    ExperimentSpec,
+)
+from .parser import parse_experiment_spec, parse_experiment_spec_file
+from .validator import raise_for_invalid_experiment_spec
+
+
+ExternalExperimentDiagnosticSeverity = Literal["info", "warning", "error"]
+
+
+class ExperimentSpecExternalExecutionError(ExperimentSpecError):
+    """Raised when an external .experimentspec cannot be prepared or executed."""
+
+
+@dataclass(frozen=True)
+class LoweredExternalVariableSpec:
+    """Prepared external variable request, independent of backend execution."""
+
+    name: str
+    source: str
+    alias: str | None = None
+    role: str = "unknown"
+    required: bool = True
+    unit: str | None = None
+    unit_source: str = "unknown"
+    description: str | None = None
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+    @property
+    def output_name(self) -> str:
+        """Name used by bridged external tables."""
+
+        return self.alias or self.name
+
+    def as_external_variable_ref(self) -> ExternalVariableRef:
+        """Return the FMU/external-runner variable request representation."""
+
+        return ExternalVariableRef(
+            external_name=self.source,
+            name=self.output_name,
+            role=_external_role(self.role),
+            unit=self.unit,
+            description=self.description,
+            provenance={
+                "declared_name": self.name,
+                "unit_source": self.unit_source,
+                **dict(self.metadata),
+            },
+            required=self.required,
+        )
+
+    def as_om_variable_request(self) -> OMVariableRequest:
+        """Return the direct OpenModelica variable request representation."""
+
+        return OMVariableRequest(
+            name=self.source,
+            alias=self.output_name,
+            unit=self.unit,
+            unit_source=self.unit_source,
+            required=self.required,
+            role=_om_role(self.role),
+            description=self.description,
+            metadata=dict(self.metadata),
+            provenance={
+                "declared_name": self.name,
+                "unit_source": self.unit_source,
+            },
+        )
+
+
+@dataclass(frozen=True)
+class LoweredExternalModelSpec:
+    """Prepared external model reference."""
+
+    backend: ExternalBackendKind
+    model_id: str | None = None
+    fmu_path: str | None = None
+    model_class: str | None = None
+    package_path: str | None = None
+    library_paths: tuple[str, ...] = ()
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "library_paths", tuple(self.library_paths))
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+
+@dataclass(frozen=True)
+class LoweredExternalRuntimeSpec:
+    """Prepared single-run external runtime settings."""
+
+    start_time: float
+    stop_time: float
+    number_of_intervals: int | None = None
+    output_interval: float | None = None
+    time_unit: str | None = None
+    tolerance: float | None = None
+    solver: str | None = None
+    result_file: str | None = None
+    result_format: str | None = None
+    variable_filter: str | None = None
+    working_directory: str | None = None
+    timeout_seconds: float | None = None
+    cleanup_policy: str | None = None
+    query_variable_metadata: bool = False
+    parameter_overrides: Mapping[str, Any] = field(default_factory=dict)
+    start_value_overrides: Mapping[str, Any] = field(default_factory=dict)
+    backend_options: Mapping[str, Any] = field(default_factory=dict)
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "parameter_overrides", MappingProxyType(dict(self.parameter_overrides)))
+        object.__setattr__(self, "start_value_overrides", MappingProxyType(dict(self.start_value_overrides)))
+        object.__setattr__(self, "backend_options", MappingProxyType(dict(self.backend_options)))
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+
+@dataclass(frozen=True)
+class LoweredExternalDoseSourceSpec:
+    """Prepared explicit dose/event table source for table-only exports."""
+
+    name: str
+    source: str = "table"
+    table: str | None = None
+    file: str | None = None
+    id_column: str = "ID"
+    time_column: str = "TIME"
+    amount_column: str = "AMT"
+    cmt_column: str | None = None
+    unit: str | None = None
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+
+@dataclass(frozen=True)
+class LoweredExternalPKExportSpec:
+    """Prepared table-only PK export declaration."""
+
+    name: str
+    kind: str
+    observation_variable: str
+    dose_source: str | None = None
+    concentration_column: str = "CONC"
+    dv_column: str = "DV"
+    cmt: int | None = None
+    require_cmt: bool = False
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+
+
+@dataclass(frozen=True)
+class LoweredExternalExperiment:
+    """Prepared external experiment descriptor for exactly one external run."""
+
+    spec: ExperimentSpec
+    model: LoweredExternalModelSpec
+    runtime: LoweredExternalRuntimeSpec
+    variables: tuple[LoweredExternalVariableSpec, ...]
+    dose_sources: tuple[LoweredExternalDoseSourceSpec, ...] = ()
+    exports: tuple[LoweredExternalPKExportSpec, ...] = ()
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "variables", tuple(self.variables))
+        object.__setattr__(self, "dose_sources", tuple(self.dose_sources))
+        object.__setattr__(self, "exports", tuple(self.exports))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
+class ExternalExperimentDiagnostic:
+    """Structured diagnostic emitted by explicit external execution."""
+
+    stage: str
+    message: str
+    severity: ExternalExperimentDiagnosticSeverity = "error"
+    source: str | None = None
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.severity not in {"info", "warning", "error"}:
+            raise ValueError("severity must be 'info', 'warning', or 'error'.")
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
+class ExternalExperimentRunResult:
+    """Result of an explicit external .experimentspec single-run execution."""
+
+    spec: ExperimentSpec
+    lowered: LoweredExternalExperiment
+    outcome: ExternalSimulationOutcome | None = None
+    dataset_artifact: ExternalBridgedDatasetArtifact | None = None
+    export_artifacts: Mapping[str, ExternalPKNCAExportArtifact | ExternalNONMEMExportArtifact] = field(
+        default_factory=dict
+    )
+    diagnostics: tuple[ExternalExperimentDiagnostic, ...] = ()
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "export_artifacts", MappingProxyType(dict(self.export_artifacts)))
+        object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+    @property
+    def success(self) -> bool:
+        """Return whether the external run produced a successful outcome and no error diagnostics."""
+
+        outcome_success = self.outcome.success if self.outcome is not None else False
+        return outcome_success and not any(item.severity == "error" for item in self.diagnostics)
+
+
+FMURunner = Callable[..., ExternalSimulationOutcome]
+OMRunner = Callable[..., ExternalSimulationOutcome]
+
+
+def prepare_external_experiment(
+    spec_or_text: ExperimentSpec | str,
+    *,
+    source_name: str | None = None,
+    validate: bool = True,
+) -> LoweredExternalExperiment:
+    """Parse when needed, validate, and prepare an external experiment descriptor."""
+
+    spec = _coerce_spec(spec_or_text, source_name=source_name)
+    if spec.external is None:
+        raise ExperimentSpecExternalExecutionError(
+            "External execution requires VERSION: 1.1 with EXTERNAL_* declarations."
+        )
+    if validate:
+        try:
+            raise_for_invalid_experiment_spec(spec)
+        except ExperimentSpecValidationError:
+            raise
+        except Exception as exc:  # pragma: no cover - defensive compatibility
+            raise ExperimentSpecExternalExecutionError(str(exc)) from exc
+    return _lower_external_experiment(spec, spec.external)
+
+
+def lower_external_experiment_spec(
+    spec: ExperimentSpec,
+    *,
+    validate: bool = True,
+) -> LoweredExternalExperiment:
+    """Lower an already parsed external experiment spec into external descriptors."""
+
+    return prepare_external_experiment(spec, validate=validate)
+
+
+def run_external_experiment_spec(
+    spec_or_text: ExperimentSpec | str,
+    *,
+    source_name: str | None = None,
+    validate: bool = True,
+    fmu_runner: FMURunner | None = None,
+    om_runner: OMRunner | None = None,
+    dose_tables: Mapping[str, pd.DataFrame] | None = None,
+    build_dataset: bool = True,
+    build_exports: bool = True,
+) -> ExternalExperimentRunResult:
+    """Execute exactly one declared external model run through explicit external contracts."""
+
+    lowered = prepare_external_experiment(spec_or_text, source_name=source_name, validate=validate)
+    outcome = _run_single_external(lowered, fmu_runner=fmu_runner, om_runner=om_runner)
+    dataset_artifact = (
+        _build_default_dataset_artifact(lowered, outcome) if build_dataset else None
+    )
+    export_artifacts = (
+        _build_export_artifacts(lowered, dataset_artifact, dose_tables=dose_tables)
+        if build_exports and lowered.exports
+        else {}
+    )
+    diagnostics = tuple(
+        ExternalExperimentDiagnostic(
+            stage="runtime",
+            message=diagnostic.message,
+            severity=diagnostic.severity,
+            source=diagnostic.source,
+            provenance={"backend": diagnostic.backend},
+        )
+        for diagnostic in outcome.diagnostics
+    )
+    return ExternalExperimentRunResult(
+        spec=lowered.spec,
+        lowered=lowered,
+        outcome=outcome,
+        dataset_artifact=dataset_artifact,
+        export_artifacts=export_artifacts,
+        diagnostics=diagnostics,
+        provenance={
+            **dict(lowered.provenance),
+            "entry_point": "run_external_experiment_spec",
+            "single_run_only": True,
+        },
+    )
+
+
+def run_external_experiment_spec_file(
+    path: str | Path,
+    *,
+    validate: bool = True,
+    fmu_runner: FMURunner | None = None,
+    om_runner: OMRunner | None = None,
+    dose_tables: Mapping[str, pd.DataFrame] | None = None,
+    build_dataset: bool = True,
+    build_exports: bool = True,
+) -> ExternalExperimentRunResult:
+    """Read and execute one external .experimentspec file explicitly."""
+
+    spec = parse_experiment_spec_file(path)
+    return run_external_experiment_spec(
+        spec,
+        validate=validate,
+        fmu_runner=fmu_runner,
+        om_runner=om_runner,
+        dose_tables=dose_tables,
+        build_dataset=build_dataset,
+        build_exports=build_exports,
+    )
+
+
+def _coerce_spec(spec_or_text: ExperimentSpec | str, *, source_name: str | None) -> ExperimentSpec:
+    if isinstance(spec_or_text, ExperimentSpec):
+        return spec_or_text
+    if isinstance(spec_or_text, str):
+        return parse_experiment_spec(spec_or_text, source_name=source_name)
+    raise TypeError("spec_or_text must be an ExperimentSpec or .experimentspec text.")
+
+
+def _lower_external_experiment(
+    spec: ExperimentSpec,
+    external: ExternalExperimentDecl,
+) -> LoweredExternalExperiment:
+    runtime = _lower_runtime(external.runtime)
+    return LoweredExternalExperiment(
+        spec=spec,
+        model=_lower_model(external.model),
+        runtime=runtime,
+        variables=tuple(_lower_variable(variable) for variable in external.variables),
+        dose_sources=tuple(_lower_dose_source(source) for source in external.dose_sources),
+        exports=tuple(_lower_pk_export(export) for export in external.exports),
+        provenance={
+            "experimentspec_name": spec.name,
+            "experimentspec_version": spec.version,
+            "external_execution_scope": "single_run",
+            "parser_branch": "external",
+        },
+    )
+
+
+def _lower_model(model: ExternalModelRefDecl) -> LoweredExternalModelSpec:
+    return LoweredExternalModelSpec(
+        backend=model.backend,
+        model_id=model.model_id,
+        fmu_path=model.fmu_path,
+        model_class=model.model_class,
+        package_path=model.package_path,
+        library_paths=tuple(model.library_paths),
+        metadata=dict(model.metadata),
+    )
+
+
+def _lower_runtime(runtime: ExternalRuntimeDecl) -> LoweredExternalRuntimeSpec:
+    start_time = _required_float(runtime.start_time, "EXTERNAL_RUNTIME start_time")
+    stop_time = _required_float(runtime.stop_time, "EXTERNAL_RUNTIME stop_time")
+    number_of_intervals = _optional_int(runtime.number_of_intervals, "EXTERNAL_RUNTIME number_of_intervals")
+    output_interval = _optional_float(runtime.output_interval, "EXTERNAL_RUNTIME output_interval")
+    if output_interval is None and number_of_intervals is not None and number_of_intervals > 0:
+        output_interval = (stop_time - start_time) / float(number_of_intervals)
+    return LoweredExternalRuntimeSpec(
+        start_time=start_time,
+        stop_time=stop_time,
+        number_of_intervals=number_of_intervals,
+        output_interval=output_interval,
+        time_unit=runtime.time_unit,
+        tolerance=_optional_float(runtime.tolerance, "EXTERNAL_RUNTIME tolerance"),
+        solver=runtime.solver,
+        result_file=runtime.result_file,
+        result_format=runtime.result_format,
+        variable_filter=runtime.variable_filter,
+        working_directory=runtime.working_directory,
+        timeout_seconds=_optional_float(runtime.timeout_seconds, "EXTERNAL_RUNTIME timeout_seconds"),
+        cleanup_policy=runtime.cleanup_policy,
+        query_variable_metadata=runtime.query_variable_metadata,
+        parameter_overrides=dict(runtime.parameter_overrides),
+        start_value_overrides=dict(runtime.start_value_overrides),
+        backend_options=dict(runtime.backend_options),
+        metadata=dict(runtime.metadata),
+    )
+
+
+def _lower_variable(variable: ExternalVariableDecl) -> LoweredExternalVariableSpec:
+    return LoweredExternalVariableSpec(
+        name=variable.name,
+        source=variable.source,
+        alias=variable.alias,
+        role=variable.role,
+        required=variable.required,
+        unit=variable.unit,
+        unit_source=variable.unit_source or ("request" if variable.unit is not None else "unknown"),
+        description=variable.description,
+        metadata=dict(variable.metadata),
+    )
+
+
+def _lower_dose_source(source: ExternalDoseSourceDecl) -> LoweredExternalDoseSourceSpec:
+    return LoweredExternalDoseSourceSpec(
+        name=source.name,
+        source=source.source,
+        table=source.table,
+        file=source.file,
+        id_column=source.id_column,
+        time_column=source.time_column,
+        amount_column=source.amount_column,
+        cmt_column=source.cmt_column,
+        unit=source.unit,
+        metadata=dict(source.metadata),
+    )
+
+
+def _lower_pk_export(export: ExternalPKExportDecl) -> LoweredExternalPKExportSpec:
+    if not export.observation_variable:
+        raise ExperimentSpecExternalExecutionError(
+            f"External export {export.name!r} requires observation_variable."
+        )
+    return LoweredExternalPKExportSpec(
+        name=export.name,
+        kind=export.kind,
+        observation_variable=export.observation_variable,
+        dose_source=export.dose_source,
+        concentration_column=export.concentration_column,
+        dv_column=export.dv_column,
+        cmt=_optional_int(export.cmt, f"EXTERNAL_EXPORTS {export.name!r} cmt"),
+        require_cmt=export.require_cmt,
+        metadata=dict(export.metadata),
+    )
+
+
+def _run_single_external(
+    lowered: LoweredExternalExperiment,
+    *,
+    fmu_runner: FMURunner | None,
+    om_runner: OMRunner | None,
+) -> ExternalSimulationOutcome:
+    if lowered.model.backend is ExternalBackendKind.FMU:
+        return _run_fmu(lowered, runner=fmu_runner or run_fmu_external)
+    if lowered.model.backend is ExternalBackendKind.OPENMODELICA:
+        return _run_om(lowered, runner=om_runner or run_om_external)
+    raise ExperimentSpecExternalExecutionError(
+        f"Unsupported external backend {lowered.model.backend!r}."
+    )
+
+
+def _run_fmu(lowered: LoweredExternalExperiment, *, runner: FMURunner) -> ExternalSimulationOutcome:
+    if not lowered.model.fmu_path:
+        raise ExperimentSpecExternalExecutionError("FMU external execution requires fmu_path.")
+    runtime = lowered.runtime
+    backend_options = _backend_options(runtime)
+    return runner(
+        lowered.model.fmu_path,
+        start_time=runtime.start_time,
+        stop_time=runtime.stop_time,
+        output_interval=runtime.output_interval,
+        requested_outputs=tuple(variable.as_external_variable_ref() for variable in lowered.variables),
+        parameter_overrides=dict(runtime.parameter_overrides),
+        start_value_overrides=dict(runtime.start_value_overrides),
+        backend_options=backend_options,
+        label=lowered.model.model_id or Path(lowered.model.fmu_path).stem,
+        provenance=_runtime_provenance(lowered),
+    )
+
+
+def _run_om(lowered: LoweredExternalExperiment, *, runner: OMRunner) -> ExternalSimulationOutcome:
+    if not lowered.model.model_class:
+        raise ExperimentSpecExternalExecutionError("Direct OM external execution requires model_class.")
+    runtime = lowered.runtime
+    request = OMSimulationRequest(
+        model_class=lowered.model.model_class,
+        variables=tuple(variable.as_om_variable_request() for variable in lowered.variables),
+        start_time=runtime.start_time,
+        stop_time=runtime.stop_time,
+        number_of_intervals=runtime.number_of_intervals,
+        output_interval=None if runtime.number_of_intervals is not None else runtime.output_interval,
+        time_unit=runtime.time_unit,
+        parameter_overrides=dict(runtime.parameter_overrides),
+        start_value_overrides=dict(runtime.start_value_overrides),
+        simulation_options=_om_simulation_options(runtime),
+        working_directory=runtime.working_directory,
+        result_prefix=runtime.result_file,
+        cybsim_package=lowered.model.package_path,
+        query_variable_metadata=runtime.query_variable_metadata,
+        metadata={
+            **dict(runtime.metadata),
+            "ID": lowered.spec.name,
+        },
+        provenance=_runtime_provenance(lowered),
+        label=lowered.model.model_id or lowered.model.model_class,
+    )
+    return runner(request)
+
+
+def _runtime_provenance(lowered: LoweredExternalExperiment) -> dict[str, Any]:
+    return {
+        **dict(lowered.provenance),
+        "case_metadata": {
+            "ID": lowered.spec.name,
+            "case_id": lowered.spec.name,
+            "experimentspec": lowered.spec.name,
+            "backend": lowered.model.backend.value,
+            "model": lowered.model.model_id or lowered.model.model_class or lowered.model.fmu_path,
+        },
+    }
+
+
+def _backend_options(runtime: LoweredExternalRuntimeSpec) -> dict[str, Any]:
+    options = dict(runtime.backend_options)
+    if runtime.solver is not None:
+        options.setdefault("solver", runtime.solver)
+    if runtime.tolerance is not None:
+        options.setdefault("tolerance", runtime.tolerance)
+    if runtime.timeout_seconds is not None:
+        options.setdefault("timeout_seconds", runtime.timeout_seconds)
+    if runtime.result_format is not None:
+        options.setdefault("result_format", runtime.result_format)
+    if runtime.cleanup_policy is not None:
+        options.setdefault("cleanup_policy", runtime.cleanup_policy)
+    return options
+
+
+def _om_simulation_options(runtime: LoweredExternalRuntimeSpec) -> dict[str, Any]:
+    options = _backend_options(runtime)
+    if runtime.variable_filter is not None:
+        options.setdefault("variableFilter", runtime.variable_filter)
+    return options
+
+
+def _build_default_dataset_artifact(
+    lowered: LoweredExternalExperiment,
+    outcome: ExternalSimulationOutcome,
+) -> ExternalBridgedDatasetArtifact:
+    bridge_spec = ExternalDatasetBridgeSpec(
+        variables=tuple(
+            ExternalVariableBridgeSpec(
+                external_name=variable.source,
+                target_name=variable.output_name,
+                role=variable.role,
+                source_unit=variable.unit,
+                label=variable.output_name,
+                description=variable.description,
+                required=variable.required,
+                metadata={
+                    "declared_name": variable.name,
+                    "unit_source": variable.unit_source,
+                },
+            )
+            for variable in lowered.variables
+        ),
+        identity=ExternalIdentityBridgeSpec(id_from_metadata="ID", allow_case_idx_fallback=True),
+        metadata_columns=("case_id", "experimentspec", "backend", "model"),
+        provenance={
+            "source": "external_experimentspec_default_bridge",
+            "experimentspec_name": lowered.spec.name,
+        },
+    )
+    return external_outcomes_to_bridged_dataset_artifact((outcome,), bridge_spec)
+
+
+def _build_export_artifacts(
+    lowered: LoweredExternalExperiment,
+    dataset_artifact: ExternalBridgedDatasetArtifact | None,
+    *,
+    dose_tables: Mapping[str, pd.DataFrame] | None,
+) -> dict[str, ExternalPKNCAExportArtifact | ExternalNONMEMExportArtifact]:
+    if dataset_artifact is None:
+        raise ExperimentSpecExternalExecutionError(
+            "External PK exports require a bridged external long table."
+        )
+    dose_source_by_name = {source.name: source for source in lowered.dose_sources}
+    artifacts: dict[str, ExternalPKNCAExportArtifact | ExternalNONMEMExportArtifact] = {}
+    for export in lowered.exports:
+        dose_source = dose_source_by_name.get(export.dose_source or "")
+        dose_table = _resolve_dose_table(export, dose_source, dose_tables)
+        if export.kind == "pknca":
+            artifacts[export.name] = build_external_pknca_tables(
+                dataset_artifact.long_dataframe,
+                _pknca_export_spec(export, dose_source),
+                dose_table=dose_table,
+            )
+        elif export.kind == "nonmem":
+            artifacts[export.name] = build_external_nonmem_dataset(
+                dataset_artifact.long_dataframe,
+                _nonmem_export_spec(export, dose_source),
+                dose_table=dose_table,
+            )
+        else:
+            raise ExperimentSpecExternalExecutionError(
+                f"Unsupported external PK export kind {export.kind!r}."
+            )
+    return artifacts
+
+
+def _resolve_dose_table(
+    export: LoweredExternalPKExportSpec,
+    dose_source: LoweredExternalDoseSourceSpec | None,
+    dose_tables: Mapping[str, pd.DataFrame] | None,
+) -> pd.DataFrame | None:
+    if export.dose_source is None:
+        raise ExperimentSpecExternalExecutionError(
+            f"External export {export.name!r} requires an explicit dose_source for execution."
+        )
+    if dose_source is None:
+        raise ExperimentSpecExternalExecutionError(
+            f"External export {export.name!r} references unknown dose_source {export.dose_source!r}."
+        )
+    tables = dose_tables or {}
+    candidates = tuple(
+        value
+        for value in (dose_source.name, dose_source.table)
+        if value is not None and value != ""
+    )
+    for key in candidates:
+        if key in tables:
+            return tables[key]
+    raise ExperimentSpecExternalExecutionError(
+        f"External export {export.name!r} requires dose table {dose_source.table or dose_source.name!r}."
+    )
+
+
+def _pknca_export_spec(
+    export: LoweredExternalPKExportSpec,
+    dose_source: LoweredExternalDoseSourceSpec | None,
+) -> ExternalPKNCAExportSpec:
+    return ExternalPKNCAExportSpec(
+        observation=ExternalObservationMapping(
+            source_variable=export.observation_variable,
+            output_column=export.concentration_column,
+            cmt=export.cmt,
+            metadata=dict(export.metadata),
+        ),
+        dose=_dose_table_spec(dose_source),
+        concentration_column=export.concentration_column,
+        metadata_columns=("case_id",),
+        provenance={"experimentspec_export": export.name},
+    )
+
+
+def _nonmem_export_spec(
+    export: LoweredExternalPKExportSpec,
+    dose_source: LoweredExternalDoseSourceSpec | None,
+) -> ExternalNONMEMExportSpec:
+    return ExternalNONMEMExportSpec(
+        observations=(
+            ExternalObservationMapping(
+                source_variable=export.observation_variable,
+                output_column=export.dv_column,
+                cmt=export.cmt,
+                metadata=dict(export.metadata),
+            ),
+        ),
+        dose=_dose_table_spec(dose_source),
+        require_cmt=export.require_cmt,
+        metadata_columns=("case_id",),
+        provenance={"experimentspec_export": export.name},
+    )
+
+
+def _dose_table_spec(dose_source: LoweredExternalDoseSourceSpec | None) -> ExternalDoseTableSpec:
+    if dose_source is None:
+        return ExternalDoseTableSpec()
+    return ExternalDoseTableSpec(
+        id_column=dose_source.id_column,
+        time_column=dose_source.time_column,
+        dose_column=dose_source.amount_column,
+        amount_column=dose_source.amount_column,
+        cmt_column=dose_source.cmt_column,
+        fixed_cmt=None if dose_source.cmt_column is not None else None,
+        dose_unit_column=None,
+        amount_unit_column=None,
+        metadata_columns=("case_id",),
+    )
+
+
+def _required_float(value: Any, label: str) -> float:
+    if value is None:
+        raise ExperimentSpecExternalExecutionError(f"{label} is required for external execution.")
+    parsed = _optional_float(value, label)
+    if parsed is None:
+        raise ExperimentSpecExternalExecutionError(f"{label} is required for external execution.")
+    return parsed
+
+
+def _optional_float(value: Any, label: str) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise ExperimentSpecExternalExecutionError(f"{label} must be numeric.") from exc
+
+
+def _optional_int(value: Any, label: str) -> int | None:
+    if value is None:
+        return None
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ExperimentSpecExternalExecutionError(f"{label} must be an integer.") from exc
+    return parsed
+
+
+def _external_role(role: str) -> str:
+    normalized = role.lower()
+    if normalized == "observable":
+        return "output"
+    if normalized in {"time", "state", "output", "input", "parameter", "local", "unknown"}:
+        return normalized
+    return "unknown"
+
+
+def _om_role(role: str) -> str:
+    return _external_role(role)
+
+
+__all__ = [
+    "ExperimentSpecExternalExecutionError",
+    "ExternalExperimentDiagnostic",
+    "ExternalExperimentRunResult",
+    "LoweredExternalDoseSourceSpec",
+    "LoweredExternalExperiment",
+    "LoweredExternalModelSpec",
+    "LoweredExternalPKExportSpec",
+    "LoweredExternalRuntimeSpec",
+    "LoweredExternalVariableSpec",
+    "lower_external_experiment_spec",
+    "prepare_external_experiment",
+    "run_external_experiment_spec",
+    "run_external_experiment_spec_file",
+]

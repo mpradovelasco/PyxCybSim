@@ -354,8 +354,9 @@ contracts.
   dependency-safe.
 - PyFMI can remain documented as a possible future backend only. It should not
   become a dependency or backend without a separate approval phase.
-- OpenModelica direct simulation remains unimplemented. The current OMPython
-  layer is a source/control layer, not a simulation engine.
+- Direct OpenModelica simulation now has a minimal external runtime prototype
+  in `core.models_mo.om_runtime`. Metadata/result-file extraction remains
+  intentionally conservative and is designed separately from FMU execution.
 
 ## Recommended Next Phases
 
@@ -380,8 +381,33 @@ The remaining roadmap is now standalone-external first:
 9. Phase 22A: minimal external time-series metrics prototype.
 10. Phase 22B: rebuild OpenModelica/FMU tutorial notebooks after the prototype
     validates the public metric artifact shape.
-11. Phase 23: book documentation integration.
-12. Phase 24: final audit and cleanup.
+11. Phase 22F: direct OM runtime tutorial migration and gated CybSim smoke.
+12. Phase 22G: direct OM runtime metadata and result extraction design.
+    Designed in
+    `doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`.
+13. Phase 22H: direct OM runtime metadata and result extraction prototype.
+    Implemented in `core.models_mo.om_runtime`,
+    `core.models_mo._om_metadata`, and `core.models_mo._om_result_files`.
+14. Phase 22I: direct OM runtime execution options, inputs, and batch design.
+    Designed in
+    `doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`.
+15. Phase 23: external stochastic population design.
+    Designed in `doc/pyxcybsim_external_stochastic_population_design.md`.
+16. Phase 24: external stochastic population prototype. Implemented in
+    `core.models_mo.external_stochastic_population`.
+17. Optional Phase 24A: direct OM sequential options/case/batch prototype.
+18. Optional Phase 24B: direct OM input trajectories / table-input design.
+19. Optional Phase 24C: direct OM input trajectories prototype, only if needed.
+20. Phase 25: external PKNCA/NONMEM export design. Designed in
+    `doc/pyxcybsim_external_pknca_nonmem_export_design.md`.
+21. Phase 26: external PKNCA/NONMEM export prototype. Implemented in
+    `core.models_mo.external_pk_exports`.
+22. Phase 27: external `.experimentspec` integration design.
+23. Phase 28: external `.experimentspec` parser/IR/validation prototype.
+24. Phase 29: external `.experimentspec` execution prototype.
+25. Phase 30: tutorial refresh and external `.experimentspec` example.
+26. Phase 31: book documentation integration.
+27. Phase 32: final external layer audit and cleanup.
 
 ## Phase 14 Implementation Note
 
@@ -550,11 +576,13 @@ FMU path:
     -> dataset bridge / metrics / trajectory plot
 ```
 
-Direct OpenModelica simulation remains notebook-local through
+At Phase 22C, direct OpenModelica simulation was still notebook-local through
 `OMSessionController.send(...)`; no `simulate_model(...)`, `evaluate_variable`
-wrapper, scenario engine, or OpenModelica result abstraction was added. The
-notebook guards OMPython, OpenModelica, `CybSim/package.mo`, class existence,
-simulation success, and variable extraction before plotting.
+wrapper, scenario engine, or OpenModelica result abstraction was added. This
+historical state is superseded by Phase 22E/22F: `core.models_mo.om_runtime`
+now provides the direct OM runtime API, and the tutorial uses that API as its
+primary direct OM path. The low-level `send(...)` examples remain only for
+diagnostic/control use.
 
 The FMU folder audit found the current default recursive FMU search root is
 `core/models_mo/models`, while the default FMU export/output root is
@@ -604,11 +632,11 @@ unit provenance, and pure normalization into `ExternalSimulationOutcome`.
 
 Recommended future contracts include `OMVariableRequest`,
 `OMSimulationRequest`, `OMSimulationResult`, `OMSimulationDiagnostic`,
-`OMRuntimeCapabilities`, `OMDirectRuntimeBackend`, and `OMRuntimeError`. Units
-should follow the explicit precedence `openmodelica > user >
-modelica_si_default > unknown`, with `unit_source` provenance preserved per
-variable. Unit conversion remains the responsibility of
-`external_dataset_bridge`, not the direct OM runtime.
+`OMRuntimeCapabilities`, `OMDirectRuntimeBackend`, and `OMRuntimeError`.
+Phase 22H normalizes unit provenance toward `request`,
+`openmodelica_metadata`, `result_file_metadata`, `modelica_si_fallback`, and
+`unknown`, with compatibility for older request names. Unit conversion remains
+the responsibility of `external_dataset_bridge`, not the direct OM runtime.
 
 No scenario runner, `.experimentspec` integration, PyFMI backend, notebook
 compatibility shim, FMU API change, or `CybSim/` change was introduced.
@@ -646,3 +674,421 @@ rejected with `OMRuntimeError`.
 `run_om_external_case(...)` is an explicit OM-request-based helper. It does not
 consume the FMU-specific `ExternalCaseSpec` and does not alter the stable FMU
 runner APIs.
+
+## Phase 22F Direct OM Tutorial Migration and Gated Smoke Note
+
+Phase 22F migrated
+`experiments/tutorial/external_openmodelica_fmu_control_tutorial.ipynb` so the
+primary direct OpenModelica execution workflow uses the `core.models_mo`
+`om_runtime` API instead of notebook-local `simulate(...)` and `val(...)`
+commands.
+
+The tutorial now presents the direct OM API path as:
+
+```text
+OMVariableRequest
+  -> OMSimulationRequest
+  -> run_om_external(...)
+  -> ExternalSimulationOutcome
+  -> external_dataset_bridge
+  -> external_timeseries_metrics
+  -> matplotlib plot
+```
+
+The inspected `run_om_external(...)` contract returns an
+`ExternalSimulationOutcome` directly, so the notebook does not call
+`om_result_to_external_outcome(...)` a second time. The lower-level explicit
+conversion path remains documented as:
+
+```text
+OMDirectRuntimeBackend.simulate(...)
+  -> OMSimulationResult
+  -> om_result_to_external_outcome(...)
+  -> ExternalSimulationOutcome
+```
+
+Manual `OMSessionController.send(...)` remains only in the short
+OpenModelica diagnostic/control section.
+
+The real CybSim smoke targets:
+
+```text
+CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK
+```
+
+and requests:
+
+```text
+central.c[lvchems.MD] -> central_concentration
+```
+
+It skips cleanly if OMPython, OpenModelica, `CybSim/package.mo`, the target
+class, simulation execution, or requested variable extraction is unavailable.
+If the real smoke is skipped, the downstream bridge/metrics/plot section uses
+an explicitly labelled synthetic `ExternalSimulationOutcome`, keeping the
+book-friendly workflow executable.
+
+Unit policy for `central.c[lvchems.MD]` remains conservative: Phase 22F does
+not infer units from the variable name and does not add OpenModelica unit
+metadata querying. The tutorial request uses `unit=None` and
+`unit_source="unknown"` while preserving/exposing `unit_source` provenance when
+available. Unit conversion remains in `external_dataset_bridge`.
+
+The Ryu2022 FMU section remains a separate FMU/FMPy path:
+
+```text
+CybSim-derived Ryu2022 FMU
+  -> FMU/FMPy runtime
+  -> FMUSimulationResult
+  -> ExternalSimulationOutcome
+  -> dataset bridge
+  -> metrics
+  -> plot
+```
+
+Phase 22G designed direct OM metadata/result extraction, Phase 22H implemented
+the conservative metadata/provenance prototype, and Phase 22I designed direct
+OM execution options, input trajectories, and batch execution without
+implementing runtime features.
+
+Remaining direct OM implementation debt is still tracked separately:
+
+- result-file parsing and making result-file parsing primary remain deferred;
+- richer simulation options remain deferred until a safe allowlisted option
+  policy is prototyped;
+- input trajectories/external inputs remain deferred because they may require
+  Modelica-specific tables, `CombiTimeTable`, external files, wrapper models,
+  redeclarations, or model changes;
+- direct OM batch execution, `ExternalBatchSpec` relationship,
+  `ExternalExecutionPolicy` reuse/non-reuse, failure handling, per-case working
+  directories, result-file collision policy, timeout policy, and parallel
+  execution safety remain future prototype work.
+
+## Phase 22G Direct OM Metadata and Result Extraction Design Note
+
+Phase 22G added
+`doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`.
+It is a design-only phase and did not change production runtime code.
+
+The design identifies the current direct OM limitations:
+
+- values are extracted with repeated `val(...)` calls;
+- unit/displayUnit/quantity/comment/causality/variability metadata are not
+  reliably queried yet;
+- result files are recorded as paths but not parsed;
+- result-file lifecycle must handle Windows locks such as
+  `PermissionError [WinError 32] ... *_res.mat`;
+- direct OM batch execution and input trajectories remain out of scope.
+
+The recommended Phase 22H path is conservative: keep `val(...)` as the default
+extraction route, add metadata/provenance normalization and cleanup diagnostics
+behind private helpers, and treat result-file parsing as secondary unless a
+dependency-safe parser path proves robust. Direct OM and FMU/FMPy execution
+remain separate public paths.
+
+## Phase 22H Direct OM Metadata and Result Extraction Prototype Note
+
+Phase 22H implemented the accepted conservative subset of the Phase 22G design.
+
+Implemented:
+
+- `core.models_mo._om_metadata`, a private helper for normalized unit-source
+  provenance and optional fake-testable OpenModelica metadata queries;
+- `core.models_mo._om_result_files`, a private helper for result-file path,
+  format, source, ownership, and cleanup provenance;
+- optional `query_variable_metadata` support on direct OM requests and the
+  `run_om_external(...)` convenience path;
+- normalized new unit-source provenance values:
+  `request`, `openmodelica_metadata`, `result_file_metadata`,
+  `modelica_si_fallback`, and `unknown`;
+- compatibility for legacy request values such as `user`, `openmodelica`, and
+  `modelica_si_default`;
+- non-fatal cleanup diagnostics for runtime-owned temporary directories,
+  including Windows result-file locks reported as
+  `PermissionError [WinError 32]`;
+- fake tests covering request units, missing metadata, metadata query failure,
+  metadata conflict, result-file provenance, cleanup diagnostics, and unchanged
+  downstream bridge/metrics behavior.
+
+The primary direct OM extraction path remains OpenModelica `val(...)`.
+Result-file parsing remains deferred and secondary. Phase 22H does not add
+richer simulation options, input trajectories, direct OM batch execution,
+parallel execution, `ExternalBatchSpec` integration, `.experimentspec`
+integration, PyFMI support, or changes under `CybSim/`.
+
+## Phase 22I Direct OM Execution Options, Inputs, and Batch Design Note
+
+Phase 22I added
+`doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`.
+It is a design-only phase and does not change production runtime behavior.
+
+The design keeps direct OM execution single-run oriented after Phase 22H:
+`OMSimulationRequest` and `run_om_external(...)` remain the explicit direct OM
+API, values continue to come from `val(...)`, and result-file parsing remains
+secondary/deferred. Future richer simulation options should be explicit,
+allowlisted, provenance-recorded fields rather than arbitrary OpenModelica
+command strings. Direct OM input trajectories remain Modelica-specific design
+work because they may require `CombiTimeTable`, external table files, wrapper
+models, redeclarations, or model changes.
+
+Phase 22I recommends continuing directly to Phase 23, with guardrails: Phase 23
+must remain backend-neutral and must not require direct OM batch execution,
+direct OM input trajectories, parallel OM execution, `.experimentspec`
+execution, or conversion into internal `core.scenarios` runtime objects.
+
+## Phase 23 External Stochastic Population Design Note
+
+Phase 23 added `doc/pyxcybsim_external_stochastic_population_design.md`. It is
+a design-only phase and does not change production runtime or population code.
+
+The design keeps stochastic population support backend-neutral. It defines a
+future materialization-first path for random variables, deterministic
+covariates, parameter/start override rules, stable subject IDs, seed
+provenance, subject/case tables, and fake/request-level backend mappings.
+Execution remains separate from materialization.
+
+The mandatory Phase 23 roadmap decision is to continue directly to Phase 24:
+External Stochastic Population Prototype. Direct OM sequential batch execution,
+direct OM input trajectories, direct OM parallel execution, PKNCA/NONMEM
+export, and `.experimentspec` integration remain non-blocking debt and should
+not be required by the Phase 24 prototype.
+
+## Phase 24 External Stochastic Population Prototype Note
+
+Phase 24 implemented the conservative materialization-first stochastic
+population prototype in `core.models_mo.external_stochastic_population`.
+
+Implemented:
+
+- backend-neutral stochastic population dataclasses;
+- `fixed`, `normal`, `lognormal`, `uniform`, and `categorical` random
+  variables;
+- deterministic covariate materialization;
+- fixed, direct, multiplicative, and affine parameter/start-value rules;
+- stable subject IDs and case IDs;
+- reproducible SHA-256-derived per-subject/per-variable streams;
+- materialization records carrying population, subject, case, seed,
+  covariate, random-variable, parameter, start-value, metadata, and provenance
+  fields;
+- request-level mapping helpers for FMU-shaped `ExternalCaseSpec` and single
+  direct OM `OMSimulationRequest`.
+
+The Phase 24 prototype does not execute simulations, add direct OM batch
+execution, add direct OM input trajectories, add parallel OM execution,
+implement PKNCA/NONMEM export, integrate `.experimentspec`, import
+`core.scenarios`, add PyFMI support, or change `CybSim/`.
+
+The mandatory Phase 24 roadmap decision is to continue to Phase 25: External
+PKNCA/NONMEM Export Design. Direct OM execution debt remains non-blocking for
+that export-design phase.
+
+## Phase 25 External PKNCA/NONMEM Export Design Note
+
+Phase 25 designed table-only external PKNCA/NONMEM export support in
+`doc/pyxcybsim_external_pknca_nonmem_export_design.md`.
+
+The design recommends that Phase 26 consume bridged external long tables plus
+explicit observation-variable mappings, explicit dose/event sources, optional
+Phase 24 stochastic population materialization metadata, and conservative unit
+policies. It proposes PKNCA concentration/dose table artifacts and
+NONMEM-compatible event/observation datasets with CSV/JSON/manifest outputs
+through the existing external export style.
+
+The design does not add export implementation, R/PKNCA execution, NONMEM
+execution, NONMEM control streams, direct OM batch execution, direct OM input
+trajectories, real stochastic execution, `.experimentspec` integration,
+`core.scenarios` coupling, PyFMI support, or direct CybSim edits.
+
+The mandatory Phase 25 roadmap decision is to continue to Phase 26 — External
+PKNCA/NONMEM Export Prototype. Remaining direct OM execution debt and real
+stochastic execution debt are non-blocking for table-only export artifacts.
+
+## Phase 26 External PKNCA/NONMEM Export Prototype Note
+
+Phase 26 implemented the table-only external PKNCA/NONMEM export prototype in
+`core.models_mo.external_pk_exports`.
+
+Implemented:
+
+- `ExternalObservationMapping`;
+- `ExternalDoseTableSpec`;
+- `ExternalPKNCAExportSpec`;
+- `ExternalNONMEMExportSpec`;
+- `ExternalPKNCAExportArtifact`;
+- `ExternalNONMEMExportArtifact`;
+- `ExternalPKExportDiagnostic`;
+- `ExternalPKExportError`;
+- `build_external_pknca_tables(...)`;
+- `build_external_nonmem_dataset(...)`;
+- `write_external_pknca_export(...)`;
+- `write_external_nonmem_export(...)`;
+- `external_pk_export_paths(...)`.
+
+The prototype consumes bridged external long tables and explicit dose tables.
+It generates PKNCA-compatible concentration/dose tables and NONMEM-compatible
+event/observation datasets. It preserves selected population/covariate
+metadata, keeps dose/event inputs explicit, preserves units without broad unit
+conversion, requires or diagnoses CMT mappings according to the export spec,
+and writes deterministic CSV/JSON/manifest artifacts.
+
+The prototype does not call R/PKNCA, does not call NONMEM, does not generate
+NONMEM control streams, does not parse NONMEM results, does not implement
+direct OM batch execution or input trajectories, does not integrate
+`.experimentspec`, does not import `core.scenarios`, does not add PyFMI
+support, and does not change `CybSim/`.
+
+The mandatory Phase 26 roadmap decision is to continue to Phase 27 — External
+`.experimentspec` Integration Design. Remaining direct OM execution debt, real
+stochastic execution, R/PKNCA execution, NONMEM execution/control streams, and
+export hardening are non-blocking for that design phase.
+
+## Phase 27 External .experimentspec Integration Design Note
+
+Phase 27 designed external `.experimentspec` integration in
+`doc/pyxcybsim_external_experimentspec_integration_design.md`.
+
+The design keeps external execution explicit and separate from the current
+internal `.experimentspec` scenario path. The current `.experimentspec`
+implementation remains `VERSION: 1.0`, internal-engine oriented, and rejects
+`engine = modelica` as a reserved future extension. Phase 27 recommends a
+version-gated external branch, preferably `VERSION: 1.1`, with explicit blocks
+such as:
+
+- `EXTERNAL_MODEL`;
+- `EXTERNAL_RUNTIME`;
+- `EXTERNAL_VARIABLES`;
+- `EXTERNAL_POPULATION`;
+- `EXTERNAL_DATASETS`;
+- `EXTERNAL_METRICS`;
+- `EXTERNAL_EXPORTS`;
+- `EXTERNAL_DOSE_SOURCES`, when dose/event sources need a separate block.
+
+The proposed future IR should lower to external contracts such as
+`FMUSimulationRequest`, `OMSimulationRequest`,
+`ExternalStochasticPopulationSpec`, external dataset/metric descriptors,
+`ExternalPKNCAExportSpec`, and `ExternalNONMEMExportSpec`. It should not lower
+external declarations into internal `StudyPlan`, `SimResult`, `ResultCase`,
+`FailedCase`, or `RunOutcome` objects.
+
+Phase 27 did not modify parser, IR, validator, lowering, execution, notebooks,
+runtime code, or tests. It did not add direct OM batch execution, direct OM
+input trajectories, real stochastic execution, R/PKNCA execution, NONMEM
+execution/control streams/result parsing, `.experimentspec` implementation, or
+PyFMI support.
+
+The mandatory Phase 27 roadmap decision is to continue to Phase 28 — External
+`.experimentspec` Parser/IR/Validation Prototype. Blocking debt before Phase 28
+is none. Remaining direct OM execution debt, real stochastic execution,
+R/PKNCA/NONMEM execution, export hardening, and external execution remain
+non-blocking for parser/IR/static validation.
+
+## Phase 28 External .experimentspec Parser/IR/Validation Prototype Note
+
+Phase 28 implemented the first conservative external `.experimentspec`
+parser/IR/validation prototype in `core.scenarios.experiment_specs`.
+
+Implemented public declaration names:
+
+- `ExternalBackendKind`;
+- `ExternalModelRefDecl`;
+- `ExternalRuntimeDecl`;
+- `ExternalVariableDecl`;
+- `ExternalDoseSourceDecl`;
+- `ExternalPKExportDecl`;
+- `ExternalExperimentDecl`.
+
+Implemented parser subset:
+
+- `VERSION: 1.1` external branch gate;
+- `EXTERNAL_MODEL`;
+- `EXTERNAL_RUNTIME`;
+- `EXTERNAL_VARIABLES`;
+- `EXTERNAL_DOSE_SOURCES`;
+- `EXTERNAL_EXPORTS`.
+
+The parser preserves requested variable order, aliases, roles, required flags,
+units, unit-source strings, parameter overrides, start-value overrides,
+selected backend options, explicit dose-source declarations, and table-only
+PKNCA/NONMEM export declarations.
+
+Implemented validation:
+
+- external declarations require `VERSION: 1.1`;
+- external blocks in V1.0 are rejected;
+- unknown backend values are rejected;
+- FMU declarations require `fmu_path`;
+- direct OM/OpenModelica declarations require `model_class`;
+- requested variables are required and aliases must be unique;
+- variable roles and `unit_source` values are allowlisted;
+- runtime time settings are checked for simple coherence;
+- unsupported direct OM input-trajectory/batch/parallel backend options are
+  rejected;
+- PKNCA/NONMEM exports require explicit observation mappings;
+- NONMEM exports with `require_cmt = true` require explicit `cmt`;
+- export dose-source references must point at declared external dose sources.
+
+Phase 28 did not add external execution or inert external lowering descriptors.
+It added a defensive `lower_experiment_spec(...)` guard so external specs cannot
+enter the internal lowering/model-binding path accidentally.
+
+Phase 28 did not implement direct OM batch execution, direct OM input
+trajectories, direct OM parallel execution, real stochastic execution,
+R/PKNCA execution, NONMEM execution/control streams/result parsing, PyFMI
+support, or internal scenario runtime-object conversion.
+
+The mandatory Phase 28 roadmap decision is to continue to Phase 29 — External
+`.experimentspec` Execution Prototype. Blocking debt before Phase 29 is none
+for a conservative single-run explicit external execution prototype. Remaining
+direct OM batch/input/parallel debt, real stochastic execution, R/PKNCA/NONMEM
+execution, and export hardening remain non-blocking.
+
+## Phase 29 External .experimentspec Execution Prototype Note
+
+Phase 29 adds an explicit external `.experimentspec` execution prototype in
+`core.scenarios.experiment_specs.external_execution`.
+
+New public entry points:
+
+- `prepare_external_experiment(...)`;
+- `lower_external_experiment_spec(...)`;
+- `run_external_experiment_spec(...)`;
+- `run_external_experiment_spec_file(...)`.
+
+New prepared/result contracts:
+
+- `LoweredExternalExperiment`;
+- `LoweredExternalModelSpec`;
+- `LoweredExternalRuntimeSpec`;
+- `LoweredExternalVariableSpec`;
+- `LoweredExternalDoseSourceSpec`;
+- `LoweredExternalPKExportSpec`;
+- `ExternalExperimentRunResult`;
+- `ExternalExperimentDiagnostic`;
+- `ExperimentSpecExternalExecutionError`.
+
+The prototype is intentionally single-run only. FMU declarations map to the
+existing external FMU runner (`run_fmu_external(...)`) or to an injected fake
+runner in tests. Direct OM declarations map to `OMSimulationRequest` and
+`run_om_external(...)` or to an injected fake runner in tests.
+
+Variable declarations preserve source names, aliases, required flags, roles,
+units, and `unit_source` provenance. A default external dataset bridge artifact
+can be built from the `ExternalSimulationOutcome`, and table-only PKNCA/NONMEM
+exports can be constructed when the `.experimentspec` declares an explicit
+export and the caller supplies the referenced dose table.
+
+The internal `lower_experiment_spec(...)` guard remains active. External specs
+do not enter internal model binding, internal lowering, `run_study`,
+`run_plan`, `run_cases`, `StudyPlan`, `SimResult`, `ResultCase`, `FailedCase`,
+or `RunOutcome`.
+
+Phase 29 does not implement direct OM batch execution, direct OM input
+trajectories, direct OM parallel execution, real stochastic execution,
+R/PKNCA execution, NONMEM execution/control streams/result parsing, PyFMI
+support, or direct CybSim edits.
+
+The mandatory Phase 29 roadmap decision is to continue to Phase 30 — Tutorial
+Refresh and External `.experimentspec` Example. Blocking debt before Phase 30
+is none for a tutorial/example based on the explicit single-run path. Direct
+OM batch/input/parallel debt, real stochastic execution, R/NONMEM runtime work,
+and broader export hardening remain non-blocking.

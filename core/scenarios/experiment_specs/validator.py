@@ -29,6 +29,8 @@ from .ir import (
     DynamicStateJumpDecl,
     ExecutionMode,
     ExperimentEngine,
+    ExternalBackendKind,
+    ExternalExperimentDecl,
     ExperimentSpec,
     ExpressionDecl,
     IOVDistributionKind,
@@ -72,7 +74,19 @@ _SUPPORTED_DATASET_KINDS = {
 _SUPPORTED_SUMMARY_STATISTICS = {item.value for item in SummaryStatisticKind}
 _SUPPORTED_SUMMARY_VALUE_COLUMNS = {"VALUE", "OBS_VALUE"}
 _SCALAR_METADATA_TYPES = (str, int, float, bool)
-_SUPPORTED_VERSIONS = {"1.0"}
+_SUPPORTED_VERSIONS = {"1.0", "1.1"}
+_INTERNAL_VERSIONS = {"1.0"}
+_EXTERNAL_VERSION = "1.1"
+_EXTERNAL_VARIABLE_ROLES = {"observable", "state", "parameter", "input", "diagnostic"}
+_EXTERNAL_UNIT_SOURCES = {
+    "request",
+    "openmodelica_metadata",
+    "result_file_metadata",
+    "modelica_si_fallback",
+    "unknown",
+}
+_EXTERNAL_EXPORT_KINDS = {"pknca", "nonmem"}
+_EXTERNAL_DOSE_SOURCE_KINDS = {"table", "file", "inline"}
 _ABSOLUTE_DOSE_VERSIONS = {"1.0"}
 _POPULATION_VERSIONS = {"1.0"}
 _METRICS_VERSIONS = {"1.0"}
@@ -214,6 +228,10 @@ def validate_experiment_spec(spec: ExperimentSpec) -> ValidationReport:
 
     issues = _Issues(spec.source_name)
     _validate_top_level(spec, issues)
+    if spec.external is not None:
+        _validate_external_experiment(spec, issues)
+        _validate_metadata(spec.meta, "Experiment metadata", issues, section="META")
+        return ValidationReport(tuple(issues.items))
     _validate_model(spec, issues)
     _validate_units(spec, issues)
     _validate_time(spec, issues)
@@ -291,12 +309,22 @@ def _validate_top_level(spec: ExperimentSpec, issues: _Issues) -> None:
     _require_nonempty(spec.name, "Experiment name must be non-empty.", issues, "EXPERIMENT")
     if spec.version not in _SUPPORTED_VERSIONS:
         issues.error(
-            f"Experiment version {spec.version!r} is not supported; expected 1.0.",
+            f"Experiment version {spec.version!r} is not supported; expected 1.0 or 1.1.",
             section="VERSION",
         )
+    if spec.external is None and spec.version not in _INTERNAL_VERSIONS:
+        issues.error(
+            "VERSION: 1.1 is reserved for explicit external .experimentspec declarations.",
+            section="VERSION",
+        )
+    if spec.external is not None and spec.version != _EXTERNAL_VERSION:
+        issues.error("External declarations require VERSION: 1.1.", section="VERSION")
 
 
 def _validate_model(spec: ExperimentSpec, issues: _Issues) -> None:
+    if spec.model is None:
+        issues.error("MODEL is required for internal .experimentspec declarations.", section="MODEL")
+        return
     module = spec.model.module
     factory = spec.model.factory
     if _require_nonempty(
@@ -329,6 +357,9 @@ def _validate_model(spec: ExperimentSpec, issues: _Issues) -> None:
 
 
 def _validate_units(spec: ExperimentSpec, issues: _Issues) -> None:
+    if spec.units is None:
+        issues.error("UNITS is required for internal .experimentspec declarations.", section="UNITS")
+        return
     for label, value in (
         ("Time", spec.units.time),
         ("Amount", spec.units.amount),
@@ -343,6 +374,335 @@ def _validate_units(spec: ExperimentSpec, issues: _Issues) -> None:
             _require_nonempty(
                 value, f"{label} unit must be non-empty when declared.", issues, "UNITS"
             )
+
+
+def _validate_external_experiment(spec: ExperimentSpec, issues: _Issues) -> None:
+    external = spec.external
+    if external is None:
+        issues.error("External declaration is missing.", section="EXTERNAL")
+        return
+    _validate_external_model(external, issues)
+    _validate_external_runtime(external, issues)
+    _validate_external_variables(external, issues)
+    _validate_external_dose_sources(external, issues)
+    _validate_external_exports(external, issues)
+    _validate_metadata(external.metadata, "External metadata", issues, section="EXTERNAL")
+
+
+def _validate_external_model(external: ExternalExperimentDecl, issues: _Issues) -> None:
+    model = external.model
+    backend = _enum_value(model.backend)
+    if backend not in {item.value for item in ExternalBackendKind}:
+        issues.error(
+            f"Unsupported external backend {backend!r}; expected fmu or openmodelica.",
+            section="EXTERNAL_MODEL",
+        )
+    if model.model_id is not None:
+        _require_nonempty(
+            model.model_id,
+            "External model_id must be non-empty when declared.",
+            issues,
+            "EXTERNAL_MODEL",
+        )
+    if model.backend is ExternalBackendKind.FMU:
+        if _require_nonempty(
+            model.fmu_path,
+            "FMU external model requires fmu_path.",
+            issues,
+            "EXTERNAL_MODEL",
+        ) and str(model.fmu_path).strip().lower().endswith(".fmu") is False:
+            issues.error("FMU fmu_path should reference a .fmu file.", section="EXTERNAL_MODEL")
+        if model.model_class is not None:
+            issues.error(
+                "FMU external model must not declare model_class.",
+                section="EXTERNAL_MODEL",
+            )
+    if model.backend is ExternalBackendKind.OPENMODELICA:
+        _require_nonempty(
+            model.model_class,
+            "Direct OM external model requires model_class.",
+            issues,
+            "EXTERNAL_MODEL",
+        )
+        if model.fmu_path is not None:
+            issues.error(
+                "Direct OM external model must not declare fmu_path.",
+                section="EXTERNAL_MODEL",
+            )
+    if model.package_path is not None:
+        _require_nonempty(
+            model.package_path,
+            "External package_path must be non-empty when declared.",
+            issues,
+            "EXTERNAL_MODEL",
+        )
+    for path in model.library_paths:
+        _require_nonempty(
+            path, "External library_paths entries must be non-empty.", issues, "EXTERNAL_MODEL"
+        )
+    _validate_metadata(model.metadata, "External model metadata", issues, section="EXTERNAL_MODEL")
+
+
+def _validate_external_runtime(external: ExternalExperimentDecl, issues: _Issues) -> None:
+    runtime = external.runtime
+    if runtime.start_time is not None and _is_empty(runtime.start_time):
+        issues.error("EXTERNAL_RUNTIME start_time must be non-empty.", section="EXTERNAL_RUNTIME")
+    if runtime.stop_time is not None and _is_empty(runtime.stop_time):
+        issues.error("EXTERNAL_RUNTIME stop_time must be non-empty.", section="EXTERNAL_RUNTIME")
+    start = try_parse_leading_float(runtime.start_time)
+    stop = try_parse_leading_float(runtime.stop_time)
+    if start is not None and stop is not None and stop < start:
+        issues.error(
+            "EXTERNAL_RUNTIME stop_time must be greater than or equal to start_time.",
+            section="EXTERNAL_RUNTIME",
+        )
+    if (
+        runtime.number_of_intervals is not None
+        and is_nonnegative_integer_like(runtime.number_of_intervals) is False
+    ):
+        issues.error(
+            "EXTERNAL_RUNTIME number_of_intervals must be a non-negative integer.",
+            section="EXTERNAL_RUNTIME",
+        )
+    if runtime.output_interval is not None and is_positive_source_quantity(runtime.output_interval) is False:
+        issues.error(
+            "EXTERNAL_RUNTIME output_interval must have a positive numeric magnitude.",
+            section="EXTERNAL_RUNTIME",
+        )
+    if runtime.timeout_seconds is not None and is_positive_source_quantity(runtime.timeout_seconds) is False:
+        issues.error(
+            "EXTERNAL_RUNTIME timeout_seconds must have a positive numeric magnitude.",
+            section="EXTERNAL_RUNTIME",
+        )
+    if runtime.tolerance is not None and is_positive_source_quantity(runtime.tolerance) is False:
+        issues.error(
+            "EXTERNAL_RUNTIME tolerance must have a positive numeric magnitude.",
+            section="EXTERNAL_RUNTIME",
+        )
+    if not isinstance(runtime.query_variable_metadata, bool):
+        issues.error(
+            "EXTERNAL_RUNTIME query_variable_metadata must be boolean.",
+            section="EXTERNAL_RUNTIME",
+        )
+    for name in runtime.parameter_overrides:
+        _require_nonempty(
+            name,
+            "External parameter override names must be non-empty.",
+            issues,
+            "EXTERNAL_RUNTIME",
+        )
+    for name in runtime.start_value_overrides:
+        _require_nonempty(
+            name,
+            "External start-value override names must be non-empty.",
+            issues,
+            "EXTERNAL_RUNTIME",
+        )
+    forbidden_options = {"input_trajectory", "input_trajectories", "batch", "parallel"}
+    for name in runtime.backend_options:
+        if name in forbidden_options:
+            issues.error(
+                f"EXTERNAL_RUNTIME backend option {name!r} is not supported in Phase 28.",
+                section="EXTERNAL_RUNTIME",
+            )
+    if "input_trajectory" in runtime.metadata or "batch" in runtime.metadata:
+        issues.error(
+            "Direct OM input trajectories and batch declarations are not supported in Phase 28.",
+            section="EXTERNAL_RUNTIME",
+        )
+    _validate_metadata(
+        runtime.parameter_overrides,
+        "External parameter override",
+        issues,
+        section="EXTERNAL_RUNTIME",
+    )
+    _validate_metadata(
+        runtime.start_value_overrides,
+        "External start-value override",
+        issues,
+        section="EXTERNAL_RUNTIME",
+    )
+    _validate_metadata(
+        runtime.backend_options, "External backend option", issues, section="EXTERNAL_RUNTIME"
+    )
+    _validate_metadata(
+        runtime.metadata, "External runtime metadata", issues, section="EXTERNAL_RUNTIME"
+    )
+
+
+def _validate_external_variables(external: ExternalExperimentDecl, issues: _Issues) -> None:
+    if not external.variables:
+        issues.error(
+            "At least one EXTERNAL_VARIABLES declaration is required.",
+            section="EXTERNAL_VARIABLES",
+        )
+        return
+    names: set[str] = set()
+    aliases: set[str] = set()
+    for variable in external.variables:
+        if _require_nonempty(
+            variable.name, "External variable name must be non-empty.", issues, "EXTERNAL_VARIABLES"
+        ):
+            _check_duplicate(variable.name, names, "external variable", issues, "EXTERNAL_VARIABLES")
+        _require_nonempty(
+            variable.source,
+            f"External variable {variable.name!r} requires source.",
+            issues,
+            "EXTERNAL_VARIABLES",
+        )
+        alias = variable.alias or variable.name
+        if _require_nonempty(
+            alias, "External variable alias must be non-empty.", issues, "EXTERNAL_VARIABLES"
+        ):
+            _check_duplicate(alias, aliases, "external variable alias", issues, "EXTERNAL_VARIABLES")
+        role = str(variable.role).lower()
+        if role not in _EXTERNAL_VARIABLE_ROLES:
+            issues.error(
+                f"Unsupported external variable role {variable.role!r}; expected one of "
+                f"{', '.join(sorted(_EXTERNAL_VARIABLE_ROLES))}.",
+                section="EXTERNAL_VARIABLES",
+            )
+        if not isinstance(variable.required, bool):
+            issues.error(
+                f"External variable {variable.name!r} required flag must be boolean.",
+                section="EXTERNAL_VARIABLES",
+            )
+        if variable.unit is not None:
+            _require_nonempty(
+                variable.unit,
+                f"External variable {variable.name!r} unit must be non-empty when declared.",
+                issues,
+                "EXTERNAL_VARIABLES",
+            )
+        if variable.unit_source is not None and variable.unit_source not in _EXTERNAL_UNIT_SOURCES:
+            issues.error(
+                f"Unsupported unit_source {variable.unit_source!r}; expected one of "
+                f"{', '.join(sorted(_EXTERNAL_UNIT_SOURCES))}.",
+                section="EXTERNAL_VARIABLES",
+            )
+        _validate_metadata(
+            variable.metadata,
+            f"External variable {variable.name!r} metadata",
+            issues,
+            section="EXTERNAL_VARIABLES",
+        )
+
+
+def _validate_external_dose_sources(
+    external: ExternalExperimentDecl, issues: _Issues
+) -> None:
+    names: set[str] = set()
+    for source in external.dose_sources:
+        if _require_nonempty(
+            source.name,
+            "External dose source name must be non-empty.",
+            issues,
+            "EXTERNAL_DOSE_SOURCES",
+        ):
+            _check_duplicate(
+                source.name, names, "external dose source", issues, "EXTERNAL_DOSE_SOURCES"
+            )
+        if source.source not in _EXTERNAL_DOSE_SOURCE_KINDS:
+            issues.error(
+                f"Unsupported external dose source kind {source.source!r}; expected table, file, or inline.",
+                section="EXTERNAL_DOSE_SOURCES",
+            )
+        if source.source == "table":
+            _require_nonempty(
+                source.table,
+                f"External dose source {source.name!r} with source=table requires table.",
+                issues,
+                "EXTERNAL_DOSE_SOURCES",
+            )
+        if source.source == "file":
+            _require_nonempty(
+                source.file,
+                f"External dose source {source.name!r} with source=file requires file.",
+                issues,
+                "EXTERNAL_DOSE_SOURCES",
+            )
+        for label, value in (
+            ("id_column", source.id_column),
+            ("time_column", source.time_column),
+            ("amount_column", source.amount_column),
+        ):
+            _require_nonempty(
+                value,
+                f"External dose source {source.name!r} {label} must be non-empty.",
+                issues,
+                "EXTERNAL_DOSE_SOURCES",
+            )
+        if source.cmt_column is not None:
+            _require_nonempty(
+                source.cmt_column,
+                f"External dose source {source.name!r} cmt_column must be non-empty.",
+                issues,
+                "EXTERNAL_DOSE_SOURCES",
+            )
+        _validate_metadata(
+            source.metadata,
+            f"External dose source {source.name!r} metadata",
+            issues,
+            section="EXTERNAL_DOSE_SOURCES",
+        )
+
+
+def _validate_external_exports(external: ExternalExperimentDecl, issues: _Issues) -> None:
+    export_names: set[str] = set()
+    variable_aliases = {variable.alias or variable.name for variable in external.variables}
+    dose_sources = {source.name for source in external.dose_sources}
+    for export in external.exports:
+        if _require_nonempty(
+            export.name, "External export name must be non-empty.", issues, "EXTERNAL_EXPORTS"
+        ):
+            _check_duplicate(export.name, export_names, "external export", issues, "EXTERNAL_EXPORTS")
+        if export.kind not in _EXTERNAL_EXPORT_KINDS:
+            issues.error(
+                f"Unsupported external export kind {export.kind!r}; expected pknca or nonmem.",
+                section="EXTERNAL_EXPORTS",
+            )
+        if _require_nonempty(
+            export.observation_variable,
+            f"External export {export.name!r} requires observation_variable.",
+            issues,
+            "EXTERNAL_EXPORTS",
+        ) and export.observation_variable not in variable_aliases:
+            issues.error(
+                f"External export {export.name!r} references unknown observation_variable "
+                f"{export.observation_variable!r}.",
+                section="EXTERNAL_EXPORTS",
+            )
+        if export.dose_source is not None and export.dose_source not in dose_sources:
+            issues.error(
+                f"External export {export.name!r} references unknown dose_source "
+                f"{export.dose_source!r}.",
+                section="EXTERNAL_EXPORTS",
+            )
+        if export.kind == "pknca":
+            _require_nonempty(
+                export.concentration_column,
+                f"External PKNCA export {export.name!r} concentration_column must be non-empty.",
+                issues,
+                "EXTERNAL_EXPORTS",
+            )
+        if export.kind == "nonmem":
+            _require_nonempty(
+                export.dv_column,
+                f"External NONMEM export {export.name!r} dv_column must be non-empty.",
+                issues,
+                "EXTERNAL_EXPORTS",
+            )
+            if export.require_cmt and export.cmt is None:
+                issues.error(
+                    f"External NONMEM export {export.name!r} requires explicit cmt when require_cmt=true.",
+                    section="EXTERNAL_EXPORTS",
+                )
+        _validate_metadata(
+            export.metadata,
+            f"External export {export.name!r} metadata",
+            issues,
+            section="EXTERNAL_EXPORTS",
+        )
 
 
 def _validate_time(spec: ExperimentSpec, issues: _Issues) -> None:
@@ -960,6 +1320,9 @@ def _validate_dynamic_regimen_coexistence(spec: ExperimentSpec, issues: _Issues)
 
 
 def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issues) -> None:
+    if spec.study is None:
+        issues.error("STUDY is required for internal .experimentspec declarations.", section="STUDY")
+        return
     if not spec.study.cohorts:
         issues.error("At least one cohort is required.", section="STUDY")
     cohort_names: set[str] = set()
@@ -1120,6 +1483,12 @@ def _validate_study(spec: ExperimentSpec, regimen_names: set[str], issues: _Issu
 
 
 def _validate_execution(spec: ExperimentSpec, issues: _Issues) -> None:
+    if spec.execution is None:
+        issues.error(
+            "EXECUTION is required for internal .experimentspec declarations.",
+            section="EXECUTION",
+        )
+        return
     mode = _enum_value(spec.execution.mode)
     if mode not in {ExecutionMode.SIMULATION.value, ExecutionMode.METRICS_ONLY.value}:
         issues.error(
@@ -3140,10 +3509,14 @@ def _available(names: tuple[str, ...]) -> str:
 
 
 def _is_metrics_only(spec: ExperimentSpec) -> bool:
+    if spec.execution is None:
+        return False
     return _enum_value(spec.execution.mode) == ExecutionMode.METRICS_ONLY.value
 
 
 def _is_dynamic_model_spec(spec: ExperimentSpec) -> bool:
+    if spec.model is None:
+        return False
     return spec.version in _FULL_CONTRACT_VERSIONS and _enum_value(spec.model.kind) in {
         ModelKind.NONLINEAR.value,
         ModelKind.HYBRID.value,

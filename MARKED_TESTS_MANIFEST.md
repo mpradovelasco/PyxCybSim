@@ -31,6 +31,7 @@ Markers added by file:
 - `tests/test_models_mo_config.py`: sandbox
 - `tests/test_nl_dose_events_u_dim.py`: sandbox, integration
 - `tests/test_om_external_runner.py`: sandbox
+- `tests/test_om_input_trajectories.py`: sandbox
 - `tests/test_om_runtime.py`: sandbox
 - `tests/test_om_session.py`: sandbox
 - `tests/test_pknca_units_resolution.py`: sandbox, integration
@@ -265,3 +266,27 @@ External Layer vNext Phase 1B note:
   PKNCA, NONMEM, direct OM input trajectories, external input tables, direct
   OM parallel execution, real stochastic execution, PyFMI, or direct CybSim
   edits.
+
+External Layer vNext Phase 2 note:
+
+- Phase 2 adds `tests/test_om_input_trajectories.py` with the standard
+  `sandbox` marker.
+- The tests cover explicit scalar direct OM input trajectory contracts,
+  validation diagnostics, deterministic per-case CSV table writing,
+  prepared-only `OMExternalCaseSpec`/`OMSimulationRequest` metadata, sequential
+  batch propagation through a fake runner, and write-failure case isolation.
+- The tests do not require real OpenModelica execution, OMPython, CybSim
+  resources, `.experimentspec` input-trajectory syntax, direct OM parallel
+  execution, R, PKNCA, NONMEM, PyFMI, or internal scenario input compilation.
+
+External Layer vNext Phase 2A note:
+
+- Phase 2A is documentation/design only and adds no new marked tests.
+- It adds `doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md` to
+  design the real direct OM wrapper/table-file consumption bridge missing from
+  the Phase 2 prepared-only trajectory prototype.
+- The recommended Phase 2B test strategy is fake-first, with optional marked
+  real-OM smoke using a tiny wrapper fixture. Normal CI still should not
+  require real OpenModelica execution, OMPython, CybSim resources,
+  `.experimentspec` input-trajectory syntax, direct OM parallel execution, R,
+  PKNCA, NONMEM, PyFMI, or internal scenario input compilation.

@@ -42,8 +42,11 @@ Blocking debt before selected future prototypes:
 - external `.experimentspec` runner semantics must remain explicit: runner
   functions execute the model, while current `dose_tables` support downstream
   table-only exports and do not feed dynamic solver inputs;
+- direct OM real input wrapper work requires a documented Modelica-side
+  contract before prepared trajectory files can be considered solver inputs;
 - direct OM parallel execution requires proven per-case working-directory,
-  result-file, input-table, and OpenModelica session isolation;
+  result-file, runtime-active input-table, wrapper-parameter, and OpenModelica
+  session isolation;
 - real stochastic execution requires explicit backend lowering, batching, seed
   reproducibility, and partial-failure semantics;
 - R/PKNCA and NONMEM execution require runtime discovery, preflight, result
@@ -165,18 +168,32 @@ parser/IR/runtime behavior changes.
 
 Type: prototype phase; backend-specific; fake-first.
 
+Status: implemented as a conservative table-preparation prototype.
+
 Objective: implement the smallest safe direct OM input trajectory subset
 accepted by Phase 1.
 
-Likely scope:
+Implemented scope:
 
-- input trajectory dataclasses;
-- validation for monotonic time/value tables, interpolation policy, units, and
-  ownership;
-- deterministic per-case table-file writer;
-- direct OM case/request adapter extension;
-- fake runner tests;
-- optional marked real OM smoke with a tiny wrapper model.
+- input trajectory contracts in `core.models_mo.om_input_trajectories`;
+- validation for finite scalar time/value tables, strictly increasing time,
+  interpolation policy, extrapolation policy, units, unit source, and safe
+  trajectory identifiers;
+- deterministic one-file-per-trajectory CSV writer using `time,value` columns;
+- optional `OMExternalCaseSpec.input_trajectories`;
+- per-case working-directory compatibility through caller-supplied case
+  directories or batch `working_directory_root`;
+- prepared-only file metadata and provenance on `OMSimulationRequest`;
+- fake-runner sandbox tests in `tests/test_om_input_trajectories.py`.
+
+Deferred from Phase 2:
+
+- real Modelica consumption through wrapper models or table-file parameters;
+- optional marked real OM smoke;
+- richer binding modes beyond `table_file_parameter`;
+- linear interpolation support;
+- automatic cleanup beyond working-directory ownership;
+- `.experimentspec` syntax.
 
 Must not implement:
 
@@ -184,6 +201,65 @@ Must not implement:
 - broad Modelica source rewriting;
 - `.experimentspec` expansion;
 - stochastic trajectory execution.
+
+Phase 2 follow-up audit: the table writer and case/batch metadata path are
+covered by focused sandbox tests, but real OM consumption remains deferred.
+Before parallel-safety design, Phase 2A should design the runtime-active
+wrapper bridge so future file/session isolation can account for real input
+file consumption rather than prepared-only provenance.
+
+### External Layer vNext Phase 2A - Direct OM Real Input Wrapper Design
+
+Type: design phase; backend-specific; runtime-consumption bridge design.
+
+Status: inserted after the Phase 2 prepared-only trajectory audit.
+
+Objective: design the missing bridge by which a prepared direct OM trajectory
+file becomes an input actually consumed by a Modelica model.
+
+Deliverable:
+
+- `doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md`.
+
+Key conclusions:
+
+- Phase 2 trajectory CSVs are prepared artifacts only; they are not consumed by
+  `OMDirectRuntimeBackend.simulate(...)`;
+- real consumption requires explicit Modelica-side structure;
+- the recommended first mechanism is a user-provided or test-local wrapper
+  model containing `Modelica.Blocks.Sources.CombiTimeTable` with
+  `tableOnFile=true`;
+- file path and table name should be passed as wrapper parameters through the
+  existing `parameter_overrides` / `-override` path;
+- Phase 2 CSV `time,value` is useful for audit/debug but may not be directly
+  compatible with `CombiTimeTable`; Phase 2B should add a Modelica-compatible
+  table writer or writer mode;
+- no arbitrary Modelica source rewriting, hidden source replacement,
+  `.experimentspec` syntax, FMU trajectory implementation, PyFMI support, or
+  direct OM parallel execution should be added in Phase 2A.
+
+Phase 2A decision: insert Phase 2B before Phase 3. Prepared-only trajectory
+support is not enough to claim dynamic direct OM input execution, and a small
+wrapper/table smoke is feasible before parallel-safety design.
+
+### External Layer vNext Phase 2B - Direct OM Real Input Wrapper Prototype
+
+Type: prototype phase; backend-specific; fake-first with optional marked real
+OM smoke.
+
+Objective: prove the minimal wrapper/table-file path designed in Phase 2A.
+
+Likely scope:
+
+- Modelica-compatible table writer or writer mode;
+- tiny test-local wrapper model fixture using `CombiTimeTable`;
+- mapping from prepared trajectory file path/table name into
+  `parameter_overrides`;
+- fake tests proving request mapping and provenance;
+- optional marked real-OM smoke that skips cleanly when OpenModelica/OMPython
+  are unavailable;
+- no `.experimentspec` expansion;
+- no direct OM parallel execution.
 
 ### External Layer vNext Phase 3 - Direct OM Parallel-Safety Design
 
@@ -307,9 +383,10 @@ route for external VERSION 1.1 specs before new external features are added.
 Phase 1B is inserted before Phase 2 because users need a precise distinction
 between model execution runners, post-simulation export `dose_tables`, scalar
 model overrides, and future dynamic input trajectories. Trajectory work also
-affects file ownership, per-case directories, provenance, and future parallel
-safety. Parallel work should wait until trajectory and result files have a
-stable collision policy.
+affects file ownership, per-case directories, provenance, real table-file
+consumption, and future parallel safety. Parallel work should wait until
+trajectory/result files have a stable collision policy and at least one
+explicit wrapper-consumption path has been prototyped.
 
 Export hardening comes before R/PKNCA and NONMEM execution because the current
 table-only artifacts are the input contract for those optional runtimes. Real
@@ -327,8 +404,20 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to Phase 2. Do not insert a Phase 1C real-backend example
-implementation phase before the direct OM input trajectory prototype.
+Decision: insert Phase 2B before Phase 3. Do not proceed to direct OM
+parallel-safety design until the direct OM input trajectory path has at least
+one explicit wrapper/table-file consumption prototype.
 
-Recommended next phase: External Layer vNext Phase 2 - Direct OM Input
-Trajectory Prototype.
+Rationale: the Phase 2 prototype is deliberately narrow and fake-tested. It
+validates scalar trajectories, writes deterministic per-case CSV table files,
+and attaches prepared-only provenance to direct OM requests. The Phase 2A audit
+and design show that claiming dynamic input execution requires a real
+Modelica-side wrapper contract, likely `CombiTimeTable` with `tableOnFile=true`
+and file path/table name parameters passed through `parameter_overrides`.
+That minimal bridge is feasible and should be proven before Phase 3 so the
+parallel-safety design can reason about actual runtime-active table files,
+not only prepared metadata. External `.experimentspec` expansion remains
+deferred until runtime semantics are stronger.
+
+Recommended next phase: External Layer vNext Phase 2B - Direct OM Real Input
+Wrapper Prototype.

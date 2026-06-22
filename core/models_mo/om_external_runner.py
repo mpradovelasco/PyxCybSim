@@ -10,6 +10,10 @@ from types import MappingProxyType
 from typing import Any, Callable, Literal, Mapping, Sequence
 
 from .external_adapter import ExternalDiagnostic, ExternalSimulationOutcome
+from .om_input_trajectories import (
+    OMInputTrajectory,
+    prepare_om_input_trajectory_files,
+)
 from .om_runtime import (
     OMDirectRuntimeBackend,
     OMSimulationDiagnostic,
@@ -98,6 +102,7 @@ class OMExternalCaseSpec:
     label: str | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
     provenance: Mapping[str, Any] = field(default_factory=dict)
+    input_trajectories: Sequence[OMInputTrajectory] = ()
 
     def __post_init__(self) -> None:
         case_id = str(self.case_id).strip()
@@ -123,6 +128,13 @@ class OMExternalCaseSpec:
                 "Provide exactly one of output_times, number_of_intervals, or output_interval."
             )
         _validate_safe_backend_options(self.backend_options)
+        input_trajectories = tuple(self.input_trajectories)
+        for trajectory in input_trajectories:
+            if not isinstance(trajectory, OMInputTrajectory):
+                raise OMExternalRunnerError(
+                    "OMExternalCaseSpec.input_trajectories must contain "
+                    "OMInputTrajectory objects."
+                )
         object.__setattr__(self, "case_id", case_id)
         object.__setattr__(self, "modelica_class", modelica_class)
         object.__setattr__(self, "variables", tuple(self.variables))
@@ -141,6 +153,7 @@ class OMExternalCaseSpec:
         object.__setattr__(self, "parameter_overrides", MappingProxyType(dict(self.parameter_overrides)))
         object.__setattr__(self, "start_value_overrides", MappingProxyType(dict(self.start_value_overrides)))
         object.__setattr__(self, "backend_options", MappingProxyType(dict(self.backend_options)))
+        object.__setattr__(self, "input_trajectories", input_trajectories)
         object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
         object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
 
@@ -285,12 +298,35 @@ def om_external_case_to_request(
         working_directory_root=working_directory_root,
     )
     result_prefix = _case_result_file_stem(case, case_index=case_index)
+    input_trajectory_files = ()
+    if case.input_trajectories:
+        if working_directory is None:
+            raise OMExternalRunnerError(
+                "Direct OM input trajectories require a caller-supplied "
+                "working_directory or batch working_directory_root so table "
+                "files have deterministic per-case ownership."
+            )
+        input_trajectory_files = prepare_om_input_trajectory_files(
+            case.input_trajectories,
+            directory=working_directory,
+            case_id=case.case_id,
+            case_index=case_index,
+            file_stem=result_prefix,
+            start_time=case.start_time,
+            stop_time=case.stop_time,
+            ownership="runtime_owned",
+        )
+    input_trajectory_metadata = [
+        trajectory_file.to_metadata() for trajectory_file in input_trajectory_files
+    ]
     metadata = {
         **dict(batch_metadata or {}),
         **dict(case.metadata),
         "ID": case.case_id,
         "case_id": case.case_id,
     }
+    if input_trajectory_metadata:
+        metadata["input_trajectories"] = input_trajectory_metadata
     provenance = {
         **dict(batch_provenance or {}),
         **dict(case.provenance),
@@ -304,6 +340,15 @@ def om_external_case_to_request(
         "parameter_overrides": dict(case.parameter_overrides),
         "start_value_overrides": dict(case.start_value_overrides),
     }
+    if input_trajectory_metadata:
+        provenance["input_trajectory_files"] = input_trajectory_metadata
+        provenance["input_trajectory_policy"] = {
+            "phase": "External Layer vNext Phase 2",
+            "prepared_only": True,
+            "consumed_by_model": False,
+            "modelica_source_modified": False,
+            "dose_tables_used_as_solver_inputs": False,
+        }
     return OMSimulationRequest(
         model_class=case.modelica_class,
         variables=case.variables,

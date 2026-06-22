@@ -22,6 +22,7 @@ from . import (
     fmu_runtime,
     fmu_tools,
     om_external_runner,
+    om_input_trajectories,
     om_runtime,
     om_session,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "fmu_runtime",
     "fmu_tools",
     "om_external_runner",
+    "om_input_trajectories",
     "om_runtime",
     "om_session",
 ]

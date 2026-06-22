@@ -240,7 +240,12 @@ Current limitations:
 
 - external `.experimentspec` execution is single-run oriented;
 - no external `.experimentspec` input trajectory syntax exists;
-- no direct OM input trajectory runtime prototype exists;
+- Phase 2 direct OM input trajectory support is a prepared-table prototype
+  under `core.models_mo`; it is not exposed through `.experimentspec` and does
+  not make `dose_tables` solver inputs;
+- Phase 2A designs the future direct OM wrapper bridge for real table-file
+  consumption, but does not add `.experimentspec` syntax or runtime
+  consumption;
 - no current `dose_tables` to solver-input conversion exists;
 - no FMU input trajectory production path is supported;
 - no real stochastic execution, R/PKNCA execution bridge, or NONMEM execution

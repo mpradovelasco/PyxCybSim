@@ -1,0 +1,246 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from core.models_mo.external_adapter import (
+    ExternalModelRef,
+    ExternalSimulationOutcome,
+    ExternalVariableRef,
+)
+from core.models_mo.om_external_runner import (
+    OMExternalCaseSpec,
+    OMExternalRunnerError,
+    om_external_case_to_request,
+    run_om_external_batch,
+)
+from core.models_mo.om_input_trajectories import (
+    OMInputTrajectory,
+    OMInputTrajectoryError,
+    prepare_om_input_trajectory_files,
+)
+from core.models_mo.om_runtime import OMSimulationRequest, OMVariableRequest
+
+
+pytestmark = pytest.mark.sandbox
+
+
+def _trajectory(**kwargs) -> OMInputTrajectory:
+    return OMInputTrajectory(
+        trajectory_id=kwargs.pop("trajectory_id", "u_in"),
+        modelica_binding=kwargs.pop("modelica_binding", "u_table_file"),
+        time_values=kwargs.pop("time_values", (0.0, 1.0, 2.0)),
+        values=kwargs.pop("values", (10.0, 20.0, 20.0)),
+        time_unit=kwargs.pop("time_unit", "h"),
+        value_unit=kwargs.pop("value_unit", "mg/h"),
+        unit_source=kwargs.pop("unit_source", "request"),
+        **kwargs,
+    )
+
+
+def _case(case_id: str = "case A", **kwargs) -> OMExternalCaseSpec:
+    return OMExternalCaseSpec(
+        case_id=case_id,
+        modelica_class="Demo.InputWrapper",
+        variables=(
+            OMVariableRequest(
+                name="central.c",
+                alias="CENTRAL",
+                unit="mg/L",
+                role="output",
+            ),
+        ),
+        start_time=0.0,
+        stop_time=2.0,
+        number_of_intervals=2,
+        **kwargs,
+    )
+
+
+def _outcome(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+    variable = request.variables[0]
+    return ExternalSimulationOutcome(
+        t=(0.0, 1.0, 2.0),
+        values={variable.output_name: (1.0, 2.0, 3.0)},
+        variables=(
+            ExternalVariableRef(
+                external_name=variable.name,
+                name=variable.output_name,
+                role=variable.role,
+                unit=variable.unit,
+            ),
+        ),
+        model=ExternalModelRef(
+            name=request.label or request.model_class,
+            backend_family="openmodelica",
+            source_model_name=request.model_class,
+        ),
+        backend_name="fake-om",
+        provenance={"case_id": request.metadata["case_id"]},
+    )
+
+
+def test_valid_scalar_piecewise_constant_trajectory_contract():
+    trajectory = _trajectory(metadata={"source": "unit-test"})
+
+    assert trajectory.time_values == (0.0, 1.0, 2.0)
+    assert trajectory.values == (10.0, 20.0, 20.0)
+    assert trajectory.interpolation == "piecewise_constant"
+    assert trajectory.extrapolation == "hold"
+    assert trajectory.binding.mode == "table_file_parameter"
+    assert trajectory.binding.modelica_binding == "u_table_file"
+    assert [point.value for point in trajectory.points] == [10.0, 20.0, 20.0]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"time_values": (), "values": ()}, "must not be empty"),
+        ({"time_values": (0.0, 1.0), "values": (1.0,)}, "time values and 1 values"),
+        ({"time_values": (0.0, float("nan")), "values": (1.0, 2.0)}, "time_values must be finite"),
+        ({"time_values": (0.0, 0.0), "values": (1.0, 2.0)}, "strictly increasing"),
+        ({"time_values": (1.0, 0.0), "values": (1.0, 2.0)}, "strictly increasing"),
+        ({"values": (1.0, float("inf"))}, "values must be finite"),
+        ({"values": (1.0, (2.0,))}, "values must be a finite scalar number"),
+        ({"interpolation": "linear"}, "unsupported interpolation"),
+        ({"extrapolation": "nearest"}, "unsupported extrapolation"),
+        ({"modelica_binding": ""}, "modelica_binding"),
+        ({"time_unit": ""}, "time_unit"),
+        ({"value_unit": ""}, "value_unit"),
+        ({"unit_source": "guessed"}, "unsupported unit_source"),
+        ({"trajectory_id": "../bad"}, "path separators"),
+    ],
+)
+def test_invalid_trajectory_contracts_are_rejected(kwargs, message):
+    with pytest.raises(OMInputTrajectoryError, match=message):
+        _trajectory(**kwargs)
+
+
+def test_time_domain_validation_for_error_extrapolation(tmp_path):
+    trajectory = _trajectory(time_values=(1.0, 2.0), values=(1.0, 2.0), extrapolation="error")
+
+    with pytest.raises(OMInputTrajectoryError, match="after requested start_time"):
+        prepare_om_input_trajectory_files(
+            (trajectory,),
+            directory=tmp_path,
+            start_time=0.0,
+            stop_time=2.0,
+        )
+
+
+def test_deterministic_table_file_writing(tmp_path):
+    trajectory = _trajectory()
+
+    files = prepare_om_input_trajectory_files(
+        (trajectory,),
+        directory=tmp_path,
+        case_id="case A",
+        case_index=0,
+    )
+
+    assert len(files) == 1
+    generated = files[0]
+    assert generated.path == tmp_path / "0001_case_A_input_u_in.csv"
+    assert generated.path.read_text(encoding="utf-8").splitlines() == [
+        "time,value",
+        "0,10",
+        "1,20",
+        "2,20",
+    ]
+    assert generated.to_metadata()["prepared_only"] is True
+    assert generated.to_metadata()["consumed_by_model"] is False
+    assert generated.to_metadata()["columns"] == ["time", "value"]
+
+
+def test_duplicate_trajectory_ids_are_rejected(tmp_path):
+    with pytest.raises(OMInputTrajectoryError, match="duplicate trajectory_id"):
+        prepare_om_input_trajectory_files(
+            (_trajectory(), _trajectory(values=(1.0, 2.0, 3.0))),
+            directory=tmp_path,
+        )
+
+
+def test_trajectory_filename_collisions_are_rejected(tmp_path):
+    with pytest.raises(OMInputTrajectoryError, match="filename collision"):
+        prepare_om_input_trajectory_files(
+            (
+                _trajectory(trajectory_id="u in"),
+                _trajectory(trajectory_id="u_in"),
+            ),
+            directory=tmp_path,
+        )
+
+
+def test_case_to_request_attaches_input_trajectory_file_metadata(tmp_path):
+    case = _case(
+        input_trajectories=(_trajectory(),),
+        working_directory=tmp_path / "case-dir",
+    )
+
+    request = om_external_case_to_request(case, case_index=0)
+
+    metadata = request.metadata["input_trajectories"][0]
+    assert metadata["trajectory_id"] == "u_in"
+    assert metadata["binding_mode"] == "table_file_parameter"
+    assert metadata["prepared_only"] is True
+    assert metadata["consumed_by_model"] is False
+    assert Path(metadata["path"]).exists()
+    assert request.provenance["input_trajectory_policy"] == {
+        "phase": "External Layer vNext Phase 2",
+        "prepared_only": True,
+        "consumed_by_model": False,
+        "modelica_source_modified": False,
+        "dose_tables_used_as_solver_inputs": False,
+    }
+    assert request.simulation_options == {}
+
+
+def test_case_with_input_trajectory_requires_deterministic_working_directory():
+    case = _case(input_trajectories=(_trajectory(),))
+
+    with pytest.raises(OMExternalRunnerError, match="working_directory"):
+        om_external_case_to_request(case)
+
+
+def test_sequential_batch_fake_runner_preserves_trajectory_metadata(tmp_path):
+    cases = (
+        _case("c1", input_trajectories=(_trajectory(trajectory_id="u1"),)),
+        _case("c2", input_trajectories=(_trajectory(trajectory_id="u2"),)),
+    )
+    seen_paths: list[str] = []
+
+    def fake_runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+        seen_paths.append(request.metadata["input_trajectories"][0]["path"])
+        return _outcome(request)
+
+    result = run_om_external_batch(
+        cases,
+        runner=fake_runner,
+        working_directory_root=tmp_path,
+    )
+
+    assert result.ok is True
+    assert len(seen_paths) == 2
+    assert seen_paths[0].endswith("0001_c1_input_u1.csv")
+    assert seen_paths[1].endswith("0002_c2_input_u2.csv")
+
+
+def test_trajectory_write_failure_becomes_batch_case_failure(tmp_path):
+    blocking_path = tmp_path / "not-a-directory"
+    blocking_path.write_text("occupied", encoding="utf-8")
+    calls: list[str] = []
+
+    def fake_runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+        calls.append(request.metadata["case_id"])
+        return _outcome(request)
+
+    result = run_om_external_batch(
+        (_case("blocked", input_trajectories=(_trajectory(),), working_directory=blocking_path),),
+        runner=fake_runner,
+    )
+
+    assert result.ok is False
+    assert result.n_failed == 1
+    assert calls == []
+    assert "input trajectory directory" in result.failed_cases[0].error_message

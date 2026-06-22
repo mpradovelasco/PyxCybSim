@@ -1,6 +1,7 @@
 # PyxCybSim External Layer Future Technical Debt
 
-Status: current future-version debt register after Phase 31.
+Status: current future-version debt register after External Layer vNext
+Phase 2A.
 
 This document records external-layer work that remains intentionally deferred.
 None of the items below were implemented in Phase 31. The current book
@@ -11,9 +12,9 @@ tested guardrails rather than hidden behavior.
 
 | Debt item | Current status | Why deferred | Blocking for current book docs? | Likely future phase/version | Technical risks | Suggested validation strategy |
 | --- | --- | --- | --- | --- | --- | --- |
-| Direct OM input trajectories | Not implemented. Direct OM supports parameter and start-value overrides only. | Time-varying inputs are Modelica-model specific and may require wrappers, files, or source components. | No. Document as unsupported. | Phase 30B or later direct OM input design. | Silent interpolation, unit, event, or ZOH semantic changes. | Design tests first; fake adapter tests for rejection/acceptance; optional marked real OM smoke with a simple input model. |
-| External input tables | Not implemented. | Needs path ownership, cleanup, unit policy, interpolation policy, and provenance. | No. Document as unsupported. | Same design family as Phase 30B. | Caller-owned file deletion, stale file references, inconsistent table schemas. | File-ownership tests, cleanup diagnostics, Windows lock tests, schema validation tests. |
-| `CombiTimeTable` workflows | Not implemented. | Requires explicit Modelica wrapper or component contract and interpolation/event semantics. | No. Document as unsupported. | Future direct OM input table phase. | Hidden Modelica structural assumptions and discontinuity behavior. | Golden Modelica examples with fake-first lowering tests and marked real OM smoke. |
+| Direct OM input trajectories | Phase 2 implements explicit scalar trajectory contracts, deterministic CSV table writing, and prepared-only case/request provenance. Phase 2A designs but does not implement real Modelica consumption. | Time-varying inputs are Modelica-model specific and need an explicit wrapper/table-file parameter contract before runtime-active claims. | No, but real consumption should be proven before direct OM parallel-safety design. | Phase 2B direct OM real input wrapper prototype. | Silent interpolation, unit, event, or ZOH semantic changes if table artifacts are mistaken for active model inputs. | Keep fake table-writer tests; add wrapper mapping tests and optional marked real OM smoke with an explicit wrapper model before advertising runtime-active trajectories. |
+| External input tables | Partially covered by Phase 2 direct OM trajectory CSV artifacts. Phase 2A recommends a Modelica-compatible table writer or writer mode for real wrapper consumption. General external table workflows are not implemented. | Needs cleanup policy, multi-column schemas, caller-owned file reuse, and backend-specific consumption contracts. | No. Current support is direct OM prepared trajectory artifacts only. | Phase 2B for direct OM wrapper tables; broader table workflows later. | Caller-owned file deletion, stale file references, inconsistent table schemas. | File-ownership tests, cleanup diagnostics, Windows lock tests, schema validation tests, Modelica table-format fixture tests. |
+| `CombiTimeTable` workflows | Designed in Phase 2A but not implemented. Phase 2 writes CSV artifacts but does not insert or configure `CombiTimeTable`. | Requires explicit Modelica wrapper or component contract and interpolation/event semantics. | No, but it is the recommended bridge before Phase 3. | Phase 2B direct OM real input wrapper prototype. | Hidden Modelica structural assumptions and discontinuity behavior. | Tiny test-local wrapper with fake mapping tests and optional marked real OM smoke. |
 | Direct OM parallel execution | Not implemented. Phase 30A direct OM batch is sequential only. | OMPython/OpenModelica session and result-file safety are not proven for concurrent execution. | No. Sequential batch is enough for current docs. | Future direct OM parallel-safety phase. | Session races, result-file collisions, compiler state mutation, Windows cleanup locks. | Process-isolated fake tests, unique working-directory tests, optional marked multi-session real OM smoke. |
 | Timeout enforcement around real OM sessions | Not hardened. Phase 30A records policy shape but does not provide robust real-session enforcement. | OMPython/session cancellation behavior is fragile and platform dependent. | No. Current docs can describe timeout as future hardening. | Phase 30R or future operations hardening. | Hung external processes, orphaned sessions, partial result corruption. | Fake timeout tests, subprocess/session lifecycle tests, optional marked real timeout smoke. |
 | Real stochastic execution | Not implemented. Population work is materialization only. | Execution orchestration needs explicit backend lowering, batching policy, and failure semantics. | No. Materialization-only scope is documented. | Future external population execution phase. | Seed drift, mixed backend semantics, partial failure reporting. | Deterministic materialization tests, fake execution batches, reproducibility tests across platforms. |
@@ -27,11 +28,13 @@ tested guardrails rather than hidden behavior.
 | `.experimentspec` tooling follow-up after vNext syntax changes | Phase 1A aligns current scripts/tasks with internal VERSION 1.0 and external VERSION 1.1. Future syntax is not implemented. | New external input-trajectory or real-execution syntax will need matching scaffolds and tasks after runtime support exists. | No. Current tooling can route existing V1.0/V1.1 specs safely. | After any newer external `.experimentspec` version or expanded VERSION 1.1+ phase. | Stale scripts could generate runners that omit required fake/real backend injections or dose/input tables. | Tooling tests for each new external block; VS Code task JSON validation; dry-run checks for generated scaffolds. |
 | Internal VERSION 1.0 generator fallback hardening | Not hardened. Phase 1A intentionally preserves legacy incomplete internal VERSION 1.0 scaffolding behavior for old skeletal tests/templates while correctly rejecting external VERSION 1.1 misuse. | Some legacy internal fixtures are not complete parseable production specs. Tightening the fallback now would broaden Phase 1A beyond external tooling alignment. | No. External V1.1 detection is already parse-first and guarded. | Future internal `.experimentspec` tooling cleanup after old skeletal fixtures/templates are migrated or removed. | Generator may continue to accept incomplete internal sources that should eventually fail with clearer diagnostics. | Migrate/remove skeletal fixtures, require fully parseable internal specs, add CLI diagnostic tests for invalid internal sources. |
 
-## Blocking Assessment for Phase 31
+## Blocking Assessment After vNext Phase 2A
 
-Blocking debt before the recommended next phase: none.
+Blocking debt before the recommended next phase: direct OM real wrapper
+prototype.
 
-The remaining items are non-blocking for book documentation because the book
-integration document describes implemented behavior and names these limitations
-explicitly. The final external-layer audit can proceed without implementing
-future-version runtime features.
+Prepared-only trajectory support is not sufficient to claim dynamic direct OM
+input execution. Phase 2A recommends Phase 2B before Phase 3 so the
+parallel-safety design can account for an actual wrapper/table-file consumption
+path. Richer binding modes, CybSim-specific real examples, FMU trajectory
+support, and `.experimentspec` input-trajectory syntax remain deferred.

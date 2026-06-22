@@ -1,7 +1,86 @@
 # PyxCybSim Direct OpenModelica Input Trajectory Design
 
-Status: External Layer vNext Phase 1 design. This document defines a direct
-OpenModelica input trajectory direction without implementing runtime behavior.
+Status: External Layer vNext Phase 1 design with Phase 2 prototype update.
+This document defines a direct OpenModelica input trajectory direction and now
+records the conservative Phase 2 table-preparation prototype.
+
+## Phase 2A Real Wrapper Design Update
+
+The Phase 2 follow-up audit confirmed that prepared trajectory files are not
+yet consumed by OpenModelica. `OMSimulationRequest` carries generated table
+paths only in `metadata` and `provenance`; `OMDirectRuntimeBackend.simulate(...)`
+does not pass those paths or `modelica_binding` values to the Modelica model.
+
+The real-consumption bridge is designed separately in:
+
+```text
+doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
+```
+
+That design recommends a Phase 2B prototype before parallel-safety work:
+
+- use a user-provided or test-local wrapper model;
+- use `Modelica.Blocks.Sources.CombiTimeTable` with `tableOnFile=true`;
+- pass file path and table name through explicit wrapper parameters using the
+  existing `parameter_overrides` / `-override` path;
+- add a Modelica-compatible table writer or writer mode if the Phase 2 CSV
+  `time,value` format is not accepted directly by OpenModelica;
+- keep `.experimentspec` input-trajectory syntax deferred.
+
+## Phase 2 Prototype Update
+
+Phase 2 implemented the fake-testable preparation subset in
+`core.models_mo.om_input_trajectories` and the explicit direct OM case adapter
+hook in `core.models_mo.om_external_runner`.
+
+Implemented:
+
+- `OMInputTrajectoryPoint`;
+- `OMInputTrajectoryBinding`;
+- `OMInputTrajectory`;
+- `OMInputTrajectoryFile`;
+- `OMInputTrajectoryError`;
+- `prepare_om_input_trajectory_files(...)`;
+- `validate_om_input_trajectory_time_domain(...)`;
+- optional `OMExternalCaseSpec.input_trajectories`;
+- request `metadata` and `provenance` entries for generated trajectory files.
+
+The Phase 2 prototype validates scalar time/value trajectories, writes one CSV
+file per trajectory, and attaches file metadata to the direct OM
+`OMSimulationRequest`. It is intentionally `prepared_only`: it does not modify
+Modelica source, inject `CombiTimeTable`, assume that an arbitrary model has
+consumed the file, or add `.experimentspec` syntax.
+
+The generated CSV schema is:
+
+```text
+time,value
+0,10
+1,20
+```
+
+One trajectory file is written per trajectory under the case working directory.
+Filenames are deterministic, for example:
+
+```text
+0001_case_A_input_u_in.csv
+```
+
+Supported Phase 2 policies:
+
+- interpolation: `piecewise_constant`;
+- extrapolation: `hold` or `error`;
+- binding mode: `table_file_parameter`;
+- file ownership metadata: `runtime_owned` or `caller_owned`;
+- explicit `time_unit`, `value_unit`, and `unit_source`.
+
+Remaining debt:
+
+- real Modelica consumption through a wrapper/table-file parameter;
+- optional real OM smoke coverage;
+- richer Modelica binding modes;
+- `.experimentspec` declaration syntax;
+- direct OM parallel execution.
 
 ## 1. Current Direct OM Baseline
 

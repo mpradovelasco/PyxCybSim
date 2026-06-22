@@ -1853,3 +1853,27 @@ PyFMI support, or new `.experimentspec` syntax.
 
 Phase 1B decision: continue to Phase 2. Do not insert a Phase 1C real-backend
 example implementation phase before the direct OM input trajectory prototype.
+
+Phase 2 implements the conservative direct OM input trajectory preparation
+prototype:
+
+- `core.models_mo.om_input_trajectories` defines scalar trajectory contracts,
+  strict finite increasing time-grid validation, interpolation/extrapolation
+  policy checks, explicit unit metadata, and deterministic CSV table writing;
+- `OMExternalCaseSpec.input_trajectories` allows a direct OM case to prepare
+  one or more trajectory table files under a deterministic per-case working
+  directory;
+- generated files use the `time,value` CSV schema and are attached to
+  `OMSimulationRequest.metadata` and `OMSimulationRequest.provenance` as
+  prepared-only artifacts;
+- the implementation does not add `.experimentspec` input-trajectory syntax,
+  does not convert `dose_tables` into solver inputs, does not modify Modelica
+  source, does not add direct OM parallel execution, and does not add PyFMI
+  production support.
+
+Phase 2 decision: continue to Phase 3. The prototype is stable enough for
+parallel-safety design because per-case input-file ownership and provenance now
+exist. Real OM consumption and optional real-OM smoke remain deferred.
+
+Recommended next phase: External Layer vNext Phase 3 - Direct OM
+Parallel-Safety Design.

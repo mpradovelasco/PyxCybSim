@@ -19,6 +19,7 @@ dependencies:
   - threadpoolctl
   - fmpy
   - seaborn
+  - pyfmi
   
   # --- BLAS / OpenMP (estable) ---
   - blas=*=openblas

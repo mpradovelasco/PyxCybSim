@@ -4,6 +4,9 @@ The script exercises the explicit external Phase 29 path:
 
 parse/validate -> prepare/lower -> run with an injected fake FMU runner ->
 bridged external table -> table-only PK export artifact.
+
+The explicit dose table in this tutorial is post-simulation export data for
+the table-only PK artifact. It is not a dynamic solver input to the FMU.
 """
 
 from __future__ import annotations
@@ -32,7 +35,7 @@ SPEC_PATH = Path(__file__).with_name("external_experimentspec_single_run_example
 
 
 def build_tutorial_dose_tables() -> dict[str, pd.DataFrame]:
-    """Return the explicit dose table referenced by the tutorial spec."""
+    """Return the explicit export dose table referenced by the tutorial spec."""
 
     return {
         "dose_records": pd.DataFrame(
@@ -94,6 +97,12 @@ def run_fake_demo(path: str | Path = SPEC_PATH) -> ExternalExperimentRunResult:
         fmu_runner=fake_fmu_runner,
         dose_tables=build_tutorial_dose_tables(),
     )
+
+
+def run(path: str | Path = SPEC_PATH) -> ExternalExperimentRunResult:
+    """Stable notebook/tooling entry point for the fake-first tutorial."""
+
+    return run_fake_demo(path)
 
 
 def main() -> int:

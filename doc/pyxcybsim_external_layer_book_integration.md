@@ -285,6 +285,14 @@ through the explicit external path, runs it with an injected deterministic fake
 FMU runner, creates an external bridge table, and builds a table-only PKNCA
 artifact from an explicit dose table.
 
+The fake runner simulates backend output; it does not open the placeholder FMU
+path. The tutorial dose table provides explicit post-simulation dose/event
+data for the PKNCA export table. It is not a dynamic input to the FMU or to
+OpenModelica, and it is not an internal scenario dose event. Real FMU or
+direct OM runners can be injected through the same external entry point only
+when the `.experimentspec` names a real-compatible model artifact/class and
+requested variables that exist in that backend.
+
 The tutorial is safe without a real FMU, OpenModelica, R, PKNCA, NONMEM, or
 PyFMI runtime.
 
@@ -318,4 +326,3 @@ For a future book source integration pass, this content can be split across:
 - an appendix or status table for future technical debt.
 
 Until then, this file is the current book-oriented handoff document.
-

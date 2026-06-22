@@ -20,6 +20,7 @@ Inspected external-layer and roadmap/status material includes:
 - `doc/pyxcybsim_external_stochastic_population_design.md`
 - `doc/pyxcybsim_external_pknca_nonmem_export_design.md`
 - `doc/pyxcybsim_external_experimentspec_integration_design.md`
+- `doc/pyxcybsim_external_experimentspec_runner_semantics.md`
 - `doc/pyxcybsim_external_dataset_bridge_design.md`
 - `doc/pyxcybsim_external_timeseries_analysis_design.md`
 - `doc/pyxcybsim_external_model_scenario_adapter_design.md`
@@ -203,3 +204,12 @@ Phase 32 completion update:
 
 Current cycle status: closed after Phase 32. Future-version work should follow
 the debt register and final handoff report rather than extending this phase.
+
+## vNext Planning Authorities
+
+| Topic | Path | Status | Phase coverage | Purpose and notes |
+| --- | --- | --- | --- | --- |
+| vNext roadmap | `doc/pyxcybsim_external_layer_vnext_roadmap.md` | current vNext planning | External Layer vNext Phases 1-13 | Defines the next external-layer sequence after the closed Phases 22F-32 cycle. Distinguishes blocking and non-blocking debt, design and prototype phases, optional runtime phases, backend-specific phases, and declarative `.experimentspec` phases. |
+| Direct OM input trajectories | `doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md` | current technical design | External Layer vNext Phase 1 | Designs direct OpenModelica input trajectories without implementation. Defines candidate Modelica mechanisms, first safe trajectory subset, model requirements, file and working-directory policy, units/time policy, batch interaction, diagnostics, Phase 2 prototype scope, and future `.experimentspec` relationship. |
+| External `.experimentspec` tooling alignment | `scripts/experimentspec_generate.py`; `scripts/experimentspec_py_to_notebook.py`; `.vscode/tasks.json`; `tests/test_experimentspec_tooling_external.py` | current tooling alignment | External Layer vNext Phase 1A | Keeps internal VERSION 1.0 runner generation on `run_experiment_spec_file(...)`, generates safe external VERSION 1.1 scaffolds through `run_external_experiment_spec_file(...)`, and adds VS Code tasks for the current fake-first external tutorial path. These tools must be revisited when a newer external `.experimentspec` version or expanded VERSION 1.1+ input/execution syntax exists. |
+| External `.experimentspec` runner semantics | `doc/pyxcybsim_external_experimentspec_runner_semantics.md` | current semantic planning | External Layer vNext Phase 1B | Clarifies that external VERSION 1.1 runner injection executes the model, current `dose_tables` are post-simulation dose/event data for table-only PKNCA/NONMEM exports, and future input trajectories are the planned dynamic solver input mechanism. Defines guarded real FMU and direct OM example strategies without adding runtime behavior or new syntax. |

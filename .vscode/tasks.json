@@ -72,6 +72,12 @@
       "type": "promptString",
       "description": "Show Python traceback if generation fails? true/false",
       "default": "false"
+    },
+    {
+      "id": "externalExperimentSpecPath",
+      "type": "promptString",
+      "description": "External VERSION 1.1 .experimentspec path relative to workspace",
+      "default": "experiments/tutorial/external_experimentspec_single_run_example.experimentspec"
     }
   ],
   "tasks": [
@@ -278,7 +284,7 @@
       "problemMatcher": []
     },
     {
-      "label": "PyxCybSim: experimentspec generate runner dry-run",
+      "label": "PyxCybSim: experimentspec internal generate runner dry-run",
       "type": "shell",
       "command": "conda",
       "args": [
@@ -304,7 +310,7 @@
       "problemMatcher": []
     },
     {
-      "label": "PyxCybSim: experimentspec generate runner",
+      "label": "PyxCybSim: experimentspec internal generate runner",
       "type": "shell",
       "command": "conda",
       "args": [
@@ -330,7 +336,7 @@
       "problemMatcher": []
     },
     {
-      "label": "PyxCybSim: experimentspec generate runner with lowering",
+      "label": "PyxCybSim: experimentspec internal generate runner with lowering",
       "type": "shell",
       "command": "conda",
       "args": [
@@ -357,7 +363,7 @@
       "problemMatcher": []
     },
     {
-      "label": "PyxCybSim: experimentspec generate notebook",
+      "label": "PyxCybSim: experimentspec internal generate notebook",
       "type": "shell",
       "command": "conda",
       "args": [
@@ -371,6 +377,82 @@
         "--overwrite"
       ],
       "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: experimentspec external generate runner scaffold dry-run",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "--no-capture-output",
+        "-n",
+        "om_env",
+        "python",
+        "scripts/experimentspec_generate.py",
+        "${input:externalExperimentSpecPath}",
+        "--dry-run"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: experimentspec external generate runner scaffold",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "--no-capture-output",
+        "-n",
+        "om_env",
+        "python",
+        "scripts/experimentspec_generate.py",
+        "${input:externalExperimentSpecPath}",
+        "--overwrite"
+      ],
+      "group": "build",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "PyxCybSim: experimentspec external run tutorial demo",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "--no-capture-output",
+        "-n",
+        "om_env",
+        "python",
+        "experiments/tutorial/external_experimentspec_single_run_demo.py"
+      ],
+      "group": "test",
       "options": {
         "cwd": "${workspaceFolder}"
       },

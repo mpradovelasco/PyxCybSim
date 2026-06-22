@@ -245,3 +245,22 @@ cycle. The implemented surfaces are documented, fake-first tests cover the
 non-external-runtime behavior, tutorial material is deterministic, and
 future-version debt is explicitly tracked.
 
+## 11. vNext Tooling Alignment Note
+
+External Layer vNext Phase 1A aligns developer tooling with the current
+`.experimentspec` split:
+
+- internal VERSION 1.0 specs continue to use `run_experiment_spec_file(...)`
+  and the internal lowering/materialization route;
+- external VERSION 1.1 specs with `EXTERNAL_*` blocks must use
+  `prepare_external_experiment(...)`, `lower_external_experiment_spec(...)`,
+  and `run_external_experiment_spec_file(...)`;
+- VS Code tasks should name internal generation separately from external
+  tutorial/scaffold tasks;
+- generated external scaffolds must fail clearly unless the caller supplies
+  explicit fake or guarded real backend runners and required dose tables.
+
+This tooling note does not reopen the closed Phases 22F-32 cycle and does not
+add external runtime features. The scripts and tasks must be revisited again
+after a newer external `.experimentspec` version is introduced or VERSION 1.1+
+syntax is expanded for input trajectories or real execution.

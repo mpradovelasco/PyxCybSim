@@ -1764,3 +1764,92 @@ direct OM input trajectory behavior, direct OM parallel execution, R/PKNCA,
 NONMEM, PyFMI, or internal scenario integration.
 
 Current cycle status: closed after Phase 32.
+
+## vNext Roadmap Kickoff
+
+The next external-layer cycle starts after the closed Phases 22F-32 baseline.
+The focused vNext roadmap is documented in
+`doc/pyxcybsim_external_layer_vnext_roadmap.md`.
+
+The recommended vNext order is:
+
+1. External Layer vNext Phase 1 - Direct OM Input Trajectory Design.
+1A. External Layer vNext Phase 1A - External .experimentspec Tooling and VS
+    Code Task Alignment.
+1B. External Layer vNext Phase 1B - External .experimentspec Runner Semantics
+    and Real-Backend Example Planning.
+2. External Layer vNext Phase 2 - Direct OM Input Trajectory Prototype.
+3. External Layer vNext Phase 3 - Direct OM Parallel-Safety Design.
+4. External Layer vNext Phase 4 - Direct OM Parallel-Safety Prototype.
+5. External Layer vNext Phase 5 - External Export Hardening.
+6. External Layer vNext Phase 6 - Real Stochastic Execution Design.
+7. External Layer vNext Phase 7 - Real Stochastic Execution Prototype.
+8. External Layer vNext Phase 8 - Optional R/PKNCA Execution Bridge Design.
+9. External Layer vNext Phase 9 - Optional R/PKNCA Execution Bridge Prototype.
+10. External Layer vNext Phase 10 - Optional NONMEM Workflow Design.
+11. External Layer vNext Phase 11 - Optional NONMEM Workflow Prototype.
+12. External Layer vNext Phase 12 - External .experimentspec Expansion Design.
+13. External Layer vNext Phase 13 - External .experimentspec Expansion
+    Prototype.
+
+Blocking debt before vNext Phase 1: none. vNext Phase 1 is documentation and
+design only.
+
+Blocking debt before later prototype phases is feature-specific:
+
+- Phase 2 requires the input trajectory schema, Modelica binding requirements,
+  table-file ownership policy, unit/time policy, and diagnostics defined by
+  Phase 1.
+- Phase 1A requires tooling to detect VERSION 1.1 external specs and avoid the
+  internal VERSION 1.0 runner/lowering path for `EXTERNAL_*` declarations.
+- Phase 1B requires current runner and `dose_tables` semantics to be explicit:
+  injected runners execute the model, while `dose_tables` are currently
+  post-simulation export data and not solver inputs.
+- Phase 4 requires stable per-case input/result file isolation and direct OM
+  session-safety decisions from Phase 3.
+- Phase 7 requires a design for materialized stochastic execution semantics and
+  partial failures from Phase 6.
+- Optional R/PKNCA and NONMEM phases require runtime-specific designs,
+  preflight policy, and result/error schema before implementation.
+- External `.experimentspec` expansion must wait for matching explicit Python
+  runtime contracts.
+
+Non-blocking debt remains documented in
+`doc/pyxcybsim_external_layer_future_technical_debt.md`: timeout hardening,
+optional real backend smoke coverage, broader export/orchestration hardening,
+and PyFMI environment availability as long as PyFMI remains non-production.
+
+The Phase 1 design deliverable is
+`doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md`. It addresses
+direct OM input trajectories without adding runtime code, direct OM parallel
+execution, real stochastic execution, R/PKNCA execution, NONMEM execution,
+PyFMI production support, or new `.experimentspec` syntax.
+
+Phase 1A aligns `scripts/experimentspec_generate.py`,
+`scripts/experimentspec_py_to_notebook.py`, and `.vscode/tasks.json` with the
+current declarative split:
+
+- internal `.experimentspec` VERSION 1.0 uses `run_experiment_spec_file(...)`
+  and the internal lowering/materialization route;
+- external `.experimentspec` VERSION 1.1 with `EXTERNAL_*` blocks uses
+  `prepare_external_experiment(...)`, `lower_external_experiment_spec(...)`,
+  and `run_external_experiment_spec_file(...)`;
+- `run_experiment_spec_file(...)` and `lower_experiment_spec(...)` remain
+  invalid for external specs.
+
+The `.experimentspec` scripts and VS Code tasks must be revisited again after
+the current vNext block introduces a newer external `.experimentspec` version
+or expands VERSION 1.1+ syntax for input trajectories or real execution.
+
+Phase 1B adds
+`doc/pyxcybsim_external_experimentspec_runner_semantics.md`. It clarifies that
+external VERSION 1.1 runner injection is the model execution hook, current
+`dose_tables` are explicit dose/event data for downstream table-only
+PKNCA/NONMEM exports, and future input trajectories are the planned mechanism
+for dynamic solver inputs. It defines guarded real-backend example strategies
+for the existing Ryu2022 FMU and for direct OM `biCmpPK`, but does not add
+real-runner scripts, parser/IR changes, runtime behavior, input trajectories,
+PyFMI support, or new `.experimentspec` syntax.
+
+Phase 1B decision: continue to Phase 2. Do not insert a Phase 1C real-backend
+example implementation phase before the direct OM input trajectory prototype.

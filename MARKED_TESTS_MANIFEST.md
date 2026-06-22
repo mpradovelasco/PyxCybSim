@@ -11,6 +11,7 @@ Markers added by file:
 - `tests/test_external_datasets.py`: sandbox
 - `tests/test_external_exports.py`: sandbox
 - `tests/test_external_experimentspec_tutorial_example.py`: sandbox
+- `tests/test_experimentspec_tooling_external.py`: sandbox
 - `tests/test_external_population.py`: sandbox
 - `tests/test_external_pk_exports.py`: sandbox
 - `tests/test_external_reloads.py`: sandbox
@@ -234,3 +235,33 @@ Phase 32 note:
   execution, OMPython, CybSim resources, R, PKNCA, NONMEM, direct OM input
   trajectories, external input tables, direct OM parallel execution, real
   stochastic execution, PyFMI, or direct CybSim edits.
+
+External Layer vNext Phase 1A note:
+
+- Phase 1A adds `tests/test_experimentspec_tooling_external.py` with the
+  standard `sandbox` marker.
+- The tests cover script/task alignment only: internal VERSION 1.0
+  `.experimentspec` generation remains on the internal runner route, external
+  VERSION 1.1 generation uses the explicit external scaffold route, generated
+  external scaffolds require injected fake or guarded real runners, and
+  `.vscode/tasks.json` remains valid JSON with an explicit external tutorial
+  task.
+- Phase 1A adds no direct OM input trajectory prototype, direct OM parallel
+  execution, real stochastic execution, R/PKNCA execution, NONMEM execution,
+  PyFMI production support, or new `.experimentspec` syntax.
+
+External Layer vNext Phase 1B note:
+
+- Phase 1B is documentation/semantics planning only and adds no new marked
+  tests.
+- It adds `doc/pyxcybsim_external_experimentspec_runner_semantics.md` to
+  clarify that external VERSION 1.1 runner injection executes the model,
+  current `dose_tables` are post-simulation dose/event data for table-only
+  PKNCA/NONMEM exports, and dynamic solver inputs remain future input
+  trajectory work.
+- Guarded real FMU/direct OM `.experimentspec` examples are planned but not
+  implemented in Phase 1B. Normal CI still should not require real FMU
+  execution, real OpenModelica execution, OMPython, CybSim resources, R,
+  PKNCA, NONMEM, direct OM input trajectories, external input tables, direct
+  OM parallel execution, real stochastic execution, PyFMI, or direct CybSim
+  edits.

@@ -10,6 +10,7 @@ Markers added by file:
 - `tests/test_external_dataset_bridge.py`: sandbox
 - `tests/test_external_datasets.py`: sandbox
 - `tests/test_external_exports.py`: sandbox
+- `tests/test_external_experimentspec_tutorial_example.py`: sandbox
 - `tests/test_external_population.py`: sandbox
 - `tests/test_external_pk_exports.py`: sandbox
 - `tests/test_external_reloads.py`: sandbox
@@ -173,6 +174,20 @@ Phase 29 note:
   bridge artifact construction, table-only PKNCA export construction from an
   explicit dose table, missing dose-table errors, and continued rejection from
   the internal lowering/execution path.
+- No marked real-runtime smoke was added. Normal CI still should not require
+  real FMU execution, real OpenModelica execution, R, PKNCA, NONMEM, direct OM
+  batch execution, direct OM input trajectories, direct OM parallel execution,
+  real stochastic execution, PyFMI, or direct CybSim resources.
+
+Phase 30 note:
+
+- Phase 30 adds `tests/test_external_experimentspec_tutorial_example.py` with
+  the standard `sandbox` marker.
+- The tests cover the minimal external `.experimentspec` tutorial source,
+  parser/validator acceptance, explicit external preparation/lowering,
+  fake-first single-run execution through the tutorial script, deterministic
+  bridge output, table-only PKNCA artifact construction from an explicit dose
+  table, and continued rejection from the internal lowering path.
 - No marked real-runtime smoke was added. Normal CI still should not require
   real FMU execution, real OpenModelica execution, R, PKNCA, NONMEM, direct OM
   batch execution, direct OM input trajectories, direct OM parallel execution,

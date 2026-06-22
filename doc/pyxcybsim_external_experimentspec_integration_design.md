@@ -803,3 +803,40 @@ Non-blocking debt tracked after Phase 29:
 - optional real backend smoke coverage.
 
 Recommended next phase: Phase 30 — Tutorial Refresh and External .experimentspec Example.
+
+## Phase 30 Tutorial Implementation Note
+
+Phase 30 adds a minimal fake-first external `.experimentspec` tutorial:
+
+- `experiments/tutorial/external_experimentspec_single_run_example.experimentspec`;
+- `experiments/tutorial/external_experimentspec_single_run_demo.py`;
+- `tests/test_external_experimentspec_tutorial_example.py`.
+
+The example demonstrates the currently implemented external syntax subset:
+
+- `VERSION: 1.1`;
+- `EXTERNAL_MODEL` with an FMU declaration and placeholder FMU path;
+- `EXTERNAL_RUNTIME` with a single-run time grid and scalar
+  parameter/start-value overrides;
+- `EXTERNAL_VARIABLES` with source, alias, role, required flag, unit, and
+  `unit_source`;
+- `EXTERNAL_DOSE_SOURCES` with an explicit table source;
+- `EXTERNAL_EXPORTS` with a table-only PKNCA export.
+
+The tutorial script parses and validates the file, prepares and lowers it with
+`prepare_external_experiment(...)` and `lower_external_experiment_spec(...)`,
+and executes it with `run_external_experiment_spec_file(...)` using an injected
+deterministic fake FMU runner. It builds the default external bridge artifact
+and an in-memory table-only PKNCA artifact from the explicit dose table.
+
+Phase 30 does not add direct OM batch execution, input trajectories, parallel
+execution, real stochastic execution, R/PKNCA execution, NONMEM execution or
+control/result handling, PyFMI support, or conversion to internal scenario
+runtime objects.
+
+Roadmap decision after Phase 30:
+
+Recommendation B: Insert Phase 30A — Direct OM Sequential Options/Case/Batch
+Prototype before Phase 31.
+
+Recommended next phase: Phase 30A — Direct OM Sequential Options/Case/Batch Prototype.

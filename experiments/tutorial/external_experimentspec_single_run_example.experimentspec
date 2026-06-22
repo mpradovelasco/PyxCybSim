@@ -1,0 +1,43 @@
+EXPERIMENT: ExternalSingleRunTutorial
+VERSION: 1.1
+
+EXTERNAL_MODEL:
+  backend = fmu
+  model_id = tutorial_fake_fmu
+  fmu_path = external/tutorial_fake_model.fmu
+
+EXTERNAL_RUNTIME:
+  start_time = 0
+  stop_time = 2
+  number_of_intervals = 2
+  time_unit = h
+  parameters:
+    CL = 1.2
+  start_values:
+    central = 0
+
+EXTERNAL_VARIABLES:
+variable central:
+  source = central.c
+  alias = central_concentration
+  role = observable
+  required = true
+  unit = mg/L
+  unit_source = request
+
+EXTERNAL_DOSE_SOURCES:
+dose_source dosing:
+  source = table
+  table = dose_records
+  id_column = ID
+  time_column = TIME
+  amount_column = AMT
+  cmt_column = CMT
+  unit = mg
+
+EXTERNAL_EXPORTS:
+export pknca_tables:
+  kind = pknca
+  observation_variable = central_concentration
+  concentration_column = CONC
+  dose_source = dosing

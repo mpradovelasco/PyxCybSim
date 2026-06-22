@@ -17,7 +17,14 @@ The external model layer is currently an explicit Python API under
 - explicit external case execution APIs;
 - pure long/wide dataset extraction;
 - explicit export and reload helpers;
-- a script tutorial for the external FMU round trip.
+- generic external time-series metrics over bridged tables;
+- direct OpenModelica single-run execution through explicit requests;
+- direct OM metadata/provenance helpers and result-file lifecycle diagnostics;
+- materialization-first external stochastic populations;
+- table-only external PKNCA/NONMEM export builders and writers;
+- explicit external `.experimentspec` V1.1 preparation/lowering/execution entry
+  points;
+- script and notebook tutorials for the external FMU/direct OM workflows.
 
 It is not a PyxCybSim scenario engine. It is not wired into `core.scenarios`,
 `run_cases`, `run_plan`, `run_study`, `StudyPlan`, or `.experimentspec`.
@@ -75,7 +82,11 @@ FMU artifact
 | `core.models_mo.external_population` | Pure external population/ensemble declarations that lower to external case definitions, cases, and batches | None | Intended-public external definition helpers |
 | `core.models_mo.external_datasets` | Pure long/wide DataFrame extraction from external outcomes | None beyond pandas | Intended-public data extraction helpers |
 | `core.models_mo.external_dataset_bridge` | Explicit external variable/time/identity mapping to PyxCybSim-compatible time-series tables | None beyond pandas | Intended-public dataset bridge prototype |
+| `core.models_mo.external_timeseries_metrics` | Generic metrics over bridged external time-series tables | None beyond pandas/numpy | Intended-public metric artifact prototype |
+| `core.models_mo.external_stochastic_population` | Materialization-first stochastic population declarations and fake/request-level FMU/direct OM mappings | None beyond pandas/numpy | Intended-public materialization prototype |
+| `core.models_mo.external_pk_exports` | Table-only PKNCA/NONMEM-compatible export builders and writers for explicit external tables and dose sources | None beyond pandas | Intended-public table export prototype |
 | `core.models_mo.external_exports` | Pure export/reload helpers for external outcome artifacts | None beyond pandas and optional Parquet writer/reader | Intended-public artifact helpers |
+| `core.scenarios.experiment_specs.external_execution` | Explicit V1.1 external `.experimentspec` preparation, lowering descriptors, and single-run execution entry points | Optional FMU/direct OM runtime only when real runners are invoked | Intended-public external declarative execution prototype |
 | `experiments/tutorial/external_fmu_roundtrip_demo.py` | Script tutorial using the intended APIs | FMPy and local FMU only for real execution | Tutorial, not a stable library module |
 
 The package import `import core.models_mo` should remain safe without OMPython,
@@ -196,6 +207,45 @@ work, while still being pre-scenario-integration contracts:
   - `external_batch_failures_to_diagnostics_dataframe`
   - `external_outcomes_to_bridged_dataset_artifact`
   - `external_batch_to_bridged_dataset_artifact`
+- External time-series metrics:
+  - `ExternalTimeSeriesAnalysisSpec`
+  - `ExternalMetricSpec`
+  - `ExternalMetricVariableSpec`
+  - `ExternalMetricResult`
+  - `ExternalMetricArtifact`
+  - `ExternalMetricDiagnostic`
+  - `ExternalMetricError`
+  - `SUPPORTED_EXTERNAL_METRICS`
+  - `compute_external_metric_table`
+  - `build_external_metric_artifact`
+  - `compute_external_timeseries_metrics`
+- External stochastic population:
+  - `ExternalPopulationSamplingSpec`
+  - `ExternalRandomVariable`
+  - `ExternalParameterRule`
+  - `ExternalStartValueRule`
+  - `ExternalStochasticPopulationSpec`
+  - `ExternalPopulationSubject`
+  - `ExternalPopulationCase`
+  - `ExternalPopulationMaterialization`
+  - `ExternalStochasticPopulationError`
+  - `materialize_external_stochastic_population`
+  - `external_population_case_to_fmu_case`
+  - `external_population_case_to_om_request`
+- External PKNCA/NONMEM table-only exports:
+  - `ExternalDoseTableSpec`
+  - `ExternalObservationMapping`
+  - `ExternalPKNCAExportSpec`
+  - `ExternalNONMEMExportSpec`
+  - `ExternalPKNCAExportArtifact`
+  - `ExternalNONMEMExportArtifact`
+  - `ExternalPKExportDiagnostic`
+  - `ExternalPKExportError`
+  - `build_external_pknca_tables`
+  - `build_external_nonmem_dataset`
+  - `external_pk_export_paths`
+  - `write_external_pknca_export`
+  - `write_external_nonmem_export`
 - External export/reload:
   - `ExternalExportArtifact`
   - `ExternalExportManifest`
@@ -210,6 +260,27 @@ work, while still being pre-scenario-integration contracts:
   - `load_external_export_tables`
   - `load_external_export`
   - `validate_external_export`
+- External `.experimentspec` V1.1 preparation/execution:
+  - `ExternalBackendKind`
+  - `ExternalModelRefDecl`
+  - `ExternalRuntimeDecl`
+  - `ExternalVariableDecl`
+  - `ExternalDoseSourceDecl`
+  - `ExternalPKExportDecl`
+  - `ExternalExperimentDecl`
+  - `LoweredExternalExperiment`
+  - `LoweredExternalModelSpec`
+  - `LoweredExternalRuntimeSpec`
+  - `LoweredExternalVariableSpec`
+  - `LoweredExternalDoseSourceSpec`
+  - `LoweredExternalPKExportSpec`
+  - `ExternalExperimentRunResult`
+  - `ExternalExperimentDiagnostic`
+  - `ExperimentSpecExternalExecutionError`
+  - `prepare_external_experiment(...)`
+  - `lower_external_experiment_spec(...)`
+  - `run_external_experiment_spec(...)`
+  - `run_external_experiment_spec_file(...)`
 
 Internal helpers are the underscore-prefixed functions in these modules. They
 should not be used by notebooks, examples, or future scenario code.
@@ -406,8 +477,11 @@ The remaining roadmap is now standalone-external first:
 23. Phase 28: external `.experimentspec` parser/IR/validation prototype.
 24. Phase 29: external `.experimentspec` execution prototype.
 25. Phase 30: tutorial refresh and external `.experimentspec` example.
-26. Phase 31: book documentation integration.
-27. Phase 32: final external layer audit and cleanup.
+26. Deferred Phase 30A: direct OM sequential options/case/batch prototype, if
+    needed after the tutorial/example refresh. This is the current placement
+    for the earlier optional Phase 24A direct OM debt.
+27. Phase 31: book documentation integration.
+28. Phase 32: final external layer audit and cleanup.
 
 ## Phase 14 Implementation Note
 
@@ -1092,3 +1166,38 @@ Refresh and External `.experimentspec` Example. Blocking debt before Phase 30
 is none for a tutorial/example based on the explicit single-run path. Direct
 OM batch/input/parallel debt, real stochastic execution, R/NONMEM runtime work,
 and broader export hardening remain non-blocking.
+
+## Phase 30 Tutorial Refresh and External .experimentspec Example Note
+
+Phase 30 adds a minimal fake-first tutorial/example for the external
+`VERSION: 1.1` declarative path:
+
+- `experiments/tutorial/external_experimentspec_single_run_example.experimentspec`;
+- `experiments/tutorial/external_experimentspec_single_run_demo.py`;
+- `tests/test_external_experimentspec_tutorial_example.py`.
+
+The example uses the existing public Phase 29 entry points:
+
+- `prepare_external_experiment(...)`;
+- `lower_external_experiment_spec(...)`;
+- `run_external_experiment_spec_file(...)`.
+
+The tutorial spec declares `EXTERNAL_MODEL`, `EXTERNAL_RUNTIME`,
+`EXTERNAL_VARIABLES`, `EXTERNAL_DOSE_SOURCES`, and `EXTERNAL_EXPORTS`. The
+script parses and validates the file, prepares/lowers it through the explicit
+external path, runs it with an injected deterministic fake FMU runner, builds
+the default external bridge artifact, and constructs an in-memory table-only
+PKNCA concentration/dose artifact from an explicit dose table.
+
+This is tutorial/status material only. Phase 30 does not add production PyFMI
+support, direct OM batch execution, direct OM input trajectories, direct OM
+parallel execution, real stochastic execution, R/PKNCA execution, NONMEM
+execution/control streams/result parsing, or conversion into internal
+scenario runtime objects.
+
+The mandatory Phase 30 roadmap decision is to insert Phase 30A — Direct OM
+Sequential Options/Case/Batch Prototype before Phase 31 book documentation
+integration. Blocking debt before Phase 30A is none for a fake-tested direct OM
+case/options/batch prototype. Direct OM input trajectories, direct OM parallel
+execution, real stochastic execution, R/PKNCA execution, NONMEM execution, and
+broader export/orchestration hardening remain non-blocking.

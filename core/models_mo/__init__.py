@@ -21,6 +21,7 @@ from . import (
     external_timeseries_metrics,
     fmu_runtime,
     fmu_tools,
+    om_external_runner,
     om_runtime,
     om_session,
 )
@@ -39,6 +40,7 @@ __all__ = [
     "external_timeseries_metrics",
     "fmu_runtime",
     "fmu_tools",
+    "om_external_runner",
     "om_runtime",
     "om_session",
 ]

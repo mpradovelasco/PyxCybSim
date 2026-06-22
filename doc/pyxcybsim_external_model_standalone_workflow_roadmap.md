@@ -1478,50 +1478,147 @@ Non-blocking debt carried past Phase 30:
 - broader external orchestration and export hardening;
 - optional real backend smoke coverage.
 
-### Deferred Phase 30A: Direct OM Sequential Options/Case/Batch Prototype
+### Phase 30A: Direct OM Sequential Options/Case/Batch Prototype
 
-Objective: optionally prototype the minimum direct OM execution infrastructure
-after Phase 30, only if tutorial/example work shows that direct OM case/batch
-execution is needed before book integration or final external cleanup.
+Objective: prototype the minimum direct OM execution infrastructure after
+Phase 30, without adding input trajectories, parallelism, parser changes, or
+internal scenario integration.
 
-This is the current deferred placement for the older optional Phase 24A direct
-OM follow-up. It remains non-blocking for Phase 30 because Phase 29 already
-supports explicit single-run direct OM mapping through `OMSimulationRequest`
-and injected/default direct OM runners.
+Status: implemented in `core.models_mo.om_external_runner`.
 
-May implement only:
+Implemented:
 
-- direct OM safe options;
-- direct OM case wrapper;
-- sequential direct OM batch runner;
-- per-case working directory and result-file collision policy;
-- timeout policy;
-- parameter/start overrides only;
-- failure isolation and partial results;
-- fake tests first;
-- optional marked real OM smoke.
+- `OMExternalCaseSpec`;
+- `OMExternalExecutionPolicy`;
+- `OMExternalBatchSpec`;
+- `OMExternalBatchDiagnostic`;
+- `OMExternalFailedCase`;
+- `OMExternalBatchResult`;
+- `om_external_case_to_request(...)`;
+- `run_om_external_case_spec(...)`;
+- `run_om_external_batch(...)`;
+- focused fake-first tests in `tests/test_om_external_runner.py`.
 
-Must not implement:
+Phase 30A behavior:
+
+- direct OM cases remain Modelica-class oriented and do not reuse the
+  FMU-shaped `ExternalCaseSpec`;
+- each case maps explicitly to `OMSimulationRequest`;
+- scalar parameter and start-value overrides are preserved through the
+  existing direct OM request path;
+- safe backend options are allowlisted to `load_cybsim`,
+  `require_class_exists`, `query_variable_metadata`, and
+  `use_modelica_default_units`;
+- unsupported solver/tolerance shortcuts, timeout options, input trajectories,
+  external input tables, and parallel switches are rejected explicitly;
+- sequential batch execution preserves order, supports fail-fast or
+  continue-on-error behavior, isolates failures, and returns partial successful
+  `ExternalSimulationOutcome` values;
+- caller-owned batch working-directory roots produce deterministic per-case
+  subdirectories and deterministic result-file stems;
+- caller-owned directories are preserved;
+- cleanup warnings from the underlying runtime remain diagnostics and do not
+  turn successful outcomes into failed cases.
+
+Phase 30A intentionally does not add:
 
 - direct OM input trajectories;
+- external input tables;
+- `CombiTimeTable` workflows;
 - direct OM parallel execution;
-- `core.scenarios` integration;
-- parser/IR/validation changes;
-- `.experimentspec` execution changes;
-- PKNCA/NONMEM execution;
-- PyFMI;
+- `.experimentspec` parser/IR expansion;
+- `.experimentspec` batch execution;
+- real stochastic execution;
+- R/PKNCA execution;
+- NONMEM execution, control streams, or result parsing;
+- PyFMI support;
 - direct CybSim edits.
+
+Roadmap decision after Phase 30A:
+
+Recommendation A: Continue to Phase 31 — Book Documentation Integration.
+
+Rationale:
+
+- direct OM sequential case/options/batch support is stable enough for
+  documentation as a fake-tested external-layer prototype;
+- remaining direct OM input-trajectory debt is important, but it is explicitly
+  out of scope for the current external documentation and does not block book
+  integration;
+- remaining direct OM parallel debt does not block book integration because the
+  documented batch behavior is sequential only;
+- optional real backend smoke remains useful but is not required before book
+  synthesis;
+- fake-tested batch support is sufficient for the external-layer documentation
+  boundary;
+- table-only PKNCA/NONMEM exports remain stable enough for documentation and
+  do not require Phase 26R before Phase 31;
+- the Phase 30 external `.experimentspec` tutorial remains valid because
+  Phase 30A did not change parser/IR or external `.experimentspec` execution.
+
+Blocking debt before Phase 31:
+
+- none.
+
+Non-blocking debt carried past Phase 30A:
+
+- direct OM input trajectories;
+- external input tables;
+- `CombiTimeTable` workflows;
+- direct OM parallel execution;
+- timeout enforcement around real OM sessions;
+- real stochastic execution;
+- R/PKNCA execution;
+- NONMEM execution, control streams, and result parsing;
+- broader external orchestration/export hardening;
+- optional marked real backend smoke.
 
 ### Phase 31: Book Documentation Integration
 
 Objective: integrate the stable external model workflow into project book or
 long-form documentation.
 
-May implement:
+Status: implemented as a book-oriented handoff document and future-debt
+register under `doc/`.
 
-- documentation chapters or sections;
-- diagrams and tables describing standalone external workflows;
-- tutorial narrative linked to validated scripts/notebooks.
+Added documentation:
+
+- `doc/pyxcybsim_external_layer_book_integration.md`;
+- `doc/pyxcybsim_external_layer_future_technical_debt.md`.
+
+The book integration handoff covers:
+
+- external-layer architecture and the external/internal scenario boundary;
+- FMU/FMPy execution through `FMUSimulationRequest`,
+  `FMPyRuntimeBackend`, `FMUSimulationResult`, and
+  `ExternalSimulationOutcome`;
+- direct OpenModelica execution through `OMSimulationRequest`,
+  `run_om_external(...)`, `OMExternalCaseSpec`,
+  `run_om_external_case_spec(...)`, and `run_om_external_batch(...)`;
+- direct OM metadata/provenance, safe backend options, sequential batch
+  behavior, and explicit limitations;
+- external dataset bridge, time-series metrics, exports, stochastic
+  population materialization, and table-only PKNCA/NONMEM exports;
+- external `.experimentspec` `VERSION: 1.1` syntax and explicit execution
+  entry points;
+- the fake-first Phase 30 tutorial workflow;
+- current limitations and future-book placement.
+
+The future debt register records:
+
+- direct OM input trajectories;
+- external input tables;
+- `CombiTimeTable` workflows;
+- direct OM parallel execution;
+- timeout enforcement around real OM sessions;
+- real stochastic execution;
+- R/PKNCA execution;
+- NONMEM execution, control-stream generation, and result parsing;
+- broader orchestration/export hardening;
+- optional real backend smoke coverage;
+- export hardening;
+- future `.experimentspec` expansion beyond the current `VERSION: 1.1`
+  subset.
 
 Must not implement:
 
@@ -1529,19 +1626,69 @@ Must not implement:
 - notebooks as hidden source of truth;
 - scenario integration.
 
-Validation strategy:
+Phase 31 intentionally does not add:
 
-- documentation build if a canonical book build exists;
-- link/path checks where available.
+- runtime/parser/IR/execution changes;
+- direct OM input trajectories;
+- direct OM parallel execution;
+- real stochastic execution;
+- R/PKNCA execution;
+- NONMEM execution, control streams, or result parsing;
+- PyFMI production support;
+- new `.experimentspec` syntax;
+- material notebook edits.
 
-Risks/open decisions:
+Validation:
 
-- keeping documentation synchronized with API status and tutorial scripts.
+- focused sandbox tests for the tutorial, direct OM external runner,
+  external execution, table-only exports, and stochastic materialization;
+- fake-first tutorial script execution;
+- import checks;
+- static searches for PyFMI, pharmacometric executor coupling, and internal
+  scenario runtime-object coupling;
+- `git diff --check`.
+
+Roadmap decision after Phase 31:
+
+Recommendation A: Continue to Phase 32 — Final External Layer Audit and
+Cleanup.
+
+Rationale:
+
+- book/user-facing documentation is coherent enough for final audit because it
+  has a single book handoff source and points back to authoritative API/status
+  and roadmap documents;
+- the future technical debt document is complete enough for final audit and
+  records status, deferral rationale, blocking status, likely future phase,
+  technical risks, and validation strategy for each remaining item;
+- current limitations are documented explicitly, including direct OM
+  input-trajectory, external-table, parallel direct OM, stochastic execution,
+  R/PKNCA, NONMEM, PyFMI, and `.experimentspec` subset limits;
+- remaining direct OM input-trajectory debt does not block final external-layer
+  cleanup because current user-facing documentation names it as unsupported;
+- table-only PKNCA/NONMEM export documentation is sufficient for final audit
+  because it does not imply R/PKNCA or NONMEM execution;
+- final audit can proceed without implementing future-version debt.
+
+Blocking debt before Phase 32:
+
+- none.
+
+Non-blocking debt carried past Phase 31:
+
+- all items listed in
+  `doc/pyxcybsim_external_layer_future_technical_debt.md`.
 
 ### Phase 32: Final External Layer Audit and Cleanup
 
 Objective: audit the external model layer after standalone workflows and docs
 are mature.
+
+Status: implemented as the final external-layer audit and handoff.
+
+Added:
+
+- `doc/pyxcybsim_external_layer_final_handoff_report.md`.
 
 May implement:
 
@@ -1567,37 +1714,53 @@ Risks/open decisions:
 
 - preserving useful compatibility helpers while tightening public API guidance.
 
+Phase 32 audit findings:
+
+- implemented external-layer modules, tests, tutorial files, documentation
+  authorities, public package exports, and environment/config notes were
+  verified;
+- `core.models_mo` remains import-safe and does not depend on internal
+  scenario runtime objects;
+- external `.experimentspec` execution remains explicit and separated from
+  internal `run_study`, `run_plan`, and `run_cases` paths;
+- the Phase 30 tutorial remains fake-first and does not require real
+  FMU/OpenModelica/R/NONMEM/PyFMI resources;
+- the future technical debt register includes the required direct OM input,
+  table, parallel, timeout, stochastic, R/PKNCA, NONMEM, export hardening,
+  real-smoke, and future `.experimentspec` expansion items.
+
+Phase 32 intentionally does not add:
+
+- runtime/parser/IR/execution features;
+- direct OM input trajectories;
+- external input tables;
+- `CombiTimeTable` workflows;
+- direct OM parallel execution;
+- real stochastic execution;
+- R/PKNCA execution;
+- NONMEM execution, control streams, or result parsing;
+- PyFMI production support;
+- new `.experimentspec` syntax.
+
+Recommended future version sequence:
+
+1. Direct OM input trajectories design.
+2. Direct OM input trajectories prototype.
+3. Direct OM parallel-safety design/prototype.
+4. Table-only PKNCA/NONMEM export hardening.
+5. Real stochastic external execution design/prototype.
+6. Optional R/PKNCA execution integration.
+7. Optional NONMEM control/execution/result parsing integration.
+8. External `.experimentspec` expansion only after matching runtime support.
+
 ## Immediate Recommendation
 
-Insert Phase 30A: Direct OM Sequential Options/Case/Batch Prototype before
-Phase 31 book documentation integration.
+Close the current Phases 22F-32 external-layer development cycle.
 
-Phase 30 added a minimal fake-first external `.experimentspec` tutorial and a
-focused sandbox test. No tutorial hardening phase is required before the next
-phase, but the direct OM options/case/batch debt has remained deferred since
-Phase 22I and should be resolved before long-form book material presents direct
-OM workflows as mature.
+Phase 32 added the final handoff report and verified the implemented external
+surfaces, documentation authorities, tutorial state, future debt register, and
+architecture boundaries without changing runtime/parser/IR/execution code,
+direct OM input trajectory behavior, direct OM parallel execution, R/PKNCA,
+NONMEM, PyFMI, or internal scenario integration.
 
-Minimal Phase 30A scope:
-
-- direct OM case-to-request adapter;
-- sequential direct OM batch runner;
-- per-case working directory and result filename policy;
-- safe `backend_options` subset;
-- parameter/start overrides only;
-- failure isolation and partial results;
-- timeout policy if feasible;
-- fake tests first;
-- optional marked real OM smoke.
-
-Phase 30A must not include:
-
-- input trajectories;
-- parallel execution;
-- `core.scenarios` integration;
-- `.experimentspec` parser/IR expansion;
-- PKNCA/NONMEM;
-- PyFMI;
-- direct CybSim edits.
-
-Recommended next phase: Phase 30A — Direct OM Sequential Options/Case/Batch Prototype.
+Current cycle status: closed after Phase 32.

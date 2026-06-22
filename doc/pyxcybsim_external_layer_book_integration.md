@@ -1,0 +1,321 @@
+# PyxCybSim External Layer Book Integration
+
+Status: current book/user-facing source material after Phase 31.
+
+This document is the coherent narrative source for integrating the external
+model layer into the PyxCybSim book or technical manual. It synthesizes the
+implemented external-layer work from Phases 22F through 30A without replacing
+the phase design documents, which remain traceability artifacts.
+
+## 1. Architectural Boundary
+
+The external layer lives under `core.models_mo`. It provides explicit
+contracts for running and normalizing results from external FMU/FMPy and direct
+OpenModelica workflows.
+
+The declarative external `.experimentspec` bridge lives under
+`core.scenarios.experiment_specs`, but the boundary remains:
+
+```text
+External execution remains external.
+```
+
+External FMU/OpenModelica declarations can be parsed, validated, prepared,
+lowered into external descriptors, and executed through external entry points.
+They are not silently converted into internal PyxCybSim scenario execution
+objects such as `SimResult`, `ResultCase`, `FailedCase`, `RunOutcome`,
+`StudyPlan`, `run_study`, `run_plan`, or `run_cases`.
+
+The external flow is intentionally explicit:
+
+```text
+external model/runtime contract
+  -> external execution backend or injected fake runner
+  -> ExternalSimulationOutcome
+  -> external dataset bridge
+  -> external metrics and table-only exports
+```
+
+## 2. FMU/FMPy Execution Path
+
+The FMU path is the stable external runtime path for Functional Mock-up Units.
+The core request/result objects are:
+
+- `FMUSimulationRequest`
+- `FMPyRuntimeBackend`
+- `FMUSimulationResult`
+- `ExternalSimulationOutcome`
+
+The common FMU flow is:
+
+```text
+FMUSimulationRequest
+  -> FMPyRuntimeBackend.simulate(...)
+  -> FMUSimulationResult
+  -> ExternalSimulationOutcome
+```
+
+Higher-level helpers in `core.models_mo.external_runner` provide FMU-oriented
+case and batch contracts:
+
+- `ExternalCaseSpec`
+- `ExternalExecutionPolicy`
+- `ExternalBatchSpec`
+- `ExternalFailedCase`
+- `ExternalBatchResult`
+- `run_fmu_external(...)`
+- `run_fmu_external_case(...)`
+- `run_external_batch(...)`
+
+These contracts are FMU-shaped: a case owns an `fmu_path`, time grid,
+requested outputs, parameter overrides, start-value overrides, backend
+options, metadata, and provenance. Direct OpenModelica does not reuse
+`fmu_path` as a Modelica class; it has its own direct OM case contract.
+
+The FMU runtime uses FMPy. PyFMI may be present in local environment files as
+optional availability, but PyFMI is not a supported production backend in the
+current external layer.
+
+## 3. Direct OpenModelica Execution Path
+
+The direct OpenModelica path executes Modelica classes through the external
+OpenModelica runtime contract:
+
+- `OMVariableRequest`
+- `OMSimulationRequest`
+- `run_om_external(...)`
+- `ExternalSimulationOutcome`
+
+The lower-level backend flow is:
+
+```text
+OMDirectRuntimeBackend.simulate(...)
+  -> OMSimulationResult
+  -> om_result_to_external_outcome(...)
+  -> ExternalSimulationOutcome
+```
+
+Phase 22H added conservative metadata and result-file provenance helpers:
+
+- `core.models_mo._om_metadata`
+- `core.models_mo._om_result_files`
+
+The runtime preserves requested variable aliases, roles, units, normalized
+`unit_source`, diagnostics, request provenance, result-file provenance, cleanup
+diagnostics, and optional metadata-query diagnostics. The primary direct OM
+value extraction path remains `val(...)`; full result-file parsing is still
+deferred.
+
+Phase 30A added direct OM case/options/batch support in
+`core.models_mo.om_external_runner`:
+
+- `OMExternalCaseSpec`
+- `OMExternalExecutionPolicy`
+- `OMExternalBatchSpec`
+- `OMExternalBatchDiagnostic`
+- `OMExternalFailedCase`
+- `OMExternalBatchResult`
+- `OMExternalRunnerError`
+- `OMExternalBackendOptionError`
+- `om_external_case_to_request(...)`
+- `run_om_external_case_spec(...)`
+- `run_om_external_batch(...)`
+
+The direct OM case contract owns Modelica-specific fields such as
+`modelica_class`, optional package paths, `OMVariableRequest` declarations,
+time grid, parameter overrides, start-value overrides, safe backend options,
+working-directory policy, result-file stem policy, cleanup policy, metadata,
+and provenance.
+
+The direct OM batch runner is sequential only. It preserves input order,
+supports `fail_fast=True` and `fail_fast=False`, returns partial results when
+continuing after failures, records structured failed-case diagnostics, assigns
+deterministic per-case working directories and result stems, and treats cleanup
+warnings as diagnostics rather than failed simulations.
+
+Current direct OM limitations:
+
+- no input trajectories;
+- no external table inputs;
+- no `CombiTimeTable` workflows;
+- no parallel direct OM execution;
+- real-session timeout enforcement is not yet a hardened feature.
+
+Safe options are allowlisted. Unsupported backend options are rejected rather
+than silently changing solver, tolerance, output grid, result interpolation,
+units, or variable-extraction semantics.
+
+## 4. External Datasets and Metrics
+
+`core.models_mo.external_dataset_bridge` maps normalized external outcomes into
+book-friendly tabular artifacts.
+
+Important contracts include:
+
+- `ExternalVariableBridgeSpec`
+- `ExternalTimeBridgeSpec`
+- `ExternalIdentityBridgeSpec`
+- `ExternalDatasetBridgeSpec`
+- `ExternalBridgedDatasetArtifact`
+- `external_outcome_to_bridged_long_dataframe(...)`
+- `external_outcomes_to_bridged_long_dataframe(...)`
+- `external_batch_to_bridged_long_dataframe(...)`
+- `external_outcome_to_bridged_wide_dataframe(...)`
+- `external_batch_to_bridged_wide_dataframe(...)`
+- `external_batch_failures_to_diagnostics_dataframe(...)`
+
+The canonical long-table shape includes case identity, subject identity where
+available, time, variable name, value, unit, label, role, and description plus
+explicitly requested metadata columns. Wide tables preserve the same external
+identity/provenance discipline while spreading variables across columns.
+
+`core.models_mo.external_timeseries_metrics` consumes bridged long tables. It
+keeps metrics logic separate from simulation orchestration and export logic.
+
+`core.models_mo.external_exports` writes deterministic external artifacts such
+as long/wide CSV files, metadata JSON, diagnostics JSON, and a manifest.
+
+## 5. External Stochastic Population Materialization
+
+`core.models_mo.external_stochastic_population` provides materialization
+contracts for stochastic external populations without executing external
+models.
+
+Key concepts include:
+
+- `ExternalStochasticPopulationSpec`
+- `ExternalRandomVariable`
+- deterministic covariates
+- parameter rules
+- start-value rules
+- reproducible seeds
+- materialized subject/case records
+
+The current scope is materialization only. A population specification can
+produce deterministic subject/case records with covariates, sampled variables,
+parameter overrides, start-value overrides, metadata, and provenance. It does
+not perform real stochastic execution, does not invoke FMU or direct OM
+batches by itself, and does not convert to internal scenario runtime objects.
+
+## 6. Table-Only PKNCA/NONMEM Exports
+
+`core.models_mo.external_pk_exports` provides table-only pharmacometric export
+support.
+
+Important contracts include:
+
+- `ExternalObservationMapping`
+- `ExternalDoseTableSpec`
+- `ExternalPKNCAExportSpec`
+- `ExternalNONMEMExportSpec`
+- `ExternalPKNCAExportArtifact`
+- `ExternalNONMEMExportArtifact`
+- `build_external_pknca_tables(...)`
+- `build_external_nonmem_dataset(...)`
+- `write_external_pknca_export(...)`
+- `write_external_nonmem_export(...)`
+
+The current PKNCA path builds concentration and dose tables from an external
+bridged long table plus an explicit dose source. The current NONMEM path
+builds a NONMEM-compatible observation/dose dataset with explicit observation
+and dose mappings.
+
+This is table-only support:
+
+- no R session is started;
+- no PKNCA package call is made;
+- no NONMEM execution is started;
+- no NONMEM control stream is generated;
+- no NONMEM result parsing is performed.
+
+External simulation outputs alone are not assumed to contain dosing semantics.
+Dose/event information must come from explicit dose tables or declared external
+dose sources.
+
+## 7. External `.experimentspec` VERSION 1.1
+
+External `.experimentspec` support is version-gated by `VERSION: 1.1`.
+
+The current external syntax subset includes:
+
+- `EXTERNAL_MODEL`
+- `EXTERNAL_RUNTIME`
+- `EXTERNAL_VARIABLES`
+- `EXTERNAL_DOSE_SOURCES`
+- `EXTERNAL_EXPORTS`
+
+The current explicit external entry points are:
+
+- `prepare_external_experiment(...)`
+- `lower_external_experiment_spec(...)`
+- `run_external_experiment_spec(...)`
+- `run_external_experiment_spec_file(...)`
+
+Supported execution scope is deliberately narrow:
+
+- FMU single-run execution through `run_fmu_external(...)` or an injected fake
+  FMU runner;
+- direct OM single-run execution through `OMSimulationRequest` and
+  `run_om_external(...)` or an injected fake direct OM runner;
+- default external bridge artifact construction from
+  `ExternalSimulationOutcome`;
+- table-only PKNCA/NONMEM artifacts when declared and when explicit dose
+  tables are supplied.
+
+The external `.experimentspec` layer does not expand into direct OM batch
+syntax yet. Phase 30A direct OM sequential batch support is available as an
+external-layer API and can be considered for future declarative orchestration,
+but Phase 31 does not add parser, IR, or lowering syntax.
+
+## 8. Tutorial Workflow
+
+The minimal fake-first tutorial files are:
+
+- `experiments/tutorial/external_experimentspec_single_run_example.experimentspec`
+- `experiments/tutorial/external_experimentspec_single_run_demo.py`
+
+Run the tutorial script from the repository root:
+
+```powershell
+python experiments/tutorial/external_experimentspec_single_run_demo.py
+```
+
+The tutorial reads and validates the `.experimentspec`, prepares and lowers it
+through the explicit external path, runs it with an injected deterministic fake
+FMU runner, creates an external bridge table, and builds a table-only PKNCA
+artifact from an explicit dose table.
+
+The tutorial is safe without a real FMU, OpenModelica, R, PKNCA, NONMEM, or
+PyFMI runtime.
+
+## 9. Limitations and Future Work
+
+Current limitations are part of the user-facing contract:
+
+- direct OM input trajectories are not implemented;
+- external input tables are not implemented;
+- `CombiTimeTable` workflows are not implemented;
+- direct OM parallel execution is not implemented;
+- real stochastic execution is not implemented;
+- R/PKNCA execution is not implemented;
+- NONMEM execution, control-stream generation, and result parsing are not
+  implemented;
+- PyFMI is not a production backend;
+- direct edits to `CybSim/` are not part of this layer;
+- `.experimentspec` VERSION 1.1 remains a focused external subset.
+
+The canonical future-debt record is
+`doc/pyxcybsim_external_layer_future_technical_debt.md`.
+
+## 10. Recommended Book Placement
+
+For a future book source integration pass, this content can be split across:
+
+- the Modelica/external runtime chapter for FMU/FMPy and direct OM;
+- the experiment-spec chapter for external `.experimentspec` VERSION 1.1;
+- the datasets/metrics/export chapters for external bridge, metrics, and
+  table-only pharmacometric exports;
+- an appendix or status table for future technical debt.
+
+Until then, this file is the current book-oriented handoff document.
+

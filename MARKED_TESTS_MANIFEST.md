@@ -29,6 +29,7 @@ Markers added by file:
 - `tests/test_input_compiler_and_state_jumps.py`: sandbox, integration
 - `tests/test_models_mo_config.py`: sandbox
 - `tests/test_nl_dose_events_u_dim.py`: sandbox, integration
+- `tests/test_om_external_runner.py`: sandbox
 - `tests/test_om_runtime.py`: sandbox
 - `tests/test_om_session.py`: sandbox
 - `tests/test_pknca_units_resolution.py`: sandbox, integration
@@ -192,3 +193,44 @@ Phase 30 note:
   real FMU execution, real OpenModelica execution, R, PKNCA, NONMEM, direct OM
   batch execution, direct OM input trajectories, direct OM parallel execution,
   real stochastic execution, PyFMI, or direct CybSim resources.
+
+Phase 30A note:
+
+- Phase 30A adds `tests/test_om_external_runner.py` with the standard
+  `sandbox` marker.
+- The tests cover direct OM external case construction, safe case-to-request
+  mapping, requested variable metadata preservation, scalar parameter/start
+  override mapping, safe backend-option allowlisting, unsupported option
+  rejection, deterministic per-case working-directory/result-stem policy,
+  sequential batch ordering, fail-fast and continue-on-error behavior,
+  structured failures, cleanup warning diagnostics, and fake-runner success and
+  failure behavior.
+- No marked real-runtime smoke was added. Normal CI still should not require
+  real OpenModelica execution, OMPython, CybSim resources, real FMU execution,
+  R, PKNCA, NONMEM, direct OM input trajectories, external input tables,
+  direct OM parallel execution, real stochastic execution, PyFMI, or direct
+  CybSim edits.
+
+Phase 31 note:
+
+- Phase 31 is documentation-only and adds no new marked tests.
+- It adds `doc/pyxcybsim_external_layer_book_integration.md` and
+  `doc/pyxcybsim_external_layer_future_technical_debt.md` as book/user-facing
+  documentation and future debt tracking.
+- Normal CI still should not require real FMU execution, real OpenModelica
+  execution, OMPython, CybSim resources, R, PKNCA, NONMEM, direct OM input
+  trajectories, external input tables, direct OM parallel execution, real
+  stochastic execution, PyFMI, or direct CybSim edits.
+
+Phase 32 note:
+
+- Phase 32 is audit/documentation cleanup only and adds no new marked tests.
+- It adds `doc/pyxcybsim_external_layer_final_handoff_report.md` as the final
+  handoff/status report for the current external-layer cycle.
+- The focused sandbox tests for external OM, stochastic materialization,
+  table-only PK exports, external `.experimentspec`, and tutorial behavior
+  remain the required non-external-runtime validation group.
+- Normal CI still should not require real FMU execution, real OpenModelica
+  execution, OMPython, CybSim resources, R, PKNCA, NONMEM, direct OM input
+  trajectories, external input tables, direct OM parallel execution, real
+  stochastic execution, PyFMI, or direct CybSim edits.

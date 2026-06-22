@@ -380,3 +380,74 @@ Recommended optional marked real-OM smoke:
   Windows result-file cleanup locks.
 
 Normal CI should not require real OpenModelica.
+
+## 11. Phase 30A Prototype Implementation Note
+
+Phase 30A implemented the conservative direct OM sequential options/case/batch
+prototype described by this design in `core.models_mo.om_external_runner`.
+
+Implemented contracts:
+
+- `OMExternalCaseSpec`;
+- `OMExternalExecutionPolicy`;
+- `OMExternalBatchSpec`;
+- `OMExternalBatchDiagnostic`;
+- `OMExternalFailedCase`;
+- `OMExternalBatchResult`;
+- `om_external_case_to_request(...)`;
+- `run_om_external_case_spec(...)`;
+- `run_om_external_batch(...)`.
+
+Implemented behavior:
+
+- direct OM cases remain Modelica-class oriented and do not reuse the
+  FMU-shaped `ExternalCaseSpec`;
+- each case maps explicitly to `OMSimulationRequest`;
+- requested `OMVariableRequest` fields, aliases, roles, required flags, units,
+  descriptions, and provenance are preserved through the request;
+- scalar parameter overrides and start-value overrides are passed through the
+  existing `OMSimulationRequest` path;
+- overlapping parameter/start override names are rejected by the existing OM
+  request validation;
+- a small safe `backend_options` allowlist is supported:
+  `load_cybsim`, `require_class_exists`, `query_variable_metadata`, and
+  `use_modelica_default_units`;
+- unsupported options, including solver/tolerance shortcuts, timeout options,
+  input trajectories, external input tables, and parallel execution switches,
+  are rejected explicitly;
+- batch execution is sequential only (`max_workers=1`);
+- batch execution preserves case order, supports `fail_fast=True/False`,
+  collects partial successful `ExternalSimulationOutcome` values, and records
+  failed cases with structured diagnostics;
+- optional caller-owned batch working-directory roots produce deterministic
+  per-case subdirectories such as `0001_case_id`;
+- each case receives a deterministic result-file stem, or a caller-supplied
+  stem when provided;
+- caller-owned directories are preserved;
+- runtime-owned temporary cleanup remains delegated to `om_runtime`;
+- cleanup warnings from the underlying runtime, including Windows
+  `PermissionError` / `WinError 32`-style failures, are propagated as
+  diagnostics without turning successful outcomes into failed cases.
+
+Phase 30A tests are fake-first in `tests/test_om_external_runner.py`; normal CI
+does not require OpenModelica, OMPython, CybSim resources, FMU execution,
+notebook execution, R/PKNCA, NONMEM, or PyFMI.
+
+Still deferred after Phase 30A:
+
+- direct OM input trajectories;
+- external input tables;
+- `CombiTimeTable` workflows;
+- direct OM parallel execution;
+- timeout enforcement around real OpenModelica sessions;
+- real stochastic execution;
+- R/PKNCA execution;
+- NONMEM control streams, execution, and result parsing;
+- broader external orchestration/export hardening;
+- optional marked real-OM smoke.
+
+Mandatory roadmap decision after Phase 30A:
+
+Recommendation A: Continue to Phase 31 — Book Documentation Integration.
+
+Recommended next phase: Phase 31 — Book Documentation Integration.

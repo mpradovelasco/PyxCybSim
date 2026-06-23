@@ -468,25 +468,50 @@ Implemented scope:
 
 Type: design phase; backend-specific.
 
+Status: implemented as a documentation/design phase.
+
 Objective: define safe direct OM concurrency boundaries after trajectory file
 ownership and result-file isolation are understood.
 
-Key topics:
+Deliverable:
 
-- OpenModelica session isolation;
-- process versus thread execution;
-- per-case working directories;
-- input/result file collision avoidance;
-- Windows cleanup and file-lock behavior;
-- timeout and cancellation policy.
+- `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md`.
+
+Implemented decisions:
+
+- direct OM remains sequential as the stable supported policy;
+- no thread-based real OpenModelica parallelism;
+- any future true parallel prototype must use process-isolated workers, one
+  OpenModelica session per worker, independent working directories, unique
+  result prefixes, and preserved wrapper/table provenance;
+- runtime-active `modelica_text` table files must be written under per-case
+  directories;
+- W2 wrapper metadata must cross any worker boundary;
+- optional real parallel smoke must remain marked `modelica` / `integration`
+  and skip-friendly.
 
 ### External Layer vNext Phase 4 - Direct OM Parallel-Safety Prototype
 
 Type: prototype phase; backend-specific; optional real smoke.
 
-Objective: prove a conservative parallel direct OM path, or explicitly keep
-sequential execution as the supported policy if session/file isolation is not
-robust.
+Objective: prototype the Phase 3 process-isolated parallel-safety contract
+fake-first while preserving sequential execution as the stable default.
+
+Status: implemented as a fake-first hardening phase.
+
+Implemented scope:
+
+- added an explicit `parallel_mode` policy field;
+- preserved `max_workers=1` / `parallel_mode="sequential"` as the stable
+  Direct OM default;
+- added opt-in `parallel_mode="process_isolated_prototype"` validation;
+- rejected process-isolated prototype dispatch before any OpenModelica run;
+- rejected injected shared real OM backend/session objects in prototype mode;
+- added fake-tested diagnostics for duplicate working directories, duplicate
+  result prefixes, and input trajectory cases without deterministic table
+  ownership;
+- did not add thread-based, shared-session, or real process-parallel
+  OpenModelica execution.
 
 ### External Layer vNext Phase 5 - External Export Hardening
 
@@ -608,15 +633,16 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to Phase 3.
+Decision: continue to the expression-input design contract track before parser
+or runtime work.
 
-Rationale: Phase W2 now records scalar override, explicit table-file wrapper,
-and unsupported binding contracts in Direct OM case/request preparation.
-Existing explicit wrappers are first-class targets with original-versus-wrapper
-provenance and safe table-file binding validation. The next blocker before
-runtime expansion is Direct OM parallel-safety design across working
-directories, result files, runtime-active table artifacts, wrapper source
-loading, parameter overrides, sessions, logs, and Windows cleanup.
+Rationale: Direct OM now has a narrow real table-consumption wrapper smoke,
+first-class explicit wrapper binding, and fake-tested artifact-isolation
+diagnostics for any future process-isolated batch work. The remaining risk for
+expression inputs is no longer basic Direct OM table ownership; it is the
+declarative source/validation/lowering contract. That contract should be
+recorded before `VERSION: 1.2`, `EXTERNAL_INPUT_TRAJECTORIES`, or expression
+runtime behavior is implemented.
 
-Recommended next phase: External Layer vNext Phase 3 - Direct OM
-Parallel-Safety Design.
+Recommended next phase: External Layer vNext Phase X1 - External Expression
+Inputs Design Contract.

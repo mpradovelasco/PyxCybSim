@@ -1,4 +1,4 @@
-"""External direct OpenModelica case and sequential batch helpers."""
+"""External direct OpenModelica case, batch, and safety-preflight helpers."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ from .om_wrapper_registry import (
 
 OMExternalDiagnosticSeverity = Literal["info", "warning", "error"]
 OMExternalCleanupPolicy = Literal["preserve", "runtime_temporary"]
+OMExternalParallelMode = Literal["sequential", "process_isolated_prototype"]
 OMExternalRunner = Callable[[OMSimulationRequest], ExternalSimulationOutcome]
 
 _SAFE_BACKEND_OPTIONS = {
@@ -61,6 +62,18 @@ class OMExternalRunnerError(RuntimeError):
 
 class OMExternalBackendOptionError(OMExternalRunnerError, ValueError):
     """Raised for unsupported direct OM backend options."""
+
+
+class OMExternalParallelSafetyError(OMExternalRunnerError, ValueError):
+    """Raised when a direct OM batch violates parallel-safety contracts."""
+
+    def __init__(
+        self,
+        message: str,
+        diagnostics: Sequence["OMExternalBatchDiagnostic"] = (),
+    ):
+        super().__init__(message)
+        self.diagnostics = tuple(diagnostics)
 
 
 @dataclass(frozen=True)
@@ -195,19 +208,39 @@ class OMExternalCaseSpec:
 
 @dataclass(frozen=True)
 class OMExternalExecutionPolicy:
-    """Sequential direct OM batch execution policy."""
+    """Direct OM batch execution policy.
+
+    Stable execution remains sequential. The process-isolated prototype mode is
+    validation-only in Phase 4 and does not run concurrent OpenModelica.
+    """
 
     fail_fast: bool = False
     preserve_order: bool = True
     max_cases: int | None = None
     max_workers: int = 1
+    parallel_mode: OMExternalParallelMode = "sequential"
 
     def __post_init__(self) -> None:
-        if self.max_workers != 1:
-            raise OMExternalRunnerError("Phase 30A supports only sequential direct OM execution: max_workers=1.")
+        parallel_mode = str(self.parallel_mode)
+        if parallel_mode not in {"sequential", "process_isolated_prototype"}:
+            raise OMExternalRunnerError(
+                "parallel_mode must be 'sequential' or 'process_isolated_prototype'."
+            )
+        max_workers = int(self.max_workers)
+        if max_workers < 1:
+            raise OMExternalRunnerError("max_workers must be positive.")
+        if parallel_mode == "sequential" and max_workers != 1:
+            raise OMExternalRunnerError(
+                "Stable direct OM execution is sequential: max_workers=1. "
+                "Use parallel_mode='process_isolated_prototype' only for Phase 4 "
+                "parallel-safety validation; real parallel OpenModelica execution "
+                "is still unsupported."
+            )
         if self.max_cases is not None and int(self.max_cases) < 1:
             raise OMExternalRunnerError("max_cases must be positive when provided.")
         object.__setattr__(self, "max_cases", None if self.max_cases is None else int(self.max_cases))
+        object.__setattr__(self, "max_workers", max_workers)
+        object.__setattr__(self, "parallel_mode", parallel_mode)
 
 
 @dataclass(frozen=True)
@@ -502,6 +535,11 @@ def run_om_external_batch(
         metadata=metadata,
         provenance=provenance,
     )
+    _reject_unimplemented_parallel_execution(
+        batch_spec,
+        runner=runner,
+        backend=backend,
+    )
     outcomes: list[ExternalSimulationOutcome] = []
     failed_cases: list[OMExternalFailedCase] = []
     diagnostics: list[OMExternalBatchDiagnostic] = []
@@ -540,8 +578,176 @@ def run_om_external_batch(
             "batch_label": batch_spec.label,
             "execution_scope": "direct_om_sequential_batch",
             "max_workers": batch_spec.execution_policy.max_workers,
+            "parallel_mode": batch_spec.execution_policy.parallel_mode,
+            "parallel_safety_phase": "External Layer vNext Phase 4",
+            "process_isolated_parallel_execution": False,
+            "thread_parallel_execution": False,
+            "shared_om_session_parallel_execution": False,
             "fail_fast": batch_spec.execution_policy.fail_fast,
         },
+    )
+
+
+def validate_om_external_parallel_safety(
+    batch: OMExternalBatchSpec,
+) -> tuple[OMExternalBatchDiagnostic, ...]:
+    """Inspect a batch for Phase 4 process-isolated artifact collisions.
+
+    This is a fake-first preflight helper. It does not run OpenModelica, create
+    workers, or write files.
+    """
+
+    if not isinstance(batch, OMExternalBatchSpec):
+        raise TypeError("batch must be an OMExternalBatchSpec.")
+    diagnostics: list[OMExternalBatchDiagnostic] = []
+    if batch.execution_policy.parallel_mode == "sequential":
+        return ()
+
+    seen_directories: dict[str, tuple[int, str, Path]] = {}
+    seen_results: dict[tuple[str, str], tuple[int, str, Path]] = {}
+    for index, case in enumerate(batch.cases):
+        working_directory, working_directory_policy = _case_working_directory(
+            case,
+            case_index=index,
+            working_directory_root=batch.working_directory_root,
+        )
+        result_prefix = _case_result_file_stem(case, case_index=index)
+        base_provenance = {
+            "batch_id": batch.batch_id,
+            "parallel_mode": batch.execution_policy.parallel_mode,
+            "max_workers": batch.execution_policy.max_workers,
+            "worker_mode": "process_isolated_prototype",
+            "working_directory": None
+            if working_directory is None
+            else str(working_directory),
+            "working_directory_policy": working_directory_policy,
+            "result_file_stem": result_prefix,
+            "input_trajectory_count": len(case.input_trajectories),
+        }
+        if case.input_trajectories and working_directory is None:
+            diagnostics.append(
+                OMExternalBatchDiagnostic(
+                    message=(
+                        "Process-isolated Direct OM input trajectory cases require "
+                        "a deterministic working_directory or batch "
+                        "working_directory_root before dispatch."
+                    ),
+                    severity="error",
+                    case_id=case.case_id,
+                    case_index=index,
+                    source="direct_om_parallel_safety",
+                    provenance=base_provenance,
+                )
+            )
+            continue
+        if working_directory is None:
+            continue
+
+        directory_key = _path_identity(working_directory)
+        previous_directory = seen_directories.get(directory_key)
+        if previous_directory is not None:
+            prev_index, prev_case_id, prev_directory = previous_directory
+            diagnostics.append(
+                OMExternalBatchDiagnostic(
+                    message=(
+                        "Duplicate resolved Direct OM working directory for "
+                        "cases that could execute concurrently: "
+                        f"{prev_case_id!r} and {case.case_id!r} -> "
+                        f"{prev_directory}."
+                    ),
+                    severity="error",
+                    case_id=case.case_id,
+                    case_index=index,
+                    source="direct_om_parallel_safety",
+                    provenance={
+                        **base_provenance,
+                        "previous_case_id": prev_case_id,
+                        "previous_case_index": prev_index,
+                        "previous_working_directory": str(prev_directory),
+                    },
+                )
+            )
+        else:
+            seen_directories[directory_key] = (index, case.case_id, working_directory)
+
+        result_key = (directory_key, result_prefix.casefold())
+        previous_result = seen_results.get(result_key)
+        if previous_result is not None:
+            prev_index, prev_case_id, prev_directory = previous_result
+            diagnostics.append(
+                OMExternalBatchDiagnostic(
+                    message=(
+                        "Duplicate Direct OM result prefix inside one resolved "
+                        "working directory for cases that could execute "
+                        f"concurrently: {result_prefix!r}."
+                    ),
+                    severity="error",
+                    case_id=case.case_id,
+                    case_index=index,
+                    source="direct_om_parallel_safety",
+                    provenance={
+                        **base_provenance,
+                        "previous_case_id": prev_case_id,
+                        "previous_case_index": prev_index,
+                        "previous_working_directory": str(prev_directory),
+                    },
+                )
+            )
+        else:
+            seen_results[result_key] = (index, case.case_id, working_directory)
+
+    return tuple(diagnostics)
+
+
+def _reject_unimplemented_parallel_execution(
+    batch: OMExternalBatchSpec,
+    *,
+    runner: OMExternalRunner | None,
+    backend: OMDirectRuntimeBackend | None,
+) -> None:
+    policy = batch.execution_policy
+    if policy.parallel_mode == "sequential":
+        return
+    diagnostics = list(validate_om_external_parallel_safety(batch))
+    if backend is not None:
+        diagnostics.append(
+            OMExternalBatchDiagnostic(
+                message=(
+                    "Process-isolated Direct OM prototype mode cannot accept a "
+                    "shared OMDirectRuntimeBackend/session object."
+                ),
+                severity="error",
+                source="direct_om_parallel_safety",
+                provenance={
+                    "batch_id": batch.batch_id,
+                    "parallel_mode": policy.parallel_mode,
+                    "max_workers": policy.max_workers,
+                    "shared_backend_rejected": True,
+                },
+            )
+        )
+    diagnostics.append(
+        OMExternalBatchDiagnostic(
+            message=(
+                "Process-isolated Direct OM execution is not implemented in "
+                "Phase 4; this mode validates request/artifact isolation only."
+            ),
+            severity="error",
+            source="direct_om_parallel_safety",
+            provenance={
+                "batch_id": batch.batch_id,
+                "parallel_mode": policy.parallel_mode,
+                "max_workers": policy.max_workers,
+                "fake_runner_injected": runner is not None,
+                "real_parallel_openmodelica_execution": False,
+                "thread_parallel_execution": False,
+                "shared_om_session_parallel_execution": False,
+            },
+        )
+    )
+    raise OMExternalParallelSafetyError(
+        "Process-isolated Direct OM execution is not implemented in Phase 4.",
+        diagnostics=tuple(diagnostics),
     )
 
 
@@ -810,6 +1016,14 @@ def _safe_slug(value: str) -> str:
     return slug
 
 
+def _path_identity(path: Path) -> str:
+    try:
+        resolved = path.resolve(strict=False)
+    except OSError:
+        resolved = path.absolute()
+    return str(resolved).casefold()
+
+
 def _failed_case_from_exception(
     case_index: int,
     case: OMExternalCaseSpec,
@@ -900,9 +1114,12 @@ __all__ = [
     "OMExternalCaseSpec",
     "OMExternalExecutionPolicy",
     "OMExternalFailedCase",
+    "OMExternalParallelMode",
+    "OMExternalParallelSafetyError",
     "OMExternalRunner",
     "OMExternalRunnerError",
     "om_external_case_to_request",
     "run_om_external_batch",
     "run_om_external_case_spec",
+    "validate_om_external_parallel_safety",
 ]

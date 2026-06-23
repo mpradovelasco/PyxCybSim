@@ -1,7 +1,7 @@
 # PyxCybSim Direct OpenModelica Input Trajectory Design
 
-Status: External Layer vNext Phase 1 design with Phase 2, 2B, 2R, and 2C
-prototype/hardening updates.
+Status: External Layer vNext Phase 1 design with Phase 2, 2B, 2R, 2C, W2,
+Phase 3, and Phase 4 prototype/hardening/design updates.
 This document defines a direct OpenModelica input trajectory direction and now
 records the conservative Phase 2 table-preparation prototype plus the Phase 2B
 explicit wrapper/table-file parameter prototype. Phase 2C proves the generated
@@ -9,6 +9,38 @@ Modelica text table path against a tiny explicit `CombiTimeTable` wrapper.
 Phase 2R adds a guarded real
 direct OM scalar override smoke for CybSim `biCmpPK`; that smoke is not
 evidence that table-file input trajectories are consumed by OpenModelica.
+Phase W2 makes explicit wrapper specs first-class Direct OM case/request
+targets. Phase 3 defines the parallel-safety policy for runtime-active table
+artifacts: any future concurrent Direct OM execution must isolate generated
+tables under per-case working directories and preserve wrapper/table
+provenance across process boundaries. Phase 4 adds fake-tested diagnostics for
+those artifact contracts while preserving sequential execution as the stable
+Direct OM behavior.
+
+## Phase 3 Parallel-Safety Design Update
+
+Phase 3 adds:
+
+```text
+doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
+```
+
+The design keeps the stable Direct OM batch policy sequential and rejects
+thread-based or shared-session real OpenModelica parallelism. Any future
+parallel prototype must use process-isolated workers, one OpenModelica session
+per worker, unique per-case working directories, unique result prefixes,
+per-case generated table files, W2 wrapper metadata propagation, and
+best-effort cleanup diagnostics.
+
+Phase 4 adds an opt-in validation-only `process_isolated_prototype` policy
+mode, rejects real prototype dispatch before OpenModelica is run, rejects
+shared real OM backend/session objects in that mode, and diagnoses duplicate
+working directories, duplicate result prefixes, and input-trajectory cases
+without deterministic table ownership.
+
+The Phase 3/4 path still does not add real Direct OM parallel execution,
+expression input syntax, generated wrappers, or internal scenario input
+compilation.
 
 ## Phase 2C CombiTimeTable Wrapper Smoke Update
 

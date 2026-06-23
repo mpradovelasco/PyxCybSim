@@ -10,10 +10,13 @@ from core.models_mo.external_adapter import (
     ExternalVariableRef,
 )
 from core.models_mo.om_external_runner import (
+    OMExternalBatchSpec,
     OMExternalCaseSpec,
+    OMExternalExecutionPolicy,
     OMExternalRunnerError,
     om_external_case_to_request,
     run_om_external_batch,
+    validate_om_external_parallel_safety,
 )
 from core.models_mo.om_input_trajectories import (
     OMInputTrajectory,
@@ -589,3 +592,20 @@ def test_trajectory_write_failure_becomes_batch_case_failure(tmp_path):
     assert result.n_failed == 1
     assert calls == []
     assert "input trajectory directory" in result.failed_cases[0].error_message
+
+
+def test_process_isolated_preflight_requires_deterministic_input_table_directory():
+    batch = OMExternalBatchSpec(
+        cases=(_case("table-case", input_trajectories=(_trajectory(),)),),
+        execution_policy=OMExternalExecutionPolicy(
+            max_workers=2,
+            parallel_mode="process_isolated_prototype",
+        ),
+    )
+
+    diagnostics = validate_om_external_parallel_safety(batch)
+
+    assert len(diagnostics) == 1
+    assert "deterministic working_directory" in diagnostics[0].message
+    assert diagnostics[0].case_id == "table-case"
+    assert diagnostics[0].provenance["input_trajectory_count"] == 1

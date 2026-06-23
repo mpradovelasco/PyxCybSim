@@ -20,9 +20,11 @@ from core.models_mo.om_external_runner import (
     OMExternalCaseSpec,
     OMExternalExecutionPolicy,
     OMExternalFailedCase,
+    OMExternalParallelSafetyError,
     OMExternalRunnerError,
     om_external_case_to_request,
     run_om_external_batch,
+    validate_om_external_parallel_safety,
 )
 from core.models_mo.om_runtime import OMRuntimeError, OMSimulationDiagnostic, OMSimulationRequest, OMVariableRequest
 
@@ -279,6 +281,10 @@ def test_sequential_batch_preserves_order_and_returns_partial_metadata(tmp_path)
     assert result.outcomes[0].provenance["request_result_prefix"] == "0001_c1"
     assert result.outcomes[1].provenance["request_result_prefix"] == "0002_c2"
     assert result.provenance["max_workers"] == 1
+    assert result.provenance["parallel_mode"] == "sequential"
+    assert result.provenance["process_isolated_parallel_execution"] is False
+    assert result.provenance["thread_parallel_execution"] is False
+    assert result.provenance["shared_om_session_parallel_execution"] is False
 
 
 def test_batch_continue_on_failure_collects_structured_failed_cases(tmp_path):
@@ -383,3 +389,97 @@ def test_batch_rejects_duplicate_case_ids_and_mixed_options(tmp_path):
     batch = OMExternalBatchSpec(cases=(_case("c1"),))
     with pytest.raises(OMExternalRunnerError, match="Pass either"):
         run_om_external_batch(batch, batch_id="other")
+
+
+def test_process_isolated_prototype_policy_is_explicit_but_not_runtime_parallel():
+    policy = OMExternalExecutionPolicy(
+        max_workers=2,
+        parallel_mode="process_isolated_prototype",
+    )
+
+    assert policy.max_workers == 2
+    assert policy.parallel_mode == "process_isolated_prototype"
+
+
+def test_process_isolated_prototype_rejects_real_dispatch(tmp_path):
+    calls: list[str] = []
+    batch = OMExternalBatchSpec(
+        cases=(_case("c1"), _case("c2")),
+        working_directory_root=tmp_path,
+        execution_policy=OMExternalExecutionPolicy(
+            max_workers=2,
+            parallel_mode="process_isolated_prototype",
+        ),
+    )
+
+    def fake_runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+        calls.append(request.metadata["case_id"])
+        return _outcome(request)
+
+    with pytest.raises(OMExternalParallelSafetyError) as excinfo:
+        run_om_external_batch(batch, runner=fake_runner)
+
+    assert calls == []
+    assert "not implemented in Phase 4" in str(excinfo.value)
+    assert excinfo.value.diagnostics[-1].source == "direct_om_parallel_safety"
+    assert excinfo.value.diagnostics[-1].provenance["fake_runner_injected"] is True
+
+
+def test_process_isolated_prototype_rejects_shared_backend(tmp_path):
+    batch = OMExternalBatchSpec(
+        cases=(_case("c1"), _case("c2")),
+        working_directory_root=tmp_path,
+        execution_policy=OMExternalExecutionPolicy(
+            max_workers=2,
+            parallel_mode="process_isolated_prototype",
+        ),
+    )
+
+    with pytest.raises(OMExternalParallelSafetyError) as excinfo:
+        run_om_external_batch(batch, backend=object())  # type: ignore[arg-type]
+
+    assert any(
+        "shared OMDirectRuntimeBackend" in diagnostic.message
+        for diagnostic in excinfo.value.diagnostics
+    )
+
+
+def test_process_isolated_parallel_safety_detects_duplicate_working_directories(tmp_path):
+    shared_directory = tmp_path / "shared"
+    batch = OMExternalBatchSpec(
+        cases=(
+            _case("c1", working_directory=shared_directory),
+            _case("c2", working_directory=shared_directory),
+        ),
+        execution_policy=OMExternalExecutionPolicy(
+            max_workers=2,
+            parallel_mode="process_isolated_prototype",
+        ),
+    )
+
+    diagnostics = validate_om_external_parallel_safety(batch)
+
+    assert any("Duplicate resolved Direct OM working directory" in item.message for item in diagnostics)
+    duplicate = next(
+        item for item in diagnostics if "Duplicate resolved Direct OM working directory" in item.message
+    )
+    assert duplicate.case_id == "c2"
+    assert duplicate.provenance["previous_case_id"] == "c1"
+    assert duplicate.provenance["worker_mode"] == "process_isolated_prototype"
+
+
+def test_process_isolated_parallel_safety_detects_result_prefix_collision(tmp_path):
+    batch = OMExternalBatchSpec(
+        cases=(
+            _case("c1", working_directory=tmp_path / "case-a", result_file_stem="same"),
+            _case("c2", working_directory=tmp_path / "case-a", result_file_stem="same"),
+        ),
+        execution_policy=OMExternalExecutionPolicy(
+            max_workers=2,
+            parallel_mode="process_isolated_prototype",
+        ),
+    )
+
+    diagnostics = validate_om_external_parallel_safety(batch)
+
+    assert any("Duplicate Direct OM result prefix" in item.message for item in diagnostics)

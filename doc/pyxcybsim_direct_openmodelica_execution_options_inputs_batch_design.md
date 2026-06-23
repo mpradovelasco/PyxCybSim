@@ -451,3 +451,29 @@ Mandatory roadmap decision after Phase 30A:
 Recommendation A: Continue to Phase 31 — Book Documentation Integration.
 
 Recommended next phase: Phase 31 — Book Documentation Integration.
+
+## 12. External Layer vNext Phase 3/4 Parallel-Safety Note
+
+External Layer vNext Phase 3 refines the parallel-safety section of this
+document in:
+
+```text
+doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
+```
+
+Phase 3 keeps Direct OM sequential as the stable supported policy and rejects
+thread-based or shared-session real OpenModelica parallelism. Any future Phase
+4 prototype must be process-isolated, fake-first, and explicit about per-case
+working directories, result prefixes, runtime-active table files, W2 wrapper
+metadata, timeout boundaries, and best-effort Windows cleanup diagnostics.
+
+Phase 4 implements only the fake-first hardening subset: stable execution
+remains `max_workers=1`, `parallel_mode="process_isolated_prototype"` is
+validation-only, shared real OM backend/session objects are rejected in that
+mode, and duplicate working-directory/result-prefix/table-ownership
+diagnostics are covered in sandbox tests. Phase 4 still does not execute real
+OpenModelica in parallel.
+
+No runtime parallel execution, `.experimentspec` syntax, generated wrappers,
+PyFMI support, FMU input trajectories, R/PKNCA execution, NONMEM execution, or
+internal scenario input compilation is added by the Phase 3/4 path.

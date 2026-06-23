@@ -2,7 +2,8 @@
 
 Status: External Layer vNext Phase 2A design with Phase 2B prototype,
 Phase 2R/2C hardening updates, Phase W0 wrapper/table contract audit, and
-Phase W1/W2 wrapper registry and first-class Direct OM binding.
+Phase W1/W2 wrapper registry and first-class Direct OM binding, plus Phase 3
+parallel-safety design and Phase 4 fake-first parallel-safety prototype.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
 wrapper model. Phase 2C adds that guarded real backend smoke for a tiny generic
@@ -166,6 +167,32 @@ compilation.
 
 Recommended next phase after W2: External Layer vNext Phase 3 - Direct OM
 Parallel-Safety Design.
+
+## Phase 3 Parallel-Safety Design Result
+
+Phase 3 adds:
+
+```text
+doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
+```
+
+The design treats wrapper/table cases as runtime-active filesystem users.
+Direct OM remains sequential as the stable supported policy. Thread-based or
+shared-session real OpenModelica parallelism is rejected. A future Phase 4
+prototype, if implemented, must use process-isolated workers, independent
+OpenModelica sessions, per-case working directories, unique result prefixes,
+per-case generated table files, W2 wrapper metadata propagation, and
+best-effort cleanup diagnostics.
+
+Phase 4 adds `OMExternalExecutionPolicy.parallel_mode` and a validation-only
+`process_isolated_prototype` mode. The prototype preserves sequential Direct
+OM as the stable runtime path, rejects shared real OM backend/session objects,
+raises before real process-parallel dispatch, and fake-tests diagnostics for
+duplicate working directories, duplicate result prefixes, and missing
+deterministic table ownership.
+
+Recommended next phase after Phase 4: External Layer vNext Phase X1 -
+External Expression Inputs Design Contract.
 
 ## Phase 2C CombiTimeTable Wrapper Smoke Result
 

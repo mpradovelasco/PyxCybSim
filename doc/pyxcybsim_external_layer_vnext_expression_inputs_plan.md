@@ -1,8 +1,10 @@
 # PyxCybSim External Layer vNext Expression Inputs Plan
 
 Status: planning document after the proper close of External Layer vNext
-Phase 2C, the guarded Phase 2R biCmpPK scalar override smoke, and Phase W2
-explicit wrapper case/request binding.
+Phase 2C, the guarded Phase 2R biCmpPK scalar override smoke, Phase W2
+explicit wrapper case/request binding, Phase 3 parallel-safety design, and
+Phase 4 fake-first parallel-safety prototype. The next recommended phase is
+Phase X1, and this document now records a one-phase-at-a-time execution guard.
 
 This plan integrates the external model expression-input proposal into the
 external layer vNext roadmap without implementing code. It records the
@@ -429,15 +431,45 @@ Recommended high-level order after the Phase 2C wrapper smoke is:
 
 ```text
 W0 -> W1 -> W2 -> Phase 3 -> Phase 4 -> X1 -> X2 -> X3 -> X4 -> X5
-   -> W3/X6 -> optional W4 -> W5 -> optional W6
+   -> W3/X6 -> optional Phase 4R -> optional W4 -> W5 -> optional W6
 ```
 
 The W-track makes Modelica wrapper support explicit before expression inputs
 are connected to runtime execution. Phase 3/4 parallel-safety work remains
 valuable, but wrapper contracts should be audited first so parallel isolation
 can account for wrapper source, wrapper package loading, and table artifacts.
-W4/W5/W6 are documented with the wrapper track for coherence, but they remain
-later phases in the recommended order.
+W3/W6 were not removed or skipped permanently; they are intentionally deferred
+until X1-X5 provide a reviewed expression source, validation, lowering,
+evaluator, and table-materialization contract. W4/W5/W6 are documented with
+the wrapper track for coherence, but they remain later phases in the
+recommended order.
+
+Real Direct OM parallel execution is also intentionally deferred. Phase 4 is a
+fake-first artifact-isolation prototype only. A separate optional Phase 4R
+should be inserted only after W3/X6 has a concrete table/wrapper runtime path
+to exercise, or earlier only if a user explicitly asks for real Direct OM
+parallel execution as the dominant objective. Phase 4R must not block the
+sequential expression-input MVP.
+
+### Phase Completion And Roadmap Update Guard
+
+Every future phase in this plan must be executed one phase at a time.
+
+Required closeout after each implemented phase:
+
+1. Stop after the requested phase is complete.
+2. Write the final report for that phase.
+3. Record the implemented phase status in this roadmap.
+4. Update the recommended next phase and the ready-to-use prompt in section 9
+   if the roadmap changed.
+5. Do not begin the next phase in the same turn unless the user explicitly
+   asks for that exact next phase in a new message.
+
+This guard applies after context compaction too. If a resume/compaction occurs,
+the agent must re-read the newest user request and this section before acting.
+If the previous phase has already been closed, the agent must not execute the
+next section 9 prompt automatically; it may only report the current status or
+perform the single phase explicitly requested by the user.
 
 ### External Layer vNext Phase W0 - Direct OM Wrapper/Table Contract Audit
 
@@ -628,6 +660,15 @@ Objective:
 Connect validated expression-input lowering to table preparation and explicit
 wrapper registry bindings.
 
+Planned position:
+
+After X1-X5. W3 is the first phase that should connect expression-input
+artifacts to Direct OM wrapper execution. It should not start until the design
+contract, VERSION: 1.2 parser/IR, static/model-bound validation,
+backend-neutral lowering, evaluator, and table materialization have been
+implemented and reviewed. W3 may be merged with or supersede X6 if the roadmap
+decides that one combined wrapper-integration phase is clearer.
+
 Scope:
 
 - consume backend-neutral expression-input lowering from X4/X5;
@@ -689,6 +730,13 @@ Objective:
 Add wrapper generation only after explicit wrapper specs and runtime binding are
 stable.
 
+Planned position:
+
+Optional after W3/X6. W4 is not required for the first expression-input MVP,
+because the first runtime path should use existing explicit wrappers. Insert W4
+only if real model-specific wrapper coverage requires deterministic generated
+wrapper artifacts.
+
 Scope:
 
 - generate small Modelica wrapper packages from approved wrapper specs;
@@ -741,6 +789,15 @@ Objective:
 Provide clear examples that distinguish scalar overrides from wrapper/table
 dynamic inputs.
 
+Planned position:
+
+After W3/X6 for expression-input examples. Existing scalar and generic
+CombiTimeTable demos may be documented earlier, but a book-ready external
+expression-input tutorial should wait until the lower parser/validation/
+lowering/evaluator/wrapper path exists. If W4 wrapper generation is approved
+before examples, W5 may include one generated-wrapper example; otherwise it
+should use explicit hand-written wrappers only.
+
 Scope:
 
 - one scalar override example, such as the guarded `biCmpPK` demo;
@@ -791,6 +848,14 @@ Objective:
 Open `.experimentspec` integration only after the lower-level external-layer
 wrapper contract is stable and validated.
 
+Planned position:
+
+Optional after X1-X5 and W3/X6. W6 is the gate for exposing the lower-level
+contract in external `.experimentspec` syntax. It must not run before X1 has
+settled the source contract and before W3/X6 proves that expression-generated
+tables can be bound to explicit wrappers without reusing internal
+`DYNAMIC_INPUT` semantics.
+
 Scope:
 
 - expose `EXTERNAL_INPUT_TRAJECTORIES` for `VERSION: 1.2`;
@@ -832,6 +897,8 @@ Dependencies:
 
 ### External Layer vNext Phase 3 - Direct OM Parallel-Safety Design
 
+Status: implemented as documentation/design.
+
 Objective:
 
 Define direct OM concurrency boundaries after Phase 2C, including future
@@ -843,16 +910,17 @@ Expression inputs will produce additional runtime-owned table files. Parallel
 safety should define session, working-directory, table-file, result-file, and
 cleanup isolation before new external syntax starts generating those artifacts.
 
-Scope:
+Implemented scope:
 
-- OpenModelica session isolation;
-- process/thread policy;
-- per-case working directories;
-- input table file naming and ownership;
-- wrapper parameter isolation;
-- result file collision avoidance;
-- Windows cleanup and lock behavior;
-- skip-friendly optional real smoke policy.
+- direct OM sequential execution remains the stable supported policy;
+- thread-based and shared-session real OpenModelica parallelism are rejected;
+- any future true parallel prototype must use process-isolated workers and one
+  OpenModelica session per worker;
+- per-case working directories, result prefixes, runtime-active table files,
+  W2 wrapper metadata, timeout boundaries, Windows cleanup, and diagnostics
+  are specified;
+- optional real smoke remains marked `modelica` / `integration` and
+  skip-friendly.
 
 Editable files:
 
@@ -861,6 +929,10 @@ doc/pyxcybsim_external_layer_vnext_roadmap.md
 doc/pyxcybsim_external_layer_future_technical_debt.md
 doc/pyxcybsim_external_layer_documentation_index.md
 doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
+doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md
+doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
+doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md
+MARKED_TESTS_MANIFEST.md
 ```
 
 Contracts:
@@ -868,6 +940,8 @@ Contracts:
 - no implementation of parallel execution;
 - no expression-input syntax;
 - design must account for future table artifacts from expression inputs.
+- generated wrapper source remains out of scope;
+- external execution remains external.
 
 Validation:
 
@@ -883,6 +957,7 @@ Acceptance criteria:
 - design explicitly covers runtime-owned table files;
 - design keeps current sequential direct OM behavior supported;
 - design records how future expression-generated artifacts should be isolated.
+- design recommends the next implementation phase.
 
 Risks and mitigations:
 
@@ -899,15 +974,18 @@ Explicit exclusions:
 
 Dependencies:
 
-- Phase 2C must be closed and documented.
-- W0 should be closed so parallel-safety design accounts for wrapper source,
-  wrapper parameters, and table artifacts.
+- Phase 2C, W0, W1, and W2.
 
 ### External Layer vNext Phase 4 - Direct OM Parallel-Safety Prototype
 
 Objective:
 
 Prototype the conservative isolation policy accepted in Phase 3.
+
+Status:
+
+Implemented as a fake-first prototype. Stable Direct OM execution remains
+sequential.
 
 Scope:
 
@@ -917,11 +995,31 @@ Scope:
 - fake-first batch tests;
 - optional marked real OM smoke only if Phase 3 allows it.
 
+Implemented scope:
+
+- added explicit `OMExternalExecutionPolicy.parallel_mode`;
+- kept `parallel_mode="sequential"` and `max_workers=1` as the stable default;
+- added `parallel_mode="process_isolated_prototype"` as an opt-in
+  validation-only mode;
+- added `validate_om_external_parallel_safety(...)` for fake-first artifact
+  collision diagnostics;
+- reject process-isolated prototype dispatch before OpenModelica is run;
+- reject injected shared `OMDirectRuntimeBackend` objects in the prototype
+  mode;
+- diagnose duplicate resolved working directories;
+- diagnose duplicate result prefixes inside a resolved working directory;
+- diagnose input trajectory cases without deterministic per-case table
+  ownership;
+- preserve sequential case ordering, fail-fast behavior, cleanup diagnostics,
+  W2 wrapper metadata, and existing table-file behavior.
+
 Contracts:
 
 - expression-generated tables are not implemented, but the artifact policy
   must be compatible with them;
 - current `OMInputTrajectory` table behavior remains backward compatible.
+- no real Direct OM parallel execution is implemented or claimed;
+- fake tests prove request/artifact isolation only.
 
 Validation:
 
@@ -937,12 +1035,96 @@ Acceptance criteria:
 - no regression to Phase 2C wrapper smoke behavior;
 - direct OM remains sequential unless Phase 3 explicitly authorizes a
   conservative parallel path.
+- process-isolated prototype mode never shares a real OM backend/session and
+  never starts real parallel OpenModelica execution.
 
 Explicit exclusions:
 
 - no VERSION: 1.2 parser work;
 - no expression input syntax;
 - no internal scenario input compilation.
+
+### External Layer vNext Phase 4R - Optional Real Direct OM Process-Isolated Parallel Execution
+
+Objective:
+
+Implement real Direct OM process-isolated parallel execution only after the
+fake-first Phase 4 isolation checks and a concrete wrapper/table runtime path
+are stable.
+
+Planning status:
+
+Deferred. Phase 4R is not the next recommended phase. It should normally come
+after W3/X6, because real parallel testing should exercise the same
+runtime-active table files, wrapper specs, per-case working directories, and
+result-file provenance that expression inputs will use. It may be inserted
+earlier only if a user explicitly prioritizes real Direct OM parallel execution
+over the expression-input MVP.
+
+Scope:
+
+- one worker process per concurrent case;
+- one OpenModelica/OMPython session per worker process;
+- no shared `OMDirectRuntimeBackend`, `OMSessionController`, or OMPython
+  session across workers;
+- deterministic per-case working directories;
+- unique result prefixes;
+- case-local `modelica_text` table files;
+- preserved W2 wrapper metadata and Phase 4 artifact diagnostics;
+- optional marked real smoke using the tiny `CombiTimeTableSmoke.TableSignal`
+  wrapper before any claim of real parallel support.
+
+Likely editable files:
+
+```text
+core/models_mo/om_external_runner.py
+core/models_mo/om_runtime.py
+tests/test_om_external_runner.py
+tests/test_direct_om_combitimetable_wrapper_smoke.py
+doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
+MARKED_TESTS_MANIFEST.md
+```
+
+Contracts:
+
+- stable default remains sequential;
+- real parallel execution is opt-in;
+- no thread-based real OpenModelica execution;
+- no shared-session real OpenModelica execution;
+- fake tests must prove worker request construction before real smoke;
+- optional real smoke must be marked `modelica` and `integration`;
+- failures must preserve per-case diagnostics and logs.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_direct_om_combitimetable_wrapper_smoke.py
+git diff --check
+```
+
+Acceptance criteria:
+
+- sequential behavior remains unchanged;
+- real parallel path is explicitly opt-in;
+- shared backend/session injection is rejected;
+- concurrent cases use independent processes and independent OM sessions;
+- output order and partial failure semantics are deterministic;
+- optional real smoke passes or skips cleanly.
+
+Explicit exclusions:
+
+- no `.experimentspec` syntax;
+- no expression parser/evaluator changes;
+- no wrapper generation;
+- no PyFMI, R/PKNCA, NONMEM, or internal scenario input compilation.
+
+Dependencies:
+
+- Phase 4;
+- preferably W3/X6, unless real parallel execution is explicitly prioritized
+  as its own objective.
 
 ### External Layer vNext Phase X1 - External Expression Inputs Design Contract
 
@@ -1315,25 +1497,33 @@ Explicit exclusions:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase 3 - Direct OM Parallel-Safety Design
+External Layer vNext Phase X1 - External Expression Inputs Design Contract
 ```
 
 Reason:
 
-W2 makes existing explicit wrapper specs first-class Direct OM case/request
-targets. `modelica_text` input trajectories now require an explicit
-table-file wrapper spec, Direct OM request preparation simulates the wrapper
-class for wrapper-bound cases, and metadata/provenance records the original
-class, wrapper class, wrapper source path, table file parameters, table source
-type, and result mappings.
+Phase 4 closes the lower-level Direct OM artifact-isolation hardening needed
+before expression-input parser/runtime work. It keeps Direct OM execution
+sequential as the stable supported policy, adds an explicit validation-only
+`process_isolated_prototype` mode, rejects shared real OM backend/session
+objects, and fake-tests deterministic working-directory/result-prefix/table
+artifact diagnostics.
 
-The next safe step is parallel-safety design, not expression parser/runtime
-work. Phase 3 should define how per-case working directories, result files,
-runtime-active table artifacts, wrapper source loading, generated override
-flags, OpenModelica sessions, logs, and cleanup behave when multiple Direct OM
-cases are run concurrently or when the project explicitly keeps Direct OM
-sequential. That design is needed before W3/X6 connects expression-generated
-tables to runtime wrapper execution at scale.
+The next safe step is a design-only X1 phase that turns the resolved
+expression-input decisions into a precise source, validation, lowering,
+wrapper-binding, provenance, diagnostics, and testing contract. Parser/runtime
+work remains deferred until X1 is reviewed.
+
+W3 through W6 remain planned, not discarded: W3 should be reached only after
+X1-X5 have established the reviewed source, parser/IR, validation, lowering,
+evaluator, and table-materialization contracts; W4 is optional deterministic
+wrapper generation after W3/X6; W5 is tutorial/book material after a real
+wrapper/table expression path exists; and W6 is optional `.experimentspec`
+integration only after the lower-level external-layer contract is stable.
+Real Direct OM parallel execution is likewise deferred to optional Phase 4R,
+normally after W3/X6 so it can exercise the actual table/wrapper runtime path.
+It may move earlier only if the user explicitly makes real OM parallelism the
+next single-phase objective.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -1342,20 +1532,26 @@ Read and follow:
 - .github/copilot-instructions.md
 - .github/prompts/action-plan-roadmap.prompt.md
 - .github/prompts/flow-sim-modelica.prompt.md
-- .github/prompts/flow-study.prompt.md, only if the design updates future
-  .experimentspec sequencing notes
+- .github/prompts/flow-study.prompt.md
 
 Task:
-Plan External Layer vNext Phase 3 - Direct OM Parallel-Safety Design.
+Plan External Layer vNext Phase X1 - External Expression Inputs Design
+Contract.
 
-This is a design/documentation phase. Do not implement runtime parallel
-execution.
+Do not implement parser, runtime, evaluator, wrapper generation, or
+OpenModelica execution changes in this phase. Produce and integrate a
+design/contract document only.
 
 Context:
 Phase W0 closed the Direct OM wrapper/table contract audit. Phase W1 added the
 internal inert registry/spec module `core.models_mo.om_wrapper_registry`.
 Phase W2 made explicit wrapper specs first-class Direct OM case/request
-targets. The current Direct OM external contracts are:
+targets. Phase 3 added
+`doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md`. Phase 4 added
+fake-first Direct OM parallel-safety hardening while preserving sequential
+execution as the stable supported policy.
+
+The current Direct OM external contracts are:
 1. scalar parameter/start override path simulates the original Modelica class
    and is valid only for quantities OpenModelica accepts as overridable;
 2. explicit wrapper path simulates the wrapper class and consumes generated
@@ -1365,7 +1561,14 @@ targets. The current Direct OM external contracts are:
 4. modelica_text table trajectories now require an explicit table-file wrapper
    spec before request preparation;
 5. unsupported dynamic/expression-input targets fail with diagnostics;
-6. Direct OM case/batch execution remains sequential.
+6. Direct OM case/batch execution remains sequential as the stable supported
+   policy;
+7. Phase 3 rejects thread-based and shared-session real OpenModelica
+   parallelism;
+8. Phase 4 added validation-only `process_isolated_prototype` diagnostics for
+   per-case working directories, result prefixes, table ownership, and shared
+   backend rejection;
+9. no real Direct OM parallel execution is implemented or claimed.
 
 The biCmpPK investigation recorded desk.Dose.miV as diagnostic input-side
 context and desk.Dose.m as the actual scalar override target. Phase 2C proved
@@ -1375,17 +1578,16 @@ built-in `combitimetable_smoke.table_signal` spec, and W2 binds that spec into
 fake-tested Direct OM request preparation.
 
 Editable files:
-- doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md, if this is the
-  accepted new deliverable name
-- doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md,
-  if it remains the canonical direct OM options/batch design authority
-- doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md
-- doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
+- doc/pyxcybsim_external_model_expression_inputs_design.md
 - doc/pyxcybsim_external_layer_vnext_roadmap.md
 - doc/pyxcybsim_external_layer_future_technical_debt.md
 - doc/pyxcybsim_external_layer_documentation_index.md
 - doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
-- MARKED_TESTS_MANIFEST.md only if optional future marked-test guidance changes
+- doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md only if a short
+  cross-reference is needed
+- doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md only if a
+  short cross-reference is needed
+- MARKED_TESTS_MANIFEST.md only if marked-test guidance changes
 
 Read-only context:
 - doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
@@ -1393,6 +1595,7 @@ Read-only context:
 - doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md
 - doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
 - doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md
+- doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
 - core/models_mo/om_external_runner.py
 - core/models_mo/om_runtime.py
 - core/models_mo/om_input_trajectories.py
@@ -1402,18 +1605,28 @@ Read-only context:
 - core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
 - experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
 - experiments/tutorial/direct_om_bicmpk_dose_override_demo.py
+- core/scenarios/experiment_specs/ir.py
+- core/scenarios/experiment_specs/parser.py
+- core/scenarios/experiment_specs/expressions.py
+- core/scenarios/experiment_specs/validator.py
+- core/scenarios/experiment_specs/model_binding.py
+- core/scenarios/experiment_specs/lowering.py
+- tests/test_experiment_spec_external_parser.py
+- tests/test_experiment_spec_external_validator.py
 - tests/test_om_input_trajectories.py
 - tests/test_om_external_runner.py
-- tests/test_direct_om_combitimetable_wrapper_smoke.py
-- tests/test_direct_om_bicmpk_real_smoke.py
+- tests/test_om_wrapper_registry.py
 
 Constraints:
-- Do not implement direct OM parallel execution in this phase.
+- Execute only Phase X1 in this turn. After the final report, update section 9
+  with the recommended following-phase prompt, then stop. Do not begin the
+  following phase in the same turn. After context compaction, re-read the
+  newest user request and the Phase Completion And Roadmap Update Guard before
+  acting.
+- Design only; do not implement code.
 - Do not add VERSION: 1.2 parser behavior.
-- Do not add EXTERNAL_INPUTS or EXTERNAL_INPUT_TRAJECTORIES yet.
+- Do not add EXTERNAL_INPUTS or EXTERNAL_INPUT_TRAJECTORIES runtime behavior.
 - Do not add DYNAMIC_INPUT to external .experimentspec directly.
-- Do not implement expression parsing, expression sampling, or expression
-  lowering.
 - Do not execute Python callables or raw Modelica strings.
 - Do not reuse internal DoseEvent/InputOptions/compile_inputs semantics.
 - Do not add PyFMI, FMU input trajectories, R/PKNCA, NONMEM, or internal
@@ -1424,52 +1637,55 @@ Constraints:
 - Keep external execution external.
 - Preserve Phase 2C wrapper/table-file semantics.
 - Preserve W2 wrapper-spec binding semantics.
+- Preserve Phase 3/4 per-case artifact isolation contracts.
 - Keep `om_input_trajectories.py` as artifact preparation; runtime consumption
   belongs to explicit wrapper specs and Direct OM request provenance.
+- Keep scalar parameter overrides separate from dynamic input trajectories.
+- Keep notebooks thin wrappers around scripts/reusable modules.
 
 Deliverable:
-Produce a Direct OM parallel-safety design that covers:
-- whether Direct OM should support true parallel execution in the next
-  prototype or explicitly remain sequential;
-- OpenModelica session isolation policy: one process/session per case, shared
-  session, or no supported concurrency;
-- per-case working-directory policy for result files, logs, generated table
-  artifacts, wrapper source loading, and temporary compilation products;
-- runtime-active input trajectory table safety, including path collisions,
-  cleanup ownership, and table-file lifetime;
-- W2 explicit wrapper binding safety, including wrapper source package loading,
-  wrapper registry ids, original versus simulated class provenance, and
-  parameter override collisions;
-- result-file naming and discovery policy through `_om_result_files.py`;
-- timeout, cancellation, and best-effort cleanup policy on Windows;
-- fake-test strategy for concurrency contracts without requiring real
-  OpenModelica;
-- optional marked real-OM smoke strategy, skip rules, and marker manifest
-  implications;
-- diagnostics required to distinguish session races, result collisions, wrapper
-  binding failures, table artifact failures, and OpenModelica compile/simulate
-  failures;
-- effect on later Phase 4 prototype and W3/X6 expression-table runtime
-  integration.
+Create or update the X1 design contract document so it defines:
+- external `.experimentspec` VERSION: 1.2 as a future design gate;
+- canonical first section name `EXTERNAL_INPUT_TRAJECTORIES`;
+- reserved but initially invalid `EXTERNAL_INPUTS` umbrella name;
+- explicit rejection of external `DYNAMIC_INPUT`;
+- declarative expression source syntax as inert data;
+- PyxCybSim-owned expression AST boundaries;
+- allowed first symbol/function/operator set;
+- time variable and unit semantics;
+- validation stages for syntax, symbols, units, target names, model binding,
+  wrapper binding, sampling grid, interpolation, extrapolation, and finite
+  values;
+- lowering path from expression to sampled trajectory to Modelica text table;
+- wrapper binding path from table artifact to explicit wrapper parameters;
+- provenance fields for source text, AST, sample grid, table path, table name,
+  wrapper spec id, simulated wrapper class, original class, interpolation,
+  extrapolation, units, and diagnostics;
+- diagnostics for unsupported override targets, missing wrapper specs,
+  invalid symbols, incompatible units, non-finite samples, table write
+  failures, and wrapper binding failures;
+- test matrix for future X2-X6 phases;
+- exact exclusions and migration notes from VERSION: 1.1.
 
-The design should include contracts, validation commands, risks, explicit
-exclusions, and a clear recommendation for the next phase after Phase 3.
+Update roadmap/debt/index docs so the next implementation phase is clearly
+sequenced after X1 review. Section 9 of this plan must be updated again with
+the recommended next prompt after X1.
 
 Validation:
 - conda run --no-capture-output -n om_env python -c "import core.models_mo; print('ok')"
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py tests/test_om_input_trajectories.py tests/test_om_wrapper_registry.py
+- conda run --no-capture-output -n om_env python -c "import core.scenarios.experiment_specs; print('ok')"
 - rg -n "PyFMI|pyfmi" core tests experiments/tutorial doc pyproject.toml om_env.yml
 - rg -n "DoseEvent|UFunctionEvent|InputOptions|compile_inputs|CMT|EVID|AMT|RATE|dose_tables" core/models_mo tests experiments/tutorial doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
 - rg -n "CombiTimeTable|tableOnFile|fileName|tableName|inputFileName|inputTableName" core/models_mo tests experiments/tutorial doc
-- rg -n "parallel|concurrent|working_directory|result_file|wrapper_spec|wrapper_spec_id|parameter_overrides|modelica_class" core/models_mo tests experiments/tutorial doc
+- rg -n "VERSION: 1.2|EXTERNAL_INPUT_TRAJECTORIES|EXTERNAL_INPUTS|DYNAMIC_INPUT" doc core/scenarios/experiment_specs tests
 - git diff --check
 - git status --short
 
 Final report:
-List files inspected/changed, parallel-safety contract decisions, wrapper/table
-artifact implications, fake and optional-real validation strategy, explicit
-non-goals, validation exit codes, search classifications, and a mandatory
-recommendation for the next phase after Phase 3.
+List files inspected/changed, the final X1 expression-input architecture,
+resolved contracts, planned validation gates, explicit out-of-scope items,
+validation exit codes, search classifications, and a mandatory recommendation
+for the next phase after X1.
 ```
 
 ## 10. Resolved Decisions For Phase X1/W6

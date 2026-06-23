@@ -347,3 +347,30 @@ External Layer vNext Phase 2C note:
   CybSim resources, `.experimentspec` input-trajectory syntax, direct OM
   parallel execution, R, PKNCA, NONMEM, PyFMI, FMU input trajectories, or
   internal scenario input compilation.
+
+External Layer vNext Phase 3 note:
+
+- Phase 3 is documentation/design only and adds no new marked tests.
+- It adds `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md`.
+- The design keeps Direct OM sequential as the stable supported policy and
+  requires any future true parallel prototype to be process-isolated,
+  fake-first, and explicit about per-case working directories, result prefixes,
+  runtime-active table files, W2 wrapper metadata, timeout boundaries, and
+  cleanup diagnostics.
+- Any future real Direct OM parallel smoke must be optional and marked
+  `integration` and `modelica`; normal CI still should not require real
+  OpenModelica execution, OMPython, CybSim resources, `.experimentspec`
+  input-trajectory syntax, direct OM parallel execution, R, PKNCA, NONMEM,
+  PyFMI, FMU input trajectories, or internal scenario input compilation.
+
+External Layer vNext Phase 4 note:
+
+- Phase 4 adds sandbox-only fake-first Direct OM parallel-safety diagnostics
+  and no new marked tests.
+- `parallel_mode="process_isolated_prototype"` is validation-only; real
+  process-parallel OpenModelica execution remains unsupported.
+- The new sandbox coverage checks duplicate working-directory/result-prefix
+  diagnostics, deterministic input-trajectory table ownership diagnostics,
+  and rejection of shared real OM backend/session objects in prototype mode.
+- Any future real Direct OM parallel smoke must remain optional and marked
+  `integration` and `modelica`.

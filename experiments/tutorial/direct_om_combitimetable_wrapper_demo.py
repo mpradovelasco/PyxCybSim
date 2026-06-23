@@ -29,6 +29,7 @@ from core.models_mo.om_external_runner import (
 from core.models_mo.om_input_trajectories import OMInputTrajectory
 from core.models_mo.om_runtime import OMDirectRuntimeBackend, OMVariableRequest
 from core.models_mo.om_session import OMSessionConfig, OMSessionController
+from core.models_mo.om_wrapper_registry import COMBITIMETABLE_SMOKE_WRAPPER_SPEC_ID
 
 
 WRAPPER_PACKAGE_DIR = project_root() / "core" / "models_mo" / "wrappers" / "CombiTimeTableSmoke"
@@ -211,10 +212,12 @@ def build_cases(
                 label=case_id,
                 input_trajectories=(trajectory,),
                 input_trajectory_table_format="modelica_text",
+                wrapper_spec_id=COMBITIMETABLE_SMOKE_WRAPPER_SPEC_ID,
                 metadata={
                     "demo": "direct_om_combitimetable_wrapper_demo",
                     "classification": DEMO_CLASSIFICATION,
                     "wrapper_model": WRAPPER_MODEL_CLASS,
+                    "wrapper_spec_id": COMBITIMETABLE_SMOKE_WRAPPER_SPEC_ID,
                     "table_name": TABLE_NAME,
                 },
                 provenance={
@@ -223,6 +226,7 @@ def build_cases(
                     "input_trajectory_consumption": True,
                     "table_file_consumption": True,
                     "binding_mode": "table_file_parameter",
+                    "wrapper_spec_id": COMBITIMETABLE_SMOKE_WRAPPER_SPEC_ID,
                     "modelica_source_modified": False,
                 },
             )

@@ -9,7 +9,7 @@
 - `notebook-*` and `review-*-nb`: own notebook creation, evaluation, and diagnostic semantics.
 - `create-model-*`: specialized Python model-module creation/revision prompts; pair with `flow-create-model-py` when building modules from templates.
 - `model-*`: model-specific notebook prompts. Use them for notebooks, not for source-module refactors.
-- `action-*`: generic action modifiers (`start`, `extend`, `refactor-section`). Pair them with the appropriate artifact prompt.
+- `action-*`: generic action modifiers (`start`, `extend`, `refactor-section`, `plan-roadmap`). Pair them with the appropriate artifact or flow prompt.
 - `overlay-*`: notebook presentation/organization overlays. They inherit validation from the active notebook prompt.
 - `session-*`: session close/resume/handoff prompts. They do not perform code edits unless explicitly stated.
 
@@ -27,6 +27,18 @@ copilot-instructions
 ```
 
 ## Examples
+
+Roadmap planning:
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/action-plan-roadmap.prompt.md
+- .github/prompts/flow-study.prompt.md
+
+Task: Plan the next .experimentspec capability. Do not implement code.
+Output: phased roadmap with contracts, validation, risks, exclusions, and a ready-to-use Phase 1 prompt.
+```
 
 Module extension:
 

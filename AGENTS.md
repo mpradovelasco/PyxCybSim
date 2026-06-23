@@ -30,6 +30,10 @@ Workflow prompt files live in:
 
 Do not duplicate or rewrite those prompts. When a task names a workflow, read the corresponding `.github/prompts/*.prompt.md` file and apply it.
 
+## Planning roadmap policy
+
+When a user asks for a roadmap, phased implementation plan, technical plan, next-phase plan, or phase definition, treat the task as read-only planning unless implementation is explicitly requested. Prefer `.github/prompts/action-plan-roadmap.prompt.md` with the dominant `flow-*` prompt, and preserve the PyxCybSim layer and scientific contracts defined in `.github/copilot-instructions.md`.
+
 ## Declarative source policy
 
 PyxCybSim has two declarative source families:

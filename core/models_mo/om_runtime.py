@@ -731,7 +731,7 @@ def _override_value(value: Any) -> str:
     if isinstance(value, str):
         if any(char in value for char in (",", "\n", "\r")):
             raise OMRuntimeError("String override values must not contain commas or newlines.")
-        return value
+        return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
     raise OMRuntimeError(f"Unsupported OpenModelica override value type: {type(value).__name__}.")
 
 

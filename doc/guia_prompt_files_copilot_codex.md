@@ -78,6 +78,7 @@ Los `action-*` describen la intención de cambio, no el artefacto.
 
 | Prompt | Uso |
 |---|---|
+| `action-plan-roadmap.prompt.md` | Diseñar un roadmap técnico por fases antes de implementar. |
 | `action-start.prompt.md` | Crear el primer andamiaje mínimo de un artefacto o sección. |
 | `action-extend.prompt.md` | Añadir una capacidad acotada a algo existente. |
 | `action-refactor-section.prompt.md` | Reorganizar una sección acotada sin cambiar semántica ni contrato. |
@@ -112,6 +113,13 @@ Los `overlay-*` solo modifican la organización o presentación de un notebook e
 ## 3. Árbol de decisión rápido
 
 Antes de llamar a un agente, decide en este orden:
+
+### 3.0 ¿La tarea es planificar antes de implementar?
+
+| Respuesta | Prompt principal |
+|---|---|
+| Sí, roadmap/fases/plan técnico | `action-plan-roadmap.prompt.md` + prompt de capa dominante |
+| No, implementación directa | seguir el árbol normal |
 
 ### 3.1 ¿Qué artefacto se va a tocar?
 
@@ -149,6 +157,7 @@ Antes de llamar a un agente, decide en este orden:
 
 | Acción | Prompt adicional |
 |---|---|
+| Planificar roadmap/fases antes de implementar | `action-plan-roadmap.prompt.md` |
 | Empezar desde cero | `action-start.prompt.md` |
 | Extender algo existente | `action-extend.prompt.md` |
 | Reordenar sin cambiar semántica | `action-refactor-section.prompt.md` |
@@ -169,6 +178,20 @@ Antes de llamar a un agente, decide en este orden:
 ---
 
 ## 4. Catálogo detallado de prompt files
+
+### 4.0 `action-plan-roadmap.prompt.md`
+
+Úsalo cuando el usuario pida un roadmap, plan técnico, plan por fases, definición de fases o siguiente fase antes de implementar.
+
+Es un prompt de planificación: por defecto no edita código ni artefactos. Debe combinarse con el `flow-*` dominante y, si procede, con el prompt de artefacto que se vaya a crear o modificar después.
+
+**Debe producir:** contexto, capacidad objetivo, no objetivos, capas y archivos afectados, contrato arquitectónico, fases con contratos/validación/riesgos/exclusiones/dependencias, fase inicial recomendada y prompt listo para implementar esa fase.
+
+**Ejemplos de combinación:**
+
+- `.experimentspec`: `action-plan-roadmap.prompt.md` + `flow-study.prompt.md` + `create-experiment-spec.prompt.md`.
+- OpenModelica/FMU: `action-plan-roadmap.prompt.md` + prompt de flujo dominante más cercano (`flow-sim-lti`, `flow-sim-hybrid` o guía externa citada).
+- Métricas o modelos declarativos: `action-plan-roadmap.prompt.md` + `flow-metrics-lti.prompt.md`, `flow-pknca.prompt.md`, `flow-model-lti.prompt.md` o `flow-model-nl.prompt.md`.
 
 ### 4.1 `module-create-python.prompt.md`
 
@@ -875,6 +898,74 @@ Validation:
 Report command, exit code and log path.
 ```
 
+### 6.1.1 Codex para roadmap de `.experimentspec` / study layer
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/action-plan-roadmap.prompt.md
+- .github/prompts/flow-study.prompt.md
+- .github/prompts/create-experiment-spec.prompt.md
+
+Task:
+Plan the next .experimentspec capability for <capability>. Do not implement code.
+Produce a phased roadmap that preserves experiment structure, model references,
+unit context, time grid, regimens, cohorts, arms, execution policy, outputs,
+datasets, metrics, and metadata semantics.
+
+Output:
+End with the recommended first phase and a ready-to-use implementation prompt
+for that phase.
+```
+
+### 6.1.2 Codex para roadmap OpenModelica/FMU o modelo externo
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/action-plan-roadmap.prompt.md
+- .github/prompts/flow-sim-hybrid.prompt.md
+
+Read-only context files:
+- doc/<external-model-guide-or-design>.md
+- core/models_mo/<relevant-module>.py
+
+Task:
+Plan an OpenModelica/FMU external-model capability for <capability>.
+Do not implement code. Preserve solver behavior, input trajectory semantics,
+time grids, event semantics, external-runtime preflight policy, and generated
+artifact boundaries.
+
+Output:
+Produce a phased roadmap with validation commands, including the relevant
+Modelica/FMU preflight command where applicable, and a ready-to-use Phase 1
+implementation prompt.
+```
+
+### 6.1.3 Codex para roadmap de métricas o model-spec
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/action-plan-roadmap.prompt.md
+- .github/prompts/<dominant-flow>.prompt.md
+
+Optional artifact prompt:
+- .github/prompts/create-model-linear-spec.prompt.md
+- .github/prompts/create-model-nonlinear-hybrid-spec.prompt.md
+
+Task:
+Plan <metrics-or-model-spec-capability>. Do not implement code.
+Preserve units, dimensions, `K[dest, origin]`, state/input ordering,
+observables, dose/event semantics, dataset columns, metrics definitions, and
+public APIs.
+
+Output:
+Produce phases with editable files, read-only context files, contracts,
+validation, acceptance criteria, risks, exclusions, dependencies, and a
+ready-to-use prompt for Phase 1.
+```
+
 ### 6.2 Codex para módulo + tests
 
 ```text
@@ -1023,6 +1114,7 @@ Validation:
 
 | Tarea frecuente | Combinación recomendada |
 |---|---|
+| Planificar roadmap/fases antes de implementar | `action-plan-roadmap` + flujo dominante y, si procede, prompt de artefacto |
 | Crear modelo declarativo lineal | `create-model-linear-spec` |
 | Crear modelo declarativo no lineal/híbrido | `create-model-nonlinear-hybrid-spec` |
 | Crear experimento declarativo | `create-experiment-spec` + flujo dominante (`flow-study`, `flow-datasets`, `flow-metrics-lti`, etc.) |

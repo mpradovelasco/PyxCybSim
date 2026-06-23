@@ -18,6 +18,7 @@ from core.models_mo.om_external_runner import (
 from core.models_mo.om_input_trajectories import (
     OMInputTrajectory,
     OMInputTrajectoryError,
+    build_om_input_trajectory_parameter_overrides,
     prepare_om_input_trajectory_files,
 )
 from core.models_mo.om_runtime import OMSimulationRequest, OMVariableRequest
@@ -81,6 +82,20 @@ def _outcome(request: OMSimulationRequest) -> ExternalSimulationOutcome:
     )
 
 
+def test_combitimetable_smoke_wrapper_source_is_explicit():
+    source = Path("core/models_mo/wrappers/CombiTimeTableSmoke/package.mo")
+    text = source.read_text(encoding="utf-8")
+
+    assert "Modelica.Blocks.Sources.CombiTimeTable" in text
+    assert "tableOnFile=true" in text
+    assert "parameter String inputFileName" in text
+    assert "parameter String inputTableName" in text
+    assert "fileName=inputFileName" in text
+    assert "tableName=inputTableName" in text
+    assert "columns={2}" in text
+    assert "y = table.y[1]" in text
+
+
 def test_valid_scalar_piecewise_constant_trajectory_contract():
     trajectory = _trajectory(metadata={"source": "unit-test"})
 
@@ -113,6 +128,21 @@ def test_valid_scalar_piecewise_constant_trajectory_contract():
     ],
 )
 def test_invalid_trajectory_contracts_are_rejected(kwargs, message):
+    with pytest.raises(OMInputTrajectoryError, match=message):
+        _trajectory(**kwargs)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"modelica_binding": "bad binding"}, "Modelica parameter reference"),
+        ({"table_name": "../bad"}, "Modelica identifier"),
+        ({"table_name": "1bad"}, "Modelica identifier"),
+        ({"file_parameter_name": "input,file"}, "Modelica parameter reference"),
+        ({"table_name_parameter_name": "bad-name"}, "Modelica parameter reference"),
+    ],
+)
+def test_invalid_wrapper_binding_contracts_are_rejected(kwargs, message):
     with pytest.raises(OMInputTrajectoryError, match=message):
         _trajectory(**kwargs)
 
@@ -151,6 +181,54 @@ def test_deterministic_table_file_writing(tmp_path):
     assert generated.to_metadata()["prepared_only"] is True
     assert generated.to_metadata()["consumed_by_model"] is False
     assert generated.to_metadata()["columns"] == ["time", "value"]
+    assert generated.to_metadata()["table_format"] == "csv"
+
+
+def test_modelica_text_table_file_writing_and_override_mapping(tmp_path):
+    trajectory = _trajectory(
+        file_parameter_name="inputFileName",
+        table_name_parameter_name="inputTableName",
+        table_name="u_in",
+    )
+
+    files = prepare_om_input_trajectory_files(
+        (trajectory,),
+        directory=tmp_path,
+        case_id="case A",
+        case_index=0,
+        table_format="modelica_text",
+    )
+
+    generated = files[0]
+    assert generated.path == tmp_path / "0001_case_A_input_u_in.txt"
+    assert generated.path.read_text(encoding="utf-8").splitlines() == [
+        "#1",
+        "double u_in(3,2)",
+        "0 10",
+        "1 20",
+        "2 20",
+    ]
+    metadata = generated.to_metadata()
+    assert metadata["table_format"] == "modelica_text"
+    assert metadata["table_name"] == "u_in"
+    assert metadata["file_parameter_name"] == "inputFileName"
+    assert metadata["table_name_parameter_name"] == "inputTableName"
+    assert metadata["provenance"]["runtime_parameter_overrides_ready"] is True
+
+    overrides = build_om_input_trajectory_parameter_overrides(files)
+    assert overrides["inputFileName"].endswith("/0001_case_A_input_u_in.txt")
+    assert "\\" not in overrides["inputFileName"]
+    assert overrides["inputTableName"] == "u_in"
+
+
+def test_runtime_override_mapping_rejects_csv_audit_files(tmp_path):
+    files = prepare_om_input_trajectory_files(
+        (_trajectory(),),
+        directory=tmp_path,
+    )
+
+    with pytest.raises(OMInputTrajectoryError, match="modelica_text"):
+        build_om_input_trajectory_parameter_overrides(files)
 
 
 def test_duplicate_trajectory_ids_are_rejected(tmp_path):
@@ -196,6 +274,70 @@ def test_case_to_request_attaches_input_trajectory_file_metadata(tmp_path):
     assert request.simulation_options == {}
 
 
+def test_case_to_request_maps_modelica_table_file_parameter_overrides(tmp_path):
+    trajectory = _trajectory(
+        file_parameter_name="inputFileName",
+        table_name_parameter_name="inputTableName",
+        table_name="u_in",
+    )
+    case = _case(
+        input_trajectories=(trajectory,),
+        input_trajectory_table_format="modelica_text",
+        working_directory=tmp_path / "case-dir",
+        parameter_overrides={"k": 0.25},
+    )
+
+    request = om_external_case_to_request(case, case_index=0)
+
+    metadata = request.metadata["input_trajectories"][0]
+    assert metadata["table_format"] == "modelica_text"
+    assert metadata["table_name"] == "u_in"
+    assert metadata["prepared_only"] is False
+    assert metadata["consumed_by_model"] is False
+    assert request.parameter_overrides["k"] == 0.25
+    assert request.parameter_overrides["inputFileName"].endswith(
+        "/0001_case_A_input_u_in.txt"
+    )
+    assert request.parameter_overrides["inputTableName"] == "u_in"
+    assert request.provenance["input_trajectory_policy"] == {
+        "phase": "External Layer vNext Phase 2B",
+        "prepared_only": False,
+        "runtime_parameter_overrides": True,
+        "consumed_by_model": False,
+        "modelica_source_modified": False,
+        "binding_mode": "table_file_parameter",
+        "table_format": "modelica_text",
+        "dose_tables_used_as_solver_inputs": False,
+    }
+    assert request.provenance["case_parameter_overrides"] == {"k": 0.25}
+    assert request.provenance["input_trajectory_parameter_overrides"] == {
+        "inputFileName": request.parameter_overrides["inputFileName"],
+        "inputTableName": "u_in",
+    }
+
+
+def test_input_trajectory_parameter_override_collision_is_rejected(tmp_path):
+    case = _case(
+        input_trajectories=(
+            _trajectory(
+                file_parameter_name="inputFileName",
+                table_name_parameter_name="inputTableName",
+            ),
+        ),
+        input_trajectory_table_format="modelica_text",
+        working_directory=tmp_path / "case-dir",
+        parameter_overrides={"inputFileName": "already-set"},
+    )
+
+    with pytest.raises(OMExternalRunnerError, match="collide"):
+        om_external_case_to_request(case, case_index=0)
+
+
+def test_invalid_input_trajectory_table_format_is_rejected():
+    with pytest.raises(OMExternalRunnerError, match="input_trajectory_table_format"):
+        _case(input_trajectory_table_format="json")
+
+
 def test_case_with_input_trajectory_requires_deterministic_working_directory():
     case = _case(input_trajectories=(_trajectory(),))
 
@@ -224,6 +366,52 @@ def test_sequential_batch_fake_runner_preserves_trajectory_metadata(tmp_path):
     assert len(seen_paths) == 2
     assert seen_paths[0].endswith("0001_c1_input_u1.csv")
     assert seen_paths[1].endswith("0002_c2_input_u2.csv")
+
+
+def test_sequential_batch_fake_runner_receives_table_file_overrides(tmp_path):
+    cases = (
+        _case(
+            "c1",
+            input_trajectories=(
+                _trajectory(
+                    trajectory_id="u1",
+                    file_parameter_name="inputFileName",
+                    table_name_parameter_name="inputTableName",
+                    table_name="u_one",
+                ),
+            ),
+            input_trajectory_table_format="modelica_text",
+        ),
+        _case(
+            "c2",
+            input_trajectories=(
+                _trajectory(
+                    trajectory_id="u2",
+                    file_parameter_name="inputFileName",
+                    table_name_parameter_name="inputTableName",
+                    table_name="u_two",
+                ),
+            ),
+            input_trajectory_table_format="modelica_text",
+        ),
+    )
+    seen_overrides: list[dict[str, object]] = []
+
+    def fake_runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+        seen_overrides.append(dict(request.parameter_overrides))
+        return _outcome(request)
+
+    result = run_om_external_batch(
+        cases,
+        runner=fake_runner,
+        working_directory_root=tmp_path,
+    )
+
+    assert result.ok is True
+    assert seen_overrides[0]["inputFileName"].endswith("0001_c1_input_u1.txt")
+    assert seen_overrides[0]["inputTableName"] == "u_one"
+    assert seen_overrides[1]["inputFileName"].endswith("0002_c2_input_u2.txt")
+    assert seen_overrides[1]["inputTableName"] == "u_two"
 
 
 def test_trajectory_write_failure_becomes_batch_case_failure(tmp_path):

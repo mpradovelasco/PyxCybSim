@@ -399,6 +399,14 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - If a review workflow is active, diagnose across all relevant layers before proposing edits.
 - Prompt files should not duplicate long execution policies. They should refer back to these workspace instructions and to `tools/agent/` canonical commands.
 
+## Planning and implementation roadmaps
+
+- When the user explicitly asks for a roadmap, implementation plan, phased plan, technical plan, design plan, next-phase plan, or phase definition, do not start implementation unless implementation is explicitly requested.
+- A planning task is read-only by default. File edits are allowed only when the user explicitly asks to update roadmap, documentation, or prompt-system files.
+- Produce a structured implementation roadmap that identifies affected architectural layers, distinguishes source artifacts from generated or derived artifacts, and defines each phase with objective, scope, editable files, read-only context files, contracts, tests, validation commands, acceptance criteria, risks, exclusions, and dependencies.
+- Preserve scientific semantics, units, dimensions, matrix orientation, state/input ordering, observables, dose/event semantics, solver behavior, dataset columns, metrics definitions, public APIs, and execution policy unless a deliberate breaking change is explicitly requested.
+- When appropriate, propose the next safe implementation prompt for the recommended first phase.
+
 ## Cross-layer notebook review policy
 
 - Some notebook reviews necessarily span multiple layers.

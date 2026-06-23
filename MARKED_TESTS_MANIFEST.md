@@ -4,6 +4,8 @@ Markers added by file:
 
 - `core/llm/tests/test_local_provider_smoke.py`: llm, integration
 - `tests/test_canonical_units_followups.py`: sandbox, integration
+- `tests/test_direct_om_bicmpk_real_smoke.py`: integration, modelica
+- `tests/test_direct_om_combitimetable_wrapper_smoke.py`: integration, modelica
 - `tests/test_external_adapter.py`: sandbox
 - `tests/test_external_batch_runner.py`: sandbox
 - `tests/test_external_case_runner.py`: sandbox, integration, modelica
@@ -290,3 +292,58 @@ External Layer vNext Phase 2A note:
   require real OpenModelica execution, OMPython, CybSim resources,
   `.experimentspec` input-trajectory syntax, direct OM parallel execution, R,
   PKNCA, NONMEM, PyFMI, or internal scenario input compilation.
+
+External Layer vNext Phase 2B note:
+
+- Phase 2B extends `tests/test_om_input_trajectories.py` with the standard
+  `sandbox` marker.
+- The tests cover the Modelica text table writer, deterministic table name and
+  file contents, preserved CSV audit/debug writer, explicit
+  `table_file_parameter` binding metadata, generated wrapper parameter
+  overrides for file path/table name, `OMExternalCaseSpec` request mapping,
+  sequential fake-runner propagation, and collision/rejection paths.
+- No marked real-OpenModelica smoke was added in Phase 2B. Normal CI still
+  should not require real OpenModelica execution, OMPython, CybSim resources,
+  `.experimentspec` input-trajectory syntax, direct OM parallel execution, R,
+  PKNCA, NONMEM, PyFMI, FMU input trajectories, or internal scenario input
+  compilation.
+- The recommended follow-up is a Phase 2R hardening step with an optional
+  marked `modelica` smoke or equivalent guarded tutorial-local real run.
+
+External Layer vNext Phase 2R note:
+
+- Phase 2R adds `tests/test_direct_om_bicmpk_real_smoke.py` with
+  `integration` and `modelica` markers only. It is not part of normal sandbox
+  validation.
+- The optional test exercises the guarded tutorial script
+  `experiments/tutorial/direct_om_bicmpk_dose_override_demo.py`, which returns
+  either `RESULT=PASSED` or a documented `RESULT=SKIPPED`.
+- The smoke is classified as a real direct OM scalar override smoke:
+  `desk.Dose.miV` is varied as 375 and 750 on
+  `CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK`, and
+  `central.c[chemicals.MD]` is requested first. After Phase 2C, if that
+  requested output is unavailable and `central.c[lvchems.MD]` returns data,
+  the script plots `central.c[lvchems.MD]` with an explicit note.
+- This is not proof of Phase 2B table-file input trajectory consumption.
+  Normal CI still should not require real OpenModelica execution, OMPython,
+  CybSim resources, `.experimentspec` input-trajectory syntax, direct OM
+  parallel execution, R, PKNCA, NONMEM, PyFMI, FMU input trajectories, or
+  internal scenario input compilation.
+
+External Layer vNext Phase 2C note:
+
+- Phase 2C adds `tests/test_direct_om_combitimetable_wrapper_smoke.py` with
+  `integration` and `modelica` markers only. It is not part of normal sandbox
+  validation.
+- The optional test exercises
+  `experiments/tutorial/direct_om_combitimetable_wrapper_demo.py`, which
+  returns either `RESULT=PASSED` or a documented `RESULT=SKIPPED`.
+- The smoke is classified as a real direct OM `CombiTimeTable` input
+  trajectory smoke. It writes generated `modelica_text` tables, passes
+  `inputFileName` and `inputTableName` through explicit wrapper parameter
+  overrides, runs `CombiTimeTableSmoke.TableSignal`, and requires
+  `OUTPUT_CHANGED=true` when the real runtime passes.
+- Normal CI still should not require real OpenModelica execution, OMPython,
+  CybSim resources, `.experimentspec` input-trajectory syntax, direct OM
+  parallel execution, R, PKNCA, NONMEM, PyFMI, FMU input trajectories, or
+  internal scenario input compilation.

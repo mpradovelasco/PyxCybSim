@@ -126,6 +126,39 @@ def test_om_external_runner_imports_without_optional_runtime_backends(monkeypatc
     importlib.import_module("core.models_mo.om_external_runner")
 
 
+def test_bicmpk_scalar_override_demo_imports_without_ompython(monkeypatch):
+    module_name = "experiments.tutorial.direct_om_bicmpk_dose_override_demo"
+    sys.modules.pop(module_name, None)
+
+    real_import = builtins.__import__
+
+    def guarded_import(name, *args, **kwargs):
+        if name == "OMPython" or name.startswith("OMPython."):
+            raise AssertionError("biCmpPK demo import attempted to import OMPython")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+
+    demo = importlib.import_module(module_name)
+
+    assert demo.DEMO_CLASSIFICATION == "real direct OM scalar override smoke"
+    assert demo.REQUESTED_OUTPUT_VARIABLE == "central.c[chemicals.MD]"
+    assert demo.LEGACY_OUTPUT_VARIABLE == "central.c[lvchems.MD]"
+
+
+def test_bicmpk_scalar_override_demo_main_skips_without_ompython(monkeypatch, capsys, tmp_path):
+    demo = importlib.import_module("experiments.tutorial.direct_om_bicmpk_dose_override_demo")
+    monkeypatch.setattr(demo, "_module_available", lambda name: False if name == "OMPython" else True)
+
+    exit_code = demo.main(["--output-dir", str(tmp_path)])
+
+    out = capsys.readouterr().out
+    assert exit_code == 0
+    assert "RESULT=SKIPPED" in out
+    assert "CLASSIFICATION=real direct OM scalar override smoke" in out
+    assert "INPUT_TRAJECTORY_CONSUMPTION=false" in out
+
+
 def test_om_case_spec_and_case_to_request_mapping_preserve_semantics(tmp_path):
     case = _case(
         "case A",

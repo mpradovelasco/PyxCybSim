@@ -12,6 +12,8 @@ from typing import Any, Callable, Literal, Mapping, Sequence
 from .external_adapter import ExternalDiagnostic, ExternalSimulationOutcome
 from .om_input_trajectories import (
     OMInputTrajectory,
+    OMInputTrajectoryTableFormat,
+    build_om_input_trajectory_parameter_overrides,
     prepare_om_input_trajectory_files,
 )
 from .om_runtime import (
@@ -103,6 +105,7 @@ class OMExternalCaseSpec:
     metadata: Mapping[str, Any] = field(default_factory=dict)
     provenance: Mapping[str, Any] = field(default_factory=dict)
     input_trajectories: Sequence[OMInputTrajectory] = ()
+    input_trajectory_table_format: OMInputTrajectoryTableFormat = "csv"
 
     def __post_init__(self) -> None:
         case_id = str(self.case_id).strip()
@@ -135,6 +138,10 @@ class OMExternalCaseSpec:
                     "OMExternalCaseSpec.input_trajectories must contain "
                     "OMInputTrajectory objects."
                 )
+        if self.input_trajectory_table_format not in {"csv", "modelica_text"}:
+            raise OMExternalRunnerError(
+                "input_trajectory_table_format must be 'csv' or 'modelica_text'."
+            )
         object.__setattr__(self, "case_id", case_id)
         object.__setattr__(self, "modelica_class", modelica_class)
         object.__setattr__(self, "variables", tuple(self.variables))
@@ -154,6 +161,11 @@ class OMExternalCaseSpec:
         object.__setattr__(self, "start_value_overrides", MappingProxyType(dict(self.start_value_overrides)))
         object.__setattr__(self, "backend_options", MappingProxyType(dict(self.backend_options)))
         object.__setattr__(self, "input_trajectories", input_trajectories)
+        object.__setattr__(
+            self,
+            "input_trajectory_table_format",
+            self.input_trajectory_table_format,
+        )
         object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
         object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
 
@@ -299,6 +311,7 @@ def om_external_case_to_request(
     )
     result_prefix = _case_result_file_stem(case, case_index=case_index)
     input_trajectory_files = ()
+    input_trajectory_parameter_overrides: dict[str, str] = {}
     if case.input_trajectories:
         if working_directory is None:
             raise OMExternalRunnerError(
@@ -315,7 +328,16 @@ def om_external_case_to_request(
             start_time=case.start_time,
             stop_time=case.stop_time,
             ownership="runtime_owned",
+            table_format=case.input_trajectory_table_format,
         )
+        if case.input_trajectory_table_format == "modelica_text":
+            input_trajectory_parameter_overrides = (
+                build_om_input_trajectory_parameter_overrides(input_trajectory_files)
+            )
+    parameter_overrides = _merge_case_and_input_parameter_overrides(
+        case.parameter_overrides,
+        input_trajectory_parameter_overrides,
+    )
     input_trajectory_metadata = [
         trajectory_file.to_metadata() for trajectory_file in input_trajectory_files
     ]
@@ -327,6 +349,10 @@ def om_external_case_to_request(
     }
     if input_trajectory_metadata:
         metadata["input_trajectories"] = input_trajectory_metadata
+    if input_trajectory_parameter_overrides:
+        metadata["input_trajectory_parameter_overrides"] = dict(
+            input_trajectory_parameter_overrides
+        )
     provenance = {
         **dict(batch_provenance or {}),
         **dict(case.provenance),
@@ -337,18 +363,19 @@ def om_external_case_to_request(
         "working_directory_policy": working_directory_policy,
         "result_file_stem": result_prefix,
         "safe_backend_options": dict(options),
-        "parameter_overrides": dict(case.parameter_overrides),
+        "parameter_overrides": dict(parameter_overrides),
+        "case_parameter_overrides": dict(case.parameter_overrides),
         "start_value_overrides": dict(case.start_value_overrides),
     }
     if input_trajectory_metadata:
         provenance["input_trajectory_files"] = input_trajectory_metadata
-        provenance["input_trajectory_policy"] = {
-            "phase": "External Layer vNext Phase 2",
-            "prepared_only": True,
-            "consumed_by_model": False,
-            "modelica_source_modified": False,
-            "dose_tables_used_as_solver_inputs": False,
-        }
+        provenance["input_trajectory_parameter_overrides"] = dict(
+            input_trajectory_parameter_overrides
+        )
+        provenance["input_trajectory_policy"] = _input_trajectory_policy(
+            case.input_trajectory_table_format,
+            runtime_parameter_overrides=bool(input_trajectory_parameter_overrides),
+        )
     return OMSimulationRequest(
         model_class=case.modelica_class,
         variables=case.variables,
@@ -362,7 +389,7 @@ def om_external_case_to_request(
             "use_modelica_default_units",
             case.use_modelica_default_units,
         ),
-        parameter_overrides=case.parameter_overrides,
+        parameter_overrides=parameter_overrides,
         start_value_overrides=case.start_value_overrides,
         simulation_options={},
         working_directory=working_directory,
@@ -547,6 +574,46 @@ def _merge_backend_options(
     merged = {**dict(shared or {}), **dict(case_options)}
     _validate_safe_backend_options(merged)
     return merged
+
+
+def _merge_case_and_input_parameter_overrides(
+    case_overrides: Mapping[str, Any],
+    input_overrides: Mapping[str, str],
+) -> dict[str, Any]:
+    merged = dict(case_overrides)
+    collisions = sorted(set(merged).intersection(input_overrides))
+    if collisions:
+        raise OMExternalRunnerError(
+            "Input trajectory parameter override(s) collide with explicit "
+            "case parameter_overrides: " + ", ".join(collisions)
+        )
+    merged.update(input_overrides)
+    return merged
+
+
+def _input_trajectory_policy(
+    table_format: OMInputTrajectoryTableFormat,
+    *,
+    runtime_parameter_overrides: bool,
+) -> dict[str, Any]:
+    if table_format == "modelica_text":
+        return {
+            "phase": "External Layer vNext Phase 2B",
+            "prepared_only": False,
+            "runtime_parameter_overrides": runtime_parameter_overrides,
+            "consumed_by_model": False,
+            "modelica_source_modified": False,
+            "binding_mode": "table_file_parameter",
+            "table_format": table_format,
+            "dose_tables_used_as_solver_inputs": False,
+        }
+    return {
+        "phase": "External Layer vNext Phase 2",
+        "prepared_only": True,
+        "consumed_by_model": False,
+        "modelica_source_modified": False,
+        "dose_tables_used_as_solver_inputs": False,
+    }
 
 
 def _bool_backend_options(options: Mapping[str, Any]) -> dict[str, bool]:

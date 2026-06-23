@@ -304,6 +304,31 @@ def test_overrides_are_encoded_conservatively(tmp_path):
         )
 
 
+def test_string_parameter_overrides_are_quoted_for_openmodelica(tmp_path):
+    controller = FakeOMController(
+        {
+            'simulate(Demo.Model, startTime=0, stopTime=1, numberOfIntervals=2, simflags="-override inputFileName=\\"C:/tmp/u_in.txt\\",inputTableName=\\"u_in\\"")': "Demo_res.mat",
+            "val(x, 0)": 1.0,
+            "val(x, 0.5)": 2.0,
+            "val(x, 1)": 3.0,
+        }
+    )
+    request = _request(
+        tmp_path,
+        parameter_overrides={
+            "inputFileName": "C:/tmp/u_in.txt",
+            "inputTableName": "u_in",
+        },
+    )
+
+    OMDirectRuntimeBackend(controller).simulate(request)
+
+    assert (
+        'simulate(Demo.Model, startTime=0, stopTime=1, numberOfIntervals=2, simflags="-override inputFileName=\\"C:/tmp/u_in.txt\\",inputTableName=\\"u_in\\"")'
+        in controller.calls
+    )
+
+
 def test_om_result_converts_to_external_outcome(tmp_path):
     result = OMDirectRuntimeBackend(FakeOMController(_responses())).simulate(_request(tmp_path))
 

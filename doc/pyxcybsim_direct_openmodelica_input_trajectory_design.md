@@ -1,15 +1,163 @@
 # PyxCybSim Direct OpenModelica Input Trajectory Design
 
-Status: External Layer vNext Phase 1 design with Phase 2 prototype update.
+Status: External Layer vNext Phase 1 design with Phase 2, 2B, 2R, and 2C
+prototype/hardening updates.
 This document defines a direct OpenModelica input trajectory direction and now
-records the conservative Phase 2 table-preparation prototype.
+records the conservative Phase 2 table-preparation prototype plus the Phase 2B
+explicit wrapper/table-file parameter prototype. Phase 2C proves the generated
+Modelica text table path against a tiny explicit `CombiTimeTable` wrapper.
+Phase 2R adds a guarded real
+direct OM scalar override smoke for CybSim `biCmpPK`; that smoke is not
+evidence that table-file input trajectories are consumed by OpenModelica.
+
+## Phase 2C CombiTimeTable Wrapper Smoke Update
+
+Phase 2C adds the missing real-consumption smoke:
+
+```powershell
+python experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
+```
+
+The demo uses:
+
+```text
+core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
+CombiTimeTableSmoke.TableSignal
+parameter String inputFileName
+parameter String inputTableName = "u_in"
+output y = table.y[1]
+```
+
+It builds two `OMInputTrajectory` objects, writes `modelica_text` files, maps
+`inputFileName` and `inputTableName` through explicit wrapper parameter
+overrides, runs `run_om_external_batch(...)`, and plots `y` under:
+
+```text
+experiments/sim_output/direct_om_combitimetable_wrapper_demo/combitimetable_wrapper_y.png
+```
+
+The local Phase 2C smoke passed with:
+
+```text
+RESULT=PASSED
+INPUT_TRAJECTORY_CONSUMPTION=true
+OUTPUT_CHANGED=true
+```
+
+Therefore real table-file consumption is now proven for this explicit generic
+wrapper path only. The proof does not apply to arbitrary Modelica models and
+does not add automatic wrapper generation, hidden source rewriting, FMU input
+trajectories, `.experimentspec` input-trajectory syntax, or direct OM parallel
+execution.
+
+## Phase 2R Scalar Override Hardening Update
+
+Phase 2R adds a guarded tutorial-local real-runtime smoke:
+
+```powershell
+python experiments/tutorial/direct_om_bicmpk_dose_override_demo.py
+```
+
+The demo checks OMPython/OpenModelica availability, resolves `CybSim/package.mo`
+through the repository CybSim path policy, loads CybSim through the existing OM
+session helper, checks for
+`CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK`, and then runs two direct OM
+external cases through `OMExternalCaseSpec` / `run_om_external_batch(...)`:
+
+```text
+dose_5x75:  desk.Dose.miV = 375
+dose_10x75: desk.Dose.miV = 750
+output:     central.c[chemicals.MD] as central_MD, if available
+interval:   0 to 86400 s with 100 intervals
+```
+
+Successful runs write a plot to:
+
+```text
+experiments/sim_output/direct_om_bicmpk_dose_override_demo/central_MD_dose_override.png
+```
+
+The output directory is ignored by Git. The demo prints `RESULT=PASSED` or a
+documented `RESULT=SKIPPED` when OpenModelica, OMPython, CybSim, the model, or
+the requested names are unavailable.
+
+This Phase 2R smoke is classified as:
+
+```text
+real direct OM scalar override smoke
+```
+
+`desk.Dose.miV` is treated as a scalar parameter/start-value override unless
+model metadata proves otherwise. The demo first tries the requested
+`central.c[chemicals.MD]`. If that variable is unavailable and the older
+tutorial name `central.c[lvchems.MD]` returns data, the demo plots
+`central.c[lvchems.MD]` with an explicit `VARIABLE_NAME_NOTE`. This remains a
+scalar override smoke and not an input trajectory consumption proof.
+
+## Phase 2B Real Wrapper Prototype Update
+
+Phase 2B keeps the external boundary intact and adds only the production pieces
+needed for an explicit wrapper model to consume a prepared table:
+
+- `OMInputTrajectoryTableFormat` with `csv` and `modelica_text`;
+- a Modelica text-table writer for one scalar trajectory;
+- deterministic table names, defaulting from `trajectory_id`;
+- optional `file_parameter_name` and `table_name_parameter_name` fields on
+  `OMInputTrajectory`;
+- `build_om_input_trajectory_parameter_overrides(...)`, which maps generated
+  Modelica text table files to explicit wrapper parameter overrides;
+- `OMExternalCaseSpec.input_trajectory_table_format`, defaulting to `csv` for
+  backward-compatible audit/debug behavior;
+- request-time mapping of Modelica text files into
+  `OMSimulationRequest.parameter_overrides`.
+
+The exact Phase 2B Modelica text table format is:
+
+```text
+#1
+double u_in(3,2)
+0 10
+1 20
+2 20
+```
+
+The first column is time, the second column is the scalar value. The table name
+in the declaration must match the wrapper's `CombiTimeTable.tableName`.
+Whitespace delimiters are used. A trailing newline is written. Existing Phase 2
+CSV files remain available for audit/debug:
+
+```text
+time,value
+0,10
+1,20
+```
+
+Runtime-active mapping is explicit and parameter-only:
+
+```text
+OMExternalCaseSpec.input_trajectories
+  -> prepare_om_input_trajectory_files(..., table_format="modelica_text")
+  -> build_om_input_trajectory_parameter_overrides(...)
+  -> OMSimulationRequest.parameter_overrides[file_parameter_name] = <table path>
+  -> OMSimulationRequest.parameter_overrides[table_name_parameter_name] = <table name>
+```
+
+Phase 2B does not modify Modelica source, generate wrappers for arbitrary
+models, infer bindings from variable names, add `.experimentspec` syntax, or
+claim that OpenModelica consumed the trajectory without an explicit wrapper
+model using those parameters. Focused sandbox tests cover the writer, metadata,
+override mapping, collision rejection, and sequential fake-runner propagation.
+An optional real OpenModelica smoke was deferred to a hardening phase so normal
+sandbox validation remains free of OpenModelica/OMPython requirements.
 
 ## Phase 2A Real Wrapper Design Update
 
-The Phase 2 follow-up audit confirmed that prepared trajectory files are not
-yet consumed by OpenModelica. `OMSimulationRequest` carries generated table
-paths only in `metadata` and `provenance`; `OMDirectRuntimeBackend.simulate(...)`
-does not pass those paths or `modelica_binding` values to the Modelica model.
+The Phase 2 follow-up audit confirmed that prepared CSV trajectory files were
+not consumed by OpenModelica. Phase 2B adds an opt-in Modelica text-table path
+that is mapped through explicit wrapper parameters. Phase 2C proves that path
+against the explicit generic `CombiTimeTableSmoke.TableSignal` wrapper; other
+models still need an explicit wrapper or model-side contract declaring and
+using those parameters.
 
 The real-consumption bridge is designed separately in:
 
@@ -76,8 +224,8 @@ Supported Phase 2 policies:
 
 Remaining debt:
 
-- real Modelica consumption through a wrapper/table-file parameter;
-- optional real OM smoke coverage;
+- optional real Modelica smoke proving a wrapper consumes the generated file;
+- optional real `CombiTimeTable` wrapper smoke proving a table file is consumed;
 - richer Modelica binding modes;
 - `.experimentspec` declaration syntax;
 - direct OM parallel execution.

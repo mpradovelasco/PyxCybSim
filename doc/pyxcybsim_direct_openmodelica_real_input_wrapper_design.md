@@ -1,7 +1,8 @@
 # PyxCybSim Direct OpenModelica Real Input Wrapper Design
 
-Status: External Layer vNext Phase 2A design with Phase 2B prototype and
-Phase 2R/2C hardening updates and Phase W0 wrapper/table contract audit.
+Status: External Layer vNext Phase 2A design with Phase 2B prototype,
+Phase 2R/2C hardening updates, Phase W0 wrapper/table contract audit, and
+Phase W1 inert wrapper registry/spec IR.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
 wrapper model. Phase 2C adds that guarded real backend smoke for a tiny generic
@@ -92,8 +93,47 @@ the later X1/W6 `.experimentspec` design:
   input contract, wrapper parameters, table semantics, result mappings, and
   smoke-test status.
 
-Recommended next phase after W0: External Layer vNext Phase W1 - Wrapper
-Contract And Registry IR.
+## Phase W1 Wrapper Registry IR Result
+
+Phase W1 adds an internal, inert registry module:
+
+```text
+core/models_mo/om_wrapper_registry.py
+tests/test_om_wrapper_registry.py
+```
+
+The registry is not exported from `core.models_mo` and is not yet a public API.
+It defines frozen spec objects for:
+
+- `scalar_parameter_override`, where Direct OM simulates the original
+  `modelica_class`;
+- `explicit_table_file_wrapper`, where Direct OM must simulate the wrapper
+  class and record any original class separately;
+- `unsupported`, where a target is documented with diagnostics and no runtime
+  binding.
+
+The built-in registry entry is:
+
+```text
+spec_id: combitimetable_smoke.table_signal
+wrapper_class/simulated_modelica_class: CombiTimeTableSmoke.TableSignal
+wrapper_source_path: core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
+file_parameter_name: inputFileName
+table_name_parameter_name: inputTableName
+table_name: u_in
+columns: (2,)
+interpolation: piecewise_constant
+extrapolation: hold
+result mapping: y -> y
+```
+
+W1 remains inert: it does not execute OpenModelica, generate Modelica source,
+rewrite models, add `.experimentspec` syntax, or call internal scenario input
+compilation. The next phase should use this registry metadata in Direct OM
+case/request preparation.
+
+Recommended next phase after W1: External Layer vNext Phase W2 - Explicit
+Wrappers As First-Class Direct OM Targets.
 
 ## Phase 2C CombiTimeTable Wrapper Smoke Result
 
@@ -683,4 +723,4 @@ Phase 2B implemented this minimal scope except the optional real
 - add no direct OM parallel execution;
 - add no `.experimentspec` expansion.
 
-Recommended next phase after the Phase W0 audit: External Layer vNext Phase W1 - Wrapper Contract And Registry IR.
+Recommended next phase after Phase W1: External Layer vNext Phase W2 - Explicit Wrappers As First-Class Direct OM Targets.

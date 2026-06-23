@@ -413,7 +413,8 @@ Implemented scope:
   `EXTERNAL_INPUT_TRAJECTORIES` as the first section name, explicit
   `sample = simulation_grid`, piecewise-constant interpolation first, seconds
   as Direct OM table time, one table per input, discontinuity helpers deferred,
-  and an internal `core.models_mo.om_wrapper_registry` module planned for W1.
+  and an internal `core.models_mo.om_wrapper_registry` module, now implemented
+  by W1.
 
 This phase adds no parser/runtime behavior, no generated wrappers, no
 `.experimentspec` syntax, and no direct OM parallel execution.
@@ -421,20 +422,24 @@ This phase adds no parser/runtime behavior, no generated wrappers, no
 ### External Layer vNext Phase W1 - Wrapper Contract And Registry IR
 
 Type: prototype/design-support phase; backend-specific; inert data only.
+Status: implemented.
 
 Objective: introduce an internal wrapper contract and registry IR so explicit
 wrappers can be identified before runtime and future expression inputs can
 diagnose unsupported targets without pretending arbitrary Modelica variables
 are overridable.
 
-Expected scope:
+Implemented scope:
 
-- add internal inert wrapper-spec objects under
+- added internal inert wrapper-spec objects under
   `core.models_mo.om_wrapper_registry`;
 - record original model class, simulated wrapper class, wrapper source path,
   target input/connector, table source type, parameter names, table columns,
   result mappings, and provenance fields;
-- add pure sandbox tests for valid/invalid registry entries;
+- added pure sandbox tests for valid/invalid registry entries;
+- registered the Phase 2C `CombiTimeTableSmoke.TableSignal` wrapper as
+  `combitimetable_smoke.table_signal`;
+- kept the module internal and did not export it from `core.models_mo`;
 - do not execute OpenModelica, generate wrapper source, or integrate
   `.experimentspec`.
 
@@ -598,14 +603,14 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to Phase W1.
+Decision: continue to Phase W2.
 
-Rationale: Phase W0 records that scalar overrides, explicit Modelica wrappers,
-table preparation, and unsupported dynamic targets are separate Direct OM
-contracts. Before parser/runtime expression-input work or parallel-safety
-design depends on wrapper behavior, the repository needs an inert wrapper
-registry/spec IR that records original class versus simulated wrapper class,
-wrapper source path, table parameters, target input contract, and provenance.
+Rationale: Phase W1 now records scalar override, explicit table-file wrapper,
+and unsupported binding contracts in an inert internal registry/spec IR. Before
+parser/runtime expression-input work or parallel-safety design depends on
+wrapper behavior, Direct OM case/request preparation should use those specs to
+make existing explicit wrappers first-class targets with original-versus-wrapper
+provenance and safe table-file binding validation.
 
-Recommended next phase: External Layer vNext Phase W1 - Wrapper Contract And
-Registry IR.
+Recommended next phase: External Layer vNext Phase W2 - Explicit Wrappers As
+First-Class Direct OM Targets.

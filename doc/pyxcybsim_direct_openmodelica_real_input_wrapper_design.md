@@ -1,13 +1,99 @@
 # PyxCybSim Direct OpenModelica Real Input Wrapper Design
 
 Status: External Layer vNext Phase 2A design with Phase 2B prototype and
-Phase 2R/2C hardening updates.
+Phase 2R/2C hardening updates and Phase W0 wrapper/table contract audit.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
 wrapper model. Phase 2C adds that guarded real backend smoke for a tiny generic
 `CombiTimeTable` wrapper. Phase 2R adds a guarded real direct OM scalar
 override smoke for CybSim `biCmpPK`; it remains separate from trajectory
 consumption.
+
+## Phase W0 Wrapper/Table Contract Audit Result
+
+Phase W0 resolves the current Direct OM dynamic-input boundary before parser or
+runtime work:
+
+1. Scalar parameter/start override path.
+
+   PyxCybSim simulates the original `modelica_class` and passes
+   `OMSimulationRequest.parameter_overrides` and `start_value_overrides` through
+   OpenModelica `simflags="-override ..."`. This is valid only for quantities
+   OpenModelica can actually override. It is not a dynamic input trajectory
+   path.
+
+2. Explicit Modelica wrapper/table path.
+
+   PyxCybSim simulates a wrapper class, not the original model class. The
+   current proven wrapper is `CombiTimeTableSmoke.TableSignal`, loaded from
+   `core/models_mo/wrappers/CombiTimeTableSmoke/package.mo`. The generated
+   `modelica_text` table path and table name are passed to wrapper String
+   parameters `inputFileName` and `inputTableName`.
+
+3. Table preparation path.
+
+   `core.models_mo.om_input_trajectories` prepares deterministic CSV or
+   Modelica text artifacts and can build wrapper parameter overrides. It does
+   not generate arbitrary Modelica wrapper classes, infer connectors, or prove
+   that an arbitrary model consumed the table.
+
+4. Unsupported dynamic/expression input path.
+
+   If no safe scalar override, explicit wrapper, connector, or future wrapper
+   registry entry exists, the request must fail with clear diagnostics. It must
+   not fall back to `parameter_overrides`, raw Modelica fragments, hidden source
+   rewriting, or internal scenario input compilation.
+
+The `biCmpPK` investigation is the concrete scalar-override boundary example.
+An attempted `desk.Dose.miV` override was rejected by OpenModelica because that
+name is an input/equation-side value, not an overridable parameter of the
+original class. The corrected scalar smoke keeps `desk.Dose.miV` as documented
+context and applies the effective override to `desk.Dose.m`.
+
+### Decisions Resolved For Future Expression Inputs
+
+These W0 decisions should be treated as the starting contract for W1 and for
+the later X1/W6 `.experimentspec` design:
+
+- Canonical external section name: `EXTERNAL_INPUT_TRAJECTORIES`.
+  `EXTERNAL_INPUTS` remains reserved as a possible broader alias but should not
+  be implemented first.
+- Sampling policy: the first version requires an explicit
+  `sample = simulation_grid` declaration and writes samples on the simulation
+  grid. Refined or separate input grids are deferred.
+- Interpolation policy: the first runtime path is piecewise constant,
+  matching the current `CombiTimeTable` wrapper's `ConstantSegments` setting.
+  Linear interpolation is reserved but rejected until the wrapper and writer
+  contracts support it explicitly.
+- Time-unit policy: Direct OM table files write numeric time in simulation
+  seconds after any declared unit conversion. Provenance must retain the source
+  time unit and conversion policy.
+- Expression symbol policy: the first expression subset depends only on
+  `time`, `pi`, numeric literals, units, and approved pure math functions.
+  Case parameters, covariates, Python functions, and raw Modelica expressions
+  are deferred.
+- Multi-input policy: one table file per driven scalar input for the first
+  implementation. Multi-column shared tables are deferred.
+- Discontinuity policy: helpers such as `ifelse`, `heaviside`, and
+  `pulse_train` are deferred until event/discontinuity semantics are designed.
+- Wrapper registry policy: W1 should introduce an internal module,
+  `core.models_mo.om_wrapper_registry`, with inert data objects first. It
+  should not be treated as public API until a later stabilization phase.
+- Scalar override proof policy: fake tests can prove request construction, but
+  the first reliable proof that a scalar target is overridable remains
+  OpenModelica runtime acceptance and preserved logs. Metadata probing can be a
+  later hardening feature.
+- Generated wrapper policy: no generated wrappers before W4. If W4 is
+  approved, generated wrappers should be user-approved generated artifacts
+  under a dedicated output root with a manifest, not hidden temp-only source
+  and not committed repository source unless explicitly promoted.
+- Model-specific wrapper policy: each wrapper spec must record target
+  `modelica_class`, wrapper class, source path/version, expected connector or
+  input contract, wrapper parameters, table semantics, result mappings, and
+  smoke-test status.
+
+Recommended next phase after W0: External Layer vNext Phase W1 - Wrapper
+Contract And Registry IR.
 
 ## Phase 2C CombiTimeTable Wrapper Smoke Result
 
@@ -83,27 +169,38 @@ tests/test_direct_om_bicmpk_real_smoke.py
 ```
 
 The script is a skip-friendly real-runtime demo. It uses the existing
-`OMExternalCaseSpec` and `run_om_external_batch(...)` path to run:
+`OMExternalCaseSpec` and `run_om_external_batch(...)` path to run the original
+Modelica class:
 
 ```text
 CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK
-desk.Dose.miV = 375
-desk.Dose.miV = 750
+context input name:       desk.Dose.miV
+effective override target: desk.Dose.m
 central.c[chemicals.MD]
 0..86400 s, 100 intervals
 ```
 
-and plots both `central_MD` curves under:
+The failed investigation proved that `desk.Dose.miV` cannot be safely treated
+as an OpenModelica `-override` target for the original class. The corrected
+script uses:
+
+```text
+dose_5x75:  desk.Dose.m = 1.0
+dose_10x75: desk.Dose.m = 0.5
+```
+
+which represents effective dose values 375 and 750 for this model's operation
+block. Successful runs plot both `central_MD` curves under:
 
 ```text
 experiments/sim_output/direct_om_bicmpk_dose_override_demo/
 ```
 
 This is deliberately classified as `real direct OM scalar override smoke`.
-`desk.Dose.miV` looks like a scalar model parameter/start-value override, not a
-time-varying input trajectory. The demo does not rewrite CybSim source, does
-not generate a wrapper for `biCmpPK`, does not use `dose_tables`, and does not
-silently rename the requested output from `central.c[chemicals.MD]` to
+`desk.Dose.miV` is documented as the attempted input-side name, not as the
+effective override. The demo does not rewrite CybSim source, does not generate
+a wrapper for `biCmpPK`, does not use `dose_tables`, and does not silently
+rename the requested output from `central.c[chemicals.MD]` to
 `central.c[lvchems.MD]`. After Phase 2C, if the requested output is not
 returned and `central.c[lvchems.MD]` is available, the demo plots
 `central.c[lvchems.MD]` as the actual output with an explicit printed note
@@ -586,5 +683,4 @@ Phase 2B implemented this minimal scope except the optional real
 - add no direct OM parallel execution;
 - add no `.experimentspec` expansion.
 
-Recommended next phase after Phase 2C: External Layer vNext Phase 3 - Direct
-OM Parallel-Safety Design.
+Recommended next phase after the Phase W0 audit: External Layer vNext Phase W1 - Wrapper Contract And Registry IR.

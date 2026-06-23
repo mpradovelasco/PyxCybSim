@@ -44,6 +44,9 @@ Blocking debt before selected future prototypes:
   table-only exports and do not feed dynamic solver inputs;
 - direct OM real input wrapper work requires a documented Modelica-side
   contract before prepared trajectory files can be considered solver inputs;
+- external expression inputs require a wrapper/table contract audit and an
+  inert wrapper registry before parser or runtime work treats any dynamic input
+  target as executable;
 - direct OM parallel execution requires proven per-case working-directory,
   result-file, runtime-active input-table, wrapper-parameter, and OpenModelica
   session isolation;
@@ -293,8 +296,8 @@ Implemented scope:
   `integration` and `modelica`;
 - uses `OMExternalCaseSpec` and `run_om_external_batch(...)` to run
   `CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK`;
-- applies two scalar overrides, `desk.Dose.miV = 375` and
-  `desk.Dose.miV = 750`;
+- records `desk.Dose.miV` as the attempted input-side name and applies
+  effective scalar overrides to the overridable target `desk.Dose.m`;
 - first requests `central.c[chemicals.MD]` as `central_MD`;
 - if that requested variable is unavailable and `central.c[lvchems.MD]`
   returns data, plots `central.c[lvchems.MD]` with an explicit diagnostic note;
@@ -311,10 +314,10 @@ real direct OM scalar override smoke
 ```
 
 This smoke is not a proof that Phase 2B table-file input trajectories are
-consumed by OpenModelica. `desk.Dose.miV` is treated as a scalar override
-unless model metadata proves it is a dynamic table/input binding. The script
-does not rewrite CybSim source, generate wrappers around `biCmpPK`, or convert
-`dose_tables` into solver inputs.
+consumed by OpenModelica. The failed `desk.Dose.miV` override attempt is
+documented as evidence that Direct OM cannot override arbitrary input or
+equation-assigned values. The script does not rewrite CybSim source, generate
+wrappers around `biCmpPK`, or convert `dose_tables` into solver inputs.
 
 Deferred from Phase 2R and closed by Phase 2C:
 
@@ -374,12 +377,82 @@ input-trajectory syntax, or direct OM parallel execution.
 
 biCmpPK update in Phase 2C:
 
-- `experiments/tutorial/direct_om_bicmpk_dose_override_demo.py` still treats
-  `desk.Dose.miV` as a scalar override, not a trajectory;
+- `experiments/tutorial/direct_om_bicmpk_dose_override_demo.py` keeps
+  `desk.Dose.miV` as documented context and uses `desk.Dose.m` as the actual
+  scalar override target, not a trajectory;
 - the script first tries `central.c[chemicals.MD]`;
 - if that requested variable is unavailable and `central.c[lvchems.MD]`
   returns data, it plots `central.c[lvchems.MD]` with an explicit printed
   `VARIABLE_NAME_NOTE`.
+
+### External Layer vNext Phase W0 - Direct OM Wrapper/Table Contract Audit
+
+Type: documentation/design audit; backend-specific.
+
+Status: implemented as a contract audit after Phase 2C.
+
+Objective: record the precise Direct OM boundary between scalar overrides,
+explicit Modelica wrappers, table preparation, and unsupported dynamic input
+targets before expression-input parser or runtime work.
+
+Implemented scope:
+
+- audited the scalar override path: Direct OM simulates the original class and
+  `parameter_overrides` are valid only when OpenModelica accepts the target as
+  overridable;
+- audited the explicit wrapper path: Direct OM simulates the wrapper class and
+  passes generated `modelica_text` table paths through wrapper parameters such
+  as `inputFileName` and `inputTableName`;
+- audited the table preparation path: `om_input_trajectories.py` prepares
+  artifacts and wrapper parameter overrides, but does not generate arbitrary
+  Modelica wrapper classes;
+- audited unsupported dynamic/expression input targets: requests without a
+  safe scalar override or wrapper/connector contract must fail with clear
+  diagnostics;
+- resolved initial expression-input decisions for future X1/W6 work:
+  `EXTERNAL_INPUT_TRAJECTORIES` as the first section name, explicit
+  `sample = simulation_grid`, piecewise-constant interpolation first, seconds
+  as Direct OM table time, one table per input, discontinuity helpers deferred,
+  and an internal `core.models_mo.om_wrapper_registry` module planned for W1.
+
+This phase adds no parser/runtime behavior, no generated wrappers, no
+`.experimentspec` syntax, and no direct OM parallel execution.
+
+### External Layer vNext Phase W1 - Wrapper Contract And Registry IR
+
+Type: prototype/design-support phase; backend-specific; inert data only.
+
+Objective: introduce an internal wrapper contract and registry IR so explicit
+wrappers can be identified before runtime and future expression inputs can
+diagnose unsupported targets without pretending arbitrary Modelica variables
+are overridable.
+
+Expected scope:
+
+- add internal inert wrapper-spec objects under
+  `core.models_mo.om_wrapper_registry`;
+- record original model class, simulated wrapper class, wrapper source path,
+  target input/connector, table source type, parameter names, table columns,
+  result mappings, and provenance fields;
+- add pure sandbox tests for valid/invalid registry entries;
+- do not execute OpenModelica, generate wrapper source, or integrate
+  `.experimentspec`.
+
+### External Layer vNext Phase W2 - Explicit Wrappers As First-Class Direct OM Targets
+
+Type: prototype phase; backend-specific; fake-first with optional marked real
+smoke.
+
+Objective: use W1 registry metadata to make existing explicit wrappers such as
+`CombiTimeTableSmoke.TableSignal` first-class Direct OM targets while
+preserving original-class versus simulated-wrapper provenance.
+
+Expected scope:
+
+- bind existing wrapper packages through registry entries;
+- keep `om_input_trajectories.py` as an artifact-preparation layer only;
+- reject table trajectories without explicit wrapper contracts;
+- keep optional real OpenModelica smoke marked and skip-friendly.
 
 ### External Layer vNext Phase 3 - Direct OM Parallel-Safety Design
 
@@ -504,9 +577,10 @@ Phase 1B is inserted before Phase 2 because users need a precise distinction
 between model execution runners, post-simulation export `dose_tables`, scalar
 model overrides, and future dynamic input trajectories. Trajectory work also
 affects file ownership, per-case directories, provenance, real table-file
-consumption, and future parallel safety. Parallel work should wait until
-trajectory/result files have a stable collision policy and at least one
-explicit wrapper-consumption path has been prototyped.
+consumption, wrapper source loading, and future parallel safety. Parallel work
+should wait until trajectory/result files have a stable collision policy, at
+least one explicit wrapper-consumption path has been prototyped, and the
+W0/W1 wrapper contract has been recorded.
 
 Export hardening comes before R/PKNCA and NONMEM execution because the current
 table-only artifacts are the input contract for those optional runtimes. Real
@@ -524,15 +598,14 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to Phase 3.
+Decision: continue to Phase W1.
 
-Rationale: Phase 2C proves real OpenModelica table-file consumption for an
-explicit generic `CombiTimeTable(tableOnFile=true)` wrapper and preserves the
-separate Phase 2R scalar override smoke for `biCmpPK`. The direct OM path now
-has fake-tested request preparation plus one real runtime-active wrapper/file
-path behavior to account for in session, working-directory, result-file, and
-cleanup isolation. `.experimentspec` input-trajectory syntax should remain
-deferred until the explicit Python API has parallel-safety guidance.
+Rationale: Phase W0 records that scalar overrides, explicit Modelica wrappers,
+table preparation, and unsupported dynamic targets are separate Direct OM
+contracts. Before parser/runtime expression-input work or parallel-safety
+design depends on wrapper behavior, the repository needs an inert wrapper
+registry/spec IR that records original class versus simulated wrapper class,
+wrapper source path, table parameters, target input contract, and provenance.
 
-Recommended next phase: External Layer vNext Phase 3 - Direct OM
-Parallel-Safety Design.
+Recommended next phase: External Layer vNext Phase W1 - Wrapper Contract And
+Registry IR.

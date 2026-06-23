@@ -65,9 +65,12 @@ session helper, checks for
 external cases through `OMExternalCaseSpec` / `run_om_external_batch(...)`:
 
 ```text
-dose_5x75:  desk.Dose.miV = 375
-dose_10x75: desk.Dose.miV = 750
-output:     central.c[chemicals.MD] as central_MD, if available
+dose_5x75:  requested/input-side context desk.Dose.miV = 375
+             effective scalar override desk.Dose.m = 1.0
+dose_10x75: requested/input-side context desk.Dose.miV = 750
+             effective scalar override desk.Dose.m = 0.5
+output:     central.c[chemicals.MD] as central_MD, if available;
+            otherwise central.c[lvchems.MD] with an explicit diagnostic note
 interval:   0 to 86400 s with 100 intervals
 ```
 
@@ -87,8 +90,11 @@ This Phase 2R smoke is classified as:
 real direct OM scalar override smoke
 ```
 
-`desk.Dose.miV` is treated as a scalar parameter/start-value override unless
-model metadata proves otherwise. The demo first tries the requested
+`desk.Dose.miV` is retained as the requested input-side context, but the
+original `biCmpPK` class does not accept it as an OpenModelica `-override`
+target. The effective Direct OM scalar override uses the overridable parameter
+`desk.Dose.m`, which scales the dose input and yields the requested effective
+5x75 and 10x75 cases. The demo first tries the requested
 `central.c[chemicals.MD]`. If that variable is unavailable and the older
 tutorial name `central.c[lvchems.MD]` returns data, the demo plots
 `central.c[lvchems.MD]` with an explicit `VARIABLE_NAME_NOTE`. This remains a

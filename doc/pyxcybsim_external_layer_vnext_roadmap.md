@@ -448,15 +448,20 @@ Implemented scope:
 Type: prototype phase; backend-specific; fake-first with optional marked real
 smoke.
 
+Status: implemented as fake-tested Direct OM case/request binding.
+
 Objective: use W1 registry metadata to make existing explicit wrappers such as
 `CombiTimeTableSmoke.TableSignal` first-class Direct OM targets while
 preserving original-class versus simulated-wrapper provenance.
 
-Expected scope:
+Implemented scope:
 
 - bind existing wrapper packages through registry entries;
+- add `OMExternalCaseSpec.wrapper_spec` and `wrapper_spec_id`;
+- resolve explicit wrapper specs during Direct OM case/request preparation;
 - keep `om_input_trajectories.py` as an artifact-preparation layer only;
 - reject table trajectories without explicit wrapper contracts;
+- preserve wrapper metadata/provenance on `OMSimulationRequest`;
 - keep optional real OpenModelica smoke marked and skip-friendly.
 
 ### External Layer vNext Phase 3 - Direct OM Parallel-Safety Design
@@ -585,7 +590,7 @@ affects file ownership, per-case directories, provenance, real table-file
 consumption, wrapper source loading, and future parallel safety. Parallel work
 should wait until trajectory/result files have a stable collision policy, at
 least one explicit wrapper-consumption path has been prototyped, and the
-W0/W1 wrapper contract has been recorded.
+W0/W1/W2 wrapper contract and binding path have been recorded.
 
 Export hardening comes before R/PKNCA and NONMEM execution because the current
 table-only artifacts are the input contract for those optional runtimes. Real
@@ -603,14 +608,15 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to Phase W2.
+Decision: continue to Phase 3.
 
-Rationale: Phase W1 now records scalar override, explicit table-file wrapper,
-and unsupported binding contracts in an inert internal registry/spec IR. Before
-parser/runtime expression-input work or parallel-safety design depends on
-wrapper behavior, Direct OM case/request preparation should use those specs to
-make existing explicit wrappers first-class targets with original-versus-wrapper
-provenance and safe table-file binding validation.
+Rationale: Phase W2 now records scalar override, explicit table-file wrapper,
+and unsupported binding contracts in Direct OM case/request preparation.
+Existing explicit wrappers are first-class targets with original-versus-wrapper
+provenance and safe table-file binding validation. The next blocker before
+runtime expansion is Direct OM parallel-safety design across working
+directories, result files, runtime-active table artifacts, wrapper source
+loading, parameter overrides, sessions, logs, and Windows cleanup.
 
-Recommended next phase: External Layer vNext Phase W2 - Explicit Wrappers As
-First-Class Direct OM Targets.
+Recommended next phase: External Layer vNext Phase 3 - Direct OM
+Parallel-Safety Design.

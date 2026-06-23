@@ -1,7 +1,8 @@
 # PyxCybSim External Layer vNext Expression Inputs Plan
 
 Status: planning document after the proper close of External Layer vNext
-Phase 2C and the guarded Phase 2R biCmpPK scalar override smoke.
+Phase 2C, the guarded Phase 2R biCmpPK scalar override smoke, and Phase W2
+explicit wrapper case/request binding.
 
 This plan integrates the external model expression-input proposal into the
 external layer vNext roadmap without implementing code. It records the
@@ -560,27 +561,34 @@ Dependencies:
 
 ### External Layer vNext Phase W2 - Explicit Wrappers As First-Class Direct OM Targets
 
+Status: implemented as fake-tested Direct OM case/request binding.
+
 Objective:
 
 Allow existing explicit wrappers to be referenced as first-class Direct OM
 targets through registry/spec metadata.
 
-Scope:
+Implemented scope:
 
 - bind a registry entry to `CombiTimeTableSmoke.TableSignal`;
-- load wrapper package sources explicitly;
+- add `OMExternalCaseSpec.wrapper_spec` / `wrapper_spec_id`;
+- resolve wrapper specs from the internal default registry during Direct OM
+  case/request preparation;
+- keep wrapper package sources explicit in metadata/provenance;
 - prepare `modelica_text` table files;
 - pass wrapper parameters through `parameter_overrides`;
-- preserve original-versus-wrapper provenance.
+- simulate the wrapper class rather than the conceptual original class for
+  explicit table-file wrapper cases;
+- preserve original-versus-wrapper provenance;
+- reject missing, scalar-only, unsupported, mismatched, or parameter-incompatible
+  wrapper bindings before runtime.
 
-Likely editable files:
+Implemented files:
 
 ```text
 core/models_mo/om_external_runner.py
 core/models_mo/om_wrapper_registry.py
-tests/test_om_external_runner.py
 tests/test_om_input_trajectories.py
-tests/test_direct_om_combitimetable_wrapper_smoke.py
 ```
 
 Contracts:
@@ -965,7 +973,8 @@ Contracts:
 - do not implement parser/runtime behavior;
 - do not accept raw Modelica strings or Python callables;
 - table materialization is the first execution target.
-- depend on W0/W1 wrapper-contract decisions before parser work begins.
+- depend on W0/W1 wrapper-contract decisions and W2 first-class wrapper
+  binding before parser work begins.
 
 Validation:
 
@@ -1306,18 +1315,25 @@ Explicit exclusions:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase W2 - Explicit Wrappers As First-Class Direct OM Targets
+External Layer vNext Phase 3 - Direct OM Parallel-Safety Design
 ```
 
 Reason:
 
-W1 implemented an inert internal `core.models_mo.om_wrapper_registry` contract
-with scalar override, explicit table-file wrapper, and unsupported binding
-specs. The next safe step is to use that metadata in Direct OM case/request
-preparation so existing explicit wrappers become first-class targets with
-original-versus-wrapper provenance, while `om_input_trajectories.py` remains an
-artifact-preparation layer and no parser/runtime expression-input syntax is
-introduced.
+W2 makes existing explicit wrapper specs first-class Direct OM case/request
+targets. `modelica_text` input trajectories now require an explicit
+table-file wrapper spec, Direct OM request preparation simulates the wrapper
+class for wrapper-bound cases, and metadata/provenance records the original
+class, wrapper class, wrapper source path, table file parameters, table source
+type, and result mappings.
+
+The next safe step is parallel-safety design, not expression parser/runtime
+work. Phase 3 should define how per-case working directories, result files,
+runtime-active table artifacts, wrapper source loading, generated override
+flags, OpenModelica sessions, logs, and cleanup behave when multiple Direct OM
+cases are run concurrently or when the project explicitly keeps Direct OM
+sequential. That design is needed before W3/X6 connects expression-generated
+tables to runtime wrapper execution at scale.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -1326,55 +1342,62 @@ Read and follow:
 - .github/copilot-instructions.md
 - .github/prompts/action-plan-roadmap.prompt.md
 - .github/prompts/flow-sim-modelica.prompt.md
-- .github/prompts/flow-study.prompt.md, only if the implementation updates future
-  .experimentspec integration notes
+- .github/prompts/flow-study.prompt.md, only if the design updates future
+  .experimentspec sequencing notes
 
 Task:
-Implement External Layer vNext Phase W2 - Explicit Wrappers As First-Class Direct OM Targets.
+Plan External Layer vNext Phase 3 - Direct OM Parallel-Safety Design.
+
+This is a design/documentation phase. Do not implement runtime parallel
+execution.
 
 Context:
 Phase W0 closed the Direct OM wrapper/table contract audit. Phase W1 added the
-internal inert registry/spec module `core.models_mo.om_wrapper_registry` with
-these current contracts:
+internal inert registry/spec module `core.models_mo.om_wrapper_registry`.
+Phase W2 made explicit wrapper specs first-class Direct OM case/request
+targets. The current Direct OM external contracts are:
 1. scalar parameter/start override path simulates the original Modelica class
    and is valid only for quantities OpenModelica accepts as overridable;
 2. explicit wrapper path simulates the wrapper class and consumes generated
    tables through wrapper parameters such as inputFileName/inputTableName;
 3. om_input_trajectories.py prepares table artifacts and wrapper parameter
    overrides but does not generate arbitrary Modelica wrappers;
-4. unsupported dynamic/expression-input targets must fail with diagnostics.
+4. modelica_text table trajectories now require an explicit table-file wrapper
+   spec before request preparation;
+5. unsupported dynamic/expression-input targets fail with diagnostics;
+6. Direct OM case/batch execution remains sequential.
 
 The biCmpPK investigation recorded desk.Dose.miV as diagnostic input-side
 context and desk.Dose.m as the actual scalar override target. Phase 2C proved
 real OpenModelica table consumption only for the explicit
 CombiTimeTableSmoke.TableSignal wrapper. W1 registered that wrapper as the
-built-in `combitimetable_smoke.table_signal` spec.
+built-in `combitimetable_smoke.table_signal` spec, and W2 binds that spec into
+fake-tested Direct OM request preparation.
 
 Editable files:
-- core/models_mo/om_wrapper_registry.py
-- core/models_mo/om_external_runner.py
-- core/models_mo/om_input_trajectories.py only if wrapper alignment validation
-  needs a tiny shared helper
-- tests/test_om_wrapper_registry.py
-- tests/test_om_external_runner.py
-- tests/test_om_input_trajectories.py
-- tests/test_direct_om_combitimetable_wrapper_smoke.py only if optional real
-  smoke metadata needs to assert wrapper provenance
+- doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md, if this is the
+  accepted new deliverable name
+- doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md,
+  if it remains the canonical direct OM options/batch design authority
+- doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md
 - doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
 - doc/pyxcybsim_external_layer_vnext_roadmap.md
 - doc/pyxcybsim_external_layer_future_technical_debt.md
 - doc/pyxcybsim_external_layer_documentation_index.md
 - doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
+- MARKED_TESTS_MANIFEST.md only if optional future marked-test guidance changes
 
 Read-only context:
 - doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
 - doc/pyxcybsim_direct_om_bicmpk_dose_override_wrapper_comparison.md
 - doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md
 - doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
+- doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md
 - core/models_mo/om_external_runner.py
 - core/models_mo/om_runtime.py
 - core/models_mo/om_input_trajectories.py
 - core/models_mo/om_wrapper_registry.py
+- core/models_mo/_om_result_files.py
 - core/models_mo/om_session.py
 - core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
 - experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
@@ -1385,7 +1408,7 @@ Read-only context:
 - tests/test_direct_om_bicmpk_real_smoke.py
 
 Constraints:
-- Do not implement direct OM parallel execution.
+- Do not implement direct OM parallel execution in this phase.
 - Do not add VERSION: 1.2 parser behavior.
 - Do not add EXTERNAL_INPUTS or EXTERNAL_INPUT_TRAJECTORIES yet.
 - Do not add DYNAMIC_INPUT to external .experimentspec directly.
@@ -1400,45 +1423,53 @@ Constraints:
 - Do not run OpenModelica in normal sandbox tests.
 - Keep external execution external.
 - Preserve Phase 2C wrapper/table-file semantics.
-- Keep `om_input_trajectories.py` as artifact preparation; wrapper consumption
-  proof belongs to wrapper specs and Direct OM request provenance.
+- Preserve W2 wrapper-spec binding semantics.
+- Keep `om_input_trajectories.py` as artifact preparation; runtime consumption
+  belongs to explicit wrapper specs and Direct OM request provenance.
 
 Deliverable:
-First-class explicit wrapper targeting in Direct OM case/request preparation:
-- a minimal way for an `OMExternalCaseSpec` or mapping helper to carry a W1
-  `OMWrapperSpec` or registry spec id for explicit wrapper cases;
-- validation that explicit table-file input trajectories are bound only when
-  an explicit table-file wrapper spec exists;
-- request provenance recording original_modelica_class, simulated_modelica_class,
-  wrapper_class, wrapper_spec_id, wrapper_source_path, target_input,
-  table_source_type, file/table parameter names, columns, interpolation,
-  extrapolation, and result mappings;
-- fake runner tests proving `model_class` sent to Direct OM is the wrapper class
-  and table-file parameter overrides still pass through safely;
-- rejection tests for unsupported wrapper specs, scalar override specs used as
-  table-file wrappers, missing registry entries, wrapper/case class mismatch,
-  and parameter override collisions;
-- no OpenModelica execution in sandbox tests and no generated Modelica source.
+Produce a Direct OM parallel-safety design that covers:
+- whether Direct OM should support true parallel execution in the next
+  prototype or explicitly remain sequential;
+- OpenModelica session isolation policy: one process/session per case, shared
+  session, or no supported concurrency;
+- per-case working-directory policy for result files, logs, generated table
+  artifacts, wrapper source loading, and temporary compilation products;
+- runtime-active input trajectory table safety, including path collisions,
+  cleanup ownership, and table-file lifetime;
+- W2 explicit wrapper binding safety, including wrapper source package loading,
+  wrapper registry ids, original versus simulated class provenance, and
+  parameter override collisions;
+- result-file naming and discovery policy through `_om_result_files.py`;
+- timeout, cancellation, and best-effort cleanup policy on Windows;
+- fake-test strategy for concurrency contracts without requiring real
+  OpenModelica;
+- optional marked real-OM smoke strategy, skip rules, and marker manifest
+  implications;
+- diagnostics required to distinguish session races, result collisions, wrapper
+  binding failures, table artifact failures, and OpenModelica compile/simulate
+  failures;
+- effect on later Phase 4 prototype and W3/X6 expression-table runtime
+  integration.
+
+The design should include contracts, validation commands, risks, explicit
+exclusions, and a clear recommendation for the next phase after Phase 3.
 
 Validation:
 - conda run --no-capture-output -n om_env python -c "import core.models_mo; print('ok')"
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_wrapper_registry.py
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_input_trajectories.py tests/test_om_external_runner.py
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_direct_om_combitimetable_wrapper_smoke.py
-  only if OpenModelica/OMPython preflight is available or the test is expected
-  to skip cleanly under repository conventions
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py tests/test_om_input_trajectories.py tests/test_om_wrapper_registry.py
 - rg -n "PyFMI|pyfmi" core tests experiments/tutorial doc pyproject.toml om_env.yml
 - rg -n "DoseEvent|UFunctionEvent|InputOptions|compile_inputs|CMT|EVID|AMT|RATE|dose_tables" core/models_mo tests experiments/tutorial doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
 - rg -n "CombiTimeTable|tableOnFile|fileName|tableName|inputFileName|inputTableName" core/models_mo tests experiments/tutorial doc
-- rg -n "desk\\.Dose\\.miV|desk\\.Dose\\.m|parameter_overrides|modelica_class" core/models_mo tests experiments/tutorial doc
+- rg -n "parallel|concurrent|working_directory|result_file|wrapper_spec|wrapper_spec_id|parameter_overrides|modelica_class" core/models_mo tests experiments/tutorial doc
 - git diff --check
 - git status --short
 
 Final report:
-List files inspected/changed, Direct OM case/request API decisions, wrapper
-binding contracts, provenance fields, validation exit codes, optional real-smoke
-status if run, search classifications, and a recommendation for the next phase
-after W2.
+List files inspected/changed, parallel-safety contract decisions, wrapper/table
+artifact implications, fake and optional-real validation strategy, explicit
+non-goals, validation exit codes, search classifications, and a mandatory
+recommendation for the next phase after Phase 3.
 ```
 
 ## 10. Resolved Decisions For Phase X1/W6

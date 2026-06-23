@@ -344,7 +344,7 @@ class OMWrapperSpec:
             "wrapper_class": self.wrapper_class,
             "wrapper_source_path": None
             if self.wrapper_source_path is None
-            else str(self.wrapper_source_path),
+            else self.wrapper_source_path.as_posix(),
             "target_input": self.target_input,
             "table_source_type": self.table_source_type,
             "file_parameter_name": self.file_parameter_name,

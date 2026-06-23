@@ -23,6 +23,11 @@ from .om_runtime import (
     OMVariableRequest,
     run_om_external,
 )
+from .om_wrapper_registry import (
+    OMWrapperRegistryError,
+    OMWrapperSpec,
+    default_om_wrapper_registry,
+)
 
 
 OMExternalDiagnosticSeverity = Literal["info", "warning", "error"]
@@ -106,6 +111,8 @@ class OMExternalCaseSpec:
     provenance: Mapping[str, Any] = field(default_factory=dict)
     input_trajectories: Sequence[OMInputTrajectory] = ()
     input_trajectory_table_format: OMInputTrajectoryTableFormat = "csv"
+    wrapper_spec: OMWrapperSpec | None = None
+    wrapper_spec_id: str | None = None
 
     def __post_init__(self) -> None:
         case_id = str(self.case_id).strip()
@@ -142,6 +149,20 @@ class OMExternalCaseSpec:
             raise OMExternalRunnerError(
                 "input_trajectory_table_format must be 'csv' or 'modelica_text'."
             )
+        wrapper_spec = self.wrapper_spec
+        if wrapper_spec is not None and not isinstance(wrapper_spec, OMWrapperSpec):
+            raise OMExternalRunnerError(
+                "OMExternalCaseSpec.wrapper_spec must be an OMWrapperSpec."
+            )
+        wrapper_spec_id = None
+        if self.wrapper_spec_id is not None:
+            wrapper_spec_id = str(self.wrapper_spec_id).strip()
+            if not wrapper_spec_id:
+                raise OMExternalRunnerError("wrapper_spec_id must be non-empty when provided.")
+        if wrapper_spec is not None and wrapper_spec_id is not None:
+            raise OMExternalRunnerError(
+                "Pass either wrapper_spec or wrapper_spec_id, not both."
+            )
         object.__setattr__(self, "case_id", case_id)
         object.__setattr__(self, "modelica_class", modelica_class)
         object.__setattr__(self, "variables", tuple(self.variables))
@@ -166,6 +187,8 @@ class OMExternalCaseSpec:
             "input_trajectory_table_format",
             self.input_trajectory_table_format,
         )
+        object.__setattr__(self, "wrapper_spec", wrapper_spec)
+        object.__setattr__(self, "wrapper_spec_id", wrapper_spec_id)
         object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
         object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
 
@@ -304,6 +327,8 @@ def om_external_case_to_request(
         raise TypeError("case must be an OMExternalCaseSpec.")
     options = _merge_backend_options(shared_backend_options, case.backend_options)
     bool_options = _bool_backend_options(options)
+    wrapper_spec = _resolve_case_wrapper_spec(case)
+    _validate_case_wrapper_binding(case, wrapper_spec)
     working_directory, working_directory_policy = _case_working_directory(
         case,
         case_index=case_index,
@@ -341,12 +366,17 @@ def om_external_case_to_request(
     input_trajectory_metadata = [
         trajectory_file.to_metadata() for trajectory_file in input_trajectory_files
     ]
+    wrapper_metadata = (
+        None if wrapper_spec is None else _wrapper_binding_metadata(wrapper_spec)
+    )
     metadata = {
         **dict(batch_metadata or {}),
         **dict(case.metadata),
         "ID": case.case_id,
         "case_id": case.case_id,
     }
+    if wrapper_metadata is not None:
+        metadata["modelica_wrapper"] = wrapper_metadata
     if input_trajectory_metadata:
         metadata["input_trajectories"] = input_trajectory_metadata
     if input_trajectory_parameter_overrides:
@@ -367,6 +397,8 @@ def om_external_case_to_request(
         "case_parameter_overrides": dict(case.parameter_overrides),
         "start_value_overrides": dict(case.start_value_overrides),
     }
+    if wrapper_metadata is not None:
+        provenance["modelica_wrapper"] = wrapper_metadata
     if input_trajectory_metadata:
         provenance["input_trajectory_files"] = input_trajectory_metadata
         provenance["input_trajectory_parameter_overrides"] = dict(
@@ -375,9 +407,10 @@ def om_external_case_to_request(
         provenance["input_trajectory_policy"] = _input_trajectory_policy(
             case.input_trajectory_table_format,
             runtime_parameter_overrides=bool(input_trajectory_parameter_overrides),
+            wrapper_spec=wrapper_spec,
         )
     return OMSimulationRequest(
-        model_class=case.modelica_class,
+        model_class=_request_modelica_class(case, wrapper_spec),
         variables=case.variables,
         start_time=case.start_time,
         stop_time=case.stop_time,
@@ -595,9 +628,10 @@ def _input_trajectory_policy(
     table_format: OMInputTrajectoryTableFormat,
     *,
     runtime_parameter_overrides: bool,
+    wrapper_spec: OMWrapperSpec | None,
 ) -> dict[str, Any]:
     if table_format == "modelica_text":
-        return {
+        policy = {
             "phase": "External Layer vNext Phase 2B",
             "prepared_only": False,
             "runtime_parameter_overrides": runtime_parameter_overrides,
@@ -607,6 +641,20 @@ def _input_trajectory_policy(
             "table_format": table_format,
             "dose_tables_used_as_solver_inputs": False,
         }
+        if wrapper_spec is not None:
+            policy.update(
+                {
+                    "phase": "External Layer vNext Phase W2",
+                    "explicit_wrapper_binding": True,
+                    "wrapper_spec_id": wrapper_spec.spec_id,
+                    "wrapper_class": wrapper_spec.wrapper_class,
+                    "simulated_modelica_class": wrapper_spec.simulated_modelica_class,
+                    "original_modelica_class": wrapper_spec.original_modelica_class,
+                    "table_source_type": wrapper_spec.table_source_type,
+                    "wrapper_declares_consumption": True,
+                }
+            )
+        return policy
     return {
         "phase": "External Layer vNext Phase 2",
         "prepared_only": True,
@@ -626,6 +674,102 @@ def _bool_backend_options(options: Mapping[str, Any]) -> dict[str, bool]:
             )
         parsed[normalized] = value
     return parsed
+
+
+def _resolve_case_wrapper_spec(case: OMExternalCaseSpec) -> OMWrapperSpec | None:
+    if case.wrapper_spec is not None:
+        return case.wrapper_spec
+    if case.wrapper_spec_id is None:
+        return None
+    try:
+        return default_om_wrapper_registry().require(case.wrapper_spec_id)
+    except OMWrapperRegistryError as exc:
+        raise OMExternalRunnerError(str(exc)) from exc
+
+
+def _validate_case_wrapper_binding(
+    case: OMExternalCaseSpec,
+    wrapper_spec: OMWrapperSpec | None,
+) -> None:
+    has_input_trajectories = bool(case.input_trajectories)
+    uses_modelica_tables = (
+        has_input_trajectories and case.input_trajectory_table_format == "modelica_text"
+    )
+    if uses_modelica_tables and wrapper_spec is None:
+        raise OMExternalRunnerError(
+            "Direct OM modelica_text input trajectories require an explicit "
+            "table-file wrapper spec or wrapper_spec_id."
+        )
+    if wrapper_spec is None:
+        return
+    if wrapper_spec.binding_kind != "explicit_table_file_wrapper":
+        raise OMExternalRunnerError(
+            "Direct OM W2 supports only explicit_table_file_wrapper specs for "
+            f"wrapper-bound cases; got {wrapper_spec.binding_kind!r}."
+        )
+    if case.modelica_class != wrapper_spec.simulated_modelica_class:
+        raise OMExternalRunnerError(
+            "OMExternalCaseSpec.modelica_class must match the wrapper spec "
+            "simulated_modelica_class for explicit wrapper cases: "
+            f"{case.modelica_class!r} != {wrapper_spec.simulated_modelica_class!r}."
+        )
+    if not has_input_trajectories:
+        raise OMExternalRunnerError(
+            "explicit table-file wrapper specs require input_trajectories."
+        )
+    if case.input_trajectory_table_format != "modelica_text":
+        raise OMExternalRunnerError(
+            "explicit table-file wrapper specs require "
+            "input_trajectory_table_format='modelica_text'."
+        )
+    for trajectory in case.input_trajectories:
+        _validate_trajectory_wrapper_alignment(trajectory, wrapper_spec)
+
+
+def _validate_trajectory_wrapper_alignment(
+    trajectory: OMInputTrajectory,
+    wrapper_spec: OMWrapperSpec,
+) -> None:
+    file_parameter_name = trajectory.file_parameter_name or trajectory.modelica_binding
+    if file_parameter_name != wrapper_spec.file_parameter_name:
+        raise OMExternalRunnerError(
+            "input trajectory file parameter does not match wrapper spec: "
+            f"{file_parameter_name!r} != {wrapper_spec.file_parameter_name!r}."
+        )
+    if trajectory.table_name_parameter_name != wrapper_spec.table_name_parameter_name:
+        raise OMExternalRunnerError(
+            "input trajectory table-name parameter does not match wrapper spec: "
+            f"{trajectory.table_name_parameter_name!r} != "
+            f"{wrapper_spec.table_name_parameter_name!r}."
+        )
+    if trajectory.interpolation != wrapper_spec.interpolation:
+        raise OMExternalRunnerError(
+            "input trajectory interpolation does not match wrapper spec: "
+            f"{trajectory.interpolation!r} != {wrapper_spec.interpolation!r}."
+        )
+    if trajectory.extrapolation != wrapper_spec.extrapolation:
+        raise OMExternalRunnerError(
+            "input trajectory extrapolation does not match wrapper spec: "
+            f"{trajectory.extrapolation!r} != {wrapper_spec.extrapolation!r}."
+        )
+
+
+def _request_modelica_class(
+    case: OMExternalCaseSpec,
+    wrapper_spec: OMWrapperSpec | None,
+) -> str:
+    if wrapper_spec is None:
+        return case.modelica_class
+    return wrapper_spec.simulated_modelica_class or case.modelica_class
+
+
+def _wrapper_binding_metadata(wrapper_spec: OMWrapperSpec) -> dict[str, Any]:
+    metadata = wrapper_spec.to_metadata()
+    metadata["phase"] = "External Layer vNext Phase W2"
+    metadata["wrapper_spec_id"] = wrapper_spec.spec_id
+    metadata["modelica_source_modified"] = False
+    metadata["generated_modelica_source"] = False
+    return metadata
 
 
 def _case_working_directory(

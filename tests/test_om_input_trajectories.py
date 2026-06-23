@@ -22,6 +22,12 @@ from core.models_mo.om_input_trajectories import (
     prepare_om_input_trajectory_files,
 )
 from core.models_mo.om_runtime import OMSimulationRequest, OMVariableRequest
+from core.models_mo.om_wrapper_registry import (
+    COMBITIMETABLE_SMOKE_WRAPPER_CLASS,
+    COMBITIMETABLE_SMOKE_WRAPPER_SPEC_ID,
+    scalar_parameter_override_spec,
+    unsupported_dynamic_target_spec,
+)
 
 
 pytestmark = pytest.mark.sandbox
@@ -41,10 +47,10 @@ def _trajectory(**kwargs) -> OMInputTrajectory:
 
 
 def _case(case_id: str = "case A", **kwargs) -> OMExternalCaseSpec:
-    return OMExternalCaseSpec(
-        case_id=case_id,
-        modelica_class="Demo.InputWrapper",
-        variables=(
+    modelica_class = kwargs.pop("modelica_class", "Demo.InputWrapper")
+    variables = kwargs.pop(
+        "variables",
+        (
             OMVariableRequest(
                 name="central.c",
                 alias="CENTRAL",
@@ -52,9 +58,24 @@ def _case(case_id: str = "case A", **kwargs) -> OMExternalCaseSpec:
                 role="output",
             ),
         ),
+    )
+    return OMExternalCaseSpec(
+        case_id=case_id,
+        modelica_class=modelica_class,
+        variables=variables,
         start_time=0.0,
         stop_time=2.0,
         number_of_intervals=2,
+        **kwargs,
+    )
+
+
+def _wrapper_case(case_id: str = "case A", **kwargs) -> OMExternalCaseSpec:
+    return _case(
+        case_id,
+        modelica_class=COMBITIMETABLE_SMOKE_WRAPPER_CLASS,
+        variables=(OMVariableRequest(name="y", alias="y", role="output"),),
+        wrapper_spec_id=COMBITIMETABLE_SMOKE_WRAPPER_SPEC_ID,
         **kwargs,
     )
 
@@ -280,7 +301,7 @@ def test_case_to_request_maps_modelica_table_file_parameter_overrides(tmp_path):
         table_name_parameter_name="inputTableName",
         table_name="u_in",
     )
-    case = _case(
+    case = _wrapper_case(
         input_trajectories=(trajectory,),
         input_trajectory_table_format="modelica_text",
         working_directory=tmp_path / "case-dir",
@@ -289,6 +310,7 @@ def test_case_to_request_maps_modelica_table_file_parameter_overrides(tmp_path):
 
     request = om_external_case_to_request(case, case_index=0)
 
+    assert request.model_class == COMBITIMETABLE_SMOKE_WRAPPER_CLASS
     metadata = request.metadata["input_trajectories"][0]
     assert metadata["table_format"] == "modelica_text"
     assert metadata["table_name"] == "u_in"
@@ -299,8 +321,19 @@ def test_case_to_request_maps_modelica_table_file_parameter_overrides(tmp_path):
         "/0001_case_A_input_u_in.txt"
     )
     assert request.parameter_overrides["inputTableName"] == "u_in"
+    wrapper = request.metadata["modelica_wrapper"]
+    assert wrapper == request.provenance["modelica_wrapper"]
+    assert wrapper["wrapper_spec_id"] == COMBITIMETABLE_SMOKE_WRAPPER_SPEC_ID
+    assert wrapper["wrapper_class"] == COMBITIMETABLE_SMOKE_WRAPPER_CLASS
+    assert wrapper["simulated_modelica_class"] == COMBITIMETABLE_SMOKE_WRAPPER_CLASS
+    assert wrapper["wrapper_source_path"] == (
+        "core/models_mo/wrappers/CombiTimeTableSmoke/package.mo"
+    )
+    assert wrapper["file_parameter_name"] == "inputFileName"
+    assert wrapper["table_name_parameter_name"] == "inputTableName"
+    assert wrapper["columns"] == [2]
     assert request.provenance["input_trajectory_policy"] == {
-        "phase": "External Layer vNext Phase 2B",
+        "phase": "External Layer vNext Phase W2",
         "prepared_only": False,
         "runtime_parameter_overrides": True,
         "consumed_by_model": False,
@@ -308,6 +341,13 @@ def test_case_to_request_maps_modelica_table_file_parameter_overrides(tmp_path):
         "binding_mode": "table_file_parameter",
         "table_format": "modelica_text",
         "dose_tables_used_as_solver_inputs": False,
+        "explicit_wrapper_binding": True,
+        "wrapper_spec_id": COMBITIMETABLE_SMOKE_WRAPPER_SPEC_ID,
+        "wrapper_class": COMBITIMETABLE_SMOKE_WRAPPER_CLASS,
+        "simulated_modelica_class": COMBITIMETABLE_SMOKE_WRAPPER_CLASS,
+        "original_modelica_class": None,
+        "table_source_type": "combitimetable",
+        "wrapper_declares_consumption": True,
     }
     assert request.provenance["case_parameter_overrides"] == {"k": 0.25}
     assert request.provenance["input_trajectory_parameter_overrides"] == {
@@ -316,8 +356,24 @@ def test_case_to_request_maps_modelica_table_file_parameter_overrides(tmp_path):
     }
 
 
-def test_input_trajectory_parameter_override_collision_is_rejected(tmp_path):
+def test_modelica_text_input_trajectory_requires_explicit_wrapper_spec(tmp_path):
     case = _case(
+        input_trajectories=(
+            _trajectory(
+                file_parameter_name="inputFileName",
+                table_name_parameter_name="inputTableName",
+            ),
+        ),
+        input_trajectory_table_format="modelica_text",
+        working_directory=tmp_path / "case-dir",
+    )
+
+    with pytest.raises(OMExternalRunnerError, match="explicit table-file wrapper"):
+        om_external_case_to_request(case, case_index=0)
+
+
+def test_input_trajectory_parameter_override_collision_is_rejected(tmp_path):
+    case = _wrapper_case(
         input_trajectories=(
             _trajectory(
                 file_parameter_name="inputFileName",
@@ -330,6 +386,101 @@ def test_input_trajectory_parameter_override_collision_is_rejected(tmp_path):
     )
 
     with pytest.raises(OMExternalRunnerError, match="collide"):
+        om_external_case_to_request(case, case_index=0)
+
+
+def test_modelica_text_rejects_missing_wrapper_spec_id(tmp_path):
+    case = _case(
+        modelica_class=COMBITIMETABLE_SMOKE_WRAPPER_CLASS,
+        input_trajectories=(
+            _trajectory(
+                file_parameter_name="inputFileName",
+                table_name_parameter_name="inputTableName",
+            ),
+        ),
+        input_trajectory_table_format="modelica_text",
+        working_directory=tmp_path / "case-dir",
+        wrapper_spec_id="missing.wrapper",
+    )
+
+    with pytest.raises(OMExternalRunnerError, match="unknown wrapper spec_id"):
+        om_external_case_to_request(case, case_index=0)
+
+
+def test_modelica_text_rejects_scalar_wrapper_spec(tmp_path):
+    case = _case(
+        input_trajectories=(
+            _trajectory(
+                file_parameter_name="inputFileName",
+                table_name_parameter_name="inputTableName",
+            ),
+        ),
+        input_trajectory_table_format="modelica_text",
+        working_directory=tmp_path / "case-dir",
+        wrapper_spec=scalar_parameter_override_spec(
+            spec_id="demo.scalar",
+            modelica_class="Demo.InputWrapper",
+            parameter_name="k",
+        ),
+    )
+
+    with pytest.raises(OMExternalRunnerError, match="explicit_table_file_wrapper"):
+        om_external_case_to_request(case, case_index=0)
+
+
+def test_modelica_text_rejects_unsupported_wrapper_spec(tmp_path):
+    case = _case(
+        input_trajectories=(
+            _trajectory(
+                file_parameter_name="inputFileName",
+                table_name_parameter_name="inputTableName",
+            ),
+        ),
+        input_trajectory_table_format="modelica_text",
+        working_directory=tmp_path / "case-dir",
+        wrapper_spec=unsupported_dynamic_target_spec(
+            spec_id="demo.unsupported",
+            modelica_class="Demo.InputWrapper",
+            target_input="u",
+            diagnostic="no wrapper contract exists",
+        ),
+    )
+
+    with pytest.raises(OMExternalRunnerError, match="explicit_table_file_wrapper"):
+        om_external_case_to_request(case, case_index=0)
+
+
+def test_modelica_text_rejects_wrapper_case_class_mismatch(tmp_path):
+    case = _case(
+        modelica_class="Demo.Original",
+        input_trajectories=(
+            _trajectory(
+                file_parameter_name="inputFileName",
+                table_name_parameter_name="inputTableName",
+            ),
+        ),
+        input_trajectory_table_format="modelica_text",
+        working_directory=tmp_path / "case-dir",
+        wrapper_spec_id=COMBITIMETABLE_SMOKE_WRAPPER_SPEC_ID,
+    )
+
+    with pytest.raises(OMExternalRunnerError, match="modelica_class must match"):
+        om_external_case_to_request(case, case_index=0)
+
+
+def test_modelica_text_rejects_wrapper_parameter_mismatch(tmp_path):
+    case = _wrapper_case(
+        input_trajectories=(
+            _trajectory(
+                file_parameter_name="otherFileName",
+                table_name_parameter_name="inputTableName",
+            ),
+        ),
+        input_trajectory_table_format="modelica_text",
+        working_directory=tmp_path / "case-dir",
+    )
+
+    with pytest.raises(OMExternalRunnerError, match="file parameter"):
         om_external_case_to_request(case, case_index=0)
 
 
@@ -370,7 +521,7 @@ def test_sequential_batch_fake_runner_preserves_trajectory_metadata(tmp_path):
 
 def test_sequential_batch_fake_runner_receives_table_file_overrides(tmp_path):
     cases = (
-        _case(
+        _wrapper_case(
             "c1",
             input_trajectories=(
                 _trajectory(
@@ -382,7 +533,7 @@ def test_sequential_batch_fake_runner_receives_table_file_overrides(tmp_path):
             ),
             input_trajectory_table_format="modelica_text",
         ),
-        _case(
+        _wrapper_case(
             "c2",
             input_trajectories=(
                 _trajectory(
@@ -395,10 +546,10 @@ def test_sequential_batch_fake_runner_receives_table_file_overrides(tmp_path):
             input_trajectory_table_format="modelica_text",
         ),
     )
-    seen_overrides: list[dict[str, object]] = []
+    seen_requests: list[tuple[str, dict[str, object]]] = []
 
     def fake_runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
-        seen_overrides.append(dict(request.parameter_overrides))
+        seen_requests.append((request.model_class, dict(request.parameter_overrides)))
         return _outcome(request)
 
     result = run_om_external_batch(
@@ -408,10 +559,16 @@ def test_sequential_batch_fake_runner_receives_table_file_overrides(tmp_path):
     )
 
     assert result.ok is True
-    assert seen_overrides[0]["inputFileName"].endswith("0001_c1_input_u1.txt")
-    assert seen_overrides[0]["inputTableName"] == "u_one"
-    assert seen_overrides[1]["inputFileName"].endswith("0002_c2_input_u2.txt")
-    assert seen_overrides[1]["inputTableName"] == "u_two"
+    assert all(
+        model_class == COMBITIMETABLE_SMOKE_WRAPPER_CLASS
+        for model_class, _ in seen_requests
+    )
+    first_overrides = seen_requests[0][1]
+    second_overrides = seen_requests[1][1]
+    assert first_overrides["inputFileName"].endswith("0001_c1_input_u1.txt")
+    assert first_overrides["inputTableName"] == "u_one"
+    assert second_overrides["inputFileName"].endswith("0002_c2_input_u2.txt")
+    assert second_overrides["inputTableName"] == "u_two"
 
 
 def test_trajectory_write_failure_becomes_batch_case_failure(tmp_path):

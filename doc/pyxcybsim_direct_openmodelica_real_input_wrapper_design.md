@@ -2,7 +2,7 @@
 
 Status: External Layer vNext Phase 2A design with Phase 2B prototype,
 Phase 2R/2C hardening updates, Phase W0 wrapper/table contract audit, and
-Phase W1 inert wrapper registry/spec IR.
+Phase W1/W2 wrapper registry and first-class Direct OM binding.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
 wrapper model. Phase 2C adds that guarded real backend smoke for a tiny generic
@@ -129,11 +129,43 @@ result mapping: y -> y
 
 W1 remains inert: it does not execute OpenModelica, generate Modelica source,
 rewrite models, add `.experimentspec` syntax, or call internal scenario input
-compilation. The next phase should use this registry metadata in Direct OM
-case/request preparation.
+compilation.
 
 Recommended next phase after W1: External Layer vNext Phase W2 - Explicit
 Wrappers As First-Class Direct OM Targets.
+
+## Phase W2 First-Class Direct OM Wrapper Target Result
+
+Phase W2 uses the W1 registry/spec metadata during Direct OM case/request
+preparation:
+
+```text
+OMExternalCaseSpec.wrapper_spec
+OMExternalCaseSpec.wrapper_spec_id
+```
+
+The built-in `combitimetable_smoke.table_signal` registry entry can now be
+referenced by case specs. For explicit table-file wrapper cases, Direct OM
+request preparation:
+
+- resolves the wrapper spec before table-file parameter overrides are merged;
+- requires `modelica_text` input trajectories to have an explicit
+  `explicit_table_file_wrapper` spec;
+- rejects missing registry ids, unsupported specs, scalar-only specs,
+  wrapper/case class mismatches, and wrapper parameter mismatches;
+- uses the wrapper class as `OMSimulationRequest.model_class`;
+- preserves the conceptual original class separately when one is present;
+- records wrapper metadata/provenance including wrapper spec id, wrapper class,
+  simulated class, source path, target input, table source type, file/table
+  parameter names, columns, interpolation, extrapolation, and result mappings.
+
+W2 remains fake-first. It does not generate wrappers, modify Modelica source,
+add `.experimentspec` syntax, introduce expression parsing/lowering, run
+OpenModelica in normal sandbox tests, or call internal scenario input
+compilation.
+
+Recommended next phase after W2: External Layer vNext Phase 3 - Direct OM
+Parallel-Safety Design.
 
 ## Phase 2C CombiTimeTable Wrapper Smoke Result
 
@@ -723,4 +755,4 @@ Phase 2B implemented this minimal scope except the optional real
 - add no direct OM parallel execution;
 - add no `.experimentspec` expansion.
 
-Recommended next phase after Phase W1: External Layer vNext Phase W2 - Explicit Wrappers As First-Class Direct OM Targets.
+Recommended next phase after Phase W2: External Layer vNext Phase 3 - Direct OM Parallel-Safety Design.

@@ -1,10 +1,12 @@
 #!/usr/bin/env python
-"""Scan Jupyter notebooks for shell constructs that are fragile on Windows.
+"""Scan Jupyter notebooks for constructs that are fragile on Windows/VS Code.
 
 This helper is intentionally conservative. It reports notebook code cells that
 use POSIX-only shell features or subprocess patterns that commonly fail in
 Windows/VS Code/Conda agent runs, such as ``%%bash``, ``!sh``, heredocs, or
-``subprocess.run(..., shell=True)``.
+``subprocess.run(..., shell=True)``. It also reports common ``Path.cwd()`` root
+assumptions that pass when executed from the repository root but fail when
+VS Code runs a notebook with ``cwd`` set to the notebook directory.
 
 Exit codes
 ----------
@@ -84,6 +86,23 @@ RULES: tuple[PatternRule, ...] = (
         "NBP008",
         re.compile(r"\bsubprocess\.(?:run|call|check_call|check_output|Popen)\s*\(\s*\[\s*['\"](?:bash|sh)['\"]", re.IGNORECASE),
         "subprocess invokes sh/bash directly; this fails on Windows unless a POSIX shell is installed.",
+    ),
+    PatternRule(
+        "NBP009",
+        re.compile(
+            r"\bPath\.cwd\(\)\s*(?:\.resolve\(\)\s*)?/\s*['\"]"
+            r"(?:core|data|datasets|doc|examples|experiments|notebooks|resources|scripts|tests|tools)"
+            r"['\"]"
+        ),
+        "Path.cwd() is used as a repository root for a repo-relative path; resolve the repo root by walking upward to pyproject.toml.",
+    ),
+    PatternRule(
+        "NBP010",
+        re.compile(
+            r"^\s*(?:base|base_dir|project_root|repo_root|root|workspace)\s*=\s*"
+            r"Path\.cwd\(\)(?:\.resolve\(\))?\s*(?:#.*)?$"
+        ),
+        "Path.cwd() is assigned as a root; VS Code may run notebooks from the notebook directory. Resolve the repo root by walking upward to pyproject.toml.",
     ),
 )
 
@@ -173,7 +192,7 @@ def _format_finding(finding: Finding) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Scan .ipynb files for Windows-fragile POSIX shell constructs.",
+        description="Scan .ipynb files for Windows/VS Code portability hazards.",
     )
     parser.add_argument(
         "paths",

@@ -268,13 +268,27 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - Prefer Python `subprocess.run([...], shell=False)` with explicit argument lists. Prefer `sys.executable` instead of bare `python` when a notebook or helper script launches Python subprocesses.
 - Avoid `!sh`, `!bash`, `%%bash`, `%%sh`, `%%script bash`, `%%script sh`, `sh -c`, `bash -c`, heredocs such as `<<EOF`, and `subprocess` calls with `shell=True` unless the cell is explicitly documented as platform-specific.
 - If shell execution is unavoidable on Windows, use `pwsh` explicitly and document the dependency in the notebook or helper script.
-- Before full execution of a modified notebook that may contain shell commands, run:
+- Before full execution of a modified notebook that may contain shell commands or access repository-local files, run:
 
   ```powershell
   conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py path/to/notebook.ipynb
   ```
 
 - If notebook execution fails with errors such as `'sh' is not recognized as an internal or external command`, classify it as a shell-portability failure in the notebook or helper command, not as a scientific/modeling failure.
+
+## Notebook cwd / VS Code portability policy
+
+<!-- pyxcybsim-notebook-cwd-portability-v1 -->
+
+- Full notebook validation remains `tools/agent/run_notebook.py` from the repository root.
+- Do not assume `Path.cwd()` is the repository root inside notebooks. VS Code may execute a notebook with `cwd` set to the notebook directory.
+- For edited notebooks that access repository files, scripts, data, images, or subprocess targets, also check cwd portability before claiming the notebook is robust.
+- Prefer a small explicit helper that resolves the repository root by walking upward until `pyproject.toml` is found, then build repository-relative paths from that resolved root.
+- Verify path-sensitive helpers conceptually from both:
+  - repository root;
+  - the notebook parent directory.
+- Report these cwd portability checks separately from full notebook execution.
+- Avoid constructing repository paths as `Path.cwd() / "experiments" / ...` or similar unless the notebook is explicitly documented as root-cwd-only.
 
 ## Testing and formatting
 

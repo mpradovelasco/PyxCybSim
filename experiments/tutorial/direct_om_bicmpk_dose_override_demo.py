@@ -1,9 +1,17 @@
 """Guarded direct OpenModelica scalar override smoke for CybSim ``biCmpPK``.
 
 This tutorial/demo uses the direct OpenModelica external case and sequential
-batch APIs to run two scalar parameter/start-value override cases:
+batch APIs to run two scalar parameter override cases for the dose operating
+input scale:
 
-``desk.Dose.miV = 375`` and ``desk.Dose.miV = 750``.
+``desk.Dose.m = 1.0`` and ``desk.Dose.m = 0.5``.
+
+In the external CybSim model, ``desk.Dose.miV`` is an input/equation value,
+not an overridable parameter. With the default unitless operation block,
+``desk.Dose.m`` scales the effective dose output as ``miV / m``. The two
+cases therefore retain the intended effective dose comparison of 5*75 and
+10*75 without pretending that an OpenModelica parameter override can assign
+directly to the input variable.
 
 It is intentionally not an input-trajectory or CombiTimeTable proof. Missing
 OpenModelica, OMPython, CybSim, model classes, or requested variable names are
@@ -34,16 +42,17 @@ from core.models_mo.om_session import OMSessionConfig, OMSessionController
 
 
 MODEL_CLASS = "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
-DOSE_PARAMETER = "desk.Dose.miV"
+DOSE_INPUT_VARIABLE = "desk.Dose.miV"
+DOSE_OVERRIDE_PARAMETER = "desk.Dose.m"
 REQUESTED_OUTPUT_VARIABLE = "central.c[chemicals.MD]"
 LEGACY_OUTPUT_VARIABLE = "central.c[lvchems.MD]"
 OUTPUT_ALIAS = "central_MD"
 START_TIME = 0.0
 STOP_TIME = 86400.0
 NUMBER_OF_INTERVALS = 100
-DOSE_CASES: tuple[tuple[str, float], ...] = (
-    ("dose_5x75", 5.0 * 75.0),
-    ("dose_10x75", 10.0 * 75.0),
+DOSE_CASES: tuple[tuple[str, float, float], ...] = (
+    ("dose_5x75", 5.0 * 75.0, 1.0),
+    ("dose_10x75", 10.0 * 75.0, 0.5),
 )
 DEFAULT_OUTPUT_DIR = (
     project_root() / "experiments" / "sim_output" / "direct_om_bicmpk_dose_override_demo"
@@ -61,10 +70,28 @@ class BiCmpKCaseSummary:
 
     case_id: str
     dose_value: float
+    override_parameter: str
+    override_value: float
+    dose_input_variable: str
     n_points: int
     minimum: float
     maximum: float
     final: float
+    simulate_command: str
+    result_file: Path | None
+    working_directory: Path | None
+
+
+@dataclass(frozen=True)
+class BiCmpKCurveComparison:
+    """Numeric comparison between the two plotted trajectories."""
+
+    case_a: str
+    case_b: str
+    output_alias: str
+    output_variable: str
+    same_time_grid: bool
+    max_abs_difference: float
 
 
 @dataclass(frozen=True)
@@ -75,6 +102,7 @@ class BiCmpKDemoSummary:
     plot_path: Path
     cybsim_package: Path
     case_summaries: tuple[BiCmpKCaseSummary, ...]
+    curve_comparison: BiCmpKCurveComparison
     number_of_intervals: int
     stop_time: float
     output_variable: str = REQUESTED_OUTPUT_VARIABLE
@@ -83,7 +111,8 @@ class BiCmpKDemoSummary:
     requested_output_available: bool = True
     legacy_output_used: bool = False
     variable_name_note: str = ""
-    override_parameter: str = DOSE_PARAMETER
+    dose_input_variable: str = DOSE_INPUT_VARIABLE
+    override_parameter: str = DOSE_OVERRIDE_PARAMETER
     classification: str = DEMO_CLASSIFICATION
 
 
@@ -130,7 +159,8 @@ def _create_checked_controller(package_mo: Path) -> tuple[OMSessionController, t
             )
 
         probes = (
-            _probe_component_name(controller, DOSE_PARAMETER),
+            _probe_component_name(controller, DOSE_INPUT_VARIABLE),
+            _probe_component_name(controller, DOSE_OVERRIDE_PARAMETER),
             _probe_component_name(controller, REQUESTED_OUTPUT_VARIABLE),
             _probe_component_name(controller, LEGACY_OUTPUT_VARIABLE),
         )
@@ -202,7 +232,7 @@ def build_cases(
             stop_time=stop_time,
             number_of_intervals=number_of_intervals,
             time_unit="s",
-            parameter_overrides={DOSE_PARAMETER: dose_value},
+            parameter_overrides={DOSE_OVERRIDE_PARAMETER: override_value},
             cybsim_package=cybsim_package,
             load_cybsim=True,
             require_class_exists=True,
@@ -212,8 +242,10 @@ def build_cases(
             metadata={
                 "demo": "direct_om_bicmpk_dose_override_demo",
                 "classification": DEMO_CLASSIFICATION,
-                "dose_parameter": DOSE_PARAMETER,
+                "dose_input_variable": DOSE_INPUT_VARIABLE,
+                "dose_override_parameter": DOSE_OVERRIDE_PARAMETER,
                 "dose_value": dose_value,
+                "dose_override_value": override_value,
                 "requested_output_variable": REQUESTED_OUTPUT_VARIABLE,
                 "output_variable": output_variable,
                 "legacy_output_variable": LEGACY_OUTPUT_VARIABLE,
@@ -223,12 +255,14 @@ def build_cases(
                 "phase": "External Layer vNext Phase 2R",
                 "classification": DEMO_CLASSIFICATION,
                 "scalar_override": True,
+                "scalar_override_target": DOSE_OVERRIDE_PARAMETER,
+                "dose_input_variable": DOSE_INPUT_VARIABLE,
                 "input_trajectory_consumption": False,
                 "table_file_consumption": False,
                 "modelica_source_modified": False,
             },
         )
-        for case_id, dose_value in DOSE_CASES
+        for case_id, dose_value, override_value in DOSE_CASES
     )
 
 
@@ -336,7 +370,8 @@ def run_demo(
 
     case_summaries: list[BiCmpKCaseSummary] = []
     trajectories: list[tuple[str, float, Sequence[float], Sequence[float]]] = []
-    dose_by_case = dict(DOSE_CASES)
+    dose_by_case = {case_id: dose_value for case_id, dose_value, _ in DOSE_CASES}
+    override_by_case = {case_id: override_value for case_id, _, override_value in DOSE_CASES}
     for outcome in batch_result.outcomes:
         case_id = str(outcome.provenance.get("case_id", outcome.model.name))
         values = tuple(float(value) for value in outcome.values[OUTPUT_ALIAS])
@@ -346,24 +381,34 @@ def run_demo(
         if not all(isfinite(value) for value in values):
             raise RuntimeError(f"Outcome {case_id!r} contains non-finite {OUTPUT_ALIAS} values.")
         dose_value = dose_by_case[case_id]
+        effective_overrides = dict(outcome.spec.parameter_overrides)
+        override_value = float(effective_overrides.get(DOSE_OVERRIDE_PARAMETER, override_by_case[case_id]))
         case_summaries.append(
             BiCmpKCaseSummary(
                 case_id=case_id,
                 dose_value=dose_value,
+                override_parameter=DOSE_OVERRIDE_PARAMETER,
+                override_value=override_value,
+                dose_input_variable=DOSE_INPUT_VARIABLE,
                 n_points=len(values),
                 minimum=min(values),
                 maximum=max(values),
                 final=values[-1],
+                simulate_command=str(outcome.provenance.get("simulate_command", "")),
+                result_file=_optional_path(outcome.provenance.get("result_file")),
+                working_directory=_optional_path(outcome.provenance.get("working_directory")),
             )
         )
         trajectories.append((case_id, dose_value, times, values))
 
+    curve_comparison = _compare_two_trajectories(trajectories, output_variable)
     plot_path = _plot_trajectories(output_root, trajectories, output_variable)
     return BiCmpKDemoSummary(
         output_dir=output_root,
         plot_path=plot_path,
         cybsim_package=package_mo,
         case_summaries=tuple(case_summaries),
+        curve_comparison=curve_comparison,
         number_of_intervals=number_of_intervals,
         stop_time=stop_time,
         output_variable=output_variable,
@@ -381,6 +426,40 @@ def _failure_summary(failed_cases: Sequence[object]) -> str:
         message = getattr(failure, "error_message", "")
         parts.append(f"{case_id}: {exception_type}: {message}")
     return "; ".join(parts) or "no failed-case diagnostics"
+
+
+def _optional_path(value: object) -> Path | None:
+    if value in (None, ""):
+        return None
+    return Path(str(value))
+
+
+def _compare_two_trajectories(
+    trajectories: Sequence[tuple[str, float, Sequence[float], Sequence[float]]],
+    output_variable: str,
+) -> BiCmpKCurveComparison:
+    if len(trajectories) != 2:
+        raise RuntimeError(f"Expected exactly two trajectories, got {len(trajectories)}.")
+    case_a, _, times_a, values_a = trajectories[0]
+    case_b, _, times_b, values_b = trajectories[1]
+    same_time_grid = tuple(times_a) == tuple(times_b)
+    if len(values_a) != len(values_b):
+        raise RuntimeError(
+            f"Cannot compare {case_a!r} and {case_b!r}: series lengths differ "
+            f"({len(values_a)} != {len(values_b)})."
+        )
+    max_abs_difference = max(
+        abs(float(value_a) - float(value_b))
+        for value_a, value_b in zip(values_a, values_b)
+    )
+    return BiCmpKCurveComparison(
+        case_a=case_a,
+        case_b=case_b,
+        output_alias=OUTPUT_ALIAS,
+        output_variable=output_variable,
+        same_time_grid=same_time_grid,
+        max_abs_difference=max_abs_difference,
+    )
 
 
 def _plot_trajectories(
@@ -419,6 +498,7 @@ def _print_success(summary: BiCmpKDemoSummary) -> None:
     print("INPUT_TRAJECTORY_CONSUMPTION=false")
     print(f"CYBSIM_PACKAGE={summary.cybsim_package}")
     print(f"MODEL_CLASS={MODEL_CLASS}")
+    print(f"DOSE_INPUT_VARIABLE={summary.dose_input_variable}")
     print(f"OVERRIDE_PARAMETER={summary.override_parameter}")
     print(f"REQUESTED_OUTPUT_VARIABLE={summary.requested_output_variable}")
     print(f"OUTPUT_VARIABLE={summary.output_variable}")
@@ -431,12 +511,25 @@ def _print_success(summary: BiCmpKDemoSummary) -> None:
     print(f"STOP_TIME={summary.stop_time:g}")
     print(f"NUMBER_OF_INTERVALS={summary.number_of_intervals}")
     print(f"PLOT_PATH={summary.plot_path}")
+    comparison = summary.curve_comparison
+    print(
+        "CURVE_COMPARISON "
+        f"{comparison.case_a}_vs_{comparison.case_b} "
+        f"output_alias={comparison.output_alias} "
+        f"output_variable={comparison.output_variable} "
+        f"same_time_grid={str(comparison.same_time_grid).lower()} "
+        f"max_abs_difference={comparison.max_abs_difference:.12g}"
+    )
     for item in summary.case_summaries:
         print(
             "CASE "
             f"{item.case_id} dose={item.dose_value:g} points={item.n_points} "
+            f"override={item.override_parameter}={item.override_value:g} "
             f"min={item.minimum:.12g} max={item.maximum:.12g} final={item.final:.12g}"
         )
+        print(f"CASE_RESULT_FILE {item.case_id}={item.result_file}")
+        print(f"CASE_WORKING_DIRECTORY {item.case_id}={item.working_directory}")
+        print(f"CASE_SIMULATE_COMMAND {item.case_id}={item.simulate_command}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:

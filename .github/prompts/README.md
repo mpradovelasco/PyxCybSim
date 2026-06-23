@@ -5,6 +5,7 @@
 ## Prompt taxonomy
 
 - `flow-*`: selects the PyxCybSim architectural layer or workflow semantics. It is not a module/notebook action by itself.
+- `flow-sim-modelica.prompt.md`: selects the external Modelica/OpenModelica/FMU simulation and experiment workflow.
 - `module-*`: owns Python module creation, extension, and review semantics.
 - `notebook-*` and `review-*-nb`: own notebook creation, evaluation, and diagnostic semantics.
 - `create-model-*`: specialized Python model-module creation/revision prompts; pair with `flow-create-model-py` when building modules from templates.
@@ -38,6 +39,19 @@ Read and follow:
 
 Task: Plan the next .experimentspec capability. Do not implement code.
 Output: phased roadmap with contracts, validation, risks, exclusions, and a ready-to-use Phase 1 prompt.
+```
+
+External Modelica/FMU roadmap planning:
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/action-plan-roadmap.prompt.md
+- .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/create-experiment-spec.prompt.md
+
+Task: Plan .experimentspec support for external Modelica/FMU studies. Do not implement code.
+Output: phased roadmap with contracts, affected files, validation, risks, exclusions, and a ready-to-use Phase 1 prompt.
 ```
 
 Module extension:

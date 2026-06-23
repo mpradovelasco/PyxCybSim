@@ -63,6 +63,7 @@ Los `flow-*` no son prompts autosuficientes. Seleccionan la capa de PyxCybSim qu
 |---|---|
 | `flow-model-*` | Capa de definición/instanciación de modelos. |
 | `flow-sim-*` | Capa de ejecución numérica. |
+| `flow-sim-modelica` | Simulación y experimentos con modelos externos Modelica/OpenModelica/FMU. |
 | `flow-sweeps` | Barridos, Monte Carlo y runners. |
 | `flow-study` | API declarativa de estudios. |
 | `flow-datasets` | Exportación y construcción de datasets. |
@@ -146,6 +147,7 @@ Antes de llamar a un agente, decide en este orden:
 | Simulación LTI | `flow-sim-lti.prompt.md` |
 | Simulación NL | `flow-sim-nl.prompt.md` |
 | Simulación híbrida/split | `flow-sim-hybrid.prompt.md` |
+| Modelos externos Modelica/OpenModelica/FMU | `flow-sim-modelica.prompt.md` |
 | Sweeps/runners | `flow-sweeps.prompt.md` |
 | Study API / `.experimentspec` | `flow-study.prompt.md`; para crear el fichero declarativo usar además `create-experiment-spec.prompt.md` |
 | Datasets/export | `flow-datasets.prompt.md` |
@@ -190,8 +192,50 @@ Es un prompt de planificación: por defecto no edita código ni artefactos. Debe
 **Ejemplos de combinación:**
 
 - `.experimentspec`: `action-plan-roadmap.prompt.md` + `flow-study.prompt.md` + `create-experiment-spec.prompt.md`.
-- OpenModelica/FMU: `action-plan-roadmap.prompt.md` + prompt de flujo dominante más cercano (`flow-sim-lti`, `flow-sim-hybrid` o guía externa citada).
+- OpenModelica/FMU: `action-plan-roadmap.prompt.md` + `flow-sim-modelica.prompt.md`.
 - Métricas o modelos declarativos: `action-plan-roadmap.prompt.md` + `flow-metrics-lti.prompt.md`, `flow-pknca.prompt.md`, `flow-model-lti.prompt.md` o `flow-model-nl.prompt.md`.
+
+### 4.0.1 `flow-sim-modelica.prompt.md`
+
+Úsalo para tareas de simulación y experimentos con modelos externos
+Modelica/OpenModelica/FMU: sesiones OpenModelica/OMPython, exportación o
+simulación FMU, adaptadores/runners externos, integración `.experimentspec`
+futura, datasets derivados de resultados externos y métricas solo a través de
+contratos explícitos.
+
+No lo uses como sustituto de implementación. Combínalo con
+`action-plan-roadmap.prompt.md` para roadmaps, con
+`create-experiment-spec.prompt.md` para trabajo declarativo y con
+`module-extend-python.prompt.md` solo si la tarea pide implementación explícita.
+
+Ejemplo de roadmap:
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/action-plan-roadmap.prompt.md
+- .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/create-experiment-spec.prompt.md
+
+Task:
+Plan the implementation of .experimentspec support for external Modelica/FMU
+studies. Do not implement code. Produce a phased roadmap with contracts,
+affected files, validation, risks, exclusions, and a ready-to-use prompt for
+Phase 1.
+```
+
+Ejemplo de implementación explícita:
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/module-extend-python.prompt.md
+
+Task:
+Implement <specific, already planned phase>. Only edit the files listed in the
+phase contract. Preserve external adapter boundaries and run focused tests.
+```
 
 ### 4.1 `module-create-python.prompt.md`
 
@@ -924,17 +968,18 @@ for that phase.
 Read and follow:
 - .github/copilot-instructions.md
 - .github/prompts/action-plan-roadmap.prompt.md
-- .github/prompts/flow-sim-hybrid.prompt.md
+- .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/create-experiment-spec.prompt.md
 
 Read-only context files:
 - doc/<external-model-guide-or-design>.md
 - core/models_mo/<relevant-module>.py
 
 Task:
-Plan an OpenModelica/FMU external-model capability for <capability>.
-Do not implement code. Preserve solver behavior, input trajectory semantics,
-time grids, event semantics, external-runtime preflight policy, and generated
-artifact boundaries.
+Plan the implementation of .experimentspec support for external Modelica/FMU
+studies. Do not implement code. Preserve solver behavior, input trajectory
+semantics, time grids, event semantics, external-runtime preflight policy, and
+generated artifact boundaries.
 
 Output:
 Produce a phased roadmap with validation commands, including the relevant
@@ -1118,6 +1163,7 @@ Validation:
 | Crear modelo declarativo lineal | `create-model-linear-spec` |
 | Crear modelo declarativo no lineal/híbrido | `create-model-nonlinear-hybrid-spec` |
 | Crear experimento declarativo | `create-experiment-spec` + flujo dominante (`flow-study`, `flow-datasets`, `flow-metrics-lti`, etc.) |
+| Planificar o implementar modelos externos Modelica/OpenModelica/FMU | `flow-sim-modelica` + `action-plan-roadmap` o `module-extend-python` si hay implementación explícita |
 | Crear modelo LTI genérico | `module-create-python` + `flow-create-model-py` + `create-model-lti` |
 | Crear modelo mamilar | `module-create-python` + `flow-create-model-py` + `create-model-lti-mammillary` |
 | Crear modelo PBPK-FLT | `module-create-python` + `flow-create-model-py` + `create-model-lti-pbpk-flt` |

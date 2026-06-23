@@ -45,6 +45,17 @@ real direct OM scalar override smoke
 
 It is not a proof of input trajectory consumption.
 
+The follow-up `biCmpPK` dose-override investigation sharpened the boundary:
+the direct OM scalar override path can simulate the original Modelica class and
+pass `simflags="-override ..."`, but OpenModelica only applies those overrides
+to quantities that are actually overridable parameters or start values. It
+cannot turn an internal input, protected value, structural value, or
+equation-assigned variable into a modifiable parameter by command-line
+override. In that investigation, `desk.Dose.miV` was documented as a model
+input/equation-side quantity rather than a general safe override target; the
+effective scalar smoke must therefore be treated separately from any dynamic
+input or table-consumption proof.
+
 The current external `.experimentspec` VERSION: 1.1 path is intentionally
 external-only and currently rejects internal sections such as `DYNAMIC_INPUT`.
 Therefore expression inputs must not be added by simply enabling
@@ -116,6 +127,8 @@ Primary layers:
 - external OpenModelica/direct OM layer:
   - input trajectory table artifacts;
   - wrapper parameter mapping;
+  - explicit Modelica wrapper source locations;
+  - future wrapper registry/spec objects;
   - direct OM request preparation;
   - optional real smoke scripts/tests.
 - documentation, tests, and tutorial tooling.
@@ -142,6 +155,7 @@ core/models_mo/om_input_trajectories.py
 core/models_mo/om_external_runner.py
 core/models_mo/om_runtime.py
 core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
+doc/pyxcybsim_direct_om_bicmpk_dose_override_wrapper_comparison.md
 tests/test_experiment_spec_parser.py
 tests/test_experiment_spec_validator.py
 tests/test_experiment_spec_external_parser.py
@@ -184,6 +198,162 @@ Required backend contract:
 - do not inject `CombiTimeTable` into arbitrary models;
 - do not rewrite user or CybSim Modelica source;
 - do not use arbitrary `simulation_options` passthrough for input binding.
+
+### 5.1 Problem Statement: Overrides Are Not Dynamic Inputs
+
+Expression inputs for external Modelica models must not be treated as direct
+overrides of arbitrary Modelica variables.
+
+OpenModelica `-override` is suitable for true parameters and selected start
+values that the compiler reports as modifiable. It is not a mechanism for
+adding equations, connecting sources, changing protected or structural values,
+or feeding an internal input signal. A dynamic or expression-defined input
+requires a Modelica-side equation source, connector, or wrapper class.
+
+Therefore every future external expression input must lower through exactly one
+explicit path:
+
+```text
+A. scalar parameter override path
+B. existing explicit wrapper path
+C. planned wrapper-spec / wrapper-generation / wrapper-registry path
+D. unsupported with clear diagnostics
+```
+
+Path A simulates the original `modelica_class` and uses
+`parameter_overrides`. It is valid only for quantities OpenModelica can
+actually override, and it is not dynamic input-trajectory consumption.
+
+Path B simulates an explicit wrapper class, not the original model class. The
+current proven example is:
+
+```text
+core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
+CombiTimeTableSmoke.TableSignal
+inputFileName / inputTableName
+```
+
+Path C is a planned capability. It may introduce wrapper specs, a registry, and
+eventually deterministic wrapper generation, but only after the hand-written
+wrapper contract is documented and tested. Generated wrappers must be
+reviewable artifacts under controlled paths, not hidden temporary runtime
+source.
+
+Path D is required when no overridable parameter, connector, or wrapper
+contract exists. The system must reject the request with diagnostics instead
+of silently substituting a variable name, generating untracked Modelica source,
+or treating raw Modelica strings as user input.
+
+### 5.2 Modelica Wrapper Architecture
+
+The roadmap distinguishes two meanings of "wrapper":
+
+- Python-side connection wrapper: Python code that builds `OMExternalCaseSpec`,
+  `OMSimulationRequest`, parameter overrides, metadata, and provenance.
+- Modelica wrapper class: a real Modelica class that instantiates or exposes
+  a model and declares equations, sources, connectors, and parameters used by
+  OpenModelica.
+
+Dynamic/expression inputs require the second kind when they are not scalar
+parameter overrides.
+
+Initial source policy:
+
+- hand-written, versioned generic or model-specific wrapper packages live under
+  `core/models_mo/wrappers/<wrapper_or_model_name>/`;
+- generic smoke wrappers use a clearly named generic subfolder;
+- model-specific wrappers use a model-specific subfolder, for example
+  `core/models_mo/wrappers/biCmpPK/`;
+- wrappers are loaded as Modelica source and the wrapper class becomes the
+  `modelica_class` simulated by Direct OM;
+- PyxCybSim prepares table artifacts and passes wrapper parameters such as
+  `inputFileName` and `inputTableName`;
+- PyxCybSim does not modify CybSim source and does not inject
+  `CombiTimeTable` into arbitrary user models.
+
+Wrapper generation is not part of the first executable expression-input path.
+If added later, it must be deterministic, reviewable, versioned, provenance
+tracked, and written under explicit repository or artifact paths selected by a
+wrapper artifact policy.
+
+### 5.3 Wrapper Contract
+
+Future wrapper specs or registry entries should record at least:
+
+- `original_modelica_class`: the external model the user conceptually targets;
+- `simulated_modelica_class`: the actual class passed to Direct OM;
+- `wrapper_class`: the Modelica wrapper class, if different from the original;
+- `wrapper_source_path`: the controlled wrapper package path;
+- `wrapped_model_class`: the class instantiated inside the wrapper, if any;
+- `target_input`: the external connector/input/parameter being driven;
+- `binding_kind`: scalar override, table file parameter, generated wrapper, or
+  unsupported;
+- `table_source_type`: initially `CombiTimeTable`;
+- `file_parameter_name`: for example `inputFileName`;
+- `table_name_parameter_name`: for example `inputTableName`;
+- `columns`: time column and value column mapping, initially column 1 time and
+  column 2 scalar value;
+- `table_name`: deterministic table name such as `u_in`;
+- `scaling`: optional explicit scale/offset metadata, never implicit unit
+  invention;
+- `interpolation` and `extrapolation` intent;
+- result variable mapping, aliases, units, and provenance;
+- metadata proving whether Direct OM simulated the original model class or a
+  wrapper class;
+- OpenModelica load/simulate diagnostics and result-file provenance.
+
+The wrapper contract is the boundary where expression inputs become external
+Modelica execution. It must remain inspectable before simulation.
+
+### 5.4 Safe Expression Input Lowering
+
+Safe expression syntax stays in the PyxCybSim declarative layer. Expression
+inputs must be lowered as follows:
+
+```text
+source expression
+  -> inert AST
+  -> static symbol/function/unit validation
+  -> model-bound target validation
+  -> explicit time grid
+  -> sampled finite trajectory
+  -> Modelica text table artifact
+  -> wrapper parameter overrides
+  -> Direct OM simulation of wrapper class
+```
+
+The first backend must not execute Python callables, `eval`, `exec`, imported
+functions, raw Modelica expression strings, or arbitrary user-provided Modelica
+fragments. Raw Modelica expression strings remain out of scope unless a later
+design adds a separate, explicit, audited source-language contract.
+
+### 5.5 Diagnostics Contract
+
+Diagnostics must distinguish:
+
+- scalar override validation failure;
+- OpenModelica override rejection for a non-overridable value;
+- table artifact preparation failure;
+- wrapper registry/spec binding failure;
+- wrapper package load failure;
+- wrapper class not found;
+- wrapper parameter override collision;
+- simulation failure after a valid wrapper binding.
+
+For dynamic/expression input failures, diagnostics should report:
+
+- original model class;
+- simulated model class;
+- wrapper class and wrapper source path, if any;
+- target connector/input/parameter;
+- table file path and table name, if prepared;
+- generated parameter overrides;
+- generated `simulate(...)` command or normalized request fields;
+- preserved OpenModelica logs and result-file provenance.
+
+Attempts to drive non-overridable variables by `parameter_overrides` should be
+rejected or classified as failed scalar override attempts, not reinterpreted as
+dynamic expression inputs.
 
 ## 6. Proposed External Syntax Direction
 
@@ -251,6 +421,391 @@ First implementation should keep per-case parameters, covariates, logical
 piecewise expressions, pulses, and event-producing functions out of scope.
 
 ## 7. Phased Roadmap
+
+Recommended high-level order after the Phase 2C wrapper smoke is:
+
+```text
+W0 -> W1 -> W2 -> Phase 3 -> Phase 4 -> X1 -> X2 -> X3 -> X4 -> X5
+   -> W3/X6 -> optional W4 -> W5 -> optional W6
+```
+
+The W-track makes Modelica wrapper support explicit before expression inputs
+are connected to runtime execution. Phase 3/4 parallel-safety work remains
+valuable, but wrapper contracts should be audited first so parallel isolation
+can account for wrapper source, wrapper package loading, and table artifacts.
+W4/W5/W6 are documented with the wrapper track for coherence, but they remain
+later phases in the recommended order.
+
+### External Layer vNext Phase W0 - Direct OM Wrapper/Table Contract Audit
+
+Objective:
+
+Audit the current Direct OM scalar override, table writer, explicit wrapper,
+and result provenance contracts after Phase 2C and the `biCmpPK` investigation.
+
+Scope:
+
+- inspect `OMInputTrajectory` table preparation;
+- inspect `build_om_input_trajectory_parameter_overrides(...)`;
+- inspect `OMExternalCaseSpec.modelica_class` and `parameter_overrides`;
+- inspect `CombiTimeTableSmoke.TableSignal`;
+- inspect `biCmpPK` scalar override diagnostics;
+- document what is proven, unsupported, and wrapper-dependent.
+
+Contracts:
+
+- no code changes;
+- no new `.experimentspec` syntax;
+- no new wrapper generation;
+- scalar override and wrapper/table consumption remain separately classified.
+
+Validation:
+
+```powershell
+git diff --check
+rg -n "CombiTimeTable|tableOnFile|inputFileName|inputTableName|parameter_overrides|modelica_class" core/models_mo tests experiments/tutorial doc
+```
+
+Acceptance criteria:
+
+- current wrapper/table behavior is documented as an explicit execution
+  contract;
+- the plan states that `om_input_trajectories.py` prepares tables but does not
+  generate arbitrary wrappers;
+- `biCmpPK` scalar override is documented as separate from dynamic input
+  consumption.
+
+Risks and mitigations:
+
+- risk: future expression phases assume `-override` can drive arbitrary values;
+  mitigation: W0 records the failure mode and required wrapper path.
+
+Explicit exclusions:
+
+- no parser, validator, runtime, or test implementation.
+
+Dependencies:
+
+- Phase 2C and the `biCmpPK` comparison note.
+
+### External Layer vNext Phase W1 - Wrapper Contract And Registry IR
+
+Objective:
+
+Define inert wrapper-spec and wrapper-registry objects for Direct OM without
+executing or generating wrappers.
+
+Scope:
+
+- define wrapper source location policy;
+- define the registry fields listed in the wrapper contract;
+- define provenance for original class versus simulated wrapper class;
+- define table source binding metadata;
+- define diagnostics for unsupported connector/wrapper contracts.
+
+Likely editable files:
+
+```text
+core/models_mo/wrapper_registry.py
+core/models_mo/__init__.py
+tests/test_om_wrapper_registry.py
+doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
+```
+
+Contracts:
+
+- registry/spec objects are inert data;
+- no OpenModelica execution;
+- no wrapper generation;
+- no `.experimentspec` integration;
+- no raw Modelica strings.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_wrapper_registry.py
+conda run --no-capture-output -n om_env python -c "import core.models_mo; print('ok')"
+git diff --check
+```
+
+Acceptance criteria:
+
+- unit tests prove valid and invalid registry entries;
+- registry entries distinguish original and simulated classes;
+- unsupported targets produce structured diagnostics.
+
+Explicit exclusions:
+
+- no runtime binding;
+- no generated Modelica source;
+- no expression parser.
+
+Dependencies:
+
+- W0.
+
+### External Layer vNext Phase W2 - Explicit Wrappers As First-Class Direct OM Targets
+
+Objective:
+
+Allow existing explicit wrappers to be referenced as first-class Direct OM
+targets through registry/spec metadata.
+
+Scope:
+
+- bind a registry entry to `CombiTimeTableSmoke.TableSignal`;
+- load wrapper package sources explicitly;
+- prepare `modelica_text` table files;
+- pass wrapper parameters through `parameter_overrides`;
+- preserve original-versus-wrapper provenance.
+
+Likely editable files:
+
+```text
+core/models_mo/om_external_runner.py
+core/models_mo/wrapper_registry.py
+tests/test_om_external_runner.py
+tests/test_om_input_trajectories.py
+tests/test_direct_om_combitimetable_wrapper_smoke.py
+```
+
+Contracts:
+
+- wrapper class, not original model class, is simulated for table-driven
+  wrapper cases;
+- `om_input_trajectories.py` still prepares artifacts only;
+- wrapper parameter names are explicit and collision-checked;
+- no automatic wrapper generation.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py tests/test_om_input_trajectories.py tests/test_om_wrapper_registry.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_direct_om_combitimetable_wrapper_smoke.py
+```
+
+Acceptance criteria:
+
+- fake tests verify wrapper class provenance and parameter overrides;
+- optional real smoke passes or skips cleanly;
+- attempts to bind a table trajectory without a wrapper contract are rejected.
+
+Explicit exclusions:
+
+- no `.experimentspec` parser or lowering changes;
+- no internal dose/input compilation.
+
+Dependencies:
+
+- W1.
+
+### External Layer vNext Phase W3 - Expression Lowering To Tables And Explicit Wrappers
+
+Objective:
+
+Connect validated expression-input lowering to table preparation and explicit
+wrapper registry bindings.
+
+Scope:
+
+- consume backend-neutral expression-input lowering from X4/X5;
+- materialize table files through `OMInputTrajectory`;
+- resolve wrapper registry entries;
+- bind table file and table name parameters;
+- simulate the wrapper class through Direct OM;
+- collect numeric pre-plot comparisons and provenance.
+
+Likely editable files:
+
+```text
+core/scenarios/experiment_specs/external_input_trajectories.py
+core/scenarios/experiment_specs/lowering.py
+core/models_mo/om_external_runner.py
+core/models_mo/wrapper_registry.py
+tests/test_experiment_spec_external_input_trajectories.py
+tests/test_experiment_spec_external_execution.py
+tests/test_om_external_runner.py
+```
+
+Contracts:
+
+- safe expression syntax lowers to sampled table artifacts first;
+- wrappers consume tables through explicit parameters;
+- raw Modelica strings and Python callables remain invalid;
+- provenance records expression source, table file, wrapper class, and
+  simulated class.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_input_trajectories.py tests/test_experiment_spec_external_execution.py tests/test_om_external_runner.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_direct_om_combitimetable_wrapper_smoke.py
+```
+
+Acceptance criteria:
+
+- fake execution proves generated expression tables become wrapper parameter
+  overrides;
+- optional real wrapper smoke confirms table consumption;
+- no unsupported target is silently downgraded to scalar override.
+
+Explicit exclusions:
+
+- no wrapper generation;
+- no direct OM parallel execution;
+- no FMU input trajectories.
+
+Dependencies:
+
+- W2, X4, X5, and the Phase 3/4 artifact-isolation policy if expression
+  execution can create per-case runtime files.
+
+### External Layer vNext Phase W4 - Optional Deterministic Wrapper Generation
+
+Objective:
+
+Add wrapper generation only after explicit wrapper specs and runtime binding are
+stable.
+
+Scope:
+
+- generate small Modelica wrapper packages from approved wrapper specs;
+- write generated source under controlled artifact paths;
+- record wrapper source path, checksum, generator version, and provenance;
+- keep generated wrappers reviewable and reproducible.
+
+Likely editable files:
+
+```text
+core/models_mo/wrapper_generation.py
+core/models_mo/wrapper_registry.py
+tests/test_om_wrapper_generation.py
+doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
+```
+
+Contracts:
+
+- generation is explicit and opt-in;
+- no hidden temp-only source;
+- no raw user Modelica fragments;
+- generated source does not modify CybSim or user packages.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_wrapper_generation.py tests/test_om_wrapper_registry.py
+git diff --check
+```
+
+Acceptance criteria:
+
+- generated wrappers are deterministic byte-for-byte for a fixed spec;
+- output paths are controlled and provenance tracked;
+- invalid specs are rejected before source is written.
+
+Explicit exclusions:
+
+- no arbitrary wrapper generation for unknown models;
+- no analytic expression-to-Modelica backend unless separately designed.
+
+Dependencies:
+
+- W1 through W3.
+
+### External Layer vNext Phase W5 - Tutorial And Book-Ready Wrapper Examples
+
+Objective:
+
+Provide clear examples that distinguish scalar overrides from wrapper/table
+dynamic inputs.
+
+Scope:
+
+- one scalar override example, such as the guarded `biCmpPK` demo;
+- one explicit wrapper/table/expression-input example;
+- notebooks remain thin wrappers around scripts or reusable modules;
+- examples print output variable, table path, wrapper class, and classification.
+
+Contracts:
+
+- scalar override smoke remains classified separately;
+- wrapper/table smoke proves input trajectory consumption;
+- no duplicated notebook simulation logic;
+- optional real runtime skips cleanly.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/external_expression_input_demo.ipynb --errors --large-outputs --cells
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_execution.py
+```
+
+Optional:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_direct_om_bicmpk_real_smoke.py tests/test_direct_om_combitimetable_wrapper_smoke.py
+```
+
+Acceptance criteria:
+
+- examples show the original class, simulated class, wrapper class if any, and
+  output variable actually plotted;
+- notebooks are import-safe and contain no large outputs.
+
+Explicit exclusions:
+
+- no new backend semantics;
+- no `.experimentspec` syntax beyond what lower phases have stabilized.
+
+Dependencies:
+
+- W3 and X6 for expression-input examples; existing scalar and wrapper demos
+  may be documented earlier.
+
+### External Layer vNext Phase W6 - Optional `.experimentspec` Integration Gate
+
+Objective:
+
+Open `.experimentspec` integration only after the lower-level external-layer
+wrapper contract is stable and validated.
+
+Scope:
+
+- decide whether `VERSION: 1.2` exposes `EXTERNAL_INPUT_TRAJECTORIES` or
+  `EXTERNAL_INPUTS`;
+- bind declarative targets to wrapper registry entries;
+- reject declarations without safe scalar override or wrapper contracts;
+- preserve source-to-runtime provenance.
+
+Contracts:
+
+- do not add `DYNAMIC_INPUT` directly to external specs;
+- VERSION: 1.2 is the gate for external expression inputs;
+- expression inputs lower to table artifacts first;
+- unsupported targets receive diagnostics rather than runtime improvisation.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_parser.py tests/test_experiment_spec_external_validator.py tests/test_experiment_spec_external_execution.py
+```
+
+Acceptance criteria:
+
+- VERSION: 1.1 behavior remains unchanged;
+- VERSION: 1.2 accepts only explicit external input declarations;
+- parser rejects internal `DYNAMIC_INPUT` in external specs;
+- lowering records wrapper or scalar override classification.
+
+Explicit exclusions:
+
+- no new internal scenario input compilation;
+- no dose-table-to-solver-input conversion;
+- no raw Modelica strings.
+
+Dependencies:
+
+- W1 through W3 and X1 through X5.
 
 ### External Layer vNext Phase 3 - Direct OM Parallel-Safety Design
 
@@ -322,6 +877,8 @@ Explicit exclusions:
 Dependencies:
 
 - Phase 2C must be closed and documented.
+- W0 should be closed so parallel-safety design accounts for wrapper source,
+  wrapper parameters, and table artifacts.
 
 ### External Layer vNext Phase 4 - Direct OM Parallel-Safety Prototype
 
@@ -394,6 +951,7 @@ Contracts:
 - do not implement parser/runtime behavior;
 - do not accept raw Modelica strings or Python callables;
 - table materialization is the first execution target.
+- depend on W0/W1 wrapper-contract decisions before parser work begins.
 
 Validation:
 
@@ -442,6 +1000,7 @@ Contracts:
 - do not permit internal `DYNAMIC_INPUT` in VERSION: 1.2 external specs;
 - parse expression text into inert declarations;
 - preserve source text and referenced names;
+- preserve target names as declarations only until model/wrapper binding;
 - no lowering or execution.
 
 Validation:
@@ -610,6 +1169,7 @@ Likely editable files:
 ```text
 core/models_mo/om_external_runner.py
 core/models_mo/om_runtime.py
+core/models_mo/wrapper_registry.py
 tests/test_om_external_runner.py
 tests/test_experiment_spec_external_execution.py
 tests/test_direct_om_combitimetable_wrapper_smoke.py
@@ -618,8 +1178,11 @@ tests/test_direct_om_combitimetable_wrapper_smoke.py
 Contracts:
 
 - fake backend verifies file path/table name overrides;
+- wrapper registry/spec metadata identifies original class versus simulated
+  wrapper class;
 - per-case artifacts are isolated by Phase 3/4 policy;
 - optional real OM smoke remains marked `modelica`;
+- table artifacts require an explicit wrapper/table-file binding;
 - no arbitrary wrapper generation;
 - no source rewriting.
 
@@ -634,6 +1197,9 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 Acceptance criteria:
 
 - fake external execution receives generated expression table overrides;
+- provenance records original model class, simulated wrapper class, wrapper
+  source path, table file path, and table name;
+- attempts to execute a table artifact without a wrapper contract are rejected;
 - optional real wrapper smoke passes or skips cleanly;
 - specs without expression inputs keep prior behavior.
 
@@ -641,6 +1207,7 @@ Explicit exclusions:
 
 - no direct OM parallel implementation;
 - no PyFMI or FMU input trajectories.
+- no automatic conversion of scalar override declarations into dynamic inputs.
 
 ### External Layer vNext Phase X7 - Tutorial And Notebook Visibility
 
@@ -687,11 +1254,13 @@ Acceptance criteria:
 
 Objective:
 
-Add a second backend policy only after the table path is stable.
+Add a second backend policy only after the table path and W4 wrapper-generation
+artifact policy are stable.
 
 Contracts:
 
 - AST-to-Modelica translation only;
+- generated source follows the W4 deterministic wrapper artifact contract;
 - no raw user Modelica strings;
 - generated wrapper source is deterministic;
 - time-unit conversion is explicit;
@@ -720,18 +1289,20 @@ Explicit exclusions:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase 3 - Direct OM Parallel-Safety Design
+External Layer vNext Phase W0 - Direct OM Wrapper/Table Contract Audit
 ```
 
 Reason:
 
-Expression inputs will create more runtime-owned input artifacts. Phase 3
-should define how direct OM sessions, generated tables, result files, wrapper
-parameters, and cleanup behave before VERSION: 1.2 starts producing expression
-tables.
+Expression inputs now depend on a precise wrapper architecture. Before direct
+OM parallel-safety design or VERSION: 1.2 parser work, the repository should
+record the current scalar override, table preparation, explicit wrapper, and
+`biCmpPK` failure/diagnostic contracts in one audit. That audit gives Phase 3
+the right artifact boundaries and prevents future expression-input phases from
+treating arbitrary Modelica variables as overridable inputs.
 
-Expression-input implementation should start only after the Phase 3 design and
-preferably after the Phase 4 isolation prototype.
+Expression-input implementation should start only after W0/W1 and preferably
+after W2 proves existing explicit wrappers are first-class Direct OM targets.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -739,28 +1310,35 @@ preferably after the Phase 4 isolation prototype.
 Read and follow:
 - .github/copilot-instructions.md
 - .github/prompts/action-plan-roadmap.prompt.md
-- .github/prompts/flow-study.prompt.md
+- .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/flow-study.prompt.md, only if the audit updates future
+  .experimentspec integration notes
 
 Task:
-Implement documentation/design only for External Layer vNext Phase 3 - Direct
-OM Parallel-Safety Design, starting from the closed Phase 2C state.
+Implement documentation/design only for External Layer vNext Phase W0 - Direct
+OM Wrapper/Table Contract Audit.
 
 Context:
 Phase 2C proved real OpenModelica consumption of generated modelica_text input
 trajectory tables through the explicit CombiTimeTableSmoke.TableSignal wrapper.
-Phase 2R's biCmpPK demo remains a scalar override smoke. Future external
-expression inputs will use VERSION: 1.2 with EXTERNAL_INPUT_TRAJECTORIES or
-EXTERNAL_INPUTS and must lower to table artifacts first.
+The biCmpPK investigation showed that Python-side case construction and
+OpenModelica -override are not enough for arbitrary dynamic inputs:
+OpenModelica cannot override non-overridable internal inputs/equation-assigned
+values such as the failed desk.Dose.miV attempt. Future external expression
+inputs will use VERSION: 1.2 with EXTERNAL_INPUT_TRAJECTORIES or
+EXTERNAL_INPUTS and must lower to table artifacts first, consumed by explicit
+Modelica wrappers unless the target is a true scalar parameter override.
 
 Editable files:
+- doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
 - doc/pyxcybsim_external_layer_vnext_roadmap.md
 - doc/pyxcybsim_external_layer_future_technical_debt.md
 - doc/pyxcybsim_external_layer_documentation_index.md
-- optional new doc: doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
 - MARKED_TESTS_MANIFEST.md only if optional future tests are documented
 
 Read-only context:
 - doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
+- doc/pyxcybsim_direct_om_bicmpk_dose_override_wrapper_comparison.md
 - core/models_mo/om_external_runner.py
 - core/models_mo/om_runtime.py
 - core/models_mo/om_input_trajectories.py
@@ -770,6 +1348,10 @@ Read-only context:
 - experiments/tutorial/direct_om_bicmpk_dose_override_demo.py
 - doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md
 - doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
+- tests/test_om_input_trajectories.py
+- tests/test_om_external_runner.py
+- tests/test_direct_om_combitimetable_wrapper_smoke.py
+- tests/test_direct_om_bicmpk_real_smoke.py
 
 Constraints:
 - Do not implement direct OM parallel execution.
@@ -780,32 +1362,40 @@ Constraints:
 - Do not reuse internal DoseEvent/InputOptions/compile_inputs semantics.
 - Do not add PyFMI, FMU input trajectories, R/PKNCA, NONMEM, or internal
   scenario input compilation coupling.
+- Do not modify CybSim source.
+- Do not generate Modelica source during simulation.
 - Keep external execution external.
 - Preserve Phase 2C wrapper/table-file semantics.
 
 Deliverable:
-A Phase 3 design that defines safe direct OM concurrency boundaries for
-sessions, result files, generated input tables, wrapper parameters, cleanup,
-Windows locks, diagnostics, optional real smoke, and future expression-generated
-table artifacts.
+A W0 audit/design update that states the current Direct OM contracts:
+1. scalar parameter override path simulates the original Modelica class and is
+   valid only for quantities OpenModelica can override;
+2. explicit wrapper path simulates the wrapper class and consumes generated
+   tables through wrapper parameters;
+3. om_input_trajectories.py prepares table artifacts and parameter overrides but
+   does not generate arbitrary Modelica wrappers;
+4. unsupported dynamic/expression-input targets must fail with clear diagnostics.
 
 Validation:
 - conda run --no-capture-output -n om_env python -c "import core.models_mo; print('ok')"
 - conda run --no-capture-output -n om_env python -c "import core.scenarios.experiment_specs; print('ok')"
 - rg -n "PyFMI|pyfmi" core tests experiments/tutorial doc pyproject.toml om_env.yml
 - rg -n "DoseEvent|UFunctionEvent|InputOptions|compile_inputs|CMT|EVID|AMT|RATE|dose_tables" core/models_mo tests experiments/tutorial doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
-- rg -n "CombiTimeTable|tableOnFile|fileName|tableName" core/models_mo tests experiments/tutorial doc
+- rg -n "CombiTimeTable|tableOnFile|fileName|tableName|inputFileName|inputTableName" core/models_mo tests experiments/tutorial doc
+- rg -n "desk\\.Dose\\.miV|desk\\.Dose\\.m|parameter_overrides|modelica_class" core/models_mo tests experiments/tutorial doc
 - git diff --check
 - git status --short
 
 Final report:
 List files inspected/changed, phase contracts, validation exit codes, search
-classifications, and a recommendation for the next phase after Phase 3.
+classifications, and a recommendation for the next phase after W0.
 ```
 
-## 10. Open Decisions For Phase X1
+## 10. Open Decisions For Phase X1/W6
 
-These decisions do not block Phase 3, but must be resolved before parser work:
+These decisions do not block W0, but must be resolved before parser/runtime
+work:
 
 1. Final section name: `EXTERNAL_INPUT_TRAJECTORIES` versus `EXTERNAL_INPUTS`.
 2. Default sampling grid: simulation grid, explicit input grid, or refined
@@ -818,3 +1408,11 @@ These decisions do not block Phase 3, but must be resolved before parser work:
    per case.
 7. Whether discontinuous helpers such as `ifelse`, `heaviside`, and
    `pulse_train` are deferred until explicit discontinuity/event policy exists.
+8. Exact wrapper registry file/API shape and whether it is public or internal.
+9. How to prove a scalar override target is OpenModelica-overridable before
+   execution, or whether the first diagnostic remains runtime/log based.
+10. Whether generated wrappers, if later allowed, are repository source,
+    build artifacts, or user-approved generated artifacts under a dedicated
+    output root.
+11. How model-specific wrapper packages should version their target external
+    model class and expected connector/input contract.

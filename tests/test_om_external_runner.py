@@ -142,8 +142,23 @@ def test_bicmpk_scalar_override_demo_imports_without_ompython(monkeypatch):
     demo = importlib.import_module(module_name)
 
     assert demo.DEMO_CLASSIFICATION == "real direct OM scalar override smoke"
+    assert demo.DOSE_INPUT_VARIABLE == "desk.Dose.miV"
+    assert demo.DOSE_OVERRIDE_PARAMETER == "desk.Dose.m"
     assert demo.REQUESTED_OUTPUT_VARIABLE == "central.c[chemicals.MD]"
     assert demo.LEGACY_OUTPUT_VARIABLE == "central.c[lvchems.MD]"
+
+
+def test_bicmpk_scalar_override_demo_cases_target_changeable_dose_parameter(tmp_path):
+    demo = importlib.import_module("experiments.tutorial.direct_om_bicmpk_dose_override_demo")
+
+    cases = demo.build_cases(cybsim_package=tmp_path / "CybSim" / "package.mo")
+
+    assert [case.case_id for case in cases] == ["dose_5x75", "dose_10x75"]
+    assert [dict(case.parameter_overrides) for case in cases] == [
+        {"desk.Dose.m": 1.0},
+        {"desk.Dose.m": 0.5},
+    ]
+    assert all("desk.Dose.miV" not in case.parameter_overrides for case in cases)
 
 
 def test_bicmpk_scalar_override_demo_main_skips_without_ompython(monkeypatch, capsys, tmp_path):

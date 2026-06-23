@@ -55,7 +55,7 @@ Pair this action prompt with the dominant `flow-*` prompt for the layer being pl
 - metrics planning: `flow-metrics-lti.prompt.md` or `flow-pknca.prompt.md`;
 - datasets/export planning: `flow-datasets.prompt.md`;
 - simulation planning: `flow-sim-lti.prompt.md`, `flow-sim-nl.prompt.md`, or `flow-sim-hybrid.prompt.md`;
-- OpenModelica/FMU/external-model planning: the closest external-model or simulation flow prompt available, plus the relevant project guide if cited by the user.
+- OpenModelica/FMU/external-model planning: `flow-sim-modelica.prompt.md`, plus the relevant project guide if cited by the user.
 
 If no single flow dominates, name the competing layers and choose the narrowest safe primary layer.
 

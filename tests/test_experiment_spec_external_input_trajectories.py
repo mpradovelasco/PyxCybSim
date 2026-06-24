@@ -373,6 +373,20 @@ def test_external_expression_input_wrapper_demo_main_reports_fake_first(
     assert exit_code == 0
     assert "External expression-input trajectory wrapper tutorial" in output
     assert "RESULT=PASSED" in output
+    assert (
+        "CLASSIFICATION=fake-first external expression input table materialization "
+        "and wrapper binding"
+    ) in output
+    assert (
+        "TUTORIAL_PATH=table-first expression input -> explicit wrapper/table binding"
+        in output
+    )
+    assert "OUTPUT_VARIABLE=y" in output
+    assert "REPORT_PATH=not_applicable_no_runtime_report" in output
+    assert "RUNTIME_EVIDENCE_STATUS=not_applicable_fake_first" in output
     assert "FAKE_RUNNER_BACKEND=fake-om" in output
     assert "AUTOMATIC_RUNTIME_BLOCKED=true" in output
+    assert "ORIGINAL_MODELICA_CLASS=None" in output
+    assert "SIMULATED_MODELICA_CLASS=CombiTimeTableSmoke.TableSignal" in output
+    assert "WRAPPER_CLASS=CombiTimeTableSmoke.TableSignal" in output
     assert "PARAMETER_OVERRIDE inputTableName=u_in" in output

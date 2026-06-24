@@ -43,6 +43,12 @@ from core.scenarios.experiment_specs.parser import parse_experiment_spec
 
 DEMO_NAME = "ExternalExpressionInputWrapperDemo"
 CASE_ID = "external_expression_input_wrapper_demo"
+DEMO_CLASSIFICATION = (
+    "fake-first external expression input table materialization and wrapper binding"
+)
+TUTORIAL_PATH = "table-first expression input -> explicit wrapper/table binding"
+OUTPUT_VARIABLE = "y"
+REPORT_PATH_LABEL = "not_applicable_no_runtime_report"
 DEFAULT_OUTPUT_DIR = (
     project_root()
     / "experiments"
@@ -286,6 +292,11 @@ def _table_preview(
 def _print_summary(summary: ExpressionInputWrapperDemoSummary) -> None:
     print("External expression-input trajectory wrapper tutorial")
     print("RESULT=PASSED")
+    print(f"CLASSIFICATION={DEMO_CLASSIFICATION}")
+    print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+    print(f"OUTPUT_VARIABLE={OUTPUT_VARIABLE}")
+    print(f"REPORT_PATH={REPORT_PATH_LABEL}")
+    print("RUNTIME_EVIDENCE_STATUS=not_applicable_fake_first")
     print(f"OUTPUT_DIR={summary.output_dir}")
     print(f"VALIDATED={str(summary.validated).lower()}")
     print(f"LOWERED_INPUTS={summary.lowered_input_count}")

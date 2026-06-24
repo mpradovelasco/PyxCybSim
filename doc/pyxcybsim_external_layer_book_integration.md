@@ -1,10 +1,12 @@
 # PyxCybSim External Layer Book Integration
 
-Status: current book/user-facing source material after Phase 31.
+Status: current book/user-facing source material after Phase 31 and external
+layer vNext Phase W5.
 
 This document is the coherent narrative source for integrating the external
 model layer into the PyxCybSim book or technical manual. It synthesizes the
-implemented external-layer work from Phases 22F through 30A without replacing
+implemented external-layer work from Phases 22F through 30A and the vNext
+wrapper/expression-input tutorial boundary through Phase W5 without replacing
 the phase design documents, which remain traceability artifacts.
 
 ## 1. Architectural Boundary
@@ -135,10 +137,16 @@ warnings as diagnostics rather than failed simulations.
 
 Current direct OM limitations:
 
-- no input trajectories;
-- no external table inputs;
-- no `CombiTimeTable` workflows;
-- no parallel direct OM execution;
+- direct OM stable execution remains sequential;
+- arbitrary model input trajectories are not supported without an explicit
+  scalar override or wrapper contract;
+- the proven table-file input path is the explicit
+  `CombiTimeTableSmoke.TableSignal` wrapper path, not arbitrary CybSim or user
+  Modelica source modification;
+- external expression inputs materialize to table artifacts first and require
+  explicit wrapper binding before runtime;
+- generated analytic wrappers remain opt-in review artifacts and are not
+  automatically registered, bound, or used as the default execution path;
 - real-session timeout enforcement is not yet a hardened feature.
 
 Safe options are allowlisted. Unsupported backend options are rejected rather
@@ -296,13 +304,37 @@ requested variables that exist in that backend.
 The tutorial is safe without a real FMU, OpenModelica, R, PKNCA, NONMEM, or
 PyFMI runtime.
 
-## 9. Limitations and Future Work
+## 9. vNext Wrapper And Expression-Input Examples
+
+Phase W5 consolidates the direct OM wrapper and expression-input examples into
+a book-ready taxonomy. Each path prints stable classification fields such as
+`CLASSIFICATION`, `TUTORIAL_PATH`, original/simulated Modelica class, wrapper
+or generated package path when relevant, output variable, report path when
+relevant, and runtime evidence status.
+
+| Path | Tutorial file | Classification |
+|---|---|---|
+| Scalar parameter override | `experiments/tutorial/direct_om_bicmpk_dose_override_demo.py` | Simulates the original CybSim class with scalar parameter overrides. It is not input-trajectory consumption. |
+| Explicit wrapper/table dynamic input | `experiments/tutorial/direct_om_combitimetable_wrapper_demo.py` | Simulates `CombiTimeTableSmoke.TableSignal`, binds `inputFileName`/`inputTableName`, and optionally proves real table-file consumption. |
+| Table-first expression input | `experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py` | Validates/lowers `VERSION: 1.2` `EXTERNAL_INPUT_TRAJECTORIES`, writes deterministic `modelica_text` tables, binds them to the explicit wrapper request, and keeps automatic runtime blocked. |
+| Generated analytic wrapper artifact | `experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py` | Generates one X8 analytic wrapper artifact, writes an X9 review report, and optionally records X10 runtime-smoke evidence for a smooth reviewed path. |
+| Reviewed analytic wrapper binding | `experiments/tutorial/direct_om_reviewed_expression_wrapper_binding_demo.py` | Generates X8, writes X9, prepares the X11 reviewed binding, and optionally records X12 runtime evidence through the prepared request. |
+
+The important book distinction is that table-first expression inputs are the
+current declarative `.experimentspec` path. Analytic generated wrappers are
+reviewable optional artifacts with X9/X10/X11/X12 evidence gates; they are not
+production defaults and are not automatically selected from
+`EXTERNAL_INPUT_TRAJECTORIES`.
+
+## 10. Limitations and Future Work
 
 Current limitations are part of the user-facing contract:
 
-- direct OM input trajectories are not implemented;
-- external input tables are not implemented;
-- `CombiTimeTable` workflows are not implemented;
+- arbitrary direct OM input trajectories are not implemented;
+- automatic `.experimentspec` execution of external expression-input
+  trajectories remains deferred until an explicit integration gate;
+- generated analytic wrappers are not automatically registered, bound, or
+  treated as production/default runtime paths;
 - direct OM parallel execution is not implemented;
 - real stochastic execution is not implemented;
 - R/PKNCA execution is not implemented;
@@ -311,11 +343,13 @@ Current limitations are part of the user-facing contract:
 - PyFMI is not a production backend;
 - direct edits to `CybSim/` are not part of this layer;
 - `.experimentspec` VERSION 1.1 remains a focused external subset.
+  VERSION 1.2 expression-input declarations are vNext and guarded by their own
+  phase contracts.
 
 The canonical future-debt record is
 `doc/pyxcybsim_external_layer_future_technical_debt.md`.
 
-## 10. Recommended Book Placement
+## 11. Recommended Book Placement
 
 For a future book source integration pass, this content can be split across:
 

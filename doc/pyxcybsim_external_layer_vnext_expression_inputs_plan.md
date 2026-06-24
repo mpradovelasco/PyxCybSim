@@ -11,10 +11,10 @@ binding, Phase X7 tutorial/notebook visibility, and Phase W4 optional
 deterministic wrapper generation, and Phase X8 optional analytic Modelica
 wrapper generation, and Phase X9 fake-first analytic wrapper equivalence
 review, Phase X10 guarded analytic wrapper runtime smoke, Phase X11 reviewed
-analytic wrapper binding contract, and Phase X12 guarded reviewed binding
-runtime smoke. The next recommended phase is Phase W5 - Tutorial And
-Book-Ready Wrapper Examples, and this document records a one-phase-at-a-time
-execution guard.
+analytic wrapper binding contract, Phase X12 guarded reviewed binding runtime
+smoke, and Phase W5 tutorial/book-ready wrapper example consolidation. The
+next recommended phase is Phase W6 - Optional `.experimentspec` Integration
+Gate, and this document records a one-phase-at-a-time execution guard.
 
 This plan integrates the external model expression-input proposal into the
 external layer vNext roadmap. It records the required boundary decisions for
@@ -26,7 +26,8 @@ the Phase X7 tutorial visibility gate, and the Phase W4 generated-wrapper
 artifact policy, and the Phase X8 optional analytic wrapper renderer/artifact
 gate, the Phase X9 analytic-vs-table review harness gate, the Phase X10
 optional real-runtime smoke gate, the Phase X11 reviewed-binding metadata
-gate, and the Phase X12 reviewed-binding runtime evidence gate.
+gate, the Phase X12 reviewed-binding runtime evidence gate, and the Phase W5
+tutorial/book-readiness boundary.
 
 ## 1. Current Context And Assumptions
 
@@ -833,50 +834,85 @@ Dependencies:
 Objective:
 
 Provide clear examples that distinguish scalar overrides from wrapper/table
-dynamic inputs.
+dynamic inputs, table-first expression-input materialization, generated wrapper
+artifacts, review artifacts, reviewed bindings, and optional runtime evidence.
+
+Status:
+
+Implemented as a tutorial/book-readiness phase. W5 does not change parser,
+lowering, runner, registry, or OpenModelica runtime semantics.
 
 Planned position:
 
 After W3/X6 for expression-input examples. Existing scalar and generic
 CombiTimeTable demos may be documented earlier, but a book-ready external
 expression-input tutorial should wait until the lower parser/validation/
-lowering/evaluator/wrapper path exists. Since W4 wrapper generation is now
-available as an optional artifact helper, W5 may include one reviewed
-generated-wrapper example if a later documentation phase explicitly promotes
-that artifact; otherwise it should use explicit hand-written wrappers only.
+lowering/evaluator/wrapper path exists. Since W4/X8 wrapper generation is now
+available as an optional artifact helper and X9/X10/X11/X12 provide review,
+smoke, binding, and reviewed-binding smoke evidence, W5 classifies all current
+example paths without promoting generated analytic wrappers to production or
+default use.
 
 Scope:
 
-- one scalar override example, such as the guarded `biCmpPK` demo;
-- one explicit wrapper/table/expression-input example;
-- notebooks remain thin wrappers around scripts or reusable modules;
-- examples print output variable, table path, wrapper class, and classification.
+- scalar override example: `direct_om_bicmpk_dose_override_demo.py`;
+- explicit wrapper/table dynamic input example:
+  `direct_om_combitimetable_wrapper_demo.py`;
+- table-first expression-input materialize-and-bind example:
+  `external_expression_input_trajectory_wrapper_demo.py`;
+- generated analytic wrapper runtime evidence example:
+  `direct_om_analytic_expression_wrapper_demo.py`;
+- reviewed analytic wrapper binding runtime evidence example:
+  `direct_om_reviewed_expression_wrapper_binding_demo.py`;
+- notebooks remain thin wrappers around scripts or reusable modules; W5 does
+  not require notebook output churn;
+- examples print stable classification fields such as `TUTORIAL_PATH`,
+  original/simulated class, wrapper/generated package path when relevant,
+  output variable, report path when relevant, and runtime-evidence status.
 
 Contracts:
 
 - scalar override smoke remains classified separately;
-- wrapper/table smoke proves input trajectory consumption;
+- wrapper/table smoke proves input trajectory consumption only for an explicit
+  wrapper contract;
+- table-first expression-input materialization remains fake-first and
+  `run_external_experiment_spec(...)` remains blocked for
+  `EXTERNAL_INPUT_TRAJECTORIES`;
+- X8 generated wrappers remain opt-in artifacts;
+- X9 reports remain validation artifacts;
+- X10 and X12 runtime reports remain optional pass/skip/fail evidence for one
+  smooth reviewed path;
+- X11 reviewed bindings remain explicit request/case preparation, not
+  automatic `.experimentspec` execution;
 - no duplicated notebook simulation logic;
 - optional real runtime skips cleanly.
 
 Validation:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/external_expression_input_demo.ipynb --errors --large-outputs --cells
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_execution.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_input_trajectories.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_binding.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_equivalence.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_generation.py
 ```
 
 Optional:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_direct_om_bicmpk_real_smoke.py tests/test_direct_om_combitimetable_wrapper_smoke.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_direct_om_bicmpk_real_smoke.py tests/test_direct_om_combitimetable_wrapper_smoke.py tests/test_om_expression_wrapper_real_smoke.py tests/test_om_expression_wrapper_binding_real_smoke.py
 ```
 
 Acceptance criteria:
 
-- examples show the original class, simulated class, wrapper class if any, and
-  output variable actually plotted;
-- notebooks are import-safe and contain no large outputs.
+- examples show the original class, simulated class, wrapper class or generated
+  package path if any, output variable, report path when relevant, and runtime
+  evidence status;
+- documentation classifies scalar override, explicit wrapper/table input,
+  table-first expression input, X8 artifact generation, X9 review, X10
+  runtime smoke, X11 reviewed binding, and X12 runtime evidence;
+- notebooks, if touched in a later pass, remain import-safe and contain no
+  large outputs.
 
 Explicit exclusions:
 
@@ -1960,19 +1996,20 @@ X12 intentionally does not:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase W5 - Tutorial And Book-Ready Wrapper Examples
+External Layer vNext Phase W6 - Optional `.experimentspec` Integration Gate
 ```
 
 Reason:
 
-Phase X12 now provides optional, marked, skip-friendly runtime evidence for one
-X11-prepared reviewed analytic wrapper binding. The next safe phase is not the
-optional `.experimentspec` integration gate and not automatic generated-wrapper
-registration. It is a tutorial/book-ready consolidation phase that makes the
-current scalar override, explicit table-wrapper, table-first expression-input,
-analytic wrapper generation, X9 review, X10 runtime-smoke evidence, X11
-reviewed binding, and X12 reviewed-binding runtime evidence boundaries clear to
-users without changing runtime semantics.
+Phase W5 makes the current scalar override, explicit table-wrapper,
+table-first expression-input, generated analytic wrapper artifact, X9 review,
+X10 runtime-smoke evidence, X11 reviewed binding, and X12 reviewed-binding
+runtime evidence boundaries explicit in tutorial/book-facing examples and
+documentation. The next safe phase is the optional `.experimentspec`
+integration gate for the already validated table-first expression-input path.
+It should open only the explicit materialize-then-bind wrapper path, preserve
+fake-first validation, and avoid automatic generated analytic wrapper
+registration or production/default analytic-wrapper execution.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -1980,13 +2017,12 @@ users without changing runtime semantics.
 Read and follow:
 - .github/copilot-instructions.md
 - .github/prompts/flow-sim-modelica.prompt.md
-- .github/prompts/notebook-edit.prompt.md, only if notebook files are edited
 
 Task:
-Implement External Layer vNext Phase W5 - Tutorial And Book-Ready Wrapper
-Examples.
+Implement External Layer vNext Phase W6 - Optional `.experimentspec`
+Integration Gate.
 
-Execute only Phase W5 in this turn. After the final report, update section 9
+Execute only Phase W6 in this turn. After the final report, update section 9
 of `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
 recommended following-phase prompt, then stop. Do not begin the following phase
 in the same turn. After context compaction, re-read the newest user request and
@@ -2010,7 +2046,9 @@ equivalence review reports. Phase X10 added optional real runtime smoke
 evidence for one reviewed generated analytic wrapper. Phase X11 added explicit
 reviewed analytic wrapper binding metadata and request preparation. Phase X12
 added optional real runtime smoke evidence through the X11-prepared reviewed
-binding request path.
+binding request path. Phase W5 made these paths tutorial/book-ready and added
+stable example output fields for class/source/report/runtime-evidence
+classification.
 
 Current contracts to preserve:
 1. expression inputs are declarative data, not Python callables or raw Modelica
@@ -2031,39 +2069,39 @@ Current contracts to preserve:
    reviewed wrapper path, not general execution guarantees;
 10. X11 reviewed bindings prepare inspectable Direct OM request/case metadata
     only for explicitly supplied reviewed artifact bundles;
-11. W5 may improve tutorials, docs, import-safe scripts, and tests that verify
-    tutorial/report shape, but must not add new runtime semantics.
+11. W5 tutorial/book-ready examples are documentation and report-shape
+    guidance, not new runtime authority;
+12. W6 may open explicit `.experimentspec` execution only for the table-first
+    materialize-then-bind path through an explicit wrapper spec. It must not
+    make generated analytic wrappers automatic or default.
 
-Phase W5 objective:
-Provide tutorial and book-ready examples that clearly distinguish scalar
-parameter overrides, explicit wrapper/table dynamic inputs, external expression
-input table materialization, optional generated wrapper artifacts, X9 review
-reports, X10 runtime-smoke evidence, X11 reviewed bindings, and X12 reviewed
-binding runtime evidence. Keep notebooks thin wrappers around scripts or
-reusable helpers, preserve skip-friendly optional runtime behavior, and avoid
-large notebook output churn.
+Phase W6 objective:
+Open a narrow `.experimentspec` integration gate for `VERSION: 1.2`
+`EXTERNAL_INPUT_TRAJECTORIES` by wiring the existing validated/lowered
+expression-input declarations through X5 table materialization and X6 explicit
+wrapper binding inside the external experiment runner path. Keep the path
+fake-first and injectable, preserve explicit Direct OM wrapper contracts, and
+continue to reject unsupported targets before runtime. If real OpenModelica is
+used, keep it optional, marked, and skip-friendly.
 
 Likely editable files:
-- experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
-- experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb,
-  only if a notebook update is truly needed
-- experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py, only for
-  narrow wording/report-shape alignment if needed
-- experiments/tutorial/direct_om_reviewed_expression_wrapper_binding_demo.py,
-  only for narrow tutorial-print/report-shape alignment if needed
-- tests/test_experiment_spec_external_input_trajectories.py, only for tutorial
-  compatibility coverage if needed
-- tests/test_om_expression_wrapper_real_smoke.py, only for tutorial/report
-  compatibility coverage if needed
-- tests/test_om_expression_wrapper_binding_real_smoke.py, only for tutorial/
-  report compatibility coverage if needed
+- core/scenarios/experiment_specs/external.py or the current external runner
+  module that owns `run_external_experiment_spec(...)`, after confirming the
+  exact file;
+- core/scenarios/experiment_specs/external_input_trajectories.py, only if the
+  current X5/X6 helpers need a narrow public runner hook;
+- tests/test_experiment_spec_external_input_trajectories.py;
+- tests/test_experiment_spec_external_execution.py or the focused external
+  execution test file discovered in this checkout;
+- experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py,
+  only if runner-facing wording/report shape must align with W6;
 - doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
 - doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
 - doc/pyxcybsim_external_layer_vnext_roadmap.md
 - doc/pyxcybsim_external_layer_future_technical_debt.md
 - doc/pyxcybsim_external_layer_documentation_index.md
-- doc/pyxcybsim_external_layer_book_integration.md, if it needs the updated
-  tutorial wording
+- doc/pyxcybsim_external_layer_book_integration.md, if the book-facing status
+  needs the W6 boundary
 
 Read-only context:
 - core/models_mo/om_input_trajectories.py
@@ -2089,8 +2127,8 @@ Constraints:
 - Do not change parser grammar.
 - Do not add `EXTERNAL_INPUTS` behavior.
 - Do not add external `DYNAMIC_INPUT` behavior.
-- Do not make `run_external_experiment_spec(...)` execute expression-input
-  specs automatically.
+- Do not execute expression-input specs without the existing X5 table
+  materialization and X6 explicit wrapper binding checks.
 - Do not register generated analytic wrappers automatically.
 - Do not make generated analytic wrappers the default execution path.
 - Do not add Python callable, `lambda`, `eval`, `exec`, import, or
@@ -2104,30 +2142,35 @@ Constraints:
   ZOH, solver-dependent, or unit-ambiguous expressions.
 - Keep the wrapper registry internal unless a later stabilization phase changes
   the public API contract.
+- Preserve scalar override semantics and keep them separate from dynamic input
+  trajectories.
 
 Deliverable:
-- add or update tutorial/book-ready documentation that classifies each example
-  path as scalar override, explicit wrapper/table input, table-first expression
-  input, generated analytic wrapper artifact, X9 review artifact, X10 runtime
-  evidence, X11 reviewed binding, or X12 runtime evidence;
-- ensure user-facing examples report original class, simulated class, wrapper
-  class or generated package path when relevant, output variable, report path,
-  and whether runtime evidence is pass/skip/fail;
-- keep notebooks, if edited, as thin wrappers around scripts or reusable helper
-  functions and avoid duplicating simulation logic in notebook cells;
-- preserve all existing runtime guards and skip-friendly behavior;
-- update documentation to state that W5 is tutorial/book readiness only and not
-  automatic `.experimentspec` execution or production analytic-wrapper use.
+- inspect the current `run_external_experiment_spec(...)` implementation and
+  add the minimal W6 branch that handles already validated/lowered
+  `EXTERNAL_INPUT_TRAJECTORIES`;
+- materialize expression-input tables under a caller/runtime-owned output root
+  using the existing X5 helper;
+- bind materialized tables to an explicit wrapper case/request using the
+  existing X6 helper;
+- execute only through the existing external Direct OM runner abstraction or
+  an injected fake runner, preserving request-visible `inputFileName` and
+  `inputTableName` overrides;
+- preserve a clear rejection for unsupported wrapper specs, missing wrapper
+  specs, unsupported policies, unsupported interpolation/extrapolation, and
+  generated analytic wrapper auto-binding;
+- update docs to state exactly what W6 enables and what remains deferred.
 
 Validation:
 - conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_input_trajectories.py
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_binding.py
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_equivalence.py
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_generation.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py
-- If notebooks are edited: conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py <edited-notebook.ipynb> --errors --large-outputs --cells
-- Optional only when OpenModelica/OMPython are available or the modelica scope is explicitly requested: conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_direct_om_bicmpk_real_smoke.py tests/test_direct_om_combitimetable_wrapper_smoke.py tests/test_om_expression_wrapper_real_smoke.py tests/test_om_expression_wrapper_binding_real_smoke.py
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_execution.py
+- If that exact execution test file does not exist or is not the focused W6
+  target in this checkout, discover and run the narrowest existing external
+  `.experimentspec` execution tests with `tools/agent/run_tests.py`.
+- Optional only when OpenModelica/OMPython are available or the modelica scope
+  is explicitly requested: conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_direct_om_combitimetable_wrapper_smoke.py tests/test_om_expression_wrapper_real_smoke.py tests/test_om_expression_wrapper_binding_real_smoke.py
 - rg -n "eval|exec|lambda|importlib|__import__|raw Modelica|raw_modelica|raw_modelica_fragment" core/models_mo core/scenarios/experiment_specs tests doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
 - rg -n "EXTERNAL_INPUTS|DYNAMIC_INPUT|EXTERNAL_INPUT_TRAJECTORIES|VERSION: 1.2" core/scenarios/experiment_specs tests doc
 - rg -n "generated_wrapper|wrapper_source_path|expression_wrapper|equivalence|reviewed_binding|inputFileName|inputTableName|CombiTimeTable" core/models_mo tests doc experiments/tutorial
@@ -2135,12 +2178,11 @@ Validation:
 - git status --short
 
 Final report:
-List affected layers, files inspected/changed, tutorial/book-ready behavior,
-notebook changes if any, relationship to X8 generation, X9 review, X10 runtime
-smoke evidence, X11 reviewed binding, and X12 reviewed-binding runtime smoke,
-public API impact if any, explicit out-of-scope items, validation commands with
-exit codes and log paths, search classifications, and the recommended next
-phase after W5.
+List affected layers, files inspected/changed, exact W6 integration behavior,
+public API impact if any, relationship to X5 materialization and X6 wrapper
+binding, relationship to X8/X9/X10/X11/X12 generated-wrapper review/evidence
+paths, explicit out-of-scope items, validation commands with exit codes and
+log paths, search classifications, and the recommended next phase after W6.
 ```
 ## 10. Resolved Decisions For Phase X1/W6
 

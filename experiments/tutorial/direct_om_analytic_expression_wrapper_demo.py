@@ -38,6 +38,10 @@ from core.scenarios.experiment_specs.expressions import parse_expr
 
 
 DEMO_CLASSIFICATION = "real direct OM analytic expression wrapper smoke"
+TUTORIAL_PATH = (
+    "generated analytic wrapper artifact -> X9 review -> optional X10 runtime evidence"
+)
+ORIGINAL_MODELICA_CLASS = "none_generated_standalone_wrapper"
 EXPRESSION_SOURCE = "10 mg/h * (1 + 0.5 * sin(time / 1 h))"
 WRAPPER_SPEC_ID = "generated.analytic_signal.runtime_smoke"
 WRAPPER_MODEL_CLASS = "GeneratedExpressionWrappers.AnalyticSignal"
@@ -526,6 +530,12 @@ def _optional_text(value: object) -> str | None:
 def _print_success(summary: AnalyticExpressionRuntimeSmokeSummary) -> None:
     print("RESULT=PASSED")
     print(f"CLASSIFICATION={summary.classification}")
+    print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+    print(f"ORIGINAL_MODELICA_CLASS={ORIGINAL_MODELICA_CLASS}")
+    print(f"SIMULATED_MODELICA_CLASS={summary.wrapper_model}")
+    print(f"GENERATED_PACKAGE_PATH={summary.wrapper_package}")
+    print(f"REPORT_PATH={summary.x10_report_path}")
+    print("RUNTIME_EVIDENCE_STATUS=passed")
     print("X9_REVIEW_PASSED=true")
     print("RUNTIME_OUTPUT_MATCHED_X9=true")
     print("GENERATED_WRAPPER_REGISTERED=false")
@@ -568,6 +578,19 @@ def _print_success(summary: AnalyticExpressionRuntimeSmokeSummary) -> None:
 def _print_skip(reason: str, *, report_path: Path | None) -> None:
     print("RESULT=SKIPPED")
     print(f"CLASSIFICATION={DEMO_CLASSIFICATION}")
+    print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+    print(f"ORIGINAL_MODELICA_CLASS={ORIGINAL_MODELICA_CLASS}")
+    print(f"SIMULATED_MODELICA_CLASS={WRAPPER_MODEL_CLASS}")
+    if report_path is not None:
+        print(
+            "GENERATED_PACKAGE_PATH="
+            f"{report_path.parent / 'generated_wrappers' / 'GeneratedExpressionWrappers' / 'package.mo'}"
+        )
+        print(f"REPORT_PATH={report_path}")
+    else:
+        print("GENERATED_PACKAGE_PATH=unknown")
+        print("REPORT_PATH=unknown")
+    print("RUNTIME_EVIDENCE_STATUS=skipped")
     print("X9_REVIEW_PASSED=true")
     print("RUNTIME_OUTPUT_MATCHED_X9=not_proven")
     print("GENERATED_WRAPPER_REGISTERED=false")
@@ -594,6 +617,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Exception as exc:
         print("RESULT=FAILED")
         print(f"CLASSIFICATION={DEMO_CLASSIFICATION}")
+        print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+        print(f"ORIGINAL_MODELICA_CLASS={ORIGINAL_MODELICA_CLASS}")
+        print(f"SIMULATED_MODELICA_CLASS={WRAPPER_MODEL_CLASS}")
+        print("GENERATED_PACKAGE_PATH=unknown")
+        print("REPORT_PATH=unknown")
+        print("RUNTIME_EVIDENCE_STATUS=failed")
         print("X9_REVIEW_PASSED=unknown")
         print("RUNTIME_OUTPUT_MATCHED_X9=failed")
         print("GENERATED_WRAPPER_REGISTERED=false")

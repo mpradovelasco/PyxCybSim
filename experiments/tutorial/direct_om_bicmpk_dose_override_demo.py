@@ -58,6 +58,10 @@ DEFAULT_OUTPUT_DIR = (
     project_root() / "experiments" / "sim_output" / "direct_om_bicmpk_dose_override_demo"
 )
 DEMO_CLASSIFICATION = "real direct OM scalar override smoke"
+TUTORIAL_PATH = "scalar parameter override"
+WRAPPER_CLASS = "none"
+WRAPPER_SOURCE_PATH = "none"
+REPORT_PATH_LABEL = "not_applicable_scalar_override_demo"
 
 
 class DemoSkip(RuntimeError):
@@ -495,6 +499,13 @@ def _plot_trajectories(
 def _print_success(summary: BiCmpKDemoSummary) -> None:
     print("RESULT=PASSED")
     print(f"CLASSIFICATION={summary.classification}")
+    print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+    print(f"ORIGINAL_MODELICA_CLASS={MODEL_CLASS}")
+    print(f"SIMULATED_MODELICA_CLASS={MODEL_CLASS}")
+    print(f"WRAPPER_CLASS={WRAPPER_CLASS}")
+    print(f"WRAPPER_SOURCE_PATH={WRAPPER_SOURCE_PATH}")
+    print(f"REPORT_PATH={REPORT_PATH_LABEL}")
+    print("RUNTIME_EVIDENCE_STATUS=passed")
     print("INPUT_TRAJECTORY_CONSUMPTION=false")
     print(f"CYBSIM_PACKAGE={summary.cybsim_package}")
     print(f"MODEL_CLASS={MODEL_CLASS}")
@@ -550,12 +561,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     except DemoSkip as exc:
         print("RESULT=SKIPPED")
         print(f"CLASSIFICATION={DEMO_CLASSIFICATION}")
+        print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+        print(f"ORIGINAL_MODELICA_CLASS={MODEL_CLASS}")
+        print(f"SIMULATED_MODELICA_CLASS={MODEL_CLASS}")
+        print(f"WRAPPER_CLASS={WRAPPER_CLASS}")
+        print(f"WRAPPER_SOURCE_PATH={WRAPPER_SOURCE_PATH}")
+        print(f"REPORT_PATH={REPORT_PATH_LABEL}")
+        print("RUNTIME_EVIDENCE_STATUS=skipped")
         print("INPUT_TRAJECTORY_CONSUMPTION=false")
         print(f"REASON={exc}")
         return 0
     except Exception as exc:
         print("RESULT=FAILED")
         print(f"CLASSIFICATION={DEMO_CLASSIFICATION}")
+        print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+        print(f"ORIGINAL_MODELICA_CLASS={MODEL_CLASS}")
+        print(f"SIMULATED_MODELICA_CLASS={MODEL_CLASS}")
+        print(f"WRAPPER_CLASS={WRAPPER_CLASS}")
+        print(f"WRAPPER_SOURCE_PATH={WRAPPER_SOURCE_PATH}")
+        print(f"REPORT_PATH={REPORT_PATH_LABEL}")
+        print("RUNTIME_EVIDENCE_STATUS=failed")
         print("INPUT_TRAJECTORY_CONSUMPTION=false")
         print(f"ERROR={type(exc).__name__}: {exc}")
         return 1

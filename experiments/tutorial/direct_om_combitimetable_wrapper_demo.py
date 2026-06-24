@@ -52,6 +52,9 @@ DEFAULT_OUTPUT_DIR = (
     project_root() / "experiments" / "sim_output" / "direct_om_combitimetable_wrapper_demo"
 )
 DEMO_CLASSIFICATION = "real direct OM CombiTimeTable input trajectory smoke"
+TUTORIAL_PATH = "explicit wrapper/table dynamic input"
+ORIGINAL_MODELICA_CLASS = "none_standalone_wrapper_smoke"
+REPORT_PATH_LABEL = "not_applicable_runtime_plot_only"
 
 
 class DemoSkip(RuntimeError):
@@ -387,6 +390,13 @@ def _plot_trajectories(output_root: Path, trajectories: dict[str, object]) -> Pa
 def _print_success(summary: CombiTimeTableDemoSummary) -> None:
     print("RESULT=PASSED")
     print(f"CLASSIFICATION={summary.classification}")
+    print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+    print(f"ORIGINAL_MODELICA_CLASS={ORIGINAL_MODELICA_CLASS}")
+    print(f"SIMULATED_MODELICA_CLASS={summary.wrapper_model}")
+    print(f"WRAPPER_CLASS={summary.wrapper_model}")
+    print(f"WRAPPER_SOURCE_PATH={summary.wrapper_package}")
+    print(f"REPORT_PATH={REPORT_PATH_LABEL}")
+    print("RUNTIME_EVIDENCE_STATUS=passed")
     print("INPUT_TRAJECTORY_CONSUMPTION=true")
     print(f"WRAPPER_PACKAGE={summary.wrapper_package}")
     print(f"WRAPPER_MODEL={summary.wrapper_model}")
@@ -414,6 +424,13 @@ def _print_success(summary: CombiTimeTableDemoSummary) -> None:
 def _print_skip(reason: str) -> None:
     print("RESULT=SKIPPED")
     print(f"CLASSIFICATION={DEMO_CLASSIFICATION}")
+    print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+    print(f"ORIGINAL_MODELICA_CLASS={ORIGINAL_MODELICA_CLASS}")
+    print(f"SIMULATED_MODELICA_CLASS={WRAPPER_MODEL_CLASS}")
+    print(f"WRAPPER_CLASS={WRAPPER_MODEL_CLASS}")
+    print(f"WRAPPER_SOURCE_PATH={WRAPPER_PACKAGE_MO}")
+    print(f"REPORT_PATH={REPORT_PATH_LABEL}")
+    print("RUNTIME_EVIDENCE_STATUS=skipped")
     print("INPUT_TRAJECTORY_CONSUMPTION=not_proven")
     print(f"REASON={reason}")
 
@@ -450,6 +467,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Exception as exc:
         print("RESULT=FAILED")
         print(f"CLASSIFICATION={DEMO_CLASSIFICATION}")
+        print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+        print(f"ORIGINAL_MODELICA_CLASS={ORIGINAL_MODELICA_CLASS}")
+        print(f"SIMULATED_MODELICA_CLASS={WRAPPER_MODEL_CLASS}")
+        print(f"WRAPPER_CLASS={WRAPPER_MODEL_CLASS}")
+        print(f"WRAPPER_SOURCE_PATH={WRAPPER_PACKAGE_MO}")
+        print(f"REPORT_PATH={REPORT_PATH_LABEL}")
+        print("RUNTIME_EVIDENCE_STATUS=failed")
         print("INPUT_TRAJECTORY_CONSUMPTION=failed")
         print(f"ERROR={exc}")
         return 1

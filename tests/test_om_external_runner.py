@@ -177,6 +177,19 @@ def test_bicmpk_scalar_override_demo_main_skips_without_ompython(monkeypatch, ca
     assert exit_code == 0
     assert "RESULT=SKIPPED" in out
     assert "CLASSIFICATION=real direct OM scalar override smoke" in out
+    assert "TUTORIAL_PATH=scalar parameter override" in out
+    assert (
+        "ORIGINAL_MODELICA_CLASS="
+        "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
+    ) in out
+    assert (
+        "SIMULATED_MODELICA_CLASS="
+        "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
+    ) in out
+    assert "WRAPPER_CLASS=none" in out
+    assert "WRAPPER_SOURCE_PATH=none" in out
+    assert "REPORT_PATH=not_applicable_scalar_override_demo" in out
+    assert "RUNTIME_EVIDENCE_STATUS=skipped" in out
     assert "INPUT_TRAJECTORY_CONSUMPTION=false" in out
 
 

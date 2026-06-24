@@ -857,33 +857,26 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to a tutorial/book-ready wrapper examples phase after the
-deterministic wrapper artifact policy, the X8 analytic renderer, the X9
-equivalence review harness, the X10 optional runtime smoke, the X11
-reviewed-binding contract, and the X12 reviewed-binding runtime smoke exist.
+Decision: continue to the optional `.experimentspec` integration gate after
+the tutorial/book-ready wrapper example consolidation.
 
 Rationale: Phase X7 made the X5/X6 materialize-then-bind workflow visible
 through a fake-first script and thin notebook. Phase W4 then added the stable
 wrapper-generation artifact policy required before expression ASTs are rendered
 as Modelica source. Phase X8 added a narrow, opt-in AST-to-Modelica renderer
 that writes deterministic generated wrapper artifacts with explicit unit and
-time-conversion metadata, but it does not prove analytic-vs-table equivalence,
-register generated wrappers, bind them, execute OpenModelica, or change the
-current table-first execution contract. Phase X9 added that fake-first review
-harness for approved smooth cases without a runtime dependency. Phase X10 then
-added one optional, guarded real OpenModelica smoke for a reviewed generated
-analytic wrapper artifact, still without automatic registry binding or
-`.experimentspec` execution. Phase X11 added the fake-first reviewed binding
-contract for caller-owned analytic wrapper artifacts with X8/X9/X10
-provenance, preparing inspectable Direct OM request/case metadata without
-executing OpenModelica or making analytic wrappers the default runtime path.
-Phase X12 then exercised that X11-prepared request path in an optional, marked,
-skip-friendly real OpenModelica smoke for one reviewed binding, while keeping
-generated wrappers unregistered and `.experimentspec` automatic runtime
-execution blocked. The next expression-input phase should therefore make the
-current scalar override, table-wrapper, table-first expression-input,
-generated-wrapper, review, binding, and optional runtime-evidence boundaries
-tutorial/book ready without changing runtime semantics.
+time-conversion metadata. Phase X9 added fake-first analytic-vs-table review.
+Phase X10 added one optional, guarded real OpenModelica smoke for a reviewed
+generated analytic wrapper artifact. Phase X11 added the fake-first reviewed
+binding contract for caller-owned analytic wrapper artifacts with X8/X9/X10
+provenance. Phase X12 exercised that X11-prepared request path in an optional,
+marked, skip-friendly real OpenModelica smoke for one reviewed binding. Phase
+W5 then made the current scalar override, table-wrapper, table-first
+expression-input, generated-wrapper, review, binding, and optional
+runtime-evidence boundaries tutorial/book ready without changing runtime
+semantics. The next expression-input phase can therefore consider the optional
+`.experimentspec` integration gate for the table-first materialize-then-bind
+path while continuing to exclude automatic analytic-wrapper production use.
 
-Recommended next phase: External Layer vNext Phase W5 - Tutorial And
-Book-Ready Wrapper Examples.
+Recommended next phase: External Layer vNext Phase W6 - Optional
+`.experimentspec` Integration Gate.

@@ -8,8 +8,10 @@ expression-input design contract, Phase X2 parser/inert IR, Phase X3
 static/model-bound validation, Phase X4 backend-neutral lowering, Phase X5
 expression evaluator/table materialization, Phase X6 explicit Direct OM wrapper
 binding, Phase X7 tutorial/notebook visibility, and Phase W4 optional
-deterministic wrapper generation. The next recommended phase is optional Phase
-X8, and this document records a one-phase-at-a-time execution guard.
+deterministic wrapper generation, and Phase X8 optional analytic Modelica
+wrapper generation. The next recommended phase is optional Phase X9 - Analytic
+Wrapper Equivalence Review Harness, and this document records a
+one-phase-at-a-time execution guard.
 
 This plan integrates the external model expression-input proposal into the
 external layer vNext roadmap. It records the required boundary decisions for
@@ -18,7 +20,8 @@ implemented validation/model-bound gate from Phase X3, the implemented inert
 lowering gate from Phase X4, the Phase X5 evaluator and inert Modelica table
 materialization gate, the Phase X6 explicit wrapper request-binding gate, and
 the Phase X7 tutorial visibility gate, and the Phase W4 generated-wrapper
-artifact policy.
+artifact policy, and the Phase X8 optional analytic wrapper renderer/artifact
+gate.
 
 ## 1. Current Context And Assumptions
 
@@ -1650,6 +1653,17 @@ Acceptance criteria:
 
 ### External Layer vNext Phase X8 - Optional Analytic Modelica Wrapper Generation
 
+Status:
+
+Implemented as an opt-in generated-artifact helper. Phase X8 adds
+`core.models_mo.expression_wrapper_generation` plus shared W4 artifact-writing
+composition in `core.models_mo.wrapper_generation`. It renders a narrow,
+trusted expression AST subset to deterministic generated Modelica wrapper
+source, writes `package.mo` plus `package.manifest.json` below a
+caller-supplied output root, and records generator, time-conversion, unit
+normalization, checksum, and provenance metadata. It does not register, bind,
+execute, or promote generated wrappers automatically.
+
 Objective:
 
 Add a second backend policy only after the table path and W4 wrapper-generation
@@ -1662,7 +1676,8 @@ Contracts:
 - no raw user Modelica strings;
 - generated wrapper source is deterministic;
 - time-unit conversion is explicit;
-- analytic-vs-table equivalence is tested only for approved smooth cases.
+- analytic-vs-table equivalence is not claimed by generation and is deferred
+  to a separate approved smooth-case review phase.
 
 Validation:
 
@@ -1680,31 +1695,63 @@ Explicit exclusions:
 
 - no arbitrary Modelica fragments;
 - no source rewriting;
-- no guarantee for discontinuous expressions.
+- no parser grammar, `.experimentspec`, runtime, registry, or binding changes;
+- no mandatory OpenModelica validation;
+- no guarantee for discontinuous, branch-like, or unit-ambiguous expressions.
+
+### External Layer vNext Phase X9 - Analytic Wrapper Equivalence Review Harness
+
+Objective:
+
+Add a fake-first review/equivalence harness for the approved smooth expression
+subset rendered by X8, comparing the analytic Modelica expression metadata
+against the X5 table-materialization path on deterministic time grids before
+any future runtime smoke or binding phase.
+
+Contracts:
+
+- generated analytic wrappers remain optional review artifacts;
+- equivalence reports are validation artifacts, not runtime requests;
+- only smooth, dimensionally explicit expressions may be compared;
+- discontinuity helpers, branch-like expressions, unsupported functions, and
+  missing unit/time metadata remain rejected;
+- table-first X5/X6 execution and `run_external_experiment_spec(...)`
+  rejection for `EXTERNAL_INPUT_TRAJECTORIES` remain unchanged;
+- no mandatory OpenModelica execution and no automatic registry/binding.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_equivalence.py
+```
+
+Explicit exclusions:
+
+- no runtime execution of analytic wrappers;
+- no real OpenModelica smoke by default;
+- no claim of equivalence for discontinuous, eventful, ZOH, or
+  unit-ambiguous expressions;
+- no changes to parser grammar, external `.experimentspec` execution, or Direct
+  OM parallel policy.
 
 ## 8. Recommended Next Phase
 
 Recommended next phase:
 
 ```text
-External Layer vNext Phase X8 - Optional Analytic Modelica Wrapper Generation
+External Layer vNext Phase X9 - Analytic Wrapper Equivalence Review Harness
 ```
 
 Reason:
 
-Phase W4 implemented the deterministic, opt-in wrapper-generation artifact
-policy needed before analytic wrappers: generated artifacts are explicit,
-reviewable, checksum-tracked, manifest-backed, and written only under a
-caller-supplied controlled output root. W4 does not register generated wrappers
-automatically, does not execute OpenModelica, and does not change the current
-table-first X5/X6 expression-input path.
-
-The next safe optional phase, if the roadmap proceeds toward generated analytic
-wrappers, is X8. X8 should add only a narrow AST-to-Modelica rendering backend
-that builds on W4's artifact policy. It must keep the current table path as the
-stable execution path, avoid raw Modelica fragments, and leave automatic
-`.experimentspec` runtime execution blocked unless a later explicit phase
-changes that contract.
+Phase X8 implemented a narrow AST-to-Modelica renderer and generated-artifact
+helper, but generation alone should not be treated as numerical or semantic
+equivalence with the existing table-materialization path. The next safe
+optional phase is therefore X9: a fake-first equivalence/review harness for
+approved smooth expressions, explicit time/unit metadata, deterministic sample
+grids, and reportable tolerances. X9 should still avoid runtime integration,
+OpenModelica dependency, registry binding, and automatic `.experimentspec`
+execution.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -1714,10 +1761,10 @@ Read and follow:
 - .github/prompts/flow-sim-modelica.prompt.md
 
 Task:
-Implement External Layer vNext Phase X8 - Optional Analytic Modelica Wrapper
-Generation.
+Implement External Layer vNext Phase X9 - Analytic Wrapper Equivalence Review
+Harness.
 
-Execute only Phase X8 in this turn. After the final report, update section 9
+Execute only Phase X9 in this turn. After the final report, update section 9
 of `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
 recommended following-phase prompt, then stop. Do not begin the following phase
 in the same turn. After context compaction, re-read the newest user request and
@@ -1738,6 +1785,10 @@ notebook demonstrating materialize-then-bind visibility without mandatory
 OpenModelica execution or automatic `.experimentspec` runtime execution. Phase
 W4 added deterministic, opt-in generated wrapper artifacts under
 caller-supplied controlled output roots with checksum/provenance manifests.
+Phase X8 added optional analytic wrapper generation from trusted inert
+expression ASTs, with explicit unit normalization, time-conversion metadata,
+W4-compatible generated artifacts, and no automatic registry binding or runtime
+execution.
 
 Current contracts to preserve:
 1. expression inputs are declarative data, not Python callables or raw Modelica
@@ -1751,23 +1802,30 @@ Current contracts to preserve:
 5. Direct OM stable execution remains sequential;
 6. generated Modelica source follows the W4 deterministic, reviewable,
    provenance-tracked, opt-in artifact policy;
-7. W4 generated wrappers are not automatically registered, bound, or executed.
+7. W4/X8 generated wrappers are not automatically registered, bound, or
+   executed;
+8. X8 analytic wrapper generation does not by itself prove equivalence with
+   table materialization.
 
-Phase X8 objective:
-Add the smallest optional analytic Modelica wrapper-generation backend needed
-to render approved expression-input ASTs into deterministic generated wrapper
-artifacts. X8 should build on W4's artifact policy and should remain narrower
-than runtime integration: render and validate generated analytic wrapper
-source, but do not make analytic wrappers the default execution path.
+Phase X9 objective:
+Add the smallest fake-first analytic-wrapper equivalence review harness needed
+to compare approved X8 analytic expression rendering metadata against the X5
+table-materialization/evaluation path on deterministic sample grids. X9 should
+produce explicit review reports for smooth, dimensionally explicit expressions
+without making analytic wrappers the default execution path.
 
 Likely editable files:
-- core/models_mo/wrapper_generation.py, only for shared W4 artifact helpers
-- core/models_mo/expression_wrapper_generation.py or another small internal
-  module if a separate analytic renderer is cleaner
+- core/models_mo/expression_wrapper_generation.py, only if X8 metadata needs a
+  small nonbreaking accessor
+- core/models_mo/expression_wrapper_equivalence.py or another small internal
+  module if a separate equivalence/review helper is cleaner
+- core/scenarios/experiment_specs/external_input_trajectories.py, only if an
+  existing table materialization helper needs nonsemantic reuse access
 - core/scenarios/experiment_specs/expressions.py, only if existing inert AST
   metadata needs non-semantic read-only helper access
-- tests/test_om_expression_wrapper_generation.py
-- tests/test_om_wrapper_generation.py, only for W4 compatibility coverage
+- tests/test_om_expression_wrapper_equivalence.py
+- tests/test_om_expression_wrapper_generation.py, only for X8 compatibility
+  coverage
 - doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
 - doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
 - doc/pyxcybsim_external_layer_vnext_roadmap.md
@@ -1779,10 +1837,12 @@ Read-only context:
 - core/models_mo/om_wrapper_registry.py
 - core/models_mo/om_external_runner.py
 - core/models_mo/om_input_trajectories.py
+- core/models_mo/expression_wrapper_generation.py
 - core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
 - core/scenarios/experiment_specs/expressions.py
 - core/scenarios/experiment_specs/external_input_trajectories.py
 - experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
+- tests/test_om_expression_wrapper_generation.py
 - tests/test_om_wrapper_generation.py
 - tests/test_om_wrapper_registry.py
 - tests/test_om_external_runner.py
@@ -1803,40 +1863,46 @@ Constraints:
 - Do not add Python callable, `lambda`, `eval`, `exec`, import, or user-defined
   function execution.
 - Do not modify CybSim source or arbitrary user packages.
-- Do not generate hidden temp-only Modelica source.
+- Do not generate hidden temp-only Modelica source or promote generated source
+  into repository Modelica packages.
 - Do not run OpenModelica in mandatory sandbox validation.
-- Keep generated analytic wrapper artifacts deterministic byte-for-byte for a
-  fixed generation spec.
+- Keep X8 generated analytic wrapper artifacts deterministic byte-for-byte for
+  a fixed generation spec.
 - Keep generated wrapper output paths controlled, explicit, manifest-backed,
   and provenance-tracked through W4 helpers.
 - Preserve Direct OM sequential execution as the stable supported policy.
 - Keep the wrapper registry internal unless a later stabilization phase changes
   the public API contract.
-- Do not claim analytic-vs-table numerical equivalence for discontinuous or
-  unit-ambiguous expressions.
+- Do not claim equivalence for discontinuous, branch-like, eventful, ZOH,
+  solver-dependent, or unit-ambiguous expressions.
+- Do not bind or execute generated analytic wrappers through Direct OM.
 
 Deliverable:
-- add an opt-in analytic expression wrapper generation spec/helper that accepts
-  trusted inert expression AST data plus explicit wrapper/table/output metadata;
-- render only a small approved Modelica expression subset: time, numeric
-  constants, unit-normalized numeric factors, arithmetic operators, unary
-  operators, and already-approved pure math functions;
-- map time-unit conversion explicitly and record source/table/generator
-  provenance;
-- reuse or compose with W4 artifact writing so generated source and manifests
-  remain deterministic and controlled;
-- validate unsupported AST nodes, unknown functions, dimensional ambiguity,
-  discontinuity helpers, raw Modelica fragments, and path escapes before any
-  source is written;
-- add focused sandbox tests proving deterministic output, invalid-AST
-  rejection, no callable/import/eval path, explicit time conversion metadata,
-  and W4 artifact-policy preservation;
-- update documentation to state that analytic wrappers are optional generated
-  artifacts and still require explicit review/binding/equivalence validation
-  before runtime execution.
+- add an opt-in equivalence/review report helper that accepts trusted X8
+  analytic wrapper generation specs plus explicit table/evaluation sampling
+  metadata;
+- compare the X8 analytic rendered expression semantics against the existing
+  trusted expression evaluator/table materialization semantics on deterministic
+  sample grids for smooth approved expressions;
+- record source expression metadata, time-unit conversion, unit-normalization
+  factors, grid bounds/count, tolerances, max absolute/relative differences,
+  pass/fail status, and explicit non-equivalence reasons;
+- reject unsupported AST nodes, unknown functions, discontinuity helpers,
+  missing unit normalization, ambiguous time metadata, raw strings/callables,
+  and non-finite sampled values before producing a passing report;
+- keep reports as validation artifacts only: no registry updates, no Direct OM
+  requests, no OpenModelica dependency, and no `.experimentspec` automatic
+  runtime execution;
+- add focused sandbox tests proving deterministic reports, approved smooth-case
+  pass behavior, failure diagnostics, rejection of discontinuous/unit-ambiguous
+  inputs, and X8/W4 artifact-policy preservation;
+- update documentation to state that analytic wrappers now have a fake-first
+  review harness for approved smooth cases, but still require explicit human
+  review, binding decisions, and optional real runtime smoke before execution.
 
 Validation:
 - conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_equivalence.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_generation.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_wrapper_generation.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_wrapper_registry.py
@@ -1844,15 +1910,16 @@ Validation:
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_input_trajectories.py
 - rg -n "eval|exec|lambda|importlib|__import__|raw Modelica|raw_modelica|raw_modelica_fragment" core/models_mo core/scenarios/experiment_specs tests doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
 - rg -n "EXTERNAL_INPUTS|DYNAMIC_INPUT|EXTERNAL_INPUT_TRAJECTORIES|VERSION: 1.2" core/scenarios/experiment_specs tests doc
-- rg -n "generated_wrapper|wrapper_source_path|expression_wrapper|inputFileName|inputTableName|CombiTimeTable" core/models_mo tests doc
+- rg -n "generated_wrapper|wrapper_source_path|expression_wrapper|equivalence|inputFileName|inputTableName|CombiTimeTable" core/models_mo tests doc
 - git diff --check
 - git status --short
 
 Final report:
-List affected layers, files inspected/changed, analytic wrapper generation
-behavior, W4 artifact/provenance policy reuse, public API impact if any,
-explicit out-of-scope items, validation commands with exit codes and log paths,
-search classifications, and the recommended next phase after X8.
+List affected layers, files inspected/changed, equivalence/review harness
+behavior, relationship to X5 table materialization and X8 analytic generation,
+public API impact if any, explicit out-of-scope items, validation commands with
+exit codes and log paths, search classifications, and the recommended next
+phase after X9.
 ```
 
 ## 10. Resolved Decisions For Phase X1/W6

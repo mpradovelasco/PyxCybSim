@@ -151,6 +151,57 @@ class OMCombiTimeTableWrapperGenerationSpec:
 
 
 @dataclass(frozen=True)
+class GeneratedOMWrapperPackageArtifact:
+    """Generic metadata for one generated wrapper package artifact."""
+
+    output_root: Path
+    wrapper_source_path: Path
+    manifest_path: Path
+    checksum_sha256: str
+    generated_files: Sequence[Path]
+    source_spec_metadata: Mapping[str, Any]
+    generator_version: str
+    phase: str
+    generated_wrapper: bool = True
+    generated_modelica_source: bool = True
+    modelica_source_modified: bool = False
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "output_root", Path(self.output_root))
+        object.__setattr__(self, "wrapper_source_path", Path(self.wrapper_source_path))
+        object.__setattr__(self, "manifest_path", Path(self.manifest_path))
+        object.__setattr__(
+            self,
+            "generated_files",
+            tuple(Path(p) for p in self.generated_files),
+        )
+        object.__setattr__(
+            self,
+            "source_spec_metadata",
+            MappingProxyType(dict(self.source_spec_metadata)),
+        )
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+    def to_metadata(self) -> dict[str, Any]:
+        """Return deterministic, JSON-like artifact metadata."""
+
+        return {
+            "generator_version": self.generator_version,
+            "phase": self.phase,
+            "generated_wrapper": self.generated_wrapper,
+            "generated_modelica_source": self.generated_modelica_source,
+            "modelica_source_modified": self.modelica_source_modified,
+            "wrapper_source_path": _metadata_path(self.wrapper_source_path),
+            "manifest_path": _metadata_path(self.manifest_path),
+            "generated_files": [_metadata_path(path) for path in self.generated_files],
+            "checksum_sha256": self.checksum_sha256,
+            "source_spec": dict(self.source_spec_metadata),
+            "provenance": dict(self.provenance),
+        }
+
+
+@dataclass(frozen=True)
 class GeneratedOMWrapperArtifact:
     """Metadata for one generated wrapper package artifact."""
 
@@ -233,6 +284,62 @@ def render_combitimetable_wrapper_package(
     return "\n".join(lines)
 
 
+def write_generated_wrapper_package_artifact(
+    *,
+    source_text: str,
+    output_root: str | Path,
+    relative_package_dir: str | Path | None,
+    source_spec_metadata: Mapping[str, Any],
+    generator_version: str,
+    phase: str,
+    overwrite: bool = False,
+    provenance: Mapping[str, Any] | None = None,
+    default_package_name: str = "GeneratedWrappers",
+) -> GeneratedOMWrapperPackageArtifact:
+    """Write generated Modelica source and manifest under a controlled root."""
+
+    if not isinstance(source_text, str) or not source_text.strip():
+        raise OMWrapperGenerationError("source_text must be a non-empty string")
+    if not isinstance(source_spec_metadata, Mapping):
+        raise OMWrapperGenerationError("source_spec_metadata must be a mapping")
+    generator_version = _require_non_empty_text(
+        generator_version,
+        "generator_version",
+    )
+    phase = _require_non_empty_text(phase, "phase")
+
+    root = _prepare_output_root(output_root)
+    relative_dir = _optional_relative_package_dir(
+        relative_package_dir,
+        default_package_name=default_package_name,
+    )
+    package_dir = _resolve_inside_output_root(root, relative_dir)
+    package_path = _resolve_inside_output_root(package_dir, "package.mo")
+    manifest_path = _resolve_inside_output_root(package_dir, "package.manifest.json")
+    checksum = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
+
+    artifact = GeneratedOMWrapperPackageArtifact(
+        output_root=root,
+        wrapper_source_path=package_path,
+        manifest_path=manifest_path,
+        checksum_sha256=checksum,
+        generated_files=(package_path, manifest_path),
+        source_spec_metadata=dict(source_spec_metadata),
+        generator_version=generator_version,
+        phase=phase,
+        provenance=dict(provenance or {}),
+    )
+    manifest_text = json.dumps(artifact.to_metadata(), indent=2, sort_keys=True) + "\n"
+
+    _ensure_text_write_allowed(package_path, source_text, overwrite=overwrite)
+    _ensure_text_write_allowed(manifest_path, manifest_text, overwrite=overwrite)
+
+    package_dir.mkdir(parents=True, exist_ok=True)
+    _write_text_if_changed(package_path, source_text)
+    _write_text_if_changed(manifest_path, manifest_text)
+    return artifact
+
+
 def generate_combitimetable_wrapper_package(
     spec: OMCombiTimeTableWrapperGenerationSpec,
     *,
@@ -246,35 +353,30 @@ def generate_combitimetable_wrapper_package(
             "spec must be an OMCombiTimeTableWrapperGenerationSpec"
         )
     source_text = render_combitimetable_wrapper_package(spec)
-    source_bytes = source_text.encode("utf-8")
-    checksum = hashlib.sha256(source_bytes).hexdigest()
-
-    root = _prepare_output_root(output_root)
-    package_dir = _resolve_inside_output_root(root, spec.relative_package_dir)
-    package_path = _resolve_inside_output_root(package_dir, "package.mo")
-    manifest_path = _resolve_inside_output_root(package_dir, "package.manifest.json")
-
-    artifact = GeneratedOMWrapperArtifact(
-        spec=spec,
-        output_root=root,
-        wrapper_source_path=package_path,
-        manifest_path=manifest_path,
-        checksum_sha256=checksum,
-        generated_files=(package_path, manifest_path),
+    package_artifact = write_generated_wrapper_package_artifact(
+        source_text=source_text,
+        output_root=output_root,
+        relative_package_dir=spec.relative_package_dir,
+        default_package_name=spec.package_name,
+        source_spec_metadata=spec.to_metadata(),
+        generator_version=WRAPPER_GENERATOR_VERSION,
+        phase="External Layer vNext Phase W4",
+        overwrite=overwrite,
         provenance={
             "phase": "External Layer vNext Phase W4",
             "artifact_policy": "caller_supplied_controlled_output_root",
             "existing_modelica_source_modified": False,
         },
     )
-    manifest_text = json.dumps(artifact.to_metadata(), indent=2, sort_keys=True) + "\n"
-    _ensure_text_write_allowed(package_path, source_text, overwrite=overwrite)
-    _ensure_text_write_allowed(manifest_path, manifest_text, overwrite=overwrite)
-
-    package_dir.mkdir(parents=True, exist_ok=True)
-    _write_text_if_changed(package_path, source_text)
-    _write_text_if_changed(manifest_path, manifest_text)
-    return artifact
+    return GeneratedOMWrapperArtifact(
+        spec=spec,
+        output_root=package_artifact.output_root,
+        wrapper_source_path=package_artifact.wrapper_source_path,
+        manifest_path=package_artifact.manifest_path,
+        checksum_sha256=package_artifact.checksum_sha256,
+        generated_files=package_artifact.generated_files,
+        provenance=package_artifact.provenance,
+    )
 
 
 def _require_non_empty_text(value: object, field_name: str) -> str:
@@ -459,6 +561,7 @@ def _metadata_path(path: Path) -> str:
 
 
 __all__ = [
+    "GeneratedOMWrapperPackageArtifact",
     "GeneratedOMWrapperArtifact",
     "OMCombiTimeTableWrapperGenerationSpec",
     "OMGeneratedWrapperExtrapolation",
@@ -467,4 +570,5 @@ __all__ = [
     "WRAPPER_GENERATOR_VERSION",
     "generate_combitimetable_wrapper_package",
     "render_combitimetable_wrapper_package",
+    "write_generated_wrapper_package_artifact",
 ]

@@ -2,8 +2,10 @@
 
 Status: External Layer vNext Phase 2A design with Phase 2B prototype,
 Phase 2R/2C hardening updates, Phase W0 wrapper/table contract audit, and
-Phase W1/W2 wrapper registry and first-class Direct OM binding, plus Phase 3
-parallel-safety design and Phase 4 fake-first parallel-safety prototype.
+Phase W1/W2 wrapper registry and first-class Direct OM binding, Phase W4
+deterministic generated-wrapper artifacts, Phase X8 optional analytic wrapper
+generation, plus Phase 3 parallel-safety design and Phase 4 fake-first
+parallel-safety prototype.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
 wrapper model. Phase 2C adds that guarded real backend smoke for a tiny generic
@@ -90,6 +92,11 @@ the later X1/W6 `.experimentspec` design:
   wrappers are review artifacts only until a later explicit binding/runtime
   phase registers and exercises them; they are not hidden temp-only source and
   are not committed repository source unless explicitly promoted.
+- Analytic generated wrapper policy: X8 adds opt-in analytic wrapper artifacts
+  rendered from trusted inert expression ASTs, with explicit unit normalization
+  and time-conversion metadata. These artifacts are still review artifacts:
+  they do not prove analytic-vs-table equivalence, register themselves, bind to
+  Direct OM cases, or execute OpenModelica.
 - Model-specific wrapper policy: each wrapper spec must record target
   `modelica_class`, wrapper class, source path/version, expected connector or
   input contract, wrapper parameters, table semantics, result mappings, and
@@ -114,6 +121,31 @@ W4 intentionally does not:
 - translate analytic expressions to Modelica;
 - register generated wrappers in `om_wrapper_registry`;
 - bind generated wrappers to Direct OM cases automatically;
+- execute OpenModelica;
+- modify CybSim or user Modelica packages.
+
+## Phase X8 Analytic Wrapper Generation Result
+
+Phase X8 adds:
+
+```text
+core/models_mo/expression_wrapper_generation.py
+tests/test_om_expression_wrapper_generation.py
+```
+
+The X8 helper accepts trusted inert expression AST data, explicit unit
+normalization factors, and explicit source-to-Modelica time conversion
+metadata. It renders only a narrow Modelica expression subset into a generated
+wrapper package and writes the package through the W4 controlled artifact
+policy.
+
+X8 intentionally does not:
+
+- parse raw expression strings in the generator;
+- accept raw Modelica fragments or Python callables;
+- support discontinuity helpers as analytic wrappers;
+- prove analytic-vs-table equivalence;
+- register or bind generated wrappers automatically;
 - execute OpenModelica;
 - modify CybSim or user Modelica packages.
 

@@ -857,17 +857,19 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to optional analytic Modelica wrapper generation only after
-the deterministic wrapper artifact policy now exists.
+Decision: continue to an optional analytic-wrapper equivalence review harness
+only after the deterministic wrapper artifact policy and the X8 analytic
+renderer exist.
 
 Rationale: Phase X7 made the X5/X6 materialize-then-bind workflow visible
 through a fake-first script and thin notebook. Phase W4 then added the stable
 wrapper-generation artifact policy required before expression ASTs are rendered
-as Modelica source: generated wrappers are opt-in, deterministic, manifest-
-backed, provenance-tracked, and written only below caller-supplied controlled
-output roots. The next expression-input phase can therefore explore analytic
-Modelica wrapper generation without changing the current table-first execution
-contract.
+as Modelica source. Phase X8 added a narrow, opt-in AST-to-Modelica renderer
+that writes deterministic generated wrapper artifacts with explicit unit and
+time-conversion metadata, but it does not prove analytic-vs-table equivalence,
+register generated wrappers, bind them, execute OpenModelica, or change the
+current table-first execution contract. The next expression-input phase should
+therefore add a fake-first review harness for approved smooth cases.
 
-Recommended next phase: External Layer vNext Phase X8 - Optional Analytic
-Modelica Wrapper Generation.
+Recommended next phase: External Layer vNext Phase X9 - Analytic Wrapper
+Equivalence Review Harness.

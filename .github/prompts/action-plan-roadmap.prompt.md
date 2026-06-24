@@ -90,9 +90,18 @@ End with:
 
 - recommended first implementation phase;
 - a ready-to-use prompt for that phase;
+- a standardized `Roadmap execution handoff` section;
 - open questions only if they block safe implementation.
 
 The ready-to-use implementation prompt must name the required prompt files, editable files, read-only context files, task, constraints, and validation commands for Phase 1.
+
+The `Roadmap execution handoff` section must state:
+
+- recommended executor prompt file: `.github/prompts/action-execute-roadmap-phases.prompt.md`;
+- default execution mode: `ROADMAP_EXECUTION_MODE = stop_after_each_phase`;
+- the first implementation phase prompt;
+- that this planning prompt must not implement anything;
+- that automatic continuation requires `.github/prompts/action-execute-roadmap-phases.prompt.md` and an explicit `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`.
 
 ## Scientific and software constraints
 

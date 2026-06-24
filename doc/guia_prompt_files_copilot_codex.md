@@ -79,7 +79,8 @@ Los `action-*` describen la intención de cambio, no el artefacto.
 
 | Prompt | Uso |
 |---|---|
-| `action-plan-roadmap.prompt.md` | Diseñar un roadmap técnico por fases antes de implementar. |
+| `action-plan-roadmap.prompt.md` | Diseñar un roadmap técnico por fases antes de implementar; es solo planificación. |
+| `action-execute-roadmap-phases.prompt.md` | Ejecutar fases desde un roadmap existente, usando el prompt de fase registrado. |
 | `action-start.prompt.md` | Crear el primer andamiaje mínimo de un artefacto o sección. |
 | `action-extend.prompt.md` | Añadir una capacidad acotada a algo existente. |
 | `action-refactor-section.prompt.md` | Reorganizar una sección acotada sin cambiar semántica ni contrato. |
@@ -120,6 +121,7 @@ Antes de llamar a un agente, decide en este orden:
 | Respuesta | Prompt principal |
 |---|---|
 | Sí, roadmap/fases/plan técnico | `action-plan-roadmap.prompt.md` + prompt de capa dominante |
+| No, ejecutar una fase ya planificada | `action-execute-roadmap-phases.prompt.md` + roadmap existente |
 | No, implementación directa | seguir el árbol normal |
 
 ### 3.1 ¿Qué artefacto se va a tocar?
@@ -160,6 +162,7 @@ Antes de llamar a un agente, decide en este orden:
 | Acción | Prompt adicional |
 |---|---|
 | Planificar roadmap/fases antes de implementar | `action-plan-roadmap.prompt.md` |
+| Ejecutar fases desde un roadmap existente | `action-execute-roadmap-phases.prompt.md` |
 | Empezar desde cero | `action-start.prompt.md` |
 | Extender algo existente | `action-extend.prompt.md` |
 | Reordenar sin cambiar semántica | `action-refactor-section.prompt.md` |
@@ -187,13 +190,41 @@ Antes de llamar a un agente, decide en este orden:
 
 Es un prompt de planificación: por defecto no edita código ni artefactos. Debe combinarse con el `flow-*` dominante y, si procede, con el prompt de artefacto que se vaya a crear o modificar después.
 
-**Debe producir:** contexto, capacidad objetivo, no objetivos, capas y archivos afectados, contrato arquitectónico, fases con contratos/validación/riesgos/exclusiones/dependencias, fase inicial recomendada y prompt listo para implementar esa fase.
+Alias canonico: `/action-plan-roadmap`.
+
+**Debe producir:** contexto, capacidad objetivo, no objetivos, capas y archivos afectados, contrato arquitectónico, fases con contratos/validación/riesgos/exclusiones/dependencias, fase inicial recomendada, prompt listo para implementar esa fase y una sección `Roadmap execution handoff`.
+
+El handoff debe recomendar `.github/prompts/action-execute-roadmap-phases.prompt.md`, modo por defecto `ROADMAP_EXECUTION_MODE = stop_after_each_phase`, el primer prompt de fase, y recordar que este prompt de planificación no implementa nada. La continuación automática requiere el prompt ejecutor y un modo explícito.
 
 **Ejemplos de combinación:**
 
 - `.experimentspec`: `action-plan-roadmap.prompt.md` + `flow-study.prompt.md` + `create-experiment-spec.prompt.md`.
 - OpenModelica/FMU: `action-plan-roadmap.prompt.md` + `flow-sim-modelica.prompt.md`.
 - Métricas o modelos declarativos: `action-plan-roadmap.prompt.md` + `flow-metrics-lti.prompt.md`, `flow-pknca.prompt.md`, `flow-model-lti.prompt.md` o `flow-model-nl.prompt.md`.
+
+### 4.0.x `action-execute-roadmap-phases.prompt.md`
+
+Úsalo cuando ya exista un roadmap con fases y un prompt listo para la fase siguiente.
+
+Alias canonico: `/action-execute-roadmap-phases`.
+
+La tarea debe empezar con uno de estos modos:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+```
+
+```text
+ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
+```
+
+El modo recomendado por defecto es `stop_after_each_phase`: ejecuta una sola fase, valida, actualiza el roadmap si es editable y se detiene esperando confirmación del usuario.
+
+`auto_continue_until_blocked` es aceptable solo cuando el usuario lo pide explícitamente, el roadmap permite continuidad, la validación pasa, el estado del repo está entendido y no hay ambigüedad arquitectónica o científica. Se recomienda añadir `MAX_PHASES_PER_RUN = 2` o `3`.
+
+Condiciones de parada: validación fallida, prompt de fase impreciso, mismatch entre fase y roadmap, cambio semántico fuera del contrato, cambio inesperado de API pública, edición directa de artefacto generado cuando manda la fuente, fallo de runtime externo oculto, estado Git no entendido, o petición de confirmación antes de continuar.
+
+El cierre de cada fase debe reportar archivos inspeccionados/cambiados, resumen de implementación, contratos preservados, exclusiones, comandos de validación con exit code y resumen de log/salida, fallos o tests omitidos, actualizaciones del roadmap, fase recomendada siguiente y prompt listo para esa fase.
 
 ### 4.0.1 `flow-sim-modelica.prompt.md`
 
@@ -1159,7 +1190,8 @@ Validation:
 
 | Tarea frecuente | Combinación recomendada |
 |---|---|
-| Planificar roadmap/fases antes de implementar | `action-plan-roadmap` + flujo dominante y, si procede, prompt de artefacto |
+| Planificar roadmap/fases antes de implementar | `/action-plan-roadmap` + flujo dominante y, si procede, prompt de artefacto |
+| Ejecutar una fase de roadmap existente | `/action-execute-roadmap-phases` + roadmap existente + `ROADMAP_EXECUTION_MODE = stop_after_each_phase` |
 | Crear modelo declarativo lineal | `create-model-linear-spec` |
 | Crear modelo declarativo no lineal/híbrido | `create-model-nonlinear-hybrid-spec` |
 | Crear experimento declarativo | `create-experiment-spec` + flujo dominante (`flow-study`, `flow-datasets`, `flow-metrics-lti`, etc.) |

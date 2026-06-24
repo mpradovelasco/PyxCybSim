@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import importlib.util
 import math
 from pathlib import Path
+import sys
 
 import pytest
 
@@ -28,6 +30,14 @@ from core.models_mo.om_runtime import OMSimulationRequest
 
 
 pytestmark = pytest.mark.sandbox
+
+ROOT = Path(__file__).resolve().parents[1]
+DEMO_PATH = (
+    ROOT
+    / "experiments"
+    / "tutorial"
+    / "external_expression_input_trajectory_wrapper_demo.py"
+)
 
 
 OM_V12_INPUT_SPEC = """\
@@ -84,6 +94,19 @@ variable y:
   role = observable
   required = true
 """
+
+
+def _load_demo_module():
+    module_spec = importlib.util.spec_from_file_location(
+        "external_expression_input_trajectory_wrapper_demo",
+        DEMO_PATH,
+    )
+    assert module_spec is not None
+    assert module_spec.loader is not None
+    module = importlib.util.module_from_spec(module_spec)
+    sys.modules[module_spec.name] = module
+    module_spec.loader.exec_module(module)
+    return module
 
 
 def test_materialize_external_expression_input_writes_modelica_text_table(tmp_path: Path) -> None:
@@ -311,3 +334,45 @@ def test_materialize_external_expression_input_omits_specs_without_trajectories(
     lowered = prepare_external_experiment(OM_V11_NO_INPUT_SPEC)
 
     assert materialize_external_input_trajectory_tables(lowered, directory=tmp_path) == ()
+
+
+def test_external_expression_input_wrapper_demo_materializes_and_binds(
+    tmp_path: Path,
+) -> None:
+    demo = _load_demo_module()
+
+    summary = demo.prepare_demo(output_dir=tmp_path)
+
+    assert summary.validated is True
+    assert summary.lowered_input_count == 1
+    assert summary.automatic_runtime_blocked is True
+    assert "materialization" in summary.automatic_runtime_error
+    assert summary.binding.wrapper_spec_id == "combitimetable_smoke.table_signal"
+    assert summary.binding.request_model_class == "CombiTimeTableSmoke.TableSignal"
+    assert summary.binding.parameter_overrides["inputTableName"] == "u_in"
+    assert summary.binding.parameter_overrides["inputFileName"].endswith(
+        "external_expression_input_wrapper_demo_input_u_in.txt"
+    )
+    assert summary.fake_runner_seen_overrides == summary.binding.parameter_overrides
+    assert summary.materialized[0].table_file.is_file()
+    assert summary.materialized[0].table_name == "u_in"
+    assert summary.materialized[0].sample_count == 25
+    assert summary.table_preview[0] == "#1"
+    assert summary.table_preview[1] == "double u_in(25,2)"
+
+
+def test_external_expression_input_wrapper_demo_main_reports_fake_first(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    demo = _load_demo_module()
+
+    exit_code = demo.main(["--output-dir", str(tmp_path)])
+
+    output = capsys.readouterr().out
+    assert exit_code == 0
+    assert "External expression-input trajectory wrapper tutorial" in output
+    assert "RESULT=PASSED" in output
+    assert "FAKE_RUNNER_BACKEND=fake-om" in output
+    assert "AUTOMATIC_RUNTIME_BLOCKED=true" in output
+    assert "PARAMETER_OVERRIDE inputTableName=u_in" in output

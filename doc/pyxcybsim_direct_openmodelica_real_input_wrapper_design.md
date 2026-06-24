@@ -85,14 +85,37 @@ the later X1/W6 `.experimentspec` design:
   the first reliable proof that a scalar target is overridable remains
   OpenModelica runtime acceptance and preserved logs. Metadata probing can be a
   later hardening feature.
-- Generated wrapper policy: no generated wrappers before W4. If W4 is
-  approved, generated wrappers should be user-approved generated artifacts
-  under a dedicated output root with a manifest, not hidden temp-only source
-  and not committed repository source unless explicitly promoted.
+- Generated wrapper policy: W4 adds opt-in generated wrapper artifacts under a
+  caller-supplied controlled output root with a manifest/checksum. Generated
+  wrappers are review artifacts only until a later explicit binding/runtime
+  phase registers and exercises them; they are not hidden temp-only source and
+  are not committed repository source unless explicitly promoted.
 - Model-specific wrapper policy: each wrapper spec must record target
   `modelica_class`, wrapper class, source path/version, expected connector or
   input contract, wrapper parameters, table semantics, result mappings, and
   smoke-test status.
+
+## Phase W4 Deterministic Wrapper Generation Result
+
+Phase W4 adds:
+
+```text
+core/models_mo/wrapper_generation.py
+tests/test_om_wrapper_generation.py
+```
+
+The W4 helper renders one approved `CombiTimeTable`-style wrapper package from
+structured data, writes `package.mo` plus `package.manifest.json` only below a
+caller-supplied output root, and records generator version, source-spec
+metadata, generated files, checksum, and generated-wrapper flags.
+
+W4 intentionally does not:
+
+- translate analytic expressions to Modelica;
+- register generated wrappers in `om_wrapper_registry`;
+- bind generated wrappers to Direct OM cases automatically;
+- execute OpenModelica;
+- modify CybSim or user Modelica packages.
 
 ## Phase W1 Wrapper Registry IR Result
 

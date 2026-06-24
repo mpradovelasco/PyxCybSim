@@ -706,6 +706,37 @@ Implemented scope:
   PyFMI, FMU trajectories, R/PKNCA, NONMEM, internal input compilation
   coupling, or real Direct OM parallel execution.
 
+### External Layer vNext Phase X7 - Tutorial And Notebook Visibility
+
+Type: tutorial/documentation visibility phase; fake-first.
+
+Objective: make the implemented X5/X6 external expression-input table path
+visible without adding runtime semantics.
+
+Status: implemented.
+
+Implemented scope:
+
+- added `experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py`;
+- added
+  `experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb`;
+- added focused import/helper coverage in
+  `tests/test_experiment_spec_external_input_trajectories.py`;
+- the tutorial validates and prepares a minimal external `VERSION: 1.2`
+  `EXTERNAL_INPUT_TRAJECTORIES` source, materializes deterministic
+  `modelica_text` tables, binds them to the explicit
+  `CombiTimeTableSmoke.TableSignal` wrapper request path, and inspects the
+  generated `inputFileName`/`inputTableName` overrides through a fake Direct OM
+  runner;
+- the tutorial demonstrates that `run_external_experiment_spec(...)` still
+  rejects specs containing `EXTERNAL_INPUT_TRAJECTORIES` until callers
+  explicitly materialize and bind tables;
+- no OpenModelica mandatory execution, wrapper generation, parser grammar
+  change, automatic `.experimentspec` runtime execution, external
+  `EXTERNAL_INPUTS`, external `DYNAMIC_INPUT`, PyFMI/FMU trajectories,
+  R/PKNCA, NONMEM, internal input compilation coupling, or real Direct OM
+  parallel execution was added.
+
 ### External Layer vNext Phase 5 - External Export Hardening
 
 Type: prototype/hardening phase; export-specific.
@@ -826,16 +857,17 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to tutorial and notebook visibility for the implemented
-external expression-input table path.
+Decision: continue to optional analytic Modelica wrapper generation only after
+the deterministic wrapper artifact policy now exists.
 
-Rationale: Phase X6 now binds Phase X5 materialized `modelica_text` table
-artifacts to explicit Direct OM wrapper requests with fake-tested parameter
-override visibility and original-versus-wrapper provenance. The remaining
-near-term gap is user-facing visibility: a guarded tutorial should show the
-materialize-then-bind workflow without implying that arbitrary Modelica
-variables can be driven by `-override` or that `.experimentspec` execution is
-automatic for `EXTERNAL_INPUT_TRAJECTORIES`.
+Rationale: Phase X7 made the X5/X6 materialize-then-bind workflow visible
+through a fake-first script and thin notebook. Phase W4 then added the stable
+wrapper-generation artifact policy required before expression ASTs are rendered
+as Modelica source: generated wrappers are opt-in, deterministic, manifest-
+backed, provenance-tracked, and written only below caller-supplied controlled
+output roots. The next expression-input phase can therefore explore analytic
+Modelica wrapper generation without changing the current table-first execution
+contract.
 
-Recommended next phase: External Layer vNext Phase X7 - Tutorial And Notebook
-Visibility.
+Recommended next phase: External Layer vNext Phase X8 - Optional Analytic
+Modelica Wrapper Generation.

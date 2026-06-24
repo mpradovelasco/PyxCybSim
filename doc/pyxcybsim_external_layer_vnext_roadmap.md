@@ -857,9 +857,9 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to an optional guarded analytic-wrapper runtime smoke only
-after the deterministic wrapper artifact policy, the X8 analytic renderer, and
-the X9 equivalence review harness exist.
+Decision: continue to a reviewed analytic-wrapper binding contract only after
+the deterministic wrapper artifact policy, the X8 analytic renderer, the X9
+equivalence review harness, and the X10 optional runtime smoke exist.
 
 Rationale: Phase X7 made the X5/X6 materialize-then-bind workflow visible
 through a fake-first script and thin notebook. Phase W4 then added the stable
@@ -869,10 +869,14 @@ that writes deterministic generated wrapper artifacts with explicit unit and
 time-conversion metadata, but it does not prove analytic-vs-table equivalence,
 register generated wrappers, bind them, execute OpenModelica, or change the
 current table-first execution contract. Phase X9 added that fake-first review
-harness for approved smooth cases without a runtime dependency. The next
-expression-input phase should therefore add one optional, guarded real
-OpenModelica smoke for a reviewed generated analytic wrapper artifact, still
-without automatic registry binding or `.experimentspec` execution.
+harness for approved smooth cases without a runtime dependency. Phase X10 then
+added one optional, guarded real OpenModelica smoke for a reviewed generated
+analytic wrapper artifact, still without automatic registry binding or
+`.experimentspec` execution. The next expression-input phase should therefore
+define a fake-first reviewed binding contract for caller-owned analytic wrapper
+artifacts with X8/X9/X10 provenance, preparing inspectable Direct OM
+request/case metadata without making analytic wrappers the default runtime
+path.
 
-Recommended next phase: External Layer vNext Phase X10 - Guarded Analytic
-Wrapper Runtime Smoke.
+Recommended next phase: External Layer vNext Phase X11 - Reviewed Analytic
+Wrapper Binding Contract.

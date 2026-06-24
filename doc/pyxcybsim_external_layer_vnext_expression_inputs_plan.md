@@ -10,8 +10,9 @@ expression evaluator/table materialization, Phase X6 explicit Direct OM wrapper
 binding, Phase X7 tutorial/notebook visibility, and Phase W4 optional
 deterministic wrapper generation, and Phase X8 optional analytic Modelica
 wrapper generation, and Phase X9 fake-first analytic wrapper equivalence
-review. The next recommended phase is optional Phase X10 - Guarded Analytic
-Wrapper Runtime Smoke, and this document records a
+review, and Phase X10 guarded analytic wrapper runtime smoke. The next
+recommended phase is Phase X11 - Reviewed Analytic Wrapper Binding Contract,
+and this document records a
 one-phase-at-a-time execution guard.
 
 This plan integrates the external model expression-input proposal into the
@@ -22,7 +23,8 @@ lowering gate from Phase X4, the Phase X5 evaluator and inert Modelica table
 materialization gate, the Phase X6 explicit wrapper request-binding gate, and
 the Phase X7 tutorial visibility gate, and the Phase W4 generated-wrapper
 artifact policy, and the Phase X8 optional analytic wrapper renderer/artifact
-gate, and the Phase X9 analytic-vs-table review harness gate.
+gate, the Phase X9 analytic-vs-table review harness gate, and the Phase X10
+optional real-runtime smoke gate.
 
 ## 1. Current Context And Assumptions
 
@@ -1793,23 +1795,57 @@ Explicit exclusions:
 - no registry stabilization or automatic generated-wrapper binding;
 - no claim for discontinuous, eventful, ZOH, or unit-ambiguous expressions.
 
+Implementation result:
+
+Phase X10 adds:
+
+```text
+experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py
+tests/test_om_expression_wrapper_real_smoke.py
+```
+
+The X10 demo/test path generates one X8 analytic wrapper package under a
+caller/test-controlled output root, writes the X9 deterministic equivalence
+report, and then runs a real Direct OM smoke only when OpenModelica/OMPython
+resources are available. The runtime smoke loads the generated
+`GeneratedExpressionWrappers.AnalyticSignal` package, simulates the generated
+`y` output on the same deterministic sample grid, compares those values against
+the X9 trusted table-materialization samples, and writes
+`x10_runtime_smoke_report.json` with artifact paths, manifest/checksum
+provenance, generator/review versions, tolerances, max absolute/relative
+runtime differences, pass/fail/skip status, runtime diagnostics, result-file
+provenance, and OpenModelica version when available.
+
+X10 intentionally does not:
+
+- register generated analytic wrappers;
+- bind generated analytic wrappers to `.experimentspec` declarations;
+- make analytic wrappers the default execution path;
+- change X5 table materialization, X6 table-wrapper binding, Direct OM
+  sequential execution, or `.experimentspec` runtime rejection for expression
+  inputs;
+- claim coverage for discontinuous, eventful, ZOH, branch-like, or
+  unit-ambiguous expressions.
+
 ## 8. Recommended Next Phase
 
 Recommended next phase:
 
 ```text
-External Layer vNext Phase X10 - Guarded Analytic Wrapper Runtime Smoke
+External Layer vNext Phase X11 - Reviewed Analytic Wrapper Binding Contract
 ```
 
 Reason:
 
-Phase X9 now provides fake-first analytic-vs-table review reports for approved
-smooth expressions. The next safe optional phase is therefore X10: one guarded
-real OpenModelica smoke for a generated analytic wrapper artifact that has
-already passed X9 review. X10 should remain optional and marked, avoid
-automatic registry binding and `.experimentspec` execution, and treat runtime
-success as narrow smoke evidence rather than a general analytic-wrapper
-execution contract.
+Phase X10 now provides optional real-runtime evidence for one smooth
+X8-generated analytic wrapper artifact that first passes X9 review. The next
+safe phase is not automatic `.experimentspec` execution; it is a fake-first,
+explicit binding contract for caller-owned analytic wrapper artifacts that have
+known X8 generation provenance, X9 review status, and optional X10 smoke
+evidence. X11 should prepare inspectable Direct OM request/case metadata for
+such reviewed artifacts only when the caller opts in explicitly, while keeping
+generated wrappers separate from the internal registry and keeping table-first
+expression-input execution unchanged.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -1819,10 +1855,10 @@ Read and follow:
 - .github/prompts/flow-sim-modelica.prompt.md
 
 Task:
-Implement External Layer vNext Phase X10 - Guarded Analytic Wrapper Runtime
-Smoke.
+Implement External Layer vNext Phase X11 - Reviewed Analytic Wrapper Binding
+Contract.
 
-Execute only Phase X10 in this turn. After the final report, update section 9
+Execute only Phase X11 in this turn. After the final report, update section 9
 of `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
 recommended following-phase prompt, then stop. Do not begin the following phase
 in the same turn. After context compaction, re-read the newest user request and
@@ -1849,7 +1885,11 @@ W4-compatible generated artifacts, and no automatic registry binding or runtime
 execution. Phase X9 added a fake-first analytic wrapper equivalence review
 harness that compares X8 numeric normalization semantics against the trusted X5
 table-materialization evaluator on deterministic sample grids and records
-validation-only reports.
+validation-only reports. Phase X10 added an optional guarded real OpenModelica
+smoke for one X8-generated analytic wrapper artifact that first passes X9
+review, comparing runtime output against the X9 deterministic samples and
+recording pass/fail/skip evidence without making analytic wrappers the default
+execution path.
 
 Current contracts to preserve:
 1. expression inputs are declarative data, not Python callables or raw Modelica
@@ -1866,21 +1906,29 @@ Current contracts to preserve:
 7. W4/X8 generated wrappers are not automatically registered, bound, or
    executed;
 8. X9 review reports are validation artifacts, not runtime requests;
-9. X10 may add only optional, guarded real-runtime smoke evidence for one
-   reviewed analytic wrapper artifact.
+9. X10 runtime smoke reports are optional evidence for one smooth reviewed
+   wrapper artifact, not a general execution guarantee;
+10. X11 may add only explicit, caller-owned, fake-first binding metadata for
+    reviewed analytic wrapper artifacts; it must not make `.experimentspec`
+    expression inputs execute automatically.
 
-Phase X10 objective:
-Add the smallest optional real OpenModelica smoke needed to compile/run one
-X8-generated analytic wrapper artifact that has passed X9 review, then compare
-the runtime output against the X9 deterministic samples. X10 should remain
-skip-friendly and marked as optional Modelica coverage; it must not make
-analytic wrappers the default execution path.
+Phase X11 objective:
+Add the smallest explicit binding contract needed to prepare a Direct OM
+request/case target for a caller-owned analytic wrapper artifact that has X8
+generation provenance, a passing X9 review report, and optional X10 runtime
+smoke evidence. X11 should be fake-first and inspectable: it may validate and
+carry artifact/report metadata into request preparation, but it must not execute
+OpenModelica, auto-register generated wrappers, or change `.experimentspec`
+runtime behavior.
 
 Likely editable files:
-- experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py or another
-  tiny optional runtime helper, if useful
-- tests/test_om_expression_wrapper_real_smoke.py
-- tests/test_om_expression_wrapper_equivalence.py, only for X9 compatibility
+- core/models_mo/expression_wrapper_binding.py or a similarly narrow internal
+  helper, if a new module is clearer than expanding an existing one
+- core/models_mo/om_external_runner.py, only if request preparation needs to
+  carry reviewed analytic wrapper metadata through existing Direct OM case
+  contracts
+- tests/test_om_expression_wrapper_binding.py
+- tests/test_om_expression_wrapper_real_smoke.py, only for X10 compatibility
   coverage
 - doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
 - doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
@@ -1895,12 +1943,14 @@ Read-only context:
 - core/models_mo/om_input_trajectories.py
 - core/models_mo/expression_wrapper_generation.py
 - core/models_mo/expression_wrapper_equivalence.py
+- experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py
 - core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
 - core/scenarios/experiment_specs/expressions.py
 - core/scenarios/experiment_specs/external_input_trajectories.py
 - experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
 - tests/test_om_expression_wrapper_generation.py
 - tests/test_om_expression_wrapper_equivalence.py
+- tests/test_om_expression_wrapper_real_smoke.py
 - tests/test_om_wrapper_generation.py
 - tests/test_om_wrapper_registry.py
 - tests/test_om_external_runner.py
@@ -1933,37 +1983,41 @@ Constraints:
   the public API contract.
 - Do not claim equivalence for discontinuous, branch-like, eventful, ZOH,
   solver-dependent, or unit-ambiguous expressions.
-- Do not bind or execute generated analytic wrappers through Direct OM.
+- Do not execute generated analytic wrappers through Direct OM in mandatory
+  validation, and do not bind them automatically through `.experimentspec`.
+- Do not treat an X10 smoke report as sufficient authorization for automatic
+  production use.
 
 Deliverable:
-- add one optional guarded runtime smoke for a generated analytic wrapper
-  artifact that first passes X9 review;
-- keep generated source under a caller/test-controlled temporary output root,
-  with manifest/checksum provenance preserved;
-- run OpenModelica only through existing Direct OM runtime/request helpers or a
-  narrow existing runner path, with availability preflight/skip behavior;
-- compare runtime output against the X9 deterministic samples and record
-  tolerances, max absolute/relative differences, pass/fail/skip status, wrapper
-  artifact paths, generator/review versions, and runtime provenance;
-- keep the smoke as optional evidence only: no registry updates, no automatic
-  Direct OM binding for `.experimentspec`, no parser/runtime change, and no
-  mandatory sandbox dependency;
-- add focused tests proving skip-friendly behavior when OpenModelica is
-  unavailable and pass behavior when the optional runtime is available;
-- update documentation to state that analytic wrappers now have fake-first X9
-  review plus an optional X10 real-runtime smoke for one approved smooth case,
-  but still require explicit human review and later binding decisions before
-  production use.
+- define an internal, structured reviewed analytic wrapper binding spec/report
+  that references caller-owned generated wrapper artifact metadata plus X9
+  review metadata and optional X10 runtime-smoke metadata;
+- validate that the generated wrapper class, output variable, time unit, output
+  unit, checksum/manifest paths, X9 pass status, and optional X10 pass/skip
+  status are explicit and self-consistent before preparing a request;
+- prepare inspectable Direct OM request/case metadata for that reviewed wrapper
+  only when the caller explicitly supplies the reviewed artifact bundle;
+- keep generated source under caller-controlled paths and preserve
+  manifest/checksum provenance without copying it into repository Modelica
+  source;
+- keep the contract fake-first: no mandatory OpenModelica execution, no
+  automatic registry insertion, no parser grammar/runtime changes, and no
+  automatic `.experimentspec` execution;
+- add focused sandbox tests proving successful request preparation from a valid
+  reviewed bundle, rejection of missing/failing/stale review metadata, rejection
+  of mismatched wrapper/output/time/unit metadata, and preservation of X8/X9/X10
+  provenance in the prepared request;
+- update documentation to state that X11 provides an explicit reviewed-binding
+  contract only, not production automatic execution.
 
 Validation:
 - conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
-- conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_om_expression_wrapper_real_smoke.py
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_binding.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_equivalence.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_generation.py
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_wrapper_generation.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_wrapper_registry.py
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_input_trajectories.py
 - rg -n "eval|exec|lambda|importlib|__import__|raw Modelica|raw_modelica|raw_modelica_fragment" core/models_mo core/scenarios/experiment_specs tests doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
 - rg -n "EXTERNAL_INPUTS|DYNAMIC_INPUT|EXTERNAL_INPUT_TRAJECTORIES|VERSION: 1.2" core/scenarios/experiment_specs tests doc
@@ -1972,11 +2026,11 @@ Validation:
 - git status --short
 
 Final report:
-List affected layers, files inspected/changed, guarded runtime-smoke behavior,
-relationship to X8 analytic generation and X9 equivalence review, public API
-impact if any, explicit out-of-scope items, validation commands with exit codes
-and log paths, optional-runtime skip/pass classification, search
-classifications, and the recommended next phase after X10.
+List affected layers, files inspected/changed, reviewed-binding contract
+behavior, relationship to X8 analytic generation, X9 equivalence review, and
+X10 runtime smoke, public API impact if any, explicit out-of-scope items,
+validation commands with exit codes and log paths, search classifications, and
+the recommended next phase after X11.
 ```
 
 ## 10. Resolved Decisions For Phase X1/W6

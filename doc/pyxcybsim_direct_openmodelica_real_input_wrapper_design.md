@@ -4,8 +4,9 @@ Status: External Layer vNext Phase 2A design with Phase 2B prototype,
 Phase 2R/2C hardening updates, Phase W0 wrapper/table contract audit, and
 Phase W1/W2 wrapper registry and first-class Direct OM binding, Phase W4
 deterministic generated-wrapper artifacts, Phase X8 optional analytic wrapper
-generation, Phase X9 fake-first analytic wrapper equivalence review, plus
-Phase 3 parallel-safety design and Phase 4 fake-first parallel-safety
+generation, Phase X9 fake-first analytic wrapper equivalence review, Phase X10
+guarded analytic wrapper runtime smoke, plus Phase 3 parallel-safety design and
+Phase 4 fake-first parallel-safety
 prototype.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
@@ -176,6 +177,35 @@ X9 intentionally does not:
   rejection;
 - claim equivalence for discontinuous, eventful, ZOH, or unit-ambiguous
   expressions.
+
+## Phase X10 Guarded Analytic Wrapper Runtime Smoke Result
+
+Phase X10 adds:
+
+```text
+experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py
+tests/test_om_expression_wrapper_real_smoke.py
+```
+
+The X10 demo/test path generates one X8 analytic wrapper package under a
+caller/test-controlled output root, writes the X9 equivalence report, and then
+uses the existing Direct OM runtime helpers to load and simulate
+`GeneratedExpressionWrappers.AnalyticSignal` only when OpenModelica/OMPython
+resources are available. Runtime output for `y` is compared against the X9
+deterministic table-materialization samples, with runtime tolerances,
+max absolute/relative differences, artifact paths, manifest/checksum
+provenance, result-file provenance, diagnostics, and OpenModelica version
+recorded in `x10_runtime_smoke_report.json`.
+
+X10 intentionally does not:
+
+- register generated analytic wrappers;
+- bind generated analytic wrappers to `.experimentspec` declarations;
+- make analytic wrappers the default execution path;
+- change X5 table materialization, X6 binding, Direct OM sequential execution,
+  or `.experimentspec` runtime rejection for expression inputs;
+- claim coverage for discontinuous, eventful, ZOH, branch-like, or
+  unit-ambiguous expressions.
 
 ## Phase W1 Wrapper Registry IR Result
 

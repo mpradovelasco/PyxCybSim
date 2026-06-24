@@ -9,8 +9,9 @@ static/model-bound validation, Phase X4 backend-neutral lowering, Phase X5
 expression evaluator/table materialization, Phase X6 explicit Direct OM wrapper
 binding, Phase X7 tutorial/notebook visibility, and Phase W4 optional
 deterministic wrapper generation, and Phase X8 optional analytic Modelica
-wrapper generation. The next recommended phase is optional Phase X9 - Analytic
-Wrapper Equivalence Review Harness, and this document records a
+wrapper generation, and Phase X9 fake-first analytic wrapper equivalence
+review. The next recommended phase is optional Phase X10 - Guarded Analytic
+Wrapper Runtime Smoke, and this document records a
 one-phase-at-a-time execution guard.
 
 This plan integrates the external model expression-input proposal into the
@@ -21,7 +22,7 @@ lowering gate from Phase X4, the Phase X5 evaluator and inert Modelica table
 materialization gate, the Phase X6 explicit wrapper request-binding gate, and
 the Phase X7 tutorial visibility gate, and the Phase W4 generated-wrapper
 artifact policy, and the Phase X8 optional analytic wrapper renderer/artifact
-gate.
+gate, and the Phase X9 analytic-vs-table review harness gate.
 
 ## 1. Current Context And Assumptions
 
@@ -1734,24 +1735,81 @@ Explicit exclusions:
 - no changes to parser grammar, external `.experimentspec` execution, or Direct
   OM parallel policy.
 
+Implementation result:
+
+Phase X9 adds:
+
+```text
+core/models_mo/expression_wrapper_equivalence.py
+tests/test_om_expression_wrapper_equivalence.py
+```
+
+The X9 helper accepts an X8 analytic wrapper generation spec and explicit
+sampling metadata, checks time/unit metadata, evaluates the trusted AST through
+the table-materialization evaluator, evaluates the same AST through the X8
+numeric normalization semantics, and emits a deterministic report with sample
+grid, tolerances, max absolute/relative differences, pass/fail status, and
+validation-only provenance.
+
+X9 intentionally does not:
+
+- parse raw Modelica or raw expression strings;
+- write, register, bind, or execute generated wrappers;
+- change X5 materialization, X6 binding, or `.experimentspec` runtime
+  rejection;
+- claim equivalence for discontinuous, eventful, ZOH, or unit-ambiguous
+  expressions.
+
+### External Layer vNext Phase X10 - Guarded Analytic Wrapper Runtime Smoke
+
+Objective:
+
+Add an optional, marked real OpenModelica smoke for one already-reviewed X8/X9
+analytic wrapper artifact, comparing runtime output against the X9 review
+samples without making analytic wrappers a default execution path.
+
+Contracts:
+
+- X10 may run only behind explicit optional Modelica/runtime availability
+  checks;
+- generated analytic wrappers remain caller-controlled artifacts, not
+  repository Modelica source;
+- runtime smoke coverage is evidence for one approved wrapper class, not a
+  general proof for arbitrary analytic wrappers;
+- X10 must not auto-register generated wrappers, bind `.experimentspec`
+  declarations, or change table-first X5/X6 execution.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_om_expression_wrapper_real_smoke.py
+```
+
+Explicit exclusions:
+
+- no mandatory sandbox OpenModelica execution;
+- no parser grammar or external `.experimentspec` runtime change;
+- no registry stabilization or automatic generated-wrapper binding;
+- no claim for discontinuous, eventful, ZOH, or unit-ambiguous expressions.
+
 ## 8. Recommended Next Phase
 
 Recommended next phase:
 
 ```text
-External Layer vNext Phase X9 - Analytic Wrapper Equivalence Review Harness
+External Layer vNext Phase X10 - Guarded Analytic Wrapper Runtime Smoke
 ```
 
 Reason:
 
-Phase X8 implemented a narrow AST-to-Modelica renderer and generated-artifact
-helper, but generation alone should not be treated as numerical or semantic
-equivalence with the existing table-materialization path. The next safe
-optional phase is therefore X9: a fake-first equivalence/review harness for
-approved smooth expressions, explicit time/unit metadata, deterministic sample
-grids, and reportable tolerances. X9 should still avoid runtime integration,
-OpenModelica dependency, registry binding, and automatic `.experimentspec`
-execution.
+Phase X9 now provides fake-first analytic-vs-table review reports for approved
+smooth expressions. The next safe optional phase is therefore X10: one guarded
+real OpenModelica smoke for a generated analytic wrapper artifact that has
+already passed X9 review. X10 should remain optional and marked, avoid
+automatic registry binding and `.experimentspec` execution, and treat runtime
+success as narrow smoke evidence rather than a general analytic-wrapper
+execution contract.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -1761,10 +1819,10 @@ Read and follow:
 - .github/prompts/flow-sim-modelica.prompt.md
 
 Task:
-Implement External Layer vNext Phase X9 - Analytic Wrapper Equivalence Review
-Harness.
+Implement External Layer vNext Phase X10 - Guarded Analytic Wrapper Runtime
+Smoke.
 
-Execute only Phase X9 in this turn. After the final report, update section 9
+Execute only Phase X10 in this turn. After the final report, update section 9
 of `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
 recommended following-phase prompt, then stop. Do not begin the following phase
 in the same turn. After context compaction, re-read the newest user request and
@@ -1788,7 +1846,10 @@ caller-supplied controlled output roots with checksum/provenance manifests.
 Phase X8 added optional analytic wrapper generation from trusted inert
 expression ASTs, with explicit unit normalization, time-conversion metadata,
 W4-compatible generated artifacts, and no automatic registry binding or runtime
-execution.
+execution. Phase X9 added a fake-first analytic wrapper equivalence review
+harness that compares X8 numeric normalization semantics against the trusted X5
+table-materialization evaluator on deterministic sample grids and records
+validation-only reports.
 
 Current contracts to preserve:
 1. expression inputs are declarative data, not Python callables or raw Modelica
@@ -1804,27 +1865,22 @@ Current contracts to preserve:
    provenance-tracked, opt-in artifact policy;
 7. W4/X8 generated wrappers are not automatically registered, bound, or
    executed;
-8. X8 analytic wrapper generation does not by itself prove equivalence with
-   table materialization.
+8. X9 review reports are validation artifacts, not runtime requests;
+9. X10 may add only optional, guarded real-runtime smoke evidence for one
+   reviewed analytic wrapper artifact.
 
-Phase X9 objective:
-Add the smallest fake-first analytic-wrapper equivalence review harness needed
-to compare approved X8 analytic expression rendering metadata against the X5
-table-materialization/evaluation path on deterministic sample grids. X9 should
-produce explicit review reports for smooth, dimensionally explicit expressions
-without making analytic wrappers the default execution path.
+Phase X10 objective:
+Add the smallest optional real OpenModelica smoke needed to compile/run one
+X8-generated analytic wrapper artifact that has passed X9 review, then compare
+the runtime output against the X9 deterministic samples. X10 should remain
+skip-friendly and marked as optional Modelica coverage; it must not make
+analytic wrappers the default execution path.
 
 Likely editable files:
-- core/models_mo/expression_wrapper_generation.py, only if X8 metadata needs a
-  small nonbreaking accessor
-- core/models_mo/expression_wrapper_equivalence.py or another small internal
-  module if a separate equivalence/review helper is cleaner
-- core/scenarios/experiment_specs/external_input_trajectories.py, only if an
-  existing table materialization helper needs nonsemantic reuse access
-- core/scenarios/experiment_specs/expressions.py, only if existing inert AST
-  metadata needs non-semantic read-only helper access
-- tests/test_om_expression_wrapper_equivalence.py
-- tests/test_om_expression_wrapper_generation.py, only for X8 compatibility
+- experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py or another
+  tiny optional runtime helper, if useful
+- tests/test_om_expression_wrapper_real_smoke.py
+- tests/test_om_expression_wrapper_equivalence.py, only for X9 compatibility
   coverage
 - doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
 - doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
@@ -1838,11 +1894,13 @@ Read-only context:
 - core/models_mo/om_external_runner.py
 - core/models_mo/om_input_trajectories.py
 - core/models_mo/expression_wrapper_generation.py
+- core/models_mo/expression_wrapper_equivalence.py
 - core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
 - core/scenarios/experiment_specs/expressions.py
 - core/scenarios/experiment_specs/external_input_trajectories.py
 - experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
 - tests/test_om_expression_wrapper_generation.py
+- tests/test_om_expression_wrapper_equivalence.py
 - tests/test_om_wrapper_generation.py
 - tests/test_om_wrapper_registry.py
 - tests/test_om_external_runner.py
@@ -1863,9 +1921,9 @@ Constraints:
 - Do not add Python callable, `lambda`, `eval`, `exec`, import, or user-defined
   function execution.
 - Do not modify CybSim source or arbitrary user packages.
-- Do not generate hidden temp-only Modelica source or promote generated source
-  into repository Modelica packages.
-- Do not run OpenModelica in mandatory sandbox validation.
+- Do not promote generated source into repository Modelica packages.
+- Do not run OpenModelica in mandatory sandbox validation; any real runtime
+  command must be optional, marked, guarded, and skip-friendly.
 - Keep X8 generated analytic wrapper artifacts deterministic byte-for-byte for
   a fixed generation spec.
 - Keep generated wrapper output paths controlled, explicit, manifest-backed,
@@ -1878,30 +1936,29 @@ Constraints:
 - Do not bind or execute generated analytic wrappers through Direct OM.
 
 Deliverable:
-- add an opt-in equivalence/review report helper that accepts trusted X8
-  analytic wrapper generation specs plus explicit table/evaluation sampling
-  metadata;
-- compare the X8 analytic rendered expression semantics against the existing
-  trusted expression evaluator/table materialization semantics on deterministic
-  sample grids for smooth approved expressions;
-- record source expression metadata, time-unit conversion, unit-normalization
-  factors, grid bounds/count, tolerances, max absolute/relative differences,
-  pass/fail status, and explicit non-equivalence reasons;
-- reject unsupported AST nodes, unknown functions, discontinuity helpers,
-  missing unit normalization, ambiguous time metadata, raw strings/callables,
-  and non-finite sampled values before producing a passing report;
-- keep reports as validation artifacts only: no registry updates, no Direct OM
-  requests, no OpenModelica dependency, and no `.experimentspec` automatic
-  runtime execution;
-- add focused sandbox tests proving deterministic reports, approved smooth-case
-  pass behavior, failure diagnostics, rejection of discontinuous/unit-ambiguous
-  inputs, and X8/W4 artifact-policy preservation;
-- update documentation to state that analytic wrappers now have a fake-first
-  review harness for approved smooth cases, but still require explicit human
-  review, binding decisions, and optional real runtime smoke before execution.
+- add one optional guarded runtime smoke for a generated analytic wrapper
+  artifact that first passes X9 review;
+- keep generated source under a caller/test-controlled temporary output root,
+  with manifest/checksum provenance preserved;
+- run OpenModelica only through existing Direct OM runtime/request helpers or a
+  narrow existing runner path, with availability preflight/skip behavior;
+- compare runtime output against the X9 deterministic samples and record
+  tolerances, max absolute/relative differences, pass/fail/skip status, wrapper
+  artifact paths, generator/review versions, and runtime provenance;
+- keep the smoke as optional evidence only: no registry updates, no automatic
+  Direct OM binding for `.experimentspec`, no parser/runtime change, and no
+  mandatory sandbox dependency;
+- add focused tests proving skip-friendly behavior when OpenModelica is
+  unavailable and pass behavior when the optional runtime is available;
+- update documentation to state that analytic wrappers now have fake-first X9
+  review plus an optional X10 real-runtime smoke for one approved smooth case,
+  but still require explicit human review and later binding decisions before
+  production use.
 
 Validation:
 - conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+- conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_om_expression_wrapper_real_smoke.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_equivalence.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_expression_wrapper_generation.py
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_wrapper_generation.py
@@ -1915,11 +1972,11 @@ Validation:
 - git status --short
 
 Final report:
-List affected layers, files inspected/changed, equivalence/review harness
-behavior, relationship to X5 table materialization and X8 analytic generation,
-public API impact if any, explicit out-of-scope items, validation commands with
-exit codes and log paths, search classifications, and the recommended next
-phase after X9.
+List affected layers, files inspected/changed, guarded runtime-smoke behavior,
+relationship to X8 analytic generation and X9 equivalence review, public API
+impact if any, explicit out-of-scope items, validation commands with exit codes
+and log paths, optional-runtime skip/pass classification, search
+classifications, and the recommended next phase after X10.
 ```
 
 ## 10. Resolved Decisions For Phase X1/W6

@@ -4,8 +4,9 @@ Status: External Layer vNext Phase 2A design with Phase 2B prototype,
 Phase 2R/2C hardening updates, Phase W0 wrapper/table contract audit, and
 Phase W1/W2 wrapper registry and first-class Direct OM binding, Phase W4
 deterministic generated-wrapper artifacts, Phase X8 optional analytic wrapper
-generation, plus Phase 3 parallel-safety design and Phase 4 fake-first
-parallel-safety prototype.
+generation, Phase X9 fake-first analytic wrapper equivalence review, plus
+Phase 3 parallel-safety design and Phase 4 fake-first parallel-safety
+prototype.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
 wrapper model. Phase 2C adds that guarded real backend smoke for a tiny generic
@@ -95,8 +96,9 @@ the later X1/W6 `.experimentspec` design:
 - Analytic generated wrapper policy: X8 adds opt-in analytic wrapper artifacts
   rendered from trusted inert expression ASTs, with explicit unit normalization
   and time-conversion metadata. These artifacts are still review artifacts:
-  they do not prove analytic-vs-table equivalence, register themselves, bind to
-  Direct OM cases, or execute OpenModelica.
+  X9 can produce fake-first analytic-vs-table review reports for approved
+  smooth cases, but the generated artifacts and review reports do not register
+  themselves, bind to Direct OM cases, or execute OpenModelica.
 - Model-specific wrapper policy: each wrapper spec must record target
   `modelica_class`, wrapper class, source path/version, expected connector or
   input contract, wrapper parameters, table semantics, result mappings, and
@@ -144,10 +146,36 @@ X8 intentionally does not:
 - parse raw expression strings in the generator;
 - accept raw Modelica fragments or Python callables;
 - support discontinuity helpers as analytic wrappers;
-- prove analytic-vs-table equivalence;
 - register or bind generated wrappers automatically;
 - execute OpenModelica;
 - modify CybSim or user Modelica packages.
+
+## Phase X9 Analytic Wrapper Equivalence Review Result
+
+Phase X9 adds:
+
+```text
+core/models_mo/expression_wrapper_equivalence.py
+tests/test_om_expression_wrapper_equivalence.py
+```
+
+The X9 helper compares an X8 analytic wrapper generation spec against the X5
+trusted expression evaluator on explicit deterministic sample grids. It records
+source expression metadata, rendered expression metadata, time conversion,
+unit-normalization factors, output units, sample bounds/count, tolerances,
+table/evaluator values, analytic-normalization values, max absolute/relative
+differences, pass/fail status, and validation-only provenance.
+
+X9 intentionally does not:
+
+- parse raw expression strings or raw Modelica source;
+- write generated wrapper artifacts;
+- register or bind generated wrappers automatically;
+- execute OpenModelica;
+- change X5 table materialization, X6 binding, or `.experimentspec` runtime
+  rejection;
+- claim equivalence for discontinuous, eventful, ZOH, or unit-ambiguous
+  expressions.
 
 ## Phase W1 Wrapper Registry IR Result
 

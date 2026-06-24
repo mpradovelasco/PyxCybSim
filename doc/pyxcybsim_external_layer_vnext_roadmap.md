@@ -857,9 +857,9 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to an optional analytic-wrapper equivalence review harness
-only after the deterministic wrapper artifact policy and the X8 analytic
-renderer exist.
+Decision: continue to an optional guarded analytic-wrapper runtime smoke only
+after the deterministic wrapper artifact policy, the X8 analytic renderer, and
+the X9 equivalence review harness exist.
 
 Rationale: Phase X7 made the X5/X6 materialize-then-bind workflow visible
 through a fake-first script and thin notebook. Phase W4 then added the stable
@@ -868,8 +868,11 @@ as Modelica source. Phase X8 added a narrow, opt-in AST-to-Modelica renderer
 that writes deterministic generated wrapper artifacts with explicit unit and
 time-conversion metadata, but it does not prove analytic-vs-table equivalence,
 register generated wrappers, bind them, execute OpenModelica, or change the
-current table-first execution contract. The next expression-input phase should
-therefore add a fake-first review harness for approved smooth cases.
+current table-first execution contract. Phase X9 added that fake-first review
+harness for approved smooth cases without a runtime dependency. The next
+expression-input phase should therefore add one optional, guarded real
+OpenModelica smoke for a reviewed generated analytic wrapper artifact, still
+without automatic registry binding or `.experimentspec` execution.
 
-Recommended next phase: External Layer vNext Phase X9 - Analytic Wrapper
-Equivalence Review Harness.
+Recommended next phase: External Layer vNext Phase X10 - Guarded Analytic
+Wrapper Runtime Smoke.

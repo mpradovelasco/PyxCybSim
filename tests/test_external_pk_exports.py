@@ -9,6 +9,8 @@ import pandas as pd
 import pytest
 
 from core.models_mo.external_pk_exports import (
+    EXTERNAL_PK_EXPORT_SCHEMA_ID,
+    EXTERNAL_PK_EXPORT_SCHEMA_VERSION,
     ExternalDoseTableSpec,
     ExternalNONMEMExportSpec,
     ExternalObservationMapping,
@@ -143,6 +145,16 @@ def test_pknca_tables_use_explicit_observation_and_dose_sources():
     ]
     assert artifact.dose_table["DOSE"].tolist() == [100.0, 150.0]
     assert artifact.metadata["table_only"] is True
+    assert artifact.metadata["schema_id"] == EXTERNAL_PK_EXPORT_SCHEMA_ID
+    assert artifact.metadata["schema_version"] == EXTERNAL_PK_EXPORT_SCHEMA_VERSION
+    assert artifact.metadata["table_contract"] == "post_simulation_table_only"
+    assert artifact.metadata["external_tool_execution"] is False
+    assert artifact.metadata["dose_tables_used_as_solver_inputs"] is False
+    assert artifact.metadata["unit_conversion_performed"] is False
+    assert artifact.metadata["tables"]["pknca_concentration"]["columns"] == tuple(
+        artifact.concentration_table.columns
+    )
+    assert artifact.provenance["schema_id"] == EXTERNAL_PK_EXPORT_SCHEMA_ID
     assert artifact.diagnostics == ()
 
 
@@ -192,6 +204,9 @@ def test_nonmem_dataset_uses_explicit_observation_dose_and_cmt_mappings():
     assert set(table.loc[table["VAR"] == "effect", "CMT"].dropna().astype(int)) == {3}
     assert table.loc[table["EVID"] == 1, "AMT"].tolist() == [100.0, 150.0]
     assert artifact.metadata["table_only"] is True
+    assert artifact.metadata["schema_id"] == EXTERNAL_PK_EXPORT_SCHEMA_ID
+    assert artifact.metadata["observation_value_column"] == "DV"
+    assert artifact.metadata["tables"]["nonmem_events"]["columns"] == tuple(table.columns)
 
 
 def test_nonmem_does_not_invent_cmt_when_mapping_is_absent():
@@ -230,6 +245,44 @@ def test_missing_observation_and_dose_sources_are_rejected():
     nonmem_no_dose = ExternalNONMEMExportSpec(observations=(ExternalObservationMapping("central_conc", cmt=1),))
     with pytest.raises(ExternalPKExportError, match="requires an explicit dose table"):
         build_external_nonmem_dataset(_long_table(), nonmem_no_dose)
+
+
+def test_export_builders_reject_generated_column_collisions():
+    pknca_spec = ExternalPKNCAExportSpec(
+        observation=ExternalObservationMapping("central_conc"),
+        concentration_column="TIME",
+        allow_missing_dose=True,
+    )
+    with pytest.raises(ExternalPKExportError, match="collides with a generated export column") as pknca_error:
+        build_external_pknca_tables(_long_table(), pknca_spec)
+    assert pknca_error.value.diagnostics[0].code == "output_column_collision"
+
+    nonmem_spec = ExternalNONMEMExportSpec(
+        observations=(ExternalObservationMapping("central_conc", output_column="TIME"),),
+        allow_missing_dose=True,
+    )
+    with pytest.raises(ExternalPKExportError, match="collides with a generated export column") as nonmem_error:
+        build_external_nonmem_dataset(_long_table(), nonmem_spec)
+    assert nonmem_error.value.diagnostics[0].code == "output_column_collision"
+
+
+def test_nonmem_export_uses_declared_observation_value_column():
+    spec = ExternalNONMEMExportSpec(
+        observations=(ExternalObservationMapping("central_conc", output_column="OBS", cmt=2),),
+        allow_missing_dose=True,
+        require_cmt=True,
+        time_unit="h",
+        missing_unit_policy="error",
+    )
+
+    artifact = build_external_nonmem_dataset(_long_table(), spec)
+
+    assert "OBS" in artifact.events_table.columns
+    assert "DV" not in artifact.events_table.columns
+    assert "OBS_UNIT" in artifact.events_table.columns
+    assert artifact.events_table["OBS"].tolist() == [1.0, 0.7, 0.3, 2.0, 1.3, 0.8]
+    assert artifact.metadata["observation_value_column"] == "OBS"
+    assert artifact.metadata["tables"]["nonmem_events"]["columns"] == tuple(artifact.events_table.columns)
 
 
 def test_validation_rejects_non_finite_time_value_and_dose():

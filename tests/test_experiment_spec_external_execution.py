@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 import pandas as pd
 import pytest
@@ -259,6 +260,45 @@ def test_run_external_fmu_spec_uses_explicit_runner_and_preserves_variable_metad
     assert "pk_tables" in result.export_artifacts
     assert result.export_artifacts["pk_tables"].metadata["table_only"] is True
     assert result.success
+
+
+def test_run_external_exports_reject_duplicate_artifact_names_when_validation_is_disabled() -> None:
+    spec = parse_experiment_spec(FMU_SPEC)
+    assert spec.external is not None
+    duplicate_external = replace(
+        spec.external,
+        exports=(spec.external.exports[0], spec.external.exports[0]),
+    )
+    duplicate_spec = replace(spec, external=duplicate_external)
+
+    def fake_runner(fmu_path: str, **kwargs):
+        return _outcome(tuple(kwargs["requested_outputs"]), backend_name="fake-fmu")
+
+    with pytest.raises(ExperimentSpecExternalExecutionError, match="Duplicate external export artifact"):
+        run_external_experiment_spec(
+            duplicate_spec,
+            validate=False,
+            fmu_runner=fake_runner,
+            dose_tables={"dose_records": _dose_table()},
+        )
+
+
+def test_run_external_exports_reject_ambiguous_dose_table_aliases() -> None:
+    alternate_dose = _dose_table()
+    alternate_dose.loc[0, "AMT"] = 200.0
+
+    def fake_runner(fmu_path: str, **kwargs):
+        return _outcome(tuple(kwargs["requested_outputs"]), backend_name="fake-fmu")
+
+    with pytest.raises(ExperimentSpecExternalExecutionError, match="ambiguous dose table keys"):
+        run_external_experiment_spec(
+            FMU_SPEC,
+            fmu_runner=fake_runner,
+            dose_tables={
+                "dosing": _dose_table(),
+                "dose_records": alternate_dose,
+            },
+        )
 
 
 def test_run_external_direct_om_spec_builds_single_om_request_without_real_backend() -> None:

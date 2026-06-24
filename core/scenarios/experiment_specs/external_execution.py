@@ -842,6 +842,14 @@ def _build_export_artifacts(
         raise ExperimentSpecExternalExecutionError(
             "External PK exports require a bridged external long table."
         )
+    _require_unique_lowered_names(
+        tuple(export.name for export in lowered.exports),
+        kind="external export artifact",
+    )
+    _require_unique_lowered_names(
+        tuple(source.name for source in lowered.dose_sources),
+        kind="external dose source",
+    )
     dose_source_by_name = {source.name: source for source in lowered.dose_sources}
     artifacts: dict[str, ExternalPKNCAExportArtifact | ExternalNONMEMExportArtifact] = {}
     for export in lowered.exports:
@@ -881,17 +889,45 @@ def _resolve_dose_table(
         )
     tables = dose_tables or {}
     candidates = tuple(
-        value
-        for value in (dose_source.name, dose_source.table)
-        if value is not None and value != ""
+        dict.fromkeys(
+            value
+            for value in (dose_source.name, dose_source.table)
+            if value is not None and value != ""
+        )
     )
-    for key in candidates:
-        if key in tables:
-            return tables[key]
+    matches = tuple(
+        (key, tables[key])
+        for key in candidates
+        if key in tables
+    )
+    if matches:
+        first_key, first_table = matches[0]
+        for key, table in matches[1:]:
+            if table is first_table:
+                continue
+            if isinstance(first_table, pd.DataFrame) and isinstance(table, pd.DataFrame) and first_table.equals(table):
+                continue
+            raise ExperimentSpecExternalExecutionError(
+                f"External export {export.name!r} has ambiguous dose table keys "
+                f"{first_key!r} and {key!r}; provide one key or identical table data."
+            )
+        return first_table
     raise ExperimentSpecExternalExecutionError(
         f"External export {export.name!r} requires dose table {dose_source.table or dose_source.name!r}."
     )
 
+
+def _require_unique_lowered_names(names: Sequence[str], *, kind: str) -> None:
+    seen: set[str] = set()
+    duplicates: set[str] = set()
+    for name in names:
+        if name in seen:
+            duplicates.add(name)
+        seen.add(name)
+    if duplicates:
+        raise ExperimentSpecExternalExecutionError(
+            f"Duplicate {kind} name(s): " + ", ".join(sorted(duplicates))
+        )
 
 def _pknca_export_spec(
     export: LoweredExternalPKExportSpec,
@@ -921,7 +957,10 @@ def _nonmem_export_spec(
                 source_variable=export.observation_variable,
                 output_column=export.dv_column,
                 cmt=export.cmt,
-                metadata=dict(export.metadata),
+                metadata={
+                    **dict(export.metadata),
+                    "nonmem_output_column_explicit": True,
+                },
             ),
         ),
         dose=_dose_table_spec(dose_source),

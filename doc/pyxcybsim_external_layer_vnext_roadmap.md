@@ -812,6 +812,22 @@ Key topics:
 - deterministic collision/overwrite behavior;
 - golden fixture tests.
 
+Phase 5 implementation note:
+
+- table-only PK export artifacts now carry explicit schema metadata
+  (`pyxcybsim.external_pk_export`, schema version `1.0`) and table-column
+  shape metadata in memory and file sidecars;
+- builders reject generated-column and metadata-column collisions with
+  structured `ExternalPKExportDiagnostic` errors instead of silently
+  overwriting table values;
+- NONMEM export builders preserve the declared observation value column when
+  explicitly supplied, while retaining the historical default `DV` behavior;
+- external `.experimentspec` export construction rejects duplicate lowered
+  export artifact names and ambiguous dose table aliases before creating
+  artifacts;
+- R/PKNCA execution, NONMEM control streams, NONMEM execution, BLQ/BLOQ policy,
+  and solver-input reinterpretation remain deferred.
+
 ### External Layer vNext Phase 6 - Real Stochastic Execution Design
 
 Type: design phase; cross-backend.
@@ -917,32 +933,19 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to External Layer vNext Phase 5 - External Export
-Hardening.
+Decision: continue to External Layer vNext Phase 6 - Real Stochastic Execution
+Design.
 
-Rationale: Phase X7 made the X5/X6 materialize-then-bind workflow visible
-through a fake-first script and thin notebook. Phase W4 then added the stable
-wrapper-generation artifact policy required before expression ASTs are rendered
-as Modelica source. Phase X8 added a narrow, opt-in AST-to-Modelica renderer
-that writes deterministic generated wrapper artifacts with explicit unit and
-time-conversion metadata. Phase X9 added fake-first analytic-vs-table review.
-Phase X10 added one optional, guarded real OpenModelica smoke for a reviewed
-generated analytic wrapper artifact. Phase X11 added the fake-first reviewed
-binding contract for caller-owned analytic wrapper artifacts with X8/X9/X10
-provenance. Phase X12 exercised that X11-prepared request path in an optional,
-marked, skip-friendly real OpenModelica smoke for one reviewed binding. Phase
-W5 then made the current scalar override, table-wrapper, table-first
-expression-input, generated-wrapper, review, binding, and optional
-runtime-evidence boundaries tutorial/book ready without changing runtime
-semantics. Phase W6 then opened the fake-first
-`run_external_experiment_spec(...)` gate for `VERSION: 1.2`
-`EXTERNAL_INPUT_TRAJECTORIES`, but only through X5 materialization, X6 explicit
-wrapper binding, and an explicit artifact root. Phase W7 adds optional,
-marked, skip-friendly real OpenModelica evidence for that same W6 table-first
-path while continuing to exclude automatic analytic-wrapper production use.
-The expression-input evidence block is now sufficient for current book/runtime
-traceability, so the roadmap returns to export hardening before any later
-execution bridge.
+Rationale: Phase 5 hardens table-only PKNCA/NONMEM artifacts before any
+optional downstream execution bridge. Export artifacts now carry explicit
+schema metadata, table-shape metadata, no-execution/no-conversion flags,
+generated-column collision diagnostics, duplicate export artifact rejection,
+ambiguous dose table alias rejection, and explicit NONMEM observation
+value-column preservation. The export path remains post-simulation and
+table-only: it does not execute R/PKNCA, NONMEM, FMU, OpenModelica, or
+stochastic population runs, and it does not convert dose tables into solver
+inputs. The next safe roadmap step is therefore design, not implementation, for
+real stochastic execution over already materialized external populations.
 
-Recommended next phase: External Layer vNext Phase 5 - External Export
-Hardening.
+Recommended next phase: External Layer vNext Phase 6 - Real Stochastic
+Execution Design.

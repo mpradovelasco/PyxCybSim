@@ -228,6 +228,21 @@ bridged long table plus an explicit dose source. The current NONMEM path
 builds a NONMEM-compatible observation/dose dataset with explicit observation
 and dose mappings.
 
+The table-only export artifacts expose a small schema contract:
+
+- `schema_id = pyxcybsim.external_pk_export`;
+- `schema_version = 1.0`;
+- `table_contract = post_simulation_table_only`;
+- generated table column lists and row counts in artifact metadata;
+- explicit flags showing that no external tool execution, no unit conversion,
+  and no dose-table-as-solver-input conversion occurred.
+
+Phase 5 hardening rejects ambiguous table shapes before writing or returning
+artifacts: generated columns cannot be overwritten by configured observation
+or metadata columns, duplicate export artifact names are rejected even if a
+caller bypasses source validation, and supplying two different dose tables for
+the same declared dose source is rejected.
+
 This is table-only support:
 
 - no R session is started;

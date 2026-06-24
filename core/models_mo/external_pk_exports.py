@@ -16,6 +16,9 @@ from .external_exports import ExternalExportArtifact, ExternalExportManifest
 
 PKExportSeverity = Literal["info", "warning", "error"]
 PKMissingUnitPolicy = Literal["allow", "diagnostic", "error"]
+EXTERNAL_PK_EXPORT_SCHEMA_ID = "pyxcybsim.external_pk_export"
+EXTERNAL_PK_EXPORT_SCHEMA_VERSION = "1.0"
+EXTERNAL_PK_EXPORT_TABLE_CONTRACT = "post_simulation_table_only"
 
 
 class ExternalPKExportError(ValueError):
@@ -267,6 +270,7 @@ def build_external_pknca_tables(
         table="long_table",
     )
     _require_columns(long_df, spec.metadata_columns, table="long_table")
+    _validate_pknca_export_schema(spec)
 
     concentration = _pknca_concentration_table(long_df, spec)
     dose = _pknca_dose_table(dose_table, spec)
@@ -283,15 +287,23 @@ def build_external_pknca_tables(
     )
     _raise_on_error_diagnostics(diagnostics)
     metadata = {
+        **_base_pk_export_metadata("pknca"),
         "kind": "pknca",
         "observation_variable": spec.observation.source_variable,
         "dose_rows": int(len(dose)),
         "concentration_rows": int(len(concentration)),
         "table_only": True,
+        "unit_conversion_performed": False,
+        "tables": {
+            "pknca_concentration": _table_schema_metadata(concentration),
+            "pknca_dose": _table_schema_metadata(dose),
+        },
     }
     provenance = {
         **dict(spec.provenance),
         "created_by": "core.models_mo.external_pk_exports",
+        "schema_id": EXTERNAL_PK_EXPORT_SCHEMA_ID,
+        "schema_version": EXTERNAL_PK_EXPORT_SCHEMA_VERSION,
         "source": "bridged_external_long_table",
     }
     return ExternalPKNCAExportArtifact(
@@ -320,6 +332,7 @@ def build_external_nonmem_dataset(
         table="long_table",
     )
     _require_columns(long_df, spec.metadata_columns, table="long_table")
+    _validate_nonmem_export_schema(spec)
 
     observation_rows = [_nonmem_observation_rows(long_df, spec, mapping) for mapping in spec.observations]
     observations = pd.concat(observation_rows, ignore_index=True) if observation_rows else pd.DataFrame()
@@ -329,22 +342,41 @@ def build_external_nonmem_dataset(
     all_rows = _sort_events(_dataframe_with_columns(all_rows, columns))
     diagnostics = _unit_diagnostics_from_table(
         all_rows,
-        unit_columns=tuple(column for column in ("DV_UNIT", "TIME_UNIT", "AMT_UNIT", "RATE_UNIT", "DUR_UNIT") if column in all_rows),
+        unit_columns=tuple(
+            column
+            for column in (
+                _nonmem_value_unit_column(spec),
+                "TIME_UNIT",
+                "AMT_UNIT",
+                "RATE_UNIT",
+                "DUR_UNIT",
+            )
+            if column in all_rows
+        ),
         policy=spec.missing_unit_policy,
         table="nonmem_events",
+        value_column_by_unit={_nonmem_value_unit_column(spec): _nonmem_value_column(spec)},
     )
     _raise_on_error_diagnostics(diagnostics)
     metadata = {
+        **_base_pk_export_metadata("nonmem"),
         "kind": "nonmem",
         "observation_variables": [mapping.source_variable for mapping in spec.observations],
+        "observation_value_column": _nonmem_value_column(spec),
         "event_rows": int(len(all_rows)),
         "dose_rows": int(len(dose)),
         "observation_rows": int(len(observations)),
         "table_only": True,
+        "unit_conversion_performed": False,
+        "tables": {
+            "nonmem_events": _table_schema_metadata(all_rows),
+        },
     }
     provenance = {
         **dict(spec.provenance),
         "created_by": "core.models_mo.external_pk_exports",
+        "schema_id": EXTERNAL_PK_EXPORT_SCHEMA_ID,
+        "schema_version": EXTERNAL_PK_EXPORT_SCHEMA_VERSION,
         "source": "bridged_external_long_table",
     }
     return ExternalNONMEMExportArtifact(
@@ -546,6 +578,8 @@ def _nonmem_observation_rows(
     spec: ExternalNONMEMExportSpec,
     mapping: ExternalObservationMapping,
 ) -> pd.DataFrame:
+    value_column = _nonmem_value_column(spec)
+    unit_column = _nonmem_value_unit_column(spec)
     rows = long_df[long_df[spec.variable_column].astype(str) == mapping.source_variable].copy()
     if rows.empty:
         _raise(
@@ -570,7 +604,7 @@ def _nonmem_observation_rows(
             "TIME": rows["_TIME_VALUE"].tolist(),
             "EVID": 0,
             "MDV": 0,
-            "DV": rows["_OBS_VALUE"].tolist(),
+            value_column: rows["_OBS_VALUE"].tolist(),
             "AMT": 0.0,
             "VAR": mapping.analyte or mapping.source_variable,
         }
@@ -578,7 +612,7 @@ def _nonmem_observation_rows(
     if mapping.cmt is not None:
         out["CMT"] = mapping.cmt
     if spec.include_unit_columns:
-        out["DV_UNIT"] = units
+        out[unit_column] = units
         out["TIME_UNIT"] = spec.time_unit
     for column in spec.metadata_columns:
         out[column] = rows[column].tolist()
@@ -606,7 +640,7 @@ def _nonmem_dose_rows(dose_table: pd.DataFrame | None, spec: ExternalNONMEMExpor
             "TIME": time.tolist(),
             "EVID": _event_ids(df, dose_spec),
             "MDV": 1,
-            "DV": pd.NA,
+            _nonmem_value_column(spec): pd.NA,
             "AMT": amount.tolist(),
         }
     )
@@ -710,6 +744,7 @@ def _unit_diagnostics_from_table(
     unit_columns: Sequence[str],
     policy: PKMissingUnitPolicy,
     table: str,
+    value_column_by_unit: Mapping[str, str] | None = None,
 ) -> tuple[ExternalPKExportDiagnostic, ...]:
     if policy == "allow":
         return ()
@@ -726,7 +761,7 @@ def _unit_diagnostics_from_table(
                 )
             )
             continue
-        relevant = _unit_relevance_mask(df, column)
+        relevant = _unit_relevance_mask(df, column, value_column_by_unit=value_column_by_unit)
         missing = relevant & df[column].map(lambda value: _clean_unit(value) is None or _clean_unit(value) == "unknown")
         if bool(missing.any()):
             first = int(df.index[missing][0])
@@ -743,7 +778,12 @@ def _unit_diagnostics_from_table(
     return tuple(diagnostics)
 
 
-def _unit_relevance_mask(df: pd.DataFrame, unit_column: str) -> pd.Series:
+def _unit_relevance_mask(
+    df: pd.DataFrame,
+    unit_column: str,
+    *,
+    value_column_by_unit: Mapping[str, str] | None = None,
+) -> pd.Series:
     value_column_by_unit = {
         "CONC_UNIT": "CONC",
         "DV_UNIT": "DV",
@@ -751,6 +791,7 @@ def _unit_relevance_mask(df: pd.DataFrame, unit_column: str) -> pd.Series:
         "AMT_UNIT": "AMT",
         "RATE_UNIT": "RATE",
         "DUR_UNIT": "DUR",
+        **dict(value_column_by_unit or {}),
     }
     value_column = value_column_by_unit.get(unit_column)
     if value_column is None or value_column not in df:
@@ -817,12 +858,12 @@ def _nonmem_columns(
     observations: pd.DataFrame,
 ) -> tuple[str, ...]:
     combined_columns = set(dose.columns).union(observations.columns)
-    columns = ["ID", "TIME", "EVID", "MDV", "DV", "AMT"]
+    columns = ["ID", "TIME", "EVID", "MDV", _nonmem_value_column(spec), "AMT"]
     for column in ("RATE", "DUR", "CMT", "II", "ADDL", "SS", "ROUTE", "FORMULATION", "VAR"):
         if column in combined_columns:
             columns.append(column)
     if spec.include_unit_columns:
-        for column in ("DV_UNIT", "TIME_UNIT", "AMT_UNIT", "RATE_UNIT", "DUR_UNIT"):
+        for column in (_nonmem_value_unit_column(spec), "TIME_UNIT", "AMT_UNIT", "RATE_UNIT", "DUR_UNIT"):
             if column in combined_columns:
                 columns.append(column)
     columns.extend(spec.metadata_columns)
@@ -862,6 +903,155 @@ def _clean_unit(value: Any) -> str | None:
 def _validate_policy(policy: str) -> None:
     if policy not in {"allow", "diagnostic", "error"}:
         raise ValueError("missing_unit_policy must be 'allow', 'diagnostic', or 'error'.")
+
+
+def _validate_pknca_export_schema(spec: ExternalPKNCAExportSpec) -> None:
+    concentration_reserved = ["ID", "TIME", "VAR"]
+    if spec.include_unit_columns:
+        concentration_reserved.extend(["CONC_UNIT", "TIME_UNIT"])
+    _raise_if_column_collision(
+        spec.concentration_column,
+        concentration_reserved,
+        table="pknca_concentration",
+        role="concentration_column",
+    )
+    _raise_metadata_column_collisions(
+        spec.metadata_columns,
+        (*concentration_reserved, spec.concentration_column),
+        table="pknca_concentration",
+    )
+
+    dose_reserved = ["ID", "TIME", "DOSE", "RATE", "DUR", "ROUTE", "FORMULATION"]
+    if spec.include_unit_columns:
+        dose_reserved.extend(["TIME_UNIT", "DOSE_UNIT", "RATE_UNIT", "DUR_UNIT"])
+    _raise_metadata_column_collisions(spec.metadata_columns, dose_reserved, table="pknca_dose")
+    if spec.dose is not None:
+        _raise_metadata_column_collisions(spec.dose.metadata_columns, dose_reserved, table="pknca_dose")
+
+
+def _validate_nonmem_export_schema(spec: ExternalNONMEMExportSpec) -> None:
+    value_column = _nonmem_value_column(spec)
+    unit_column = _nonmem_value_unit_column(spec)
+    reserved = [
+        "ID",
+        "TIME",
+        "EVID",
+        "MDV",
+        "AMT",
+        "RATE",
+        "DUR",
+        "CMT",
+        "II",
+        "ADDL",
+        "SS",
+        "ROUTE",
+        "FORMULATION",
+        "VAR",
+    ]
+    if spec.include_unit_columns:
+        reserved.extend([unit_column, "TIME_UNIT", "AMT_UNIT", "RATE_UNIT", "DUR_UNIT"])
+    _raise_if_column_collision(
+        value_column,
+        reserved,
+        table="nonmem_events",
+        role="observation output_column",
+    )
+    _raise_metadata_column_collisions(
+        spec.metadata_columns,
+        (*reserved, value_column),
+        table="nonmem_events",
+    )
+    if spec.dose is not None:
+        _raise_metadata_column_collisions(
+            spec.dose.metadata_columns,
+            (*reserved, value_column),
+            table="nonmem_events",
+        )
+
+
+def _nonmem_value_column(spec: ExternalNONMEMExportSpec) -> str:
+    columns = tuple(dict.fromkeys(mapping.output_column for mapping in spec.observations))
+    if len(columns) != 1:
+        diagnostic = ExternalPKExportDiagnostic(
+            code="ambiguous_observation_value_column",
+            message="NONMEM export observations must share one output value column.",
+            table="nonmem_events",
+            column=", ".join(columns),
+        )
+        raise ExternalPKExportError(diagnostic.message, diagnostics=(diagnostic,))
+    if columns == ("CONC",) and not any(
+        mapping.metadata.get("nonmem_output_column_explicit") for mapping in spec.observations
+    ):
+        return "DV"
+    return columns[0]
+
+
+def _nonmem_value_unit_column(spec: ExternalNONMEMExportSpec) -> str:
+    value_column = _nonmem_value_column(spec)
+    return "DV_UNIT" if value_column == "DV" else f"{value_column}_UNIT"
+
+
+def _raise_if_column_collision(
+    column: str,
+    reserved_columns: Sequence[str],
+    *,
+    table: str,
+    role: str,
+) -> None:
+    if column in set(reserved_columns):
+        _raise(
+            "output_column_collision",
+            f"{table} {role} {column!r} collides with a generated export column.",
+            table=table,
+            column=column,
+        )
+
+
+def _raise_metadata_column_collisions(
+    metadata_columns: Sequence[str],
+    generated_columns: Sequence[str],
+    *,
+    table: str,
+) -> None:
+    duplicates = _duplicates(metadata_columns)
+    if duplicates:
+        column = sorted(duplicates)[0]
+        _raise(
+            "duplicate_metadata_column",
+            f"{table} metadata column {column!r} is declared more than once.",
+            table=table,
+            column=column,
+        )
+    generated = set(generated_columns)
+    for column in metadata_columns:
+        if column in generated:
+            _raise(
+                "metadata_column_collision",
+                f"{table} metadata column {column!r} collides with a generated export column.",
+                table=table,
+                column=column,
+            )
+
+
+def _base_pk_export_metadata(kind: str) -> dict[str, Any]:
+    return {
+        "schema_id": EXTERNAL_PK_EXPORT_SCHEMA_ID,
+        "schema_version": EXTERNAL_PK_EXPORT_SCHEMA_VERSION,
+        "artifact_family": "external_pk_export",
+        "table_contract": EXTERNAL_PK_EXPORT_TABLE_CONTRACT,
+        "kind": kind,
+        "external_tool_execution": False,
+        "r_execution_performed": False,
+        "nonmem_execution_performed": False,
+        "dose_tables_used_as_solver_inputs": False,
+    }
+
+
+def _table_schema_metadata(table: pd.DataFrame) -> dict[str, Any]:
+    return {
+        "row_count": int(len(table)),
+        "columns": tuple(str(column) for column in table.columns),
+    }
 
 
 def _duplicates(values: Sequence[str] | Any) -> set[str]:
@@ -938,6 +1128,9 @@ __all__ = [
     "ExternalPKExportError",
     "ExternalPKNCAExportArtifact",
     "ExternalPKNCAExportSpec",
+    "EXTERNAL_PK_EXPORT_SCHEMA_ID",
+    "EXTERNAL_PK_EXPORT_SCHEMA_VERSION",
+    "EXTERNAL_PK_EXPORT_TABLE_CONTRACT",
     "build_external_nonmem_dataset",
     "build_external_pknca_tables",
     "external_pk_export_paths",

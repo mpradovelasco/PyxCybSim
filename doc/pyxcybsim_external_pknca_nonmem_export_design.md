@@ -565,6 +565,21 @@ Diagnostics and validation:
   `ExternalPKExportDiagnostic` and `ExternalPKExportError`;
 - diagnostics are serializable and included in file sidecars.
 
+vNext Phase 5 hardening adds:
+
+- `schema_id = pyxcybsim.external_pk_export`, `schema_version = 1.0`, and
+  `table_contract = post_simulation_table_only` metadata on table-only
+  artifacts;
+- explicit metadata flags that no R/PKNCA/NONMEM execution, unit conversion,
+  or dose-table-as-solver-input conversion occurred;
+- table row-count and column-list metadata for generated PKNCA/NONMEM tables;
+- rejection of generated-column and metadata-column collisions before table
+  values can be overwritten;
+- preservation of an explicitly declared NONMEM observation value column while
+  retaining the historical direct-builder default `DV`;
+- `.experimentspec` export artifact collision checks and ambiguous dose table
+  alias rejection.
+
 File artifacts:
 
 - PKNCA: `pknca_concentration.csv`, `pknca_dose.csv`,

@@ -857,9 +857,10 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to a reviewed analytic-wrapper binding contract only after
-the deterministic wrapper artifact policy, the X8 analytic renderer, the X9
-equivalence review harness, and the X10 optional runtime smoke exist.
+Decision: continue to an optional guarded reviewed-binding runtime smoke only
+after the deterministic wrapper artifact policy, the X8 analytic renderer, the
+X9 equivalence review harness, the X10 optional runtime smoke, and the X11
+reviewed-binding contract exist.
 
 Rationale: Phase X7 made the X5/X6 materialize-then-bind workflow visible
 through a fake-first script and thin notebook. Phase W4 then added the stable
@@ -872,11 +873,14 @@ current table-first execution contract. Phase X9 added that fake-first review
 harness for approved smooth cases without a runtime dependency. Phase X10 then
 added one optional, guarded real OpenModelica smoke for a reviewed generated
 analytic wrapper artifact, still without automatic registry binding or
-`.experimentspec` execution. The next expression-input phase should therefore
-define a fake-first reviewed binding contract for caller-owned analytic wrapper
-artifacts with X8/X9/X10 provenance, preparing inspectable Direct OM
-request/case metadata without making analytic wrappers the default runtime
-path.
+`.experimentspec` execution. Phase X11 added the fake-first reviewed binding
+contract for caller-owned analytic wrapper artifacts with X8/X9/X10
+provenance, preparing inspectable Direct OM request/case metadata without
+executing OpenModelica or making analytic wrappers the default runtime path.
+The next expression-input phase should therefore exercise that X11-prepared
+request path in an optional, marked, skip-friendly real OpenModelica smoke for
+one reviewed binding, while keeping generated wrappers unregistered and
+`.experimentspec` automatic runtime execution blocked.
 
-Recommended next phase: External Layer vNext Phase X11 - Reviewed Analytic
-Wrapper Binding Contract.
+Recommended next phase: External Layer vNext Phase X12 - Guarded Reviewed
+Binding Runtime Smoke.

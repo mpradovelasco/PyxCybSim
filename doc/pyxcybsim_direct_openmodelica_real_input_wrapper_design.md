@@ -5,9 +5,9 @@ Phase 2R/2C hardening updates, Phase W0 wrapper/table contract audit, and
 Phase W1/W2 wrapper registry and first-class Direct OM binding, Phase W4
 deterministic generated-wrapper artifacts, Phase X8 optional analytic wrapper
 generation, Phase X9 fake-first analytic wrapper equivalence review, Phase X10
-guarded analytic wrapper runtime smoke, plus Phase 3 parallel-safety design and
-Phase 4 fake-first parallel-safety
-prototype.
+guarded analytic wrapper runtime smoke, Phase X11 reviewed analytic wrapper
+binding contract, plus Phase 3 parallel-safety design and Phase 4 fake-first
+parallel-safety prototype.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
 wrapper model. Phase 2C adds that guarded real backend smoke for a tiny generic
@@ -98,8 +98,11 @@ the later X1/W6 `.experimentspec` design:
   rendered from trusted inert expression ASTs, with explicit unit normalization
   and time-conversion metadata. These artifacts are still review artifacts:
   X9 can produce fake-first analytic-vs-table review reports for approved
-  smooth cases, but the generated artifacts and review reports do not register
-  themselves, bind to Direct OM cases, or execute OpenModelica.
+  smooth cases, X10 can produce optional guarded runtime-smoke evidence for one
+  reviewed artifact, and X11 can prepare explicit reviewed Direct OM
+  case/request metadata. These artifacts, reports, smoke results, and reviewed
+  bindings still do not register themselves, bind `.experimentspec`
+  declarations, or authorize automatic production execution.
 - Model-specific wrapper policy: each wrapper spec must record target
   `modelica_class`, wrapper class, source path/version, expected connector or
   input contract, wrapper parameters, table semantics, result mappings, and
@@ -206,6 +209,35 @@ X10 intentionally does not:
   or `.experimentspec` runtime rejection for expression inputs;
 - claim coverage for discontinuous, eventful, ZOH, branch-like, or
   unit-ambiguous expressions.
+
+## Phase X11 Reviewed Analytic Wrapper Binding Contract Result
+
+Phase X11 adds:
+
+```text
+core/models_mo/expression_wrapper_binding.py
+tests/test_om_expression_wrapper_binding.py
+```
+
+The X11 helper validates a caller-owned reviewed analytic wrapper bundle before
+preparing Direct OM metadata. The bundle must include X8 generated artifact
+metadata, a passing X9 equivalence-review report, and may include X10
+runtime-smoke evidence. X11 checks wrapper class, output variable, source and
+Modelica time units, output unit, unit-normalization factors, manifest/checksum
+paths, generated-source flags, X9 validation-only flags, and optional X10
+pass/skip consistency. When valid, it prepares an `OMExternalCaseSpec` and
+`OMSimulationRequest` that load the generated wrapper package explicitly and
+carry the full reviewed-binding provenance in metadata.
+
+X11 intentionally does not:
+
+- execute OpenModelica;
+- register generated analytic wrappers;
+- bind generated analytic wrappers to `.experimentspec` declarations;
+- make analytic wrappers the default execution path;
+- change X5 table materialization, X6 table-wrapper binding, Direct OM
+  sequential execution, or `.experimentspec` runtime rejection for expression
+  inputs.
 
 ## Phase W1 Wrapper Registry IR Result
 

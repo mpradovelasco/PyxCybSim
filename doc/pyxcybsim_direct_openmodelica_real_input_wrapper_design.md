@@ -7,7 +7,8 @@ deterministic generated-wrapper artifacts, Phase X8 optional analytic wrapper
 generation, Phase X9 fake-first analytic wrapper equivalence review, Phase X10
 guarded analytic wrapper runtime smoke, Phase X11 reviewed analytic wrapper
 binding contract, Phase X12 guarded reviewed binding runtime smoke, Phase W5
-tutorial/book-ready wrapper example consolidation, plus Phase 3
+tutorial/book-ready wrapper example consolidation, Phase W6 optional
+`.experimentspec` integration gate, plus Phase 3
 parallel-safety design and Phase 4 fake-first parallel-safety prototype.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
@@ -280,15 +281,31 @@ the full test suite:
 |---|---|---|
 | Scalar override | `direct_om_bicmpk_dose_override_demo.py` | Simulates the original class and changes scalar parameters only. |
 | Explicit wrapper/table input | `direct_om_combitimetable_wrapper_demo.py` | Simulates an explicit wrapper class and binds table-file parameters. |
-| Table-first expression input | `external_expression_input_trajectory_wrapper_demo.py` | Materializes expression-input tables and prepares explicit wrapper binding; automatic `.experimentspec` runtime remains blocked. |
+| Table-first expression input | `external_expression_input_trajectory_wrapper_demo.py` | Materializes expression-input tables, prepares explicit wrapper binding, and after W6 exercises `run_external_experiment_spec(...)` through the fake-first X5/X6 gate with explicit artifact ownership. |
 | Generated analytic wrapper | `direct_om_analytic_expression_wrapper_demo.py` | Writes X8/X9 artifacts and optional X10 runtime evidence for one smooth reviewed path. |
 | Reviewed analytic wrapper binding | `direct_om_reviewed_expression_wrapper_binding_demo.py` | Prepares X11 binding and optional X12 runtime evidence for one reviewed request. |
 
 The examples now print stable fields such as `TUTORIAL_PATH`,
 `ORIGINAL_MODELICA_CLASS`, `SIMULATED_MODELICA_CLASS`, wrapper or generated
 package path, output variable, report path where relevant, and
-`RUNTIME_EVIDENCE_STATUS`. W5 intentionally does not add backend semantics,
-register generated wrappers, or enable automatic `.experimentspec` execution.
+`RUNTIME_EVIDENCE_STATUS`. W5 intentionally does not add backend semantics or
+register generated wrappers. W6 adds only the narrow fake-first
+`.experimentspec` table-first integration gate; generated analytic wrappers
+remain separate and unregistered.
+
+## Phase W6 `.experimentspec` Table-First Integration Result
+
+Phase W6 updates `run_external_experiment_spec(...)` so a validated/lowered
+`VERSION: 1.2 EXTERNAL_INPUT_TRAJECTORIES` spec can execute through the
+existing X5/X6 materialize-then-bind path when the caller supplies
+`external_input_output_dir` or the spec declares `EXTERNAL_RUNTIME
+working_directory`. The branch writes caller/runtime-owned `modelica_text`
+tables, binds them to `CombiTimeTableSmoke.TableSignal`, and invokes the
+existing Direct OM runner abstraction or an injected fake runner.
+
+W6 does not change parser grammar, add `EXTERNAL_INPUTS`, enable external
+`DYNAMIC_INPUT`, register generated wrappers, make analytic wrappers the
+default path, or require OpenModelica in sandbox validation.
 
 ## Phase W1 Wrapper Registry IR Result
 

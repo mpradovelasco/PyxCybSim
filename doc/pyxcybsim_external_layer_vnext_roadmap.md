@@ -728,14 +728,40 @@ Implemented scope:
   `CombiTimeTableSmoke.TableSignal` wrapper request path, and inspects the
   generated `inputFileName`/`inputTableName` overrides through a fake Direct OM
   runner;
-- the tutorial demonstrates that `run_external_experiment_spec(...)` still
-  rejects specs containing `EXTERNAL_INPUT_TRAJECTORIES` until callers
-  explicitly materialize and bind tables;
+- after Phase W6, the tutorial also demonstrates the fake-first
+  `run_external_experiment_spec(...)` integration gate that materializes and
+  binds tables internally when the caller supplies an explicit artifact root;
 - no OpenModelica mandatory execution, wrapper generation, parser grammar
-  change, automatic `.experimentspec` runtime execution, external
+  change, broad `.experimentspec` runtime execution, external
   `EXTERNAL_INPUTS`, external `DYNAMIC_INPUT`, PyFMI/FMU trajectories,
   R/PKNCA, NONMEM, internal input compilation coupling, or real Direct OM
   parallel execution was added.
+
+### External Layer vNext Phase W6 - Optional `.experimentspec` Integration Gate
+
+Type: fake-first runtime integration phase; external `.experimentspec` path.
+
+Objective: open only the table-first `VERSION: 1.2`
+`EXTERNAL_INPUT_TRAJECTORIES` execution gate through X5 materialization and X6
+explicit wrapper binding.
+
+Status: implemented.
+
+Implemented scope:
+
+- added an optional `external_input_output_dir` parameter to
+  `run_external_experiment_spec(...)` and `run_external_experiment_spec_file(...)`;
+- specs with `EXTERNAL_INPUT_TRAJECTORIES` require that explicit output root
+  or `EXTERNAL_RUNTIME working_directory` before table artifacts are written;
+- the runner branch materializes deterministic `modelica_text` tables through
+  the X5 helper, binds them through the X6 explicit wrapper helper, then runs
+  the resulting Direct OM wrapper case through the existing runner abstraction
+  or an injected fake runner;
+- request-visible `inputFileName` and `inputTableName` overrides and wrapper
+  metadata remain inspectable in the `OMSimulationRequest`;
+- W6 does not change parser grammar, add `EXTERNAL_INPUTS`, add external
+  `DYNAMIC_INPUT`, register generated wrappers, make analytic wrappers the
+  default path, or require OpenModelica in sandbox validation.
 
 ### External Layer vNext Phase 5 - External Export Hardening
 
@@ -857,8 +883,8 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to the optional `.experimentspec` integration gate after
-the tutorial/book-ready wrapper example consolidation.
+Decision: continue to a guarded real OpenModelica smoke for the W6
+`.experimentspec` table-first integration gate.
 
 Rationale: Phase X7 made the X5/X6 materialize-then-bind workflow visible
 through a fake-first script and thin notebook. Phase W4 then added the stable
@@ -874,9 +900,13 @@ marked, skip-friendly real OpenModelica smoke for one reviewed binding. Phase
 W5 then made the current scalar override, table-wrapper, table-first
 expression-input, generated-wrapper, review, binding, and optional
 runtime-evidence boundaries tutorial/book ready without changing runtime
-semantics. The next expression-input phase can therefore consider the optional
-`.experimentspec` integration gate for the table-first materialize-then-bind
-path while continuing to exclude automatic analytic-wrapper production use.
+semantics. Phase W6 then opened the fake-first
+`run_external_experiment_spec(...)` gate for `VERSION: 1.2`
+`EXTERNAL_INPUT_TRAJECTORIES`, but only through X5 materialization, X6 explicit
+wrapper binding, and an explicit artifact root. The next expression-input
+phase can therefore add optional, marked, skip-friendly real OpenModelica
+evidence for that same W6 table-first path while continuing to exclude
+automatic analytic-wrapper production use.
 
-Recommended next phase: External Layer vNext Phase W6 - Optional
-`.experimentspec` Integration Gate.
+Recommended next phase: External Layer vNext Phase W7 - Guarded
+`.experimentspec` Table-First Runtime Smoke.

@@ -293,18 +293,66 @@ def test_run_external_direct_om_spec_builds_single_om_request_without_real_backe
     assert result.outcome.backend_name == "fake-om"
 
 
-def test_run_external_expression_input_spec_stops_before_runtime_binding() -> None:
+def test_run_external_expression_input_spec_requires_explicit_artifact_root() -> None:
     called = False
 
     def fake_om_runner(_request: OMSimulationRequest):
         nonlocal called
         called = True
-        raise AssertionError("expression-input specs must not reach runtime in X4")
+        raise AssertionError("expression-input specs must not reach runtime without artifacts")
 
-    with pytest.raises(ExperimentSpecExternalExecutionError, match="runtime execution"):
+    with pytest.raises(ExperimentSpecExternalExecutionError, match="external_input_output_dir"):
         run_external_experiment_spec(OM_V12_INPUT_SPEC, om_runner=fake_om_runner)
 
     assert called is False
+
+
+def test_run_external_expression_input_spec_materializes_binds_and_runs_fake_om(
+    tmp_path,
+) -> None:
+    captured: dict[str, OMSimulationRequest] = {}
+
+    def fake_om_runner(request: OMSimulationRequest):
+        captured["request"] = request
+        variable = request.variables[0]
+        return _outcome(
+            (
+                ExternalVariableRef(
+                    external_name=variable.name,
+                    name=variable.output_name,
+                    role=variable.role,
+                    unit=variable.unit,
+                    provenance={"unit_source": variable.unit_source},
+                ),
+            ),
+            backend_name="fake-om",
+        )
+
+    result = run_external_experiment_spec(
+        OM_V12_INPUT_SPEC,
+        om_runner=fake_om_runner,
+        external_input_output_dir=tmp_path,
+    )
+
+    request = captured["request"]
+    assert request.model_class == "CombiTimeTableSmoke.TableSignal"
+    assert request.parameter_overrides["inputTableName"] == "u_in"
+    table_file = request.parameter_overrides["inputFileName"]
+    assert table_file.endswith("ExternalExpressionInput_input_u_in.txt")
+    assert (tmp_path / "tables" / "ExternalExpressionInput_input_u_in.txt").is_file()
+    assert request.metadata["external_input_trajectories_bound"] is True
+    assert request.metadata["modelica_wrapper"]["binding_kind"] == (
+        "explicit_table_file_wrapper"
+    )
+    assert result.outcome is not None
+    assert result.outcome.backend_name == "fake-om"
+    assert result.provenance["external_input_trajectory_integration_phase"] == (
+        "External Layer vNext Phase W6"
+    )
+    assert result.provenance["external_input_trajectory_parameter_overrides"][
+        "inputTableName"
+    ] == "u_in"
+    assert result.provenance["generated_wrapper_auto_binding"] is False
 
 
 def test_external_export_requires_explicit_dose_table_at_execution_time() -> None:

@@ -316,18 +316,59 @@ def test_materialize_external_expression_input_requires_simulation_grid(tmp_path
         materialize_external_input_trajectory_tables(lowered, directory=tmp_path)
 
 
-def test_run_external_expression_input_spec_still_stops_before_runtime_binding() -> None:
-    called = False
+def test_run_external_expression_input_spec_uses_x5_x6_w6_runner_gate(
+    tmp_path: Path,
+) -> None:
+    captured: dict[str, OMSimulationRequest] = {}
 
-    def fake_om_runner(_request: OMSimulationRequest):
-        nonlocal called
-        called = True
-        raise AssertionError("expression-input specs must not reach runtime in X5")
+    def fake_om_runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+        captured["request"] = request
+        variable = request.variables[0]
+        return ExternalSimulationOutcome(
+            t=request.output_times,
+            values={variable.output_name: tuple(float(i) for i, _ in enumerate(request.output_times))},
+            variables=(
+                ExternalVariableRef(
+                    external_name=variable.name,
+                    name=variable.output_name,
+                    role=variable.role,
+                    unit=variable.unit,
+                    required=variable.required,
+                ),
+            ),
+            model=ExternalModelRef(
+                name=request.model_class,
+                backend_family="openmodelica",
+                source_model_name=request.model_class,
+            ),
+            backend_name="fake-om",
+            provenance={"fake_runner": True},
+        )
 
-    with pytest.raises(ExperimentSpecExternalExecutionError, match="runtime execution"):
-        run_external_experiment_spec(OM_V12_INPUT_SPEC, om_runner=fake_om_runner)
+    result = run_external_experiment_spec(
+        OM_V12_INPUT_SPEC,
+        om_runner=fake_om_runner,
+        external_input_output_dir=tmp_path,
+    )
 
-    assert called is False
+    request = captured["request"]
+    assert request.model_class == "CombiTimeTableSmoke.TableSignal"
+    assert request.parameter_overrides["inputTableName"] == "u_in"
+    assert request.parameter_overrides["inputFileName"].endswith(
+        "ExternalExpressionInput_input_u_in.txt"
+    )
+    assert request.metadata["external_input_trajectories_bound"] is True
+    assert request.provenance["binding_phase"] == "External Layer vNext Phase X6"
+    assert result.provenance["external_input_trajectory_integration_phase"] == (
+        "External Layer vNext Phase W6"
+    )
+    assert result.provenance["external_input_trajectory_materialization_phase"] == (
+        "External Layer vNext Phase X5"
+    )
+    assert result.provenance["external_input_trajectory_binding_phase"] == (
+        "External Layer vNext Phase X6"
+    )
+    assert result.success
 
 
 def test_materialize_external_expression_input_omits_specs_without_trajectories(tmp_path: Path) -> None:
@@ -345,15 +386,20 @@ def test_external_expression_input_wrapper_demo_materializes_and_binds(
 
     assert summary.validated is True
     assert summary.lowered_input_count == 1
-    assert summary.automatic_runtime_blocked is True
-    assert "materialization" in summary.automatic_runtime_error
+    assert summary.automatic_runtime_blocked is False
+    assert summary.automatic_runtime_error == ""
     assert summary.binding.wrapper_spec_id == "combitimetable_smoke.table_signal"
     assert summary.binding.request_model_class == "CombiTimeTableSmoke.TableSignal"
     assert summary.binding.parameter_overrides["inputTableName"] == "u_in"
     assert summary.binding.parameter_overrides["inputFileName"].endswith(
         "external_expression_input_wrapper_demo_input_u_in.txt"
     )
-    assert summary.fake_runner_seen_overrides == summary.binding.parameter_overrides
+    assert summary.fake_runner_seen_overrides["inputTableName"] == (
+        summary.binding.parameter_overrides["inputTableName"]
+    )
+    assert summary.fake_runner_seen_overrides["inputFileName"].endswith(
+        "ExternalExpressionInputWrapperDemo_input_u_in.txt"
+    )
     assert summary.materialized[0].table_file.is_file()
     assert summary.materialized[0].table_name == "u_in"
     assert summary.materialized[0].sample_count == 25
@@ -374,18 +420,20 @@ def test_external_expression_input_wrapper_demo_main_reports_fake_first(
     assert "External expression-input trajectory wrapper tutorial" in output
     assert "RESULT=PASSED" in output
     assert (
-        "CLASSIFICATION=fake-first external expression input table materialization "
-        "and wrapper binding"
+        "CLASSIFICATION=fake-first external expression input .experimentspec "
+        "integration gate"
     ) in output
     assert (
-        "TUTORIAL_PATH=table-first expression input -> explicit wrapper/table binding"
+        "TUTORIAL_PATH=.experimentspec expression input -> table materialization "
+        "-> explicit wrapper/table binding"
         in output
     )
     assert "OUTPUT_VARIABLE=y" in output
     assert "REPORT_PATH=not_applicable_no_runtime_report" in output
     assert "RUNTIME_EVIDENCE_STATUS=not_applicable_fake_first" in output
     assert "FAKE_RUNNER_BACKEND=fake-om" in output
-    assert "AUTOMATIC_RUNTIME_BLOCKED=true" in output
+    assert "AUTOMATIC_RUNTIME_BLOCKED=false" in output
+    assert "RUN_EXTERNAL_EXPERIMENT_SPEC_W6_EXECUTED=true" in output
     assert "ORIGINAL_MODELICA_CLASS=None" in output
     assert "SIMULATED_MODELICA_CLASS=CombiTimeTableSmoke.TableSignal" in output
     assert "WRAPPER_CLASS=CombiTimeTableSmoke.TableSignal" in output

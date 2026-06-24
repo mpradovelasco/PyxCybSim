@@ -5,9 +5,8 @@ The script demonstrates the Phase X5/X6 path:
 ``VERSION: 1.2 EXTERNAL_INPUT_TRAJECTORIES -> validated/lowered external spec
 -> deterministic modelica_text table -> explicit Direct OM wrapper request``.
 
-It does not execute OpenModelica, generate Modelica source, or make
-``run_external_experiment_spec(...)`` execute expression-input specs
-automatically.
+It uses a fake Direct OM runner for the Phase W6 ``run_external_experiment_spec``
+integration gate. It does not execute OpenModelica or generate Modelica source.
 """
 
 from __future__ import annotations
@@ -25,7 +24,6 @@ from core.models_mo.external_adapter import (
 )
 from core.models_mo.om_external_runner import (
     om_external_case_to_request,
-    run_om_external_case_spec,
 )
 from core.models_mo.om_runtime import OMSimulationRequest
 from core.scenarios.experiment_specs import (
@@ -44,9 +42,12 @@ from core.scenarios.experiment_specs.parser import parse_experiment_spec
 DEMO_NAME = "ExternalExpressionInputWrapperDemo"
 CASE_ID = "external_expression_input_wrapper_demo"
 DEMO_CLASSIFICATION = (
-    "fake-first external expression input table materialization and wrapper binding"
+    "fake-first external expression input .experimentspec integration gate"
 )
-TUTORIAL_PATH = "table-first expression input -> explicit wrapper/table binding"
+TUTORIAL_PATH = (
+    ".experimentspec expression input -> table materialization -> "
+    "explicit wrapper/table binding"
+)
 OUTPUT_VARIABLE = "y"
 REPORT_PATH_LABEL = "not_applicable_no_runtime_report"
 DEFAULT_OUTPUT_DIR = (
@@ -132,6 +133,7 @@ class ExpressionInputWrapperDemoSummary:
     binding: WrapperBindingSummary
     automatic_runtime_blocked: bool
     automatic_runtime_error: str
+    runner_integration_executed: bool
     fake_runner_seen_overrides: dict[str, Any]
     fake_runner_backend: str
     table_preview: tuple[str, ...]
@@ -173,20 +175,22 @@ def prepare_demo(
         case_id=case_id,
     )
     request = om_external_case_to_request(bound.case)
-    fake_outcome = run_om_external_case_spec(bound.case, runner=_fake_om_runner)
-
     automatic_runtime_blocked = False
     automatic_runtime_error = ""
+    runner_integration_executed = False
     try:
-        run_external_experiment_spec(spec_text, om_runner=_fake_om_runner)
-    except ExperimentSpecExternalExecutionError as exc:
+        runner_result = run_external_experiment_spec(
+            spec_text,
+            om_runner=_fake_om_runner,
+            external_input_output_dir=output_root / "runner",
+        )
+        if runner_result.outcome is None:
+            raise RuntimeError("W6 fake runner did not produce an outcome.")
+        fake_outcome = runner_result.outcome
+        runner_integration_executed = True
+    except ExperimentSpecExternalExecutionError as exc:  # pragma: no cover - defensive
         automatic_runtime_blocked = True
         automatic_runtime_error = str(exc)
-    else:  # pragma: no cover - defensive guard for tutorial contract drift
-        raise RuntimeError(
-            "run_external_experiment_spec unexpectedly executed a VERSION: 1.2 "
-            "expression-input spec."
-        )
 
     return ExpressionInputWrapperDemoSummary(
         output_dir=output_root,
@@ -196,6 +200,7 @@ def prepare_demo(
         binding=_binding_summary(bound, request),
         automatic_runtime_blocked=automatic_runtime_blocked,
         automatic_runtime_error=automatic_runtime_error,
+        runner_integration_executed=runner_integration_executed,
         fake_runner_seen_overrides=dict(fake_outcome.provenance["seen_parameter_overrides"]),
         fake_runner_backend=fake_outcome.backend_name,
         table_preview=_table_preview(materialized),
@@ -303,6 +308,10 @@ def _print_summary(summary: ExpressionInputWrapperDemoSummary) -> None:
     print(f"FAKE_RUNNER_BACKEND={summary.fake_runner_backend}")
     print(f"AUTOMATIC_RUNTIME_BLOCKED={str(summary.automatic_runtime_blocked).lower()}")
     print(f"AUTOMATIC_RUNTIME_ERROR={summary.automatic_runtime_error}")
+    print(
+        "RUN_EXTERNAL_EXPERIMENT_SPEC_W6_EXECUTED="
+        f"{str(summary.runner_integration_executed).lower()}"
+    )
     binding = summary.binding
     print(f"WRAPPER_SPEC_ID={binding.wrapper_spec_id}")
     print(f"DECLARED_MODELICA_CLASS={binding.declared_modelica_class}")

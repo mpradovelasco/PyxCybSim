@@ -36,6 +36,7 @@ from core.models_mo.external_pk_exports import (
 )
 from core.models_mo.external_runner import run_fmu_external
 from core.models_mo.om_runtime import OMVariableRequest, OMSimulationRequest, run_om_external
+from core.models_mo.om_external_runner import run_om_external_case_spec
 
 from .diagnostics import ExperimentSpecError, ExperimentSpecValidationError
 from .ir import (
@@ -341,6 +342,7 @@ def run_external_experiment_spec(
     validate: bool = True,
     fmu_runner: FMURunner | None = None,
     om_runner: OMRunner | None = None,
+    external_input_output_dir: str | Path | None = None,
     dose_tables: Mapping[str, pd.DataFrame] | None = None,
     build_dataset: bool = True,
     build_exports: bool = True,
@@ -348,14 +350,15 @@ def run_external_experiment_spec(
     """Execute exactly one declared external model run through explicit external contracts."""
 
     lowered = prepare_external_experiment(spec_or_text, source_name=source_name, validate=validate)
+    runtime_provenance: dict[str, Any] = {}
     if lowered.input_trajectories:
-        raise ExperimentSpecExternalExecutionError(
-            "External input trajectories require explicit Phase X5 materialization "
-            "and Phase X6 wrapper binding before runtime execution. Use "
-            "materialize_external_input_trajectory_tables(...) and "
-            "bind_materialized_external_input_trajectory_tables_to_om_case(...)."
+        outcome, runtime_provenance = _run_om_with_materialized_input_trajectories(
+            lowered,
+            runner=om_runner,
+            output_dir=external_input_output_dir,
         )
-    outcome = _run_single_external(lowered, fmu_runner=fmu_runner, om_runner=om_runner)
+    else:
+        outcome = _run_single_external(lowered, fmu_runner=fmu_runner, om_runner=om_runner)
     dataset_artifact = (
         _build_default_dataset_artifact(lowered, outcome) if build_dataset else None
     )
@@ -383,6 +386,7 @@ def run_external_experiment_spec(
         diagnostics=diagnostics,
         provenance={
             **dict(lowered.provenance),
+            **runtime_provenance,
             "entry_point": "run_external_experiment_spec",
             "single_run_only": True,
         },
@@ -395,6 +399,7 @@ def run_external_experiment_spec_file(
     validate: bool = True,
     fmu_runner: FMURunner | None = None,
     om_runner: OMRunner | None = None,
+    external_input_output_dir: str | Path | None = None,
     dose_tables: Mapping[str, pd.DataFrame] | None = None,
     build_dataset: bool = True,
     build_exports: bool = True,
@@ -407,6 +412,7 @@ def run_external_experiment_spec_file(
         validate=validate,
         fmu_runner=fmu_runner,
         om_runner=om_runner,
+        external_input_output_dir=external_input_output_dir,
         dose_tables=dose_tables,
         build_dataset=build_dataset,
         build_exports=build_exports,
@@ -634,6 +640,81 @@ def _run_single_external(
         return _run_om(lowered, runner=om_runner or run_om_external)
     raise ExperimentSpecExternalExecutionError(
         f"Unsupported external backend {lowered.model.backend!r}."
+    )
+
+
+def _run_om_with_materialized_input_trajectories(
+    lowered: LoweredExternalExperiment,
+    *,
+    runner: OMRunner | None,
+    output_dir: str | Path | None,
+) -> tuple[ExternalSimulationOutcome, dict[str, Any]]:
+    if lowered.model.backend is not ExternalBackendKind.OPENMODELICA:
+        raise ExperimentSpecExternalExecutionError(
+            "External input trajectory execution is currently supported only "
+            "for Direct OM/OpenModelica external specs."
+        )
+    output_root = _external_input_output_root(lowered, output_dir=output_dir)
+    table_dir = output_root / "tables"
+    runtime_dir = output_root / "runtime"
+
+    from .external_input_trajectories import (
+        bind_materialized_external_input_trajectory_tables_to_om_case,
+        materialize_external_input_trajectory_tables,
+    )
+
+    materialized = materialize_external_input_trajectory_tables(
+        lowered,
+        directory=table_dir,
+        case_id=lowered.spec.name,
+    )
+    bound = bind_materialized_external_input_trajectory_tables_to_om_case(
+        lowered,
+        materialized,
+        case_id=lowered.spec.name,
+        working_directory=runtime_dir,
+    )
+    outcome = run_om_external_case_spec(bound.case, runner=runner)
+    provenance = {
+        "external_input_trajectory_integration_phase": "External Layer vNext Phase W6",
+        "external_input_trajectory_materialization_phase": "External Layer vNext Phase X5",
+        "external_input_trajectory_binding_phase": "External Layer vNext Phase X6",
+        "external_input_trajectory_execution_policy": "table_first_explicit_wrapper",
+        "external_input_trajectory_output_root": str(output_root),
+        "external_input_trajectory_table_directory": str(table_dir),
+        "external_input_trajectory_runtime_directory": str(runtime_dir),
+        "external_input_trajectory_count": len(materialized),
+        "external_input_trajectory_tables": [
+            item.table_file.to_metadata() for item in materialized
+        ],
+        "external_input_trajectory_bound_case": bound.case.case_id,
+        "external_input_trajectory_parameter_overrides": dict(
+            bound.parameter_overrides
+        ),
+        "external_input_trajectory_runtime_binding_prepared": True,
+        "external_input_trajectory_runtime_invoked": True,
+        "generated_modelica_source": False,
+        "generated_wrapper_auto_binding": False,
+    }
+    return outcome, provenance
+
+
+def _external_input_output_root(
+    lowered: LoweredExternalExperiment,
+    *,
+    output_dir: str | Path | None,
+) -> Path:
+    if output_dir is not None:
+        return Path(output_dir).expanduser().resolve()
+    if lowered.runtime.working_directory is not None:
+        return (
+            Path(lowered.runtime.working_directory).expanduser().resolve()
+            / "external_input_trajectories"
+        )
+    raise ExperimentSpecExternalExecutionError(
+        "External input trajectory execution requires external_input_output_dir "
+        "or EXTERNAL_RUNTIME working_directory so Phase X5 table artifacts have "
+        "explicit caller/runtime ownership."
     )
 
 

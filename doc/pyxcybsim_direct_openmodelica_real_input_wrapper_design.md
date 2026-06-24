@@ -6,8 +6,9 @@ Phase W1/W2 wrapper registry and first-class Direct OM binding, Phase W4
 deterministic generated-wrapper artifacts, Phase X8 optional analytic wrapper
 generation, Phase X9 fake-first analytic wrapper equivalence review, Phase X10
 guarded analytic wrapper runtime smoke, Phase X11 reviewed analytic wrapper
-binding contract, plus Phase 3 parallel-safety design and Phase 4 fake-first
-parallel-safety prototype.
+binding contract, Phase X12 guarded reviewed binding runtime smoke, plus
+Phase 3 parallel-safety design and Phase 4 fake-first parallel-safety
+prototype.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
 wrapper model. Phase 2C adds that guarded real backend smoke for a tiny generic
@@ -238,6 +239,36 @@ X11 intentionally does not:
 - change X5 table materialization, X6 table-wrapper binding, Direct OM
   sequential execution, or `.experimentspec` runtime rejection for expression
   inputs.
+
+## Phase X12 Guarded Reviewed Binding Runtime Smoke Result
+
+Phase X12 adds:
+
+```text
+experiments/tutorial/direct_om_reviewed_expression_wrapper_binding_demo.py
+tests/test_om_expression_wrapper_binding_real_smoke.py
+```
+
+The X12 demo/test path generates one X8 analytic wrapper package under a
+caller/test-controlled output root, writes the X9 equivalence report, prepares
+an X11 reviewed analytic wrapper binding, and optionally simulates the
+resulting X11-prepared `OMSimulationRequest` when OpenModelica/OMPython
+resources are available. Runtime output for `y` is compared against the X9
+deterministic table-materialization samples, with runtime tolerances,
+pass/fail/skip status, X8 artifact provenance, X9 review metadata, X11 binding
+metadata, result-file provenance, diagnostics, and OpenModelica version
+recorded in `x12_reviewed_binding_runtime_smoke_report.json`.
+
+X12 intentionally does not:
+
+- register generated analytic wrappers;
+- bind generated analytic wrappers to `.experimentspec` declarations;
+- make analytic wrappers the default execution path;
+- change X5 table materialization, X6 table-wrapper binding, Direct OM
+  sequential execution, or `.experimentspec` runtime rejection for expression
+  inputs;
+- make X11 reviewed bindings sufficient authorization for automatic
+  production execution.
 
 ## Phase W1 Wrapper Registry IR Result
 

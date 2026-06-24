@@ -857,10 +857,10 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to an optional guarded reviewed-binding runtime smoke only
-after the deterministic wrapper artifact policy, the X8 analytic renderer, the
-X9 equivalence review harness, the X10 optional runtime smoke, and the X11
-reviewed-binding contract exist.
+Decision: continue to a tutorial/book-ready wrapper examples phase after the
+deterministic wrapper artifact policy, the X8 analytic renderer, the X9
+equivalence review harness, the X10 optional runtime smoke, the X11
+reviewed-binding contract, and the X12 reviewed-binding runtime smoke exist.
 
 Rationale: Phase X7 made the X5/X6 materialize-then-bind workflow visible
 through a fake-first script and thin notebook. Phase W4 then added the stable
@@ -877,10 +877,13 @@ analytic wrapper artifact, still without automatic registry binding or
 contract for caller-owned analytic wrapper artifacts with X8/X9/X10
 provenance, preparing inspectable Direct OM request/case metadata without
 executing OpenModelica or making analytic wrappers the default runtime path.
-The next expression-input phase should therefore exercise that X11-prepared
-request path in an optional, marked, skip-friendly real OpenModelica smoke for
-one reviewed binding, while keeping generated wrappers unregistered and
-`.experimentspec` automatic runtime execution blocked.
+Phase X12 then exercised that X11-prepared request path in an optional, marked,
+skip-friendly real OpenModelica smoke for one reviewed binding, while keeping
+generated wrappers unregistered and `.experimentspec` automatic runtime
+execution blocked. The next expression-input phase should therefore make the
+current scalar override, table-wrapper, table-first expression-input,
+generated-wrapper, review, binding, and optional runtime-evidence boundaries
+tutorial/book ready without changing runtime semantics.
 
-Recommended next phase: External Layer vNext Phase X12 - Guarded Reviewed
-Binding Runtime Smoke.
+Recommended next phase: External Layer vNext Phase W5 - Tutorial And
+Book-Ready Wrapper Examples.

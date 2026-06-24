@@ -86,6 +86,9 @@ _ALLOWED_FUNCTION_ARITY: dict[str, tuple[int | None, int | None]] = {
     "exp": (1, 1),
     "log": (1, 1),
     "sqrt": (1, 1),
+    "sin": (1, 1),
+    "cos": (1, 1),
+    "tan": (1, 1),
     "min": (2, None),
     "max": (2, None),
     "clip": (3, 3),
@@ -392,6 +395,12 @@ def _evaluate_call(name: str, args: tuple[Any, ...]) -> Any:
         return math.log(_dimensionless_float_arg(args[0], name))
     if name == "sqrt":
         return math.sqrt(_dimensionless_float_arg(args[0], name))
+    if name == "sin":
+        return math.sin(_dimensionless_float_arg(args[0], name))
+    if name == "cos":
+        return math.cos(_dimensionless_float_arg(args[0], name))
+    if name == "tan":
+        return math.tan(_dimensionless_float_arg(args[0], name))
     if name == "min":
         return _evaluate_extrema_call(name, args)
     if name == "max":

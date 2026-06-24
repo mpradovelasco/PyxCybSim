@@ -6,6 +6,7 @@ from core.scenarios.experiment_specs import (
     ExperimentSpec,
     ExperimentSpecLoweringError,
     ExternalBackendKind,
+    ExternalInputTrajectoryDecl,
     ExternalModelRefDecl,
     lower_experiment_spec,
     parse_experiment_spec,
@@ -56,6 +57,40 @@ export pk_tables:
 """
 
 
+VALID_EXTERNAL_OM_V12_INPUT_SPEC = """\
+EXPERIMENT: ExternalExpressionInput
+VERSION: 1.2
+
+EXTERNAL_MODEL:
+  backend = openmodelica
+  model_class = CombiTimeTableSmoke.TableSignal
+  package_path = core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
+
+EXTERNAL_RUNTIME:
+  start_time = 0 h
+  stop_time = 24 h
+  number_of_intervals = 24
+  time_unit = h
+
+EXTERNAL_VARIABLES:
+variable y:
+  source = y
+  alias = y
+  role = observable
+  required = true
+
+EXTERNAL_INPUT_TRAJECTORIES:
+kind = expression
+sample = simulation_grid
+interpolation = piecewise_constant
+extrapolation = hold
+wrapper_spec_id = combitimetable_smoke.table_signal
+unit = mg/h
+values:
+  u_in = 10 mg/h * (1 + 0.5 * sin(time / 1 h))
+"""
+
+
 def _messages(spec: ExperimentSpec) -> tuple[str, ...]:
     return tuple(issue.message for issue in validate_experiment_spec(spec).errors)
 
@@ -66,6 +101,20 @@ def _spec(text: str = VALID_EXTERNAL_FMU_SPEC) -> ExperimentSpec:
 
 def test_external_validation_accepts_minimal_fmu_without_real_backend() -> None:
     report = validate_experiment_spec(_spec())
+
+    assert report.ok
+
+
+def test_external_validation_accepts_version_1_2_without_input_trajectory() -> None:
+    report = validate_experiment_spec(
+        _spec(VALID_EXTERNAL_FMU_SPEC.replace("VERSION: 1.1", "VERSION: 1.2", 1))
+    )
+
+    assert report.ok
+
+
+def test_external_validation_accepts_v1_2_expression_input_contract() -> None:
+    report = validate_experiment_spec(_spec(VALID_EXTERNAL_OM_V12_INPUT_SPEC))
 
     assert report.ok
 
@@ -167,6 +216,84 @@ def test_external_validation_rejects_version_1_1_without_external_branch() -> No
     spec = ExperimentSpec(name="NoExternal", version="1.1")
 
     assert any("reserved for explicit external" in message for message in _messages(spec))
+
+
+def test_external_validation_rejects_version_1_2_without_external_branch() -> None:
+    spec = ExperimentSpec(name="NoExternal", version="1.2")
+
+    assert any("reserved for explicit external" in message for message in _messages(spec))
+
+
+def test_external_validation_rejects_dimensional_trigonometric_argument() -> None:
+    text = VALID_EXTERNAL_OM_V12_INPUT_SPEC.replace(
+        "10 mg/h * (1 + 0.5 * sin(time / 1 h))",
+        "10 mg/h * (1 + 0.5 * sin(time))",
+        1,
+    )
+
+    assert any("dimensionless argument" in message for message in _messages(_spec(text)))
+
+
+def test_external_validation_rejects_unknown_expression_symbol() -> None:
+    text = VALID_EXTERNAL_OM_V12_INPUT_SPEC.replace(
+        "10 mg/h * (1 + 0.5 * sin(time / 1 h))",
+        "baseline + time",
+        1,
+    )
+
+    assert any("unsupported symbol 'baseline'" in message for message in _messages(_spec(text)))
+
+
+def test_external_validation_rejects_incompatible_source_unit() -> None:
+    text = VALID_EXTERNAL_OM_V12_INPUT_SPEC.replace(
+        "10 mg/h * (1 + 0.5 * sin(time / 1 h))",
+        "10 kg",
+        1,
+    )
+
+    assert any("not compatible with declared source unit" in message for message in _messages(_spec(text)))
+
+
+def test_external_validation_rejects_unsupported_expression_function() -> None:
+    text = VALID_EXTERNAL_OM_V12_INPUT_SPEC.replace(
+        "10 mg/h * (1 + 0.5 * sin(time / 1 h))",
+        "heaviside(time / 1 h)",
+        1,
+    )
+
+    assert any("unsupported function(s): heaviside" in message for message in _messages(_spec(text)))
+
+
+def test_external_validation_rejects_invalid_expression_function_arity() -> None:
+    text = VALID_EXTERNAL_OM_V12_INPUT_SPEC.replace(
+        "10 mg/h * (1 + 0.5 * sin(time / 1 h))",
+        "clip(time / 1 h)",
+        1,
+    )
+
+    assert any(
+        "function 'clip' expects 3 argument(s); got 1" in message
+        for message in _messages(_spec(text))
+    )
+
+
+def test_external_validation_rejects_invalid_inert_policy_after_ir_mutation() -> None:
+    spec = _spec(VALID_EXTERNAL_OM_V12_INPUT_SPEC)
+    assert spec.external is not None
+    trajectory = spec.external.input_trajectories[0]
+    assert isinstance(trajectory, ExternalInputTrajectoryDecl)
+    bad = replace(
+        spec,
+        external=replace(
+            spec.external,
+            input_trajectories=(replace(trajectory, interpolation="linear"),),
+        ),
+    )
+
+    assert any(
+        "Unsupported external input trajectory interpolation" in message
+        for message in _messages(bad)
+    )
 
 
 def test_external_spec_cannot_enter_internal_lowering_path() -> None:

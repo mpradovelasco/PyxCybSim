@@ -279,20 +279,40 @@ class ExternalPKExportDecl:
 
 
 @dataclass(frozen=True)
+class ExternalInputTrajectoryDecl:
+    """Inert external expression-input trajectory declaration."""
+
+    target: str
+    expression: ExpressionDecl
+    kind: str
+    sample: str
+    interpolation: str
+    extrapolation: str
+    wrapper_spec_id: str | None = None
+    source_unit: str | None = None
+    metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
+
+
+@dataclass(frozen=True)
 class ExternalExperimentDecl:
-    """Explicit external branch for VERSION 1.1 declarations."""
+    """Explicit external branch for VERSION 1.1+ declarations."""
 
     model: ExternalModelRefDecl
     runtime: ExternalRuntimeDecl
     variables: tuple[ExternalVariableDecl, ...]
     dose_sources: tuple[ExternalDoseSourceDecl, ...] = ()
     exports: tuple[ExternalPKExportDecl, ...] = ()
+    input_trajectories: tuple[ExternalInputTrajectoryDecl, ...] = ()
     metadata: Mapping[str, DeclaredValue] = field(default_factory=_empty_mapping)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "variables", tuple(self.variables))
         object.__setattr__(self, "dose_sources", tuple(self.dose_sources))
         object.__setattr__(self, "exports", tuple(self.exports))
+        object.__setattr__(self, "input_trajectories", tuple(self.input_trajectories))
         object.__setattr__(self, "metadata", _freeze_mapping(self.metadata))
 
 
@@ -918,6 +938,7 @@ __all__ = [
     "ExternalBackendKind",
     "ExternalDoseSourceDecl",
     "ExternalExperimentDecl",
+    "ExternalInputTrajectoryDecl",
     "ExternalModelRefDecl",
     "ExternalPKExportDecl",
     "ExternalRuntimeDecl",

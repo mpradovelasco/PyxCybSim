@@ -26,6 +26,10 @@ from core.models_mo.om_external_runner import (
     run_om_external_batch,
     validate_om_external_parallel_safety,
 )
+from core.models_mo.om_input_trajectories import (
+    OMInputTrajectory,
+    prepare_om_input_trajectory_files,
+)
 from core.models_mo.om_runtime import OMRuntimeError, OMSimulationDiagnostic, OMSimulationRequest, OMVariableRequest
 
 
@@ -226,6 +230,55 @@ def test_explicit_working_directory_and_result_stem_are_preserved(tmp_path):
     assert request.working_directory == tmp_path / "owned"
     assert request.result_prefix == "custom_result"
     assert request.provenance["working_directory_policy"] == "caller_supplied_case_directory"
+
+
+def test_om_case_to_request_accepts_prepared_modelica_text_input_files(tmp_path):
+    trajectory = OMInputTrajectory(
+        trajectory_id="u_in",
+        modelica_binding="inputFileName",
+        time_values=(0.0, 1.0),
+        values=(0.0, 2.0),
+        interpolation="piecewise_constant",
+        extrapolation="hold",
+        time_unit="s",
+        value_unit="mg/h",
+        table_name="u_in",
+        file_parameter_name="inputFileName",
+        table_name_parameter_name="inputTableName",
+    )
+    (trajectory_file,) = prepare_om_input_trajectory_files(
+        (trajectory,),
+        directory=tmp_path,
+        case_id="prepared",
+        ownership="caller_owned",
+        table_format="modelica_text",
+    )
+    case = OMExternalCaseSpec(
+        case_id="prepared",
+        modelica_class="CombiTimeTableSmoke.TableSignal",
+        variables=(OMVariableRequest(name="y", alias="y", role="output"),),
+        start_time=0.0,
+        stop_time=1.0,
+        number_of_intervals=1,
+        cybsim_package="core/models_mo/wrappers/CombiTimeTableSmoke/package.mo",
+        parameter_overrides={},
+        start_value_overrides={},
+        input_trajectory_files=(trajectory_file,),
+        input_trajectory_table_format="modelica_text",
+        wrapper_spec_id="combitimetable_smoke.table_signal",
+    )
+
+    request = om_external_case_to_request(case)
+
+    assert request.model_class == "CombiTimeTableSmoke.TableSignal"
+    assert request.parameter_overrides["inputTableName"] == "u_in"
+    assert request.parameter_overrides["inputFileName"].endswith(
+        "prepared_input_u_in.txt"
+    )
+    assert request.metadata["input_trajectories"][0]["ownership"] == "caller_owned"
+    assert request.provenance["input_trajectory_files"][0]["path"] == str(
+        trajectory_file.path
+    )
 
 
 def test_backend_options_reject_unsupported_inputs_and_parallelism():

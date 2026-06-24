@@ -42,14 +42,16 @@ from .ir import (
     ExternalBackendKind,
     ExternalDoseSourceDecl,
     ExternalExperimentDecl,
+    ExternalInputTrajectoryDecl,
     ExternalModelRefDecl,
     ExternalPKExportDecl,
     ExternalRuntimeDecl,
     ExternalVariableDecl,
     ExperimentSpec,
 )
+from .model_binding import raise_for_invalid_experiment_spec_model_bound
 from .parser import parse_experiment_spec, parse_experiment_spec_file
-from .validator import raise_for_invalid_experiment_spec
+from .validator import try_parse_leading_float
 
 
 ExternalExperimentDiagnosticSeverity = Literal["info", "warning", "error"]
@@ -203,6 +205,35 @@ class LoweredExternalPKExportSpec:
 
 
 @dataclass(frozen=True)
+class LoweredExternalInputTrajectorySpec:
+    """Prepared inert external expression-input declaration.
+
+    Phase X4 keeps this descriptor backend-neutral and table-first: it records
+    what must later be materialized and bound, but it does not evaluate the
+    expression, write a table, prepare wrapper parameters, or run a backend.
+    """
+
+    target: str
+    expression_source: str
+    referenced_names: tuple[str, ...] = ()
+    kind: str = "expression"
+    sample: str = "simulation_grid"
+    interpolation: str = "piecewise_constant"
+    extrapolation: str = "hold"
+    wrapper_spec_id: str | None = None
+    source_unit: str | None = None
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+    binding: Mapping[str, Any] = field(default_factory=dict)
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "referenced_names", tuple(self.referenced_names))
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+        object.__setattr__(self, "binding", MappingProxyType(dict(self.binding)))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
 class LoweredExternalExperiment:
     """Prepared external experiment descriptor for exactly one external run."""
 
@@ -212,12 +243,14 @@ class LoweredExternalExperiment:
     variables: tuple[LoweredExternalVariableSpec, ...]
     dose_sources: tuple[LoweredExternalDoseSourceSpec, ...] = ()
     exports: tuple[LoweredExternalPKExportSpec, ...] = ()
+    input_trajectories: tuple[LoweredExternalInputTrajectorySpec, ...] = ()
     provenance: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "variables", tuple(self.variables))
         object.__setattr__(self, "dose_sources", tuple(self.dose_sources))
         object.__setattr__(self, "exports", tuple(self.exports))
+        object.__setattr__(self, "input_trajectories", tuple(self.input_trajectories))
         object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
 
 
@@ -283,7 +316,7 @@ def prepare_external_experiment(
         )
     if validate:
         try:
-            raise_for_invalid_experiment_spec(spec)
+            raise_for_invalid_experiment_spec_model_bound(spec)
         except ExperimentSpecValidationError:
             raise
         except Exception as exc:  # pragma: no cover - defensive compatibility
@@ -315,6 +348,13 @@ def run_external_experiment_spec(
     """Execute exactly one declared external model run through explicit external contracts."""
 
     lowered = prepare_external_experiment(spec_or_text, source_name=source_name, validate=validate)
+    if lowered.input_trajectories:
+        raise ExperimentSpecExternalExecutionError(
+            "External input trajectories require explicit Phase X5 materialization "
+            "and Phase X6 wrapper binding before runtime execution. Use "
+            "materialize_external_input_trajectory_tables(...) and "
+            "bind_materialized_external_input_trajectory_tables_to_om_case(...)."
+        )
     outcome = _run_single_external(lowered, fmu_runner=fmu_runner, om_runner=om_runner)
     dataset_artifact = (
         _build_default_dataset_artifact(lowered, outcome) if build_dataset else None
@@ -393,11 +433,17 @@ def _lower_external_experiment(
         variables=tuple(_lower_variable(variable) for variable in external.variables),
         dose_sources=tuple(_lower_dose_source(source) for source in external.dose_sources),
         exports=tuple(_lower_pk_export(export) for export in external.exports),
+        input_trajectories=tuple(
+            _lower_input_trajectory(trajectory, external)
+            for trajectory in external.input_trajectories
+        ),
         provenance={
             "experimentspec_name": spec.name,
             "experimentspec_version": spec.version,
             "external_execution_scope": "single_run",
             "parser_branch": "external",
+            "external_input_trajectory_count": len(external.input_trajectories),
+            "external_input_trajectories_lowered_only": bool(external.input_trajectories),
         },
     )
 
@@ -488,6 +534,92 @@ def _lower_pk_export(export: ExternalPKExportDecl) -> LoweredExternalPKExportSpe
         require_cmt=export.require_cmt,
         metadata=dict(export.metadata),
     )
+
+
+def _lower_input_trajectory(
+    trajectory: ExternalInputTrajectoryDecl,
+    external: ExternalExperimentDecl,
+) -> LoweredExternalInputTrajectorySpec:
+    binding = _input_trajectory_binding_metadata(trajectory, external)
+    return LoweredExternalInputTrajectorySpec(
+        target=trajectory.target,
+        expression_source=trajectory.expression.source,
+        referenced_names=tuple(trajectory.expression.referenced_names),
+        kind=trajectory.kind,
+        sample=trajectory.sample,
+        interpolation=trajectory.interpolation,
+        extrapolation=trajectory.extrapolation,
+        wrapper_spec_id=trajectory.wrapper_spec_id,
+        source_unit=trajectory.source_unit,
+        metadata=dict(trajectory.metadata),
+        binding=binding,
+        provenance={
+            "source": "external_experimentspec_input_trajectory",
+            "feature": "external_expression_inputs",
+            "lowering_phase": "External Layer vNext Phase X4",
+            "execution_policy": "table_first_wrapper_required",
+            "lowered_only": True,
+            "expression_evaluated": False,
+            "table_materialized": False,
+            "direct_om_parameter_overrides_prepared": False,
+        },
+    )
+
+
+def _input_trajectory_binding_metadata(
+    trajectory: ExternalInputTrajectoryDecl,
+    external: ExternalExperimentDecl,
+) -> dict[str, Any]:
+    binding: dict[str, Any] = {
+        "binding_policy": "table_first_wrapper_required",
+        "declared_backend": external.model.backend.value,
+        "declared_modelica_class": external.model.model_class,
+        "wrapper_required": True,
+        "table_artifact_required": True,
+        "table_materialized": False,
+        "runtime_binding_prepared": False,
+        "parameter_overrides_prepared": False,
+    }
+    if trajectory.wrapper_spec_id is None:
+        return binding
+    binding["wrapper_spec_id"] = trajectory.wrapper_spec_id
+    try:
+        from core.models_mo.om_wrapper_registry import default_om_wrapper_registry
+
+        wrapper_spec = default_om_wrapper_registry().require(trajectory.wrapper_spec_id)
+    except Exception as exc:  # pragma: no cover - validation normally catches this
+        binding["wrapper_spec_lookup"] = "failed"
+        binding["wrapper_spec_diagnostic"] = str(exc)
+        return binding
+
+    wrapper_metadata = wrapper_spec.to_metadata()
+    binding.update(
+        {
+            "wrapper_spec_lookup": "resolved",
+            "binding_kind": wrapper_metadata["binding_kind"],
+            "wrapper_original_modelica_class": wrapper_metadata[
+                "original_modelica_class"
+            ],
+            "simulated_modelica_class": wrapper_metadata["simulated_modelica_class"],
+            "wrapper_class": wrapper_metadata["wrapper_class"],
+            "wrapper_source_path": wrapper_metadata["wrapper_source_path"],
+            "target_input": wrapper_metadata["target_input"],
+            "table_source_type": wrapper_metadata["table_source_type"],
+            "file_parameter_name": wrapper_metadata["file_parameter_name"],
+            "table_name_parameter_name": wrapper_metadata[
+                "table_name_parameter_name"
+            ],
+            "table_name": wrapper_metadata["table_name"],
+            "columns": tuple(wrapper_metadata["columns"]),
+            "interpolation": wrapper_metadata["interpolation"],
+            "extrapolation": wrapper_metadata["extrapolation"],
+            "generated_wrapper": wrapper_metadata["generated_wrapper"],
+            "runtime_ready_wrapper_spec": wrapper_metadata["runtime_ready"],
+            "uses_wrapper_class": wrapper_metadata["uses_wrapper_class"],
+            "simulates_original_class": wrapper_metadata["simulates_original_class"],
+        }
+    )
+    return binding
 
 
 def _run_single_external(
@@ -746,10 +878,12 @@ def _required_float(value: Any, label: str) -> float:
 def _optional_float(value: Any, label: str) -> float | None:
     if value is None:
         return None
-    try:
-        return float(value)
-    except (TypeError, ValueError) as exc:
-        raise ExperimentSpecExternalExecutionError(f"{label} must be numeric.") from exc
+    parsed = try_parse_leading_float(value)
+    if parsed is None:
+        raise ExperimentSpecExternalExecutionError(
+            f"{label} must have a numeric magnitude."
+        )
+    return parsed
 
 
 def _optional_int(value: Any, label: str) -> int | None:
@@ -781,6 +915,7 @@ __all__ = [
     "ExternalExperimentRunResult",
     "LoweredExternalDoseSourceSpec",
     "LoweredExternalExperiment",
+    "LoweredExternalInputTrajectorySpec",
     "LoweredExternalModelSpec",
     "LoweredExternalPKExportSpec",
     "LoweredExternalRuntimeSpec",

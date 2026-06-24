@@ -12,6 +12,7 @@ from typing import Any, Callable, Literal, Mapping, Sequence
 from .external_adapter import ExternalDiagnostic, ExternalSimulationOutcome
 from .om_input_trajectories import (
     OMInputTrajectory,
+    OMInputTrajectoryFile,
     OMInputTrajectoryTableFormat,
     build_om_input_trajectory_parameter_overrides,
     prepare_om_input_trajectory_files,
@@ -123,6 +124,7 @@ class OMExternalCaseSpec:
     metadata: Mapping[str, Any] = field(default_factory=dict)
     provenance: Mapping[str, Any] = field(default_factory=dict)
     input_trajectories: Sequence[OMInputTrajectory] = ()
+    input_trajectory_files: Sequence[OMInputTrajectoryFile] = ()
     input_trajectory_table_format: OMInputTrajectoryTableFormat = "csv"
     wrapper_spec: OMWrapperSpec | None = None
     wrapper_spec_id: str | None = None
@@ -158,10 +160,28 @@ class OMExternalCaseSpec:
                     "OMExternalCaseSpec.input_trajectories must contain "
                     "OMInputTrajectory objects."
                 )
+        input_trajectory_files = tuple(self.input_trajectory_files)
+        for trajectory_file in input_trajectory_files:
+            if not isinstance(trajectory_file, OMInputTrajectoryFile):
+                raise OMExternalRunnerError(
+                    "OMExternalCaseSpec.input_trajectory_files must contain "
+                    "OMInputTrajectoryFile objects."
+                )
+        if input_trajectories and input_trajectory_files:
+            raise OMExternalRunnerError(
+                "Pass either input_trajectories or input_trajectory_files, not both."
+            )
         if self.input_trajectory_table_format not in {"csv", "modelica_text"}:
             raise OMExternalRunnerError(
                 "input_trajectory_table_format must be 'csv' or 'modelica_text'."
             )
+        for trajectory_file in input_trajectory_files:
+            if trajectory_file.table_format != self.input_trajectory_table_format:
+                raise OMExternalRunnerError(
+                    "input_trajectory_files must match input_trajectory_table_format: "
+                    f"{trajectory_file.table_format!r} != "
+                    f"{self.input_trajectory_table_format!r}."
+                )
         wrapper_spec = self.wrapper_spec
         if wrapper_spec is not None and not isinstance(wrapper_spec, OMWrapperSpec):
             raise OMExternalRunnerError(
@@ -195,6 +215,7 @@ class OMExternalCaseSpec:
         object.__setattr__(self, "start_value_overrides", MappingProxyType(dict(self.start_value_overrides)))
         object.__setattr__(self, "backend_options", MappingProxyType(dict(self.backend_options)))
         object.__setattr__(self, "input_trajectories", input_trajectories)
+        object.__setattr__(self, "input_trajectory_files", input_trajectory_files)
         object.__setattr__(
             self,
             "input_trajectory_table_format",
@@ -368,7 +389,7 @@ def om_external_case_to_request(
         working_directory_root=working_directory_root,
     )
     result_prefix = _case_result_file_stem(case, case_index=case_index)
-    input_trajectory_files = ()
+    input_trajectory_files = tuple(case.input_trajectory_files)
     input_trajectory_parameter_overrides: dict[str, str] = {}
     if case.input_trajectories:
         if working_directory is None:
@@ -392,6 +413,10 @@ def om_external_case_to_request(
             input_trajectory_parameter_overrides = (
                 build_om_input_trajectory_parameter_overrides(input_trajectory_files)
             )
+    elif input_trajectory_files and case.input_trajectory_table_format == "modelica_text":
+        input_trajectory_parameter_overrides = (
+            build_om_input_trajectory_parameter_overrides(input_trajectory_files)
+        )
     parameter_overrides = _merge_case_and_input_parameter_overrides(
         case.parameter_overrides,
         input_trajectory_parameter_overrides,
@@ -622,7 +647,8 @@ def validate_om_external_parallel_safety(
             else str(working_directory),
             "working_directory_policy": working_directory_policy,
             "result_file_stem": result_prefix,
-            "input_trajectory_count": len(case.input_trajectories),
+            "input_trajectory_count": len(case.input_trajectories)
+            + len(case.input_trajectory_files),
         }
         if case.input_trajectories and working_directory is None:
             diagnostics.append(
@@ -897,7 +923,7 @@ def _validate_case_wrapper_binding(
     case: OMExternalCaseSpec,
     wrapper_spec: OMWrapperSpec | None,
 ) -> None:
-    has_input_trajectories = bool(case.input_trajectories)
+    has_input_trajectories = bool(case.input_trajectories or case.input_trajectory_files)
     uses_modelica_tables = (
         has_input_trajectories and case.input_trajectory_table_format == "modelica_text"
     )
@@ -930,6 +956,8 @@ def _validate_case_wrapper_binding(
         )
     for trajectory in case.input_trajectories:
         _validate_trajectory_wrapper_alignment(trajectory, wrapper_spec)
+    for trajectory_file in case.input_trajectory_files:
+        _validate_trajectory_file_wrapper_alignment(trajectory_file, wrapper_spec)
 
 
 def _validate_trajectory_wrapper_alignment(
@@ -957,6 +985,39 @@ def _validate_trajectory_wrapper_alignment(
         raise OMExternalRunnerError(
             "input trajectory extrapolation does not match wrapper spec: "
             f"{trajectory.extrapolation!r} != {wrapper_spec.extrapolation!r}."
+        )
+
+
+def _validate_trajectory_file_wrapper_alignment(
+    trajectory_file: OMInputTrajectoryFile,
+    wrapper_spec: OMWrapperSpec,
+) -> None:
+    if trajectory_file.table_format != "modelica_text":
+        raise OMExternalRunnerError(
+            "explicit table-file wrapper specs require modelica_text "
+            "input_trajectory_files."
+        )
+    if trajectory_file.file_parameter_name != wrapper_spec.file_parameter_name:
+        raise OMExternalRunnerError(
+            "input trajectory file parameter does not match wrapper spec: "
+            f"{trajectory_file.file_parameter_name!r} != "
+            f"{wrapper_spec.file_parameter_name!r}."
+        )
+    if trajectory_file.table_name_parameter_name != wrapper_spec.table_name_parameter_name:
+        raise OMExternalRunnerError(
+            "input trajectory table-name parameter does not match wrapper spec: "
+            f"{trajectory_file.table_name_parameter_name!r} != "
+            f"{wrapper_spec.table_name_parameter_name!r}."
+        )
+    if trajectory_file.interpolation != wrapper_spec.interpolation:
+        raise OMExternalRunnerError(
+            "input trajectory interpolation does not match wrapper spec: "
+            f"{trajectory_file.interpolation!r} != {wrapper_spec.interpolation!r}."
+        )
+    if trajectory_file.extrapolation != wrapper_spec.extrapolation:
+        raise OMExternalRunnerError(
+            "input trajectory extrapolation does not match wrapper spec: "
+            f"{trajectory_file.extrapolation!r} != {wrapper_spec.extrapolation!r}."
         )
 
 

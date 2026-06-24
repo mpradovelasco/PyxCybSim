@@ -513,6 +513,199 @@ Implemented scope:
 - did not add thread-based, shared-session, or real process-parallel
   OpenModelica execution.
 
+### External Layer vNext Phase X1 - External Expression Inputs Design Contract
+
+Type: design phase; external `.experimentspec` and Direct OM wrapper contract.
+
+Objective: record the source, validation, lowering, wrapper-binding,
+provenance, diagnostics, and test contract for future external expression
+inputs before parser or runtime work.
+
+Status: implemented as a documentation/contract phase.
+
+Implemented scope:
+
+- added `doc/pyxcybsim_external_model_expression_inputs_design.md`;
+- kept current external `VERSION: 1.1` behavior unchanged;
+- selected future `VERSION: 1.2` as the expression-input gate;
+- selected `EXTERNAL_INPUT_TRAJECTORIES` as the canonical first section name;
+- kept `EXTERNAL_INPUTS` reserved but invalid for the first parser phase;
+- kept external `DYNAMIC_INPUT` rejected;
+- specified a PyxCybSim-owned inert expression AST boundary;
+- specified table-first lowering to `modelica_text` artifacts;
+- required explicit Modelica wrapper/table-file binding before runtime
+  consumption;
+- recorded the X2-X6 validation and test matrix;
+- did not add parser, validator, lowering, evaluator, runtime, wrapper
+  generation, or OpenModelica execution behavior.
+
+### External Layer vNext Phase X2 - VERSION 1.2 Parser And Inert IR
+
+Type: parser/IR phase; external `.experimentspec` source gate.
+
+Objective: recognize external `VERSION: 1.2` expression-input declarations as
+inert source data, without validation, lowering, table materialization, wrapper
+binding, runtime execution, or OpenModelica behavior.
+
+Status: implemented.
+
+Implemented scope:
+
+- added an inert `ExternalInputTrajectoryDecl` IR object;
+- extended `ExternalExperimentDecl` with `input_trajectories`;
+- added parser support for `VERSION: 1.2` external specs with
+  `EXTERNAL_INPUT_TRAJECTORIES`;
+- preserved `VERSION: 1.1` external behavior;
+- kept `EXTERNAL_INPUTS` reserved and rejected;
+- kept external `DYNAMIC_INPUT` rejected as an internal section;
+- preserved expression source text, target names, lexical referenced names,
+  kind, sample policy, interpolation, extrapolation, wrapper spec id, and
+  source unit text;
+- rejected callable/import/eval markers and raw Modelica expression markers at
+  parser level;
+- did not add static/model-bound validation, expression evaluation, lowering,
+  table writing, wrapper binding, runtime execution, or OpenModelica behavior.
+
+### External Layer vNext Phase X3 - Static And Model-Bound Validation
+
+Type: validation phase; external `.experimentspec` source and Direct OM wrapper
+contract.
+
+Objective: validate external `VERSION: 1.2` expression-input declarations and
+their explicit wrapper/model-bound contracts before any lowering or runtime
+work.
+
+Status: implemented.
+
+Implemented scope:
+
+- extended static validation to accept external `VERSION: 1.2` specs;
+- preserved `VERSION: 1.1` external behavior and internal `VERSION: 1.0`
+  behavior;
+- validated `EXTERNAL_INPUT_TRAJECTORIES` kind, sample, interpolation, and
+  extrapolation policies;
+- kept `EXTERNAL_INPUTS` reserved and external `DYNAMIC_INPUT` rejected;
+- validated inert expression sources without evaluating Python code;
+- accepted the first approved source symbols/functions: `time`, `pi`, numeric
+  literals, unit symbols, `sin`, `cos`, `tan`, `exp`, `log`, `sqrt`, `min`,
+  `max`, and `clip`;
+- rejected dimensional arguments to dimensionless functions, such as
+  `sin(time)`;
+- accepted dimensionless time normalization, such as `sin(time / 1 h)`;
+- rejected unknown symbols/functions and unit-incompatible final expressions;
+- added model-bound wrapper registry checks for missing, unknown, mismatched,
+  unsupported, or target-incompatible wrapper specs;
+- validated the built-in `combitimetable_smoke.table_signal` wrapper spec as
+  an explicit table-file wrapper target;
+- did not add expression evaluation, sampling, backend-neutral lowering, table
+  writing, Direct OM request binding, runtime execution, OpenModelica
+  execution, wrapper generation, or real Direct OM parallel execution.
+
+### External Layer vNext Phase X4 - Backend-Neutral Lowering
+
+Type: lowering phase; external `.experimentspec` source and external execution
+descriptor contract.
+
+Objective: lower validated external `VERSION: 1.2` expression-input
+declarations into inert backend-neutral external execution descriptors without
+sampling expressions, writing tables, binding Direct OM wrapper parameters, or
+running OpenModelica.
+
+Status: implemented.
+
+Implemented scope:
+
+- added `LoweredExternalInputTrajectorySpec`;
+- added `LoweredExternalExperiment.input_trajectories`;
+- `prepare_external_experiment(...)` now uses model-bound validation before
+  lowering external specs;
+- lowered expression-input descriptors preserve target input, expression
+  source, referenced names, source unit, kind, sample policy, interpolation,
+  extrapolation, wrapper spec id, metadata, binding metadata, and provenance;
+- binding metadata records the table-first/wrapper-required policy, deferred
+  table materialization, deferred runtime binding, declared model class, and
+  resolved wrapper registry metadata when available;
+- `run_external_experiment_spec(...)` rejects specs with lowered expression
+  inputs before runtime so the current execution path cannot silently ignore
+  them;
+- specs without `EXTERNAL_INPUT_TRAJECTORIES` preserve the prior external
+  runner/fake-runner behavior;
+- did not add expression evaluation, table materialization, Direct OM wrapper
+  parameter binding, OpenModelica execution, wrapper generation, or real Direct
+  OM parallel execution.
+
+### External Layer vNext Phase X5 - Expression Evaluator And Table Materialization
+
+Type: materialization phase; external `.experimentspec` expression inputs and
+Direct OM table artifact preparation.
+
+Objective: evaluate validated and lowered external expression-input
+declarations on the declared simulation grid and write deterministic
+Modelica-compatible table artifacts without binding those artifacts to Direct
+OM runtime requests.
+
+Status: implemented.
+
+Implemented scope:
+
+- added `MaterializedExternalInputTrajectory`;
+- added `materialize_external_input_trajectory_tables(...)`;
+- extended the trusted expression AST evaluator with `sin`, `cos`, and `tan`,
+  matching the already-approved external expression-input validation contract;
+- samples only `sample = simulation_grid` using `EXTERNAL_RUNTIME`
+  `number_of_intervals` or `output_interval`;
+- evaluates `time` in the declared runtime time unit and writes Direct OM table
+  time in numeric seconds;
+- converts sampled values to the declared external input `unit` when present;
+- writes one scalar Phase 2B/2C `modelica_text` table per expression-input
+  target through `prepare_om_input_trajectory_files(...)`;
+- records source expression, sampled source times, table times, units, table
+  path, table name, wrapper spec id, wrapper metadata, and no-runtime-binding
+  provenance;
+- keeps `run_external_experiment_spec(...)` blocked for expression-input specs
+  until a later wrapper binding/runtime phase;
+- did not add Direct OM wrapper parameter binding, OpenModelica execution,
+  wrapper generation, external `EXTERNAL_INPUTS`, external `DYNAMIC_INPUT`,
+  PyFMI, FMU trajectories, R/PKNCA, NONMEM, internal input compilation
+  coupling, or real Direct OM parallel execution.
+
+### External Layer vNext Phase X6 - Direct OM Wrapper Integration Through Tables
+
+Type: binding phase; external `.experimentspec` expression inputs and Direct
+OM wrapper request preparation.
+
+Objective: bind already materialized external expression-input table artifacts
+to explicit Direct OM wrapper parameters and fake-tested request construction,
+without generating wrappers or changing arbitrary Modelica source.
+
+Status: implemented.
+
+Implemented scope:
+
+- added a caller-owned `input_trajectory_files` path on `OMExternalCaseSpec`
+  for pre-materialized `OMInputTrajectoryFile` artifacts;
+- added `BoundExternalInputTrajectoryOMCase`;
+- added
+  `bind_materialized_external_input_trajectory_tables_to_om_case(...)`;
+- requires Phase X5 `MaterializedExternalInputTrajectory` artifacts to carry an
+  explicit `explicit_table_file_wrapper` registry spec;
+- creates Direct OM cases that simulate the wrapper class and preserve the
+  declared/original model class as provenance;
+- maps table path and table name through existing
+  `build_om_input_trajectory_parameter_overrides(...)`;
+- preserves wrapper spec id, wrapper class, wrapper source path, table file
+  path, table name, expression source, sampled grid, units, and cleanup policy
+  metadata/provenance;
+- fake-runner tests prove the generated `inputFileName` and `inputTableName`
+  overrides reach `OMSimulationRequest.parameter_overrides`;
+- `run_external_experiment_spec(...)` remains blocked for specs containing
+  `EXTERNAL_INPUT_TRAJECTORIES`; callers must explicitly materialize and bind
+  tables before Direct OM request execution;
+- did not add tutorial/notebook material, OpenModelica mandatory execution,
+  wrapper generation, external `EXTERNAL_INPUTS`, external `DYNAMIC_INPUT`,
+  PyFMI, FMU trajectories, R/PKNCA, NONMEM, internal input compilation
+  coupling, or real Direct OM parallel execution.
+
 ### External Layer vNext Phase 5 - External Export Hardening
 
 Type: prototype/hardening phase; export-specific.
@@ -633,16 +826,16 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to the expression-input design contract track before parser
-or runtime work.
+Decision: continue to tutorial and notebook visibility for the implemented
+external expression-input table path.
 
-Rationale: Direct OM now has a narrow real table-consumption wrapper smoke,
-first-class explicit wrapper binding, and fake-tested artifact-isolation
-diagnostics for any future process-isolated batch work. The remaining risk for
-expression inputs is no longer basic Direct OM table ownership; it is the
-declarative source/validation/lowering contract. That contract should be
-recorded before `VERSION: 1.2`, `EXTERNAL_INPUT_TRAJECTORIES`, or expression
-runtime behavior is implemented.
+Rationale: Phase X6 now binds Phase X5 materialized `modelica_text` table
+artifacts to explicit Direct OM wrapper requests with fake-tested parameter
+override visibility and original-versus-wrapper provenance. The remaining
+near-term gap is user-facing visibility: a guarded tutorial should show the
+materialize-then-bind workflow without implying that arbitrary Modelica
+variables can be driven by `-override` or that `.experimentspec` execution is
+automatic for `EXTERNAL_INPUT_TRAJECTORIES`.
 
-Recommended next phase: External Layer vNext Phase X1 - External Expression
-Inputs Design Contract.
+Recommended next phase: External Layer vNext Phase X7 - Tutorial And Notebook
+Visibility.

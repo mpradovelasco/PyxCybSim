@@ -381,6 +381,8 @@ def prepare_om_input_trajectory_files(
                     "case_index": case_index,
                     "file_format": table_format,
                     "file_columns": ["time", "value"],
+                    "trajectory_metadata": dict(trajectory.metadata),
+                    "trajectory_provenance": dict(trajectory.provenance),
                     "table_name": trajectory.table_name,
                     "file_parameter_name": trajectory.file_parameter_name
                     or trajectory.modelica_binding,

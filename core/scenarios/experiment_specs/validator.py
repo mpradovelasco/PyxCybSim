@@ -15,7 +15,18 @@ from .diagnostics import (
     SourceLocation,
     SourceSpan,
 )
-from .expressions import ExperimentSpecExpressionError, iter_symbols, parse_expr
+from .expressions import (
+    BinaryExpr,
+    CallExpr,
+    ExperimentSpecExpressionError,
+    ExprNode,
+    NumberExpr,
+    QuantityExpr,
+    SymbolExpr,
+    UnaryExpr,
+    iter_symbols,
+    parse_expr,
+)
 from .ir import (
     CovariateDecl,
     DatasetSourceKind,
@@ -74,9 +85,9 @@ _SUPPORTED_DATASET_KINDS = {
 _SUPPORTED_SUMMARY_STATISTICS = {item.value for item in SummaryStatisticKind}
 _SUPPORTED_SUMMARY_VALUE_COLUMNS = {"VALUE", "OBS_VALUE"}
 _SCALAR_METADATA_TYPES = (str, int, float, bool)
-_SUPPORTED_VERSIONS = {"1.0", "1.1"}
+_SUPPORTED_VERSIONS = {"1.0", "1.1", "1.2"}
 _INTERNAL_VERSIONS = {"1.0"}
-_EXTERNAL_VERSION = "1.1"
+_EXTERNAL_VERSIONS = {"1.1", "1.2"}
 _EXTERNAL_VARIABLE_ROLES = {"observable", "state", "parameter", "input", "diagnostic"}
 _EXTERNAL_UNIT_SOURCES = {
     "request",
@@ -87,6 +98,23 @@ _EXTERNAL_UNIT_SOURCES = {
 }
 _EXTERNAL_EXPORT_KINDS = {"pknca", "nonmem"}
 _EXTERNAL_DOSE_SOURCE_KINDS = {"table", "file", "inline"}
+_EXTERNAL_INPUT_TRAJECTORY_KINDS = {"expression"}
+_EXTERNAL_INPUT_SAMPLE_POLICIES = {"simulation_grid"}
+_EXTERNAL_INPUT_INTERPOLATIONS = {"piecewise_constant"}
+_EXTERNAL_INPUT_EXTRAPOLATIONS = {"hold"}
+_EXTERNAL_INPUT_ALLOWED_FUNCTIONS = {
+    "exp",
+    "log",
+    "sqrt",
+    "min",
+    "max",
+    "clip",
+    "sin",
+    "cos",
+    "tan",
+}
+_EXTERNAL_INPUT_TRIG_FUNCTIONS = {"sin", "cos", "tan"}
+_EXTERNAL_INPUT_DIMENSIONLESS_FUNCTIONS = {"exp", "log", "sqrt", "sin", "cos", "tan"}
 _ABSOLUTE_DOSE_VERSIONS = {"1.0"}
 _POPULATION_VERSIONS = {"1.0"}
 _METRICS_VERSIONS = {"1.0"}
@@ -309,16 +337,16 @@ def _validate_top_level(spec: ExperimentSpec, issues: _Issues) -> None:
     _require_nonempty(spec.name, "Experiment name must be non-empty.", issues, "EXPERIMENT")
     if spec.version not in _SUPPORTED_VERSIONS:
         issues.error(
-            f"Experiment version {spec.version!r} is not supported; expected 1.0 or 1.1.",
+            f"Experiment version {spec.version!r} is not supported; expected 1.0, 1.1, or 1.2.",
             section="VERSION",
         )
     if spec.external is None and spec.version not in _INTERNAL_VERSIONS:
         issues.error(
-            "VERSION: 1.1 is reserved for explicit external .experimentspec declarations.",
+            f"VERSION: {spec.version} is reserved for explicit external .experimentspec declarations.",
             section="VERSION",
         )
-    if spec.external is not None and spec.version != _EXTERNAL_VERSION:
-        issues.error("External declarations require VERSION: 1.1.", section="VERSION")
+    if spec.external is not None and spec.version not in _EXTERNAL_VERSIONS:
+        issues.error("External declarations require VERSION: 1.1 or VERSION: 1.2.", section="VERSION")
 
 
 def _validate_model(spec: ExperimentSpec, issues: _Issues) -> None:
@@ -386,6 +414,7 @@ def _validate_external_experiment(spec: ExperimentSpec, issues: _Issues) -> None
     _validate_external_variables(external, issues)
     _validate_external_dose_sources(external, issues)
     _validate_external_exports(external, issues)
+    _validate_external_input_trajectories(external, issues)
     _validate_metadata(external.metadata, "External metadata", issues, section="EXTERNAL")
 
 
@@ -703,6 +732,250 @@ def _validate_external_exports(external: ExternalExperimentDecl, issues: _Issues
             issues,
             section="EXTERNAL_EXPORTS",
         )
+
+
+def _validate_external_input_trajectories(
+    external: ExternalExperimentDecl, issues: _Issues
+) -> None:
+    names: set[str] = set()
+    for trajectory in external.input_trajectories:
+        if _require_nonempty(
+            trajectory.target,
+            "External input trajectory target must be non-empty.",
+            issues,
+            "EXTERNAL_INPUT_TRAJECTORIES",
+        ):
+            _check_duplicate(
+                trajectory.target,
+                names,
+                "external input trajectory target",
+                issues,
+                "EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        if trajectory.kind not in _EXTERNAL_INPUT_TRAJECTORY_KINDS:
+            issues.error(
+                f"Unsupported external input trajectory kind {trajectory.kind!r}; "
+                "expected expression.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        if trajectory.sample not in _EXTERNAL_INPUT_SAMPLE_POLICIES:
+            issues.error(
+                f"Unsupported external input trajectory sample policy {trajectory.sample!r}; "
+                "expected simulation_grid.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        if trajectory.interpolation not in _EXTERNAL_INPUT_INTERPOLATIONS:
+            issues.error(
+                f"Unsupported external input trajectory interpolation "
+                f"{trajectory.interpolation!r}; expected piecewise_constant.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        if trajectory.extrapolation not in _EXTERNAL_INPUT_EXTRAPOLATIONS:
+            issues.error(
+                f"Unsupported external input trajectory extrapolation "
+                f"{trajectory.extrapolation!r}; expected hold.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        if trajectory.wrapper_spec_id is not None:
+            _require_nonempty(
+                trajectory.wrapper_spec_id,
+                f"External input trajectory {trajectory.target!r} wrapper_spec_id "
+                "must be non-empty when declared.",
+                issues,
+                "EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        if trajectory.source_unit is not None:
+            _validate_external_input_unit_text(
+                trajectory.source_unit,
+                f"External input trajectory {trajectory.target!r} source unit",
+                issues,
+            )
+        _validate_external_input_expression(trajectory, external, issues)
+        _validate_metadata(
+            trajectory.metadata,
+            f"External input trajectory {trajectory.target!r} metadata",
+            issues,
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+
+
+def _validate_external_input_expression(
+    trajectory: Any, external: ExternalExperimentDecl, issues: _Issues
+) -> None:
+    source = trajectory.expression.source
+    if _is_empty(source):
+        issues.error(
+            f"External input trajectory {trajectory.target!r} expression must be non-empty.",
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+        return
+    calls = set(_EXPRESSION_CALL.findall(source))
+    unknown_functions = sorted(calls - _EXTERNAL_INPUT_ALLOWED_FUNCTIONS)
+    if unknown_functions:
+        issues.error(
+            f"External input trajectory {trajectory.target!r} uses unsupported "
+            f"function(s): {', '.join(unknown_functions)}.",
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+        return
+    try:
+        expr = parse_expr(_external_input_parse_source(source))
+    except ExperimentSpecExpressionError as exc:
+        issues.error(
+            f"External input trajectory {trajectory.target!r} expression is invalid: {exc}",
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+        return
+    try:
+        result_unit = _infer_external_input_expression_unit(expr, external, issues)
+    except ExperimentSpecExpressionError as exc:
+        issues.error(
+            f"External input trajectory {trajectory.target!r} expression unit error: {exc}",
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+        return
+    if trajectory.source_unit is None:
+        return
+    try:
+        declared_unit = _parse_external_input_unit(trajectory.source_unit)
+    except Exception:
+        return
+    if _external_input_unit_is_dimensionless(result_unit):
+        return
+    if not _external_input_units_compatible(result_unit, declared_unit):
+        issues.error(
+            f"External input trajectory {trajectory.target!r} expression unit is not "
+            f"compatible with declared source unit {trajectory.source_unit!r}.",
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+
+
+def _external_input_parse_source(source: str) -> str:
+    translated = source.replace("^", "**")
+    for name in sorted(_EXTERNAL_INPUT_TRIG_FUNCTIONS):
+        translated = re.sub(rf"\b{name}\s*\(", "exp(", translated)
+    return translated
+
+
+def _infer_external_input_expression_unit(
+    expr: ExprNode, external: ExternalExperimentDecl, issues: _Issues
+) -> Any:
+    unit, _literal = _external_input_unit_and_literal(expr, external, issues)
+    return unit
+
+
+def _external_input_unit_and_literal(
+    expr: ExprNode, external: ExternalExperimentDecl, issues: _Issues
+) -> tuple[Any, float | None]:
+    if isinstance(expr, NumberExpr):
+        return _external_input_dimensionless_unit(), expr.value
+    if isinstance(expr, QuantityExpr):
+        return _parse_external_input_unit(expr.unit), None
+    if isinstance(expr, SymbolExpr):
+        if expr.name == "pi":
+            return _external_input_dimensionless_unit(), math.pi
+        if expr.name == "time":
+            if _is_empty(external.runtime.time_unit):
+                raise ExperimentSpecExpressionError(
+                    "symbol 'time' requires EXTERNAL_RUNTIME time_unit"
+                )
+            return _parse_external_input_unit(str(external.runtime.time_unit)), None
+        try:
+            return _parse_external_input_unit(expr.name), None
+        except Exception as exc:
+            raise ExperimentSpecExpressionError(
+                f"unsupported symbol {expr.name!r}; expected time, pi, or a unit symbol"
+            ) from exc
+    if isinstance(expr, UnaryExpr):
+        return _external_input_unit_and_literal(expr.operand, external, issues)
+    if isinstance(expr, BinaryExpr):
+        left_unit, left_literal = _external_input_unit_and_literal(expr.left, external, issues)
+        right_unit, right_literal = _external_input_unit_and_literal(expr.right, external, issues)
+        if expr.op in {"+", "-"}:
+            if not _external_input_units_compatible(left_unit, right_unit):
+                raise ExperimentSpecExpressionError(
+                    "addition/subtraction terms must have compatible units"
+                )
+            return left_unit, None
+        if expr.op == "*":
+            return left_unit * right_unit, None
+        if expr.op == "/":
+            return left_unit / right_unit, None
+        if expr.op == "**":
+            if not _external_input_unit_is_dimensionless(right_unit):
+                raise ExperimentSpecExpressionError("expression exponent must be dimensionless")
+            if right_literal is None:
+                if _external_input_unit_is_dimensionless(left_unit):
+                    return _external_input_dimensionless_unit(), None
+                raise ExperimentSpecExpressionError(
+                    "unit-carrying expressions require a numeric literal exponent"
+                )
+            return left_unit**right_literal, None
+    if isinstance(expr, CallExpr):
+        if expr.name in _EXTERNAL_INPUT_DIMENSIONLESS_FUNCTIONS and len(expr.args) != 1:
+            raise ExperimentSpecExpressionError(
+                f"function {expr.name!r} requires exactly one argument"
+            )
+        if expr.name in {"min", "max"} and len(expr.args) < 1:
+            raise ExperimentSpecExpressionError(
+                f"function {expr.name!r} requires at least one argument"
+            )
+        if expr.name == "clip" and len(expr.args) != 3:
+            raise ExperimentSpecExpressionError("function 'clip' requires exactly three arguments")
+        units = tuple(
+            _external_input_unit_and_literal(arg, external, issues)[0] for arg in expr.args
+        )
+        if expr.name in _EXTERNAL_INPUT_DIMENSIONLESS_FUNCTIONS:
+            for unit in units:
+                if not _external_input_unit_is_dimensionless(unit):
+                    raise ExperimentSpecExpressionError(
+                        f"function {expr.name!r} requires dimensionless argument(s)"
+                    )
+            return _external_input_dimensionless_unit(), None
+        if expr.name in {"min", "max", "clip"}:
+            first = units[0]
+            if not all(_external_input_units_compatible(first, unit) for unit in units[1:]):
+                raise ExperimentSpecExpressionError(
+                    f"function {expr.name!r} requires compatible argument units"
+                )
+            return first, None
+    raise ExperimentSpecExpressionError(
+        f"unsupported expression node {type(expr).__name__!r}"
+    )
+
+
+def _validate_external_input_unit_text(unit: str, label: str, issues: _Issues) -> None:
+    if not _require_nonempty(unit, f"{label} must be non-empty.", issues, "EXTERNAL_INPUT_TRAJECTORIES"):
+        return
+    try:
+        _parse_external_input_unit(unit)
+    except Exception as exc:
+        issues.error(
+            f"{label} {unit!r} is not a recognized unit: {exc}",
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+
+
+def _parse_external_input_unit(unit: str) -> Any:
+    units = __import__("core.ownSetting.units", fromlist=["ureg"])
+    return units.ureg.parse_units(unit)
+
+
+def _external_input_dimensionless_unit() -> Any:
+    units = __import__("core.ownSetting.units", fromlist=["ureg"])
+    return units.ureg.dimensionless
+
+
+def _external_input_unit_is_dimensionless(unit: Any) -> bool:
+    return bool((1.0 * unit).dimensionless)
+
+
+def _external_input_units_compatible(left: Any, right: Any) -> bool:
+    try:
+        (1.0 * left).to(right)
+    except Exception:
+        return False
+    return True
 
 
 def _validate_time(spec: ExperimentSpec, issues: _Issues) -> None:

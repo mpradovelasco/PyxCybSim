@@ -38,6 +38,7 @@ from .ir import (
     ExternalBackendKind,
     ExternalDoseSourceDecl,
     ExternalExperimentDecl,
+    ExternalInputTrajectoryDecl,
     ExternalModelRefDecl,
     ExternalPKExportDecl,
     ExternalRuntimeDecl,
@@ -109,6 +110,8 @@ _SUPPORTED_SECTIONS = {
     "EXTERNAL_VARIABLES",
     "EXTERNAL_DOSE_SOURCES",
     "EXTERNAL_EXPORTS",
+    "EXTERNAL_INPUT_TRAJECTORIES",
+    "EXTERNAL_INPUTS",
 }
 _SIMULATION_REQUIRED_SECTIONS = {
     "MODEL",
@@ -132,6 +135,11 @@ _EXPRESSION_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _EXPRESSION_CALL = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 _EXPRESSION_CHARS = re.compile(r"[A-Za-z0-9_+\-*/^().,\s]*\Z")
 _ALLOWED_EXPRESSION_FUNCTIONS = {"exp", "log", "sqrt", "min", "max", "clip"}
+_EXTERNAL_INPUT_FORBIDDEN_MARKERS = re.compile(
+    r"\b(lambda|ufun|callable|import|eval|exec)\b|"
+    r"\bModelica\s*\.|\braw_modelica\b|\bmodelica_expr(?:ession)?\b|\bmodelica\s*:",
+    re.I,
+)
 _DISTRIBUTION_POSITIONAL_ARGS = {
     DistributionKind.NORMAL: ("mean", "sd"),
     DistributionKind.LOGNORMAL: ("meanlog", "sdlog"),
@@ -139,16 +147,25 @@ _DISTRIBUTION_POSITIONAL_ARGS = {
     DistributionKind.CATEGORICAL: ("values", "probabilities"),
     DistributionKind.MVNORMAL: ("mean", "covariance"),
 }
-_SUPPORTED_VERSIONS = {"1.0", "1.1"}
+_SUPPORTED_VERSIONS = {"1.0", "1.1", "1.2"}
 _INTERNAL_VERSIONS = {"1.0"}
-_EXTERNAL_VERSION = "1.1"
-_EXTERNAL_SECTIONS = {
+_EXTERNAL_VERSIONS = {"1.1", "1.2"}
+_EXTERNAL_LEGACY_VERSION = "1.1"
+_EXTERNAL_INPUT_TRAJECTORY_VERSION = "1.2"
+_EXTERNAL_BASE_SECTIONS = {
     "EXTERNAL_MODEL",
     "EXTERNAL_RUNTIME",
     "EXTERNAL_VARIABLES",
     "EXTERNAL_DOSE_SOURCES",
     "EXTERNAL_EXPORTS",
 }
+_EXTERNAL_INPUT_TRAJECTORY_SECTIONS = {"EXTERNAL_INPUT_TRAJECTORIES"}
+_EXTERNAL_RESERVED_SECTIONS = {"EXTERNAL_INPUTS"}
+_EXTERNAL_SECTION_NAMES = (
+    _EXTERNAL_BASE_SECTIONS
+    | _EXTERNAL_INPUT_TRAJECTORY_SECTIONS
+    | _EXTERNAL_RESERVED_SECTIONS
+)
 _POPULATION_VERSIONS = {"1.0"}
 _METRICS_VERSIONS = {"1.0"}
 _FULL_CONTRACT_VERSIONS = {"1.0"}
@@ -188,23 +205,44 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
     experiment_name, version, sections = _split_top_level(lines, context)
     if version not in _SUPPORTED_VERSIONS:
         context.error(
-            f"Experiment version {version!r} is not supported; expected 1.0 or 1.1.",
+            f"Experiment version {version!r} is not supported; expected 1.0, 1.1, or 1.2.",
             section="VERSION",
         )
 
-    external_sections = _EXTERNAL_SECTIONS.intersection(sections)
+    external_sections = _EXTERNAL_SECTION_NAMES.intersection(sections)
     if external_sections:
-        if version != _EXTERNAL_VERSION:
-            first_section = sorted(external_sections)[0]
+        reserved_sections = sorted(_EXTERNAL_RESERVED_SECTIONS.intersection(sections))
+        if reserved_sections:
+            first_section = reserved_sections[0]
             context.error(
-                "External .experimentspec sections require VERSION: 1.1.",
+                "EXTERNAL_INPUTS is reserved for a future external input namespace; "
+                "use EXTERNAL_INPUT_TRAJECTORIES in VERSION: 1.2.",
                 _first(sections[first_section]),
                 section=first_section,
             )
-        internal_sections = sorted(set(sections) - _EXTERNAL_SECTIONS - {"META"})
+        if version not in _EXTERNAL_VERSIONS:
+            first_section = sorted(external_sections)[0]
+            context.error(
+                "External .experimentspec sections require VERSION: 1.1 or VERSION: 1.2.",
+                _first(sections[first_section]),
+                section=first_section,
+            )
+        if (
+            version == _EXTERNAL_LEGACY_VERSION
+            and "EXTERNAL_INPUT_TRAJECTORIES" in sections
+        ):
+            context.error(
+                "EXTERNAL_INPUT_TRAJECTORIES requires VERSION: 1.2.",
+                _first(sections["EXTERNAL_INPUT_TRAJECTORIES"]),
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        allowed_external_sections = set(_EXTERNAL_BASE_SECTIONS)
+        if version == _EXTERNAL_INPUT_TRAJECTORY_VERSION:
+            allowed_external_sections |= _EXTERNAL_INPUT_TRAJECTORY_SECTIONS
+        internal_sections = sorted(set(sections) - allowed_external_sections - {"META"})
         if internal_sections:
             context.error(
-                "External VERSION: 1.1 specs cannot mix internal section(s): "
+                f"External VERSION: {version} specs cannot mix internal section(s): "
                 f"{', '.join(internal_sections)}.",
                 _first(sections[internal_sections[0]]),
                 section=internal_sections[0],
@@ -227,7 +265,7 @@ def parse_experiment_spec(text: str, *, source_name: str | None = None) -> Exper
 
     if version != "1.0":
         context.error(
-            "VERSION: 1.1 is reserved for explicit external .experimentspec declarations.",
+            f"VERSION: {version} is reserved for explicit external .experimentspec declarations.",
             section="VERSION",
         )
 
@@ -418,6 +456,9 @@ def _parse_external_experiment(
             sections.get("EXTERNAL_DOSE_SOURCES"), context
         ),
         exports=_parse_external_exports(sections.get("EXTERNAL_EXPORTS"), context),
+        input_trajectories=_parse_external_input_trajectories(
+            sections.get("EXTERNAL_INPUT_TRAJECTORIES"), context
+        ),
     )
 
 
@@ -759,6 +800,159 @@ def _parse_external_exports(
             )
         )
     return tuple(exports)
+
+
+def _parse_external_input_trajectories(
+    lines: tuple[_Line, ...] | None, context: _Context
+) -> tuple[ExternalInputTrajectoryDecl, ...]:
+    if lines is None:
+        return ()
+    values: dict[str, object] = {}
+    input_values: dict[str, object] = {}
+    metadata: Mapping[str, object] = {}
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        lower = line.text.lower()
+        if lower == "values:":
+            if input_values:
+                context.error(
+                    "Duplicate EXTERNAL_INPUT_TRAJECTORIES values block.",
+                    line,
+                    section="EXTERNAL_INPUT_TRAJECTORIES",
+                )
+            block, index = _indented_block(lines, index)
+            if not block:
+                context.error(
+                    "EXTERNAL_INPUT_TRAJECTORIES values block requires assignments.",
+                    line,
+                    section="EXTERNAL_INPUT_TRAJECTORIES",
+                )
+            input_values = _parse_assignments(
+                block, context, section="EXTERNAL_INPUT_TRAJECTORIES"
+            )
+            continue
+        if lower == "metadata:":
+            if metadata:
+                context.error(
+                    "Duplicate EXTERNAL_INPUT_TRAJECTORIES metadata block.",
+                    line,
+                    section="EXTERNAL_INPUT_TRAJECTORIES",
+                )
+            block, index = _indented_block(lines, index)
+            metadata = _parse_assignments(block, context, section="EXTERNAL_INPUT_TRAJECTORIES")
+            continue
+        assignment = _assignment(line)
+        if assignment is None:
+            context.error(
+                "Expected key = value declaration in EXTERNAL_INPUT_TRAJECTORIES.",
+                line,
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        _store_unique(
+            values, assignment[0], assignment[1], line, context, "EXTERNAL_INPUT_TRAJECTORIES"
+        )
+        index += 1
+
+    _require_keys(
+        values,
+        ("kind", "sample", "interpolation", "extrapolation"),
+        lines,
+        context,
+        section="EXTERNAL_INPUT_TRAJECTORIES",
+    )
+    _reject_unknown_keys(
+        values,
+        {
+            "kind",
+            "sample",
+            "interpolation",
+            "extrapolation",
+            "wrapper_spec_id",
+            "unit",
+        },
+        lines,
+        context,
+        section="EXTERNAL_INPUT_TRAJECTORIES",
+    )
+    if not input_values:
+        context.error(
+            "EXTERNAL_INPUT_TRAJECTORIES requires a values block.",
+            _first(lines),
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+
+    kind = str(values["kind"])
+    if kind != "expression":
+        context.error(
+            "Unsupported EXTERNAL_INPUT_TRAJECTORIES kind; expected expression.",
+            _first(lines),
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+    sample = str(values["sample"])
+    if sample != "simulation_grid":
+        context.error(
+            "Unsupported EXTERNAL_INPUT_TRAJECTORIES sample policy; expected simulation_grid.",
+            _first(lines),
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+    interpolation = str(values["interpolation"])
+    if interpolation != "piecewise_constant":
+        context.error(
+            "Unsupported EXTERNAL_INPUT_TRAJECTORIES interpolation; "
+            "expected piecewise_constant.",
+            _first(lines),
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+    extrapolation = str(values["extrapolation"])
+    if extrapolation != "hold":
+        context.error(
+            "Unsupported EXTERNAL_INPUT_TRAJECTORIES extrapolation; expected hold.",
+            _first(lines),
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+
+    declarations: list[ExternalInputTrajectoryDecl] = []
+    for target, source in input_values.items():
+        source_text = str(source)
+        if _EXTERNAL_INPUT_FORBIDDEN_MARKERS.search(source_text):
+            context.error(
+                "EXTERNAL_INPUT_TRAJECTORIES expressions cannot contain Python "
+                "callable/import/eval markers or raw Modelica expression markers.",
+                _first(lines),
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        declarations.append(
+            ExternalInputTrajectoryDecl(
+                target=target,
+                expression=ExpressionDecl(
+                    source=source_text,
+                    referenced_names=_external_expression_referenced_names(source_text),
+                ),
+                kind=kind,
+                sample=sample,
+                interpolation=interpolation,
+                extrapolation=extrapolation,
+                wrapper_spec_id=str(values["wrapper_spec_id"])
+                if "wrapper_spec_id" in values
+                else None,
+                source_unit=str(values["unit"]) if "unit" in values else None,
+                metadata=metadata,
+            )
+        )
+    return tuple(declarations)
+
+
+def _external_expression_referenced_names(source: str) -> tuple[str, ...]:
+    """Return a lexical, non-validating snapshot of referenced expression names."""
+
+    calls = set(_EXPRESSION_CALL.findall(source))
+    names = []
+    for name in _EXPRESSION_NAME.findall(source):
+        if name in calls or name in names:
+            continue
+        names.append(name)
+    return tuple(names)
 
 
 def _parse_model(lines: tuple[_Line, ...], context: _Context) -> ModelRefDecl:

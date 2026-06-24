@@ -98,6 +98,40 @@ long:
 """
 
 
+VALID_EXTERNAL_OM_V12_INPUT_SPEC = """\
+EXPERIMENT: ExternalExpressionInput
+VERSION: 1.2
+
+EXTERNAL_MODEL:
+  backend = openmodelica
+  model_class = CombiTimeTableSmoke.TableSignal
+  package_path = core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
+
+EXTERNAL_RUNTIME:
+  start_time = 0 h
+  stop_time = 24 h
+  number_of_intervals = 24
+  time_unit = h
+
+EXTERNAL_VARIABLES:
+variable y:
+  source = y
+  alias = y
+  role = observable
+  required = true
+
+EXTERNAL_INPUT_TRAJECTORIES:
+kind = expression
+sample = simulation_grid
+interpolation = piecewise_constant
+extrapolation = hold
+wrapper_spec_id = combitimetable_smoke.table_signal
+unit = mg/h
+values:
+  u_in = 10 mg/h * (1 + 0.5 * sin(time / 1 h))
+"""
+
+
 def _valid_spec():
     return parse_experiment_spec(VALID_SPEC_TEXT, source_name="bound.experimentspec")
 
@@ -116,6 +150,60 @@ def test_valid_spec_resolves_and_model_bound_validation_is_ok() -> None:
     assert report.contract is not None
     assert report.issues == ()
     raise_for_invalid_experiment_spec_model_bound(spec)
+
+
+def test_external_expression_input_wrapper_spec_validates_without_internal_contract() -> None:
+    spec = parse_experiment_spec(VALID_EXTERNAL_OM_V12_INPUT_SPEC)
+
+    report = validate_experiment_spec_model_bound(spec)
+
+    assert report.ok
+    assert report.static_report.ok
+    assert report.contract is None
+
+
+def test_external_expression_input_missing_wrapper_spec_is_model_bound_error() -> None:
+    spec = parse_experiment_spec(VALID_EXTERNAL_OM_V12_INPUT_SPEC)
+    assert spec.external is not None
+    trajectory = spec.external.input_trajectories[0]
+    bad = replace(
+        spec,
+        external=replace(
+            spec.external,
+            input_trajectories=(replace(trajectory, wrapper_spec_id=None),),
+        ),
+    )
+
+    assert any("requires wrapper_spec_id" in message for message in _messages(bad))
+
+
+def test_external_expression_input_unknown_wrapper_spec_is_model_bound_error() -> None:
+    text = VALID_EXTERNAL_OM_V12_INPUT_SPEC.replace(
+        "wrapper_spec_id = combitimetable_smoke.table_signal",
+        "wrapper_spec_id = missing.wrapper",
+        1,
+    )
+
+    assert any("unknown wrapper_spec_id" in message for message in _messages(parse_experiment_spec(text)))
+
+
+def test_external_expression_input_target_must_match_wrapper_contract() -> None:
+    text = VALID_EXTERNAL_OM_V12_INPUT_SPEC.replace("  u_in = ", "  other_input = ", 1)
+
+    assert any("target 'other_input' is not known" in message for message in _messages(parse_experiment_spec(text)))
+
+
+def test_external_expression_input_wrapper_model_class_must_match_contract() -> None:
+    text = VALID_EXTERNAL_OM_V12_INPUT_SPEC.replace(
+        "model_class = CombiTimeTableSmoke.TableSignal",
+        "model_class = Other.Wrapper",
+        1,
+    )
+
+    assert any(
+        "but EXTERNAL_MODEL declares 'Other.Wrapper'" in message
+        for message in _messages(parse_experiment_spec(text))
+    )
 
 
 def test_resolve_model_contract_preserves_known_extended_contract() -> None:

@@ -14,6 +14,7 @@ from core.models_mo.om_runtime import OMSimulationRequest
 from core.scenarios.experiment_specs import (
     ExperimentSpecExternalExecutionError,
     ExperimentSpecLoweringError,
+    LoweredExternalInputTrajectorySpec,
     lower_experiment_spec,
     parse_experiment_spec,
     prepare_external_experiment,
@@ -98,6 +99,40 @@ variable central:
 """
 
 
+OM_V12_INPUT_SPEC = """\
+EXPERIMENT: ExternalExpressionInput
+VERSION: 1.2
+
+EXTERNAL_MODEL:
+  backend = openmodelica
+  model_class = CombiTimeTableSmoke.TableSignal
+  package_path = core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
+
+EXTERNAL_RUNTIME:
+  start_time = 0 h
+  stop_time = 24 h
+  number_of_intervals = 24
+  time_unit = h
+
+EXTERNAL_VARIABLES:
+variable y:
+  source = y
+  alias = y
+  role = observable
+  required = true
+
+EXTERNAL_INPUT_TRAJECTORIES:
+kind = expression
+sample = simulation_grid
+interpolation = piecewise_constant
+extrapolation = hold
+wrapper_spec_id = combitimetable_smoke.table_signal
+unit = mg/h
+values:
+  u_in = 10 mg/h * (1 + 0.5 * sin(time / 1 h))
+"""
+
+
 def _outcome(
     requested_outputs: Sequence[ExternalVariableRef],
     *,
@@ -146,6 +181,47 @@ def test_prepare_external_experiment_lowers_single_run_descriptors() -> None:
     assert lowered.variables[0].output_name == "central_concentration"
     assert lowered.variables[0].unit_source == "request"
     assert lowered.exports[0].kind == "pknca"
+    assert lowered.input_trajectories == ()
+
+
+def test_prepare_external_experiment_lowers_v1_2_input_trajectory_inertly() -> None:
+    lowered = prepare_external_experiment(OM_V12_INPUT_SPEC)
+
+    assert lowered.model.backend.value == "openmodelica"
+    assert lowered.model.model_class == "CombiTimeTableSmoke.TableSignal"
+    assert lowered.runtime.start_time == 0.0
+    assert lowered.runtime.stop_time == 24.0
+    assert lowered.runtime.output_interval == 1.0
+    assert len(lowered.input_trajectories) == 1
+
+    trajectory = lowered.input_trajectories[0]
+    assert isinstance(trajectory, LoweredExternalInputTrajectorySpec)
+    assert trajectory.target == "u_in"
+    assert trajectory.expression_source == "10 mg/h * (1 + 0.5 * sin(time / 1 h))"
+    assert "time" in trajectory.referenced_names
+    assert trajectory.source_unit == "mg/h"
+    assert trajectory.kind == "expression"
+    assert trajectory.sample == "simulation_grid"
+    assert trajectory.interpolation == "piecewise_constant"
+    assert trajectory.extrapolation == "hold"
+    assert trajectory.wrapper_spec_id == "combitimetable_smoke.table_signal"
+    assert trajectory.binding["binding_policy"] == "table_first_wrapper_required"
+    assert trajectory.binding["wrapper_spec_lookup"] == "resolved"
+    assert trajectory.binding["declared_modelica_class"] == "CombiTimeTableSmoke.TableSignal"
+    assert trajectory.binding["simulated_modelica_class"] == "CombiTimeTableSmoke.TableSignal"
+    assert trajectory.binding["wrapper_class"] == "CombiTimeTableSmoke.TableSignal"
+    assert trajectory.binding["file_parameter_name"] == "inputFileName"
+    assert trajectory.binding["table_name_parameter_name"] == "inputTableName"
+    assert trajectory.binding["table_name"] == "u_in"
+    assert trajectory.binding["columns"] == (2,)
+    assert trajectory.binding["table_materialized"] is False
+    assert trajectory.binding["runtime_binding_prepared"] is False
+    assert trajectory.binding["parameter_overrides_prepared"] is False
+    assert trajectory.provenance["lowering_phase"] == "External Layer vNext Phase X4"
+    assert trajectory.provenance["expression_evaluated"] is False
+    assert trajectory.provenance["table_materialized"] is False
+    assert lowered.provenance["external_input_trajectory_count"] == 1
+    assert lowered.provenance["external_input_trajectories_lowered_only"] is True
 
 
 def test_run_external_fmu_spec_uses_explicit_runner_and_preserves_variable_metadata() -> None:
@@ -215,6 +291,20 @@ def test_run_external_direct_om_spec_builds_single_om_request_without_real_backe
     assert request.variables[0].unit_source == "unknown"
     assert result.outcome is not None
     assert result.outcome.backend_name == "fake-om"
+
+
+def test_run_external_expression_input_spec_stops_before_runtime_binding() -> None:
+    called = False
+
+    def fake_om_runner(_request: OMSimulationRequest):
+        nonlocal called
+        called = True
+        raise AssertionError("expression-input specs must not reach runtime in X4")
+
+    with pytest.raises(ExperimentSpecExternalExecutionError, match="runtime execution"):
+        run_external_experiment_spec(OM_V12_INPUT_SPEC, om_runner=fake_om_runner)
+
+    assert called is False
 
 
 def test_external_export_requires_explicit_dose_table_at_execution_time() -> None:

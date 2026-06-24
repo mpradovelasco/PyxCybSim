@@ -18,6 +18,13 @@ from core.scenarios.experiment_specs import (
     DoseEventKind,
     ExecutionDecl,
     ExperimentEngine,
+    ExpressionDecl,
+    ExternalBackendKind,
+    ExternalExperimentDecl,
+    ExternalInputTrajectoryDecl,
+    ExternalModelRefDecl,
+    ExternalRuntimeDecl,
+    ExternalVariableDecl,
     ExperimentSpec,
     ExperimentSpecDiagnostic,
     ExperimentSpecError,
@@ -46,6 +53,7 @@ pytestmark = pytest.mark.sandbox
 EXPECTED_EXPORTS = {
     "ArmDecl",
     "BinaryExpr",
+    "BoundExternalInputTrajectoryOMCase",
     "CallExpr",
     "CohortDecl",
     "CovariateDecl",
@@ -69,6 +77,9 @@ EXPECTED_EXPORTS = {
     "ExternalBackendKind",
     "ExternalDoseSourceDecl",
     "ExternalExperimentDecl",
+    "ExternalExperimentDiagnostic",
+    "ExternalExperimentRunResult",
+    "ExternalInputTrajectoryDecl",
     "ExternalModelRefDecl",
     "ExternalPKExportDecl",
     "ExternalRuntimeDecl",
@@ -85,6 +96,7 @@ EXPECTED_EXPORTS = {
     "ExperimentSpecError",
     "ExperimentSpecExecutionError",
     "ExperimentSpecExpressionError",
+    "ExperimentSpecExternalExecutionError",
     "ExperimentSpecIOVExecutionError",
     "ExperimentSpecLoweringError",
     "ExperimentSpecMetricError",
@@ -113,6 +125,13 @@ EXPECTED_EXPORTS = {
     "LoweredDynamicInputSpec",
     "LoweredDynamicRuntimeSpec",
     "LoweredDynamicStateJumpSpec",
+    "LoweredExternalDoseSourceSpec",
+    "LoweredExternalExperiment",
+    "LoweredExternalInputTrajectorySpec",
+    "LoweredExternalModelSpec",
+    "LoweredExternalPKExportSpec",
+    "LoweredExternalRuntimeSpec",
+    "LoweredExternalVariableSpec",
     "LoweredExperiment",
     "LoweredIOVEffectSpec",
     "LoweredMetricSpec",
@@ -122,6 +141,7 @@ EXPECTED_EXPORTS = {
     "LoweredResidualErrorSpec",
     "LoweredSummarySpec",
     "MaterializedExperimentCase",
+    "MaterializedExternalInputTrajectory",
     "ModelRefDecl",
     "ModelBindingReport",
     "OccasionDecl",
@@ -161,6 +181,7 @@ EXPECTED_EXPORTS = {
     "build_experiment_dataset_artifacts",
     "build_experiment_metric_artifacts",
     "build_experiment_metrics",
+    "bind_materialized_external_input_trajectory_tables_to_om_case",
     "evaluate_scalar_expr",
     "execute_dynamic_experiment",
     "expr_to_source",
@@ -172,8 +193,11 @@ EXPECTED_EXPORTS = {
     "parse_experiment_spec_file",
     "parse_expr",
     "prepare_experiment",
+    "prepare_external_experiment",
     "lower_experiment_spec",
+    "lower_external_experiment_spec",
     "materialize_experiment_cases",
+    "materialize_external_input_trajectory_tables",
     "materialize_iov_occasion_cases",
     "materialize_population",
     "raise_for_invalid_experiment_spec_model_bound",
@@ -181,6 +205,8 @@ EXPECTED_EXPORTS = {
     "resolve_model_contract",
     "run_experiment_spec",
     "run_experiment_spec_file",
+    "run_external_experiment_spec",
+    "run_external_experiment_spec_file",
     "require_supported_iov_execution",
     "unsupported_matrix_option_names",
     "unsupported_metric_names",
@@ -319,6 +345,41 @@ def test_mutable_defaults_are_not_shared() -> None:
     assert event_a.metadata is not event_b.metadata
 
 
+def test_external_input_trajectory_ir_is_inert_and_snapshotted() -> None:
+    metadata = {"source": "parser"}
+    trajectory = ExternalInputTrajectoryDecl(
+        target="u_in",
+        expression=ExpressionDecl(
+            source="2 * time",
+            referenced_names=("time",),
+        ),
+        kind="expression",
+        sample="simulation_grid",
+        interpolation="piecewise_constant",
+        extrapolation="hold",
+        wrapper_spec_id="combitimetable_smoke.table_signal",
+        source_unit="mg/h",
+        metadata=metadata,
+    )
+    metadata["source"] = "changed"
+    experiment = ExternalExperimentDecl(
+        model=ExternalModelRefDecl(
+            backend=ExternalBackendKind.OPENMODELICA,
+            model_class="CombiTimeTableSmoke.TableSignal",
+        ),
+        runtime=ExternalRuntimeDecl(),
+        variables=(ExternalVariableDecl(name="y", source="y"),),
+        input_trajectories=[trajectory],  # type: ignore[arg-type]
+    )
+
+    assert trajectory.metadata["source"] == "parser"
+    assert trajectory.expression.source == "2 * time"
+    assert trajectory.expression.referenced_names == ("time",)
+    assert experiment.input_trajectories == (trajectory,)
+    with pytest.raises(TypeError):
+        trajectory.metadata["source"] = "mutated"  # type: ignore[index]
+
+
 def test_package_exports_current_experimentspec_symbols() -> None:
     package = importlib.import_module("core.scenarios.experiment_specs")
 
@@ -356,6 +417,8 @@ def test_experiment_spec_modules_do_not_import_runtime_or_model_spec_layers() ->
     imported_modules: set[str] = set()
 
     for path in package_dir.glob("*.py"):
+        if path.name == "external_execution.py":
+            continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

@@ -21,6 +21,7 @@ from .ir import (
     DatasetVariableDecl,
     DoseEventKind,
     DynamicInputKind,
+    ExternalBackendKind,
     ExperimentSpec,
     MetricDecl,
     MetricKind,
@@ -174,6 +175,14 @@ def validate_experiment_spec_model_bound(spec: ExperimentSpec) -> ModelBindingRe
         return ModelBindingReport(static_report=static_report)
 
     issues = _Issues(spec.source_name)
+    if spec.external is not None:
+        _validate_external_bound_contract(spec, issues)
+        return ModelBindingReport(
+            static_report=static_report,
+            issues=tuple(issues.items),
+            contract=None,
+        )
+
     contract = _try_resolve_model_contract(spec, issues)
     if contract is not None:
         _validate_bound_contract(spec, contract, issues)
@@ -182,6 +191,104 @@ def validate_experiment_spec_model_bound(spec: ExperimentSpec) -> ModelBindingRe
         issues=tuple(issues.items),
         contract=contract,
     )
+
+
+def _validate_external_bound_contract(spec: ExperimentSpec, issues: _Issues) -> None:
+    external = spec.external
+    if external is None or not external.input_trajectories:
+        return
+    if external.model.backend is not ExternalBackendKind.OPENMODELICA:
+        issues.error(
+            "EXTERNAL_INPUT_TRAJECTORIES currently require an OpenModelica wrapper spec.",
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+        return
+    try:
+        from core.models_mo.om_wrapper_registry import (
+            OMWrapperRegistryError,
+            default_om_wrapper_registry,
+        )
+
+        registry = default_om_wrapper_registry()
+    except Exception as exc:
+        issues.error(
+            f"Could not load Direct OM wrapper registry: {exc}",
+            section="EXTERNAL_INPUT_TRAJECTORIES",
+        )
+        return
+
+    for trajectory in external.input_trajectories:
+        if not trajectory.wrapper_spec_id:
+            issues.error(
+                f"External input trajectory {trajectory.target!r} requires wrapper_spec_id "
+                "before model-bound validation.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+            continue
+        try:
+            wrapper_spec = registry.require(trajectory.wrapper_spec_id)
+        except OMWrapperRegistryError as exc:
+            issues.error(
+                f"External input trajectory {trajectory.target!r} references unknown "
+                f"wrapper_spec_id {trajectory.wrapper_spec_id!r}: {exc}",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+            continue
+        if wrapper_spec.binding_kind == "unsupported":
+            detail = (
+                f": {wrapper_spec.diagnostic}" if wrapper_spec.diagnostic is not None else ""
+            )
+            issues.error(
+                f"External input trajectory {trajectory.target!r} targets an unsupported "
+                f"dynamic wrapper contract{detail}",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+            continue
+        if wrapper_spec.binding_kind != "explicit_table_file_wrapper":
+            issues.error(
+                f"External input trajectory {trajectory.target!r} requires an explicit "
+                "table-file wrapper spec, not a scalar parameter override spec.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+            continue
+        if (
+            external.model.model_class is not None
+            and wrapper_spec.simulated_modelica_class is not None
+            and external.model.model_class != wrapper_spec.simulated_modelica_class
+        ):
+            issues.error(
+                f"External input trajectory {trajectory.target!r} wrapper spec "
+                f"{wrapper_spec.spec_id!r} simulates "
+                f"{wrapper_spec.simulated_modelica_class!r}, but EXTERNAL_MODEL declares "
+                f"{external.model.model_class!r}.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        known_targets = {
+            value
+            for value in (wrapper_spec.target_input, wrapper_spec.table_name)
+            if value is not None
+        }
+        if known_targets and trajectory.target not in known_targets:
+            issues.error(
+                f"External input trajectory target {trajectory.target!r} is not known "
+                f"to wrapper spec {wrapper_spec.spec_id!r}. Expected one of: "
+                f"{', '.join(sorted(known_targets))}.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        if wrapper_spec.interpolation != trajectory.interpolation:
+            issues.error(
+                f"External input trajectory {trajectory.target!r} interpolation "
+                f"{trajectory.interpolation!r} does not match wrapper spec "
+                f"{wrapper_spec.spec_id!r} interpolation {wrapper_spec.interpolation!r}.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        if wrapper_spec.extrapolation != trajectory.extrapolation:
+            issues.error(
+                f"External input trajectory {trajectory.target!r} extrapolation "
+                f"{trajectory.extrapolation!r} does not match wrapper spec "
+                f"{wrapper_spec.spec_id!r} extrapolation {wrapper_spec.extrapolation!r}.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
 
 
 def raise_for_invalid_experiment_spec_model_bound(spec: ExperimentSpec) -> None:

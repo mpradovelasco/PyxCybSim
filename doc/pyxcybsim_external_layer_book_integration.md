@@ -1,12 +1,12 @@
 # PyxCybSim External Layer Book Integration
 
 Status: current book/user-facing source material after Phase 31 and external
-layer vNext Phase W6.
+layer vNext Phase W7.
 
 This document is the coherent narrative source for integrating the external
 model layer into the PyxCybSim book or technical manual. It synthesizes the
 implemented external-layer work from Phases 22F through 30A and the vNext
-wrapper/expression-input tutorial boundary through Phase W6 without replacing
+wrapper/expression-input tutorial boundary through Phase W7 without replacing
 the phase design documents, which remain traceability artifacts.
 
 ## 1. Architectural Boundary
@@ -306,7 +306,7 @@ PyFMI runtime.
 
 ## 9. vNext Wrapper And Expression-Input Examples
 
-Phase W5/W6 consolidate the direct OM wrapper and expression-input examples
+Phase W5/W6/W7 consolidate the direct OM wrapper and expression-input examples
 into a book-ready taxonomy. Each path prints stable classification fields such as
 `CLASSIFICATION`, `TUTORIAL_PATH`, original/simulated Modelica class, wrapper
 or generated package path when relevant, output variable, report path when
@@ -316,7 +316,7 @@ relevant, and runtime evidence status.
 |---|---|---|
 | Scalar parameter override | `experiments/tutorial/direct_om_bicmpk_dose_override_demo.py` | Simulates the original CybSim class with scalar parameter overrides. It is not input-trajectory consumption. |
 | Explicit wrapper/table dynamic input | `experiments/tutorial/direct_om_combitimetable_wrapper_demo.py` | Simulates `CombiTimeTableSmoke.TableSignal`, binds `inputFileName`/`inputTableName`, and optionally proves real table-file consumption. |
-| Table-first expression input | `experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py` | Validates/lowers `VERSION: 1.2` `EXTERNAL_INPUT_TRAJECTORIES`, writes deterministic `modelica_text` tables, binds them to the explicit wrapper request, and after W6 exercises `run_external_experiment_spec(...)` through a fake Direct OM runner with explicit artifact ownership. |
+| Table-first expression input | `experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py` | Validates/lowers `VERSION: 1.2` `EXTERNAL_INPUT_TRAJECTORIES`, writes deterministic `modelica_text` tables, binds them to the explicit wrapper request, after W6 exercises `run_external_experiment_spec(...)` through a fake Direct OM runner with explicit artifact ownership, and after W7 optionally records real OpenModelica evidence for that same path. |
 | Generated analytic wrapper artifact | `experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py` | Generates one X8 analytic wrapper artifact, writes an X9 review report, and optionally records X10 runtime-smoke evidence for a smooth reviewed path. |
 | Reviewed analytic wrapper binding | `experiments/tutorial/direct_om_reviewed_expression_wrapper_binding_demo.py` | Generates X8, writes X9, prepares the X11 reviewed binding, and optionally records X12 runtime evidence through the prepared request. |
 
@@ -333,7 +333,8 @@ Current limitations are part of the user-facing contract:
 - arbitrary direct OM input trajectories are not implemented;
 - `.experimentspec` execution of external expression-input trajectories is
   implemented only for the W6 table-first X5/X6 explicit-wrapper path with
-  caller/runtime-owned artifacts;
+  caller/runtime-owned artifacts, with W7 optional real OpenModelica evidence
+  for one smooth sampled `CombiTimeTableSmoke.TableSignal` smoke;
 - generated analytic wrappers are not automatically registered, bound, or
   treated as production/default runtime paths;
 - direct OM parallel execution is not implemented;

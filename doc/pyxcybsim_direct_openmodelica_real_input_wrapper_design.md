@@ -8,7 +8,8 @@ generation, Phase X9 fake-first analytic wrapper equivalence review, Phase X10
 guarded analytic wrapper runtime smoke, Phase X11 reviewed analytic wrapper
 binding contract, Phase X12 guarded reviewed binding runtime smoke, Phase W5
 tutorial/book-ready wrapper example consolidation, Phase W6 optional
-`.experimentspec` integration gate, plus Phase 3
+`.experimentspec` integration gate, Phase W7 optional `.experimentspec`
+table-first runtime smoke, plus Phase 3
 parallel-safety design and Phase 4 fake-first parallel-safety prototype.
 Phase 2B implements the fake-tested table-file/parameter bridge pieces but
 does not claim real OpenModelica solver consumption without an explicit
@@ -281,7 +282,7 @@ the full test suite:
 |---|---|---|
 | Scalar override | `direct_om_bicmpk_dose_override_demo.py` | Simulates the original class and changes scalar parameters only. |
 | Explicit wrapper/table input | `direct_om_combitimetable_wrapper_demo.py` | Simulates an explicit wrapper class and binds table-file parameters. |
-| Table-first expression input | `external_expression_input_trajectory_wrapper_demo.py` | Materializes expression-input tables, prepares explicit wrapper binding, and after W6 exercises `run_external_experiment_spec(...)` through the fake-first X5/X6 gate with explicit artifact ownership. |
+| Table-first expression input | `external_expression_input_trajectory_wrapper_demo.py` | Materializes expression-input tables, prepares explicit wrapper binding, after W6 exercises `run_external_experiment_spec(...)` through the fake-first X5/X6 gate with explicit artifact ownership, and after W7 optionally records real OpenModelica evidence for that same W6 path. |
 | Generated analytic wrapper | `direct_om_analytic_expression_wrapper_demo.py` | Writes X8/X9 artifacts and optional X10 runtime evidence for one smooth reviewed path. |
 | Reviewed analytic wrapper binding | `direct_om_reviewed_expression_wrapper_binding_demo.py` | Prepares X11 binding and optional X12 runtime evidence for one reviewed request. |
 
@@ -290,8 +291,9 @@ The examples now print stable fields such as `TUTORIAL_PATH`,
 package path, output variable, report path where relevant, and
 `RUNTIME_EVIDENCE_STATUS`. W5 intentionally does not add backend semantics or
 register generated wrappers. W6 adds only the narrow fake-first
-`.experimentspec` table-first integration gate; generated analytic wrappers
-remain separate and unregistered.
+`.experimentspec` table-first integration gate, and W7 adds only optional
+real-runtime evidence for that same gate; generated analytic wrappers remain
+separate and unregistered.
 
 ## Phase W6 `.experimentspec` Table-First Integration Result
 
@@ -306,6 +308,26 @@ existing Direct OM runner abstraction or an injected fake runner.
 W6 does not change parser grammar, add `EXTERNAL_INPUTS`, enable external
 `DYNAMIC_INPUT`, register generated wrappers, make analytic wrappers the
 default path, or require OpenModelica in sandbox validation.
+
+## Phase W7 `.experimentspec` Table-First Runtime Smoke Result
+
+Phase W7 adds a guarded, skip-friendly runtime-smoke mode to
+`external_expression_input_trajectory_wrapper_demo.py`. The smoke uses
+`CombiTimeTableSmoke.TableSignal`, calls `run_external_experiment_spec(...)`
+with an explicit `external_input_output_dir`, and therefore still executes only
+through W6, X5 table materialization, and X6 explicit wrapper binding. It
+compares real Direct OM `y` output against the deterministic
+piecewise-constant runtime values derived from the X5 `modelica_text` table
+and records
+`w7_experimentspec_table_first_runtime_smoke_report.json` with artifact paths,
+wrapper metadata, table provenance, parameter overrides, diagnostics,
+result-file provenance, raw sampled values, deterministic piecewise-constant
+runtime expected values, runtime values, tolerances, and pass/fail/skip status.
+
+W7 does not add mandatory OpenModelica validation, broaden `.experimentspec`
+runtime semantics, register or bind generated analytic wrappers, or claim
+general behavior for discontinuous, eventful, ZOH, solver-dependent,
+unit-ambiguous, or arbitrary Modelica model inputs.
 
 ## Phase W1 Wrapper Registry IR Result
 

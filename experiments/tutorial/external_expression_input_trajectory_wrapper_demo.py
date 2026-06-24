@@ -12,7 +12,10 @@ integration gate. It does not execute OpenModelica or generate Modelica source.
 from __future__ import annotations
 
 import argparse
+import importlib.util
+import json
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -50,6 +53,16 @@ TUTORIAL_PATH = (
 )
 OUTPUT_VARIABLE = "y"
 REPORT_PATH_LABEL = "not_applicable_no_runtime_report"
+RUNTIME_SMOKE_NAME = "ExternalExpressionInputRuntimeSmoke"
+RUNTIME_SMOKE_CASE_ID = "external_expression_input_runtime_smoke"
+RUNTIME_SMOKE_CLASSIFICATION = (
+    "optional real OM .experimentspec table-first runtime smoke"
+)
+RUNTIME_SMOKE_REPORT_FILENAME = (
+    "w7_experimentspec_table_first_runtime_smoke_report.json"
+)
+RUNTIME_SMOKE_ABS_TOL = 1e-6
+RUNTIME_SMOKE_REL_TOL = 1e-6
 DEFAULT_OUTPUT_DIR = (
     project_root()
     / "experiments"
@@ -88,6 +101,39 @@ wrapper_spec_id = combitimetable_smoke.table_signal
 unit = mg/h
 values:
   u_in = 10 mg/h * (1 + 0.5 * sin(time / 1 h))
+"""
+
+EXTERNAL_EXPRESSION_INPUT_RUNTIME_SMOKE_SPEC = """\
+EXPERIMENT: ExternalExpressionInputRuntimeSmoke
+VERSION: 1.2
+
+EXTERNAL_MODEL:
+  backend = openmodelica
+  model_class = CombiTimeTableSmoke.TableSignal
+  package_path = core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
+
+EXTERNAL_RUNTIME:
+  start_time = 0 s
+  stop_time = 24 s
+  number_of_intervals = 24
+  time_unit = s
+
+EXTERNAL_VARIABLES:
+variable y:
+  source = y
+  alias = y
+  role = observable
+  required = true
+
+EXTERNAL_INPUT_TRAJECTORIES:
+kind = expression
+sample = simulation_grid
+interpolation = piecewise_constant
+extrapolation = hold
+wrapper_spec_id = combitimetable_smoke.table_signal
+unit = mg/h
+values:
+  u_in = 10 mg/h * (1 + 0.5 * sin(time / 1 s))
 """
 
 
@@ -143,6 +189,12 @@ def build_demo_spec_text() -> str:
     """Return the minimal external VERSION: 1.2 tutorial spec."""
 
     return EXTERNAL_EXPRESSION_INPUT_SPEC
+
+
+def build_runtime_smoke_spec_text() -> str:
+    """Return the VERSION: 1.2 W7 real-runtime smoke spec."""
+
+    return EXTERNAL_EXPRESSION_INPUT_RUNTIME_SMOKE_SPEC
 
 
 def prepare_demo(
@@ -214,6 +266,58 @@ def run(
     """Stable notebook/tooling entry point for the fake-first tutorial."""
 
     return prepare_demo(output_dir=output_dir)
+
+
+def run_runtime_smoke(
+    *,
+    output_dir: str | Path = DEFAULT_OUTPUT_DIR,
+) -> dict[str, Any]:
+    """Run the optional W7 real OpenModelica table-first smoke and write JSON."""
+
+    output_root = Path(output_dir).expanduser().resolve()
+    output_root.mkdir(parents=True, exist_ok=True)
+    report_path = output_root / RUNTIME_SMOKE_REPORT_FILENAME
+    runtime_root = output_root / "w7_runtime"
+
+    if not _module_available("OMPython"):
+        report = _runtime_smoke_skip_report(
+            output_root=output_root,
+            runtime_root=runtime_root,
+            report_path=report_path,
+            reason="OMPython is not importable in this environment.",
+        )
+        return _write_runtime_smoke_report(report_path, report)
+
+    package_mo = project_root() / "core" / "models_mo" / "wrappers" / "CombiTimeTableSmoke" / "package.mo"
+    if not package_mo.is_file():
+        report = _runtime_smoke_skip_report(
+            output_root=output_root,
+            runtime_root=runtime_root,
+            report_path=report_path,
+            reason=f"CombiTimeTableSmoke package.mo was not found: {package_mo}",
+        )
+        return _write_runtime_smoke_report(report_path, report)
+
+    try:
+        result = run_external_experiment_spec(
+            build_runtime_smoke_spec_text(),
+            source_name="external_expression_input_runtime_smoke",
+            external_input_output_dir=runtime_root,
+        )
+        report = _runtime_smoke_report_from_result(
+            result,
+            output_root=output_root,
+            runtime_root=runtime_root,
+            report_path=report_path,
+        )
+    except Exception as exc:
+        report = _runtime_smoke_failure_report(
+            output_root=output_root,
+            runtime_root=runtime_root,
+            report_path=report_path,
+            error=exc,
+        )
+    return _write_runtime_smoke_report(report_path, report)
 
 
 def _fake_om_runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
@@ -294,6 +398,312 @@ def _table_preview(
     )
 
 
+def _module_available(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except Exception:
+        return False
+
+
+def _runtime_smoke_report_base(
+    *,
+    status: str,
+    output_root: Path,
+    runtime_root: Path,
+    report_path: Path,
+) -> dict[str, Any]:
+    return {
+        "phase": "External Layer vNext Phase W7",
+        "status": status,
+        "classification": RUNTIME_SMOKE_CLASSIFICATION,
+        "entry_point": "run_external_experiment_spec",
+        "spec_name": RUNTIME_SMOKE_NAME,
+        "case_id": RUNTIME_SMOKE_CASE_ID,
+        "artifact_root": str(output_root),
+        "runtime_artifact_root": str(runtime_root),
+        "report_path": str(report_path),
+        "declared_modelica_class": "CombiTimeTableSmoke.TableSignal",
+        "simulated_modelica_class": "CombiTimeTableSmoke.TableSignal",
+        "wrapper_spec_id": "combitimetable_smoke.table_signal",
+        "wrapper_class": "CombiTimeTableSmoke.TableSignal",
+        "output_variable": OUTPUT_VARIABLE,
+        "abs_tolerance": RUNTIME_SMOKE_ABS_TOL,
+        "rel_tolerance": RUNTIME_SMOKE_REL_TOL,
+        "w6_x5_x6_path": {
+            "integration_phase": "External Layer vNext Phase W6",
+            "materialization_phase": "External Layer vNext Phase X5",
+            "binding_phase": "External Layer vNext Phase X6",
+            "execution_policy": "table_first_explicit_wrapper",
+        },
+        "generated_wrapper_auto_binding": False,
+        "generated_modelica_source": False,
+    }
+
+
+def _runtime_smoke_skip_report(
+    *,
+    output_root: Path,
+    runtime_root: Path,
+    report_path: Path,
+    reason: str,
+) -> dict[str, Any]:
+    report = _runtime_smoke_report_base(
+        status="skipped",
+        output_root=output_root,
+        runtime_root=runtime_root,
+        report_path=report_path,
+    )
+    report["skip_reason"] = reason
+    return report
+
+
+def _runtime_smoke_failure_report(
+    *,
+    output_root: Path,
+    runtime_root: Path,
+    report_path: Path,
+    error: Exception,
+) -> dict[str, Any]:
+    report = _runtime_smoke_report_base(
+        status="failed",
+        output_root=output_root,
+        runtime_root=runtime_root,
+        report_path=report_path,
+    )
+    report["error"] = {
+        "type": type(error).__name__,
+        "message": str(error),
+    }
+    return report
+
+
+def _runtime_smoke_report_from_result(
+    result: Any,
+    *,
+    output_root: Path,
+    runtime_root: Path,
+    report_path: Path,
+) -> dict[str, Any]:
+    outcome = result.outcome
+    if outcome is None:
+        raise RuntimeError("W7 runtime smoke did not produce an outcome.")
+
+    tables = tuple(result.provenance.get("external_input_trajectory_tables", ()))
+    if len(tables) != 1:
+        raise RuntimeError(f"W7 runtime smoke expected one materialized table, got {len(tables)}.")
+    table_metadata = dict(tables[0])
+    table_path = Path(str(table_metadata["path"]))
+    table_samples = _read_modelica_text_table(table_path)
+
+    runtime_times = tuple(float(value) for value in outcome.t)
+    runtime_values = tuple(float(value) for value in outcome.values[OUTPUT_VARIABLE])
+    expected_times = tuple(sample["time"] for sample in table_samples)
+    expected_values = tuple(sample["value"] for sample in table_samples)
+    expected_runtime_values = _piecewise_constant_expected_values(
+        sample_times=expected_times,
+        sample_values=expected_values,
+        runtime_times=runtime_times,
+    )
+    comparison = _compare_runtime_values(
+        expected_times=runtime_times,
+        expected_values=expected_runtime_values,
+        runtime_times=runtime_times,
+        runtime_values=runtime_values,
+    )
+    status = "passed" if comparison["passed"] else "failed"
+    request_provenance = dict(outcome.provenance.get("request_provenance", {}))
+    modelica_wrapper = dict(request_provenance.get("modelica_wrapper", {}))
+    report = _runtime_smoke_report_base(
+        status=status,
+        output_root=output_root,
+        runtime_root=runtime_root,
+        report_path=report_path,
+    )
+    report.update(
+        {
+            "artifact_paths": {
+                "table_file": str(table_path),
+                "runtime_directory": str(runtime_root / "runtime"),
+                "result_file": outcome.provenance.get("result_file"),
+            },
+            "wrapper_metadata": {
+                "declared_modelica_class": request_provenance.get(
+                    "declared_modelica_class"
+                ),
+                "simulated_modelica_class": request_provenance.get(
+                    "simulated_modelica_class"
+                ),
+                "wrapper_spec_id": request_provenance.get("wrapper_spec_id"),
+                "wrapper_class": request_provenance.get("wrapper_class"),
+                "wrapper_source_path": request_provenance.get(
+                    "wrapper_source_path",
+                    modelica_wrapper.get("wrapper_source_path"),
+                ),
+                "modelica_source_modified": request_provenance.get(
+                    "modelica_source_modified"
+                ),
+            },
+            "table_provenance": table_metadata,
+            "parameter_overrides": dict(
+                result.provenance.get(
+                    "external_input_trajectory_parameter_overrides", {}
+                )
+            ),
+            "openmodelica_version": outcome.provenance.get("openmodelica_version"),
+            "runtime_diagnostics": _diagnostics_payload(outcome.diagnostics),
+            "result_file_provenance": {
+                "result_file": outcome.provenance.get("result_file"),
+                "result_file_source": outcome.provenance.get("result_file_source"),
+                "result_file_status": outcome.provenance.get("result_file_status"),
+                "result_file_extraction_policy": outcome.provenance.get(
+                    "result_file_extraction_policy"
+                ),
+            },
+            "sampled_expected": {
+                "times": list(expected_times),
+                "values": list(expected_values),
+                "source": "materialized X5 modelica_text table",
+            },
+            "runtime_expected": {
+                "times": list(runtime_times),
+                "values": list(expected_runtime_values),
+                "source": (
+                    "piecewise_constant hold projection of the X5 samples for "
+                    "CombiTimeTable ConstantSegments"
+                ),
+            },
+            "runtime_observed": {
+                "times": list(runtime_times),
+                "values": list(runtime_values),
+                "source": "real Direct OM ExternalSimulationOutcome",
+            },
+            "comparison": comparison,
+        }
+    )
+    return report
+
+
+def _read_modelica_text_table(path: Path) -> tuple[dict[str, float], ...]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    samples: list[dict[str, float]] = []
+    for line in lines[2:]:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        pieces = stripped.split()
+        if len(pieces) != 2:
+            raise RuntimeError(f"Unexpected Modelica text table row in {path}: {line!r}")
+        samples.append({"time": float(pieces[0]), "value": float(pieces[1])})
+    if not samples:
+        raise RuntimeError(f"Modelica text table has no samples: {path}")
+    return tuple(samples)
+
+
+def _piecewise_constant_expected_values(
+    *,
+    sample_times: Sequence[float],
+    sample_values: Sequence[float],
+    runtime_times: Sequence[float],
+) -> tuple[float, ...]:
+    if len(sample_times) != len(sample_values):
+        raise RuntimeError("sample_times and sample_values must have the same length.")
+    if not sample_values:
+        raise RuntimeError("piecewise-constant expected values require samples.")
+
+    values: list[float] = []
+    sample_index = 0
+    final_time = float(sample_times[-1])
+    for runtime_time in runtime_times:
+        if runtime_time >= final_time:
+            values.append(float(sample_values[-1]))
+            continue
+        while (
+            sample_index + 1 < len(sample_times)
+            and sample_times[sample_index + 1] < runtime_time
+        ):
+            sample_index += 1
+        values.append(float(sample_values[sample_index]))
+    return tuple(values)
+
+
+def _compare_runtime_values(
+    *,
+    expected_times: Sequence[float],
+    expected_values: Sequence[float],
+    runtime_times: Sequence[float],
+    runtime_values: Sequence[float],
+) -> dict[str, Any]:
+    issues: list[str] = []
+    if len(expected_values) != len(runtime_values):
+        issues.append(
+            "sample_count_mismatch: "
+            f"expected {len(expected_values)}, got {len(runtime_values)}"
+        )
+    if len(expected_times) != len(runtime_times):
+        issues.append(
+            "time_count_mismatch: "
+            f"expected {len(expected_times)}, got {len(runtime_times)}"
+        )
+
+    paired_values = tuple(zip(expected_values, runtime_values))
+    paired_times = tuple(zip(expected_times, runtime_times))
+    abs_errors = tuple(abs(actual - expected) for expected, actual in paired_values)
+    rel_errors = tuple(
+        abs_error / max(1.0, abs(expected))
+        for abs_error, (expected, _actual) in zip(abs_errors, paired_values)
+    )
+    time_abs_errors = tuple(abs(actual - expected) for expected, actual in paired_times)
+
+    for index, (expected, actual) in enumerate(paired_values):
+        tolerance = RUNTIME_SMOKE_ABS_TOL + RUNTIME_SMOKE_REL_TOL * abs(expected)
+        if not (isfinite(expected) and isfinite(actual)):
+            issues.append(f"non_finite_value_at_index_{index}")
+        elif abs(actual - expected) > tolerance:
+            issues.append(
+                f"value_mismatch_at_index_{index}: "
+                f"expected {expected:.17g}, got {actual:.17g}, tol {tolerance:.17g}"
+            )
+
+    for index, (expected, actual) in enumerate(paired_times):
+        if abs(actual - expected) > RUNTIME_SMOKE_ABS_TOL:
+            issues.append(
+                f"time_mismatch_at_index_{index}: "
+                f"expected {expected:.17g}, got {actual:.17g}"
+            )
+
+    return {
+        "passed": not issues,
+        "issues": issues,
+        "sample_count": len(runtime_values),
+        "expected_sample_count": len(expected_values),
+        "max_abs_error": max(abs_errors) if abs_errors else None,
+        "max_rel_error": max(rel_errors) if rel_errors else None,
+        "max_time_abs_error": max(time_abs_errors) if time_abs_errors else None,
+    }
+
+
+def _diagnostics_payload(diagnostics: Sequence[Any]) -> list[dict[str, Any]]:
+    payload: list[dict[str, Any]] = []
+    for diagnostic in diagnostics:
+        payload.append(
+            {
+                "message": getattr(diagnostic, "message", str(diagnostic)),
+                "severity": getattr(diagnostic, "severity", None),
+                "backend": getattr(diagnostic, "backend", None),
+                "source": getattr(diagnostic, "source", None),
+                "exception_type": getattr(diagnostic, "exception_type", None),
+                "exception_message": getattr(diagnostic, "exception_message", None),
+            }
+        )
+    return payload
+
+
+def _write_runtime_smoke_report(path: Path, report: dict[str, Any]) -> dict[str, Any]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return report
+
+
 def _print_summary(summary: ExpressionInputWrapperDemoSummary) -> None:
     print("External expression-input trajectory wrapper tutorial")
     print("RESULT=PASSED")
@@ -341,6 +751,35 @@ def _print_summary(summary: ExpressionInputWrapperDemoSummary) -> None:
     print("TABLE_PREVIEW_END")
 
 
+def _print_runtime_smoke_report(report: dict[str, Any]) -> None:
+    status = str(report["status"])
+    print("External expression-input trajectory wrapper W7 runtime smoke")
+    print(f"RESULT={status.upper()}")
+    print(f"CLASSIFICATION={RUNTIME_SMOKE_CLASSIFICATION}")
+    print(f"TUTORIAL_PATH={TUTORIAL_PATH}")
+    print(f"OUTPUT_VARIABLE={OUTPUT_VARIABLE}")
+    print(f"REPORT_PATH={report['report_path']}")
+    print(f"RUNTIME_EVIDENCE_STATUS={status}")
+    print("RUN_EXTERNAL_EXPERIMENT_SPEC_W6_EXECUTED=true" if status != "skipped" else "RUN_EXTERNAL_EXPERIMENT_SPEC_W6_EXECUTED=false")
+    print("MATERIALIZATION_PHASE=External Layer vNext Phase X5")
+    print("BINDING_PHASE=External Layer vNext Phase X6")
+    print("INTEGRATION_PHASE=External Layer vNext Phase W6")
+    print(f"WRAPPER_SPEC_ID={report['wrapper_spec_id']}")
+    print(f"SIMULATED_MODELICA_CLASS={report['simulated_modelica_class']}")
+    print(f"WRAPPER_CLASS={report['wrapper_class']}")
+    if status == "skipped":
+        print(f"REASON={report.get('skip_reason', '')}")
+    elif status == "failed":
+        comparison = report.get("comparison", {})
+        print(f"ERROR={report.get('error', {}).get('message', comparison.get('issues', ''))}")
+    else:
+        comparison = report["comparison"]
+        print(f"OPENMODELICA_VERSION={report.get('openmodelica_version')}")
+        print(f"MAX_ABS_ERROR={comparison['max_abs_error']:.12g}")
+        print(f"MAX_REL_ERROR={comparison['max_rel_error']:.12g}")
+        print(f"SAMPLE_COUNT={comparison['sample_count']}")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -349,7 +788,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=DEFAULT_OUTPUT_DIR,
         help="Directory for generated tutorial table artifacts.",
     )
+    parser.add_argument(
+        "--runtime-smoke",
+        action="store_true",
+        help="Run the optional W7 real OpenModelica table-first runtime smoke.",
+    )
     args = parser.parse_args(argv)
+
+    if args.runtime_smoke:
+        report = run_runtime_smoke(output_dir=args.output_dir)
+        _print_runtime_smoke_report(report)
+        return 0 if report["status"] in {"passed", "skipped"} else 1
 
     summary = prepare_demo(output_dir=args.output_dir)
     _print_summary(summary)

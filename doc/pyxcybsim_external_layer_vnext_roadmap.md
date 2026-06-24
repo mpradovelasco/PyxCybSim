@@ -763,6 +763,40 @@ Implemented scope:
   `DYNAMIC_INPUT`, register generated wrappers, make analytic wrappers the
   default path, or require OpenModelica in sandbox validation.
 
+### External Layer vNext Phase W7 - Guarded `.experimentspec` Table-First Runtime Smoke
+
+Type: optional runtime evidence phase; marked `modelica`.
+
+Objective: add skip-friendly real OpenModelica evidence for the W6 table-first
+`run_external_experiment_spec(...)` path without making real OpenModelica part
+of mandatory sandbox validation.
+
+Status: implemented.
+
+Implemented scope:
+
+- adds a W7 runtime-smoke mode to
+  `experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py`;
+- uses `CombiTimeTableSmoke.TableSignal` and calls
+  `run_external_experiment_spec(...)` with explicit artifact ownership;
+- preserves W6/X5/X6 propagation: validated/lowered `.experimentspec` ->
+  deterministic `modelica_text` table -> explicit wrapper binding -> existing
+  Direct OM runtime abstraction;
+- writes a deterministic JSON report with table artifact paths, wrapper
+  metadata, table provenance, parameter overrides, OpenModelica version when
+  available, diagnostics, result-file provenance, raw sampled values,
+  deterministic piecewise-constant runtime expected values, runtime values,
+  tolerances, and pass/fail/skip status;
+- keeps fake/sandbox W6 tests as the mandatory authority.
+
+Exclusions:
+
+- no parser grammar changes, `EXTERNAL_INPUTS`, external `DYNAMIC_INPUT`, or
+  broad `.experimentspec` runtime expansion;
+- no automatic generated analytic wrapper registration, binding, or default
+  runtime selection;
+- no mandatory sandbox OpenModelica execution.
+
 ### External Layer vNext Phase 5 - External Export Hardening
 
 Type: prototype/hardening phase; export-specific.
@@ -883,8 +917,8 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to a guarded real OpenModelica smoke for the W6
-`.experimentspec` table-first integration gate.
+Decision: continue to External Layer vNext Phase 5 - External Export
+Hardening.
 
 Rationale: Phase X7 made the X5/X6 materialize-then-bind workflow visible
 through a fake-first script and thin notebook. Phase W4 then added the stable
@@ -903,10 +937,12 @@ runtime-evidence boundaries tutorial/book ready without changing runtime
 semantics. Phase W6 then opened the fake-first
 `run_external_experiment_spec(...)` gate for `VERSION: 1.2`
 `EXTERNAL_INPUT_TRAJECTORIES`, but only through X5 materialization, X6 explicit
-wrapper binding, and an explicit artifact root. The next expression-input
-phase can therefore add optional, marked, skip-friendly real OpenModelica
-evidence for that same W6 table-first path while continuing to exclude
-automatic analytic-wrapper production use.
+wrapper binding, and an explicit artifact root. Phase W7 adds optional,
+marked, skip-friendly real OpenModelica evidence for that same W6 table-first
+path while continuing to exclude automatic analytic-wrapper production use.
+The expression-input evidence block is now sufficient for current book/runtime
+traceability, so the roadmap returns to export hardening before any later
+execution bridge.
 
-Recommended next phase: External Layer vNext Phase W7 - Guarded
-`.experimentspec` Table-First Runtime Smoke.
+Recommended next phase: External Layer vNext Phase 5 - External Export
+Hardening.

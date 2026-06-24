@@ -12,10 +12,11 @@ deterministic wrapper generation, and Phase X8 optional analytic Modelica
 wrapper generation, and Phase X9 fake-first analytic wrapper equivalence
 review, Phase X10 guarded analytic wrapper runtime smoke, Phase X11 reviewed
 analytic wrapper binding contract, Phase X12 guarded reviewed binding runtime
-smoke, Phase W5 tutorial/book-ready wrapper example consolidation, and Phase
-W6 optional `.experimentspec` integration gate. The next recommended phase is
-Phase W7 - Guarded `.experimentspec` Table-First Runtime Smoke, and this
-document records a one-phase-at-a-time execution guard.
+smoke, Phase W5 tutorial/book-ready wrapper example consolidation, Phase W6
+optional `.experimentspec` integration gate, and Phase W7 guarded
+`.experimentspec` table-first runtime smoke. The next recommended phase is
+External Layer vNext Phase 5 - External Export Hardening, and this document
+records a one-phase-at-a-time execution guard.
 
 This plan integrates the external model expression-input proposal into the
 external layer vNext roadmap. It records the required boundary decisions for
@@ -28,8 +29,9 @@ artifact policy, and the Phase X8 optional analytic wrapper renderer/artifact
 gate, the Phase X9 analytic-vs-table review harness gate, the Phase X10
 optional real-runtime smoke gate, the Phase X11 reviewed-binding metadata
 gate, the Phase X12 reviewed-binding runtime evidence gate, the Phase W5
-tutorial/book-readiness boundary, and the Phase W6 fake-first
-`.experimentspec` table-first integration gate.
+tutorial/book-readiness boundary, the Phase W6 fake-first `.experimentspec`
+table-first integration gate, and the Phase W7 optional real-runtime evidence
+for that same table-first gate.
 
 ## 1. Current Context And Assumptions
 
@@ -1003,6 +1005,70 @@ Explicit exclusions:
 Dependencies:
 
 - W1 through W3 and X1 through X6.
+
+### External Layer vNext Phase W7 - Guarded `.experimentspec` Table-First Runtime Smoke
+
+Objective:
+
+Add optional real OpenModelica runtime evidence for the narrow W6
+`run_external_experiment_spec(...)` table-first `.experimentspec` path without
+making OpenModelica part of mandatory sandbox validation.
+
+Status:
+
+Implemented as a guarded, skip-friendly `modelica` smoke and tutorial mode.
+
+Implemented scope:
+
+- `experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py`
+  now exposes `run_runtime_smoke(...)` and `--runtime-smoke`;
+- the smoke uses a `VERSION: 1.2 EXTERNAL_INPUT_TRAJECTORIES` spec targeting
+  `CombiTimeTableSmoke.TableSignal`;
+- it calls `run_external_experiment_spec(...)` with explicit
+  `external_input_output_dir`, so execution still flows through W6, X5 table
+  materialization, and X6 explicit wrapper binding;
+- it compares real Direct OM `y` output against the deterministic
+  piecewise-constant runtime values derived from the X5 `modelica_text` table
+  artifact and preserves the raw samples in the report;
+- it writes
+  `w7_experimentspec_table_first_runtime_smoke_report.json` under the
+  caller/test output root with artifact paths, wrapper metadata, table
+  provenance, parameter overrides, OpenModelica version when available,
+  diagnostics, result-file provenance, raw sampled values, deterministic
+  piecewise-constant runtime expected values, runtime values, tolerances, and
+  pass/fail/skip status;
+- `tests/test_experiment_spec_external_input_runtime_smoke.py` owns the
+  optional `modelica` coverage.
+
+Contracts:
+
+- W7 does not change parser grammar, add `EXTERNAL_INPUTS`, add external
+  `DYNAMIC_INPUT`, or add Python callables/raw Modelica expression execution;
+- W7 does not register generated analytic wrappers, make analytic wrappers the
+  default path, or change W4/X8/X9/X10/X11/X12 artifact/review/evidence
+  boundaries;
+- W7 proves one smooth, sampled, table-first `.experimentspec` path through an
+  explicit wrapper. It is not a broad guarantee for discontinuous, branch-like,
+  eventful, ZOH, solver-dependent, unit-ambiguous, or arbitrary Modelica
+  model input behavior;
+- fake/sandbox W6 tests remain the mandatory authority.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_input_trajectories.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_execution.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_experiment_spec_external_input_runtime_smoke.py
+```
+
+Explicit exclusions:
+
+- no mandatory sandbox OpenModelica execution;
+- no broad `.experimentspec` runtime expansion beyond the W6 table-first gate;
+- no production/default generated analytic wrapper execution;
+- no Direct OM parallel-runtime change.
 
 ### External Layer vNext Phase 3 - Direct OM Parallel-Safety Design
 
@@ -2022,18 +2088,19 @@ X12 intentionally does not:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase W7 - Guarded `.experimentspec` Table-First Runtime Smoke
+External Layer vNext Phase 5 - External Export Hardening
 ```
 
 Reason:
 
-Phase W6 opens the fake-first, injectable `.experimentspec`
-`EXTERNAL_INPUT_TRAJECTORIES` execution gate for exactly one table-first path:
-validated/lowered expression input -> X5 `modelica_text` table artifact -> X6
-explicit wrapper request -> Direct OM runner abstraction. The next safe phase
-is optional real OpenModelica evidence for that same W6 path, using the
-existing `CombiTimeTableSmoke.TableSignal` wrapper and keeping the test marked
-`modelica`, skip-friendly, and outside mandatory sandbox validation.
+Phase W7 adds the optional real OpenModelica evidence for the same narrow W6
+table-first `.experimentspec` path and keeps that evidence marked `modelica`,
+skip-friendly, and outside mandatory sandbox validation. The expression-input
+block now has source, parser/IR, validation, lowering, table materialization,
+explicit wrapper binding, fake-first W6 execution, and one guarded real-runtime
+evidence path. The next safe roadmap step returns to the broader external-layer
+sequence and hardens table-only PKNCA/NONMEM export artifacts before any future
+execution bridge.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -2043,161 +2110,111 @@ Read and follow:
 - .github/prompts/flow-sim-modelica.prompt.md
 
 Task:
-Implement External Layer vNext Phase W7 - Guarded `.experimentspec`
-Table-First Runtime Smoke.
+Implement External Layer vNext Phase 5 - External Export Hardening.
 
-Execute only Phase W7 in this turn. After the final report, update section 9
+Execute only Phase 5 in this turn. After the final report, update section 9
 of `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
 recommended following-phase prompt, then stop. Do not begin the following phase
 in the same turn. After context compaction, re-read the newest user request and
 the Phase Completion And Roadmap Update Guard before acting.
 
 Context:
-Phase W0 audited the Direct OM scalar-override versus wrapper/table boundary.
-Phase W1 added the internal inert wrapper registry/spec module
-`core.models_mo.om_wrapper_registry`. Phase W2 made explicit table-file wrapper
-specs first-class Direct OM case/request targets. Phase 3/4 established the
-sequential-by-default Direct OM execution and fake-tested artifact-isolation
-policy. Phase X1-X5 added the external expression-input source contract,
-parser/IR, validation/model binding, backend-neutral lowering, expression
-evaluation, and deterministic `modelica_text` table materialization. Phase X6
-added explicit binding from caller-owned materialized table artifacts to Direct
-OM wrapper cases/requests. Phase X7 added fake-first tutorial visibility for
-the materialize-then-bind path. Phase W4 added deterministic opt-in generated
-wrapper artifacts. Phase X8 added optional analytic Modelica wrapper generation
-from trusted inert expression ASTs. Phase X9 added fake-first analytic-vs-table
-equivalence review reports. Phase X10 added optional real runtime smoke
-evidence for one reviewed generated analytic wrapper. Phase X11 added explicit
-reviewed analytic wrapper binding metadata and request preparation. Phase X12
-added optional real runtime smoke evidence through the X11-prepared reviewed
-binding request path. Phase W5 made these paths tutorial/book-ready and added
-stable example output fields for class/source/report/runtime-evidence
-classification. Phase W6 opened an explicit fake-first
-`run_external_experiment_spec(...)` integration gate for `VERSION: 1.2`
-`EXTERNAL_INPUT_TRAJECTORIES` only through X5 table materialization and X6
-explicit wrapper binding, requiring an explicit artifact output root before
-tables are written.
+External Layer vNext W0-W7 closed the current expression-input block: W0-W2
+resolved the scalar override versus wrapper/table boundary and internal wrapper
+registry, X1-X6 added `VERSION: 1.2 EXTERNAL_INPUT_TRAJECTORIES` source, parser,
+validation, lowering, deterministic table materialization, and explicit wrapper
+binding, W6 opened the fake-first `run_external_experiment_spec(...)` table-first
+execution gate with explicit artifact ownership, and W7 added one optional real
+OpenModelica smoke for that same W6/X5/X6 path. These phases do not make
+generated analytic wrappers automatic, do not broaden `.experimentspec` input
+semantics, and do not make OpenModelica mandatory in sandbox validation.
 
 Current contracts to preserve:
-1. expression inputs are declarative data, not Python callables or raw Modelica
-   strings;
-2. dynamic/expression inputs lower through table artifacts and explicit wrapper
-   contracts before any runtime request;
-3. scalar parameter overrides remain separate from dynamic input trajectories;
-4. `run_external_experiment_spec(...)` may execute specs with
-   `EXTERNAL_INPUT_TRAJECTORIES` only through the W6 X5/X6 table-first gate and
-   only when artifact ownership is explicit;
-5. Direct OM stable execution remains sequential;
-6. generated Modelica source follows the W4 deterministic, reviewable,
-   provenance-tracked, opt-in artifact policy;
-7. W4/X8 generated wrappers are not automatically registered, bound, or
-   executed;
-8. X9 review reports are validation artifacts, not runtime requests;
-9. X10 and X12 runtime smoke reports are optional evidence for one smooth
-   reviewed wrapper path, not general execution guarantees;
-10. X11 reviewed bindings prepare inspectable Direct OM request/case metadata
-    only for explicitly supplied reviewed artifact bundles;
-11. W5 tutorial/book-ready examples are documentation and report-shape
-    guidance, not new runtime authority;
-12. W6 opened explicit `.experimentspec` execution only for the table-first
-    materialize-then-bind path through an explicit wrapper spec. It does not
-    make generated analytic wrappers automatic or default.
+1. external execution remains external and explicit;
+2. table-only PKNCA/NONMEM export artifacts are post-simulation export data,
+   not solver inputs;
+3. dose tables used for exports must not be silently reinterpreted as dynamic
+   model inputs;
+4. units and observation mappings must be preserved or rejected with clear
+   diagnostics; do not add implicit unit conversion;
+5. Phase 5 must not execute R/PKNCA, NONMEM, FMU, or OpenModelica;
+6. expression-input W6/W7 runtime semantics remain unchanged;
+7. Direct OM sequential execution remains the stable supported policy;
+8. generated analytic wrappers remain review/evidence artifacts, not production
+   defaults;
+9. dataset/export logic must stay out of Modelica adapter definitions and out
+   of metrics execution logic;
+10. preserve backward compatibility for existing external `.experimentspec`
+    exports whenever feasible.
 
-Phase W7 objective:
-Add optional real OpenModelica runtime evidence for one W6
-`run_external_experiment_spec(...)` table-first `.experimentspec` path. The
-smoke must use `CombiTimeTableSmoke.TableSignal`, materialize tables through
-X5, bind through X6, call W6 with an explicit artifact root, compare the real
-`y` output against the deterministic sampled expression values, and write a
-small runtime report with pass/fail/skip status and provenance. Keep the smoke
-marked `modelica`, skip-friendly, and outside mandatory sandbox validation.
+Phase 5 objective:
+Harden table-only PKNCA/NONMEM export artifacts before any future execution
+bridge. Focus on schemas, diagnostics, deterministic artifact behavior, unit and
+observation-column preservation, multi-analyte or observation mapping policy if
+current code already exposes those concepts, and golden fixture coverage.
 
 Likely editable files:
-- tests/test_experiment_spec_external_input_trajectories.py;
-- tests/test_experiment_spec_external_execution.py or the focused external
-  execution test file discovered in this checkout;
-- experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py,
-  only if the W7 report shape belongs with the existing tutorial script;
-- a new focused optional modelica smoke test file only if no suitable existing
-  test file owns W6 real-runtime evidence;
-- doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
-- doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
-- doc/pyxcybsim_external_layer_vnext_roadmap.md
-- doc/pyxcybsim_external_layer_future_technical_debt.md
-- doc/pyxcybsim_external_layer_documentation_index.md
-- doc/pyxcybsim_external_layer_book_integration.md, if the book-facing status
-  needs the W6 boundary
+- `core/scenarios/experiment_specs/external_execution.py` or the discovered
+  external export artifact builder module;
+- `core/scenarios/experiment_specs/ir.py`, `parser.py`, or `validator.py` only
+  if current export declarations need schema/diagnostic hardening;
+- focused tests such as `tests/test_experiment_spec_external_execution.py` or a
+  new export-focused test if no existing owner is appropriate;
+- `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
+- `doc/pyxcybsim_external_layer_future_technical_debt.md`;
+- `doc/pyxcybsim_external_layer_documentation_index.md`;
+- `doc/pyxcybsim_external_layer_book_integration.md` if the book-facing export
+  contract changes;
+- `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` section 9 only
+  for the following recommended prompt.
 
 Read-only context:
-- core/models_mo/om_input_trajectories.py
-- core/models_mo/om_external_runner.py
-- core/models_mo/om_wrapper_registry.py
-- core/scenarios/experiment_specs/external_input_trajectories.py
-- core/scenarios/experiment_specs/external_execution.py
-- core/scenarios/experiment_specs/expressions.py
-- experiments/tutorial/direct_om_bicmpk_dose_override_demo.py
-- experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
-- experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py
-- experiments/tutorial/direct_om_reviewed_expression_wrapper_binding_demo.py
-- tests/test_om_external_runner.py
-- tests/test_om_expression_wrapper_generation.py
-- tests/test_om_expression_wrapper_equivalence.py
-- tests/test_om_expression_wrapper_binding.py
-- tests/test_experiment_spec_external_input_trajectories.py
+- `.github/copilot-instructions.md`;
+- `.github/prompts/flow-sim-modelica.prompt.md`;
+- `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
+- `doc/pyxcybsim_external_layer_book_integration.md`;
+- `doc/pyxcybsim_external_layer_future_technical_debt.md`;
+- `core/scenarios/experiment_specs/external_execution.py`;
+- `core/scenarios/experiment_specs/parser.py`;
+- `core/scenarios/experiment_specs/validator.py`;
+- `core/scenarios/experiment_specs/ir.py`;
+- `tests/test_experiment_spec_external_execution.py`;
+- any discovered tests containing `EXTERNAL_EXPORTS`, `PKNCA`, `NONMEM`,
+  `dose_tables`, `ExportArtifact`, or external export schema fixtures.
 
 Constraints:
-- Do not change parser grammar.
-- Do not add `EXTERNAL_INPUTS` behavior.
-- Do not add external `DYNAMIC_INPUT` behavior.
-- Do not execute expression-input specs outside the existing W6/X5/X6 gate.
-- Do not register generated analytic wrappers automatically.
-- Do not make generated analytic wrappers the default execution path.
-- Do not add Python callable, `lambda`, `eval`, `exec`, import, or
-  user-defined function execution for expressions.
-- Do not modify CybSim source or arbitrary user Modelica packages.
-- Do not run OpenModelica in mandatory sandbox validation; W7 runtime evidence
-  must be optional `modelica` scope only.
-- Preserve Direct OM sequential execution as the stable supported policy.
-- Preserve notebook outputs unless the task explicitly requires clearing or
-  re-executing a notebook; minimize notebook diffs.
-- Do not claim broad equivalence for discontinuous, branch-like, eventful,
-  ZOH, solver-dependent, or unit-ambiguous expressions.
-- Keep the wrapper registry internal unless a later stabilization phase changes
-  the public API contract.
-- Preserve scalar override semantics and keep them separate from dynamic input
-  trajectories.
+- Do not execute R/PKNCA or NONMEM.
+- Do not add a PKNCA/NONMEM execution bridge.
+- Do not convert units silently.
+- Do not turn dose/export tables into solver inputs.
+- Do not modify expression-input parser/runtime semantics.
+- Do not change Direct OM runner behavior.
+- Do not move dataset/export concerns into `core/models_mo` adapters.
+- Do not add broad refactors or generated notebook churn.
 
 Deliverable:
-- add one guarded real-runtime smoke around the W6 `.experimentspec`
-  table-first path;
-- use the existing Direct OM runtime abstraction; do not bypass
-  `run_external_experiment_spec(...)`;
-- write a deterministic report JSON under the caller/test output root with
-  artifact paths, wrapper metadata, table provenance, OpenModelica version when
-  available, runtime diagnostics, result-file provenance, sampled expected
-  values, runtime values, tolerances, and pass/fail/skip status;
-- keep fake/sandbox W6 tests as the authoritative mandatory validation;
-- update docs to state exactly what W7 proves and what remains deferred.
+- identify the current external table-only export artifact schema and ownership
+  boundary;
+- add narrow schema/diagnostic hardening and deterministic collision/overwrite
+  behavior where current code is underspecified;
+- add focused golden fixture tests for accepted and rejected export cases;
+- document exactly what Phase 5 hardens and what remains deferred, especially
+  R/PKNCA/NONMEM execution and solver-input conversion.
 
 Validation:
 - conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_input_trajectories.py
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py
+- rg -n "EXTERNAL_EXPORTS|PKNCA|NONMEM|dose_tables|ExportArtifact|export_artifacts|observation_variable|concentration_column|dv_column|cmt" core/scenarios/experiment_specs tests doc
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths <focused-export-test-paths>
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_execution.py
-- conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica
-- Optional only when OpenModelica/OMPython are available: conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths <new-or-updated-W7-modelica-test-path>
 - rg -n "eval|exec|lambda|importlib|__import__|raw Modelica|raw_modelica|raw_modelica_fragment" core/models_mo core/scenarios/experiment_specs tests doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
-- rg -n "EXTERNAL_INPUTS|DYNAMIC_INPUT|EXTERNAL_INPUT_TRAJECTORIES|VERSION: 1.2" core/scenarios/experiment_specs tests doc
-- rg -n "generated_wrapper|wrapper_source_path|expression_wrapper|equivalence|reviewed_binding|inputFileName|inputTableName|CombiTimeTable" core/models_mo tests doc experiments/tutorial
 - git diff --check
 - git status --short
 
 Final report:
-List affected layers, files inspected/changed, exact W7 runtime-smoke behavior,
-relationship to W6/X5/X6, relationship to X8/X9/X10/X11/X12
-generated-wrapper review/evidence paths, public API impact if any, explicit
-out-of-scope items, validation commands with exit codes and log paths, search
-classifications, and the recommended next phase after W7.
+List affected layers, files inspected/changed, exact export-schema hardening,
+what remains fake/table-only, public API impact if any, explicit out-of-scope
+items, validation commands with exit codes and log paths, search
+classifications, and the recommended next phase after Phase 5.
 ```
 ## 10. Resolved Decisions For Phase X1/W6
 

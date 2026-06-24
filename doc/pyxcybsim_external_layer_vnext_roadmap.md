@@ -832,6 +832,8 @@ Phase 5 implementation note:
 
 Type: design phase; cross-backend.
 
+Status: completed as documentation/design.
+
 Objective: design execution of materialized stochastic external populations
 without changing materialization semantics.
 
@@ -842,6 +844,35 @@ Key topics:
 - partial failures;
 - backend-specific capabilities;
 - result aggregation through external outcomes and external tables.
+
+Phase 6 design outcome:
+
+- keeps `ExternalStochasticPopulationSpec`,
+  `ExternalPopulationMaterialization`, seed derivation, subject/case ids,
+  covariates, sampled variables, parameter overrides, and start-value
+  overrides unchanged;
+- places execution after materialization and before external dataset bridging;
+- defines future explicit execution/result/failure artifacts without turning
+  materialization records into runtime-active objects;
+- maps FMU execution through `ExternalCaseSpec` and the existing
+  `run_external_batch(...)` runner injection path;
+- maps Direct OM execution through a future materialized-case to
+  `OMExternalCaseSpec` adapter, preserving the existing sequential
+  `run_om_external_batch(...)` policy and Direct OM diagnostics;
+- requires deterministic `case_order`, seed/provenance retention, explicit
+  backend capability checks, and per-case partial-failure records;
+- routes successful `ExternalSimulationOutcome` values to the existing external
+  dataset bridge, while failures remain diagnostics;
+- keeps table-only PKNCA/NONMEM exports and metrics downstream of bridged
+  tables, with no runtime execution or dose-table-as-solver-input conversion.
+
+Explicit exclusions:
+
+- no runtime implementation in Phase 6;
+- no new public API;
+- no `.experimentspec` syntax expansion;
+- no Direct OM parallel execution;
+- no R/PKNCA or NONMEM execution.
 
 ### External Layer vNext Phase 7 - Real Stochastic Execution Prototype
 
@@ -933,19 +964,16 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to External Layer vNext Phase 6 - Real Stochastic Execution
-Design.
+Decision: continue to External Layer vNext Phase 7 - Real Stochastic Execution
+Prototype.
 
-Rationale: Phase 5 hardens table-only PKNCA/NONMEM artifacts before any
-optional downstream execution bridge. Export artifacts now carry explicit
-schema metadata, table-shape metadata, no-execution/no-conversion flags,
-generated-column collision diagnostics, duplicate export artifact rejection,
-ambiguous dose table alias rejection, and explicit NONMEM observation
-value-column preservation. The export path remains post-simulation and
-table-only: it does not execute R/PKNCA, NONMEM, FMU, OpenModelica, or
-stochastic population runs, and it does not convert dose tables into solver
-inputs. The next safe roadmap step is therefore design, not implementation, for
-real stochastic execution over already materialized external populations.
+Rationale: Phase 6 records the execution semantics for already materialized
+stochastic external populations without changing materialization or downstream
+dataset/export/metrics boundaries. The next safe step is a fake-first prototype
+that adds minimal explicit execution/result/failure artifacts, lowers ordered
+materialized cases to existing FMU and/or Direct OM runner primitives, and
+validates deterministic ordering, seed provenance, backend capability checks,
+and partial-failure behavior before any optional real backend smoke.
 
-Recommended next phase: External Layer vNext Phase 6 - Real Stochastic
-Execution Design.
+Recommended next phase: External Layer vNext Phase 7 - Real Stochastic
+Execution Prototype.

@@ -205,6 +205,15 @@ parameter overrides, start-value overrides, metadata, and provenance. It does
 not perform real stochastic execution, does not invoke FMU or direct OM
 batches by itself, and does not convert to internal scenario runtime objects.
 
+External Layer vNext Phase 6 defines the future execution boundary for these
+materialized records without changing runtime behavior. A later fake-first
+prototype should execute the ordered `ExternalPopulationMaterialization.cases`
+through explicit FMU or Direct OM runner primitives, preserve seed/case
+provenance, report per-case failures separately from successful
+`ExternalSimulationOutcome` values, and then feed successes through the
+external dataset bridge. Dataset, export, and metrics layers remain downstream
+consumers; they do not own stochastic execution.
+
 ## 6. Table-Only PKNCA/NONMEM Exports
 
 `core.models_mo.external_pk_exports` provides table-only pharmacometric export
@@ -353,7 +362,8 @@ Current limitations are part of the user-facing contract:
 - generated analytic wrappers are not automatically registered, bound, or
   treated as production/default runtime paths;
 - direct OM parallel execution is not implemented;
-- real stochastic execution is not implemented;
+- real stochastic execution prototype is not implemented; Phase 6 is design
+  only;
 - R/PKNCA execution is not implemented;
 - NONMEM execution, control-stream generation, and result parsing are not
   implemented;

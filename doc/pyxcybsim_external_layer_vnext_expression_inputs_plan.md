@@ -15,8 +15,9 @@ analytic wrapper binding contract, Phase X12 guarded reviewed binding runtime
 smoke, Phase W5 tutorial/book-ready wrapper example consolidation, Phase W6
 optional `.experimentspec` integration gate, and Phase W7 guarded
 `.experimentspec` table-first runtime smoke, and Phase 5 external export
-hardening. The next recommended phase is External Layer vNext Phase 6 - Real
-Stochastic Execution Design, and this document records a one-phase-at-a-time
+hardening, and Phase 6 real stochastic execution design. The next recommended
+phase is External Layer vNext Phase 7 - Real Stochastic Execution Prototype,
+and this document records a one-phase-at-a-time
 execution guard.
 
 This plan integrates the external model expression-input proposal into the
@@ -32,7 +33,8 @@ optional real-runtime smoke gate, the Phase X11 reviewed-binding metadata
 gate, the Phase X12 reviewed-binding runtime evidence gate, the Phase W5
 tutorial/book-readiness boundary, the Phase W6 fake-first `.experimentspec`
 table-first integration gate, and the Phase W7 optional real-runtime evidence
-for that same table-first gate.
+for that same table-first gate, plus the Phase 6 materialized stochastic
+execution design boundary.
 
 ## 1. Current Context And Assumptions
 
@@ -2089,17 +2091,20 @@ X12 intentionally does not:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase 6 - Real Stochastic Execution Design
+External Layer vNext Phase 7 - Real Stochastic Execution Prototype
 ```
 
 Reason:
 
-Phase 5 hardens table-only PKNCA/NONMEM exports with explicit schema metadata,
-column-collision diagnostics, duplicate export artifact rejection, ambiguous
-dose table alias rejection, and NONMEM observation value-column preservation.
-It does not execute R/PKNCA, NONMEM, FMU, OpenModelica, or stochastic
-population runs. The next safe roadmap step is a design-only phase for real
-stochastic execution over already materialized external populations.
+Phase 6 defines how already materialized stochastic external populations should
+execute later without changing materialization semantics. The design places
+execution after `ExternalPopulationMaterialization`, preserves deterministic
+case order and seed provenance, lowers cases explicitly to FMU or Direct OM
+runner primitives, keeps partial failures as external diagnostics, and feeds
+successful `ExternalSimulationOutcome` values through the existing external
+dataset bridge before table-only exports or metrics. The next safe roadmap step
+is a fake-first prototype for those explicit execution/result/failure
+contracts, with no mandatory real FMU/OpenModelica execution.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -2109,10 +2114,10 @@ Read and follow:
 - .github/prompts/flow-sim-modelica.prompt.md
 
 Task:
-Produce External Layer vNext Phase 6 - Real Stochastic Execution Design.
+Produce External Layer vNext Phase 7 - Real Stochastic Execution Prototype.
 
-Execute only Phase 6 in this turn. This is a design/documentation phase, not a
-runtime implementation phase. After the final report, update section 9
+Execute only Phase 7 in this turn. This is a fake-first prototype phase. After
+the final report, update section 9
 of `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
 recommended following-phase prompt, then stop. Do not begin the following phase
 in the same turn. After context compaction, re-read the newest user request and
@@ -2121,17 +2126,19 @@ the Phase Completion And Roadmap Update Guard before acting.
 Context:
 External Layer vNext W0-W7 closed the current expression-input block: W0-W2
 resolved the scalar override versus wrapper/table boundary and internal wrapper
-registry, X1-X6 added `VERSION: 1.2 EXTERNAL_INPUT_TRAJECTORIES` source, parser,
-validation, lowering, deterministic table materialization, and explicit wrapper
-binding, W6 opened the fake-first `run_external_experiment_spec(...)` table-first
-execution gate with explicit artifact ownership, and W7 added one optional real
-OpenModelica smoke for that same W6/X5/X6 path. Phase 5 then hardened
-table-only PKNCA/NONMEM exports with explicit schema metadata, generated-column
-collision diagnostics, duplicate export artifact rejection, ambiguous dose table
-alias rejection, and NONMEM observation value-column preservation. These phases
-do not make generated analytic wrappers automatic, do not broaden
-`.experimentspec` input semantics, do not execute R/PKNCA or NONMEM, and do not
-make OpenModelica mandatory in sandbox validation.
+registry, X1-X6 added `VERSION: 1.2 EXTERNAL_INPUT_TRAJECTORIES` source,
+parser, validation, lowering, deterministic table materialization, and
+explicit wrapper binding, W6 opened the fake-first
+`run_external_experiment_spec(...)` table-first execution gate with explicit
+artifact ownership, and W7 added one optional real OpenModelica smoke for that
+same W6/X5/X6 path. Phase 5 then hardened table-only PKNCA/NONMEM exports with
+explicit schema metadata, generated-column collision diagnostics, duplicate
+export artifact rejection, ambiguous dose table alias rejection, and NONMEM
+observation value-column preservation. Phase 6 then designed execution over
+already materialized stochastic external populations. These phases do not make
+generated analytic wrappers automatic, do not broaden `.experimentspec` input
+semantics, do not execute R/PKNCA or NONMEM, and do not make OpenModelica
+mandatory in sandbox validation.
 
 Current contracts to preserve:
 1. external execution remains external and explicit;
@@ -2141,29 +2148,41 @@ Current contracts to preserve:
    model inputs;
 4. units and observation mappings must be preserved or rejected with clear
    diagnostics; do not add implicit unit conversion;
-5. Phase 6 must not implement real stochastic execution yet;
+5. stochastic materialization semantics, seeds, subject/case ids, parameter
+   overrides, start-value overrides, covariates, metadata, and provenance must
+   remain unchanged;
 6. expression-input W6/W7 runtime semantics remain unchanged;
 7. Direct OM sequential execution remains the stable supported policy;
-8. generated analytic wrappers remain review/evidence artifacts, not production
-   defaults;
+8. generated analytic wrappers remain review/evidence artifacts, not
+   production defaults;
 9. dataset/export logic must stay out of Modelica adapter definitions and out
    of metrics execution logic;
-10. stochastic population materialization semantics, seeds, subject/case ids,
-    parameter overrides, start-value overrides, and covariate provenance must
-    remain unchanged;
+10. Phase 7 must be fake-first and must not require real FMU/OpenModelica
+    execution in ordinary sandbox validation;
 11. preserve backward compatibility for existing external `.experimentspec`
     exports whenever feasible.
 
-Phase 6 objective:
-Design execution of materialized stochastic external populations without
-changing materialization semantics. Focus on fake-first runner injection,
-deterministic case ordering, seed/provenance retention, partial-failure
-reporting, backend capability boundaries, result aggregation through
-`ExternalSimulationOutcome` and external tables, and how this future execution
-layer will feed existing datasets, table-only exports, and metrics without
-mixing layer responsibilities.
+Phase 7 objective:
+Implement the minimal fake-first prototype for executing already materialized
+stochastic external populations through explicit runner injection. Preserve the
+Phase 6 design boundary: materialization stays immutable; execution lowers
+ordered materialized cases to backend-specific runner primitives; successes are
+`ExternalSimulationOutcome` values; failures remain external diagnostics; and
+datasets, table-only exports, and metrics consume only bridged outputs.
 
 Likely editable files:
+- `core/models_mo/external_stochastic_population.py`;
+- `core/models_mo/external_runner.py` only if a narrow adapter is required;
+- `core/models_mo/external_dataset_bridge.py` only if a narrow result adapter
+  is required;
+- `core/models_mo/om_external_runner.py` only if the existing Direct OM case
+  contract needs a minimal compatible hook;
+- `tests/test_external_stochastic_population.py`;
+- `tests/test_external_population.py`;
+- `tests/test_external_study.py`;
+- `tests/test_external_dataset_bridge.py`;
+- `tests/test_external_runner.py` and/or `tests/test_om_external_runner.py`
+  when touched;
 - `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
 - `doc/pyxcybsim_external_stochastic_population_design.md`;
 - `doc/pyxcybsim_external_model_standalone_workflow_roadmap.md` if the broader
@@ -2172,8 +2191,8 @@ Likely editable files:
 - `doc/pyxcybsim_external_layer_documentation_index.md`;
 - `doc/pyxcybsim_external_layer_book_integration.md` if the book-facing
   stochastic population/execution contract changes;
-- `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` section 9 only
-  for the following recommended prompt.
+- `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` section 9
+  only for the following recommended prompt.
 
 Read-only context:
 - `.github/copilot-instructions.md`;
@@ -2184,15 +2203,16 @@ Read-only context:
 - `doc/pyxcybsim_external_layer_book_integration.md`;
 - `doc/pyxcybsim_external_layer_future_technical_debt.md`;
 - `core/models_mo/external_population.py`;
-- `core/models_mo/external_stochastic.py` if present;
+- `core/models_mo/external_stochastic_population.py`;
 - `core/models_mo/external_study.py`;
 - `core/models_mo/external_adapter.py`;
+- `core/models_mo/external_runner.py`;
 - `core/models_mo/external_dataset_bridge.py`;
 - `core/models_mo/om_external_runner.py`;
 - `core/scenarios/experiment_specs/external_execution.py`;
 - tests covering external population, stochastic population, external study,
-  external dataset bridge, direct OM batch/case execution, and external
-  `.experimentspec` execution.
+  external dataset bridge, external batch execution, direct OM batch/case
+  execution, and external `.experimentspec` execution.
 
 Constraints:
 - Do not execute R/PKNCA or NONMEM.
@@ -2200,38 +2220,48 @@ Constraints:
 - Do not convert units silently.
 - Do not turn dose/export tables into solver inputs.
 - Do not modify expression-input parser/runtime semantics.
-- Do not implement stochastic execution in code during this design phase.
-- Do not change Direct OM runner behavior or FMU runner behavior.
+- Do not require real FMU/OpenModelica execution in sandbox validation.
+- Do not change Direct OM sequential semantics or make parallel execution real.
 - Do not move dataset/export concerns into simulation orchestration or metrics
   execution logic.
-- Do not add broad refactors, generated notebook churn, or new public APIs.
+- Do not add broad refactors, generated notebook churn, or broad/stable public
+  APIs.
+- Keep any new prototype surface minimal, explicit, and located in the external
+  model layer.
 
 Deliverable:
-- identify the current stochastic materialization schema, ownership boundary,
-  and available execution primitives;
-- design the future stochastic execution descriptor/result artifacts and their
-  propagation through simulation -> datasets -> exports -> metrics;
-- specify deterministic ordering, seed provenance, case ids, backend capability
-  checks, fake-first runner interfaces, partial-failure diagnostics, and
-  aggregation semantics;
-- define which behavior belongs in a later prototype phase and which must stay
-  deferred;
-- document the design in the roadmap/debt/book-facing docs without changing
-  runtime behavior.
+- implement explicit stochastic execution plan/result/failure artifacts or
+  equivalent minimal dataclasses;
+- implement fake-first FMU execution for ordered materialized cases through
+  `ExternalCaseSpec` and existing `run_external_batch(...)` runner injection;
+- implement fake-first Direct OM execution or, if the smallest compatible patch
+  requires staging, at least implement and test materialized-case to
+  `OMExternalCaseSpec` lowering plus a documented remaining Direct OM batch
+  execution gap;
+- preserve `case_order`, `case_id`, `population_id`, `subject_id`,
+  `population_seed`, `subject_seed`, sampled variables, covariates, parameter
+  overrides, start-value overrides, metadata, and provenance in successes and
+  failures;
+- add partial-failure tests for `fail_fast=False` and `fail_fast=True`;
+- show successful outcomes can flow to the existing external dataset bridge
+  without moving dataset/export/metrics logic into execution;
+- update roadmap/debt/book-facing docs with the implemented Phase 7 subset and
+  explicit deferred behavior.
 
 Validation:
 - conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
 - rg -n "stochastic|population|replicate|seed|case_id|ExternalSimulationOutcome|external_outcomes|partial|failure|backend" core/models_mo core/scenarios/experiment_specs tests doc
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_population.py tests/test_external_stochastic_population.py tests/test_external_study.py tests/test_external_dataset_bridge.py
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_population.py tests/test_external_stochastic_population.py tests/test_external_study.py tests/test_external_dataset_bridge.py tests/test_external_runner.py tests/test_om_external_runner.py
 - rg -n "eval|exec|lambda|importlib|__import__|raw Modelica|raw_modelica|raw_modelica_fragment" core/models_mo core/scenarios/experiment_specs tests doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
 - git diff --check
 - git status --short
 
 Final report:
-List affected layers, files inspected/changed, the Phase 6 design decisions,
-what remains design-only/fake-first, public API impact if any, explicit
-out-of-scope items, validation commands with exit codes and log paths, search
-classifications, and the recommended next phase after Phase 6.
+List affected layers, files inspected/changed, the Phase 7 implementation
+decisions, fake-first behavior, optional real-runtime status, public API impact
+if any, explicit out-of-scope items, validation commands with exit codes and
+log paths, search classifications, and the recommended next phase after
+Phase 7.
 ```
 ## 10. Resolved Decisions For Phase X1/W6
 

@@ -705,3 +705,165 @@ to the internal `core.scenarios.experiment_specs.population` implementation.
 Phase 27 does not change the Phase 24 prototype and does not add population
 execution. Population execution, direct OM batch execution, input trajectories,
 and `.experimentspec` execution remain deferred.
+
+## External Layer vNext Phase 6 Real Stochastic Execution Design
+
+Phase 6 designs how already materialized stochastic external populations should
+be executed later. It does not change `ExternalStochasticPopulationSpec`,
+`materialize_external_stochastic_population(...)`, the seed policy, subject/case
+identifier construction, or the current materialization-only behavior.
+
+Current ownership boundary:
+
+- `ExternalPopulationMaterialization` is the immutable population snapshot. It
+  owns the ordered `subjects`, ordered `cases`, `population_id`, population
+  `seed`, metadata, and provenance.
+- Each `ExternalPopulationCase` is a backend-neutral simulation case row. It
+  owns covariates, sampled random variables, parameter overrides,
+  start-value overrides, time grid, requested outputs, backend options,
+  metadata, and provenance.
+- `external_population_case_to_fmu_case(...)` maps a case to an
+  `ExternalCaseSpec` without execution.
+- `external_population_case_to_om_request(...)` maps a case to one
+  `OMSimulationRequest` without execution.
+
+The future execution layer should sit after materialization and before dataset
+bridging:
+
+```text
+ExternalStochasticPopulationSpec
+  -> materialize_external_stochastic_population(...)
+  -> ExternalPopulationMaterialization
+  -> future stochastic execution plan
+  -> backend case/request mapping
+  -> fake-first or real explicit runner
+  -> ExternalSimulationOutcome values plus external failure records
+  -> external dataset bridge
+  -> table-only exports and metrics
+```
+
+### Future execution descriptors
+
+The prototype phase should introduce small explicit execution artifacts rather
+than adding execution methods to the materialization objects:
+
+- `ExternalStochasticExecutionPlan`: references one
+  `ExternalPopulationMaterialization`, selects a backend family (`fmu` or
+  `direct_om` first), stores backend target settings, execution policy, batch
+  metadata, and provenance.
+- `ExternalStochasticExecutionResult`: records the plan, successful
+  `ExternalSimulationOutcome` objects, failed materialized cases, full
+  `case_order`, diagnostics, metadata, and provenance.
+- `ExternalStochasticFailedCase`: records the materialized case identity,
+  case index, backend family, backend request construction status where
+  available, exception type/message, diagnostics, metadata, and provenance.
+
+These names are design placeholders. The prototype may choose shorter names,
+but it should preserve the same responsibilities and should not turn
+materialization records into runtime-active objects.
+
+### Backend lowering
+
+FMU execution should lower each ordered `ExternalPopulationCase` to
+`ExternalCaseSpec` using `external_population_case_to_fmu_case(...)`, then call
+the existing explicit runner path (`run_external_batch(...)`) with an injected
+fake runner in ordinary tests. Real FMU execution remains optional and marked.
+
+Direct OM execution should lower each ordered materialized case through an
+explicit direct OM case/request contract. The existing
+`external_population_case_to_om_request(...)` proves single-request mapping,
+while `core.models_mo.om_external_runner` already provides
+`OMExternalCaseSpec`, `OMExternalBatchSpec`, `OMExternalExecutionPolicy`, and
+`run_om_external_batch(...)` for fake-first sequential batch execution. Phase 7
+should prefer an `ExternalPopulationCase -> OMExternalCaseSpec` adapter so that
+Direct OM batch policies, wrapper metadata, per-case directories, result-file
+stems, partial failures, and diagnostics stay in the Direct OM runner layer.
+
+Backend capability checks must happen before execution. The first prototype
+should reject unsupported combinations instead of degrading silently:
+
+- missing FMU path for FMU execution;
+- missing Direct OM model class or output variables for Direct OM execution;
+- invalid output grid combinations;
+- blocked Direct OM backend options;
+- unsupported input trajectories, external tables, or parallel execution unless
+  a later phase explicitly enables them.
+
+### Deterministic ordering and seeds
+
+Execution order is the order of `ExternalPopulationMaterialization.cases`.
+`case_order` should include every declared case id, including cases that fail or
+are skipped after `fail_fast`. Successful outcomes may be fewer than declared
+cases, but no downstream bridge should infer that a missing outcome is a
+successful zero-row simulation.
+
+Seed provenance belongs to the materialization and must be copied forward, not
+recomputed by execution. Outcomes and failures should retain:
+
+- `population_id`;
+- `subject_id`;
+- `subject_index`;
+- `case_id`;
+- `population_seed`;
+- `subject_seed`;
+- `sampled_random_variables`;
+- `parameter_overrides`;
+- `start_value_overrides`;
+- the materialization policy/version fields already present in provenance.
+
+The execution layer may add execution-specific metadata such as backend family,
+runner kind, batch id, working-directory policy, and runtime diagnostics, but it
+must not alter stochastic draws or materialized overrides.
+
+### Partial failures
+
+Materialization validation failures remain pre-execution failures. Once a valid
+`ExternalPopulationMaterialization` exists, request-construction and runtime
+failures should be isolated per materialized case when possible.
+
+Failure policy:
+
+- `fail_fast=False` should attempt remaining cases after a case failure.
+- `fail_fast=True` should stop execution after the first isolated failure while
+  still returning the full declared `case_order`.
+- failed cases should be represented as external diagnostics/failure records,
+  not as fake `ExternalSimulationOutcome` rows.
+- dataset bridging should reuse the existing external bridge failure policies:
+  exclude failures, raise on failures, or emit diagnostics depending on the
+  caller-selected bridge contract.
+
+### Aggregation through datasets, exports, and metrics
+
+The stochastic execution result should adapt to existing external bridge
+contracts rather than teaching exports or metrics how to run simulations.
+Successful outcomes flow through `external_outcomes_to_bridged_long_dataframe`
+or a small result adapter that exposes the same shape as current batch results.
+Failures flow to diagnostics tables and manifests.
+
+Table-only PKNCA/NONMEM exports remain post-simulation table builders. They may
+consume bridged successful observations plus explicit dose tables and selected
+population metadata columns, but they must not execute R/PKNCA or NONMEM and
+must not reinterpret export dose tables as solver inputs.
+
+Metrics continue to consume bridged long tables. Route-dependent and
+PK-specific semantics remain outside the stochastic execution runner.
+
+### Deferred behavior after Phase 6
+
+Phase 6 does not implement:
+
+- real stochastic execution code;
+- new public APIs;
+- new `.experimentspec` syntax;
+- Direct OM parallel execution;
+- Direct OM input-trajectory execution for stochastic populations;
+- R/PKNCA execution;
+- NONMEM execution, control streams, or result parsing;
+- implicit unit conversion;
+- dose table to solver-input conversion.
+
+Recommended next phase: External Layer vNext Phase 7 - Real Stochastic
+Execution Prototype. The prototype should be fake-first, preserve the
+materialization contract, and introduce only the minimal execution/result
+artifacts needed to run ordered materialized cases through explicit FMU and/or
+Direct OM runner injections.

@@ -1792,6 +1792,17 @@ The recommended vNext order is:
 13. External Layer vNext Phase 13 - External .experimentspec Expansion
     Prototype.
 
+Phase 6 completion update:
+
+- `doc/pyxcybsim_external_stochastic_population_design.md` now records the
+  real stochastic execution design for already materialized external
+  populations;
+- the design keeps materialization immutable and places execution after
+  `ExternalPopulationMaterialization` and before external dataset bridging;
+- the next implementation step is a fake-first Phase 7 prototype with explicit
+  execution/result/failure artifacts, deterministic case order, preserved seed
+  provenance, backend capability checks, and partial-failure diagnostics.
+
 Blocking debt before vNext Phase 1: none. vNext Phase 1 is documentation and
 design only.
 
@@ -1807,8 +1818,8 @@ Blocking debt before later prototype phases is feature-specific:
   post-simulation export data and not solver inputs.
 - Phase 4 requires stable per-case input/result file isolation and direct OM
   session-safety decisions from Phase 3.
-- Phase 7 requires a design for materialized stochastic execution semantics and
-  partial failures from Phase 6.
+- Phase 7 can proceed from the Phase 6 materialized stochastic execution design
+  and should remain fake-first before any optional real backend smoke.
 - Optional R/PKNCA and NONMEM phases require runtime-specific designs,
   preflight policy, and result/error schema before implementation.
 - External `.experimentspec` expansion must wait for matching explicit Python

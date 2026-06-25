@@ -1203,10 +1203,10 @@ mandatory R/PKNCA validation, automatic metrics-layer integration, executable
 PKNCA `.experimentspec` syntax, broad unit conversion, BLQ/BLOQ policy, or any
 NONMEM behavior.
 
-### Roadmap Decision After Phase 11O
+### Roadmap Decision After Phase 13
 
-Recommendation: continue to External Layer vNext Phase 12 -
-CybSim/OpenModelica Model Knowledge Design.
+Recommendation: continue to External Layer vNext Phase 14 - External
+`.experimentspec` Expansion Design.
 
 Justification:
 
@@ -1222,17 +1222,21 @@ Justification:
   live-run parsing remains deferred;
 - Phase 11O separately hardens Direct OM with optional real process-isolated
   parallel execution;
-- the next roadmap item is model knowledge design, not NONMEM real execution
-  and not broader PKNCA integration.
+- Phase 12 separately designs the inert CybSim/OpenModelica model knowledge
+  layer around read-only `CybSim/` source evidence;
+- Phase 13 implements the fixture-first model knowledge prototype while keeping
+  model knowledge separate from PKNCA/NONMEM workflow artifacts;
+- the next roadmap item is external `.experimentspec` expansion design, not
+  NONMEM real execution and not broader PKNCA integration.
 
-Blocking debt before Phase 12: none, provided Phase 12 remains design-only and
-does not merge model knowledge into PKNCA/NONMEM workflow artifacts.
+Blocking debt before Phase 14: none, provided Phase 14 keeps model knowledge
+and `.experimentspec` expansion separate from PKNCA/NONMEM workflow artifacts.
 
 Expanded remaining-roadmap note:
 
 - Phase 11O hardens real Direct OM process-isolated parallel execution as an
   explicit opt-in path, outside the PKNCA/NONMEM contracts;
-- Phase 12/13 should add CybSim/OpenModelica model knowledge and capability
-  descriptors before Phase 14/15 expose broader `.experimentspec` syntax;
+- Phase 13 adds CybSim/OpenModelica model knowledge and capability descriptors
+  before Phase 14/15 expose broader `.experimentspec` syntax;
 - automatic generated-wrapper binding remains future-ready only and must not
   be merged into PKNCA/NONMEM workflow artifacts.

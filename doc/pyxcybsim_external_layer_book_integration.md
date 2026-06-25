@@ -1,7 +1,7 @@
 # PyxCybSim External Layer Book Integration
 
 Status: current book/user-facing source material after Phase 31 and external
-layer vNext Phase 11O.
+layer vNext Phase 12.
 
 This document is the coherent narrative source for integrating the external
 model layer into the PyxCybSim book or technical manual. It synthesizes the
@@ -433,8 +433,10 @@ Current limitations are part of the user-facing contract:
 - direct OM parallel execution is implemented only as an explicit
   process-isolated Direct OM batch option; it is not the default route and is
   not exposed through `.experimentspec`;
-- CybSim/OpenModelica model knowledge and capability catalogs are planned for
-  Phase 12/13, but are not implemented yet;
+- CybSim/OpenModelica model knowledge and capability catalogs are designed in
+  Phase 12 and prototyped in Phase 13 as import-safe inert descriptors around
+  read-only `CybSim/` source evidence, fixture descriptors, wrapper
+  capabilities, unsupported-target diagnostics, and JSON-like metadata;
 - real stochastic execution has a fake-first Python API prototype, but
   mandatory real backend execution and declarative `.experimentspec` exposure
   are not implemented;
@@ -448,7 +450,8 @@ Current limitations are part of the user-facing contract:
 - `.experimentspec` VERSION 1.1 remains a focused external subset.
   VERSION 1.2 expression-input declarations are vNext and guarded by their own
   phase contracts. Broader declarative exposure is deferred until Phase 14/15,
-  after model knowledge and wrapper capabilities are available for validation.
+  using the Phase 13 model knowledge and wrapper capabilities for validation
+  without treating them as automatic runtime bindings.
 - automatic generated-wrapper binding remains future-ready only; generated
   wrapper eligibility, review reports, optional runtime evidence, and
   diagnostics may be prepared, but auto-registration and auto-binding from

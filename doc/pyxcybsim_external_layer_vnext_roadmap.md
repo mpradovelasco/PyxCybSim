@@ -1161,6 +1161,21 @@ This phase must not auto-register generated wrappers, auto-bind generated
 wrappers, generate source at runtime, modify CybSim source, infer targets from
 output names, or accept raw Modelica fragments.
 
+Implemented Phase 12 deliverable:
+
+- `doc/pyxcybsim_cybsim_openmodelica_model_knowledge_design.md` defines the
+  inert model knowledge and capability contract;
+- `CybSim/` is identified as the primary read-only source repository for
+  future knowledge extraction when present;
+- Phase 13 should extract/curate source-backed fixtures from `CybSim/`, with
+  `CybSim/UseCases/Papers/PBPK/PKmetricsOne.mo` and
+  `CombiTimeTableSmoke.TableSignal` as the initial candidates;
+- the design separates model knowledge, wrapper capability, and concrete
+  wrapper binding;
+- generated-wrapper eligibility remains non-binding metadata;
+- OpenModelica metadata probes remain optional, skip-friendly evidence rather
+  than mandatory sandbox validation.
+
 ### External Layer vNext Phase 13 - CybSim/OpenModelica Model Knowledge Prototype
 
 Type: prototype phase; external Modelica knowledge/capability phase;
@@ -1173,10 +1188,34 @@ skip-friendly OpenModelica metadata probes when the runtime is available.
 
 Initial candidates include `biCmpPK` as a realistic CybSim model and
 `CombiTimeTableSmoke.TableSignal` as a known explicit wrapper capability.
+For `biCmpPK`, Phase 13 should inspect `CybSim/` as the key source repository
+and derive fixtures from `CybSim/UseCases/Papers/PBPK/PKmetricsOne.mo` without
+editing CybSim source.
 
 This phase must not generate wrappers automatically, change `.experimentspec`,
 execute models as part of normal sandbox validation, or depend on
 OpenModelica metadata availability.
+
+Implemented Phase 13 deliverable:
+
+- `core/models_mo/om_model_knowledge.py` adds import-safe, inert descriptor and
+  catalog dataclasses for model identity, variables, capabilities, evidence,
+  unsupported-target diagnostics, wrapper capability references, and catalog
+  lookup;
+- `tests/test_om_model_knowledge.py` covers import safety without optional
+  runtimes, JSON-like metadata shape, catalog lookup, source hashes,
+  `desk.Dose.m` scalar capability, source-observed `desk.Dose.oV`,
+  unsupported `desk.Dose.miV`, unknown-target diagnostics, wrapper-registry
+  consistency for `combitimetable_smoke.table_signal`, and generated-wrapper
+  eligibility remaining non-binding;
+- fixture descriptors cover
+  `CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK`, grounded in
+  `CybSim/UseCases/Papers/PBPK/PKmetricsOne.mo`, and
+  `CombiTimeTableSmoke.TableSignal`, grounded in the existing wrapper source
+  and default wrapper registry;
+- the implementation does not execute OpenModelica, add metadata probes,
+  expose `.experimentspec` syntax, bind generated wrappers, modify CybSim
+  source, or touch datasets/export/metrics semantics.
 
 ### External Layer vNext Phase 14 - External .experimentspec Expansion Design
 
@@ -1243,13 +1282,15 @@ stochastic execution comes before declarative expansion because the
 `.experimentspec` grammar should not promise execution semantics that do not
 exist in the explicit Python API.
 
-After Phase 11O, the remaining block continues with model knowledge before the
-`.experimentspec` expansion. Phase 10 defines the
+After Phase 13, the remaining block continues with `.experimentspec` expansion
+design before fake-first prototype work. Phase 10 defines the
 NONMEM workflow around table/request/result artifacts without making NONMEM
 mandatory. Phase 11 implements only that accepted fake-first subset. Phase 11R
 adds optional real R/PKNCA smoke evidence over the already guarded Phase 9
 backend. Phase 11O adds optional real process-isolated Direct OM evidence while
 preserving the sequential default and avoiding declarative syntax changes.
+Phase 12 designs the CybSim/OpenModelica model-knowledge layer, and Phase 13
+implements the fixture-first inert catalog.
 
 Phase 12 and Phase 13 are inserted before the `.experimentspec` expansion
 because external specs should not expose declarative model-specific targets
@@ -1274,16 +1315,14 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to External Layer vNext Phase 12 - CybSim/OpenModelica
-Model Knowledge Design.
+Decision: continue to External Layer vNext Phase 14 - External
+`.experimentspec` Expansion Design.
 
-Rationale: Phase 11O completes the optional Direct OM runtime-hardening step by
-adding an explicit process-isolated real dispatch path while keeping sequential
-execution as the stable default and avoiding `.experimentspec` changes. The
-next remaining dependency before broader declarative exposure is a stable
-CybSim/OpenModelica knowledge and capability design: known model parameters,
-overrides, inputs/connectors, outputs, units where available, wrapper
-capabilities, unsupported targets, provenance, and optional smoke evidence.
+Rationale: Phase 13 implements the accepted inert model-knowledge subset without
+runtime execution or declarative syntax changes. The next step is to design the
+broader external `.experimentspec` expansion against the explicit external
+contracts and the new model-knowledge/wrapper-capability evidence, before any
+parser, validator, lowering, or fake-first runtime prototype changes.
 
-Recommended next phase: External Layer vNext Phase 12 - CybSim/OpenModelica
-Model Knowledge Design.
+Recommended next phase: External Layer vNext Phase 14 - External
+`.experimentspec` Expansion Design.

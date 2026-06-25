@@ -21,8 +21,8 @@ from .ir import (
     DatasetVariableDecl,
     DoseEventKind,
     DynamicInputKind,
-    ExternalBackendKind,
     ExperimentSpec,
+    ExternalBackendKind,
     MetricDecl,
     MetricKind,
     MetricSourceKind,
@@ -195,7 +195,26 @@ def validate_experiment_spec_model_bound(spec: ExperimentSpec) -> ModelBindingRe
 
 def _validate_external_bound_contract(spec: ExperimentSpec, issues: _Issues) -> None:
     external = spec.external
-    if external is None or not external.input_trajectories:
+    if external is None:
+        return
+    model_knowledge = _resolve_external_model_knowledge(external, issues)
+    if model_knowledge is not None:
+        _validate_external_variables_against_model_knowledge(
+            external,
+            model_knowledge,
+            issues,
+        )
+        _validate_external_runtime_against_model_knowledge(
+            external,
+            model_knowledge,
+            issues,
+        )
+        _validate_external_trajectories_against_model_knowledge(
+            external,
+            model_knowledge,
+            issues,
+        )
+    if not external.input_trajectories:
         return
     if external.model.backend is not ExternalBackendKind.OPENMODELICA:
         issues.error(
@@ -287,6 +306,181 @@ def _validate_external_bound_contract(spec: ExperimentSpec, issues: _Issues) -> 
                 f"External input trajectory {trajectory.target!r} extrapolation "
                 f"{trajectory.extrapolation!r} does not match wrapper spec "
                 f"{wrapper_spec.spec_id!r} extrapolation {wrapper_spec.extrapolation!r}.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+
+
+def _resolve_external_model_knowledge(
+    external: Any,
+    issues: _Issues,
+) -> Any | None:
+    model = external.model
+    if model.model_knowledge_id is not None and model.backend is not ExternalBackendKind.OPENMODELICA:
+        issues.error(
+            "EXTERNAL_MODEL model_knowledge_id is only supported for OpenModelica/direct OM "
+            "external specs.",
+            section="EXTERNAL_MODEL",
+        )
+        return None
+    if model.backend is not ExternalBackendKind.OPENMODELICA:
+        return None
+    try:
+        from core.models_mo.om_model_knowledge import default_om_model_knowledge_catalog
+
+        catalog = default_om_model_knowledge_catalog()
+        if model.model_knowledge_id is not None:
+            descriptor = catalog.require(model.model_knowledge_id)
+            resolution = "explicit model_knowledge_id"
+        elif model.model_class is not None:
+            descriptor = catalog.get_by_modelica_class(model.model_class)
+            resolution = "model_class lookup"
+        else:
+            descriptor = None
+            resolution = "unresolved"
+    except Exception as exc:
+        issues.error(
+            f"External model knowledge resolution failed: {exc}",
+            section="EXTERNAL_MODEL",
+        )
+        return None
+    if descriptor is None:
+        return None
+    if (
+        model.model_class is not None
+        and descriptor.modelica_class != model.model_class
+    ):
+        issues.error(
+            f"External model knowledge descriptor {descriptor.descriptor_id!r} describes "
+            f"modelica_class {descriptor.modelica_class!r}, but EXTERNAL_MODEL declares "
+            f"{model.model_class!r}.",
+            section="EXTERNAL_MODEL",
+        )
+        return None
+    return {"descriptor": descriptor, "resolution": resolution}
+
+
+def _validate_external_variables_against_model_knowledge(
+    external: Any,
+    model_knowledge: Mapping[str, Any],
+    issues: _Issues,
+) -> None:
+    descriptor = model_knowledge["descriptor"]
+    output_roles = {"output", "result"}
+    for variable in external.variables:
+        known = descriptor.variable(variable.source)
+        if known is not None:
+            if known.role not in output_roles:
+                issues.error(
+                    f"External variable {variable.name!r} source {variable.source!r} is "
+                    f"known to model knowledge descriptor {descriptor.descriptor_id!r} "
+                    f"as role {known.role!r}, not a runtime result/output.",
+                    section="EXTERNAL_VARIABLES",
+                )
+            continue
+        diagnostic = descriptor.diagnose_target(variable.source)
+        detail = "" if diagnostic is None else f": {diagnostic.diagnostic}"
+        issues.error(
+            f"External variable {variable.name!r} source {variable.source!r} is not a "
+            f"known result/output in model knowledge descriptor "
+            f"{descriptor.descriptor_id!r}{detail}",
+            section="EXTERNAL_VARIABLES",
+        )
+
+
+def _validate_external_runtime_against_model_knowledge(
+    external: Any,
+    model_knowledge: Mapping[str, Any],
+    issues: _Issues,
+) -> None:
+    descriptor = model_knowledge["descriptor"]
+    explicit_descriptor = external.model.model_knowledge_id is not None
+    for target in external.runtime.parameter_overrides:
+        _validate_external_override_target(
+            target,
+            descriptor,
+            explicit_descriptor,
+            expected_kind="scalar_parameter_override",
+            label="parameter override",
+            section="EXTERNAL_RUNTIME",
+            issues=issues,
+        )
+    for target in external.runtime.start_value_overrides:
+        _validate_external_override_target(
+            target,
+            descriptor,
+            explicit_descriptor,
+            expected_kind="start_value_override",
+            label="start-value override",
+            section="EXTERNAL_RUNTIME",
+            issues=issues,
+        )
+
+
+def _validate_external_override_target(
+    target: str,
+    descriptor: Any,
+    explicit_descriptor: bool,
+    *,
+    expected_kind: str,
+    label: str,
+    section: str,
+    issues: _Issues,
+) -> None:
+    capability = descriptor.capability_for_target(target)
+    if capability is None:
+        if explicit_descriptor:
+            diagnostic = descriptor.diagnose_target(target)
+            detail = "" if diagnostic is None else f": {diagnostic.diagnostic}"
+            issues.error(
+                f"External {label} {target!r} is not described by model knowledge "
+                f"descriptor {descriptor.descriptor_id!r}{detail}",
+                section=section,
+            )
+        return
+    if capability.capability_kind == expected_kind and capability.runtime_ready is True:
+        return
+    reason = capability.diagnostic or (
+        f"capability kind {capability.capability_kind!r} with binding family "
+        f"{capability.binding_family!r} is not a {label} binding"
+    )
+    if capability.generated_wrapper_eligible:
+        reason = (
+            f"{reason}; generated-wrapper eligibility is not automatic "
+            "experimentspec binding"
+        )
+    issues.error(
+        f"External {label} {target!r} is not supported by model knowledge "
+        f"descriptor {descriptor.descriptor_id!r}: {reason}",
+        section=section,
+    )
+
+
+def _validate_external_trajectories_against_model_knowledge(
+    external: Any,
+    model_knowledge: Mapping[str, Any],
+    issues: _Issues,
+) -> None:
+    descriptor = model_knowledge["descriptor"]
+    for trajectory in external.input_trajectories:
+        capability = descriptor.capability_for_target(trajectory.target)
+        if capability is None:
+            continue
+        if capability.capability_kind == "reviewed_generated_wrapper_candidate":
+            issues.error(
+                f"External input trajectory target {trajectory.target!r} is only "
+                "generated-wrapper eligible in model knowledge; generated-wrapper "
+                "eligibility is not automatic experimentspec binding.",
+                section="EXTERNAL_INPUT_TRAJECTORIES",
+            )
+        elif (
+            capability.capability_kind != "explicit_table_file_wrapper"
+            and capability.runtime_ready is not True
+        ):
+            reason = capability.diagnostic or capability.capability_kind
+            issues.error(
+                f"External input trajectory target {trajectory.target!r} is not a "
+                f"runtime-ready wrapper binding in model knowledge descriptor "
+                f"{descriptor.descriptor_id!r}: {reason}",
                 section="EXTERNAL_INPUT_TRAJECTORIES",
             )
 

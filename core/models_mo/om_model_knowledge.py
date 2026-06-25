@@ -7,11 +7,12 @@ does not execute OpenModelica, generate Modelica source, or bind
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-import re
 from types import MappingProxyType
-from typing import Any, Literal, Mapping, Sequence
+from typing import Any, Literal
 
 from .om_wrapper_registry import (
     COMBITIMETABLE_SMOKE_WRAPPER_CLASS,
@@ -19,7 +20,6 @@ from .om_wrapper_registry import (
     COMBITIMETABLE_SMOKE_WRAPPER_SPEC_ID,
     OMWrapperRegistry,
 )
-
 
 OMEvidenceSource = Literal[
     "manual_fixture",
@@ -185,7 +185,7 @@ BICMPK_DESCRIPTOR_ID = "cybsim.pkmetricsone.bicmpk"
 BICMPK_MODELICA_CLASS = "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
 BICMPK_SOURCE_PATH = Path("CybSim/UseCases/Papers/PBPK/PKmetricsOne.mo")
 BICMPK_SOURCE_SHA256 = (
-    "5976029b9bd1389e35fd8490eb8e50c1e6c13da0b24819d0a43a7c1542b8e525"
+    "ba4cf9b55f10e8e94d1ad101b1840397e3e37552232edbecd1caeb02aad8fe06"
 )
 BICMPK_SCALAR_DOSE_TARGET = "desk.Dose.m"
 BICMPK_SOURCE_DOSE_VALUE = "desk.Dose.oV"
@@ -193,7 +193,7 @@ BICMPK_UNSUPPORTED_DYNAMIC_DOSE_TARGET = "desk.Dose.miV"
 
 COMBITIMETABLE_SMOKE_DESCRIPTOR_ID = "repo.combitimetable_smoke.table_signal"
 COMBITIMETABLE_SMOKE_SOURCE_SHA256 = (
-    "440f997040c2435899a6a4671e61d6b85843e87a39139c656701e39ede4fdb04"
+    "f5f4ffef507a0406f8e2b036b3f46a3ac2547983917ac9afa3ca1e7e359a2e16"
 )
 
 

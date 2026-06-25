@@ -35,6 +35,9 @@ from .ir import (
     DynamicStateJumpDecl,
     ExecutionDecl,
     ExecutionMode,
+    ExperimentEngine,
+    ExperimentSpec,
+    ExpressionDecl,
     ExternalBackendKind,
     ExternalDoseSourceDecl,
     ExternalExperimentDecl,
@@ -43,9 +46,6 @@ from .ir import (
     ExternalPKExportDecl,
     ExternalRuntimeDecl,
     ExternalVariableDecl,
-    ExperimentEngine,
-    ExperimentSpec,
-    ExpressionDecl,
     GridDecl,
     InitialStateDecl,
     InputOptionsDecl,
@@ -472,6 +472,7 @@ def _parse_external_model(
         {
             "backend",
             "model_id",
+            "model_knowledge_id",
             "fmu_path",
             "model_class",
             "package_path",
@@ -497,6 +498,9 @@ def _parse_external_model(
     return ExternalModelRefDecl(
         backend=backend,
         model_id=str(values["model_id"]) if "model_id" in values else None,
+        model_knowledge_id=(
+            str(values["model_knowledge_id"]) if "model_knowledge_id" in values else None
+        ),
         fmu_path=str(values["fmu_path"]) if "fmu_path" in values else None,
         model_class=str(values["model_class"]) if "model_class" in values else None,
         package_path=str(values["package_path"]) if "package_path" in values else None,

@@ -35,11 +35,12 @@ from core.models_mo.external_pk_exports import (
     build_external_pknca_tables,
 )
 from core.models_mo.external_runner import run_fmu_external
-from core.models_mo.om_runtime import OMVariableRequest, OMSimulationRequest, run_om_external
 from core.models_mo.om_external_runner import run_om_external_case_spec
+from core.models_mo.om_runtime import OMSimulationRequest, OMVariableRequest, run_om_external
 
 from .diagnostics import ExperimentSpecError, ExperimentSpecValidationError
 from .ir import (
+    ExperimentSpec,
     ExternalBackendKind,
     ExternalDoseSourceDecl,
     ExternalExperimentDecl,
@@ -48,12 +49,10 @@ from .ir import (
     ExternalPKExportDecl,
     ExternalRuntimeDecl,
     ExternalVariableDecl,
-    ExperimentSpec,
 )
 from .model_binding import raise_for_invalid_experiment_spec_model_bound
 from .parser import parse_experiment_spec, parse_experiment_spec_file
 from .validator import try_parse_leading_float
-
 
 ExternalExperimentDiagnosticSeverity = Literal["info", "warning", "error"]
 
@@ -127,14 +126,21 @@ class LoweredExternalModelSpec:
 
     backend: ExternalBackendKind
     model_id: str | None = None
+    model_knowledge_id: str | None = None
     fmu_path: str | None = None
     model_class: str | None = None
     package_path: str | None = None
     library_paths: tuple[str, ...] = ()
+    model_knowledge: Mapping[str, Any] = field(default_factory=dict)
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "library_paths", tuple(self.library_paths))
+        object.__setattr__(
+            self,
+            "model_knowledge",
+            MappingProxyType(dict(self.model_knowledge)),
+        )
         object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
 
 
@@ -455,15 +461,67 @@ def _lower_external_experiment(
 
 
 def _lower_model(model: ExternalModelRefDecl) -> LoweredExternalModelSpec:
+    model_knowledge = _lower_model_knowledge_metadata(model)
     return LoweredExternalModelSpec(
         backend=model.backend,
         model_id=model.model_id,
+        model_knowledge_id=model.model_knowledge_id,
         fmu_path=model.fmu_path,
         model_class=model.model_class,
         package_path=model.package_path,
         library_paths=tuple(model.library_paths),
+        model_knowledge=model_knowledge,
         metadata=dict(model.metadata),
     )
+
+
+def _lower_model_knowledge_metadata(model: ExternalModelRefDecl) -> dict[str, Any]:
+    if (
+        model.backend is not ExternalBackendKind.OPENMODELICA
+        or (model.model_knowledge_id is None and model.model_class is None)
+    ):
+        return {}
+    try:
+        from core.models_mo.om_model_knowledge import default_om_model_knowledge_catalog
+
+        catalog = default_om_model_knowledge_catalog()
+        descriptor = (
+            catalog.get(model.model_knowledge_id)
+            if model.model_knowledge_id is not None
+            else catalog.get_by_modelica_class(model.model_class or "")
+        )
+    except Exception as exc:
+        return {
+            "resolution": "unresolved",
+            "reason": "model knowledge catalog unavailable",
+            "error": str(exc),
+        }
+    if descriptor is None:
+        if model.model_knowledge_id is None:
+            return {}
+        return {
+            "resolution": "unresolved",
+            "declared_model_knowledge_id": model.model_knowledge_id,
+        }
+    return {
+        "resolution": (
+            "explicit_model_knowledge_id"
+            if model.model_knowledge_id is not None
+            else "model_class_lookup"
+        ),
+        "descriptor_id": descriptor.descriptor_id,
+        "modelica_class": descriptor.modelica_class,
+        "source_family": descriptor.identity.source_family,
+        "source_ownership": descriptor.identity.source_ownership,
+        "schema_version": descriptor.identity.schema_version,
+        "source_path": (
+            None
+            if descriptor.identity.source_path is None
+            else descriptor.identity.source_path.as_posix()
+        ),
+        "generated_wrapper_eligible": descriptor.generated_wrapper_eligible,
+        "runtime_execution": "not performed by model knowledge",
+    }
 
 
 def _lower_runtime(runtime: ExternalRuntimeDecl) -> LoweredExternalRuntimeSpec:

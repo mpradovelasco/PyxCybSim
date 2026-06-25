@@ -1,7 +1,7 @@
 # PyxCybSim External Layer vNext Roadmap
 
-Status: vNext roadmap after External Layer vNext Phase 14 external
-`.experimentspec` expansion design.
+Status: vNext roadmap after External Layer vNext Phase 15 external
+`.experimentspec` expansion prototype.
 
 This document refines the future-version sequence from
 `doc/pyxcybsim_external_layer_final_handoff_report.md` and
@@ -1265,6 +1265,27 @@ This phase must keep out automatic generated-wrapper binding, raw Modelica
 strings, Python callables, PyFMI production paths, mandatory R/PKNCA, real
 NONMEM execution, and Direct OM parallel execution as a default path.
 
+Implemented Phase 15 deliverable:
+
+- `EXTERNAL_MODEL.model_knowledge_id` is preserved in parser/IR for external
+  specs and remains optional;
+- model-bound validation resolves explicit ids, supports unique model-class
+  lookup through `default_om_model_knowledge_catalog()`, checks model-class
+  mismatches, validates known result/output sources, and emits diagnostics for
+  unknown, source-observed, unsupported, scalar-override, and generated-wrapper
+  candidate targets;
+- `default_om_wrapper_registry()` remains the concrete reviewed route for
+  expression-input wrapper binding; generated-wrapper eligibility remains
+  non-binding diagnostic metadata;
+- external lowering records inert model-knowledge provenance on
+  `LoweredExternalModelSpec` without executing OpenModelica or changing backend
+  dispatch;
+- source-hash metadata for the checked-in Phase 13 descriptors was refreshed
+  to match the current read-only `CybSim` and wrapper source bytes;
+- focused sandbox tests cover parser preservation, static shape validation,
+  model-bound catalog diagnostics, lowered provenance, wrapper-registry
+  compatibility, and existing V1.1/V1.2 guardrails.
+
 ### External Layer vNext Phase 16 - Final Closure Audit And Handoff
 
 Type: documentation and validation audit phase.
@@ -1301,8 +1322,7 @@ stochastic execution comes before declarative expansion because the
 `.experimentspec` grammar should not promise execution semantics that do not
 exist in the explicit Python API.
 
-After Phase 14, the remaining block continues with fake-first
-`.experimentspec` expansion prototype work before final closure. Phase 10 defines the
+After Phase 15, the remaining block continues with final closure. Phase 10 defines the
 NONMEM workflow around table/request/result artifacts without making NONMEM
 mandatory. Phase 11 implements only that accepted fake-first subset. Phase 11R
 adds optional real R/PKNCA smoke evidence over the already guarded Phase 9
@@ -1320,8 +1340,8 @@ and wrapper binding separate, and keeps future automatic generated-wrapper
 binding prepared but not implemented.
 
 Phase 14 uses those explicit contracts to decide what can be exposed
-declaratively. Phase 15 should now implement only the accepted fake-first
-subset. Any capability lacking a stable descriptor, validation, lowering,
+declaratively. Phase 15 implements the accepted fake-first subset. Any
+capability lacking a stable descriptor, validation, lowering,
 fake-first tests, diagnostics, and, where applicable, optional real smoke
 evidence should remain reserved, unsupported, or future-only.
 
@@ -1335,14 +1355,13 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to External Layer vNext Phase 15 - External
-`.experimentspec` Expansion Prototype.
+Decision: continue to External Layer vNext Phase 16 - Final Closure Audit And
+Handoff.
 
-Rationale: Phase 14 documents the accepted declarative expansion boundary
-without changing runtime or parser behavior. The next step is a fake-first
-prototype of that boundary: optional model-knowledge references, model-bound
-diagnostics against the inert catalog and wrapper registry, lowered provenance,
-and non-conversion tests.
+Rationale: Phase 15 implements the accepted fake-first declarative expansion
+subset while preserving external/runtime guardrails. The next step is a
+closure audit that reconciles roadmap, debt, documentation index, book-facing
+status, prompt handoff text, and validation evidence.
 
-Recommended next phase: External Layer vNext Phase 15 - External
-`.experimentspec` Expansion Prototype.
+Recommended next phase: External Layer vNext Phase 16 - Final Closure Audit
+And Handoff.

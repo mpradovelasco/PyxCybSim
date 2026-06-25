@@ -180,6 +180,7 @@ class ExternalModelRefDecl:
 
     backend: ExternalBackendKind
     model_id: str | None = None
+    model_knowledge_id: str | None = None
     fmu_path: str | None = None
     model_class: str | None = None
     package_path: str | None = None

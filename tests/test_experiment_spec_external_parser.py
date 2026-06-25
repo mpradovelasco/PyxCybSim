@@ -71,6 +71,7 @@ VERSION: 1.2
 EXTERNAL_MODEL:
   backend = openmodelica
   model_class = CombiTimeTableSmoke.TableSignal
+  model_knowledge_id = repo.combitimetable_smoke.table_signal
   package_path = core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
 
 EXTERNAL_RUNTIME:
@@ -203,6 +204,7 @@ def test_parse_external_v1_2_input_trajectory_preserves_inert_declaration() -> N
     assert spec.version == "1.2"
     assert spec.external is not None
     assert spec.external.model.backend is ExternalBackendKind.OPENMODELICA
+    assert spec.external.model.model_knowledge_id == "repo.combitimetable_smoke.table_signal"
     assert len(spec.external.input_trajectories) == 1
     trajectory = spec.external.input_trajectories[0]
     assert trajectory.target == "u_in"

@@ -183,6 +183,7 @@ def test_prepare_external_experiment_lowers_single_run_descriptors() -> None:
     assert lowered.variables[0].unit_source == "request"
     assert lowered.exports[0].kind == "pknca"
     assert lowered.input_trajectories == ()
+    assert lowered.model.model_knowledge == {}
 
 
 def test_prepare_external_experiment_lowers_v1_2_input_trajectory_inertly() -> None:
@@ -190,6 +191,14 @@ def test_prepare_external_experiment_lowers_v1_2_input_trajectory_inertly() -> N
 
     assert lowered.model.backend.value == "openmodelica"
     assert lowered.model.model_class == "CombiTimeTableSmoke.TableSignal"
+    assert lowered.model.model_knowledge["resolution"] == "model_class_lookup"
+    assert (
+        lowered.model.model_knowledge["descriptor_id"]
+        == "repo.combitimetable_smoke.table_signal"
+    )
+    assert lowered.model.model_knowledge["runtime_execution"] == (
+        "not performed by model knowledge"
+    )
     assert lowered.runtime.start_time == 0.0
     assert lowered.runtime.stop_time == 24.0
     assert lowered.runtime.output_interval == 1.0

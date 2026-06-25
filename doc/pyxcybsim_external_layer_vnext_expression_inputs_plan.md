@@ -19,9 +19,13 @@ hardening, Phase 6 real stochastic execution design, Phase 7 real stochastic
 execution prototype, Phase 8 optional R/PKNCA execution bridge design, Phase 9
 optional R/PKNCA execution bridge prototype, Phase 10 optional NONMEM workflow
 design, Phase 11 optional NONMEM workflow prototype, and Phase 11R optional
-real R/PKNCA smoke. The next recommended phase is External Layer vNext Phase
-11O - Direct OM Real Process-Isolated Parallel Execution, and this document
-records a one-phase-at-a-time execution guard.
+real R/PKNCA smoke, Phase 11O Direct OM real process-isolated parallel
+execution, Phase 12 CybSim/OpenModelica model knowledge design, Phase 13
+fixture-first model knowledge prototype, Phase 14 external `.experimentspec`
+expansion design, and Phase 15 external `.experimentspec` expansion prototype.
+The next recommended phase is External Layer vNext Phase 16 - Final Closure
+Audit And Handoff, and this document records a one-phase-at-a-time execution
+guard.
 
 This plan integrates the external model expression-input proposal into the
 external layer vNext roadmap. It records the required boundary decisions for
@@ -40,7 +44,11 @@ for that same table-first gate, plus the Phase 6 materialized stochastic
 execution design boundary, the Phase 7 fake-first stochastic execution
 prototype boundary, the Phase 8/9 R/PKNCA execution bridge boundary, the Phase
 10 NONMEM workflow design boundary, and the Phase 11 fake-first NONMEM
-workflow prototype boundary.
+workflow prototype boundary, plus Phase 11R real R/PKNCA smoke evidence,
+Phase 11O real process-isolated Direct OM opt-in execution, Phase 12/13 model
+knowledge design/prototype boundaries, Phase 14 external `.experimentspec`
+expansion design boundary, and Phase 15 fake-first external `.experimentspec`
+expansion prototype boundary.
 
 ## 1. Current Context And Assumptions
 
@@ -2119,25 +2127,24 @@ X12 intentionally does not:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase 15 - External .experimentspec Expansion Prototype
+External Layer vNext Phase 16 - Final Closure Audit And Handoff
 ```
 
 Reason:
 
-Phase 14 adds
-`doc/pyxcybsim_external_experimentspec_expansion_design.md`, a
-documentation-only design for broader external `.experimentspec` expansion.
-It keeps current `VERSION: 1.1` behavior stable, keeps `VERSION: 1.2` as the
-gate for `EXTERNAL_INPUT_TRAJECTORIES`, and recommends a narrow Phase 15
-fake-first implementation slice around optional `EXTERNAL_MODEL.model_knowledge_id`,
-model-bound diagnostics against the inert model-knowledge catalog and wrapper
-registry, lowered provenance, and non-conversion guardrails.
+Phase 15 implements the accepted fake-first subset from
+`doc/pyxcybsim_external_experimentspec_expansion_design.md`: optional
+`EXTERNAL_MODEL.model_knowledge_id`, parser/IR preservation, static shape
+validation, model-bound diagnostics against the inert model-knowledge catalog
+and wrapper registry, lowered provenance, and compatibility tests. It keeps
+model knowledge, wrapper capability, generated-wrapper eligibility,
+PKNCA/NONMEM artifacts, Direct OM parallelism, and optional runtime evidence
+from becoming automatic runtime binding.
 
-The next item in the expanded roadmap is Phase 15, a fake-first prototype. It
-should implement only the accepted design subset and must not turn model
-knowledge, wrapper capability, generated-wrapper eligibility, PKNCA/NONMEM
-artifacts, Direct OM parallelism, or optional runtime evidence into automatic
-runtime binding.
+The next item in the expanded roadmap is Phase 16, a closure audit and
+handoff. It should reconcile roadmap, debt register, documentation index,
+book-facing status, prompt handoff text, and validation evidence without
+adding runtime behavior.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -2148,59 +2155,45 @@ Read and follow:
 - .github/prompts/action-plan-roadmap.prompt.md
 
 Task:
-Produce External Layer vNext Phase 15 - External .experimentspec Expansion
-Prototype.
+Produce External Layer vNext Phase 16 - Final Closure Audit And Handoff.
 
-Execute only Phase 15 in this turn. This is a fake-first implementation phase
-for the accepted Phase 14 subset.
+Execute only Phase 16 in this turn. This is a documentation/status and
+validation-audit phase. It should close the expanded vNext block; do not begin
+any new implementation phase in the same turn.
 After the final report, update section 9 of
 `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
-recommended Phase 16 prompt, then stop. Do not begin the following phase
-in the same turn. After context compaction, re-read the newest user request and
-the Phase Completion And Roadmap Update Guard before acting.
+recommended post-closure prompt or explicit "no further vNext phase" handoff,
+then stop. Do not begin any following roadmap or implementation work in the
+same turn. After context compaction, re-read the newest user request and the
+Phase Completion And Roadmap Update Guard before acting.
 
 Context:
-External Layer vNext Phase 14 produced
-`doc/pyxcybsim_external_experimentspec_expansion_design.md`, a design-only
-authority for the next external `.experimentspec` expansion. Phase 14
-recommends a narrow Phase 15 prototype:
+External Layer vNext Phase 15 implemented the accepted fake-first external
+`.experimentspec` expansion prototype:
 
-- optional `EXTERNAL_MODEL.model_knowledge_id`;
+- optional `EXTERNAL_MODEL.model_knowledge_id` on the parser/IR path;
+- static validation for non-empty model-knowledge ids;
 - model-bound validation against `default_om_model_knowledge_catalog()` and
   `default_om_wrapper_registry()`;
-- stronger diagnostics for known, unknown, unsupported, source-observed, and
-  non-binding generated-wrapper-eligible targets;
-- lowered external provenance/request metadata that remains inert and
-  fake-first;
-- explicit tests proving current V1.1/V1.2 behavior and reserved future routes
-  remain guarded.
+- diagnostics for descriptor id/class mismatches, unknown variables,
+  source-observed values, unsupported targets, scalar override targets, and
+  generated-wrapper eligibility remaining non-binding;
+- lowered external model-knowledge provenance on `LoweredExternalModelSpec`;
+- metadata-only source-hash refresh for checked-in Phase 13 descriptors;
+- focused sandbox tests for parser, validator, model binding, external
+  lowering, expression-input compatibility, model knowledge, and wrapper
+  registry behavior.
 
-External Layer vNext Phase 13 implemented the fixture-first inert
-CybSim/OpenModelica model knowledge prototype in
-`core/models_mo/om_model_knowledge.py`, with sandbox tests in
-`tests/test_om_model_knowledge.py`. Treat this catalog as PyxCybSim-owned
-validation evidence.
-
-The remaining roadmap order is:
-Phase 15 fake-first external `.experimentspec` expansion prototype, then Phase
-16 final closure audit.
-
-Phase 15 exists because Phase 14 has now decided the first safe declarative
-expansion boundary: enrich the existing external branch with inert
-model-knowledge references and diagnostics before considering any broader
-syntax, generated-wrapper binding, or runtime execution expansion.
-
-The key repository to inspect and extract source-backed knowledge from is
-still `CybSim/`, but Phase 14 should treat existing Phase 13 descriptors as
-the PyxCybSim-owned knowledge source for declarative design. Keep `CybSim/`
-read-only and do not modify Modelica source.
+The remaining roadmap order is Phase 16 final closure audit and handoff.
+Keep `CybSim/` and Modelica wrapper source read-only; Phase 16 should audit and
+classify existing behavior, not extract or mutate new Modelica knowledge.
 
 Current contracts to preserve:
 1. External execution remains external and separate from internal scenario
    lowering/execution.
-2. Current external `.experimentspec` V1.1 behavior remains unchanged unless a
-   Phase 15 test intentionally proves a backward-compatible metadata-only
-   extension.
+2. Current external `.experimentspec` V1.1 behavior remains unchanged except
+   for the backward-compatible inert `EXTERNAL_MODEL.model_knowledge_id`
+   metadata/validation extension.
 3. Model knowledge is inert metadata; it does not execute OpenModelica during
    sandbox validation or at import time.
 4. Wrapper capability, model knowledge, and concrete wrapper binding must be
@@ -2210,67 +2203,53 @@ Current contracts to preserve:
    runtime behavior.
 7. Direct OM sequential execution remains the stable default; Phase 11O
    process-isolated parallelism remains explicit opt-in.
-8. Phase 15 must not add runtime execution binding beyond existing fake-first
-   external paths and request preparation.
+8. Phase 16 must not add runtime execution binding, parser grammar, generated
+   wrappers, Direct OM parallel syntax, or external runtime dependencies.
 9. Do not auto-register generated wrappers, auto-bind generated wrappers,
    generate source at runtime, modify CybSim source, or infer targets from
    output names.
 10. Do not change PKNCA/NONMEM, FMU, stochastic execution, expression-input,
     dataset/export, metrics, solver, ZOH, state-jump, time, or event semantics.
 
-Phase 15 objective:
-Implement the accepted fake-first subset from
-`doc/pyxcybsim_external_experimentspec_expansion_design.md`.
+Phase 16 objective:
+Close the expanded vNext block by auditing and reconciling documentation,
+status, prompt handoff text, validation evidence, test manifests, and
+remaining-debt classification after Phase 15.
 
-The prototype should implement at least:
-- optional `model_knowledge_id` on `EXTERNAL_MODEL`;
-- parser/IR preservation of the new optional field;
-- static validation for safe shape/version compatibility;
-- model-bound validation that resolves explicit model-knowledge ids and, when
-  omitted, may use unique model-class lookup where already supported by the
-  catalog;
-- model-class mismatch diagnostics for direct OM/OpenModelica specs;
-- diagnostics for external variables and runtime overrides when model
-  knowledge records known, unknown, source-observed, unsupported, scalar
-  override, wrapper-capable, or generated-wrapper-eligible targets;
-- lowered external metadata/provenance carrying resolved descriptor identity
-  without changing backend execution;
-- tests proving generated-wrapper eligibility is not binding and wrapper specs
-  remain the concrete reviewed route;
-- tests proving current `VERSION: 1.1` and `VERSION: 1.2`
-  `EXTERNAL_INPUT_TRAJECTORIES` behavior remains compatible.
+The closure audit should at least:
+- confirm Phase 15 is recorded consistently as implemented;
+- confirm Phase 16 is the final item in the current expanded block;
+- classify each external-layer route as productive, opt-in productive,
+  fake-first, optional real smoke, reserved, or future-only;
+- verify documentation does not claim automatic generated-wrapper binding,
+  mandatory OpenModelica/FMUs/R/PKNCA/NONMEM, Direct OM parallel by default,
+  executable PKNCA/NONMEM `.experimentspec` syntax, or broader
+  `EXTERNAL_INPUTS` support;
+- confirm model knowledge, wrapper capability, and concrete wrapper binding
+  remain separate concepts;
+- confirm table-only exports remain separate from solver input semantics;
+- update ready-to-use prompt/handoff text so the next recommended action is
+  explicit after closure.
 
 Likely editable files:
-- `core/scenarios/experiment_specs/ir.py`;
-- `core/scenarios/experiment_specs/parser.py`;
-- `core/scenarios/experiment_specs/validator.py`;
-- `core/scenarios/experiment_specs/model_binding.py`;
-- `core/scenarios/experiment_specs/external_execution.py` only if lowered
-  provenance/request metadata needs to carry resolved model-knowledge identity;
-- `core/scenarios/experiment_specs/__init__.py` only if new public helper names
-  are introduced;
-- focused tests under `tests/test_experiment_spec_external_parser.py`,
-  `tests/test_experiment_spec_external_validator.py`,
-  `tests/test_experiment_spec_model_binding.py`,
-  `tests/test_experiment_spec_external_execution.py`, and, if needed,
-  `tests/test_experiment_spec_external_input_trajectories.py`;
 - `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
 - `doc/pyxcybsim_external_layer_future_technical_debt.md`;
 - `doc/pyxcybsim_external_layer_documentation_index.md`;
-- `doc/pyxcybsim_external_layer_book_integration.md` if the book-facing
-  future-work/status section changes;
-- `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` section 9 only
-  for the following recommended prompt.
+- `doc/pyxcybsim_external_layer_book_integration.md`;
+- `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`;
+- `MARKED_TESTS_MANIFEST.md` only if marker/status wording is stale;
+- other documentation files only if the audit finds stale Phase 15/16 or
+  current-claim text.
 
 Read-only context:
 - `.github/copilot-instructions.md`;
 - `.github/prompts/flow-sim-modelica.prompt.md`;
 - `.github/prompts/action-plan-roadmap.prompt.md`;
-- `doc/pyxcybsim_cybsim_openmodelica_model_knowledge_design.md`;
 - `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
 - `doc/pyxcybsim_external_layer_future_technical_debt.md`;
 - `doc/pyxcybsim_external_layer_documentation_index.md`;
 - `doc/pyxcybsim_external_layer_book_integration.md`;
+- `doc/pyxcybsim_cybsim_openmodelica_model_knowledge_design.md`;
 - `doc/pyxcybsim_external_experimentspec_expansion_design.md`;
 - `doc/pyxcybsim_external_experimentspec_integration_design.md`;
 - `doc/pyxcybsim_external_experimentspec_runner_semantics.md`;
@@ -2278,6 +2257,7 @@ Read-only context:
 - `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md`;
 - `doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md`;
 - `doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md`;
+- `MARKED_TESTS_MANIFEST.md`;
 - `core/models_mo/om_model_knowledge.py`;
 - `tests/test_om_model_knowledge.py`;
 - `core/models_mo/om_wrapper_registry.py`;
@@ -2291,16 +2271,13 @@ Read-only context:
 - `CybSim/UseCases/Papers/PBPK/PKmetricsOne.mo`;
 
 Constraints:
-- Implement only the Phase 14 accepted fake-first subset.
-- Do not add or change `.experimentspec` source examples or tutorial scripts
-  unless a focused test fixture string in `tests/` needs the new field.
-- Do not execute OpenModelica as part of Phase 15 ordinary validation.
+- Treat Phase 16 as a closure audit, not a runtime implementation phase.
+- Do not add or change `.experimentspec` source examples, tutorial scripts, or
+  notebooks unless the audit finds stale documentation-only wording.
+- Do not execute OpenModelica as part of ordinary Phase 16 validation.
 - Do not edit Modelica source under `core/models_mo/wrappers/` or `CybSim/`.
 - Wrapper capability, model knowledge, and concrete wrapper binding must remain
   distinct.
-- Do not edit `core/models_mo/om_model_knowledge.py` or
-  `core/models_mo/om_wrapper_registry.py` unless Phase 15 discovers a small
-  descriptor/metadata bug required by the new validation tests.
 - Do not add Direct OM parallel syntax, executable PKNCA/NONMEM syntax,
   PyFMI support, automatic generated-wrapper binding, runtime source
   generation, raw Modelica fragments, Python callables, or internal
@@ -2309,29 +2286,28 @@ Constraints:
   semantics.
 
 Deliverable:
-- implement the minimal parser/IR/static-validation/model-bound-validation/
-  lowering-provenance subset from Phase 14;
-- add focused sandbox tests for accepted, rejected, and preserved behavior;
-- update roadmap/debt/index/book-facing docs to record Phase 15 prototype
-  status and preserve the remaining order: Phase 16 closure;
-- keep Phase 15 from claiming real runtime, generated-wrapper, PKNCA/NONMEM,
-  FMU, stochastic, dataset/export, or metrics behavior that was not
-  implemented;
-- update section 9 with the recommended Phase 16 prompt after the final report.
+- update roadmap/debt/index/book-facing docs and any stale manifest/status
+  references so they consistently record Phase 16 closure;
+- keep Phase 16 from claiming runtime, generated-wrapper, PKNCA/NONMEM, FMU,
+  stochastic, dataset/export, or metrics behavior that was not implemented;
+- preserve the Phase Completion And Roadmap Update Guard;
+- update section 9 with the recommended post-closure prompt or explicit
+  no-following-phase handoff after the final report.
 
 Validation:
 - conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_parser.py tests/test_experiment_spec_external_validator.py tests/test_experiment_spec_model_binding.py tests/test_experiment_spec_external_execution.py tests/test_experiment_spec_external_input_trajectories.py tests/test_om_model_knowledge.py tests/test_om_wrapper_registry.py
-- rg -n "model knowledge|capability|wrapper binding|generated-wrapper|OpenModelica|CybSim|experimentspec|process_isolated|PKNCA|NONMEM" core tests doc
+- rg -n "Phase 15|Phase 16|model knowledge|capability|wrapper binding|generated-wrapper|OpenModelica|CybSim|experimentspec|process_isolated|PKNCA|NONMEM" doc MARKED_TESTS_MANIFEST.md core tests
 - git diff --check
 - git status --short
 
 Final report:
 List affected layers, files inspected/changed, the Phase 15 implemented
-behavior, explicit non-implementation boundaries, how Phase 13 model knowledge
-and wrapper capabilities are used only as validation evidence, preserved
-Direct OM/R/PKNCA/NONMEM/FMUs/stochastic/dataset/export/metrics semantics,
-validation commands with exit codes, search classifications, and the
-recommended next phase after Phase 15.
+behavior audited into closure, explicit non-implementation boundaries, how
+Phase 13/15 model knowledge and wrapper capabilities remain validation
+evidence rather than automatic runtime binding, preserved Direct
+OM/R/PKNCA/NONMEM/FMUs/stochastic/dataset/export/metrics semantics, validation
+commands with exit codes, search classifications, and the recommended
+post-closure next action.
 ```
 ## 10. Resolved Decisions For Phase X1/W6
 

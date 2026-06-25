@@ -40,10 +40,10 @@ from .ir import (
     DynamicStateJumpDecl,
     ExecutionMode,
     ExperimentEngine,
-    ExternalBackendKind,
-    ExternalExperimentDecl,
     ExperimentSpec,
     ExpressionDecl,
+    ExternalBackendKind,
+    ExternalExperimentDecl,
     IOVDistributionKind,
     IOVTransformKind,
     MetricKind,
@@ -430,6 +430,13 @@ def _validate_external_model(external: ExternalExperimentDecl, issues: _Issues) 
         _require_nonempty(
             model.model_id,
             "External model_id must be non-empty when declared.",
+            issues,
+            "EXTERNAL_MODEL",
+        )
+    if model.model_knowledge_id is not None:
+        _require_nonempty(
+            model.model_knowledge_id,
+            "External model_knowledge_id must be non-empty when declared.",
             issues,
             "EXTERNAL_MODEL",
         )

@@ -451,9 +451,10 @@ Current limitations are part of the user-facing contract:
   VERSION 1.2 expression-input declarations are vNext and guarded by their own
   phase contracts. Phase 14 designs broader declarative exposure around
   optional model-knowledge references, model-bound diagnostics, explicit
-  wrapper specs, and table-only export preservation. Phase 15 remains the
+  wrapper specs, and table-only export preservation. Phase 15 implements the
   fake-first prototype step, using model knowledge and wrapper capabilities for
-  validation without treating them as automatic runtime bindings.
+  validation and lowered provenance without treating them as automatic runtime
+  bindings.
 - automatic generated-wrapper binding remains future-ready only; generated
   wrapper eligibility, review reports, optional runtime evidence, and
   diagnostics may be prepared, but auto-registration and auto-binding from

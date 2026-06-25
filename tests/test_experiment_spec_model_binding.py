@@ -8,6 +8,15 @@ from types import SimpleNamespace
 
 import pytest
 
+from core.models_mo.om_model_knowledge import (
+    BICMPK_DESCRIPTOR_ID,
+    BICMPK_MODELICA_CLASS,
+    OMModelIdentity,
+    OMModelKnowledgeCatalog,
+    OMModelKnowledgeDescriptor,
+    OMModelTargetCapability,
+    OMModelVariableDescriptor,
+)
 from core.scenarios.experiment_specs import (
     ExperimentSpecValidationError,
     InitialStateDecl,
@@ -203,6 +212,165 @@ def test_external_expression_input_wrapper_model_class_must_match_contract() -> 
     assert any(
         "but EXTERNAL_MODEL declares 'Other.Wrapper'" in message
         for message in _messages(parse_experiment_spec(text))
+    )
+
+
+def _bicmpk_external_spec(
+    *,
+    model_knowledge_id: str | None = BICMPK_DESCRIPTOR_ID,
+    model_class: str = BICMPK_MODELICA_CLASS,
+    variable_source: str = "central.c[lvchems.MD]",
+    runtime_block: str = "",
+) -> str:
+    knowledge_line = (
+        "" if model_knowledge_id is None else f"  model_knowledge_id = {model_knowledge_id}\n"
+    )
+    return f"""\
+EXPERIMENT: ExternalBiCmpK
+VERSION: 1.1
+
+EXTERNAL_MODEL:
+  backend = direct_om
+  model_class = {model_class}
+{knowledge_line}  package_path = CybSim/package.mo
+
+EXTERNAL_RUNTIME:
+  start_time = 0
+  stop_time = 1
+  number_of_intervals = 1
+{runtime_block}
+EXTERNAL_VARIABLES:
+variable central:
+  source = {variable_source}
+  alias = central_concentration
+  role = observable
+  required = true
+"""
+
+
+def test_external_model_knowledge_id_accepts_known_descriptor_and_result_source() -> None:
+    report = validate_experiment_spec_model_bound(
+        parse_experiment_spec(_bicmpk_external_spec())
+    )
+
+    assert report.ok
+    assert report.contract is None
+
+
+def test_external_model_knowledge_id_rejects_unknown_descriptor() -> None:
+    messages = _messages(
+        parse_experiment_spec(_bicmpk_external_spec(model_knowledge_id="missing.descriptor"))
+    )
+
+    assert any("unknown descriptor_id 'missing.descriptor'" in message for message in messages)
+
+
+def test_external_model_knowledge_id_rejects_model_class_mismatch() -> None:
+    messages = _messages(
+        parse_experiment_spec(_bicmpk_external_spec(model_class="Other.Model"))
+    )
+
+    assert any(
+        f"descriptor {BICMPK_DESCRIPTOR_ID!r} describes modelica_class" in message
+        and "Other.Model" in message
+        for message in messages
+    )
+
+
+def test_external_model_knowledge_rejects_unknown_output_source() -> None:
+    messages = _messages(
+        parse_experiment_spec(_bicmpk_external_spec(variable_source="unknown.result"))
+    )
+
+    assert any(
+        "is not a known result/output in model knowledge descriptor" in message
+        and "unknown.result" in message
+        for message in messages
+    )
+
+
+def test_external_model_knowledge_accepts_known_scalar_parameter_override() -> None:
+    spec = parse_experiment_spec(
+        _bicmpk_external_spec(runtime_block="  parameters:\n    desk.Dose.m = 100\n")
+    )
+
+    assert validate_experiment_spec_model_bound(spec).ok
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        ("desk.Dose.oV", "source_observed_value"),
+        ("desk.Dose.miV", "desk.Dose.m"),
+        ("unknown.parameter", "not described by model knowledge descriptor"),
+    ],
+)
+def test_external_model_knowledge_rejects_non_binding_parameter_targets(
+    target: str,
+    expected: str,
+) -> None:
+    text = _bicmpk_external_spec(runtime_block=f"  parameters:\n    {target} = 100\n")
+
+    assert any(expected in message for message in _messages(parse_experiment_spec(text)))
+
+
+def test_external_model_knowledge_does_not_make_generated_wrappers_bindings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from core.models_mo import om_model_knowledge
+
+    descriptor = OMModelKnowledgeDescriptor(
+        descriptor_id="generated.demo",
+        identity=OMModelIdentity(
+            modelica_class="Generated.Demo",
+            source_family="generated_artifact",
+            source_ownership="caller_generated_artifact",
+        ),
+        variables=(
+            OMModelVariableDescriptor("y", role="result"),
+        ),
+        capabilities=(
+            OMModelTargetCapability(
+                target="generated.y",
+                capability_kind="reviewed_generated_wrapper_candidate",
+                binding_family="future_reviewed_generated_wrapper",
+                runtime_ready=False,
+                generated_wrapper_eligible=True,
+            ),
+        ),
+        generated_wrapper_eligible=True,
+    )
+    monkeypatch.setattr(
+        om_model_knowledge,
+        "default_om_model_knowledge_catalog",
+        lambda: OMModelKnowledgeCatalog({"generated.demo": descriptor}),
+    )
+    text = """\
+EXPERIMENT: GeneratedWrapperCandidate
+VERSION: 1.1
+
+EXTERNAL_MODEL:
+  backend = openmodelica
+  model_class = Generated.Demo
+  model_knowledge_id = generated.demo
+
+EXTERNAL_RUNTIME:
+  start_time = 0
+  stop_time = 1
+  number_of_intervals = 1
+  parameters:
+    generated.y = 1
+
+EXTERNAL_VARIABLES:
+variable y:
+  source = y
+"""
+
+    messages = _messages(parse_experiment_spec(text))
+
+    assert any(
+        "generated-wrapper eligibility is not automatic experimentspec binding" in message
+        for message in messages
     )
 
 

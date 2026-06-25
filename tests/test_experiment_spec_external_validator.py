@@ -137,6 +137,15 @@ def test_external_validation_rejects_missing_fmu_path() -> None:
     assert any("requires fmu_path" in message for message in _messages(bad))
 
 
+def test_external_validation_rejects_empty_model_knowledge_id_after_ir_mutation() -> None:
+    spec = _spec()
+    assert spec.external is not None
+    bad_model = replace(spec.external.model, model_knowledge_id="")
+    bad = replace(spec, external=replace(spec.external, model=bad_model))
+
+    assert any("model_knowledge_id must be non-empty" in message for message in _messages(bad))
+
+
 def test_external_validation_rejects_missing_modelica_class() -> None:
     spec = _spec()
     assert spec.external is not None

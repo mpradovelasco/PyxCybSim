@@ -1,7 +1,7 @@
 # PyxCybSim External Layer Documentation Map
 
-Status: current navigation map after External Layer vNext Phase 14 external
-`.experimentspec` expansion design.
+Status: current navigation map after External Layer vNext Phase 15 external
+`.experimentspec` expansion prototype.
 
 This file is the first document to read when deciding which external-layer
 document is authoritative. It does not replace the design documents; it
@@ -16,10 +16,9 @@ confused.
   `doc/pyxcybsim_external_layer_vnext_roadmap.md`,
   `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`,
   `doc/pyxcybsim_external_layer_future_technical_debt.md`, and this index.
-- Current recommended next phase: External Layer vNext Phase 15 - External
-  `.experimentspec` Expansion Prototype.
+- Current recommended next phase: External Layer vNext Phase 16 - Final
+  Closure Audit And Handoff.
 - Current expanded remaining roadmap:
-  Phase 15 external `.experimentspec` expansion prototype;
   Phase 16 final closure audit and handoff.
 - Current out-of-scope items for this block: PyFMI productive backend support,
   automatic generated-wrapper binding, mandatory R/PKNCA, mandatory NONMEM
@@ -138,7 +137,6 @@ does not authorize edits to runtime code.
 
 Pending inside the expanded current block:
 
-- Phase 15: external `.experimentspec` expansion fake-first prototype.
 - Phase 16: final closure audit and handoff.
 
 Intentionally outside the current block unless a later roadmap approves them:
@@ -167,7 +165,9 @@ Intentionally outside the current block unless a later roadmap approves them:
   import-safe inert descriptor/catalog module plus sandbox tests.
 - Phase 14 external `.experimentspec` expansion design is complete as a
   documentation-only design.
-- Phase 15 is the current recommended next phase.
+- Phase 15 external `.experimentspec` expansion prototype is complete as a
+  fake-first parser/IR/model-bound validation/lowering provenance slice.
+- Phase 16 is the current recommended next phase.
 - W6/W7 do not make OpenModelica mandatory and do not broaden runtime
   behavior beyond the narrow table-first expression-input path.
 - Direct OM real parallel execution is implemented only as an opt-in
@@ -179,7 +179,7 @@ Intentionally outside the current block unless a later roadmap approves them:
 - NONMEM has a fake-first workflow prototype. Real execution and licensing
   constraints remain future-only.
 - External `.experimentspec` V1.1 exists. Phase 14 designs broader external
-  expansion, and Phase 15 should prototype only the accepted fake-first subset
+  expansion, and Phase 15 prototypes only the accepted fake-first subset
   using model knowledge/capability evidence without turning it into automatic
   runtime binding.
 

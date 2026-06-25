@@ -98,7 +98,7 @@ All gates must pass before starting another phase in `auto_continue_until_blocke
 - No generated or derived file was edited directly when the source or generator is the true authority.
 - No optional external runtime failure was hidden as success.
 - No mismatch remains between the implemented phase and the roadmap.
-- The next phase prompt is precise enough to execute safely.
+- The next phase prompt is precise enough to execute safely and has been written into the latest roadmap file unless the roadmap is read-only.
 - The user did not request confirmation-before-continuation.
 - Repository state is understood and reported.
 - The latest roadmap was re-read after the previous phase.
@@ -120,7 +120,7 @@ Close every executed phase with:
 - failures or skipped tests, if any;
 - roadmap updates made, or why no roadmap update was made;
 - recommended next phase;
-- ready-to-use prompt for the next phase;
+- ready-to-use prompt for the next phase, explicitly stating whether it was written into the roadmap file or only reported for manual insertion;
 - repository state summary;
 - whether execution stopped or continued, and why.
 
@@ -139,6 +139,37 @@ If the roadmap is editable, update it after each successful phase to record:
 Keep roadmap edits minimal. Do not rewrite unrelated roadmap sections. If the roadmap is read-only, report the exact status update and next prompt that should be applied manually.
 
 After every roadmap update, re-read the latest roadmap from disk before deciding whether the next phase remains valid.
+
+
+## Roadmap as canonical execution memory
+
+The roadmap document is the canonical continuation memory for this workflow.
+
+After every successful phase, the agent must write the next executable phase
+definition and the full ready-to-use next phase prompt into the roadmap file
+itself, when the roadmap is editable.
+
+The closeout report in the chat is only an auxiliary human-readable report. It
+must not be treated as the authoritative continuation source for later phases.
+
+A later run must be able to continue safely by reading only:
+
+- `.github/copilot-instructions.md`;
+- this action prompt;
+- the latest roadmap file on disk;
+- the prompt files explicitly named by the roadmap-recorded next phase prompt.
+
+Therefore, the roadmap-recorded next phase prompt must be self-contained enough
+to execute without relying on unstored chat context. It must include, or point
+unambiguously to, the required prompt files, roadmap path, requested next phase,
+editable files, read-only context files, scope, exclusions, validation commands,
+and continuation mode expectations.
+
+If the agent cannot update the roadmap, it must stop after the phase and report
+the exact roadmap patch that the user should apply manually. In that case,
+automatic continuation is not allowed because the canonical execution memory has
+not been updated.
+
 
 ## Forbidden actions
 

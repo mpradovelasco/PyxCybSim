@@ -1,7 +1,7 @@
 # PyxCybSim External Layer Documentation Map
 
-Status: current navigation map after External Layer vNext Phase 11R optional
-real R/PKNCA smoke.
+Status: current navigation map after External Layer vNext Phase 11O optional
+real process-isolated Direct OM parallel runtime path.
 
 This file is the first document to read when deciding which external-layer
 document is authoritative. It does not replace the design documents; it
@@ -16,10 +16,9 @@ confused.
   `doc/pyxcybsim_external_layer_vnext_roadmap.md`,
   `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`,
   `doc/pyxcybsim_external_layer_future_technical_debt.md`, and this index.
-- Current recommended next phase: External Layer vNext Phase 11O - Direct OM
-  Real Process-Isolated Parallel Execution.
+- Current recommended next phase: External Layer vNext Phase 12 -
+  CybSim/OpenModelica Model Knowledge Design.
 - Current expanded remaining roadmap:
-  Phase 11O Direct OM real process-isolated parallel execution;
   Phase 12 CybSim/OpenModelica model knowledge/capability design;
   Phase 13 CybSim/OpenModelica model knowledge/capability prototype;
   Phase 14 external `.experimentspec` expansion design;
@@ -83,10 +82,10 @@ remain useful traceability.
 | --- | --- | --- | --- |
 | Direct OpenModelica runtime | `doc/pyxcybsim_direct_openmodelica_runtime_design.md` | implementation/technical design authority | Direct OM execution remains explicit and external. Result extraction is conservative. |
 | Direct OM metadata/result files | `doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md` | implementation/technical design authority | Metadata/result-file extraction remains conservative and fake-tested first. |
-| Direct OM options/case/batch | `doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md` | implementation/technical design authority | Sequential case/batch behavior is implemented; real parallel execution remains pending. |
+| Direct OM options/case/batch | `doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md` | implementation/technical design authority | Sequential case/batch behavior is implemented and remains the stable default; Phase 11O adds explicit optional process-isolated real parallel execution. |
 | Direct OM input trajectories | `doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md` | current vNext technical design authority | Table/input trajectories require explicit wrappers and do not imply arbitrary model input support. |
 | Direct OM wrappers and generated wrapper evidence | `doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md` | current technical design and proof record | W0-W7/X8-X12 wrapper, generated-artifact, review, and smoke evidence. Generated wrappers are not auto-registered or auto-bound. |
-| Direct OM parallel safety | `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md` | current technical design authority | Sequential default is stable. Any real parallel route must be process-isolated and opt-in. |
+| Direct OM parallel safety | `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md` | current technical design authority | Sequential default is stable. The implemented real parallel route is opt-in and process-isolated; thread/shared-session parallelism remains rejected. |
 | External expression inputs | `doc/pyxcybsim_external_model_expression_inputs_design.md` | current design contract | `VERSION: 1.2`, `EXTERNAL_INPUT_TRAJECTORIES`, no external `DYNAMIC_INPUT`, no raw Modelica, no Python callables. |
 | External dataset bridge | `doc/pyxcybsim_external_dataset_bridge_design.md` | implementation/technical design authority | External outcomes become explicit bridged tables; they are not internal scenario results. |
 | External time-series metrics | `doc/pyxcybsim_external_timeseries_analysis_design.md` | implementation/technical design authority | Generic metrics consume bridged tables. PK-specific PKNCA/NONMEM metrics remain separate. |
@@ -105,7 +104,7 @@ does not authorize edits to runtime code.
 
 | Capability | Anchors |
 | --- | --- |
-| Direct OM runtime and sequential case/batch | `core/models_mo/om_runtime.py`, `core/models_mo/om_external_runner.py`, `tests/test_om_runtime.py`, `tests/test_om_external_runner.py` |
+| Direct OM runtime, sequential case/batch, and opt-in process-isolated batch | `core/models_mo/om_runtime.py`, `core/models_mo/om_external_runner.py`, `tests/test_om_runtime.py`, `tests/test_om_external_runner.py`, `tests/test_om_external_runner_process_isolated_real_smoke.py` |
 | Direct OM input trajectories and wrapper specs | `core/models_mo/om_input_trajectories.py`, `core/models_mo/om_wrapper_registry.py`, `tests/test_om_input_trajectories.py`, `tests/test_om_wrapper_registry.py` |
 | Generated wrapper artifacts and review/evidence helpers | `core/models_mo/wrapper_generation.py`, `core/models_mo/expression_wrapper_generation.py`, `core/models_mo/expression_wrapper_equivalence.py`, `core/models_mo/expression_wrapper_binding.py` |
 | External outcomes, datasets, exports, and metrics | `core/models_mo/external_adapter.py`, `core/models_mo/external_dataset_bridge.py`, `core/models_mo/external_exports.py`, `core/models_mo/external_timeseries_metrics.py` |
@@ -139,7 +138,6 @@ does not authorize edits to runtime code.
 
 Pending inside the expanded current block:
 
-- Phase 11O: opt-in real Direct OM process-isolated parallel execution.
 - Phase 12/13: CybSim/OpenModelica model knowledge and capability design and
   fixture-first prototype.
 - Phase 14/15: external `.experimentspec` expansion design and fake-first
@@ -164,11 +162,13 @@ Intentionally outside the current block unless a later roadmap approves them:
 - Phase 11 NONMEM workflow prototype is complete as a fake-first Python API.
 - Phase 11R optional real R/PKNCA smoke is complete as marked, preflighted
   runtime evidence over the guarded Phase 9 `PKNCAClient` backend.
-- Phase 11O is the current recommended next phase.
+- Phase 11O optional real Direct OM process-isolated parallel execution is
+  complete as an explicit opt-in API plus marked, preflighted runtime smoke.
+- Phase 12 is the current recommended next phase.
 - W6/W7 do not make OpenModelica mandatory and do not broaden runtime
   behavior beyond the narrow table-first expression-input path.
-- Direct OM real parallel execution is not implemented as a productive route;
-  the planned route is opt-in and process-isolated.
+- Direct OM real parallel execution is implemented only as an opt-in
+  process-isolated route. Sequential execution remains the stable default.
 - PyFMI is out of the current block as a productive backend.
 - Automatic generated-wrapper binding is not implemented. Phase 12/13 should
   prepare model-knowledge and capability metadata for a future explicit design.

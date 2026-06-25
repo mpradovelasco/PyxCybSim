@@ -1,11 +1,11 @@
 # PyxCybSim Direct OpenModelica Parallel-Safety Design
 
-Status: External Layer vNext Phase 3 design plus Phase 4 fake-first prototype.
-Phase 4 still does not implement direct OpenModelica parallel execution.
+Status: External Layer vNext Phase 3 design, Phase 4 fake-first prototype,
+and Phase 11O optional real process-isolated Direct OM runtime path.
 
 ## 1. Current Context And Assumptions
 
-The current direct OpenModelica external layer is explicit and sequential:
+The stable direct OpenModelica external layer remains explicit and sequential:
 
 ```text
 OMExternalCaseSpec
@@ -15,9 +15,12 @@ OMExternalCaseSpec
   -> ExternalSimulationOutcome
 ```
 
-`run_om_external_batch(...)` preserves deterministic case order and enforces
-`OMExternalExecutionPolicy.max_workers == 1`. Phase W2 also makes explicit
-Modelica wrappers first-class Direct OM targets:
+`run_om_external_batch(...)` preserves deterministic case order by default.
+`OMExternalExecutionPolicy(max_workers=1, parallel_mode="sequential")` is the
+stable default. Phase 11O adds an explicit optional
+`parallel_mode="process_isolated"` path for real Direct OM runtime execution;
+it does not make parallel execution automatic or default. Phase W2 also makes
+explicit Modelica wrappers first-class Direct OM targets:
 
 ```text
 OMExternalCaseSpec.wrapper_spec / wrapper_spec_id
@@ -46,18 +49,25 @@ This design assumes that:
 
 ## 2. Target Capability
 
-Define the safe boundary for any future Direct OM parallel prototype.
+Define the safe boundary for Direct OM parallel execution.
 
-The next prototype may explore process-isolated execution, but normal Direct OM
-execution remains sequential until fake tests and optional marked real-OM
-smoke prove that isolation is robust.
+Phase 11O implements the first guarded real path:
+
+- `parallel_mode="sequential"` remains the stable default;
+- `parallel_mode="process_isolated"` is explicit opt-in;
+- each concurrent case runs in a separate worker process;
+- each worker creates and owns its own Direct OM backend/session;
+- thread-based and shared-session Direct OM parallelism remain rejected;
+- process-mode results are returned in declared case order with structured
+  per-case failures.
 
 ## 3. Non-Goals
 
-Phase 3 does not implement:
+Phase 3 did not implement Direct OM parallel execution. Phase 11O still does
+not implement:
 
-- direct OM parallel execution;
-- `max_workers > 1` runtime behavior;
+- unrestricted `max_workers > 1` runtime behavior outside the explicit
+  `parallel_mode="process_isolated"` contract;
 - thread-based OpenModelica execution;
 - shared-session concurrent OpenModelica commands;
 - timeout or cancellation mechanics;
@@ -315,7 +325,7 @@ Required fake tests:
 Real OpenModelica parallel smoke must be optional and marked `modelica` and
 `integration`.
 
-Recommended first real smoke:
+Phase 11O implements the first real smoke:
 
 - use the tiny `CombiTimeTableSmoke.TableSignal` wrapper;
 - run two short cases in isolated worker processes;
@@ -409,3 +419,40 @@ Rationale: the Direct OM wrapper/table and artifact-isolation contracts are now
 clear enough for a design-only expression-input contract. Parser/runtime work
 should still wait until X1 records the VERSION: 1.2 source, validation,
 lowering, wrapper-binding, diagnostics, provenance, and testing contracts.
+
+## 13. Phase 11O Runtime Result
+
+Phase 11O implements the optional real process-isolated runtime path:
+
+- `OMExternalExecutionPolicy.parallel_mode` now accepts
+  `process_isolated` in addition to the stable `sequential` default and the
+  historical validation-only `process_isolated_prototype`;
+- sequential batches still reject `max_workers > 1` and keep their existing
+  execution scope/provenance;
+- process-isolated batches reject `runner=` and shared
+  `OMDirectRuntimeBackend` objects because those are in-process/shared-session
+  hooks;
+- process-isolated batches use `ProcessPoolExecutor`, request payload
+  serialization, one backend/session per worker process, deterministic
+  declared-case output ordering, and structured partial failures;
+- process-mode provenance records `process_worker_mode`,
+  `real_parallel_openmodelica_execution`, `worker_pid`,
+  `request_provenance`, and explicit `thread_parallel_execution=False` and
+  `shared_om_session_parallel_execution=False`;
+- sandbox tests use a picklable process-runner hook to prove process-boundary
+  ordering and partial failures without requiring OpenModelica;
+- `tests/test_om_external_runner_process_isolated_real_smoke.py` is optional,
+  marked `integration` and `modelica`, preflighted, and proves the tiny
+  `CombiTimeTableSmoke.TableSignal` wrapper path with per-case table files and
+  separate worker-owned Direct OM sessions when OpenModelica/OMPython are
+  available.
+
+Phase 11O does not add `.experimentspec` syntax, does not make OpenModelica
+mandatory for sandbox validation, does not change FMU/R/PKNCA/NONMEM behavior,
+and does not make Direct OM parallel execution the default.
+
+Recommended next phase:
+
+```text
+External Layer vNext Phase 12 - CybSim/OpenModelica Model Knowledge Design
+```

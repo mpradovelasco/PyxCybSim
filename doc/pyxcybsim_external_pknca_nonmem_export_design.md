@@ -1203,10 +1203,10 @@ mandatory R/PKNCA validation, automatic metrics-layer integration, executable
 PKNCA `.experimentspec` syntax, broad unit conversion, BLQ/BLOQ policy, or any
 NONMEM behavior.
 
-### Roadmap Decision After Phase 11R
+### Roadmap Decision After Phase 11O
 
-Recommendation: continue to External Layer vNext Phase 11O - Direct OM Real
-Process-Isolated Parallel Execution.
+Recommendation: continue to External Layer vNext Phase 12 -
+CybSim/OpenModelica Model Knowledge Design.
 
 Justification:
 
@@ -1220,17 +1220,18 @@ Justification:
   generation deferred;
 - fixture-first parsing exists for representative result/listing fixtures, but
   live-run parsing remains deferred;
-- the next roadmap item is optional real Direct OM process-isolated parallel
-  execution, not NONMEM real execution and not broader PKNCA integration.
+- Phase 11O separately hardens Direct OM with optional real process-isolated
+  parallel execution;
+- the next roadmap item is model knowledge design, not NONMEM real execution
+  and not broader PKNCA integration.
 
-Blocking debt before Phase 11O: none, provided Phase 11O remains optional,
-opt-in, process-isolated, marked/skip-friendly, and preserves the stable
-sequential Direct OM default.
+Blocking debt before Phase 12: none, provided Phase 12 remains design-only and
+does not merge model knowledge into PKNCA/NONMEM workflow artifacts.
 
 Expanded remaining-roadmap note:
 
-- optional Phase 11O may harden real Direct OM process-isolated parallel
-  execution as an explicit opt-in path, outside the PKNCA/NONMEM contracts;
+- Phase 11O hardens real Direct OM process-isolated parallel execution as an
+  explicit opt-in path, outside the PKNCA/NONMEM contracts;
 - Phase 12/13 should add CybSim/OpenModelica model knowledge and capability
   descriptors before Phase 14/15 expose broader `.experimentspec` syntax;
 - automatic generated-wrapper binding remains future-ready only and must not

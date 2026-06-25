@@ -1,7 +1,7 @@
 # PyxCybSim External Layer vNext Roadmap
 
-Status: vNext roadmap after External Layer vNext Phase 11 optional NONMEM
-workflow prototype.
+Status: vNext roadmap after External Layer vNext Phase 11O optional real
+process-isolated Direct OM parallel runtime path.
 
 This document refines the future-version sequence from
 `doc/pyxcybsim_external_layer_final_handoff_report.md` and
@@ -1120,6 +1120,24 @@ prefixes, per-case runtime-active table files, deterministic output ordering,
 partial-failure diagnostics, and robust best-effort Windows cleanup. It must
 not expose new `.experimentspec` syntax during this phase.
 
+Implemented Phase 11O subset:
+
+- `OMExternalExecutionPolicy.parallel_mode` keeps `sequential` as the stable
+  default and adds explicit `process_isolated` opt-in real dispatch;
+- `process_isolated_prototype` remains validation-only historical coverage;
+- process-isolated dispatch rejects in-process `runner=` and shared
+  `OMDirectRuntimeBackend` objects;
+- worker dispatch uses Python process isolation, one Direct OM backend/session
+  per worker, per-case request payloads, deterministic declared-case ordering,
+  structured partial failures, and provenance-visible worker/request metadata;
+- sandbox coverage proves ordering, partial failure reporting, duplicate
+  artifact diagnostics, and shared-backend/shared-runner rejection without
+  requiring OpenModelica;
+- `tests/test_om_external_runner_process_isolated_real_smoke.py` is an
+  optional `integration`/`modelica` smoke that proves the real
+  `CombiTimeTableSmoke.TableSignal` wrapper path when OpenModelica/OMPython
+  pass preflight.
+
 ### External Layer vNext Phase 12 - CybSim/OpenModelica Model Knowledge Design
 
 Type: design phase; external Modelica knowledge/capability phase.
@@ -1225,14 +1243,13 @@ stochastic execution comes before declarative expansion because the
 `.experimentspec` grammar should not promise execution semantics that do not
 exist in the explicit Python API.
 
-After Phase 11R, the remaining block continues with optional runtime-evidence
-and hardening before the `.experimentspec` expansion. Phase 10 defines the
+After Phase 11O, the remaining block continues with model knowledge before the
+`.experimentspec` expansion. Phase 10 defines the
 NONMEM workflow around table/request/result artifacts without making NONMEM
 mandatory. Phase 11 implements only that accepted fake-first subset. Phase 11R
 adds optional real R/PKNCA smoke evidence over the already guarded Phase 9
-backend. Phase 11O remains an optional Direct OM hardening phase that can be
-run only when the user wants real process-isolated Direct OM evidence before
-declarative exposure.
+backend. Phase 11O adds optional real process-isolated Direct OM evidence while
+preserving the sequential default and avoiding declarative syntax changes.
 
 Phase 12 and Phase 13 are inserted before the `.experimentspec` expansion
 because external specs should not expose declarative model-specific targets
@@ -1257,16 +1274,16 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to External Layer vNext Phase 11O - Direct OM Real
-Process-Isolated Parallel Execution.
+Decision: continue to External Layer vNext Phase 12 - CybSim/OpenModelica
+Model Knowledge Design.
 
-Rationale: Phase 11R adds the requested optional real R/PKNCA smoke evidence
-without making R, rpy2, or PKNCA mandatory. It keeps PKNCA execution separate
-from NONMEM, preserves table-only input artifacts, and validates the existing
-guarded `PKNCAClient` backend through a marked `r` smoke. The next remaining
-runtime-specific hardening item is the optional Direct OM process-isolated
-parallel execution phase. That phase should preserve the sequential default,
-remain opt-in and marked, and avoid exposing new `.experimentspec` syntax.
+Rationale: Phase 11O completes the optional Direct OM runtime-hardening step by
+adding an explicit process-isolated real dispatch path while keeping sequential
+execution as the stable default and avoiding `.experimentspec` changes. The
+next remaining dependency before broader declarative exposure is a stable
+CybSim/OpenModelica knowledge and capability design: known model parameters,
+overrides, inputs/connectors, outputs, units where available, wrapper
+capabilities, unsupported targets, provenance, and optional smoke evidence.
 
-Recommended next phase: External Layer vNext Phase 11O - Direct OM Real
-Process-Isolated Parallel Execution.
+Recommended next phase: External Layer vNext Phase 12 - CybSim/OpenModelica
+Model Knowledge Design.

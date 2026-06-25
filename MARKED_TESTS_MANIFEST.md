@@ -6,6 +6,7 @@ Markers added by file:
 - `tests/test_canonical_units_followups.py`: sandbox, integration
 - `tests/test_direct_om_bicmpk_real_smoke.py`: integration, modelica
 - `tests/test_direct_om_combitimetable_wrapper_smoke.py`: integration, modelica
+- `tests/test_om_external_runner_process_isolated_real_smoke.py`: integration, modelica
 - `tests/test_external_adapter.py`: sandbox
 - `tests/test_external_batch_runner.py`: sandbox
 - `tests/test_external_case_runner.py`: sandbox, integration, modelica
@@ -390,3 +391,19 @@ External Layer vNext Phase 11R note:
 - Normal CI still should not require R, rpy2, PKNCA, NONMEM, real
   OpenModelica execution, OMPython, FMU execution, direct OM parallel
   execution, PyFMI, or direct CybSim resources.
+
+External Layer vNext Phase 11O note:
+
+- Phase 11O adds
+  `tests/test_om_external_runner_process_isolated_real_smoke.py` with
+  `integration` and `modelica` markers only. It is not part of normal sandbox
+  validation.
+- The optional test exercises
+  `run_om_external_batch(..., parallel_mode="process_isolated")` without a
+  shared backend/session. Each worker process loads the tiny
+  `CombiTimeTableSmoke` wrapper package, owns its generated table files and
+  result prefix under a per-case working directory, and returns provenance
+  showing real process-isolated Direct OpenModelica execution.
+- Missing OpenModelica/OMPython remains a preflight skip condition. Normal CI
+  still should not require real OpenModelica execution, OMPython, FMU
+  execution, R, rpy2, PKNCA, NONMEM, PyFMI, or direct CybSim resources.

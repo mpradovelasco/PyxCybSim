@@ -5,13 +5,13 @@ Phase 13 design note for the CybSim/OpenModelica access roadmap.
 Active-planning note: this document is historical traceability plus broad
 implementation roadmap for the closed external-layer cycle and vNext kickoff.
 It is not the active current-next-phase authority. For current planning after
-External Layer vNext Phase 11R, read
+External Layer vNext Phase 11O, read
 `doc/pyxcybsim_external_layer_documentation_index.md`,
 `doc/pyxcybsim_external_layer_vnext_roadmap.md`,
 `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`, and
 `doc/pyxcybsim_external_layer_future_technical_debt.md`. The current
-recommended next phase is Phase 11O - Direct OM Real Process-Isolated
-Parallel Execution.
+recommended next phase is Phase 12 - CybSim/OpenModelica Model Knowledge
+Design.
 
 ## Decision
 

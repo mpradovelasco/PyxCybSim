@@ -1,7 +1,7 @@
 # PyxCybSim External Layer Book Integration
 
-Status: current book/user-facing source material after Phase 31, external
-layer vNext Phase 9, and the expanded-roadmap audit.
+Status: current book/user-facing source material after Phase 31 and external
+layer vNext Phase 11O.
 
 This document is the coherent narrative source for integrating the external
 model layer into the PyxCybSim book or technical manual. It synthesizes the
@@ -130,15 +130,32 @@ time grid, parameter overrides, start-value overrides, safe backend options,
 working-directory policy, result-file stem policy, cleanup policy, metadata,
 and provenance.
 
-The direct OM batch runner is sequential only. It preserves input order,
-supports `fail_fast=True` and `fail_fast=False`, returns partial results when
-continuing after failures, records structured failed-case diagnostics, assigns
-deterministic per-case working directories and result stems, and treats cleanup
-warnings as diagnostics rather than failed simulations.
+The stable direct OM batch runner remains sequential by default. It preserves
+input order, supports `fail_fast=True` and `fail_fast=False`, returns partial
+results when continuing after failures, records structured failed-case
+diagnostics, assigns deterministic per-case working directories and result
+stems, and treats cleanup warnings as diagnostics rather than failed
+simulations.
+
+External Layer vNext Phase 11O adds an advanced opt-in process-isolated batch
+mode:
+
+```text
+OMExternalExecutionPolicy(parallel_mode="process_isolated", max_workers=N)
+```
+
+That mode is not automatic and is not the default. It uses worker processes,
+one Direct OpenModelica backend/session per concurrent case, per-case working
+directories and result prefixes, deterministic declared-case output ordering,
+and structured partial-failure records. It rejects thread/shared-session
+parallelism and shared `OMDirectRuntimeBackend` objects. The optional real
+runtime smoke is marked `modelica` and `integration`; ordinary validation
+remains fake-first/sandbox.
 
 Current direct OM limitations:
 
-- direct OM stable execution remains sequential;
+- direct OM stable execution remains sequential; real parallel execution is
+  explicit opt-in through process isolation only;
 - arbitrary model input trajectories are not supported without an explicit
   scalar override or wrapper contract;
 - the proven table-file input path is the explicit
@@ -413,7 +430,9 @@ Current limitations are part of the user-facing contract:
   for one smooth sampled `CombiTimeTableSmoke.TableSignal` smoke;
 - generated analytic wrappers are not automatically registered, bound, or
   treated as production/default runtime paths;
-- direct OM parallel execution is not implemented;
+- direct OM parallel execution is implemented only as an explicit
+  process-isolated Direct OM batch option; it is not the default route and is
+  not exposed through `.experimentspec`;
 - CybSim/OpenModelica model knowledge and capability catalogs are planned for
   Phase 12/13, but are not implemented yet;
 - real stochastic execution has a fake-first Python API prototype, but

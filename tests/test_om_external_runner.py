@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import builtins
 import importlib
+import os
 from pathlib import Path
 import sys
 
@@ -110,7 +111,36 @@ def _outcome(request: OMSimulationRequest, *, value: float = 1.0, diagnostics=()
     )
 
 
+def _process_fake_runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+    case_id = str(request.metadata["case_id"])
+    value = float(len(case_id))
+    outcome = _outcome(request, value=value)
+    return ExternalSimulationOutcome(
+        t=outcome.t,
+        values=outcome.values,
+        variables=outcome.variables,
+        model=outcome.model,
+        backend_name=outcome.backend_name,
+        diagnostics=outcome.diagnostics,
+        provenance={**dict(outcome.provenance), "worker_pid": os.getpid()},
+    )
+
+
+def _process_partial_failure_runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+    case_id = str(request.metadata["case_id"])
+    if case_id == "boom":
+        raise FakeOMFailure("process boom failed")
+    return _process_fake_runner(request)
+
+
 def test_om_external_runner_imports_without_optional_runtime_backends(monkeypatch):
+    original_modules = {
+        module_name: sys.modules.get(module_name)
+        for module_name in (
+            "core.models_mo",
+            "core.models_mo.om_external_runner",
+        )
+    }
     for module_name in (
         "core.models_mo",
         "core.models_mo.om_external_runner",
@@ -128,8 +158,15 @@ def test_om_external_runner_imports_without_optional_runtime_backends(monkeypatc
 
     monkeypatch.setattr(builtins, "__import__", guarded_import)
 
-    importlib.import_module("core.models_mo")
-    importlib.import_module("core.models_mo.om_external_runner")
+    try:
+        importlib.import_module("core.models_mo")
+        importlib.import_module("core.models_mo.om_external_runner")
+    finally:
+        for module_name, module in original_modules.items():
+            if module is None:
+                sys.modules.pop(module_name, None)
+            else:
+                sys.modules[module_name] = module
 
 
 def test_bicmpk_scalar_override_demo_imports_without_ompython(monkeypatch):
@@ -508,6 +545,101 @@ def test_process_isolated_prototype_rejects_shared_backend(tmp_path):
         "shared OMDirectRuntimeBackend" in diagnostic.message
         for diagnostic in excinfo.value.diagnostics
     )
+
+
+def test_process_isolated_real_mode_preserves_declared_order_across_workers(tmp_path):
+    batch = OMExternalBatchSpec(
+        cases=(_case("ccc"), _case("a"), _case("bb")),
+        working_directory_root=tmp_path,
+        execution_policy=OMExternalExecutionPolicy(
+            max_workers=2,
+            parallel_mode="process_isolated",
+        ),
+    )
+
+    result = run_om_external_batch(batch, process_runner=_process_fake_runner)
+
+    assert result.ok is True
+    assert result.case_order == ("ccc", "a", "bb")
+    assert [outcome.provenance["case_id"] for outcome in result.outcomes] == [
+        "ccc",
+        "a",
+        "bb",
+    ]
+    assert [outcome.provenance["request_result_prefix"] for outcome in result.outcomes] == [
+        "0001_ccc",
+        "0002_a",
+        "0003_bb",
+    ]
+    assert result.provenance["parallel_mode"] == "process_isolated"
+    assert result.provenance["process_isolated_parallel_execution"] is True
+    assert result.provenance["process_worker_mode"] == "custom_runner"
+    assert result.provenance["real_parallel_openmodelica_execution"] is False
+    assert result.provenance["thread_parallel_execution"] is False
+    assert result.provenance["shared_om_session_parallel_execution"] is False
+
+
+def test_process_isolated_real_mode_collects_structured_partial_failures(tmp_path):
+    batch = OMExternalBatchSpec(
+        cases=(_case("ok-1"), _case("boom"), _case("ok-2")),
+        working_directory_root=tmp_path,
+        execution_policy=OMExternalExecutionPolicy(
+            max_workers=2,
+            parallel_mode="process_isolated",
+            fail_fast=False,
+        ),
+    )
+
+    result = run_om_external_batch(batch, process_runner=_process_partial_failure_runner)
+
+    assert result.ok is False
+    assert [outcome.provenance["case_id"] for outcome in result.outcomes] == ["ok-1", "ok-2"]
+    assert result.n_failed == 1
+    failure = result.failed_cases[0]
+    assert failure.case_index == 1
+    assert failure.case_id == "boom"
+    assert failure.exception_type == "FakeOMFailure"
+    assert failure.error_message == "process boom failed"
+    assert failure.diagnostics[0].message == "fake diagnostic: process boom failed"
+    assert failure.provenance["process_isolated_parallel_execution"] is True
+
+
+def test_process_isolated_real_mode_rejects_in_process_runner_and_shared_backend(tmp_path):
+    batch = OMExternalBatchSpec(
+        cases=(_case("c1"), _case("c2")),
+        working_directory_root=tmp_path,
+        execution_policy=OMExternalExecutionPolicy(
+            max_workers=2,
+            parallel_mode="process_isolated",
+        ),
+    )
+
+    with pytest.raises(OMExternalParallelSafetyError) as excinfo:
+        run_om_external_batch(batch, runner=_process_fake_runner, backend=object())  # type: ignore[arg-type]
+
+    messages = [diagnostic.message for diagnostic in excinfo.value.diagnostics]
+    assert any("cannot use runner=" in message for message in messages)
+    assert any("cannot accept a shared OMDirectRuntimeBackend" in message for message in messages)
+
+
+def test_process_isolated_real_safety_marks_real_worker_mode(tmp_path):
+    batch = OMExternalBatchSpec(
+        cases=(
+            _case("c1", working_directory=tmp_path / "shared"),
+            _case("c2", working_directory=tmp_path / "shared"),
+        ),
+        execution_policy=OMExternalExecutionPolicy(
+            max_workers=2,
+            parallel_mode="process_isolated",
+        ),
+    )
+
+    diagnostics = validate_om_external_parallel_safety(batch)
+
+    duplicate = next(
+        item for item in diagnostics if "Duplicate resolved Direct OM working directory" in item.message
+    )
+    assert duplicate.provenance["worker_mode"] == "process_isolated"
 
 
 def test_process_isolated_parallel_safety_detects_duplicate_working_directories(tmp_path):

@@ -2119,19 +2119,22 @@ X12 intentionally does not:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase 11O - Direct OM Real Process-Isolated Parallel Execution
+External Layer vNext Phase 12 - CybSim/OpenModelica Model Knowledge Design
 ```
 
 Reason:
 
-Phase 11R adds optional real R/PKNCA smoke evidence over the existing Phase 9
-`PKNCAClient` boundary without making R, rpy2, or PKNCA mandatory. It keeps
-PKNCA separate from NONMEM and leaves the mandatory sandbox path fake-first.
-The next item in the expanded roadmap is optional real Direct OM
-process-isolated parallel execution. Phase 11O must preserve the stable
-sequential default, remain explicitly opt-in and marked/skip-friendly, reject
-thread/shared-session OpenModelica parallelism, and avoid new
-`.experimentspec` syntax.
+Phase 11O adds optional real process-isolated Direct OM parallel execution
+while preserving the stable sequential default. It keeps real parallel Direct
+OM explicit, rejects thread/shared-session OpenModelica parallelism, preserves
+per-case runtime artifacts/provenance, and adds optional marked runtime smoke
+coverage without making OpenModelica mandatory in sandbox validation.
+
+The next item in the expanded roadmap is Phase 12 model knowledge design.
+External `.experimentspec` expansion should wait until PyxCybSim has a stable
+way to record known CybSim/OpenModelica model parameters, override targets,
+inputs/connectors, outputs, units where available, wrapper capabilities,
+unsupported targets, provenance, and optional smoke evidence.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -2139,13 +2142,14 @@ thread/shared-session OpenModelica parallelism, and avoid new
 Read and follow:
 - .github/copilot-instructions.md
 - .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/action-plan-roadmap.prompt.md
 
 Task:
-Produce External Layer vNext Phase 11O - Direct OM Real Process-Isolated
-Parallel Execution.
+Produce External Layer vNext Phase 12 - CybSim/OpenModelica Model Knowledge
+Design.
 
-Execute only Phase 11O in this turn. This is an optional runtime-hardening
-phase for Direct OpenModelica execution.
+Execute only Phase 12 in this turn. This is a design/documentation phase, not
+an implementation phase.
 After the final report, update section 9 of
 `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
 recommended following-phase prompt, then stop. Do not begin the following phase
@@ -2153,143 +2157,123 @@ in the same turn. After context compaction, re-read the newest user request and
 the Phase Completion And Roadmap Update Guard before acting.
 
 Context:
-External Layer vNext Phase 3 designed the Direct OM parallel-safety contract.
-Phase 4 implemented only fake-first artifact-isolation diagnostics and kept
-real Direct OM parallel dispatch rejected. The current stable Direct OM batch
-contract remains sequential by default through `OMExternalExecutionPolicy` and
-`run_om_external_batch(...)`.
+External Layer vNext Phase 11O added an optional real process-isolated Direct
+OM parallel execution path while preserving the stable sequential default.
+That work remains runtime-specific and must not be broadened in Phase 12.
 
-Phase 11R added optional real R/PKNCA smoke evidence over the existing Phase 9
-`PKNCAClient` backend. That work is separate from Direct OM and must not be
-changed in Phase 11O. Phase 10/11 NONMEM artifacts also remain separate and
-fake-first.
-
-A roadmap expansion audit preserves the remaining order after Phase 11O:
+The remaining roadmap order is:
 Phase 12/13 CybSim/OpenModelica model knowledge and capability
 design/prototype, Phase 14/15 `.experimentspec` expansion design/prototype,
-and Phase 16 final closure audit. Phase 11O should not collapse model
-knowledge or `.experimentspec` expansion into the real-parallel prototype.
+and Phase 16 final closure audit.
+
+Phase 12 exists because broader declarative exposure should not promise
+model-specific targets until PyxCybSim has a stable way to record what is
+known about a CybSim/OpenModelica model and which wrapper/backend capabilities
+are supported or unsupported.
 
 Current contracts to preserve:
-1. Direct OM sequential batch execution remains the stable default.
-2. `OMExternalExecutionPolicy(max_workers=1, parallel_mode="sequential")`
-   behavior and metadata must remain backward compatible.
-3. Real parallel Direct OM execution must be explicit opt-in only; no automatic
-   parallelism.
-4. Thread-based and shared-session OpenModelica parallel execution remain
-   rejected.
-5. Any real parallel prototype must use process isolation: one worker process
-   and one OpenModelica session/backend per concurrent case.
-6. Each concurrent case must have its own resolved working directory, runtime
-   artifacts, result-file stem/prefix, and cleanup diagnostics.
-7. Deterministic case ordering and structured partial-failure reporting must be
-   preserved.
-8. Runtime-active table files and wrapper metadata must remain case-local and
-   provenance-visible.
-9. Phase 11O must not add or change `.experimentspec` syntax.
-10. Do not change R/PKNCA, NONMEM, FMU, stochastic execution, expression-input,
-    dataset/export, or metrics semantics.
+1. External execution remains external and separate from internal scenario
+   lowering/execution.
+2. Model knowledge is inert metadata; it does not execute OpenModelica by
+   default.
+3. Wrapper capability, model knowledge, and concrete wrapper binding must be
+   distinct concepts.
+4. Generated-wrapper eligibility is not automatic generated-wrapper binding.
+5. Unsupported targets must produce diagnostics rather than speculative
+   runtime behavior.
+6. Direct OM sequential execution remains the stable default; Phase 11O
+   process-isolated parallelism remains explicit opt-in.
+7. Do not add or change `.experimentspec` syntax in Phase 12.
+8. Do not auto-register generated wrappers, auto-bind generated wrappers,
+   generate source at runtime, modify CybSim source, or infer targets from
+   output names.
+9. Do not change PKNCA/NONMEM, FMU, stochastic execution, expression-input,
+   dataset/export, metrics, solver, ZOH, state-jump, time, or event semantics.
 
-Phase 11O objective:
-Implement a guarded, optional real process-isolated Direct OM parallel
-prototype that converts the Phase 3/4 policy from validation-only diagnostics
-into an explicit real runtime path when OpenModelica/OMPython are available.
-The implementation should preserve the sequential default, keep fake/sandbox
-coverage deterministic, and expose enough diagnostics/provenance to prove that
-workers do not share OpenModelica sessions, working directories, result-file
-stems, or runtime-active table artifacts.
+Phase 12 objective:
+Design a model knowledge and capability layer for CybSim/OpenModelica models
+that can later support fixture-first validation and future declarative
+`.experimentspec` expansion without overclaiming runtime capabilities.
+
+The design should distinguish at least:
+- model identity: model/class name, source path, source hash or version marker,
+  package/source ownership, provenance, and optional runtime smoke status;
+- model knowledge: parameters, start values, variables, inputs/connectors,
+  outputs/result variables, units/unit source when available, metadata origin,
+  and confidence/evidence level;
+- override/input capability: known scalar override targets, known table-wrapper
+  targets, required wrapper specs, generated-wrapper eligibility, unsupported
+  targets, and diagnostics;
+- wrapper binding: the concrete reviewed route used for execution, kept
+  separate from knowledge/capability records;
+- validation strategy: fixture-first descriptors, golden JSON/manifest tests,
+  wrapper-registry consistency checks, unsupported-target diagnostics, and
+  optional marked OpenModelica metadata probes that do not become mandatory.
 
 Likely editable files:
-- `core/models_mo/om_external_runner.py`;
-- `core/models_mo/om_runtime.py` only if a small runner/back-end construction
-  hook is required;
-- `tests/test_om_external_runner.py`;
-- a new marked optional real OpenModelica smoke test if needed, for example
-  `tests/test_om_external_runner_process_isolated_real_smoke.py`;
-- `MARKED_TESTS_MANIFEST.md` if the optional marked smoke inventory changes;
-- `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md`;
+- a new design document, for example
+  `doc/pyxcybsim_cybsim_openmodelica_model_knowledge_design.md`;
 - `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
 - `doc/pyxcybsim_external_layer_future_technical_debt.md`;
 - `doc/pyxcybsim_external_layer_documentation_index.md`;
-- `doc/pyxcybsim_external_layer_book_integration.md` if the book-facing Direct
-  OM runtime evidence status changes;
+- `doc/pyxcybsim_external_layer_book_integration.md` if the book-facing
+  future-work/status section changes;
 - `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` section 9 only
   for the following recommended prompt.
 
 Read-only context:
 - `.github/copilot-instructions.md`;
 - `.github/prompts/flow-sim-modelica.prompt.md`;
+- `.github/prompts/action-plan-roadmap.prompt.md`;
+- `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
+- `doc/pyxcybsim_external_layer_future_technical_debt.md`;
+- `doc/pyxcybsim_external_layer_documentation_index.md`;
+- `doc/pyxcybsim_external_layer_book_integration.md`;
 - `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md`;
-- `doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`;
 - `doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md`;
 - `doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md`;
-- `core/models_mo/om_external_runner.py`;
-- `core/models_mo/om_runtime.py`;
-- `core/models_mo/om_session.py`;
-- `core/models_mo/_om_result_files.py`;
-- `core/models_mo/om_input_trajectories.py`;
 - `core/models_mo/om_wrapper_registry.py`;
-- `tools/agent/preflight_runtime.py`;
-- `tests/test_om_external_runner.py`;
-- `tests/test_om_input_trajectories.py`;
 - `tests/test_om_wrapper_registry.py`;
-- existing optional Direct OM smoke tests under `tests/` and
-  `experiments/tutorial/`;
-- the Phase 3/4 and Phase 11R roadmap/design docs.
+- existing Direct OM tutorial/smoke files only as evidence examples, not as
+  sources to modify.
 
 Constraints:
-- Keep Direct OM sequential execution the default.
-- Keep real process-isolated parallel execution optional and marked with the
-  true external runtime marker.
-- Do not use threads or a shared OpenModelica/OMPython session for concurrent
-  real execution.
-- Do not use shell command strings, `shell=True`, `os.system`, `Start-Process`,
-  or `Invoke-Expression` for process dispatch.
-- Prefer explicit Python argument vectors and repository-local helpers.
-- Do not weaken Phase 4 duplicate-directory/result-stem diagnostics.
-- Do not make OpenModelica, OMPython, or FMU tooling mandatory in sandbox
-  validation.
-- Do not add `.experimentspec` syntax or lower declarative specs into the new
-  real-parallel path.
-- Do not change PKNCA/NONMEM artifacts or tests except for search
-  classifications in the final report.
-- Do not change solver semantics, time semantics, result-variable semantics, or
-  input-trajectory interpolation/ZOH semantics.
+- Treat this as read-only planning/design except for documentation updates.
+- Do not implement Python model-knowledge APIs, parsers, catalog loaders,
+  validators, tests, runtime probes, or `.experimentspec` changes in Phase 12.
+- Do not edit Modelica source under `core/models_mo/wrappers/` or `CybSim/`.
+- Do not execute OpenModelica as part of Phase 12 unless only using existing
+  optional evidence in docs; no new runtime smoke is required.
+- Do not make metadata availability mandatory; the design must tolerate
+  fixture/manual descriptors and unavailable runtime metadata.
+- Keep model knowledge separate from wrapper binding and execution.
+- Keep future Phase 13 fixture-first prototype clearly scoped.
 
 Deliverable:
-- add the smallest explicit Direct OM API surface needed to request
-  process-isolated real parallel execution while preserving the sequential
-  default;
-- keep validation/fake tests proving per-case directory isolation, result-stem
-  uniqueness, deterministic ordering, partial-failure diagnostics, and rejection
-  of thread/shared-session modes;
-- add a marked, skip-friendly optional real OpenModelica smoke only if the
-  implementation reaches a real runtime path;
-- verify successful real execution shape when OpenModelica/OMPython are
-  available, and clean skip/diagnostic behavior when preflight fails;
-- keep existing sandbox tests passing;
-- update roadmap/design/debt/index/book-facing docs to record Phase 11O status
-  and the next recommended phase;
-- preserve the expanded remaining-roadmap order and keep model knowledge before
-  broad `.experimentspec` expansion.
+- produce the Phase 12 design document with scope, non-goals, affected layers,
+  proposed inert descriptor concepts, evidence/confidence policy, wrapper
+  registry relationship, unsupported-target diagnostics, fixture/probe
+  validation strategy, and recommended Phase 13 prototype acceptance criteria;
+- update roadmap/debt/index/book-facing docs to record Phase 12 design status
+  and preserve the remaining order: Phase 13 prototype, Phase 14/15
+  `.experimentspec` expansion, Phase 16 closure;
+- keep Phase 12 from claiming implemented runtime behavior;
+- update section 9 with the recommended Phase 13 prompt after the final report.
 
 Validation:
 - conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py tests/test_om_input_trajectories.py tests/test_om_wrapper_registry.py
-- conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths <new-or-existing-real-process-isolated-smoke-test>
-- rg -n "process_isolated|parallel_mode|max_workers|OMExternal|OpenModelica|OMPython|shell=True|os.system|Start-Process|Invoke-Expression|PKNCA|NONMEM" core tests doc
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_wrapper_registry.py tests/test_om_external_runner.py
+- rg -n "model knowledge|capability|wrapper binding|generated-wrapper|OpenModelica|CybSim|experimentspec|process_isolated|PKNCA|NONMEM" doc
 - git diff --check
 - git status --short
 
 Final report:
-List affected layers, files inspected/changed, the Phase 11O implementation
-decisions, explicit optional-real-runtime status, OpenModelica/OMPython
-assumptions and skip conditions, preserved sequential default, rejected
-thread/shared-session modes, PKNCA/NONMEM separation, public API impact if any,
-validation commands with exit codes, log paths from `tools/agent/run_tests.py`,
-preflight outcome, search classifications, and the recommended next phase after
-Phase 11O.
+List affected layers, files inspected/changed, the Phase 12 design decisions,
+explicit non-implementation boundaries, model-knowledge versus wrapper
+capability versus wrapper-binding separation, preserved Direct OM/R/PKNCA/
+NONMEM/FMUs/stochastic/dataset/export/metrics semantics, validation commands
+with exit codes, log paths from `tools/agent/run_tests.py`, search
+classifications, and the recommended next phase after Phase 12.
 ```
 ## 10. Resolved Decisions For Phase X1/W6
 

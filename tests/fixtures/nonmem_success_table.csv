@@ -1,0 +1,4 @@
+ID,PARAM,VALUE,SOURCE
+S1,THETA1,1.25,fixture
+S1,OMEGA11,0.05,fixture
+S2,THETA1,1.35,fixture

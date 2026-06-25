@@ -1,7 +1,7 @@
 # PyxCybSim External Layer Documentation Map
 
-Status: current navigation map after External Layer vNext Phase 9 and the
-expanded-roadmap audit.
+Status: current navigation map after External Layer vNext Phase 11R optional
+real R/PKNCA smoke.
 
 This file is the first document to read when deciding which external-layer
 document is authoritative. It does not replace the design documents; it
@@ -16,12 +16,9 @@ confused.
   `doc/pyxcybsim_external_layer_vnext_roadmap.md`,
   `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`,
   `doc/pyxcybsim_external_layer_future_technical_debt.md`, and this index.
-- Current recommended next phase: External Layer vNext Phase 10 - Optional
-  NONMEM Workflow Design.
+- Current recommended next phase: External Layer vNext Phase 11O - Direct OM
+  Real Process-Isolated Parallel Execution.
 - Current expanded remaining roadmap:
-  Phase 10 NONMEM workflow design;
-  Phase 11 NONMEM workflow prototype;
-  Phase 11R optional real R/PKNCA smoke;
   Phase 11O Direct OM real process-isolated parallel execution;
   Phase 12 CybSim/OpenModelica model knowledge/capability design;
   Phase 13 CybSim/OpenModelica model knowledge/capability prototype;
@@ -71,9 +68,9 @@ planning authority for the current vNext block.
 
 | Document | Classification | Use now |
 | --- | --- | --- |
-| `doc/pyxcybsim_external_layer_vnext_roadmap.md` | current vNext planning authority | Canonical phase ordering for the remaining external-layer block, including Phase 10-16. |
+| `doc/pyxcybsim_external_layer_vnext_roadmap.md` | current vNext planning authority | Canonical phase ordering for the remaining external-layer block, including Phase 11O-16 after Phase 11R smoke. |
 | `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` | current vNext planning authority for W/X expression-input work | Canonical W0-W7 and X1-X12 status, section 9 ready-to-use next-phase prompt, and expanded remaining-roadmap guard. |
-| `doc/pyxcybsim_external_layer_future_technical_debt.md` | current future-debt authority | Canonical open-work register after Phase 9 and the expanded-roadmap audit. |
+| `doc/pyxcybsim_external_layer_future_technical_debt.md` | current future-debt authority | Canonical open-work register after Phase 11R and the expanded-roadmap audit. |
 | `doc/pyxcybsim_external_layer_documentation_index.md` | current navigation authority | This file. It classifies which documents to read for closed-cycle status, vNext planning, implementation traceability, and pending work. |
 
 ## Current Technical Design Authorities
@@ -94,7 +91,7 @@ remain useful traceability.
 | External dataset bridge | `doc/pyxcybsim_external_dataset_bridge_design.md` | implementation/technical design authority | External outcomes become explicit bridged tables; they are not internal scenario results. |
 | External time-series metrics | `doc/pyxcybsim_external_timeseries_analysis_design.md` | implementation/technical design authority | Generic metrics consume bridged tables. PK-specific PKNCA/NONMEM metrics remain separate. |
 | External stochastic populations | `doc/pyxcybsim_external_stochastic_population_design.md` | current technical design authority | Materialization-first contracts plus vNext fake-first execution prototype. |
-| External PKNCA/NONMEM export and R/PKNCA bridge | `doc/pyxcybsim_external_pknca_nonmem_export_design.md` | current technical design authority | Table-only exports plus Phase 9 fake-first R/PKNCA bridge. NONMEM execution/control/result parsing remains pending. |
+| External PKNCA/NONMEM export and R/PKNCA bridge | `doc/pyxcybsim_external_pknca_nonmem_export_design.md` | current technical design authority | Table-only exports, Phase 9 fake-first R/PKNCA bridge, Phase 10 NONMEM workflow design, and Phase 11 fake-first NONMEM prototype. Real NONMEM execution remains pending. |
 | External `.experimentspec` V1.1 | `doc/pyxcybsim_external_experimentspec_integration_design.md` | implementation/technical design authority | Current V1.1 external branch, parser/IR/validation/lowering/execution boundary. It is not the future Phase 14/15 expansion design. |
 | External `.experimentspec` runner semantics | `doc/pyxcybsim_external_experimentspec_runner_semantics.md` | current semantic planning note | Clarifies runner injection, `dose_tables`, and why dose tables are exports, not solver inputs. |
 | External population/ensemble | `doc/pyxcybsim_external_population_ensemble_design.md` | historical design, implemented traceability | Earlier deterministic external population/ensemble design. |
@@ -113,7 +110,7 @@ does not authorize edits to runtime code.
 | Generated wrapper artifacts and review/evidence helpers | `core/models_mo/wrapper_generation.py`, `core/models_mo/expression_wrapper_generation.py`, `core/models_mo/expression_wrapper_equivalence.py`, `core/models_mo/expression_wrapper_binding.py` |
 | External outcomes, datasets, exports, and metrics | `core/models_mo/external_adapter.py`, `core/models_mo/external_dataset_bridge.py`, `core/models_mo/external_exports.py`, `core/models_mo/external_timeseries_metrics.py` |
 | External stochastic execution prototype | `core/models_mo/external_stochastic_population.py`, `tests/test_external_stochastic_population.py` |
-| Table-only PK exports and optional PKNCA execution bridge | `core/models_mo/external_pk_exports.py`, `core/models_mo/external_pknca_execution.py`, `tests/test_external_pk_exports.py`, `tests/test_external_pknca_execution.py` |
+| Table-only PK exports and optional PKNCA/NONMEM execution bridges | `core/models_mo/external_pk_exports.py`, `core/models_mo/external_pknca_execution.py`, `core/models_mo/external_nonmem_execution.py`, `tests/test_external_pk_exports.py`, `tests/test_external_pknca_execution.py`, `tests/test_external_pknca_execution_real_smoke.py`, `tests/test_external_nonmem_execution.py` |
 | External `.experimentspec` V1.1 and W6/W7 expression-input path | `core/scenarios/experiment_specs/external_execution.py`, `core/scenarios/experiment_specs/external_input_trajectories.py`, `tests/test_experiment_spec_external_execution.py`, `tests/test_experiment_spec_external_input_trajectories.py` |
 
 ## Tutorial And Book Sources
@@ -142,9 +139,6 @@ does not authorize edits to runtime code.
 
 Pending inside the expanded current block:
 
-- Phase 10: NONMEM workflow design.
-- Phase 11: fake-first NONMEM workflow prototype.
-- Phase 11R: optional real R/PKNCA smoke.
 - Phase 11O: opt-in real Direct OM process-isolated parallel execution.
 - Phase 12/13: CybSim/OpenModelica model knowledge and capability design and
   fixture-first prototype.
@@ -166,7 +160,11 @@ Intentionally outside the current block unless a later roadmap approves them:
 ## Clarified Current Claims
 
 - The Phases 22F-32 external-layer cycle is closed.
-- Phase 10 is the current recommended next phase.
+- Phase 10 NONMEM workflow design is complete as documentation-only design.
+- Phase 11 NONMEM workflow prototype is complete as a fake-first Python API.
+- Phase 11R optional real R/PKNCA smoke is complete as marked, preflighted
+  runtime evidence over the guarded Phase 9 `PKNCAClient` backend.
+- Phase 11O is the current recommended next phase.
 - W6/W7 do not make OpenModelica mandatory and do not broaden runtime
   behavior beyond the narrow table-first expression-input path.
 - Direct OM real parallel execution is not implemented as a productive route;
@@ -175,8 +173,8 @@ Intentionally outside the current block unless a later roadmap approves them:
 - Automatic generated-wrapper binding is not implemented. Phase 12/13 should
   prepare model-knowledge and capability metadata for a future explicit design.
 - R/PKNCA real execution is optional smoke evidence, not mandatory validation.
-- NONMEM is table/workflow design next, then fake-first prototype; real
-  execution and licensing constraints remain future-only.
+- NONMEM has a fake-first workflow prototype. Real execution and licensing
+  constraints remain future-only.
 - External `.experimentspec` V1.1 exists. Broader external expansion is
   pending Phase 14/15 and should wait for model knowledge/capability evidence.
 

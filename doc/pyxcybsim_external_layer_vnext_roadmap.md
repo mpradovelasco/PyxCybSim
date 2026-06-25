@@ -1,7 +1,7 @@
 # PyxCybSim External Layer vNext Roadmap
 
-Status: vNext kickoff roadmap after the closed Phases 22F-32 external
-CybSim/OpenModelica/FMU development cycle.
+Status: vNext roadmap after External Layer vNext Phase 11 optional NONMEM
+workflow prototype.
 
 This document refines the future-version sequence from
 `doc/pyxcybsim_external_layer_final_handoff_report.md` and
@@ -53,7 +53,8 @@ Blocking debt before selected future prototypes:
 - real stochastic execution requires explicit backend lowering, batching, seed
   reproducibility, and partial-failure semantics;
 - R/PKNCA and NONMEM execution require runtime discovery, preflight, result
-  schema, and error mapping before any production path is supported;
+  schema, and error mapping before any production path is supported; Phase 10
+  defines the NONMEM workflow contract but does not implement execution;
 - external `.experimentspec` expansion requires matching runtime capabilities
   to exist first.
 
@@ -981,20 +982,99 @@ Must not implement in Phase 9:
 
 Type: optional design phase; runtime-specific.
 
+Status: implemented as a documentation-only design.
+
 Objective: design NONMEM dataset/control/execution/result handling around
 explicit environment and licensing assumptions.
+
+Implemented Phase 10 design decisions:
+
+- the input contract is an existing table-only `ExternalNONMEMExportArtifact`
+  or its written `nonmem_events.csv` plus `external_pk_export_metadata.json`,
+  `external_pk_export_diagnostics.json`, and
+  `external_pk_export_manifest.json`;
+- NONMEM execution results must be a separate artifact family that references
+  the input export manifest or table fingerprints instead of mutating
+  table-only export metadata;
+- a future `ExternalNONMEMExecutionSpec` should record control-stream policy,
+  model identity, column mappings, output root, overwrite policy, runtime
+  policy, provenance, and any fixture/parser expectations;
+- control-stream generation is deferred to Phase 11 and must remain
+  deterministic, reviewable, caller-owned, and shell-free; Phase 10 does not
+  author `.ctl` files;
+- executable discovery and licensing are explicit preflight concerns for a
+  later optional real path; sandbox validation must not call `nmfe`, `nonmem`,
+  vendor scripts, shells, or license servers;
+- command construction is data-only in Phase 10 and the first prototype should
+  build an argument-vector request object rather than command strings;
+- result and listing parsing should be fixture-first, beginning with stable
+  table/listing fixtures and structured diagnostics before any real NONMEM
+  run is attempted;
+- successful future runs should write deterministic metadata, diagnostics,
+  manifest, copied/declared control stream, raw tables, and normalized summary
+  outputs; failed/skipped runs should write metadata, diagnostics, and manifest
+  sidecars without pretending that estimates exist;
+- NONMEM workflow artifacts stay in the external Modelica/pharmacometric export
+  layer and must not be merged into `.experimentspec` syntax, metrics
+  execution, internal datasets, or simulation orchestration during Phase 10.
+
+Must not implement in Phase 10:
+
+- Python runtime code;
+- NONMEM control-stream generation;
+- NONMEM executable discovery;
+- subprocess or shell dispatch;
+- NONMEM result/listing parser implementation;
+- real NONMEM, R/PKNCA, FMU, or OpenModelica execution;
+- executable `.experimentspec` NONMEM syntax;
+- implicit unit conversion or reinterpretation of dose/export tables as solver
+  inputs.
 
 ### External Layer vNext Phase 11 - Optional NONMEM Workflow Prototype
 
 Type: optional prototype phase; runtime-specific.
 
-Objective: implement only the accepted subset, likely fixture-first for result
-parsing and fake-first request/result/failure artifacts. Real NONMEM execution
-must remain optional and must not become part of ordinary sandbox validation.
+Status: implemented as a fake-first Python API prototype.
+
+Objective: implement only the accepted Phase 10 subset: fake-first
+descriptor/request/result/failure artifacts, deterministic artifact writing,
+fixture-first result/listing parser helpers, and data-only prepared execution
+requests. Real NONMEM execution must remain optional future work and must not
+become part of ordinary sandbox validation.
+
+Implemented Phase 11 subset:
+
+- `core.models_mo.external_nonmem_execution` with explicit runtime,
+  descriptor, request, result, failed-execution, and diagnostic artifacts;
+- validation of existing table-only `ExternalNONMEMExportArtifact` inputs and
+  written `nonmem_events.csv` export directories;
+- deterministic in-memory table fingerprints and manifest references;
+- fake/custom runner injection without real NONMEM execution;
+- deterministic execution metadata, diagnostics, raw-result, and manifest
+  artifacts;
+- fixture-first parser helpers for normalized result tables and listing
+  diagnostics;
+- focused sandbox tests proving import safety, fake-first execution,
+  separate artifact writing, invalid-contract rejection, custom runner
+  failures, and fixture parser behavior.
+
+Must not implement in Phase 11:
+
+- real NONMEM execution, executable discovery, license checks, or external
+  service calls;
+- shell/process dispatch or command-string execution;
+- production control-stream generation;
+- live-run result/listing parsing;
+- executable NONMEM `.experimentspec` syntax;
+- implicit unit conversion, dose-table-as-solver-input conversion, or mutation
+  of table-only export metadata.
 
 ### External Layer vNext Phase 11R - Optional Real R/PKNCA Smoke
 
 Type: optional integration-smoke phase; runtime-specific.
+
+Status: implemented as a marked, preflighted optional real-runtime smoke over
+the existing Phase 9 `PKNCAClient` backend.
 
 Objective: add marked, skip-friendly evidence that the Phase 9
 `PKNCAClient` path can call a real R/PKNCA runtime when `rpy2`, R, and PKNCA
@@ -1004,6 +1084,20 @@ runtime diagnostics, not ordinary validation failures.
 This phase must not make R/PKNCA mandatory, must not move PKNCA-specific
 assumptions into dataset contracts, and must not broaden unit conversion or
 metrics-layer integration.
+
+Implemented Phase 11R subset:
+
+- `tests/test_external_pknca_execution_real_smoke.py` is marked `r` and is
+  outside ordinary sandbox validation;
+- the smoke builds a tiny table-only `ExternalPKNCAExportArtifact` with the
+  existing export helpers and writes an input manifest;
+- the smoke uses `ExternalPKNCARuntimeSpec(backend="pknca_client",
+  allow_real_execution=True, auto_install=False)`;
+- canonical R/rpy2/PKNCA preflight gates the real runtime path, with direct
+  test skips for unavailable optional runtime support;
+- successful execution proves separate execution metadata, raw results,
+  diagnostics, manifest artifacts, input-manifest references, and unchanged
+  input export metadata.
 
 ### External Layer vNext Phase 11O - Direct OM Real Process-Isolated Parallel Execution
 
@@ -1131,12 +1225,14 @@ stochastic execution comes before declarative expansion because the
 `.experimentspec` grammar should not promise execution semantics that do not
 exist in the explicit Python API.
 
-After Phase 9, the remaining block is intentionally expanded before the
-`.experimentspec` expansion. Phase 10 and Phase 11 handle the NONMEM workflow
-as table/request/result artifacts without making NONMEM mandatory. Phase 11R
-and Phase 11O are optional runtime-evidence/hardening phases that can be run
-only when the user wants real R/PKNCA or real process-isolated Direct OM
-evidence before declarative exposure.
+After Phase 11R, the remaining block continues with optional runtime-evidence
+and hardening before the `.experimentspec` expansion. Phase 10 defines the
+NONMEM workflow around table/request/result artifacts without making NONMEM
+mandatory. Phase 11 implements only that accepted fake-first subset. Phase 11R
+adds optional real R/PKNCA smoke evidence over the already guarded Phase 9
+backend. Phase 11O remains an optional Direct OM hardening phase that can be
+run only when the user wants real process-isolated Direct OM evidence before
+declarative exposure.
 
 Phase 12 and Phase 13 are inserted before the `.experimentspec` expansion
 because external specs should not expose declarative model-specific targets
@@ -1161,23 +1257,16 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to External Layer vNext Phase 10 - Optional NONMEM Workflow
-Design.
+Decision: continue to External Layer vNext Phase 11O - Direct OM Real
+Process-Isolated Parallel Execution.
 
-Rationale: Phase 9 implements the fake-first optional R/PKNCA bridge over
-table-only `ExternalPKNCAExportArtifact` inputs. The current bridge validates
-the table-only input contract, preserves input export metadata, writes separate
-execution-result or failed-execution artifacts, supports deterministic fake and
-custom runners, extracts optional wide metric tables, and exposes a guarded
-`PKNCAClient` path without making R/PKNCA mandatory in sandbox validation.
-The next separate runtime-specific debt is NONMEM design; it should remain
-planning-only until executable discovery, licensing/environment assumptions,
-control-stream ownership, result parsing, diagnostics, and fixture-first
-validation are explicitly defined. The expanded remaining block after that is
-Phase 11 NONMEM prototype, optional Phase 11R R/PKNCA smoke, optional Phase
-11O Direct OM process-isolated parallel, Phase 12/13 model knowledge and
-capability design/prototype, Phase 14/15 declarative `.experimentspec`
-expansion, and Phase 16 closure audit.
+Rationale: Phase 11R adds the requested optional real R/PKNCA smoke evidence
+without making R, rpy2, or PKNCA mandatory. It keeps PKNCA execution separate
+from NONMEM, preserves table-only input artifacts, and validates the existing
+guarded `PKNCAClient` backend through a marked `r` smoke. The next remaining
+runtime-specific hardening item is the optional Direct OM process-isolated
+parallel execution phase. That phase should preserve the sequential default,
+remain opt-in and marked, and avoid exposing new `.experimentspec` syntax.
 
-Recommended next phase: External Layer vNext Phase 10 - Optional NONMEM
-Workflow Design.
+Recommended next phase: External Layer vNext Phase 11O - Direct OM Real
+Process-Isolated Parallel Execution.

@@ -935,34 +935,300 @@ Still deferred after Phase 9 unless explicitly approved:
 - automatic metrics-layer integration;
 - routing PKNCA results back into simulation or internal scenario execution.
 
-### Roadmap Decision After Phase 9
+## 17. Phase 10 NONMEM Workflow Design
 
-Recommendation: continue to External Layer vNext Phase 10 - Optional NONMEM
-Workflow Design.
+Phase 10 defines the optional NONMEM workflow around existing table-only
+`ExternalNONMEMExportArtifact` values. It is design-only: no runtime code,
+control-stream writer, parser, subprocess dispatch, or executable discovery is
+implemented in this phase.
+
+### NONMEM Input Contract
+
+The future bridge must consume only one of these explicit inputs:
+
+- an in-memory `ExternalNONMEMExportArtifact`; or
+- a written table-only export directory containing `nonmem_events.csv`,
+  `external_pk_export_metadata.json`, `external_pk_export_diagnostics.json`,
+  and `external_pk_export_manifest.json`.
+
+The input metadata must keep:
+
+- `schema_id = pyxcybsim.external_pk_export`;
+- `schema_version = 1.0`;
+- `kind = nonmem`;
+- `table_contract = post_simulation_table_only`;
+- `table_only = True`;
+- `unit_conversion_performed = False`.
+
+The future execution bridge must reject PKNCA artifacts, generic CSV files,
+or NONMEM tables without export metadata unless a later phase designs an
+explicit import contract. It must not reinterpret `nonmem_events.csv` as a
+solver input table, mutate export metadata to claim execution, or infer route,
+compartment, BLQ/BLOQ, or unit semantics beyond the recorded export mapping.
+
+### Proposed Phase 11 Artifacts
+
+The smallest accepted Phase 11 prototype should introduce a separate
+artifact family, tentatively:
+
+- `ExternalNONMEMRuntimeSpec`
+  - backend: initially `fake`;
+  - executable name/path fields reserved for later optional real execution;
+  - allow-real-execution flag defaulting to false;
+  - timeout, working-directory, and environment policy fields recorded as data
+    only in the fake-first prototype.
+- `ExternalNONMEMExecutionSpec`
+  - input artifact identity or manifest path;
+  - control-stream policy and optional caller-supplied template identity;
+  - model/run name;
+  - output root and overwrite policy;
+  - required output tables or fixture names;
+  - provenance.
+- `ExternalNONMEMExecutionRequest`
+  - normalized input artifact reference;
+  - prepared control-stream artifact reference when present;
+  - data-only argument vector for a future real execution path;
+  - working-directory and expected-output metadata.
+- `ExternalNONMEMExecutionDiagnostic`
+  - severity, code, message, stage;
+  - table/column/row context, ID/case/analyte context when available;
+  - executable/preflight/result-file context for future real paths.
+- `ExternalNONMEMExecutionResult`
+  - parsed raw output tables from fixtures or fake runner output;
+  - optional normalized parameter/objective/diagnostic tables;
+  - metadata, diagnostics, provenance, and manifest.
+- `ExternalNONMEMFailedExecution`
+  - skipped/failed status, diagnostics, partial artifact paths, and input
+    artifact identity.
+
+Successful future artifact names should be deterministic and separate from the
+input export:
+
+- `nonmem_control_stream.ctl` only when Phase 11 explicitly designs/writes it;
+- `nonmem_raw_results.csv` or fixture-backed raw table names;
+- optional `nonmem_estimates.csv`;
+- optional `nonmem_objective_history.csv`;
+- `external_nonmem_execution_metadata.json`;
+- `external_nonmem_execution_diagnostics.json`;
+- `external_nonmem_execution_manifest.json`.
+
+Failed or skipped executions should write metadata, diagnostics, and manifest
+sidecars when possible, but no raw/estimate tables unless they actually exist
+and are flagged as partial artifacts.
+
+### Control-Stream Ownership
+
+Control-stream generation remains deferred to Phase 11. The first prototype
+may choose either a deterministic minimal writer or a caller-owned template
+copy path, but it must make ownership explicit:
+
+- generated control streams are PyxCybSim artifacts under the execution output
+  root, never hidden temporary source;
+- caller-supplied templates remain caller-owned and should be copied or
+  referenced with checksum/provenance;
+- model assumptions, `$INPUT` columns, `$DATA` path, `$ERROR`, `$ESTIMATION`,
+  and any `$TABLE` requests must be inspectable before execution;
+- no control stream may silently introduce unit conversion, dosing semantics,
+  route interpretation, BLQ/BLOQ policy, or compartment mapping beyond the
+  execution spec and input export metadata.
+
+Phase 10 intentionally does not choose a production control-stream grammar.
+Phase 11 should implement only enough deterministic fixture/fake behavior to
+test artifact ownership and diagnostics.
+
+### Environment, Licensing, And Preflight Policy
+
+Real NONMEM execution is license- and installation-dependent. The ordinary
+sandbox path must not invoke NONMEM, vendor wrappers, license servers, R,
+OpenModelica, FMUs, shell scripts, or remote services.
+
+Before any later real execution path, a preflight must classify:
+
+- executable discovery failure;
+- version/provenance discovery failure;
+- license unavailable or license checkout failure;
+- unsupported platform or shell/runtime wrapper;
+- working-directory creation or cleanup failure;
+- timeout policy unsupported;
+- missing expected output files after execution.
+
+Missing NONMEM must be an optional-runtime skip/diagnostic, not a project-code
+failure. Real execution should remain outside ordinary sandbox validation and
+must be guarded by an explicit `allow_real_execution=True`-style flag.
+
+### Command-Construction Safety
+
+Phase 10 authorizes no command execution. Phase 11 may prepare only data
+structures that can later become shell-free process invocations:
+
+- no `subprocess` call in Phase 10;
+- no `os.system`, `shell=True`, `Start-Process`, `Invoke-Expression`, command
+  string concatenation, or PowerShell script generation;
+- future real execution must use an explicit argument vector and a resolved
+  executable path;
+- paths must be absolute or execution-root-relative after validation;
+- output roots must be caller-provided or explicitly created under a controlled
+  artifact directory;
+- overwrite behavior must be explicit.
+
+### Fixture-First Result Parsing
+
+Result/listing parsing should be designed and tested before real NONMEM
+execution. Phase 11 should begin with small fixture files that represent:
+
+- successful parameter/estimate output;
+- objective-function or run-summary output;
+- warnings and recoverable diagnostics;
+- failed minimization or missing table files;
+- malformed or unsupported listing/table structures.
+
+Parser helpers should return structured tables and diagnostics. They must not
+make scientific interpretations that belong to a NONMEM model, control stream,
+or caller-supplied analysis plan. Any normalized output table should preserve
+source file names, parser version, column names, row counts, and unsupported
+field diagnostics.
+
+### Phase 11 Acceptance Criteria
+
+The recommended Phase 11 prototype is acceptable if it:
+
+- validates table-only `ExternalNONMEMExportArtifact` inputs and rejects the
+  wrong artifact family;
+- prepares fake-first execution requests without resolving or executing a real
+  NONMEM binary;
+- writes deterministic result/failure metadata, diagnostics, and manifest
+  artifacts;
+- includes fixture-first parser helpers for at least one success fixture and
+  one failure/diagnostic fixture;
+- proves that no ordinary sandbox test imports optional runtime packages or
+  dispatches shell/process commands;
+- preserves the input export manifest or table fingerprints in execution
+  metadata;
+- leaves `.experimentspec` executable NONMEM syntax, real execution, licensing
+  preflight implementation, and production control-stream generation deferred.
+
+### Phase 11 Prototype Result
+
+Phase 11 implements the accepted fake-first subset in:
+
+```text
+core/models_mo/external_nonmem_execution.py
+tests/test_external_nonmem_execution.py
+tests/fixtures/nonmem_success_table.csv
+tests/fixtures/nonmem_failure_listing.txt
+```
+
+The prototype adds:
+
+- `ExternalNONMEMRuntimeSpec`;
+- `ExternalNONMEMExecutionSpec`;
+- `ExternalNONMEMExecutionDiagnostic`;
+- `ExternalNONMEMExecutionRequest`;
+- `ExternalNONMEMExecutionResult`;
+- `ExternalNONMEMFailedExecution`;
+- `load_external_nonmem_export_artifact(...)`;
+- `prepare_external_nonmem_execution_request(...)`;
+- `run_external_nonmem_execution(...)`;
+- `fake_external_nonmem_runner(...)`;
+- `parse_nonmem_results_fixture(...)`;
+- `parse_nonmem_listing_diagnostics(...)`;
+- `write_external_nonmem_execution(...)`;
+- `external_nonmem_execution_paths(...)`.
+
+The successful fake-first execution artifact files are:
+
+- `nonmem_raw_results.csv`;
+- `external_nonmem_execution_metadata.json`;
+- `external_nonmem_execution_diagnostics.json`;
+- `external_nonmem_execution_manifest.json`.
+
+The failed/skipped execution artifact family writes diagnostics, metadata, and
+manifest sidecars without pretending that raw NONMEM results exist. The
+mandatory sandbox path remains fake-first and does not call R, PKNCA, NONMEM,
+FMU, OpenModelica, shell/process APIs, license servers, or external services.
+
+Still deferred after Phase 11 unless explicitly approved:
+
+- real NONMEM execution;
+- executable discovery and licensing preflight;
+- production control-stream generation;
+- live-run listing/result parsing;
+- executable NONMEM `.experimentspec` syntax;
+- Direct OM real process-isolated parallel execution;
+- CybSim/OpenModelica model knowledge and broad declarative expansion.
+
+### Phase 11R Optional Real R/PKNCA Smoke Result
+
+Phase 11R adds optional real-runtime evidence for the existing Phase 9
+`PKNCAClient` backend without changing the fake-first bridge contract:
+
+```text
+tests/test_external_pknca_execution_real_smoke.py
+```
+
+The smoke test is marked `r`, remains outside ordinary sandbox validation,
+builds its input with `build_external_pknca_tables(...)` and
+`write_external_pknca_export(...)`, and calls:
+
+```text
+run_external_pknca_execution(
+    artifact,
+    ExternalPKNCAExecutionSpec(
+        runtime=ExternalPKNCARuntimeSpec(
+            backend="pknca_client",
+            allow_real_execution=True,
+            auto_install=False,
+        )
+    ),
+)
+```
+
+The smoke is gated by canonical R/rpy2/PKNCA preflight and also skips directly
+inside the test when optional runtime support is unavailable. When available,
+it proves that successful real execution remains a separate
+`ExternalPKNCAExecutionResult` artifact with:
+
+- `execution_backend = "pknca_client"`;
+- `external_tool_execution = true`;
+- `r_execution_performed = true`;
+- `fake_execution_performed = false`;
+- `nonmem_execution_performed = false`;
+- `input_artifact_mutated = false`;
+- preserved input manifest references and table checksums;
+- deterministic execution metadata, diagnostics, raw-result, and manifest
+  files.
+
+Phase 11R does not add Rscript execution, automatic package installation,
+mandatory R/PKNCA validation, automatic metrics-layer integration, executable
+PKNCA `.experimentspec` syntax, broad unit conversion, BLQ/BLOQ policy, or any
+NONMEM behavior.
+
+### Roadmap Decision After Phase 11R
+
+Recommendation: continue to External Layer vNext Phase 11O - Direct OM Real
+Process-Isolated Parallel Execution.
 
 Justification:
 
-- the table-only PKNCA artifact schema is now used by a fake-first execution
-  bridge without mutating input export metadata;
-- separate execution-result and failed-execution artifacts preserve manifest
-  references, table fingerprints, diagnostics, and provenance;
-- existing R helper utilities and `PKNCAClient` remain the only designed real
-  R/PKNCA boundary, guarded by explicit opt-in and lazy preflight;
-- R/PKNCA environment failures remain optional runtime diagnostics rather than
-  project-code failures;
-- NONMEM remains separate and should begin with design before any control
-  stream, executable, result parser, or real runtime path is added.
+- Phase 11 keeps NONMEM separate from the Phase 9 R/PKNCA bridge, and Phase
+  11R keeps the optional real PKNCA smoke separate from NONMEM artifacts;
+- `ExternalNONMEMExportArtifact` and `nonmem_events.csv` remain table-only
+  export inputs, not executable runs or solver inputs;
+- execution-result and failed-execution artifacts are separate and reference
+  the input export manifest or table fingerprints;
+- control-stream ownership remains provenance metadata only, with production
+  generation deferred;
+- fixture-first parsing exists for representative result/listing fixtures, but
+  live-run parsing remains deferred;
+- the next roadmap item is optional real Direct OM process-isolated parallel
+  execution, not NONMEM real execution and not broader PKNCA integration.
 
-Blocking debt before Phase 10: none, provided Phase 10 remains design-only and
-does not execute NONMEM or introduce command construction before licensing,
-environment, artifact ownership, and parsing policies are explicit.
+Blocking debt before Phase 11O: none, provided Phase 11O remains optional,
+opt-in, process-isolated, marked/skip-friendly, and preserves the stable
+sequential Direct OM default.
 
 Expanded remaining-roadmap note:
 
-- Phase 11 should implement only the accepted fake-first NONMEM workflow
-  prototype over existing table-only NONMEM datasets;
-- optional Phase 11R may add a marked real R/PKNCA smoke over the existing
-  Phase 9 `PKNCAClient` boundary, without making R/PKNCA mandatory;
 - optional Phase 11O may harden real Direct OM process-isolated parallel
   execution as an explicit opt-in path, outside the PKNCA/NONMEM contracts;
 - Phase 12/13 should add CybSim/OpenModelica model knowledge and capability

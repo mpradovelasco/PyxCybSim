@@ -14,11 +14,14 @@ review, Phase X10 guarded analytic wrapper runtime smoke, Phase X11 reviewed
 analytic wrapper binding contract, Phase X12 guarded reviewed binding runtime
 smoke, Phase W5 tutorial/book-ready wrapper example consolidation, Phase W6
 optional `.experimentspec` integration gate, and Phase W7 guarded
-`.experimentspec` table-first runtime smoke, and Phase 5 external export
-hardening, and Phase 6 real stochastic execution design. The next recommended
-phase is External Layer vNext Phase 7 - Real Stochastic Execution Prototype,
-and this document records a one-phase-at-a-time
-execution guard.
+`.experimentspec` table-first runtime smoke, Phase 5 external export
+hardening, Phase 6 real stochastic execution design, Phase 7 real stochastic
+execution prototype, Phase 8 optional R/PKNCA execution bridge design, Phase 9
+optional R/PKNCA execution bridge prototype, Phase 10 optional NONMEM workflow
+design, Phase 11 optional NONMEM workflow prototype, and Phase 11R optional
+real R/PKNCA smoke. The next recommended phase is External Layer vNext Phase
+11O - Direct OM Real Process-Isolated Parallel Execution, and this document
+records a one-phase-at-a-time execution guard.
 
 This plan integrates the external model expression-input proposal into the
 external layer vNext roadmap. It records the required boundary decisions for
@@ -34,7 +37,10 @@ gate, the Phase X12 reviewed-binding runtime evidence gate, the Phase W5
 tutorial/book-readiness boundary, the Phase W6 fake-first `.experimentspec`
 table-first integration gate, and the Phase W7 optional real-runtime evidence
 for that same table-first gate, plus the Phase 6 materialized stochastic
-execution design boundary.
+execution design boundary, the Phase 7 fake-first stochastic execution
+prototype boundary, the Phase 8/9 R/PKNCA execution bridge boundary, the Phase
+10 NONMEM workflow design boundary, and the Phase 11 fake-first NONMEM
+workflow prototype boundary.
 
 ## 1. Current Context And Assumptions
 
@@ -2113,21 +2119,19 @@ X12 intentionally does not:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase 10 - Optional NONMEM Workflow Design
+External Layer vNext Phase 11O - Direct OM Real Process-Isolated Parallel Execution
 ```
 
 Reason:
 
-Phase 9 implements the optional fake-first R/PKNCA execution bridge over
-existing table-only `ExternalPKNCAExportArtifact` inputs. The bridge validates
-the input table-only contract, preserves input export metadata, writes separate
-execution-result or failed-execution artifacts, supports deterministic fake and
-custom runners, and exposes an explicitly guarded `PKNCAClient` path without
-making real R/PKNCA mandatory in sandbox validation. The next separate
-runtime-specific debt is NONMEM. It should begin with design only, because
-control-stream ownership, executable discovery, licensing/environment
-assumptions, command construction, result parsing, diagnostics, and fixture
-validation must be explicit before any implementation.
+Phase 11R adds optional real R/PKNCA smoke evidence over the existing Phase 9
+`PKNCAClient` boundary without making R, rpy2, or PKNCA mandatory. It keeps
+PKNCA separate from NONMEM and leaves the mandatory sandbox path fake-first.
+The next item in the expanded roadmap is optional real Direct OM
+process-isolated parallel execution. Phase 11O must preserve the stable
+sequential default, remain explicitly opt-in and marked/skip-friendly, reject
+thread/shared-session OpenModelica parallelism, and avoid new
+`.experimentspec` syntax.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -2137,180 +2141,155 @@ Read and follow:
 - .github/prompts/flow-sim-modelica.prompt.md
 
 Task:
-Produce External Layer vNext Phase 10 - Optional NONMEM Workflow Design.
+Produce External Layer vNext Phase 11O - Direct OM Real Process-Isolated
+Parallel Execution.
 
-Execute only Phase 10 in this turn. This is a design-only phase. After the
-final report, update section 9
-of `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
+Execute only Phase 11O in this turn. This is an optional runtime-hardening
+phase for Direct OpenModelica execution.
+After the final report, update section 9 of
+`doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
 recommended following-phase prompt, then stop. Do not begin the following phase
 in the same turn. After context compaction, re-read the newest user request and
 the Phase Completion And Roadmap Update Guard before acting.
 
 Context:
-External Layer vNext W0-W7 closed the current expression-input block: W0-W2
-resolved the scalar override versus wrapper/table boundary and internal wrapper
-registry, X1-X6 added `VERSION: 1.2 EXTERNAL_INPUT_TRAJECTORIES` source,
-parser, validation, lowering, deterministic table materialization, and
-explicit wrapper binding, W6 opened the fake-first
-`run_external_experiment_spec(...)` table-first execution gate with explicit
-artifact ownership, and W7 added one optional real OpenModelica smoke for that
-same W6/X5/X6 path. Phase 5 then hardened table-only PKNCA/NONMEM exports with
-explicit schema metadata, generated-column collision diagnostics, duplicate
-export artifact rejection, ambiguous dose table alias rejection, and NONMEM
-observation value-column preservation. Phase 6 then designed execution over
-already materialized stochastic external populations. Phase 7 implemented the
-fake-first stochastic execution prototype using explicit FMU and Direct OM
-runner primitives. Phase 8 designed an optional R/PKNCA execution bridge over
-existing table-only `ExternalPKNCAExportArtifact` inputs, recommending
-fake-first runner injection, separate execution-result artifacts, and optional
-preflighted real execution through `core.models_r.pknca_wrapper.PKNCAClient`.
-Phase 9 implemented that fake-first R/PKNCA bridge in
-`core.models_mo.external_pknca_execution`, including descriptor/request/result/
-failure/diagnostic artifacts, deterministic execution-result files, custom
-runner injection, table fingerprints, optional wide metrics, and an explicitly
-guarded `PKNCAClient` backend. These phases do not make generated analytic
-wrappers automatic, do not broaden `.experimentspec` input semantics, do not
-execute NONMEM, and do not make R, PKNCA, FMU, OpenModelica, or NONMEM
-mandatory in sandbox validation.
+External Layer vNext Phase 3 designed the Direct OM parallel-safety contract.
+Phase 4 implemented only fake-first artifact-isolation diagnostics and kept
+real Direct OM parallel dispatch rejected. The current stable Direct OM batch
+contract remains sequential by default through `OMExternalExecutionPolicy` and
+`run_om_external_batch(...)`.
 
-A roadmap expansion audit after Phase 9 preserves Phase 10 as the next phase
-but expands the remaining block: Phase 11 fake-first NONMEM prototype,
-optional Phase 11R real R/PKNCA smoke, optional Phase 11O real Direct OM
-process-isolated parallel execution, Phase 12/13 CybSim/OpenModelica model
-knowledge and capability design/prototype, Phase 14/15 `.experimentspec`
-expansion design/prototype, and Phase 16 final closure audit. Phase 10 should
-not collapse those later phases into the NONMEM design.
+Phase 11R added optional real R/PKNCA smoke evidence over the existing Phase 9
+`PKNCAClient` backend. That work is separate from Direct OM and must not be
+changed in Phase 11O. Phase 10/11 NONMEM artifacts also remain separate and
+fake-first.
+
+A roadmap expansion audit preserves the remaining order after Phase 11O:
+Phase 12/13 CybSim/OpenModelica model knowledge and capability
+design/prototype, Phase 14/15 `.experimentspec` expansion design/prototype,
+and Phase 16 final closure audit. Phase 11O should not collapse model
+knowledge or `.experimentspec` expansion into the real-parallel prototype.
 
 Current contracts to preserve:
-1. external execution remains external and explicit;
-2. table-only PKNCA/NONMEM export artifacts are post-simulation export data,
-   not solver inputs;
-3. dose tables used for exports must not be silently reinterpreted as dynamic
-   model inputs;
-4. units and observation mappings must be preserved or rejected with clear
-   diagnostics; do not add implicit unit conversion;
-5. stochastic materialization semantics, seeds, subject/case ids, parameter
-   overrides, start-value overrides, covariates, metadata, and provenance must
-   remain unchanged;
-6. expression-input W6/W7 runtime semantics remain unchanged;
-7. Direct OM sequential execution remains the stable supported policy;
-8. generated analytic wrappers remain review/evidence artifacts, not
-   production defaults;
-9. dataset/export logic must stay out of Modelica adapter definitions and out
-   of metrics execution logic;
-10. Phase 10 sandbox validation must not execute real R, PKNCA, NONMEM, FMU,
-     OpenModelica, shell subprocesses, or external tool commands;
-11. preserve backward compatibility for existing external `.experimentspec`
-     exports whenever feasible;
-12. table-only PKNCA export artifact metadata must not be mutated to claim
-     execution; execution results must be separate artifacts that reference the
-     input export manifest;
-13. table-only NONMEM export artifacts remain post-simulation export datasets,
-     not executable NONMEM runs;
-14. no command construction or executable invocation should be implemented in
-     Phase 10.
+1. Direct OM sequential batch execution remains the stable default.
+2. `OMExternalExecutionPolicy(max_workers=1, parallel_mode="sequential")`
+   behavior and metadata must remain backward compatible.
+3. Real parallel Direct OM execution must be explicit opt-in only; no automatic
+   parallelism.
+4. Thread-based and shared-session OpenModelica parallel execution remain
+   rejected.
+5. Any real parallel prototype must use process isolation: one worker process
+   and one OpenModelica session/backend per concurrent case.
+6. Each concurrent case must have its own resolved working directory, runtime
+   artifacts, result-file stem/prefix, and cleanup diagnostics.
+7. Deterministic case ordering and structured partial-failure reporting must be
+   preserved.
+8. Runtime-active table files and wrapper metadata must remain case-local and
+   provenance-visible.
+9. Phase 11O must not add or change `.experimentspec` syntax.
+10. Do not change R/PKNCA, NONMEM, FMU, stochastic execution, expression-input,
+    dataset/export, or metrics semantics.
 
-Phase 10 objective:
-Design the optional NONMEM workflow around existing table-only
-`ExternalNONMEMExportArtifact` inputs. The design must define dataset/control/
-execution/result handling, environment and licensing assumptions, executable
-discovery/preflight policy, command-construction safety, artifact ownership,
-diagnostics, fixture-first result parsing, and the smallest acceptable Phase 11
-prototype. It must not implement NONMEM execution, control-stream generation,
-result parsing, subprocess dispatch, or `.experimentspec` executable NONMEM
-syntax.
+Phase 11O objective:
+Implement a guarded, optional real process-isolated Direct OM parallel
+prototype that converts the Phase 3/4 policy from validation-only diagnostics
+into an explicit real runtime path when OpenModelica/OMPython are available.
+The implementation should preserve the sequential default, keep fake/sandbox
+coverage deterministic, and expose enough diagnostics/provenance to prove that
+workers do not share OpenModelica sessions, working directories, result-file
+stems, or runtime-active table artifacts.
 
 Likely editable files:
+- `core/models_mo/om_external_runner.py`;
+- `core/models_mo/om_runtime.py` only if a small runner/back-end construction
+  hook is required;
+- `tests/test_om_external_runner.py`;
+- a new marked optional real OpenModelica smoke test if needed, for example
+  `tests/test_om_external_runner_process_isolated_real_smoke.py`;
+- `MARKED_TESTS_MANIFEST.md` if the optional marked smoke inventory changes;
+- `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md`;
 - `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
-- `doc/pyxcybsim_external_pknca_nonmem_export_design.md`;
-- `doc/pyxcybsim_external_model_standalone_workflow_roadmap.md` if the broader
-  standalone workflow sequence needs cross-reference;
 - `doc/pyxcybsim_external_layer_future_technical_debt.md`;
 - `doc/pyxcybsim_external_layer_documentation_index.md`;
-- `doc/pyxcybsim_external_layer_book_integration.md` if the book-facing
-  pharmacometric export/execution contract changes;
-- `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` section 9
-  only for the following recommended prompt.
+- `doc/pyxcybsim_external_layer_book_integration.md` if the book-facing Direct
+  OM runtime evidence status changes;
+- `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` section 9 only
+  for the following recommended prompt.
 
 Read-only context:
 - `.github/copilot-instructions.md`;
 - `.github/prompts/flow-sim-modelica.prompt.md`;
-- `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
-- `doc/pyxcybsim_external_pknca_nonmem_export_design.md`;
-- `doc/pyxcybsim_external_model_standalone_workflow_roadmap.md`;
-- `doc/pyxcybsim_external_layer_book_integration.md`;
-- `doc/pyxcybsim_external_layer_future_technical_debt.md`;
-- `core/models_mo/external_dataset_bridge.py`;
-- `core/models_mo/external_pk_exports.py`;
-- `core/models_mo/external_pknca_execution.py`;
-- `core/models_mo/external_exports.py`;
-- `core/models_r/pknca_wrapper.py`;
-- `core/models_r/utils_r_system.py`;
+- `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md`;
+- `doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`;
+- `doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md`;
+- `doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md`;
+- `core/models_mo/om_external_runner.py`;
+- `core/models_mo/om_runtime.py`;
+- `core/models_mo/om_session.py`;
+- `core/models_mo/_om_result_files.py`;
+- `core/models_mo/om_input_trajectories.py`;
+- `core/models_mo/om_wrapper_registry.py`;
 - `tools/agent/preflight_runtime.py`;
-- `core/scenarios/experiment_specs/external_execution.py`;
-- tests covering external PK exports, external dataset bridge, R runtime
-  helpers, PKNCA pure helpers, optional PKNCA execution, and external
-  `.experimentspec` exports.
+- `tests/test_om_external_runner.py`;
+- `tests/test_om_input_trajectories.py`;
+- `tests/test_om_wrapper_registry.py`;
+- existing optional Direct OM smoke tests under `tests/` and
+  `experiments/tutorial/`;
+- the Phase 3/4 and Phase 11R roadmap/design docs.
 
 Constraints:
-- Keep Phase 10 design-only.
-- Do not implement Python runtime code unless a tiny documentation reference
-  constant is unavoidable; prefer docs-only.
-- Do not execute real R/PKNCA in mandatory sandbox validation.
-- Do not execute NONMEM.
-- Do not construct or execute NONMEM command lines.
-- Do not use `subprocess`, `os.system`, shell dispatch, `Start-Process`, or
-  `Invoke-Expression`.
-- Do not implement control-stream writing in Phase 10; design it only.
-- Do not implement NONMEM result parsing in Phase 10; design fixture-first
-  parsing only.
-- Do not change the Phase 9 R/PKNCA bridge except documentation references if
-  needed.
-- Do not convert units silently.
-- Do not turn dose/export tables into solver inputs.
-- Do not modify expression-input parser/runtime semantics.
-- Do not require real FMU/OpenModelica execution in sandbox validation.
-- Do not change Direct OM sequential semantics or make parallel execution real.
-- Do not move dataset/export concerns into simulation orchestration or metrics
-  execution logic.
-- Do not add broad refactors, generated notebook churn, or broad/stable public
-  APIs.
-- Do not change stochastic execution code or semantics.
-- Do not add executable PKNCA or NONMEM `.experimentspec` syntax.
+- Keep Direct OM sequential execution the default.
+- Keep real process-isolated parallel execution optional and marked with the
+  true external runtime marker.
+- Do not use threads or a shared OpenModelica/OMPython session for concurrent
+  real execution.
+- Do not use shell command strings, `shell=True`, `os.system`, `Start-Process`,
+  or `Invoke-Expression` for process dispatch.
+- Prefer explicit Python argument vectors and repository-local helpers.
+- Do not weaken Phase 4 duplicate-directory/result-stem diagnostics.
+- Do not make OpenModelica, OMPython, or FMU tooling mandatory in sandbox
+  validation.
+- Do not add `.experimentspec` syntax or lower declarative specs into the new
+  real-parallel path.
+- Do not change PKNCA/NONMEM artifacts or tests except for search
+  classifications in the final report.
+- Do not change solver semantics, time semantics, result-variable semantics, or
+  input-trajectory interpolation/ZOH semantics.
 
 Deliverable:
-- update the relevant roadmap/design/debt/book-facing docs with a Phase 10
-  NONMEM workflow design;
-- define the table-only NONMEM input contract from `ExternalNONMEMExportArtifact`
-  and `nonmem_events.csv`;
-- define proposed NONMEM descriptor/result/failure/diagnostic artifacts without
-  implementing them;
-- define control-stream ownership and generation policy, including why it is
-  deferred to Phase 11;
-- define executable discovery, licensing, preflight, timeout, working-directory,
-  environment, and command-construction policies;
-- define result-file and listing parsing strategy as fixture-first, with no real
-  NONMEM requirement in sandbox validation;
-- define artifact names and manifest ownership for future successful and failed
-  NONMEM runs;
-- define security/portability guardrails for Windows PowerShell and shell-free
-  command construction;
-- define acceptance criteria and tests for the recommended Phase 11 prototype;
-- preserve the expanded remaining-roadmap order, with model knowledge before
-  broad `.experimentspec` expansion;
-- preserve R/PKNCA Phase 9 as separate and do not merge NONMEM behavior into it.
+- add the smallest explicit Direct OM API surface needed to request
+  process-isolated real parallel execution while preserving the sequential
+  default;
+- keep validation/fake tests proving per-case directory isolation, result-stem
+  uniqueness, deterministic ordering, partial-failure diagnostics, and rejection
+  of thread/shared-session modes;
+- add a marked, skip-friendly optional real OpenModelica smoke only if the
+  implementation reaches a real runtime path;
+- verify successful real execution shape when OpenModelica/OMPython are
+  available, and clean skip/diagnostic behavior when preflight fails;
+- keep existing sandbox tests passing;
+- update roadmap/design/debt/index/book-facing docs to record Phase 11O status
+  and the next recommended phase;
+- preserve the expanded remaining-roadmap order and keep model knowledge before
+  broad `.experimentspec` expansion.
 
 Validation:
-- rg -n "NONMEM|control stream|nmfe|license|licensing|ExternalNONMEM|table-only|execution bridge" core tests doc
-- rg -n "subprocess|os.system|shell=True|Start-Process|Invoke-Expression|ExternalNONMEM|NONMEM" core/models_mo core/models_r core/scenarios/experiment_specs tests doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
+- conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_om_external_runner.py tests/test_om_input_trajectories.py tests/test_om_wrapper_registry.py
+- conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths <new-or-existing-real-process-isolated-smoke-test>
+- rg -n "process_isolated|parallel_mode|max_workers|OMExternal|OpenModelica|OMPython|shell=True|os.system|Start-Process|Invoke-Expression|PKNCA|NONMEM" core tests doc
 - git diff --check
 - git status --short
 
 Final report:
-List affected layers, files inspected/changed, the Phase 10 design decisions,
-explicit design-only status, NONMEM assumptions and deferred items, public API
-impact if any, validation commands with exit codes, search classifications, and
-the recommended next phase after Phase 10.
+List affected layers, files inspected/changed, the Phase 11O implementation
+decisions, explicit optional-real-runtime status, OpenModelica/OMPython
+assumptions and skip conditions, preserved sequential default, rejected
+thread/shared-session modes, PKNCA/NONMEM separation, public API impact if any,
+validation commands with exit codes, log paths from `tools/agent/run_tests.py`,
+preflight outcome, search classifications, and the recommended next phase after
+Phase 11O.
 ```
 ## 10. Resolved Decisions For Phase X1/W6
 

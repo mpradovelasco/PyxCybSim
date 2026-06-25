@@ -292,6 +292,30 @@ allow_real_execution=True)` and a lazy `rpy2` preflight before delegating to
 NONMEM execution, `.experimentspec` syntax for executable PKNCA, broad unit
 conversion, and automatic metrics-layer integration remain deferred.
 
+External Layer vNext Phase 11R adds optional real-runtime smoke evidence for
+that guarded `PKNCAClient` path in
+`tests/test_external_pknca_execution_real_smoke.py`. The smoke is marked `r`,
+preflighted for R/rpy2/PKNCA, and writes separate execution artifacts when the
+runtime is available. It is not ordinary sandbox validation and does not make
+R/PKNCA mandatory for examples, tests, or book workflows.
+
+External Layer vNext Phase 10 adds only the NONMEM workflow design. The future
+NONMEM path will consume existing table-only `ExternalNONMEMExportArtifact`
+inputs or written `nonmem_events.csv` export directories, then write a separate
+execution artifact family for descriptor/request/result/failure/diagnostic
+records. Phase 10 does not implement NONMEM control-stream generation,
+executable discovery, command construction, result parsing, real execution, or
+`.experimentspec` executable NONMEM syntax.
+
+External Layer vNext Phase 11 implements that NONMEM path only as a fake-first
+Python API in `core.models_mo.external_nonmem_execution`. It validates
+table-only NONMEM exports, prepares data-only execution requests, supports
+fake/custom runner injection, writes separate metadata/diagnostics/raw-result/
+manifest artifacts, and includes fixture-first result/listing parser helpers.
+It still does not execute NONMEM, discover executables, check licenses,
+generate production control streams, parse live run outputs, or add executable
+NONMEM `.experimentspec` syntax.
+
 ## 7. External `.experimentspec` VERSION 1.1
 
 External `.experimentspec` support is version-gated by `VERSION: 1.1`.

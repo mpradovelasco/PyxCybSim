@@ -5,12 +5,13 @@ Phase 13 design note for the CybSim/OpenModelica access roadmap.
 Active-planning note: this document is historical traceability plus broad
 implementation roadmap for the closed external-layer cycle and vNext kickoff.
 It is not the active current-next-phase authority. For current planning after
-External Layer vNext Phase 9, read
+External Layer vNext Phase 11R, read
 `doc/pyxcybsim_external_layer_documentation_index.md`,
 `doc/pyxcybsim_external_layer_vnext_roadmap.md`,
 `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`, and
 `doc/pyxcybsim_external_layer_future_technical_debt.md`. The current
-recommended next phase is Phase 10 - Optional NONMEM Workflow Design.
+recommended next phase is Phase 11O - Direct OM Real Process-Isolated
+Parallel Execution.
 
 ## Decision
 
@@ -1859,7 +1860,19 @@ Phase 9 completion update:
   and requires no R runtime;
 - the optional real path is limited to explicit `PKNCAClient` opt-in with lazy
   `rpy2` preflight;
-- NONMEM workflow design remains the next separate runtime-specific phase.
+- NONMEM workflow design is complete as Phase 10 and the fake-first NONMEM
+  workflow prototype is complete as Phase 11.
+
+Phase 11R completion update:
+
+- `tests/test_external_pknca_execution_real_smoke.py` adds a marked optional
+  real R/PKNCA smoke over the guarded Phase 9 `PKNCAClient` backend;
+- the smoke builds a tiny table-only `ExternalPKNCAExportArtifact`, preserves
+  the input export manifest, and writes separate execution artifacts;
+- R, rpy2, and PKNCA remain optional and preflighted, and the smoke remains
+  outside ordinary sandbox validation;
+- NONMEM remains separate and fake-first unless a later explicit phase designs
+  real NONMEM execution.
 
 Blocking debt before vNext Phase 1: none. vNext Phase 1 is documentation and
 design only.
@@ -1881,10 +1894,9 @@ Blocking debt before later prototype phases is feature-specific:
 - Phase 9 implements the optional fake-first R/PKNCA bridge; any real R/PKNCA
   hardening remains optional, explicitly preflighted, and outside normal
   sandbox validation.
-- Optional NONMEM phases still require runtime-specific design, preflight
-  policy, and result/error schema before implementation.
-- Optional Phase 11R may add real R/PKNCA smoke evidence only after preflight
-  and must remain marked/skip-friendly.
+- Phase 11R adds optional real R/PKNCA smoke evidence over the existing
+  guarded Phase 9 `PKNCAClient` boundary; it remains preflighted,
+  marked/skip-friendly, outside sandbox validation, and separate from NONMEM.
 - Optional Phase 11O may add real Direct OM process-isolated parallel execution
   only as an explicit opt-in path; sequential execution remains the default.
 - External `.experimentspec` expansion must wait for matching explicit Python

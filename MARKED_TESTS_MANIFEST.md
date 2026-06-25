@@ -16,6 +16,7 @@ Markers added by file:
 - `tests/test_experimentspec_tooling_external.py`: sandbox
 - `tests/test_external_population.py`: sandbox
 - `tests/test_external_pk_exports.py`: sandbox
+- `tests/test_external_pknca_execution_real_smoke.py`: r
 - `tests/test_external_reloads.py`: sandbox
 - `tests/test_external_roundtrip_demo.py`: sandbox
 - `tests/test_external_runner.py`: sandbox, integration, modelica
@@ -374,3 +375,18 @@ External Layer vNext Phase 4 note:
   and rejection of shared real OM backend/session objects in prototype mode.
 - Any future real Direct OM parallel smoke must remain optional and marked
   `integration` and `modelica`.
+
+External Layer vNext Phase 11R note:
+
+- Phase 11R adds `tests/test_external_pknca_execution_real_smoke.py` with the
+  `r` marker only. It is not part of normal sandbox validation.
+- The optional test builds a tiny table-only `ExternalPKNCAExportArtifact`
+  using existing export helpers, then exercises the guarded
+  `ExternalPKNCARuntimeSpec(backend="pknca_client", allow_real_execution=True)`
+  path when R, rpy2, and PKNCA pass preflight.
+- The smoke writes separate external PKNCA execution artifacts and verifies
+  that the input export metadata is not mutated. Missing runtime support
+  remains a skip/preflight condition, not a project-code regression.
+- Normal CI still should not require R, rpy2, PKNCA, NONMEM, real
+  OpenModelica execution, OMPython, FMU execution, direct OM parallel
+  execution, PyFMI, or direct CybSim resources.

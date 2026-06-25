@@ -1803,6 +1803,18 @@ Phase 6 completion update:
   execution/result/failure artifacts, deterministic case order, preserved seed
   provenance, backend capability checks, and partial-failure diagnostics.
 
+Phase 7 completion update:
+
+- `core.models_mo.external_stochastic_population` now provides the fake-first
+  stochastic execution prototype over immutable
+  `ExternalPopulationMaterialization` objects;
+- the prototype lowers materialized cases to FMU `ExternalBatchSpec` or Direct
+  OM `OMExternalBatchSpec` values and executes only through explicit runner
+  injection or existing explicit runner contracts;
+- successes remain `ExternalSimulationOutcome` values, failures are recorded as
+  `ExternalStochasticFailedCase`, and bridge propagation is covered without
+  moving dataset/export/metrics concerns into execution.
+
 Blocking debt before vNext Phase 1: none. vNext Phase 1 is documentation and
 design only.
 
@@ -1818,8 +1830,8 @@ Blocking debt before later prototype phases is feature-specific:
   post-simulation export data and not solver inputs.
 - Phase 4 requires stable per-case input/result file isolation and direct OM
   session-safety decisions from Phase 3.
-- Phase 7 can proceed from the Phase 6 materialized stochastic execution design
-  and should remain fake-first before any optional real backend smoke.
+- Phase 7 is implemented as a fake-first prototype; any real backend smoke or
+  declarative exposure remains optional future work.
 - Optional R/PKNCA and NONMEM phases require runtime-specific designs,
   preflight policy, and result/error schema before implementation.
 - External `.experimentspec` expansion must wait for matching explicit Python

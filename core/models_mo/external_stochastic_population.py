@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from math import exp, isfinite, log
 from pathlib import Path
@@ -10,14 +10,33 @@ import random
 from types import MappingProxyType
 from typing import Any, Literal, Mapping, Sequence
 
-from .external_adapter import ExternalVariableRef
+from .external_adapter import ExternalDiagnostic, ExternalSimulationOutcome, ExternalVariableRef
 from .external_population import ExternalCovariateSpec
-from .external_runner import ExternalCaseSpec
+from .external_runner import (
+    ExternalBatchResult,
+    ExternalBatchSpec,
+    ExternalCaseRunner,
+    ExternalCaseSpec,
+    ExternalExecutionPolicy,
+    ExternalFailedCase,
+    run_external_batch,
+    run_fmu_external_case,
+)
+from .om_external_runner import (
+    OMExternalBatchResult,
+    OMExternalBatchSpec,
+    OMExternalCaseSpec,
+    OMExternalExecutionPolicy,
+    OMExternalFailedCase,
+    OMExternalRunner,
+    run_om_external_batch,
+)
 from .om_runtime import OMSimulationRequest, OMVariableRequest
 
 
 RandomVariableKind = Literal["fixed", "normal", "lognormal", "uniform", "categorical"]
 RuleKind = Literal["fixed", "direct", "multiply", "affine"]
+ExternalStochasticExecutionBackend = Literal["fmu", "direct_om"]
 
 
 class ExternalStochasticPopulationError(ValueError):
@@ -202,6 +221,130 @@ class ExternalPopulationMaterialization:
             )
             for case in self.cases
         )
+
+
+@dataclass(frozen=True)
+class ExternalStochasticExecutionPlan:
+    """Explicit fake-first execution plan for a materialized population."""
+
+    materialization: ExternalPopulationMaterialization
+    backend: ExternalStochasticExecutionBackend
+    batch_id: str | None = None
+    label: str | None = None
+    fmu_path: str | Path | None = None
+    fmu_require_exists: bool = True
+    om_model_class: str | None = None
+    om_variables: Sequence[OMVariableRequest | str] = ()
+    om_time_unit: str | None = None
+    om_working_directory_root: str | Path | None = None
+    om_cybsim_package: str | Path | None = None
+    om_load_cybsim: bool = True
+    om_require_class_exists: bool = True
+    om_query_variable_metadata: bool = False
+    om_use_modelica_default_units: bool = False
+    fmu_execution_policy: ExternalExecutionPolicy = field(default_factory=ExternalExecutionPolicy)
+    om_execution_policy: OMExternalExecutionPolicy = field(default_factory=OMExternalExecutionPolicy)
+    shared_backend_options: Mapping[str, Any] = field(default_factory=dict)
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.materialization, ExternalPopulationMaterialization):
+            raise TypeError("materialization must be an ExternalPopulationMaterialization.")
+        if not self.materialization.cases:
+            raise ExternalStochasticPopulationError("External stochastic execution requires at least one case.")
+        backend = str(self.backend).strip()
+        if backend not in {"fmu", "direct_om"}:
+            raise ExternalStochasticPopulationError(f"Unsupported stochastic execution backend: {self.backend!r}.")
+        if backend == "fmu" and self.fmu_path is None:
+            raise ExternalStochasticPopulationError("fmu_path is required for stochastic FMU execution.")
+        if backend == "direct_om":
+            if self.om_model_class is None or not str(self.om_model_class).strip():
+                raise ExternalStochasticPopulationError(
+                    "om_model_class is required for stochastic Direct OM execution."
+                )
+            if not self.om_variables:
+                raise ExternalStochasticPopulationError(
+                    "om_variables is required for stochastic Direct OM execution."
+                )
+            object.__setattr__(self, "om_model_class", str(self.om_model_class).strip())
+        object.__setattr__(self, "backend", backend)
+        if self.fmu_path is not None:
+            object.__setattr__(self, "fmu_path", Path(self.fmu_path))
+        if self.om_working_directory_root is not None:
+            object.__setattr__(self, "om_working_directory_root", Path(self.om_working_directory_root))
+        if self.om_cybsim_package is not None:
+            object.__setattr__(self, "om_cybsim_package", Path(self.om_cybsim_package))
+        object.__setattr__(self, "om_variables", tuple(self.om_variables))
+        object.__setattr__(self, "shared_backend_options", MappingProxyType(dict(self.shared_backend_options)))
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
+class ExternalStochasticFailedCase:
+    """Failed execution of one materialized stochastic external case."""
+
+    case_index: int
+    case_id: str
+    materialized_case: ExternalPopulationCase
+    backend: ExternalStochasticExecutionBackend
+    exception_type: str
+    error_message: str
+    backend_case: ExternalCaseSpec | OMExternalCaseSpec | None = None
+    diagnostics: tuple[ExternalDiagnostic, ...] = ()
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "case_index", int(self.case_index))
+        object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+
+@dataclass(frozen=True)
+class ExternalStochasticExecutionResult:
+    """Structured stochastic execution result with successes and failures."""
+
+    plan: ExternalStochasticExecutionPlan
+    outcomes: tuple[ExternalSimulationOutcome, ...] = ()
+    failures: tuple[ExternalStochasticFailedCase, ...] = ()
+    case_order: tuple[str, ...] = ()
+    diagnostics: tuple[ExternalDiagnostic, ...] = ()
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "outcomes", tuple(self.outcomes))
+        object.__setattr__(self, "failures", tuple(self.failures))
+        if not self.case_order:
+            object.__setattr__(self, "case_order", tuple(case.case_id for case in self.plan.materialization.cases))
+        else:
+            object.__setattr__(self, "case_order", tuple(self.case_order))
+        object.__setattr__(self, "diagnostics", tuple(self.diagnostics))
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
+        object.__setattr__(self, "provenance", MappingProxyType(dict(self.provenance)))
+
+    @property
+    def ok(self) -> bool:
+        """Whether every materialized case completed successfully."""
+        return self.n_failed == 0 and self.n_success == self.n_cases
+
+    @property
+    def n_cases(self) -> int:
+        """Number of materialized cases declared by the plan."""
+        return len(self.plan.materialization.cases)
+
+    @property
+    def n_success(self) -> int:
+        """Number of successful external outcomes."""
+        return len(self.outcomes)
+
+    @property
+    def n_failed(self) -> int:
+        """Number of failed materialized cases."""
+        return len(self.failures)
 
 
 @dataclass(frozen=True)
@@ -399,6 +542,156 @@ def external_population_case_to_fmu_case(
     )
 
 
+def external_population_case_to_om_case(
+    case: ExternalPopulationCase,
+    *,
+    model_class: str,
+    variables: Sequence[OMVariableRequest | str],
+    time_unit: str | None = None,
+    use_modelica_default_units: bool = False,
+    working_directory: str | Path | None = None,
+    result_file_stem: str | None = None,
+    cybsim_package: str | Path | None = None,
+    load_cybsim: bool = True,
+    require_class_exists: bool = True,
+    query_variable_metadata: bool = False,
+) -> OMExternalCaseSpec:
+    """Map one materialized case to a direct OM case spec without execution."""
+    return OMExternalCaseSpec(
+        case_id=case.case_id,
+        modelica_class=model_class,
+        variables=variables,
+        start_time=case.start_time,
+        stop_time=case.stop_time,
+        output_interval=case.output_interval,
+        output_times=case.output_times,
+        number_of_intervals=case.number_of_intervals,
+        time_unit=time_unit,
+        parameter_overrides=case.parameter_overrides,
+        start_value_overrides=case.start_value_overrides,
+        backend_options=case.backend_options,
+        working_directory=working_directory,
+        result_file_stem=result_file_stem,
+        cybsim_package=cybsim_package,
+        load_cybsim=load_cybsim,
+        require_class_exists=require_class_exists,
+        query_variable_metadata=query_variable_metadata,
+        use_modelica_default_units=use_modelica_default_units,
+        label=case.case_id,
+        metadata=case.metadata,
+        provenance=case.provenance,
+    )
+
+
+def external_stochastic_plan_to_fmu_batch(
+    plan: ExternalStochasticExecutionPlan,
+) -> ExternalBatchSpec:
+    """Lower a stochastic execution plan to an explicit FMU batch."""
+    _require_plan_backend(plan, "fmu")
+    assert plan.fmu_path is not None
+    cases = tuple(
+        external_population_case_to_fmu_case(
+            case,
+            fmu_path=plan.fmu_path,
+            require_exists=plan.fmu_require_exists,
+        )
+        for case in plan.materialization.cases
+    )
+    return ExternalBatchSpec(
+        cases=cases,
+        batch_id=plan.batch_id,
+        label=plan.label,
+        metadata=_plan_metadata(plan),
+        provenance=_plan_provenance(plan),
+        execution_policy=plan.fmu_execution_policy,
+        shared_backend_options=plan.shared_backend_options,
+    )
+
+
+def external_stochastic_plan_to_om_batch(
+    plan: ExternalStochasticExecutionPlan,
+) -> OMExternalBatchSpec:
+    """Lower a stochastic execution plan to an explicit Direct OM batch."""
+    _require_plan_backend(plan, "direct_om")
+    assert plan.om_model_class is not None
+    cases = tuple(
+        external_population_case_to_om_case(
+            case,
+            model_class=plan.om_model_class,
+            variables=plan.om_variables,
+            time_unit=plan.om_time_unit,
+            use_modelica_default_units=plan.om_use_modelica_default_units,
+            cybsim_package=plan.om_cybsim_package,
+            load_cybsim=plan.om_load_cybsim,
+            require_class_exists=plan.om_require_class_exists,
+            query_variable_metadata=plan.om_query_variable_metadata,
+        )
+        for case in plan.materialization.cases
+    )
+    return OMExternalBatchSpec(
+        cases=cases,
+        batch_id=plan.batch_id,
+        label=plan.label,
+        working_directory_root=plan.om_working_directory_root,
+        execution_policy=plan.om_execution_policy,
+        shared_backend_options=plan.shared_backend_options,
+        metadata=_plan_metadata(plan),
+        provenance=_plan_provenance(plan),
+    )
+
+
+def run_external_stochastic_population(
+    plan: ExternalStochasticExecutionPlan,
+    *,
+    fmu_runner: ExternalCaseRunner | None = None,
+    om_runner: OMExternalRunner | None = None,
+    om_backend: Any | None = None,
+) -> ExternalStochasticExecutionResult:
+    """Execute a materialized stochastic population through explicit runners."""
+    if not isinstance(plan, ExternalStochasticExecutionPlan):
+        raise TypeError("plan must be an ExternalStochasticExecutionPlan.")
+    if plan.backend == "fmu":
+        batch = external_stochastic_plan_to_fmu_batch(plan)
+        case_by_id = _materialized_cases_by_id(plan)
+
+        def run_case(external_case: ExternalCaseSpec) -> ExternalSimulationOutcome:
+            run = fmu_runner or run_fmu_external_case
+            outcome = run(external_case)
+            materialized = case_by_id[str(external_case.case_id)]
+            return _outcome_with_stochastic_case(
+                outcome,
+                plan=plan,
+                case=materialized,
+                backend="fmu",
+            )
+
+        return _stochastic_result_from_fmu_batch(
+            plan,
+            run_external_batch(batch, runner=run_case),
+        )
+    batch = external_stochastic_plan_to_om_batch(plan)
+    case_by_id = _materialized_cases_by_id(plan)
+    runner = None
+    if om_runner is not None:
+
+        def run_om_request(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+            outcome = om_runner(request)
+            materialized = case_by_id[str(request.metadata["case_id"])]
+            return _outcome_with_stochastic_case(
+                outcome,
+                plan=plan,
+                case=materialized,
+                backend="direct_om",
+            )
+
+        runner = run_om_request
+
+    return _stochastic_result_from_om_batch(
+        plan,
+        run_om_external_batch(batch, runner=runner, backend=om_backend),
+    )
+
+
 def external_population_case_to_om_request(
     case: ExternalPopulationCase,
     *,
@@ -444,6 +737,271 @@ def external_population_case_to_om_request(
         metadata=case.metadata,
         provenance=case.provenance,
         label=case.case_id,
+    )
+
+
+def _require_plan_backend(
+    plan: ExternalStochasticExecutionPlan,
+    backend: ExternalStochasticExecutionBackend,
+) -> None:
+    if not isinstance(plan, ExternalStochasticExecutionPlan):
+        raise TypeError("plan must be an ExternalStochasticExecutionPlan.")
+    if plan.backend != backend:
+        raise ExternalStochasticPopulationError(
+            f"Expected stochastic execution backend {backend!r}; got {plan.backend!r}."
+        )
+
+
+def _plan_metadata(plan: ExternalStochasticExecutionPlan) -> dict[str, Any]:
+    return {
+        **dict(plan.materialization.metadata),
+        **dict(plan.metadata),
+        "population_id": plan.materialization.population_id,
+        "population_seed": plan.materialization.seed,
+        "backend": plan.backend,
+        "n_cases": len(plan.materialization.cases),
+    }
+
+
+def _plan_provenance(plan: ExternalStochasticExecutionPlan) -> dict[str, Any]:
+    return {
+        **dict(plan.materialization.provenance),
+        **dict(plan.provenance),
+        "population_id": plan.materialization.population_id,
+        "population_seed": plan.materialization.seed,
+        "backend": plan.backend,
+        "stochastic_execution_phase": "External Layer vNext Phase 7",
+        "execution_scope": "materialized_stochastic_population",
+        "materialization_is_immutable": True,
+    }
+
+
+def _materialized_cases_by_id(
+    plan: ExternalStochasticExecutionPlan,
+) -> dict[str, ExternalPopulationCase]:
+    return {case.case_id: case for case in plan.materialization.cases}
+
+
+def _materialized_case_for_failure(
+    plan: ExternalStochasticExecutionPlan,
+    *,
+    case_id: str | None,
+    case_index: int,
+) -> ExternalPopulationCase:
+    if case_id is not None:
+        case = _materialized_cases_by_id(plan).get(str(case_id))
+        if case is not None:
+            return case
+    return plan.materialization.cases[int(case_index)]
+
+
+def _outcome_with_stochastic_case(
+    outcome: ExternalSimulationOutcome,
+    *,
+    plan: ExternalStochasticExecutionPlan,
+    case: ExternalPopulationCase,
+    backend: ExternalStochasticExecutionBackend,
+) -> ExternalSimulationOutcome:
+    case_metadata = _stochastic_case_metadata(case)
+    provenance = dict(outcome.provenance)
+    embedded_spec = provenance.get("spec", {})
+    if isinstance(embedded_spec, Mapping):
+        embedded_spec = dict(embedded_spec)
+    else:
+        embedded_spec = {}
+    embedded_spec.setdefault("case_metadata", case_metadata)
+    provenance.update(
+        {
+            "spec": embedded_spec,
+            "case_id": case.case_id,
+            "population_id": case.population_id,
+            "subject_id": case.subject_id,
+            "subject_index": case.subject_index,
+            "population_seed": plan.materialization.seed,
+            "subject_seed": case.subject_seed,
+            "case_metadata": case_metadata,
+            "stochastic_backend": backend,
+            "stochastic_execution_phase": "External Layer vNext Phase 7",
+        }
+    )
+    return replace(outcome, provenance=provenance)
+
+
+def _stochastic_case_metadata(case: ExternalPopulationCase) -> dict[str, Any]:
+    return {
+        **dict(case.metadata),
+        "population_id": case.population_id,
+        "subject_id": case.subject_id,
+        "subject_index": case.subject_index,
+        "subject_seed": case.subject_seed,
+        "case_id": case.case_id,
+        "covariates": dict(case.covariates),
+        "sampled_random_variables": dict(case.sampled_variables),
+        "parameter_overrides": dict(case.parameter_overrides),
+        "start_value_overrides": dict(case.start_value_overrides),
+    }
+
+
+def _stochastic_result_from_fmu_batch(
+    plan: ExternalStochasticExecutionPlan,
+    batch: ExternalBatchResult,
+) -> ExternalStochasticExecutionResult:
+    outcomes = tuple(
+        _maybe_outcome_with_stochastic_case(outcome, plan=plan, backend="fmu")
+        for outcome in batch.outcomes
+    )
+    failures = tuple(_stochastic_failure_from_fmu_failure(plan, failure) for failure in batch.failures)
+    return ExternalStochasticExecutionResult(
+        plan=plan,
+        outcomes=outcomes,
+        failures=failures,
+        case_order=tuple(str(case_id) for case_id in batch.case_order),
+        diagnostics=_result_diagnostics(batch.diagnostics, outcomes),
+        metadata={
+            **_plan_metadata(plan),
+            "n_success": len(outcomes),
+            "n_failed": len(failures),
+        },
+        provenance={
+            **_plan_provenance(plan),
+            **dict(batch.provenance),
+            "backend_result_type": "ExternalBatchResult",
+        },
+    )
+
+
+def _stochastic_result_from_om_batch(
+    plan: ExternalStochasticExecutionPlan,
+    batch: OMExternalBatchResult,
+) -> ExternalStochasticExecutionResult:
+    outcomes = tuple(
+        _maybe_outcome_with_stochastic_case(outcome, plan=plan, backend="direct_om")
+        for outcome in batch.outcomes
+    )
+    failures = tuple(_stochastic_failure_from_om_failure(plan, failure) for failure in batch.failed_cases)
+    return ExternalStochasticExecutionResult(
+        plan=plan,
+        outcomes=outcomes,
+        failures=failures,
+        case_order=tuple(batch.case_order),
+        diagnostics=tuple(_external_diagnostic_from_any(item) for item in batch.diagnostics),
+        metadata={
+            **_plan_metadata(plan),
+            "n_success": len(outcomes),
+            "n_failed": len(failures),
+        },
+        provenance={
+            **_plan_provenance(plan),
+            **dict(batch.provenance),
+            "backend_result_type": "OMExternalBatchResult",
+        },
+    )
+
+
+def _maybe_outcome_with_stochastic_case(
+    outcome: ExternalSimulationOutcome,
+    *,
+    plan: ExternalStochasticExecutionPlan,
+    backend: ExternalStochasticExecutionBackend,
+) -> ExternalSimulationOutcome:
+    case_id = _outcome_case_id(outcome)
+    if case_id is None:
+        return outcome
+    case = _materialized_cases_by_id(plan).get(case_id)
+    if case is None:
+        return outcome
+    return _outcome_with_stochastic_case(outcome, plan=plan, case=case, backend=backend)
+
+
+def _outcome_case_id(outcome: ExternalSimulationOutcome) -> str | None:
+    for source in (
+        outcome.provenance,
+        outcome.provenance.get("case_metadata", {}),
+        outcome.provenance.get("spec", {}),
+    ):
+        if isinstance(source, Mapping) and source.get("case_id") is not None:
+            return str(source["case_id"])
+    return None
+
+
+def _stochastic_failure_from_fmu_failure(
+    plan: ExternalStochasticExecutionPlan,
+    failure: ExternalFailedCase,
+) -> ExternalStochasticFailedCase:
+    case = _materialized_case_for_failure(
+        plan,
+        case_id=None if failure.case_id is None else str(failure.case_id),
+        case_index=failure.case_index,
+    )
+    return ExternalStochasticFailedCase(
+        case_index=failure.case_index,
+        case_id=case.case_id,
+        materialized_case=case,
+        backend="fmu",
+        backend_case=failure.case,
+        exception_type=failure.exception_type,
+        error_message=failure.error_message,
+        diagnostics=tuple(failure.diagnostics),
+        metadata={**_stochastic_case_metadata(case), **dict(failure.metadata)},
+        provenance={
+            **dict(case.provenance),
+            **dict(failure.provenance),
+            "stochastic_execution_phase": "External Layer vNext Phase 7",
+            "stochastic_backend": "fmu",
+        },
+    )
+
+
+def _stochastic_failure_from_om_failure(
+    plan: ExternalStochasticExecutionPlan,
+    failure: OMExternalFailedCase,
+) -> ExternalStochasticFailedCase:
+    case = _materialized_case_for_failure(
+        plan,
+        case_id=failure.case_id,
+        case_index=failure.case_index,
+    )
+    return ExternalStochasticFailedCase(
+        case_index=failure.case_index,
+        case_id=case.case_id,
+        materialized_case=case,
+        backend="direct_om",
+        backend_case=failure.case,
+        exception_type=failure.exception_type,
+        error_message=failure.error_message,
+        diagnostics=tuple(_external_diagnostic_from_any(item) for item in failure.diagnostics),
+        metadata={**_stochastic_case_metadata(case), **dict(failure.metadata), **dict(failure.case.metadata)},
+        provenance={
+            **dict(case.provenance),
+            **dict(failure.provenance),
+            "stochastic_execution_phase": "External Layer vNext Phase 7",
+            "stochastic_backend": "direct_om",
+        },
+    )
+
+
+def _result_diagnostics(
+    batch_diagnostics: Sequence[Any],
+    outcomes: Sequence[ExternalSimulationOutcome],
+) -> tuple[ExternalDiagnostic, ...]:
+    diagnostics = [_external_diagnostic_from_any(item) for item in batch_diagnostics]
+    diagnostics.extend(diagnostic for outcome in outcomes for diagnostic in outcome.diagnostics)
+    return tuple(diagnostics)
+
+
+def _external_diagnostic_from_any(item: Any) -> ExternalDiagnostic:
+    if isinstance(item, ExternalDiagnostic):
+        return item
+    severity = getattr(item, "severity", "error")
+    if severity not in {"info", "warning", "error"}:
+        severity = "error"
+    return ExternalDiagnostic(
+        message=str(getattr(item, "message", item)),
+        severity=severity,
+        backend=getattr(item, "backend", None),
+        source=getattr(item, "source", None),
+        exception_type=getattr(item, "exception_type", None),
+        exception_message=getattr(item, "exception_message", None),
     )
 
 
@@ -680,9 +1238,17 @@ __all__ = [
     "ExternalPopulationSubject",
     "ExternalRandomVariable",
     "ExternalStartValueRule",
+    "ExternalStochasticExecutionBackend",
+    "ExternalStochasticExecutionPlan",
+    "ExternalStochasticExecutionResult",
+    "ExternalStochasticFailedCase",
     "ExternalStochasticPopulationError",
     "ExternalStochasticPopulationSpec",
     "external_population_case_to_fmu_case",
+    "external_population_case_to_om_case",
     "external_population_case_to_om_request",
+    "external_stochastic_plan_to_fmu_batch",
+    "external_stochastic_plan_to_om_batch",
     "materialize_external_stochastic_population",
+    "run_external_stochastic_population",
 ]

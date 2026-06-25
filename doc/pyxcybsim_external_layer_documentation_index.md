@@ -59,7 +59,7 @@ Operational and unrelated documentation inspected for context:
 | Direct OM metadata/result extraction | `doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md` | current technical design | Phase 22G with Phase 22H/22I notes | Authority for direct OM metadata/provenance design. Phase 22H implemented the conservative subset; result-file parsing remains secondary/deferred. |
 | Direct OM options/input/batch design | `doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md` | current technical design | Phase 22I with Phase 30A implementation note | Design authority for direct OM safe options, case/batch semantics, result-file collision policy, timeout policy, input trajectories, and parallel safety. Phase 30A implemented the safe sequential case/batch subset in `core.models_mo.om_external_runner`; input trajectories, external tables, timeout enforcement, and parallel execution remain deferred. |
 | External population/ensemble | `doc/pyxcybsim_external_population_ensemble_design.md` | historical phase design still useful for traceability | Phases 16-17 | Earlier deterministic population/ensemble design implemented by `core.models_mo.external_population`. Still useful background for Phase 24 stochastic population materialization. |
-| External stochastic population | `doc/pyxcybsim_external_stochastic_population_design.md` | current technical design | Phases 23-24, with Phase 25/27 and vNext Phase 6 cross-references | Authority for materialization-first stochastic population contracts and Phase 6 real-execution design. Phase 24 prototype is complete; Phase 6 defines the future fake-first execution/result/failure boundary, while runtime implementation remains deferred to Phase 7. |
+| External stochastic population | `doc/pyxcybsim_external_stochastic_population_design.md` | current technical design | Phases 23-24, with Phase 25/27 and vNext Phase 6/7 cross-references | Authority for materialization-first stochastic population contracts and real-execution design/prototype. Phase 24 materialization is complete; Phase 6 defines the execution/result/failure boundary; Phase 7 implements the fake-first Python API prototype while mandatory real backend validation remains deferred. |
 | External PKNCA/NONMEM table-only export | `doc/pyxcybsim_external_pknca_nonmem_export_design.md` | current technical design | Phases 25-26, with Phase 27 and vNext Phase 5 cross-references | Authority for table-only PKNCA/NONMEM export. Phase 26 implemented table builders/writers; vNext Phase 5 added schema metadata, collision diagnostics, and deterministic export/dose-table ambiguity rejection. R/PKNCA execution, NONMEM control streams, NONMEM execution, and result parsing remain deferred. |
 | External `.experimentspec` integration | `doc/pyxcybsim_external_experimentspec_integration_design.md` | current technical design | Phases 27-29 | Authority for the external `VERSION: 1.1` branch, parser/IR/validation prototype, and explicit single-run execution prototype. Confirms Phase 30 can demonstrate the explicit path without internal scenario conversion. |
 | External dataset bridge | `doc/pyxcybsim_external_dataset_bridge_design.md` | current technical design | Phases 18-20, with Phase 21/22B notes | Authority for mapping external outcomes/batches into explicit long/wide tables and bridge artifacts. It is not a scenario-result converter. |
@@ -89,14 +89,14 @@ Operational and unrelated documentation inspected for context:
 
 ## Current Deferred Debt
 
-The following debt is documented and non-blocking after Phase 6:
+The following debt is documented and non-blocking after Phase 7:
 
 - timeout policy;
 - direct OM input trajectory real-backend hardening;
 - broader external input tables;
 - broader `CombiTimeTable` workflows;
 - direct OM parallel safety;
-- real stochastic execution prototype;
+- optional real stochastic backend smoke/declarative exposure;
 - R/PKNCA execution;
 - NONMEM control streams, execution, and result parsing;
 - export hardening;
@@ -130,9 +130,10 @@ optional real-runtime evidence for that W6 table-first `.experimentspec` path.
 Phase 6 documented how already materialized stochastic external populations
 should execute later through explicit FMU or Direct OM runner primitives while
 preserving case order, seed provenance, partial-failure diagnostics, and
-dataset/export/metrics boundaries. The remaining direct OM debt is timeout
-enforcement, broader external tables, and any future real process-isolated
-parallel execution.
+dataset/export/metrics boundaries. Phase 7 implemented that fake-first Python
+API prototype with FMU and Direct OM runner injection. The remaining direct OM
+debt is timeout enforcement, broader external tables, and any future real
+process-isolated parallel execution.
 
 Primary debt references:
 

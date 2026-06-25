@@ -214,6 +214,15 @@ provenance, report per-case failures separately from successful
 external dataset bridge. Dataset, export, and metrics layers remain downstream
 consumers; they do not own stochastic execution.
 
+External Layer vNext Phase 7 implements that fake-first Python API prototype.
+`ExternalStochasticExecutionPlan` lowers an immutable materialization to either
+FMU `ExternalCaseSpec`/`ExternalBatchSpec` values or Direct OM
+`OMExternalCaseSpec`/`OMExternalBatchSpec` values, then
+`run_external_stochastic_population(...)` executes through explicit runner
+injection. Successes remain `ExternalSimulationOutcome` values and failures are
+reported as `ExternalStochasticFailedCase` records. Ordinary validation remains
+fake-first; real FMU/OpenModelica smoke coverage is optional future work.
+
 ## 6. Table-Only PKNCA/NONMEM Exports
 
 `core.models_mo.external_pk_exports` provides table-only pharmacometric export
@@ -362,8 +371,9 @@ Current limitations are part of the user-facing contract:
 - generated analytic wrappers are not automatically registered, bound, or
   treated as production/default runtime paths;
 - direct OM parallel execution is not implemented;
-- real stochastic execution prototype is not implemented; Phase 6 is design
-  only;
+- real stochastic execution has a fake-first Python API prototype, but
+  mandatory real backend execution and declarative `.experimentspec` exposure
+  are not implemented;
 - R/PKNCA execution is not implemented;
 - NONMEM execution, control-stream generation, and result parsing are not
   implemented;

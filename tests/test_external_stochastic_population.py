@@ -7,19 +7,32 @@ from pathlib import Path
 
 import pytest
 
+from core.models_mo.external_adapter import ExternalModelRef, ExternalSimulationOutcome, ExternalVariableRef
+from core.models_mo.external_dataset_bridge import (
+    ExternalDatasetBridgeSpec,
+    ExternalIdentityBridgeSpec,
+    ExternalVariableBridgeSpec,
+    external_outcomes_to_bridged_long_dataframe,
+)
 from core.models_mo.external_population import ExternalCovariateSpec
-from core.models_mo.external_runner import ExternalCaseSpec
+from core.models_mo.external_runner import ExternalCaseSpec, ExternalExecutionPolicy
 from core.models_mo.external_stochastic_population import (
     ExternalParameterRule,
     ExternalPopulationSamplingSpec,
     ExternalRandomVariable,
     ExternalStartValueRule,
+    ExternalStochasticExecutionPlan,
     ExternalStochasticPopulationError,
     ExternalStochasticPopulationSpec,
     external_population_case_to_fmu_case,
+    external_population_case_to_om_case,
     external_population_case_to_om_request,
+    external_stochastic_plan_to_fmu_batch,
+    external_stochastic_plan_to_om_batch,
     materialize_external_stochastic_population,
+    run_external_stochastic_population,
 )
+from core.models_mo.om_external_runner import OMExternalCaseSpec, OMExternalExecutionPolicy
 from core.models_mo.om_runtime import OMSimulationRequest, OMVariableRequest
 
 pytestmark = pytest.mark.sandbox
@@ -87,6 +100,37 @@ def _snapshot(spec: ExternalStochasticPopulationSpec):
             case.start_value_overrides["score0"],
         )
         for case in materialization.cases
+    )
+
+
+def _fake_outcome(
+    case_id: str,
+    *,
+    backend_family: str = "fmu",
+    backend_name: str = "fake-fmu",
+) -> ExternalSimulationOutcome:
+    model = ExternalModelRef(name="Demo.Model", backend_family=backend_family)  # type: ignore[arg-type]
+    return ExternalSimulationOutcome(
+        t=(0.0, 0.5, 1.0),
+        values={"x": (1.0, 0.8, 0.6)},
+        variables=(ExternalVariableRef(external_name="x", name="x", role="output", unit="mg"),),
+        model=model,
+        backend_name=backend_name,
+        provenance={"case_id": case_id, "backend_source": "unit-test"},
+    )
+
+
+def _bridge_spec() -> ExternalDatasetBridgeSpec:
+    return ExternalDatasetBridgeSpec(
+        variables=(
+            ExternalVariableBridgeSpec(
+                external_name="x",
+                target_name="CENTRAL",
+                role="observable",
+            ),
+        ),
+        identity=ExternalIdentityBridgeSpec(id_from_metadata="case_id"),
+        metadata_columns=("population_id", "subject_id", "population_seed", "subject_seed"),
     )
 
 
@@ -267,6 +311,179 @@ def test_materialized_case_maps_to_fmu_external_case(tmp_path):
     assert dict(case.parameter_overrides) == dict(materialization.cases[0].parameter_overrides)
     assert dict(case.start_value_overrides) == dict(materialization.cases[0].start_value_overrides)
     assert case.case_metadata["population_id"] == "pop-a"
+
+
+def test_stochastic_fmu_execution_runs_ordered_cases_and_bridges_successes(tmp_path):
+    materialization = materialize_external_stochastic_population(_spec())
+    fmu_path = tmp_path / "demo.fmu"
+    fmu_path.write_bytes(b"placeholder")
+    plan = ExternalStochasticExecutionPlan(
+        materialization=materialization,
+        backend="fmu",
+        fmu_path=fmu_path,
+    )
+    batch = external_stochastic_plan_to_fmu_batch(plan)
+
+    assert [case.case_id for case in batch.cases] == [case.case_id for case in materialization.cases]
+    assert batch.provenance["stochastic_execution_phase"] == "External Layer vNext Phase 7"
+
+    calls: list[str | None] = []
+
+    def fake_runner(case: ExternalCaseSpec) -> ExternalSimulationOutcome:
+        calls.append(case.case_id)
+        assert case.case_metadata["population_id"] == "pop-a"
+        assert "subject_seed" in case.case_metadata
+        return _fake_outcome(str(case.case_id))
+
+    result = run_external_stochastic_population(plan, fmu_runner=fake_runner)
+
+    assert result.ok
+    assert result.n_cases == 3
+    assert result.n_success == 3
+    assert result.n_failed == 0
+    assert calls == [case.case_id for case in materialization.cases]
+    assert result.case_order == tuple(case.case_id for case in materialization.cases)
+    assert result.outcomes[0].provenance["case_metadata"]["population_id"] == "pop-a"
+    assert result.outcomes[0].provenance["case_metadata"]["subject_id"] == "pop-a__subject-001"
+    assert result.outcomes[0].provenance["population_seed"] == 123
+
+    bridged = external_outcomes_to_bridged_long_dataframe(result.outcomes, _bridge_spec())
+
+    assert bridged["ID"].drop_duplicates().tolist() == [
+        "pop-a__subject-001__case-001",
+        "pop-a__subject-002__case-001",
+        "pop-a__subject-003__case-001",
+    ]
+    assert bridged["population_id"].unique().tolist() == ["pop-a"]
+    assert bridged["subject_seed"].nunique() == 3
+
+
+def test_stochastic_fmu_execution_collects_partial_failures_when_not_fail_fast(tmp_path):
+    materialization = materialize_external_stochastic_population(_spec())
+    fmu_path = tmp_path / "demo.fmu"
+    fmu_path.write_bytes(b"placeholder")
+    plan = ExternalStochasticExecutionPlan(
+        materialization=materialization,
+        backend="fmu",
+        fmu_path=fmu_path,
+        fmu_execution_policy=ExternalExecutionPolicy(fail_fast=False),
+    )
+    calls: list[str | None] = []
+
+    def fake_runner(case: ExternalCaseSpec) -> ExternalSimulationOutcome:
+        calls.append(case.case_id)
+        if case.case_id == "pop-a__subject-002__case-001":
+            raise RuntimeError("synthetic stochastic failure")
+        return _fake_outcome(str(case.case_id))
+
+    result = run_external_stochastic_population(plan, fmu_runner=fake_runner)
+
+    assert not result.ok
+    assert calls == [case.case_id for case in materialization.cases]
+    assert [outcome.provenance["case_id"] for outcome in result.outcomes] == [
+        "pop-a__subject-001__case-001",
+        "pop-a__subject-003__case-001",
+    ]
+    assert len(result.failures) == 1
+    failure = result.failures[0]
+    assert failure.case_index == 1
+    assert failure.case_id == "pop-a__subject-002__case-001"
+    assert failure.backend == "fmu"
+    assert failure.exception_type == "RuntimeError"
+    assert failure.metadata["population_id"] == "pop-a"
+    assert failure.metadata["subject_id"] == "pop-a__subject-002"
+    assert result.case_order == tuple(case.case_id for case in materialization.cases)
+
+
+def test_stochastic_fmu_execution_fail_fast_stops_after_first_failure(tmp_path):
+    materialization = materialize_external_stochastic_population(_spec())
+    fmu_path = tmp_path / "demo.fmu"
+    fmu_path.write_bytes(b"placeholder")
+    plan = ExternalStochasticExecutionPlan(
+        materialization=materialization,
+        backend="fmu",
+        fmu_path=fmu_path,
+        fmu_execution_policy=ExternalExecutionPolicy(fail_fast=True),
+    )
+    calls: list[str | None] = []
+
+    def fake_runner(case: ExternalCaseSpec) -> ExternalSimulationOutcome:
+        calls.append(case.case_id)
+        if case.case_id == "pop-a__subject-002__case-001":
+            raise RuntimeError("stop here")
+        return _fake_outcome(str(case.case_id))
+
+    result = run_external_stochastic_population(plan, fmu_runner=fake_runner)
+
+    assert calls == ["pop-a__subject-001__case-001", "pop-a__subject-002__case-001"]
+    assert result.n_success == 1
+    assert result.n_failed == 1
+    assert result.case_order == tuple(case.case_id for case in materialization.cases)
+
+
+def test_materialized_case_maps_to_direct_om_case_and_fake_batch_execution():
+    materialization = materialize_external_stochastic_population(_spec())
+    first_case = external_population_case_to_om_case(
+        materialization.cases[0],
+        model_class="Demo.Model",
+        variables=(OMVariableRequest(name="x", alias="x"),),
+        load_cybsim=False,
+        require_class_exists=False,
+    )
+
+    assert isinstance(first_case, OMExternalCaseSpec)
+    assert first_case.case_id == "pop-a__subject-001__case-001"
+    assert first_case.modelica_class == "Demo.Model"
+    assert first_case.metadata["population_id"] == "pop-a"
+    assert dict(first_case.parameter_overrides) == dict(materialization.cases[0].parameter_overrides)
+
+    plan = ExternalStochasticExecutionPlan(
+        materialization=materialization,
+        backend="direct_om",
+        om_model_class="Demo.Model",
+        om_variables=(OMVariableRequest(name="x", alias="x"),),
+        om_load_cybsim=False,
+        om_require_class_exists=False,
+        om_execution_policy=OMExternalExecutionPolicy(fail_fast=False),
+    )
+    batch = external_stochastic_plan_to_om_batch(plan)
+    assert [case.case_id for case in batch.cases] == [case.case_id for case in materialization.cases]
+
+    calls: list[str] = []
+
+    def fake_runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+        calls.append(str(request.metadata["case_id"]))
+        assert request.metadata["population_id"] == "pop-a"
+        return _fake_outcome(
+            str(request.metadata["case_id"]),
+            backend_family="openmodelica",
+            backend_name="fake-om",
+        )
+
+    result = run_external_stochastic_population(plan, om_runner=fake_runner)
+
+    assert result.ok
+    assert calls == [case.case_id for case in materialization.cases]
+    assert result.outcomes[0].backend_name == "fake-om"
+    assert result.outcomes[0].provenance["case_metadata"]["subject_id"] == "pop-a__subject-001"
+    assert result.provenance["backend_result_type"] == "OMExternalBatchResult"
+
+
+def test_stochastic_execution_plan_rejects_missing_backend_requirements():
+    materialization = materialize_external_stochastic_population(_spec())
+
+    with pytest.raises(ExternalStochasticPopulationError, match="fmu_path"):
+        ExternalStochasticExecutionPlan(materialization=materialization, backend="fmu")
+
+    with pytest.raises(ExternalStochasticPopulationError, match="om_model_class"):
+        ExternalStochasticExecutionPlan(materialization=materialization, backend="direct_om")
+
+    with pytest.raises(ExternalStochasticPopulationError, match="om_variables"):
+        ExternalStochasticExecutionPlan(
+            materialization=materialization,
+            backend="direct_om",
+            om_model_class="Demo.Model",
+        )
 
 
 def test_materialized_case_maps_to_single_om_request_without_execution():

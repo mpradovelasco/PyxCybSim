@@ -878,8 +878,39 @@ Explicit exclusions:
 
 Type: prototype phase; cross-backend; fake-first.
 
+Status: implemented as a fake-first Python API prototype.
+
 Objective: execute materialized external population cases through explicit
 external runners, with fake tests first and optional marked backend smoke.
+
+Phase 7 implementation outcome:
+
+- adds minimal stochastic execution plan/result/failure artifacts in
+  `core.models_mo.external_stochastic_population`;
+- lowers ordered materialized population cases to existing FMU
+  `ExternalBatchSpec`/`ExternalCaseSpec` runner primitives;
+- lowers ordered materialized population cases to Direct OM
+  `OMExternalBatchSpec`/`OMExternalCaseSpec` runner primitives;
+- executes both backend families only through explicit runner injection or
+  existing explicit backend runners;
+- preserves deterministic `case_order`, `case_id`, `population_id`,
+  `subject_id`, population/subject seeds, covariates, sampled random variables,
+  parameter overrides, start-value overrides, metadata, and provenance on
+  successes and failures;
+- records partial failures as `ExternalStochasticFailedCase` records and keeps
+  failures out of fake `ExternalSimulationOutcome` rows;
+- proves successful outcomes can flow to the existing external dataset bridge
+  without moving dataset/export/metrics logic into execution;
+- keeps ordinary validation fake-first and does not require real FMU,
+  OpenModelica, R/PKNCA, or NONMEM execution.
+
+Explicit exclusions:
+
+- no `.experimentspec` syntax expansion;
+- no Direct OM parallel execution;
+- no mandatory real backend smoke;
+- no R/PKNCA or NONMEM execution;
+- no dose-table-as-solver-input conversion.
 
 ### External Layer vNext Phase 8 - Optional R/PKNCA Execution Bridge Design
 
@@ -964,16 +995,16 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to External Layer vNext Phase 7 - Real Stochastic Execution
-Prototype.
+Decision: continue to External Layer vNext Phase 8 - Optional R/PKNCA
+Execution Bridge Design.
 
-Rationale: Phase 6 records the execution semantics for already materialized
-stochastic external populations without changing materialization or downstream
-dataset/export/metrics boundaries. The next safe step is a fake-first prototype
-that adds minimal explicit execution/result/failure artifacts, lowers ordered
-materialized cases to existing FMU and/or Direct OM runner primitives, and
-validates deterministic ordering, seed provenance, backend capability checks,
-and partial-failure behavior before any optional real backend smoke.
+Rationale: Phase 7 closes the fake-first stochastic execution prototype over
+already materialized populations and keeps downstream data flow through the
+existing external dataset bridge. The next roadmap item is runtime-specific
+design for optional R/PKNCA execution over table-only export artifacts. That
+work should remain design-only until environment discovery, R session
+lifecycle, package availability, error mapping, output schema, and table-only
+input contracts are explicit.
 
-Recommended next phase: External Layer vNext Phase 7 - Real Stochastic
-Execution Prototype.
+Recommended next phase: External Layer vNext Phase 8 - Optional R/PKNCA
+Execution Bridge Design.

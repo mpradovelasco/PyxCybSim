@@ -867,3 +867,61 @@ Execution Prototype. The prototype should be fake-first, preserve the
 materialization contract, and introduce only the minimal execution/result
 artifacts needed to run ordered materialized cases through explicit FMU and/or
 Direct OM runner injections.
+
+## External Layer vNext Phase 7 Real Stochastic Execution Prototype
+
+Phase 7 implements the fake-first prototype described above in
+`core.models_mo.external_stochastic_population`.
+
+Implemented prototype surface:
+
+- `ExternalStochasticExecutionPlan`;
+- `ExternalStochasticExecutionResult`;
+- `ExternalStochasticFailedCase`;
+- `external_population_case_to_om_case(...)`;
+- `external_stochastic_plan_to_fmu_batch(...)`;
+- `external_stochastic_plan_to_om_batch(...)`;
+- `run_external_stochastic_population(...)`.
+
+The prototype keeps `ExternalPopulationMaterialization` immutable and does not
+add execution methods to materialization records. Instead, callers construct an
+explicit execution plan over a materialization and select either `fmu` or
+`direct_om`.
+
+FMU execution lowers ordered materialized cases to `ExternalCaseSpec` values and
+uses the existing `run_external_batch(...)` runner-injection path. Direct OM
+execution lowers ordered materialized cases to `OMExternalCaseSpec` values and
+uses the existing sequential `run_om_external_batch(...)` runner-injection path.
+Ordinary sandbox coverage uses fake runners only.
+
+Success semantics:
+
+- each successful run returns an `ExternalSimulationOutcome`;
+- outcome provenance is augmented with `case_id`, `population_id`,
+  `subject_id`, `subject_index`, `population_seed`, `subject_seed`, and
+  `case_metadata`;
+- existing external dataset bridge functions can consume the successful
+  outcomes without knowing about stochastic execution internals.
+
+Failure semantics:
+
+- per-case failures become `ExternalStochasticFailedCase` records;
+- failures preserve the materialized case, backend case, case index, case id,
+  backend family, exception details, diagnostics, metadata, and provenance;
+- failed cases are not converted into fake successful outcome rows;
+- `fail_fast=False` continues after isolated case failures, while
+  `fail_fast=True` stops after the first failure and still preserves full
+  declared `case_order`.
+
+Deferred after Phase 7:
+
+- mandatory real FMU/OpenModelica validation;
+- Direct OM parallel execution;
+- Direct OM stochastic input trajectories;
+- `.experimentspec` population-execution syntax;
+- R/PKNCA execution;
+- NONMEM execution, control streams, or result parsing;
+- implicit unit conversion or dose-table-as-solver-input conversion.
+
+Recommended next phase: External Layer vNext Phase 8 - Optional R/PKNCA
+Execution Bridge Design.

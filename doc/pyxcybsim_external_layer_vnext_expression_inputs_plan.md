@@ -23,9 +23,10 @@ real R/PKNCA smoke, Phase 11O Direct OM real process-isolated parallel
 execution, Phase 12 CybSim/OpenModelica model knowledge design, Phase 13
 fixture-first model knowledge prototype, Phase 14 external `.experimentspec`
 expansion design, and Phase 15 external `.experimentspec` expansion prototype.
-The next recommended phase is External Layer vNext Phase 16 - Final Closure
-Audit And Handoff, and this document records a one-phase-at-a-time execution
-guard.
+The next recommended phase is External Layer vNext Phase 15W - Explicit Modelica
+Wrapper Authoring Guide. Phase 16 - Final Closure Audit And Handoff remains the
+following phase after Phase 15W, and this document records a one-phase-at-a-time
+execution guard.
 
 This plan integrates the external model expression-input proposal into the
 external layer vNext roadmap. It records the required boundary decisions for
@@ -504,6 +505,7 @@ Phase 12   CybSim/OpenModelica model knowledge design
 Phase 13   CybSim/OpenModelica model knowledge prototype
 Phase 14   External .experimentspec expansion design
 Phase 15   External .experimentspec expansion prototype
+Phase 15W  Explicit Modelica wrapper authoring guide
 Phase 16   Final closure audit and handoff
 ```
 
@@ -2127,7 +2129,7 @@ X12 intentionally does not:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase 16 - Final Closure Audit And Handoff
+External Layer vNext Phase 15W - Explicit Modelica Wrapper Authoring Guide
 ```
 
 Reason:
@@ -2141,12 +2143,22 @@ model knowledge, wrapper capability, generated-wrapper eligibility,
 PKNCA/NONMEM artifacts, Direct OM parallelism, and optional runtime evidence
 from becoming automatic runtime binding.
 
-The next item in the expanded roadmap is Phase 16, a closure audit and
-handoff. It should reconcile roadmap, debt register, documentation index,
-book-facing status, prompt handoff text, and validation evidence without
-adding runtime behavior.
+The next item in the expanded roadmap is Phase 15W, a documentation-only
+expert-facing guide for explicit Modelica wrapper authoring. It should document
+safe control routes, wrapper patterns, registry/capability metadata,
+diagnostics, validation checklists, anti-patterns, process-isolated Direct OM
+considerations, `.experimentspec` integration expectations, and prerequisites
+for any future automatic generated-wrapper binding without adding runtime
+behavior. Phase 16 remains the following closure audit and handoff phase after
+Phase 15W.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
+
+The ready-to-use Phase 15W prompt is provided by the user for this phase. After
+Phase 15W closes, restore/update section 9 so that Phase 16 - Final Closure
+Audit And Handoff is the recommended following phase.
+
+### Preserved Following-Phase Prompt After Phase 15W
 
 ```text
 Read and follow:

@@ -1,7 +1,8 @@
 # PyxCybSim External Layer Book Integration
 
 Status: current book/user-facing source material after Phase 31 and external
-layer vNext Phase 14.
+layer vNext Phase 15, with Phase 15W explicit wrapper authoring guide material
+inserted before Phase 16 closure.
 
 This document is the coherent narrative source for integrating the external
 model layer into the PyxCybSim book or technical manual. It synthesizes the
@@ -419,6 +420,14 @@ reviewable optional artifacts with X9/X10/X11/X12 evidence gates; they are not
 production defaults and are not automatically selected from
 `EXTERNAL_INPUT_TRAJECTORIES`.
 
+Phase 15W adds `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md` as
+expert-facing source material for an explicit Modelica wrapper authoring
+chapter. It consolidates the scalar override versus dynamic input boundary,
+explicit wrapper capability metadata, table-first `.experimentspec`
+expectations, diagnostics, author validation checklists, anti-patterns,
+process-isolated Direct OM considerations, and future-only generated-wrapper
+auto-binding prerequisites without changing runtime behavior.
+
 ## 10. Limitations and Future Work
 
 Current limitations are part of the user-facing contract:
@@ -468,6 +477,8 @@ The canonical future-debt record is
 For a future book source integration pass, this content can be split across:
 
 - the Modelica/external runtime chapter for FMU/FMPy and direct OM;
+- a Modelica wrapper authoring chapter or appendix sourced from
+  `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md`;
 - the experiment-spec chapter for external `.experimentspec` VERSION 1.1;
 - the datasets/metrics/export chapters for external bridge, metrics, and
   table-only pharmacometric exports;

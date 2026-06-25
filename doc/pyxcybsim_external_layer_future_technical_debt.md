@@ -1,12 +1,18 @@
 # PyxCybSim External Layer Future Technical Debt
 
 Status: current future-version debt register after External Layer vNext
-Phase 15 external `.experimentspec` expansion prototype.
+Phase 15 external `.experimentspec` expansion prototype, with Phase 15W
+explicit wrapper authoring documentation inserted before Phase 16 closure.
 
 This document records external-layer work that remains intentionally deferred.
 None of the items below were implemented in Phase 31. The current book
 documentation can proceed with these limitations because they are explicit,
 tested guardrails rather than hidden behavior.
+
+Current sequencing note: Phase 15 is completed. Phase 15W - Explicit Modelica
+Wrapper Authoring Guide is now the recommended next documentation-only phase.
+Phase 16 - Final Closure Audit And Handoff remains the following phase after
+Phase 15W.
 
 ## Debt Register
 
@@ -37,8 +43,9 @@ from before the export hardening, stochastic execution, R/PKNCA bridge design,
 fake-first R/PKNCA bridge prototype, NONMEM workflow design, fake-first NONMEM
 workflow prototype, optional real R/PKNCA smoke, optional real process-isolated
 Direct OM parallel, model knowledge design, and model knowledge prototype
-passes. After Phase 15, the current recommended next phase is Phase 16 final
-closure audit and handoff.
+passes. After Phase 15, the current recommended next phase is Phase 15W
+explicit wrapper authoring documentation, followed by Phase 16 final closure
+audit and handoff.
 
 ## Blocking Assessment After vNext Phase 9 And Roadmap Expansion
 

@@ -63,9 +63,9 @@ planning authority for the current vNext block.
 
 | Document | Classification | Use now |
 | --- | --- | --- |
-| `doc/pyxcybsim_external_layer_vnext_roadmap.md` | current vNext planning authority | Canonical phase ordering for the remaining external-layer block, including Phase 11O-16 after Phase 11R smoke. |
-| `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` | current vNext planning authority for W/X expression-input work | Canonical W0-W7 and X1-X12 status, section 9 ready-to-use next-phase prompt, and expanded remaining-roadmap guard. |
-| `doc/pyxcybsim_external_layer_future_technical_debt.md` | current future-debt authority | Canonical open-work register after Phase 14 and the expanded-roadmap audit. |
+| `doc/pyxcybsim_external_layer_vnext_roadmap.md` | current vNext planning authority | Canonical phase ordering for the remaining external-layer block, including Phase 15W before Phase 16. |
+| `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` | current vNext planning authority for W/X expression-input work | Canonical W0-W7 and X1-X12 status, Phase 15W next-phase pointer, preserved Phase 16 following-phase prompt, and expanded remaining-roadmap guard. |
+| `doc/pyxcybsim_external_layer_future_technical_debt.md` | current future-debt authority | Canonical open-work register after Phase 15 with Phase 15W documentation and Phase 16 closure still pending. |
 | `doc/pyxcybsim_external_layer_documentation_index.md` | current navigation authority | This file. It classifies which documents to read for closed-cycle status, vNext planning, implementation traceability, and pending work. |
 
 ## Current Technical Design Authorities
@@ -81,6 +81,7 @@ remain useful traceability.
 | Direct OM options/case/batch | `doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md` | implementation/technical design authority | Sequential case/batch behavior is implemented and remains the stable default; Phase 11O adds explicit optional process-isolated real parallel execution. |
 | Direct OM input trajectories | `doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md` | current vNext technical design authority | Table/input trajectories require explicit wrappers and do not imply arbitrary model input support. |
 | Direct OM wrappers and generated wrapper evidence | `doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md` | current technical design and proof record | W0-W7/X8-X12 wrapper, generated-artifact, review, and smoke evidence. Generated wrappers are not auto-registered or auto-bound. |
+| Explicit Modelica wrapper authoring | `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md` | expert-facing documentation and book-source guide | Phase 15W guide for safe explicit wrapper control routes, wrapper capability metadata, diagnostics, anti-patterns, process-isolated Direct OM considerations, `.experimentspec` relationship, and future-only automatic generated-wrapper binding prerequisites. |
 | Direct OM parallel safety | `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md` | current technical design authority | Sequential default is stable. The implemented real parallel route is opt-in and process-isolated; thread/shared-session parallelism remains rejected. |
 | CybSim/OpenModelica model knowledge | `doc/pyxcybsim_cybsim_openmodelica_model_knowledge_design.md` | current vNext technical design authority | Phase 12 design plus Phase 13 implementation status for inert model knowledge/capability descriptors. `CybSim/` is the primary read-only source repository; model knowledge, wrapper capability, and wrapper binding remain separate. |
 | External `.experimentspec` expansion | `doc/pyxcybsim_external_experimentspec_expansion_design.md` | current vNext technical design authority | Phase 14 design for optional model-knowledge references, model-bound diagnostics, explicit wrapper-spec use, table-only export preservation, and reserved generated-wrapper binding routes. It authorizes no parser/runtime behavior by itself. |
@@ -122,6 +123,7 @@ does not authorize edits to runtime code.
 | `experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py` | optional real smoke/tutorial source | X10 generated analytic wrapper runtime evidence. |
 | `experiments/tutorial/direct_om_reviewed_expression_wrapper_binding_demo.py` | optional real smoke/tutorial source | X12 reviewed-binding runtime evidence. |
 | `doc/pyxcybsim_external_layer_book_integration.md` | tutorial/book synthesis source | Coherent user-facing source for a future book/manual integration pass. |
+| `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md` | expert/book synthesis source | Phase 15W source material for a future explicit Modelica wrapper authoring chapter. |
 
 ## Historical Or Superseded Documents
 
@@ -137,7 +139,8 @@ does not authorize edits to runtime code.
 
 Pending inside the expanded current block:
 
-- Phase 16: final closure audit and handoff.
+- Phase 15W: explicit Modelica wrapper authoring guide.
+- Phase 16: final closure audit and handoff after Phase 15W.
 
 Intentionally outside the current block unless a later roadmap approves them:
 
@@ -167,7 +170,8 @@ Intentionally outside the current block unless a later roadmap approves them:
   documentation-only design.
 - Phase 15 external `.experimentspec` expansion prototype is complete as a
   fake-first parser/IR/model-bound validation/lowering provenance slice.
-- Phase 16 is the current recommended next phase.
+- Phase 15W is the current recommended next phase.
+- Phase 16 remains the following phase after Phase 15W.
 - W6/W7 do not make OpenModelica mandatory and do not broaden runtime
   behavior beyond the narrow table-first expression-input path.
 - Direct OM real parallel execution is implemented only as an opt-in

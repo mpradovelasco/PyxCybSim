@@ -1,25 +1,25 @@
 # PyxCybSim External Layer Documentation Map
 
-Status: current navigation map after External Layer vNext Phase 15 external
-`.experimentspec` expansion prototype.
+Status: current navigation map after External Layer vNext Phase 16 final
+closure audit and handoff.
 
 This file is the first document to read when deciding which external-layer
 document is authoritative. It does not replace the design documents; it
-classifies them so the closed historical cycle, current vNext planning,
+classifies them so the closed historical cycle, closed vNext planning,
 technical traceability, implementation anchors, and pending work are not
 confused.
 
 ## Current Status Snapshot
 
 - Closed historical cycle: Phases 22F-32.
-- Current vNext planning authorities:
+- Closed vNext planning authorities:
   `doc/pyxcybsim_external_layer_vnext_roadmap.md`,
   `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`,
   `doc/pyxcybsim_external_layer_future_technical_debt.md`, and this index.
-- Current recommended next phase: External Layer vNext Phase 16 - Final
-  Closure Audit And Handoff.
-- Current expanded remaining roadmap:
-  Phase 16 final closure audit and handoff.
+- Current recommended next phase: none inside the closed expanded External
+  Layer vNext block.
+- Current expanded remaining roadmap: closed by Phase 16 final closure audit
+  and handoff.
 - Current out-of-scope items for this block: PyFMI productive backend support,
   automatic generated-wrapper binding, mandatory R/PKNCA, mandatory NONMEM
   real execution, Direct OM parallel as the default route, broad
@@ -59,13 +59,13 @@ planning authority for the current vNext block.
 | `doc/pyxcybsim_external_layer_book_integration.md` | tutorial/book synthesis source | User-facing synthesis of implemented architecture, examples, limitations, and future-book placement. |
 | `MARKED_TESTS_MANIFEST.md` | test marker/status reference | Marker and optional-runtime boundary record. It distinguishes sandbox validation from optional runtime smoke coverage. |
 
-## Current vNext Authorities
+## Closed vNext Authorities
 
 | Document | Classification | Use now |
 | --- | --- | --- |
-| `doc/pyxcybsim_external_layer_vnext_roadmap.md` | current vNext planning authority | Canonical phase ordering for the remaining external-layer block, including Phase 15W before Phase 16. |
-| `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` | current vNext planning authority for W/X expression-input work | Canonical W0-W7 and X1-X12 status, Phase 15W next-phase pointer, preserved Phase 16 following-phase prompt, and expanded remaining-roadmap guard. |
-| `doc/pyxcybsim_external_layer_future_technical_debt.md` | current future-debt authority | Canonical open-work register after Phase 15 with Phase 15W documentation and Phase 16 closure still pending. |
+| `doc/pyxcybsim_external_layer_vnext_roadmap.md` | closed vNext planning authority | Canonical phase ordering and Phase 16 closure classification for the expanded external-layer block. |
+| `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` | closed vNext planning authority for W/X expression-input work | Canonical W0-W7 and X1-X12 status, Phase 16 post-closure handoff, and no-following-phase guard. |
+| `doc/pyxcybsim_external_layer_future_technical_debt.md` | current future-debt authority | Canonical open-work register after Phase 16 closure; future work requires a new explicit roadmap or task. |
 | `doc/pyxcybsim_external_layer_documentation_index.md` | current navigation authority | This file. It classifies which documents to read for closed-cycle status, vNext planning, implementation traceability, and pending work. |
 
 ## Current Technical Design Authorities
@@ -139,8 +139,7 @@ does not authorize edits to runtime code.
 
 Pending inside the expanded current block:
 
-- Phase 15W: explicit Modelica wrapper authoring guide.
-- Phase 16: final closure audit and handoff after Phase 15W.
+- None. Phase 16 closed the expanded External Layer vNext block.
 
 Intentionally outside the current block unless a later roadmap approves them:
 
@@ -170,8 +169,10 @@ Intentionally outside the current block unless a later roadmap approves them:
   documentation-only design.
 - Phase 15 external `.experimentspec` expansion prototype is complete as a
   fake-first parser/IR/model-bound validation/lowering provenance slice.
-- Phase 15W is the current recommended next phase.
-- Phase 16 remains the following phase after Phase 15W.
+- Phase 15W explicit Modelica wrapper authoring guide is complete as
+  documentation/book-source material.
+- Phase 16 final closure audit and handoff is complete. No further phase is
+  currently recommended inside this expanded vNext block.
 - W6/W7 do not make OpenModelica mandatory and do not broaden runtime
   behavior beyond the narrow table-first expression-input path.
 - Direct OM real parallel execution is implemented only as an opt-in

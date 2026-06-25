@@ -1,8 +1,7 @@
 # PyxCybSim External Layer vNext Roadmap
 
-Status: vNext roadmap after External Layer vNext Phase 15 external
-`.experimentspec` expansion prototype, with Phase 15W inserted as the next
-documentation-only phase before Phase 16.
+Status: vNext roadmap after External Layer vNext Phase 16 final closure audit
+and handoff.
 
 This document refines the future-version sequence from
 `doc/pyxcybsim_external_layer_final_handoff_report.md` and
@@ -1302,11 +1301,13 @@ generated-wrapper binding prerequisites.
 Position: after Phase 15 - external `.experimentspec` expansion prototype, and
 before Phase 16 - final closure audit and handoff.
 
-Current roadmap status:
+Status:
 
-- Phase 15 is completed.
-- The next recommended phase is now Phase 15W.
-- Phase 16 remains the following phase after Phase 15W.
+Implemented as documentation-only expert wrapper authoring guidance. Phase 15W
+created `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md` and did
+not change runtime code, parser/IR/lowering/execution behavior, tests,
+notebooks, `.experimentspec` grammar, Modelica wrapper source, generated
+artifacts, or scientific model implementations.
 
 Deliverable:
 
@@ -1332,6 +1333,8 @@ Constraints:
 
 Type: documentation and validation audit phase.
 
+Status: implemented as the final closure audit for the expanded vNext block.
+
 Objective: close the expanded vNext block by auditing roadmap, debt register,
 documentation index, book integration notes, prompt handoff text, marked tests,
 tutorials, and examples.
@@ -1341,6 +1344,42 @@ future-only. Out-of-block items include PyFMI production support, automatic
 generated-wrapper binding, mandatory NONMEM execution, mandatory R/PKNCA,
 Direct OM parallel as a default, `EXTERNAL_INPUTS` umbrella syntax, and
 discontinuous or eventful expression helpers.
+
+Closure classification:
+
+- Productive: existing external outcome adapters, table-only external dataset
+  and export artifacts, direct OM sequential case/request surfaces already
+  covered by sandbox tests, and external `.experimentspec` V1.1 behavior.
+- Opt-in productive: explicit Python APIs for Direct OM process-isolated
+  parallel execution and optional R/PKNCA execution bridge paths, when their
+  own runtime preconditions and flags are supplied.
+- Fake-first: external stochastic execution, NONMEM execution bridge, and the
+  Phase 15 external `.experimentspec` model-knowledge validation/lowering
+  prototype.
+- Optional real smoke: guarded OpenModelica wrapper/table smokes, guarded
+  process-isolated Direct OM smoke, guarded R/PKNCA smoke, and guarded reviewed
+  generated-wrapper runtime evidence.
+- Reserved: `EXTERNAL_INPUTS` umbrella syntax, external `DYNAMIC_INPUT`,
+  executable PKNCA/NONMEM `.experimentspec` syntax, and broader declarative
+  runtime binding not explicitly designed.
+- Future-only: PyFMI production support, automatic generated-wrapper binding,
+  arbitrary Modelica source rewriting, default Direct OM parallel execution,
+  mandatory OpenModelica/FMUs/R/PKNCA/NONMEM validation, and discontinuous or
+  eventful expression helpers without a later policy.
+
+Closure findings:
+
+- Phase 15 remains recorded as the accepted fake-first external
+  `.experimentspec` expansion prototype.
+- Phase 15W remains recorded as documentation-only explicit Modelica wrapper
+  authoring guidance.
+- Model knowledge, wrapper capability, and concrete wrapper binding remain
+  separate concepts.
+- Generated-wrapper eligibility and reviewed artifacts remain non-binding
+  evidence unless explicitly supplied and authorized by a caller; automatic
+  generated-wrapper binding is not implemented.
+- Table-only exports remain export/dataset artifacts, not solver input
+  semantics.
 
 ## Sequencing Rationale
 
@@ -1364,17 +1403,17 @@ stochastic execution comes before declarative expansion because the
 `.experimentspec` grammar should not promise execution semantics that do not
 exist in the explicit Python API.
 
-After Phase 15, the remaining block continues with Phase 15W documentation and
-then Phase 16 final closure. Phase 10 defines the NONMEM workflow around
-table/request/result artifacts without making NONMEM mandatory. Phase 11
-implements only that accepted fake-first subset. Phase 11R adds optional real
-R/PKNCA smoke evidence over the already guarded Phase 9 backend. Phase 11O adds
-optional real process-isolated Direct OM evidence while preserving the
-sequential default and avoiding declarative syntax changes. Phase 12 designs
-the CybSim/OpenModelica model-knowledge layer, Phase 13 implements the
-fixture-first inert catalog, Phase 14 designs the expanded external
-`.experimentspec` surface, Phase 15 prototypes the accepted fake-first subset,
-and Phase 15W documents explicit Modelica wrapper authoring.
+The expanded vNext block is closed by Phase 16. Phase 10 defines the NONMEM
+workflow around table/request/result artifacts without making NONMEM mandatory.
+Phase 11 implements only that accepted fake-first subset. Phase 11R adds
+optional real R/PKNCA smoke evidence over the already guarded Phase 9 backend.
+Phase 11O adds optional real process-isolated Direct OM evidence while
+preserving the sequential default and avoiding declarative syntax changes.
+Phase 12 designs the CybSim/OpenModelica model-knowledge layer, Phase 13
+implements the fixture-first inert catalog, Phase 14 designs the expanded
+external `.experimentspec` surface, Phase 15 prototypes the accepted fake-first
+subset, Phase 15W documents explicit Modelica wrapper authoring, and Phase 16
+closes the roadmap/status handoff.
 
 Phase 12 and Phase 13 are inserted before the `.experimentspec` expansion
 because external specs should not expose declarative model-specific targets
@@ -1400,17 +1439,14 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to External Layer vNext Phase 15W - Explicit Modelica Wrapper
-Authoring Guide.
+Decision: no further External Layer vNext phase is currently recommended in
+this expanded block.
 
-Rationale: Phase 15 implements the accepted fake-first declarative expansion
-subset while preserving external/runtime guardrails. The next step is a
-documentation-only expert wrapper authoring guide that consolidates safe
-explicit-wrapper control routes before the final closure audit. Phase 16 remains
-the following phase after Phase 15W.
+Rationale: Phase 16 closes the expanded vNext block by reconciling roadmap,
+debt, documentation index, book-facing status, prompt handoff text, route
+classification, and validation evidence. Future work should begin from a new
+explicit roadmap or implementation request rather than continuing this closed
+block implicitly.
 
-Recommended next phase: External Layer vNext Phase 15W - Explicit Modelica
-Wrapper Authoring Guide.
-
-Following phase after Phase 15W: External Layer vNext Phase 16 - Final Closure
-Audit And Handoff.
+Recommended post-closure action: start a new roadmap or implementation prompt
+only when a future external-layer capability is explicitly requested.

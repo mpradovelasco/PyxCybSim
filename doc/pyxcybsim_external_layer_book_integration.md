@@ -1,8 +1,7 @@
 # PyxCybSim External Layer Book Integration
 
 Status: current book/user-facing source material after Phase 31 and external
-layer vNext Phase 15, with Phase 15W explicit wrapper authoring guide material
-inserted before Phase 16 closure.
+layer vNext Phase 16 final closure audit and handoff.
 
 This document is the coherent narrative source for integrating the external
 model layer into the PyxCybSim book or technical manual. It synthesizes the
@@ -427,6 +426,12 @@ explicit wrapper capability metadata, table-first `.experimentspec`
 expectations, diagnostics, author validation checklists, anti-patterns,
 process-isolated Direct OM considerations, and future-only generated-wrapper
 auto-binding prerequisites without changing runtime behavior.
+
+Phase 16 closes the expanded vNext block as a documentation/status audit. It
+does not add runtime behavior. For book purposes, the external-layer routes
+should be described as productive, opt-in productive, fake-first, optional real
+smoke, reserved, or future-only according to the closure classification in
+`doc/pyxcybsim_external_layer_vnext_roadmap.md`.
 
 ## 10. Limitations and Future Work
 

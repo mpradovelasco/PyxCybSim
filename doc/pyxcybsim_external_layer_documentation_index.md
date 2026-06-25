@@ -1,7 +1,7 @@
 # PyxCybSim External Layer Documentation Map
 
-Status: current navigation map after External Layer vNext Phase 13
-CybSim/OpenModelica model knowledge prototype.
+Status: current navigation map after External Layer vNext Phase 14 external
+`.experimentspec` expansion design.
 
 This file is the first document to read when deciding which external-layer
 document is authoritative. It does not replace the design documents; it
@@ -16,10 +16,9 @@ confused.
   `doc/pyxcybsim_external_layer_vnext_roadmap.md`,
   `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`,
   `doc/pyxcybsim_external_layer_future_technical_debt.md`, and this index.
-- Current recommended next phase: External Layer vNext Phase 14 - External
-  `.experimentspec` Expansion Design.
+- Current recommended next phase: External Layer vNext Phase 15 - External
+  `.experimentspec` Expansion Prototype.
 - Current expanded remaining roadmap:
-  Phase 14 external `.experimentspec` expansion design;
   Phase 15 external `.experimentspec` expansion prototype;
   Phase 16 final closure audit and handoff.
 - Current out-of-scope items for this block: PyFMI productive backend support,
@@ -67,7 +66,7 @@ planning authority for the current vNext block.
 | --- | --- | --- |
 | `doc/pyxcybsim_external_layer_vnext_roadmap.md` | current vNext planning authority | Canonical phase ordering for the remaining external-layer block, including Phase 11O-16 after Phase 11R smoke. |
 | `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` | current vNext planning authority for W/X expression-input work | Canonical W0-W7 and X1-X12 status, section 9 ready-to-use next-phase prompt, and expanded remaining-roadmap guard. |
-| `doc/pyxcybsim_external_layer_future_technical_debt.md` | current future-debt authority | Canonical open-work register after Phase 11R and the expanded-roadmap audit. |
+| `doc/pyxcybsim_external_layer_future_technical_debt.md` | current future-debt authority | Canonical open-work register after Phase 14 and the expanded-roadmap audit. |
 | `doc/pyxcybsim_external_layer_documentation_index.md` | current navigation authority | This file. It classifies which documents to read for closed-cycle status, vNext planning, implementation traceability, and pending work. |
 
 ## Current Technical Design Authorities
@@ -85,6 +84,7 @@ remain useful traceability.
 | Direct OM wrappers and generated wrapper evidence | `doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md` | current technical design and proof record | W0-W7/X8-X12 wrapper, generated-artifact, review, and smoke evidence. Generated wrappers are not auto-registered or auto-bound. |
 | Direct OM parallel safety | `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md` | current technical design authority | Sequential default is stable. The implemented real parallel route is opt-in and process-isolated; thread/shared-session parallelism remains rejected. |
 | CybSim/OpenModelica model knowledge | `doc/pyxcybsim_cybsim_openmodelica_model_knowledge_design.md` | current vNext technical design authority | Phase 12 design plus Phase 13 implementation status for inert model knowledge/capability descriptors. `CybSim/` is the primary read-only source repository; model knowledge, wrapper capability, and wrapper binding remain separate. |
+| External `.experimentspec` expansion | `doc/pyxcybsim_external_experimentspec_expansion_design.md` | current vNext technical design authority | Phase 14 design for optional model-knowledge references, model-bound diagnostics, explicit wrapper-spec use, table-only export preservation, and reserved generated-wrapper binding routes. It authorizes no parser/runtime behavior by itself. |
 | External expression inputs | `doc/pyxcybsim_external_model_expression_inputs_design.md` | current design contract | `VERSION: 1.2`, `EXTERNAL_INPUT_TRAJECTORIES`, no external `DYNAMIC_INPUT`, no raw Modelica, no Python callables. |
 | External dataset bridge | `doc/pyxcybsim_external_dataset_bridge_design.md` | implementation/technical design authority | External outcomes become explicit bridged tables; they are not internal scenario results. |
 | External time-series metrics | `doc/pyxcybsim_external_timeseries_analysis_design.md` | implementation/technical design authority | Generic metrics consume bridged tables. PK-specific PKNCA/NONMEM metrics remain separate. |
@@ -138,8 +138,7 @@ does not authorize edits to runtime code.
 
 Pending inside the expanded current block:
 
-- Phase 14/15: external `.experimentspec` expansion design and fake-first
-  prototype.
+- Phase 15: external `.experimentspec` expansion fake-first prototype.
 - Phase 16: final closure audit and handoff.
 
 Intentionally outside the current block unless a later roadmap approves them:
@@ -166,7 +165,9 @@ Intentionally outside the current block unless a later roadmap approves them:
   documentation-only design.
 - Phase 13 CybSim/OpenModelica model knowledge prototype is complete as an
   import-safe inert descriptor/catalog module plus sandbox tests.
-- Phase 14 is the current recommended next phase.
+- Phase 14 external `.experimentspec` expansion design is complete as a
+  documentation-only design.
+- Phase 15 is the current recommended next phase.
 - W6/W7 do not make OpenModelica mandatory and do not broaden runtime
   behavior beyond the narrow table-first expression-input path.
 - Direct OM real parallel execution is implemented only as an opt-in
@@ -177,9 +178,10 @@ Intentionally outside the current block unless a later roadmap approves them:
 - R/PKNCA real execution is optional smoke evidence, not mandatory validation.
 - NONMEM has a fake-first workflow prototype. Real execution and licensing
   constraints remain future-only.
-- External `.experimentspec` V1.1 exists. Broader external expansion is
-  pending Phase 14/15 and should use model knowledge/capability evidence
-  without turning it into automatic runtime binding.
+- External `.experimentspec` V1.1 exists. Phase 14 designs broader external
+  expansion, and Phase 15 should prototype only the accepted fake-first subset
+  using model knowledge/capability evidence without turning it into automatic
+  runtime binding.
 
 ## Recommended Future Documentation Consolidation
 

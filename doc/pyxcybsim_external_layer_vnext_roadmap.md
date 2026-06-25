@@ -1,7 +1,7 @@
 # PyxCybSim External Layer vNext Roadmap
 
-Status: vNext roadmap after External Layer vNext Phase 11O optional real
-process-isolated Direct OM parallel runtime path.
+Status: vNext roadmap after External Layer vNext Phase 14 external
+`.experimentspec` expansion design.
 
 This document refines the future-version sequence from
 `doc/pyxcybsim_external_layer_final_handoff_report.md` and
@@ -1233,6 +1233,25 @@ wrapper binding. The design must keep `EXTERNAL_INPUTS` reserved, keep
 internal `DYNAMIC_INPUT` unavailable in external specs, and keep the external
 branch separate from internal scenario lowering.
 
+Implemented Phase 14 deliverable:
+
+- `doc/pyxcybsim_external_experimentspec_expansion_design.md` defines the
+  accepted fake-first Phase 15 boundary;
+- current `VERSION: 1.1` behavior remains stable and `VERSION: 1.2` remains
+  the gate for `EXTERNAL_INPUT_TRAJECTORIES`;
+- the first recommended implementation slice is an optional
+  `EXTERNAL_MODEL.model_knowledge_id` reference plus static/model-bound
+  diagnostics against `default_om_model_knowledge_catalog()` and
+  `default_om_wrapper_registry()`;
+- model knowledge, wrapper capability, and concrete wrapper binding remain
+  distinct;
+- generated-wrapper eligibility remains non-binding metadata;
+- PKNCA/NONMEM exports remain table-only and Direct OM process-isolated
+  parallel execution remains an explicit Python API option, not declarative
+  syntax;
+- Phase 14 adds no parser, IR, validator, lowering, runtime, dataset, export,
+  metrics, tests, tutorials, or Modelica-source changes.
+
 ### External Layer vNext Phase 15 - External .experimentspec Expansion Prototype
 
 Type: prototype phase; declarative `.experimentspec` phase; fake-first.
@@ -1282,8 +1301,8 @@ stochastic execution comes before declarative expansion because the
 `.experimentspec` grammar should not promise execution semantics that do not
 exist in the explicit Python API.
 
-After Phase 13, the remaining block continues with `.experimentspec` expansion
-design before fake-first prototype work. Phase 10 defines the
+After Phase 14, the remaining block continues with fake-first
+`.experimentspec` expansion prototype work before final closure. Phase 10 defines the
 NONMEM workflow around table/request/result artifacts without making NONMEM
 mandatory. Phase 11 implements only that accepted fake-first subset. Phase 11R
 adds optional real R/PKNCA smoke evidence over the already guarded Phase 9
@@ -1300,10 +1319,11 @@ known for the referenced model. This keeps model knowledge, wrapper capability,
 and wrapper binding separate, and keeps future automatic generated-wrapper
 binding prepared but not implemented.
 
-Phase 14 and Phase 15 then use those explicit contracts to decide what can be
-exposed declaratively. Any capability lacking a stable descriptor, validation,
-lowering, fake-first tests, diagnostics, and, where applicable, optional real
-smoke evidence should remain reserved, unsupported, or future-only.
+Phase 14 uses those explicit contracts to decide what can be exposed
+declaratively. Phase 15 should now implement only the accepted fake-first
+subset. Any capability lacking a stable descriptor, validation, lowering,
+fake-first tests, diagnostics, and, where applicable, optional real smoke
+evidence should remain reserved, unsupported, or future-only.
 
 ## PyFMI Policy
 
@@ -1315,14 +1335,14 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to External Layer vNext Phase 14 - External
-`.experimentspec` Expansion Design.
+Decision: continue to External Layer vNext Phase 15 - External
+`.experimentspec` Expansion Prototype.
 
-Rationale: Phase 13 implements the accepted inert model-knowledge subset without
-runtime execution or declarative syntax changes. The next step is to design the
-broader external `.experimentspec` expansion against the explicit external
-contracts and the new model-knowledge/wrapper-capability evidence, before any
-parser, validator, lowering, or fake-first runtime prototype changes.
+Rationale: Phase 14 documents the accepted declarative expansion boundary
+without changing runtime or parser behavior. The next step is a fake-first
+prototype of that boundary: optional model-knowledge references, model-bound
+diagnostics against the inert catalog and wrapper registry, lowered provenance,
+and non-conversion tests.
 
-Recommended next phase: External Layer vNext Phase 14 - External
-`.experimentspec` Expansion Design.
+Recommended next phase: External Layer vNext Phase 15 - External
+`.experimentspec` Expansion Prototype.

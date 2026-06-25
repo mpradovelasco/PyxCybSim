@@ -2119,24 +2119,25 @@ X12 intentionally does not:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase 14 - External .experimentspec Expansion Design
+External Layer vNext Phase 15 - External .experimentspec Expansion Prototype
 ```
 
 Reason:
 
-Phase 13 implements the accepted inert CybSim/OpenModelica model knowledge
-prototype. It adds `core/models_mo/om_model_knowledge.py` and
-`tests/test_om_model_knowledge.py`, with source-backed fixture descriptors for
-`CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK` and
-`CombiTimeTableSmoke.TableSignal`, wrapper-registry consistency checks,
-unsupported-target diagnostics, explicit unknown-target behavior, JSON-like
-metadata, and generated-wrapper eligibility kept non-binding.
+Phase 14 adds
+`doc/pyxcybsim_external_experimentspec_expansion_design.md`, a
+documentation-only design for broader external `.experimentspec` expansion.
+It keeps current `VERSION: 1.1` behavior stable, keeps `VERSION: 1.2` as the
+gate for `EXTERNAL_INPUT_TRAJECTORIES`, and recommends a narrow Phase 15
+fake-first implementation slice around optional `EXTERNAL_MODEL.model_knowledge_id`,
+model-bound diagnostics against the inert model-knowledge catalog and wrapper
+registry, lowered provenance, and non-conversion guardrails.
 
-The next item in the expanded roadmap is Phase 14, a design-only phase for
-broader external `.experimentspec` expansion. That design should decide which
-implemented external contracts can be exposed declaratively and how
-model-specific targets use the Phase 13 catalog without turning metadata into
-automatic runtime binding.
+The next item in the expanded roadmap is Phase 15, a fake-first prototype. It
+should implement only the accepted design subset and must not turn model
+knowledge, wrapper capability, generated-wrapper eligibility, PKNCA/NONMEM
+artifacts, Direct OM parallelism, or optional runtime evidence into automatic
+runtime binding.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -2147,33 +2148,47 @@ Read and follow:
 - .github/prompts/action-plan-roadmap.prompt.md
 
 Task:
-Produce External Layer vNext Phase 14 - External .experimentspec Expansion
-Design.
+Produce External Layer vNext Phase 15 - External .experimentspec Expansion
+Prototype.
 
-Execute only Phase 14 in this turn. This is a design/documentation phase, not
-an implementation phase.
+Execute only Phase 15 in this turn. This is a fake-first implementation phase
+for the accepted Phase 14 subset.
 After the final report, update section 9 of
 `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
-recommended Phase 15 prompt, then stop. Do not begin the following phase
+recommended Phase 16 prompt, then stop. Do not begin the following phase
 in the same turn. After context compaction, re-read the newest user request and
 the Phase Completion And Roadmap Update Guard before acting.
 
 Context:
+External Layer vNext Phase 14 produced
+`doc/pyxcybsim_external_experimentspec_expansion_design.md`, a design-only
+authority for the next external `.experimentspec` expansion. Phase 14
+recommends a narrow Phase 15 prototype:
+
+- optional `EXTERNAL_MODEL.model_knowledge_id`;
+- model-bound validation against `default_om_model_knowledge_catalog()` and
+  `default_om_wrapper_registry()`;
+- stronger diagnostics for known, unknown, unsupported, source-observed, and
+  non-binding generated-wrapper-eligible targets;
+- lowered external provenance/request metadata that remains inert and
+  fake-first;
+- explicit tests proving current V1.1/V1.2 behavior and reserved future routes
+  remain guarded.
+
 External Layer vNext Phase 13 implemented the fixture-first inert
 CybSim/OpenModelica model knowledge prototype in
 `core/models_mo/om_model_knowledge.py`, with sandbox tests in
-`tests/test_om_model_knowledge.py`.
+`tests/test_om_model_knowledge.py`. Treat this catalog as PyxCybSim-owned
+validation evidence.
 
 The remaining roadmap order is:
-Phase 14 external `.experimentspec` expansion design, Phase 15 fake-first
-external `.experimentspec` expansion prototype, and Phase 16 final closure
-audit.
+Phase 15 fake-first external `.experimentspec` expansion prototype, then Phase
+16 final closure audit.
 
-Phase 14 exists because broader declarative exposure should be designed against
-the external contracts that are already explicit: current external
-`.experimentspec` V1.1 semantics, Direct OM wrapper specs, expression-input
-table materialization/binding, table-only PKNCA/NONMEM exports, optional
-runtime smoke evidence, and the Phase 13 model knowledge/catalog diagnostics.
+Phase 15 exists because Phase 14 has now decided the first safe declarative
+expansion boundary: enrich the existing external branch with inert
+model-knowledge references and diagnostics before considering any broader
+syntax, generated-wrapper binding, or runtime execution expansion.
 
 The key repository to inspect and extract source-backed knowledge from is
 still `CybSim/`, but Phase 14 should treat existing Phase 13 descriptors as
@@ -2184,7 +2199,8 @@ Current contracts to preserve:
 1. External execution remains external and separate from internal scenario
    lowering/execution.
 2. Current external `.experimentspec` V1.1 behavior remains unchanged unless a
-   later implementation phase explicitly changes parser/validator/lowering.
+   Phase 15 test intentionally proves a backward-compatible metadata-only
+   extension.
 3. Model knowledge is inert metadata; it does not execute OpenModelica during
    sandbox validation or at import time.
 4. Wrapper capability, model knowledge, and concrete wrapper binding must be
@@ -2194,40 +2210,50 @@ Current contracts to preserve:
    runtime behavior.
 7. Direct OM sequential execution remains the stable default; Phase 11O
    process-isolated parallelism remains explicit opt-in.
-8. Phase 14 must not add or change `.experimentspec` syntax, parser logic,
-   validator logic, lowering logic, runtime execution binding, tests, or
-   tutorial code; it is design-only.
+8. Phase 15 must not add runtime execution binding beyond existing fake-first
+   external paths and request preparation.
 9. Do not auto-register generated wrappers, auto-bind generated wrappers,
    generate source at runtime, modify CybSim source, or infer targets from
    output names.
 10. Do not change PKNCA/NONMEM, FMU, stochastic execution, expression-input,
     dataset/export, metrics, solver, ZOH, state-jump, time, or event semantics.
 
-Phase 14 objective:
-Design the accepted external `.experimentspec` expansion boundary for the
-future Phase 15 fake-first prototype. The design must identify what should
-remain in current V1.1, what should be a new reserved or implemented block,
-what requires model-knowledge validation, and what remains future-only.
+Phase 15 objective:
+Implement the accepted fake-first subset from
+`doc/pyxcybsim_external_experimentspec_expansion_design.md`.
 
-The design should distinguish at least:
-- current external V1.1 declarations and behavior;
-- candidate declarative surfaces for external input trajectories, wrapper spec
-  references, model-knowledge/catalog references, external export artifact
-  descriptors, PKNCA/NONMEM table-only artifact descriptors, explicit Direct OM
-  backend policy, and reserved generated-wrapper binding routes;
-- parser/IR additions versus static validation versus model-bound validation
-  against `default_om_model_knowledge_catalog()` and
-  `default_om_wrapper_registry()`;
-- lowering outputs that remain inert metadata or fake-first request-preparation
-  contracts rather than execution;
-- diagnostics for unknown models, unsupported targets, unknown units, missing
-  wrapper specs, generated-wrapper non-binding eligibility, and attempts to use
-  internal scenario-only syntax;
-- Phase 15 acceptance criteria and focused tests.
+The prototype should implement at least:
+- optional `model_knowledge_id` on `EXTERNAL_MODEL`;
+- parser/IR preservation of the new optional field;
+- static validation for safe shape/version compatibility;
+- model-bound validation that resolves explicit model-knowledge ids and, when
+  omitted, may use unique model-class lookup where already supported by the
+  catalog;
+- model-class mismatch diagnostics for direct OM/OpenModelica specs;
+- diagnostics for external variables and runtime overrides when model
+  knowledge records known, unknown, source-observed, unsupported, scalar
+  override, wrapper-capable, or generated-wrapper-eligible targets;
+- lowered external metadata/provenance carrying resolved descriptor identity
+  without changing backend execution;
+- tests proving generated-wrapper eligibility is not binding and wrapper specs
+  remain the concrete reviewed route;
+- tests proving current `VERSION: 1.1` and `VERSION: 1.2`
+  `EXTERNAL_INPUT_TRAJECTORIES` behavior remains compatible.
 
 Likely editable files:
-- a new design document, for example
-  `doc/pyxcybsim_external_experimentspec_expansion_design.md`;
+- `core/scenarios/experiment_specs/ir.py`;
+- `core/scenarios/experiment_specs/parser.py`;
+- `core/scenarios/experiment_specs/validator.py`;
+- `core/scenarios/experiment_specs/model_binding.py`;
+- `core/scenarios/experiment_specs/external_execution.py` only if lowered
+  provenance/request metadata needs to carry resolved model-knowledge identity;
+- `core/scenarios/experiment_specs/__init__.py` only if new public helper names
+  are introduced;
+- focused tests under `tests/test_experiment_spec_external_parser.py`,
+  `tests/test_experiment_spec_external_validator.py`,
+  `tests/test_experiment_spec_model_binding.py`,
+  `tests/test_experiment_spec_external_execution.py`, and, if needed,
+  `tests/test_experiment_spec_external_input_trajectories.py`;
 - `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
 - `doc/pyxcybsim_external_layer_future_technical_debt.md`;
 - `doc/pyxcybsim_external_layer_documentation_index.md`;
@@ -2245,6 +2271,7 @@ Read-only context:
 - `doc/pyxcybsim_external_layer_future_technical_debt.md`;
 - `doc/pyxcybsim_external_layer_documentation_index.md`;
 - `doc/pyxcybsim_external_layer_book_integration.md`;
+- `doc/pyxcybsim_external_experimentspec_expansion_design.md`;
 - `doc/pyxcybsim_external_experimentspec_integration_design.md`;
 - `doc/pyxcybsim_external_experimentspec_runner_semantics.md`;
 - `doc/pyxcybsim_external_model_expression_inputs_design.md`;
@@ -2264,39 +2291,47 @@ Read-only context:
 - `CybSim/UseCases/Papers/PBPK/PKmetricsOne.mo`;
 
 Constraints:
-- Treat this as read-only planning/design except for documentation updates.
-- Do not implement Python parser, IR, validator, lowering, runner, dataset,
-  export, metrics, catalog, or runtime code in Phase 14.
-- Do not add or change `.experimentspec` source examples or tutorial scripts.
-- Do not execute OpenModelica as part of Phase 14.
+- Implement only the Phase 14 accepted fake-first subset.
+- Do not add or change `.experimentspec` source examples or tutorial scripts
+  unless a focused test fixture string in `tests/` needs the new field.
+- Do not execute OpenModelica as part of Phase 15 ordinary validation.
 - Do not edit Modelica source under `core/models_mo/wrappers/` or `CybSim/`.
 - Wrapper capability, model knowledge, and concrete wrapper binding must remain
   distinct.
-- Keep Phase 15 prototype scope clearly fake-first and sandbox-testable.
+- Do not edit `core/models_mo/om_model_knowledge.py` or
+  `core/models_mo/om_wrapper_registry.py` unless Phase 15 discovers a small
+  descriptor/metadata bug required by the new validation tests.
+- Do not add Direct OM parallel syntax, executable PKNCA/NONMEM syntax,
+  PyFMI support, automatic generated-wrapper binding, runtime source
+  generation, raw Modelica fragments, Python callables, or internal
+  `DYNAMIC_INPUT` external support.
+- Do not change dataset/export/metrics semantics or solver/ZOH/state-jump/time
+  semantics.
 
 Deliverable:
-- produce the Phase 14 design document with scope, non-goals, affected layers,
-  current-contract audit, proposed declarative surfaces, syntax/version policy,
-  parser/IR plan, static and model-bound validation plan, lowering/fake-runner
-  strategy, diagnostics, tests, acceptance criteria, and explicit exclusions;
-- update roadmap/debt/index/book-facing docs to record Phase 14 design status
-  and preserve the remaining order: Phase 15 fake-first prototype and Phase 16
-  closure;
-- keep Phase 14 from claiming implemented parser/runtime behavior;
-- update section 9 with the recommended Phase 15 prompt after the final report.
+- implement the minimal parser/IR/static-validation/model-bound-validation/
+  lowering-provenance subset from Phase 14;
+- add focused sandbox tests for accepted, rejected, and preserved behavior;
+- update roadmap/debt/index/book-facing docs to record Phase 15 prototype
+  status and preserve the remaining order: Phase 16 closure;
+- keep Phase 15 from claiming real runtime, generated-wrapper, PKNCA/NONMEM,
+  FMU, stochastic, dataset/export, or metrics behavior that was not
+  implemented;
+- update section 9 with the recommended Phase 16 prompt after the final report.
 
 Validation:
+- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_parser.py tests/test_experiment_spec_external_validator.py tests/test_experiment_spec_model_binding.py tests/test_experiment_spec_external_execution.py tests/test_experiment_spec_external_input_trajectories.py tests/test_om_model_knowledge.py tests/test_om_wrapper_registry.py
 - rg -n "model knowledge|capability|wrapper binding|generated-wrapper|OpenModelica|CybSim|experimentspec|process_isolated|PKNCA|NONMEM" core tests doc
 - git diff --check
 - git status --short
 
 Final report:
-List affected layers, files inspected/changed, the Phase 14 design decisions,
-explicit non-implementation boundaries, how Phase 13 model knowledge and
-wrapper capabilities are used only as validation evidence, preserved
+List affected layers, files inspected/changed, the Phase 15 implemented
+behavior, explicit non-implementation boundaries, how Phase 13 model knowledge
+and wrapper capabilities are used only as validation evidence, preserved
 Direct OM/R/PKNCA/NONMEM/FMUs/stochastic/dataset/export/metrics semantics,
 validation commands with exit codes, search classifications, and the
-recommended next phase after Phase 14.
+recommended next phase after Phase 15.
 ```
 ## 10. Resolved Decisions For Phase X1/W6
 

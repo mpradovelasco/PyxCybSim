@@ -1203,10 +1203,10 @@ mandatory R/PKNCA validation, automatic metrics-layer integration, executable
 PKNCA `.experimentspec` syntax, broad unit conversion, BLQ/BLOQ policy, or any
 NONMEM behavior.
 
-### Roadmap Decision After Phase 13
+### Roadmap Decision After Phase 14
 
-Recommendation: continue to External Layer vNext Phase 14 - External
-`.experimentspec` Expansion Design.
+Recommendation: continue to External Layer vNext Phase 15 - External
+`.experimentspec` Expansion Prototype.
 
 Justification:
 
@@ -1226,10 +1226,14 @@ Justification:
   layer around read-only `CybSim/` source evidence;
 - Phase 13 implements the fixture-first model knowledge prototype while keeping
   model knowledge separate from PKNCA/NONMEM workflow artifacts;
-- the next roadmap item is external `.experimentspec` expansion design, not
-  NONMEM real execution and not broader PKNCA integration.
+- Phase 14 designs broader external `.experimentspec` exposure while keeping
+  PKNCA/NONMEM declarations table-only and separate from executable workflow
+  artifacts;
+- the next roadmap item is the fake-first external `.experimentspec`
+  expansion prototype, not NONMEM real execution and not broader PKNCA
+  integration.
 
-Blocking debt before Phase 14: none, provided Phase 14 keeps model knowledge
+Blocking debt before Phase 15: none, provided Phase 15 keeps model knowledge
 and `.experimentspec` expansion separate from PKNCA/NONMEM workflow artifacts.
 
 Expanded remaining-roadmap note:

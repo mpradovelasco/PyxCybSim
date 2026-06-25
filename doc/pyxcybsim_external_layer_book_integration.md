@@ -1,7 +1,7 @@
 # PyxCybSim External Layer Book Integration
 
 Status: current book/user-facing source material after Phase 31 and external
-layer vNext Phase 12.
+layer vNext Phase 14.
 
 This document is the coherent narrative source for integrating the external
 model layer into the PyxCybSim book or technical manual. It synthesizes the
@@ -449,9 +449,11 @@ Current limitations are part of the user-facing contract:
 - direct edits to `CybSim/` are not part of this layer;
 - `.experimentspec` VERSION 1.1 remains a focused external subset.
   VERSION 1.2 expression-input declarations are vNext and guarded by their own
-  phase contracts. Broader declarative exposure is deferred until Phase 14/15,
-  using the Phase 13 model knowledge and wrapper capabilities for validation
-  without treating them as automatic runtime bindings.
+  phase contracts. Phase 14 designs broader declarative exposure around
+  optional model-knowledge references, model-bound diagnostics, explicit
+  wrapper specs, and table-only export preservation. Phase 15 remains the
+  fake-first prototype step, using model knowledge and wrapper capabilities for
+  validation without treating them as automatic runtime bindings.
 - automatic generated-wrapper binding remains future-ready only; generated
   wrapper eligibility, review reports, optional runtime evidence, and
   diagnostics may be prepared, but auto-registration and auto-binding from

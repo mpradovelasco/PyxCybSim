@@ -1,12 +1,13 @@
 # PyxCybSim External Layer Book Integration
 
-Status: current book/user-facing source material after Phase 31 and external
-layer vNext Phase W7.
+Status: current book/user-facing source material after Phase 31, external
+layer vNext Phase 9, and the expanded-roadmap audit.
 
 This document is the coherent narrative source for integrating the external
 model layer into the PyxCybSim book or technical manual. It synthesizes the
 implemented external-layer work from Phases 22F through 30A and the vNext
-wrapper/expression-input tutorial boundary through Phase W7 without replacing
+wrapper/expression-input tutorial boundary through Phase W7 plus the Phase 9
+optional fake-first R/PKNCA bridge and expanded remaining roadmap without replacing
 the phase design documents, which remain traceability artifacts.
 
 ## 1. Architectural Boundary
@@ -273,6 +274,24 @@ External simulation outputs alone are not assumed to contain dosing semantics.
 Dose/event information must come from explicit dose tables or declared external
 dose sources.
 
+External Layer vNext Phase 8 designs the future optional R/PKNCA execution
+bridge over these table-only artifacts, and Phase 9 implements the fake-first
+prototype in `core.models_mo.external_pknca_execution`. The bridge keeps
+`ExternalPKNCAExportArtifact`, `pknca_concentration.csv`, `pknca_dose.csv`,
+and the export manifest as the input contract. It writes a separate execution
+artifact family with raw PKNCA-style results, optional wide metrics, metadata,
+diagnostics, and a manifest that references the input export manifest or
+in-memory table fingerprints.
+
+The mandatory path remains fake-first: it validates table-only PKNCA artifacts,
+supports deterministic fake/custom runner injection without R, and can return
+structured failed/skipped execution artifacts. Optional real execution is
+guarded behind `ExternalPKNCARuntimeSpec(backend="pknca_client",
+allow_real_execution=True)` and a lazy `rpy2` preflight before delegating to
+`core.models_r.pknca_wrapper.PKNCAClient`. `Rscript` subprocess execution,
+NONMEM execution, `.experimentspec` syntax for executable PKNCA, broad unit
+conversion, and automatic metrics-layer integration remain deferred.
+
 ## 7. External `.experimentspec` VERSION 1.1
 
 External `.experimentspec` support is version-gated by `VERSION: 1.1`.
@@ -371,17 +390,26 @@ Current limitations are part of the user-facing contract:
 - generated analytic wrappers are not automatically registered, bound, or
   treated as production/default runtime paths;
 - direct OM parallel execution is not implemented;
+- CybSim/OpenModelica model knowledge and capability catalogs are planned for
+  Phase 12/13, but are not implemented yet;
 - real stochastic execution has a fake-first Python API prototype, but
   mandatory real backend execution and declarative `.experimentspec` exposure
   are not implemented;
-- R/PKNCA execution is not implemented;
+- R/PKNCA execution has a fake-first optional bridge over table-only PKNCA
+  export artifacts; real R/PKNCA remains explicitly opt-in and environment
+  dependent;
 - NONMEM execution, control-stream generation, and result parsing are not
   implemented;
 - PyFMI is not a production backend;
 - direct edits to `CybSim/` are not part of this layer;
 - `.experimentspec` VERSION 1.1 remains a focused external subset.
   VERSION 1.2 expression-input declarations are vNext and guarded by their own
-  phase contracts.
+  phase contracts. Broader declarative exposure is deferred until Phase 14/15,
+  after model knowledge and wrapper capabilities are available for validation.
+- automatic generated-wrapper binding remains future-ready only; generated
+  wrapper eligibility, review reports, optional runtime evidence, and
+  diagnostics may be prepared, but auto-registration and auto-binding from
+  `.experimentspec` remain outside the current block.
 
 The canonical future-debt record is
 `doc/pyxcybsim_external_layer_future_technical_debt.md`.

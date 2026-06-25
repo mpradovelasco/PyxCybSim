@@ -916,18 +916,66 @@ Explicit exclusions:
 
 Type: optional design phase; runtime-specific.
 
+Status: completed as documentation/design.
+
 Objective: design an optional R/PKNCA execution layer over existing table-only
 exports.
 
 This remains optional because table generation is already useful without
 requiring R, rpy2, PKNCA, or package-version stability.
 
+Phase 8 design outcome:
+
+- keeps the current `ExternalPKNCAExportArtifact` and deterministic
+  `pknca_concentration.csv` / `pknca_dose.csv` files as the future bridge
+  input contract;
+- preserves the table-only metadata flags on the input export artifacts and
+  requires any future R execution result to be a separate artifact family that
+  references, rather than mutates, the export manifest;
+- defines future execution descriptor/result/failure/diagnostic artifacts for
+  optional PKNCA runs;
+- chooses fake-first runner injection as the mandatory Phase 9 validation
+  authority;
+- recommends `rpy2` through the existing `core.models_r.pknca_wrapper.PKNCAClient`
+  as the first optional real backend, with `Rscript` subprocess execution
+  reserved for later hardening;
+- requires explicit preflight and skip diagnostics for missing R, rpy2, or
+  PKNCA;
+- keeps NONMEM execution, `.experimentspec` syntax, metrics-layer integration,
+  broad unit conversion, and dose-table-as-solver-input conversion out of
+  scope.
+
 ### External Layer vNext Phase 9 - Optional R/PKNCA Execution Bridge Prototype
 
 Type: optional prototype phase; runtime-specific.
 
-Objective: implement a guarded, preflighted R/PKNCA execution bridge if the
-design is approved.
+Status: implemented as a fake-first Python API prototype.
+
+Objective: implement the guarded, fake-first R/PKNCA execution bridge designed
+in Phase 8, with optional preflighted real PKNCA execution only when the
+runtime is available.
+
+Implemented Phase 9 subset:
+
+- explicit execution descriptor/result/failure/diagnostic artifacts;
+- validation of existing table-only PKNCA export artifacts;
+- deterministic execution-result metadata, diagnostics, raw-result, optional
+  wide-metric, and manifest artifacts;
+- fake runner tests that require no R runtime;
+- explicit custom runner injection;
+- optional `PKNCAClient` backend selection guarded by
+  `allow_real_execution=True` and an `rpy2` availability preflight;
+- structured failed-execution artifacts for skipped/missing runtime and runner
+  failures.
+
+Must not implement in Phase 9:
+
+- Rscript backend unless explicitly approved;
+- NONMEM execution or result parsing;
+- new `.experimentspec` syntax;
+- broad unit conversion;
+- automatic metrics-layer integration;
+- dose tables as solver inputs.
 
 ### External Layer vNext Phase 10 - Optional NONMEM Workflow Design
 
@@ -941,27 +989,125 @@ explicit environment and licensing assumptions.
 Type: optional prototype phase; runtime-specific.
 
 Objective: implement only the accepted subset, likely fixture-first for result
-parsing and optionally marked for real NONMEM execution.
+parsing and fake-first request/result/failure artifacts. Real NONMEM execution
+must remain optional and must not become part of ordinary sandbox validation.
 
-### External Layer vNext Phase 12 - External .experimentspec Expansion Design
+### External Layer vNext Phase 11R - Optional Real R/PKNCA Smoke
+
+Type: optional integration-smoke phase; runtime-specific.
+
+Objective: add marked, skip-friendly evidence that the Phase 9
+`PKNCAClient` path can call a real R/PKNCA runtime when `rpy2`, R, and PKNCA
+are available. Missing runtime support must produce clean skips or failed
+runtime diagnostics, not ordinary validation failures.
+
+This phase must not make R/PKNCA mandatory, must not move PKNCA-specific
+assumptions into dataset contracts, and must not broaden unit conversion or
+metrics-layer integration.
+
+### External Layer vNext Phase 11O - Direct OM Real Process-Isolated Parallel Execution
+
+Type: optional prototype phase; runtime-specific.
+
+Objective: convert the Phase 3/4 process-isolation diagnostics into an
+explicit opt-in real Direct OM parallel execution path while preserving the
+stable sequential default.
+
+The required contract is:
+
+```text
+parallel_mode = sequential          # default
+parallel_mode = process_isolated    # explicit opt-in
+```
+
+The real path must use one worker process and one OpenModelica/OMPython
+session per concurrent case, per-case working directories, unique result
+prefixes, per-case runtime-active table files, deterministic output ordering,
+partial-failure diagnostics, and robust best-effort Windows cleanup. It must
+not expose new `.experimentspec` syntax during this phase.
+
+### External Layer vNext Phase 12 - CybSim/OpenModelica Model Knowledge Design
+
+Type: design phase; external Modelica knowledge/capability phase.
+
+Objective: design how PyxCybSim records what is known about CybSim and
+OpenModelica models before exposing more declarative `.experimentspec`
+features or any future generated-wrapper binding.
+
+The design should distinguish:
+
+- model knowledge: original class, source path/hash, parameters, start values,
+  variables, inputs/connectors, outputs/result variables, units when available,
+  and supported or unsupported override targets;
+- wrapper capability: known scalar override targets, known table-wrapper
+  targets, explicit wrapper specs, generated-wrapper eligibility, unsupported
+  targets, diagnostics, and optional smoke evidence;
+- wrapper binding: the concrete reviewed route used for execution, kept
+  separate from knowledge and capability records.
+
+This phase must not auto-register generated wrappers, auto-bind generated
+wrappers, generate source at runtime, modify CybSim source, infer targets from
+output names, or accept raw Modelica fragments.
+
+### External Layer vNext Phase 13 - CybSim/OpenModelica Model Knowledge Prototype
+
+Type: prototype phase; external Modelica knowledge/capability phase;
+fixture-first.
+
+Objective: implement only the accepted inert model-knowledge subset, likely
+using manual or JSON fixture descriptors for known models, a small internal
+catalog, consistency checks against the wrapper registry, and optional
+skip-friendly OpenModelica metadata probes when the runtime is available.
+
+Initial candidates include `biCmpPK` as a realistic CybSim model and
+`CombiTimeTableSmoke.TableSignal` as a known explicit wrapper capability.
+
+This phase must not generate wrappers automatically, change `.experimentspec`,
+execute models as part of normal sandbox validation, or depend on
+OpenModelica metadata availability.
+
+### External Layer vNext Phase 14 - External .experimentspec Expansion Design
 
 Type: design phase; declarative `.experimentspec` phase.
 
 Objective: design declarative exposure only for runtime features that already
-exist as explicit external contracts.
+exist as explicit external contracts and, where model-specific targets are
+needed, can be validated against model knowledge and wrapper capabilities.
 
-Candidate future blocks include direct OM input trajectories, external
-population execution, dataset/metric descriptors, and backend-specific
-execution policies. The design must keep the external V1.1 branch separate
-from internal scenario lowering.
+Candidate future blocks include `EXTERNAL_INPUT_TRAJECTORIES`, external export
+descriptors, PKNCA/NONMEM artifact descriptors, explicit Direct OM backend
+policy, references to model-knowledge or wrapper-spec identifiers, diagnostics
+for targets without capabilities, and reserved future routes for generated
+wrapper binding. The design must keep `EXTERNAL_INPUTS` reserved, keep
+internal `DYNAMIC_INPUT` unavailable in external specs, and keep the external
+branch separate from internal scenario lowering.
 
-### External Layer vNext Phase 13 - External .experimentspec Expansion Prototype
+### External Layer vNext Phase 15 - External .experimentspec Expansion Prototype
 
 Type: prototype phase; declarative `.experimentspec` phase; fake-first.
 
 Objective: implement the accepted parser/IR/validation/lowering subset with
-explicit non-conversion tests and no hidden routing into internal scenario
-execution.
+explicit non-conversion tests, model-knowledge and wrapper-registry binding
+where approved, fake-first request preparation, and no hidden routing into
+internal scenario execution.
+
+This phase must keep out automatic generated-wrapper binding, raw Modelica
+strings, Python callables, PyFMI production paths, mandatory R/PKNCA, real
+NONMEM execution, and Direct OM parallel execution as a default path.
+
+### External Layer vNext Phase 16 - Final Closure Audit And Handoff
+
+Type: documentation and validation audit phase.
+
+Objective: close the expanded vNext block by auditing roadmap, debt register,
+documentation index, book integration notes, prompt handoff text, marked tests,
+tutorials, and examples.
+
+The closure must state what is productive, opt-in, optional smoke, reserved, or
+future-only. Out-of-block items include PyFMI production support, automatic
+generated-wrapper binding, mandatory NONMEM execution, mandatory R/PKNCA,
+Direct OM parallel as a default, `EXTERNAL_INPUTS` umbrella syntax, and
+discontinuous or eventful expression helpers.
 
 ## Sequencing Rationale
 
@@ -985,6 +1131,26 @@ stochastic execution comes before declarative expansion because the
 `.experimentspec` grammar should not promise execution semantics that do not
 exist in the explicit Python API.
 
+After Phase 9, the remaining block is intentionally expanded before the
+`.experimentspec` expansion. Phase 10 and Phase 11 handle the NONMEM workflow
+as table/request/result artifacts without making NONMEM mandatory. Phase 11R
+and Phase 11O are optional runtime-evidence/hardening phases that can be run
+only when the user wants real R/PKNCA or real process-isolated Direct OM
+evidence before declarative exposure.
+
+Phase 12 and Phase 13 are inserted before the `.experimentspec` expansion
+because external specs should not expose declarative model-specific targets
+until a stable knowledge layer can say which parameters, inputs, outputs,
+units, wrappers, capabilities, unsupported targets, and smoke evidence are
+known for the referenced model. This keeps model knowledge, wrapper capability,
+and wrapper binding separate, and keeps future automatic generated-wrapper
+binding prepared but not implemented.
+
+Phase 14 and Phase 15 then use those explicit contracts to decide what can be
+exposed declaratively. Any capability lacking a stable descriptor, validation,
+lowering, fake-first tests, diagnostics, and, where applicable, optional real
+smoke evidence should remain reserved, unsupported, or future-only.
+
 ## PyFMI Policy
 
 PyFMI may appear in environment or packaging files as optional availability.
@@ -995,16 +1161,23 @@ PyFMI tutorial usage.
 
 ## Immediate Recommendation
 
-Decision: continue to External Layer vNext Phase 8 - Optional R/PKNCA
-Execution Bridge Design.
+Decision: continue to External Layer vNext Phase 10 - Optional NONMEM Workflow
+Design.
 
-Rationale: Phase 7 closes the fake-first stochastic execution prototype over
-already materialized populations and keeps downstream data flow through the
-existing external dataset bridge. The next roadmap item is runtime-specific
-design for optional R/PKNCA execution over table-only export artifacts. That
-work should remain design-only until environment discovery, R session
-lifecycle, package availability, error mapping, output schema, and table-only
-input contracts are explicit.
+Rationale: Phase 9 implements the fake-first optional R/PKNCA bridge over
+table-only `ExternalPKNCAExportArtifact` inputs. The current bridge validates
+the table-only input contract, preserves input export metadata, writes separate
+execution-result or failed-execution artifacts, supports deterministic fake and
+custom runners, extracts optional wide metric tables, and exposes a guarded
+`PKNCAClient` path without making R/PKNCA mandatory in sandbox validation.
+The next separate runtime-specific debt is NONMEM design; it should remain
+planning-only until executable discovery, licensing/environment assumptions,
+control-stream ownership, result parsing, diagnostics, and fixture-first
+validation are explicitly defined. The expanded remaining block after that is
+Phase 11 NONMEM prototype, optional Phase 11R R/PKNCA smoke, optional Phase
+11O Direct OM process-isolated parallel, Phase 12/13 model knowledge and
+capability design/prototype, Phase 14/15 declarative `.experimentspec`
+expansion, and Phase 16 closure audit.
 
-Recommended next phase: External Layer vNext Phase 8 - Optional R/PKNCA
-Execution Bridge Design.
+Recommended next phase: External Layer vNext Phase 10 - Optional NONMEM
+Workflow Design.

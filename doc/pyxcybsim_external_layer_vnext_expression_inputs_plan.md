@@ -478,6 +478,28 @@ to exercise, or earlier only if a user explicitly asks for real Direct OM
 parallel execution as the dominant objective. Phase 4R must not block the
 sequential expression-input MVP.
 
+After Phase 9, the remaining external-layer block is expanded before broad
+`.experimentspec` exposure:
+
+```text
+Phase 10   NONMEM workflow design
+Phase 11   NONMEM workflow prototype
+Phase 11R  Optional real R/PKNCA smoke
+Phase 11O  Direct OM real process-isolated parallel execution
+Phase 12   CybSim/OpenModelica model knowledge design
+Phase 13   CybSim/OpenModelica model knowledge prototype
+Phase 14   External .experimentspec expansion design
+Phase 15   External .experimentspec expansion prototype
+Phase 16   Final closure audit and handoff
+```
+
+The ordering intentionally places model knowledge and capability descriptors
+before declarative expansion. External `.experimentspec` syntax should not
+promise model-specific parameters, input targets, outputs, units, wrappers, or
+generated-wrapper eligibility until those facts can be validated against a
+stable catalog and wrapper capability layer. Automatic generated-wrapper
+binding remains future-ready only and outside this block.
+
 ### Phase Completion And Roadmap Update Guard
 
 Every future phase in this plan must be executed one phase at a time.
@@ -2091,21 +2113,21 @@ X12 intentionally does not:
 Recommended next phase:
 
 ```text
-External Layer vNext Phase 8 - Optional R/PKNCA Execution Bridge Design
+External Layer vNext Phase 10 - Optional NONMEM Workflow Design
 ```
 
 Reason:
 
-Phase 7 implements the fake-first stochastic execution prototype over immutable
-`ExternalPopulationMaterialization` objects. Materialized cases now lower to
-explicit FMU or Direct OM runner primitives, successes remain
-`ExternalSimulationOutcome` values, failures remain external diagnostics, and
-successful outcomes can flow through the existing dataset bridge. The next
-roadmap item is runtime-specific design for optional R/PKNCA execution over the
-existing table-only export contract. That work must define environment
-preflight, R session lifecycle, package/version assumptions, input table
-contracts, output schema, diagnostics, and failure mapping before any R runtime
-prototype is added.
+Phase 9 implements the optional fake-first R/PKNCA execution bridge over
+existing table-only `ExternalPKNCAExportArtifact` inputs. The bridge validates
+the input table-only contract, preserves input export metadata, writes separate
+execution-result or failed-execution artifacts, supports deterministic fake and
+custom runners, and exposes an explicitly guarded `PKNCAClient` path without
+making real R/PKNCA mandatory in sandbox validation. The next separate
+runtime-specific debt is NONMEM. It should begin with design only, because
+control-stream ownership, executable discovery, licensing/environment
+assumptions, command construction, result parsing, diagnostics, and fixture
+validation must be explicit before any implementation.
 
 ## 9. Ready-To-Use Prompt For Recommended Following Phase
 
@@ -2115,10 +2137,10 @@ Read and follow:
 - .github/prompts/flow-sim-modelica.prompt.md
 
 Task:
-Produce External Layer vNext Phase 8 - Optional R/PKNCA Execution Bridge Design.
+Produce External Layer vNext Phase 10 - Optional NONMEM Workflow Design.
 
-Execute only Phase 8 in this turn. This is a design/documentation phase, not an
-R runtime implementation phase. After the final report, update section 9
+Execute only Phase 10 in this turn. This is a design-only phase. After the
+final report, update section 9
 of `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md` with the
 recommended following-phase prompt, then stop. Do not begin the following phase
 in the same turn. After context compaction, re-read the newest user request and
@@ -2138,10 +2160,26 @@ export artifact rejection, ambiguous dose table alias rejection, and NONMEM
 observation value-column preservation. Phase 6 then designed execution over
 already materialized stochastic external populations. Phase 7 implemented the
 fake-first stochastic execution prototype using explicit FMU and Direct OM
-runner primitives. These phases do not make generated analytic wrappers
-automatic, do not broaden `.experimentspec` input semantics, do not execute
-R/PKNCA or NONMEM, and do not make OpenModelica mandatory in sandbox
-validation.
+runner primitives. Phase 8 designed an optional R/PKNCA execution bridge over
+existing table-only `ExternalPKNCAExportArtifact` inputs, recommending
+fake-first runner injection, separate execution-result artifacts, and optional
+preflighted real execution through `core.models_r.pknca_wrapper.PKNCAClient`.
+Phase 9 implemented that fake-first R/PKNCA bridge in
+`core.models_mo.external_pknca_execution`, including descriptor/request/result/
+failure/diagnostic artifacts, deterministic execution-result files, custom
+runner injection, table fingerprints, optional wide metrics, and an explicitly
+guarded `PKNCAClient` backend. These phases do not make generated analytic
+wrappers automatic, do not broaden `.experimentspec` input semantics, do not
+execute NONMEM, and do not make R, PKNCA, FMU, OpenModelica, or NONMEM
+mandatory in sandbox validation.
+
+A roadmap expansion audit after Phase 9 preserves Phase 10 as the next phase
+but expands the remaining block: Phase 11 fake-first NONMEM prototype,
+optional Phase 11R real R/PKNCA smoke, optional Phase 11O real Direct OM
+process-isolated parallel execution, Phase 12/13 CybSim/OpenModelica model
+knowledge and capability design/prototype, Phase 14/15 `.experimentspec`
+expansion design/prototype, and Phase 16 final closure audit. Phase 10 should
+not collapse those later phases into the NONMEM design.
 
 Current contracts to preserve:
 1. external execution remains external and explicit;
@@ -2160,17 +2198,27 @@ Current contracts to preserve:
    production defaults;
 9. dataset/export logic must stay out of Modelica adapter definitions and out
    of metrics execution logic;
-10. Phase 8 must not execute R, PKNCA, NONMEM, FMU, or OpenModelica;
+10. Phase 10 sandbox validation must not execute real R, PKNCA, NONMEM, FMU,
+     OpenModelica, shell subprocesses, or external tool commands;
 11. preserve backward compatibility for existing external `.experimentspec`
-    exports whenever feasible.
+     exports whenever feasible;
+12. table-only PKNCA export artifact metadata must not be mutated to claim
+     execution; execution results must be separate artifacts that reference the
+     input export manifest;
+13. table-only NONMEM export artifacts remain post-simulation export datasets,
+     not executable NONMEM runs;
+14. no command construction or executable invocation should be implemented in
+     Phase 10.
 
-Phase 8 objective:
-Design an optional R/PKNCA execution bridge over the existing table-only PKNCA
-export artifacts. Focus on preflight and environment discovery, R/Rscript or
-rpy2 boundary choices, package/version policy, input table contracts, result
-schema, error/diagnostic mapping, deterministic artifact ownership, and how the
-future bridge would consume existing exported concentration/dose tables without
-changing simulation, dataset, stochastic execution, or NONMEM semantics.
+Phase 10 objective:
+Design the optional NONMEM workflow around existing table-only
+`ExternalNONMEMExportArtifact` inputs. The design must define dataset/control/
+execution/result handling, environment and licensing assumptions, executable
+discovery/preflight policy, command-construction safety, artifact ownership,
+diagnostics, fixture-first result parsing, and the smallest acceptable Phase 11
+prototype. It must not implement NONMEM execution, control-stream generation,
+result parsing, subprocess dispatch, or `.experimentspec` executable NONMEM
+syntax.
 
 Likely editable files:
 - `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
@@ -2194,15 +2242,30 @@ Read-only context:
 - `doc/pyxcybsim_external_layer_future_technical_debt.md`;
 - `core/models_mo/external_dataset_bridge.py`;
 - `core/models_mo/external_pk_exports.py`;
+- `core/models_mo/external_pknca_execution.py`;
 - `core/models_mo/external_exports.py`;
-- `core/utils_r_system.py` or the current R helper module if present;
+- `core/models_r/pknca_wrapper.py`;
+- `core/models_r/utils_r_system.py`;
+- `tools/agent/preflight_runtime.py`;
 - `core/scenarios/experiment_specs/external_execution.py`;
 - tests covering external PK exports, external dataset bridge, R runtime
-  helpers, and external `.experimentspec` exports.
+  helpers, PKNCA pure helpers, optional PKNCA execution, and external
+  `.experimentspec` exports.
 
 Constraints:
-- Do not execute R/PKNCA or NONMEM.
-- Do not add a PKNCA/NONMEM execution bridge in code during this design phase.
+- Keep Phase 10 design-only.
+- Do not implement Python runtime code unless a tiny documentation reference
+  constant is unavoidable; prefer docs-only.
+- Do not execute real R/PKNCA in mandatory sandbox validation.
+- Do not execute NONMEM.
+- Do not construct or execute NONMEM command lines.
+- Do not use `subprocess`, `os.system`, shell dispatch, `Start-Process`, or
+  `Invoke-Expression`.
+- Do not implement control-stream writing in Phase 10; design it only.
+- Do not implement NONMEM result parsing in Phase 10; design fixture-first
+  parsing only.
+- Do not change the Phase 9 R/PKNCA bridge except documentation references if
+  needed.
 - Do not convert units silently.
 - Do not turn dose/export tables into solver inputs.
 - Do not modify expression-input parser/runtime semantics.
@@ -2213,32 +2276,41 @@ Constraints:
 - Do not add broad refactors, generated notebook churn, or broad/stable public
   APIs.
 - Do not change stochastic execution code or semantics.
+- Do not add executable PKNCA or NONMEM `.experimentspec` syntax.
 
 Deliverable:
-- identify the current table-only PKNCA export schema and artifact ownership;
-- design the future optional R/PKNCA bridge descriptor/result/failure artifacts;
-- define R runtime discovery and preflight policy;
-- define input table validation, unit policy, dosing/route assumptions, and
-  result schema without changing current export tables;
-- specify diagnostics, partial output handling, artifact paths/manifests, and
-  skip behavior for missing R/PKNCA;
-- define which behavior belongs in Phase 9 prototype and which remains
-  deferred;
-- update roadmap/debt/book-facing docs without changing runtime behavior.
+- update the relevant roadmap/design/debt/book-facing docs with a Phase 10
+  NONMEM workflow design;
+- define the table-only NONMEM input contract from `ExternalNONMEMExportArtifact`
+  and `nonmem_events.csv`;
+- define proposed NONMEM descriptor/result/failure/diagnostic artifacts without
+  implementing them;
+- define control-stream ownership and generation policy, including why it is
+  deferred to Phase 11;
+- define executable discovery, licensing, preflight, timeout, working-directory,
+  environment, and command-construction policies;
+- define result-file and listing parsing strategy as fixture-first, with no real
+  NONMEM requirement in sandbox validation;
+- define artifact names and manifest ownership for future successful and failed
+  NONMEM runs;
+- define security/portability guardrails for Windows PowerShell and shell-free
+  command construction;
+- define acceptance criteria and tests for the recommended Phase 11 prototype;
+- preserve the expanded remaining-roadmap order, with model knowledge before
+  broad `.experimentspec` expansion;
+- preserve R/PKNCA Phase 9 as separate and do not merge NONMEM behavior into it.
 
 Validation:
-- conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
-- rg -n "PKNCA|Rscript|rpy2|R_HOME|dose table|concentration|ExternalPKNCA|NONMEM|table-only" core tests doc
-- conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_pk_exports.py tests/test_external_dataset_bridge.py tests/test_utils_r_system.py
-- rg -n "eval|exec|lambda|importlib|__import__|raw Modelica|raw_modelica|raw_modelica_fragment" core/models_mo core/scenarios/experiment_specs tests doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
+- rg -n "NONMEM|control stream|nmfe|license|licensing|ExternalNONMEM|table-only|execution bridge" core tests doc
+- rg -n "subprocess|os.system|shell=True|Start-Process|Invoke-Expression|ExternalNONMEM|NONMEM" core/models_mo core/models_r core/scenarios/experiment_specs tests doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
 - git diff --check
 - git status --short
 
 Final report:
-List affected layers, files inspected/changed, the Phase 8 design decisions,
-what remains design-only, public API impact if any, explicit out-of-scope
-items, validation commands with exit codes and log paths, search
-classifications, and the recommended next phase after Phase 8.
+List affected layers, files inspected/changed, the Phase 10 design decisions,
+explicit design-only status, NONMEM assumptions and deferred items, public API
+impact if any, validation commands with exit codes, search classifications, and
+the recommended next phase after Phase 10.
 ```
 ## 10. Resolved Decisions For Phase X1/W6
 

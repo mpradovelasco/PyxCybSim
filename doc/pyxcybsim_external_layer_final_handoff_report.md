@@ -3,6 +3,14 @@
 Status: final audit and handoff for the Phases 22F-32 external
 CybSim/OpenModelica/FMU development cycle.
 
+Active-planning note: this document closes the historical Phases 22F-32 cycle.
+It is a final handoff/status reference, not the active vNext roadmap. For the
+current external-layer roadmap, read
+`doc/pyxcybsim_external_layer_documentation_index.md`,
+`doc/pyxcybsim_external_layer_vnext_roadmap.md`,
+`doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`, and
+`doc/pyxcybsim_external_layer_future_technical_debt.md`.
+
 Phase 32 is an audit and cleanup phase. It does not add runtime behavior,
 parser/IR syntax, execution semantics, notebook workflows, direct OM input
 trajectories, direct OM parallel execution, real stochastic execution,
@@ -152,7 +160,7 @@ PyFMI runtime.
 
 ## 6. Documentation Authorities
 
-Current authorities after Phase 32:
+Closed-cycle authorities after Phase 32:
 
 - Roadmap/status:
   `doc/pyxcybsim_external_model_standalone_workflow_roadmap.md`.
@@ -171,6 +179,11 @@ Current authorities after Phase 32:
 
 Historical design documents remain useful traceability artifacts and should
 not be deleted or merged into one file.
+
+For active vNext planning after Phase 9, use
+`doc/pyxcybsim_external_layer_vnext_roadmap.md` and
+`doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`. The current
+recommended next phase is Phase 10 - Optional NONMEM Workflow Design.
 
 ## 7. Current Limitations
 
@@ -197,7 +210,11 @@ availability. It is not a supported production backend in the external layer.
 The canonical debt register is
 `doc/pyxcybsim_external_layer_future_technical_debt.md`.
 
-Recommended future version sequence:
+Historical future version sequence recorded at Phase 32 closure:
+
+This sequence is preserved for traceability. Later vNext work has already
+implemented or refined parts of it. The active remaining sequence is maintained
+in `doc/pyxcybsim_external_layer_vnext_roadmap.md`.
 
 1. Direct OM input trajectories design, covering external input tables and
    `CombiTimeTable` semantics before implementation.

@@ -3,6 +3,15 @@
 Phase 12 documentation and stability review for the CybSim/OpenModelica access
 roadmap.
 
+Active-planning note: this document is an implementation/API status reference
+for the external model layer. It is not the active vNext roadmap. Historical
+"recommended next phase" lists in this file are preserved for traceability;
+current planning is governed by
+`doc/pyxcybsim_external_layer_documentation_index.md`,
+`doc/pyxcybsim_external_layer_vnext_roadmap.md`,
+`doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`, and
+`doc/pyxcybsim_external_layer_future_technical_debt.md`.
+
 ## Status
 
 The external model layer is currently an explicit Python API under
@@ -26,8 +35,12 @@ The external model layer is currently an explicit Python API under
   points;
 - script and notebook tutorials for the external FMU/direct OM workflows.
 
-It is not a PyxCybSim scenario engine. It is not wired into `core.scenarios`,
-`run_cases`, `run_plan`, `run_study`, `StudyPlan`, or `.experimentspec`.
+It is not a PyxCybSim scenario engine. It is not wired into internal
+`core.scenarios` execution routes such as `run_cases`, `run_plan`,
+`run_study`, or `StudyPlan`. The external `.experimentspec` V1.1 path is a
+separate explicit external branch under `core.scenarios.experiment_specs`; it
+does not convert external runs into internal scenario lowering or internal
+scenario result objects.
 Phase 13 formalizes this as a long-lived boundary rather than a temporary gap:
 external workflows are first-class external contracts by default.
 Phase 16 adds the design-only population/ensemble boundary in
@@ -360,11 +373,13 @@ The external model layer still deliberately excludes:
 
 - `core.scenarios` runner integration;
 - `run_cases`, `run_plan`, `run_study`, or `StudyPlan` integration;
-- `.experimentspec` support or new `engine = modelica`, `engine = fmu`, or
-  `engine = external`;
+- broad internal `.experimentspec` support or new `engine = modelica`,
+  `engine = fmu`, or `engine = external` routes beyond the explicit external
+  V1.1 branch;
 - conversion to `ResultCase`, `FailedCase`, `RunOutcome`, or `SimResult`;
 - `core.scenarios.datasets` integration;
-- PKNCA/NONMEM export or import;
+- PKNCA/NONMEM runtime execution or import; table-only export builders are
+  implemented separately in `core.models_mo.external_pk_exports`;
 - PyFMI production backend, dependency, optional extra, import, or tests;
 - multi-FMU co-simulation or master algorithms;
 - notebook compatibility shims;
@@ -430,6 +445,11 @@ contracts.
   intentionally conservative and is designed separately from FMU execution.
 
 ## Recommended Next Phases
+
+Historical note: this list records the standalone-external sequence from the
+old cycle. Many entries are now implemented or superseded by vNext planning.
+For the active current next phase, use
+`doc/pyxcybsim_external_layer_documentation_index.md`.
 
 The remaining roadmap is now standalone-external first:
 

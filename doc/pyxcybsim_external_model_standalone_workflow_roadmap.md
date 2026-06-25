@@ -2,6 +2,16 @@
 
 Phase 13 design note for the CybSim/OpenModelica access roadmap.
 
+Active-planning note: this document is historical traceability plus broad
+implementation roadmap for the closed external-layer cycle and vNext kickoff.
+It is not the active current-next-phase authority. For current planning after
+External Layer vNext Phase 9, read
+`doc/pyxcybsim_external_layer_documentation_index.md`,
+`doc/pyxcybsim_external_layer_vnext_roadmap.md`,
+`doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`, and
+`doc/pyxcybsim_external_layer_future_technical_debt.md`. The current
+recommended next phase is Phase 10 - Optional NONMEM Workflow Design.
+
 ## Decision
 
 External Modelica, FMU, and CybSim workflows remain structurally external by
@@ -1788,9 +1798,17 @@ The recommended vNext order is:
 9. External Layer vNext Phase 9 - Optional R/PKNCA Execution Bridge Prototype.
 10. External Layer vNext Phase 10 - Optional NONMEM Workflow Design.
 11. External Layer vNext Phase 11 - Optional NONMEM Workflow Prototype.
-12. External Layer vNext Phase 12 - External .experimentspec Expansion Design.
-13. External Layer vNext Phase 13 - External .experimentspec Expansion
+11R. External Layer vNext Phase 11R - Optional Real R/PKNCA Smoke.
+11O. External Layer vNext Phase 11O - Direct OM Real Process-Isolated Parallel
+     Execution.
+12. External Layer vNext Phase 12 - CybSim/OpenModelica Model Knowledge
+    Design.
+13. External Layer vNext Phase 13 - CybSim/OpenModelica Model Knowledge
     Prototype.
+14. External Layer vNext Phase 14 - External .experimentspec Expansion Design.
+15. External Layer vNext Phase 15 - External .experimentspec Expansion
+    Prototype.
+16. External Layer vNext Phase 16 - Final Closure Audit and Handoff.
 
 Phase 6 completion update:
 
@@ -1815,6 +1833,34 @@ Phase 7 completion update:
   `ExternalStochasticFailedCase`, and bridge propagation is covered without
   moving dataset/export/metrics concerns into execution.
 
+Phase 8 completion update:
+
+- `doc/pyxcybsim_external_pknca_nonmem_export_design.md` now records the
+  optional R/PKNCA execution bridge design over existing table-only
+  `ExternalPKNCAExportArtifact` inputs;
+- the design keeps `pknca_concentration.csv`, `pknca_dose.csv`, metadata,
+  diagnostics, and manifest artifacts as post-simulation table inputs, not
+  solver inputs;
+- future execution results must be separate artifacts that reference the input
+  export manifest rather than mutating table-only export metadata;
+- Phase 9 was scoped to be fake-first, validate table contracts without R, and
+  use optional preflighted real PKNCA execution only through the existing
+  `core.models_r.pknca_wrapper.PKNCAClient` boundary unless a later phase
+  explicitly approves an `Rscript` subprocess backend.
+
+Phase 9 completion update:
+
+- `core.models_mo.external_pknca_execution` now implements a fake-first
+  optional R/PKNCA bridge over table-only `ExternalPKNCAExportArtifact` inputs;
+- the bridge validates the table-only export metadata contract, preserves input
+  artifact metadata, records table fingerprints or manifest references, and
+  writes separate execution-result or failed-execution artifacts;
+- deterministic fake/custom runner injection is the mandatory validation path
+  and requires no R runtime;
+- the optional real path is limited to explicit `PKNCAClient` opt-in with lazy
+  `rpy2` preflight;
+- NONMEM workflow design remains the next separate runtime-specific phase.
+
 Blocking debt before vNext Phase 1: none. vNext Phase 1 is documentation and
 design only.
 
@@ -1832,10 +1878,19 @@ Blocking debt before later prototype phases is feature-specific:
   session-safety decisions from Phase 3.
 - Phase 7 is implemented as a fake-first prototype; any real backend smoke or
   declarative exposure remains optional future work.
-- Optional R/PKNCA and NONMEM phases require runtime-specific designs,
-  preflight policy, and result/error schema before implementation.
+- Phase 9 implements the optional fake-first R/PKNCA bridge; any real R/PKNCA
+  hardening remains optional, explicitly preflighted, and outside normal
+  sandbox validation.
+- Optional NONMEM phases still require runtime-specific design, preflight
+  policy, and result/error schema before implementation.
+- Optional Phase 11R may add real R/PKNCA smoke evidence only after preflight
+  and must remain marked/skip-friendly.
+- Optional Phase 11O may add real Direct OM process-isolated parallel execution
+  only as an explicit opt-in path; sequential execution remains the default.
 - External `.experimentspec` expansion must wait for matching explicit Python
-  runtime contracts.
+  runtime contracts and the Phase 12/13 model-knowledge capability layer, so
+  model-specific targets can be validated before they are exposed
+  declaratively.
 
 Non-blocking debt remains documented in
 `doc/pyxcybsim_external_layer_future_technical_debt.md`: timeout hardening,

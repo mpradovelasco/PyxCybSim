@@ -664,3 +664,308 @@ internal `core.scenarios.datasets`, does not execute R/PKNCA or NONMEM, and
 does not generate NONMEM control streams. Phase 28 should validate export
 declarations statically and lower them only to inert external export
 descriptors.
+
+## External Layer vNext Phase 8 - Optional R/PKNCA Execution Bridge Design
+
+Phase 8 designs a future optional R/PKNCA execution bridge over the existing
+external table-only PKNCA export artifacts. It does not implement a runner,
+does not call R, does not call PKNCA, does not modify the export table
+builders, and does not change NONMEM behavior.
+
+### Current Table-Only Contract
+
+The current external PKNCA export contract is already explicit enough to be
+the future bridge input:
+
+- `ExternalPKNCAExportArtifact.concentration_table`;
+- `ExternalPKNCAExportArtifact.dose_table`;
+- `ExternalPKNCAExportArtifact.metadata`;
+- `ExternalPKNCAExportArtifact.diagnostics`;
+- `ExternalPKNCAExportArtifact.provenance`;
+- optional `ExternalExportManifest` from `write_external_pknca_export(...)`.
+
+The deterministic written files are:
+
+- `pknca_concentration.csv`;
+- `pknca_dose.csv`;
+- `external_pk_export_metadata.json`;
+- `external_pk_export_diagnostics.json`;
+- `external_pk_export_manifest.json`.
+
+The bridge must treat these artifacts as post-simulation tables. They are not
+solver inputs, not dose-event runtime declarations, not internal scenario
+objects, and not proof that R/PKNCA has been executed.
+
+The current metadata flags remain authoritative for table-only artifacts:
+
+```text
+schema_id = pyxcybsim.external_pk_export
+schema_version = 1.0
+table_contract = post_simulation_table_only
+external_tool_execution = False
+r_execution_performed = False
+nonmem_execution_performed = False
+dose_tables_used_as_solver_inputs = False
+```
+
+A future R/PKNCA result artifact may record `r_execution_performed = True`,
+but it must not mutate the input export artifact metadata. It should instead
+create a separate execution-result metadata sidecar that references the input
+manifest and input table checksums.
+
+### Future Bridge Placement
+
+The future bridge should be explicit and optional. The recommended Phase 9
+prototype shape is a small external PK execution bridge that consumes
+`ExternalPKNCAExportArtifact` or the same deterministic files written by
+`write_external_pknca_export(...)`.
+
+The bridge should remain outside simulation orchestration:
+
+```text
+ExternalSimulationOutcome
+  -> external_dataset_bridge
+  -> ExternalPKNCAExportArtifact
+  -> optional ExternalPKNCAExecutionSpec
+  -> optional R/PKNCA runner
+  -> ExternalPKNCAExecutionResult
+```
+
+It must not feed dose tables back into FMU, OpenModelica, input compilation,
+internal scenarios, or metrics execution.
+
+Implementation placement for Phase 9 should be conservative:
+
+- descriptor/result/failure artifacts may live in a small external-layer
+  module that depends only on table artifacts and runner injection;
+- real PKNCA calls should delegate to the existing `core.models_r.pknca_wrapper`
+  contract instead of duplicating PKNCA formulas or R-side result parsing;
+- `core.models_mo.external_pk_exports` should remain table-only unless a very
+  narrow adapter is needed;
+- `core.models_r` remains the R/PKNCA runtime owner.
+
+### Runtime Boundary Decision
+
+Two runtime boundaries are possible:
+
+1. `rpy2` through `core.models_r.pknca_wrapper.PKNCAClient`.
+2. `Rscript` subprocess execution through a clean system-R environment.
+
+Phase 9 should prefer `rpy2` for the first real optional backend because the
+existing `PKNCAClient`, `NCARequest`, `NCAResult`, `UnitsSpec`,
+`IntervalSpec`, `PKNCAOptionsSpec`, and raw-result helper utilities already
+encode the current PyxCybSim PKNCA contract. This avoids reimplementing R
+formula construction and output normalization in a second path.
+
+`Rscript` should remain a designed alternative for a later hardening phase,
+especially when process isolation is more important than minimal integration.
+The clean R detection utilities in `core.models_r.utils_r_system` and
+`tools/agent/preflight_runtime.py` remain relevant for environment discovery,
+diagnostics, and future subprocess execution design.
+
+The Phase 9 prototype should still be fake-first. Real R/PKNCA execution must
+be optional, guarded by preflight, and skipped with structured diagnostics when
+R, rpy2, or the R package `PKNCA` is unavailable.
+
+### Proposed Future Artifacts
+
+Phase 9 may introduce minimal explicit artifacts such as:
+
+- `ExternalPKNCARuntimeSpec`
+  - backend: `fake` or `rpy2`;
+  - require_pknca: bool;
+  - require_rpy2: bool;
+  - prefer_system_r: bool;
+  - timeout_seconds for future subprocess designs only;
+  - package/version policy metadata.
+- `ExternalPKNCAExecutionSpec`
+  - input `ExternalPKNCAExportArtifact` or input artifact path;
+  - concentration/dose table column mapping to `PKNCAClient.request_from_tables`;
+  - group columns and analyte columns;
+  - interval specs or interval preset reference;
+  - units policy;
+  - BLQ/BLOQ policy if explicitly supplied;
+  - output artifact root and overwrite policy;
+  - provenance.
+- `ExternalPKNCAExecutionDiagnostic`
+  - severity, code, message;
+  - stage: preflight, input_validation, request_build, r_runtime,
+    pknca_result, artifact_write;
+  - table, column, row, ID/case_id when available;
+  - exception type/message and runtime provenance.
+- `ExternalPKNCAFailedExecution`
+  - input artifact identity;
+  - exception type/message;
+  - diagnostics;
+  - partial artifact paths if any.
+- `ExternalPKNCAExecutionResult`
+  - raw PKNCA result table;
+  - optional normalized/wide metrics table from `pick_pknca_metrics(...)`;
+  - intervals table when available;
+  - diagnostics;
+  - metadata;
+  - provenance;
+  - manifest.
+
+Successful PKNCA execution should produce new artifacts such as:
+
+- `pknca_raw_results.csv`;
+- optional `pknca_metrics_wide.csv`;
+- `external_pknca_execution_metadata.json`;
+- `external_pknca_execution_diagnostics.json`;
+- `external_pknca_execution_manifest.json`.
+
+These files should reference, not overwrite, the table-only export manifest.
+
+### Input Validation Policy
+
+Before any real PKNCA call, the bridge must validate:
+
+- the input table metadata has `schema_id = pyxcybsim.external_pk_export`;
+- the input table metadata has `kind = pknca`;
+- the input table metadata has `table_contract = post_simulation_table_only`;
+- concentration and dose tables exist either in memory or at manifest paths;
+- concentration table columns include `ID`, `TIME`, `CONC`, and any requested
+  grouping/analyte columns;
+- dose table columns include `ID`, `TIME`, and `DOSE` or the mapped dose
+  value column when dose-dependent calculations are requested;
+- time, concentration, dose, rate, and duration values are finite where
+  required;
+- units are explicit enough for the requested PKNCA call;
+- multiple analytes or grouping columns are explicitly represented in the
+  formula/group-column policy;
+- interval specifications are explicit and serializable;
+- missing dose tables are allowed only for declared concentration-only runs.
+
+The bridge must never infer route-dependent pharmacokinetic interpretation from
+column names alone. For example, the interpretation of `cl.obs` and `vz.obs`
+as true CL/Vz versus apparent CL/F/Vz/F remains a caller-facing route
+assumption and must be preserved in metadata.
+
+### Unit Policy
+
+The Phase 9 prototype should preserve the conservative external export unit
+policy:
+
+- no broad implicit unit conversion;
+- concentration units from `CONC_UNIT` or explicit execution spec;
+- time units from `TIME_UNIT` or explicit execution spec;
+- dose/amount units from `DOSE_UNIT`/`AMT_UNIT` or explicit execution spec;
+- contradictions between explicit execution units and export table units are
+  errors;
+- missing units are errors unless the execution spec explicitly allows a
+  no-units run.
+
+If `UnitsSpec` is passed to `PKNCAClient`, it must be recorded in execution
+metadata. If no units are passed, the reason must be explicit.
+
+### Diagnostics, Partial Output, And Skip Policy
+
+The future bridge should distinguish:
+
+- skipped because R/rpy2/PKNCA is unavailable;
+- invalid input table contract;
+- invalid unit policy;
+- invalid interval policy;
+- PKNCA request construction failure;
+- R runtime failure;
+- PKNCA returned excluded rows;
+- output artifact write failure.
+
+Missing R/PKNCA should not be reported as a project-code failure in sandbox
+validation. It should produce a skipped/diagnostic result for optional runtime
+paths and leave fake-first tests as the mandatory validation authority.
+
+Partial outputs are allowed only when they are explicitly represented:
+
+- input tables may remain valid even if execution fails;
+- raw PKNCA results may exist without a normalized metrics table;
+- diagnostics and metadata sidecars should still be written when the output
+  root was created successfully;
+- failed executions must not be disguised as successful metric tables.
+
+### Phase 9 Prototype Scope
+
+Phase 9 implements the accepted minimal subset:
+
+- explicit execution descriptor/result/failure artifacts;
+- fake-first runner injection that returns deterministic raw/wide metric
+  tables without R;
+- input validation against existing table-only PKNCA artifacts;
+- artifact writing for execution results, diagnostics, metadata, and manifest;
+- optional guarded `rpy2` execution through `PKNCAClient` only after preflight;
+- no Rscript backend unless explicitly approved during implementation;
+- focused sandbox tests that do not require R;
+- optional marked R/PKNCA tests only when the runtime is available.
+
+The implemented module is `core.models_mo.external_pknca_execution`. It adds:
+
+- `ExternalPKNCARuntimeSpec`;
+- `ExternalPKNCAExecutionSpec`;
+- `ExternalPKNCAExecutionDiagnostic`;
+- `ExternalPKNCAExecutionRequest`;
+- `ExternalPKNCAExecutionResult`;
+- `ExternalPKNCAFailedExecution`;
+- `prepare_external_pknca_execution_request(...)`;
+- `run_external_pknca_execution(...)`;
+- `fake_external_pknca_runner(...)`;
+- `write_external_pknca_execution(...)`;
+- `external_pknca_execution_paths(...)`.
+
+The successful execution artifact files are:
+
+- `pknca_raw_results.csv`;
+- optional `pknca_metrics_wide.csv`;
+- `external_pknca_execution_metadata.json`;
+- `external_pknca_execution_diagnostics.json`;
+- `external_pknca_execution_manifest.json`.
+
+The failed/skipped execution artifact family writes diagnostics, metadata, and
+manifest sidecars without pretending that raw PKNCA results exist. The
+mandatory sandbox path remains fake-first and does not call R, PKNCA, NONMEM,
+FMU, or OpenModelica.
+
+Still deferred after Phase 9 unless explicitly approved:
+
+- Rscript subprocess execution;
+- broad unit conversion;
+- BLQ/BLOQ execution policy beyond explicit pass-through;
+- NONMEM control streams, execution, and result parsing;
+- `.experimentspec` syntax for executable PKNCA;
+- automatic metrics-layer integration;
+- routing PKNCA results back into simulation or internal scenario execution.
+
+### Roadmap Decision After Phase 9
+
+Recommendation: continue to External Layer vNext Phase 10 - Optional NONMEM
+Workflow Design.
+
+Justification:
+
+- the table-only PKNCA artifact schema is now used by a fake-first execution
+  bridge without mutating input export metadata;
+- separate execution-result and failed-execution artifacts preserve manifest
+  references, table fingerprints, diagnostics, and provenance;
+- existing R helper utilities and `PKNCAClient` remain the only designed real
+  R/PKNCA boundary, guarded by explicit opt-in and lazy preflight;
+- R/PKNCA environment failures remain optional runtime diagnostics rather than
+  project-code failures;
+- NONMEM remains separate and should begin with design before any control
+  stream, executable, result parser, or real runtime path is added.
+
+Blocking debt before Phase 10: none, provided Phase 10 remains design-only and
+does not execute NONMEM or introduce command construction before licensing,
+environment, artifact ownership, and parsing policies are explicit.
+
+Expanded remaining-roadmap note:
+
+- Phase 11 should implement only the accepted fake-first NONMEM workflow
+  prototype over existing table-only NONMEM datasets;
+- optional Phase 11R may add a marked real R/PKNCA smoke over the existing
+  Phase 9 `PKNCAClient` boundary, without making R/PKNCA mandatory;
+- optional Phase 11O may harden real Direct OM process-isolated parallel
+  execution as an explicit opt-in path, outside the PKNCA/NONMEM contracts;
+- Phase 12/13 should add CybSim/OpenModelica model knowledge and capability
+  descriptors before Phase 14/15 expose broader `.experimentspec` syntax;
+- automatic generated-wrapper binding remains future-ready only and must not
+  be merged into PKNCA/NONMEM workflow artifacts.

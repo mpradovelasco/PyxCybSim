@@ -1000,96 +1000,6 @@ Dependencies:
 
 Phase 1 and preferably Phase 2.
 
-### Phase 4: Update Chapter 11 for External `.experimentspec`
-
-Objective:
-
-Extend the declarative experiment specification chapter for external Modelica/FMU support.
-
-Rationale:
-
-The current implementation supports external declarations that the chapter does not yet fully document.
-
-Scope:
-
-Documentation update only unless a gap in examples requires a tutorial adjustment.
-
-Editable files:
-
-```text
-DocSources/chapters/11_experimentspec_dsl.tex
-```
-
-Possible related tutorial files:
-
-```text
-experiments/tutorial/external_experimentspec_single_run_example.experimentspec
-experiments/tutorial/external_experimentspec_single_run_demo.py
-experiments/tutorial/external_experimentspec_single_run_demo.ipynb
-```
-
-Read-only context files:
-
-```text
-core/scenarios/experiment_specs/parser.py
-core/scenarios/experiment_specs/validator.py
-core/scenarios/experiment_specs/external_execution.py
-core/scenarios/experiment_specs/external_input_trajectories.py
-tests/test_experiment_spec_external_parser.py
-tests/test_experiment_spec_external_validator.py
-tests/test_experiment_spec_external_execution.py
-tests/test_experiment_spec_external_input_trajectories.py
-tests/test_experimentspec_tooling_external.py
-```
-
-Implementation tasks:
-
-- update version policy;
-- document `VERSION: 1.1` external declarations;
-- document `VERSION: 1.2` external input trajectories;
-- add external syntax examples;
-- add external worked examples;
-- document external tooling route from `.experimentspec` to `.py` and `.ipynb`;
-- update limitations;
-- update golden examples appendix;
-- update grammar/reference appendix.
-
-Public/internal contracts:
-
-Preserve the distinction between internal `VERSION: 1.0` and external `VERSION: 1.1`/`1.2`.
-
-Validation commands:
-
-```powershell
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_parser.py tests/test_experiment_spec_external_validator.py tests/test_experiment_spec_external_execution.py tests/test_experiment_spec_external_input_trajectories.py tests/test_experimentspec_tooling_external.py
-```
-
-LaTeX validation:
-
-```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
-& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
-```
-
-Acceptance criteria:
-
-- chapter no longer incorrectly treats implemented external support as deferred;
-- grammar/reference appendix includes external blocks;
-- examples match current parser/validator behavior;
-- tests pass or skips are reported clearly.
-
-Risks and mitigations:
-
-The external contract has version-specific restrictions. Mitigate by grounding every grammar statement in tests or implementation.
-
-Explicit exclusions:
-
-No runtime implementation changes unless explicitly requested.
-
-Dependencies:
-
-Phase 1; Phase 2 if examples need stabilization.
-
 ### Phase 3 Execution Results: Write Chapter 10
 
 Status:
@@ -1215,6 +1125,96 @@ Recommended next phase:
 ```text
 Phase 4: Update Chapter 11 for External `.experimentspec`
 ```
+
+### Phase 4: Update Chapter 11 for External `.experimentspec`
+
+Objective:
+
+Extend the declarative experiment specification chapter for external Modelica/FMU support.
+
+Rationale:
+
+The current implementation supports external declarations that the chapter did not yet fully document before Phase 4.
+
+Scope:
+
+Documentation update only unless a gap in examples requires a tutorial adjustment.
+
+Editable files:
+
+```text
+DocSources/chapters/11_experimentspec_dsl.tex
+```
+
+Possible related tutorial files:
+
+```text
+experiments/tutorial/external_experimentspec_single_run_example.experimentspec
+experiments/tutorial/external_experimentspec_single_run_demo.py
+experiments/tutorial/external_experimentspec_single_run_demo.ipynb
+```
+
+Read-only context files:
+
+```text
+core/scenarios/experiment_specs/parser.py
+core/scenarios/experiment_specs/validator.py
+core/scenarios/experiment_specs/external_execution.py
+core/scenarios/experiment_specs/external_input_trajectories.py
+tests/test_experiment_spec_external_parser.py
+tests/test_experiment_spec_external_validator.py
+tests/test_experiment_spec_external_execution.py
+tests/test_experiment_spec_external_input_trajectories.py
+tests/test_experimentspec_tooling_external.py
+```
+
+Implementation tasks:
+
+- update version policy;
+- document `VERSION: 1.1` external declarations;
+- document `VERSION: 1.2` external input trajectories;
+- add external syntax examples;
+- add external worked examples;
+- document external tooling route from `.experimentspec` to `.py` and `.ipynb`;
+- update limitations;
+- update golden examples appendix;
+- update grammar/reference appendix.
+
+Public/internal contracts:
+
+Preserve the distinction between internal `VERSION: 1.0` and external `VERSION: 1.1`/`1.2`.
+
+Validation commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_parser.py tests/test_experiment_spec_external_validator.py tests/test_experiment_spec_external_execution.py tests/test_experiment_spec_external_input_trajectories.py tests/test_experimentspec_tooling_external.py
+```
+
+LaTeX validation:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+Acceptance criteria:
+
+- chapter no longer incorrectly treats implemented external support as deferred;
+- grammar/reference appendix includes external blocks;
+- examples match current parser/validator behavior;
+- tests pass or skips are reported clearly.
+
+Risks and mitigations:
+
+The external contract has version-specific restrictions. Mitigate by grounding every grammar statement in tests or implementation.
+
+Explicit exclusions:
+
+No runtime implementation changes unless explicitly requested.
+
+Dependencies:
+
+Phase 1; Phase 2 if examples need stabilization.
 
 ### Phase 4 Execution Results: Update Chapter 11 for External `.experimentspec`
 
@@ -1351,6 +1351,331 @@ Remaining risks:
 Recommended next phase:
 
 ```text
+Phase 4b: Chapter 10 Editorial Deepening and Wrapper Guidance
+```
+
+### Phase 4b: Chapter 10 Editorial Deepening and Wrapper Guidance
+
+Objective:
+
+Improve Chapter 10 before the cross-chapter polish pass, focusing on clarity,
+editorial quality, practical understanding, and explicit wrapper authoring.
+
+Rationale:
+
+Chapter 10 already documents the implemented external model layer, but it needs
+one more targeted pass before global polish.  The chapter should make clear that
+PyxCybSim can execute general OpenModelica models, while its primary design goal
+is to support in-silico experiments over CybSim models written in
+OpenModelica and to compare those external models with PyxCybSim's own Python
+models.  The chapter also needs clearer FMU/direct-OM tradeoffs, a more
+readable architecture table, a richer external outcome contract, a better
+dataset-bridge explanation, and a practical explicit-wrapper authoring section.
+
+Editable files:
+
+```text
+DocSources/chapters/10_modelica_integration.tex
+```
+
+Optional editable files, only if strictly needed for clarity and validation:
+
+```text
+experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb
+experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb
+experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb
+```
+
+Notebook edits are optional and should be limited to markdown/commentary cells.
+Prefer planning notebook improvements for a later dedicated notebook-polish
+phase unless the Phase 4b implementation discovers a small, clearly beneficial,
+low-risk markdown clarification.
+
+Read-only context files:
+
+```text
+DocSources/main.tex
+DocSources/preamble.tex
+DocSources/macros.tex
+DocSources/chapters/11_experimentspec_dsl.tex
+doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md
+core/models_mo/external_adapter.py
+core/models_mo/fmu_runtime.py
+core/models_mo/fmu_tools.py
+core/models_mo/export_fmu.py
+core/models_mo/om_runtime.py
+core/models_mo/om_external_runner.py
+core/models_mo/om_wrapper_registry.py
+core/models_mo/om_input_trajectories.py
+core/models_mo/external_dataset_bridge.py
+core/models_mo/external_datasets.py
+core/models_mo/external_timeseries_metrics.py
+core/models_mo/external_exports.py
+experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb
+experiments/tutorial/external_fmu_roundtrip_demo.py
+experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
+experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb
+experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
+experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb
+```
+
+Implementation tasks:
+
+1. In motivation and scope, clarify that PyxCybSim can execute general
+   OpenModelica models, but is designed mainly to facilitate in-silico
+   experiments over CybSim models written in OpenModelica and to compare them
+   with PyxCybSim's internal Python models.
+2. Explain direct OpenModelica versus FMU execution:
+   - direct OM advantages and drawbacks;
+   - FMU advantages and drawbacks;
+   - FMUs can come from OpenModelica or from other FMI-compatible tools,
+     platforms, and languages.
+3. Fix the Layer architecture table so long module-family names do not overlap,
+   for example by using multiline module-family cells.
+4. Expand the common external outcome contract:
+   - explain main fields and accepted value shapes;
+   - mark required and optional fields;
+   - explain less obvious fields such as `provenance` and `backend_name`.
+5. In the FMU route section, add a clear note that future GUI/workbench access
+   should expose the same tooling from a native Windows workbench.
+   Also record that detailed workbench architecture and functionality will be
+   presented in a later workbench chapter, and that a new early user guide
+   chapter will introduce the system with screenshots and examples once the GUI
+   exists.
+6. In the FMU route, explain FMI Model Exchange versus Co-Simulation at the
+   level needed by this book:
+   - ME provides model equations/states for a host solver;
+   - CS packages a solver or simulation stepper inside the FMU;
+   - what PyxCybSim can reasonably do with each route;
+   - do not turn the chapter into an FMI infrastructure textbook.
+7. Expand the wrapper explanation at the start of the explicit-wrapper section:
+   - wrappers are not required for every direct OM run;
+   - scalar parameter overrides can use the original class directly;
+   - dynamic input trajectories, table-backed inputs, connector routing, or
+     result aliasing often require an explicit wrapper;
+   - the wrapper registry records known capabilities and prevents hidden source
+     rewriting or unsafe automatic binding.
+8. Clarify the dataset bridge section:
+   - explain what a dataset bridge is in general;
+   - distinguish raw external outcome tables, bridged long/wide tables,
+     PyxCybSim-style datasets, metrics, and export artifacts;
+   - make the path comprehensible to users rather than only module-oriented.
+9. Add a practical section on programming and configuring explicit wrappers,
+   grounded in `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md`:
+   - why wrappers exist;
+   - what a wrapper must expose;
+   - how table-file parameters, table names, columns, units, result mappings,
+     and provenance should be documented;
+   - why wrappers are explicit and reviewed rather than automatic.
+10. Extend the Chapter 10 appendix:
+   - explain the golden examples in fuller prose, especially the `.py` scripts;
+   - organize external tutorials so the reader sees how they cover the chapter;
+   - define terms such as `fake-first`, optional real-runtime smoke, dataset
+     bridge, wrapper-bound request, and table-first materialization;
+   - correct visible path rendering so file names show `_` rather than `\_`
+     where the reader needs to identify real files.
+11. Record in the Phase 5 handoff that the same editorial goals should be
+    applied across the introduction, architecture, Chapter 11 appendix, and the
+    new guide/workbench skeletons: comprehensiveness, clarity, direct style,
+    precision, and editorial quality.
+
+Public/internal contracts:
+
+This phase is documentation-oriented.  It must not change external model
+runtime behavior, wrapper registry behavior, solver semantics, time semantics,
+input trajectory semantics, dataset column semantics, metrics, parser behavior,
+or public APIs.
+
+Validation commands:
+
+No-install LaTeX validation:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+Optional notebook validation, only if notebook markdown is edited:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb --errors --large-outputs
+```
+
+Acceptance criteria:
+
+- Chapter 10 clearly explains PyxCybSim's CybSim/OpenModelica purpose and its
+  broader OpenModelica/FMU capability.
+- FMU versus direct OM tradeoffs are understandable and precise.
+- Layer architecture table compiles without horizontal overlap.
+- External outcome contract fields are clear, including required/optional
+  status and `provenance`/`backend_name`.
+- Wrapper concepts and wrapper authoring guidance are understandable without
+  reading the whole implementation.
+- Dataset bridge section explains the user-facing concept, not only the module
+  names.
+- Appendix examples are less cryptic, better organized, and use readable file
+  path text.
+- LaTeX validation passes without package installation.
+
+Risks and mitigations:
+
+- The chapter may become too long.  Mitigate by keeping the main text concise
+  and moving detailed walkthrough prose into the appendix.
+- Wrapper authoring can drift into implementation design.  Mitigate by using
+  `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md` as source
+  material and documenting current contracts only.
+- Notebook markdown changes can create noisy diffs.  Mitigate by avoiding
+  notebook edits unless a small clarification is clearly worth it.
+
+Explicit exclusions:
+
+- No runtime implementation changes.
+- No GUI implementation.
+- No new external tutorial implementation.
+- No automatic generated-wrapper binding design.
+- No LaTeX package installation.
+
+Dependencies:
+
+Phases 3 and 4.
+
+### Phase 4b Execution Results
+
+Status:
+
+```text
+completed
+```
+
+Files inspected:
+
+```text
+AGENTS.md
+.github/copilot-instructions.md
+.github/prompts/action-execute-roadmap-phases.prompt.md
+.github/prompts/flow-sim-modelica.prompt.md
+.github/prompts/latex-operational-local.prompt.md
+doc/guia_operativa_agentes_pyxcybsim.md
+doc/docsource_extension_external_layer.md
+DocSources/main.tex
+DocSources/preamble.tex
+DocSources/macros.tex
+DocSources/chapters/10_modelica_integration.tex
+DocSources/chapters/11_experimentspec_dsl.tex
+doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md
+core/models_mo/external_adapter.py
+core/models_mo/fmu_runtime.py
+core/models_mo/fmu_tools.py
+core/models_mo/export_fmu.py
+core/models_mo/om_runtime.py
+core/models_mo/om_external_runner.py
+core/models_mo/om_wrapper_registry.py
+core/models_mo/om_input_trajectories.py
+core/models_mo/external_dataset_bridge.py
+core/models_mo/external_datasets.py
+core/models_mo/external_timeseries_metrics.py
+core/models_mo/external_exports.py
+experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb
+experiments/tutorial/external_fmu_roundtrip_demo.py
+experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
+experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb
+experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
+experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb
+```
+
+Files modified:
+
+```text
+DocSources/chapters/10_modelica_integration.tex
+doc/docsource_extension_external_layer.md
+```
+
+Implementation summary:
+
+- Expanded Chapter 10 motivation and scope to clarify that PyxCybSim can run
+  general OpenModelica models, while its primary external-model design goal is
+  in-silico work over CybSim/OpenModelica models and comparison with internal
+  Python models.
+- Added practical FMU versus direct OpenModelica tradeoffs, including that FMUs
+  may come from non-OpenModelica FMI-compatible tools and languages.
+- Reworked the layer architecture table with multiline module-family cells to
+  avoid horizontal overlap.
+- Expanded the `ExternalSimulationOutcome` contract with required/optional
+  fields, accepted shapes, role values, `provenance`, and `backend_name`.
+- Added practical FMI Model Exchange versus Co-Simulation guidance and noted
+  that future GUI/workbench tooling should call the same command/API surface.
+- Expanded wrapper explanation, wrapper registry purpose, and explicit wrapper
+  authoring guidance based on
+  `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md`.
+- Clarified the dataset bridge as the explicit conversion from external
+  outcomes to analysis-ready long/wide PyxCybSim-facing tables.
+- Expanded the Chapter 10 appendix with fuller golden-example prose, tutorial
+  coverage organization, and definitions for fake-first, optional real-runtime
+  smoke, table-first materialization, dataset bridge, and wrapper-bound request.
+- Corrected visible path rendering in Chapter 10 so reader-facing file names use
+  `_` rather than `\_` inside `\filepath{...}`.
+
+Validation commands and outcomes:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb --errors --large-outputs --cells
+```
+
+Exit status: `0`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb --errors --large-outputs --cells
+```
+
+Exit status: `0`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb --errors --large-outputs --cells
+```
+
+Exit status: `0`.
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+First pass exit status: `1`; the failure was caused by `minted` inline commands
+inside a `tabularx` table in Chapter 10.  The table was adjusted to use
+`\texttt{...}` inside the table while preserving minted-based code styles
+outside tables.
+
+Second pass exit status: `0`.  `main.pdf` was generated successfully without a
+MiKTeX package installation request.  Remaining warnings are ordinary book
+warnings for rerun/cross-reference stabilization and underfull/overfull layout
+polish; these should be addressed, if needed, in Phase 5.
+
+Explicit exclusions preserved:
+
+- No runtime behavior changed.
+- No parser, validator, tests, Python APIs, solver semantics, time semantics,
+  input trajectory semantics, dataset column semantics, metric definitions,
+  generated artifacts, PDFs, `_minted`, tutorial scripts, or GUI implementation
+  were intentionally edited.
+- Notebook files were inspected but not modified.
+
+Remaining risks and Phase 5 handoff:
+
+- Chapter 10 now compiles and is substantially clearer, but Phase 5 should still
+  perform a global editorial pass for cross-chapter terminology, running-header
+  and layout polish, and any remaining overfull boxes.
+- In tables, prefer `\texttt{...}` for field names and compact identifiers
+  instead of `\codepy{...}`/minted inline commands; minted inline is fine in
+  normal prose and examples.
+- Apply the same clarity pattern used in Chapter 10 to Chapter 11's appendix
+  and tutorial map: explain what each example proves, distinguish fake-first
+  from optional real-runtime smoke, and keep file paths readable.
+
+Recommended next phase:
+
+```text
 Phase 5: Cross-Chapter Polish and Future GUI Hook
 ```
 
@@ -1358,19 +1683,25 @@ Phase 5: Cross-Chapter Polish and Future GUI Hook
 
 Objective:
 
-Make the book read coherently after adding external model and external `.experimentspec` support.
+Make the book read coherently after adding external model support, external
+`.experimentspec` support, the Phase 4b Chapter 10 editorial pass, and the new
+reserved user-guide/workbench chapters.
 
 Rationale:
 
-Chapters 0, 2, 10, and 11 should not contradict each other, and the future GUI should be framed without premature design commitments.
+Chapters 0, 00a, 2, 10, 11, and 12 should not contradict each other.  The
+future GUI should be framed clearly as a native Windows workbench and as a user
+entry point, without premature implementation details.
 
 Editable files:
 
 ```text
 DocSources/chapters/00_introduction.tex
+DocSources/chapters/00a_pyxcybsim_user_guide.tex
 DocSources/chapters/02_software_architecture.tex
 DocSources/chapters/10_modelica_integration.tex
 DocSources/chapters/11_experimentspec_dsl.tex
+DocSources/chapters/12_pyxcybsim_workbench.tex
 ```
 
 Read-only context files:
@@ -1385,8 +1716,16 @@ Implementation tasks:
 
 - update reading paths if needed;
 - update architecture overview if it still describes `models_mo` too narrowly;
-- add cross-references between chapters 10 and 11;
-- add a restrained note that future GUI work can build on explicit requests, runners, outcomes, and declarative specs;
+- add cross-references between chapters 10 and 11, and between the new user
+  guide/workbench skeletons and the existing technical chapters;
+- apply the Phase 4b editorial goals across the book: comprehensiveness,
+  clarity, direct style, precision, and high editorial quality;
+- add restrained notes that future GUI work can expose tooling through explicit
+  requests, runners, outcomes, wrappers, datasets, metrics, exports, and
+  declarative specs;
+- ensure the early user-guide chapter is positioned as the future practical
+  entry point with screenshots and examples, while the final workbench chapter
+  is positioned as the detailed GUI/workbench reference;
 - check terminology consistency.
 
 Validation commands:
@@ -1413,21 +1752,140 @@ Cross-reference edits can broaden scope. Mitigate by keeping updates minimal.
 
 Explicit exclusions:
 
-No GUI implementation or GUI roadmap.
+No GUI implementation.  Do not design detailed GUI architecture beyond the
+book-level placeholders and cross-references already planned.
 
 Dependencies:
 
-Phases 3 and 4.
+Phases 3, 4, and 4b.
+
+### Phase 5 Execution Results
+
+Status:
+
+```text
+completed
+```
+
+Files inspected:
+
+```text
+AGENTS.md
+.github/copilot-instructions.md
+.github/prompts/action-execute-roadmap-phases.prompt.md
+.github/prompts/flow-sim-modelica.prompt.md
+.github/prompts/create-experiment-spec.prompt.md
+.github/prompts/latex-operational-local.prompt.md
+doc/guia_operativa_agentes_pyxcybsim.md
+doc/docsource_extension_external_layer.md
+DocSources/main.tex
+DocSources/preamble.tex
+DocSources/macros.tex
+DocSources/references.bib
+DocSources/chapters/00_introduction.tex
+DocSources/chapters/00a_pyxcybsim_user_guide.tex
+DocSources/chapters/02_software_architecture.tex
+DocSources/chapters/09_r_integration.tex
+DocSources/chapters/10_modelica_integration.tex
+DocSources/chapters/11_experimentspec_dsl.tex
+DocSources/chapters/12_pyxcybsim_workbench.tex
+core/models_mo/external_adapter.py
+core/models_mo/fmu_runtime.py
+core/models_mo/om_runtime.py
+core/models_mo/om_external_runner.py
+core/scenarios/experiment_specs/external_execution.py
+core/scenarios/experiment_specs/external_input_trajectories.py
+```
+
+Files modified:
+
+```text
+DocSources/chapters/00_introduction.tex
+DocSources/chapters/00a_pyxcybsim_user_guide.tex
+DocSources/chapters/02_software_architecture.tex
+DocSources/chapters/11_experimentspec_dsl.tex
+DocSources/chapters/12_pyxcybsim_workbench.tex
+doc/docsource_extension_external_layer.md
+```
+
+Main changes:
+
+- Updated the introduction so the reading path reflects the reserved early
+  system guide, the external model chapter, the declarative `.experimentspec`
+  chapter, R/PKNCA integration, and the future native Windows workbench.
+- Updated the introduction's status/scope text to include the current
+  declarative experiment layer and the external model layer.
+- Refined the reading-path diagram by adding the system guide and replacing the
+  stale "Modelica and R Integration" node with an external-models/R/specs node.
+- Expanded the user-guide skeleton so it is clearly a future practical entry
+  point with screenshots, examples, environment walkthroughs, internal
+  workflows, external workflows, and a pointer to the detailed workbench chapter.
+- Updated the architecture chapter so `models_mo` is no longer presented as only
+  a narrow future Modelica access package.  It now names FMUs, direct
+  OpenModelica, explicit wrappers, outcomes, bridges, metrics, and exports, and
+  positions `.experimentspec` external lowering as part of `scenarios` without
+  moving runtime responsibilities there.
+- Clarified the Chapter 10 / Chapter 11 boundary in Chapter 11: Chapter 10 owns
+  direct APIs and runtime contracts; Chapter 11 owns source syntax, validation,
+  lowering, runner injection, and grammar/reference material.
+- Improved the Chapter 11 golden examples appendix by grouping examples into
+  internal V1.0, external V1.1 fake-first, and external V1.2 wrapper-bound input
+  trajectory paths, and by clarifying fake-first semantics.
+- Expanded the workbench skeleton so it is framed as an operational GUI surface
+  over explicit PyxCybSim contracts, with possible future reuse of structured
+  helper-tool output.
+
+Validation commands and exit status:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+# exit status: 0
+
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+# exit status: 0
+```
+
+Validation outcome:
+
+```text
+Passed.  The first pdflatex pass completed but requested a rerun for changed
+cross-references.  The second no-install pdflatex pass completed successfully.
+No package installation was requested.
+```
+
+Remaining risks and notes:
+
+- The LaTeX run still reports pre-existing underfull hbox warnings in dense
+  tables and long monospaced identifiers.  These are layout-quality warnings, not
+  compilation failures.
+- `DocSources/` is ignored by Git in this repository, so Git status does not
+  show the chapter edits even though they are present in the workspace.
+- Phase 6 is optional.  It should be executed only if a canonical helper for
+  external tutorial validation is still desired before closing the current
+  documentation roadmap.
+
+Recommended next phase:
+
+```text
+Phase 6: Optional Helper Tooling
+```
 
 ### Phase 6: Optional Helper Tooling
 
 Objective:
 
-Add a canonical helper to validate the selected external tutorials, if repeated validation becomes cumbersome.
+Add a canonical helper to validate the selected external tutorials and expose a
+stable tooling surface that can later be called from the GUI/workbench.
 
 Rationale:
 
-If the book depends on multiple golden examples, a single wrapper command may make future documentation maintenance safer.
+If the book depends on multiple golden examples, a single wrapper command may
+make future documentation maintenance safer.  The same helper can also become a
+clear command-line counterpart for future workbench actions such as "validate
+external tutorials", "run fake-first examples", or "run optional real-runtime
+smokes".
 
 Editable files:
 
@@ -1449,6 +1907,9 @@ Implementation tasks:
 
 - create a fake-first validation mode;
 - optionally support a real-runtime mode gated by `preflight_runtime.py modelica fmu`;
+- provide stable, machine-readable result summaries that a GUI can display
+  without parsing raw pytest or nbconvert logs;
+- distinguish command-line use from future GUI/workbench invocation;
 - report commands, exit codes, and log paths consistently.
 
 Validation commands:
@@ -1463,6 +1924,8 @@ Acceptance criteria:
 - helper does not hide external-runtime failures;
 - helper is optional and does not become required for ordinary book compilation;
 - helper uses canonical wrappers or follows their logging discipline.
+- helper output is structured enough to be reused by a future workbench without
+  changing scientific behavior.
 
 Risks and mitigations:
 
@@ -1470,23 +1933,279 @@ Adding tooling may distract from the documentation goal. Mitigate by doing this 
 
 Explicit exclusions:
 
-No broad validation framework rewrite.
+No broad validation framework rewrite.  No GUI implementation.
 
 Dependencies:
 
 Phase 2.
+
+### Phase 6 Execution Results
+
+Status:
+
+```text
+completed
+```
+
+Files inspected:
+
+```text
+AGENTS.md
+.github/copilot-instructions.md
+.github/prompts/action-execute-roadmap-phases.prompt.md
+.github/prompts/flow-sim-modelica.prompt.md
+.github/prompts/create-experiment-spec.prompt.md
+doc/guia_operativa_agentes_pyxcybsim.md
+doc/docsource_extension_external_layer.md
+tools/agent/_common.py
+tools/agent/run_tests.py
+tools/agent/run_notebook.py
+tools/agent/preflight_runtime.py
+experiments/tutorial/external_fmu_roundtrip_demo.py
+experiments/tutorial/external_experimentspec_single_run_demo.py
+experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
+experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
+tests/test_external_roundtrip_demo.py
+tests/test_experimentspec_tooling_external.py
+tests/test_experimentspec_tutorial_examples.py
+```
+
+Files modified:
+
+```text
+tools/agent/run_external_tutorials.py
+tests/test_external_tutorial_validation_tool.py
+doc/docsource_extension_external_layer.md
+```
+
+Main changes:
+
+- Added `tools/agent/run_external_tutorials.py`, a canonical optional helper
+  for selected external tutorials.
+- Added `--mode fake-first`, which runs:
+  - `external_experimentspec_single_run_demo.py`;
+  - `external_expression_input_trajectory_wrapper_demo.py`;
+  - `external_fmu_roundtrip_demo.py` as a skip-friendly FMU round-trip command.
+- Added `--mode real-runtime`, gated by Modelica/FMU preflight inside the
+  helper, which runs optional real OpenModelica/FMUs tutorial smokes when the
+  environment supports them.
+- Added structured JSON summaries under `notes/agent-runs/YYYY-MM-DD/` with:
+  command, status, exit code, log path, elapsed time, skip reason, runtime class,
+  and description.
+- Added focused sandbox tests for the helper plan, status detection, structured
+  summary generation, and log-backed command execution.
+
+Validation commands and exit status:
+
+```powershell
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+# exit status: 0
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_tutorial_validation_tool.py
+# exit status: 0
+# logs: notes/agent-runs/2026-06-26/pytest_sandbox_tests_test_external_tutorial_validation_tool.py_124738.log
+#       notes/agent-runs/2026-06-26/pytest_sandbox_tests_test_external_tutorial_validation_tool.py_125301.log
+
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
+# exit status: 0
+# summary: notes/agent-runs/2026-06-26/external_tutorials_fake-first_summary_124820.json
+
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+# exit status: 0
+
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime
+# exit status: 0
+# summary: notes/agent-runs/2026-06-26/external_tutorials_real-runtime_summary_124957.json
+```
+
+Validation outcome:
+
+```text
+Passed.  The focused test suite passed.  The fake-first helper mode passed with
+3 passed, 0 skipped, and 0 failed tutorial commands.  The Modelica/FMU preflight
+passed: OMPython importable, omc available, and FMPy importable.  The optional
+real-runtime helper mode also passed with 3 passed, 0 skipped, and 0 failed
+tutorial commands.
+```
+
+Generated/ignored validation artifacts:
+
+```text
+notes/agent-runs/2026-06-26/
+experiments/sim_output/
+```
+
+These paths are ignored by `.gitignore` and are validation outputs, not source.
+
+Remaining risks and notes:
+
+- The helper intentionally validates selected tutorials, not every tutorial in
+  `experiments/tutorial/`.
+- Real-runtime success depends on the local OpenModelica/FMPy/FMUs environment.
+  The helper preserves that condition through preflight and skip/failure status;
+  it does not convert runtime absence into success.
+- The helper is optional and is not required for ordinary LaTeX book
+  compilation.
+
+Pre-GUI roadmap state:
+
+```text
+All pre-GUI phases in this roadmap are complete.  The only remaining planned
+phase is Phase 7, which is intentionally deferred until the native Windows GUI /
+Workbench layer exists and stable screenshots/examples are available.
+```
+
+Recommended next phase:
+
+```text
+Phase 7: User Guide and Workbench Chapters After GUI
+```
+
+### Phase 7: User Guide and Workbench Chapters After GUI
+
+Objective:
+
+Write the two newly reserved GUI-facing chapters once the graphical layer exists:
+the early system user guide and the final native Windows workbench chapter.
+
+Rationale:
+
+The book should eventually let a new user read the introduction and the system
+guide first, then start working with PyxCybSim through the environment and GUI.
+The detailed workbench chapter should appear near the end of the book and
+describe the workbench architecture, functional areas, tooling access, and
+artifact/provenance behavior after implementation evidence exists.
+
+Current structural files:
+
+```text
+DocSources/chapters/00a_pyxcybsim_user_guide.tex
+DocSources/chapters/12_pyxcybsim_workbench.tex
+```
+
+Current include points:
+
+```text
+DocSources/main.tex
+```
+
+The user guide is inserted after `DocSources/chapters/00_introduction.tex`.
+The workbench chapter is inserted after
+`DocSources/chapters/11_experimentspec_dsl.tex`.
+
+Editable files when this phase is executed:
+
+```text
+DocSources/chapters/00a_pyxcybsim_user_guide.tex
+DocSources/chapters/12_pyxcybsim_workbench.tex
+DocSources/chapters/00_introduction.tex
+DocSources/chapters/02_software_architecture.tex
+DocSources/main.tex
+```
+
+Likely future assets:
+
+```text
+DocSources/figures/workbench_*.png
+DocSources/figures/user_guide_*.png
+```
+
+Implementation tasks:
+
+- write a practical system guide with screenshots, basic and intermediate
+  examples, environment orientation, project layout, notebooks, scripts,
+  `.modelspec`, `.experimentspec`, datasets, metrics, external runtimes, and
+  validation tooling;
+- write a final workbench chapter describing native Windows GUI workflows,
+  project state, command execution boundaries, diagnostics, provenance, and how
+  GUI actions map back to reproducible commands;
+- show how GUI access to tooling complements command-line and notebook routes;
+- cross-reference Chapters 10 and 11 for external models and declarative specs;
+- keep scientific semantics in the existing PyxCybSim layers rather than in the
+  GUI narrative.
+
+Validation commands:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+Acceptance criteria:
+
+- new chapters are useful to a first-time user and consistent with the GUI
+  actually implemented;
+- screenshots and examples match the real workbench behavior;
+- GUI descriptions preserve reproducibility and explicit contracts;
+- LaTeX compiles without package installation.
+
+Risks and mitigations:
+
+Writing these chapters before GUI implementation would invent behavior.  Keep
+them as skeletons until the GUI layer is ready and validated.
+
+Explicit exclusions:
+
+No GUI implementation in this documentation phase.
+
+Dependencies:
+
+Future GUI/workbench implementation and stable screenshots/examples.
+
+## Roadmap Maintenance Update: Phase 4b Insertion and New Chapter Slots
+
+Date:
+
+```text
+2026-06-26
+```
+
+Status:
+
+```text
+completed
+```
+
+Changes made:
+
+- Reorganized the roadmap so Phase 3 and Phase 4 execution results now appear
+  after their corresponding phase definitions.
+- Inserted Phase 4b before Phase 5 for a targeted Chapter 10 editorial pass.
+- Preserved and improved the Ready-to-Use Prompt for Phase 5 so it can be
+  executed after Phase 4b.
+- Expanded Phase 6 so optional helper tooling can later provide a stable
+  command-line surface for GUI/workbench actions.
+- Added Phase 7 for writing the user-guide and workbench chapters after the GUI
+  layer exists.
+- Created the reserved user-guide chapter skeleton after the introduction:
+  `DocSources/chapters/00a_pyxcybsim_user_guide.tex`.
+- Created the reserved workbench chapter skeleton after the current final
+  chapter: `DocSources/chapters/12_pyxcybsim_workbench.tex`.
+- Updated `DocSources/main.tex` to include both new chapter skeletons.
+
+Validation:
+
+```text
+No-install LaTeX validation passed after the roadmap maintenance update and
+new chapter skeleton insertion.  `main.pdf` was generated successfully; no
+MiKTeX package installation request occurred.
+```
 
 ## Requested / Next Phase
 
 Requested next execution phase:
 
 ```text
-Phase 5: Cross-Chapter Polish and Future GUI Hook
+Phase 7: User Guide and Workbench Chapters After GUI
 ```
 
-This is the recommended next phase because Chapters 10 and 11 now document the direct external APIs and the declarative external `.experimentspec` route, but the book still needs a coherence pass across the introduction, architecture chapter, external integration chapter, and experiment-spec chapter.
+All pre-GUI phases are now complete.  The next phase is intentionally deferred
+until the native Windows PyxCybSim GUI/Workbench layer exists and stable
+screenshots, commands, and example outputs are available.
 
-Phase 5 should edit only the documented cross-chapter polish files unless a minimal adjacent reference adjustment is explicitly needed. Runtime implementation changes, tutorial changes, parser changes, validator changes, and GUI implementation are out of scope.
+Phase 7 should use the prompt in `Ready-to-Use Prompt for Phase 7 (Deferred
+Until GUI Exists)`.  If the GUI is not implemented yet, the correct action is
+to stop and keep this roadmap in waiting-for-GUI state.
 
 ## Ready-to-Use Prompt for Phase 1
 
@@ -1763,6 +2482,122 @@ Stop after Phase 4 and update doc/docsource_extension_external_layer.md with:
 - ready-to-use prompt for Phase 5.
 ```
 
+## Ready-to-Use Prompt for Phase 4b
+
+```text
+Read and follow:
+- AGENTS.md
+- .github/copilot-instructions.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/latex-operational-local.prompt.md
+- doc/docsource_extension_external_layer.md
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Task:
+Execute Phase 4b only from doc/docsource_extension_external_layer.md:
+Chapter 10 Editorial Deepening and Wrapper Guidance.
+
+Primary editable file:
+- DocSources/chapters/10_modelica_integration.tex
+
+Optional editable files, only if a small markdown/commentary clarification is clearly necessary:
+- experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb
+- experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb
+- experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb
+
+Read-only context:
+- DocSources/main.tex
+- DocSources/preamble.tex
+- DocSources/macros.tex
+- DocSources/chapters/11_experimentspec_dsl.tex
+- doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md
+- core/models_mo/external_adapter.py
+- core/models_mo/fmu_runtime.py
+- core/models_mo/fmu_tools.py
+- core/models_mo/export_fmu.py
+- core/models_mo/om_runtime.py
+- core/models_mo/om_external_runner.py
+- core/models_mo/om_wrapper_registry.py
+- core/models_mo/om_input_trajectories.py
+- core/models_mo/external_dataset_bridge.py
+- core/models_mo/external_datasets.py
+- core/models_mo/external_timeseries_metrics.py
+- core/models_mo/external_exports.py
+- experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb
+- experiments/tutorial/external_fmu_roundtrip_demo.py
+- experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
+- experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb
+- experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
+- experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb
+
+Content requirements:
+- In Motivation and scope, clarify that PyxCybSim can execute general OpenModelica models, but is designed mainly to facilitate in-silico experiments over CybSim models written in OpenModelica and to compare them with PyxCybSim's internal Python models.
+- Explain direct OpenModelica versus FMU execution, including advantages, drawbacks, and the fact that FMUs may come from OpenModelica or from other FMI-compatible tools, platforms, and languages.
+- Fix the Layer architecture table so long module-family names do not overlap; multiline module-family cells are acceptable.
+- Expand the common `ExternalSimulationOutcome` contract:
+  - explain main fields and accepted value shapes;
+  - mark required and optional fields;
+  - explain less obvious fields such as `provenance` and `backend_name`.
+- In the FMU route, add a clear note that future GUI/workbench access should expose the same tooling from a native Windows workbench. Also note that detailed workbench architecture and functionality will be presented in the later workbench chapter, and that the new early user-guide chapter will introduce the system with screenshots and examples once the GUI exists.
+- Explain FMI Model Exchange versus Co-Simulation at a practical level:
+  - ME provides model equations/states for a host solver;
+  - CS packages a solver or simulation stepper inside the FMU;
+  - what PyxCybSim can reasonably do with each route;
+  - do not turn the chapter into an FMI infrastructure textbook.
+- Expand the wrapper explanation:
+  - wrappers are not required for every direct OM run;
+  - scalar parameter overrides can use the original class directly;
+  - dynamic input trajectories, table-backed inputs, connector routing, or result aliasing often require an explicit wrapper;
+  - the wrapper registry records known capabilities and prevents hidden source rewriting or unsafe automatic binding.
+- Clarify the dataset bridge section:
+  - explain what a dataset bridge is in general;
+  - distinguish raw external outcome tables, bridged long/wide tables, PyxCybSim-style datasets, metrics, and export artifacts;
+  - make the path comprehensible to users rather than only module-oriented.
+- Add a practical section on programming and configuring explicit wrappers, grounded in `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md`.
+- Extend the Chapter 10 appendix:
+  - explain the golden examples in fuller prose, especially the `.py` scripts;
+  - organize external tutorials so the reader sees how they cover the chapter;
+  - define terms such as `fake-first`, optional real-runtime smoke, dataset bridge, wrapper-bound request, and table-first materialization;
+  - correct visible path rendering so file names show `_` rather than `\_` where the reader needs to identify real files.
+- Record in the roadmap handoff for Phase 5 that the same editorial goals should be applied across the introduction, architecture, Chapter 11 appendix, and the new guide/workbench skeletons: comprehensiveness, clarity, direct style, precision, and editorial quality.
+
+Explicit exclusions:
+- Do not change runtime behavior.
+- Do not change parser, validator, tests, Python APIs, solver semantics, time semantics, input trajectory semantics, dataset column semantics, metric definitions, generated artifacts, PDFs, `_minted`, or GUI implementation.
+- Do not add automatic generated-wrapper binding design.
+- Do not install LaTeX packages.
+
+Validation:
+- Run a no-install LaTeX check from `DocSources/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+- If notebook markdown is edited, inspect the changed notebooks with canonical wrappers:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb --errors --large-outputs
+```
+
+- If MiKTeX requests package installation, stop and ask the user before package installation.
+- Report commands, exit codes, logs, modified files, skips, and remaining risks.
+
+Stop after Phase 4b and update doc/docsource_extension_external_layer.md with:
+- files inspected;
+- files modified;
+- validation commands and exit status;
+- validation outcome;
+- remaining risks;
+- recommended next phase;
+- ready-to-use prompt for Phase 5, improved if Phase 4b discovers useful follow-up polish requirements.
+```
+
 ## Ready-to-Use Prompt for Phase 5
 
 ```text
@@ -1783,9 +2618,11 @@ Cross-Chapter Polish and Future GUI Hook.
 
 Primary editable files:
 - DocSources/chapters/00_introduction.tex
+- DocSources/chapters/00a_pyxcybsim_user_guide.tex
 - DocSources/chapters/02_software_architecture.tex
 - DocSources/chapters/10_modelica_integration.tex
 - DocSources/chapters/11_experimentspec_dsl.tex
+- DocSources/chapters/12_pyxcybsim_workbench.tex
 
 Read-only context:
 - DocSources/main.tex
@@ -1802,12 +2639,15 @@ Read-only context:
 - core/scenarios/experiment_specs/external_input_trajectories.py
 
 Content requirements:
-- Make the book read coherently after Phases 3 and 4.
+- Make the book read coherently after Phases 3, 4, and 4b, including the new user-guide and workbench skeleton chapters.
 - Update introduction and architecture overview only where they still describe `models_mo`, external model integration, or `.experimentspec` too narrowly.
+- Apply the Phase 4b editorial goals across the book: comprehensiveness, clarity, direct style, precision, and high editorial quality.
 - Ensure Chapter 10 and Chapter 11 cross-reference each other cleanly:
   - Chapter 10 owns direct external APIs, FMU generation/execution, direct OpenModelica execution, wrappers, dataset bridge, metrics, and exports.
   - Chapter 11 owns declarative external `.experimentspec` syntax, validation, lowering, runner injection, grammar/reference, and golden external spec examples.
-- Add or refine a restrained note that the future GUI can build on explicit requests, runners, outcomes, wrappers, and declarative specs, without designing or implementing the GUI.
+- Ensure the new early user-guide chapter is framed as the future practical entry point with screenshots and examples once the GUI exists.
+- Ensure the new final workbench chapter is framed as the later detailed native Windows GUI/workbench reference.
+- Add or refine restrained notes that the future GUI can expose tooling through explicit requests, runners, outcomes, wrappers, datasets, metrics, exports, and declarative specs, without designing or implementing the GUI.
 - Check terminology consistency for:
   - external model layer;
   - direct API route;
@@ -1816,7 +2656,14 @@ Content requirements:
   - direct OpenModelica route;
   - explicit wrappers;
   - external outcomes, datasets, metrics, and exports;
+  - dataset bridge;
+  - fake-first and optional real-runtime smoke;
+  - native Windows workbench;
   - `VERSION: 1.0`, `VERSION: 1.1`, and `VERSION: 1.2`.
+- Improve Chapter 11 appendix organization if it can benefit from the same tutorial-map clarity applied in Chapter 10.
+- Apply the Phase 4b LaTeX lesson during table polish: use `\texttt{...}` for compact field names inside tables instead of minted inline commands such as `\codepy{...}`.
+- Check reader-facing file paths in edited chapters; inside `\filepath{...}`, write real `_` characters rather than escaped `\_`.
+- If Chapter 10 is touched again, preserve its clarified separation between FMU route, direct OpenModelica route, explicit wrappers, dataset bridge, metrics, exports, and declarative `.experimentspec` handoff.
 - If needed, add short optional headers for long chapter titles or running-header polish using the existing LaTeX style.
 - Preserve clear, direct English and the existing book tone.
 
@@ -1858,6 +2705,204 @@ Stop after Phase 5 and update doc/docsource_extension_external_layer.md with:
 - ready-to-use prompt for Phase 6 or a clear statement that the documentation roadmap can be closed if helper tooling is not needed.
 ```
 
+## Ready-to-Use Prompt for Phase 6
+
+```text
+Read and follow:
+- AGENTS.md
+- .github/copilot-instructions.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/create-experiment-spec.prompt.md
+- doc/docsource_extension_external_layer.md
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Task:
+Execute Phase 6 only from doc/docsource_extension_external_layer.md:
+Optional Helper Tooling.
+
+Purpose:
+Add a small canonical helper, only if still appropriate after reading the
+current repository state, to validate the selected external tutorials and expose
+a stable command-line surface that a future native Windows workbench can call or
+mirror.  The helper must not change scientific semantics or hide runtime
+failures.
+
+Primary editable files:
+- tools/agent/run_external_tutorials.py
+- tests/test_external_tutorial_validation_tool.py
+- doc/docsource_extension_external_layer.md
+
+Read-only context:
+- tools/agent/run_tests.py
+- tools/agent/run_notebook.py
+- tools/agent/inspect_notebook.py
+- tools/agent/preflight_runtime.py
+- experiments/tutorial/
+- experiments/tutorial/external_fmu_roundtrip_demo.py
+- experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
+- experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
+- DocSources/chapters/10_modelica_integration.tex
+- DocSources/chapters/11_experimentspec_dsl.tex
+- DocSources/chapters/12_pyxcybsim_workbench.tex
+- core/models_mo/
+- core/scenarios/experiment_specs/
+
+Content and implementation requirements:
+- First inspect existing tooling under `tools/agent/` and follow its CLI,
+  logging, exit-code, and reporting style.
+- Provide a fake-first validation mode that can run without mandatory
+  OpenModelica/FMPy availability.
+- If adding real-runtime validation, gate it behind explicit mode/options and
+  preflight checks.  Report unavailable OpenModelica, OMPython, FMPy, or FMU
+  inputs as skips or environment blockers, never as silent success.
+- Prefer running existing tutorial scripts/notebook wrappers instead of
+  duplicating their scientific logic.
+- Produce structured, machine-readable summary output suitable for future
+  workbench display: command, status, skip reason, elapsed time if available,
+  and log/output path if produced.
+- Keep the helper optional.  It must not become required for ordinary LaTeX
+  book compilation.
+- Preserve PyxCybSim layer boundaries:
+  inputs -> compilation -> simulation -> datasets -> metrics.
+- Do not alter solver semantics, time semantics, input-trajectory semantics,
+  wrapper semantics, dataset/export semantics, metric definitions, public APIs,
+  tutorial source declarations, or notebooks unless an extremely small notebook
+  metadata/reference adjustment is unavoidable and explicitly justified.
+- Do not implement or design the GUI/workbench.
+
+Validation:
+- Use canonical wrappers under `tools/agent/`, not raw pytest unless the wrapper
+  is impossible to use.
+- Preferred focused validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_tutorial_validation_tool.py
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
+```
+
+- If the helper includes an optional real-runtime mode, run preflight before it:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+```
+
+- Run the optional real-runtime mode only when the environment preflight passes
+  or when the helper is explicitly expected to report skips.
+- If validation commands hit Windows access-denied or Conda execution issues,
+  retry with Codex managed escalation before treating the failure as a code
+  problem.
+
+Stop after Phase 6 and update doc/docsource_extension_external_layer.md with:
+- files inspected;
+- files modified;
+- validation commands and exit status;
+- validation outcome;
+- skips or environment blockers;
+- remaining risks;
+- whether the roadmap can be closed or what follow-up remains.
+```
+
+## Ready-to-Use Prompt for Phase 7 (Deferred Until GUI Exists)
+
+```text
+Read and follow:
+- AGENTS.md
+- .github/copilot-instructions.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- .github/prompts/latex-operational-local.prompt.md
+- doc/docsource_extension_external_layer.md
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Task:
+Execute Phase 7 only from doc/docsource_extension_external_layer.md:
+User Guide and Workbench Chapters After GUI.
+
+Execution gate:
+Do not execute this phase until the native Windows PyxCybSim GUI/Workbench layer
+has been implemented enough to provide stable behavior, screenshots, commands,
+validation flows, and example outputs.  If the GUI is not implemented yet, stop,
+report that all pre-GUI phases are complete, and leave the roadmap in
+waiting-for-GUI state.
+
+Primary editable files after the GUI exists:
+- DocSources/chapters/00a_pyxcybsim_user_guide.tex
+- DocSources/chapters/12_pyxcybsim_workbench.tex
+- DocSources/chapters/00_introduction.tex
+- DocSources/chapters/02_software_architecture.tex
+- DocSources/main.tex
+- DocSources/figures/workbench_*.png
+- DocSources/figures/user_guide_*.png
+- doc/docsource_extension_external_layer.md
+
+Read-only context after the GUI exists:
+- DocSources/preamble.tex
+- DocSources/macros.tex
+- DocSources/chapters/10_modelica_integration.tex
+- DocSources/chapters/11_experimentspec_dsl.tex
+- tools/agent/run_external_tutorials.py
+- tools/agent/run_tests.py
+- tools/agent/run_notebook.py
+- tools/agent/preflight_runtime.py
+- GUI/workbench source files and user-facing screenshots once they exist
+- Any official GUI usage notes, commands, or release notes added with the GUI
+
+Content requirements:
+- Write the early system guide as the practical entry point for new users after
+  the introduction.
+- Use real screenshots and examples from the implemented GUI/workbench.  Do not
+  invent screens, actions, menus, commands, or behavior.
+- Explain basic and intermediate workflows: opening the environment, selecting
+  projects, running internal simulations, inspecting datasets/metrics, using
+  external OpenModelica/FMU workflows, validating tutorials, and locating
+  outputs/logs.
+- Write the final workbench chapter as the detailed native Windows GUI reference:
+  architecture, command execution boundary, project state, artifact ownership,
+  diagnostics, provenance, and mapping from GUI actions to reproducible commands.
+- Preserve the established division:
+  - Chapter 10 owns direct external APIs and runtime contracts.
+  - Chapter 11 owns declarative `.experimentspec` syntax, validation, lowering,
+    runner injection, grammar/reference, and golden external spec examples.
+  - The workbench chapter owns the GUI surface over those explicit contracts.
+- Document how GUI tooling access relates to `tools/agent/run_external_tutorials.py`
+  and other canonical wrappers without making GUI use mandatory for reproducible
+  command-line validation.
+- Keep English clear, direct, precise, and consistent with the rest of the book.
+
+Explicit exclusions:
+- Do not implement GUI behavior in this documentation phase.
+- Do not change scientific semantics, solver semantics, time semantics,
+  input-trajectory semantics, wrapper semantics, unit semantics, dataset/export
+  semantics, metric definitions, public APIs, or runtime behavior.
+- Do not edit generated artifacts, PDFs, `_minted`, or runtime output as source.
+- Do not use placeholder screenshots as if they were final behavior.
+
+Validation:
+- Run a no-install LaTeX check from `DocSources/` using direct MiKTeX CLI with
+  `--disable-installer` and `-shell-escape`:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+- If screenshots or GUI-driven examples are generated by helper commands, also
+  validate the corresponding command-line route or `tools/agent/` wrapper.
+- If MiKTeX requests package installation, stop and ask the user before package
+  installation.
+
+Stop after Phase 7 and update doc/docsource_extension_external_layer.md with:
+- files inspected;
+- files modified;
+- validation commands and exit status;
+- validation outcome;
+- screenshots/examples used;
+- remaining risks;
+- whether the roadmap is complete.
+```
+
 ## Roadmap Execution Handoff
 
 Recommended executor prompt file:
@@ -1874,7 +2919,7 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Next implementation phase prompt:
 
-Use the prompt in `Ready-to-Use Prompt for Phase 5`.
+Use the prompt in `Ready-to-Use Prompt for Phase 7 (Deferred Until GUI Exists)`.
 
 This planning prompt and this roadmap document must not implement runtime behavior by themselves.
 
@@ -1916,7 +2961,7 @@ If OpenModelica, OMPython, FMPy, or FMU tooling is unavailable, report the skip 
 Status:
 
 ```text
-in progress
+waiting for GUI/workbench implementation
 ```
 
 Completed phases:
@@ -1926,22 +2971,34 @@ Phase 1: Documentation and Example Audit
 Phase 2: Stabilize Golden Examples
 Phase 3: Write Chapter 10
 Phase 4: Update Chapter 11 for External `.experimentspec`
+Phase 4b: Chapter 10 Editorial Deepening and Wrapper Guidance
+Phase 5: Cross-Chapter Polish and Future GUI Hook
+Phase 6: Optional Helper Tooling
 ```
 
 Next phase:
 
 ```text
-Phase 5: Cross-Chapter Polish and Future GUI Hook
+Phase 7: User Guide and Workbench Chapters After GUI
+Deferred until the native Windows GUI/Workbench layer exists.
 ```
 
 Files modified to create this roadmap:
 
 ```text
 doc/docsource_extension_external_layer.md
+DocSources/main.tex
+DocSources/chapters/00a_pyxcybsim_user_guide.tex
+DocSources/chapters/02_software_architecture.tex
+DocSources/chapters/12_pyxcybsim_workbench.tex
+DocSources/chapters/10_modelica_integration.tex
+DocSources/chapters/11_experimentspec_dsl.tex
+tools/agent/run_external_tutorials.py
+tests/test_external_tutorial_validation_tool.py
 ```
 
 Validation performed for this roadmap:
 
 ```text
-Phase 1 static inspection; Phase 2 notebook and focused runtime validation passed; Phase 3 no-install LaTeX validation passed; Phase 4 focused external experiment-spec tests and no-install LaTeX validation passed
+Phase 1 static inspection; Phase 2 notebook and focused runtime validation passed; Phase 3 no-install LaTeX validation passed; Phase 4 focused external experiment-spec tests and no-install LaTeX validation passed; Phase 4b notebook inspection passed and no-install LaTeX validation passed after a table-level minted-inline fix; Phase 5 no-install LaTeX validation passed after a second pdflatex pass for changed cross-references; Phase 6 helper tests passed, fake-first external tutorial helper passed, Modelica/FMU preflight passed, and optional real-runtime helper mode passed
 ```

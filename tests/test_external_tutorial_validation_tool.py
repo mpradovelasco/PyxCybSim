@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from tools.agent import run_external_tutorials as tool
+from tools.agent._common import LoggedRun
+
+
+pytestmark = pytest.mark.sandbox
+
+
+def test_fake_first_plan_uses_skip_friendly_external_tutorials() -> None:
+    plan = tool.build_tutorial_plan("fake-first")
+
+    names = {item.name for item in plan}
+    assert "external_experimentspec_single_run_demo" in names
+    assert "external_expression_input_trajectory_wrapper_demo" in names
+    assert "external_fmu_roundtrip_demo" in names
+    assert all("--runtime-smoke" not in item.args for item in plan)
+    assert {item.runtime for item in plan} <= {"fake-first", "skip-friendly"}
+
+
+def test_result_detection_handles_pass_skip_and_failure() -> None:
+    assert tool.detect_status(0, "RESULT=PASSED\n")[0] == "passed"
+    assert tool.detect_status(0, "SKIP: FMPy is not importable\n") == (
+        "skipped",
+        "FMPy is not importable",
+    )
+    assert tool.detect_status(0, "RESULT=SKIPPED\nREASON=no omc\n") == (
+        "skipped",
+        "no omc",
+    )
+    assert tool.detect_status(1, "RESULT=FAILED\nERROR=boom\n")[0] == "failed"
+
+
+def test_summary_reports_passed_with_skips() -> None:
+    results = (
+        tool.TutorialResult(
+            name="passed",
+            status="passed",
+            command=("python", "passed.py"),
+            exit_code=0,
+            log_path="notes/agent-runs/passed.log",
+            elapsed_seconds=0.1,
+        ),
+        tool.TutorialResult(
+            name="skipped",
+            status="skipped",
+            command=("python", "skipped.py"),
+            exit_code=0,
+            log_path="notes/agent-runs/skipped.log",
+            elapsed_seconds=0.1,
+            skip_reason="optional runtime missing",
+        ),
+    )
+
+    summary = tool.summarize_results(mode="fake-first", results=results)
+
+    assert summary["overall_status"] == "passed_with_skips"
+    assert summary["counts"] == {"passed": 1, "skipped": 1, "failed": 0, "total": 2}
+    assert summary["results"][1]["skip_reason"] == "optional runtime missing"
+
+
+def test_run_tutorial_command_writes_log_backed_result(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root = tmp_path
+    script = tmp_path / "demo.py"
+    script.write_text("print('demo')\n", encoding="utf-8")
+    log_path = tmp_path / "demo.log"
+
+    def fake_make_log_path(_repo_root: Path, *, label: str, suffix: str = ".log", log_root=None) -> Path:
+        assert "external_tutorial_demo" in label
+        return log_path
+
+    def fake_run_logged(cmd, *, cwd: Path, log_path: Path, timeout=None, env=None) -> LoggedRun:
+        assert cwd == repo_root
+        assert Path(cmd[1]) == script
+        log_path.write_text("RESULT=PASSED\n", encoding="utf-8")
+        return LoggedRun(cmd=tuple(str(item) for item in cmd), cwd=cwd, log_path=log_path, returncode=0)
+
+    monkeypatch.setattr(tool, "make_log_path", fake_make_log_path)
+    monkeypatch.setattr(tool, "run_logged", fake_run_logged)
+
+    result = tool.run_tutorial_command(
+        tool.TutorialCommand(name="demo", path="demo.py"),
+        repo_root=repo_root,
+    )
+
+    assert result.status == "passed"
+    assert result.exit_code == 0
+    assert result.log_path == "demo.log"

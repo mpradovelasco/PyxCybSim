@@ -94,6 +94,67 @@ function Ensure-GitAttributesLine {
     Add-Content -LiteralPath $FilePath -Value $Line -Encoding UTF8
 }
 
+function Repair-GitAttributesNotebookRules {
+    param([Parameter(Mandatory = $true)][string]$FilePath)
+
+    if (-not (Test-Path $FilePath)) {
+        Write-Info "Creando $FilePath."
+        New-Item -Path $FilePath -ItemType File -Force | Out-Null
+    }
+
+    $notebookRulePatterns = @(
+        '^\s*# Jupyter notebooks\s*$',
+        '^\s*\*\.ipynb\s+',
+        '^\s*# The following notebooks are versioned with their outputs\s*$',
+        '^\s*experiments/\*\*/results/\*\.ipynb\s+',
+        '^\s*experiments/\*\*/tutorial/\*\.ipynb\s+',
+        '^\s*# Jupyter checkpoint folders\s*$',
+        '^\s*\.ipynb_checkpoints/\s*$',
+        '^\s*\*\*/\.ipynb_checkpoints/\s*$'
+    )
+
+    $content = @(Get-Content -LiteralPath $FilePath -ErrorAction Stop)
+    $filtered = @()
+    foreach ($line in $content) {
+        $isNotebookRule = $false
+        foreach ($pattern in $notebookRulePatterns) {
+            if ($line -match $pattern) {
+                $isNotebookRule = $true
+                break
+            }
+        }
+        if (-not $isNotebookRule) {
+            $filtered += $line
+        }
+    }
+
+    while ($filtered.Count -gt 0 -and [string]::IsNullOrWhiteSpace($filtered[$filtered.Count - 1])) {
+        if ($filtered.Count -eq 1) {
+            $filtered = @()
+        } else {
+            $filtered = $filtered[0..($filtered.Count - 2)]
+        }
+    }
+
+    $canonicalNotebookBlock = @(
+        "",
+        "# Jupyter notebooks",
+        "*.ipynb filter=nbstripout diff=jupyternotebook merge=jupyternotebook",
+        "",
+        "# The following notebooks are versioned with their outputs",
+        "experiments/**/results/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook",
+        "experiments/**/tutorial/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook",
+        "",
+        "# Jupyter checkpoint folders",
+        ".ipynb_checkpoints/",
+        "**/.ipynb_checkpoints/"
+    )
+
+    $updated = @($filtered) + $canonicalNotebookBlock
+    Set-Content -LiteralPath $FilePath -Value $updated -Encoding UTF8
+    Write-Ok "Reglas notebook de .gitattributes normalizadas."
+}
+
 function Ensure-UserGitAttributesFile {
     $dir = Join-Path $env:USERPROFILE ".config\git"
     $file = Join-Path $dir "attributes"
@@ -218,11 +279,7 @@ Ensure-GitAttributesLine ".gitattributes" "* text=auto"
 Ensure-GitAttributesLine ".gitattributes" "*.bat text eol=crlf"
 Ensure-GitAttributesLine ".gitattributes" "*.cmd text eol=crlf"
 Ensure-GitAttributesLine ".gitattributes" "*.ps1 text eol=crlf"
-Ensure-GitAttributesLine ".gitattributes" "*.ipynb filter=nbstripout diff=jupyternotebook merge=jupyternotebook"
-Ensure-GitAttributesLine ".gitattributes" "experiments/**/results/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook"
-Ensure-GitAttributesLine ".gitattributes" "experiments/**/tutorial/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook"
-Ensure-GitAttributesLine ".gitattributes" ".ipynb_checkpoints/"
-Ensure-GitAttributesLine ".gitattributes" "**/.ipynb_checkpoints/"
+Repair-GitAttributesNotebookRules ".gitattributes"
 Write-Ok ".gitattributes verificado/actualizado."
 
 Write-Info "Configuración local efectiva de nbstripout:"

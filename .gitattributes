@@ -1,4 +1,4 @@
-﻿# ========================================================
+# ========================================================
 # Git attributes
 # Windows-friendly defaults for this repository.
 # Save this file as UTF-8 without BOM.
@@ -32,5 +32,8 @@
 
 # The following notebooks are versioned with their outputs
 experiments/**/results/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook
-experiments/**/tutorial/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook.ipynb_checkpoints/
+experiments/**/tutorial/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook
+
+# Jupyter checkpoint folders
+.ipynb_checkpoints/
 **/.ipynb_checkpoints/

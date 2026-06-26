@@ -96,6 +96,22 @@ function Resolve-DriverFromPython {
     return $null
 }
 
+function Resolve-PythonFromLocalNbstripoutFilter {
+    $clean = & git config --local --get filter.nbstripout.clean 2>$null
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($clean)) {
+        return $null
+    }
+
+    $trimmed = $clean.Trim()
+    if ($trimmed -match '^"([^"]+python\.exe)"\s+-m\s+nbstripout\b') {
+        return $matches[1].Replace("/", "\")
+    }
+    if ($trimmed -match '^(\S+python\.exe)\s+-m\s+nbstripout\b') {
+        return $matches[1].Replace("/", "\")
+    }
+    return $null
+}
+
 function Resolve-DriverCommand {
     param(
         [Parameter(Mandatory = $true)][string]$CommandName,
@@ -104,10 +120,21 @@ function Resolve-DriverCommand {
 
     if (-not $UseAbsoluteDriverPaths) {
         $cmd = Get-Command $CommandName -ErrorAction SilentlyContinue
-        if (-not $cmd) {
-            Exit-WithHelp "No se encontró $CommandName en PATH. Activa el entorno o usa -UseAbsoluteDriverPaths con -CondaEnvPath/-PythonExe."
+        if ($cmd) {
+            return $CommandName
         }
-        return $CommandName
+
+        Write-Warn "No se encontró $CommandName en PATH. Intentando resolverlo desde filter.nbstripout.clean..."
+        $pythonFromFilter = Resolve-PythonFromLocalNbstripoutFilter
+        if ($pythonFromFilter) {
+            $driverFromFilter = Resolve-DriverFromPython -Py $pythonFromFilter -DriverExeName $ExeName
+            if ($driverFromFilter) {
+                Write-Ok "$CommandName resuelto desde el entorno de nbstripout: $driverFromFilter"
+                return ('"' + (Convert-ToGitPath $driverFromFilter) + '"')
+            }
+        }
+
+        Exit-WithHelp "No se encontró $CommandName en PATH ni junto al Python configurado en filter.nbstripout.clean. Activa el entorno o usa -UseAbsoluteDriverPaths con -CondaEnvPath/-PythonExe."
     }
 
     $python = $null

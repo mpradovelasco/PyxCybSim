@@ -92,7 +92,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\disable_nbdime.ps1
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
 ```
 
-This script configures the `nbstripout` Git filter locally in `.git/config`, ensures the required notebook rules in `.gitattributes`, and removes stale local `nbdime`/`jupyternotebook` diff and merge driver settings by default. This avoids old machine-specific paths overriding a valid global or portable configuration.
+This script configures the `nbstripout` Git filter locally in `.git/config`, normalizes the required notebook rules in `.gitattributes`, and removes stale local `nbdime`/`jupyternotebook` diff and merge driver settings by default. This avoids malformed notebook attributes or old machine-specific paths overriding a valid global or portable configuration.
 
 If you want to keep an existing local `nbdime` configuration, use:
 
@@ -106,14 +106,14 @@ If `nbdime` is required for notebook development, enable it after running the se
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1
 ```
 
-By default, `enable_nbdime.ps1` registers portable local Git commands:
+By default, `enable_nbdime.ps1` registers portable local Git commands when the `nbdime` drivers are visible in `PATH`:
 
 ```text
 git-nbdiffdriver diff
 git-nbmergedriver merge %O %A %B %L %P
 ```
 
-This is the preferred configuration when `git-nbdiffdriver` and `git-nbmergedriver` are visible in `PATH`.
+If those commands are not visible in `PATH`, the script falls back to the Python executable already configured by `setup_nbstripout_windows.ps1` in `filter.nbstripout.clean` and registers absolute driver paths from that environment. This keeps the no-argument command useful from ordinary PowerShell sessions and GUI-launched Git tools.
 
 If Git is invoked from a tool or base environment that does not inherit the Conda environment `PATH`, enable `nbdime` using absolute driver paths:
 
@@ -258,4 +258,3 @@ Spyder 6.x seems to have conflict issues with other Conda packages, therefore it
 
 - Extras are **not installed by default**.
 - If an optional dependency is already installed in the environment, reinstalling the extra is **not required**.
-

@@ -177,7 +177,7 @@ Antes de llamar a un agente, decide en este orden:
 | Notebook | `tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs` + `tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace`. |
 | Notebook fallido | `inspect_notebook.py` para localizar fallo + `run_notebook.py`. |
 | PKNCA/R | `preflight_runtime.py` para R/PKNCA + tests o notebook. |
-| OpenModelica/FMU | tests marcados `modelica`/`integration` o preflight específico si existe. |
+| OpenModelica/FMU | `preflight_runtime.py modelica fmu`, tests marcados `modelica`/`integration`, y para tutoriales/golden externos seleccionados `run_external_tutorials.py --mode fake-first` o `--mode real-runtime` tras preflight. |
 | Cambios de entorno | `env_check.py`. |
 
 ---
@@ -238,6 +238,11 @@ No lo uses como sustituto de implementación. Combínalo con
 `action-plan-roadmap.prompt.md` para roadmaps, con
 `create-experiment-spec.prompt.md` para trabajo declarativo y con
 `module-extend-python.prompt.md` solo si la tarea pide implementación explícita.
+
+Para validar tutoriales o golden examples externos seleccionados, pide la capa
+operativa `tools/agent/run_external_tutorials.py --mode fake-first`. Para
+evidencia con runtime real, usa antes `preflight_runtime.py modelica fmu` y
+después `run_external_tutorials.py --mode real-runtime`.
 
 Ejemplo de roadmap:
 

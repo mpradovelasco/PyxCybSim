@@ -59,7 +59,10 @@ Typical commands:
 conda run --no-capture-output -n om_env python tools/agent/env_check.py
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
 conda run --no-capture-output -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
 ```
+
+Use `run_external_tutorials.py --mode fake-first` for selected external OpenModelica/FMU tutorial and golden-example validation. Use `preflight_runtime.py modelica fmu` before `run_external_tutorials.py --mode real-runtime`.
 
 If a validation command needs filesystem or execution permission, use managed escalation and keep the command otherwise unchanged.
 

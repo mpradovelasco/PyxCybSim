@@ -69,6 +69,18 @@ Task: Plan .experimentspec support for external Modelica/FMU studies. Do not imp
 Output: phased roadmap with contracts, affected files, validation, risks, exclusions, and a ready-to-use Phase 1 prompt.
 ```
 
+External tutorial validation:
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/flow-sim-modelica.prompt.md
+
+Task: Validate selected external OpenModelica/FMU tutorials or golden examples.
+Validation: tools/agent/run_external_tutorials.py --mode fake-first
+Optional real runtime: preflight_runtime.py modelica fmu, then run_external_tutorials.py --mode real-runtime
+```
+
 Module extension:
 
 ```text

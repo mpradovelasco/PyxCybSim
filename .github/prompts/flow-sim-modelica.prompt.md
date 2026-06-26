@@ -143,6 +143,19 @@ For external `.experimentspec` parser, validator, or execution-contract changes,
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_parser.py tests/test_experiment_spec_external_validator.py tests/test_experiment_spec_external_execution.py
 ```
 
+For selected external tutorial or golden-example validation, prefer:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
+```
+
+For optional real-runtime tutorial evidence, preflight first:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime
+```
+
 For real OpenModelica/FMU integration, only run dependency-requiring tests when the runtime is available:
 
 ```powershell

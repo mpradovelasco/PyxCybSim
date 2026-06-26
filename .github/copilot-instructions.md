@@ -182,6 +182,7 @@ Use the narrowest validation compatible with the change.
 | notebook depending on R/PKNCA | `conda run --no-capture-output -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace --preflight r --preflight pknca` |
 | R/PKNCA preflight only | `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py r pknca` |
 | Modelica/FMU preflight only | `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu` |
+| selected external tutorial/golden examples | `conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first`; for real-runtime evidence, first run `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu`, then `conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime` |
 | LLM/local provider tests | `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py llm` before `run_tests.py --scope llm` |
 
 Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless the external runtime is relevant and available, or the user explicitly requests that validation.
@@ -372,6 +373,7 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - For tasks involving optional external runtimes, run a narrow preflight before broad execution when that runtime is load-bearing.
 - External runtimes include, at minimum: R/PKNCA, rpy2, OpenModelica/OMPython, FMU/FMPy, Jupyter kernels, local LLM servers, and remote API-backed services.
 - Use `tools/agent/preflight_runtime.py` whenever available.
+- For selected external OpenModelica/FMU tutorial or golden-example validation, prefer `tools/agent/run_external_tutorials.py --mode fake-first`; use `--mode real-runtime` only after Modelica/FMU preflight, or report runtime skips explicitly.
 - Examples:
 
   ```powershell

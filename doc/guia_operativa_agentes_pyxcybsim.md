@@ -113,6 +113,7 @@ tools/
     check_notebook_portability.py
     install_editable.py
     generate_model_from_spec.py     # .modelspec -> generated model module
+    run_external_tutorials.py       # selected external tutorial/golden validation
 ```
 
 ### 5.1 `env_check.py`
@@ -247,6 +248,27 @@ Reglas:
 - validar después con tests focales de parser/validator/lowering/codegen o import/build del modelo generado;
 - no usarlo para `.experimentspec`: todavía no hay script equivalente de generación de experimentos.
 
+### 5.9 `run_external_tutorials.py`
+
+Valida los tutoriales y golden examples externos seleccionados para la capa OpenModelica/FMU:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
+```
+
+Para obtener evidencia con runtime real:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime
+```
+
+Reglas:
+
+- `fake-first` valida el recorrido tutorial sin exigir OpenModelica/FMPy operativo;
+- `real-runtime` debe ir precedido por `preflight_runtime.py modelica fmu` o reportar skips de runtime explícitos;
+- los resúmenes de ejecución se guardan bajo `notes/agent-runs/YYYY-MM-DD/`.
+
 ## 6. Matriz de validación recomendada
 
 | Tipo de cambio | Validación mínima |
@@ -259,6 +281,7 @@ Reglas:
 | Notebook sin runtime externo | `inspect_notebook.py` si procede + `run_notebook.py --clear-first --inplace`. |
 | Notebook con R/PKNCA | `run_notebook.py --preflight r --preflight pknca --clear-first --inplace`. |
 | FMU/OpenModelica | `preflight_runtime.py modelica fmu` + test/notebook focal. |
+| Tutoriales externos OpenModelica/FMU | `run_external_tutorials.py --mode fake-first`; para evidencia real, `preflight_runtime.py modelica fmu` + `run_external_tutorials.py --mode real-runtime`. |
 | LLM local/remoto | `preflight_runtime.py llm` + tests `--scope llm` solo si procede. |
 | Configuración de agente | Revisión estática + comando de comprobación mínimo si existe. |
 
@@ -612,6 +635,8 @@ Si falla, reportar si el fallo procede de R, `rpy2`, paquete PKNCA, datos export
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_fmu_interface.py tests/test_fmu_run_smoke.py
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime
 ```
 
 ### 16.5 Cierre de sesión larga

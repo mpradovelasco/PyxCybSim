@@ -3,39 +3,45 @@
   Configura nbstripout para un repositorio Git en Windows.
 
 .DESCRIPTION
-  Script pensado EXCLUSIVAMENTE para Windows.
-  Prepara nbstripout para funcionar correctamente con Git/TortoiseGit
-  usando el entorno Conda llamado "om_env".
+  Script pensado para Windows/PowerShell. Configura nbstripout como filtro
+  LOCAL del repositorio y mantiene las reglas versionadas de .gitattributes
+  necesarias para notebooks.
 
-  Características:
-  - Solo Windows.
-  - Configuración LOCAL al repositorio.
-  - No fija rutas absolutas: detecta el python.exe real del equipo.
-  - Compatible con varios usuarios/equipos si todos usan el entorno "om_env".
-  - Verifica Git, Conda, repositorio activo y nbstripout.
-  - Configura .gitattributes.
-  - Opcionalmente configura nbdime si está instalado.
+  Política deliberada:
+  - nbstripout se configura LOCALMENTE en .git/config porque depende del
+    Python/Conda real de cada máquina.
+  - nbdime NO se configura aquí. Este script elimina configuraciones locales
+    residuales de jupyternotebook para evitar que rutas antiguas o mal citadas
+    sobrescriban una configuración global válida.
+  - Para habilitar nbdime localmente, ejecutar después enable_nbdime.ps1.
+  - Para deshabilitar solo nbdime local, usar disable_nbdime.ps1.
 
 .NOTES
-  Ejecutar desde la raíz del repositorio:
-    powershell -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
+  Ejecutar desde dentro del repositorio, idealmente desde la raíz:
+    pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
+
+  Ejemplo sin renormalización:
+    pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1 -NoRenormalize
 #>
 
 param(
     [string]$CondaEnv = "om_env",
-    [switch]$NoRenormalize = $false
+    [switch]$NoRenormalize,
+    [switch]$KeepLocalNbdime,
+    [switch]$FixUserGitAttributesWarning
 )
 
 $ErrorActionPreference = "Stop"
 
-function Write-Info($msg)  { Write-Host "[INFO]  $msg" -ForegroundColor Cyan }
-function Write-Ok($msg)    { Write-Host "[OK]    $msg" -ForegroundColor Green }
-function Write-Warn($msg)  { Write-Host "[WARN]  $msg" -ForegroundColor Yellow }
-function Write-Fail($msg)  { Write-Host "[ERROR] $msg" -ForegroundColor Red }
+function Write-Info([string]$msg) { Write-Host "[INFO]  $msg" -ForegroundColor Cyan }
+function Write-Ok([string]$msg)   { Write-Host "[OK]    $msg" -ForegroundColor Green }
+function Write-Warn([string]$msg) { Write-Host "[WARN]  $msg" -ForegroundColor Yellow }
+function Write-Fail([string]$msg) { Write-Host "[ERROR] $msg" -ForegroundColor Red }
 
-function Exit-WithError($msg, $code = 1) {
-    Write-Fail $msg
-    exit $code
+function Exit-WithError {
+    param([string]$Message, [int]$Code = 1)
+    Write-Fail $Message
+    exit $Code
 }
 
 function Test-IsWindows {
@@ -44,8 +50,8 @@ function Test-IsWindows {
 
 function Ensure-CommandExists {
     param(
-        [string]$CommandName,
-        [string]$FriendlyName
+        [Parameter(Mandatory = $true)][string]$CommandName,
+        [Parameter(Mandatory = $true)][string]$FriendlyName
     )
     $cmd = Get-Command $CommandName -ErrorAction SilentlyContinue
     if (-not $cmd) {
@@ -54,45 +60,87 @@ function Ensure-CommandExists {
     return $cmd
 }
 
-function Convert-WindowsPathToGitPath {
-    param([string]$Path)
-    return ($Path -replace '\\','/')
+function Convert-ToGitPath {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    return $Path.Replace("\", "/")
+}
+
+function Invoke-GitConfigUnsetLocal {
+    param([Parameter(Mandatory = $true)][string]$Key)
+    & git config --local --unset-all $Key 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Info "Eliminada configuración local: $Key"
+    }
+}
+
+function Ensure-GitAttributesLine {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [Parameter(Mandatory = $true)][string]$Line
+    )
+
+    if (-not (Test-Path $FilePath)) {
+        Write-Info "Creando $FilePath."
+        New-Item -Path $FilePath -ItemType File -Force | Out-Null
+    }
+
+    $content = Get-Content -LiteralPath $FilePath -ErrorAction Stop
+    if ($content -contains $Line) {
+        Write-Ok "Regla presente en .gitattributes: $Line"
+        return
+    }
+
+    Write-Warn "Falta en .gitattributes; se añadirá sin reescribir reglas existentes: $Line"
+    Add-Content -LiteralPath $FilePath -Value $Line -Encoding UTF8
+}
+
+function Ensure-UserGitAttributesFile {
+    $dir = Join-Path $env:USERPROFILE ".config\git"
+    $file = Join-Path $dir "attributes"
+    try {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        New-Item -ItemType File -Force -Path $file | Out-Null
+        Write-Ok "Fichero global de atributos de usuario disponible: $file"
+    } catch {
+        Write-Warn "No se pudo crear $file. Revisa permisos de $dir. Detalle: $($_.Exception.Message)"
+    }
 }
 
 Write-Host ""
 Write-Host "========================================================" -ForegroundColor Magenta
-Write-Host " Configuración de nbstripout para Windows + Git/TortoiseGit" -ForegroundColor Magenta
+Write-Host " Configuración de nbstripout para Windows + Git" -ForegroundColor Magenta
 Write-Host "========================================================" -ForegroundColor Magenta
 Write-Host ""
 
-# 1) Verificación de SO
 if (-not (Test-IsWindows)) {
     Exit-WithError "Este script es SOLO para Windows. No usar en Linux o macOS."
 }
 Write-Ok "Sistema operativo Windows detectado."
 
-# 2) Verificación de Git
 $gitCmd = Ensure-CommandExists -CommandName "git" -FriendlyName "Git"
 Write-Ok "Git encontrado: $($gitCmd.Source)"
 
-# 3) Verificación de repositorio Git
 try {
-    $repoRoot = (& git rev-parse --show-toplevel).Trim()
+    $repoRoot = (& git rev-parse --show-toplevel 2>$null).Trim()
 } catch {
     Exit-WithError "No estás dentro de un repositorio Git."
 }
+if ([string]::IsNullOrWhiteSpace($repoRoot)) {
+    Exit-WithError "No se pudo resolver la raíz del repositorio Git."
+}
 Write-Ok "Repositorio Git detectado en: $repoRoot"
-
 Set-Location $repoRoot
 
-# 4) Verificación de Conda
+if ($FixUserGitAttributesWarning) {
+    Ensure-UserGitAttributesFile
+}
+
 $condaCmd = Get-Command conda -ErrorAction SilentlyContinue
 if (-not $condaCmd) {
     Exit-WithError "No se encontró 'conda' en PATH. Abre PowerShell desde un entorno donde Conda esté disponible."
 }
-Write-Ok "Conda encontrado: $($condaCmd.Name)"
+Write-Ok "Conda encontrado: $($condaCmd.Source)"
 
-# 5) Hook de Conda para PowerShell
 Write-Info "Inicializando integración de Conda en PowerShell..."
 try {
     $condaHook = (& conda shell.powershell hook) -join [Environment]::NewLine
@@ -105,7 +153,6 @@ try {
 }
 Write-Ok "Hook de Conda cargado."
 
-# 6) Activar entorno om_env
 Write-Info "Activando entorno Conda: $CondaEnv"
 try {
     conda activate $CondaEnv
@@ -113,149 +160,95 @@ try {
     Exit-WithError "No se pudo activar el entorno Conda '$CondaEnv'."
 }
 
-# No exigimos que CONDA_DEFAULT_ENV sea exactamente "om_env",
-# porque a veces Conda pone la ruta completa del entorno.
 $activeEnv = $env:CONDA_DEFAULT_ENV
 if ([string]::IsNullOrWhiteSpace($activeEnv)) {
-    Write-Warn "CONDA_DEFAULT_ENV está vacío. Se validará el entorno usando el python activo."
+    Write-Warn "CONDA_DEFAULT_ENV está vacío. Se validará con el python activo."
 } else {
     Write-Ok "Entorno Conda reportado: $activeEnv"
 }
 
-# 7) Detectar python real del entorno activo
 $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
 if (-not $pythonCmd) {
-    Exit-WithError "No se encontró 'python' tras activar el entorno '$CondaEnv'."
+    Exit-WithError "No se encontró 'python' tras activar '$CondaEnv'."
 }
 $pythonExe = $pythonCmd.Source
 Write-Ok "Python detectado: $pythonExe"
 
-# Validación razonable: la ruta del Python debería contener om_env
-if ($pythonExe -notmatch [regex]::Escape($CondaEnv)) {
-    Write-Warn "La ruta de Python no contiene '$CondaEnv'. Se continuará, pero revisa que el entorno activado sea el correcto."
-}
-
-# 8) Verificar nbstripout
-Write-Info "Verificando disponibilidad de nbstripout..."
-try {
-    & $pythonExe -m nbstripout --version | Out-Null
-} catch {
-    Exit-WithError "nbstripout no está disponible en el entorno '$CondaEnv'. Instálalo antes de continuar."
+Write-Info "Verificando nbstripout..."
+& $pythonExe -m nbstripout --version | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Exit-WithError "nbstripout no está disponible en el entorno '$CondaEnv'."
 }
 Write-Ok "nbstripout está instalado y accesible."
 
-# 9) Verificar nbdime (opcional)
-$nbdimeAvailable = $true
-try {
-    & git-nbdiffdriver --version | Out-Null
-} catch {
-    $nbdimeAvailable = $false
-}
-
-if ($nbdimeAvailable) {
-    Write-Ok "git-nbdiffdriver está disponible."
+# nbdime es opcional en setup. Solo detectamos para informar.
+$nbdimeDiffCmd = Get-Command git-nbdiffdriver -ErrorAction SilentlyContinue
+$nbdimeMergeCmd = Get-Command git-nbmergedriver -ErrorAction SilentlyContinue
+if ($nbdimeDiffCmd -and $nbdimeMergeCmd) {
+    Write-Ok "nbdime está disponible en PATH actual. No se configurará localmente desde setup."
 } else {
-    Write-Warn "git-nbdiffdriver no está disponible. Se omitirá la configuración diff/merge avanzada de notebooks."
+    Write-Warn "nbdime no está disponible completamente en PATH actual. Esto no afecta a nbstripout."
 }
 
-# 10) Adaptar ruta Python para Git/TortoiseGit
-$pythonGit = Convert-WindowsPathToGitPath -Path $pythonExe
+$pythonGit = Convert-ToGitPath -Path $pythonExe
 Write-Ok "Ruta Python adaptada para Git: $pythonGit"
 
-# 11) Configurar filtro nbstripout a nivel LOCAL del repositorio
-Write-Info "Eliminando configuraciones previas de nbdime (si existen)..."
+if (-not $KeepLocalNbdime) {
+    Write-Info "Eliminando configuraciones locales residuales de nbdime/jupyternotebook..."
+    Invoke-GitConfigUnsetLocal "diff.jupyternotebook.textconv"
+    Invoke-GitConfigUnsetLocal "diff.jupyternotebook.command"
+    Invoke-GitConfigUnsetLocal "merge.jupyternotebook.name"
+    Invoke-GitConfigUnsetLocal "merge.jupyternotebook.driver"
+    Write-Ok "Limpieza local de nbdime completada. La configuración global, si existe, queda intacta."
+} else {
+    Write-Warn "Se conserva configuración local de nbdime por petición del usuario (-KeepLocalNbdime)."
+}
 
-& git config --local --unset diff.jupyternotebook.command 2>$null
-& git config --local --unset merge.jupyternotebook.driver 2>$null
-
-Write-Info "Configurando filtro nbstripout en .git/config del repositorio..."
-
-$cleanCmd = "'$pythonGit' -m nbstripout --keep-id --keep-count"
+Write-Info "Configurando filtro nbstripout en .git/config local..."
+$cleanCmd = "`"$pythonGit`" -m nbstripout --keep-id --keep-count"
 $smudgeCmd = "cat"
-
 & git config --local filter.nbstripout.clean $cleanCmd
 & git config --local filter.nbstripout.smudge $smudgeCmd
 & git config --local filter.nbstripout.required true
 & git config --local filter.nbstripout.extrakeys "metadata.kernelspec metadata.language_info.version metadata.vscode"
-
 Write-Ok "Filtro nbstripout configurado localmente."
 
-# 12) (Opcional) nbdime DESACTIVADO por defecto por rendimiento
-Write-Info "nbdime no se configura por defecto (mejor rendimiento en TortoiseGit)."
-Write-Info "Si se necesita diff avanzado de notebooks, configurarlo manualmente con enable_nbdime.ps1."
+Write-Info "Asegurando reglas mínimas en .gitattributes sin destruir contenido existente..."
+Ensure-GitAttributesLine ".gitattributes" "* text=auto"
+Ensure-GitAttributesLine ".gitattributes" "*.bat text eol=crlf"
+Ensure-GitAttributesLine ".gitattributes" "*.cmd text eol=crlf"
+Ensure-GitAttributesLine ".gitattributes" "*.ps1 text eol=crlf"
+Ensure-GitAttributesLine ".gitattributes" "*.ipynb filter=nbstripout diff=jupyternotebook merge=jupyternotebook"
+Ensure-GitAttributesLine ".gitattributes" "experiments/**/results/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook"
+Ensure-GitAttributesLine ".gitattributes" "experiments/**/tutorial/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook"
+Ensure-GitAttributesLine ".gitattributes" ".ipynb_checkpoints/"
+Ensure-GitAttributesLine ".gitattributes" "**/.ipynb_checkpoints/"
+Write-Ok ".gitattributes verificado/actualizado."
 
-
-# 13) Crear/reescribir .gitattributes
-Write-Info "Escribiendo .gitattributes..."
-$gitattributes = @"
-# ========================================================
-# Git attributes para notebooks en Windows
-# Este archivo está pensado para uso en Windows.
-# No usar este script en Linux/macOS.
-# ========================================================
-
-* text=auto
-
-# Archivos típicos de Windows
-*.bat text eol=crlf
-*.cmd text eol=crlf
-*.ps1 text eol=crlf
-
-# Notebooks Jupyter
-*.ipynb filter=nbstripout
-*.ipynb diff=jupyternotebook
-*.ipynb merge=jupyternotebook
-
-# Checkpoints de Jupyter
-.ipynb_checkpoints/
-**/.ipynb_checkpoints/
-"@
-
-function Assert-GitAttributeLine {
-    param(
-        [string]$Path,
-        [string]$Line
-    )
-
-    if (-not (Test-Path $Path)) {
-        Exit-WithError ".gitattributes no existe. Créalo desde la plantilla canónica del proyecto."
-    }
-
-    $content = Get-Content $Path -ErrorAction Stop
-
-    if ($content -notcontains $Line) {
-        Write-Warn "Falta en .gitattributes: $Line"
-        Write-Warn "No se modifica automáticamente para no destruir reglas específicas del repositorio."
-    } else {
-        Write-Ok "Regla presente: $Line"
-    }
-}
-
-Assert-GitAttributeLine ".gitattributes" "*.ipynb filter=nbstripout diff=jupyternotebook merge=jupyternotebook"
-Assert-GitAttributeLine ".gitattributes" "experiments/**/results/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook"
-Assert-GitAttributeLine ".gitattributes" "experiments/**/tutorial/*.ipynb -filter diff=jupyternotebook merge=jupyternotebook"
-
-Write-Ok ".gitattributes actualizado."
-
-# 14) Mostrar configuración efectiva
-Write-Info "Configuración efectiva:"
+Write-Info "Configuración local efectiva de nbstripout:"
 Write-Host "  filter.nbstripout.clean     = $(& git config --local --get filter.nbstripout.clean)"
 Write-Host "  filter.nbstripout.smudge    = $(& git config --local --get filter.nbstripout.smudge)"
 Write-Host "  filter.nbstripout.required  = $(& git config --local --get filter.nbstripout.required)"
 Write-Host "  filter.nbstripout.extrakeys = $(& git config --local --get filter.nbstripout.extrakeys)"
 
-if ($nbdimeAvailable) {
-    Write-Host "  diff.jupyternotebook.command = $(& git config --local --get diff.jupyternotebook.command)"
-    Write-Host "  merge.jupyternotebook.driver = $(& git config --local --get merge.jupyternotebook.driver)"
+Write-Info "Configuración efectiva de jupyternotebook (local/global, si existe):"
+& git config --show-origin --get-regexp "^(diff|merge)\.jupyternotebook" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Warn "No hay configuración Git diff/merge.jupyternotebook efectiva. Ejecuta enable_nbdime.ps1 o configura nbdime globalmente si quieres diffs ricos."
 }
 
-# 15) Añadir .gitattributes y renormalizar
 Write-Info "Añadiendo .gitattributes al índice..."
 & git add .gitattributes
+if ($LASTEXITCODE -ne 0) {
+    Exit-WithError "Falló 'git add .gitattributes'."
+}
 
 if (-not $NoRenormalize) {
     Write-Info "Aplicando renormalización del repositorio..."
     & git add --renormalize .
+    if ($LASTEXITCODE -ne 0) {
+        Exit-WithError "Falló 'git add --renormalize .'. Revisa el working tree."
+    }
     Write-Ok "Renormalización aplicada."
 } else {
     Write-Warn "Se ha omitido 'git add --renormalize .' por petición del usuario."
@@ -267,9 +260,10 @@ Write-Host " Configuración completada correctamente" -ForegroundColor Green
 Write-Host "========================================================" -ForegroundColor Green
 Write-Host ""
 Write-Host "Validaciones recomendadas:"
-Write-Host "  1) git config --local --get filter.nbstripout.clean"
-Write-Host "  2) git check-attr filter -- *.ipynb"
-Write-Host "  3) Modificar un notebook y comprobar que Git/TortoiseGit ya no falla"
+Write-Host "  git config --local --get filter.nbstripout.clean"
+Write-Host "  git check-attr filter diff merge -- *.ipynb"
+Write-Host "  git config --show-origin --get-regexp `"^(diff|merge)\.jupyternotebook`""
+Write-Host "  git status --short"
 Write-Host ""
-Write-Host "Nota: este script está diseñado SOLO para Windows." -ForegroundColor Yellow
+Write-Host "Nota: este script no habilita nbdime local. Ejecuta enable_nbdime.ps1 si lo necesitas." -ForegroundColor Yellow
 Write-Host ""

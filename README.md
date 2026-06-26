@@ -84,6 +84,75 @@ And to disable:
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\disable_nbdime.ps1
 ```
 
+### Configure `nbstripout` and optional `nbdime`
+
+`nbstripout` is used to avoid tracking notebook output changes. It should be configured from PowerShell, inside the PyxCybSim repository (**preferred default)**:
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
+```
+
+This script configures the `nbstripout` Git filter locally in `.git/config`, ensures the required notebook rules in `.gitattributes`, and removes stale local `nbdime`/`jupyternotebook` diff and merge driver settings by default. This avoids old machine-specific paths overriding a valid global or portable configuration.
+
+If you want to keep an existing local `nbdime` configuration, use:
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1 -KeepLocalNbdime
+```
+
+If `nbdime` is required for notebook development, enable it after running the setup script (**preferred default**):
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1
+```
+
+By default, `enable_nbdime.ps1` registers portable local Git commands:
+
+```text
+git-nbdiffdriver diff
+git-nbmergedriver merge %O %A %B %L %P
+```
+
+This is the preferred configuration when `git-nbdiffdriver` and `git-nbmergedriver` are visible in `PATH`.
+
+If Git is invoked from a tool or base environment that does not inherit the Conda environment `PATH`, enable `nbdime` using absolute driver paths:
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1 -UseAbsoluteDriverPaths -CondaEnvPath "C:\DesarrolloyDatos\Areas\Working\Python\om_env"
+```
+
+Replace the path with the absolute path of the local Conda environment. This mode is useful for GUI tools or shells that cannot find the `nbdime` driver commands through `PATH`.
+
+To disable only the local `nbdime` diff/merge configuration:
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\disable_nbdime.ps1
+```
+
+This does not modify `.gitattributes` and does not disable `nbstripout`.
+
+Useful checks:
+
+```powershell
+git check-attr filter diff merge -- "*.ipynb"
+git config --show-origin --get-regexp "^(diff|merge)\.jupyternotebook"
+git config --local --get filter.nbstripout.clean
+git status --short
+```
+
+If Git emits a warning such as:
+
+```text
+unable to access 'C:\Users\<USER>/.config/git/attributes': Permission denied
+```
+
+it is usually a user-level Git attributes warning, independent from PyxCybSim notebook execution and tests. The setup, enable, and disable scripts accept:
+
+```powershell
+-FixUserGitAttributesWarning
+```
+
+to create the expected user Git attributes file when permissions allow it.
 
 ### Launch JupyterLab or  VSCode as needed
 

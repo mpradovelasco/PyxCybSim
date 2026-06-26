@@ -1090,6 +1090,270 @@ Dependencies:
 
 Phase 1; Phase 2 if examples need stabilization.
 
+### Phase 3 Execution Results: Write Chapter 10
+
+Status:
+
+```text
+completed
+```
+
+Date:
+
+```text
+2026-06-26
+```
+
+Files inspected:
+
+```text
+AGENTS.md
+.github/copilot-instructions.md
+doc/guia_operativa_agentes_pyxcybsim.md
+.github/prompts/action-execute-roadmap-phases.prompt.md
+.github/prompts/flow-sim-modelica.prompt.md
+.github/prompts/latex-operational-local.prompt.md
+doc/docsource_extension_external_layer.md
+DocSources/preamble.tex
+DocSources/macros.tex
+DocSources/chapters/09_r_integration.tex
+DocSources/chapters/10_modelica_integration.tex
+DocSources/chapters/11_experimentspec_dsl.tex
+.vscode/tasks.json
+core/models_mo/config.py
+core/models_mo/export_fmu.py
+core/models_mo/external_adapter.py
+core/models_mo/external_runner.py
+core/models_mo/fmu_runtime.py
+core/models_mo/om_runtime.py
+core/models_mo/om_external_runner.py
+core/models_mo/om_wrapper_registry.py
+core/models_mo/om_input_trajectories.py
+core/models_mo/external_dataset_bridge.py
+core/models_mo/external_timeseries_metrics.py
+core/models_mo/external_exports.py
+core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
+experiments/tutorial/external_fmu_roundtrip_demo.py
+experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
+experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
+```
+
+Files modified:
+
+```text
+DocSources/chapters/10_modelica_integration.tex
+doc/docsource_extension_external_layer.md
+```
+
+Implementation summary:
+
+- Replaced the placeholder chapter title with `External Model Integration with OpenModelica and FMUs`.
+- Added the external layer architecture and module responsibility table.
+- Documented the common `ExternalSimulationOutcome` contract and its related model, variable, diagnostic, provenance, and unit behavior.
+- Documented FMU generation through `core/models_mo/export_fmu.py`, including model listing, `--type me`, `--type cs`, `--type me_cs`, `--version 2.0`, `--out`, `FMU_OUT_DIR`, `CYBSIM_MODEL`, and the VS Code FMU tasks.
+- Separated FMU artifact generation from FMU execution through `FMUSimulationRequest`, `FMPyRuntimeBackend`, `ExternalCaseSpec`, and `run_fmu_external_case`.
+- Documented direct OpenModelica execution through `OMSimulationRequest`, `OMDirectRuntimeBackend`, `run_om_external`, `OMExternalCaseSpec`, and `run_om_external_batch`.
+- Documented explicit wrapper contracts, including scalar overrides, explicit `CombiTimeTable` table-file wrappers, unsupported bindings, and the reviewed `CombiTimeTableSmoke.TableSignal` example.
+- Documented table-first input trajectory materialization and wrapper-bound parameter overrides.
+- Documented external dataset bridging, generic external time-series metrics, deterministic exports, and reload behavior.
+- Added cross-reference text to Chapter 11 for declarative external `.experimentspec` support without duplicating grammar.
+- Added a Chapter 10 appendix with two golden examples and a compact map of related external tutorials.
+
+Contracts preserved:
+
+- No runtime, parser, validator, dataset, metric, notebook, or tutorial implementation files were changed.
+- Direct API and declarative `.experimentspec` routes remain distinct.
+- External execution, dataset bridge, metrics, and export responsibilities remain in their own layers.
+- No solver semantics, time semantics, input-trajectory semantics, unit semantics, or public APIs were changed.
+
+Explicit exclusions:
+
+- Chapter 11 external grammar and `VERSION: 1.1` / `VERSION: 1.2` documentation were not updated in this phase.
+- No notebook, script, test, FMU artifact, generated table, PDF, `_minted`, or runtime artifact was intentionally edited as source.
+- No package installation was requested or performed.
+
+Validation commands and outcomes:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+First attempt:
+
+```text
+Exit status: 124
+Outcome: timed out after 120 seconds while processing minted/highlight output.
+MiKTeX log: C:\Users\SILEX PRO\AppData\Local\MiKTeX\miktex\log\pdflatex.log
+Diagnosis: no missing package request and no hard LaTeX source error was found in main.log; MiKTeX reported an Invalid argument after the agent timeout interrupted the run.
+```
+
+Second attempt with a longer timeout:
+
+```text
+Exit status: 0
+Outcome: no-install LaTeX check passed; main.pdf written successfully.
+Log: DocSources/main.log
+Notes: single-pass warnings remained for undefined references / rerun required, which is expected after adding a chapter and cross-references. No package installation request occurred.
+```
+
+Repository-state note:
+
+```text
+DocSources/ is ignored by .gitignore, so DocSources/chapters/10_modelica_integration.tex exists on disk and was validated, but it is not reported by git status unless ignore rules are changed. The roadmap file is tracked and records this phase result.
+```
+
+Remaining risks:
+
+- The chapter is source-validated by LaTeX, but visual layout polish was not performed in this phase.
+- The long Chapter 10 title appears in running headers and may need a short-header polish pass in Phase 5.
+- Some path-heavy table entries produce underfull boxes; this is a layout polish issue, not a hard compile failure.
+- Chapter 11 has now been updated in Phase 4; residual cross-chapter wording and running-header/layout polish belong to Phase 5.
+
+Recommended next phase:
+
+```text
+Phase 4: Update Chapter 11 for External `.experimentspec`
+```
+
+### Phase 4 Execution Results: Update Chapter 11 for External `.experimentspec`
+
+Status:
+
+```text
+completed
+```
+
+Date:
+
+```text
+2026-06-26
+```
+
+Files inspected:
+
+```text
+AGENTS.md
+.github/copilot-instructions.md
+.github/prompts/action-execute-roadmap-phases.prompt.md
+.github/prompts/flow-sim-modelica.prompt.md
+.github/prompts/create-experiment-spec.prompt.md
+.github/prompts/latex-operational-local.prompt.md
+doc/docsource_extension_external_layer.md
+DocSources/main.tex
+DocSources/preamble.tex
+DocSources/macros.tex
+DocSources/chapters/10_modelica_integration.tex
+DocSources/chapters/11_experimentspec_dsl.tex
+core/scenarios/experiment_specs/ir.py
+core/scenarios/experiment_specs/parser.py
+core/scenarios/experiment_specs/validator.py
+core/scenarios/experiment_specs/model_binding.py
+core/scenarios/experiment_specs/external_execution.py
+core/scenarios/experiment_specs/external_input_trajectories.py
+scripts/experimentspec_generate.py
+scripts/experimentspec_py_to_notebook.py
+tests/test_experiment_spec_external_parser.py
+tests/test_experiment_spec_external_validator.py
+tests/test_experiment_spec_external_execution.py
+tests/test_experiment_spec_external_input_trajectories.py
+tests/test_experimentspec_tooling_external.py
+tests/test_external_experimentspec_tutorial_example.py
+experiments/tutorial/external_experimentspec_single_run_example.experimentspec
+experiments/tutorial/external_experimentspec_single_run_demo.py
+experiments/tutorial/external_experimentspec_single_run_demo.ipynb
+experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
+```
+
+Files modified:
+
+```text
+DocSources/chapters/11_experimentspec_dsl.tex
+doc/docsource_extension_external_layer.md
+```
+
+Implementation summary:
+
+- Updated Chapter 11 scope, pipeline, and version policy to distinguish internal `VERSION: 1.0`, external `VERSION: 1.1`, and external-input `VERSION: 1.2`.
+- Added an external model syntax overview for `EXTERNAL_MODEL`, `EXTERNAL_RUNTIME`, `EXTERNAL_VARIABLES`, `EXTERNAL_DOSE_SOURCES`, `EXTERNAL_EXPORTS`, and `EXTERNAL_INPUT_TRAJECTORIES`.
+- Documented parser/validation/lowering boundaries and explicit FMU/OpenModelica runner injection through the external experiment-spec APIs.
+- Added worked examples for the fake-first external FMU single-run declaration and the V1.2 expression input trajectory wrapper path.
+- Updated limitations to stop treating implemented external support as fully deferred while keeping external R/PKNCA execution, external NONMEM execution, hidden wrapper generation, and `EXTERNAL_INPUTS` as unsupported/deferred.
+- Extended the golden examples appendix with the external `.experimentspec` golden path and expression input trajectory wrapper demo.
+- Updated the grammar/reference appendix with external versions, external block references, external export notes, validation constraints, and unsupported/deferred forms.
+- Added a small LaTeX table layout correction for long external block names.
+
+Contracts preserved:
+
+- No parser, validator, lowering, runtime, dataset, metric, tutorial, notebook, or test code was changed.
+- Internal `VERSION: 1.0` and external `VERSION: 1.1`/`VERSION: 1.2` contracts remain distinct.
+- Direct external APIs remain documented in Chapter 10; Chapter 11 documents only the declarative `.experimentspec` route.
+- No solver semantics, time semantics, input trajectory semantics, units, public APIs, or runtime behavior changed.
+
+Explicit exclusions:
+
+- No GUI implementation or GUI design was added.
+- No runtime implementation changes were made.
+- No notebook, generated runner, FMU artifact, generated table, PDF, `_minted`, or external runtime artifact was intentionally edited as source.
+- No MiKTeX package installation was requested or performed.
+
+Validation commands and outcomes:
+
+Import-origin check:
+
+```powershell
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+```
+
+```text
+Exit status: 0
+Outcome: `core` resolved to the current repository checkout.
+```
+
+Focused external experiment-spec tests:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_parser.py tests/test_experiment_spec_external_validator.py tests/test_experiment_spec_external_execution.py tests/test_experiment_spec_external_input_trajectories.py tests/test_experimentspec_tooling_external.py tests/test_external_experimentspec_tutorial_example.py
+```
+
+```text
+Exit status: 0
+Outcome: passed.
+Log: notes/agent-runs/2026-06-26/pytest_sandbox_tests_test_experiment_spec_external_parser.py_tests_test_experiment_spec_external_validator.py__100712.log
+```
+
+No-install LaTeX validation:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+```text
+Exit status: 0
+Outcome: passed; main.pdf written successfully.
+Log: DocSources/main.log
+Notes: a second no-install pass was run after a small table layout correction; no package installation request occurred.
+```
+
+Repository-state note:
+
+```text
+DocSources/ is ignored by .gitignore, so DocSources/chapters/11_experimentspec_dsl.tex exists on disk and was validated, but it is not reported by git status unless ignore rules are changed. The roadmap file is tracked and records this phase result.
+```
+
+Remaining risks:
+
+- Visual layout polish was not performed beyond fixing the new long-block-name table overflow.
+- Existing underfull boxes remain in the book; they are layout polish, not hard compile failures.
+- Cross-chapter terminology and future GUI framing still need a coherence pass in Phase 5.
+
+Recommended next phase:
+
+```text
+Phase 5: Cross-Chapter Polish and Future GUI Hook
+```
+
 ### Phase 5: Cross-Chapter Polish and Future GUI Hook
 
 Objective:
@@ -1217,12 +1481,12 @@ Phase 2.
 Requested next execution phase:
 
 ```text
-Phase 3: Write Chapter 10
+Phase 5: Cross-Chapter Polish and Future GUI Hook
 ```
 
-This is the recommended next phase because the selected chapter 10 examples now execute through the canonical wrappers, the optional real-runtime path is validated on this machine, and the book can now be written against stable tutorial evidence.
+This is the recommended next phase because Chapters 10 and 11 now document the direct external APIs and the declarative external `.experimentspec` route, but the book still needs a coherence pass across the introduction, architecture chapter, external integration chapter, and experiment-spec chapter.
 
-Phase 3 should edit only `DocSources/chapters/10_modelica_integration.tex` unless a minimal cross-reference or glossary adjustment is explicitly needed. Chapter 11 grammar updates belong to Phase 4.
+Phase 5 should edit only the documented cross-chapter polish files unless a minimal adjacent reference adjustment is explicitly needed. Runtime implementation changes, tutorial changes, parser changes, validator changes, and GUI implementation are out of scope.
 
 ## Ready-to-Use Prompt for Phase 1
 
@@ -1405,6 +1669,195 @@ Stop after Phase 3 and update doc/docsource_extension_external_layer.md with:
 - ready-to-use prompt for Phase 4.
 ```
 
+## Ready-to-Use Prompt for Phase 4
+
+```text
+Read and follow:
+- AGENTS.md
+- .github/copilot-instructions.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/create-experiment-spec.prompt.md
+- .github/prompts/latex-operational-local.prompt.md
+- doc/docsource_extension_external_layer.md
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Task:
+Execute Phase 4 only from doc/docsource_extension_external_layer.md:
+Update Chapter 11 for External `.experimentspec`.
+
+Primary editable file:
+- DocSources/chapters/11_experimentspec_dsl.tex
+
+Read-only context:
+- DocSources/main.tex
+- DocSources/preamble.tex
+- DocSources/macros.tex
+- DocSources/chapters/10_modelica_integration.tex
+- core/scenarios/experiment_specs/parser.py
+- core/scenarios/experiment_specs/validator.py
+- core/scenarios/experiment_specs/external_execution.py
+- core/scenarios/experiment_specs/external_input_trajectories.py
+- scripts/experimentspec_generate.py
+- scripts/experimentspec_py_to_notebook.py
+- tests/test_experiment_spec_external_parser.py
+- tests/test_experiment_spec_external_validator.py
+- tests/test_experiment_spec_external_execution.py
+- tests/test_experiment_spec_external_input_trajectories.py
+- tests/test_experimentspec_tooling_external.py
+- tests/test_external_experimentspec_tutorial_example.py
+- experiments/tutorial/external_experimentspec_single_run_example.experimentspec
+- experiments/tutorial/external_experimentspec_single_run_demo.py
+- experiments/tutorial/external_experimentspec_single_run_demo.ipynb
+- experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
+
+Content requirements:
+- Update the Chapter 11 version policy:
+  - `VERSION: 1.0`: internal PyxCybSim model/study contract.
+  - `VERSION: 1.1`: external FMU/OpenModelica declarations and explicit external runtime descriptors.
+  - `VERSION: 1.2`: external input trajectories and wrapper-bound table materialization.
+- Remove or revise statements that implemented external support is fully deferred.
+- Add clear, direct English documentation for:
+  - `EXTERNAL_MODEL`;
+  - `EXTERNAL_RUNTIME`;
+  - `EXTERNAL_VARIABLES` / external outputs as implemented;
+  - external exports or artifacts currently supported by the code;
+  - `EXTERNAL_INPUT_TRAJECTORIES`;
+  - parser / validation / lowering / explicit runner injection;
+  - fake-first tutorial execution and optional real-runtime execution.
+- Add worked external examples grounded in the current tutorial files:
+  - external FMU or fake-first single-run declaration from `external_experimentspec_single_run_example.experimentspec`;
+  - direct OpenModelica declaration where supported;
+  - expression input trajectory wrapper declaration from the external expression input tutorial.
+- Update the golden examples appendix with the external `.experimentspec` golden path.
+- Update the grammar/reference appendix with external blocks, validation constraints, and unsupported/deferred forms.
+- Cross-reference Chapter 10 for direct external runtime, FMU, direct OpenModelica, wrapper, dataset bridge, metric, and export concepts.
+- Preserve the distinction between direct external APIs and declarative `.experimentspec` execution.
+- Use existing minted environments only: `pkmPython`, `pkmPythonLines`, `pkmModelica`, `pkmModelicaLines`, and `pkmTextListing`.
+
+Validation:
+- Run focused external experiment-spec tests:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_parser.py tests/test_experiment_spec_external_validator.py tests/test_experiment_spec_external_execution.py tests/test_experiment_spec_external_input_trajectories.py tests/test_experimentspec_tooling_external.py tests/test_external_experimentspec_tutorial_example.py
+```
+
+- Run a no-install LaTeX check from `DocSources/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+- If the no-install check fails due a missing package request, stop and ask the user before package installation.
+- Report commands, exit codes, logs, modified files, skips, and remaining risks.
+
+Stop after Phase 4 and update doc/docsource_extension_external_layer.md with:
+- files inspected;
+- files modified;
+- validation commands and exit status;
+- validation outcome;
+- remaining risks;
+- recommended next phase;
+- ready-to-use prompt for Phase 5.
+```
+
+## Ready-to-Use Prompt for Phase 5
+
+```text
+Read and follow:
+- AGENTS.md
+- .github/copilot-instructions.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/create-experiment-spec.prompt.md
+- .github/prompts/latex-operational-local.prompt.md
+- doc/docsource_extension_external_layer.md
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Task:
+Execute Phase 5 only from doc/docsource_extension_external_layer.md:
+Cross-Chapter Polish and Future GUI Hook.
+
+Primary editable files:
+- DocSources/chapters/00_introduction.tex
+- DocSources/chapters/02_software_architecture.tex
+- DocSources/chapters/10_modelica_integration.tex
+- DocSources/chapters/11_experimentspec_dsl.tex
+
+Read-only context:
+- DocSources/main.tex
+- DocSources/preamble.tex
+- DocSources/macros.tex
+- DocSources/references.bib
+- DocSources/chapters/09_r_integration.tex
+- doc/docsource_extension_external_layer.md
+- core/models_mo/external_adapter.py
+- core/models_mo/fmu_runtime.py
+- core/models_mo/om_runtime.py
+- core/models_mo/om_external_runner.py
+- core/scenarios/experiment_specs/external_execution.py
+- core/scenarios/experiment_specs/external_input_trajectories.py
+
+Content requirements:
+- Make the book read coherently after Phases 3 and 4.
+- Update introduction and architecture overview only where they still describe `models_mo`, external model integration, or `.experimentspec` too narrowly.
+- Ensure Chapter 10 and Chapter 11 cross-reference each other cleanly:
+  - Chapter 10 owns direct external APIs, FMU generation/execution, direct OpenModelica execution, wrappers, dataset bridge, metrics, and exports.
+  - Chapter 11 owns declarative external `.experimentspec` syntax, validation, lowering, runner injection, grammar/reference, and golden external spec examples.
+- Add or refine a restrained note that the future GUI can build on explicit requests, runners, outcomes, wrappers, and declarative specs, without designing or implementing the GUI.
+- Check terminology consistency for:
+  - external model layer;
+  - direct API route;
+  - declarative `.experimentspec` route;
+  - FMU route;
+  - direct OpenModelica route;
+  - explicit wrappers;
+  - external outcomes, datasets, metrics, and exports;
+  - `VERSION: 1.0`, `VERSION: 1.1`, and `VERSION: 1.2`.
+- If needed, add short optional headers for long chapter titles or running-header polish using the existing LaTeX style.
+- Preserve clear, direct English and the existing book tone.
+
+Explicit exclusions:
+- Do not implement or design the GUI.
+- Do not modify Python runtime, parser, validator, tests, notebooks, tutorial scripts, generated artifacts, PDFs, `_minted`, or external runtime outputs.
+- Do not add new tutorial examples.
+- Do not change scientific semantics, solver semantics, time semantics, input-trajectory semantics, unit semantics, dataset column semantics, metric definitions, public APIs, or runtime behavior.
+- Do not install LaTeX packages.
+
+Validation:
+- Run a no-install LaTeX check from `DocSources/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+- If cross-reference polish requires bibliography/reference stabilization and the first no-install pass succeeds, optionally run the local full sequence without package installation:
+
+```powershell
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+- If MiKTeX requests package installation, stop and ask the user before package installation.
+- Report commands, exit codes, logs, modified files, skips, and remaining risks.
+
+Stop after Phase 5 and update doc/docsource_extension_external_layer.md with:
+- files inspected;
+- files modified;
+- validation commands and exit status;
+- validation outcome;
+- remaining risks;
+- recommended next phase;
+- ready-to-use prompt for Phase 6 or a clear statement that the documentation roadmap can be closed if helper tooling is not needed.
+```
+
 ## Roadmap Execution Handoff
 
 Recommended executor prompt file:
@@ -1421,7 +1874,7 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Next implementation phase prompt:
 
-Use the prompt in `Ready-to-Use Prompt for Phase 3`.
+Use the prompt in `Ready-to-Use Prompt for Phase 5`.
 
 This planning prompt and this roadmap document must not implement runtime behavior by themselves.
 
@@ -1471,12 +1924,14 @@ Completed phases:
 ```text
 Phase 1: Documentation and Example Audit
 Phase 2: Stabilize Golden Examples
+Phase 3: Write Chapter 10
+Phase 4: Update Chapter 11 for External `.experimentspec`
 ```
 
 Next phase:
 
 ```text
-Phase 3: Write Chapter 10
+Phase 5: Cross-Chapter Polish and Future GUI Hook
 ```
 
 Files modified to create this roadmap:
@@ -1488,5 +1943,5 @@ doc/docsource_extension_external_layer.md
 Validation performed for this roadmap:
 
 ```text
-Phase 1 static inspection; Phase 2 notebook and focused runtime validation passed
+Phase 1 static inspection; Phase 2 notebook and focused runtime validation passed; Phase 3 no-install LaTeX validation passed; Phase 4 focused external experiment-spec tests and no-install LaTeX validation passed
 ```

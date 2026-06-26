@@ -64,13 +64,13 @@ class TutorialResult:
 FAKE_FIRST_TUTORIALS: tuple[TutorialCommand, ...] = (
     TutorialCommand(
         name="external_experimentspec_single_run_demo",
-        path="experiments/tutorial/external_experimentspec_single_run_demo.py",
+        path="experiments/tutorial/fake_first/external_experimentspec_single_run_demo.py",
         runtime="fake-first",
         description="External VERSION 1.1 .experimentspec with injected fake FMU runner.",
     ),
     TutorialCommand(
         name="external_expression_input_trajectory_wrapper_demo",
-        path="experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py",
+        path="experiments/tutorial/fake_first/external_expression_input_trajectory_wrapper_demo.py",
         runtime="fake-first",
         description="External VERSION 1.2 expression input trajectory and wrapper binding.",
     ),
@@ -85,7 +85,7 @@ FAKE_FIRST_TUTORIALS: tuple[TutorialCommand, ...] = (
 REAL_RUNTIME_TUTORIALS: tuple[TutorialCommand, ...] = (
     TutorialCommand(
         name="external_expression_input_trajectory_runtime_smoke",
-        path="experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py",
+        path="experiments/tutorial/fake_first/external_expression_input_trajectory_wrapper_demo.py",
         args=("--runtime-smoke",),
         runtime="real-openmodelica",
         description="Optional real OpenModelica runtime smoke for the table-first wrapper path.",

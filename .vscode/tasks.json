@@ -450,7 +450,7 @@
         "-n",
         "om_env",
         "python",
-        "experiments/tutorial/external_experimentspec_single_run_demo.py"
+        "experiments/tutorial/fake_first/external_experimentspec_single_run_demo.py"
       ],
       "group": "test",
       "options": {

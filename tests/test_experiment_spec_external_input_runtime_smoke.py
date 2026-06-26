@@ -17,7 +17,7 @@ def test_w7_experimentspec_table_first_runtime_smoke_passes_or_skips(
     tmp_path: Path,
 ) -> None:
     demo = importlib.import_module(
-        "experiments.tutorial.external_expression_input_trajectory_wrapper_demo"
+        "experiments.tutorial.fake_first.external_expression_input_trajectory_wrapper_demo"
     )
 
     report = demo.run_runtime_smoke(output_dir=tmp_path)

@@ -36,6 +36,7 @@ DEMO_PATH = (
     ROOT
     / "experiments"
     / "tutorial"
+    / "fake_first"
     / "external_expression_input_trajectory_wrapper_demo.py"
 )
 

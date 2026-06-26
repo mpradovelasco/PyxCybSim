@@ -19,7 +19,13 @@ pytestmark = pytest.mark.sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTERNAL_SPEC = ROOT / "experiments" / "tutorial" / "external_experimentspec_single_run_example.experimentspec"
-EXTERNAL_DEMO = ROOT / "experiments" / "tutorial" / "external_experimentspec_single_run_demo.py"
+EXTERNAL_DEMO = (
+    ROOT
+    / "experiments"
+    / "tutorial"
+    / "fake_first"
+    / "external_experimentspec_single_run_demo.py"
+)
 TASKS_JSON = ROOT / ".vscode" / "tasks.json"
 
 
@@ -156,5 +162,5 @@ def test_vscode_tasks_are_valid_and_include_external_tutorial_task() -> None:
 
     tutorial_task = labels["PyxCybSim: experimentspec external run tutorial demo"]
     args = tutorial_task["args"]
-    assert "experiments/tutorial/external_experimentspec_single_run_demo.py" in args
+    assert "experiments/tutorial/fake_first/external_experimentspec_single_run_demo.py" in args
     assert "run_experiment_spec_file" not in json.dumps(tutorial_task)

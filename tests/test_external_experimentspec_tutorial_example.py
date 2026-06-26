@@ -19,7 +19,13 @@ pytestmark = pytest.mark.sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC_PATH = ROOT / "experiments" / "tutorial" / "external_experimentspec_single_run_example.experimentspec"
-DEMO_PATH = ROOT / "experiments" / "tutorial" / "external_experimentspec_single_run_demo.py"
+DEMO_PATH = (
+    ROOT
+    / "experiments"
+    / "tutorial"
+    / "fake_first"
+    / "external_experimentspec_single_run_demo.py"
+)
 
 
 def _load_demo_module():

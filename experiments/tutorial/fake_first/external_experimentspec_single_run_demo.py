@@ -31,7 +31,7 @@ from core.scenarios.experiment_specs import (
 from core.scenarios.experiment_specs.external_execution import ExternalExperimentRunResult
 
 
-SPEC_PATH = Path(__file__).with_name("external_experimentspec_single_run_example.experimentspec")
+SPEC_PATH = Path(__file__).resolve().parent.parent / "external_experimentspec_single_run_example.experimentspec"
 
 
 def build_tutorial_dose_tables() -> dict[str, pd.DataFrame]:

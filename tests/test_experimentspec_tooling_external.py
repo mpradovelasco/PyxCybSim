@@ -26,6 +26,7 @@ EXTERNAL_DEMO = (
     / "fake_first"
     / "external_experimentspec_single_run_demo.py"
 )
+EXTERNAL_OM_REAL_DEMO = ROOT / "experiments" / "tutorial" / "external_om_bicmpk_real_demo.py"
 TASKS_JSON = ROOT / ".vscode" / "tasks.json"
 
 
@@ -148,6 +149,22 @@ def test_tutorial_demo_exposes_run_for_notebook_scaffold(tmp_path: Path) -> None
 
     assert hasattr(demo, "run")
     assert "result = runner.run()" in joined_source
+
+
+def test_external_real_notebook_mode_uses_real_driver_report_layout(tmp_path: Path) -> None:
+    document = generate_notebook_document(
+        EXTERNAL_OM_REAL_DEMO,
+        output_path=tmp_path / "external_om_bicmpk_real_demo.ipynb",
+        mode="external-real",
+    )
+    joined_source = "\n".join(str(cell["source"]) for cell in document["cells"])
+
+    assert "runner.run_report()" in joined_source
+    assert "REPORT_STATUS" in joined_source
+    assert "dataset_artifact" in joined_source
+    assert "export_artifacts" in joined_source
+    assert "diagnostics" in joined_source
+    assert "runner.run()" not in joined_source
 
 
 def test_vscode_tasks_are_valid_and_include_external_tutorial_task() -> None:

@@ -36,6 +36,14 @@ def materialize_cases_preview(lowered, *, limit=5):
     raise AssertionError("materialize_cases_preview should not be called during notebook generation")
 """
 
+EXTERNAL_REAL_DRIVER_TEXT = """\
+raise RuntimeError("external real driver should not be imported during notebook generation")
+
+
+def run_report():
+    raise AssertionError("run_report should not be called during notebook generation")
+"""
+
 
 def _write_runner(
     tmp_path: Path,
@@ -170,6 +178,69 @@ def test_ordinary_runner_generates_previous_generic_cell_order(tmp_path: Path) -
     assert "Pre-execution lowering" not in "\n".join(str(cell["source"]) for cell in cells)
 
 
+def test_explicit_internal_mode_preserves_generic_notebook_shape(tmp_path: Path) -> None:
+    runner_path = _write_runner(tmp_path, name="internal_mode_runner.py")
+
+    document = generate_notebook_document(
+        runner_path,
+        output_path=tmp_path / "internal_mode_runner.ipynb",
+        mode="internal",
+    )
+    joined_source = "\n".join(str(cell["source"]) for cell in _cells(document))
+
+    assert "result = runner.run()" in joined_source
+    assert "runner.run_report()" not in joined_source
+    assert "REPORT_STATUS" not in joined_source
+
+
+def test_external_real_mode_generates_report_oriented_cells_without_importing_runner(tmp_path: Path) -> None:
+    runner_path = _write_runner(
+        tmp_path,
+        name="external_real_driver.py",
+        text=EXTERNAL_REAL_DRIVER_TEXT,
+    )
+
+    document = generate_notebook_document(
+        runner_path,
+        output_path=tmp_path / "external_real_driver.ipynb",
+        mode="external-real",
+    )
+    cells = _cells(document)
+    joined_source = "\n".join(str(cell["source"]) for cell in cells)
+
+    assert document["nbformat"] == 4
+    assert "External real-runtime tutorial notebook" in str(cells[0]["source"])
+    assert "runner.run_report()" in joined_source
+    assert "REPORT_STATUS" in joined_source
+    assert "REASON=" in joined_source
+    assert 'getattr(report, "result"' in joined_source
+    assert 'getattr(result, "outcome"' in joined_source
+    assert "dataset_artifact" in joined_source
+    assert "export_artifacts" in joined_source
+    assert "diagnostics" in joined_source
+    assert "Result provenance" in joined_source
+    assert "Outcome provenance" in joined_source
+    assert "Result file" in joined_source
+    assert "Working directory" in joined_source
+    assert "runner.run()" not in joined_source
+
+
+def test_external_real_mode_uses_notebook_and_repo_relative_runner_candidates(tmp_path: Path) -> None:
+    repo_runner = Path(__file__).resolve().parents[1] / "experiments" / "tutorial" / "external_om_bicmpk_real_demo.py"
+    output_path = repo_runner.with_suffix(".ipynb")
+
+    document = generate_notebook_document(
+        repo_runner,
+        output_path=output_path,
+        mode="external-real",
+    )
+    joined_source = "\n".join(str(cell["source"]) for cell in _cells(document))
+
+    assert 'Path("external_om_bicmpk_real_demo.py")' in joined_source
+    assert 'Path("experiments/tutorial/external_om_bicmpk_real_demo.py")' in joined_source
+    assert str(repo_runner.resolve()) not in joined_source
+
+
 def test_didactic_runner_gets_lowering_cells_before_main_execution(tmp_path: Path) -> None:
     runner_path = _write_runner(tmp_path, text=DIDACTIC_RUNNER_TEXT)
 
@@ -263,6 +334,16 @@ def test_generation_does_not_import_or_execute_runner(tmp_path: Path) -> None:
     assert _read_notebook(output_path)["nbformat"] == 4
 
 
+def test_external_real_write_does_not_import_or_execute_runner(tmp_path: Path) -> None:
+    runner_path = _write_runner(tmp_path, text=EXTERNAL_REAL_DRIVER_TEXT)
+
+    output_path = write_notebook_from_runner(runner_path, mode="external-real")
+
+    assert output_path.exists()
+    sources = [str(cell["source"]) for cell in _cells(_read_notebook(output_path))]
+    assert any("runner.run_report()" in source for source in sources)
+
+
 def test_cli_main_returns_zero_on_success_and_nonzero_on_invalid_input(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -290,5 +371,33 @@ def test_cli_dry_run_prints_outline_without_writing_or_creating_output_dir(
     assert "Would generate tutorial notebook" in output
     assert "Notebook outline:" in output
     assert "1. markdown: # Example Runner" in output
+    assert not output_path.exists()
+    assert not output_path.parent.exists()
+
+
+def test_cli_external_real_dry_run_prints_mode_and_external_outline(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runner_path = _write_runner(tmp_path, text=EXTERNAL_REAL_DRIVER_TEXT)
+    output_path = tmp_path / "new" / "external_real.ipynb"
+
+    assert (
+        main(
+            [
+                str(runner_path),
+                "--mode",
+                "external-real",
+                "--output",
+                str(output_path),
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+
+    output = capsys.readouterr().out
+    assert "Notebook mode: external-real" in output
+    assert "runner.run_report()" in output
     assert not output_path.exists()
     assert not output_path.parent.exists()

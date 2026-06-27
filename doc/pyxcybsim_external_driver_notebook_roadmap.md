@@ -1798,7 +1798,7 @@ Skipped checks and risks:
 
 ## Phase 8 — Update LaTeX book chapters and compile the book
 
-**Status:** ready to implement
+**Status:** completed
 **Goal:** update the two final book chapters that discuss external models and `.experimentspec`, then compile the full book.
 
 ### Candidate documentation paths
@@ -1933,11 +1933,47 @@ Acceptance requires:
 
 Depends on Phase 7 artifact inventory and validation evidence.
 
+### Completion note - 2026-06-27
+
+Phase 8 synchronized the book-facing documentation with the implemented external `.experimentspec` driver and notebook workflow.
+
+Files changed:
+
+- `DocSources/chapters/10_modelica_integration.tex`: documents the source-first external real-runtime chain, the user-owned FMU and Direct OpenModelica drivers, the external-real notebooks, and the shared `core.models_mo.external_real_driver` helper boundary.
+- `DocSources/chapters/11_experimentspec_dsl.tex`: documents generated scaffold versus user-owned runtime driver ownership, `scripts/experimentspec_generate_real_driver.py`, `scripts/experimentspec_py_to_notebook.py --mode external-real`, the two real tutorial notebook paths, and the dry-run regeneration commands.
+- `doc/pyxcybsim_external_driver_notebook_roadmap.md`: closes Phase 8 and installs the Phase 9 prompt.
+
+Validation and evidence:
+
+- Import-origin check:
+  `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"`
+  Exit code: `0`. Evidence type: environment/static. `core` resolved to `C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\core\__init__.py`.
+- Environment check:
+  `conda run --no-capture-output -n om_env python tools/agent/env_check.py`
+  Exit code: `0`. Log path: none. Evidence type: environment/static.
+- Focused sandbox tests:
+  `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_tutorial_validation_tool.py tests/test_experimentspec_tutorial_examples.py`
+  Exit code: `0`. Log path: `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_external_tutorial_validation_tool.py_tests_test_experimentspec_tutorial_examples.py_195115.log`. Evidence type: sandbox tests/static path and tutorial contract validation.
+- Book compilation, local MiKTeX route from `DocSources/`:
+  first `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` attempt exited `1` with `DocSources/main.log`; root cause was a `minted` inline macro expanded inside a `tabularx` cell in chapter 11. The source was fixed by using non-`minted` inline forms in that table.
+  Final route exited successfully: `pdflatex` exit `0`, `biber main` exit `0`, `pdflatex` exit `0`, `pdflatex` exit `0`. Log paths: `DocSources/main.log` and `DocSources/main.blg`. Output: `DocSources/main.pdf`, 329 pages, 2,579,858 bytes. Evidence type: book compilation.
+- Final LaTeX log inspection after the successful route: errors `0`, fatal errors `0`, LaTeX warnings `0`, biblatex warnings `0`, undefined references `0`, unresolved citations `0`. Layout diagnostics remain non-blocking: `Overfull \hbox` count `10`, `Underfull \hbox` count `140`.
+- Final whitespace check:
+  `git diff --check`
+  Exit code: `0`. Evidence type: static diff hygiene.
+
+Skipped or deferred checks:
+
+- Real-runtime OpenModelica/FMU execution was not run in Phase 8; this phase only needed source inspection, sandbox/tutorial contract validation, and book compilation. Real-runtime validation remains optional and preflight-gated in Phase 9.
+- Notebook execution was not rerun in Phase 8; Phase 7 already recorded notebook portability/execution evidence, and Phase 8 changed book documentation only.
+
+**Next phase:** Phase 9 - Final full-scope validation and handoff.
+
 ---
 
 ## Phase 9 — Final full-scope validation and handoff
 
-**Status:** planned
+**Status:** completed
 **Goal:** run final cross-layer validation and prepare a completion report.
 
 ### Objective and rationale
@@ -2064,6 +2100,80 @@ The final report must include:
 
 Depends on successful or explicitly classified completion of Phases 1 through 8.
 
+### Completion note - 2026-06-27
+
+Phase 9 completed the final validation and handoff for the external `.experimentspec` automation roadmap.
+
+Files changed:
+
+- `doc/pyxcybsim_external_driver_notebook_roadmap.md`: marks Phase 9 completed, records final validation evidence, and replaces the active implementation prompt with a final status note.
+- `notes/session-compress/2026-06-27_pyxcybsim_external_driver_notebook_phase9_handoff.md`: durable final handoff with commands, logs, artifact ownership, regeneration instructions, and residual risks.
+
+No source, test, tutorial, notebook, LaTeX source, parser, validator, lowering, execution, dataset/export, metrics, or external-runtime code was modified in Phase 9.
+
+Validation and evidence:
+
+- Import-origin check:
+  `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"`
+  Exit code: `0`. Evidence type: environment/static. `core` resolved to `C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\core\__init__.py`.
+- Environment check:
+  `conda run --no-capture-output -n om_env python tools/agent/env_check.py`
+  Exit code: `0`. Log path: none. Evidence type: environment/static. `REQUIRED_FAILURES=0`.
+- Full sandbox tests:
+  `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox`
+  Exit code: `0`. Log path: `notes/agent-runs/2026-06-27/pytest_sandbox_all_testpaths_200810.log`. Evidence type: sandbox tests. Result: `1692 passed, 1 skipped, 26 deselected, 3 warnings`. The warnings are `PytestReturnNotNoneWarning` in `tests/test_sweeps.py`.
+- External fake-first tutorials:
+  `conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first`
+  Exit code: `0`. Summary: `notes/agent-runs/2026-06-27/external_tutorials_fake-first_summary_201019.json`. Evidence type: fake-first runtime. Result: `2 passed, 0 skipped, 0 failed`. Tutorial logs: `notes/agent-runs/2026-06-27/external_tutorial_external_experimentspec_single_run_demo_201012.log`, `notes/agent-runs/2026-06-27/external_tutorial_external_expression_input_trajectory_wrapper_demo_201016.log`.
+- Notebook portability:
+  `conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial`
+  Exit code: `0`. Log path: none. Evidence type: notebook portability. Result: `25` notebooks scanned, `0` portability findings.
+- Modelica/FMU preflight:
+  `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu`
+  Exit code: `0`. Log path: none for the standalone preflight. Evidence type: real-runtime preflight. `OMPython` importable, `omc` reports `OpenModelica v1.28.0-dev-65-ga31662a52e (64-bit)`, and `fmpy` is `0.3.20`.
+- External real-runtime tutorials:
+  `conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime`
+  Exit code: `0`. Preflight log: `notes/agent-runs/2026-06-27/external_tutorials_preflight_modelica_fmu_201110.log`. Summary: `notes/agent-runs/2026-06-27/external_tutorials_real-runtime_summary_201156.json`. Evidence type: real-runtime. Result: `5 passed, 0 skipped, 0 failed`. Tutorial logs: `notes/agent-runs/2026-06-27/external_tutorial_external_fmu_ryu2022_real_demo_201111.log`, `notes/agent-runs/2026-06-27/external_tutorial_external_om_bicmpk_real_demo_201114.log`, `notes/agent-runs/2026-06-27/external_tutorial_external_expression_input_trajectory_runtime_smoke_201125.log`, `notes/agent-runs/2026-06-27/external_tutorial_direct_om_combitimetable_wrapper_demo_201134.log`, `notes/agent-runs/2026-06-27/external_tutorial_external_fmu_roundtrip_demo_201152.log`.
+- Book compilation from `DocSources/`:
+  `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`, `biber main`, `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`, `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`
+  Exit codes: `0`, `0`, `0`, `0`. Log paths: `DocSources/main.log`, `DocSources/main.blg`. Evidence type: book compilation. Output: `DocSources/main.pdf`, `329` pages, `2,579,858` bytes.
+- Final LaTeX log inspection: errors `0`, fatal errors `0`, LaTeX warnings `0`, biblatex warnings `0`, undefined references `0`, unresolved citation warnings `0`, package-install prompts `0`. Non-blocking layout diagnostics: `Overfull \hbox` count `10`, `Underfull \hbox` count `140`.
+- Final whitespace check:
+  `git diff --check`
+  Exit code: `0`. Evidence type: static diff hygiene.
+
+Generated versus user-owned artifacts:
+
+- Source declarations: `experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec`, `experiments/tutorial/external_om_bicmpk_single_run.experimentspec`.
+- Regenerable generated scaffolds: `experiments/tutorial/external_fmu_ryu2022_single_run.py`, `experiments/tutorial/external_om_bicmpk_single_run.py`.
+- User-owned real-runtime drivers: `experiments/tutorial/external_fmu_ryu2022_real_demo.py`, `experiments/tutorial/external_om_bicmpk_real_demo.py`.
+- External-real notebooks generated from the maintained drivers and then treated as editable tutorial artifacts: `experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb`, `experiments/tutorial/external_om_bicmpk_real_demo.ipynb`.
+
+Regeneration commands:
+
+```powershell
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py experiments/tutorial/external_om_bicmpk_single_run.experimentspec --overwrite
+
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec --output experiments/tutorial/external_fmu_ryu2022_real_demo.py --dry-run
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_om_bicmpk_single_run.experimentspec --output experiments/tutorial/external_om_bicmpk_real_demo.py --dry-run
+
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_fmu_ryu2022_real_demo.py --mode external-real --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_om_bicmpk_real_demo.py --mode external-real --overwrite
+```
+
+Skipped or deferred checks:
+
+- Full notebook execution was not run in Phase 9; notebook portability was validated separately and no notebook-execution success is claimed.
+- No real-runtime checks were skipped: Modelica/FMU preflight passed and all five real-runtime tutorial commands passed.
+
+Unresolved risks and deferred cleanup:
+
+- `tests/test_sweeps.py` emits three non-failing `PytestReturnNotNoneWarning` warnings.
+- The book compiles cleanly, but non-blocking box diagnostics remain (`10` overfull, `140` underfull).
+
+**Roadmap final status:** completed. Future implementation should start from a new roadmap or a focused maintenance prompt rather than an invented Phase 10.
+
 ---
 
 ## 7. Roadmap live-update protocol
@@ -2113,111 +2223,9 @@ and the run reads `.github/prompts/action-execute-roadmap-phases.prompt.md`, the
 
 ---
 
-## 9. Current implementation prompt — Phase 8
+## 9. Current implementation prompt — completed
 
-Use this prompt for the next agent run.
-
-```text
-ROADMAP_EXECUTION_MODE = stop_after_each_phase
-
-Read and follow:
-- .github/copilot-instructions.md
-- .github/prompts/action-execute-roadmap-phases.prompt.md
-- .github/prompts/flow-sim-modelica.prompt.md
-- .github/prompts/latex-operational-local.prompt.md
-- .github/prompts/latex-operational-bootstrap-windows.prompt.md only if the local prompt is missing or explicitly stale
-- doc/guia_operativa_agentes_pyxcybsim.md
-- doc/pyxcybsim_external_driver_notebook_roadmap.md
-
-Task:
-Implement Phase 8 of doc/pyxcybsim_external_driver_notebook_roadmap.md.
-
-Goal:
-Update the two final book chapters that discuss external Modelica/FMU support and `.experimentspec`, then compile the full book through the documented local LaTeX route. Keep claims aligned with Phase 7 artifact inventory and validation evidence.
-
-Editable files:
-- DocSources/chapters/10_modelica_integration.tex
-- DocSources/chapters/11_experimentspec_dsl.tex
-- doc/pyxcybsim_external_driver_notebook_roadmap.md only to record phase completion and the next prompt
-
-Optional editable files only if citations or shared macros must be updated:
-- DocSources/references.bib
-- DocSources/macros.tex
-
-Read-only context files:
-- .github/prompts/latex-operational-local.prompt.md
-- .github/prompts/latex-operational-bootstrap-windows.prompt.md
-- DocSources/chapters/10_modelica_integration.tex
-- DocSources/chapters/11_experimentspec_dsl.tex
-- DocSources/main.tex
-- DocSources/preamble.tex
-- scripts/experimentspec_generate.py
-- scripts/experimentspec_generate_real_driver.py
-- scripts/experimentspec_py_to_notebook.py
-- tools/agent/run_external_tutorials.py
-- tools/agent/preflight_runtime.py
-- tests/test_experimentspec_tutorial_examples.py
-- tests/test_external_tutorial_validation_tool.py
-- experiments/tutorial/external_fmu_ryu2022_real_demo.py
-- experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb
-- experiments/tutorial/external_om_bicmpk_real_demo.py
-- experiments/tutorial/external_om_bicmpk_real_demo.ipynb
-- experiments/tutorial/*
-- notes/agent-runs/2026-06-27/*
-
-Do not edit:
-- tutorial artifacts except to fix a broken citation/path discovered during book validation
-- Python/runtime code
-- generated notebooks or generated scaffolds
-- grammar, parser semantics, validation semantics, lowering semantics, native scenario execution semantics, runtime helper semantics, datasets, exports, or metrics
-- unsupported claims about real-runtime evidence
-- broad book restructuring
-
-Implementation contract:
-- Verify `DocSources/main.tex`, `DocSources/chapters/10_modelica_integration.tex`, and `DocSources/chapters/11_experimentspec_dsl.tex` from disk before editing.
-- Read `.github/prompts/latex-operational-local.prompt.md`; if missing or stale, follow `.github/prompts/latex-operational-bootstrap-windows.prompt.md` before substantive LaTeX work.
-- Update `10_modelica_integration.tex` for runtime APIs, helper boundaries, fake-first versus real-runtime evidence, wrapper/table binding, and real-driver helper architecture.
-- Update `11_experimentspec_dsl.tex` for generated scaffold versus runtime driver, user-owned generated driver templates, `.py -> .ipynb` external-real mode, and tutorial workflow.
-- Preserve labels, cross-references, notation, listing environments, and project style.
-- Use source-mode LaTeX environments and existing macros; do not introduce `\[ ... \]` display math.
-- Ensure every cited tutorial path exists or is explicitly marked optional/future.
-- Do not claim real-runtime evidence unless supported by saved preflight and execution logs.
-
-Public/internal contracts:
-- Static path existence, sandbox tests, fake-first execution, notebook portability, notebook execution, and real-runtime evidence must remain separately labeled.
-- Phase 7 artifact inventory is the source of truth for book-facing tutorial paths.
-- LaTeX environment failures, missing packages, unresolved citations, and external-runtime gaps must not be converted into Python or tutorial changes.
-- MiKTeX package installation prompts are blockers; stop and ask the user instead of allowing auto-install.
-
-Validation:
-Run at minimum:
-
-conda run --no-capture-output -n om_env python tools/agent/env_check.py
-
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_tutorial_validation_tool.py tests/test_experimentspec_tutorial_examples.py
-
-From `DocSources/`, compile with the local route recorded in the roadmap/local prompt unless a newer validated local prompt supersedes it:
-
-& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
-& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
-& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
-& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
-
-If package installation is requested or the local LaTeX route is unavailable, stop and report the blocker with exact command, exit code, and log path.
-
-Also run:
-
-git diff --check
-
-Completion requirements:
-- Report files changed.
-- Report exact commands, exit codes, and log paths when logs are produced.
-- Summarize LaTeX warnings/errors, unresolved references/citations, minted issues, package-install prompts, and overfull warnings that matter.
-- State which claims are backed by static inventory, sandbox tests, fake-first logs, notebook portability, or real-runtime logs.
-- State skipped checks and unresolved risks.
-- Update doc/pyxcybsim_external_driver_notebook_roadmap.md by marking Phase 8 completed or blocked.
-- Add the ready-to-use prompt for Phase 9.
-```
+There is no next implementation prompt for this roadmap. Phase 9 completed the final full-scope validation and handoff on 2026-06-27. Future implementation work should begin from a new roadmap or a focused maintenance prompt with fresh scope, editable files, and validation commands.
 
 ---
 

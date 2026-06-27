@@ -228,8 +228,8 @@ Fake-first tutorials prove parser/lowering/binding/dataset/export contracts with
 | 0 | Closed by roadmap | Design decision: B over C | planning |
 | 1 | Completed | Direct OM reusable real-driver helper + biCmpPK driver refactor | `core/models_mo` + tutorial driver |
 | 2 | Completed | Extend helper to FMU and refactor Ryu2022 FMU driver | `core/models_mo` + tutorial driver |
-| 3 | Ready to implement | Generate user-owned real-driver templates from external `.experimentspec` | `scripts/` tooling |
-| 4 | Planned | Add `external-real` mode to `.py -> .ipynb` generator | `scripts/` notebook tooling |
+| 3 | Completed | Generate user-owned real-driver templates from external `.experimentspec` | `scripts/` tooling |
+| 4 | Ready to implement | Add `external-real` mode to `.py -> .ipynb` generator | `scripts/` notebook tooling |
 | 5 | Planned | Regenerate/validate external tutorial drivers and notebooks | `experiments/tutorial` |
 | 6 | Planned | Update external tutorial validation tooling and tutorial inventory | `tools/agent` + tests |
 | 7 | Planned | Update book tutorial artifacts and external examples | `experiments/tutorial` + notebooks |
@@ -697,7 +697,7 @@ Depends on Phase 1 helper structure and current generated FMU scaffold contract.
 
 ## Phase 3 — Generate user-owned real-runtime driver templates
 
-**Status:** ready to implement
+**Status:** completed
 **Goal:** add a user-facing script that generates a concise real-driver template beside an external `.experimentspec` or generated scaffold.
 
 ### Objective and rationale
@@ -843,11 +843,47 @@ conda run --no-capture-output -n om_env python scripts/experimentspec_generate_r
 
 Depends on Phase 1 and Phase 2 helper public contracts.
 
+### 6.3.1 Completion note — 2026-06-27
+
+**Status:** completed.
+
+**Files changed:**
+
+- `scripts/experimentspec_generate_real_driver.py`
+- `tests/test_experimentspec_generate_real_driver_script.py`
+- `doc/pyxcybsim_external_driver_notebook_roadmap.md`
+
+**Implementation summary:**
+
+- Added `scripts/experimentspec_generate_real_driver.py`, a user-facing CLI that parses external `.experimentspec` files only far enough to classify the declared backend and infer the colocated scaffold module name.
+- Generated deterministic, user-owned real-runtime driver text with robust relative import plus script fallback, backend marker, `RealExternalDriverOptions`, and `run_real()`, `run_report()`, `run()`, and `main(argv=None)` entry points delegated to `core.models_mo.external_real_driver`.
+- Implemented `--dry-run`, `--overwrite`, `--output`, `--output-dir`, `--driver-name`, `--backend openmodelica|fmu|auto`, `--build-dataset true|false`, and `--build-exports true|false`.
+- Added focused sandbox tests for OM/FMU backend classification, non-external rejection, no scaffold import during generation, overwrite protection, CLI dry-run/error behavior, and generated driver delegation through a stub scaffold.
+
+**Contracts preserved:**
+
+- Generated scaffolds, existing user-owned real drivers, tutorial `.experimentspec` sources, notebooks, and LaTeX sources were not edited.
+- Generation parses declarations but does not lower to runtime execution, import generated scaffolds, execute fake runners, execute real OpenModelica/FMPy runtimes, build datasets, or build exports.
+- External `.experimentspec` grammar, parser semantics, validation semantics, lowering semantics, native scenario execution semantics, units, time grids, datasets, exports, and metrics were not changed.
+
+**Validation evidence:**
+
+- Import-origin check: `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"` — exit code `0`; no log file.
+- Environment check: `conda run --no-capture-output -n om_env python tools/agent/env_check.py` — exit code `0`; no log file; `REQUIRED_FAILURES=0`.
+- Initial focused sandbox tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py` — exit code `1`; log `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_experimentspec_tooling_external.py_tests_test_experimentspec_generate_real_driver_sc_183338.log`; classified as an implementation/test expectation issue around non-external parse-error wording and fixed before final validation.
+- Final focused sandbox tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py` — exit code `0`; log `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_experimentspec_tooling_external.py_tests_test_experimentspec_generate_real_driver_sc_183430.log`.
+- Direct OM dry-run smoke: `conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_om_bicmpk_single_run.experimentspec --dry-run` — exit code `0`; no log file; no files written.
+- FMU dry-run smoke: `conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec --dry-run` — exit code `0`; no log file; no files written.
+
+**Validation type:** static/readback, sandbox tests, and dry-run smoke. No real OpenModelica/FMPy execution evidence is claimed.
+
+**Next phase:** Phase 4 — External-real notebook generation mode.
+
 ---
 
 ## Phase 4 — External-real notebook generation mode
 
-**Status:** planned
+**Status:** ready to implement
 **Goal:** extend `scripts/experimentspec_py_to_notebook.py` so it can generate notebooks for external real-runtime drivers.
 
 ### Objective and rationale
@@ -1698,7 +1734,7 @@ and the run reads `.github/prompts/action-execute-roadmap-phases.prompt.md`, the
 
 ---
 
-## 9. Current implementation prompt — Phase 3
+## 9. Current implementation prompt — Phase 4
 
 Use this prompt for the next agent run.
 
@@ -1710,81 +1746,75 @@ Read and follow:
 - .github/prompts/action-execute-roadmap-phases.prompt.md
 - .github/prompts/flow-sim-modelica.prompt.md
 - .github/prompts/module-extend-python.prompt.md
+- .github/prompts/notebook-edit.prompt.md
 - doc/guia_operativa_agentes_pyxcybsim.md
 - doc/pyxcybsim_external_driver_notebook_roadmap.md
 
 Task:
-Implement Phase 3 of doc/pyxcybsim_external_driver_notebook_roadmap.md.
+Implement Phase 4 of doc/pyxcybsim_external_driver_notebook_roadmap.md.
 
 Goal:
-Add a user-facing script that generates a concise, user-owned real-runtime driver template beside an external `.experimentspec` source or its generated scaffold. The generated driver must delegate runtime policy to `core.models_mo.external_real_driver` and must not overwrite existing user-owned drivers unless explicitly requested.
+Extend `scripts/experimentspec_py_to_notebook.py` with an explicit `--mode external-real` path for external real-runtime drivers. The generator must remain static: it writes notebook content from a driver path but must not import that driver, execute the driver, execute notebooks, validate `.experimentspec` sources, or run OpenModelica/FMPy.
 
 Editable files:
-- scripts/experimentspec_generate_real_driver.py
-- tests/test_experimentspec_generate_real_driver_script.py
+- scripts/experimentspec_py_to_notebook.py
+- tests/test_experimentspec_py_to_notebook_script.py
 - tests/test_experimentspec_tooling_external.py
 - doc/pyxcybsim_external_driver_notebook_roadmap.md only to record phase completion and the next prompt
 
-Optional editable file only if shared generator utilities are truly needed:
-- scripts/experimentspec_generate.py
-
-Read-only context files:
-- scripts/experimentspec_generate.py
-- experiments/tutorial/external_om_bicmpk_single_run.experimentspec
-- experiments/tutorial/external_om_bicmpk_single_run.py
-- experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec
-- experiments/tutorial/external_fmu_ryu2022_single_run.py
-- experiments/tutorial/external_om_bicmpk_real_demo.py
-- experiments/tutorial/external_fmu_ryu2022_real_demo.py
-- core/scenarios/experiment_specs/parser.py
-- core/scenarios/experiment_specs/ir.py
-- core/models_mo/external_runner.py
-- core/scenarios/experiment_specs/external_execution.py
+Optional editable file only if Phase 4 exposes a small missing notebook-facing field and focused tests prove it is needed:
 - core/models_mo/external_real_driver.py
 
+Read-only context files:
+- experiments/tutorial/external_om_bicmpk_real_demo.py
+- experiments/tutorial/external_fmu_ryu2022_real_demo.py
+- core/models_mo/external_real_driver.py
+- scripts/experimentspec_generate_real_driver.py
+- scripts/experimentspec_generate.py
+- tools/agent/check_notebook_portability.py
+
 Do not edit:
-- generated scaffold content unless regenerated from the `.experimentspec` by an explicitly reported command
 - existing user-owned real drivers except as read-only references
-- notebook files
+- generated scaffold content
+- external `.experimentspec` sources, grammar, parser semantics, validation semantics, lowering semantics, native scenario execution semantics, datasets, exports, or metrics
 - LaTeX book sources in this phase
-- external `.experimentspec` grammar, parser semantics, validation semantics, lowering semantics, native scenario execution semantics, datasets, exports, or metrics
-- experiments/tutorial/external_fmu_ryu2022_single_run.py
-- experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec
-- experiments/tutorial/external_om_bicmpk_single_run.py
-- experiments/tutorial/external_om_bicmpk_single_run.experimentspec
+- generated tutorial notebooks by hand; if a notebook is produced for portability validation, it must be created by an explicitly reported generator command
 
 Implementation contract:
-- Create `scripts/experimentspec_generate_real_driver.py`.
-- Accept only external `.experimentspec` sources and reject non-external sources with a clear user-facing error.
-- Parse enough source information to classify backend and infer the colocated generated scaffold module name; do not import generated scaffolds and do not execute OpenModelica, FMPy, fake runners, or real runners.
-- Support `--dry-run`, `--overwrite`, `--output`, `--output-dir`, `--driver-name`, `--backend openmodelica|fmu|auto`, `--build-dataset true|false`, and `--build-exports true|false`.
-- Refuse to overwrite an existing driver by default; overwrite only when `--overwrite` is provided.
-- Generate deterministic Python text with stable newline handling and a header stating that the driver is user-owned and safe to edit.
-- Generated driver text must import the generated scaffold with a robust relative import plus script-execution fallback.
-- Generated driver text must define backend-specific `RealExternalDriverOptions`, and expose `run_real()`, `run_report()`, `run()`, and `main(argv=None)`.
-- Generated driver text must delegate to `run_real_from_scaffold`, `run_report_from_scaffold`, and `main_from_scaffold`.
-- Generated driver text must not include fake-runner defaults or local machine paths.
-- Backend `auto` must reject unsupported or ambiguous external backends with a classified error.
+- Add `--mode internal|external-real`, keeping omitted mode equivalent to the current internal notebook generation behavior.
+- In `external-real` mode, generate notebook cells that load the driver module only when the notebook is executed, then call `runner.run_report()` when available.
+- Show pass/skip/fail status explicitly and render skip reasons as inspectable tutorial output rather than notebook-generation errors.
+- Inspect `report.result` when present, including `result.outcome.t`, `result.outcome.values`, `result.dataset_artifact`, `result.export_artifacts`, `result.diagnostics`, provenance, result file, and working directory when present.
+- Tolerate absent datasets, exports, diagnostics, provenance, result files, and working directories with defensive `getattr`/presence checks.
+- Preserve source-first comments: `.experimentspec` remains the source of truth, generated scaffold remains regenerable, and real driver is user-owned.
+- Keep notebook generation deterministic and output-only; generation must not import the target driver or execute any runtime.
+- Add focused tests for mode selection, external-real cell content, non-import behavior, dry-run behavior, portability-oriented output shape, and backward compatibility of existing internal notebooks.
 
 Validation:
 Run at minimum:
 
 conda run --no-capture-output -n om_env python tools/agent/env_check.py
 
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_py_to_notebook_script.py tests/test_experimentspec_tooling_external.py
+
+Notebook portability check on a generated external-real example:
+
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_om_bicmpk_real_demo.py --mode external-real --output experiments/tutorial/external_om_bicmpk_real_demo.ipynb --overwrite
+
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial/external_om_bicmpk_real_demo.ipynb
 
 Optional dry-run smoke commands, if useful during implementation:
 
-conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_om_bicmpk_single_run.experimentspec --dry-run
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_om_bicmpk_real_demo.py --mode external-real --dry-run
 
-conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec --dry-run
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_om_bicmpk_real_demo.py --mode internal --dry-run
 
 Completion requirements:
 - Report files changed.
 - Report exact commands, exit codes, and log paths when logs are produced.
-- State whether validation was static, sandbox, or dry-run smoke.
-- Update doc/pyxcybsim_external_driver_notebook_roadmap.md by marking Phase 3 completed or blocked.
-- Add the ready-to-use prompt for Phase 4.
+- State whether validation was static, sandbox, dry-run smoke, notebook portability, or skipped. Do not claim notebook execution or real-runtime evidence unless the corresponding saved-file command completed.
+- Update doc/pyxcybsim_external_driver_notebook_roadmap.md by marking Phase 4 completed or blocked.
+- Add the ready-to-use prompt for Phase 5.
 ```
 
 ---

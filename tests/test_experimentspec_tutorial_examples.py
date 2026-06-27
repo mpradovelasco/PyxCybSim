@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -15,6 +16,10 @@ pytestmark = pytest.mark.sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
 TUTORIAL_DIR = ROOT / "experiments" / "tutorial"
+LATEX_CHAPTERS = (
+    ROOT / "DocSources" / "chapters" / "10_modelica_integration.tex",
+    ROOT / "DocSources" / "chapters" / "11_experimentspec_dsl.tex",
+)
 
 EXAMPLES = (
     "01_lti_fixed_dose_datasets",
@@ -23,6 +28,61 @@ EXAMPLES = (
     "04_dynamic_population_residual_summary",
     "05_dynamic_exports_pknca_nonmem",
     "06_safe_population_expressions",
+)
+
+BOOK_FACING_TUTORIAL_ARTIFACTS = (
+    ("experiments/tutorial/01_lti_fixed_dose_datasets.experimentspec", "source-spec"),
+    ("experiments/tutorial/01_lti_fixed_dose_datasets.py", "generated-scaffold"),
+    ("experiments/tutorial/01_lti_fixed_dose_datasets.ipynb", "notebook"),
+    ("experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb", "notebook"),
+    ("experiments/tutorial/external_fmu_roundtrip_demo.py", "real-runtime-demo"),
+    ("experiments/tutorial/FMU_Inspect_and_Simulate_Demo.ipynb", "notebook"),
+    ("experiments/tutorial/external_openmodelica_fmu_control_tutorial.ipynb", "notebook"),
+    ("experiments/tutorial/direct_om_bicmpk_dose_override_demo.py", "real-runtime-demo"),
+    ("experiments/tutorial/direct_om_bicmpk_dose_override_demo.ipynb", "notebook"),
+    ("experiments/tutorial/direct_om_combitimetable_wrapper_demo.py", "real-runtime-demo"),
+    ("experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb", "notebook"),
+    (
+        "experiments/tutorial/fake_first/external_expression_input_trajectory_wrapper_demo.py",
+        "fake-first-demo",
+    ),
+    (
+        "experiments/tutorial/fake_first/external_expression_input_trajectory_wrapper_demo.ipynb",
+        "notebook",
+    ),
+    ("experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py", "real-runtime-demo"),
+    (
+        "experiments/tutorial/direct_om_reviewed_expression_wrapper_binding_demo.py",
+        "real-runtime-demo",
+    ),
+    ("experiments/tutorial/external_experimentspec_single_run_example.experimentspec", "source-spec"),
+    (
+        "experiments/tutorial/fake_first/external_experimentspec_single_run_demo.py",
+        "fake-first-demo",
+    ),
+    (
+        "experiments/tutorial/fake_first/external_experimentspec_single_run_demo.ipynb",
+        "notebook",
+    ),
+    ("experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec", "source-spec"),
+    ("experiments/tutorial/external_fmu_ryu2022_single_run.py", "generated-scaffold"),
+    ("experiments/tutorial/external_fmu_ryu2022_real_demo.py", "user-owned-real-driver"),
+    ("experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb", "notebook"),
+    ("experiments/tutorial/external_om_bicmpk_single_run.experimentspec", "source-spec"),
+    ("experiments/tutorial/external_om_bicmpk_single_run.py", "generated-scaffold"),
+    ("experiments/tutorial/external_om_bicmpk_real_demo.py", "user-owned-real-driver"),
+    ("experiments/tutorial/external_om_bicmpk_real_demo.ipynb", "notebook"),
+)
+
+EXTERNAL_REAL_WORKFLOWS = (
+    (
+        "external_fmu_ryu2022_single_run",
+        "external_fmu_ryu2022_real_demo",
+    ),
+    (
+        "external_om_bicmpk_single_run",
+        "external_om_bicmpk_real_demo",
+    ),
 )
 
 GENERIC_NOTEBOOK_CELL_TYPES = [
@@ -58,6 +118,15 @@ DIDACTIC_NOTEBOOK_CELL_TYPES = [
 ]
 
 
+def _latex_filepaths() -> set[str]:
+    pattern = re.compile(r"\\filepath\{([^{}]+)\}")
+    paths: set[str] = set()
+    for chapter in LATEX_CHAPTERS:
+        text = chapter.read_text(encoding="utf-8")
+        paths.update(pattern.findall(text))
+    return paths
+
+
 def _import_runner(path: Path, *, suffix: str = "") -> ModuleType:
     module_name = f"tutorial_{path.stem}{suffix}"
     spec = importlib.util.spec_from_file_location(module_name, path)
@@ -86,6 +155,63 @@ def _runner_has_didactic_lowering_helpers(path: Path) -> bool:
             "def materialize_cases_preview(",
         )
     )
+
+
+def test_book_prefixed_tutorial_paths_resolve_to_existing_artifacts() -> None:
+    for raw_path in sorted(_latex_filepaths()):
+        if "<" in raw_path or not raw_path.startswith("experiments/tutorial/"):
+            continue
+        path = ROOT / raw_path.rstrip("/")
+        assert path.exists(), raw_path
+
+
+@pytest.mark.parametrize("path, evidence_class", BOOK_FACING_TUTORIAL_ARTIFACTS)
+def test_book_facing_tutorial_inventory_exists(path: str, evidence_class: str) -> None:
+    artifact_path = ROOT / path
+
+    assert artifact_path.exists(), f"{evidence_class}: {path}"
+    assert artifact_path.is_file(), f"{evidence_class}: {path}"
+
+
+@pytest.mark.parametrize("source_stem, driver_stem", EXTERNAL_REAL_WORKFLOWS)
+def test_external_real_workflows_are_traceable_from_source_to_driver_and_notebook(
+    source_stem: str,
+    driver_stem: str,
+) -> None:
+    spec_path = TUTORIAL_DIR / f"{source_stem}.experimentspec"
+    scaffold_path = TUTORIAL_DIR / f"{source_stem}.py"
+    driver_path = TUTORIAL_DIR / f"{driver_stem}.py"
+    notebook_path = TUTORIAL_DIR / f"{driver_stem}.ipynb"
+
+    scaffold_source = scaffold_path.read_text(encoding="utf-8")
+    driver_source = driver_path.read_text(encoding="utf-8")
+
+    assert spec_path.exists()
+    assert "Generated by `scripts/experimentspec_generate.py`." in scaffold_source
+    assert f"Source spec: {spec_path.name}" in scaffold_source
+    assert f"import {source_stem} as scaffold" in driver_source
+    assert "run_report_from_scaffold" in driver_source
+    assert notebook_path.exists()
+
+
+@pytest.mark.parametrize("source_stem, driver_stem", EXTERNAL_REAL_WORKFLOWS)
+def test_external_real_notebooks_are_clean_generated_run_report_scaffolds(
+    source_stem: str,
+    driver_stem: str,
+) -> None:
+    notebook = _read_notebook(TUTORIAL_DIR / f"{driver_stem}.ipynb")
+    joined_source = "\n".join(
+        "".join(cell.get("source", "")) for cell in notebook["cells"]
+    )
+
+    assert driver_stem in joined_source
+    assert "runner.run_report()" in joined_source
+    assert "REPORT_STATUS=" in joined_source
+    assert "find_repo_root" in joined_source
+    for cell in notebook["cells"]:
+        if cell["cell_type"] == "code":
+            assert cell["execution_count"] is None
+            assert cell["outputs"] == []
 
 
 @pytest.mark.parametrize("name", EXAMPLES)

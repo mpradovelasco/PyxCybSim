@@ -232,8 +232,8 @@ Fake-first tutorials prove parser/lowering/binding/dataset/export contracts with
 | 4 | Completed | Add `external-real` mode to `.py -> .ipynb` generator | `scripts/` notebook tooling |
 | 5 | Completed | Regenerate/validate external tutorial drivers and notebooks | `experiments/tutorial` |
 | 6 | Completed | Update external tutorial validation tooling and tutorial inventory | `tools/agent` + tests |
-| 7 | Ready to implement | Update book tutorial artifacts and external examples | `experiments/tutorial` + notebooks |
-| 8 | Planned | Update LaTeX book chapters and compile book | `DocSources` / `Docsources` |
+| 7 | Completed | Update book tutorial artifacts and external examples | `experiments/tutorial` + notebooks |
+| 8 | Ready to implement | Update LaTeX book chapters and compile book | `DocSources` / `Docsources` |
 | 9 | Planned | Final full-scope validation and handoff report | tests/docs/release |
 
 ---
@@ -1567,7 +1567,7 @@ Skipped checks and risks:
 
 ## Phase 7 — Tutorial artifacts for the book
 
-**Status:** ready to implement
+**Status:** completed
 **Goal:** update tutorial experiments, generated runners, real drivers, and notebooks used or referenced by the book.
 
 ### Objective and rationale
@@ -1696,11 +1696,109 @@ Use runtime preflights for notebooks that require FMU/OpenModelica.
 
 Depends on Phase 5 generated artifacts and Phase 6 validation inventory.
 
+### Completion note - 2026-06-27
+
+Phase 7 synchronized the book-facing tutorial artifact inventory without editing LaTeX prose, generated scaffolds, generated notebooks, user-owned real drivers, scientific declarations, parser/lowering/runtime semantics, datasets, exports, or metrics.
+
+Files changed:
+
+```text
+tests/test_experimentspec_tutorial_examples.py
+doc/pyxcybsim_external_driver_notebook_roadmap.md
+```
+
+Implementation evidence:
+
+- Added sandbox tests that audit `\filepath{experiments/tutorial/...}` references in `DocSources/chapters/10_modelica_integration.tex` and `DocSources/chapters/11_experimentspec_dsl.tex` as read-only inputs.
+- Added an explicit book-facing tutorial inventory test for external FMU notebooks/scripts, Direct OpenModelica demos, fake-first demos, generated `.experimentspec` scaffolds, user-owned real drivers, and generated external-real notebooks.
+- Added traceability checks for the two real declarative workflows:
+  - `external_fmu_ryu2022_single_run.experimentspec` -> `external_fmu_ryu2022_single_run.py` -> `external_fmu_ryu2022_real_demo.py` -> `external_fmu_ryu2022_real_demo.ipynb`;
+  - `external_om_bicmpk_single_run.experimentspec` -> `external_om_bicmpk_single_run.py` -> `external_om_bicmpk_real_demo.py` -> `external_om_bicmpk_real_demo.ipynb`.
+- Added checks that external-real notebooks are clean generated `run_report()` scaffolds with no saved code-cell outputs.
+
+Artifact inventory and evidence class:
+
+```text
+experiments/tutorial/01_lti_fixed_dose_datasets.experimentspec              static source-spec
+experiments/tutorial/01_lti_fixed_dose_datasets.py                          generated scaffold
+experiments/tutorial/01_lti_fixed_dose_datasets.ipynb                       notebook artifact
+experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb   notebook portability
+experiments/tutorial/external_fmu_roundtrip_demo.py                         real-runtime demo, not executed in this phase
+experiments/tutorial/FMU_Inspect_and_Simulate_Demo.ipynb                    notebook portability
+experiments/tutorial/external_openmodelica_fmu_control_tutorial.ipynb       notebook portability
+experiments/tutorial/direct_om_bicmpk_dose_override_demo.py                 real-runtime demo, not executed in this phase
+experiments/tutorial/direct_om_bicmpk_dose_override_demo.ipynb              notebook portability
+experiments/tutorial/direct_om_combitimetable_wrapper_demo.py               real-runtime demo, not executed in this phase
+experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb            notebook portability
+experiments/tutorial/fake_first/external_expression_input_trajectory_wrapper_demo.py    fake-first/static artifact
+experiments/tutorial/fake_first/external_expression_input_trajectory_wrapper_demo.ipynb notebook portability
+experiments/tutorial/direct_om_analytic_expression_wrapper_demo.py          real-runtime demo, not executed in this phase
+experiments/tutorial/direct_om_reviewed_expression_wrapper_binding_demo.py  real-runtime demo, not executed in this phase
+experiments/tutorial/external_experimentspec_single_run_example.experimentspec          static source-spec
+experiments/tutorial/fake_first/external_experimentspec_single_run_demo.py              fake-first/static artifact
+experiments/tutorial/fake_first/external_experimentspec_single_run_demo.ipynb           notebook portability
+experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec         static source-spec
+experiments/tutorial/external_fmu_ryu2022_single_run.py                     generated scaffold
+experiments/tutorial/external_fmu_ryu2022_real_demo.py                      user-owned real driver
+experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb                   generated external-real notebook
+experiments/tutorial/external_om_bicmpk_single_run.experimentspec           static source-spec
+experiments/tutorial/external_om_bicmpk_single_run.py                       generated scaffold
+experiments/tutorial/external_om_bicmpk_real_demo.py                        user-owned real driver
+experiments/tutorial/external_om_bicmpk_real_demo.ipynb                     generated external-real notebook
+```
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+```
+
+Exit code: `0`. Log path: none. Validation type: static import-origin check. `core` resolved from this checkout.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+```
+
+Exit code: `0`. Log path: none. Validation type: environment check.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/fake_first/external_experimentspec_single_run_demo.ipynb --errors --large-outputs
+```
+
+Exit code: `0`. Log path: none. Validation type: static notebook inspection; 11 cells, 0 error cells, 0 large-output cells.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tutorial_examples.py
+```
+
+Exit code: `0`. Log path: `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_experimentspec_tutorial_examples.py_193342.log`. Validation type: focused sandbox inventory tests.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_tutorial_validation_tool.py tests/test_experimentspec_tutorial_examples.py
+```
+
+Exit code: `0`. Log path: `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_external_tutorial_validation_tool.py_tests_test_experimentspec_tutorial_examples.py_193447.log`. Validation type: required sandbox tests.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial
+```
+
+Exit code: `0`. Log path: none. Validation type: notebook portability; scanned 25 notebooks and found 0 portability findings.
+
+Skipped checks and risks:
+
+- Notebook execution was not run in this phase because the phase only synchronized artifact inventory and portability evidence.
+- Real-runtime validation was not run in this phase because it requires explicit Modelica/FMU preflight and is not needed to prove static inventory or notebook portability.
+- Phase 7 does not claim real OpenModelica/FMU runtime evidence.
+- LaTeX chapter edits and book compilation are deferred to Phase 8.
+
+**Next phase:** Phase 8 - Update LaTeX book chapters and compile the book.
+
 ---
 
 ## Phase 8 — Update LaTeX book chapters and compile the book
 
-**Status:** planned
+**Status:** ready to implement
 **Goal:** update the two final book chapters that discuss external models and `.experimentspec`, then compile the full book.
 
 ### Candidate documentation paths
@@ -2015,7 +2113,7 @@ and the run reads `.github/prompts/action-execute-roadmap-phases.prompt.md`, the
 
 ---
 
-## 9. Current implementation prompt — Phase 7
+## 9. Current implementation prompt — Phase 8
 
 Use this prompt for the next agent run.
 
@@ -2026,65 +2124,70 @@ Read and follow:
 - .github/copilot-instructions.md
 - .github/prompts/action-execute-roadmap-phases.prompt.md
 - .github/prompts/flow-sim-modelica.prompt.md
-- .github/prompts/module-extend-python.prompt.md
-- .github/prompts/notebook-edit.prompt.md
+- .github/prompts/latex-operational-local.prompt.md
+- .github/prompts/latex-operational-bootstrap-windows.prompt.md only if the local prompt is missing or explicitly stale
 - doc/guia_operativa_agentes_pyxcybsim.md
 - doc/pyxcybsim_external_driver_notebook_roadmap.md
 
 Task:
-Implement Phase 7 of doc/pyxcybsim_external_driver_notebook_roadmap.md.
+Implement Phase 8 of doc/pyxcybsim_external_driver_notebook_roadmap.md.
 
 Goal:
-Synchronize the tutorial artifact inventory that the book will reference before editing documentation. Ensure every external-model tutorial path, script, notebook, and source spec cited or intended for citation exists, is traceable to its source/generation route, and has appropriate static, generated, fake-first, real-runtime, notebook portability, or notebook execution evidence.
+Update the two final book chapters that discuss external Modelica/FMU support and `.experimentspec`, then compile the full book through the documented local LaTeX route. Keep claims aligned with Phase 7 artifact inventory and validation evidence.
 
 Editable files:
-- experiments/tutorial/*.experimentspec
-- experiments/tutorial/*.py
-- experiments/tutorial/*.ipynb
-- experiments/tutorial/fake_first/*.py
-- experiments/tutorial/fake_first/*.ipynb
-- tests/test_experimentspec_tutorial_examples.py
-- tests/test_external_tutorial_validation_tool.py
-- doc/pyxcybsim_external_driver_notebook_roadmap.md only to record phase completion and the next prompt
-
-Read-only context files:
 - DocSources/chapters/10_modelica_integration.tex
 - DocSources/chapters/11_experimentspec_dsl.tex
+- doc/pyxcybsim_external_driver_notebook_roadmap.md only to record phase completion and the next prompt
+
+Optional editable files only if citations or shared macros must be updated:
+- DocSources/references.bib
+- DocSources/macros.tex
+
+Read-only context files:
+- .github/prompts/latex-operational-local.prompt.md
+- .github/prompts/latex-operational-bootstrap-windows.prompt.md
+- DocSources/chapters/10_modelica_integration.tex
+- DocSources/chapters/11_experimentspec_dsl.tex
+- DocSources/main.tex
+- DocSources/preamble.tex
 - scripts/experimentspec_generate.py
 - scripts/experimentspec_generate_real_driver.py
 - scripts/experimentspec_py_to_notebook.py
 - tools/agent/run_external_tutorials.py
-- tools/agent/check_notebook_portability.py
-- tools/agent/run_notebook.py
 - tools/agent/preflight_runtime.py
+- tests/test_experimentspec_tutorial_examples.py
+- tests/test_external_tutorial_validation_tool.py
 - experiments/tutorial/external_fmu_ryu2022_real_demo.py
 - experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb
 - experiments/tutorial/external_om_bicmpk_real_demo.py
 - experiments/tutorial/external_om_bicmpk_real_demo.ipynb
+- experiments/tutorial/*
+- notes/agent-runs/2026-06-27/*
 
 Do not edit:
-- LaTeX prose, listings, labels, citations, or chapter structure in this phase
-- generated scaffold `.py` files by hand; regenerate them from `.experimentspec` sources if they are stale
-- notebook outputs by hand; use notebook-aware tooling and canonical execution only when execution is intentionally required
-- tutorial scientific declarations unless source validation proves a mismatch
+- tutorial artifacts except to fix a broken citation/path discovered during book validation
+- Python/runtime code
+- generated notebooks or generated scaffolds
 - grammar, parser semantics, validation semantics, lowering semantics, native scenario execution semantics, runtime helper semantics, datasets, exports, or metrics
-- broad tutorial reorganization
+- unsupported claims about real-runtime evidence
+- broad book restructuring
 
 Implementation contract:
-- Audit tutorial paths referenced by `DocSources/chapters/10_modelica_integration.tex` and `DocSources/chapters/11_experimentspec_dsl.tex` as read-only inputs.
-- Every book-facing tutorial path must resolve to a checked-in file or be corrected in the tutorial inventory before Phase 8.
-- Generated scaffolds must be reproducible from `.experimentspec` sources; regenerate rather than manually patching generated output.
-- User-owned real drivers must be clearly identified and not silently overwritten.
-- Notebook files must be clean generated scaffolds, static notebooks, or intentionally executed notebooks with canonical log evidence.
-- Keep fake-first evidence and real-runtime evidence separately labeled.
-- Produce a short artifact inventory in the phase completion note covering source specs, generated scaffolds, user-owned real drivers, generated notebooks, fake-first demos, and real-runtime demos.
+- Verify `DocSources/main.tex`, `DocSources/chapters/10_modelica_integration.tex`, and `DocSources/chapters/11_experimentspec_dsl.tex` from disk before editing.
+- Read `.github/prompts/latex-operational-local.prompt.md`; if missing or stale, follow `.github/prompts/latex-operational-bootstrap-windows.prompt.md` before substantive LaTeX work.
+- Update `10_modelica_integration.tex` for runtime APIs, helper boundaries, fake-first versus real-runtime evidence, wrapper/table binding, and real-driver helper architecture.
+- Update `11_experimentspec_dsl.tex` for generated scaffold versus runtime driver, user-owned generated driver templates, `.py -> .ipynb` external-real mode, and tutorial workflow.
+- Preserve labels, cross-references, notation, listing environments, and project style.
+- Use source-mode LaTeX environments and existing macros; do not introduce `\[ ... \]` display math.
+- Ensure every cited tutorial path exists or is explicitly marked optional/future.
+- Do not claim real-runtime evidence unless supported by saved preflight and execution logs.
 
 Public/internal contracts:
-- Static path existence is not real-runtime evidence.
-- Fake-first tutorials prove declarative/lowering/dataset/export contracts only.
-- Real-runtime claims require preflight and saved execution logs.
-- Notebook portability evidence is distinct from notebook execution evidence.
-- Do not introduce undocumented files, commands, or APIs for the later book phase.
+- Static path existence, sandbox tests, fake-first execution, notebook portability, notebook execution, and real-runtime evidence must remain separately labeled.
+- Phase 7 artifact inventory is the source of truth for book-facing tutorial paths.
+- LaTeX environment failures, missing packages, unresolved citations, and external-runtime gaps must not be converted into Python or tutorial changes.
+- MiKTeX package installation prompts are blockers; stop and ask the user instead of allowing auto-install.
 
 Validation:
 Run at minimum:
@@ -2093,25 +2196,27 @@ conda run --no-capture-output -n om_env python tools/agent/env_check.py
 
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_tutorial_validation_tool.py tests/test_experimentspec_tutorial_examples.py
 
-conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial
+From `DocSources/`, compile with the local route recorded in the roadmap/local prompt unless a newer validated local prompt supersedes it:
 
-If notebooks are intentionally executed in this phase, use canonical notebook execution:
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 
-conda run --no-capture-output -n om_env python tools/agent/run_notebook.py experiments/tutorial/<NOTEBOOK>.ipynb --clear-first --inplace
+If package installation is requested or the local LaTeX route is unavailable, stop and report the blocker with exact command, exit code, and log path.
 
-Use runtime preflights for notebooks or tutorials that require FMU/OpenModelica:
+Also run:
 
-conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
-conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime
+git diff --check
 
 Completion requirements:
 - Report files changed.
 - Report exact commands, exit codes, and log paths when logs are produced.
-- Include the artifact inventory and classify evidence as static, generated, fake-first, real-runtime, notebook portability, or notebook execution.
-- State skipped checks, unresolved risks, and any tutorial references deferred to Phase 8.
-- Do not claim real-runtime evidence unless the corresponding saved-file command completed after preflight.
-- Update doc/pyxcybsim_external_driver_notebook_roadmap.md by marking Phase 7 completed or blocked.
-- Add the ready-to-use prompt for Phase 8.
+- Summarize LaTeX warnings/errors, unresolved references/citations, minted issues, package-install prompts, and overfull warnings that matter.
+- State which claims are backed by static inventory, sandbox tests, fake-first logs, notebook portability, or real-runtime logs.
+- State skipped checks and unresolved risks.
+- Update doc/pyxcybsim_external_driver_notebook_roadmap.md by marking Phase 8 completed or blocked.
+- Add the ready-to-use prompt for Phase 9.
 ```
 
 ---

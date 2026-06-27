@@ -65,9 +65,36 @@ def test_real_driver_skips_cleanly_when_ompython_is_unavailable(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     driver = importlib.import_module(DRIVER_MODULE)
-    monkeypatch.setattr(driver, "_module_available", lambda name: False if name == "OMPython" else True)
+    helper = importlib.import_module("core.models_mo.external_real_driver")
+    monkeypatch.setattr(
+        helper,
+        "_module_available",
+        lambda name: False if name == "OMPython" else True,
+    )
 
-    assert driver.main() == 0
+    assert driver.main([]) == 0
     output = capsys.readouterr().out
     assert "RESULT=SKIPPED" in output
     assert "OMPython is not importable" in output
+
+
+def test_real_driver_exposes_notebook_and_cli_entry_points(monkeypatch: pytest.MonkeyPatch) -> None:
+    driver = importlib.import_module(DRIVER_MODULE)
+    sentinel = object()
+
+    monkeypatch.setattr(driver, "run_report_from_scaffold", lambda scaffold, *, options: sentinel)
+
+    assert callable(driver.run_real)
+    assert callable(driver.run_report)
+    assert callable(driver.run)
+    assert callable(driver.main)
+    assert driver.run_report() is sentinel
+    assert driver.run() is sentinel
+
+
+def test_generated_scaffold_remains_policy_free() -> None:
+    text = SCAFFOLD_PATH.read_text(encoding="utf-8")
+
+    assert "Generated external runner scaffold" in text
+    assert "external_real_driver" not in text
+    assert "OMSessionController.create_real" not in text

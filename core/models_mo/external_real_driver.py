@@ -1,0 +1,340 @@
+"""Reusable real-runtime helpers for generated external `.experimentspec` scaffolds."""
+
+from __future__ import annotations
+
+import importlib.util
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, Literal
+
+from core.models_mo.config import cybsim_package_mo, project_root
+from core.models_mo.om_runtime import OMDirectRuntimeBackend, OMSimulationRequest, run_om_external
+from core.models_mo.om_session import OMSessionConfig, OMSessionController
+
+
+RealExternalRunStatus = Literal["passed", "skipped", "failed"]
+
+
+@dataclass(frozen=True)
+class RealExternalDriverOptions:
+    """Options shared by user-owned real external runtime drivers."""
+
+    output_dir_name: str
+    output_dir: Path | None = None
+    result_prefix: str | None = None
+    build_dataset: bool = True
+    build_exports: bool = False
+    skip_on_missing_runtime: bool = True
+    query_variable_metadata: bool | None = None
+
+    def __post_init__(self) -> None:
+        if not self.output_dir_name or not self.output_dir_name.strip():
+            raise ValueError("output_dir_name must be non-empty.")
+        if self.output_dir is not None:
+            object.__setattr__(self, "output_dir", Path(self.output_dir))
+        if self.result_prefix is not None and not self.result_prefix.strip():
+            raise ValueError("result_prefix must be non-empty when provided.")
+
+
+@dataclass(frozen=True)
+class RealExternalRunReport:
+    """Structured pass/skip/fail report for notebooks and tutorial tooling."""
+
+    status: RealExternalRunStatus
+    result: Any | None = None
+    reason: str | None = None
+    evidence: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "evidence", MappingProxyType(dict(self.evidence)))
+
+
+class RealExternalDriverSkip(RuntimeError):
+    """Raised when an optional real runtime cannot run in this environment."""
+
+    def __init__(self, message: str, *, evidence: Mapping[str, Any] | None = None):
+        super().__init__(message)
+        self.evidence = MappingProxyType(dict(evidence or {}))
+
+
+def run_real_from_scaffold(
+    scaffold: Any,
+    *,
+    options: RealExternalDriverOptions,
+) -> Any:
+    """Run a generated external scaffold through a real Direct OM backend."""
+
+    _spec, lowered = scaffold.prepare()
+    evidence = _base_evidence(scaffold, lowered)
+    if not _module_available("OMPython"):
+        _missing_runtime("OMPython is not importable in this environment.", options, evidence)
+
+    package_mo = _resolve_declared_package_path(lowered)
+    evidence = {**evidence, "PACKAGE": str(package_mo)}
+    if not package_mo.is_file():
+        _missing_runtime(f"CybSim package.mo was not found: {package_mo}", options, evidence)
+
+    try:
+        return scaffold.run(
+            om_runner=_make_real_om_runner(package_mo=package_mo, options=options),
+            build_dataset=options.build_dataset,
+            build_exports=options.build_exports,
+        )
+    except RealExternalDriverSkip as exc:
+        raise RealExternalDriverSkip(str(exc), evidence={**evidence, **exc.evidence}) from exc
+
+
+def run_report_from_scaffold(
+    scaffold: Any,
+    *,
+    options: RealExternalDriverOptions,
+) -> RealExternalRunReport:
+    """Run a scaffold and return a structured pass/skip/fail report."""
+
+    try:
+        result = run_real_from_scaffold(scaffold, options=options)
+    except RealExternalDriverSkip as exc:
+        return RealExternalRunReport(
+            status="skipped",
+            result=None,
+            reason=str(exc),
+            evidence=exc.evidence,
+        )
+    except Exception as exc:
+        evidence = _best_effort_evidence(scaffold)
+        return RealExternalRunReport(
+            status="failed",
+            result=None,
+            reason=f"{type(exc).__name__}: {exc}",
+            evidence=evidence,
+        )
+
+    return RealExternalRunReport(
+        status="passed",
+        result=result,
+        evidence=_best_effort_evidence(scaffold, result=result),
+    )
+
+
+def main_from_scaffold(
+    scaffold: Any,
+    *,
+    options: RealExternalDriverOptions,
+    argv: Sequence[str] | None = None,
+) -> int:
+    """CLI entry point for user-owned real-runtime drivers."""
+
+    _ = argv
+    report = run_report_from_scaffold(scaffold, options=options)
+    if report.status == "passed":
+        print_report(report)
+        return 0
+    if report.status == "skipped":
+        print_report(report)
+        return 0
+    print_report(report)
+    return 1
+
+
+def print_report(report: RealExternalRunReport) -> None:
+    """Print stable tutorial markers consumed by validation tooling."""
+
+    marker = report.status.upper()
+    print(f"RESULT={marker}")
+    for key, value in report.evidence.items():
+        if value is not None:
+            print(f"{key}={value}")
+    if report.status == "skipped" and report.reason:
+        print(f"REASON={report.reason}")
+    if report.status == "failed" and report.reason:
+        print(f"ERROR={report.reason}")
+
+
+def _make_real_om_runner(
+    *,
+    package_mo: Path,
+    options: RealExternalDriverOptions,
+):
+    def _real_om_runner(request: OMSimulationRequest) -> Any:
+        return _run_real_om_request(request, package_mo=package_mo, options=options)
+
+    return _real_om_runner
+
+
+def _run_real_om_request(
+    request: OMSimulationRequest,
+    *,
+    package_mo: Path,
+    options: RealExternalDriverOptions,
+) -> Any:
+    if not package_mo.is_file():
+        raise RealExternalDriverSkip(f"CybSim package.mo was not found: {package_mo}")
+
+    working_directory = _resolve_working_directory(request.working_directory, options=options)
+    working_directory.mkdir(parents=True, exist_ok=True)
+    resolved_request = replace(
+        request,
+        cybsim_package=package_mo,
+        working_directory=working_directory,
+        result_prefix=request.result_prefix or options.result_prefix or _result_prefix_from_request(request),
+        query_variable_metadata=(
+            request.query_variable_metadata
+            if options.query_variable_metadata is None
+            else options.query_variable_metadata
+        ),
+        **_single_grid_fields(request),
+    )
+
+    config = OMSessionConfig(cybsim_package=package_mo)
+    try:
+        controller = OMSessionController.create_real(config=config)
+    except Exception as exc:
+        raise RealExternalDriverSkip(
+            f"Could not start a real OpenModelica/OMPython session: {exc}"
+        ) from exc
+
+    backend = OMDirectRuntimeBackend(controller=controller, config=config)
+    try:
+        return run_om_external(resolved_request, backend=backend)
+    finally:
+        backend.close()
+
+
+def _resolve_declared_package_path(lowered: Any) -> Path:
+    model = getattr(lowered, "model", None)
+    return _resolve_package_path(getattr(model, "package_path", None))
+
+
+def _resolve_package_path(package_path: str | Path | None) -> Path:
+    if package_path is None:
+        return cybsim_package_mo().resolve()
+    path = Path(package_path).expanduser()
+    if path.is_absolute():
+        return path.resolve()
+    return (project_root() / path).resolve()
+
+
+def _resolve_working_directory(
+    working_directory: str | Path | None,
+    *,
+    options: RealExternalDriverOptions,
+) -> Path:
+    if working_directory is not None:
+        path = Path(working_directory).expanduser()
+        return path.resolve() if path.is_absolute() else (project_root() / path).resolve()
+    output_root = (
+        Path(options.output_dir).expanduser().resolve()
+        if options.output_dir is not None
+        else project_root() / "experiments" / "sim_output" / options.output_dir_name
+    )
+    return output_root / "om_work"
+
+
+def _single_grid_fields(request: OMSimulationRequest) -> dict[str, Any]:
+    if request.number_of_intervals is not None:
+        return {"output_times": None, "output_interval": None}
+    if request.output_interval is not None:
+        return {"output_times": None, "number_of_intervals": None}
+    return {"number_of_intervals": None, "output_interval": None}
+
+
+def _result_prefix_from_request(request: OMSimulationRequest) -> str:
+    label = request.label or request.model_class.rsplit(".", maxsplit=1)[-1]
+    return _safe_stem(str(label))
+
+
+def _safe_stem(value: str) -> str:
+    chars = [char if char.isalnum() or char in {"-", "_"} else "_" for char in value]
+    stem = "".join(chars).strip("_")
+    return stem or "external_real_run"
+
+
+def _module_available(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except Exception:
+        return False
+
+
+def _missing_runtime(
+    message: str,
+    options: RealExternalDriverOptions,
+    evidence: Mapping[str, Any],
+) -> None:
+    if options.skip_on_missing_runtime:
+        raise RealExternalDriverSkip(message, evidence=evidence)
+    raise ModuleNotFoundError(message)
+
+
+def _best_effort_evidence(scaffold: Any, *, result: Any | None = None) -> Mapping[str, Any]:
+    try:
+        _spec, lowered = scaffold.prepare()
+    except Exception:
+        return {"SPEC": str(getattr(scaffold, "SPEC_PATH", "<unknown>"))}
+    return _base_evidence(scaffold, lowered, result=result)
+
+
+def _base_evidence(
+    scaffold: Any,
+    lowered: Any,
+    *,
+    result: Any | None = None,
+) -> Mapping[str, Any]:
+    model = getattr(lowered, "model", None)
+    runtime = getattr(lowered, "runtime", None)
+    variables = tuple(getattr(lowered, "variables", ()) or ())
+    variable = variables[0] if variables else None
+    evidence: dict[str, Any] = {
+        "SPEC": str(getattr(scaffold, "SPEC_PATH", "<unknown>")),
+        "MODEL_CLASS": getattr(model, "model_class", None),
+        "MODEL_KNOWLEDGE_ID": getattr(model, "model_knowledge_id", None),
+        "VARIABLE": getattr(variable, "source", None),
+        "ALIAS": getattr(variable, "output_name", None),
+        "PARAMETER_OVERRIDE": _parameter_override_text(getattr(runtime, "parameter_overrides", {})),
+    }
+    package_path = getattr(model, "package_path", None)
+    if package_path is not None:
+        evidence["PACKAGE"] = str(_resolve_package_path(package_path))
+    if result is not None:
+        evidence.update(_result_evidence(result, variable=variable))
+    return {key: value for key, value in evidence.items() if value is not None}
+
+
+def _parameter_override_text(overrides: Any) -> str | None:
+    items = tuple(dict(overrides or {}).items())
+    if not items:
+        return None
+    return ", ".join(f"{key}={value}" for key, value in items)
+
+
+def _result_evidence(result: Any, *, variable: Any | None) -> Mapping[str, Any]:
+    outcome = getattr(result, "outcome", None)
+    times = tuple(getattr(outcome, "t", ()) or ())
+    values = getattr(outcome, "values", {}) or {}
+    source = getattr(variable, "source", None)
+    alias = getattr(variable, "output_name", None)
+    selected_values = tuple(values.get(alias) or values.get(source) or ())
+    provenance = getattr(outcome, "provenance", {}) or {}
+
+    evidence: dict[str, Any] = {"N_TIMES": len(times)}
+    if selected_values:
+        evidence["FIRST_VALUE"] = selected_values[0]
+        evidence["LAST_VALUE"] = selected_values[-1]
+    if provenance.get("result_file"):
+        evidence["RESULT_FILE"] = provenance["result_file"]
+    if provenance.get("working_directory"):
+        evidence["WORKING_DIRECTORY"] = provenance["working_directory"]
+    return evidence
+
+
+__all__ = [
+    "RealExternalDriverOptions",
+    "RealExternalDriverSkip",
+    "RealExternalRunReport",
+    "main_from_scaffold",
+    "print_report",
+    "run_real_from_scaffold",
+    "run_report_from_scaffold",
+]

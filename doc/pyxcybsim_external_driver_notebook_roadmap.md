@@ -231,8 +231,8 @@ Fake-first tutorials prove parser/lowering/binding/dataset/export contracts with
 | 3 | Completed | Generate user-owned real-driver templates from external `.experimentspec` | `scripts/` tooling |
 | 4 | Completed | Add `external-real` mode to `.py -> .ipynb` generator | `scripts/` notebook tooling |
 | 5 | Completed | Regenerate/validate external tutorial drivers and notebooks | `experiments/tutorial` |
-| 6 | Ready to implement | Update external tutorial validation tooling and tutorial inventory | `tools/agent` + tests |
-| 7 | Planned | Update book tutorial artifacts and external examples | `experiments/tutorial` + notebooks |
+| 6 | Completed | Update external tutorial validation tooling and tutorial inventory | `tools/agent` + tests |
+| 7 | Ready to implement | Update book tutorial artifacts and external examples | `experiments/tutorial` + notebooks |
 | 8 | Planned | Update LaTeX book chapters and compile book | `DocSources` / `Docsources` |
 | 9 | Planned | Final full-scope validation and handoff report | tests/docs/release |
 
@@ -1388,7 +1388,7 @@ Exit code: `0`. Log path: none. Validation type: static diff hygiene.
 
 ## Phase 6 — Update external tutorial validation tooling
 
-**Status:** ready to implement
+**Status:** completed
 **Goal:** ensure the canonical tutorial validation helper understands the new generated drivers and notebooks.
 
 ### Objective and rationale
@@ -1495,11 +1495,79 @@ conda run --no-capture-output -n om_env python tools/agent/run_external_tutorial
 
 Depends on Phase 5 artifacts and the stable helper CLI markers from Phases 1 and 2.
 
+### Completion note - 2026-06-27
+
+Phase 6 updated the canonical external tutorial validation helper without changing tutorial scientific sources, generated scaffolds, generated notebooks, user-owned real drivers, parser/lowering semantics, runtime helper semantics, datasets, exports, metrics, or LaTeX sources.
+
+Files changed:
+
+```text
+tools/agent/run_external_tutorials.py
+tests/test_external_tutorial_validation_tool.py
+doc/pyxcybsim_external_driver_notebook_roadmap.md
+```
+
+Implementation evidence:
+
+- `TutorialCommand` and `TutorialResult` now carry related `artifacts`.
+- The real-runtime inventory records the generated notebooks associated with `external_fmu_ryu2022_real_demo.py` and `external_om_bicmpk_real_demo.py`.
+- Notebook files are recorded as related artifacts only; Phase 6 did not add notebook execution entries to `run_external_tutorials.py`.
+- Preflight-failed real-runtime skips now retain the preflight log path and related artifacts in the summary JSON.
+- Human summary output includes related artifacts when present.
+- Tests cover real-driver notebook artifact inventory, summary schema fields, fake-first no-preflight behavior, and preflight-failed real-runtime skip evidence.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+```
+
+Exit code: `0`. Log path: none. Validation type: static import-origin check. `core` resolved from this checkout.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+```
+
+Exit code: `0`. Log path: none. Validation type: environment check.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
+```
+
+Exit code: `0`. Summary JSON: `notes/agent-runs/2026-06-27/external_tutorials_fake-first_summary_192128.json`. Validation type: fake-first tutorial execution. Tutorial logs:
+
+```text
+notes/agent-runs/2026-06-27/external_tutorial_external_experimentspec_single_run_demo_192121.log
+notes/agent-runs/2026-06-27/external_tutorial_external_expression_input_trajectory_wrapper_demo_192125.log
+```
+
+Fake-first remained free of optional Modelica/FMU preflight.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_tutorial_validation_tool.py
+```
+
+Exit code: `0`. Log path: `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_external_tutorial_validation_tool.py_192017.log`. Validation type: focused sandbox helper tests.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_tutorial_validation_tool.py tests/test_experimentspec_tutorial_examples.py
+```
+
+Exit code: `0`. Log path: `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_external_tutorial_validation_tool.py_tests_test_experimentspec_tutorial_examples.py_192156.log`. Validation type: required sandbox tests.
+
+Skipped checks and risks:
+
+- Real-runtime validation was not run in this phase because it is optional and preflight-gated.
+- Notebook execution was not run in this phase; generated notebooks remain related artifacts for later portability/book synchronization checks.
+- Phase 6 provides fake-first and static/tooling evidence only; it does not claim real OpenModelica/FMU runtime evidence.
+
+**Next phase:** Phase 7 - Tutorial artifacts for the book.
+
 ---
 
 ## Phase 7 — Tutorial artifacts for the book
 
-**Status:** planned
+**Status:** ready to implement
 **Goal:** update tutorial experiments, generated runners, real drivers, and notebooks used or referenced by the book.
 
 ### Objective and rationale
@@ -1947,7 +2015,7 @@ and the run reads `.github/prompts/action-execute-roadmap-phases.prompt.md`, the
 
 ---
 
-## 9. Current implementation prompt — Phase 6
+## 9. Current implementation prompt — Phase 7
 
 Use this prompt for the next agent run.
 
@@ -1964,78 +2032,86 @@ Read and follow:
 - doc/pyxcybsim_external_driver_notebook_roadmap.md
 
 Task:
-Implement Phase 6 of doc/pyxcybsim_external_driver_notebook_roadmap.md.
+Implement Phase 7 of doc/pyxcybsim_external_driver_notebook_roadmap.md.
 
 Goal:
-Ensure the canonical external tutorial validation helper understands the generated real drivers and notebooks. Keep fake-first and real-runtime validation separate, keep optional runtime preflight explicit and skip-safe, and make the helper summary/log output sufficient for later roadmap phases.
+Synchronize the tutorial artifact inventory that the book will reference before editing documentation. Ensure every external-model tutorial path, script, notebook, and source spec cited or intended for citation exists, is traceable to its source/generation route, and has appropriate static, generated, fake-first, real-runtime, notebook portability, or notebook execution evidence.
 
 Editable files:
-- tools/agent/run_external_tutorials.py
-- tests/test_external_tutorial_validation_tool.py
+- experiments/tutorial/*.experimentspec
+- experiments/tutorial/*.py
+- experiments/tutorial/*.ipynb
+- experiments/tutorial/fake_first/*.py
+- experiments/tutorial/fake_first/*.ipynb
 - tests/test_experimentspec_tutorial_examples.py
+- tests/test_external_tutorial_validation_tool.py
 - doc/pyxcybsim_external_driver_notebook_roadmap.md only to record phase completion and the next prompt
 
-Optional editable file only if a notebook-specific portability validation test is intentionally added:
-- tests/test_check_notebook_portability.py
-
 Read-only context files:
+- DocSources/chapters/10_modelica_integration.tex
+- DocSources/chapters/11_experimentspec_dsl.tex
+- scripts/experimentspec_generate.py
+- scripts/experimentspec_generate_real_driver.py
+- scripts/experimentspec_py_to_notebook.py
+- tools/agent/run_external_tutorials.py
+- tools/agent/check_notebook_portability.py
+- tools/agent/run_notebook.py
+- tools/agent/preflight_runtime.py
 - experiments/tutorial/external_fmu_ryu2022_real_demo.py
 - experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb
 - experiments/tutorial/external_om_bicmpk_real_demo.py
 - experiments/tutorial/external_om_bicmpk_real_demo.ipynb
-- experiments/tutorial/fake_first/external_experimentspec_single_run_demo.py
-- experiments/tutorial/fake_first/external_expression_input_trajectory_wrapper_demo.py
-- tools/agent/preflight_runtime.py
-- tools/agent/run_notebook.py
-- tools/agent/run_external_tutorials.py
 
 Do not edit:
-- tutorial scientific content, `.experimentspec` sources, generated scaffolds, generated notebooks, or user-owned real drivers
-- grammar, parser semantics, validation semantics, lowering semantics, native scenario execution semantics, datasets, exports, or metrics
-- `scripts/experimentspec_generate.py`, `scripts/experimentspec_generate_real_driver.py`, or `scripts/experimentspec_py_to_notebook.py`
-- `core/models_mo/external_real_driver.py`
-- LaTeX book sources in this phase
+- LaTeX prose, listings, labels, citations, or chapter structure in this phase
+- generated scaffold `.py` files by hand; regenerate them from `.experimentspec` sources if they are stale
+- notebook outputs by hand; use notebook-aware tooling and canonical execution only when execution is intentionally required
+- tutorial scientific declarations unless source validation proves a mismatch
+- grammar, parser semantics, validation semantics, lowering semantics, native scenario execution semantics, runtime helper semantics, datasets, exports, or metrics
+- broad tutorial reorganization
 
 Implementation contract:
-- Keep `--mode fake-first` runnable without OpenModelica/FMPy preflight and without optional real runtimes.
-- Keep `--mode real-runtime` preflight-aware and skip-safe by default.
-- Keep `--preflight-fail-policy skip` as the default for optional real-runtime tutorials.
-- Add or adjust tutorial inventory entries only for intended canonical validation artifacts.
-- Add notebook validation entries only if Phase 6 explicitly supports notebooks through the helper; otherwise leave notebooks validated by portability checks in later phases.
-- Ensure summary JSON records status, runtime class, command, exit code, log path, elapsed time, skip reason, and preflight evidence when present.
-- Preserve `RESULT=...` marker detection and support older checked-in tutorial outputs where still relevant.
-- Update tests for plan selection, status classification, preflight skip policy, summary output, and fake-first no-preflight behavior.
+- Audit tutorial paths referenced by `DocSources/chapters/10_modelica_integration.tex` and `DocSources/chapters/11_experimentspec_dsl.tex` as read-only inputs.
+- Every book-facing tutorial path must resolve to a checked-in file or be corrected in the tutorial inventory before Phase 8.
+- Generated scaffolds must be reproducible from `.experimentspec` sources; regenerate rather than manually patching generated output.
+- User-owned real drivers must be clearly identified and not silently overwritten.
+- Notebook files must be clean generated scaffolds, static notebooks, or intentionally executed notebooks with canonical log evidence.
+- Keep fake-first evidence and real-runtime evidence separately labeled.
+- Produce a short artifact inventory in the phase completion note covering source specs, generated scaffolds, user-owned real drivers, generated notebooks, fake-first demos, and real-runtime demos.
 
 Public/internal contracts:
-- `--mode fake-first` must not preflight Modelica/FMU.
-- `--mode real-runtime` must preflight by default or use an explicit documented override.
-- A failed real tutorial command is a failure.
-- A failed preflight with skip policy is a skip, not a hidden pass.
-- Summary JSON remains backward-compatible unless a schema version bump is documented.
-- Fake-first evidence and real-runtime evidence must remain separately labeled.
+- Static path existence is not real-runtime evidence.
+- Fake-first tutorials prove declarative/lowering/dataset/export contracts only.
+- Real-runtime claims require preflight and saved execution logs.
+- Notebook portability evidence is distinct from notebook execution evidence.
+- Do not introduce undocumented files, commands, or APIs for the later book phase.
 
 Validation:
 Run at minimum:
 
 conda run --no-capture-output -n om_env python tools/agent/env_check.py
 
-conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
-
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_tutorial_validation_tool.py tests/test_experimentspec_tutorial_examples.py
 
-Optional real-runtime validation, only if explicitly needed and preflight passes:
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial
+
+If notebooks are intentionally executed in this phase, use canonical notebook execution:
+
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py experiments/tutorial/<NOTEBOOK>.ipynb --clear-first --inplace
+
+Use runtime preflights for notebooks or tutorials that require FMU/OpenModelica:
 
 conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
-
 conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime
 
 Completion requirements:
 - Report files changed.
 - Report exact commands, exit codes, and log paths when logs are produced.
-- State whether validation was static, sandbox, fake-first, skipped, or real-runtime. Do not claim real-runtime evidence unless the corresponding saved-file command completed after preflight.
-- State whether fake-first remained free of optional runtime preflight.
-- Update doc/pyxcybsim_external_driver_notebook_roadmap.md by marking Phase 6 completed or blocked.
-- Add the ready-to-use prompt for Phase 7.
+- Include the artifact inventory and classify evidence as static, generated, fake-first, real-runtime, notebook portability, or notebook execution.
+- State skipped checks, unresolved risks, and any tutorial references deferred to Phase 8.
+- Do not claim real-runtime evidence unless the corresponding saved-file command completed after preflight.
+- Update doc/pyxcybsim_external_driver_notebook_roadmap.md by marking Phase 7 completed or blocked.
+- Add the ready-to-use prompt for Phase 8.
 ```
 
 ---

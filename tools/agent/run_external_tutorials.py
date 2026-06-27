@@ -44,6 +44,7 @@ class TutorialCommand:
     args: tuple[str, ...] = ()
     runtime: str = "fake-first"
     description: str = ""
+    artifacts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ class TutorialResult:
     skip_reason: str | None = None
     runtime: str = "fake-first"
     description: str = ""
+    artifacts: tuple[str, ...] = ()
 
 
 FAKE_FIRST_TUTORIALS: tuple[TutorialCommand, ...] = (
@@ -82,12 +84,14 @@ REAL_RUNTIME_TUTORIALS: tuple[TutorialCommand, ...] = (
         path="experiments/tutorial/external_fmu_ryu2022_real_demo.py",
         runtime="real-fmu",
         description="Real declarative FMU .experimentspec driver for the Ryu2022 tutorial model.",
+        artifacts=("experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb",),
     ),
     TutorialCommand(
         name="external_om_bicmpk_real_demo",
         path="experiments/tutorial/external_om_bicmpk_real_demo.py",
         runtime="real-openmodelica",
         description="Real declarative Direct OpenModelica .experimentspec driver for biCmpPK.",
+        artifacts=("experiments/tutorial/external_om_bicmpk_real_demo.ipynb",),
     ),
     TutorialCommand(
         name="external_expression_input_trajectory_runtime_smoke",
@@ -169,6 +173,7 @@ def _skipped_by_preflight(
     *,
     repo_root: Path,
     reason: str,
+    log_path: str = "",
 ) -> TutorialResult:
     script_path = repo_root / command.path
     cmd = (sys.executable, str(script_path), *command.args)
@@ -177,11 +182,19 @@ def _skipped_by_preflight(
         status="skipped",
         command=cmd,
         exit_code=0,
-        log_path="",
+        log_path=log_path,
         elapsed_seconds=0.0,
         skip_reason=reason,
         runtime=command.runtime,
         description=command.description,
+        artifacts=_resolve_artifacts(command, repo_root=repo_root),
+    )
+
+
+def _resolve_artifacts(command: TutorialCommand, *, repo_root: Path) -> tuple[str, ...]:
+    return tuple(
+        repo_relative(resolve_repo_path(path, repo_root=repo_root, must_exist=True), repo_root)
+        for path in command.artifacts
     )
 
 
@@ -204,6 +217,7 @@ def run_tutorial_command(command: TutorialCommand, *, repo_root: Path) -> Tutori
         skip_reason=skip_reason,
         runtime=command.runtime,
         description=command.description,
+        artifacts=_resolve_artifacts(command, repo_root=repo_root),
     )
 
 
@@ -270,6 +284,8 @@ def _print_human_summary(summary: dict[str, object], summary_path: Path, repo_ro
         )
         if item.get("skip_reason"):
             line += f" skip_reason={item['skip_reason']}"
+        if item.get("artifacts"):
+            line += " artifacts=" + ",".join(str(path) for path in item["artifacts"])
         print(line)
 
 
@@ -349,6 +365,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
         preflight_skip_reason = "Modelica/FMU preflight failed; real-runtime tutorials were not run."
+        preflight_skip_log = ""
+        if preflight_payload is not None:
+            preflight_skip_log = str(preflight_payload.get("log_path") or "")
         for command in plan:
             if (
                 preflight_failed
@@ -360,6 +379,7 @@ def main(argv: list[str] | None = None) -> int:
                         command,
                         repo_root=repo_root,
                         reason=preflight_skip_reason,
+                        log_path=preflight_skip_log,
                     )
                 )
                 continue

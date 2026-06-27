@@ -33,10 +33,16 @@ def test_real_runtime_plan_includes_real_declarative_and_smoke_tutorials() -> No
         "experiments/tutorial/external_fmu_ryu2022_real_demo.py"
     )
     assert by_name["external_fmu_ryu2022_real_demo"].runtime == "real-fmu"
+    assert by_name["external_fmu_ryu2022_real_demo"].artifacts == (
+        "experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb",
+    )
     assert by_name["external_om_bicmpk_real_demo"].path == (
         "experiments/tutorial/external_om_bicmpk_real_demo.py"
     )
     assert by_name["external_om_bicmpk_real_demo"].runtime == "real-openmodelica"
+    assert by_name["external_om_bicmpk_real_demo"].artifacts == (
+        "experiments/tutorial/external_om_bicmpk_real_demo.ipynb",
+    )
     assert by_name["direct_om_combitimetable_wrapper_demo"].path == (
         "experiments/tutorial/direct_om_combitimetable_wrapper_demo.py"
     )
@@ -86,6 +92,41 @@ def test_summary_reports_passed_with_skips() -> None:
     assert summary["results"][1]["skip_reason"] == "optional runtime missing"
 
 
+def test_summary_schema_records_runtime_logs_skips_artifacts_and_preflight() -> None:
+    result = tool.TutorialResult(
+        name="skipped-real",
+        status="skipped",
+        command=("python", "real.py"),
+        exit_code=0,
+        log_path="notes/agent-runs/preflight.log",
+        elapsed_seconds=0.0,
+        skip_reason="preflight failed",
+        runtime="real-fmu",
+        description="Real runtime tutorial.",
+        artifacts=("experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb",),
+    )
+
+    summary = tool.summarize_results(
+        mode="real-runtime",
+        results=(result,),
+        preflight={"exit_code": 1, "log_path": "notes/agent-runs/preflight.log"},
+    )
+
+    payload = summary["results"][0]
+    assert payload["runtime"] == "real-fmu"
+    assert tuple(payload["command"]) == ("python", "real.py")
+    assert payload["exit_code"] == 0
+    assert payload["log_path"] == "notes/agent-runs/preflight.log"
+    assert payload["skip_reason"] == "preflight failed"
+    assert tuple(payload["artifacts"]) == (
+        "experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb",
+    )
+    assert summary["preflight"] == {
+        "exit_code": 1,
+        "log_path": "notes/agent-runs/preflight.log",
+    }
+
+
 def test_run_tutorial_command_writes_log_backed_result(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -116,3 +157,110 @@ def test_run_tutorial_command_writes_log_backed_result(
     assert result.status == "passed"
     assert result.exit_code == 0
     assert result.log_path == "demo.log"
+
+
+def test_fake_first_main_does_not_run_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    seen: list[str] = []
+    captured: dict[str, object] = {}
+
+    def forbidden_preflight(_repo_root: Path) -> tuple[int, Path, str]:
+        raise AssertionError("fake-first mode must not run Modelica/FMU preflight")
+
+    def fake_run(command: tool.TutorialCommand, *, repo_root: Path) -> tool.TutorialResult:
+        seen.append(command.name)
+        return tool.TutorialResult(
+            name=command.name,
+            status="passed",
+            command=("python", command.path, *command.args),
+            exit_code=0,
+            log_path=f"notes/agent-runs/{command.name}.log",
+            elapsed_seconds=0.01,
+            runtime=command.runtime,
+            description=command.description,
+            artifacts=command.artifacts,
+        )
+
+    def fake_write_summary(
+        repo_root: Path,
+        summary: dict[str, object],
+        *,
+        mode: str,
+    ) -> Path:
+        captured["summary"] = summary
+        captured["mode"] = mode
+        return repo_root / "summary.json"
+
+    monkeypatch.setattr(tool, "find_repo_root", lambda: repo_root)
+    monkeypatch.setattr(tool, "_run_preflight", forbidden_preflight)
+    monkeypatch.setattr(tool, "run_tutorial_command", fake_run)
+    monkeypatch.setattr(tool, "write_summary", fake_write_summary)
+    monkeypatch.setattr(tool, "_print_human_summary", lambda *args, **kwargs: None)
+
+    assert tool.main(["--mode", "fake-first"]) == 0
+    assert seen == [command.name for command in tool.FAKE_FIRST_TUTORIALS]
+    assert captured["mode"] == "fake-first"
+    assert "preflight" not in captured["summary"]
+
+
+def test_real_runtime_preflight_failure_skips_commands_and_records_evidence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    preflight_log = tmp_path / "preflight.log"
+    preflight_log.write_text("preflight failed\n", encoding="utf-8")
+    expected_preflight_log = tool.repo_relative(preflight_log, repo_root)
+    captured: dict[str, object] = {}
+
+    def fake_run_preflight(_repo_root: Path) -> tuple[int, Path, str]:
+        return 1, preflight_log, "preflight failed"
+
+    def forbidden_run(
+        command: tool.TutorialCommand,
+        *,
+        repo_root: Path,
+    ) -> tool.TutorialResult:
+        raise AssertionError(f"real-runtime command should be skipped: {command.name}")
+
+    def fake_write_summary(
+        repo_root: Path,
+        summary: dict[str, object],
+        *,
+        mode: str,
+    ) -> Path:
+        captured["summary"] = summary
+        captured["mode"] = mode
+        return repo_root / "summary.json"
+
+    monkeypatch.setattr(tool, "find_repo_root", lambda: repo_root)
+    monkeypatch.setattr(tool, "_run_preflight", fake_run_preflight)
+    monkeypatch.setattr(tool, "run_tutorial_command", forbidden_run)
+    monkeypatch.setattr(tool, "write_summary", fake_write_summary)
+    monkeypatch.setattr(tool, "_print_human_summary", lambda *args, **kwargs: None)
+
+    assert tool.main(["--mode", "real-runtime"]) == 0
+
+    summary = captured["summary"]
+    assert captured["mode"] == "real-runtime"
+    assert summary["overall_status"] == "passed_with_skips"
+    assert summary["counts"] == {
+        "passed": 0,
+        "skipped": len(tool.REAL_RUNTIME_TUTORIALS),
+        "failed": 0,
+        "total": len(tool.REAL_RUNTIME_TUTORIALS),
+    }
+    assert summary["preflight"]["exit_code"] == 1
+    assert summary["preflight"]["log_path"] == expected_preflight_log
+    assert all(item["status"] == "skipped" for item in summary["results"])
+    assert all(item["log_path"] == expected_preflight_log for item in summary["results"])
+    assert all(
+        item["skip_reason"] == "Modelica/FMU preflight failed; real-runtime tutorials were not run."
+        for item in summary["results"]
+    )
+    fmu_result = next(
+        item for item in summary["results"] if item["name"] == "external_fmu_ryu2022_real_demo"
+    )
+    assert tuple(fmu_result["artifacts"]) == (
+        "experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb",
+    )

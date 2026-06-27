@@ -1,0 +1,23 @@
+EXPERIMENT: ExternalFmuRyu2022SingleRun
+VERSION: 1.1
+
+EXTERNAL_MODEL:
+  backend = fmu
+  model_id = ryu2022_fullmod_fmu
+  fmu_path = core/models_mo/models/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu
+
+EXTERNAL_RUNTIME:
+  start_time = 0
+  stop_time = 720
+  output_interval = 240
+  time_unit = s
+
+EXTERNAL_VARIABLES:
+variable arterial_alfnil_mass:
+  source = Arterial.m[lvchems.ALFNIL]
+  alias = arterial_alfnil_mass
+  role = observable
+  required = true
+  unit = kg
+  unit_source = request
+  description = Real FMU variable selected from modelDescription.xml metadata.

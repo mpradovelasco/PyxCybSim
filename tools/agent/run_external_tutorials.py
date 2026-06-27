@@ -74,15 +74,21 @@ FAKE_FIRST_TUTORIALS: tuple[TutorialCommand, ...] = (
         runtime="fake-first",
         description="External VERSION 1.2 expression input trajectory and wrapper binding.",
     ),
-    TutorialCommand(
-        name="external_fmu_roundtrip_demo",
-        path="experiments/tutorial/external_fmu_roundtrip_demo.py",
-        runtime="skip-friendly",
-        description="FMU outcome round trip; skips when FMPy or local FMUs are unavailable.",
-    ),
 )
 
 REAL_RUNTIME_TUTORIALS: tuple[TutorialCommand, ...] = (
+    TutorialCommand(
+        name="external_fmu_ryu2022_real_demo",
+        path="experiments/tutorial/external_fmu_ryu2022_real_demo.py",
+        runtime="real-fmu",
+        description="Real declarative FMU .experimentspec driver for the Ryu2022 tutorial model.",
+    ),
+    TutorialCommand(
+        name="external_om_bicmpk_real_demo",
+        path="experiments/tutorial/external_om_bicmpk_real_demo.py",
+        runtime="real-openmodelica",
+        description="Real declarative Direct OpenModelica .experimentspec driver for biCmpPK.",
+    ),
     TutorialCommand(
         name="external_expression_input_trajectory_runtime_smoke",
         path="experiments/tutorial/fake_first/external_expression_input_trajectory_wrapper_demo.py",

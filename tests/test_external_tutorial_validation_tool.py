@@ -11,15 +11,38 @@ from tools.agent._common import LoggedRun
 pytestmark = pytest.mark.sandbox
 
 
-def test_fake_first_plan_uses_skip_friendly_external_tutorials() -> None:
+def test_fake_first_plan_uses_only_fake_runner_contract_tutorials() -> None:
     plan = tool.build_tutorial_plan("fake-first")
 
     names = {item.name for item in plan}
     assert "external_experimentspec_single_run_demo" in names
     assert "external_expression_input_trajectory_wrapper_demo" in names
-    assert "external_fmu_roundtrip_demo" in names
+    assert "external_fmu_roundtrip_demo" not in names
+    assert "external_fmu_ryu2022_real_demo" not in names
+    assert "external_om_bicmpk_real_demo" not in names
     assert all("--runtime-smoke" not in item.args for item in plan)
-    assert {item.runtime for item in plan} <= {"fake-first", "skip-friendly"}
+    assert {item.runtime for item in plan} == {"fake-first"}
+    assert all(item.path.startswith("experiments/tutorial/fake_first/") for item in plan)
+
+
+def test_real_runtime_plan_includes_real_declarative_and_smoke_tutorials() -> None:
+    plan = tool.build_tutorial_plan("real-runtime")
+    by_name = {item.name: item for item in plan}
+
+    assert by_name["external_fmu_ryu2022_real_demo"].path == (
+        "experiments/tutorial/external_fmu_ryu2022_real_demo.py"
+    )
+    assert by_name["external_fmu_ryu2022_real_demo"].runtime == "real-fmu"
+    assert by_name["external_om_bicmpk_real_demo"].path == (
+        "experiments/tutorial/external_om_bicmpk_real_demo.py"
+    )
+    assert by_name["external_om_bicmpk_real_demo"].runtime == "real-openmodelica"
+    assert by_name["direct_om_combitimetable_wrapper_demo"].path == (
+        "experiments/tutorial/direct_om_combitimetable_wrapper_demo.py"
+    )
+    assert "wrapper smoke" in by_name["direct_om_combitimetable_wrapper_demo"].description
+    assert "external_fmu_roundtrip_demo" in by_name
+    assert all(item.runtime.startswith("real-") for item in plan)
 
 
 def test_result_detection_handles_pass_skip_and_failure() -> None:

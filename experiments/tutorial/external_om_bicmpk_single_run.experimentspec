@@ -1,0 +1,27 @@
+EXPERIMENT: ExternalOmBiCmpKSingleRun
+VERSION: 1.1
+
+EXTERNAL_MODEL:
+  backend = direct_om
+  model_id = bicmpk_direct_om
+  model_knowledge_id = cybsim.pkmetricsone.bicmpk
+  model_class = CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK
+  package_path = CybSim/package.mo
+
+EXTERNAL_RUNTIME:
+  start_time = 0
+  stop_time = 86400
+  number_of_intervals = 100
+  time_unit = s
+  query_variable_metadata = false
+  parameters:
+    desk.Dose.m = 1.0
+
+EXTERNAL_VARIABLES:
+variable central_md:
+  source = central.c[lvchems.MD]
+  alias = central_MD
+  role = observable
+  required = true
+  unit_source = unknown
+  description = Source-backed Direct OM result from cybsim.pkmetricsone.bicmpk.

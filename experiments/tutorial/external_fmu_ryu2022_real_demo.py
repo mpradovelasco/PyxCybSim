@@ -7,11 +7,14 @@ can be regenerated from the declarative source without manual edits.
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
 from typing import Any
 
-from core.models_mo.external_runner import run_fmu_external
+from core.models_mo.external_real_driver import (
+    RealExternalDriverOptions,
+    main_from_scaffold,
+    run_real_from_scaffold,
+    run_report_from_scaffold,
+)
 
 try:
     from . import external_fmu_ryu2022_single_run as scaffold
@@ -19,73 +22,39 @@ except ImportError:  # pragma: no cover - used when this file is executed as a s
     import external_fmu_ryu2022_single_run as scaffold  # type: ignore[no-redef]
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 SELECTED_FMU_VARIABLE = "Arterial.m[lvchems.ALFNIL]"
 SELECTED_ALIAS = "arterial_alfnil_mass"
 
-
-def _fmpy_available() -> bool:
-    return importlib.util.find_spec("fmpy") is not None
-
-
-def _repo_relative_fmu_runner(fmu_path: str | Path, **kwargs: Any) -> Any:
-    path = Path(fmu_path)
-    if not path.is_absolute():
-        path = REPO_ROOT / path
-    return run_fmu_external(path, **kwargs)
+OPTIONS = RealExternalDriverOptions(
+    output_dir_name="external_fmu_ryu2022_real_demo",
+    result_prefix="external_fmu_ryu2022_single_run",
+    build_dataset=True,
+    build_exports=False,
+)
 
 
-def _resolve_declared_fmu_path() -> Path:
-    _spec, lowered = scaffold.prepare()
-    model_path = Path(lowered.model.fmu_path)
-    if not model_path.is_absolute():
-        model_path = REPO_ROOT / model_path
-    return model_path
-
-
-def run_real() -> Any | None:
+def run_real() -> Any:
     """Run the generated scaffold with the real FMU backend when available."""
 
-    fmu_path = _resolve_declared_fmu_path()
-    if not fmu_path.exists():
-        print("RESULT=SKIPPED")
-        print(f"REASON=FMU file not found: {fmu_path}")
-        return None
-    if not _fmpy_available():
-        print("RESULT=SKIPPED")
-        print("REASON=FMPy is not importable in this environment.")
-        return None
-
-    return scaffold.run(
-        fmu_runner=_repo_relative_fmu_runner,
-        build_dataset=True,
-        build_exports=False,
-    )
+    return run_real_from_scaffold(scaffold, options=OPTIONS)
 
 
-def print_run_details(result: Any) -> None:
-    outcome = getattr(result, "outcome", None)
-    times = tuple(getattr(outcome, "t", ()) or ())
-    values = getattr(outcome, "values", {}) or {}
-    selected_values = tuple(values.get(SELECTED_ALIAS) or values.get(SELECTED_FMU_VARIABLE) or ())
+def run_report():
+    """Return a structured pass/skip/fail report for notebooks and tooling."""
 
-    print("RESULT=PASSED")
-    print(f"SPEC={scaffold.SPEC_PATH}")
-    print(f"FMU={_resolve_declared_fmu_path()}")
-    print(f"VARIABLE={SELECTED_FMU_VARIABLE}")
-    print(f"ALIAS={SELECTED_ALIAS}")
-    print(f"N_TIMES={len(times)}")
-    if selected_values:
-        print(f"FIRST_VALUE={selected_values[0]}")
-        print(f"LAST_VALUE={selected_values[-1]}")
+    return run_report_from_scaffold(scaffold, options=OPTIONS)
 
 
-def main() -> int:
-    result = run_real()
-    if result is None:
-        return 0
-    print_run_details(result)
-    return 0
+def run():
+    """Notebook-friendly alias returning the structured report."""
+
+    return run_report()
+
+
+def main(argv=None) -> int:
+    """Command-line entry point."""
+
+    return main_from_scaffold(scaffold, options=OPTIONS, argv=argv)
 
 
 if __name__ == "__main__":

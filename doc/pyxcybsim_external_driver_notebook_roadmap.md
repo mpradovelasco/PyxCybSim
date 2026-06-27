@@ -227,8 +227,8 @@ Fake-first tutorials prove parser/lowering/binding/dataset/export contracts with
 |---:|---|---|---|
 | 0 | Closed by roadmap | Design decision: B over C | planning |
 | 1 | Completed | Direct OM reusable real-driver helper + biCmpPK driver refactor | `core/models_mo` + tutorial driver |
-| 2 | Ready to implement | Extend helper to FMU and refactor Ryu2022 FMU driver | `core/models_mo` + tutorial driver |
-| 3 | Planned | Generate user-owned real-driver templates from external `.experimentspec` | `scripts/` tooling |
+| 2 | Completed | Extend helper to FMU and refactor Ryu2022 FMU driver | `core/models_mo` + tutorial driver |
+| 3 | Ready to implement | Generate user-owned real-driver templates from external `.experimentspec` | `scripts/` tooling |
 | 4 | Planned | Add `external-real` mode to `.py -> .ipynb` generator | `scripts/` notebook tooling |
 | 5 | Planned | Regenerate/validate external tutorial drivers and notebooks | `experiments/tutorial` |
 | 6 | Planned | Update external tutorial validation tooling and tutorial inventory | `tools/agent` + tests |
@@ -540,7 +540,7 @@ Next phase: Phase 2 — FMU support in reusable real-driver helper.
 
 ## Phase 2 — FMU support in reusable real-driver helper
 
-**Status:** ready to implement
+**Status:** completed
 **Goal:** extend the helper to support real FMU drivers and refactor `external_fmu_ryu2022_real_demo.py` to use the same infrastructure.
 
 ### Objective and rationale
@@ -655,11 +655,49 @@ conda run --no-capture-output -n om_env python tools/agent/run_external_tutorial
 
 Depends on Phase 1 helper structure and current generated FMU scaffold contract.
 
+### 6.2.1 Completion note — 2026-06-27
+
+**Status:** completed.
+
+**Files changed:**
+
+- `core/models_mo/external_real_driver.py`
+- `experiments/tutorial/external_fmu_ryu2022_real_demo.py`
+- `tests/test_external_real_driver.py`
+- `tests/test_external_fmu_ryu2022_real_demo.py`
+- `doc/pyxcybsim_external_driver_notebook_roadmap.md`
+
+**Implementation summary:**
+
+- Extended `run_real_from_scaffold(...)` so it selects the declared external backend from `scaffold.prepare()` and supports both Direct OpenModelica and FMU descriptors.
+- Added FMU path resolution against `project_root()`, lazy `fmpy` availability checks, missing-FMU skip behavior, explicit `scaffold.run(fmu_runner=...)` injection, and additive FMU evidence fields including `BACKEND`, `BACKEND_NAME`, `FMU`, variable alias, sample count, first/last selected values, and provenance-derived paths.
+- Refactored `experiments/tutorial/external_fmu_ryu2022_real_demo.py` into a concise user-owned driver exposing `run_real()`, `run_report()`, `run()`, and `main(argv=None)` through the shared helper.
+- Added focused sandbox tests for import safety without `fmpy`/`OMPython`, missing `fmpy`, missing FMU file, monkeypatched FMU pass path, unexpected FMU failure, and Ryu2022 driver entry points.
+
+**Contracts preserved:**
+
+- Generated scaffolds and `.experimentspec` sources were not edited.
+- Runtime execution remains explicit through injected `fmu_runner` or `om_runner`; no internal execution fallback was added.
+- Optional runtime/file absence is reported as `RESULT=SKIPPED` with CLI exit code `0`; unexpected backend errors are `RESULT=FAILED` with CLI exit code `1`.
+- Direct OM helper behavior and the Phase 1 driver entry points remain compatible.
+- No external `.experimentspec` grammar, lowering, notebook, LaTeX, native scenario execution, units, time grid, solver, dataset, export, or metrics semantics were changed.
+
+**Validation evidence:**
+
+- Import-origin check: `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"` — exit code `0`; no log file.
+- Environment check: `conda run --no-capture-output -n om_env python tools/agent/env_check.py` — exit code `0`; no log file; `REQUIRED_FAILURES=0`.
+- Phase 2 focused sandbox tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_real_driver.py tests/test_external_fmu_ryu2022_real_demo.py` — exit code `0`; log `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_external_real_driver.py_tests_test_external_fmu_ryu2022_real_demo.py_181911.log`.
+- Direct OM compatibility sandbox test: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_om_bicmpk_real_demo.py` — exit code `0`; log `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_external_om_bicmpk_real_demo.py_181940.log`.
+
+**Validation type:** static/readback plus sandbox tests. Optional real-runtime validation was not run in this phase; no real FMPy/OpenModelica execution evidence is claimed.
+
+**Next phase:** Phase 3 — Generate user-owned real-runtime driver templates.
+
 ---
 
 ## Phase 3 — Generate user-owned real-runtime driver templates
 
-**Status:** planned
+**Status:** ready to implement
 **Goal:** add a user-facing script that generates a concise real-driver template beside an external `.experimentspec` or generated scaffold.
 
 ### Objective and rationale
@@ -1660,7 +1698,7 @@ and the run reads `.github/prompts/action-execute-roadmap-phases.prompt.md`, the
 
 ---
 
-## 9. Current implementation prompt — Phase 2
+## 9. Current implementation prompt — Phase 3
 
 Use this prompt for the next agent run.
 
@@ -1676,67 +1714,77 @@ Read and follow:
 - doc/pyxcybsim_external_driver_notebook_roadmap.md
 
 Task:
-Implement Phase 2 of doc/pyxcybsim_external_driver_notebook_roadmap.md.
+Implement Phase 3 of doc/pyxcybsim_external_driver_notebook_roadmap.md.
 
 Goal:
-Extend the reusable real-runtime driver helper to support FMU execution and refactor the existing Ryu2022 FMU real-runtime driver to use the same report, skip/fail, and CLI marker infrastructure introduced in Phase 1.
+Add a user-facing script that generates a concise, user-owned real-runtime driver template beside an external `.experimentspec` source or its generated scaffold. The generated driver must delegate runtime policy to `core.models_mo.external_real_driver` and must not overwrite existing user-owned drivers unless explicitly requested.
 
 Editable files:
-- core/models_mo/external_real_driver.py
-- experiments/tutorial/external_fmu_ryu2022_real_demo.py
-- tests/test_external_fmu_ryu2022_real_demo.py
-- tests/test_external_real_driver.py
+- scripts/experimentspec_generate_real_driver.py
+- tests/test_experimentspec_generate_real_driver_script.py
+- tests/test_experimentspec_tooling_external.py
 - doc/pyxcybsim_external_driver_notebook_roadmap.md only to record phase completion and the next prompt
 
+Optional editable file only if shared generator utilities are truly needed:
+- scripts/experimentspec_generate.py
+
 Read-only context files:
-- experiments/tutorial/external_fmu_ryu2022_single_run.py
+- scripts/experimentspec_generate.py
+- experiments/tutorial/external_om_bicmpk_single_run.experimentspec
+- experiments/tutorial/external_om_bicmpk_single_run.py
 - experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec
+- experiments/tutorial/external_fmu_ryu2022_single_run.py
 - experiments/tutorial/external_om_bicmpk_real_demo.py
+- experiments/tutorial/external_fmu_ryu2022_real_demo.py
+- core/scenarios/experiment_specs/parser.py
+- core/scenarios/experiment_specs/ir.py
 - core/models_mo/external_runner.py
-- core/models_mo/fmu_runtime.py
 - core/scenarios/experiment_specs/external_execution.py
-- tools/agent/run_external_tutorials.py
-- tests/test_external_om_bicmpk_real_demo.py
+- core/models_mo/external_real_driver.py
 
 Do not edit:
-- experiments/tutorial/external_fmu_ryu2022_single_run.py
-- experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec
-- experiments/tutorial/external_om_bicmpk_real_demo.py unless a Phase 2 helper regression requires a focused compatibility fix
-- generated scaffold content unless regenerated from the .experimentspec by an explicitly reported command
+- generated scaffold content unless regenerated from the `.experimentspec` by an explicitly reported command
+- existing user-owned real drivers except as read-only references
 - notebook files
 - LaTeX book sources in this phase
+- external `.experimentspec` grammar, parser semantics, validation semantics, lowering semantics, native scenario execution semantics, datasets, exports, or metrics
+- experiments/tutorial/external_fmu_ryu2022_single_run.py
+- experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec
+- experiments/tutorial/external_om_bicmpk_single_run.py
+- experiments/tutorial/external_om_bicmpk_single_run.experimentspec
 
 Implementation contract:
-- Extend `core.models_mo.external_real_driver` with FMU support.
-- Keep imports safe in environments without `fmpy`, `OMPython`, or OpenModelica.
-- Resolve the declared FMU path from the lowered external descriptor and repository root when relative.
-- Check `fmpy` availability lazily before real FMU execution.
-- Inject `run_fmu_external` through `scaffold.run(fmu_runner=...)`; do not fall back to internal execution.
-- Preserve pass/skip/fail behavior and stable CLI markers RESULT=PASSED, RESULT=SKIPPED, and RESULT=FAILED.
-- Preserve skip-on-missing-runtime semantics for missing `fmpy` or missing FMU files.
-- Preserve failing exit code for unexpected real backend execution errors.
-- Preserve or add `run_real()`, `run_report()`, `run()`, and `main(argv=None)` entry points to the user-owned FMU driver; `run()` may return the structured report for notebook/tooling use.
-- Preserve Direct OM helper behavior and Phase 1 tests while adding FMU behavior.
-- Do not change external .experimentspec grammar, generated scaffolds, notebook files, or native scenario execution semantics.
+- Create `scripts/experimentspec_generate_real_driver.py`.
+- Accept only external `.experimentspec` sources and reject non-external sources with a clear user-facing error.
+- Parse enough source information to classify backend and infer the colocated generated scaffold module name; do not import generated scaffolds and do not execute OpenModelica, FMPy, fake runners, or real runners.
+- Support `--dry-run`, `--overwrite`, `--output`, `--output-dir`, `--driver-name`, `--backend openmodelica|fmu|auto`, `--build-dataset true|false`, and `--build-exports true|false`.
+- Refuse to overwrite an existing driver by default; overwrite only when `--overwrite` is provided.
+- Generate deterministic Python text with stable newline handling and a header stating that the driver is user-owned and safe to edit.
+- Generated driver text must import the generated scaffold with a robust relative import plus script-execution fallback.
+- Generated driver text must define backend-specific `RealExternalDriverOptions`, and expose `run_real()`, `run_report()`, `run()`, and `main(argv=None)`.
+- Generated driver text must delegate to `run_real_from_scaffold`, `run_report_from_scaffold`, and `main_from_scaffold`.
+- Generated driver text must not include fake-runner defaults or local machine paths.
+- Backend `auto` must reject unsupported or ambiguous external backends with a classified error.
 
 Validation:
 Run at minimum:
 
 conda run --no-capture-output -n om_env python tools/agent/env_check.py
 
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_real_driver.py tests/test_external_fmu_ryu2022_real_demo.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py
 
-Optional real-runtime validation only after preflight:
+Optional dry-run smoke commands, if useful during implementation:
 
-conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
-conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime --only external_fmu_ryu2022_real_demo
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_om_bicmpk_single_run.experimentspec --dry-run
+
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec --dry-run
 
 Completion requirements:
 - Report files changed.
 - Report exact commands, exit codes, and log paths when logs are produced.
-- State whether validation was static, sandbox, or real-runtime.
-- Update doc/pyxcybsim_external_driver_notebook_roadmap.md by marking Phase 2 completed or blocked.
-- Add the ready-to-use prompt for Phase 3.
+- State whether validation was static, sandbox, or dry-run smoke.
+- Update doc/pyxcybsim_external_driver_notebook_roadmap.md by marking Phase 3 completed or blocked.
+- Add the ready-to-use prompt for Phase 4.
 ```
 
 ---

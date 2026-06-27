@@ -10,6 +10,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 from core.models_mo.config import cybsim_package_mo, project_root
+from core.models_mo.external_runner import run_fmu_external
 from core.models_mo.om_runtime import OMDirectRuntimeBackend, OMSimulationRequest, run_om_external
 from core.models_mo.om_session import OMSessionConfig, OMSessionController
 
@@ -64,10 +65,25 @@ def run_real_from_scaffold(
     *,
     options: RealExternalDriverOptions,
 ) -> Any:
-    """Run a generated external scaffold through a real Direct OM backend."""
+    """Run a generated external scaffold through its declared real backend."""
 
     _spec, lowered = scaffold.prepare()
     evidence = _base_evidence(scaffold, lowered)
+    backend = _backend_value(lowered)
+    if backend == "fmu":
+        return _run_real_fmu_from_scaffold(scaffold, lowered, options=options, evidence=evidence)
+    if backend != "openmodelica":
+        raise ValueError(f"Unsupported external backend for real driver: {backend!r}")
+    return _run_real_om_from_scaffold(scaffold, lowered, options=options, evidence=evidence)
+
+
+def _run_real_om_from_scaffold(
+    scaffold: Any,
+    lowered: Any,
+    *,
+    options: RealExternalDriverOptions,
+    evidence: Mapping[str, Any],
+) -> Any:
     if not _module_available("OMPython"):
         _missing_runtime("OMPython is not importable in this environment.", options, evidence)
 
@@ -79,6 +95,31 @@ def run_real_from_scaffold(
     try:
         return scaffold.run(
             om_runner=_make_real_om_runner(package_mo=package_mo, options=options),
+            build_dataset=options.build_dataset,
+            build_exports=options.build_exports,
+        )
+    except RealExternalDriverSkip as exc:
+        raise RealExternalDriverSkip(str(exc), evidence={**evidence, **exc.evidence}) from exc
+
+
+def _run_real_fmu_from_scaffold(
+    scaffold: Any,
+    lowered: Any,
+    *,
+    options: RealExternalDriverOptions,
+    evidence: Mapping[str, Any],
+) -> Any:
+    if not _module_available("fmpy"):
+        _missing_runtime("FMPy is not importable in this environment.", options, evidence)
+
+    fmu_path = _resolve_declared_fmu_path(lowered)
+    evidence = {**evidence, "FMU": str(fmu_path)}
+    if not fmu_path.is_file():
+        _missing_runtime(f"FMU file not found: {fmu_path}", options, evidence)
+
+    try:
+        return scaffold.run(
+            fmu_runner=_make_real_fmu_runner(options=options),
             build_dataset=options.build_dataset,
             build_exports=options.build_exports,
         )
@@ -163,6 +204,16 @@ def _make_real_om_runner(
     return _real_om_runner
 
 
+def _make_real_fmu_runner(
+    *,
+    options: RealExternalDriverOptions,
+):
+    def _real_fmu_runner(fmu_path: str | Path, **kwargs: Any) -> Any:
+        return _run_real_fmu_request(fmu_path, options=options, **kwargs)
+
+    return _real_fmu_runner
+
+
 def _run_real_om_request(
     request: OMSimulationRequest,
     *,
@@ -202,15 +253,43 @@ def _run_real_om_request(
         backend.close()
 
 
+def _run_real_fmu_request(
+    fmu_path: str | Path,
+    *,
+    options: RealExternalDriverOptions,
+    **kwargs: Any,
+) -> Any:
+    _ = options
+    resolved_fmu_path = _resolve_fmu_path(fmu_path)
+    if not resolved_fmu_path.is_file():
+        raise RealExternalDriverSkip(f"FMU file not found: {resolved_fmu_path}")
+    return run_fmu_external(resolved_fmu_path, **kwargs)
+
+
 def _resolve_declared_package_path(lowered: Any) -> Path:
     model = getattr(lowered, "model", None)
     return _resolve_package_path(getattr(model, "package_path", None))
+
+
+def _resolve_declared_fmu_path(lowered: Any) -> Path:
+    model = getattr(lowered, "model", None)
+    fmu_path = getattr(model, "fmu_path", None)
+    if fmu_path is None:
+        raise RealExternalDriverSkip("FMU path is not declared by the external descriptor.")
+    return _resolve_fmu_path(fmu_path)
 
 
 def _resolve_package_path(package_path: str | Path | None) -> Path:
     if package_path is None:
         return cybsim_package_mo().resolve()
     path = Path(package_path).expanduser()
+    if path.is_absolute():
+        return path.resolve()
+    return (project_root() / path).resolve()
+
+
+def _resolve_fmu_path(fmu_path: str | Path) -> Path:
+    path = Path(fmu_path).expanduser()
     if path.is_absolute():
         return path.resolve()
     return (project_root() / path).resolve()
@@ -288,6 +367,7 @@ def _base_evidence(
     variable = variables[0] if variables else None
     evidence: dict[str, Any] = {
         "SPEC": str(getattr(scaffold, "SPEC_PATH", "<unknown>")),
+        "BACKEND": _backend_value(lowered),
         "MODEL_CLASS": getattr(model, "model_class", None),
         "MODEL_KNOWLEDGE_ID": getattr(model, "model_knowledge_id", None),
         "VARIABLE": getattr(variable, "source", None),
@@ -297,9 +377,19 @@ def _base_evidence(
     package_path = getattr(model, "package_path", None)
     if package_path is not None:
         evidence["PACKAGE"] = str(_resolve_package_path(package_path))
+    fmu_path = getattr(model, "fmu_path", None)
+    if fmu_path is not None:
+        evidence["FMU"] = str(_resolve_fmu_path(fmu_path))
     if result is not None:
         evidence.update(_result_evidence(result, variable=variable))
     return {key: value for key, value in evidence.items() if value is not None}
+
+
+def _backend_value(lowered: Any) -> str | None:
+    model = getattr(lowered, "model", None)
+    backend = getattr(model, "backend", None)
+    value = getattr(backend, "value", backend)
+    return None if value is None else str(value)
 
 
 def _parameter_override_text(overrides: Any) -> str | None:
@@ -319,9 +409,14 @@ def _result_evidence(result: Any, *, variable: Any | None) -> Mapping[str, Any]:
     provenance = getattr(outcome, "provenance", {}) or {}
 
     evidence: dict[str, Any] = {"N_TIMES": len(times)}
+    backend_name = getattr(outcome, "backend_name", None)
+    if backend_name is not None:
+        evidence["BACKEND_NAME"] = backend_name
     if selected_values:
         evidence["FIRST_VALUE"] = selected_values[0]
         evidence["LAST_VALUE"] = selected_values[-1]
+    if provenance.get("fmu_path"):
+        evidence["FMU"] = provenance["fmu_path"]
     if provenance.get("result_file"):
         evidence["RESULT_FILE"] = provenance["result_file"]
     if provenance.get("working_directory"):

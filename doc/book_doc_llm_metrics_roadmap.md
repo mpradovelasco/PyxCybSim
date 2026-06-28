@@ -18,7 +18,19 @@ The roadmap intentionally separates source declarations, generated artifacts, us
 
 ---
 
-## 1. Global objective
+## 1. Current context, assumptions, and target capability
+
+### Current context and assumptions
+
+- This is a documentation, prompt-maintenance, tutorial-path, metrics-book, and validation roadmap. It is not a runtime implementation request.
+- The source-of-truth planning artifact is this roadmap: `doc/book_doc_llm_metrics_roadmap.md`.
+- The roadmap must remain aligned with `.github/prompts/action-plan-roadmap.prompt.md` and must be executed through `.github/prompts/action-execute-roadmap-phases.prompt.md` unless a later user request explicitly changes the workflow.
+- The user's tutorial path moves are authoritative, but every implementation phase must verify paths from disk before editing.
+- Phase 0 is the first executable phase. It is a read-only audit except for updating this roadmap with findings and the next implementation prompt.
+- Later phases may edit documentation, prompt files, tests, tooling, notebooks, generated tutorial artifacts, and book sources only within the explicit phase scope.
+- Exact chapter numbers, prompt inventories, test filenames, and tutorial file names must be discovered from the current repository state, not inferred from this document.
+
+### Target capability
 
 Bring the repository and the book into a consistent post-roadmap state after recent external `.experimentspec` and tutorial reorganizations.
 
@@ -49,6 +61,51 @@ The work has six functional objectives:
    - semi-NCA `VCLz` method and related tests/contract.
 
 The final state must be validated by focused tests, tutorial checks, notebook checks where applicable, and full book compilation.
+
+### Non-goals
+
+- Do not change scientific model semantics, `.modelspec` semantics, `.experimentspec` grammar, solver behavior, dose/event semantics, dataset schemas, or metric definitions unless a later phase explicitly identifies and accepts a real implementation defect.
+- Do not edit generated scaffolds or generated notebooks when the declarative source or generator is the true source of change.
+- Do not merge external-runtime policy into declarative specifications or regenerable scaffolds.
+- Do not turn documentation cleanup into deletion of historical design knowledge; archive or consolidate instead.
+- Do not claim real OpenModelica/FMU, notebook, metrics, or book evidence unless the corresponding saved-file validation command completed successfully.
+- Do not broaden this roadmap into unrelated package restructuring, dependency changes, or public API redesign.
+
+### Affected layers and files
+
+Primary affected layers:
+
+- OpenModelica/FMU/external model layer: tutorial examples, generated scaffolds, user-owned real-runtime drivers, external tutorial validation.
+- Declarative experiment specs: `.experimentspec` tutorial sources and generated runner/notebook documentation.
+- Tests, notebooks, documentation, and tooling: tutorial path tests, prompt files, guides, book source, notebook portability checks, and agent validation wrappers.
+- Metrics/R/PKNCA-adjacent documentation: book description of sampled profile moments, adaptive tails, IV bolus origin handling, and semi-NCA `VCLz`.
+- LLM/tooling documentation: `core/llm/`, `.github/prompts/*.prompt.md`, and human/agent guides under `doc/`.
+
+Source-of-truth artifacts:
+
+- `.experimentspec` files for experiment declarations.
+- Generator scripts under `scripts/` and shared runtime helpers under `core/models_mo/`.
+- Metrics implementation and tests under `core/metrics/` and `tests/`.
+- Book sources under `DocSources/`.
+- Prompt files under `.github/prompts/`.
+- Human/agent guides under `doc/`.
+
+Generated or derived artifacts:
+
+- Generated tutorial scaffolds and notebooks.
+- Generated/user-owned real-runtime driver templates after initial creation.
+- Compiled book outputs.
+- Validation logs under `notes/agent-runs/YYYY-MM-DD/`.
+
+### Architectural contract
+
+- Preserve the separation between declarative source, generated scaffold, user-owned real-runtime driver, notebook/tutorial artifact, datasets/export, metrics, book source, and validation tooling.
+- Preserve `.experimentspec` as the declarative experiment source. Generated scaffolds remain regenerable and policy-free.
+- Preserve real-runtime drivers as user-owned artifacts that may contain local runtime policy, selected evidence variables, plotting, and tutorial exposition.
+- Preserve shared real-runtime behavior in `core/models_mo/external_real_driver.py`; do not duplicate runtime logic into every tutorial.
+- Preserve metrics definitions from `core/metrics/moments.py` and describe them from implementation and tests rather than inventing pharmacokinetic assumptions.
+- Preserve the prompt-file layering: base instructions, dominant `flow-*` prompt, optional artifact prompt, and action prompt.
+- Preserve validation authority: only saved-file commands through canonical wrappers or the documented LaTeX route count as final evidence.
 
 ---
 
@@ -163,6 +220,23 @@ Never claim real-runtime evidence from fake-first validation.
 | 7 | Planned | Update metrics chapter for `moments.py` improvements | metrics/book/tests |
 | 8 | Planned | Full book compilation and cross-layer validation | final validation |
 | 9 | Planned | Handoff report and roadmap closure | session transfer |
+
+### 3.1 Phase execution contract
+
+For each phase, the local phase section below defines objective, scope, editable files, read-only context, implementation tasks, validation commands, and acceptance criteria. The following cross-phase contract fills the remaining `/action-plan-roadmap` requirements and must be preserved when the roadmap is updated:
+
+| Phase | Rationale | Public/internal contracts | Main risks and mitigations | Dependencies |
+|---:|---|---|---|---|
+| 0 | Avoid editing against stale paths or guessed chapter/test names. | Read-only audit; this roadmap is the only editable artifact. | Risk: incomplete inventory. Mitigation: use both filesystem listing and `rg` searches across code, docs, prompts, notebooks, and book sources. | None. |
+| 1 | Prevent confusion between generated scaffolds and user-owned real-runtime drivers. | No runtime behavior change unless a documented mismatch is explicitly accepted; driver ownership language must match generator behavior. | Risk: misclassifying customized drivers. Mitigation: compare current drivers with generated output or generator source before documenting. | Phase 0 path and file inventory. |
+| 2 | Restore references after external tutorial relocation. | Preserve `.experimentspec` sources, runtime semantics, and fake-first versus real-runtime evidence boundaries. | Risk: manually editing regenerable scaffolds. Mitigation: regenerate from source when regeneration is the correct mechanism and record commands. | Phase 0 inventory; Phase 1 ownership clarification if driver docs are touched. |
+| 3 | Restore references after `specchap/` relocation. | Preserve experiment declarations, generated runner semantics, dataset exports, and notebook-generation contracts. | Risk: stale tests or path-only failures mistaken for code regressions. Mitigation: classify failures before changing code. | Phase 0 inventory. |
+| 4 | Keep `doc/` useful without losing historical design knowledge. | Archive or consolidate; do not delete design knowledge irreversibly. | Risk: archiving active reference material. Mitigation: classify each file with code/test/book evidence. | Phase 0 doc inventory. |
+| 5 | Add a coherent final LLM chapter without overstating current LLM maturity. | Book source changes must follow local LaTeX prompt; `core/llm/` claims must be evidence-backed. | Risk: speculative claims. Mitigation: distinguish current seed capabilities from future AI-model integration. | Phase 0 book and `core/llm` inventory; Phase 4 guide cleanup when relevant. |
+| 6 | Fill prompt-file gaps for the current `.experimentspec` and notebook architecture. | Prompt files must scope workflows and avoid duplicating global instructions. | Risk: prompt proliferation or contradictory guidance. Mitigation: audit existing prompts first and add only missing concrete workflows. | Phase 0 prompt inventory; Phase 5 LLM chapter context. |
+| 7 | Align metrics chapter with implemented sampled-profile behavior. | Preserve current `moments.py` definitions and test-backed assumptions. | Risk: adding unsupported PK claims. Mitigation: inspect implementation and tests before editing book text. | Phase 0 metrics chapter/test inventory. |
+| 8 | Provide integrated evidence after all documentation, prompt, tutorial, and book changes. | Validation evidence must state static, sandbox, fake-first, real-runtime, notebook, or book-compilation class. | Risk: optional runtime unavailable. Mitigation: preflight external runtimes and report skips separately from fake-first evidence. | Phases 1-7 complete or explicitly blocked. |
+| 9 | Leave a durable closure artifact for future sessions. | Handoff must include changed files, commands, exit codes, logs, risks, and deferred work. | Risk: hidden context. Mitigation: write a self-contained note under `notes/session-compress/`. | Phase 8 validation results. |
 
 ---
 
@@ -961,7 +1035,28 @@ At the end of each phase, the agent must:
 
 ---
 
-## 15. Current implementation prompt — Phase 0
+## 15. Recommended first implementation phase
+
+Recommended first implementation phase: **Phase 0 - Repository audit and path inventory**.
+
+Phase 0 is intentionally read-only except for updating this roadmap. It is the necessary first phase because later edits depend on verified tutorial paths, exact book chapter paths, prompt inventory, metrics tests, LLM module state, and `doc/pyxcybsim_*.md` classifications.
+
+Do not skip directly to Phase 1 unless Phase 0 has already been completed and this roadmap records the audit table, validation evidence, and a Phase 1 prompt based on actual paths discovered from disk.
+
+---
+
+## 16. Roadmap execution handoff
+
+- Recommended executor prompt file: `.github/prompts/action-execute-roadmap-phases.prompt.md`.
+- Default execution mode: `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+- First implementation phase prompt: use the `Current implementation prompt - Phase 0` section below.
+- This planning/roadmap maintenance prompt must not implement runtime, tutorial, prompt-file, book, metrics, or code changes outside the roadmap itself.
+- Automatic continuation across phases requires `.github/prompts/action-execute-roadmap-phases.prompt.md` and an explicit `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`.
+- After each phase, replace the current implementation prompt with the next phase prompt and preserve the execution mode unless the user explicitly changes it.
+
+---
+
+## 17. Current implementation prompt — Phase 0
 
 Use this prompt for the next agent run.
 
@@ -977,16 +1072,16 @@ Read and follow:
 - .github/prompts/module-review-python.prompt.md
 - doc/guia_operativa_agentes_pyxcybsim.md
 - doc/guia_prompt_files_copilot_codex.md
-- doc/pyxcybsim_docs_llm_metrics_roadmap.md
+- doc/book_doc_llm_metrics_roadmap.md
 
 Task:
-Implement Phase 0 of doc/pyxcybsim_docs_llm_metrics_roadmap.md as a read-only audit.
+Implement Phase 0 of doc/book_doc_llm_metrics_roadmap.md as a read-only audit.
 
 Goal:
 Build a precise inventory after the user's path reorganizations before editing files.
 
 Do not edit files except:
-- doc/pyxcybsim_docs_llm_metrics_roadmap.md, to record the audit findings and the Phase 1 prompt.
+- doc/book_doc_llm_metrics_roadmap.md, to record the audit findings and the Phase 1 prompt.
 
 Audit requirements:
 1. Locate the external tutorial examples now under:
@@ -1010,7 +1105,7 @@ Suggested commands:
 - conda run --no-capture-output -n om_env python tools/agent/env_check.py
 
 Completion requirements:
-- Update doc/pyxcybsim_docs_llm_metrics_roadmap.md with the audit table.
+- Update doc/book_doc_llm_metrics_roadmap.md with the audit table.
 - Mark Phase 0 completed or blocked.
 - Move Phase 1 to ready to implement.
 - Add a concrete Phase 1 prompt using the actual paths discovered.

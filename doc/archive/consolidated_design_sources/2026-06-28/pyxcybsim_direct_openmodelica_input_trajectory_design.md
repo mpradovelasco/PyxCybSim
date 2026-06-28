@@ -22,7 +22,7 @@ Direct OM behavior.
 Phase 3 adds:
 
 ```text
-doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
+doc/design/pyxcybsim_active_design_notes.md
 ```
 
 The design keeps the stable Direct OM batch policy sequential and rejects
@@ -200,7 +200,7 @@ using those parameters.
 The real-consumption bridge is designed separately in:
 
 ```text
-doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
+doc/design/pyxcybsim_active_design_notes.md
 ```
 
 That design recommends a Phase 2B prototype before parallel-safety work:

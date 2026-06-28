@@ -232,12 +232,12 @@ All six tutorial examples are already V1.0 and should remain active:
 
 | File | Version | Recommendation |
 |---|---:|---|
-| `experiments/tutorial/01_lti_fixed_dose_datasets.experimentspec` | `1.0` | Keep active. |
-| `experiments/tutorial/02_lti_population_iov_summary.experimentspec` | `1.0` | Keep active. |
-| `experiments/tutorial/03_dynamic_nonlinear_baseline.experimentspec` | `1.0` | Keep active. |
-| `experiments/tutorial/04_dynamic_population_residual_summary.experimentspec` | `1.0` | Keep active. |
-| `experiments/tutorial/05_dynamic_exports_pknca_nonmem.experimentspec` | `1.0` | Keep active. |
-| `experiments/tutorial/06_safe_population_expressions.experimentspec` | `1.0` | Keep active. |
+| `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec` | `1.0` | Keep active. |
+| `experiments/tutorial/specchap/02_lti_population_iov_summary.experimentspec` | `1.0` | Keep active. |
+| `experiments/tutorial/specchap/03_dynamic_nonlinear_baseline.experimentspec` | `1.0` | Keep active. |
+| `experiments/tutorial/specchap/04_dynamic_population_residual_summary.experimentspec` | `1.0` | Keep active. |
+| `experiments/tutorial/specchap/05_dynamic_exports_pknca_nonmem.experimentspec` | `1.0` | Keep active. |
+| `experiments/tutorial/specchap/06_safe_population_expressions.experimentspec` | `1.0` | Keep active. |
 
 ### Legacy examples under `experiments/experiment_specs/`
 

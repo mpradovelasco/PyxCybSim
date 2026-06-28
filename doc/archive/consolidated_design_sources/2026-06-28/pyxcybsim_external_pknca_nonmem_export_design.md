@@ -651,7 +651,7 @@ Recommended next phase: Phase 27 — External .experimentspec Integration Design
 ## Phase 27 External .experimentspec Cross-Reference
 
 Phase 27 designed future external `.experimentspec` binding in
-`doc/pyxcybsim_external_experimentspec_integration_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 For PKNCA/NONMEM exports, the relevant Phase 27 decision is that declarative
 external specs should bind to `ExternalPKNCAExportSpec` and

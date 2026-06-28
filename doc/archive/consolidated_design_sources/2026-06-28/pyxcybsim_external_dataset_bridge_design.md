@@ -518,7 +518,7 @@ Remaining debt:
 
 ## Phase 21 Analysis Design Note
 
-Phase 21 added `doc/pyxcybsim_external_timeseries_analysis_design.md` as the
+Phase 21 added `doc/design/pyxcybsim_active_design_notes.md` as the
 downstream analysis design for bridged external tables.
 
 The dataset bridge remains the required semantic boundary. Future external

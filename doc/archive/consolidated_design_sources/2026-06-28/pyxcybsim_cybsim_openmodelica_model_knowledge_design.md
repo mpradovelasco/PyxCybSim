@@ -102,12 +102,12 @@ Related but separate layers:
 Phase 12 editable files are documentation only:
 
 ```text
-doc/pyxcybsim_cybsim_openmodelica_model_knowledge_design.md
-doc/pyxcybsim_external_layer_vnext_roadmap.md
-doc/pyxcybsim_external_layer_future_technical_debt.md
-doc/pyxcybsim_external_layer_documentation_index.md
-doc/pyxcybsim_external_layer_book_integration.md
-doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_layer_book_integration.md
+doc/design/pyxcybsim_active_design_notes.md
 ```
 
 Likely Phase 13 implementation files, if this design is accepted:

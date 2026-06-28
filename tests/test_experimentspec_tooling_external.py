@@ -26,7 +26,9 @@ EXTERNAL_DEMO = (
     / "fake_first"
     / "external_experimentspec_single_run_demo.py"
 )
-EXTERNAL_OM_REAL_DEMO = ROOT / "experiments" / "tutorial" / "external_om_bicmpk_real_demo.py"
+EXTERNAL_OM_REAL_DEMO = (
+    ROOT / "experiments" / "tutorial" / "bicmpk" / "external_om_bicmpk_real_demo.py"
+)
 TASKS_JSON = ROOT / ".vscode" / "tasks.json"
 
 

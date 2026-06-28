@@ -166,12 +166,12 @@ Book front matter:
 Current active `.experimentspec` book chapter paths appear correct:
 
 - `DocSources/chapters/11_experimentspec_dsl.tex` references
-  `experiments/tutorial/01_lti_fixed_dose_datasets.experimentspec`,
+  `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`,
   the matching generated `.py`, and the matching `.ipynb`.
 - The same chapter describes the V1.0 tutorial set under
-  `experiments/tutorial/`.
-- Tutorial `.experimentspec` files under `experiments/tutorial/` all declare
-  `VERSION: 1.0`.
+  `experiments/tutorial/specchap/`.
+- Tutorial `.experimentspec` files under `experiments/tutorial/specchap/` all
+  declare `VERSION: 1.0`.
 - `experiments/experiment_specs/` no longer exists.
 - `experiments/archive/experiment_specs_legacy/` exists and contains the
   archived legacy examples.
@@ -360,4 +360,3 @@ Expected validation interpretation:
 - `git status --short` should show this report as the only intentional created
   file, plus any pre-existing repository state that was already present before
   this audit.
-

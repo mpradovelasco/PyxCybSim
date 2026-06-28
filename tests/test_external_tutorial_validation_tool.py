@@ -30,18 +30,18 @@ def test_real_runtime_plan_includes_real_declarative_and_smoke_tutorials() -> No
     by_name = {item.name: item for item in plan}
 
     assert by_name["external_fmu_ryu2022_real_demo"].path == (
-        "experiments/tutorial/external_fmu_ryu2022_real_demo.py"
+        "experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py"
     )
     assert by_name["external_fmu_ryu2022_real_demo"].runtime == "real-fmu"
     assert by_name["external_fmu_ryu2022_real_demo"].artifacts == (
-        "experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb",
+        "experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb",
     )
     assert by_name["external_om_bicmpk_real_demo"].path == (
-        "experiments/tutorial/external_om_bicmpk_real_demo.py"
+        "experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py"
     )
     assert by_name["external_om_bicmpk_real_demo"].runtime == "real-openmodelica"
     assert by_name["external_om_bicmpk_real_demo"].artifacts == (
-        "experiments/tutorial/external_om_bicmpk_real_demo.ipynb",
+        "experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb",
     )
     assert by_name["direct_om_combitimetable_wrapper_demo"].path == (
         "experiments/tutorial/direct_om_combitimetable_wrapper_demo.py"
@@ -103,7 +103,7 @@ def test_summary_schema_records_runtime_logs_skips_artifacts_and_preflight() -> 
         skip_reason="preflight failed",
         runtime="real-fmu",
         description="Real runtime tutorial.",
-        artifacts=("experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb",),
+        artifacts=("experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb",),
     )
 
     summary = tool.summarize_results(
@@ -119,7 +119,7 @@ def test_summary_schema_records_runtime_logs_skips_artifacts_and_preflight() -> 
     assert payload["log_path"] == "notes/agent-runs/preflight.log"
     assert payload["skip_reason"] == "preflight failed"
     assert tuple(payload["artifacts"]) == (
-        "experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb",
+        "experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb",
     )
     assert summary["preflight"] == {
         "exit_code": 1,
@@ -262,5 +262,5 @@ def test_real_runtime_preflight_failure_skips_commands_and_records_evidence(
         item for item in summary["results"] if item["name"] == "external_fmu_ryu2022_real_demo"
     )
     assert tuple(fmu_result["artifacts"]) == (
-        "experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb",
+        "experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb",
     )

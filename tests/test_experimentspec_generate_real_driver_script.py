@@ -18,8 +18,8 @@ from scripts.experimentspec_generate_real_driver import (
 pytestmark = pytest.mark.sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
-OM_SPEC = ROOT / "experiments" / "tutorial" / "external_om_bicmpk_single_run.experimentspec"
-FMU_SPEC = ROOT / "experiments" / "tutorial" / "external_fmu_ryu2022_single_run.experimentspec"
+OM_SPEC = ROOT / "experiments" / "tutorial" / "bicmpk" / "external_om_bicmpk_single_run.experimentspec"
+FMU_SPEC = ROOT / "experiments" / "tutorial" / "ryu2022" / "external_fmu_ryu2022_single_run.experimentspec"
 
 
 INTERNAL_SPEC_TEXT = """\

@@ -6,10 +6,10 @@ Active-planning note: this document is historical traceability plus broad
 implementation roadmap for the closed external-layer cycle and vNext kickoff.
 It is not the active current-next-phase authority. For current planning after
 External Layer vNext Phase 11O, read
-`doc/pyxcybsim_external_layer_documentation_index.md`,
-`doc/pyxcybsim_external_layer_vnext_roadmap.md`,
-`doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`, and
-`doc/pyxcybsim_external_layer_future_technical_debt.md`. The current
+`doc/design/pyxcybsim_active_design_notes.md`,
+`doc/design/pyxcybsim_active_design_notes.md`,
+`doc/design/pyxcybsim_active_design_notes.md`, and
+`doc/design/pyxcybsim_active_design_notes.md`. The current
 recommended next phase is Phase 12 - CybSim/OpenModelica Model Knowledge
 Design.
 
@@ -404,7 +404,7 @@ systems, including CybSim population wrappers, without pharmacometric
 assumptions.
 
 Status: designed in
-`doc/pyxcybsim_external_population_ensemble_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 May implement:
 
@@ -498,7 +498,7 @@ Implementation note:
 Objective: design an explicit dataset/table bridge from external outcomes and
 external batch results to PyxCybSim-compatible tabular time-series artifacts.
 
-Status: designed in `doc/pyxcybsim_external_dataset_bridge_design.md`.
+Status: designed in `doc/design/pyxcybsim_active_design_notes.md`.
 
 May implement:
 
@@ -638,7 +638,7 @@ Objective: design a generic external time-series analysis layer that consumes
 bridged external dataset artifacts without treating external runs as internal
 scenario results.
 
-Status: designed in `doc/pyxcybsim_external_timeseries_analysis_design.md`.
+Status: designed in `doc/design/pyxcybsim_active_design_notes.md`.
 
 May implement:
 
@@ -811,7 +811,7 @@ Objective: audit the notebook-local direct OpenModelica execution pattern and
 design a first-class external runtime path for Modelica/CybSim classes that do
 not yet have FMU artifacts.
 
-Status: designed in `doc/pyxcybsim_direct_openmodelica_runtime_design.md`.
+Status: designed in `doc/design/pyxcybsim_active_design_notes.md`.
 
 May implement in the next phase:
 
@@ -979,7 +979,7 @@ Objective: design the next direct OM metadata/result-extraction layer before
 any prototype.
 
 Status: designed in
-`doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 Design only. Cover:
 
@@ -1075,7 +1075,7 @@ tables, `CombiTimeTable`, external files, or model changes. They must not be
 prototyped before this design phase.
 
 Status: designed in
-`doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 Phase 22I recommends continuing directly to Phase 23 rather than inserting a
 direct OM batch/input prototype before population design. The design concludes
@@ -1103,7 +1103,7 @@ Must not implement:
 - scenario conversion;
 - `.experimentspec` support.
 
-Status: designed in `doc/pyxcybsim_external_stochastic_population_design.md`.
+Status: designed in `doc/design/pyxcybsim_active_design_notes.md`.
 
 Phase 23 recommends continuing directly to Phase 24 rather than inserting a
 direct OM batch/input prototype first. The design concludes that stochastic
@@ -1210,7 +1210,7 @@ Must not implement:
 Objective: design optional external export shapes for PKNCA/NONMEM-facing
 tables without implementing those integrations.
 
-Status: designed in `doc/pyxcybsim_external_pknca_nonmem_export_design.md`.
+Status: designed in `doc/design/pyxcybsim_active_design_notes.md`.
 
 Design note:
 
@@ -1293,7 +1293,7 @@ external contracts while preserving the boundary that external execution
 remains external.
 
 Status: designed in
-`doc/pyxcybsim_external_experimentspec_integration_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 Design outcome:
 
@@ -1594,8 +1594,8 @@ register under `doc/`.
 
 Added documentation:
 
-- `doc/pyxcybsim_external_layer_book_integration.md`;
-- `doc/pyxcybsim_external_layer_future_technical_debt.md`.
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_layer_book_integration.md`;
+- `doc/design/pyxcybsim_active_design_notes.md`.
 
 The book integration handoff covers:
 
@@ -1688,7 +1688,7 @@ Blocking debt before Phase 32:
 Non-blocking debt carried past Phase 31:
 
 - all items listed in
-  `doc/pyxcybsim_external_layer_future_technical_debt.md`.
+  `doc/design/pyxcybsim_active_design_notes.md`.
 
 ### Phase 32: Final External Layer Audit and Cleanup
 
@@ -1699,7 +1699,7 @@ Status: implemented as the final external-layer audit and handoff.
 
 Added:
 
-- `doc/pyxcybsim_external_layer_final_handoff_report.md`.
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_layer_final_handoff_report.md`.
 
 May implement:
 
@@ -1780,7 +1780,7 @@ Current cycle status: closed after Phase 32.
 
 The next external-layer cycle starts after the closed Phases 22F-32 baseline.
 The focused vNext roadmap is documented in
-`doc/pyxcybsim_external_layer_vnext_roadmap.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 The recommended vNext order is:
 
@@ -1813,7 +1813,7 @@ The recommended vNext order is:
 
 Phase 6 completion update:
 
-- `doc/pyxcybsim_external_stochastic_population_design.md` now records the
+- `doc/design/pyxcybsim_active_design_notes.md` now records the
   real stochastic execution design for already materialized external
   populations;
 - the design keeps materialization immutable and places execution after
@@ -1836,7 +1836,7 @@ Phase 7 completion update:
 
 Phase 8 completion update:
 
-- `doc/pyxcybsim_external_pknca_nonmem_export_design.md` now records the
+- `doc/design/pyxcybsim_active_design_notes.md` now records the
   optional R/PKNCA execution bridge design over existing table-only
   `ExternalPKNCAExportArtifact` inputs;
 - the design keeps `pknca_concentration.csv`, `pknca_dose.csv`, metadata,
@@ -1905,12 +1905,12 @@ Blocking debt before later prototype phases is feature-specific:
   declaratively.
 
 Non-blocking debt remains documented in
-`doc/pyxcybsim_external_layer_future_technical_debt.md`: timeout hardening,
+`doc/design/pyxcybsim_active_design_notes.md`: timeout hardening,
 optional real backend smoke coverage, broader export/orchestration hardening,
 and PyFMI environment availability as long as PyFMI remains non-production.
 
 The Phase 1 design deliverable is
-`doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md`. It addresses
+`doc/design/pyxcybsim_active_design_notes.md`. It addresses
 direct OM input trajectories without adding runtime code, direct OM parallel
 execution, real stochastic execution, R/PKNCA execution, NONMEM execution,
 PyFMI production support, or new `.experimentspec` syntax.
@@ -1932,7 +1932,7 @@ the current vNext block introduces a newer external `.experimentspec` version
 or expands VERSION 1.1+ syntax for input trajectories or real execution.
 
 Phase 1B adds
-`doc/pyxcybsim_external_experimentspec_runner_semantics.md`. It clarifies that
+`doc/design/pyxcybsim_active_design_notes.md`. It clarifies that
 external VERSION 1.1 runner injection is the model execution hook, current
 `dose_tables` are explicit dose/event data for downstream table-only
 PKNCA/NONMEM exports, and future input trajectories are the planned mechanism

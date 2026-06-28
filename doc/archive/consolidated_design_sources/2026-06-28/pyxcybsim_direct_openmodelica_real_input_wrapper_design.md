@@ -408,7 +408,7 @@ Parallel-Safety Design.
 Phase 3 adds:
 
 ```text
-doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
+doc/design/pyxcybsim_active_design_notes.md
 ```
 
 The design treats wrapper/table cases as runtime-active filesystem users.

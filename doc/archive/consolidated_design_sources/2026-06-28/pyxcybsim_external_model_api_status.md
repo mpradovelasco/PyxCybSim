@@ -7,10 +7,10 @@ Active-planning note: this document is an implementation/API status reference
 for the external model layer. It is not the active vNext roadmap. Historical
 "recommended next phase" lists in this file are preserved for traceability;
 current planning is governed by
-`doc/pyxcybsim_external_layer_documentation_index.md`,
-`doc/pyxcybsim_external_layer_vnext_roadmap.md`,
-`doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`, and
-`doc/pyxcybsim_external_layer_future_technical_debt.md`.
+`doc/design/pyxcybsim_active_design_notes.md`,
+`doc/design/pyxcybsim_active_design_notes.md`,
+`doc/design/pyxcybsim_active_design_notes.md`, and
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 ## Status
 
@@ -44,13 +44,13 @@ scenario result objects.
 Phase 13 formalizes this as a long-lived boundary rather than a temporary gap:
 external workflows are first-class external contracts by default.
 Phase 16 adds the design-only population/ensemble boundary in
-`doc/pyxcybsim_external_population_ensemble_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 Phase 18 accepts a narrow future dataset/table bridge, documented in
-`doc/pyxcybsim_external_dataset_bridge_design.md`, from external outcomes or
+`doc/design/pyxcybsim_active_design_notes.md`, from external outcomes or
 external batch results to PyxCybSim-compatible tabular time-series artifacts.
 It does not approve conversion into internal scenario execution objects.
 Phase 21 designs the future external time-series analysis layer in
-`doc/pyxcybsim_external_timeseries_analysis_design.md`. That analysis layer
+`doc/design/pyxcybsim_active_design_notes.md`. That analysis layer
 must consume bridged tables or `ExternalBridgedDatasetArtifact`, not raw
 external outcomes, batches, or internal scenario result objects.
 
@@ -388,7 +388,7 @@ The external model layer still deliberately excludes:
 ## Standalone Workflow Direction
 
 Phase 13 adds the standalone workflow roadmap in
-`doc/pyxcybsim_external_model_standalone_workflow_roadmap.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 The key decision is that external Modelica/FMU/CybSim runs should grow their own
 run-cases-like workflow under `core.models_mo` before any optional bridge to
@@ -449,7 +449,7 @@ contracts.
 Historical note: this list records the standalone-external sequence from the
 old cycle. Many entries are now implemented or superseded by vNext planning.
 For the active current next phase, use
-`doc/pyxcybsim_external_layer_documentation_index.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 The remaining roadmap is now standalone-external first:
 
@@ -458,39 +458,39 @@ The remaining roadmap is now standalone-external first:
 2. Phase 15: external study/case definition layer. Implemented in
    `core.models_mo.external_study`.
 3. Phase 16: external population/ensemble design. Designed in
-   `doc/pyxcybsim_external_population_ensemble_design.md`.
+   `doc/design/pyxcybsim_active_design_notes.md`.
 4. Phase 17: external population/ensemble prototype. Implemented in
    `core.models_mo.external_population`.
 5. Phase 18: external dataset bridge design. Designed in
-   `doc/pyxcybsim_external_dataset_bridge_design.md`.
+   `doc/design/pyxcybsim_active_design_notes.md`.
 6. Phase 19: minimal external dataset bridge prototype. Implemented in
    `core.models_mo.external_dataset_bridge`.
 7. Phase 20: external dataset bridge hardening. Implemented in
    `core.models_mo.external_dataset_bridge`.
 8. Phase 21: external time-series analysis/metrics design. Designed in
-   `doc/pyxcybsim_external_timeseries_analysis_design.md`.
+   `doc/design/pyxcybsim_active_design_notes.md`.
 9. Phase 22A: minimal external time-series metrics prototype.
 10. Phase 22B: rebuild OpenModelica/FMU tutorial notebooks after the prototype
     validates the public metric artifact shape.
 11. Phase 22F: direct OM runtime tutorial migration and gated CybSim smoke.
 12. Phase 22G: direct OM runtime metadata and result extraction design.
     Designed in
-    `doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`.
+    `doc/design/pyxcybsim_active_design_notes.md`.
 13. Phase 22H: direct OM runtime metadata and result extraction prototype.
     Implemented in `core.models_mo.om_runtime`,
     `core.models_mo._om_metadata`, and `core.models_mo._om_result_files`.
 14. Phase 22I: direct OM runtime execution options, inputs, and batch design.
     Designed in
-    `doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`.
+    `doc/design/pyxcybsim_active_design_notes.md`.
 15. Phase 23: external stochastic population design.
-    Designed in `doc/pyxcybsim_external_stochastic_population_design.md`.
+    Designed in `doc/design/pyxcybsim_active_design_notes.md`.
 16. Phase 24: external stochastic population prototype. Implemented in
     `core.models_mo.external_stochastic_population`.
 17. Optional Phase 24A: direct OM sequential options/case/batch prototype.
 18. Optional Phase 24B: direct OM input trajectories / table-input design.
 19. Optional Phase 24C: direct OM input trajectories prototype, only if needed.
 20. Phase 25: external PKNCA/NONMEM export design. Designed in
-    `doc/pyxcybsim_external_pknca_nonmem_export_design.md`.
+    `doc/design/pyxcybsim_active_design_notes.md`.
 21. Phase 26: external PKNCA/NONMEM export prototype. Implemented in
     `core.models_mo.external_pk_exports`.
 22. Phase 27: external `.experimentspec` integration design.
@@ -524,7 +524,7 @@ compartment, mass-balance, linear, nonlinear, or hybrid semantics.
 
 ## Phase 16 Design Note
 
-Phase 16 added `doc/pyxcybsim_external_population_ensemble_design.md`. It
+Phase 16 added `doc/design/pyxcybsim_active_design_notes.md`. It
 defines the future neutral external population/ensemble boundary for concepts
 such as `ExternalPopulationSpec`, `ExternalSubjectSpec`,
 `ExternalCovariateSpec`, `ExternalRandomVariableSpec`, `ExternalEnsembleSpec`,
@@ -545,7 +545,7 @@ scenario types, or integrating with `.experimentspec`.
 
 ## Phase 18 Design Note
 
-Phase 18 added `doc/pyxcybsim_external_dataset_bridge_design.md`. The design
+Phase 18 added `doc/design/pyxcybsim_active_design_notes.md`. The design
 accepts a future explicit dataset/table bridge under `core.models_mo`, likely
 `external_dataset_bridge.py`, for mapping `ExternalSimulationOutcome` and
 `ExternalBatchResult` objects into PyxCybSim-compatible time-series tables. It
@@ -580,7 +580,7 @@ run metrics, add PyFMI, update notebooks, or inspect `CybSim/`.
 
 ## Phase 21 Design Note
 
-Phase 21 added `doc/pyxcybsim_external_timeseries_analysis_design.md`. The
+Phase 21 added `doc/design/pyxcybsim_active_design_notes.md`. The
 design keeps future external analysis downstream of `external_dataset_bridge`.
 Allowed inputs are `ExternalBridgedDatasetArtifact`, bridged long DataFrames,
 or bridged wide DataFrames with explicit unit and variable metadata. Proposed
@@ -700,7 +700,7 @@ results.
 
 ## Phase 22D Direct OpenModelica Runtime Design Note
 
-Phase 22D added `doc/pyxcybsim_direct_openmodelica_runtime_design.md` as an
+Phase 22D added `doc/design/pyxcybsim_active_design_notes.md` as an
 audit and design document for a future direct OpenModelica runtime path. It
 does not add production code.
 
@@ -861,7 +861,7 @@ Remaining direct OM implementation debt is still tracked separately:
 ## Phase 22G Direct OM Metadata and Result Extraction Design Note
 
 Phase 22G added
-`doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 It is a design-only phase and did not change production runtime code.
 
 The design identifies the current direct OM limitations:
@@ -913,7 +913,7 @@ integration, PyFMI support, or changes under `CybSim/`.
 ## Phase 22I Direct OM Execution Options, Inputs, and Batch Design Note
 
 Phase 22I added
-`doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 It is a design-only phase and does not change production runtime behavior.
 
 The design keeps direct OM execution single-run oriented after Phase 22H:
@@ -932,7 +932,7 @@ execution, or conversion into internal `core.scenarios` runtime objects.
 
 ## Phase 23 External Stochastic Population Design Note
 
-Phase 23 added `doc/pyxcybsim_external_stochastic_population_design.md`. It is
+Phase 23 added `doc/design/pyxcybsim_active_design_notes.md`. It is
 a design-only phase and does not change production runtime or population code.
 
 The design keeps stochastic population support backend-neutral. It defines a
@@ -979,7 +979,7 @@ that export-design phase.
 ## Phase 25 External PKNCA/NONMEM Export Design Note
 
 Phase 25 designed table-only external PKNCA/NONMEM export support in
-`doc/pyxcybsim_external_pknca_nonmem_export_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 The design recommends that Phase 26 consume bridged external long tables plus
 explicit observation-variable mappings, explicit dose/event sources, optional
@@ -1039,7 +1039,7 @@ export hardening are non-blocking for that design phase.
 ## Phase 27 External .experimentspec Integration Design Note
 
 Phase 27 designed external `.experimentspec` integration in
-`doc/pyxcybsim_external_experimentspec_integration_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 The design keeps external execution explicit and separate from the current
 internal `.experimentspec` scenario path. The current `.experimentspec`
@@ -1291,8 +1291,8 @@ public runtime API.
 
 New current documentation:
 
-- `doc/pyxcybsim_external_layer_book_integration.md`;
-- `doc/pyxcybsim_external_layer_future_technical_debt.md`.
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_layer_book_integration.md`;
+- `doc/design/pyxcybsim_active_design_notes.md`.
 
 The book integration document is the current synthesis source for external
 architecture, FMU/FMPy execution, direct OpenModelica single-run and sequential
@@ -1316,13 +1316,13 @@ runtime-object conversion.
 The mandatory Phase 31 roadmap decision is to continue to Phase 32 — Final
 External Layer Audit and Cleanup. Blocking debt before Phase 32 is none.
 Remaining future-version debt is tracked as non-blocking in
-`doc/pyxcybsim_external_layer_future_technical_debt.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 ## Phase 32 Final External Layer Audit and Cleanup Note
 
 Phase 32 adds the final handoff/status report:
 
-- `doc/pyxcybsim_external_layer_final_handoff_report.md`.
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_layer_final_handoff_report.md`.
 
 No public runtime API changes were made in Phase 32.
 
@@ -1344,5 +1344,5 @@ are not converted into internal scenario runtime objects, and external
 
 The current Phases 22F-32 external-layer development cycle is closed. Future
 work should start from
-`doc/pyxcybsim_external_layer_future_technical_debt.md` and
-`doc/pyxcybsim_external_layer_final_handoff_report.md`.
+`doc/design/pyxcybsim_active_design_notes.md` and
+`doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_layer_final_handoff_report.md`.

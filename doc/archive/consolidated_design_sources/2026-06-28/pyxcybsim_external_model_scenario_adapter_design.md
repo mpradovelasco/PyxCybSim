@@ -8,10 +8,10 @@ Phase 4 design note for CybSim/OpenModelica access.
 > External outcomes should not be converted to internal `SimResult`,
 > `ResultCase`, `FailedCase`, `RunOutcome`, `StudyPlan`, or `.experimentspec`
 > semantics unless a later explicit bridge is designed and approved. See
-> `doc/pyxcybsim_external_model_standalone_workflow_roadmap.md`.
+> `doc/design/pyxcybsim_active_design_notes.md`.
 >
 > Phase 18 update: the approved next bridge is a dataset/table bridge only,
-> documented in `doc/pyxcybsim_external_dataset_bridge_design.md`. It maps
+> documented in `doc/design/pyxcybsim_active_design_notes.md`. It maps
 > external outcomes and external batch results to explicit time-series tables;
 > it does not convert external runs into internal scenario execution objects.
 
@@ -417,7 +417,7 @@ study execution, `.experimentspec`, PyFMI, or PKNCA/NONMEM workflows.
 
 ## Phase 12 Documentation Note
 
-Phase 12 added `doc/pyxcybsim_external_model_api_status.md` as the current API
+Phase 12 added `doc/design/pyxcybsim_active_design_notes.md` as the current API
 status and stability review for the external model layer. It documents the
 intended-public `core.models_mo` APIs, optional dependency boundaries, notebook
 policy, PyFMI policy, non-goals, and technical debt before any future
@@ -428,7 +428,7 @@ introduced in Phase 12.
 ## Phase 13 Boundary Note
 
 Phase 13 added
-`doc/pyxcybsim_external_model_standalone_workflow_roadmap.md` and reframed the
+`doc/design/pyxcybsim_active_design_notes.md` and reframed the
 remaining roadmap around standalone external workflows. External Modelica, FMU,
 and CybSim systems are treated as general external DAE/dynamic systems rather
 than internal PK/PBPK/PD scenario results. Future external batch, study, and
@@ -456,7 +456,7 @@ to internal scenario structures.
 
 ## Phase 16 Design Note
 
-Phase 16 added `doc/pyxcybsim_external_population_ensemble_design.md` as a
+Phase 16 added `doc/design/pyxcybsim_active_design_notes.md` as a
 design-only boundary for future external population and ensemble declarations.
 The design keeps population concepts under the standalone `core.models_mo`
 workflow and treats subjects, members, replicates, covariates, random variables,
@@ -480,7 +480,7 @@ semantics, convert to internal scenario result types, or integrate with
 
 ## Phase 18 Design Note
 
-Phase 18 added `doc/pyxcybsim_external_dataset_bridge_design.md`. The approved
+Phase 18 added `doc/design/pyxcybsim_active_design_notes.md`. The approved
 bridge direction is a table bridge from `ExternalSimulationOutcome` or
 `ExternalBatchResult` to explicit PyxCybSim-compatible time-series artifacts.
 It requires caller-supplied mappings for variables, time, identity, units,
@@ -490,7 +490,7 @@ outcomes into `SimResult`, `ResultCase`, `FailedCase`, `RunOutcome`,
 
 ## Phase 22D Direct OpenModelica Note
 
-Phase 22D adds `doc/pyxcybsim_direct_openmodelica_runtime_design.md` as the
+Phase 22D adds `doc/design/pyxcybsim_active_design_notes.md` as the
 current design for direct OpenModelica execution. The intended direct OM path is
 parallel to the FMU path and normalizes into `ExternalSimulationOutcome` before
 using the existing dataset bridge, metrics, and export layers. It is not a

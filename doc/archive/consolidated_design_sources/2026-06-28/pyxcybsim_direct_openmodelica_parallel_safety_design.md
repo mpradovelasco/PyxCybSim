@@ -86,13 +86,13 @@ Primary layer:
 
 Documentation authorities:
 
-- `doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`;
-- `doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md`;
-- `doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md`;
-- `doc/pyxcybsim_external_layer_vnext_roadmap.md`;
-- `doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md`;
-- `doc/pyxcybsim_external_layer_future_technical_debt.md`;
-- `doc/pyxcybsim_external_layer_documentation_index.md`;
+- `doc/design/pyxcybsim_active_design_notes.md`;
+- `doc/design/pyxcybsim_active_design_notes.md`;
+- `doc/design/pyxcybsim_active_design_notes.md`;
+- `doc/design/pyxcybsim_active_design_notes.md`;
+- `doc/design/pyxcybsim_active_design_notes.md`;
+- `doc/design/pyxcybsim_active_design_notes.md`;
+- `doc/design/pyxcybsim_active_design_notes.md`;
 - `MARKED_TESTS_MANIFEST.md`.
 
 Future implementation files, if Phase 4 is accepted:

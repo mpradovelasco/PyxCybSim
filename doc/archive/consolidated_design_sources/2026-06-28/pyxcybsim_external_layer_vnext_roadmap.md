@@ -4,8 +4,8 @@ Status: vNext roadmap after External Layer vNext Phase 16 final closure audit
 and handoff.
 
 This document refines the future-version sequence from
-`doc/pyxcybsim_external_layer_final_handoff_report.md` and
-`doc/pyxcybsim_external_layer_future_technical_debt.md`.
+`doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_layer_final_handoff_report.md` and
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 ## Scope and Boundary
 
@@ -78,7 +78,7 @@ implementing runtime behavior.
 
 Deliverable:
 
-- `doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md`.
+- `doc/design/pyxcybsim_active_design_notes.md`.
 
 Must not implement:
 
@@ -134,7 +134,7 @@ Objective: clarify the current execution semantics of external VERSION 1.1
 
 Deliverable:
 
-- `doc/pyxcybsim_external_experimentspec_runner_semantics.md`.
+- `doc/design/pyxcybsim_active_design_notes.md`.
 
 Required clarifications:
 
@@ -223,7 +223,7 @@ file becomes an input actually consumed by a Modelica model.
 
 Deliverable:
 
-- `doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md`.
+- `doc/design/pyxcybsim_active_design_notes.md`.
 
 Key conclusions:
 
@@ -476,7 +476,7 @@ ownership and result-file isolation are understood.
 
 Deliverable:
 
-- `doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md`.
+- `doc/design/pyxcybsim_active_design_notes.md`.
 
 Implemented decisions:
 
@@ -526,7 +526,7 @@ Status: implemented as a documentation/contract phase.
 
 Implemented scope:
 
-- added `doc/pyxcybsim_external_model_expression_inputs_design.md`;
+- added `doc/design/pyxcybsim_active_design_notes.md`;
 - kept current external `VERSION: 1.1` behavior unchanged;
 - selected future `VERSION: 1.2` as the expression-input gate;
 - selected `EXTERNAL_INPUT_TRAJECTORIES` as the canonical first section name;
@@ -1163,7 +1163,7 @@ output names, or accept raw Modelica fragments.
 
 Implemented Phase 12 deliverable:
 
-- `doc/pyxcybsim_cybsim_openmodelica_model_knowledge_design.md` defines the
+- `doc/design/pyxcybsim_active_design_notes.md` defines the
   inert model knowledge and capability contract;
 - `CybSim/` is identified as the primary read-only source repository for
   future knowledge extraction when present;
@@ -1235,7 +1235,7 @@ branch separate from internal scenario lowering.
 
 Implemented Phase 14 deliverable:
 
-- `doc/pyxcybsim_external_experimentspec_expansion_design.md` defines the
+- `doc/design/pyxcybsim_active_design_notes.md` defines the
   accepted fake-first Phase 15 boundary;
 - current `VERSION: 1.1` behavior remains stable and `VERSION: 1.2` remains
   the gate for `EXTERNAL_INPUT_TRAJECTORIES`;
@@ -1304,14 +1304,14 @@ before Phase 16 - final closure audit and handoff.
 Status:
 
 Implemented as documentation-only expert wrapper authoring guidance. Phase 15W
-created `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md` and did
+created `doc/design/pyxcybsim_active_design_notes.md` and did
 not change runtime code, parser/IR/lowering/execution behavior, tests,
 notebooks, `.experimentspec` grammar, Modelica wrapper source, generated
 artifacts, or scientific model implementations.
 
 Deliverable:
 
-- `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md`.
+- `doc/design/pyxcybsim_active_design_notes.md`.
 
 Constraints:
 

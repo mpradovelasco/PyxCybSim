@@ -832,7 +832,7 @@ case-level metadata/provenance into an `OMSimulationRequest` before calling the
 direct OM runner.
 
 Phase 22G completed the metadata/result extraction design in
-`doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 Still deferred:
 
@@ -927,7 +927,7 @@ bundled-family convention `core/models_mo/models/fmu/<model_family>/`.
 ## Phase 22G Metadata and Result Extraction Design Note
 
 Phase 22G added the focused design document
-`doc/pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 The design keeps the current direct OM API contract intact and recommends that
 Phase 22H preserve `val(...)` as the default extraction path while introducing
@@ -1018,7 +1018,7 @@ Still deferred after Phase 22H:
 ## Phase 22I Execution Options, Inputs, and Batch Design Note
 
 Phase 22I added
-`doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 It is a design-only phase and does not change production runtime behavior.
 
 The design keeps the post-22H baseline intact:

@@ -81,17 +81,17 @@ FAKE_FIRST_TUTORIALS: tuple[TutorialCommand, ...] = (
 REAL_RUNTIME_TUTORIALS: tuple[TutorialCommand, ...] = (
     TutorialCommand(
         name="external_fmu_ryu2022_real_demo",
-        path="experiments/tutorial/external_fmu_ryu2022_real_demo.py",
+        path="experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py",
         runtime="real-fmu",
         description="Real declarative FMU .experimentspec driver for the Ryu2022 tutorial model.",
-        artifacts=("experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb",),
+        artifacts=("experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb",),
     ),
     TutorialCommand(
         name="external_om_bicmpk_real_demo",
-        path="experiments/tutorial/external_om_bicmpk_real_demo.py",
+        path="experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py",
         runtime="real-openmodelica",
         description="Real declarative Direct OpenModelica .experimentspec driver for biCmpPK.",
-        artifacts=("experiments/tutorial/external_om_bicmpk_real_demo.ipynb",),
+        artifacts=("experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb",),
     ),
     TutorialCommand(
         name="external_expression_input_trajectory_runtime_smoke",

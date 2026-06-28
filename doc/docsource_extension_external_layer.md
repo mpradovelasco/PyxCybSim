@@ -1398,7 +1398,7 @@ DocSources/main.tex
 DocSources/preamble.tex
 DocSources/macros.tex
 DocSources/chapters/11_experimentspec_dsl.tex
-doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md
+doc/design/pyxcybsim_active_design_notes.md
 core/models_mo/external_adapter.py
 core/models_mo/fmu_runtime.py
 core/models_mo/fmu_tools.py
@@ -1461,7 +1461,7 @@ Implementation tasks:
      PyxCybSim-style datasets, metrics, and export artifacts;
    - make the path comprehensible to users rather than only module-oriented.
 9. Add a practical section on programming and configuring explicit wrappers,
-   grounded in `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md`:
+   grounded in `doc/design/pyxcybsim_active_design_notes.md`:
    - why wrappers exist;
    - what a wrapper must expose;
    - how table-file parameters, table names, columns, units, result mappings,
@@ -1524,7 +1524,7 @@ Risks and mitigations:
 - The chapter may become too long.  Mitigate by keeping the main text concise
   and moving detailed walkthrough prose into the appendix.
 - Wrapper authoring can drift into implementation design.  Mitigate by using
-  `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md` as source
+  `doc/design/pyxcybsim_active_design_notes.md` as source
   material and documenting current contracts only.
 - Notebook markdown changes can create noisy diffs.  Mitigate by avoiding
   notebook edits unless a small clarification is clearly worth it.
@@ -1564,7 +1564,7 @@ DocSources/preamble.tex
 DocSources/macros.tex
 DocSources/chapters/10_modelica_integration.tex
 DocSources/chapters/11_experimentspec_dsl.tex
-doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md
+doc/design/pyxcybsim_active_design_notes.md
 core/models_mo/external_adapter.py
 core/models_mo/fmu_runtime.py
 core/models_mo/fmu_tools.py
@@ -1608,7 +1608,7 @@ Implementation summary:
   that future GUI/workbench tooling should call the same command/API surface.
 - Expanded wrapper explanation, wrapper registry purpose, and explicit wrapper
   authoring guidance based on
-  `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md`.
+  `doc/design/pyxcybsim_active_design_notes.md`.
 - Clarified the dataset bridge as the explicit conversion from external
   outcomes to analysis-ready long/wide PyxCybSim-facing tables.
 - Expanded the Chapter 10 appendix with fuller golden-example prose, tutorial
@@ -2512,7 +2512,7 @@ Read-only context:
 - DocSources/preamble.tex
 - DocSources/macros.tex
 - DocSources/chapters/11_experimentspec_dsl.tex
-- doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md
+- doc/design/pyxcybsim_active_design_notes.md
 - core/models_mo/external_adapter.py
 - core/models_mo/fmu_runtime.py
 - core/models_mo/fmu_tools.py
@@ -2555,7 +2555,7 @@ Content requirements:
   - explain what a dataset bridge is in general;
   - distinguish raw external outcome tables, bridged long/wide tables, PyxCybSim-style datasets, metrics, and export artifacts;
   - make the path comprehensible to users rather than only module-oriented.
-- Add a practical section on programming and configuring explicit wrappers, grounded in `doc/pyxcybsim_explicit_modelica_wrapper_authoring_guide.md`.
+- Add a practical section on programming and configuring explicit wrappers, grounded in `doc/design/pyxcybsim_active_design_notes.md`.
 - Extend the Chapter 10 appendix:
   - explain the golden examples in fuller prose, especially the `.py` scripts;
   - organize external tutorials so the reader sees how they cover the chapter;

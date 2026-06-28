@@ -674,7 +674,7 @@ Recommended next phase: Phase 25 — External PKNCA/NONMEM Export Design.
 ## Phase 25 Export Design Cross-Reference
 
 Phase 25 designed external PKNCA/NONMEM export support in
-`doc/pyxcybsim_external_pknca_nonmem_export_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 For stochastic populations, the relevant decision is that Phase 24
 materialization metadata may flow into future export tables through explicit
@@ -694,7 +694,7 @@ Prototype.
 ## Phase 27 External .experimentspec Cross-Reference
 
 Phase 27 designed future external `.experimentspec` binding in
-`doc/pyxcybsim_external_experimentspec_integration_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 
 The integration design treats Phase 24 stochastic population contracts as the
 external population target for future declarative specs. Future external

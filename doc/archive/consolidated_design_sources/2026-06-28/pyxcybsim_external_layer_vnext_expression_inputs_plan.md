@@ -197,7 +197,7 @@ core/models_mo/om_input_trajectories.py
 core/models_mo/om_external_runner.py
 core/models_mo/om_runtime.py
 core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
-doc/pyxcybsim_direct_om_bicmpk_dose_override_wrapper_comparison.md
+doc/design/pyxcybsim_active_design_notes.md
 tests/test_experiment_spec_parser.py
 tests/test_experiment_spec_validator.py
 tests/test_experiment_spec_external_parser.py
@@ -840,7 +840,7 @@ Likely editable files:
 core/models_mo/wrapper_generation.py
 core/models_mo/om_wrapper_registry.py
 tests/test_om_wrapper_generation.py
-doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
+doc/design/pyxcybsim_active_design_notes.md
 ```
 
 Contracts:
@@ -1139,13 +1139,13 @@ Implemented scope:
 Editable files:
 
 ```text
-doc/pyxcybsim_external_layer_vnext_roadmap.md
-doc/pyxcybsim_external_layer_future_technical_debt.md
-doc/pyxcybsim_external_layer_documentation_index.md
-doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
-doc/pyxcybsim_direct_openmodelica_input_trajectory_design.md
-doc/pyxcybsim_direct_openmodelica_real_input_wrapper_design.md
-doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
 MARKED_TESTS_MANIFEST.md
 ```
 
@@ -1295,7 +1295,7 @@ core/models_mo/om_external_runner.py
 core/models_mo/om_runtime.py
 tests/test_om_external_runner.py
 tests/test_direct_om_combitimetable_wrapper_smoke.py
-doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
+doc/design/pyxcybsim_active_design_notes.md
 MARKED_TESTS_MANIFEST.md
 ```
 
@@ -1349,7 +1349,7 @@ Convert the attached expression-input plan into a repository design document.
 Status:
 
 Closed as a design/documentation phase. X1 created
-`doc/pyxcybsim_external_model_expression_inputs_design.md`, recorded the
+`doc/design/pyxcybsim_active_design_notes.md`, recorded the
 source/AST/validation/lowering/wrapper/provenance contracts, and did not add
 parser, runtime, evaluator, wrapper-generation, or OpenModelica execution
 behavior.
@@ -1365,10 +1365,10 @@ Scope:
 Editable files:
 
 ```text
-doc/pyxcybsim_external_model_expression_inputs_design.md
-doc/pyxcybsim_external_layer_vnext_roadmap.md
-doc/pyxcybsim_external_layer_future_technical_debt.md
-doc/pyxcybsim_external_layer_documentation_index.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
 ```
 
 Contracts:
@@ -1769,10 +1769,10 @@ Implemented files:
 experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
 experiments/tutorial/external_expression_input_trajectory_wrapper_demo.ipynb
 tests/test_experiment_spec_external_input_trajectories.py
-doc/pyxcybsim_external_layer_documentation_index.md
-doc/pyxcybsim_external_layer_future_technical_debt.md
-doc/pyxcybsim_external_layer_vnext_roadmap.md
-doc/pyxcybsim_external_layer_vnext_expression_inputs_plan.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
+doc/design/pyxcybsim_active_design_notes.md
 ```
 
 Contracts:

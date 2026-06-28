@@ -16,6 +16,7 @@ pytestmark = pytest.mark.sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
 TUTORIAL_DIR = ROOT / "experiments" / "tutorial"
+SPECCHAP_DIR = TUTORIAL_DIR / "specchap"
 LATEX_CHAPTERS = (
     ROOT / "DocSources" / "chapters" / "10_modelica_integration.tex",
     ROOT / "DocSources" / "chapters" / "11_experimentspec_dsl.tex",
@@ -31,9 +32,27 @@ EXAMPLES = (
 )
 
 BOOK_FACING_TUTORIAL_ARTIFACTS = (
-    ("experiments/tutorial/01_lti_fixed_dose_datasets.experimentspec", "source-spec"),
-    ("experiments/tutorial/01_lti_fixed_dose_datasets.py", "generated-scaffold"),
-    ("experiments/tutorial/01_lti_fixed_dose_datasets.ipynb", "notebook"),
+    ("experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec", "source-spec"),
+    ("experiments/tutorial/specchap/01_lti_fixed_dose_datasets.py", "generated-scaffold"),
+    ("experiments/tutorial/specchap/01_lti_fixed_dose_datasets.ipynb", "notebook"),
+    ("experiments/tutorial/specchap/02_lti_population_iov_summary.experimentspec", "source-spec"),
+    ("experiments/tutorial/specchap/02_lti_population_iov_summary.py", "generated-scaffold"),
+    ("experiments/tutorial/specchap/02_lti_population_iov_summary.ipynb", "notebook"),
+    ("experiments/tutorial/specchap/03_dynamic_nonlinear_baseline.experimentspec", "source-spec"),
+    ("experiments/tutorial/specchap/03_dynamic_nonlinear_baseline.py", "generated-scaffold"),
+    ("experiments/tutorial/specchap/03_dynamic_nonlinear_baseline.ipynb", "notebook"),
+    (
+        "experiments/tutorial/specchap/04_dynamic_population_residual_summary.experimentspec",
+        "source-spec",
+    ),
+    ("experiments/tutorial/specchap/04_dynamic_population_residual_summary.py", "generated-scaffold"),
+    ("experiments/tutorial/specchap/04_dynamic_population_residual_summary.ipynb", "notebook"),
+    ("experiments/tutorial/specchap/05_dynamic_exports_pknca_nonmem.experimentspec", "source-spec"),
+    ("experiments/tutorial/specchap/05_dynamic_exports_pknca_nonmem.py", "generated-scaffold"),
+    ("experiments/tutorial/specchap/05_dynamic_exports_pknca_nonmem.ipynb", "notebook"),
+    ("experiments/tutorial/specchap/06_safe_population_expressions.experimentspec", "source-spec"),
+    ("experiments/tutorial/specchap/06_safe_population_expressions.py", "generated-scaffold"),
+    ("experiments/tutorial/specchap/06_safe_population_expressions.ipynb", "notebook"),
     ("experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb", "notebook"),
     ("experiments/tutorial/external_fmu_roundtrip_demo.py", "real-runtime-demo"),
     ("experiments/tutorial/FMU_Inspect_and_Simulate_Demo.ipynb", "notebook"),
@@ -64,22 +83,24 @@ BOOK_FACING_TUTORIAL_ARTIFACTS = (
         "experiments/tutorial/fake_first/external_experimentspec_single_run_demo.ipynb",
         "notebook",
     ),
-    ("experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec", "source-spec"),
-    ("experiments/tutorial/external_fmu_ryu2022_single_run.py", "generated-scaffold"),
-    ("experiments/tutorial/external_fmu_ryu2022_real_demo.py", "user-owned-real-driver"),
-    ("experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb", "notebook"),
-    ("experiments/tutorial/external_om_bicmpk_single_run.experimentspec", "source-spec"),
-    ("experiments/tutorial/external_om_bicmpk_single_run.py", "generated-scaffold"),
-    ("experiments/tutorial/external_om_bicmpk_real_demo.py", "user-owned-real-driver"),
-    ("experiments/tutorial/external_om_bicmpk_real_demo.ipynb", "notebook"),
+    ("experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec", "source-spec"),
+    ("experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.py", "generated-scaffold"),
+    ("experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py", "user-owned-real-driver"),
+    ("experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb", "notebook"),
+    ("experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec", "source-spec"),
+    ("experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py", "generated-scaffold"),
+    ("experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py", "user-owned-real-driver"),
+    ("experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb", "notebook"),
 )
 
 EXTERNAL_REAL_WORKFLOWS = (
     (
+        "ryu2022",
         "external_fmu_ryu2022_single_run",
         "external_fmu_ryu2022_real_demo",
     ),
     (
+        "bicmpk",
         "external_om_bicmpk_single_run",
         "external_om_bicmpk_real_demo",
     ),
@@ -173,15 +194,17 @@ def test_book_facing_tutorial_inventory_exists(path: str, evidence_class: str) -
     assert artifact_path.is_file(), f"{evidence_class}: {path}"
 
 
-@pytest.mark.parametrize("source_stem, driver_stem", EXTERNAL_REAL_WORKFLOWS)
+@pytest.mark.parametrize("folder, source_stem, driver_stem", EXTERNAL_REAL_WORKFLOWS)
 def test_external_real_workflows_are_traceable_from_source_to_driver_and_notebook(
+    folder: str,
     source_stem: str,
     driver_stem: str,
 ) -> None:
-    spec_path = TUTORIAL_DIR / f"{source_stem}.experimentspec"
-    scaffold_path = TUTORIAL_DIR / f"{source_stem}.py"
-    driver_path = TUTORIAL_DIR / f"{driver_stem}.py"
-    notebook_path = TUTORIAL_DIR / f"{driver_stem}.ipynb"
+    workflow_dir = TUTORIAL_DIR / folder
+    spec_path = workflow_dir / f"{source_stem}.experimentspec"
+    scaffold_path = workflow_dir / f"{source_stem}.py"
+    driver_path = workflow_dir / f"{driver_stem}.py"
+    notebook_path = workflow_dir / f"{driver_stem}.ipynb"
 
     scaffold_source = scaffold_path.read_text(encoding="utf-8")
     driver_source = driver_path.read_text(encoding="utf-8")
@@ -194,12 +217,13 @@ def test_external_real_workflows_are_traceable_from_source_to_driver_and_noteboo
     assert notebook_path.exists()
 
 
-@pytest.mark.parametrize("source_stem, driver_stem", EXTERNAL_REAL_WORKFLOWS)
+@pytest.mark.parametrize("folder, source_stem, driver_stem", EXTERNAL_REAL_WORKFLOWS)
 def test_external_real_notebooks_are_clean_generated_run_report_scaffolds(
+    folder: str,
     source_stem: str,
     driver_stem: str,
 ) -> None:
-    notebook = _read_notebook(TUTORIAL_DIR / f"{driver_stem}.ipynb")
+    notebook = _read_notebook(TUTORIAL_DIR / folder / f"{driver_stem}.ipynb")
     joined_source = "\n".join(
         "".join(cell.get("source", "")) for cell in notebook["cells"]
     )
@@ -216,9 +240,9 @@ def test_external_real_notebooks_are_clean_generated_run_report_scaffolds(
 
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_tutorial_examples_have_colocated_source_runner_and_notebook(name: str) -> None:
-    spec_path = TUTORIAL_DIR / f"{name}.experimentspec"
-    runner_path = TUTORIAL_DIR / f"{name}.py"
-    notebook_path = TUTORIAL_DIR / f"{name}.ipynb"
+    spec_path = SPECCHAP_DIR / f"{name}.experimentspec"
+    runner_path = SPECCHAP_DIR / f"{name}.py"
+    notebook_path = SPECCHAP_DIR / f"{name}.ipynb"
 
     assert spec_path.exists()
     assert runner_path.exists()
@@ -235,7 +259,7 @@ def test_generated_tutorial_runners_are_import_inert(
     name: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    runner_path = TUTORIAL_DIR / f"{name}.py"
+    runner_path = SPECCHAP_DIR / f"{name}.py"
 
     def forbidden_run(_path: Path) -> object:
         raise AssertionError("runner import executed the experiment")
@@ -244,15 +268,15 @@ def test_generated_tutorial_runners_are_import_inert(
 
     module = _import_runner(runner_path, suffix="_inert")
 
-    assert (TUTORIAL_DIR / f"{name}.experimentspec").resolve() == module.SPEC_PATH
+    assert (SPECCHAP_DIR / f"{name}.experimentspec").resolve() == module.SPEC_PATH
     assert module.run_experiment_spec_file is forbidden_run
     assert callable(module.run)
 
 
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_generated_tutorial_notebooks_are_clean_scaffolds(name: str) -> None:
-    notebook = _read_notebook(TUTORIAL_DIR / f"{name}.ipynb")
-    runner_path = TUTORIAL_DIR / f"{name}.py"
+    notebook = _read_notebook(SPECCHAP_DIR / f"{name}.ipynb")
+    runner_path = SPECCHAP_DIR / f"{name}.py"
     cells = notebook["cells"]
     has_didactic_lowering = _runner_has_didactic_lowering_helpers(runner_path)
 
@@ -277,7 +301,7 @@ def test_generated_tutorial_notebooks_are_clean_scaffolds(name: str) -> None:
 
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_tutorial_examples_run_successfully(name: str) -> None:
-    result = _import_runner(TUTORIAL_DIR / f"{name}.py", suffix="_run").run()
+    result = _import_runner(SPECCHAP_DIR / f"{name}.py", suffix="_run").run()
 
     assert result.outcomes
     assert "observations" in result.datasets
@@ -286,7 +310,7 @@ def test_tutorial_examples_run_successfully(name: str) -> None:
 
 
 def test_lti_fixed_dose_example_covers_datasets_dose_artifacts_and_metrics() -> None:
-    result = _import_runner(TUTORIAL_DIR / "01_lti_fixed_dose_datasets.py").run()
+    result = _import_runner(SPECCHAP_DIR / "01_lti_fixed_dose_datasets.py").run()
     observations = result.datasets["observations"]
 
     assert {"Cp", "Ac"} <= set(observations["VAR"])
@@ -296,7 +320,7 @@ def test_lti_fixed_dose_example_covers_datasets_dose_artifacts_and_metrics() -> 
 
 
 def test_lti_population_iov_example_covers_occasion_metadata_and_summaries() -> None:
-    result = _import_runner(TUTORIAL_DIR / "02_lti_population_iov_summary.py").run()
+    result = _import_runner(SPECCHAP_DIR / "02_lti_population_iov_summary.py").run()
     observations = result.datasets["observations"]
 
     assert {"subject_id", "occasion", "occasion_index"} <= set(observations.columns)
@@ -307,7 +331,7 @@ def test_lti_population_iov_example_covers_occasion_metadata_and_summaries() -> 
 
 
 def test_dynamic_baseline_example_covers_dynamic_dataset_and_metrics() -> None:
-    result = _import_runner(TUTORIAL_DIR / "03_dynamic_nonlinear_baseline.py").run()
+    result = _import_runner(SPECCHAP_DIR / "03_dynamic_nonlinear_baseline.py").run()
     observations = result.datasets["observations"]
 
     assert {"Ac", "R", "Cplx"} <= set(observations["VAR"])
@@ -315,7 +339,7 @@ def test_dynamic_baseline_example_covers_dynamic_dataset_and_metrics() -> None:
 
 
 def test_dynamic_population_residual_example_covers_observed_values_and_summaries() -> None:
-    result = _import_runner(TUTORIAL_DIR / "04_dynamic_population_residual_summary.py").run()
+    result = _import_runner(SPECCHAP_DIR / "04_dynamic_population_residual_summary.py").run()
     observations = result.datasets["observations"]
 
     assert {"subject_id", "eta.eta_CL"} <= set(observations.columns)
@@ -325,7 +349,7 @@ def test_dynamic_population_residual_example_covers_observed_values_and_summarie
 
 
 def test_dynamic_exports_example_covers_pknca_and_nonmem_table_artifacts() -> None:
-    result = _import_runner(TUTORIAL_DIR / "05_dynamic_exports_pknca_nonmem.py").run()
+    result = _import_runner(SPECCHAP_DIR / "05_dynamic_exports_pknca_nonmem.py").run()
 
     assert {"dyn_events", "pknca_clean", "pknca_observed", "nonmem"} <= set(
         result.dataset_artifacts
@@ -337,9 +361,9 @@ def test_dynamic_exports_example_covers_pknca_and_nonmem_table_artifacts() -> No
 
 
 def test_safe_population_expression_example_materializes_deterministically() -> None:
-    first = _import_runner(TUTORIAL_DIR / "06_safe_population_expressions.py").run()
+    first = _import_runner(SPECCHAP_DIR / "06_safe_population_expressions.py").run()
     second = _import_runner(
-        TUTORIAL_DIR / "06_safe_population_expressions.py",
+        SPECCHAP_DIR / "06_safe_population_expressions.py",
         suffix="_repeat",
     ).run()
 

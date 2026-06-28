@@ -428,7 +428,7 @@ tables, `CombiTimeTable`, external files, or model changes. They must not be
 prototyped before the Phase 22I design is accepted.
 
 Phase 22I accepted this deferral boundary in
-`doc/pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`.
+`doc/design/pyxcybsim_active_design_notes.md`.
 It recommends continuing directly to Phase 23 while keeping direct OM
 execution options, input trajectories, batch execution, per-case working
 directories, and parallel execution as non-blocking implementation debt.

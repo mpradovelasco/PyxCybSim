@@ -16,10 +16,10 @@ from core.scenarios.experiment_specs import (
 pytestmark = pytest.mark.sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC_PATH = ROOT / "experiments" / "tutorial" / "external_fmu_ryu2022_single_run.experimentspec"
-SCAFFOLD_PATH = ROOT / "experiments" / "tutorial" / "external_fmu_ryu2022_single_run.py"
-DRIVER_MODULE = "experiments.tutorial.external_fmu_ryu2022_real_demo"
-SCAFFOLD_MODULE = "experiments.tutorial.external_fmu_ryu2022_single_run"
+SPEC_PATH = ROOT / "experiments" / "tutorial" / "ryu2022" / "external_fmu_ryu2022_single_run.experimentspec"
+SCAFFOLD_PATH = ROOT / "experiments" / "tutorial" / "ryu2022" / "external_fmu_ryu2022_single_run.py"
+DRIVER_MODULE = "experiments.tutorial.ryu2022.external_fmu_ryu2022_real_demo"
+SCAFFOLD_MODULE = "experiments.tutorial.ryu2022.external_fmu_ryu2022_single_run"
 SELECTED_VARIABLE = "Arterial.m[lvchems.ALFNIL]"
 
 

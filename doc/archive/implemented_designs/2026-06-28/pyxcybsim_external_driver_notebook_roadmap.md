@@ -25,14 +25,14 @@ The desired final user workflow is:
 
 ```powershell
 conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py `
-  experiments/tutorial/external_om_bicmpk_single_run.experimentspec `
+  experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec `
   --overwrite
 
 conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py `
-  experiments/tutorial/external_om_bicmpk_single_run.experimentspec
+  experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec
 
 conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py `
-  experiments/tutorial/external_om_bicmpk_real_demo.py `
+  experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py `
   --mode external-real `
   --overwrite
 ```
@@ -63,6 +63,12 @@ The final workflow must make all boundaries inspectable:
 - tutorial/book documentation: synchronized only after executable artifacts stabilize.
 
 The roadmap is not trying to make `.experimentspec` itself execute OpenModelica or FMPy during parsing, validation, lowering, or code generation. Real-runtime execution remains an explicit later step.
+
+Current path note (2026-06-28): the real external tutorial artifacts now live
+under `experiments/tutorial/ryu2022/` and `experiments/tutorial/bicmpk/`.
+The path references in this living roadmap have been normalized to those
+subfolder paths; historical log filenames may still contain the original
+tutorial command names.
 
 ---
 
@@ -138,8 +144,8 @@ The roadmap has been aligned with these repository anchors:
 - current scaffold generator: `scripts/experimentspec_generate.py`;
 - current notebook generator: `scripts/experimentspec_py_to_notebook.py`;
 - current tutorial validation helper: `tools/agent/run_external_tutorials.py`;
-- current Direct OM real driver: `experiments/tutorial/external_om_bicmpk_real_demo.py`;
-- current FMU real driver: `experiments/tutorial/external_fmu_ryu2022_real_demo.py`;
+- current Direct OM real driver: `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py`;
+- current FMU real driver: `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py`;
 - current external tutorial specs/scaffolds under `experiments/tutorial/`;
 - current test anchors under `tests/test_external_*`, `tests/test_experiment_spec_external_*`, `tests/test_experimentspec_*`, and `tests/test_external_tutorial_validation_tool.py`;
 - book source root: `DocSources/`, with `DocSources/chapters/10_modelica_integration.tex` and `DocSources/chapters/11_experimentspec_dsl.tex`;
@@ -195,6 +201,25 @@ The scaffold generated from `.experimentspec` remains a thin, reproducible, rege
 ### ADR-2: Real-runtime driver is user-owned
 
 The real-runtime driver is a user-owned operational artifact. It can be generated once from a template, but it is not overwritten by default. The user may edit it to adapt local paths, outputs, plots, or notebook-friendly helpers.
+
+As implemented in `scripts/experimentspec_generate_real_driver.py`, generation
+parses enough of an external `.experimentspec` to confirm the external contract
+and classify the backend, then emits driver source. It does not import the
+generated scaffold, lower or validate the declaration, execute OpenModelica or
+FMU backends, build datasets, create exports, or compile notebooks. After
+generation, manual content may include selected evidence variables and aliases,
+tutorial constants, plotting/notebook helpers, output directories, result
+prefixes, `build_exports=True` plus explicit dose-table policy, and
+environment-specific path/running policy. The default output name is
+`<spec-stem>_real_demo.py`; `--output` supplies a full path, `--output-dir`
+supplies a directory, `--driver-name` supplies a filename, and `--overwrite` is
+required before replacing an existing user-owned driver.
+
+Phase 1 comparison against the current generator classified the checked-in
+`experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py` and
+`experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py` drivers as
+manually maintained but template-compatible. They retain the generated helper
+shape and entry points while keeping tutorial-specific docstrings and constants.
 
 ### ADR-3: Common real-driver logic belongs in a reusable module
 
@@ -329,7 +354,7 @@ The helper must not:
 ```text
 core/models_mo/external_real_driver.py
 core/models_mo/__init__.py
-experiments/tutorial/external_om_bicmpk_real_demo.py
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py
 tests/test_external_om_bicmpk_real_demo.py
 tests/test_external_real_driver.py
 doc/pyxcybsim_external_driver_notebook_roadmap.md
@@ -340,8 +365,8 @@ doc/pyxcybsim_external_driver_notebook_roadmap.md
 ### 6.1.5 Read-only context files
 
 ```text
-experiments/tutorial/external_om_bicmpk_single_run.py
-experiments/tutorial/external_om_bicmpk_single_run.experimentspec
+experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py
+experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec
 scripts/experimentspec_generate.py
 core/scenarios/experiment_specs/external_execution.py
 core/models_mo/om_runtime.py
@@ -358,7 +383,7 @@ tools/agent/run_external_tutorials.py
 Refactor:
 
 ```text
-experiments/tutorial/external_om_bicmpk_real_demo.py
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py
 ```
 
 so it becomes a concise user-owned driver, conceptually:
@@ -481,7 +506,7 @@ Files changed:
 
 ```text
 core/models_mo/external_real_driver.py
-experiments/tutorial/external_om_bicmpk_real_demo.py
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py
 tests/test_external_real_driver.py
 tests/test_external_om_bicmpk_real_demo.py
 doc/pyxcybsim_external_driver_notebook_roadmap.md
@@ -490,12 +515,12 @@ doc/pyxcybsim_external_driver_notebook_roadmap.md
 Implementation summary:
 
 - Added `core.models_mo.external_real_driver` with import-safe Direct OM real-runtime helpers, `RealExternalDriverOptions`, `RealExternalRunReport`, `RealExternalDriverSkip`, `run_real_from_scaffold(...)`, `run_report_from_scaffold(...)`, and `main_from_scaffold(...)`.
-- Refactored `experiments/tutorial/external_om_bicmpk_real_demo.py` into a concise user-owned driver that delegates runtime execution, skip/fail behavior, and CLI marker printing to the helper.
+- Refactored `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py` into a concise user-owned driver that delegates runtime execution, skip/fail behavior, and CLI marker printing to the helper.
 - Added sandbox tests for missing `OMPython`, missing `package.mo`, unexpected backend failure, monkeypatched pass path without importing `OMPython`, CLI markers, and generated scaffold policy separation.
 
 Contracts preserved:
 
-- The generated scaffold `experiments/tutorial/external_om_bicmpk_single_run.py` was not edited.
+- The generated scaffold `experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py` was not edited.
 - The `.experimentspec` source was not edited.
 - Direct OM runner injection remains explicit through `scaffold.run(om_runner=...)`.
 - Optional runtime imports remain lazy; importing the helper or driver does not import `OMPython`.
@@ -569,7 +594,7 @@ Out of scope:
 
 ```text
 core/models_mo/external_real_driver.py
-experiments/tutorial/external_fmu_ryu2022_real_demo.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py
 tests/test_external_fmu_ryu2022_real_demo.py
 tests/test_external_real_driver.py
 doc/pyxcybsim_external_driver_notebook_roadmap.md
@@ -578,9 +603,9 @@ doc/pyxcybsim_external_driver_notebook_roadmap.md
 ### Read-only context files
 
 ```text
-experiments/tutorial/external_fmu_ryu2022_single_run.py
-experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec
-experiments/tutorial/external_om_bicmpk_real_demo.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py
 core/models_mo/external_runner.py
 core/models_mo/fmu_runtime.py
 core/scenarios/experiment_specs/external_execution.py
@@ -598,7 +623,7 @@ Extend `core/models_mo/external_real_driver.py` with FMU support:
 - preserve pass/skip/fail markers;
 - preserve evidence fields for FMU path, variable alias, result length, backend, and result provenance.
 
-Refactor `experiments/tutorial/external_fmu_ryu2022_real_demo.py` to expose the same notebook/tooling entry points as the Direct OM driver:
+Refactor `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py` to expose the same notebook/tooling entry points as the Direct OM driver:
 
 ```text
 run_real()
@@ -662,7 +687,7 @@ Depends on Phase 1 helper structure and current generated FMU scaffold contract.
 **Files changed:**
 
 - `core/models_mo/external_real_driver.py`
-- `experiments/tutorial/external_fmu_ryu2022_real_demo.py`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py`
 - `tests/test_external_real_driver.py`
 - `tests/test_external_fmu_ryu2022_real_demo.py`
 - `doc/pyxcybsim_external_driver_notebook_roadmap.md`
@@ -671,7 +696,7 @@ Depends on Phase 1 helper structure and current generated FMU scaffold contract.
 
 - Extended `run_real_from_scaffold(...)` so it selects the declared external backend from `scaffold.prepare()` and supports both Direct OpenModelica and FMU descriptors.
 - Added FMU path resolution against `project_root()`, lazy `fmpy` availability checks, missing-FMU skip behavior, explicit `scaffold.run(fmu_runner=...)` injection, and additive FMU evidence fields including `BACKEND`, `BACKEND_NAME`, `FMU`, variable alias, sample count, first/last selected values, and provenance-derived paths.
-- Refactored `experiments/tutorial/external_fmu_ryu2022_real_demo.py` into a concise user-owned driver exposing `run_real()`, `run_report()`, `run()`, and `main(argv=None)` through the shared helper.
+- Refactored `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py` into a concise user-owned driver exposing `run_real()`, `run_report()`, `run()`, and `main(argv=None)` through the shared helper.
 - Added focused sandbox tests for import safety without `fmpy`/`OMPython`, missing `fmpy`, missing FMU file, monkeypatched FMU pass path, unexpected FMU failure, and Ryu2022 driver entry points.
 
 **Contracts preserved:**
@@ -708,7 +733,7 @@ Phase 3 turns the helper and refactored tutorial drivers into a repeatable user 
 
 ```powershell
 conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py `
-  experiments/tutorial/external_om_bicmpk_single_run.experimentspec
+  experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec
 ```
 
 Optional flags:
@@ -760,12 +785,12 @@ scripts/experimentspec_generate.py
 
 ```text
 scripts/experimentspec_generate.py
-experiments/tutorial/external_om_bicmpk_single_run.experimentspec
-experiments/tutorial/external_om_bicmpk_single_run.py
-experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec
-experiments/tutorial/external_fmu_ryu2022_single_run.py
-experiments/tutorial/external_om_bicmpk_real_demo.py
-experiments/tutorial/external_fmu_ryu2022_real_demo.py
+experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec
+experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec
+experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.py
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py
 core/scenarios/experiment_specs/parser.py
 core/scenarios/experiment_specs/ir.py
 core/scenarios/experiment_specs/external_execution.py
@@ -816,11 +841,11 @@ Optional dry-run smoke commands, if useful during implementation:
 
 ```powershell
 conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py `
-  experiments/tutorial/external_om_bicmpk_single_run.experimentspec `
+  experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec `
   --dry-run
 
 conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py `
-  experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec `
+  experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec `
   --dry-run
 ```
 
@@ -872,8 +897,8 @@ Depends on Phase 1 and Phase 2 helper public contracts.
 - Environment check: `conda run --no-capture-output -n om_env python tools/agent/env_check.py` — exit code `0`; no log file; `REQUIRED_FAILURES=0`.
 - Initial focused sandbox tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py` — exit code `1`; log `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_experimentspec_tooling_external.py_tests_test_experimentspec_generate_real_driver_sc_183338.log`; classified as an implementation/test expectation issue around non-external parse-error wording and fixed before final validation.
 - Final focused sandbox tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py` — exit code `0`; log `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_experimentspec_tooling_external.py_tests_test_experimentspec_generate_real_driver_sc_183430.log`.
-- Direct OM dry-run smoke: `conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_om_bicmpk_single_run.experimentspec --dry-run` — exit code `0`; no log file; no files written.
-- FMU dry-run smoke: `conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec --dry-run` — exit code `0`; no log file; no files written.
+- Direct OM dry-run smoke: `conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec --dry-run` — exit code `0`; no log file; no files written.
+- FMU dry-run smoke: `conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec --dry-run` — exit code `0`; no log file; no files written.
 
 **Validation type:** static/readback, sandbox tests, and dry-run smoke. No real OpenModelica/FMPy execution evidence is claimed.
 
@@ -894,7 +919,7 @@ Phase 4 gives the generated real driver a notebook-facing surface without forcin
 
 ```powershell
 conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py `
-  experiments/tutorial/external_om_bicmpk_real_demo.py `
+  experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py `
   --mode external-real `
   --overwrite
 ```
@@ -930,8 +955,8 @@ doc/pyxcybsim_external_driver_notebook_roadmap.md
 ### Read-only context files
 
 ```text
-experiments/tutorial/external_om_bicmpk_real_demo.py
-experiments/tutorial/external_fmu_ryu2022_real_demo.py
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py
 core/models_mo/external_real_driver.py
 scripts/experimentspec_generate_real_driver.py
 scripts/experimentspec_generate.py
@@ -983,13 +1008,13 @@ Notebook portability check on generated example:
 
 ```powershell
 conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py `
-  experiments/tutorial/external_om_bicmpk_real_demo.py `
+  experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py `
   --mode external-real `
-  --output experiments/tutorial/external_om_bicmpk_real_demo.ipynb `
+  --output experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb `
   --overwrite
 
 conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py `
-  experiments/tutorial/external_om_bicmpk_real_demo.ipynb
+  experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb
 ```
 
 ### Acceptance criteria
@@ -1020,7 +1045,7 @@ Depends on Phase 1 and Phase 2 report entry points, and is easier after Phase 3 
 - `scripts/experimentspec_py_to_notebook.py`
 - `tests/test_experimentspec_py_to_notebook_script.py`
 - `tests/test_experimentspec_tooling_external.py`
-- `experiments/tutorial/external_om_bicmpk_real_demo.ipynb` (generated by the reported generator command, not hand-edited)
+- `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb` (generated by the reported generator command, not hand-edited)
 - `doc/pyxcybsim_external_driver_notebook_roadmap.md`
 
 **Implementation summary:**
@@ -1061,25 +1086,25 @@ Initial exit code: `1`. Log path: `notes/agent-runs/2026-06-27/pytest_sandbox_te
 Final exit code after focused test correction: `0`. Log path: `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_experimentspec_py_to_notebook_script.py_tests_test_experimentspec_tooling_external.p_185130.log`. Validation type: sandbox tests.
 
 ```powershell
-conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_om_bicmpk_real_demo.py --mode external-real --output experiments/tutorial/external_om_bicmpk_real_demo.ipynb --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py --mode external-real --output experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb --overwrite
 ```
 
 Exit code: `0`. Log path: none. Validation type: notebook generation, not notebook execution.
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial/external_om_bicmpk_real_demo.ipynb
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb
 ```
 
 Exit code: `0`. Log path: none; scanned 1 notebook and found 0 portability findings. Validation type: notebook portability.
 
 ```powershell
-conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_om_bicmpk_real_demo.py --mode external-real --dry-run
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py --mode external-real --dry-run
 ```
 
 Exit code: `0`. Log path: none. Validation type: dry-run smoke for external-real mode.
 
 ```powershell
-conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_om_bicmpk_real_demo.py --mode internal --dry-run
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py --mode internal --dry-run
 ```
 
 Exit code: `0`. Log path: none. Validation type: dry-run smoke for internal mode.
@@ -1112,15 +1137,15 @@ Phase 5 is the first phase that intentionally updates checked-in generated/tutor
 ### Candidate artifacts
 
 ```text
-experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec
-experiments/tutorial/external_fmu_ryu2022_single_run.py
-experiments/tutorial/external_fmu_ryu2022_real_demo.py
-experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb
+experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec
+experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb
 
-experiments/tutorial/external_om_bicmpk_single_run.experimentspec
-experiments/tutorial/external_om_bicmpk_single_run.py
-experiments/tutorial/external_om_bicmpk_real_demo.py
-experiments/tutorial/external_om_bicmpk_real_demo.ipynb
+experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec
+experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb
 ```
 
 ### Scope
@@ -1143,12 +1168,12 @@ Out of scope:
 ### Editable files
 
 ```text
-experiments/tutorial/external_fmu_ryu2022_single_run.py
-experiments/tutorial/external_fmu_ryu2022_real_demo.py
-experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb
-experiments/tutorial/external_om_bicmpk_single_run.py
-experiments/tutorial/external_om_bicmpk_real_demo.py
-experiments/tutorial/external_om_bicmpk_real_demo.ipynb
+experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb
+experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb
 tests/test_experimentspec_tutorial_examples.py
 tests/test_experimentspec_tooling_external.py
 doc/pyxcybsim_external_driver_notebook_roadmap.md
@@ -1159,8 +1184,8 @@ Only edit `.experimentspec` sources in this phase if static validation proves th
 ### Read-only context files
 
 ```text
-experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec
-experiments/tutorial/external_om_bicmpk_single_run.experimentspec
+experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec
+experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec
 scripts/experimentspec_generate.py
 scripts/experimentspec_generate_real_driver.py
 scripts/experimentspec_py_to_notebook.py
@@ -1193,26 +1218,26 @@ tools/agent/run_external_tutorials.py
 conda run --no-capture-output -n om_env python tools/agent/env_check.py
 
 conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py `
-  experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec `
+  experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec `
   --overwrite
 
 conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py `
-  experiments/tutorial/external_om_bicmpk_single_run.experimentspec `
+  experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec `
   --overwrite
 
 conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py `
-  experiments/tutorial/external_fmu_ryu2022_real_demo.py `
+  experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py `
   --mode external-real `
   --overwrite
 
 conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py `
-  experiments/tutorial/external_om_bicmpk_real_demo.py `
+  experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py `
   --mode external-real `
   --overwrite
 
 conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py `
-  experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb `
-  experiments/tutorial/external_om_bicmpk_real_demo.ipynb
+  experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb `
+  experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb
 ```
 
 If notebook execution is required and runtimes are available:
@@ -1221,12 +1246,12 @@ If notebook execution is required and runtimes are available:
 conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
 
 conda run --no-capture-output -n om_env python tools/agent/run_notebook.py `
-  experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb `
+  experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb `
   --clear-first `
   --inplace
 
 conda run --no-capture-output -n om_env python tools/agent/run_notebook.py `
-  experiments/tutorial/external_om_bicmpk_real_demo.ipynb `
+  experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb `
   --clear-first `
   --inplace
 ```
@@ -1264,19 +1289,19 @@ Depends on Phase 3 and Phase 4 tooling. Uses Phase 1 and Phase 2 helper contract
 
 **Files changed:**
 
-- `experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb` (generated by the reported `--mode external-real` command)
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb` (generated by the reported `--mode external-real` command)
 - `doc/pyxcybsim_external_driver_notebook_roadmap.md`
 
 **Files regenerated with no resulting diff:**
 
-- `experiments/tutorial/external_fmu_ryu2022_single_run.py`
-- `experiments/tutorial/external_om_bicmpk_single_run.py`
-- `experiments/tutorial/external_om_bicmpk_real_demo.ipynb`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.py`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb`
 
 **User-owned drivers intentionally left unchanged:**
 
-- `experiments/tutorial/external_fmu_ryu2022_real_demo.py`
-- `experiments/tutorial/external_om_bicmpk_real_demo.py`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py`
 
 Dry-run comparison against `scripts/experimentspec_generate_real_driver.py` showed the current generator template would make `run()` delegate to `run_real()`, while the checked-in tutorial drivers deliberately keep `run()` as a notebook-friendly alias for `run_report()`. The drivers already expose `run_real()`, `run_report()`, `run()`, and `main()`, use `RealExternalDriverOptions`, and delegate runtime policy to `core.models_mo.external_real_driver`, so Phase 5 did not overwrite them.
 
@@ -1311,55 +1336,55 @@ conda run --no-capture-output -n om_env python tools/agent/env_check.py
 Exit code: `0`. Log path: none; command completed with `REQUIRED_FAILURES=0`. Validation type: environment/static.
 
 ```powershell
-conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec --output experiments/tutorial/external_fmu_ryu2022_real_demo.py --dry-run
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec --output experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py --dry-run
 ```
 
 Exit code: `0`. Log path: none. Validation type: dry-run comparison; no files written.
 
 ```powershell
-conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_om_bicmpk_single_run.experimentspec --output experiments/tutorial/external_om_bicmpk_real_demo.py --dry-run
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec --output experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py --dry-run
 ```
 
 Exit code: `0`. Log path: none. Validation type: dry-run comparison; no files written.
 
 ```powershell
-conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec --overwrite
 ```
 
 Exit code: `0`. Log path: none. Validation type: scaffold generation.
 
 ```powershell
-conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py experiments/tutorial/external_om_bicmpk_single_run.experimentspec --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec --overwrite
 ```
 
 Exit code: `0`. Log path: none. Validation type: scaffold generation.
 
 ```powershell
-conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_fmu_ryu2022_real_demo.py --mode external-real --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py --mode external-real --overwrite
 ```
 
 Exit code: `0`. Log path: none. Validation type: notebook generation, not notebook execution.
 
 ```powershell
-conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_om_bicmpk_real_demo.py --mode external-real --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py --mode external-real --overwrite
 ```
 
 Exit code: `0`. Log path: none. Validation type: notebook generation, not notebook execution.
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb experiments/tutorial/external_om_bicmpk_real_demo.ipynb
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb
 ```
 
 Exit code: `0`. Log path: none; scanned 2 notebooks and found 0 portability findings. Validation type: notebook portability.
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb --errors --large-outputs
 ```
 
 Exit code: `0`. Log path: none; 13 cells, 0 error cells, 0 large-output cells, 0 output bytes. Validation type: static notebook inspection. Non-blocking `MissingIDFieldWarning` from `nbformat` was observed.
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/external_om_bicmpk_real_demo.ipynb --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb --errors --large-outputs
 ```
 
 Exit code: `0`. Log path: none; 13 cells, 0 error cells, 0 large-output cells, 0 output bytes. Validation type: static notebook inspection. Non-blocking `MissingIDFieldWarning` from `nbformat` was observed.
@@ -1430,10 +1455,10 @@ tests/test_check_notebook_portability.py
 ### Read-only context files
 
 ```text
-experiments/tutorial/external_fmu_ryu2022_real_demo.py
-experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb
-experiments/tutorial/external_om_bicmpk_real_demo.py
-experiments/tutorial/external_om_bicmpk_real_demo.ipynb
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb
 experiments/tutorial/fake_first/external_experimentspec_single_run_demo.py
 experiments/tutorial/fake_first/external_expression_input_trajectory_wrapper_demo.py
 tools/agent/preflight_runtime.py
@@ -1719,9 +1744,9 @@ Implementation evidence:
 Artifact inventory and evidence class:
 
 ```text
-experiments/tutorial/01_lti_fixed_dose_datasets.experimentspec              static source-spec
-experiments/tutorial/01_lti_fixed_dose_datasets.py                          generated scaffold
-experiments/tutorial/01_lti_fixed_dose_datasets.ipynb                       notebook artifact
+experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec     static source-spec
+experiments/tutorial/specchap/01_lti_fixed_dose_datasets.py                 generated scaffold
+experiments/tutorial/specchap/01_lti_fixed_dose_datasets.ipynb              notebook artifact
 experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb   notebook portability
 experiments/tutorial/external_fmu_roundtrip_demo.py                         real-runtime demo, not executed in this phase
 experiments/tutorial/FMU_Inspect_and_Simulate_Demo.ipynb                    notebook portability
@@ -1737,14 +1762,14 @@ experiments/tutorial/direct_om_reviewed_expression_wrapper_binding_demo.py  real
 experiments/tutorial/external_experimentspec_single_run_example.experimentspec          static source-spec
 experiments/tutorial/fake_first/external_experimentspec_single_run_demo.py              fake-first/static artifact
 experiments/tutorial/fake_first/external_experimentspec_single_run_demo.ipynb           notebook portability
-experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec         static source-spec
-experiments/tutorial/external_fmu_ryu2022_single_run.py                     generated scaffold
-experiments/tutorial/external_fmu_ryu2022_real_demo.py                      user-owned real driver
-experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb                   generated external-real notebook
-experiments/tutorial/external_om_bicmpk_single_run.experimentspec           static source-spec
-experiments/tutorial/external_om_bicmpk_single_run.py                       generated scaffold
-experiments/tutorial/external_om_bicmpk_real_demo.py                        user-owned real driver
-experiments/tutorial/external_om_bicmpk_real_demo.ipynb                     generated external-real notebook
+experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec         static source-spec
+experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.py                     generated scaffold
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py                      user-owned real driver
+experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb                   generated external-real notebook
+experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec           static source-spec
+experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py                       generated scaffold
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py                        user-owned real driver
+experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb                     generated external-real notebook
 ```
 
 Validation:
@@ -2144,22 +2169,22 @@ Validation and evidence:
 
 Generated versus user-owned artifacts:
 
-- Source declarations: `experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec`, `experiments/tutorial/external_om_bicmpk_single_run.experimentspec`.
-- Regenerable generated scaffolds: `experiments/tutorial/external_fmu_ryu2022_single_run.py`, `experiments/tutorial/external_om_bicmpk_single_run.py`.
-- User-owned real-runtime drivers: `experiments/tutorial/external_fmu_ryu2022_real_demo.py`, `experiments/tutorial/external_om_bicmpk_real_demo.py`.
-- External-real notebooks generated from the maintained drivers and then treated as editable tutorial artifacts: `experiments/tutorial/external_fmu_ryu2022_real_demo.ipynb`, `experiments/tutorial/external_om_bicmpk_real_demo.ipynb`.
+- Source declarations: `experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec`, `experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec`.
+- Regenerable generated scaffolds: `experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.py`, `experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py`.
+- User-owned real-runtime drivers: `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py`, `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py`.
+- External-real notebooks generated from the maintained drivers and then treated as editable tutorial artifacts: `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb`, `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb`.
 
 Regeneration commands:
 
 ```powershell
-conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec --overwrite
-conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py experiments/tutorial/external_om_bicmpk_single_run.experimentspec --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate.py experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec --overwrite
 
-conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_fmu_ryu2022_single_run.experimentspec --output experiments/tutorial/external_fmu_ryu2022_real_demo.py --dry-run
-conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/external_om_bicmpk_single_run.experimentspec --output experiments/tutorial/external_om_bicmpk_real_demo.py --dry-run
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec --output experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py --dry-run
+conda run --no-capture-output -n om_env python scripts/experimentspec_generate_real_driver.py experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec --output experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py --dry-run
 
-conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_fmu_ryu2022_real_demo.py --mode external-real --overwrite
-conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/external_om_bicmpk_real_demo.py --mode external-real --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py --mode external-real --overwrite
+conda run --no-capture-output -n om_env python scripts/experimentspec_py_to_notebook.py experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py --mode external-real --overwrite
 ```
 
 Skipped or deferred checks:

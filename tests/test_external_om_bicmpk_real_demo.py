@@ -17,10 +17,10 @@ from core.scenarios.experiment_specs import (
 pytestmark = pytest.mark.sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
-SPEC_PATH = ROOT / "experiments" / "tutorial" / "external_om_bicmpk_single_run.experimentspec"
-SCAFFOLD_PATH = ROOT / "experiments" / "tutorial" / "external_om_bicmpk_single_run.py"
-DRIVER_MODULE = "experiments.tutorial.external_om_bicmpk_real_demo"
-SCAFFOLD_MODULE = "experiments.tutorial.external_om_bicmpk_single_run"
+SPEC_PATH = ROOT / "experiments" / "tutorial" / "bicmpk" / "external_om_bicmpk_single_run.experimentspec"
+SCAFFOLD_PATH = ROOT / "experiments" / "tutorial" / "bicmpk" / "external_om_bicmpk_single_run.py"
+DRIVER_MODULE = "experiments.tutorial.bicmpk.external_om_bicmpk_real_demo"
+SCAFFOLD_MODULE = "experiments.tutorial.bicmpk.external_om_bicmpk_single_run"
 SELECTED_VARIABLE = "central.c[lvchems.MD]"
 SELECTED_ALIAS = "central_MD"
 

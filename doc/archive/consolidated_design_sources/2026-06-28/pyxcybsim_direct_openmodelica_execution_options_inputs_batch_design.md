@@ -458,7 +458,7 @@ External Layer vNext Phase 3 refines the parallel-safety section of this
 document in:
 
 ```text
-doc/pyxcybsim_direct_openmodelica_parallel_safety_design.md
+doc/design/pyxcybsim_active_design_notes.md
 ```
 
 Phase 3 keeps Direct OM sequential as the stable supported policy and rejects

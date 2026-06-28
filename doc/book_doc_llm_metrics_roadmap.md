@@ -210,12 +210,12 @@ Never claim real-runtime evidence from fake-first validation.
 
 | Phase | Status | Main result | Primary layer |
 |---:|---|---|---|
-| 0 | Ready | Audit current paths and classify affected files | repository/documentation audit |
-| 1 | Planned | Real-driver documentation clarification and tutorial-specific customization audit | external docs/tutorials/book |
-| 2 | Planned | Update external tutorial paths after move to `ryu2022/` and `bicmpk/` | tutorials/tests/book |
-| 3 | Planned | Update `specchap/` paths for experiment-declaration chapter examples | tutorials/tests/book |
-| 4 | Planned | Clean and reorganize `doc/pyxcybsim_*.md` design documents | documentation hygiene |
-| 5 | Planned | Add final LLM chapter and update prompt-file guides | book + `core/llm` + prompts |
+| 0 | Completed 2026-06-28 | Audit current paths and classify affected files | repository/documentation audit |
+| 1 | Completed 2026-06-28 | Real-driver documentation clarification and tutorial-specific customization audit | external docs/tutorials/book |
+| 2 | Completed 2026-06-28 | Update external tutorial paths after move to `ryu2022/` and `bicmpk/` | tutorials/tests/book |
+| 3 | Completed 2026-06-28 | Update `specchap/` paths for experiment-declaration chapter examples | tutorials/tests/book |
+| 4 | Completed 2026-06-28 | Clean and reorganize `doc/pyxcybsim_*.md` design documents | documentation hygiene |
+| 5 | Ready | Add final LLM chapter and update prompt-file guides | book + `core/llm` + prompts |
 | 6 | Planned | Add missing prompt files for current architecture, especially `.experimentspec` workflows | `.github/prompts` + guides |
 | 7 | Planned | Update metrics chapter for `moments.py` improvements | metrics/book/tests |
 | 8 | Planned | Full book compilation and cross-layer validation | final validation |
@@ -242,7 +242,8 @@ For each phase, the local phase section below defines objective, scope, editable
 
 ## 4. Phase 0 — Repository audit and path inventory
 
-**Status:** ready to implement  
+**Status:** completed 2026-06-28
+
 **Goal:** inspect the current repository state after the user's folder moves and produce a precise path/reference inventory before editing.
 
 ### Scope
@@ -300,9 +301,45 @@ Update this roadmap with an audit table containing:
 - LLM chapter insertion point;
 - prompt files potentially missing for the current architecture.
 
+### Phase 0 audit findings - 2026-06-28
+
+Evidence class: static filesystem/search audit plus environment check.
+
+| Area | Finding | Evidence / next action |
+|---|---|---|
+| External tutorial paths | The moved real-runtime examples exist under `experiments/tutorial/ryu2022/` and `experiments/tutorial/bicmpk/`. | `ryu2022/`: `external_fmu_ryu2022_single_run.experimentspec`, `external_fmu_ryu2022_single_run.py`, `external_fmu_ryu2022_real_demo.py`, `external_fmu_ryu2022_real_demo.ipynb`. `bicmpk/`: `external_om_bicmpk_single_run.experimentspec`, `external_om_bicmpk_single_run.py`, `external_om_bicmpk_real_demo.py`, `external_om_bicmpk_real_demo.ipynb`. |
+| External fake-first paths | The fake-first tutorial now has a subfolder, but the source `.experimentspec` remains in the tutorial root. | `experiments/tutorial/external_experimentspec_single_run_example.experimentspec` remains at root; generated fake-first driver/notebook are under `experiments/tutorial/fake_first/`. |
+| `specchap` paths | The six experiment-declaration chapter examples exist under `experiments/tutorial/specchap/`, each with `.experimentspec`, `.py`, and `.ipynb`. | `01_lti_fixed_dose_datasets`, `02_lti_population_iov_summary`, `03_dynamic_nonlinear_baseline`, `04_dynamic_population_residual_summary`, `05_dynamic_exports_pknca_nonmem`, `06_safe_population_expressions`. |
+| Stale external tutorial references | Several active files still reference old root-level `external_fmu_ryu2022_*` and `external_om_bicmpk_*` paths. | Active candidates were resolved in Phases 1-2. The completed source roadmap is now archived at `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`. |
+| Stale `specchap` references | Phase 3 resolved active tests/book/docs that still referenced the pre-relocation chapter-example folder layout. | Resolved active candidates included `tests/test_experimentspec_tutorial_examples.py`, `DocSources/chapters/11_experimentspec_dsl.tex`, and now-archived audits/source roadmap under `doc/archive/implemented_designs/2026-06-28/`. Archive references under `doc/archive/` can remain historical. |
+| Notebook-internal stale candidates | Moved real-driver notebooks still include fallback candidates pointing to old root-level driver paths. | `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb` and `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb` include `Path("experiments/tutorial/<driver>.py")` candidates; update in Phase 2 with notebook-aware tooling if notebooks are edited. |
+| Book source and chapter order | `DocSources/main.tex` includes chapters `00` through `12`; current final chapter is `DocSources/chapters/12_pyxcybsim_workbench.tex`. | Metrics chapter: `DocSources/chapters/08_pk_metrics.tex`. External chapter: `DocSources/chapters/10_modelica_integration.tex`. `.experimentspec` chapter: `DocSources/chapters/11_experimentspec_dsl.tex`. Likely LLM chapter insertion point is after current chapter 12 or as a new final chapter replacing/renumbering the final slot, to be decided in Phase 5. |
+| LaTeX operational prompt | Local LaTeX prompt exists. | `.github/prompts/latex-operational-local.prompt.md` must be read before substantive book editing or compilation. |
+| Metrics implementation/tests | Current metrics code and relevant tests exist. | Implementation: `core/metrics/moments.py`. Tests: `tests/test_moments_adaptive_tail.py`, `tests/test_moments_iv_bolus.py`, `tests/test_moments_extended.py`. These cover adaptive tail selection, IV bolus `t=0` handling, and semi-NCA `VCLz_moments`. |
+| LLM package | `core/llm/` is present as a seed LLM package with providers and local smoke tests. | Key files: `core/llm/config.py`, `client.py`, `cache.py`, `rag.py`, `ai_helper.py`, `providers/*.py`, `core/llm/tests/test_local_provider_smoke.py`. |
+| Prompt inventory | Existing prompts include roadmap execution/planning, create-experiment-spec, model-spec prompts, notebook prompts, and flow prompts. | No prompt resembling `create-experimentspec-baseline.prompt.md`, `experimentspec-baseline-from-model.prompt.md`, or `create-experiment-spec-baseline-from-module.prompt.md` was found; Phase 6 should confirm whether this is a real gap before adding anything. |
+| `doc/pyxcybsim_*.md` cleanup candidates | Root `doc/` contains many historical design, audit, roadmap, and handoff files; archived experiment-spec notes already exist under `doc/archive/experimentspec_dev_notes/`. | Preliminary classes below. Phase 4 must verify against book/code before moving files. |
+
+Preliminary `doc/pyxcybsim_*.md` classification:
+
+| Preliminary classification | Files |
+|---|---|
+| implemented/book-reflected or closure-report archive candidates | `pyxcybsim_book_v1_0_phase5l0_nomenclature_latex_audit.md`, `pyxcybsim_book_v1_0_phase5l5_final_compile_report.md`, `pyxcybsim_experimentspec_v1_0_handoff_report.md`, `pyxcybsim_experimentspec_v1_0_phase5i_strict_version_doc_cleanup_audit.md`, `pyxcybsim_external_layer_final_handoff_report.md`, `pyxcybsim_sources_bundle_repo_wide_audit.md`. |
+| implemented-not-book-reflected or consolidation candidates | `pyxcybsim_external_driver_notebook_roadmap.md`, `pyxcybsim_external_experimentspec_runner_semantics.md`, `pyxcybsim_external_layer_book_integration.md`, `pyxcybsim_external_layer_documentation_index.md`, `pyxcybsim_external_model_api_status.md`, `pyxcybsim_external_layer_future_technical_debt.md`. |
+| active-design/reference candidates | `pyxcybsim_cybsim_openmodelica_access_roadmap.md`, `pyxcybsim_cybsim_openmodelica_model_knowledge_design.md`, `pyxcybsim_direct_om_bicmpk_dose_override_wrapper_comparison.md`, `pyxcybsim_direct_openmodelica_execution_options_inputs_batch_design.md`, `pyxcybsim_direct_openmodelica_input_trajectory_design.md`, `pyxcybsim_direct_openmodelica_metadata_result_extraction_design.md`, `pyxcybsim_direct_openmodelica_parallel_safety_design.md`, `pyxcybsim_direct_openmodelica_real_input_wrapper_design.md`, `pyxcybsim_direct_openmodelica_runtime_design.md`, `pyxcybsim_explicit_modelica_wrapper_authoring_guide.md`, `pyxcybsim_external_dataset_bridge_design.md`, `pyxcybsim_external_experimentspec_expansion_design.md`, `pyxcybsim_external_experimentspec_integration_design.md`, `pyxcybsim_external_layer_vnext_expression_inputs_plan.md`, `pyxcybsim_external_layer_vnext_roadmap.md`, `pyxcybsim_external_model_expression_inputs_design.md`, `pyxcybsim_external_model_scenario_adapter_design.md`, `pyxcybsim_external_model_standalone_workflow_roadmap.md`, `pyxcybsim_external_pknca_nonmem_export_design.md`, `pyxcybsim_external_population_ensemble_design.md`, `pyxcybsim_external_stochastic_population_design.md`, `pyxcybsim_external_timeseries_analysis_design.md`, `pyxcybsim_modelica_input_wrappers.md`. |
+| obsolete/superseded candidates | None classified as safely obsolete from Phase 0 static evidence alone. |
+
+Phase 0 validation:
+
+| Command | Exit code | Result |
+|---|---:|---|
+| `Get-Content` / `rg --files` / `rg -n` static inventory commands listed in the Phase 0 prompt | `0` for successful inventory commands | Static evidence gathered for tutorial paths, stale references, docs, prompts, book source, metrics, and LLM package. |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` | `1` | First sandboxed attempt failed with Windows `Acceso denegado` launching `C:\anaconda3\Scripts\conda.exe`; classified as sandbox/permission symptom. |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `core` importable from repo root; required failures `0`; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
+
 ### Acceptance criteria
 
-- No code or documentation is changed.
+- No code or documentation outside this roadmap was changed.
 - The roadmap records the audit findings.
 - Phase 1 is moved to `ready to implement` with an updated prompt if the audit reveals path differences.
 
@@ -310,7 +347,8 @@ Update this roadmap with an audit table containing:
 
 ## 5. Phase 1 — Clarify real-driver template generation and manual customization in docs/book
 
-**Status:** planned  
+**Status:** completed 2026-06-28
+
 **Goal:** make the documentation explicit about what the generated real driver does automatically, what may require manual customization, whether the tutorial driver was customized, and why scaffold and real-driver generation are separate phases.
 
 ### Scope
@@ -367,7 +405,7 @@ Actual paths must be confirmed in Phase 0. Likely candidates:
 ```text
 DocSources/chapters/10_modelica_integration.tex
 DocSources/chapters/11_experimentspec_dsl.tex
-doc/pyxcybsim_external_driver_notebook_roadmap.md
+doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md
 ```
 
 If there is an external tutorial README under `experiments/tutorial/ryu2022/` or `experiments/tutorial/bicmpk/`, it may also be edited.
@@ -397,11 +435,73 @@ If book source is changed, compile the book according to the local LaTeX prompt.
 - Output naming behavior is documented accurately.
 - The roadmap records validation commands and Phase 2 prompt.
 
+### Completion note - 2026-06-28
+
+Evidence class: static documentation/runtime-contract inspection plus book compilation. No generator, external runtime helper, `.experimentspec`, generated scaffold, generated notebook, dataset/export, metrics, parser, validator, lowering, or tutorial runtime behavior was changed.
+
+Files inspected:
+
+- `.github/copilot-instructions.md`
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`
+- `.github/prompts/flow-sim-modelica.prompt.md`
+- `.github/prompts/flow-study.prompt.md`
+- `.github/prompts/module-review-python.prompt.md`
+- `.github/prompts/latex-operational-local.prompt.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
+- `doc/guia_prompt_files_copilot_codex.md`
+- `doc/book_doc_llm_metrics_roadmap.md`
+- `scripts/experimentspec_generate_real_driver.py`
+- `scripts/experimentspec_generate.py`
+- `scripts/experimentspec_py_to_notebook.py`
+- `core/models_mo/external_real_driver.py`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.py`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb`
+- `tests/test_experimentspec_generate_real_driver_script.py`
+- `tests/test_external_fmu_ryu2022_real_demo.py`
+- `tests/test_external_om_bicmpk_real_demo.py`
+- `tests/test_external_real_driver.py`
+- `DocSources/chapters/10_modelica_integration.tex`
+- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`
+
+Files changed:
+
+- `DocSources/chapters/10_modelica_integration.tex`: updated the external declarative tutorial references touched by Phase 1 to `experiments/tutorial/ryu2022/` and `experiments/tutorial/bicmpk/`.
+- `DocSources/chapters/11_experimentspec_dsl.tex`: documented the real-driver generator's automatic responsibilities, manual/user-owned responsibilities, output naming rules, current driver classification, and current tutorial paths.
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`: added a current path note, updated visible current workflow paths, and added the implemented generator/manual-customization contract to ADR-2 before Phase 4 archived it.
+- `doc/book_doc_llm_metrics_roadmap.md`: recorded Phase 1 completion, moved Phase 2 to ready, and replaced the current implementation prompt.
+
+Driver classification:
+
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py`: manually maintained but template-compatible. Comparison against the current generated source differed from the first docstring line; the checked-in driver preserves helper-based entry points and adds Ryu2022 tutorial constants/prose.
+- `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py`: manually maintained but template-compatible. Comparison against the current generated source differed from the first docstring line; the checked-in driver preserves helper-based entry points and adds biCmpPK tutorial constants/prose.
+
+Validation:
+
+| Command | Exit code | Result |
+|---|---:|---|
+| `conda run --no-capture-output -n om_env python notes\agent-runs\2026-06-28\compare_phase1_real_drivers.py` with managed escalation | `0` | Temporary comparison script reported `DIFF` for both checked-in drivers from line 1, classifying them as manually maintained but template-compatible; the temporary script was deleted afterwards. |
+| `conda run --no-capture-output -n om_env python tools\agent\env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
+| `rg "experimentspec_generate_real_driver|real-runtime driver|user-owned|--driver-name|--output|ryu2022|bicmpk" DocSources doc experiments\tutorial\ryu2022 experiments\tutorial\bicmpk scripts tests` | `0` | Static contract/path evidence found. The output also confirms remaining stale root-level references in tests/notebook internals, which are Phase 2 scope. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `biber main`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0`, `0`, `0`, `0` | Book compilation succeeded. Output: `DocSources/main.pdf`, `330` pages, `2,583,180` bytes. Logs: `DocSources/main.log`, `DocSources/main.blg`. Log inspection: LaTeX warnings `0`, biblatex warnings `0`, overfull hbox `10`, underfull hbox `145`. |
+| `git diff --check` | `0` | Diff hygiene OK for tracked files. |
+
+Deferred to Phase 2:
+
+- Update active tests, tutorial validation tooling, and notebook-internal fallback paths that still reference old root-level `external_fmu_ryu2022_*` and `external_om_bicmpk_*` paths.
+- Re-run notebook portability after notebook-aware edits if Phase 2 changes notebooks.
+
 ---
 
 ## 6. Phase 2 — Update external tutorial paths after move to `ryu2022/` and `bicmpk/`
 
-**Status:** planned  
+**Status:** completed 2026-06-28
 **Goal:** update all repository and book references to the relocated external examples.
 
 ### Scope
@@ -485,11 +585,87 @@ If book files are edited, compile the book.
 - Book examples and commands use the new paths.
 - The roadmap records validation and Phase 3 prompt.
 
+### Completion note - 2026-06-28
+
+Evidence class: static path audit, sandbox tests, notebook portability, and real-runtime tutorial validation. No `.experimentspec` source, generated scaffold, user-owned real driver, scientific variable/alias, time grid, dataset/export, metric definition, runtime helper behavior, or generator behavior was changed.
+
+Files inspected:
+
+- `.github/copilot-instructions.md`
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`
+- `.github/prompts/flow-sim-modelica.prompt.md`
+- `.github/prompts/flow-study.prompt.md`
+- `.github/prompts/module-review-python.prompt.md`
+- `.github/prompts/latex-operational-local.prompt.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
+- `doc/guia_prompt_files_copilot_codex.md`
+- `doc/book_doc_llm_metrics_roadmap.md`
+- `tools/agent/run_external_tutorials.py`
+- `scripts/experimentspec_generate_real_driver.py`
+- `scripts/experimentspec_generate.py`
+- `scripts/experimentspec_py_to_notebook.py`
+- `core/models_mo/external_real_driver.py`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.experimentspec`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_single_run.py`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py`
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_single_run.experimentspec`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_single_run.py`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py`
+- `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb`
+- `tests/test_experimentspec_tutorial_examples.py`
+- `tests/test_experimentspec_generate_real_driver_script.py`
+- `tests/test_experimentspec_tooling_external.py`
+- `tests/test_experimentspec_py_to_notebook_script.py`
+- `tests/test_external_tutorial_validation_tool.py`
+- `tests/test_external_fmu_ryu2022_real_demo.py`
+- `tests/test_external_om_bicmpk_real_demo.py`
+- `tests/test_external_real_driver.py`
+- `DocSources/chapters/10_modelica_integration.tex`
+- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`
+
+Files changed:
+
+- `tools/agent/run_external_tutorials.py`: updated real-runtime tutorial command and artifact inventory to `experiments/tutorial/ryu2022/` and `experiments/tutorial/bicmpk/`.
+- `tests/test_external_fmu_ryu2022_real_demo.py`: updated spec/scaffold paths and module names to `experiments.tutorial.ryu2022`.
+- `tests/test_external_om_bicmpk_real_demo.py`: updated spec/scaffold paths and module names to `experiments.tutorial.bicmpk`.
+- `tests/test_experimentspec_generate_real_driver_script.py`: updated real external `.experimentspec` paths to the new subfolders.
+- `tests/test_experimentspec_tooling_external.py`: updated the biCmpPK real-driver path.
+- `tests/test_experimentspec_py_to_notebook_script.py`: updated repo-relative runner candidate expectations for the moved biCmpPK driver.
+- `tests/test_experimentspec_tutorial_examples.py`: updated external-real tutorial inventory and traceability checks to use per-example folders.
+- `tests/test_external_tutorial_validation_tool.py`: updated real-runtime plan and summary artifact expectations.
+- `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb`: updated notebook fallback runner candidate from the old root-level path to `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py` using notebook-aware tooling.
+- `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb`: updated notebook fallback runner candidate from the old root-level path to `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py` using notebook-aware tooling.
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`: normalized active roadmap references for the moved external tutorials to the new subfolder paths before Phase 4 archived it.
+- `doc/book_doc_llm_metrics_roadmap.md`: recorded Phase 2 completion, moved Phase 3 to ready, and replaced the current implementation prompt.
+
+Validation:
+
+| Command | Exit code | Result |
+|---|---:|---|
+| `rg "experiments/tutorial/external_fmu_ryu2022|experiments/tutorial/external_om_bicmpk|experiments\.tutorial\.external_fmu_ryu2022|experiments\.tutorial\.external_om_bicmpk|Path\(\"experiments/tutorial/external_fmu_ryu2022|Path\(\"experiments/tutorial/external_om_bicmpk" tools tests scripts DocSources doc experiments\tutorial\ryu2022 experiments\tutorial\bicmpk` | `1` | No stale active references found; exit `1` is ripgrep's no-match status. |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
+| `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tutorial_examples.py tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py tests/test_experimentspec_py_to_notebook_script.py tests/test_external_tutorial_validation_tool.py tests/test_external_fmu_ryu2022_real_demo.py tests/test_external_om_bicmpk_real_demo.py` with managed escalation | `1` inside wrapper log | Failed at `tests/test_experimentspec_tutorial_examples.py::test_book_prefixed_tutorial_paths_resolve_to_existing_artifacts` because the chapter-example files had already been relocated to `experiments/tutorial/specchap/`; classified as known Phase 3 `specchap/` relocation work, not a Phase 2 external-real regression. Log: `notes/agent-runs/2026-06-28/pytest_sandbox_tests_test_experimentspec_tutorial_examples.py_tests_test_experimentspec_tooling_external.py_te_120618.log`. |
+| `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py tests/test_experimentspec_py_to_notebook_script.py tests/test_external_tutorial_validation_tool.py tests/test_external_fmu_ryu2022_real_demo.py tests/test_external_om_bicmpk_real_demo.py` with managed escalation | `0` | Phase 2 focused external-real tests passed. Log: `notes/agent-runs/2026-06-28/pytest_sandbox_tests_test_experimentspec_tooling_external.py_tests_test_experimentspec_generate_real_driver_sc_120716.log`. |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial/ryu2022 experiments/tutorial/bicmpk` with managed escalation | `0` | Scanned 2 notebooks; found 0 portability findings. |
+| `conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime --only external_fmu_ryu2022_real_demo --only external_om_bicmpk_real_demo` with managed escalation | `0` | Preflight Modelica/FMU passed and both affected real-runtime tutorials passed. Summary: `notes/agent-runs/2026-06-28/external_tutorials_real-runtime_summary_120946.json`; logs: `notes/agent-runs/2026-06-28/external_tutorials_preflight_modelica_fmu_120919.log`, `notes/agent-runs/2026-06-28/external_tutorial_external_fmu_ryu2022_real_demo_120920.log`, `notes/agent-runs/2026-06-28/external_tutorial_external_om_bicmpk_real_demo_120923.log`. |
+| `git diff --check -- tools tests doc` | `0` | Diff hygiene OK for changed text/test/tool files. |
+
+Notebook edit note:
+
+- Notebook-aware tooling via `nbformat` updated the two moved notebooks. `nbformat` emitted `MissingIDFieldWarning` and normalized missing cell IDs while writing.
+
+Deferred to Phase 3:
+
+- The six chapter-example references still needed Phase 3 normalization because those artifacts now live under `experiments/tutorial/specchap/`.
+- Book compilation was not rerun in Phase 2 because no `DocSources/` files were changed in this phase; Phase 1 already compiled the book after its book-source edits.
+
 ---
 
 ## 7. Phase 3 — Update `specchap/` paths for experiment-declaration chapter examples
 
-**Status:** planned  
+**Status:** completed 2026-06-28
 **Goal:** synchronize all references after moving the `.experimentspec` chapter tutorial examples to `experiments/tutorial/specchap/`.
 
 ### Scope
@@ -559,11 +735,69 @@ If book source is edited, compile the book.
 - Book and tests no longer point to stale root-level tutorial example paths.
 - The roadmap records validation and Phase 4 prompt.
 
+### Completion note - 2026-06-28
+
+Evidence class: static path audit, sandbox tests, notebook portability scan, and book compilation. No `.experimentspec` declaration, generated `.py` runner, notebook JSON, parser, validator, lowering logic, model/scenario semantics, solver behavior, units, time grid, dataset/export, metric definition, or runtime helper behavior was changed.
+
+Files inspected:
+
+- `.github/copilot-instructions.md`
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`
+- `.github/prompts/flow-sim-modelica.prompt.md`
+- `.github/prompts/flow-study.prompt.md`
+- `.github/prompts/module-review-python.prompt.md`
+- `.github/prompts/latex-operational-local.prompt.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
+- `doc/guia_prompt_files_copilot_codex.md`
+- `doc/book_doc_llm_metrics_roadmap.md`
+- `scripts/experimentspec_generate.py`
+- `scripts/experimentspec_py_to_notebook.py`
+- `tests/test_experimentspec_tutorial_examples.py`
+- `tests/test_experimentspec_generate_script.py`
+- `tests/test_experimentspec_py_to_notebook_script.py`
+- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_book_v1_0_phase5l0_nomenclature_latex_audit.md`
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_experimentspec_v1_0_phase5i_strict_version_doc_cleanup_audit.md`
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`
+- `experiments/tutorial/specchap/*.experimentspec`
+- `experiments/tutorial/specchap/*.py`
+- `experiments/tutorial/specchap/*.ipynb`
+
+Files changed:
+
+- `tests/test_experimentspec_tutorial_examples.py`: added `SPECCHAP_DIR`, moved the six internal tutorial examples to `experiments/tutorial/specchap/` in inventory, import, notebook-shape, and execution tests, and preserved the Phase 2 external-real subfolder handling.
+- `DocSources/chapters/11_experimentspec_dsl.tex`: updated the worked example paths and golden-example tables/narrative to show `experiments/tutorial/specchap/` or `specchap/<stem>` for the six V1.0 chapter examples.
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_book_v1_0_phase5l0_nomenclature_latex_audit.md`: updated the active `.experimentspec` chapter-path audit to `experiments/tutorial/specchap/` before Phase 4 archived it.
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_experimentspec_v1_0_phase5i_strict_version_doc_cleanup_audit.md`: updated the six active V1.0 tutorial paths to `experiments/tutorial/specchap/` before Phase 4 archived it.
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`: updated the active tutorial artifact inventory for the fixed-dose chapter example to `experiments/tutorial/specchap/` before Phase 4 archived it.
+- `doc/book_doc_llm_metrics_roadmap.md`: recorded Phase 3 completion, moved Phase 4 to ready, and replaced the current implementation prompt.
+
+Scope adjustment:
+
+- `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md` was edited even though it was not in the initial Phase 3 editable list, because it was an active root `doc/pyxcybsim_*.md` roadmap and the Phase 3 static search found live chapter-example paths there. Phase 4 later archived it after consolidating current knowledge.
+- The six `experiments/tutorial/specchap/*.ipynb` notebooks were inspected and scanned for portability, but not edited. Their runner candidates are colocated relative paths and remained valid after the move.
+
+Validation:
+
+| Command | Exit code | Result |
+|---|---:|---|
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
+| `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tutorial_examples.py tests/test_experimentspec_generate_script.py tests/test_experimentspec_py_to_notebook_script.py` with managed escalation | `0` | Focused sandbox tests passed. Log: `notes/agent-runs/2026-06-28/pytest_sandbox_tests_test_experimentspec_tutorial_examples.py_tests_test_experimentspec_generate_script.py_tes_122137.log`. |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial/specchap` with managed escalation | `0` | Scanned 6 notebooks; found 0 portability findings. |
+| `rg "experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)|Path\(\"experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)" tools tests scripts DocSources doc experiments/tutorial/specchap --glob "!doc/archive/**" --glob "!doc/book_doc_llm_metrics_roadmap.md"` | `1` | No stale active non-archive references found; exit `1` is ripgrep's no-match status. The original prompt command was narrowed to avoid historical archive hits and roadmap self-matches. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `biber main`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0`, `0`, `0`, `0` | Book compilation succeeded. Output: `DocSources/main.pdf`, `330` pages, `2,583,238` bytes. Logs: `DocSources/main.log`, `DocSources/main.blg`. Log inspection: LaTeX warnings `0`, biblatex warnings `0`, overfull hbox `10`, underfull hbox `147`. |
+| `git diff --check -- tests doc DocSources` | `0` | Diff hygiene OK for changed text/test/book files. |
+
+Deferred to Phase 4:
+
+- Classify and reorganize root `doc/pyxcybsim_*.md` files using the Phase 0 preliminary table plus the Phase 1-3 path cleanup evidence.
+- Keep `doc/archive/` historical references historical unless Phase 4 intentionally archives or annotates them.
+
 ---
 
 ## 8. Phase 4 — Clean and reorganize `doc/pyxcybsim_*.md`
 
-**Status:** planned  
+**Status:** completed 2026-06-28
 **Goal:** reduce `doc/` to active human-facing documentation, archiving implemented design files and consolidating still-relevant design knowledge.
 
 ### Scope
@@ -639,11 +873,158 @@ If book docs are edited, compile the book.
 - Stale references to moved docs are updated or intentionally left as archive references.
 - The roadmap records validation and Phase 5 prompt.
 
+### Phase 4 completion note - 2026-06-28
+
+Evidence class: static documentation audit, non-destructive repository-local
+moves, and documentation diff hygiene.
+
+Scope adjustment: the phase kept genuinely active external-design/reference
+documents in root `doc/` because they are still current technical authorities.
+It archived closed reports, audits, handoffs, and completed source roadmaps,
+then created one compact retained design note under `doc/design/`.
+
+Classification and actions:
+
+| File | Classification | Evidence | Action |
+|---|---|---|---|
+| `doc/archive/implemented_designs/2026-06-28/pyxcybsim_book_v1_0_phase5l0_nomenclature_latex_audit.md` | implemented/book-reflected archive | Local LaTeX prompt and Phase 3 book compilation supersede the audit; book sources are current. | archived |
+| `doc/archive/implemented_designs/2026-06-28/pyxcybsim_book_v1_0_phase5l5_final_compile_report.md` | closure-report archive | Final compile report for a completed book stabilization pass; retained for traceability. | archived |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Early OpenModelica access rationale still cited by current external design docs; book chapter 10 reflects implemented subset. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Anchored by `core/models_mo/om_model_knowledge.py`, tests, and external `.experimentspec` model-knowledge validation. | keep in root; updated archived path reference |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Real Direct OM scalar override/wrapper comparison remains useful tutorial evidence. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Direct OM options/case/batch design maps to current `core/models_mo/om_external_runner.py` and tests. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Current trajectory/table/wrapper contract source for Direct OM input work. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Metadata/result-file extraction behavior remains an implementation reference. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Process-isolated Direct OM policy remains current for optional real-runtime work. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Wrapper/table and generated-wrapper evidence remains current technical traceability. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Direct OM runtime boundary remains current for external-layer maintenance. | keep in root |
+| `doc/archive/implemented_designs/2026-06-28/pyxcybsim_experimentspec_v1_0_handoff_report.md` | implemented/book-reflected archive | Internal `.experimentspec` V1.0 is now book-covered in chapter 11 and tests/tutorials. | archived |
+| `doc/archive/implemented_designs/2026-06-28/pyxcybsim_experimentspec_v1_0_phase5i_strict_version_doc_cleanup_audit.md` | implemented/book-reflected archive | Strict-version cleanup is reflected in current chapter 11 and tutorial paths. | archived |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Expert-facing wrapper authoring source still referenced by book-extension material. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | External dataset bridge remains current design for external outcome table conversion. | keep in root |
+| `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md` | closure-report archive | Phase 1-3 path and real-driver updates are complete; active knowledge summarized in `doc/design/pyxcybsim_active_design_notes.md`. | archived and consolidated |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | External `.experimentspec` expansion policy remains current for V1.2 and future DSL work. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | External V1.1 integration boundary remains current implementation context. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Runner injection and `dose_tables` semantics remain current and were summarized in the active design note. | keep in root and consolidate key points |
+| `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_layer_book_integration.md` | implemented/book-reflected archive | User-facing content is now reflected in chapters 10 and 11; retained as source trace. | archived and consolidated |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Still the external-layer navigation authority; updated to point at archived files and active design note. | keep in root |
+| `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_layer_final_handoff_report.md` | closure-report archive | Final handoff for a closed external-layer cycle; active references now point to archive. | archived |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Current external-layer debt register and future-work authority. | keep in root and summarize |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Closed but still useful expression-input planning authority for W/X phases. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Closed vNext roadmap still referenced for phase sequencing; archived handoff path updated. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Intended-public API/status reference for `core.models_mo`; archived path references updated. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Current V1.2 external expression-input contract. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Scenario-adapter boundary remains useful to prevent accidental internal-scenario coupling. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Historical traceability plus external workflow roadmap; archived path references updated. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Table-only PKNCA/NONMEM export design remains current external-layer reference. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Population/ensemble materialization design remains current traceability. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Fake-first stochastic population execution design remains current traceability. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | External time-series analysis over bridged tables remains current reference. | keep in root |
+| `doc/design/pyxcybsim_active_design_notes.md` | active-design/reference | Human-facing explanation of table inputs and wrappers remains useful. | keep in root |
+| `doc/archive/implemented_designs/2026-06-28/pyxcybsim_sources_bundle_repo_wide_audit.md` | closure-report archive | Source-bundle audit was a completed tooling/report pass; retained as traceability. | archived |
+
+Files inspected:
+
+- `doc/book_doc_llm_metrics_roadmap.md`
+- `.github/copilot-instructions.md`
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`
+- `.github/prompts/flow-sim-modelica.prompt.md`
+- `.github/prompts/flow-study.prompt.md`
+- `.github/prompts/module-review-python.prompt.md`
+- `.github/prompts/latex-operational-local.prompt.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
+- `doc/guia_prompt_files_copilot_codex.md`
+- all root `doc/pyxcybsim_*.md` files
+- `DocSources/chapters/10_modelica_integration.tex`
+- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `DocSources/chapters/12_pyxcybsim_workbench.tex`
+- external-layer code/test/prompt anchors discovered with `rg`
+
+Files changed:
+
+- `doc/book_doc_llm_metrics_roadmap.md`
+- `doc/design/pyxcybsim_active_design_notes.md`
+- archived files under `doc/archive/implemented_designs/2026-06-28/`
+
+Validation:
+
+| Command | Exit code | Result |
+|---|---:|---|
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
+| `Get-ChildItem -LiteralPath doc -Filter 'pyxcybsim_*.md' \| Sort-Object Name \| Select-Object Name, FullName` | `0` | At the Phase 4 stop point, root `doc/` contained 27 active `pyxcybsim_*.md` reference/design documents after archiving 8 closed reports/source roadmaps. Phase 4B later consolidated those 27 files. |
+| `rg -n "doc/pyxcybsim_\|pyxcybsim_.*\\.md" .github DocSources doc tests tools --glob "!doc/archive/**"` | `0` | Active references were inspected. Remaining non-archive references point to active root docs, the new design note, or archived paths where appropriate. |
+| `rg -n "pyxcybsim_active_design_notes\|implemented_designs/2026-06-28" doc .github DocSources tests tools` | `0` | New design summary and archive paths are discoverable from active documentation. |
+| `rg -n "<moved pyxcybsim document paths>" doc .github DocSources tests tools --glob "!doc/archive/**"` | `1` | No active non-archive references remain to the old root paths for the 8 archived documents. |
+| `git diff --check -- doc` | `0` | Documentation diff has no whitespace errors. |
+
+Skipped validation:
+
+- Focused pytest was skipped because Phase 4 changed only documentation paths
+  and markdown files under `doc/`; no code, tests, notebooks, prompts, or
+  executable docs were edited.
+- Book compilation was skipped because no `DocSources/` files were edited in
+  Phase 4.
+
+### Phase 4B intermediate consolidation note - 2026-06-28
+
+Evidence class: static documentation consolidation, repository-local file
+moves, and documentation reference hygiene.
+
+User-requested stop point before Phase 5: after Phase 4, the remaining active
+root-level `doc/pyxcybsim_*.md` files were still numerous. Before adding the
+LLM chapter, those active design/reference files were consolidated into a
+single active design document and the standalone sources were archived.
+
+The Phase 4 classification table above is retained as the audit input. Its
+`keep in root` actions for active design/reference files are superseded by this
+Phase 4B consolidation.
+
+Result:
+
+- `doc/design/pyxcybsim_active_design_notes.md` is now the single active design
+  document for the former root-level `doc/pyxcybsim_*.md` files. It preserves
+  the complete source content with demoted headings plus a consolidation map.
+- The 27 former root-level active design/reference files were archived under
+  `doc/archive/consolidated_design_sources/2026-06-28/`.
+- Root `doc/` no longer contains `pyxcybsim_*.md` files.
+- Active references to the former standalone root files were redirected to
+  `doc/design/pyxcybsim_active_design_notes.md`; archive references remain
+  historical where intentional.
+- Phase 5 remains ready to implement and was not executed in this intermediate
+  phase.
+
+Files changed in Phase 4B:
+
+- `doc/book_doc_llm_metrics_roadmap.md`
+- `doc/design/pyxcybsim_active_design_notes.md`
+- `doc/docsource_extension_external_layer.md`
+- archived standalone files under
+  `doc/archive/consolidated_design_sources/2026-06-28/`
+
+Validation:
+
+| Command | Exit code | Result |
+|---|---:|---|
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
+| `Get-ChildItem -LiteralPath doc -Filter 'pyxcybsim_*.md' \| Sort-Object Name \| Select-Object Name, FullName` | `0` | No remaining root-level `doc/pyxcybsim_*.md` files. |
+| `Get-ChildItem -LiteralPath doc/archive/consolidated_design_sources/2026-06-28 -Filter 'pyxcybsim_*.md' \| Measure-Object` | `0` | Confirms 27 archived consolidated source files. |
+| `rg -n "doc/pyxcybsim_[a-zA-Z0-9_-]+\\.md" .github DocSources doc tests tools --glob "!doc/archive/**" --glob "!doc/design/pyxcybsim_active_design_notes.md"` | `1` | No active non-archive references to former standalone root docs. |
+| `rg -n "doc/design/pyxcybsim_active_design_notes.md\|consolidated_design_sources/2026-06-28" doc .github DocSources tests tools` | `0` | Active design document and archive path are discoverable from active documentation. |
+| `git diff --check -- doc` | `0` | Documentation diff has no whitespace errors. |
+
+Skipped validation:
+
+- Focused pytest was skipped because Phase 4B changed only markdown
+  documentation and moved documentation files; no runtime code, tests,
+  notebooks, `.modelspec`, `.experimentspec`, or executable docs were edited.
+- Book compilation was skipped because no `DocSources/` files were edited in
+  Phase 4B.
+
 ---
 
 ## 9. Phase 5 — Add final LLM chapter to the book
 
-**Status:** planned  
+**Status:** ready to implement
 **Goal:** add a final book chapter describing the role of LLMs in PyxCybSim.
 
 ### Chapter mission
@@ -1035,13 +1416,13 @@ At the end of each phase, the agent must:
 
 ---
 
-## 15. Recommended first implementation phase
+## 15. Recommended next implementation phase
 
-Recommended first implementation phase: **Phase 0 - Repository audit and path inventory**.
+Recommended next implementation phase: **Phase 5 - Add final LLM chapter to the book**.
 
-Phase 0 is intentionally read-only except for updating this roadmap. It is the necessary first phase because later edits depend on verified tutorial paths, exact book chapter paths, prompt inventory, metrics tests, LLM module state, and `doc/pyxcybsim_*.md` classifications.
+Phase 4 was completed on 2026-06-28. Phase 5 should use the active design note, current prompt guides, `core/llm/`, and the current book chapter order to add a final LLM chapter without overstating current LLM maturity.
 
-Do not skip directly to Phase 1 unless Phase 0 has already been completed and this roadmap records the audit table, validation evidence, and a Phase 1 prompt based on actual paths discovered from disk.
+Do not skip directly to Phase 6 unless Phase 5 has already been completed and this roadmap records validation evidence plus a Phase 6 prompt based on actual Phase 5 findings.
 
 ---
 
@@ -1049,14 +1430,14 @@ Do not skip directly to Phase 1 unless Phase 0 has already been completed and th
 
 - Recommended executor prompt file: `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 - Default execution mode: `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
-- First implementation phase prompt: use the `Current implementation prompt - Phase 0` section below.
+- Current implementation phase prompt: use the `Current implementation prompt - Phase 5` section below.
 - This planning/roadmap maintenance prompt must not implement runtime, tutorial, prompt-file, book, metrics, or code changes outside the roadmap itself.
 - Automatic continuation across phases requires `.github/prompts/action-execute-roadmap-phases.prompt.md` and an explicit `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`.
 - After each phase, replace the current implementation prompt with the next phase prompt and preserve the execution mode unless the user explicitly changes it.
 
 ---
 
-## 17. Current implementation prompt — Phase 0
+## 17. Current implementation prompt — Phase 5
 
 Use this prompt for the next agent run.
 
@@ -1068,46 +1449,75 @@ Read and follow:
 - .github/prompts/action-execute-roadmap-phases.prompt.md
 - .github/prompts/flow-sim-modelica.prompt.md
 - .github/prompts/flow-study.prompt.md
-- .github/prompts/flow-metrics-lti.prompt.md
 - .github/prompts/module-review-python.prompt.md
+- .github/prompts/latex-operational-local.prompt.md
 - doc/guia_operativa_agentes_pyxcybsim.md
 - doc/guia_prompt_files_copilot_codex.md
 - doc/book_doc_llm_metrics_roadmap.md
 
 Task:
-Implement Phase 0 of doc/book_doc_llm_metrics_roadmap.md as a read-only audit.
+Implement Phase 5 of doc/book_doc_llm_metrics_roadmap.md.
 
 Goal:
-Build a precise inventory after the user's path reorganizations before editing files.
+Add a final book chapter on LLMs in PyxCybSim. The chapter must distinguish current LLM-assisted development workflows from future AI-model integration into simulation models, and it must describe current `core/llm/` only to the extent supported by code/tests.
 
-Do not edit files except:
-- doc/book_doc_llm_metrics_roadmap.md, to record the audit findings and the Phase 1 prompt.
+Editable files:
+- doc/book_doc_llm_metrics_roadmap.md
+- DocSources/main.tex
+- DocSources/chapters/12_llm_support.tex, or the next chapter path discovered from current `DocSources/main.tex`
+- DocSources/chapters/<previous final chapter>.tex only if chapter ordering or cross-reference text requires a small update
+- doc/guia_operativa_agentes_pyxcybsim.md only if the chapter needs an existing guide reference corrected
+- doc/guia_prompt_files_copilot_codex.md only if the chapter needs an existing guide reference corrected
 
-Audit requirements:
-1. Locate the external tutorial examples now under:
-   - experiments/tutorial/ryu2022/
-   - experiments/tutorial/bicmpk/
-2. Locate the experiment-declaration chapter examples now under:
-   - experiments/tutorial/specchap/
-3. Search for stale references to old tutorial paths in Python, tests, docs, notebooks, prompt files, and LaTeX.
-4. Locate all doc/pyxcybsim_*.md files and classify them preliminarily as implemented/book-reflected, implemented-not-book-reflected, active-design, or obsolete.
-5. Locate the current metrics chapter and current tests for moments.py, adaptive tail, IV bolus profile origin, and semi-NCA VCLz.
-6. Locate current core/llm modules and all prompt files under .github/prompts/.
-7. Locate book main.tex and chapter inclusion order.
+Read-only context files:
+- DocSources/main.tex
+- DocSources/chapters/*.tex
+- core/llm/
+- core/
+- tests/
+- tools/agent/
+- .github/prompts/
+- doc/design/pyxcybsim_active_design_notes.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/guia_prompt_files_copilot_codex.md
+- doc/archive/implemented_designs/2026-06-28/
+- doc/archive/consolidated_design_sources/2026-06-28/
 
-Suggested commands:
-- Get-ChildItem -Recurse -LiteralPath experiments/tutorial | Select-Object FullName
-- Get-ChildItem -Recurse -LiteralPath DocSources | Select-Object FullName
-- Get-ChildItem -Recurse -LiteralPath doc -Filter 'pyxcybsim_*.md' | Select-Object FullName
-- Get-ChildItem -Recurse -LiteralPath .github/prompts | Select-Object FullName
-- rg "external_om_bicmpk|external_fmu_ryu2022|01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe|experiments/tutorial/" .
-- rg "pyxcybsim_.*\.md|moments|VCLz|AUC|AUMC|tail|bolus|LLM|prompt" DocSources doc .github core tests
+Phase 5 requirements:
+1. Inspect `DocSources/main.tex` and chapter files to determine the exact final-chapter insertion point. Do not assume chapter numbering.
+2. Inspect `core/llm/`, its tests if present, `.github/prompts/*.prompt.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `doc/guia_prompt_files_copilot_codex.md`, and `doc/design/pyxcybsim_active_design_notes.md` before writing claims.
+3. Add a final LLM chapter that covers:
+   - LLM-assisted internal model creation using `.modelspec` and model workflow prompts;
+   - LLM-assisted `.experimentspec` creation and validation;
+   - LLM-assisted notebook creation or growth from an `.experimentspec`-generated baseline;
+   - LLM-assisted platform/documentation/prompt maintenance through canonical validation wrappers;
+   - future AI model components interacting with non-AI simulation models as explicitly future work.
+4. Reference the two human/agent guides in `doc/` and the prompt-file ecosystem without duplicating long prompt instructions.
+5. Describe `core/llm/` as a seed or current package only according to inspected code/tests. Do not present it as mature public API unless evidence supports that.
+6. Do not add new prompt files in Phase 5. If the chapter reveals missing prompt support, record the gap for Phase 6.
+7. Preserve existing LaTeX chapter style, labels, macros, listing conventions, and book inclusion structure.
+8. Do not change runtime code, tests, notebooks, `.modelspec`, `.experimentspec`, model semantics, simulation semantics, dataset/export behavior, metrics definitions, or external-runtime policy.
+
+Constraints:
+- Use minimal compatible patches.
+- Keep the chapter substantive but evidence-backed.
+- Distinguish implemented/current support, prompt-guided workflows, and future research/platform directions.
+- Do not introduce unsupported LLM provider claims, remote-service assumptions, or unvalidated API promises.
+- Do not use `\[ ... \]` display math in book source.
+- Do not modify prompt files in this phase unless the roadmap is updated to allow it; Phase 6 owns prompt-file additions.
+
+Validation:
 - conda run --no-capture-output -n om_env python tools/agent/env_check.py
+- rg -n "LLM|llm|core/llm|guia_prompt_files_copilot_codex|guia_operativa_agentes_pyxcybsim|prompt" DocSources doc .github/prompts core/llm
+- git diff --check -- doc
+- git diff --check -- DocSources
+- Compile the book according to `.github/prompts/latex-operational-local.prompt.md`.
+- If only book/docs are edited, focused pytest is optional. If code, tests, prompts, or executable docs are edited unexpectedly, stop and reassess scope before running tests.
 
 Completion requirements:
-- Update doc/book_doc_llm_metrics_roadmap.md with the audit table.
-- Mark Phase 0 completed or blocked.
-- Move Phase 1 to ready to implement.
-- Add a concrete Phase 1 prompt using the actual paths discovered.
+- Mark Phase 5 completed or blocked.
+- Record files inspected, files changed, exact validation commands, exit codes, and log paths if any.
+- Move Phase 6 to ready to implement.
+- Replace this section with a concrete Phase 6 prompt using Phase 5 findings.
 - Report exact commands and exit codes.
 ```

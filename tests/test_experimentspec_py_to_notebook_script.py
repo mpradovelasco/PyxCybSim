@@ -226,7 +226,13 @@ def test_external_real_mode_generates_report_oriented_cells_without_importing_ru
 
 
 def test_external_real_mode_uses_notebook_and_repo_relative_runner_candidates(tmp_path: Path) -> None:
-    repo_runner = Path(__file__).resolve().parents[1] / "experiments" / "tutorial" / "external_om_bicmpk_real_demo.py"
+    repo_runner = (
+        Path(__file__).resolve().parents[1]
+        / "experiments"
+        / "tutorial"
+        / "bicmpk"
+        / "external_om_bicmpk_real_demo.py"
+    )
     output_path = repo_runner.with_suffix(".ipynb")
 
     document = generate_notebook_document(
@@ -237,7 +243,7 @@ def test_external_real_mode_uses_notebook_and_repo_relative_runner_candidates(tm
     joined_source = "\n".join(str(cell["source"]) for cell in _cells(document))
 
     assert 'Path("external_om_bicmpk_real_demo.py")' in joined_source
-    assert 'Path("experiments/tutorial/external_om_bicmpk_real_demo.py")' in joined_source
+    assert 'Path("experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.py")' in joined_source
     assert str(repo_runner.resolve()) not in joined_source
 
 

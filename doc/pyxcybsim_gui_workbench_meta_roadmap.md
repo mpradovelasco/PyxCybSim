@@ -1,0 +1,1461 @@
+# PyxCybSim Workbench GUI - Living Roadmap
+
+**Status:** living roadmap for pre-implementation planning.  
+**Roadmap file:** `doc/pyxcybsim_gui_workbench_meta_roadmap.md`.  
+**Planning contract:** aligned with `.github/prompts/action-plan-roadmap.prompt.md`.  
+**Primary goal:** define a robust, incremental roadmap for a professional PyxCybSim GUI / Workbench before implementation starts.
+
+This document replaces the earlier preliminary meta-roadmap. It is intentionally a living roadmap: every implementation phase must update this file with phase status, files inspected, files changed, validation, open risks, and the next ready-to-use prompt.
+
+---
+
+## 1. Roadmap status
+
+**Current roadmap phase:** Phase 0 completed for user-guided roadmap consolidation and static repository audit.  
+**Next implementation phase:** Phase 1 - GUI package skeleton and non-Qt service baseline.  
+**Default execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.  
+**Executor prompt:** `.github/prompts/action-execute-roadmap-phases.prompt.md`.
+
+### 1.1 Completed planning evidence
+
+Static context inspected for this roadmap:
+
+- `AGENTS.md`
+- `.github/copilot-instructions.md`
+- `.github/prompts/action-plan-roadmap.prompt.md`
+- `.github/prompts/flow-study.prompt.md`
+- `.github/prompts/flow-sim-modelica.prompt.md`
+- `.github/prompts/flow-sweeps.prompt.md`
+- `.github/prompts/flow-datasets.prompt.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
+- `doc/guia_prompt_files_copilot_codex.md`
+- `pyproject.toml`
+- `tools/agent/*`
+- `scripts/modelspec_generate.py`
+- `scripts/experimentspec_generate.py`
+- `scripts/experimentspec_generate_real_driver.py`
+- `scripts/experimentspec_py_to_notebook.py`
+- relevant static file listings under `core/models_py`, `core/scenarios`, `core/models_mo`, `core/llm`, and `tests`
+
+Repository facts that shape this roadmap:
+
+- `pyproject.toml` currently discovers only `core*` packages; a GUI package will need explicit packaging decisions.
+- Optional dependencies already exist for `jupyter`, `dev`, `excel`, `llm`, `om`, `fmi`, and `r`; there is no current `gui` optional extra.
+- Canonical validation wrappers exist under `tools/agent/`.
+- Declarative model specs exist under `core/models_py/model_specs/` with generation support through `tools/agent/generate_model_from_spec.py` and `scripts/modelspec_generate.py`.
+- Declarative experiment specs exist under `core/scenarios/experiment_specs/` with parser, IR, diagnostics, validation, model binding, lowering, execution, datasets, metrics, summaries, population, IOV, and external support.
+- Internal high-level study and lower-level orchestration layers exist in `core/scenarios/study_api.py`, `study_compile.py`, `runners.py`, `sweeps.py`, `datasets.py`, `input_compiler.py`, and `engines/`.
+- External Modelica/FMU support exists under `core/models_mo/`, including `OMSimulationRequest`, `FMUSimulationRequest`, external runners, dataset/export bridges, PKNCA/NONMEM helpers, and real-driver scaffolding.
+- LLM support exists as a seed layer under `core/llm/` and should be treated as future infrastructure, not as a Workbench dependency for the MVP.
+- Generated experiment runners and notebooks are already covered by scripts and tests that emphasize import-inert generation and no implicit execution during notebook generation.
+
+### 1.2 Open decisions
+
+These decisions are not blockers for Phase 1, but must be closed before the relevant phase:
+
+- Exact GUI dependency strategy: `PySide6` optional extra versus user-installed runtime.
+- Whether the top-level import path remains `gui.pyxcybsim_workbench` or moves to a top-level `pyxcybsim_workbench` package. This roadmap keeps `gui/pyxcybsim_workbench/` unless implementation audit finds a better packaging fit.
+- DSL editor technology: external VSCode-first for Python/notebooks; evaluate QScintilla for embedded `.modelspec` / `.experimentspec` editing before committing to a heavier editor.
+- Database implementation timing and backend: PostgreSQL is preferred for the future integrated relational database, but Phase 1 must not add DB dependencies.
+- Naming of advanced builder artifacts: default is `*.simulationbuilder.json`; a schema version and exact folder convention must be finalized before Phase 3.
+
+---
+
+## 2. Current context and assumptions
+
+PyxCybSim already has scientific, declarative, execution, dataset, external-runtime, notebook-generation, and validation layers. The GUI must expose these layers without becoming a second scientific runtime.
+
+The Workbench must support two complementary authoring paths:
+
+1. **Declarative standard path**
+   - GUI dialogs create and edit models through the model DSL (`.modelspec`).
+   - GUI dialogs create and edit experiments through the experiment DSL (`.experimentspec`).
+   - The user can always inspect and edit the DSL source.
+   - The declarative source remains authoritative.
+
+2. **Advanced simulation-builder path**
+   - GUI widgets configure internal or external simulations without requiring the user to write Python or `.experimentspec`.
+   - The source of truth for these no-code advanced workflows is a structured artifact, default name pattern `*.simulationbuilder.json`.
+   - Generated Python scripts and notebooks are derived artifacts from the builder JSON.
+   - Generated Python may be inspected and used, but the builder JSON remains the editable GUI source unless the user explicitly detaches the generated script.
+
+The initial Workbench should favor reliable orchestration, source transparency, and validation over deep IDE integration. External VSCode/Jupyter integration is acceptable for Python and notebook editing in early phases. Embedded rich notebook editing and LLM assistance are later capabilities.
+
+---
+
+## 3. Target capability
+
+The target is a professional PyxCybSim Workbench that can:
+
+- open a PyxCybSim repository/project;
+- classify project artifacts by source-of-truth role;
+- create, edit, validate, lower, generate, and execute declarative model and experiment artifacts through service APIs;
+- present model, experiment, simulation, dataset, metric, summary, plot, external-runtime, provenance, and validation information in a dockable GUI;
+- generate user-inspectable Python and notebook artifacts from `.experimentspec` and `*.simulationbuilder.json` sources;
+- provide advanced GUI builders for internal simulations and external OM/FMU simulations without requiring Python or `.experimentspec`;
+- keep advanced builder workflows reproducible through `*.simulationbuilder.json`;
+- integrate with external VSCode/Jupyter for Python and notebook work before attempting embedded parity;
+- later provide PyxCybSim-specific LLM code assistance for model, experiment, and analysis code;
+- later expose a relational database-backed protected model library, physiological/biochemical parameter database, references, notes, and frozen complete studies.
+
+---
+
+## 4. Non-goals
+
+The Workbench must not:
+
+- implement independent scientific semantics in Qt widgets;
+- parse or reinterpret `.modelspec`, `.experimentspec`, or external runtime declarations inside widgets;
+- edit generated model modules, runners, notebooks, datasets, FMUs, or external artifacts as if they were authoritative sources;
+- silently change units, time grids, solver policy, matrix orientation, state/input ordering, dose/event semantics, dataset columns, metrics definitions, or external runtime behavior;
+- hide fake-first versus real-runtime evidence for external Modelica/FMU workflows;
+- make PySide6, QScintilla, WebEngine, JupyterLab, PostgreSQL, or LLM providers mandatory for the base PyxCybSim install;
+- introduce database-backed validation or protected-model semantics before the database layer exists;
+- mutate `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated scripts, or notebooks without explicit save/generate/detach actions.
+
+---
+
+## 5. Affected layers and source-of-truth artifacts
+
+### 5.1 Architectural layers
+
+The roadmap touches these layers:
+
+- **tools, documentation, packaging:** `pyproject.toml`, `doc/`, `tools/agent/`, GUI test files.
+- **GUI/application services:** future `gui/pyxcybsim_workbench/services/*`, `viewmodels/*`, `widgets/*`.
+- **declarative model specs:** `core/models_py/model_specs/*.modelspec`, `core/models_py/specs/*`, generation tools.
+- **generated model modules:** derived Python modules produced from `.modelspec`.
+- **declarative experiment specs:** `core/scenarios/experiment_specs/*`, `.experimentspec` sources.
+- **execution engines and runners:** `core/scenarios/engines/*`, `runners.py`, `sweeps.py`, `study_api.py`, `study_compile.py`.
+- **datasets/export/metrics/summaries:** `core/scenarios/datasets.py`, experiment-spec dataset/metric/summary modules, metrics layers.
+- **external Modelica/FMU:** `core/models_mo/*`.
+- **notebook tooling:** `scripts/experimentspec_py_to_notebook.py`, `tools/agent/run_notebook.py`, `inspect_notebook.py`, `check_notebook_portability.py`.
+- **LLM seed layer:** `core/llm/*`.
+- **future database backend:** new backend layer to be planned later, outside the GUI MVP.
+
+### 5.2 Source-of-truth table
+
+| Artifact | Role | Workbench behavior |
+|---|---|---|
+| `.modelspec` | authoritative declarative model source | create/edit/validate/lower/generate through services |
+| generated model `.py` | derived from `.modelspec` | read-only in standard mode; detachable in advanced mode |
+| `.experimentspec` | authoritative declarative experiment source | create/edit/validate/bind/lower/execute through services |
+| generated experiment runner `.py` | derived from `.experimentspec` | read-only in standard mode; detachable in advanced mode |
+| generated tutorial `.ipynb` | derived scaffold | open externally or inspect; detach before direct user editing |
+| `*.simulationbuilder.json` | authoritative source for advanced no-code builder workflows | create/edit/validate/generate Python/notebook through services |
+| builder-generated `.py` | derived from `*.simulationbuilder.json` | read-only unless detached |
+| builder-generated `.ipynb` | derived analysis scaffold | generated/opened externally; editable only as detached user artifact |
+| datasets/metrics/summaries/exports | execution outputs | inspect, plot, export, compare; never back-propagate silently |
+| FMU/OpenModelica artifacts | external runtime artifacts | inspect provenance and execute through explicit runtime contracts |
+| DB records | future protected/source snapshots | inspect/search through viewmodels; no automatic mutation of project sources |
+
+### 5.3 Generated and detached artifact policy
+
+Generated files must carry provenance headers or notebook metadata describing:
+
+- source artifact path;
+- generator/service name;
+- generator version or schema version when available;
+- timestamp;
+- whether the file is generated, detached, or user-owned;
+- instruction to regenerate from the authoritative source rather than editing generated output.
+
+Default detachment suffix:
+
+```text
+__detached
+```
+
+Examples:
+
+```text
+source:    experiments/tutorial/demo.experimentspec
+runner:    experiments/tutorial/demo.py
+detached:  experiments/tutorial/demo__detached.py
+
+source:    experiments/builders/demo.simulationbuilder.json
+runner:    experiments/builders/demo.py
+notebook:  experiments/builders/demo.ipynb
+detached:  experiments/builders/demo__detached.ipynb
+```
+
+---
+
+## 6. Architectural contract
+
+### 6.1 GUI is an orchestration and inspection layer
+
+Widgets must call testable services. Services must call existing PyxCybSim APIs, scripts, or narrowly defined adapter functions.
+
+Preferred boundary:
+
+```text
+gui/pyxcybsim_workbench/widgets/*
+    -> gui/pyxcybsim_workbench/viewmodels/*
+        -> gui/pyxcybsim_workbench/services/*
+            -> core/*, scripts/*, tools/agent/*, or future app-service APIs
+```
+
+Services must be importable without Qt unless they are explicitly GUI-only adapters.
+
+### 6.2 No semantics in widgets
+
+Forbidden in widgets:
+
+- custom parsing of `.modelspec`, `.experimentspec`, or `*.simulationbuilder.json`;
+- independent unit conversion logic;
+- independent solver, dosing, event, dataset, metric, or external runtime logic;
+- direct OpenModelica/FMU execution without going through service contracts;
+- silent repair of invalid source artifacts.
+
+### 6.3 Simulation-builder source contract
+
+`*.simulationbuilder.json` is the source of truth for advanced no-code builder workflows. It must be:
+
+- schema-versioned;
+- explicit about target layer: `basic_simulation`, `simulation_engine`, `sweep_runner`, `dosing_dataset`, `standard_study`, `external_om`, or `external_fmu`;
+- explicit about model reference, time grid, parameters, initial states, inputs/events, outputs, execution policy, datasets, and generated artifact paths;
+- validated by non-Qt services before script generation;
+- able to regenerate deterministic Python without executing the simulation during generation;
+- able to generate or request a notebook scaffold without importing/executing the generated script unless a later phase explicitly defines a safe execution contract.
+
+### 6.4 Editor and notebook strategy
+
+Initial decision:
+
+- Use external VSCode for Python and notebook editing in early phases.
+- Use an embedded simple text editor for DSL source if PySide6 is present.
+- Evaluate QScintilla as the preferred embedded DSL editor candidate before adding it.
+- Defer Qt WebEngine/Monaco and embedded JupyterLab until there is a clear benefit and packaging plan.
+
+### 6.5 Startup image strategy
+
+The Workbench must support a configurable startup/splash image:
+
+- default image under GUI resources when provided;
+- user-configurable path in settings;
+- no code change required to replace the image;
+- missing image must degrade gracefully.
+
+### 6.6 Future database boundary
+
+The future integrated database is backend/application functionality, not a GUI-only feature. The GUI should later expose it through viewmodels/services only.
+
+Planned relational database content:
+
+- protected validated models;
+- validation state and validation reports;
+- model parameters and parameter sets;
+- biochemical and physiological parameters by species;
+- references to publications;
+- research notes;
+- complete frozen studies containing copies of all source inputs used by the study, excluding output artifacts by default unless explicitly requested.
+
+PostgreSQL is the preferred likely backend. Phase 1 must not add PostgreSQL or ORM dependencies.
+
+---
+
+## 7. Recommended package and file layout
+
+Preliminary layout:
+
+```text
+gui/
+  __init__.py
+  pyxcybsim_workbench/
+    __init__.py
+    app.py
+    main_window.py
+    actions.py
+    docking.py
+    modes.py
+    settings.py
+
+    services/
+      __init__.py
+      project_service.py
+      artifact_registry.py
+      source_status.py
+      external_editor_service.py
+      splash_service.py
+      modelspec_service.py
+      experimentspec_service.py
+      declarative_language_service.py
+      execution_service.py
+      model_generation_service.py
+      experiment_generation_service.py
+      notebook_service.py
+      simulation_builder_schema.py
+      simulation_builder_service.py
+      script_generation_service.py
+      external_simulation_builder_service.py
+      dataset_service.py
+      plot_service.py
+      external_runtime_service.py
+      omedit_service.py
+      llm_assist_service.py
+      database_browser_service.py
+      protected_library_service.py
+      physiology_db_service.py
+      plugin_service.py
+
+    viewmodels/
+      __init__.py
+      project_items.py
+      diagnostics.py
+      execution_state.py
+      result_artifacts.py
+      simulation_builder.py
+      llm_assist.py
+      database_browser.py
+
+    widgets/
+      __init__.py
+      project_tree.py
+      source_editor.py
+      declarative_editor.py
+      diagnostics_panel.py
+      model_workspace.py
+      experiment_workspace.py
+      monitor_workspace.py
+      simulation_builder_widgets.py
+      external_model_panel.py
+      dataset_viewer.py
+      plot_viewer.py
+      metric_viewer.py
+      mode_banner.py
+      splash.py
+
+    resources/
+      icons/
+      styles/
+      splash/
+```
+
+Tests may be placed under:
+
+```text
+tests/gui/
+```
+
+or as root-level focused tests:
+
+```text
+tests/test_workbench_*.py
+```
+
+The Phase 1 implementation must decide whether to update `pyproject.toml` package discovery to include `gui*`. It must not add PySide6 unless the roadmap phase explicitly calls for visual GUI work.
+
+---
+
+## 8. Workbench modes
+
+### 8.1 Standard mode
+
+Standard mode is default.
+
+Capabilities:
+
+- open project;
+- browse artifacts;
+- create models through GUI dialogs that generate `.modelspec`;
+- create experiments through GUI dialogs that generate `.experimentspec`;
+- show and edit DSL source;
+- parse/validate/lower/generate through services;
+- execute valid internal `.experimentspec`;
+- show diagnostics, logs, datasets, metrics, summaries, plots, provenance, and generated artifacts;
+- open generated Python/notebooks read-only or externally;
+- open VSCode/Jupyter for user-owned Python/notebooks.
+
+Restrictions:
+
+- generated Python and notebooks are not directly editable in the Workbench;
+- external real-runtime execution requires explicit preflight and runtime evidence;
+- no hidden mutation of sources or outputs.
+
+### 8.2 Advanced mode
+
+Advanced mode is explicit and visually marked.
+
+Capabilities:
+
+- create/edit `*.simulationbuilder.json`;
+- use advanced simulation-builder widgets;
+- generate Python scripts from builder JSON;
+- convert or generate notebooks from generated scripts where supported;
+- detach generated Python/notebooks into user-owned artifacts;
+- open detached Python/notebooks in external VSCode/Jupyter;
+- later, request PyxCybSim-specific LLM code assistance.
+
+Restrictions:
+
+- builder-generated scripts remain derived artifacts unless detached;
+- LLM output is always review-first and never auto-executed;
+- generated code must not silently change scientific/source semantics.
+
+---
+
+## 9. Default dock layout
+
+The default layout should prioritize practical experiment work:
+
+```text
++--------------------------------------------------------------------------------+
+| Menu / toolbar / active project / active environment / mode / validation status |
++----------------------+---------------------------------------+-----------------+
+| Project tree         | Experiment workspace                  | Monitor         |
+|                      | - .experimentspec editor/source       | - run log       |
+|                      | - experiment creation dialogs         | - diagnostics   |
+|                      | - execution controls                  | - plots/tables  |
+|                      +---------------------------------------+ - provenance    |
+|                      | Model workspace                       |                 |
+|                      | - .modelspec editor/source            |                 |
+|                      | - model creation dialogs              |                 |
+|                      | - model summary/generated preview     |                 |
++----------------------+---------------------------------------+-----------------+
+| Optional dock tabs: service builders, logs, diagnostics history, DB browser      |
++--------------------------------------------------------------------------------+
+```
+
+Rules:
+
+- Monitor is docked on the right by default.
+- Experiment workspace is above Model workspace because day-to-day work will focus more on experiments.
+- Project tree stays on the left.
+- Builder widgets open floating by default and can be docked.
+- Layout is saved/restored per user settings.
+
+---
+
+## 10. Simulation-builder widget families
+
+The advanced builder path must be service-first, widget-second.
+
+### 10.1 Internal model builders
+
+Five internal widget categories are planned:
+
+1. **Basic Simulation Builder**
+   - model selection;
+   - time grid;
+   - parameters;
+   - initial states;
+   - inputs;
+   - generated Python ultimately calls the appropriate direct simulation path, including `simulate()` when that is the correct low-level route.
+
+2. **Simulation Engines Builder**
+   - select available internal execution engine or manager layer;
+   - expose engine-specific settings only through service metadata;
+   - no engine semantics in the widget.
+
+3. **Parametric and Monte Carlo Sweeps Builder**
+   - case grids;
+   - random/Monte Carlo declarations;
+   - runner specs;
+   - generated code targets `runners.py` / `sweeps.py` APIs.
+
+4. **Dosing Events and Datasets Builder**
+   - regimen/event definitions;
+   - hierarchy/cohort/subject/therapy structures where supported;
+   - dataset artifact choices;
+   - generated code targets existing dosing/dataset APIs.
+
+5. **Standard Studies Builder**
+   - high-level Study API workflow;
+   - standard studies without `.experimentspec`;
+   - generated code targets `study_api.py` and related compile/run layers.
+
+### 10.2 External model builders
+
+At least one external builder is required; it may split into two widgets if implementation clarity demands:
+
+- **External OpenModelica Builder**
+  - model class/package path;
+  - wrapper/package policy;
+  - variables;
+  - parameter overrides;
+  - input trajectories;
+  - generated code uses `OMSimulationRequest` and existing OM runtime/adapters.
+
+- **External FMU Builder**
+  - FMU path;
+  - variable metadata;
+  - parameters/start values;
+  - time grid and solver options;
+  - generated code uses `FMUSimulationRequest` / FMU runtime contracts.
+
+Both external builders must distinguish fake-first, skipped, and real-runtime evidence.
+
+---
+
+## 11. Declarative authoring and diagnostics strategy
+
+### 11.1 GUI creation dialogs
+
+Model and experiment creation dialogs are standard-mode features:
+
+- Model dialog collects structured fields and generates a `.modelspec`.
+- Experiment dialog collects structured fields and generates a `.experimentspec`.
+- Each dialog has a source preview tab.
+- Saving writes the DSL source, not generated Python.
+- The source editor remains available for expert adjustment.
+
+The dialogs must use non-Qt services for draft generation, validation, and diagnostics.
+
+### 11.2 Autocomplete stages
+
+Autocomplete remains staged:
+
+- Stage A: static snippets and keyword/block completion.
+- Stage B: parser/validator diagnostics with line/column where available.
+- Stage C: context-aware completions from parsed/lowered IR: states, inputs, observables, regimens, datasets, units, variables.
+- Stage D: reusable language-service-like layer independent of Qt.
+
+If diagnostics lack reliable source positions, fix or extend parser/diagnostics services rather than inventing GUI heuristics.
+
+---
+
+## 12. External editor and notebook strategy
+
+Initial policy:
+
+- External VSCode is preferred for Python and notebooks in early phases.
+- The Workbench should provide "Open in VSCode" or "Open externally" actions.
+- Notebook generation should rely on existing script/service behavior and preserve the no-import/no-execute generation contract.
+- The Workbench may inspect notebook structure through `nbformat` in advanced mode later, but full embedded notebook editing is not an MVP blocker.
+
+Notebook validation remains canonical:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py <notebook.ipynb> --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py <notebook.ipynb> --clear-first --inplace
+```
+
+---
+
+## 13. LLM assistance strategy
+
+The roadmap renames "LLM-assisted cell creation" to **PyxCybSim LLM code assistance**.
+
+Future scope:
+
+- generate Python code drafts for models, experiments, simulation builders, analysis, plotting, and notebook cells;
+- use current PyxCybSim prompt files as structured context;
+- include selected model/experiment/dataset schema and provenance;
+- present drafts for user review before insertion;
+- never auto-execute generated code;
+- validate accepted code through canonical wrappers.
+
+The Workbench should add an LLM viewmodel/service later, but Phase 1 must not depend on LLM providers.
+
+---
+
+## 14. Future database-backed capabilities
+
+The future integrated database should be planned as backend infrastructure exposed by Workbench viewmodels.
+
+Required DB domains:
+
+- protected validated model library;
+- validation states and validation reports;
+- model parameters and parameter-set provenance;
+- biochemical and physiological parameters by species;
+- publication references;
+- research notes;
+- complete frozen studies with copies of all source inputs used by the study;
+- optional storage of output artifacts only when explicitly requested.
+
+Expected GUI affordances:
+
+- search;
+- inspect records and fields;
+- inspect model validation status;
+- inspect parameter values, units, species, and provenance;
+- inspect publications/notes;
+- clone protected models or studies into a user workspace without mutating protected records.
+
+The DB design is deliberately deferred until the backend is ready. PostgreSQL is the likely target; tests should use an isolated fixture strategy defined in the DB roadmap.
+
+---
+
+## 15. Incremental phase list
+
+### Phase 0 - Repository audit and roadmap consolidation
+
+**Status:** completed for this document; repeat or extend if implementation context changes.
+
+**Objective:** produce this living roadmap and identify the first safe implementation slice.  
+**Rationale:** avoid implementing GUI code before source-of-truth, services, validation, and dependency boundaries are explicit.  
+**Scope:** static audit of docs, prompts, package metadata, wrappers, scripts, and relevant source/test layout.  
+**Editable files:** `doc/pyxcybsim_gui_workbench_meta_roadmap.md`.  
+**Read-only context files:** instructions, prompts, `pyproject.toml`, `tools/agent/*`, `scripts/*`, relevant `core/*` and `tests/*` listings.  
+**Implementation tasks:** none beyond documentation update.  
+**Contracts:** no runtime/scientific changes; no generated artifacts touched.  
+**Validation:** static review. Optional:
+
+```powershell
+git diff --check -- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+```
+
+**Acceptance criteria:** roadmap contains context, target, non-goals, affected layers, architecture contract, phase list, first implementation prompt, and roadmap execution handoff.  
+**Risks and mitigations:** incomplete repository audit; mitigated by requiring Phase 1 to reread listed context before edits.  
+**Exclusions:** no GUI package, no dependencies, no tests.  
+**Dependencies:** none.
+
+---
+
+### Phase 1 - GUI package skeleton and non-Qt service baseline
+
+**Objective:** create the minimal Workbench package and non-Qt service primitives.  
+**Rationale:** establish importable, testable foundations before visual GUI work.  
+**Scope:**
+
+- package skeleton;
+- mode enum/policy;
+- project root detection;
+- artifact classification;
+- source status model;
+- artifact registry;
+- settings DTO, including external editor command and optional splash image path;
+- no PySide6 imports in services.
+
+**Editable files:**
+
+```text
+pyproject.toml
+gui/__init__.py
+gui/pyxcybsim_workbench/__init__.py
+gui/pyxcybsim_workbench/modes.py
+gui/pyxcybsim_workbench/settings.py
+gui/pyxcybsim_workbench/services/__init__.py
+gui/pyxcybsim_workbench/services/project_service.py
+gui/pyxcybsim_workbench/services/artifact_registry.py
+gui/pyxcybsim_workbench/services/source_status.py
+gui/pyxcybsim_workbench/services/external_editor_service.py
+gui/pyxcybsim_workbench/services/splash_service.py
+tests/gui/test_workbench_project_service.py
+tests/gui/test_workbench_source_status.py
+tests/gui/test_workbench_settings.py
+```
+
+**Read-only context files:**
+
+```text
+pyproject.toml
+.github/copilot-instructions.md
+doc/guia_operativa_agentes_pyxcybsim.md
+doc/pyxcybsim_gui_workbench_meta_roadmap.md
+tools/agent/run_tests.py
+```
+
+**Implementation tasks:**
+
+- decide package discovery update for `gui*`;
+- define artifact kinds for `.modelspec`, `.experimentspec`, generated runners, generated model modules, notebooks, detached artifacts, `*.simulationbuilder.json`, external artifacts, datasets, and unknown files;
+- define source status values: `source`, `generated`, `stale_generated`, `detached`, `output`, `external_artifact`, `unknown`;
+- implement conservative project root discovery;
+- implement settings data structures without reading global IDE state;
+- add tests using temporary fixture trees.
+
+**Contracts:**
+
+- services import without PySide6;
+- no scientific imports unless strictly needed for classification;
+- no filesystem writes outside test temp dirs;
+- no runtime execution.
+
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_project_service.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_settings.py
+```
+
+**Acceptance criteria:**
+
+- tests pass;
+- package imports from repo root;
+- artifact classification covers DSL, builder JSON, generated, detached, output, and unknown artifacts;
+- settings support an override splash image path and external editor command;
+- no Qt dependency is required.
+
+**Risks and mitigations:**
+
+- packaging ambiguity; keep package discovery change minimal and tested by import.
+- over-classification; classify conservatively and expose `unknown`.
+
+**Exclusions:** no widgets, no PySide6, no DSL parsing, no script generation.  
+**Dependencies:** Phase 0.
+
+---
+
+### Phase 2 - Declarative services and diagnostics DTOs
+
+**Objective:** wrap existing `.modelspec` and `.experimentspec` APIs behind non-Qt services.  
+**Rationale:** widgets and dialogs must not parse or validate directly.  
+**Scope:**
+
+- `modelspec_service.py`;
+- `experimentspec_service.py`;
+- normalized diagnostics viewmodel/DTO;
+- summary DTOs for model and experiment panels.
+
+**Editable files:**
+
+```text
+gui/pyxcybsim_workbench/services/modelspec_service.py
+gui/pyxcybsim_workbench/services/experimentspec_service.py
+gui/pyxcybsim_workbench/viewmodels/__init__.py
+gui/pyxcybsim_workbench/viewmodels/diagnostics.py
+tests/gui/test_workbench_declarative_services.py
+```
+
+**Read-only context files:**
+
+```text
+core/models_py/specs/*
+core/models_py/model_specs/*.modelspec
+core/scenarios/experiment_specs/*
+tests/test_modelspec_generate_cli.py
+tests/test_experiment_spec_*.py
+```
+
+**Implementation tasks:**
+
+- expose parse/validate/lower/generate-readiness operations;
+- preserve raw diagnostic messages and stage;
+- map diagnostics to GUI-friendly severities without losing source cause;
+- report whether line/column is available.
+
+**Contracts:** no custom DSL interpretation in GUI services; no generated artifact writes unless a later generation phase invokes a generator explicitly.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_declarative_services.py
+```
+
+**Acceptance criteria:** valid sample specs produce summaries; invalid specs produce categorized diagnostics; no Qt required.  
+**Risks and mitigations:** diagnostics may lack positions; record as parser-service enhancement, not GUI heuristic.  
+**Exclusions:** no editor widget, no autocomplete, no execution.  
+**Dependencies:** Phase 1.
+
+---
+
+### Phase 3 - Simulation-builder schema and generation service baseline
+
+**Objective:** define the non-Qt source artifact for advanced no-code simulation workflows.  
+**Rationale:** generated Python should not become the only editable source for advanced widgets.  
+**Scope:**
+
+- schema DTO for `*.simulationbuilder.json`;
+- validation service;
+- no-op/dry-run script planning service;
+- deterministic generation metadata contract;
+- no widgets yet.
+
+**Editable files:**
+
+```text
+gui/pyxcybsim_workbench/services/simulation_builder_schema.py
+gui/pyxcybsim_workbench/services/simulation_builder_service.py
+gui/pyxcybsim_workbench/services/script_generation_service.py
+gui/pyxcybsim_workbench/viewmodels/simulation_builder.py
+tests/gui/test_workbench_simulation_builder_schema.py
+tests/gui/test_workbench_simulation_builder_generation_plan.py
+```
+
+**Read-only context files:**
+
+```text
+core/scenarios/engines/*
+core/scenarios/runners.py
+core/scenarios/sweeps.py
+core/scenarios/study_api.py
+core/scenarios/study_compile.py
+core/scenarios/datasets.py
+core/models_mo/om_runtime.py
+core/models_mo/fmu_runtime.py
+```
+
+**Implementation tasks:**
+
+- define builder kinds: `basic_simulation`, `simulation_engine`, `sweep_runner`, `dosing_dataset`, `standard_study`, `external_om`, `external_fmu`;
+- define source/generation metadata;
+- validate required fields without invoking scientific runtime;
+- plan generated output paths.
+
+**Contracts:** builder validation is structural only until each backend builder phase binds it to concrete APIs; no simulation during generation planning.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_simulation_builder_schema.py tests/gui/test_workbench_simulation_builder_generation_plan.py
+```
+
+**Acceptance criteria:** builder JSON round-trips through DTO/schema; invalid builder source returns diagnostics; generation plan is deterministic.  
+**Risks and mitigations:** schema may be too broad; start minimal but versioned.  
+**Exclusions:** no generated script body yet; no GUI.  
+**Dependencies:** Phase 1.
+
+---
+
+### Phase 4 - Minimal PySide6 shell, startup image, and dock layout
+
+**Objective:** create the first visual Workbench shell with the agreed default layout.  
+**Rationale:** validate window layout and docking before adding scientific widgets.  
+**Scope:**
+
+- optional GUI dependency strategy;
+- app entrypoint;
+- main window;
+- project tree placeholder;
+- Experiment workspace above Model workspace;
+- Monitor dock on the right;
+- floating/dockable Tools area;
+- mode banner;
+- startup/splash image path support.
+
+**Editable files:**
+
+```text
+pyproject.toml
+gui/pyxcybsim_workbench/app.py
+gui/pyxcybsim_workbench/main_window.py
+gui/pyxcybsim_workbench/actions.py
+gui/pyxcybsim_workbench/docking.py
+gui/pyxcybsim_workbench/widgets/__init__.py
+gui/pyxcybsim_workbench/widgets/project_tree.py
+gui/pyxcybsim_workbench/widgets/model_workspace.py
+gui/pyxcybsim_workbench/widgets/experiment_workspace.py
+gui/pyxcybsim_workbench/widgets/monitor_workspace.py
+gui/pyxcybsim_workbench/widgets/mode_banner.py
+gui/pyxcybsim_workbench/widgets/splash.py
+gui/pyxcybsim_workbench/resources/splash/README.md
+tests/gui/test_workbench_import_smoke.py
+```
+
+**Read-only context files:** Phase 1 services and settings; PySide6 availability in environment.  
+**Implementation tasks:**
+
+- add optional `gui` extra only if implementation decision is explicit;
+- keep non-Qt services importable without PySide6;
+- implement graceful failure message if GUI runtime is missing;
+- support configurable splash image path.
+
+**Contracts:** visual shell must not import or execute scientific runtime.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py
+```
+
+If PySide6 is available, add an offscreen smoke command through tests only if reliable on Windows.  
+**Acceptance criteria:** shell imports; manual launch is possible when PySide6 is installed; docks match default layout.  
+**Risks and mitigations:** Qt offscreen fragility; keep service tests primary and manual GUI smoke documented.  
+**Exclusions:** no real editors, no execution, no DB, no LLM.  
+**Dependencies:** Phase 1.
+
+---
+
+### Phase 5 - Project tree, source editor adapters, and external VSCode actions
+
+**Objective:** connect artifact registry to a project tree and provide source-opening workflows.  
+**Rationale:** users need to inspect sources before creation/execution workflows matter.  
+**Scope:**
+
+- project tree populated from registry;
+- source status badges;
+- read-only preview for generated artifacts;
+- external VSCode open action;
+- embedded simple source viewer/editor for DSL files if PySide6 is present.
+
+**Editable files:** project tree widget, source editor widget, external editor service tests.  
+**Read-only context files:** Phase 1 registry/settings; generated artifact policy.  
+**Implementation tasks:**
+
+- bind selection to workspaces;
+- support opening `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated `.py`, and `.ipynb`;
+- protect generated files in standard mode.
+
+**Contracts:** opening externally does not validate or execute.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_external_editor_service.py tests/gui/test_workbench_source_status.py
+```
+
+**Acceptance criteria:** project artifacts are selectable and source status is visible; generated files are clearly marked.  
+**Risks and mitigations:** VSCode path may vary; make command configurable.  
+**Exclusions:** no rich IDE/LSP features.  
+**Dependencies:** Phase 1 and Phase 4.
+
+---
+
+### Phase 6 - Declarative creation dialogs for models and experiments
+
+**Objective:** add standard-mode GUI dialogs that create `.modelspec` and `.experimentspec` sources.  
+**Rationale:** the primary user workflow starts with managed DSL creation, not hand-written Python.  
+**Scope:**
+
+- model creation dialog backed by `.modelspec` draft service;
+- experiment creation dialog backed by `.experimentspec` draft service;
+- source preview tab;
+- save-as behavior;
+- immediate diagnostics.
+
+**Editable files:** declarative draft services, dialog widgets, tests for services and source generation.  
+**Read-only context files:** model-spec and experiment-spec parser/validator tests and sample specs.  
+**Implementation tasks:**
+
+- generate minimal valid sources from GUI field DTOs;
+- preserve explicit units/time/state/input names;
+- provide source preview before save;
+- route validation through Phase 2 services.
+
+**Contracts:** dialogs generate DSL sources only; no Python generation or execution.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_declarative_creation.py tests/gui/test_workbench_declarative_services.py
+```
+
+**Acceptance criteria:** minimal model and experiment sources can be drafted, previewed, saved, and validated.  
+**Risks and mitigations:** DSL coverage too ambitious; start with minimal valid templates and expose source editing.  
+**Exclusions:** no model codegen, no execution.  
+**Dependencies:** Phase 2 and Phase 5.
+
+---
+
+### Phase 7 - Declarative autocomplete Stage A/B
+
+**Objective:** provide low-risk DSL authoring support.  
+**Rationale:** useful autocomplete is feasible if staged.  
+**Scope:**
+
+- static snippets;
+- section/block keyword completion;
+- parser-driven diagnostics on demand or debounce;
+- QScintilla evaluation decision for DSL editor maturity.
+
+**Editable files:** declarative language service, editor integration, tests.  
+**Read-only context files:** parser/diagnostics modules and prompt examples.  
+**Implementation tasks:** implement completion service independent of Qt; integrate if editor widget supports it.  
+**Contracts:** no semantic inference in widget code; parser remains authority.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_declarative_language_service.py
+```
+
+**Acceptance criteria:** static completions and diagnostics work without runtime execution.  
+**Risks and mitigations:** editor dependency uncertainty; keep service independent.  
+**Exclusions:** no full LSP, no semantic completion unless cheap.  
+**Dependencies:** Phase 2 and Phase 5.
+
+---
+
+### Phase 8 - Internal `.experimentspec` execution and Monitor MVP
+
+**Objective:** execute valid internal `.experimentspec` sources and display artifacts.  
+**Rationale:** standard declarative workflow must produce observable results.  
+**Scope:**
+
+- execution service wrapper around `run_experiment_spec_file`;
+- execution state viewmodel;
+- diagnostics/log panel;
+- result artifact indexing;
+- dataset/metrics/summaries table viewers.
+
+**Editable files:** execution service, result viewmodels, monitor widgets, tests.  
+**Read-only context files:** `core/scenarios/experiment_specs/execution.py`, dataset/metric/summary tests.  
+**Implementation tasks:** run only explicit user execution; capture result metadata; classify failures.  
+**Contracts:** no GUI computation of metrics/datasets; no external runtime unless explicitly supported later.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_execution_service.py tests/gui/test_workbench_result_artifacts.py
+```
+
+**Acceptance criteria:** valid internal experiment produces indexed result artifacts; invalid source shows diagnostics.  
+**Risks and mitigations:** execution can be slow; start with minimal sandbox specs.  
+**Exclusions:** no external Modelica/FMU real-runtime; no plot builder yet.  
+**Dependencies:** Phase 2 and Phase 4.
+
+---
+
+### Phase 9 - Model generation workflow
+
+**Objective:** expose `.modelspec -> generated Python model` safely.  
+**Rationale:** model generation is part of the declarative standard path.  
+**Scope:**
+
+- generation service using existing generator/tooling;
+- stale/missing generated status;
+- generated module read-only preview;
+- advanced detach action.
+
+**Editable files:** model generation service, source status tests, generated preview widget.  
+**Read-only context files:** `tools/agent/generate_model_from_spec.py`, `scripts/modelspec_generate.py`, model-spec tests.  
+**Implementation tasks:** avoid manual generated-module edits; record provenance.  
+**Contracts:** `.modelspec` remains source of truth; generated module is derived.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_model_generation_service.py tests/gui/test_workbench_source_status.py
+```
+
+**Acceptance criteria:** generation plan and write path are explicit; existing output is protected unless overwrite is explicit.  
+**Risks and mitigations:** generator side effects; use dry-run/planning tests first.  
+**Exclusions:** no model scientific changes.  
+**Dependencies:** Phase 2 and Phase 5.
+
+---
+
+### Phase 10 - Experiment runner and notebook generation workflow
+
+**Objective:** expose `.experimentspec -> generated runner -> notebook scaffold` safely.  
+**Rationale:** existing scripts already support reproducible runner and notebook scaffolds.  
+**Scope:**
+
+- service wrappers around `scripts/experimentspec_generate.py`, `experimentspec_generate_real_driver.py`, and `experimentspec_py_to_notebook.py`;
+- generated runner read-only in standard mode;
+- generated notebook external-open workflow;
+- detach generated notebook before direct user editing.
+
+**Editable files:** experiment generation service, notebook service, tests.  
+**Read-only context files:** scripts and tests for experiment generation and notebook generation.  
+**Implementation tasks:** preserve no-import/no-execute generation contract; expose internal versus external-real modes.  
+**Contracts:** generation is not execution; notebooks must be validated through canonical wrappers when executed.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_experiment_generation_service.py tests/gui/test_workbench_notebook_service.py
+```
+
+**Acceptance criteria:** runner/notebook generation is planned or written explicitly; generated files carry provenance.  
+**Risks and mitigations:** notebook scope explosion; external VSCode remains the default editor.  
+**Exclusions:** no embedded notebook editor.  
+**Dependencies:** Phase 2, Phase 5, and Phase 8.
+
+---
+
+### Phase 11 - Internal simulation-builder script generation
+
+**Objective:** generate Python from `*.simulationbuilder.json` for internal model workflows.  
+**Rationale:** advanced users need GUI access to execution layers without Python or `.experimentspec`.  
+**Scope:**
+
+- basic simulation;
+- simulation engines;
+- sweeps/runners;
+- dosing/datasets;
+- standard Study API;
+- deterministic Python generation;
+- generated script preview and external-open workflow.
+
+**Editable files:** simulation builder service, internal script generation templates/helpers, tests.  
+**Read-only context files:** engines, runners, sweeps, datasets, study API tests.  
+**Implementation tasks:** bind each builder kind to existing APIs; generate scripts without executing.  
+**Contracts:** builder JSON remains source; generated Python is derived; no scientific semantics in templates beyond explicit API calls.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_internal_simulation_builder_generation.py
+```
+
+**Acceptance criteria:** representative builder JSON artifacts generate deterministic Python for each internal category.  
+**Risks and mitigations:** API coverage uneven; implement one category at a time behind explicit builder kind.  
+**Exclusions:** no external OM/FMU; no actual execution unless a separate execution service phase adds it.  
+**Dependencies:** Phase 3 and Phase 5.
+
+---
+
+### Phase 12 - Simulation-builder widgets for internal workflows
+
+**Objective:** add dockable/floating GUI widgets for internal builder categories.  
+**Rationale:** once services exist, the GUI can expose no-code configuration.  
+**Scope:**
+
+- Basic Simulation widget;
+- Simulation Engines widget;
+- Sweeps/Monte Carlo widget;
+- Dosing Events and Datasets widget;
+- Standard Studies widget;
+- save/load `*.simulationbuilder.json`;
+- generate script/notebook actions.
+
+**Editable files:** simulation builder widgets, viewmodels, tests where practical.  
+**Read-only context files:** Phase 11 services.  
+**Implementation tasks:** bind controls to DTOs; support floating/docking; source preview for builder JSON.  
+**Contracts:** widgets call services only; generated Python is not authoritative.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_simulation_builder_schema.py tests/gui/test_workbench_internal_simulation_builder_generation.py
+```
+
+**Acceptance criteria:** widgets can create/update builder JSON and request script generation.  
+**Risks and mitigations:** UI complexity; start with compact forms and stable dimensions.  
+**Exclusions:** no custom scientific execution code.  
+**Dependencies:** Phase 11 and Phase 4.
+
+---
+
+### Phase 13 - External OM/FMU builder services and widgets
+
+**Objective:** provide advanced no-code access to external Modelica/FMU layers without `.experimentspec`.  
+**Rationale:** external models require explicit runtime boundaries and request objects such as `OMSimulationRequest`.  
+**Scope:**
+
+- external OM builder service;
+- external FMU builder service;
+- optional split widgets for OM and FMU;
+- request preview;
+- fake-first/real-runtime status;
+- preflight action;
+- optional OMEdit open action.
+
+**Editable files:** external simulation builder service, external runtime service, OMEdit service, external model panel/widget tests.  
+**Read-only context files:** `core/models_mo/*`, external tests, `tools/agent/preflight_runtime.py`.  
+**Implementation tasks:** generate Python requests without executing; expose preflight; classify runtime evidence.  
+**Contracts:** opening OMEdit is not validation; real runtime requires preflight; fake-first evidence is labelled.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_external_simulation_builder.py tests/gui/test_workbench_external_runtime_service.py
+```
+
+For real runtime only when explicitly requested and preflight passes:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+```
+
+**Acceptance criteria:** OM/FMU builder JSON can generate explicit request-oriented scripts; runtime status is visible.  
+**Risks and mitigations:** external runtime fragility; separate fake-first, skipped, and real evidence.  
+**Exclusions:** no hidden direct OpenModelica/FMU execution from widgets.  
+**Dependencies:** Phase 3, Phase 5, and Phase 11.
+
+---
+
+### Phase 14 - Plot builder and monitor visualizations
+
+**Objective:** provide reproducible visual inspection of result artifacts.  
+**Rationale:** Monitor should help inspect results without becoming a computation engine.  
+**Scope:**
+
+- long dataset plot recipes;
+- group-by metadata;
+- compare cohorts/arms/regimens;
+- export figures;
+- optional insertion of plot code into detached notebooks.
+
+**Editable files:** plot service, dataset service, plot viewer, tests.  
+**Read-only context files:** dataset/export modules and tests.  
+**Implementation tasks:** create recipe objects; render through existing plotting stack; save recipes as user-owned artifacts if useful.  
+**Contracts:** no GUI-only metrics; plots derive from stored result artifacts.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_plot_service.py
+```
+
+**Acceptance criteria:** plots are reproducible from datasets and recipes.  
+**Risks and mitigations:** plotting backend issues; keep service tests headless.  
+**Exclusions:** no statistical/model inference.  
+**Dependencies:** Phase 8.
+
+---
+
+### Phase 15 - PyxCybSim LLM code assistance
+
+**Objective:** add review-first LLM assistance for Python code related to models, experiments, simulation builders, and analysis.  
+**Rationale:** the Workbench should offer project-specific value beyond generic code generation.  
+**Scope:**
+
+- LLM assistance viewmodel;
+- prompt assembly service using current prompt files;
+- selected context extraction from source artifacts, schema, datasets, and provenance;
+- draft insertion into detached/user-owned Python or notebook artifacts only.
+
+**Editable files:** LLM assist service/viewmodel/widgets and tests.  
+**Read-only context files:** `core/llm/*`, `.github/prompts/*`, selected artifact services.  
+**Implementation tasks:** assemble prompts; produce reviewable drafts; require user acceptance.  
+**Contracts:** no auto-execution; no silent source mutation; optional runtime preflight for real provider tests.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_prompt_assembly.py
+```
+
+Optional provider validation only when requested:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py llm
+```
+
+**Acceptance criteria:** prompt assembly is deterministic and provider-independent in sandbox tests.  
+**Risks and mitigations:** LLM layer still seed-stage; keep this phase optional and late.  
+**Exclusions:** no requirement for real LLM providers in default GUI.  
+**Dependencies:** Phase 10 or Phase 11.
+
+---
+
+### Phase 16 - Service/plugin registry for future tools
+
+**Objective:** formalize extension points before estimation, optimization, DB, and reporting grow.  
+**Rationale:** avoid hard-coding future tools into `main_window.py`.  
+**Scope:**
+
+- service protocol;
+- tool protocol;
+- artifact selection protocol;
+- tool result protocol;
+- registration for built-in services.
+
+**Editable files:** plugin service, protocols, tests.  
+**Read-only context files:** existing services.  
+**Implementation tasks:** implement minimal registry; add dummy plugin tests.  
+**Contracts:** no external marketplace; no dynamic code loading unless explicitly planned.  
+**Validation:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_plugin_service.py
+```
+
+**Acceptance criteria:** future services can be discovered without main-window rewrites.  
+**Risks and mitigations:** over-engineering; keep protocol minimal.  
+**Exclusions:** no third-party plugin system.  
+**Dependencies:** Phase 1 and at least one real service phase.
+
+---
+
+### Phase 17 - Database-backed protected library and parameter DB design pass
+
+**Objective:** design the backend database architecture and GUI browsing contract.  
+**Rationale:** protected validated models and parameter databases are backend concerns that the GUI will expose.  
+**Scope:**
+
+- relational schema proposal;
+- PostgreSQL strategy;
+- test fixture strategy;
+- validation/provenance requirements;
+- protected model locking/clone policy;
+- complete frozen study storage policy;
+- publication/reference/note model.
+
+**Editable files:** new design doc under `doc/` and possibly this roadmap.  
+**Read-only context files:** protected model, parameter, study, dataset, provenance conventions existing at that time.  
+**Implementation tasks:** documentation only unless user explicitly requests backend implementation.  
+**Contracts:** DB does not silently mutate project sources; frozen studies copy inputs and omit outputs unless requested.  
+**Validation:** static review.  
+**Acceptance criteria:** backend implementation roadmap is ready and GUI viewmodel expectations are defined.  
+**Risks and mitigations:** premature DB coupling; keep this as design until backend is approved.  
+**Exclusions:** no DB code in this phase by default.  
+**Dependencies:** stable MVP services and user approval.
+
+---
+
+### Phase 18 - Database browser viewmodels and GUI
+
+**Objective:** expose future database content in the Workbench after backend exists.  
+**Rationale:** users need to search and inspect protected models, parameters, references, notes, and frozen studies.  
+**Scope:**
+
+- database browser service/viewmodel;
+- search/filter UI;
+- record inspection;
+- clone-to-workspace workflows where supported.
+
+**Editable files:** DB services/viewmodels/widgets/tests after backend exists.  
+**Read-only context files:** DB backend modules and schema.  
+**Implementation tasks:** bind GUI to backend read APIs; implement clone actions through backend services.  
+**Contracts:** read-only inspection by default; protected records remain locked.  
+**Validation:** backend-provided focused tests plus GUI service tests.  
+**Acceptance criteria:** DB records can be searched and inspected; clone workflows preserve provenance.  
+**Risks and mitigations:** backend not ready; this phase remains blocked until backend roadmap completes.  
+**Exclusions:** no schema design changes in GUI phase.  
+**Dependencies:** Phase 17 and implemented DB backend.
+
+---
+
+### Phase 19+ - Estimation, optimization, reporting, and tutorial/book workflows
+
+**Objective:** add major analytical tools only after Workbench foundations are stable.  
+**Candidate areas:**
+
+- population estimation;
+- optimization/design;
+- sensitivity analysis;
+- report generation;
+- tutorial/book integration;
+- batch execution comparison;
+- database-backed study publishing.
+
+Each area must receive its own `action-plan-roadmap` phase plan before implementation.
+
+---
+
+## 16. Key risks and mitigations
+
+| Risk | Consequence | Mitigation |
+|---|---|---|
+| GUI becomes a second runtime | scientific divergence | services only; no semantics in widgets |
+| Generated scripts become hidden sources | non-reproducible workflows | `*.simulationbuilder.json` and DSL sources are authoritative |
+| Editor scope explodes | MVP delay | external VSCode first; QScintilla evaluation for DSL only |
+| Notebook scope explodes | GUI stalls | external VSCode/Jupyter first; embedded editor later |
+| External runtime fragility leaks into UI | false validation claims | explicit fake-first/skipped/real evidence and preflight |
+| Database gets coupled into GUI too early | fragile architecture | backend design phase before GUI browser |
+| LLM adds unsafe code paths | silent mutation/execution | review-first drafts; no auto-execution |
+| Optional dependencies break base install | adoption problem | optional extras; non-Qt services tested by default |
+| Builder JSON schema overreaches | maintenance burden | versioned minimal schema, one builder kind at a time |
+
+---
+
+## 17. Recommended first implementation phase
+
+Start with **Phase 1 - GUI package skeleton and non-Qt service baseline**.
+
+Reasons:
+
+- It creates a safe package and service foundation.
+- It requires no PySide6, external runtime, LLM, DB, or notebook execution.
+- It makes `*.simulationbuilder.json` visible in artifact classification early.
+- It gives later GUI phases a tested non-Qt boundary.
+
+---
+
+## 18. Ready-to-use Phase 1 implementation prompt
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Task:
+Implement Phase 1 of the PyxCybSim Workbench roadmap: GUI package skeleton and non-Qt service baseline.
+
+Task classification:
+Implementation, limited to GUI/application-service skeleton and tests. Do not implement visual widgets or scientific runtime behavior.
+
+Affected layer:
+GUI/application services, packaging/test tooling only.
+
+Source-of-truth artifacts:
+- This roadmap document.
+- Existing project files on disk.
+
+Generated or derived artifacts:
+None.
+
+Editable files:
+- pyproject.toml
+- gui/__init__.py
+- gui/pyxcybsim_workbench/__init__.py
+- gui/pyxcybsim_workbench/modes.py
+- gui/pyxcybsim_workbench/settings.py
+- gui/pyxcybsim_workbench/services/__init__.py
+- gui/pyxcybsim_workbench/services/project_service.py
+- gui/pyxcybsim_workbench/services/artifact_registry.py
+- gui/pyxcybsim_workbench/services/source_status.py
+- gui/pyxcybsim_workbench/services/external_editor_service.py
+- gui/pyxcybsim_workbench/services/splash_service.py
+- tests/gui/test_workbench_project_service.py
+- tests/gui/test_workbench_source_status.py
+- tests/gui/test_workbench_settings.py
+
+Read-only context files:
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- pyproject.toml
+- tools/agent/run_tests.py
+- scripts/modelspec_generate.py
+- scripts/experimentspec_generate.py
+- scripts/experimentspec_py_to_notebook.py
+
+Implementation requirements:
+- Create the minimal GUI/workbench package skeleton selected by the roadmap.
+- Decide and apply the minimal package-discovery update needed for the new package, if required.
+- Implement mode enum or policy for standard/advanced mode.
+- Implement conservative project-root detection.
+- Implement artifact classification for:
+  - .modelspec
+  - .experimentspec
+  - *.simulationbuilder.json
+  - generated Python model modules
+  - generated experiment runners
+  - notebooks
+  - detached artifacts using __detached
+  - datasets/metrics/summaries/exports as output artifacts when detectable
+  - external runtime artifacts such as .fmu and .mo/package.mo
+  - unknown files
+- Implement source status classification:
+  - source
+  - generated
+  - stale_generated if detectable without execution
+  - detached
+  - output
+  - external_artifact
+  - unknown
+- Implement settings DTOs for external editor command and optional splash image path.
+- Keep all services importable without PySide6.
+- Do not implement visual widgets.
+- Do not add PySide6, QScintilla, PostgreSQL, LLM, or notebook dependencies.
+- Do not alter scientific runtime behavior.
+- Do not edit generated artifacts.
+
+Validation:
+Run the focused tests through the canonical wrapper:
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_project_service.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_settings.py
+
+If import origin or environment issues occur before project logic is reached, follow the repository editable-install and managed-escalation policy before treating it as code failure.
+
+Completion:
+- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 1 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 2 prompt.
+- Report files inspected, files changed, affected layer, validation command, exit code, validation result, skipped checks, unresolved risks, and next phase.
+```
+
+---
+
+## 19. Roadmap execution handoff
+
+Use this planning roadmap with:
+
+```text
+.github/prompts/action-execute-roadmap-phases.prompt.md
+```
+
+Default mode:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+```
+
+The first implementation phase prompt is in section 18.
+
+This roadmap/planning document must not itself implement runtime or GUI behavior. Automatic continuation across phases requires:
+
+```text
+.github/prompts/action-execute-roadmap-phases.prompt.md
+ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
+```
+
+and an explicit user request allowing automatic continuation.
+
+Every completed phase must update this document with:
+
+```text
+Phase status
+Files inspected
+Files changed
+Design decisions
+Validation commands and exit codes
+Log paths or output summaries
+Known risks
+Next phase
+Ready-to-use next prompt
+```

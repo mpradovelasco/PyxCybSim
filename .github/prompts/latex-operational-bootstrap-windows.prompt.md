@@ -259,6 +259,11 @@ It must include:
 - bibliography policy: `no bibliography`, `BibTeX`, `Biber`, or `unknown`;
 - log parsing and reporting policy;
 - rule not to modify real book sources during environment checks;
+- rule not to introduce soft/manual source line breaks inside ordinary `.tex`
+  prose paragraphs; editors may wrap long source lines automatically, and
+  source line breaks should be kept only when required for LaTeX parsing,
+  semantics, structural readability, or environments where line breaks are part
+  of the artifact;
 - rule not to install software without user approval;
 - rule not to edit WinEdt installation `%B`;
 - rule to use `%APPDATA%\WinEdt` / `%b` only if user-local WinEdt changes are explicitly approved;

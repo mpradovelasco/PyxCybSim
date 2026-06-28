@@ -53,6 +53,7 @@ Estos definen **qué tipo de objeto se va a tocar**.
 | `review-*-nb` | Revisar notebooks ya existentes, fallidos o científicamente sospechosos. | Crear modelos o rediseñar módulos salvo causa demostrada. |
 | `create-model-*` | Crear módulos o especificaciones declarativas de modelos. | Notebooks de análisis. |
 | `create-experiment-spec` | Crear o revisar experimentos declarativos `.experimentspec`. | Modelos estructurales, notebooks o módulos Python directos. |
+| `create-experiment-spec-baseline-from-module` | Crear el primer baseline mínimo `.experimentspec` desde un módulo existente o generado desde `.modelspec`. | Métricas, notebooks, runners o lógica de ejecución ampliada. |
 | `session-*` | Cerrar, reanudar o transferir contexto. | Implementar cambios de código. |
 
 ### 2.3 Prompts de capa o workflow
@@ -132,6 +133,7 @@ Antes de llamar a un agente, decide en este orden:
 | Módulo Python existente | `module-extend-python.prompt.md` o `module-review-python.prompt.md` |
 | Modelo Python nuevo | `create-model-*.prompt.md` + `flow-create-model-py.prompt.md` |
 | Modelo declarativo `.modelspec` | `create-model-linear-spec.prompt.md` o `create-model-nonlinear-hybrid-spec.prompt.md` |
+| Baseline mínimo `.experimentspec` desde módulo | `create-experiment-spec-baseline-from-module.prompt.md` + `flow-study.prompt.md` |
 | Experimento declarativo `.experimentspec` | `create-experiment-spec.prompt.md` + flujo dominante (`flow-study`, `flow-sweeps`, `flow-datasets`, `flow-metrics-lti`, etc.) |
 | Notebook nuevo desde un módulo | `notebook-model-evaluation-from-module.prompt.md` |
 | Notebook baseline compacto | `notebook-baseline-evaluation-from-module.prompt.md` |
@@ -151,7 +153,7 @@ Antes de llamar a un agente, decide en este orden:
 | Simulación híbrida/split | `flow-sim-hybrid.prompt.md` |
 | Modelos externos Modelica/OpenModelica/FMU | `flow-sim-modelica.prompt.md` |
 | Sweeps/runners | `flow-sweeps.prompt.md` |
-| Study API / `.experimentspec` | `flow-study.prompt.md`; para crear el fichero declarativo usar además `create-experiment-spec.prompt.md` |
+| Study API / `.experimentspec` | `flow-study.prompt.md`; para baseline mínimo usar además `create-experiment-spec-baseline-from-module.prompt.md`; para especificaciones más amplias usar `create-experiment-spec.prompt.md` |
 | Datasets/export | `flow-datasets.prompt.md` |
 | Métricas LTI/PK | `flow-metrics-lti.prompt.md` |
 | PKNCA/R | `flow-pknca.prompt.md` |
@@ -454,6 +456,27 @@ conda run --no-capture-output -n om_env python -c "from pathlib import Path; fro
 ```
 
 No existe todavía un script equivalente a `generate_model_from_spec.py` para `.experimentspec`.
+
+### 4.4.y `create-experiment-spec-baseline-from-module.prompt.md`
+
+Úsalo para crear el primer `.experimentspec` mínimo y validable desde un módulo de modelo PyxCybSim existente, incluyendo módulos Python generados desde `.modelspec`.
+
+Debe producir una fuente declarativa pequeña con modelo, unidades, tiempo, estados iniciales, un regimen o entrada mínima, estudio, ejecución, outputs y al menos un dataset long cuando esté soportado. Su propósito es obtener una línea base reproducible antes de añadir métricas, población, grids, entradas dinámicas, runners o notebooks.
+
+Adecuado para:
+
+* convertir un contrato de modelo ya existente en un primer experimento declarativo;
+* crear un smoke baseline de `.experimentspec` para un módulo generado desde `.modelspec`;
+* validar parseo, validación estática, model-bound validation y lowering antes de ampliar el estudio.
+
+No adecuado para:
+
+* ampliar una especificación con métricas, población, grids o dinámica avanzada; usa `create-experiment-spec.prompt.md`;
+* generar o editar notebooks; usa prompts de notebook;
+* modificar el módulo de modelo o la especificación `.modelspec`;
+* introducir lógica Python, callables arbitrarios o política de runtime externo.
+
+Para extender un notebook generado a partir de una fuente `.experimentspec`, no hace falta un prompt nuevo: usa `notebook-edit.prompt.md` con `action-extend.prompt.md`, manteniendo el `.experimentspec` como fuente reproducible.
 
 
 ### 4.4 `create-model-lti.prompt.md`
@@ -1199,6 +1222,7 @@ Validation:
 | Ejecutar una fase de roadmap existente | `/action-execute-roadmap-phases` + roadmap existente + `ROADMAP_EXECUTION_MODE = stop_after_each_phase` |
 | Crear modelo declarativo lineal | `create-model-linear-spec` |
 | Crear modelo declarativo no lineal/híbrido | `create-model-nonlinear-hybrid-spec` |
+| Crear baseline mínimo `.experimentspec` desde módulo | `create-experiment-spec-baseline-from-module` + `flow-study` |
 | Crear experimento declarativo | `create-experiment-spec` + flujo dominante (`flow-study`, `flow-datasets`, `flow-metrics-lti`, etc.) |
 | Planificar o implementar modelos externos Modelica/OpenModelica/FMU | `flow-sim-modelica` + `action-plan-roadmap` o `module-extend-python` si hay implementación explícita |
 | Crear modelo LTI genérico | `module-create-python` + `flow-create-model-py` + `create-model-lti` |
@@ -1403,6 +1427,34 @@ Do not write notebooks, ad-hoc Python execution scripts, or arbitrary callables.
 
 Validation:
 conda run --no-capture-output -n om_env python -c "from pathlib import Path; from core.scenarios.experiment_specs import parse_experiment_spec_file, validate_experiment_spec, validate_experiment_spec_model_bound, lower_experiment_spec; p=Path(r'<SPEC_PATH>'); spec=parse_experiment_spec_file(p); r=validate_experiment_spec(spec); rb=validate_experiment_spec_model_bound(spec); lowered=lower_experiment_spec(spec); print(spec.name, r.ok, rb.ok, len(lowered.dataset_specs), len(lowered.metric_specs))"
+Report command, exit code and log path if available.
+```
+
+### 11.5.1 Plantilla para baseline mínimo `.experimentspec` desde módulo
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/create-experiment-spec-baseline-from-module.prompt.md
+- .github/prompts/flow-study.prompt.md
+
+Editable files:
+- experiments/experiment_specs/<baseline>.experimentspec
+
+Context files:
+- core/models_py/models/<model>.py
+- core/models_py/model_specs/<model>.modelspec, if the model is generated
+
+Task:
+Create the smallest valid declarative baseline for this model.
+Include model binding, units, time, initial state, one minimal regimen or input,
+one study case, execution, outputs, and one long dataset when supported.
+Do not add metrics, population, notebooks, runners, external runtime policy, or
+model changes.
+
+Validation:
+Use implemented experiment-spec parser/validator/model-bound/lowering support
+or the narrowest relevant tests through tools/agent/.
 Report command, exit code and log path if available.
 ```
 

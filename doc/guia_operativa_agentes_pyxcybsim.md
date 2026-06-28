@@ -354,6 +354,7 @@ Ejemplos:
 /create-model-linear-spec
 /create-model-nonlinear-hybrid-spec
 /create-experiment-spec
+/create-experiment-spec-baseline-from-module
 /flow-study
 ```
 
@@ -580,7 +581,17 @@ Después validar con tests focales de `tests/test_model_spec_*` o import/build d
 
 ### 15.2 Crear o actualizar un `.experimentspec`
 
-Usar:
+Para el primer baseline mínimo desde un módulo interno existente o generado desde `.modelspec`, usar:
+
+```text
+.github/copilot-instructions.md
+.github/prompts/create-experiment-spec-baseline-from-module.prompt.md
+.github/prompts/flow-study.prompt.md
+```
+
+Ese prompt debe producir una fuente pequeña con modelo, unidades, tiempo, estados iniciales, un regimen o entrada mínima, estudio, ejecución, outputs y un dataset long si está soportado. No debe añadir métricas, población, notebooks, runners ni política de runtime externo salvo petición explícita.
+
+Para crear o ampliar una especificación declarativa más completa, usar:
 
 ```text
 .github/copilot-instructions.md
@@ -595,6 +606,8 @@ conda run --no-capture-output -n om_env python -c "from pathlib import Path; fro
 ```
 
 No existe todavía un `generate_experiment_from_spec.py`; la ejecución debe usar las APIs implementadas (`run_experiment_spec` / `run_experiment_spec_file`) y solo cuando proceda.
+
+Para extender un notebook generado desde una fuente `.experimentspec`, mantener el `.experimentspec` como fuente reproducible y usar `notebook-edit.prompt.md` con `action-extend.prompt.md`.
 
 ## 16. Flujos prácticos recomendados
 

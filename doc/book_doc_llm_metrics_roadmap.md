@@ -215,11 +215,11 @@ Never claim real-runtime evidence from fake-first validation.
 | 2 | Completed 2026-06-28 | Update external tutorial paths after move to `ryu2022/` and `bicmpk/` | tutorials/tests/book |
 | 3 | Completed 2026-06-28 | Update `specchap/` paths for experiment-declaration chapter examples | tutorials/tests/book |
 | 4 | Completed 2026-06-28 | Clean and reorganize `doc/pyxcybsim_*.md` design documents | documentation hygiene |
-| 5 | Ready | Add final LLM chapter and update prompt-file guides | book + `core/llm` + prompts |
-| 6 | Planned | Add missing prompt files for current architecture, especially `.experimentspec` workflows | `.github/prompts` + guides |
-| 7 | Planned | Update metrics chapter for `moments.py` improvements | metrics/book/tests |
-| 8 | Planned | Full book compilation and cross-layer validation | final validation |
-| 9 | Planned | Handoff report and roadmap closure | session transfer |
+| 5 | Completed 2026-06-28 | Add final LLM chapter and update prompt-file guides | book + `core/llm` + prompts |
+| 6 | Completed 2026-06-28 | Add missing prompt files for current architecture, especially `.experimentspec` workflows | `.github/prompts` + guides |
+| 7 | Completed 2026-06-28 | Metrics chapter aligned with `moments.py` sampled-profile behavior | metrics/book/tests |
+| 8 | Completed 2026-06-28 | Integrated validation passed across environment, tests, notebooks, external tutorials, static checks, and book compilation | final validation |
+| 9 | Completed 2026-06-28 | Durable handoff note written and roadmap closed | session transfer |
 
 ### 3.1 Phase execution contract
 
@@ -1024,7 +1024,7 @@ Skipped validation:
 
 ## 9. Phase 5 — Add final LLM chapter to the book
 
-**Status:** ready to implement
+**Status:** completed 2026-06-28
 **Goal:** add a final book chapter describing the role of LLMs in PyxCybSim.
 
 ### Chapter mission
@@ -1120,11 +1120,98 @@ Book compilation is required after adding a chapter:
 - Book compilation is attempted and reported.
 - The roadmap records validation and Phase 6 prompt.
 
+### Phase 5 completion note - 2026-06-28
+
+Evidence class: static documentation/code inspection, LaTeX book source update,
+and full local book compilation.
+
+Implementation summary:
+
+- Added final book chapter
+  `DocSources/chapters/13_llm_support.tex`.
+- Included the new chapter after `DocSources/chapters/12_pyxcybsim_workbench.tex`
+  in `DocSources/main.tex`.
+- Described current LLM-assisted workflows for model specs, experiment specs,
+  notebooks, documentation, prompt maintenance, and validation wrappers.
+- Described `core/llm/` as a seed/helper package with provider clients, cache,
+  RAG helpers, notebook helpers, and optional local-provider smoke tests; it is
+  not presented as a mature public simulation API.
+- Recorded the Phase 6 prompt gap: the repository has a general
+  `create-experiment-spec.prompt.md`, but no narrow baseline prompt dedicated to
+  creating a minimal valid `.experimentspec` from an existing model contract.
+
+Files inspected:
+
+- `.github/copilot-instructions.md`
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`
+- `.github/prompts/flow-sim-modelica.prompt.md`
+- `.github/prompts/flow-study.prompt.md`
+- `.github/prompts/module-review-python.prompt.md`
+- `.github/prompts/latex-operational-local.prompt.md`
+- `.github/prompts/*.prompt.md` inventory and prompt-family search
+- `doc/book_doc_llm_metrics_roadmap.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
+- `doc/guia_prompt_files_copilot_codex.md`
+- `doc/design/pyxcybsim_active_design_notes.md`
+- `DocSources/main.tex`
+- `DocSources/preamble.tex`
+- `DocSources/macros.tex`
+- `DocSources/chapters/02_software_architecture.tex`
+- `DocSources/chapters/10_modelica_integration.tex`
+- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `DocSources/chapters/12_pyxcybsim_workbench.tex`
+- `core/llm/__init__.py`
+- `core/llm/config.py`
+- `core/llm/client.py`
+- `core/llm/cache.py`
+- `core/llm/rag.py`
+- `core/llm/ai_helper.py`
+- `core/llm/providers/*.py`
+- `core/llm/tests/test_local_provider_smoke.py`
+
+Files changed:
+
+- `DocSources/main.tex`
+- `DocSources/chapters/13_llm_support.tex`
+- `doc/book_doc_llm_metrics_roadmap.md`
+
+Contracts preserved:
+
+- No runtime code, tests, notebooks, `.modelspec`, `.experimentspec`, model
+  semantics, simulation semantics, dataset/export behavior, metrics definitions,
+  or external-runtime policy were changed.
+- The new chapter keeps `.modelspec` and `.experimentspec` as source
+  declarations and treats generated Python modules, runners, and notebooks as
+  derived/operational artifacts.
+- Optional LLM provider behavior remains explicitly runtime-dependent and is
+  not described as always available.
+
+Validation:
+
+| Command | Exit code | Result |
+|---|---:|---|
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
+| `rg -n "LLM\|llm\|core/llm\|guia_prompt_files_copilot_codex\|guia_operativa_agentes_pyxcybsim\|prompt" DocSources doc .github/prompts core/llm` | `0` | Static references to LLM, prompt guides, prompt files, and `core/llm` were discoverable; output included the new chapter and existing guides/prompts. |
+| `git diff --check -- doc` | `0` | Documentation diff has no whitespace errors. |
+| `git diff --check -- DocSources` | `0` | Book-source diff has no whitespace errors. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | First book pass completed; generated `DocSources/main.pdf`; requested normal rerun after new labels/page breaks. Log: `DocSources/main.log`. |
+| `biber main` from `DocSources/` with managed escalation | `0` | Bibliography pass completed. Log: `DocSources/main.blg`. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | Second book pass completed. Log: `DocSources/main.log`. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | Final book pass completed; `DocSources/main.pdf` generated with 334 pages. Log: `DocSources/main.log`. |
+| `rg -n "undefined\|Undefined\|Rerun\|Please rerun\|Citation.*undefined\|Reference.*undefined\|Package biblatex Warning" DocSources/main.log DocSources/main.blg` | `0` | No unresolved reference/citation/rerun warnings found; the only match was the loaded `rerunfilecheck` package line. |
+
+Skipped validation:
+
+- Focused pytest was skipped because Phase 5 changed only book/docs and the
+  phase prompt made pytest optional when only book/docs are edited.
+- LLM runtime tests were not run because the change did not modify `core/llm/`
+  and those tests require optional local-provider runtime environment variables.
+
 ---
 
 ## 10. Phase 6 — Add or update prompt files for current architecture
 
-**Status:** planned  
+**Status:** completed 2026-06-28
 **Goal:** audit the prompt-file ecosystem and add missing prompt files needed for the current `.experimentspec` and notebook architecture.
 
 ### Rationale
@@ -1196,11 +1283,71 @@ If there are tests validating prompt inventory or docs links, run them. Otherwis
 - The LLM chapter references the updated prompt ecosystem accurately.
 - The roadmap records validation and Phase 7 prompt.
 
+### Phase 6 completion record
+
+Prompt inventory and guide audit confirmed one concrete gap: the repository had a general `.github/prompts/create-experiment-spec.prompt.md` prompt, but no narrow prompt dedicated to creating a minimal valid `.experimentspec` baseline from an existing internal model module or a module generated from `.modelspec`.
+
+Added:
+
+- `.github/prompts/create-experiment-spec-baseline-from-module.prompt.md`
+
+No generated-notebook growth prompt was added. Existing `notebook-edit.prompt.md` plus `action-extend.prompt.md` cover focused growth of an existing generated notebook when the `.experimentspec` remains the reproducible source declaration. The guides and LLM chapter now document that combination explicitly.
+
+Files inspected:
+
+- `.github/copilot-instructions.md`
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`
+- `.github/prompts/flow-study.prompt.md`
+- `.github/prompts/create-experiment-spec.prompt.md`
+- `.github/prompts/notebook-edit.prompt.md`
+- `.github/prompts/action-start.prompt.md`
+- `.github/prompts/action-extend.prompt.md`
+- `.github/prompts/notebook-baseline-evaluation-from-module.prompt.md`
+- `.github/prompts/notebook-model-evaluation-from-module.prompt.md`
+- `.github/prompts/latex-operational-local.prompt.md`
+- prompt inventory under `.github/prompts/`
+- `doc/guia_prompt_files_copilot_codex.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
+- `DocSources/chapters/13_llm_support.tex`
+- `DocSources/main.tex`
+- `doc/book_doc_llm_metrics_roadmap.md`
+
+Files changed:
+
+- `.github/prompts/create-experiment-spec-baseline-from-module.prompt.md`
+- `doc/guia_prompt_files_copilot_codex.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
+- `DocSources/chapters/13_llm_support.tex`
+- `doc/book_doc_llm_metrics_roadmap.md`
+
+Validation:
+
+| Command | Exit code | Result |
+|---|---:|---|
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
+| `rg -n "experimentspec-baseline\|create-experiment-spec\|notebook.*experimentspec\|generated notebook\|prompt" .github/prompts doc DocSources` | `0` | Static references found across prompts, guides, roadmap, active docs, archive docs, and book sources; output included the new baseline prompt and updated guide references. |
+| `rg -n "prompt inventory\|guia_prompt\|docs links\|markdown links\|create-experiment-spec\|experimentspec-baseline" tests tools` | `1` | No tests or tools validating prompt inventory or documentation links were found; static validation was used. |
+| `git diff --check -- .github/prompts` | `0` | No whitespace errors in tracked prompt diffs. The new untracked prompt was also checked separately for trailing whitespace. |
+| `Select-String -Path .github/prompts/create-experiment-spec-baseline-from-module.prompt.md -Pattern '[ \t]+$'` | `0` | No trailing whitespace matches in the new prompt file. |
+| `git diff --check -- doc` | `0` | Documentation diff has no whitespace errors. |
+| `git diff --check -- DocSources` | `0` | Git diff check completed; `DocSources/` is ignored in this checkout, so the edited chapter was also checked directly. |
+| `Select-String -Path DocSources/chapters/13_llm_support.tex -Pattern '[ \t]+$'` | `0` | No trailing whitespace matches in the edited LLM chapter. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | First book pass completed after the final chapter wording adjustment. Log: `DocSources/main.log`. |
+| `biber main` from `DocSources/` with managed escalation | `0` | Bibliography pass completed. Log: `DocSources/main.blg`. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | Second book pass completed. Log: `DocSources/main.log`. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | Final book pass completed; `DocSources/main.pdf` generated with 334 pages. Log: `DocSources/main.log`. |
+| `rg -n "undefined\|Undefined\|Citation.*undefined\|Reference.*undefined\|There were undefined\|Rerun\|Please rerun\|Package biblatex Warning\|LaTeX Warning" main.log main.blg` from `DocSources/` | `0` | No unresolved reference/citation/rerun warnings found; the only match was the loaded `rerunfilecheck` package line in `main.log`. |
+
+Skipped validation:
+
+- No runtime tests were run because Phase 6 changed only prompts, documentation guides, the LLM chapter wording, and this roadmap.
+- No prompt-inventory or documentation-link tests were run because none were found under `tests/` or `tools/`.
+
 ---
 
 ## 11. Phase 7 — Update metrics chapter for `moments.py` improvements
 
-**Status:** planned  
+**Status:** completed 2026-06-28
 **Goal:** align the metrics chapter with current `core/metrics/moments.py` behavior.
 
 ### Scope
@@ -1276,11 +1423,120 @@ Book compilation is required after editing the metrics chapter.
 - Book compilation is attempted and reported.
 - The roadmap records validation and Phase 8 prompt.
 
+### Completion note - 2026-06-28
+
+Phase 7 aligned the metrics chapter with the current implementation and tests in
+`core/metrics/moments.py`.
+
+Files inspected:
+
+- `AGENTS.md`;
+- `.github/copilot-instructions.md`;
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`;
+- `.github/prompts/flow-metrics-lti.prompt.md`;
+- `.github/prompts/module-review-python.prompt.md`;
+- `.github/prompts/latex-operational-local.prompt.md`;
+- `doc/guia_operativa_agentes_pyxcybsim.md`;
+- `doc/guia_prompt_files_copilot_codex.md`;
+- `doc/book_doc_llm_metrics_roadmap.md`;
+- `DocSources/main.tex`;
+- `DocSources/chapters/08_pk_metrics.tex`;
+- `core/metrics/moments.py`;
+- `tests/test_moments_adaptive_tail.py`;
+- `tests/test_moments_iv_bolus.py`;
+- `tests/test_moments_extended.py`;
+- `tests/test_ltimetrics_terminal_mode.py`.
+
+Files changed:
+
+- `DocSources/chapters/08_pk_metrics.tex`:
+  - described sampled moment definitions and finite-window LULD integration;
+  - documented fixed-fraction versus adaptive terminal-tail behavior;
+  - documented explicit IV bolus origin handling with `iv_bolus=True`;
+  - documented sampled-profile `CL_moments`, `Vss_moments`, and semi-NCA `VCLz_moments`;
+  - distinguished matrix LTI metrics from sampled-profile NCA and semi-NCA metrics;
+  - updated MRT status and the metric summary table.
+- `doc/book_doc_llm_metrics_roadmap.md`:
+  - recorded Phase 7 completion and validation;
+  - moved Phase 8 to ready;
+  - replaced the current implementation prompt with Phase 8.
+
+Note: `DocSources/` is ignored by `.gitignore` (`/DocSources`), so the book-source
+edit and compiled artifacts do not appear in `git status --short`, even though
+they were edited in the workspace and compiled successfully.
+
+Preserved contracts:
+
+- No runtime, model, metrics, test, notebook, `.experimentspec`, `.modelspec`, or dataset behavior was changed.
+- Matrix-based LTI metric definitions were left unchanged.
+- Sampled-profile claims were based on `moments.py` and the focused tests.
+- Semi-NCA `VCLz_moments` was documented as requiring externally supplied `CLz`; no internal AUC/dose clearance inference was claimed.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+```
+
+- Exit code: 0.
+- Evidence class: environment.
+
+```powershell
+rg -n "adaptive|tail|AUC|AUMC|VCLz|bolus|origin|moment|trapezoid" core/metrics tests DocSources/chapters
+```
+
+- Exit code: 0.
+- Evidence class: static.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py tests/test_moments_extended.py
+```
+
+- Exit code: 0.
+- Evidence class: sandbox tests.
+- Log: `notes/agent-runs/2026-06-28/pytest_sandbox_tests_test_moments_adaptive_tail.py_tests_test_moments_iv_bolus.py_tests_test_moments_extended._134037.log`.
+
+```powershell
+git diff --check -- DocSources
+Select-String -Path DocSources/chapters/08_pk_metrics.tex -Pattern '[ \t]+$'
+```
+
+- Exit code: 0 for both commands.
+- Evidence class: static formatting.
+
+Book compilation:
+
+```powershell
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+- Working directory: `DocSources/`.
+- Exit codes: 0, 0, 0, 0.
+- Evidence class: book compilation.
+- Output PDF: `DocSources/main.pdf`.
+- Logs: `DocSources/main.log`, `DocSources/main.blg`.
+
+Post-compilation log inspection:
+
+```powershell
+rg -n "undefined|Undefined|Citation.*undefined|Reference.*undefined|There were undefined|Rerun|Please rerun|Package biblatex Warning|LaTeX Warning" main.log main.blg
+```
+
+- Exit code: 0.
+- Result: only the package-identification line for `rerunfilecheck`; no undefined references, undefined citations, real rerun warnings, hard errors, or `biblatex` warnings were found.
+
+Skipped validation:
+
+- Notebook portability, external fake-first tutorials, real-runtime tutorials, and the full sandbox suite are deferred to Phase 8, whose purpose is integrated cross-layer validation.
+
 ---
 
 ## 12. Phase 8 — Full book compilation and cross-layer validation
 
-**Status:** planned  
+**Status:** completed 2026-06-28
 **Goal:** validate all updated documentation, prompts, tutorial paths, and book compilation as an integrated change.
 
 ### Required validation matrix
@@ -1358,11 +1614,256 @@ Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciS
 - Fake-first and real-runtime evidence are clearly distinguished.
 - The roadmap records Phase 9 prompt.
 
+### Completion note - 2026-06-28
+
+Phase 8 validated the integrated documentation, prompt, tutorial-path, metrics,
+external-runtime, notebook-portability, and book-compilation state after Phases
+1-7.
+
+Files inspected:
+
+- `AGENTS.md`;
+- `.github/copilot-instructions.md`;
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`;
+- `.github/prompts/flow-study.prompt.md`;
+- `.github/prompts/flow-sim-modelica.prompt.md`;
+- `.github/prompts/flow-metrics-lti.prompt.md`;
+- `.github/prompts/latex-operational-local.prompt.md`;
+- `doc/guia_operativa_agentes_pyxcybsim.md`;
+- `doc/guia_prompt_files_copilot_codex.md`;
+- `doc/book_doc_llm_metrics_roadmap.md`;
+- `tools/agent/env_check.py`;
+- `tools/agent/run_tests.py`;
+- `tools/agent/check_notebook_portability.py`;
+- `tools/agent/run_external_tutorials.py`;
+- `tools/agent/preflight_runtime.py`;
+- `tests/test_experimentspec_tutorial_examples.py`;
+- `tests/test_experimentspec_tooling_external.py`;
+- `tests/test_external_tutorial_validation_tool.py`;
+- `tests/test_moments_adaptive_tail.py`;
+- `tests/test_moments_iv_bolus.py`;
+- `tests/test_moments_extended.py`;
+- `DocSources/main.tex`;
+- `DocSources/chapters/08_pk_metrics.tex`;
+- `DocSources/chapters/10_modelica_integration.tex`;
+- `DocSources/chapters/11_experimentspec_dsl.tex`;
+- `DocSources/chapters/13_llm_support.tex`;
+- `experiments/tutorial/`.
+
+Files changed in Phase 8:
+
+- `doc/book_doc_llm_metrics_roadmap.md`: recorded Phase 8 completion,
+  validation evidence, and the Phase 9 implementation prompt.
+
+No runtime code, tests, notebooks, `.experimentspec`, `.modelspec`, datasets,
+generated scaffolds, user-owned drivers, prompt files, guides, or book source
+were changed during Phase 8. `DocSources/` remains ignored by `.gitignore`; the
+book compilation refreshed ignored build artifacts such as `main.pdf`,
+`main.log`, `main.blg`, and auxiliary files.
+
+Preserved contracts:
+
+- declarative source, generated scaffold, user-owned real-runtime driver,
+  notebook/tutorial artifact, dataset/export, metrics, book source, and
+  validation-tooling boundaries were preserved;
+- fake-first evidence and real-runtime evidence were kept separate;
+- `core/metrics/moments.py` definitions, IV bolus profile-origin behavior,
+  adaptive-tail behavior, and semi-NCA `VCLz_moments` contracts were not
+  changed;
+- no environment, Conda, Windows sandbox, MiKTeX, OpenModelica, or FMU issue was
+  converted into a project-code change.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+```
+
+- Exit code: 0.
+- Evidence class: environment.
+- Result: required imports passed; `core` import origin was then verified from
+  this repository root.
+
+```powershell
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+```
+
+- Exit code: 0.
+- Evidence class: environment/import-origin.
+- Result: `core` resolved to `core/__init__.py` inside this workspace.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tutorial_examples.py tests/test_experimentspec_tooling_external.py tests/test_external_tutorial_validation_tool.py
+```
+
+- Exit code: 0.
+- Evidence class: sandbox tests.
+- Log: `notes/agent-runs/2026-06-28/pytest_sandbox_tests_test_experimentspec_tutorial_examples.py_tests_test_experimentspec_tooling_external.py_te_135430.log`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py tests/test_moments_extended.py
+```
+
+- Exit code: 0.
+- Evidence class: sandbox tests.
+- Log: `notes/agent-runs/2026-06-28/pytest_sandbox_tests_test_moments_adaptive_tail.py_tests_test_moments_iv_bolus.py_tests_test_moments_extended._135429.log`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial
+```
+
+- Exit code: 0.
+- Evidence class: notebook portability.
+- Result: scanned 25 notebooks; found 0 portability findings.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
+```
+
+- Exit code: 0.
+- Evidence class: fake-first external tutorials.
+- Summary: `notes/agent-runs/2026-06-28/external_tutorials_fake-first_summary_135521.json`.
+- Logs:
+  - `notes/agent-runs/2026-06-28/external_tutorial_external_experimentspec_single_run_demo_135516.log`;
+  - `notes/agent-runs/2026-06-28/external_tutorial_external_expression_input_trajectory_wrapper_demo_135518.log`.
+- Result: `OVERALL_STATUS=passed`; `COUNTS=passed:2,skipped:0,failed:0,total:2`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+```
+
+- Exit code: 0.
+- Evidence class: real-runtime preflight.
+- Result: OMPython importable, OpenModelica `v1.28.0-dev-65-ga31662a52e`,
+  FMPy `0.3.20`, `FAILURES=0`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime
+```
+
+- Exit code: 0.
+- Evidence class: real-runtime external tutorials.
+- Preflight log: `notes/agent-runs/2026-06-28/external_tutorials_preflight_modelica_fmu_135616.log`.
+- Summary: `notes/agent-runs/2026-06-28/external_tutorials_real-runtime_summary_135709.json`.
+- Logs:
+  - `notes/agent-runs/2026-06-28/external_tutorial_external_fmu_ryu2022_real_demo_135616.log`;
+  - `notes/agent-runs/2026-06-28/external_tutorial_external_om_bicmpk_real_demo_135619.log`;
+  - `notes/agent-runs/2026-06-28/external_tutorial_external_expression_input_trajectory_runtime_smoke_135632.log`;
+  - `notes/agent-runs/2026-06-28/external_tutorial_direct_om_combitimetable_wrapper_demo_135645.log`;
+  - `notes/agent-runs/2026-06-28/external_tutorial_external_fmu_roundtrip_demo_135705.log`.
+- Result: `OVERALL_STATUS=passed`; `COUNTS=passed:5,skipped:0,failed:0,total:5`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+```
+
+- Exit code: 0.
+- Evidence class: sandbox tests.
+- Log: `notes/agent-runs/2026-06-28/pytest_sandbox_all_testpaths_135746.log`.
+
+Static reference checks:
+
+```powershell
+rg -n "experiments/tutorial/external_fmu_ryu2022|experiments/tutorial/external_om_bicmpk|experiments\.tutorial\.external_fmu_ryu2022|experiments\.tutorial\.external_om_bicmpk|Path\(\"experiments/tutorial/external_fmu_ryu2022|Path\(\"experiments/tutorial/external_om_bicmpk" tools tests scripts DocSources doc experiments/tutorial/ryu2022 experiments/tutorial/bicmpk --glob "!doc/archive/**" --glob "!doc/book_doc_llm_metrics_roadmap.md"
+```
+
+- Exit code: 1.
+- Evidence class: static.
+- Result: no stale active references to old external tutorial root paths.
+
+```powershell
+rg -n "experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)|Path\(\"experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)" tools tests scripts DocSources doc experiments/tutorial/specchap --glob "!doc/archive/**" --glob "!doc/book_doc_llm_metrics_roadmap.md"
+```
+
+- Exit code: 1.
+- Evidence class: static.
+- Result: no stale active references to old root-level `specchap` tutorial paths.
+
+```powershell
+Get-ChildItem -LiteralPath doc -Filter 'pyxcybsim_*.md' | Sort-Object Name | Select-Object Name,FullName
+```
+
+- Exit code: 0.
+- Evidence class: static.
+- Result: no root-level `doc/pyxcybsim_*.md` files remain.
+
+```powershell
+rg -n "doc/pyxcybsim_[a-zA-Z0-9_-]+\.md" .github DocSources doc tests tools --glob "!doc/archive/**" --glob "!doc/design/pyxcybsim_active_design_notes.md" --glob "!doc/book_doc_llm_metrics_roadmap.md"
+```
+
+- Exit code: 1.
+- Evidence class: static.
+- Result: no active non-archive references to root-level `doc/pyxcybsim_*.md` files.
+
+```powershell
+rg -n "create-experiment-spec-baseline-from-module|notebook-edit|action-extend|flow-study|flow-sim-modelica|flow-metrics-lti" .github/prompts doc/guia_operativa_agentes_pyxcybsim.md doc/guia_prompt_files_copilot_codex.md DocSources/chapters/13_llm_support.tex
+```
+
+- Exit code: 0.
+- Evidence class: static.
+- Result: expected prompt references are present.
+
+```powershell
+rg -n "CL_moments|Vss_moments|VCLz_moments|tail_method|iv_bolus|semi-NCA|adaptive terminal|adaptive selector" DocSources/chapters/08_pk_metrics.tex core/metrics/moments.py tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py tests/test_moments_extended.py
+```
+
+- Exit code: 0.
+- Evidence class: static.
+- Result: metrics-book references align with implementation/test vocabulary.
+
+```powershell
+git diff --check -- doc .github
+```
+
+- Exit code: 0.
+- Evidence class: static diff hygiene.
+
+Book compilation:
+
+```powershell
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+```
+
+- Working directory: `DocSources/`.
+- Exit codes: 0, 0, 0, 0.
+- Evidence class: book compilation.
+- Output PDF: `DocSources/main.pdf`, 337 pages.
+- Logs: `DocSources/main.log`, `DocSources/main.blg`.
+
+Post-compilation log inspection:
+
+```powershell
+rg -n "undefined|Undefined|Citation.*undefined|Reference.*undefined|There were undefined|Rerun|Please rerun|Package biblatex Warning|LaTeX Warning" main.log main.blg
+```
+
+- Exit code: 0.
+- Evidence class: book-compilation log inspection.
+- Result: only the package-identification line for `rerunfilecheck`; no
+  undefined references, undefined citations, real rerun warnings, hard errors,
+  or `biblatex` warnings were found.
+
+Skipped validation:
+
+- None required. Real-runtime validation was run because Modelica/FMU preflight
+  passed.
+
+Open state carried into Phase 9:
+
+- `git status --short` still shows pre-existing changes from earlier phases:
+  `doc/guia_operativa_agentes_pyxcybsim.md`,
+  `doc/guia_prompt_files_copilot_codex.md`, and
+  `.github/prompts/create-experiment-spec-baseline-from-module.prompt.md`.
+- `DocSources/` source/build changes remain invisible to `git status --short`
+  because `/DocSources` is ignored.
+
 ---
 
 ## 13. Phase 9 — Final handoff report and roadmap closure
 
-**Status:** planned  
+**Status:** completed 2026-06-28
 **Goal:** produce a final durable report after all implementation phases.
 
 ### Deliverable
@@ -1400,6 +1901,97 @@ The handoff must include:
 - Any blocked phase has a clear blocker and next action.
 - The handoff is usable by a new agent session without hidden context.
 
+### Completion note - 2026-06-28
+
+Phase 9 produced the final durable handoff and closed this roadmap.
+
+Files inspected:
+
+- `AGENTS.md`;
+- `.github/copilot-instructions.md`;
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`;
+- `.github/prompts/flow-study.prompt.md`;
+- `.github/prompts/flow-sim-modelica.prompt.md`;
+- `.github/prompts/flow-metrics-lti.prompt.md`;
+- `.github/prompts/latex-operational-local.prompt.md`;
+- `.github/prompts/create-experiment-spec-baseline-from-module.prompt.md`;
+- `doc/guia_operativa_agentes_pyxcybsim.md`;
+- `doc/guia_prompt_files_copilot_codex.md`;
+- `doc/design/pyxcybsim_active_design_notes.md`;
+- `doc/archive/implemented_designs/2026-06-28/`;
+- `doc/book_doc_llm_metrics_roadmap.md`;
+- `DocSources/main.tex`;
+- `DocSources/chapters/08_pk_metrics.tex`;
+- `DocSources/chapters/13_llm_support.tex`;
+- `notes/agent-runs/2026-06-28/`;
+- `notes/session-compress/`.
+
+Files changed in Phase 9:
+
+- `notes/session-compress/pyxcybsim_docs_llm_metrics_handoff_2026-06-28.md`:
+  new self-contained handoff note covering changed files by layer, tutorial path
+  changes, generated versus user-owned artifact boundaries, archived and
+  retained documentation, LLM chapter inclusion, prompt updates, metrics chapter
+  changes, validation commands, exit codes, log paths, skipped checks, risks,
+  and deferred work.
+- `doc/book_doc_llm_metrics_roadmap.md`: marked Phase 9 completed, recorded this
+  completion note, updated the recommended next phase to roadmap complete, and
+  replaced the active implementation prompt with a closure note.
+
+Preserved contracts:
+
+- No runtime code, tests, notebooks, generated artifacts, user-owned drivers,
+  `.experimentspec`, `.modelspec`, datasets, metrics definitions, prompt
+  layering, book-source conventions, or scientific semantics were changed in
+  Phase 9.
+- Phase 9 did not rerun tests, notebooks, external tutorials, or book
+  compilation because it was a documentation/session-transfer phase and no
+  factual closure mismatch required executable validation.
+- `DocSources/` remains ignored by `.gitignore`; future agents must inspect it
+  directly when book-source state matters.
+
+Validation:
+
+```powershell
+git status --short
+```
+
+- Exit code: 0.
+- Evidence class: static repository state.
+
+```powershell
+git diff -- doc/book_doc_llm_metrics_roadmap.md doc/guia_operativa_agentes_pyxcybsim.md doc/guia_prompt_files_copilot_codex.md .github/prompts/create-experiment-spec-baseline-from-module.prompt.md
+```
+
+- Exit code: 0.
+- Evidence class: static diff inspection.
+
+```powershell
+git diff --check -- doc notes .github
+```
+
+- Exit code: 0.
+- Evidence class: static diff hygiene.
+
+```powershell
+rg -n "Phase 9|roadmap complete|pyxcybsim_docs_llm_metrics_handoff" doc/book_doc_llm_metrics_roadmap.md notes/session-compress
+```
+
+- Exit code: 0.
+- Evidence class: static closure-reference check.
+
+```powershell
+Get-Content notes/session-compress/pyxcybsim_docs_llm_metrics_handoff_2026-06-28.md
+```
+
+- Exit code: 0.
+- Evidence class: static handoff readback.
+
+Skipped validation:
+
+- No tests, notebooks, external runtimes, or book compilation were required for
+  Phase 9 because only the roadmap and handoff note were edited.
+
 ---
 
 ## 14. Roadmap live-update protocol
@@ -1418,11 +2010,16 @@ At the end of each phase, the agent must:
 
 ## 15. Recommended next implementation phase
 
-Recommended next implementation phase: **Phase 5 - Add final LLM chapter to the book**.
+Recommended next implementation phase: **none - roadmap complete**.
 
-Phase 4 was completed on 2026-06-28. Phase 5 should use the active design note, current prompt guides, `core/llm/`, and the current book chapter order to add a final LLM chapter without overstating current LLM maturity.
+Phases 0-9 are completed as of 2026-06-28. The final handoff is:
 
-Do not skip directly to Phase 6 unless Phase 5 has already been completed and this roadmap records validation evidence plus a Phase 6 prompt based on actual Phase 5 findings.
+```text
+notes/session-compress/pyxcybsim_docs_llm_metrics_handoff_2026-06-28.md
+```
+
+No active implementation phase remains in this roadmap. Future work should start
+from a new explicit user request and, if needed, a new roadmap.
 
 ---
 
@@ -1430,94 +2027,20 @@ Do not skip directly to Phase 6 unless Phase 5 has already been completed and th
 
 - Recommended executor prompt file: `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 - Default execution mode: `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
-- Current implementation phase prompt: use the `Current implementation prompt - Phase 5` section below.
+- Current implementation phase prompt: none; the roadmap is complete.
 - This planning/roadmap maintenance prompt must not implement runtime, tutorial, prompt-file, book, metrics, or code changes outside the roadmap itself.
 - Automatic continuation across phases requires `.github/prompts/action-execute-roadmap-phases.prompt.md` and an explicit `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`.
 - After each phase, replace the current implementation prompt with the next phase prompt and preserve the execution mode unless the user explicitly changes it.
 
 ---
 
-## 17. Current implementation prompt — Phase 5
+## 17. Current implementation prompt — closed
 
-Use this prompt for the next agent run.
+No active implementation prompt remains. This roadmap is complete as of
+2026-06-28.
+
+For continuation context, read:
 
 ```text
-ROADMAP_EXECUTION_MODE = stop_after_each_phase
-
-Read and follow:
-- .github/copilot-instructions.md
-- .github/prompts/action-execute-roadmap-phases.prompt.md
-- .github/prompts/flow-sim-modelica.prompt.md
-- .github/prompts/flow-study.prompt.md
-- .github/prompts/module-review-python.prompt.md
-- .github/prompts/latex-operational-local.prompt.md
-- doc/guia_operativa_agentes_pyxcybsim.md
-- doc/guia_prompt_files_copilot_codex.md
-- doc/book_doc_llm_metrics_roadmap.md
-
-Task:
-Implement Phase 5 of doc/book_doc_llm_metrics_roadmap.md.
-
-Goal:
-Add a final book chapter on LLMs in PyxCybSim. The chapter must distinguish current LLM-assisted development workflows from future AI-model integration into simulation models, and it must describe current `core/llm/` only to the extent supported by code/tests.
-
-Editable files:
-- doc/book_doc_llm_metrics_roadmap.md
-- DocSources/main.tex
-- DocSources/chapters/12_llm_support.tex, or the next chapter path discovered from current `DocSources/main.tex`
-- DocSources/chapters/<previous final chapter>.tex only if chapter ordering or cross-reference text requires a small update
-- doc/guia_operativa_agentes_pyxcybsim.md only if the chapter needs an existing guide reference corrected
-- doc/guia_prompt_files_copilot_codex.md only if the chapter needs an existing guide reference corrected
-
-Read-only context files:
-- DocSources/main.tex
-- DocSources/chapters/*.tex
-- core/llm/
-- core/
-- tests/
-- tools/agent/
-- .github/prompts/
-- doc/design/pyxcybsim_active_design_notes.md
-- doc/guia_operativa_agentes_pyxcybsim.md
-- doc/guia_prompt_files_copilot_codex.md
-- doc/archive/implemented_designs/2026-06-28/
-- doc/archive/consolidated_design_sources/2026-06-28/
-
-Phase 5 requirements:
-1. Inspect `DocSources/main.tex` and chapter files to determine the exact final-chapter insertion point. Do not assume chapter numbering.
-2. Inspect `core/llm/`, its tests if present, `.github/prompts/*.prompt.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `doc/guia_prompt_files_copilot_codex.md`, and `doc/design/pyxcybsim_active_design_notes.md` before writing claims.
-3. Add a final LLM chapter that covers:
-   - LLM-assisted internal model creation using `.modelspec` and model workflow prompts;
-   - LLM-assisted `.experimentspec` creation and validation;
-   - LLM-assisted notebook creation or growth from an `.experimentspec`-generated baseline;
-   - LLM-assisted platform/documentation/prompt maintenance through canonical validation wrappers;
-   - future AI model components interacting with non-AI simulation models as explicitly future work.
-4. Reference the two human/agent guides in `doc/` and the prompt-file ecosystem without duplicating long prompt instructions.
-5. Describe `core/llm/` as a seed or current package only according to inspected code/tests. Do not present it as mature public API unless evidence supports that.
-6. Do not add new prompt files in Phase 5. If the chapter reveals missing prompt support, record the gap for Phase 6.
-7. Preserve existing LaTeX chapter style, labels, macros, listing conventions, and book inclusion structure.
-8. Do not change runtime code, tests, notebooks, `.modelspec`, `.experimentspec`, model semantics, simulation semantics, dataset/export behavior, metrics definitions, or external-runtime policy.
-
-Constraints:
-- Use minimal compatible patches.
-- Keep the chapter substantive but evidence-backed.
-- Distinguish implemented/current support, prompt-guided workflows, and future research/platform directions.
-- Do not introduce unsupported LLM provider claims, remote-service assumptions, or unvalidated API promises.
-- Do not use `\[ ... \]` display math in book source.
-- Do not modify prompt files in this phase unless the roadmap is updated to allow it; Phase 6 owns prompt-file additions.
-
-Validation:
-- conda run --no-capture-output -n om_env python tools/agent/env_check.py
-- rg -n "LLM|llm|core/llm|guia_prompt_files_copilot_codex|guia_operativa_agentes_pyxcybsim|prompt" DocSources doc .github/prompts core/llm
-- git diff --check -- doc
-- git diff --check -- DocSources
-- Compile the book according to `.github/prompts/latex-operational-local.prompt.md`.
-- If only book/docs are edited, focused pytest is optional. If code, tests, prompts, or executable docs are edited unexpectedly, stop and reassess scope before running tests.
-
-Completion requirements:
-- Mark Phase 5 completed or blocked.
-- Record files inspected, files changed, exact validation commands, exit codes, and log paths if any.
-- Move Phase 6 to ready to implement.
-- Replace this section with a concrete Phase 6 prompt using Phase 5 findings.
-- Report exact commands and exit codes.
+notes/session-compress/pyxcybsim_docs_llm_metrics_handoff_2026-06-28.md
 ```

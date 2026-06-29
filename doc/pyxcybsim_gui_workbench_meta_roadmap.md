@@ -11,9 +11,9 @@ This document replaces the earlier preliminary meta-roadmap. It is intentionally
 
 ## 1. Roadmap status
 
-**Current roadmap phase:** Phase 16 completed for service/plugin registry for future tools.
-**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15, Phase 16.
-**Next implementation phase:** Phase 17 - Database-backed protected library and parameter DB design pass.
+**Current roadmap phase:** Phase 17 completed for database-backed protected library and parameter DB design pass.
+**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15, Phase 16, Phase 17.
+**Next implementation phase:** Phase 18 - Database browser viewmodels and GUI.
 **Roadmap product boundary:** this executable Workbench product-phase roadmap ends at Phase 18.
 **Post-roadmap product phase:** Phase 19+ is not part of this phase chain; it starts a different product phase and requires a fresh `action-plan-roadmap` pass before implementation.
 **Default execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.  
@@ -2499,23 +2499,36 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 **Exclusions:** no DB code in this phase by default.  
 **Dependencies:** stable MVP services and user approval.
 
+**Phase 17 closeout status:** completed on 2026-06-29.
+
+- Files inspected: `AGENTS.md`, `.github/copilot-instructions.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `.github/prompts/action-execute-roadmap-phases.prompt.md`, this roadmap, `pyproject.toml`, `gui/pyxcybsim_workbench/services/artifact_registry.py`, `gui/pyxcybsim_workbench/services/source_status.py`, `gui/pyxcybsim_workbench/services/result_artifact_service.py`, `gui/pyxcybsim_workbench/services/plugin_registry.py`, `gui/pyxcybsim_workbench/services/experiment_generation_service.py`, `gui/pyxcybsim_workbench/services/model_generation_service.py`, `gui/pyxcybsim_workbench/services/notebook_generation_service.py`, `gui/pyxcybsim_workbench/services/simulation_builder_generation_service.py`, `gui/pyxcybsim_workbench/services/external_simulation_builder_service.py`, `gui/pyxcybsim_workbench/services/external_runtime_service.py`, `gui/pyxcybsim_workbench/services/modelspec_service.py`, `gui/pyxcybsim_workbench/services/experimentspec_service.py`, `gui/pyxcybsim_workbench/services/plot_service.py`, `gui/pyxcybsim_workbench/services/experiment_execution_service.py`, `gui/pyxcybsim_workbench/viewmodels/plugin_registry.py`, `gui/pyxcybsim_workbench/viewmodels/results.py`, `gui/pyxcybsim_workbench/viewmodels/simulation_builder_generation.py`, `tests/gui/test_workbench_plugin_registry.py`, `tests/gui/test_workbench_result_artifacts.py`, and `tests/gui/test_workbench_source_status.py`.
+- Files changed: `doc/pyxcybsim_database_backend_design.md` and this roadmap.
+- Design decisions: the database target is PostgreSQL-first but dependency-free in this phase; protected models are revisioned and locked by validation state; frozen studies copy all source/input artifacts and preserve result manifests while omitting output payloads unless requested; parameter values carry species, unit, uncertainty, evidence, provenance, and applicability fields; Phase 18 is gated on real backend read APIs and must not fabricate persistence or GUI-only database stubs.
+- Validation command: `git diff --check -- doc/pyxcybsim_database_backend_design.md doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+- Validation exit code: 0.
+- Validation output summary: no output; static diff whitespace check passed for the edited roadmap lines. Additional scan found no trailing whitespace in the new database design document; pre-existing trailing whitespace elsewhere in the roadmap was left untouched to avoid broad formatting churn.
+- Skipped checks: no pytest, simulations, notebook generation/execution, database connection, migration, PostgreSQL dependency, GUI event-loop test, external runtime, or LLM provider call was run or implemented because Phase 17 is documentation/design only.
+- Open issues: the actual database implementation stack, migrations, service APIs, artifact blob storage, authorization model, controlled vocabularies, and backend read APIs for Phase 18 remain deferred.
+- Next phase: Phase 18 - Database browser viewmodels and GUI, gated on an implemented backend read API.
+
 ---
 
 ### Phase 18 - Database browser viewmodels and GUI
 
-**Objective:** expose future database content in the Workbench after backend exists and close the first Workbench product phase.
+**Objective:** expose database content in the Workbench after backend read APIs exist and close the first Workbench product phase.
 **Rationale:** users need to search and inspect protected models, parameters, references, notes, and frozen studies.  
 **Scope:**
 
+- backend-read-API integration gate;
 - database browser service/viewmodel;
 - search/filter UI;
 - record inspection;
-- clone-to-workspace workflows where supported.
+- clone-to-workspace planning where supported;
 - first-product-phase closure review against this roadmap.
 
 **Editable files:** DB services/viewmodels/widgets/tests after backend exists.  
 **Read-only context files:** DB backend modules and schema, completed Phase 1-17 roadmap records, validation logs.
-**Implementation tasks:** bind GUI to backend read APIs; implement clone actions through backend services; record a final Phase 1-18 closure note in this roadmap.
+**Implementation tasks:** first verify that importable backend read APIs exist; if they do not, record Phase 18 as blocked and stop without GUI stubs; if they do, bind GUI services/viewmodels/widgets to backend read APIs, expose clone planning through backend services, and record a final Phase 1-18 closure note in this roadmap.
 **Contracts:** read-only inspection by default; protected records remain locked.  
 **Validation:** backend-provided focused tests plus GUI service tests.  
 **Acceptance criteria:** DB records can be searched and inspected; clone workflows preserve provenance; Phase 1-18 closure status, remaining risks, and handoff boundary to the next product phase are recorded.
@@ -2561,7 +2574,7 @@ Each area must receive its own `action-plan-roadmap` planning pass before implem
 
 ## 17. Recommended next implementation phase
 
-Continue with **Phase 17 - Database-backed protected library and parameter DB design pass**.
+Continue with **Phase 18 - Database browser viewmodels and GUI**.
 
 Reasons:
 
@@ -2581,11 +2594,12 @@ Reasons:
 - Phase 14 added reproducible plotting recipes, stored CSV/TSV artifact planning, optional protected figure writing, result-table numeric metadata, Monitor plot previews, and compact optional plot-viewer adapters without turning the GUI into a computation or metrics engine.
 - Phase 15 added deterministic, review-first LLM prompt assembly, bounded context extraction, draft-management DTOs, provider/preflight status planning, source-editor LLM availability flags, and compact optional prompt-preview widgets while keeping real provider calls optional and outside default sandbox validation.
 - Phase 16 formalized a small deterministic registry for built-in Workbench tools/services so future estimation, optimization, database, reporting, and richer LLM surfaces can be discovered without hard-coding each tool directly into the main window.
-- Phase 17 should now define the backend database architecture and GUI browsing contract for protected validated models, parameter databases, references, notes, and frozen studies before any DB code is implemented or coupled into the GUI.
+- Phase 17 produced `doc/pyxcybsim_database_backend_design.md`, defining the PostgreSQL-first backend architecture, protected-library semantics, parameter DB semantics, frozen-study policy, and Phase 18 GUI browser/viewmodel contract before any DB code is coupled into the GUI.
+- Phase 18 is the closure phase for this first Workbench product roadmap. It is executable only if backend read APIs exist; otherwise it must be recorded as blocked/deferred rather than replaced by fake GUI persistence.
 
 ---
 
-## 18. Ready-to-use Phase 17 implementation prompt
+## 18. Ready-to-use Phase 18 implementation prompt
 
 ```text
 Read and follow:
@@ -2597,27 +2611,41 @@ Read and follow:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Task:
-Implement Phase 17 of the PyxCybSim Workbench roadmap: Database-backed protected library and parameter DB design pass.
+Implement Phase 18 of the PyxCybSim Workbench roadmap: Database browser viewmodels and GUI.
 
 Task classification:
-Documentation/design implementation only, limited to a backend database architecture and GUI browsing contract design document plus roadmap closeout. Do not implement database code, add dependencies, create migrations, connect PostgreSQL, introduce SQLAlchemy/ORM code, modify GUI runtime behavior, run simulations, generate notebooks, execute external runtimes, call LLM providers, or implement Phase 18 browser widgets.
+Implementation only after an integration gate. First classify the task as validation/integration-gate work and verify whether importable backend read APIs already exist for database-backed protected models, parameters, publications, research notes, frozen studies, and clone planning. If those APIs do not exist, record Phase 18 as blocked/deferred in this roadmap and stop without implementing GUI stubs, fake persistence, migrations, SQL/ORM code, database dependencies, simulations, notebooks, external runtimes, or LLM provider calls.
 
 Affected layer:
-Backend architecture design and future GUI browsing contract only. This phase should describe how a relational database, probably PostgreSQL-backed, will later store protected validated models, model-associated parameters, biochemical/physiological species parameters, publications, research notes, and frozen complex studies. The GUI remains a future consumer of backend read/clone APIs; no GUI database code is implemented in this phase.
+GUI-facing database browser services, viewmodels, optional widgets, and final first-product-phase roadmap closure. The GUI must consume backend read/clone-planning APIs through a narrow service boundary; it must not own database semantics, validation-state transitions, schema design, migrations, SQL connections, or protected-library write policy.
 
 Source-of-truth artifacts:
 - This roadmap document.
+- `doc/pyxcybsim_database_backend_design.md`.
 - Existing project files on disk.
 - `.github/copilot-instructions.md` and `doc/guia_operativa_agentes_pyxcybsim.md` remain the project and validation authority.
+- Existing backend database service/repository modules discovered on disk, if present, are the source of truth for available database read APIs.
 - Existing Workbench services, viewmodels, widgets, source-status classification, artifact registry, result-artifact summaries, simulation-builder provenance, and plugin registry remain the GUI-side context.
 - Existing source/derived ownership rules for `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated scripts/notebooks, result artifacts, external artifacts, and LLM draft plans remain authoritative.
-- Existing model, experiment, dataset/export, metrics, and study API conventions on disk define what future frozen studies must preserve.
+- Existing model, experiment, dataset/export, metrics, and study API conventions on disk define what database records and frozen-study manifests must preserve.
 
 Generated or derived artifacts:
-A new design document under `doc/` is the only new artifact expected. It is planning/design documentation, not an executable backend. No database schema file, migration, generated code, notebook, simulation result, metric output, external-runtime artifact, provider response, or DB record is produced.
+No simulation, notebook, generated model, generated runner, external-runtime artifact, provider response, migration, schema file, or real DB record should be produced. GUI DTOs, service/viewmodel code, optional widgets, tests, and roadmap updates are the only expected code/doc artifacts when the backend gate passes.
 
-Editable files:
-- doc/pyxcybsim_database_backend_design.md
+Blocked-path editable files if backend read APIs are absent:
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+
+Implementation-path editable files if backend read APIs exist:
+- gui/pyxcybsim_workbench/services/database_browser_service.py
+- gui/pyxcybsim_workbench/viewmodels/database_browser.py
+- gui/pyxcybsim_workbench/widgets/database_browser.py
+- gui/pyxcybsim_workbench/services/__init__.py
+- gui/pyxcybsim_workbench/viewmodels/__init__.py
+- gui/pyxcybsim_workbench/widgets/__init__.py
+- gui/pyxcybsim_workbench/services/plugin_registry.py, only if a database-browser tool descriptor is needed
+- gui/pyxcybsim_workbench/main_window.py, only if a compact optional browser dock can be integrated without broad shell churn
+- tests/gui/test_workbench_database_browser.py
+- tests/gui/test_workbench_import_smoke.py
 - doc/pyxcybsim_gui_workbench_meta_roadmap.md
 
 Read-only context files:
@@ -2625,6 +2653,7 @@ Read-only context files:
 - .github/copilot-instructions.md
 - doc/guia_operativa_agentes_pyxcybsim.md
 - doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- doc/pyxcybsim_database_backend_design.md
 - .github/prompts/action-execute-roadmap-phases.prompt.md
 - gui/pyxcybsim_workbench/__init__.py
 - gui/pyxcybsim_workbench/app.py
@@ -2653,36 +2682,46 @@ Read-only context files:
 - tests/gui/test_workbench_result_artifacts.py
 - tests/gui/test_workbench_source_status.py
 - pyproject.toml
+- any backend database modules discovered on disk by `rg`, treated as read-only unless their own backend roadmap explicitly authorizes edits
 
 Implementation requirements:
 - Inspect the listed read-only context and use it to align names, provenance concepts, source/derived ownership, result artifacts, generated artifacts, external artifacts, and plugin-registry descriptors.
-- Create `doc/pyxcybsim_database_backend_design.md` as a concise but complete design document.
-- The document must cover:
-  - goals, non-goals, product boundary, and Phase 17/18 relationship;
-  - proposed PostgreSQL-first relational strategy without adding dependencies yet;
-  - logical domains for protected validated model library, model validation state, model-associated parameters, species biochemical/physiological parameters, publications, research notes, and frozen studies;
-  - a relational entity proposal with primary entities, key relationships, version/provenance fields, validation-state fields, and artifact-reference policy;
-  - protected model lifecycle, validation-state lifecycle, clone/edit policy, and source-of-truth policy for `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated scripts/notebooks, result artifacts, and external artifacts;
-  - frozen complex study storage policy: copy every input/source artifact used by the study, preserve references to notes/publications, preserve results metadata, and omit output artifacts unless explicitly requested;
-  - parameter database semantics, including species, units, provenance, evidence quality, uncertainty/range fields, and applicability constraints;
-  - publication and research-note storage semantics;
-  - GUI browser/viewmodel contract for Phase 18: search/filter, inspect fields, inspect provenance, inspect validation status, view linked publications/notes, clone-to-workspace planning, and read-only default behavior;
-  - security/access assumptions, migration/versioning strategy, backup/export strategy, and focused test-fixture strategy for a future backend implementation;
-  - open questions and deferred decisions.
-- Keep the design explicit enough that a later backend implementation roadmap can be derived from it, but do not write backend code.
-- Do not change existing Python modules, tests, notebooks, generated artifacts, source declarations, or prompt files in this phase.
-- Preserve the roadmap boundary: Phase 18 remains a GUI browser phase after a backend exists; Phase 19+ remains outside this product-phase roadmap.
+- Run a backend integration gate by searching for implemented database backend service/repository modules and importable read APIs. Design documents, placeholders, or roadmap text do not count as implemented APIs.
+- If the backend gate fails:
+  - do not add GUI code, tests, stubs, fake records, in-memory persistence, SQL/ORM scaffolding, dependencies, migrations, or widget placeholders;
+  - update this roadmap with Phase 18 blocked/deferred status, files inspected, gate evidence, validation command, exit code, open issue, and the fact that the first Workbench product phase remains open until backend read APIs exist;
+  - stop after this single phase attempt.
+- If the backend gate passes:
+  - implement a small non-Qt database-browser service facade that adapts backend read APIs into Workbench DTOs without direct SQL in GUI code;
+  - add viewmodels for search query state, record summaries, record details, validation/provenance display, linked notes/publications, artifact snapshots/references, and clone-to-workspace planning;
+  - add compact optional PySide6 widget adapters for search/filter, summary list, detail inspection, and clone-plan preview, preserving read-only default behavior;
+  - integrate a database-browser tool descriptor into the registry only if it follows the existing deterministic descriptor pattern;
+  - optionally add a main-window dock only if it stays compact and does not require broad shell redesign;
+  - protect validated records and frozen studies from direct GUI mutation;
+  - show missing connection or unavailable backend diagnostics through service/viewmodel state, not fake data;
+  - do not implement migrations, schema changes, protected-library writes, validation-state transitions, database administration, or Phase 19 product features.
+- Preserve all source-of-truth contracts for `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated scripts/notebooks, result artifacts, and external artifacts.
+- Preserve the roadmap boundary: successful Phase 18 closes the current Phase 1-18 product roadmap; Phase 19+ remains outside this phase chain and requires a fresh `action-plan-roadmap` pass before implementation.
 
 Validation:
-Run static hygiene only:
+If the backend gate fails and only the roadmap is edited, run static hygiene:
 
-git diff --check -- doc/pyxcybsim_database_backend_design.md doc/pyxcybsim_gui_workbench_meta_roadmap.md
+git diff --check -- doc/pyxcybsim_gui_workbench_meta_roadmap.md
 
-No pytest is required because this phase is documentation-only. If executable code is modified, stop and reassess scope.
+If the backend gate passes and GUI/viewmodel code is implemented, run focused validation through the repository wrapper:
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_database_browser.py tests/gui/test_workbench_import_smoke.py
+
+Also run static hygiene on the edited files:
+
+git diff --check -- gui/pyxcybsim_workbench/services/database_browser_service.py gui/pyxcybsim_workbench/viewmodels/database_browser.py gui/pyxcybsim_workbench/widgets/database_browser.py gui/pyxcybsim_workbench/services/__init__.py gui/pyxcybsim_workbench/viewmodels/__init__.py gui/pyxcybsim_workbench/widgets/__init__.py gui/pyxcybsim_workbench/services/plugin_registry.py gui/pyxcybsim_workbench/main_window.py tests/gui/test_workbench_database_browser.py tests/gui/test_workbench_import_smoke.py doc/pyxcybsim_gui_workbench_meta_roadmap.md
+
+If executable code is modified, do not claim success unless the wrapper command completes successfully or the failure is clearly classified as environment/permission/backend-unavailable rather than a production-code regression.
 
 Completion:
-- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 17 status, files inspected, files changed, validation command, exit code, output summary, open issues, and the ready-to-use Phase 18 prompt.
-- Report files inspected, files changed, affected layer, validation command, exit code, validation result, skipped checks, unresolved risks, and next phase.
+- If blocked: update this roadmap with Phase 18 blocked/deferred status, gate evidence, files inspected, files changed, validation command, exit code, output summary, skipped checks, open issue, and next required work: backend database implementation/read APIs before retrying Phase 18.
+- If implemented: update this roadmap with Phase 18 completed status, files inspected, files changed, validation command, exit code, log path or output summary, open risks, and a final Phase 1-18 product-phase closure note. Set the next implementation phase to none within this roadmap and state that Phase 19+ requires a fresh `.github/prompts/action-plan-roadmap.prompt.md` planning pass.
+- Report files inspected, files changed, affected layer, validation command, exit code, validation result, skipped checks, unresolved risks, and whether the first Workbench product phase is closed or still blocked at Phase 18.
 ```
 
 ---

@@ -6,6 +6,10 @@ import pytest
 from gui.pyxcybsim_workbench.services.artifact_registry import ArtifactKind, classify_artifact
 from gui.pyxcybsim_workbench.services.simulation_builder_schema import (
     SIMULATION_BUILDER_SCHEMA_VERSION,
+    BuilderKind,
+)
+from gui.pyxcybsim_workbench.services.external_simulation_builder_service import (
+    draft_external_simulation_builder_source,
 )
 from gui.pyxcybsim_workbench.services.source_status import (
     SourceStatus,
@@ -120,6 +124,25 @@ def test_source_editor_plan_allows_authoritative_sources(tmp_path: Path) -> None
     assert not plans[2].generation_available
     assert not plans[2].experiment_runner_generation_available
     assert plans[2].simulation_builder_generation_available
+    assert not plans[2].external_simulation_builder_generation_available
+
+
+def test_source_editor_plan_marks_external_simulation_builder_sources(tmp_path: Path) -> None:
+    builder = tmp_path / "external.simulationbuilder.json"
+    builder.write_text(
+        draft_external_simulation_builder_source(
+            BuilderKind.EXTERNAL_OM,
+            name="external",
+            source_dir=".",
+        ),
+        encoding="utf-8",
+    )
+
+    plan = plan_source_editor(builder)
+
+    assert plan.editable
+    assert plan.simulation_builder_generation_available
+    assert plan.external_simulation_builder_generation_available
 
 
 def test_source_status_uses_declared_builder_generation_path(tmp_path: Path) -> None:

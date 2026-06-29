@@ -6,6 +6,7 @@
 # Opciones útiles:
 #   python .\scripts\build_sources_bundles.py --include-llm
 #   python .\scripts\build_sources_bundles.py --include-modelica
+#   python .\scripts\build_sources_bundles.py --no-gui
 #   python .\scripts\build_sources_bundles.py --no-tests
 #
 # El script producirá en artifacts/sources_bundles/:
@@ -15,7 +16,8 @@
 # 03_metrics_r_export.txt
 # 04_external_modelica_fmu_optional.txt si se solicita con --include-modelica
 # 05_llm_and_tools_optional.txt si se solicita con --include-llm
-# 06_tests.txt si procede
+# 06_gui_workbench.txt si procede
+# 07_tests.txt si procede
 # 99_unassigned.txt si procede
 # manifest.json
 # INDEX.md
@@ -66,6 +68,9 @@ DEFAULT_SOURCE_SUFFIXES = (
     ".py",
     ".modelspec",
     ".experimentspec",
+    # Multi-part suffix used by the Workbench advanced no-code builder layer.
+    # This is intentionally not equivalent to including every .json file.
+    ".simulationbuilder.json",
 )
 
 DEFAULT_EXCLUDES = (
@@ -178,6 +183,20 @@ def matches_any(path: Path, patterns: Iterable[str], root: Path) -> bool:
     return False
 
 
+def has_allowed_source_suffix(path: Path, suffixes: Sequence[str]) -> bool:
+    """Return True when ``path`` ends with one of the configured suffixes.
+
+    ``Path.suffix`` only returns the final suffix, so it cannot distinguish a
+    Workbench builder source such as ``demo.simulationbuilder.json`` from an
+    arbitrary JSON file. Matching against the full file name preserves that
+    distinction while keeping the existing suffix-filter interface.
+    """
+    if not suffixes:
+        return True
+    name = path.name.lower()
+    return any(name.endswith(suffix) for suffix in suffixes)
+
+
 def collect_files(
     root: Path,
     include_globs: Iterable[str],
@@ -200,7 +219,7 @@ def collect_files(
         for file in root.glob(pattern_norm):
             if not file.is_file():
                 continue
-            if suffixes and file.suffix.lower() not in suffixes:
+            if not has_allowed_source_suffix(file, suffixes):
                 continue
             if matches_any(file, exclude_globs, root):
                 continue
@@ -236,6 +255,7 @@ def make_bundle_specs(
     include_tests: bool = True,
     include_llm: bool = False,
     include_models_mo: bool = False,
+    include_gui: bool = True,
 ) -> list[BundleSpec]:
     specs: list[BundleSpec] = [
         BundleSpec(
@@ -336,10 +356,30 @@ def make_bundle_specs(
             )
         )
 
+    if include_gui:
+        specs.append(
+            BundleSpec(
+                name="06_gui_workbench",
+                description=(
+                    "Optional PyxCybSim Workbench GUI layer: PySide6 shell, "
+                    "Qt-independent services and viewmodels, widgets, source/artifact "
+                    "services, simulation-builder support, and GUI resources."
+                ),
+                include_globs=(
+                    "gui/**/*.py",
+                    "gui/**/*.simulationbuilder.json",
+                    "gui/**/*.md",
+                    "experiments/**/*.simulationbuilder.json",
+                ),
+                exclude_globs=DEFAULT_EXCLUDES,
+                source_suffixes=(".py", ".simulationbuilder.json", ".md"),
+            )
+        )
+
     if include_tests:
         specs.append(
             BundleSpec(
-                name="06_tests",
+                name="07_tests",
                 description=("Tests automáticos como contrato funcional y de regresión."),
                 include_globs=(
                     "tests/*.py",
@@ -444,6 +484,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Do not generate the tests bundle.",
     )
     parser.add_argument(
+        "--no-gui",
+        action="store_true",
+        help="Do not generate the Workbench GUI source bundle.",
+    )
+    parser.add_argument(
         "--include-llm",
         action="store_true",
         help=(
@@ -537,7 +582,7 @@ def build_bundles(
     for file in sorted(repo_root.rglob("*")):
         if not file.is_file():
             continue
-        if suffixes and file.suffix.lower() not in suffixes:
+        if not has_allowed_source_suffix(file, suffixes):
             continue
         rel = file.relative_to(repo_root).as_posix()
         if rel in assigned:
@@ -600,6 +645,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         include_tests=not args.no_tests,
         include_llm=include_llm_tools,
         include_models_mo=args.include_modelica,
+        include_gui=not args.no_gui,
     )
     unassigned_excludes: list[str] = []
     if not args.include_modelica:
@@ -613,6 +659,9 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "scripts/**",
             )
         )
+    if args.no_gui:
+        unassigned_excludes.append("gui/**")
+        unassigned_excludes.append("experiments/**/*.simulationbuilder.json")
 
     manifest = build_bundles(
         repo_root=repo_root,

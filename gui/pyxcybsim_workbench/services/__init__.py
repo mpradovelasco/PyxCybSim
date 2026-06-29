@@ -27,6 +27,19 @@ from .experiment_generation_service import (
     summarize_experiment_generation_result,
 )
 from .experiment_execution_service import run_internal_experiment_spec
+from .external_runtime_service import (
+    ExternalRuntimePreflightRequest,
+    build_external_runtime_preflight_request,
+    summarize_external_runtime_preflight_request,
+)
+from .external_simulation_builder_service import (
+    build_external_request_preview,
+    build_external_simulation_builder_widget_plan,
+    draft_external_simulation_builder_source,
+    generate_external_simulation_builder_script,
+    plan_external_simulation_builder_generation,
+    summarize_external_simulation_builder_generation_result,
+)
 from .model_generation_service import (
     classify_generated_model_status,
     generate_model_from_spec,
@@ -55,6 +68,7 @@ from .simulation_builder_generation_service import (
     plan_internal_simulation_builder_generation,
     summarize_simulation_builder_generation_result,
 )
+from .omedit_service import OMEditOpenRequest, build_omedit_open_request
 from .source_status import SourceStatus, SourceStatusInfo, classify_source_status
 
 __all__ = [
@@ -63,8 +77,10 @@ __all__ = [
     "ArtifactRegistry",
     "ExperimentSpecAnalysis",
     "ExperimentSpecSummary",
+    "ExternalRuntimePreflightRequest",
     "ModelSpecAnalysis",
     "ModelSpecSummary",
+    "OMEditOpenRequest",
     "ProjectContext",
     "ProjectRootNotFoundError",
     "SourceStatus",
@@ -80,25 +96,34 @@ __all__ = [
     "classify_generated_simulation_builder_status",
     "classify_source_status",
     "complete_declarative_source",
+    "build_external_request_preview",
+    "build_external_runtime_preflight_request",
+    "build_external_simulation_builder_widget_plan",
+    "build_omedit_open_request",
     "describe_table_artifact_table",
     "detect_declarative_source_kind",
     "draft_experiment_spec",
+    "draft_external_simulation_builder_source",
     "draft_model_spec",
     "find_project_root",
     "generate_experiment_notebook",
     "generate_experiment_runner",
+    "generate_external_simulation_builder_script",
     "generate_internal_simulation_builder_script",
     "generate_model_from_spec",
     "index_experiment_result_artifacts",
     "list_declarative_snippets",
     "plan_experiment_notebook_generation",
     "plan_experiment_runner_generation",
+    "plan_external_simulation_builder_generation",
     "plan_internal_simulation_builder_generation",
     "plan_model_generation",
     "render_experiment_spec_draft",
     "render_model_spec_draft",
     "run_internal_experiment_spec",
     "summarize_experiment_generation_result",
+    "summarize_external_runtime_preflight_request",
+    "summarize_external_simulation_builder_generation_result",
     "summarize_simulation_builder_generation_result",
     "summarize_model_generation_result",
     "summarize_experiment_run_result",

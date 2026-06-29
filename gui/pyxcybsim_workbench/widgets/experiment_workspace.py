@@ -21,8 +21,10 @@ def create_experiment_workspace() -> Any:
     title = QLabel("Experiment Workspace")
     title.setObjectName("experiment_workspace_title")
     layout.addWidget(title)
+    from .external_simulation_builder_widgets import create_external_simulation_builder_placeholder
     from .simulation_builder_widgets import create_internal_simulation_builder_placeholder
 
+    layout.addWidget(create_external_simulation_builder_placeholder())
     layout.addWidget(create_internal_simulation_builder_placeholder())
     layout.addStretch(1)
     return widget

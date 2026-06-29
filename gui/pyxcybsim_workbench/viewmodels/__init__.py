@@ -25,6 +25,15 @@ from .execution import (
     ExperimentExecutionResult,
     ExperimentExecutionStatus,
 )
+from .external_simulation_builder import (
+    ExternalRequestPreview,
+    ExternalRuntimeEvidenceStatus,
+    ExternalSimulationBuilderGenerationPlan,
+    ExternalSimulationBuilderGenerationRequest,
+    ExternalSimulationBuilderGenerationResult,
+    ExternalSimulationBuilderWidgetPlan,
+    ExternalVariablePreview,
+)
 from .experiment_generation import (
     ExperimentGenerationActionStatus,
     ExperimentGenerationFailureKind,
@@ -93,6 +102,13 @@ __all__ = [
     "ExperimentResultSummary",
     "ExperimentRunnerKind",
     "ExperimentSpecDraftFields",
+    "ExternalRequestPreview",
+    "ExternalRuntimeEvidenceStatus",
+    "ExternalSimulationBuilderGenerationPlan",
+    "ExternalSimulationBuilderGenerationRequest",
+    "ExternalSimulationBuilderGenerationResult",
+    "ExternalSimulationBuilderWidgetPlan",
+    "ExternalVariablePreview",
     "GeneratedExperimentArtifactStatus",
     "GeneratedModelOutputStatus",
     "GeneratedSimulationBuilderArtifactStatus",

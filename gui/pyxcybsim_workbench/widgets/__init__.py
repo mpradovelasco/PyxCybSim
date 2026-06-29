@@ -13,6 +13,10 @@ from .monitor_workspace import (
     plan_monitor_workspace,
 )
 from .project_tree import build_project_tree_rows, create_project_tree
+from .external_simulation_builder_widgets import (
+    create_external_simulation_builder_placeholder,
+    create_external_simulation_builder_widget,
+)
 from .simulation_builder_widgets import (
     create_internal_simulation_builder_placeholder,
     create_internal_simulation_builder_widget,
@@ -30,6 +34,8 @@ __all__ = [
     "create_model_creation_dialog",
     "create_model_workspace",
     "create_monitor_workspace",
+    "create_external_simulation_builder_placeholder",
+    "create_external_simulation_builder_widget",
     "create_internal_simulation_builder_placeholder",
     "create_internal_simulation_builder_widget",
     "create_project_tree",

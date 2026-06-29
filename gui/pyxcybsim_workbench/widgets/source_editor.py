@@ -8,6 +8,7 @@ from typing import Any
 
 from ..app import require_qt_runtime
 from ..services.declarative_language_service import detect_declarative_source_kind
+from ..services.simulation_builder_schema import builder_spec_from_json_text, is_external_builder_kind
 from ..services.source_status import SourceStatus, SourceStatusInfo, classify_source_status
 
 
@@ -44,6 +45,7 @@ class SourceEditorPlan:
     experiment_runner_generation_available: bool = False
     notebook_generation_available: bool = False
     simulation_builder_generation_available: bool = False
+    external_simulation_builder_generation_available: bool = False
     truncated: bool = False
 
     @property
@@ -88,6 +90,11 @@ def plan_source_editor(
         artifact_path.name.lower().endswith(".simulationbuilder.json")
         and status.is_editable_source
     )
+    external_simulation_builder_generation_available = False
+    if simulation_builder_generation_available and not truncated and read_error is None:
+        spec, diagnostics = builder_spec_from_json_text(text, source_name=str(artifact_path))
+        if spec is not None and not diagnostics:
+            external_simulation_builder_generation_available = is_external_builder_kind(spec.kind)
     notebook_generation_available = (
         artifact_path.suffix.lower() == ".py"
         and status.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}
@@ -117,6 +124,9 @@ def plan_source_editor(
         experiment_runner_generation_available=experiment_runner_generation_available,
         notebook_generation_available=notebook_generation_available,
         simulation_builder_generation_available=simulation_builder_generation_available,
+        external_simulation_builder_generation_available=(
+            external_simulation_builder_generation_available
+        ),
         truncated=truncated,
     )
 
@@ -171,6 +181,10 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
         plan.simulation_builder_generation_available,
     )
     widget.setProperty(
+        "external_simulation_builder_generation_available",
+        plan.external_simulation_builder_generation_available,
+    )
+    widget.setProperty(
         "experiment_runner_generation_available",
         plan.experiment_runner_generation_available,
     )
@@ -199,6 +213,10 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     editor.setProperty(
         "simulation_builder_generation_available",
         plan.simulation_builder_generation_available,
+    )
+    editor.setProperty(
+        "external_simulation_builder_generation_available",
+        plan.external_simulation_builder_generation_available,
     )
     editor.setProperty(
         "experiment_runner_generation_available",

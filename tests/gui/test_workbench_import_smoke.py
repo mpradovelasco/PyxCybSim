@@ -1,0 +1,81 @@
+import importlib
+import importlib.util
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from gui.pyxcybsim_workbench import WorkbenchSettings
+from gui.pyxcybsim_workbench import app
+
+pytestmark = pytest.mark.sandbox
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_non_qt_services_import_without_gui_launch() -> None:
+    modules = [
+        "gui.pyxcybsim_workbench",
+        "gui.pyxcybsim_workbench.settings",
+        "gui.pyxcybsim_workbench.services",
+        "gui.pyxcybsim_workbench.services.project_service",
+        "gui.pyxcybsim_workbench.services.artifact_registry",
+        "gui.pyxcybsim_workbench.services.source_status",
+        "gui.pyxcybsim_workbench.services.modelspec_service",
+        "gui.pyxcybsim_workbench.services.experimentspec_service",
+        "gui.pyxcybsim_workbench.services.simulation_builder_schema",
+        "gui.pyxcybsim_workbench.viewmodels",
+    ]
+
+    for module in modules:
+        importlib.import_module(module)
+
+
+def test_gui_shell_modules_import_without_constructing_qapplication() -> None:
+    modules = [
+        "gui.pyxcybsim_workbench.app",
+        "gui.pyxcybsim_workbench.actions",
+        "gui.pyxcybsim_workbench.docking",
+        "gui.pyxcybsim_workbench.main_window",
+        "gui.pyxcybsim_workbench.widgets",
+        "gui.pyxcybsim_workbench.widgets.project_tree",
+        "gui.pyxcybsim_workbench.widgets.experiment_workspace",
+        "gui.pyxcybsim_workbench.widgets.model_workspace",
+        "gui.pyxcybsim_workbench.widgets.monitor_workspace",
+        "gui.pyxcybsim_workbench.widgets.mode_banner",
+        "gui.pyxcybsim_workbench.widgets.splash",
+    ]
+
+    for module in modules:
+        importlib.import_module(module)
+
+
+def test_missing_gui_runtime_error_is_user_facing(monkeypatch: pytest.MonkeyPatch) -> None:
+    original_find_spec = importlib.util.find_spec
+
+    def fake_find_spec(name: str):
+        if name == "PySide6":
+            return None
+        return original_find_spec(name)
+
+    monkeypatch.setattr(app.importlib.util, "find_spec", fake_find_spec)
+
+    assert not app.is_qt_available()
+    with pytest.raises(app.MissingGuiRuntimeError, match="PySide6 is required"):
+        app.require_qt_runtime()
+
+
+def test_optional_gui_extra_is_not_base_dependency() -> None:
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    dependencies = data["project"]["dependencies"]
+    optional = data["project"]["optional-dependencies"]
+
+    assert not any("PySide6" in dependency for dependency in dependencies)
+    assert any("PySide6" in dependency for dependency in optional["gui"])
+
+
+def test_settings_remain_non_qt() -> None:
+    settings = WorkbenchSettings.create(mode="standard")
+
+    assert settings.mode.value == "standard"

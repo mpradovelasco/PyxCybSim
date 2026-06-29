@@ -11,9 +11,9 @@ This document replaces the earlier preliminary meta-roadmap. It is intentionally
 
 ## 1. Roadmap status
 
-**Current roadmap phase:** Phase 3 completed for simulation-builder schema and generation planning baseline.
-**Completed implementation phases:** Phase 1, Phase 2, Phase 3.
-**Next implementation phase:** Phase 4 - Minimal PySide6 shell, startup image, and dock layout.
+**Current roadmap phase:** Phase 4 completed for minimal PySide6 shell, startup image, and dock layout.
+**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4.
+**Next implementation phase:** Phase 5 - Project tree, source editor adapters, and external VSCode actions.
 **Default execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.  
 **Executor prompt:** `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 
@@ -1008,6 +1008,8 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ### Phase 4 - Minimal PySide6 shell, startup image, and dock layout
 
+**Status:** completed on 2026-06-29.
+
 **Objective:** create the first visual Workbench shell with the agreed default layout.  
 **Rationale:** validate window layout and docking before adding scientific widgets.  
 **Scope:**
@@ -1061,6 +1063,90 @@ If PySide6 is available, add an offscreen smoke command through tests only if re
 **Risks and mitigations:** Qt offscreen fragility; keep service tests primary and manual GUI smoke documented.  
 **Exclusions:** no real editors, no execution, no DB, no LLM.  
 **Dependencies:** Phase 1.
+
+**Phase 4 closeout:**
+
+- Files inspected:
+  - `AGENTS.md`
+  - `.github/copilot-instructions.md`
+  - `.github/prompts/action-execute-roadmap-phases.prompt.md`
+  - `doc/guia_operativa_agentes_pyxcybsim.md`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+  - `pyproject.toml`
+  - `gui/pyxcybsim_workbench/__init__.py`
+  - `gui/pyxcybsim_workbench/settings.py`
+  - `gui/pyxcybsim_workbench/modes.py`
+  - `gui/pyxcybsim_workbench/services/splash_service.py`
+  - `gui/pyxcybsim_workbench/services/project_service.py`
+  - `gui/pyxcybsim_workbench/services/artifact_registry.py`
+  - `gui/pyxcybsim_workbench/services/source_status.py`
+  - `gui/pyxcybsim_workbench/services/modelspec_service.py`
+  - `gui/pyxcybsim_workbench/services/experimentspec_service.py`
+  - `gui/pyxcybsim_workbench/services/simulation_builder_schema.py`
+  - `gui/pyxcybsim_workbench/services/simulation_builder_service.py`
+  - `gui/pyxcybsim_workbench/services/script_generation_service.py`
+  - existing `tests/gui/test_workbench_*.py`
+  - `tools/agent/run_tests.py`
+- Files changed:
+  - `pyproject.toml`
+  - `gui/pyxcybsim_workbench/app.py`
+  - `gui/pyxcybsim_workbench/actions.py`
+  - `gui/pyxcybsim_workbench/docking.py`
+  - `gui/pyxcybsim_workbench/main_window.py`
+  - `gui/pyxcybsim_workbench/widgets/__init__.py`
+  - `gui/pyxcybsim_workbench/widgets/project_tree.py`
+  - `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/model_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/mode_banner.py`
+  - `gui/pyxcybsim_workbench/widgets/splash.py`
+  - `gui/pyxcybsim_workbench/resources/splash/README.md`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+- Design decisions:
+  - PySide6 was detected in `om_env`, but remains optional through a new `gui` extra and is not a base dependency;
+  - GUI modules import without constructing `QApplication`; runtime loading is isolated behind `app.require_qt_runtime()`;
+  - missing PySide6 raises `MissingGuiRuntimeError` with a user-facing message;
+  - `main_window.py` builds the agreed placeholder layout: project dock left, Experiment workspace above Model workspace, Monitor dock right, floating/dockable Tools placeholder, and mode/status banner;
+  - placeholder widgets do not parse DSL sources, execute simulations, generate artifacts, or import scientific runtime modules;
+  - splash creation reuses `resolve_splash_image()` and returns `None` when no configured/default image exists.
+- Validation:
+  - PySide6 availability check:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python -c "import importlib.util; spec=importlib.util.find_spec('PySide6'); print('pyside6_available=', spec is not None); print('pyside6_origin=', None if spec is None else spec.origin)"
+    ```
+
+    Exit code: `0`; PySide6 was available from `om_env`.
+
+  - Import-origin check:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+    ```
+
+    Exit code: `0`; `core` resolved to the current checkout.
+
+  - Final command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py
+    ```
+
+    Exit code: `0`.
+
+  - Final log:
+
+    ```text
+    notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_084014.log
+    ```
+
+- Known risks:
+  - offscreen Qt smoke was intentionally not added to the default sandbox tests because Qt offscreen behavior can be fragile on Windows; the current validation is import-boundary focused;
+  - project tree and source editor behavior remain placeholders until Phase 5;
+  - no real launch/manual visual QA was claimed in this phase;
+  - the optional `gui` extra records packaging intent but no dependency was installed by the agent.
+- Next phase: Phase 5 - Project tree, source editor adapters, and external VSCode actions.
 
 ---
 
@@ -1521,18 +1607,19 @@ Each area must receive its own `action-plan-roadmap` phase plan before implement
 
 ## 17. Recommended next implementation phase
 
-Continue with **Phase 4 - Minimal PySide6 shell, startup image, and dock layout**.
+Continue with **Phase 5 - Project tree, source editor adapters, and external VSCode actions**.
 
 Reasons:
 
-- Phase 1 created the non-Qt Workbench package, settings, splash path support, and artifact/status foundation.
+- Phase 1 created the non-Qt Workbench package, settings, splash path support, external editor request planning, and artifact/status foundation.
 - Phase 2 added declarative `.modelspec` and `.experimentspec` analysis services with normalized diagnostics.
 - Phase 3 added the non-Qt simulation-builder source and generation-plan baseline.
-- Phase 4 is the first bounded visual shell phase and should keep all non-Qt services importable without PySide6.
+- Phase 4 added the optional PySide6 shell and placeholder dock layout.
+- Phase 5 connects artifact registry/source status to the shell and source-opening workflows without validating, executing, or generating artifacts.
 
 ---
 
-## 18. Ready-to-use Phase 4 implementation prompt
+## 18. Ready-to-use Phase 5 implementation prompt
 
 ```text
 Read and follow:
@@ -1544,38 +1631,33 @@ Read and follow:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Task:
-Implement Phase 4 of the PyxCybSim Workbench roadmap: Minimal PySide6 shell, startup image, and dock layout.
+Implement Phase 5 of the PyxCybSim Workbench roadmap: Project tree, source editor adapters, and external VSCode actions.
 
 Task classification:
-Implementation, limited to the first visual GUI shell, import boundaries, dock layout placeholders, startup/splash path support, and import smoke tests. Do not implement real editors, project-tree scanning UI behavior beyond placeholders, execution workflows, generation workflows, database, LLM, or scientific runtime behavior.
+Implementation, limited to artifact-tree population/adapters, source status presentation, simple source preview/editor boundaries, and external editor action planning. Do not implement declarative creation dialogs, execution, generation, notebooks, database, LLM, or scientific runtime behavior.
 
 Affected layer:
-GUI/application shell and placeholder widgets only. Existing non-Qt Workbench services must remain importable without PySide6.
+GUI widgets/adapters and non-executing source-opening services. Existing non-Qt services must remain importable without PySide6.
 
 Source-of-truth artifacts:
 - This roadmap document.
 - Existing project files on disk.
-- User settings remain the source for optional splash image path configuration.
-- Declarative `.modelspec`, `.experimentspec`, and `*.simulationbuilder.json` sources remain authoritative and must not be mutated by the shell.
+- `.modelspec`, `.experimentspec`, and `*.simulationbuilder.json` sources remain authoritative.
+- Generated Python/notebooks remain derived artifacts and must be previewed/opened read-only unless detached.
+- `WorkbenchSettings.external_editor_command` remains the source for external VSCode/editor command planning.
 
 Generated or derived artifacts:
 None. Do not generate Python, notebooks, datasets, metrics, summaries, FMUs, external artifacts, or GUI resource binaries.
 
 Editable files:
-- pyproject.toml
-- gui/pyxcybsim_workbench/app.py
-- gui/pyxcybsim_workbench/main_window.py
 - gui/pyxcybsim_workbench/actions.py
-- gui/pyxcybsim_workbench/docking.py
+- gui/pyxcybsim_workbench/main_window.py
 - gui/pyxcybsim_workbench/widgets/__init__.py
 - gui/pyxcybsim_workbench/widgets/project_tree.py
-- gui/pyxcybsim_workbench/widgets/model_workspace.py
-- gui/pyxcybsim_workbench/widgets/experiment_workspace.py
-- gui/pyxcybsim_workbench/widgets/monitor_workspace.py
-- gui/pyxcybsim_workbench/widgets/mode_banner.py
-- gui/pyxcybsim_workbench/widgets/splash.py
-- gui/pyxcybsim_workbench/resources/splash/README.md
-- tests/gui/test_workbench_import_smoke.py
+- gui/pyxcybsim_workbench/widgets/source_editor.py
+- gui/pyxcybsim_workbench/services/external_editor_service.py
+- tests/gui/test_workbench_external_editor_service.py
+- tests/gui/test_workbench_source_status.py
 - doc/pyxcybsim_gui_workbench_meta_roadmap.md
 
 Read-only context files:
@@ -1586,40 +1668,36 @@ Read-only context files:
 - gui/pyxcybsim_workbench/__init__.py
 - gui/pyxcybsim_workbench/settings.py
 - gui/pyxcybsim_workbench/modes.py
-- gui/pyxcybsim_workbench/services/splash_service.py
-- gui/pyxcybsim_workbench/services/project_service.py
 - gui/pyxcybsim_workbench/services/artifact_registry.py
 - gui/pyxcybsim_workbench/services/source_status.py
-- gui/pyxcybsim_workbench/services/modelspec_service.py
-- gui/pyxcybsim_workbench/services/experimentspec_service.py
-- gui/pyxcybsim_workbench/services/simulation_builder_schema.py
-- gui/pyxcybsim_workbench/services/simulation_builder_service.py
-- gui/pyxcybsim_workbench/services/script_generation_service.py
-- tests/gui/test_workbench_project_service.py
+- gui/pyxcybsim_workbench/services/project_service.py
+- gui/pyxcybsim_workbench/services/external_editor_service.py
+- gui/pyxcybsim_workbench/app.py
+- gui/pyxcybsim_workbench/docking.py
+- gui/pyxcybsim_workbench/widgets/model_workspace.py
+- gui/pyxcybsim_workbench/widgets/experiment_workspace.py
+- gui/pyxcybsim_workbench/widgets/monitor_workspace.py
+- tests/gui/test_workbench_import_smoke.py
 - tests/gui/test_workbench_settings.py
 - tests/gui/test_workbench_source_status.py
-- tests/gui/test_workbench_declarative_services.py
-- tests/gui/test_workbench_simulation_builder_schema.py
+- tests/gui/test_workbench_project_service.py
 - tools/agent/run_tests.py
 
 Implementation requirements:
-- Inspect whether PySide6 is available in `om_env`; do not install dependencies.
-- If adding packaging metadata, add only an optional `gui` extra and do not make PySide6 mandatory for the base install.
-- Implement a small GUI runtime boundary that raises a clear, user-facing missing-runtime error when PySide6 is unavailable.
-- Keep `gui.pyxcybsim_workbench.services.*` and non-Qt viewmodels importable without PySide6.
-- Implement `app.py` as the launch/application boundary, not as a scientific or execution layer.
-- Implement `main_window.py` with the agreed default layout:
-  - project tree on the left;
-  - central area with Experiment workspace above Model workspace;
-  - Monitor dock on the right;
-  - floating/dockable tools dock placeholder;
-  - mode banner/status area.
-- Implement placeholder widgets only; widgets must not parse DSL sources, execute simulations, generate artifacts, or import scientific runtime modules.
-- Implement configurable splash image support by using existing settings/splash service behavior; missing splash image must degrade gracefully.
-- Add import smoke tests that pass in sandbox whether PySide6 is installed or absent.
-- If PySide6 is installed and offscreen smoke is reliable on Windows, include a narrow optional smoke path; otherwise keep tests import-boundary focused.
+- Inspect Phase 1 artifact registry, source status, settings, and external editor service before editing.
+- Preserve the Phase 4 optional-GUI runtime boundary; non-Qt services must still import without PySide6.
+- Populate the project tree from `ArtifactRegistry` when PySide6 is available, but keep module imports lazy so tests pass without PySide6.
+- Represent source status visibly through stable item data/labels; generated, stale-generated, detached, output, external, source, and unknown statuses must remain distinguishable.
+- Add a simple source editor/preview adapter for text-like source artifacts:
+  - editable for authoritative `.modelspec`, `.experimentspec`, and `*.simulationbuilder.json` sources;
+  - read-only for generated Python/notebook artifacts unless detached;
+  - no syntax highlighting, autocomplete, LSP, QScintilla, WebEngine, or notebook rendering in this phase.
+- Extend or test external editor request planning for VSCode-compatible commands without launching processes.
+- Add or preserve action wiring only as command planning; opening externally must not validate, execute, generate, or mutate artifacts.
+- Keep generated-file protection aligned with `SourceStatusInfo.is_editable_source`.
+- Add focused sandbox tests for external editor service planning and source-status protection. GUI instantiation tests are optional only if robust on Windows.
 - Mark new tests with `pytest.mark.sandbox`.
-- Do not implement real source editors, autocomplete, execution, notebook handling, external runtime handling, database/LLM integration, or generation workflows.
+- Do not implement declarative creation dialogs, execution, notebook handling, external runtime handling, database/LLM integration, generation workflows, or rich IDE features.
 - Do not add QScintilla, WebEngine, PostgreSQL, LLM, notebook, Modelica, FMU, or R dependencies.
 - Do not alter scientific runtime behavior.
 - Do not edit generated artifacts.
@@ -1627,12 +1705,12 @@ Implementation requirements:
 Validation:
 Run the focused tests through the canonical wrapper:
 
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_external_editor_service.py tests/gui/test_workbench_source_status.py
 
 If import origin or environment issues occur before project logic is reached, follow the repository editable-install and managed-escalation policy before treating it as code failure.
 
 Completion:
-- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 4 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 5 prompt.
+- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 5 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 6 prompt.
 - Report files inspected, files changed, affected layer, validation command, exit code, validation result, skipped checks, unresolved risks, and next phase.
 ```
 

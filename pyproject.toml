@@ -27,6 +27,9 @@ jupyter = ["jupyterlab", "ipykernel", "widgetsnbextension", "jupyterlab_widgets"
 dev = ["pytest", "ruff", "nbstripout"]
 excel = ["openpyxl"]
 
+# Optional Workbench GUI runtime. The base package and non-Qt services do not require it.
+gui = ["PySide6>=6.6"]
+
 # Matches your om_env.yml pip section (note google-genai naming + jupyter-ai beta pin).
 # llm = ["openai", "google-genai", "groq", "jupyter-ai[all]==3.0.0b9"]
 llm = ["openai", "google-genai", "groq", "jupyter-ai==3.0.0b9"]
@@ -52,6 +55,8 @@ all = [
   "nbstripout",
   # excel
   "openpyxl",
+  # gui
+  "PySide6>=6.6",
   # llm
   "openai",
   "google-genai",

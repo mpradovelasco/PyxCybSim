@@ -16,12 +16,14 @@ MAX_SOURCE_PREVIEW_BYTES = 1_000_000
 TEXT_LIKE_SUFFIXES = frozenset(
     {
         ".experimentspec",
+        ".csv",
         ".ipynb",
         ".json",
         ".md",
         ".modelspec",
         ".py",
         ".toml",
+        ".tsv",
         ".txt",
         ".yaml",
         ".yml",
@@ -40,6 +42,7 @@ class SourceEditorPlan:
     read_only_reason: str
     declarative_language_kind: str | None = None
     language_assistance_available: bool = False
+    llm_assistance_available: bool = False
     generated_from_path: Path | None = None
     generation_available: bool = False
     experiment_runner_generation_available: bool = False
@@ -101,6 +104,18 @@ def plan_source_editor(
         and status.source_path is not None
         and status.source_path.suffix.lower() == ".experimentspec"
     )
+    llm_assistance_available = (
+        text_like
+        and read_error is None
+        and status.status in {
+            SourceStatus.SOURCE,
+            SourceStatus.GENERATED,
+            SourceStatus.STALE_GENERATED,
+            SourceStatus.DETACHED,
+            SourceStatus.OUTPUT,
+            SourceStatus.UNKNOWN,
+        }
+    )
     reason = (
         ""
         if editable
@@ -119,6 +134,7 @@ def plan_source_editor(
         read_only_reason=reason,
         declarative_language_kind=None if declarative_kind is None else declarative_kind.value,
         language_assistance_available=editable and declarative_kind is not None,
+        llm_assistance_available=llm_assistance_available,
         generated_from_path=status.source_path,
         generation_available=generation_available,
         experiment_runner_generation_available=experiment_runner_generation_available,
@@ -171,6 +187,7 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     widget.setProperty("editable_source", plan.editable)
     widget.setProperty("declarative_language_kind", plan.declarative_language_kind)
     widget.setProperty("language_assistance_available", plan.language_assistance_available)
+    widget.setProperty("llm_assistance_available", plan.llm_assistance_available)
     widget.setProperty(
         "generated_from_path",
         "" if plan.generated_from_path is None else str(plan.generated_from_path),
@@ -205,6 +222,7 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     editor.setProperty("editable_source", plan.editable)
     editor.setProperty("declarative_language_kind", plan.declarative_language_kind)
     editor.setProperty("language_assistance_available", plan.language_assistance_available)
+    editor.setProperty("llm_assistance_available", plan.llm_assistance_available)
     editor.setProperty(
         "generated_from_path",
         "" if plan.generated_from_path is None else str(plan.generated_from_path),

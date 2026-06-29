@@ -40,6 +40,13 @@ from .external_simulation_builder_service import (
     plan_external_simulation_builder_generation,
     summarize_external_simulation_builder_generation_result,
 )
+from .llm_assist_service import (
+    build_llm_preflight_request,
+    build_llm_prompt_bundle,
+    plan_llm_draft,
+    select_llm_prompt_paths_for_artifact,
+    summarize_llm_prompt_bundle,
+)
 from .model_generation_service import (
     classify_generated_model_status,
     generate_model_from_spec,
@@ -106,6 +113,8 @@ __all__ = [
     "build_external_request_preview",
     "build_external_runtime_preflight_request",
     "build_external_simulation_builder_widget_plan",
+    "build_llm_preflight_request",
+    "build_llm_prompt_bundle",
     "build_monitor_plot_plan",
     "build_omedit_open_request",
     "classify_plot_figure_status",
@@ -122,6 +131,7 @@ __all__ = [
     "generate_model_from_spec",
     "index_experiment_result_artifacts",
     "list_declarative_snippets",
+    "plan_llm_draft",
     "plan_experiment_notebook_generation",
     "plan_experiment_runner_generation",
     "plan_external_simulation_builder_generation",
@@ -131,9 +141,11 @@ __all__ = [
     "render_experiment_spec_draft",
     "render_model_spec_draft",
     "run_internal_experiment_spec",
+    "select_llm_prompt_paths_for_artifact",
     "summarize_experiment_generation_result",
     "summarize_external_runtime_preflight_request",
     "summarize_external_simulation_builder_generation_result",
+    "summarize_llm_prompt_bundle",
     "summarize_simulation_builder_generation_result",
     "summarize_model_generation_result",
     "summarize_experiment_run_result",

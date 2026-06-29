@@ -117,6 +117,7 @@ def test_source_editor_plan_allows_authoritative_sources(tmp_path: Path) -> None
     assert all(plan.source_status.status is SourceStatus.SOURCE for plan in plans)
     assert all(plan.editable for plan in plans)
     assert all(plan.read_only_reason == "" for plan in plans)
+    assert all(plan.llm_assistance_available for plan in plans)
     assert plans[0].generation_available
     assert not plans[0].experiment_runner_generation_available
     assert not plans[1].generation_available
@@ -182,6 +183,7 @@ def test_source_status_uses_declared_builder_generation_path(tmp_path: Path) -> 
     assert info.source_path == builder
     assert not plan.editable
     assert plan.generated_from_path == builder
+    assert plan.llm_assistance_available
 
 
 def test_source_editor_plan_protects_generated_artifacts(tmp_path: Path) -> None:
@@ -201,6 +203,7 @@ def test_source_editor_plan_protects_generated_artifacts(tmp_path: Path) -> None
     }
     assert not runner_plan.editable
     assert runner_plan.read_only_reason == "generated artifact"
+    assert runner_plan.llm_assistance_available
     assert runner_plan.notebook_generation_available
     assert notebook_plan.source_status.status in {
         SourceStatus.GENERATED,
@@ -237,6 +240,7 @@ def test_source_editor_plan_allows_detached_artifact(tmp_path: Path) -> None:
 
     assert plan.source_status.status is SourceStatus.DETACHED
     assert plan.editable
+    assert plan.llm_assistance_available
 
 
 def test_project_tree_rows_preserve_artifact_status_labels(tmp_path: Path) -> None:

@@ -18,6 +18,7 @@ from .external_simulation_builder_widgets import (
     create_external_simulation_builder_placeholder,
     create_external_simulation_builder_widget,
 )
+from .llm_assist import create_llm_assist_placeholder, create_llm_assist_widget
 from .simulation_builder_widgets import (
     create_internal_simulation_builder_placeholder,
     create_internal_simulation_builder_widget,
@@ -41,6 +42,8 @@ __all__ = [
     "create_external_simulation_builder_widget",
     "create_internal_simulation_builder_placeholder",
     "create_internal_simulation_builder_widget",
+    "create_llm_assist_placeholder",
+    "create_llm_assist_widget",
     "create_project_tree",
     "create_source_editor_for_path",
     "create_splash_screen",

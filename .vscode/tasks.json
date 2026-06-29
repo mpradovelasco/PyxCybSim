@@ -1038,6 +1038,26 @@
       "problemMatcher": []
     },
     {
+      "label": "CybSim: list candidate models",
+      "type": "shell",
+      "command": "conda",
+      "args": [
+        "run",
+        "--no-capture-output",
+        "-n",
+        "om_env",
+        "python",
+        "scripts/cybsim_list_models.py"
+      ],
+      "options": {
+        "env": {
+          "CYBSIM_ROOTS": "CybSim.Test CybSim.UseCases"
+        }
+      },
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
       "label": "AI: Ask (PyxCybSim)",
       "type": "shell",
       "command": "pwsh",

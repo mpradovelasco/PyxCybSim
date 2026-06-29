@@ -7,7 +7,7 @@
 # Solo carpetas
 # .\treefolders.ps1 -SoloDirectorios
 # Excluir nombres concretos
-# .\treefolders.ps1 -ExcluirNombres @("__pycache__", ".git", ".venv", "build", "dist")
+# .\treefolders.ps1 -ExcluirNombres @("__pycache__", ".git", ".pytest_cache", "_minted", ".ruff_cache", ".ipynb_checkpoints", ".virtual_documents", "sim_output")
 #
 # Caso práctico
 # .\treefolders.ps1 -ExcluirNombres @("__pycache__", ".git", ".venv", ".github", ".aider", ".vscode", "artifacts", "cybsim", "DocSources", "sim_output", "notes", "PyxCybSim.egg-info", ".pytest_cache", ".aider.tags.cache.v4", ".ipynb_checkpoints", ".pytest_cache/", ".ruff_cache", ".virtual_documents")

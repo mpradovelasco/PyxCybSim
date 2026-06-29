@@ -6,10 +6,15 @@ from gui.pyxcybsim_workbench.services.experimentspec_service import (
     analyze_experiment_spec_file,
     analyze_experiment_spec_text,
 )
+from gui.pyxcybsim_workbench.services.declarative_creation_service import (
+    draft_experiment_spec,
+    draft_model_spec,
+)
 from gui.pyxcybsim_workbench.services.modelspec_service import (
     analyze_model_spec_file,
     analyze_model_spec_text,
 )
+from gui.pyxcybsim_workbench.viewmodels.declarative_creation import DeclarativeSourceKind
 from gui.pyxcybsim_workbench.viewmodels.diagnostics import DiagnosticStage
 
 pytestmark = pytest.mark.sandbox
@@ -96,3 +101,30 @@ def test_experimentspec_service_reports_static_validation_diagnostics() -> None:
     assert any("dotted python module" in item.message.lower() for item in result.diagnostics)
     assert all(item.has_line for item in result.diagnostics)
     assert all(item.has_column for item in result.diagnostics)
+
+
+def test_declarative_creation_service_drafts_valid_modelspec() -> None:
+    draft = draft_model_spec()
+
+    assert draft.kind is DeclarativeSourceKind.MODEL_SPEC
+    assert draft.suggested_filename == "draftonecompartment.modelspec"
+    assert draft.ok
+    assert draft.analysis is not None
+    assert draft.analysis.summary is not None
+    assert draft.analysis.summary.model_name == "DraftOneCompartment"
+    assert draft.analysis.summary.model_kind == "linear"
+    assert "KCORE NONZERO:" in draft.text
+
+
+def test_declarative_creation_service_drafts_valid_experimentspec() -> None:
+    draft = draft_experiment_spec(model_bound=True)
+
+    assert draft.kind is DeclarativeSourceKind.EXPERIMENT_SPEC
+    assert draft.suggested_filename == "draftexperiment.experimentspec"
+    assert draft.ok
+    assert draft.analysis is not None
+    assert draft.analysis.summary is not None
+    assert draft.analysis.summary.name == "DraftExperiment"
+    assert draft.analysis.summary.model_module == "core.models_py.models.two_comp_depot"
+    assert draft.analysis.model_binding_report is not None
+    assert "DATASETS:" in draft.text

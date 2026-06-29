@@ -1,5 +1,9 @@
 """Placeholder widgets for the optional PySide6 Workbench shell."""
 
+from .declarative_creation_dialogs import (
+    create_experiment_creation_dialog,
+    create_model_creation_dialog,
+)
 from .experiment_workspace import create_experiment_workspace
 from .mode_banner import create_mode_banner
 from .model_workspace import create_model_workspace
@@ -11,8 +15,10 @@ from .splash import create_splash_screen, default_splash_path
 __all__ = [
     "SourceEditorPlan",
     "build_project_tree_rows",
+    "create_experiment_creation_dialog",
     "create_experiment_workspace",
     "create_mode_banner",
+    "create_model_creation_dialog",
     "create_model_workspace",
     "create_monitor_workspace",
     "create_project_tree",

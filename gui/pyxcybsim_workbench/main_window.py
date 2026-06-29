@@ -84,6 +84,7 @@ def create_main_window(
     window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, tools_dock)
 
     actions = install_default_actions(window)
+    _connect_declarative_creation_actions(actions=actions, window=window)
     _connect_project_tree_selection(
         tree=project_tree,
         source_dock=source_dock,
@@ -165,3 +166,27 @@ def _connect_project_tree_selection(
     tree.currentItemChanged.connect(on_current_item_changed)
     if open_external_action is not None:
         open_external_action.triggered.connect(on_open_external)
+
+
+def _connect_declarative_creation_actions(
+    *,
+    actions: dict[str, Any],
+    window: Any,
+) -> None:
+    new_model_spec_action = actions.get("new_model_spec")
+    new_experiment_spec_action = actions.get("new_experiment_spec")
+
+    def show_model_dialog() -> None:
+        from .widgets.declarative_creation_dialogs import create_model_creation_dialog
+
+        create_model_creation_dialog(parent=window).exec()
+
+    def show_experiment_dialog() -> None:
+        from .widgets.declarative_creation_dialogs import create_experiment_creation_dialog
+
+        create_experiment_creation_dialog(parent=window).exec()
+
+    if new_model_spec_action is not None:
+        new_model_spec_action.triggered.connect(show_model_dialog)
+    if new_experiment_spec_action is not None:
+        new_experiment_spec_action.triggered.connect(show_experiment_dialog)

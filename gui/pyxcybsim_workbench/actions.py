@@ -27,6 +27,14 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     from PySide6.QtGui import QAction
 
     file_menu = window.menuBar().addMenu("&File")
+    new_model_spec_action = QAction("New Model Spec", window)
+    new_model_spec_action.setObjectName("action_new_modelspec")
+    file_menu.addAction(new_model_spec_action)
+
+    new_experiment_spec_action = QAction("New Experiment Spec", window)
+    new_experiment_spec_action.setObjectName("action_new_experimentspec")
+    file_menu.addAction(new_experiment_spec_action)
+
     open_external_action = QAction("Open Externally", window)
     open_external_action.setObjectName("action_open_external")
     open_external_action.setEnabled(False)
@@ -44,6 +52,8 @@ def install_default_actions(window: Any) -> dict[str, Any]:
 
     return {
         "exit": quit_action,
+        "new_experiment_spec": new_experiment_spec_action,
+        "new_model_spec": new_model_spec_action,
         "open_external": open_external_action,
         "reset_layout": reset_layout_action,
     }

@@ -21,11 +21,13 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services",
         "gui.pyxcybsim_workbench.services.project_service",
         "gui.pyxcybsim_workbench.services.artifact_registry",
+        "gui.pyxcybsim_workbench.services.declarative_creation_service",
         "gui.pyxcybsim_workbench.services.source_status",
         "gui.pyxcybsim_workbench.services.modelspec_service",
         "gui.pyxcybsim_workbench.services.experimentspec_service",
         "gui.pyxcybsim_workbench.services.simulation_builder_schema",
         "gui.pyxcybsim_workbench.viewmodels",
+        "gui.pyxcybsim_workbench.viewmodels.declarative_creation",
     ]
 
     for module in modules:
@@ -39,11 +41,13 @@ def test_gui_shell_modules_import_without_constructing_qapplication() -> None:
         "gui.pyxcybsim_workbench.docking",
         "gui.pyxcybsim_workbench.main_window",
         "gui.pyxcybsim_workbench.widgets",
+        "gui.pyxcybsim_workbench.widgets.declarative_creation_dialogs",
         "gui.pyxcybsim_workbench.widgets.project_tree",
         "gui.pyxcybsim_workbench.widgets.experiment_workspace",
         "gui.pyxcybsim_workbench.widgets.model_workspace",
         "gui.pyxcybsim_workbench.widgets.monitor_workspace",
         "gui.pyxcybsim_workbench.widgets.mode_banner",
+        "gui.pyxcybsim_workbench.widgets.source_editor",
         "gui.pyxcybsim_workbench.widgets.splash",
     ]
 

@@ -58,6 +58,11 @@ from .simulation_builder_generation import (
     SimulationBuilderGenerationRequest,
     SimulationBuilderGenerationResult,
 )
+from .simulation_builder_widgets import (
+    InternalSimulationBuilderWidgetPlan,
+    build_internal_simulation_builder_widget_plan,
+    draft_internal_simulation_builder_source,
+)
 
 __all__ = [
     "DeclarativeCompletionItem",
@@ -91,6 +96,7 @@ __all__ = [
     "GeneratedExperimentArtifactStatus",
     "GeneratedModelOutputStatus",
     "GeneratedSimulationBuilderArtifactStatus",
+    "InternalSimulationBuilderWidgetPlan",
     "ModelGenerationActionStatus",
     "ModelGenerationFailureKind",
     "ModelGenerationPlan",
@@ -105,4 +111,6 @@ __all__ = [
     "SimulationBuilderGenerationRequest",
     "SimulationBuilderGenerationResult",
     "WorkbenchDiagnostic",
+    "build_internal_simulation_builder_widget_plan",
+    "draft_internal_simulation_builder_source",
 ]

@@ -41,6 +41,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.viewmodels.model_generation",
         "gui.pyxcybsim_workbench.viewmodels.results",
         "gui.pyxcybsim_workbench.viewmodels.simulation_builder_generation",
+        "gui.pyxcybsim_workbench.viewmodels.simulation_builder_widgets",
     ]
 
     for module in modules:
@@ -60,6 +61,7 @@ def test_gui_shell_modules_import_without_constructing_qapplication() -> None:
         "gui.pyxcybsim_workbench.widgets.model_workspace",
         "gui.pyxcybsim_workbench.widgets.monitor_workspace",
         "gui.pyxcybsim_workbench.widgets.mode_banner",
+        "gui.pyxcybsim_workbench.widgets.simulation_builder_widgets",
         "gui.pyxcybsim_workbench.widgets.source_editor",
         "gui.pyxcybsim_workbench.widgets.splash",
     ]

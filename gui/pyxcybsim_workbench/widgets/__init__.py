@@ -13,6 +13,10 @@ from .monitor_workspace import (
     plan_monitor_workspace,
 )
 from .project_tree import build_project_tree_rows, create_project_tree
+from .simulation_builder_widgets import (
+    create_internal_simulation_builder_placeholder,
+    create_internal_simulation_builder_widget,
+)
 from .source_editor import SourceEditorPlan, create_source_editor_for_path, plan_source_editor
 from .splash import create_splash_screen, default_splash_path
 
@@ -26,6 +30,8 @@ __all__ = [
     "create_model_creation_dialog",
     "create_model_workspace",
     "create_monitor_workspace",
+    "create_internal_simulation_builder_placeholder",
+    "create_internal_simulation_builder_widget",
     "create_project_tree",
     "create_source_editor_for_path",
     "create_splash_screen",

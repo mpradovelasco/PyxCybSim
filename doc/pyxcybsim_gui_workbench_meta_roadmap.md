@@ -11,9 +11,9 @@ This document replaces the earlier preliminary meta-roadmap. It is intentionally
 
 ## 1. Roadmap status
 
-**Current roadmap phase:** Phase 11 completed for internal simulation-builder script generation.
-**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11.
-**Next implementation phase:** Phase 12 - Simulation-builder widgets for internal workflows.
+**Current roadmap phase:** Phase 12 completed for internal simulation-builder widget adapters.
+**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12.
+**Next implementation phase:** Phase 13 - External OM/FMU builder services and widgets.
 **Roadmap product boundary:** this executable Workbench product-phase roadmap ends at Phase 18.
 **Post-roadmap product phase:** Phase 19+ is not part of this phase chain; it starts a different product phase and requires a fresh `action-plan-roadmap` pass before implementation.
 **Default execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.  
@@ -2065,6 +2065,89 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 **Exclusions:** no custom scientific execution code.  
 **Dependencies:** Phase 11 and Phase 4.
 
+**Implementation status:** completed on 2026-06-29.
+
+- Files inspected:
+  - `AGENTS.md`
+  - `.github/copilot-instructions.md`
+  - `.github/prompts/action-execute-roadmap-phases.prompt.md`
+  - `doc/guia_operativa_agentes_pyxcybsim.md`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+  - `gui/pyxcybsim_workbench/app.py`
+  - `gui/pyxcybsim_workbench/main_window.py`
+  - `gui/pyxcybsim_workbench/docking.py`
+  - `gui/pyxcybsim_workbench/services/simulation_builder_generation_service.py`
+  - `gui/pyxcybsim_workbench/services/simulation_builder_schema.py`
+  - `gui/pyxcybsim_workbench/viewmodels/simulation_builder_generation.py`
+  - `gui/pyxcybsim_workbench/widgets/__init__.py`
+  - `gui/pyxcybsim_workbench/widgets/declarative_creation_dialogs.py`
+  - `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/model_workspace.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+- Files changed:
+  - `gui/pyxcybsim_workbench/viewmodels/__init__.py`
+  - `gui/pyxcybsim_workbench/viewmodels/simulation_builder_widgets.py`
+  - `gui/pyxcybsim_workbench/widgets/__init__.py`
+  - `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/model_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/simulation_builder_widgets.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - `tests/gui/test_workbench_simulation_builder_widgets.py`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+- Design decisions:
+  - Phase 12 adds a Qt-independent widget plan layer for drafting internal builder JSON, validating it through the existing schema, and surfacing Phase 11 generation status;
+  - optional PySide6 widgets are thin adapters over the non-Qt plan and Phase 11 generation services;
+  - Experiment Workspace exposes a compact Simulation Builders placeholder because internal builders are most naturally used while configuring experiments and execution workflows;
+  - Model Workspace exposes only an availability property for now to avoid duplicating the same compact builder surface.
+- Preserved contracts:
+  - `*.simulationbuilder.json` remains the authoritative editable source;
+  - generated Python remains derived/read-only and is only requested through Phase 11 services;
+  - widgets do not execute simulations, import generated scripts, generate notebooks, launch platforms, add dependencies, or implement external OM/FMU behavior.
+- Validation:
+  - Import-origin command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); origin=None if spec is None else Path(spec.origin).resolve(); print('repo_root=', root); print('core_origin=', origin); raise SystemExit(0 if origin is not None and str(origin).startswith(str(root)) else 1)"
+    ```
+
+    Exit code: `0`.
+
+  - Focused Phase 12 command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_simulation_builder_widgets.py tests/gui/test_workbench_simulation_builder_schema.py tests/gui/test_workbench_internal_simulation_builder_generation.py tests/gui/test_workbench_source_status.py
+    ```
+
+    Exit code: `0`.
+
+    Log:
+
+    ```text
+    notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_simulation_builder_widgets.py_tests_gui_test_workbench_simulation_buil_110402.log
+    ```
+
+  - Import-boundary smoke command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py
+    ```
+
+    Exit code: `0`.
+
+    Log:
+
+    ```text
+    notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_110431.log
+    ```
+
+- Skipped checks:
+  - no Qt event-loop launch, generated script execution, simulation execution, notebook generation/execution, external runtime preflight, database, or LLM provider call was relevant to this phase.
+- Known risks:
+  - widgets are compact adapters with stable properties rather than a full polished builder workbench;
+  - save/load is represented through deterministic JSON text and source paths, but full file dialogs and overwrite UX remain intentionally minimal;
+  - generated-script write is reachable only through the widget adapter/service path and still requires source-path context.
+- Next phase: Phase 13 - External OM/FMU builder services and widgets.
+
 ---
 
 ### Phase 13 - External OM/FMU builder services and widgets
@@ -2282,7 +2365,7 @@ Each area must receive its own `action-plan-roadmap` planning pass before implem
 
 ## 17. Recommended next implementation phase
 
-Continue with **Phase 12 - Simulation-builder widgets for internal workflows**.
+Continue with **Phase 13 - External OM/FMU builder services and widgets**.
 
 Reasons:
 
@@ -2297,11 +2380,12 @@ Reasons:
 - Phase 9 added safe `.modelspec -> generated Python model` planning/writing while keeping `.modelspec` authoritative and generated modules read-only by default.
 - Phase 10 added `.experimentspec -> generated runner -> notebook scaffold` services while preserving the no-import/no-execute generation contract and keeping generated scripts/notebooks derived by default.
 - Phase 11 added internal `*.simulationbuilder.json -> generated Python` planning/writing services for the five internal builder categories, while keeping builder JSON authoritative and generated scripts derived/read-only by default.
-- Phase 12 should now expose those internal builder services through compact dockable/floating widgets that create and update builder JSON sources and request safe script generation without executing simulations.
+- Phase 12 added compact internal simulation-builder widget plans and optional PySide6 adapters for creating/updating builder JSON text and requesting safe script generation without executing simulations.
+- Phase 13 should now cover the external OM/FMU builder services and widget adapters, keeping fake-first/preflight/real-runtime evidence clearly separated.
 
 ---
 
-## 18. Ready-to-use Phase 12 implementation prompt
+## 18. Ready-to-use Phase 13 implementation prompt
 
 ```text
 Read and follow:
@@ -2313,36 +2397,40 @@ Read and follow:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Task:
-Implement Phase 12 of the PyxCybSim Workbench roadmap: Simulation-builder widgets for internal workflows.
+Implement Phase 13 of the PyxCybSim Workbench roadmap: External OM/FMU builder services and widgets.
 
 Task classification:
-Implementation, limited to compact GUI-facing widget/viewmodel adapters for internal `*.simulationbuilder.json` authoring and script-generation requests. Do not execute generated scripts, execute simulations, generate notebooks, implement external OM/FMU builder widgets, database, LLM, plot builder, background job scheduling, QScintilla/WebEngine, full LSP, or rich IDE features.
+Implementation, limited to safe external OM/FMU `*.simulationbuilder.json` authoring, request preview, script-generation planning, and compact widget/viewmodel adapters. Do not execute generated scripts, execute OpenModelica/FMU simulations, generate notebooks, implement database, LLM, plot builder, background job scheduling, QScintilla/WebEngine, full LSP, or rich IDE features.
 
 Affected layer:
-GUI widgets and viewmodels over the existing non-Qt simulation-builder schema and generation services. Non-Qt services must remain importable without PySide6. Widgets must only draft/edit builder JSON sources and request safe planning/writing from services; they must not execute simulations or reinterpret scientific semantics.
+GUI services, widgets, and viewmodels over existing external model integration layers and the simulation-builder schema. Non-Qt services and viewmodels must remain importable without PySide6. Widgets must only draft/edit external builder JSON, preview request-oriented Python, expose fake-first/preflight status, and request safe generation; they must not execute external runtimes.
 
 Source-of-truth artifacts:
 - This roadmap document.
 - Existing project files on disk.
-- `*.simulationbuilder.json` artifacts remain authoritative internal builder sources.
+- `*.simulationbuilder.json` artifacts remain authoritative builder sources.
 - `gui/pyxcybsim_workbench/services/simulation_builder_schema.py` remains the authority for builder structure and validation.
-- `gui/pyxcybsim_workbench/services/simulation_builder_generation_service.py` remains the authority for internal script generation planning/writing.
+- Existing external model integration modules under `core/models_mo/*` and external runtime tests remain the authority for request semantics.
 - Generated Python scripts are derived artifacts and must be treated as read-only by default unless detached by an explicit future workflow.
+- Real-runtime evidence requires explicit preflight and is out of default sandbox validation.
 
 Generated or derived artifacts:
-Builder JSON text may be drafted or saved through explicit user-facing widget/viewmodel paths. Generated Python scripts may be requested only through existing Phase 11 services and must protect existing outputs unless overwrite is explicit. No script execution, notebook generation, model generation, experiment runner generation, FMUs, database records, GUI resources, or generated scientific code edits by hand.
+External builder JSON text may be drafted or saved through explicit user-facing widget/viewmodel paths. Request-oriented Python scripts may be planned or written only through explicit service calls that protect existing outputs unless overwrite is explicit. No script execution, notebook generation, model generation, experiment runner generation, FMUs, database records, GUI resources, or generated scientific code edits by hand.
 
 Editable files:
-- gui/pyxcybsim_workbench/viewmodels/simulation_builder_widgets.py
+- gui/pyxcybsim_workbench/services/external_simulation_builder_service.py
+- gui/pyxcybsim_workbench/services/external_runtime_service.py
+- gui/pyxcybsim_workbench/services/omedit_service.py
+- gui/pyxcybsim_workbench/services/__init__.py
+- gui/pyxcybsim_workbench/viewmodels/external_simulation_builder.py
 - gui/pyxcybsim_workbench/viewmodels/__init__.py
-- gui/pyxcybsim_workbench/widgets/simulation_builder_widgets.py
+- gui/pyxcybsim_workbench/widgets/external_simulation_builder_widgets.py
 - gui/pyxcybsim_workbench/widgets/__init__.py
 - gui/pyxcybsim_workbench/widgets/experiment_workspace.py
-- gui/pyxcybsim_workbench/widgets/model_workspace.py
 - gui/pyxcybsim_workbench/widgets/source_editor.py
-- tests/gui/test_workbench_simulation_builder_widgets.py
+- tests/gui/test_workbench_external_simulation_builder.py
+- tests/gui/test_workbench_external_runtime_service.py
 - tests/gui/test_workbench_simulation_builder_schema.py
-- tests/gui/test_workbench_internal_simulation_builder_generation.py
 - tests/gui/test_workbench_source_status.py
 - tests/gui/test_workbench_import_smoke.py
 - doc/pyxcybsim_gui_workbench_meta_roadmap.md
@@ -2374,6 +2462,14 @@ Read-only context files:
 - gui/pyxcybsim_workbench/services/artifact_registry.py
 - gui/pyxcybsim_workbench/services/source_status.py
 - gui/pyxcybsim_workbench/services/project_service.py
+- core/models_mo/*
+- core/models_mo/external/*
+- tests/test_om_runtime.py
+- tests/test_fmu_runtime.py
+- tests/test_om_external_runner.py
+- tests/test_fmu_run_smoke.py
+- tests/test_external_runner.py
+- tests/test_external_study.py
 - gui/pyxcybsim_workbench/viewmodels/declarative_language.py
 - gui/pyxcybsim_workbench/viewmodels/diagnostics.py
 - gui/pyxcybsim_workbench/viewmodels/execution.py
@@ -2408,51 +2504,56 @@ Read-only context files:
 - tests/gui/test_workbench_import_smoke.py
 - tests/gui/test_workbench_settings.py
 - tests/gui/test_workbench_project_service.py
+- tools/agent/preflight_runtime.py
+- tools/agent/run_external_tutorials.py
 - tools/agent/run_tests.py
 
 Implementation requirements:
-- Inspect Phase 11 simulation-builder generation services, current simulation-builder GUI tests, workspace widgets, and optional-Qt widget patterns before editing.
-- Preserve the Phase 4 optional-GUI runtime boundary; non-Qt viewmodels must import without PySide6.
-- Add Qt-independent widget/viewmodel planning DTOs for:
-  - selected internal builder kind/category;
+- Inspect external model integration modules/tests, existing simulation-builder schema, Phase 12 widget patterns, and runtime preflight wrappers before editing.
+- Preserve the Phase 4 optional-GUI runtime boundary; non-Qt services and viewmodels must import without PySide6.
+- Add Qt-independent external builder DTOs/plans for:
+  - external OM and external FMU builder kind;
   - source path and planned generated script path;
-  - editable JSON text/preview;
-  - validation diagnostics;
-  - generation action availability;
-  - overwrite policy surfaced but not forced;
-  - compact status labels suitable for workspace widgets.
-- Implement compact widget factories/adapters for internal builder categories:
-  - basic simulation;
-  - simulation engines;
-  - sweeps/runners;
-  - dosing events and datasets;
-  - standard Study API;
-  - create/update builder JSON text using existing schema DTOs;
-  - expose generate-plan/generate-write requests through Phase 11 services;
+  - request preview metadata such as model class or FMU path, time grid, outputs, and overrides;
+  - fake-first/preflight/real-runtime evidence status labels;
+  - diagnostics/failure classification;
+  - overwrite policy surfaced but not forced.
+- Implement non-Qt services for external builder JSON and request-oriented script generation:
+  - OMDirect-style request preview for `external_om`;
+  - FMU/FMPy-style request preview for `external_fmu`;
+  - plan generation without writing by default;
+  - write only on explicit request;
   - protect existing generated scripts unless overwrite is explicit;
-  - never import or execute generated scripts;
-  - keep `*.simulationbuilder.json` as the authoritative editable source.
+  - never execute OpenModelica/FMU runtimes from these services;
+  - keep fake-first, skipped, and real-runtime evidence clearly labelled.
+- Implement compact optional PySide6 widget adapters for OM/FMU builder sources and request previews.
+- Expose preflight command planning only; do not run preflight from widgets or tests unless explicitly requested.
 - Prefer stable, compact form layouts and deterministic properties over broad GUI design work.
 - If PySide6 is unavailable, Qt widget construction tests should be skipped or avoided according to existing patterns; non-Qt plan tests must still run.
-- Extend workspace placeholders only enough to expose/create the simulation-builder widget entry point or object properties.
 - Mark new tests with `pytest.mark.sandbox`.
-- Preserve simulation/scenario scientific contracts by delegating structure to existing schema/services and not adding execution semantics in widgets.
+- Preserve external runtime boundaries and scientific/request semantics by delegating to existing external integration APIs and tests.
 - Do not implement script execution, notebook generation, model generation, experiment runner generation, database/LLM integration, external Modelica/FMU execution, plot building, QScintilla, WebEngine, full LSP, rich IDE features, or platform process launching.
 - Do not add dependencies.
 - Do not edit generated artifacts except through explicit service-write paths.
 
 Suggested service/widget shape:
-- `build_internal_simulation_builder_widget_plan(...)`
-- `draft_internal_simulation_builder_source(...)`
-- `create_internal_simulation_builder_widget(...)`
-- `create_internal_simulation_builder_placeholder(...)`
+- `plan_external_simulation_builder_generation(...)`
+- `generate_external_simulation_builder_script(...)`
+- `draft_external_simulation_builder_source(...)`
+- `build_external_runtime_preflight_request(...)`
+- `create_external_simulation_builder_widget(...)`
+- `create_external_simulation_builder_placeholder(...)`
 
 Use existing names only when they fit the codebase style; keep the public surface small and tested.
 
 Validation:
 Run the focused tests through the canonical wrapper:
 
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_simulation_builder_widgets.py tests/gui/test_workbench_simulation_builder_schema.py tests/gui/test_workbench_internal_simulation_builder_generation.py tests/gui/test_workbench_source_status.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_external_simulation_builder.py tests/gui/test_workbench_external_runtime_service.py tests/gui/test_workbench_simulation_builder_schema.py tests/gui/test_workbench_source_status.py
+
+Do not run real external runtimes by default. For real-runtime evidence only when explicitly requested and after preflight passes:
+
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
 
 Also run an import-boundary smoke if `source_editor.py`, `widgets/__init__.py`, `services/__init__.py`, `viewmodels/__init__.py`, or other import-sensitive modules are changed:
 
@@ -2461,7 +2562,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 If import origin or environment issues occur before project logic is reached, follow the repository editable-install and managed-escalation policy before treating it as code failure.
 
 Completion:
-- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 12 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 13 prompt.
+- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 13 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 14 prompt.
 - Report files inspected, files changed, affected layer, validation command, exit code, validation result, skipped checks, unresolved risks, and next phase.
 ```
 

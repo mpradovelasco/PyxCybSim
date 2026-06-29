@@ -15,6 +15,7 @@ def create_model_workspace() -> Any:
 
     widget = QWidget()
     widget.setObjectName("model_workspace")
+    widget.setProperty("simulation_builder_widgets_available", True)
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
     title = QLabel("Model Workspace")

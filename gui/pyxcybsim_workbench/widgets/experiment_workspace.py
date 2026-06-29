@@ -15,10 +15,14 @@ def create_experiment_workspace() -> Any:
 
     widget = QWidget()
     widget.setObjectName("experiment_workspace")
+    widget.setProperty("simulation_builder_widgets_available", True)
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
     title = QLabel("Experiment Workspace")
     title.setObjectName("experiment_workspace_title")
     layout.addWidget(title)
+    from .simulation_builder_widgets import create_internal_simulation_builder_placeholder
+
+    layout.addWidget(create_internal_simulation_builder_placeholder())
     layout.addStretch(1)
     return widget

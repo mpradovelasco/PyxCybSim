@@ -36,6 +36,9 @@ dependencies:
   - black
   - nbqa
   
+    # --- GUI / desktop workbench ---
+  - pyside6
+  
   # --- R / NCA bridge ---
   - r-base
   - rpy2

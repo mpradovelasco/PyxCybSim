@@ -702,6 +702,57 @@ Completion report:
 Report files inspected, files changed, affected layer, implementation summary, preserved contracts, explicit exclusions, validation commands and exit codes, log paths or output summaries, smoke result, roadmap updates, repository state, and that execution stopped after Phase 3 pending user confirmation.
 ```
 
+### Phase 3B - User-Visible Source Opening and Project Tree Usability
+
+Objective: reopen Phase 3 to make source opening and tree behavior visibly useful to a human user before Phase 4 begins.
+
+Editable files:
+
+- `gui/pyxcybsim_workbench/main_window.py`
+- `gui/pyxcybsim_workbench/widgets/project_tree.py`
+- `gui/pyxcybsim_workbench/widgets/source_editor.py`
+- `gui/pyxcybsim_workbench/widgets/splash.py`
+- `gui/pyxcybsim_workbench/services/artifact_registry.py`
+- focused tests under `tests/gui/`
+
+Acceptance criteria:
+
+- Splash uses an available resource image when one exists.
+- Single-click selection updates preview/status and never treats root or folders as artifacts.
+- Double-click on root/folders toggles expand/collapse; double-click on artifacts visibly opens the Source dock.
+- Authoritative `.modelspec`, `.experimentspec`, and `*.simulationbuilder.json` files open editable in the Source dock.
+- Generated `.py` and `.ipynb` artifacts open read-only with a visible source-of-truth warning when known.
+- Detached `.py` opens editable; ordinary `.py` follows `SourceOpeningPlan`.
+- `.ipynb` files show a notebook-safe summary or external recommendation, not ordinary raw JSON editing.
+- Output and external artifacts are inspect-only.
+- Default project scan hides noisy cache/build/agent/generated-smoke folders while preserving source-relevant directories.
+- Main-window geometry, dock state, and practical splitter state persist in user-local Qt settings.
+- Minimal context menu exists for root/folders and artifacts; it may plan external opening but must not launch external processes.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/splash.py gui/pyxcybsim_workbench/services/artifact_registry.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+```
+
+Manual validation: run the full native GUI smoke checklist for Phase 3B. Phase 3B is not complete until the report explicitly covers launch command, window opens, default tree noise level, root/folder selection, folder double-click, `.experimentspec` double-click, `.py` double-click, generated `.py`, detached `.py`, `.ipynb`, output/external artifacts, layout persistence, context menu, and clean close.
+
+Phase 3B execution record, 2026-06-29:
+
+- Status: implemented; native programmatic smoke passed, with full human click-through still required before Phase 4.
+- Scope note: context menu was pulled into Phase 3B only to unblock visible UX acceptance; external process launching and Phase 4 workflows remain out of scope.
+- Files changed: `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/widgets/project_tree.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `gui/pyxcybsim_workbench/widgets/splash.py`, `gui/pyxcybsim_workbench/services/artifact_registry.py`, `tests/gui/test_workbench_source_status.py`, `tests/gui/test_workbench_project_service.py`, and this backlog.
+- Implementation summary: the Source dock now shows title/path/type/status, visible editable vs read-only mode, read-only reasons, and generated source-of-truth paths. Double-click opens artifacts visibly in the Source dock while root/folder double-click toggles expansion. Default tree scanning hides cache/build/agent-run/source-bundle noise and non-source-heavy roots while preserving source-relevant roots and `experiments/tutorial`. Window geometry, dock state, and the central splitter state persist through user-local Qt settings. The splash helper now uses the available resource image when `splash.png` is absent.
+- Validation:
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 0; log `notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_203531.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
+  - Native GUI smoke with a temporary agent-run script: exit code 0; observed splash image created, window opened, default tree visible entries reduced to 529 with no hidden-noise paths, root selection did not crash, folder double-click toggled, `.experimentspec` opened editable, generated `.py` opened read-only with source path, ordinary `.py` opened according to source status, `.ipynb` opened as notebook summary, external artifact opened inspect-only, context-menu policy was installed, layout restored after close/reopen, and both closes were clean.
+  - `git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/splash.py gui/pyxcybsim_workbench/services/artifact_registry.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md`: exit code 0.
+- Skipped manual smoke items: no `*__detached.py` file and no output-classified artifact were visible in the default current-project tree; their policies remain covered by focused tests. A human right-click inspection of the native context menu remains required because the agent verified context-menu installation programmatically, not by physical native interaction.
+- Next gate: run a human native GUI smoke pass for Phase 3B. Do not start Phase 4 until that pass confirms context-menu labels/actions and any detached/output artifacts available in the user's project.
+
 ### Phase 4 - Context Menus and External Open UX
 
 Objective: add role-aware context menus and make external-open planning visible and safe.
@@ -841,9 +892,9 @@ git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workben
 
 ## 8. Recommended Next Implementation Sprint
 
-Continue with **Phase 4 - Context Menus and External Open UX**.
+Run the **Phase 3B human native GUI smoke pass** first.
 
-Phase 3 is complete. User confirmation is required before Phase 4 starts because the active execution mode is `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 3B implementation is present, but Phase 4 must not start until a human confirms the native context menu and any project-specific detached/output artifact behavior. User confirmation is required before Phase 4 starts because the active execution mode is `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

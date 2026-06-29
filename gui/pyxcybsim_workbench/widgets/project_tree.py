@@ -89,13 +89,14 @@ def build_project_tree_rows(
     *,
     project_root: str | Path | None = None,
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
+    show_all: bool = False,
 ) -> tuple[ProjectTreeRow, ...]:
     """Build stable tree rows from an artifact registry scan."""
 
     if records is None:
         if project_root is None:
             return ()
-        records = ArtifactRegistry(Path(project_root)).scan()
+        records = ArtifactRegistry(Path(project_root), show_all=show_all).scan()
     rows = [
         ProjectTreeRow(
             path=record.path,
@@ -113,12 +114,17 @@ def build_project_tree_plan(
     *,
     project_root: str | Path | None = None,
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
+    show_all: bool = False,
 ) -> ProjectTreeNode:
     """Build a root/folder/artifact tree plan from classified artifacts."""
 
     root_label = "Project" if project_root is None else Path(project_root).name
     root = _MutableTreeNode(root_label, NODE_KIND_PROJECT, Path(""))
-    for row in build_project_tree_rows(project_root=project_root, records=records):
+    for row in build_project_tree_rows(
+        project_root=project_root,
+        records=records,
+        show_all=show_all,
+    ):
         parent = root
         parts = row.relative_path.parts
         for index, part in enumerate(parts[:-1], start=1):
@@ -185,16 +191,44 @@ def create_project_tree(
     *,
     project_root: str | Path | None = None,
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
+    show_all: bool = False,
 ) -> Any:
     """Create a populated project tree when a project root is available."""
 
     require_qt_runtime()
-    from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem
+    from PySide6.QtWidgets import QTreeWidget
 
     tree = QTreeWidget()
     tree.setObjectName("project_tree")
     tree.setHeaderLabels(["Artifact", "Kind", "Status"])
-    root_node = build_project_tree_plan(project_root=project_root, records=records)
+    tree.setProperty("show_all_project_files", show_all)
+    populate_project_tree(
+        tree,
+        project_root=project_root,
+        records=records,
+        show_all=show_all,
+    )
+    tree.itemDoubleClicked.connect(lambda item, _column: _toggle_expandable_item(item))
+    return tree
+
+
+def populate_project_tree(
+    tree: Any,
+    *,
+    project_root: str | Path | None = None,
+    records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
+    show_all: bool = False,
+) -> Any:
+    """Populate an existing QTreeWidget with the current project-tree plan."""
+
+    require_qt_runtime()
+
+    tree.clear()
+    root_node = build_project_tree_plan(
+        project_root=project_root,
+        records=records,
+        show_all=show_all,
+    )
     root_item = _create_tree_item(root_node)
     tree.addTopLevelItem(root_item)
     tree.expandItem(root_item)
@@ -202,8 +236,7 @@ def create_project_tree(
         child = root_item.child(index)
         if child.data(0, NODE_KIND_ROLE) == NODE_KIND_FOLDER:
             tree.expandItem(child)
-    tree.itemDoubleClicked.connect(lambda item, _column: _toggle_expandable_item(item))
-    return tree
+    return root_item
 
 
 def _freeze_tree_node(node: _MutableTreeNode) -> ProjectTreeNode:

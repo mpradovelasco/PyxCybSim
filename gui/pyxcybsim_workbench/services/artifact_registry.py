@@ -46,14 +46,16 @@ class ArtifactRecord:
 class ArtifactRegistry:
     """Scan and classify artifacts under a project root."""
 
-    def __init__(self, project_root: Path) -> None:
+    def __init__(self, project_root: Path, *, show_all: bool = False) -> None:
         self.project_root = Path(project_root).resolve()
+        self.show_all = show_all
 
-    def scan(self) -> list[ArtifactRecord]:
+    def scan(self, *, show_all: bool | None = None) -> list[ArtifactRecord]:
         """Return classified project files."""
 
+        effective_show_all = self.show_all if show_all is None else show_all
         records: list[ArtifactRecord] = []
-        for path in _iter_project_files(self.project_root):
+        for path in _iter_project_files(self.project_root, show_all=effective_show_all):
             records.append(self.classify(path))
         return records
 
@@ -116,14 +118,58 @@ def classify_artifact(path: Path, *, project_root: Path | None = None) -> Artifa
     return ArtifactKind.UNKNOWN
 
 
-def _iter_project_files(project_root: Path) -> Iterable[Path]:
-    ignored_dirs = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "build", "dist"}
+def _iter_project_files(project_root: Path, *, show_all: bool = False) -> Iterable[Path]:
     for path in project_root.rglob("*"):
         if not path.is_file():
             continue
-        if ignored_dirs & set(path.relative_to(project_root).parts):
+        if not show_all and _is_default_hidden_project_file(path, project_root=project_root):
             continue
         yield path
+
+
+def _is_default_hidden_project_file(path: Path, *, project_root: Path) -> bool:
+    relative = path.relative_to(project_root)
+    parts = relative.parts
+    lower_parts = tuple(part.lower() for part in parts)
+    if not _is_default_visible_project_file(lower_parts):
+        return True
+    ignored_dirs = {
+        ".git",
+        ".ipynb_checkpoints",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".pytest_tmp",
+        ".pytest_tmp_selection",
+        ".ruff_cache",
+        "__pycache__",
+        "build",
+        "dist",
+    }
+    if set(lower_parts) & ignored_dirs:
+        return True
+    if any(part.endswith(".egg-info") for part in lower_parts):
+        return True
+    ignored_roots = {
+        ("artifacts", "sources_bundles"),
+        ("notes", "agent-runs"),
+    }
+    return any(lower_parts[: len(root)] == root for root in ignored_roots)
+
+
+def _is_default_visible_project_file(lower_parts: tuple[str, ...]) -> bool:
+    if not lower_parts:
+        return False
+    source_relevant_roots = {"core", "doc", "gui", "scripts", "tests", "tools"}
+    source_relevant_files = {
+        "agents.md",
+        "pyproject.toml",
+        "readme.md",
+    }
+    if lower_parts[0] in source_relevant_roots:
+        return True
+    if lower_parts[0] == "experiments":
+        return len(lower_parts) > 1 and lower_parts[1] == "tutorial"
+    return len(lower_parts) == 1 and lower_parts[0] in source_relevant_files
 
 
 def _safe_relative_to(path: Path, root: Path) -> Path:
@@ -162,4 +208,3 @@ def _has_output_token(path: Path, token: str) -> bool:
         return False
     values = [part.lower() for part in path.parts] + [path.stem.lower()]
     return any(token in value or f"{token}s" in value for value in values)
-

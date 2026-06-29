@@ -13,7 +13,15 @@ from ..settings import WorkbenchSettings
 def default_splash_path() -> Path:
     """Return the conventional default splash image path."""
 
-    return Path(__file__).resolve().parents[1] / "resources" / "splash" / "splash.png"
+    splash_dir = Path(__file__).resolve().parents[1] / "resources" / "splash"
+    conventional = splash_dir / "splash.png"
+    if conventional.exists():
+        return conventional
+    for suffix in ("*.png", "*.jpg", "*.jpeg"):
+        candidates = sorted(splash_dir.glob(suffix), key=lambda path: path.name.lower())
+        if candidates:
+            return candidates[0]
+    return conventional
 
 
 def create_splash_screen(

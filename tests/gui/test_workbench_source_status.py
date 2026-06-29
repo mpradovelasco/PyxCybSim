@@ -322,9 +322,40 @@ def test_source_opening_plan_recommends_external_for_notebooks(tmp_path: Path) -
     assert not script_plan.read_only_recommended
     assert detached_notebook_plan.default_target is SourceOpenTarget.EXTERNAL_RECOMMENDED
     assert detached_notebook_plan.external_edit_recommended
-    assert not detached_notebook_plan.read_only_recommended
+    assert detached_notebook_plan.read_only_recommended
+    assert not detached_notebook_plan.editor_plan.editable
+    assert "Notebook preview" in detached_notebook_plan.editor_plan.text
+    assert '"cells"' not in detached_notebook_plan.editor_plan.text
     assert notebook_plan.default_target is SourceOpenTarget.EXTERNAL_RECOMMENDED
     assert not notebook_plan.editor_plan.editable
+
+
+def test_source_editor_plan_summarizes_notebook_without_raw_json(tmp_path: Path) -> None:
+    notebook = tmp_path / "analysis.ipynb"
+    notebook.write_text(
+        json.dumps(
+            {
+                "nbformat": 4,
+                "metadata": {
+                    "kernelspec": {"display_name": "Python 3"},
+                    "language_info": {"name": "python"},
+                },
+                "cells": [
+                    {"cell_type": "markdown", "source": ["# Analysis\n"]},
+                    {"cell_type": "code", "source": ["print('hello')\n"]},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    plan = plan_source_editor(notebook)
+
+    assert not plan.editable
+    assert plan.read_only_reason == "notebook artifact; use a notebook-aware external editor"
+    assert "Notebook preview (read-only)" in plan.text
+    assert "Cells: 2" in plan.text
+    assert "\"cells\"" not in plan.text
 
 
 def test_source_opening_plan_marks_outputs_and_external_artifacts_inspect_only(
@@ -377,7 +408,7 @@ def test_project_tree_rows_preserve_artifact_status_labels(tmp_path: Path) -> No
     fmu.write_text("", encoding="utf-8")
     unknown.write_text("", encoding="utf-8")
 
-    rows = build_project_tree_rows(project_root=tmp_path)
+    rows = build_project_tree_rows(project_root=tmp_path, show_all=True)
     labels = {row.source_status.status: row.status_label for row in rows}
 
     assert labels[SourceStatus.SOURCE] == "source"
@@ -388,9 +419,9 @@ def test_project_tree_rows_preserve_artifact_status_labels(tmp_path: Path) -> No
 
 
 def test_project_tree_plan_groups_artifacts_by_folder(tmp_path: Path) -> None:
-    experiments = tmp_path / "experiments" / "demo"
+    experiments = tmp_path / "experiments" / "tutorial" / "demo"
     models = tmp_path / "core" / "models_py" / "model_specs"
-    outputs = tmp_path / "experiments" / "demo" / "outputs"
+    outputs = tmp_path / "experiments" / "tutorial" / "demo" / "outputs"
     experiments.mkdir(parents=True)
     models.mkdir(parents=True)
     outputs.mkdir(parents=True)
@@ -407,8 +438,10 @@ def test_project_tree_plan_groups_artifacts_by_folder(tmp_path: Path) -> None:
     assert set(top_level) == {"core", "experiments"}
     assert all(child.node_kind == NODE_KIND_FOLDER for child in root.children)
 
-    demo = top_level["experiments"].children[0]
-    assert demo.relative_path == Path("experiments") / "demo"
+    tutorial = top_level["experiments"].children[0]
+    assert tutorial.relative_path == Path("experiments") / "tutorial"
+    demo = tutorial.children[0]
+    assert demo.relative_path == Path("experiments") / "tutorial" / "demo"
     demo_artifacts = [child for child in demo.children if child.is_artifact]
     output_folder = [child for child in demo.children if child.label == "outputs"][0]
 
@@ -422,21 +455,24 @@ def test_project_tree_plan_groups_artifacts_by_folder(tmp_path: Path) -> None:
 
 
 def test_project_tree_plan_keeps_artifact_roles_on_leaves_only(tmp_path: Path) -> None:
-    source_dir = tmp_path / "experiments"
-    source_dir.mkdir()
+    source_dir = tmp_path / "experiments" / "tutorial"
+    source_dir.mkdir(parents=True)
     spec = source_dir / "case.experimentspec"
     spec.write_text("EXPERIMENT case\n", encoding="utf-8")
 
     root = build_project_tree_plan(project_root=tmp_path)
     folder = root.children[0]
-    artifact = folder.children[0]
+    tutorial = folder.children[0]
+    artifact = tutorial.children[0]
 
     assert folder.node_kind == NODE_KIND_FOLDER
     assert folder.row is None
+    assert tutorial.node_kind == NODE_KIND_FOLDER
+    assert tutorial.row is None
     assert artifact.node_kind == NODE_KIND_ARTIFACT
     assert artifact.row is not None
     assert artifact.row.path == spec.resolve()
-    assert artifact.row.relative_path == Path("experiments") / "case.experimentspec"
+    assert artifact.row.relative_path == Path("experiments") / "tutorial" / "case.experimentspec"
 
 
 def test_artifact_path_from_item_ignores_non_artifact_rows(tmp_path: Path) -> None:

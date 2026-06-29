@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -124,7 +125,7 @@ def plan_source_opening(
         artifact_kind=artifact_kind,
         editor_plan=editor_plan,
     )
-    read_only_recommended = not editor_plan.source_status.is_editable_source
+    read_only_recommended = not editor_plan.editable
     authoritative_source_path = editor_plan.generated_from_path
     return SourceOpeningPlan(
         path=artifact_path,
@@ -159,7 +160,13 @@ def plan_source_editor(
     )
     text, truncated, read_error = _read_text_preview(artifact_path, max_bytes=max_bytes)
     text_like = is_text_like_artifact(artifact_path)
-    editable = text_like and read_error is None and status.is_editable_source
+    notebook_preview = artifact_path.suffix.lower() == ".ipynb"
+    editable = (
+        text_like
+        and not notebook_preview
+        and read_error is None
+        and status.is_editable_source
+    )
     declarative_kind = detect_declarative_source_kind(artifact_path)
     generation_available = suffix_is_modelspec(artifact_path) and status.is_editable_source
     experiment_runner_generation_available = (
@@ -254,6 +261,7 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     """Create a simple text editor/preview widget from a plan."""
 
     require_qt_runtime()
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
     widget = QWidget()
@@ -282,12 +290,45 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
         plan.experiment_runner_generation_available,
     )
     widget.setProperty("notebook_generation_available", plan.notebook_generation_available)
+    widget.setProperty("read_only_reason", plan.read_only_reason)
 
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
-    title = QLabel(f"{plan.path.name} [{plan.source_status.status.value}]")
+    layout.setSpacing(6)
+
+    title = QLabel(plan.path.name)
     title.setObjectName("source_editor_title")
+    title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     layout.addWidget(title)
+
+    path_label = QLabel(str(plan.path))
+    path_label.setObjectName("source_editor_path")
+    path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    path_label.setWordWrap(True)
+    layout.addWidget(path_label)
+
+    mode = "Editable source" if plan.editable else "Read-only preview"
+    suffix = plan.path.suffix.lower() or "file"
+    meta = QLabel(
+        f"Type: {suffix} | Status: {plan.source_status.status.value} | Mode: {mode}"
+    )
+    meta.setObjectName("source_editor_meta")
+    meta.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    meta.setWordWrap(True)
+    layout.addWidget(meta)
+
+    notice_text = _source_editor_notice(plan)
+    if notice_text:
+        notice = QLabel(notice_text)
+        notice.setObjectName("source_editor_notice")
+        notice.setWordWrap(True)
+        notice.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        notice.setStyleSheet(
+            "QLabel#source_editor_notice {"
+            "border: 1px solid #d4b106; padding: 6px; background: #fffbe6;"
+            "}"
+        )
+        layout.addWidget(notice)
 
     editor = QPlainTextEdit()
     editor.setObjectName("source_editor_text")
@@ -317,6 +358,11 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
         plan.experiment_runner_generation_available,
     )
     editor.setProperty("notebook_generation_available", plan.notebook_generation_available)
+    editor.setProperty("read_only_reason", plan.read_only_reason)
+    if not plan.editable:
+        editor.setStyleSheet(
+            "QPlainTextEdit#source_editor_text { background: #f6f8fa; color: #24292f; }"
+        )
     layout.addWidget(editor, 1)
     return widget
 
@@ -391,6 +437,8 @@ def _source_open_message(
 def _read_text_preview(path: Path, *, max_bytes: int) -> tuple[str, bool, str | None]:
     if not is_text_like_artifact(path):
         return "", False, None
+    if path.suffix.lower() == ".ipynb":
+        return _read_notebook_preview(path, max_bytes=max_bytes)
     try:
         raw = path.read_bytes()
     except OSError as exc:
@@ -415,6 +463,10 @@ def _read_only_reason(
         return "source preview could not be read"
     if not text_like:
         return "artifact is not text-like"
+    if path.suffix.lower() == ".ipynb":
+        if status.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}:
+            return "generated notebook artifact"
+        return "notebook artifact; use a notebook-aware external editor"
     if status.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}:
         return "generated artifact"
     if status.status is SourceStatus.OUTPUT:
@@ -424,3 +476,100 @@ def _read_only_reason(
     if not path.exists():
         return "artifact does not exist"
     return "not an editable source"
+
+
+def _source_editor_notice(plan: SourceEditorPlan) -> str:
+    if plan.editable:
+        return ""
+    parts = [f"Editing disabled: {plan.read_only_reason or 'read-only preview'}."]
+    if plan.generated_from_path is not None:
+        parts.append(f"Authoritative source: {plan.generated_from_path}.")
+    return " ".join(parts)
+
+
+def _read_notebook_preview(path: Path, *, max_bytes: int) -> tuple[str, bool, str | None]:
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        return f"Unable to read notebook preview: {exc}", False, str(exc)
+    truncated = len(raw) > max_bytes
+    if truncated:
+        return _large_notebook_preview(path, byte_count=len(raw)), True, None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return (
+            "Notebook preview (read-only)\n"
+            f"Path: {path}\n"
+            f"Unable to parse notebook metadata safely: {exc}\n"
+            "Use a notebook-aware external editor for inspection.",
+            False,
+            None,
+        )
+    if not isinstance(data, dict):
+        return (
+            "Notebook preview (read-only)\n"
+            f"Path: {path}\n"
+            "Unexpected notebook structure; use a notebook-aware external editor.",
+            False,
+            None,
+        )
+    cells = data.get("cells")
+    cells = cells if isinstance(cells, list) else []
+    metadata = data.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+    kernelspec = metadata.get("kernelspec")
+    kernelspec = kernelspec if isinstance(kernelspec, dict) else {}
+    language_info = metadata.get("language_info")
+    language_info = language_info if isinstance(language_info, dict) else {}
+    cell_counts: dict[str, int] = {}
+    for cell in cells:
+        cell_type = cell.get("cell_type") if isinstance(cell, dict) else None
+        key = str(cell_type or "unknown")
+        cell_counts[key] = cell_counts.get(key, 0) + 1
+    lines = [
+        "Notebook preview (read-only)",
+        f"Path: {path}",
+        f"Format: nbformat {data.get('nbformat', 'unknown')}",
+        f"Kernel: {kernelspec.get('display_name') or kernelspec.get('name') or 'unknown'}",
+        f"Language: {language_info.get('name') or 'unknown'}",
+        f"Cells: {len(cells)} ({_format_cell_counts(cell_counts)})",
+        "Editing is disabled here; use a notebook-aware external editor.",
+    ]
+    for index, cell in enumerate(cells[:3], start=1):
+        lines.append(f"Cell {index}: {_summarize_notebook_cell(cell)}")
+    if len(cells) > 3:
+        lines.append(f"... {len(cells) - 3} more cells not shown.")
+    return "\n".join(lines), False, None
+
+
+def _large_notebook_preview(path: Path, *, byte_count: int) -> str:
+    return (
+        "Notebook preview (read-only)\n"
+        f"Path: {path}\n"
+        f"Size: {byte_count} bytes; preview metadata skipped because the file is large.\n"
+        "Use a notebook-aware external editor for inspection."
+    )
+
+
+def _format_cell_counts(counts: dict[str, int]) -> str:
+    if not counts:
+        return "no cells"
+    return ", ".join(f"{key} {value}" for key, value in sorted(counts.items()))
+
+
+def _summarize_notebook_cell(cell: object) -> str:
+    if not isinstance(cell, dict):
+        return "unknown cell"
+    cell_type = str(cell.get("cell_type") or "unknown")
+    source = cell.get("source")
+    if isinstance(source, list):
+        source_text = "".join(str(part) for part in source)
+    elif isinstance(source, str):
+        source_text = source
+    else:
+        source_text = ""
+    first_line = next((line.strip() for line in source_text.splitlines() if line.strip()), "")
+    if len(first_line) > 100:
+        first_line = first_line[:97] + "..."
+    return f"{cell_type}; {first_line or 'empty'}"

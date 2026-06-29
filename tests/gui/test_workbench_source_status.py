@@ -110,8 +110,11 @@ def test_source_editor_plan_allows_authoritative_sources(tmp_path: Path) -> None
     assert all(plan.editable for plan in plans)
     assert all(plan.read_only_reason == "" for plan in plans)
     assert plans[0].generation_available
+    assert not plans[0].experiment_runner_generation_available
     assert not plans[1].generation_available
+    assert plans[1].experiment_runner_generation_available
     assert not plans[2].generation_available
+    assert not plans[2].experiment_runner_generation_available
 
 
 def test_source_editor_plan_protects_generated_artifacts(tmp_path: Path) -> None:
@@ -131,11 +134,13 @@ def test_source_editor_plan_protects_generated_artifacts(tmp_path: Path) -> None
     }
     assert not runner_plan.editable
     assert runner_plan.read_only_reason == "generated artifact"
+    assert runner_plan.notebook_generation_available
     assert notebook_plan.source_status.status in {
         SourceStatus.GENERATED,
         SourceStatus.STALE_GENERATED,
     }
     assert not notebook_plan.editable
+    assert not notebook_plan.notebook_generation_available
 
 
 def test_source_editor_plan_marks_generated_model_origin(tmp_path: Path) -> None:

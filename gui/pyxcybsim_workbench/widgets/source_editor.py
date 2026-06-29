@@ -41,6 +41,8 @@ class SourceEditorPlan:
     language_assistance_available: bool = False
     generated_from_path: Path | None = None
     generation_available: bool = False
+    experiment_runner_generation_available: bool = False
+    notebook_generation_available: bool = False
     truncated: bool = False
 
     @property
@@ -78,6 +80,15 @@ def plan_source_editor(
     editable = text_like and read_error is None and status.is_editable_source
     declarative_kind = detect_declarative_source_kind(artifact_path)
     generation_available = suffix_is_modelspec(artifact_path) and status.is_editable_source
+    experiment_runner_generation_available = (
+        artifact_path.suffix.lower() == ".experimentspec" and status.is_editable_source
+    )
+    notebook_generation_available = (
+        artifact_path.suffix.lower() == ".py"
+        and status.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}
+        and status.source_path is not None
+        and status.source_path.suffix.lower() == ".experimentspec"
+    )
     reason = (
         ""
         if editable
@@ -98,6 +109,8 @@ def plan_source_editor(
         language_assistance_available=editable and declarative_kind is not None,
         generated_from_path=status.source_path,
         generation_available=generation_available,
+        experiment_runner_generation_available=experiment_runner_generation_available,
+        notebook_generation_available=notebook_generation_available,
         truncated=truncated,
     )
 
@@ -147,6 +160,11 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
         "" if plan.generated_from_path is None else str(plan.generated_from_path),
     )
     widget.setProperty("generation_available", plan.generation_available)
+    widget.setProperty(
+        "experiment_runner_generation_available",
+        plan.experiment_runner_generation_available,
+    )
+    widget.setProperty("notebook_generation_available", plan.notebook_generation_available)
 
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
@@ -168,6 +186,11 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
         "" if plan.generated_from_path is None else str(plan.generated_from_path),
     )
     editor.setProperty("generation_available", plan.generation_available)
+    editor.setProperty(
+        "experiment_runner_generation_available",
+        plan.experiment_runner_generation_available,
+    )
+    editor.setProperty("notebook_generation_available", plan.notebook_generation_available)
     layout.addWidget(editor, 1)
     return widget
 

@@ -23,8 +23,10 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.artifact_registry",
         "gui.pyxcybsim_workbench.services.declarative_creation_service",
         "gui.pyxcybsim_workbench.services.declarative_language_service",
+        "gui.pyxcybsim_workbench.services.experiment_generation_service",
         "gui.pyxcybsim_workbench.services.experiment_execution_service",
         "gui.pyxcybsim_workbench.services.model_generation_service",
+        "gui.pyxcybsim_workbench.services.notebook_generation_service",
         "gui.pyxcybsim_workbench.services.source_status",
         "gui.pyxcybsim_workbench.services.modelspec_service",
         "gui.pyxcybsim_workbench.services.experimentspec_service",
@@ -34,6 +36,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.viewmodels.declarative_creation",
         "gui.pyxcybsim_workbench.viewmodels.declarative_language",
         "gui.pyxcybsim_workbench.viewmodels.execution",
+        "gui.pyxcybsim_workbench.viewmodels.experiment_generation",
         "gui.pyxcybsim_workbench.viewmodels.model_generation",
         "gui.pyxcybsim_workbench.viewmodels.results",
     ]

@@ -20,12 +20,22 @@ from .experimentspec_service import (
     analyze_experiment_spec_file,
     analyze_experiment_spec_text,
 )
+from .experiment_generation_service import (
+    classify_generated_experiment_artifact_status,
+    generate_experiment_runner,
+    plan_experiment_runner_generation,
+    summarize_experiment_generation_result,
+)
 from .experiment_execution_service import run_internal_experiment_spec
 from .model_generation_service import (
     classify_generated_model_status,
     generate_model_from_spec,
     plan_model_generation,
     summarize_model_generation_result,
+)
+from .notebook_generation_service import (
+    generate_experiment_notebook,
+    plan_experiment_notebook_generation,
 )
 from .modelspec_service import (
     ModelSpecAnalysis,
@@ -59,6 +69,7 @@ __all__ = [
     "analyze_model_spec_file",
     "analyze_model_spec_text",
     "classify_artifact",
+    "classify_generated_experiment_artifact_status",
     "classify_generated_model_status",
     "classify_source_status",
     "complete_declarative_source",
@@ -67,13 +78,18 @@ __all__ = [
     "draft_experiment_spec",
     "draft_model_spec",
     "find_project_root",
+    "generate_experiment_notebook",
+    "generate_experiment_runner",
     "generate_model_from_spec",
     "index_experiment_result_artifacts",
     "list_declarative_snippets",
+    "plan_experiment_notebook_generation",
+    "plan_experiment_runner_generation",
     "plan_model_generation",
     "render_experiment_spec_draft",
     "render_model_spec_draft",
     "run_internal_experiment_spec",
+    "summarize_experiment_generation_result",
     "summarize_model_generation_result",
     "summarize_experiment_run_result",
     "write_declarative_source",

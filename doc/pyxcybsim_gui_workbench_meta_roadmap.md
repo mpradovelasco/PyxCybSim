@@ -11,9 +11,9 @@ This document replaces the earlier preliminary meta-roadmap. It is intentionally
 
 ## 1. Roadmap status
 
-**Current roadmap phase:** Phase 9 completed for model generation workflow.
-**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9.
-**Next implementation phase:** Phase 10 - Experiment runner and notebook generation workflow.
+**Current roadmap phase:** Phase 10 completed for experiment runner and notebook generation workflow.
+**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10.
+**Next implementation phase:** Phase 11 - Internal simulation-builder script generation.
 **Roadmap product boundary:** this executable Workbench product-phase roadmap ends at Phase 18.
 **Post-roadmap product phase:** Phase 19+ is not part of this phase chain; it starts a different product phase and requires a fresh `action-plan-roadmap` pass before implementation.
 **Default execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.  
@@ -1814,6 +1814,98 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 **Exclusions:** no embedded notebook editor.  
 **Dependencies:** Phase 2, Phase 5, and Phase 8.
 
+**Implementation status:** completed on 2026-06-29.
+
+- Files inspected:
+  - `AGENTS.md`
+  - `.github/copilot-instructions.md`
+  - `.github/prompts/action-execute-roadmap-phases.prompt.md`
+  - `doc/guia_operativa_agentes_pyxcybsim.md`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+  - `scripts/experimentspec_generate.py`
+  - `scripts/experimentspec_generate_real_driver.py`
+  - `scripts/experimentspec_py_to_notebook.py`
+  - `gui/pyxcybsim_workbench/services/__init__.py`
+  - `gui/pyxcybsim_workbench/services/experimentspec_service.py`
+  - `gui/pyxcybsim_workbench/services/model_generation_service.py`
+  - `gui/pyxcybsim_workbench/services/source_status.py`
+  - `gui/pyxcybsim_workbench/viewmodels/__init__.py`
+  - `gui/pyxcybsim_workbench/viewmodels/diagnostics.py`
+  - `gui/pyxcybsim_workbench/widgets/source_editor.py`
+  - `tests/test_experimentspec_generate_script.py`
+  - `tests/test_experimentspec_generate_real_driver_script.py`
+  - `tests/test_experimentspec_py_to_notebook_script.py`
+  - `tests/test_experimentspec_tooling_external.py`
+  - `tests/gui/test_workbench_source_status.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+- Files changed:
+  - `gui/pyxcybsim_workbench/services/__init__.py`
+  - `gui/pyxcybsim_workbench/services/experiment_generation_service.py`
+  - `gui/pyxcybsim_workbench/services/notebook_generation_service.py`
+  - `gui/pyxcybsim_workbench/viewmodels/__init__.py`
+  - `gui/pyxcybsim_workbench/viewmodels/experiment_generation.py`
+  - `gui/pyxcybsim_workbench/widgets/source_editor.py`
+  - `tests/gui/test_workbench_experiment_generation_service.py`
+  - `tests/gui/test_workbench_notebook_generation_service.py`
+  - `tests/gui/test_workbench_source_status.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+- Design decisions:
+  - experiment runner, external real-driver, and notebook generation share Qt-independent generation DTOs for request, plan, result, artifact status, overwrite policy, and provenance;
+  - planning delegates to existing scripts with `--dry-run` and never imports generated runners, executes experiments, or executes notebooks;
+  - writing delegates to existing scripts and blocks existing outputs unless `overwrite=True`;
+  - external real-driver generation is exposed through an explicit `ExperimentRunnerKind.EXTERNAL_REAL_DRIVER` route and is blocked for internal `.experimentspec` sources;
+  - source-editor plans now expose separate properties for experiment runner generation and notebook generation, distinct from `.modelspec` model generation.
+- Preserved contracts:
+  - `.experimentspec` remains the authoritative editable experiment source;
+  - runner, external real-driver, and notebook source generation remain owned by `scripts/experimentspec_generate.py`, `scripts/experimentspec_generate_real_driver.py`, and `scripts/experimentspec_py_to_notebook.py`;
+  - generated runners and notebooks are not imported, executed, hand-edited, or converted into authoritative sources by GUI services;
+  - no experiment execution, notebook execution, model generation, simulation-builder generation, external runtime execution, database integration, LLM integration, dependency change, or scientific behavior change was introduced.
+- Validation:
+  - Import-origin command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); origin=None if spec is None else Path(spec.origin).resolve(); print('repo_root=', root); print('core_origin=', origin); raise SystemExit(0 if origin is not None and str(origin).startswith(str(root)) else 1)"
+    ```
+
+    Exit code: `0`.
+
+  - Focused experiment-generation/notebook/source-status command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_experiment_generation_service.py tests/gui/test_workbench_notebook_generation_service.py tests/gui/test_workbench_source_status.py
+    ```
+
+    Exit code: `0`.
+
+    Log:
+
+    ```text
+    notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_experiment_generation_service.py_tests_gui_test_workbench_notebook_gen_102731.log
+    ```
+
+  - Import-boundary smoke command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py
+    ```
+
+    Exit code: `0`.
+
+    Log:
+
+    ```text
+    notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_102810.log
+    ```
+
+- Skipped checks:
+  - no generated runner execution, notebook execution, GUI event-loop launch, external runtime preflight, database, LLM provider, or repository-local generated artifact write was relevant to this phase.
+- Known risks:
+  - generated notebook scaffolds are structurally validated by service tests but not executed in this phase;
+  - UI integration remains metadata-only; no generate button, overwrite dialog, detached-copy workflow, or external VSCode launch was added here;
+  - external real-driver generation is exposed as file generation only; real OpenModelica/FMU runtime evidence remains a later explicit runtime/preflight workflow.
+- Next phase: Phase 11 - Internal simulation-builder script generation.
+
 ---
 
 ### Phase 11 - Internal simulation-builder script generation
@@ -2093,7 +2185,7 @@ Each area must receive its own `action-plan-roadmap` planning pass before implem
 
 ## 17. Recommended next implementation phase
 
-Continue with **Phase 10 - Experiment runner and notebook generation workflow**.
+Continue with **Phase 11 - Internal simulation-builder script generation**.
 
 Reasons:
 
@@ -2106,11 +2198,12 @@ Reasons:
 - Phase 7 added low-risk DSL authoring assistance on top of existing parser diagnostics and source preview/editor adapters without committing to full LSP or QScintilla/WebEngine integration.
 - Phase 8 added explicit internal `.experimentspec` execution and Monitor-facing result summaries while preserving the core execution, dataset, metric, and summary layers as the authority.
 - Phase 9 added safe `.modelspec -> generated Python model` planning/writing while keeping `.modelspec` authoritative and generated modules read-only by default.
-- Phase 10 should now expose the existing `.experimentspec -> generated runner -> notebook scaffold` tooling as explicit non-Qt services, while preserving the no-import/no-execute generation contract and keeping generated scripts/notebooks derived by default.
+- Phase 10 added `.experimentspec -> generated runner -> notebook scaffold` services while preserving the no-import/no-execute generation contract and keeping generated scripts/notebooks derived by default.
+- Phase 11 should now cover internal `*.simulationbuilder.json -> generated Python` services so advanced no-code workflows can produce reproducible scripts without making generated Python authoritative.
 
 ---
 
-## 18. Ready-to-use Phase 10 implementation prompt
+## 18. Ready-to-use Phase 11 implementation prompt
 
 ```text
 Read and follow:
@@ -2122,35 +2215,35 @@ Read and follow:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Task:
-Implement Phase 10 of the PyxCybSim Workbench roadmap: Experiment runner and notebook generation workflow.
+Implement Phase 11 of the PyxCybSim Workbench roadmap: Internal simulation-builder script generation.
 
 Task classification:
-Implementation, limited to safe `.experimentspec -> generated Python runner -> notebook scaffold` planning and explicit generation through existing scripts/tooling. Do not execute experiments, execute notebooks, implement external Modelica/FMU runtime execution, generate models, implement simulation-builder generation, database, LLM, plot builder, background job scheduling, or rich embedded notebook/editor features.
+Implementation, limited to safe internal `*.simulationbuilder.json -> generated Python script` planning and explicit generation through GUI services/templates. Do not execute generated scripts, execute simulations, generate notebooks, implement external OM/FMU builder generation, database, LLM, plot builder, background job scheduling, or rich embedded editor features.
 
 Affected layer:
-GUI services and viewmodels over the existing experiment runner and notebook generation scripts, plus source-status/read-only generated preview metadata where needed. Existing non-Qt services must remain importable without PySide6, and widgets must not parse, lower, execute, or generate experiment artifacts independently.
+GUI services and viewmodels over the existing simulation-builder schema/source artifact baseline. Existing non-Qt services must remain importable without PySide6, and widgets must not execute simulations or reinterpret scientific semantics outside explicit API-call generation templates.
 
 Source-of-truth artifacts:
 - This roadmap document.
 - Existing project files on disk.
-- `.experimentspec` sources remain authoritative declarative experiment sources.
-- Existing experiment-spec generator scripts remain the authority for runner/notebook generation behavior.
-- Generated Python runners and generated notebooks are derived artifacts and must be treated as read-only by default unless detached by an explicit future workflow.
-- `.modelspec` and `*.simulationbuilder.json` sources remain out of scope except where source-status classification needs to distinguish them.
+- `*.simulationbuilder.json` artifacts remain authoritative advanced-builder sources.
+- Existing simulation-builder schema and generation-plan services remain the authority for builder structure and validation.
+- Generated Python scripts are derived artifacts and must be treated as read-only by default unless detached by an explicit future workflow.
+- `.modelspec` and `.experimentspec` sources remain out of scope except where generated script references or source-status classification need to distinguish them.
 
 Generated or derived artifacts:
-Generated Python runner scripts and notebook scaffolds may be planned or written only through explicit service calls that delegate to existing scripts and protect existing outputs unless overwrite is explicit. No experiment execution, notebook execution, model generation, FMUs, database records, GUI resources, or generated scientific code edits by hand.
+Generated Python scripts may be planned or written only through explicit service calls that protect existing outputs unless overwrite is explicit. No script execution, notebook generation, model generation, experiment runner generation, FMUs, database records, GUI resources, or generated scientific code edits by hand.
 
 Editable files:
-- gui/pyxcybsim_workbench/services/experiment_generation_service.py
-- gui/pyxcybsim_workbench/services/notebook_generation_service.py
+- gui/pyxcybsim_workbench/services/simulation_builder_generation_service.py
+- gui/pyxcybsim_workbench/services/simulation_builder_schema.py
 - gui/pyxcybsim_workbench/services/source_status.py
 - gui/pyxcybsim_workbench/services/__init__.py
-- gui/pyxcybsim_workbench/viewmodels/experiment_generation.py
+- gui/pyxcybsim_workbench/viewmodels/simulation_builder_generation.py
 - gui/pyxcybsim_workbench/viewmodels/__init__.py
 - gui/pyxcybsim_workbench/widgets/source_editor.py
-- tests/gui/test_workbench_experiment_generation_service.py
-- tests/gui/test_workbench_notebook_generation_service.py
+- tests/gui/test_workbench_internal_simulation_builder_generation.py
+- tests/gui/test_workbench_simulation_builder_schema.py
 - tests/gui/test_workbench_source_status.py
 - tests/gui/test_workbench_import_smoke.py
 - doc/pyxcybsim_gui_workbench_meta_roadmap.md
@@ -2173,14 +2266,18 @@ Read-only context files:
 - gui/pyxcybsim_workbench/services/modelspec_service.py
 - gui/pyxcybsim_workbench/services/experimentspec_service.py
 - gui/pyxcybsim_workbench/services/experiment_execution_service.py
+- gui/pyxcybsim_workbench/services/experiment_generation_service.py
 - gui/pyxcybsim_workbench/services/model_generation_service.py
+- gui/pyxcybsim_workbench/services/notebook_generation_service.py
 - gui/pyxcybsim_workbench/services/result_artifact_service.py
+- gui/pyxcybsim_workbench/services/simulation_builder_schema.py
 - gui/pyxcybsim_workbench/services/artifact_registry.py
 - gui/pyxcybsim_workbench/services/source_status.py
 - gui/pyxcybsim_workbench/services/project_service.py
 - gui/pyxcybsim_workbench/viewmodels/declarative_language.py
 - gui/pyxcybsim_workbench/viewmodels/diagnostics.py
 - gui/pyxcybsim_workbench/viewmodels/execution.py
+- gui/pyxcybsim_workbench/viewmodels/experiment_generation.py
 - gui/pyxcybsim_workbench/viewmodels/model_generation.py
 - gui/pyxcybsim_workbench/viewmodels/results.py
 - gui/pyxcybsim_workbench/widgets/project_tree.py
@@ -2188,18 +2285,20 @@ Read-only context files:
 - gui/pyxcybsim_workbench/widgets/model_workspace.py
 - gui/pyxcybsim_workbench/widgets/experiment_workspace.py
 - gui/pyxcybsim_workbench/widgets/monitor_workspace.py
-- core/scenarios/experiment_specs/*
-- experiments/tutorial/specchap/*.experimentspec
-- scripts/experimentspec_generate.py
-- scripts/experimentspec_generate_real_driver.py
-- scripts/experimentspec_py_to_notebook.py
-- tests/test_experiment_spec_*.py
-- tests/test_experiment_spec_generation*.py
-- tests/test_experiment_spec_notebook*.py
+- core/scenarios/engines/*
+- core/scenarios/runners.py
+- core/scenarios/sweeps.py
+- core/scenarios/datasets.py
+- core/scenarios/study_api.py
+- core/scenarios/study_compile.py
+- tests/gui/test_workbench_simulation_builder_schema.py
+- tests/gui/test_workbench_simulation_builder_generation_plan.py
 - tests/gui/test_workbench_declarative_creation.py
 - tests/gui/test_workbench_declarative_services.py
 - tests/gui/test_workbench_declarative_language_service.py
 - tests/gui/test_workbench_execution_service.py
+- tests/gui/test_workbench_experiment_generation_service.py
+- tests/gui/test_workbench_notebook_generation_service.py
 - tests/gui/test_workbench_result_artifacts.py
 - tests/gui/test_workbench_model_generation_service.py
 - tests/gui/test_workbench_source_status.py
@@ -2209,46 +2308,48 @@ Read-only context files:
 - tools/agent/run_tests.py
 
 Implementation requirements:
-- Inspect `scripts/experimentspec_generate.py`, `scripts/experimentspec_generate_real_driver.py`, `scripts/experimentspec_py_to_notebook.py`, current experiment generation/notebook tests, and source-status behavior before editing.
+- Inspect `gui/pyxcybsim_workbench/services/simulation_builder_schema.py`, current simulation-builder GUI tests, and representative internal scenario APIs/tests before editing.
 - Preserve the Phase 4 optional-GUI runtime boundary; generation services and viewmodels must import without PySide6.
-- Add Qt-independent experiment-generation DTOs for:
-  - requested source path;
-  - planned generated runner path;
-  - planned notebook path when relevant;
+- Add Qt-independent internal simulation-builder generation DTOs for:
+  - requested builder JSON path;
+  - planned generated script path;
+  - builder kind/category;
   - output status such as missing, current, stale, protected, or overwrite-required;
   - diagnostics/failure classification;
   - overwrite policy;
-  - internal versus external-real generation mode when the existing scripts expose that distinction;
   - generated artifact provenance metadata when safely available.
-- Implement non-Qt service wrappers around the existing experiment generation and notebook scripts:
+- Implement non-Qt generation services for internal builder categories:
+  - basic simulation;
+  - simulation engines;
+  - sweeps/runners;
+  - dosing events and datasets;
+  - standard Study API;
   - plan generation without writing by default;
   - write only when the service is called explicitly with an explicit write request;
-  - protect existing generated runners/notebooks unless overwrite is explicit;
-  - never patch generated runners/notebooks by hand;
-  - never import generated runners or execute notebooks as part of planning or generation;
-  - keep `.experimentspec` as the authoritative editable source.
-- Extend source-status or source-editor planning only as needed to identify generated runners/notebooks as derived/read-only and to surface safe generation actions.
-- Reuse Phase 2 `.experimentspec` analysis diagnostics where feasible before generation.
+  - protect existing generated scripts unless overwrite is explicit;
+  - never patch generated scripts by hand;
+  - never import or execute generated scripts as part of planning or generation;
+  - keep `*.simulationbuilder.json` as the authoritative editable source.
+- Generate explicit Python API-call scripts only; do not encode new scientific semantics beyond existing PyxCybSim API calls.
+- Extend source-status or source-editor planning only as needed to identify generated simulation-builder scripts as derived/read-only and to surface safe generation actions.
 - Mark new tests with `pytest.mark.sandbox`.
-- Preserve experiment-spec scientific contracts by delegating parsing/validation/generation to existing core/tooling APIs.
-- Do not implement experiment execution, notebook execution, model generation, database/LLM integration, external Modelica/FMU execution, plot building, QScintilla, WebEngine, full LSP, rich IDE features, or platform process launching.
+- Preserve simulation/scenario scientific contracts by delegating semantics to existing core APIs in generated scripts.
+- Do not implement script execution, notebook generation, model generation, experiment runner generation, database/LLM integration, external Modelica/FMU execution, plot building, QScintilla, WebEngine, full LSP, rich IDE features, or platform process launching.
 - Do not add dependencies.
-- Do not edit generated artifacts except through the existing generator scripts in explicit service-write paths.
+- Do not edit generated artifacts except through explicit service-write paths.
 
 Suggested service shape:
-- `plan_experiment_runner_generation(request: ExperimentGenerationRequest)`
-- `generate_experiment_runner(request: ExperimentGenerationRequest)`
-- `plan_experiment_notebook_generation(request: ExperimentNotebookGenerationRequest)`
-- `generate_experiment_notebook(request: ExperimentNotebookGenerationRequest)`
-- `classify_generated_experiment_artifact_status(source_path: Path, output_path: Path | None = None)`
-- `summarize_experiment_generation_result(result: Any)`
+- `plan_internal_simulation_builder_generation(request: SimulationBuilderGenerationRequest)`
+- `generate_internal_simulation_builder_script(request: SimulationBuilderGenerationRequest)`
+- `classify_generated_simulation_builder_status(source_path: Path, output_path: Path | None = None)`
+- `summarize_simulation_builder_generation_result(result: Any)`
 
 Use existing names only when they fit the codebase style; keep the public surface small and tested.
 
 Validation:
 Run the focused tests through the canonical wrapper:
 
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_experiment_generation_service.py tests/gui/test_workbench_notebook_generation_service.py tests/gui/test_workbench_source_status.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_internal_simulation_builder_generation.py tests/gui/test_workbench_simulation_builder_schema.py tests/gui/test_workbench_source_status.py
 
 Also run an import-boundary smoke if `source_editor.py`, `widgets/__init__.py`, `services/__init__.py`, `viewmodels/__init__.py`, or other import-sensitive modules are changed:
 
@@ -2257,7 +2358,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 If import origin or environment issues occur before project logic is reached, follow the repository editable-install and managed-escalation policy before treating it as code failure.
 
 Completion:
-- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 10 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 11 prompt.
+- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 11 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 12 prompt.
 - Report files inspected, files changed, affected layer, validation command, exit code, validation result, skipped checks, unresolved risks, and next phase.
 ```
 

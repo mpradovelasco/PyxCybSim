@@ -5,9 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .actions import build_open_external_editor_request, install_default_actions
+from .actions import install_default_actions
 from .app import require_qt_runtime
 from .docking import create_dock_widget
+from .services.external_editor_service import build_external_editor_artifact_request
 from .settings import WorkbenchSettings
 
 
@@ -119,8 +120,15 @@ def _connect_project_tree_selection(
     project_root: str | Path | None,
     window: Any,
 ) -> None:
-    from .widgets.project_tree import SOURCE_STATUS_ROLE, artifact_path_from_item
-    from .widgets.source_editor import create_source_editor_for_path
+    from .widgets.project_tree import (
+        NODE_KIND_FOLDER,
+        NODE_KIND_PROJECT,
+        SOURCE_STATUS_ROLE,
+        artifact_path_from_item,
+        node_kind_from_item,
+        node_relative_path_from_item,
+    )
+    from .widgets.source_editor import create_source_editor_widget, plan_source_opening
 
     open_external_action = actions.get("open_external")
 
@@ -132,32 +140,61 @@ def _connect_project_tree_selection(
             return None
         return Path(path_text)
 
-    def on_current_item_changed(item: Any, _previous: Any) -> None:
+    def open_artifact_item(item: Any) -> None:
         path = artifact_path_from_item(item)
         if path is None:
             if open_external_action is not None:
                 open_external_action.setEnabled(False)
                 open_external_action.setData(None)
-            window.statusBar().showMessage("No artifact selected")
+            kind = node_kind_from_item(item)
+            relative_path = node_relative_path_from_item(item)
+            if kind == NODE_KIND_PROJECT:
+                window.statusBar().showMessage("Project selected")
+            elif kind == NODE_KIND_FOLDER:
+                label = "" if relative_path is None else relative_path.as_posix()
+                window.statusBar().showMessage(f"Folder selected: {label}")
+            else:
+                window.statusBar().showMessage("No artifact selected")
             return
-        source_dock.setWidget(create_source_editor_for_path(path, project_root=project_root))
+        plan = plan_source_opening(path, project_root=project_root)
+        source_dock.setWidget(create_source_editor_widget(plan.editor_plan))
         if open_external_action is not None:
             open_external_action.setEnabled(True)
             open_external_action.setData(str(path))
+        window.setProperty("last_source_opening_default_target", plan.default_target.value)
+        window.setProperty("last_source_opening_read_only_recommended", plan.read_only_recommended)
+        window.setProperty(
+            "last_source_opening_authoritative_source_path",
+            "" if plan.authoritative_source_path is None else str(plan.authoritative_source_path),
+        )
+        window.setProperty("last_source_opening_message", plan.message)
         status = item.data(0, SOURCE_STATUS_ROLE) or "unknown"
-        window.statusBar().showMessage(f"{path.name}: {status}")
+        window.statusBar().showMessage(f"{path.name}: {status} - {plan.message}")
+
+    def on_current_item_changed(item: Any, _previous: Any) -> None:
+        open_artifact_item(item)
 
     def on_open_external() -> None:
         path = selected_path()
         if path is None:
             return
-        request = build_open_external_editor_request((path,), settings=settings)
+        request = build_external_editor_artifact_request(
+            path,
+            settings=settings,
+            project_root=project_root,
+        )
         window.setProperty("last_external_editor_request_argv", request.argv)
+        window.setProperty("last_external_editor_read_only_recommended", request.read_only_recommended)
+        window.setProperty(
+            "last_external_editor_source_path",
+            "" if request.source_status.source_path is None else str(request.source_status.source_path),
+        )
         window.statusBar().showMessage(
             "External editor request planned: " + " ".join(request.argv)
         )
 
     tree.currentItemChanged.connect(on_current_item_changed)
+    tree.itemDoubleClicked.connect(lambda item, _column: open_artifact_item(item))
     if open_external_action is not None:
         open_external_action.triggered.connect(on_open_external)
 

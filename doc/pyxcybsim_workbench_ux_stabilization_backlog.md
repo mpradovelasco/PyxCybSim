@@ -475,6 +475,26 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 Manual validation: run project-tree expand/collapse checklist.
 
+Phase 2 execution record, 2026-06-29:
+
+- Status: completed.
+- Files changed: `gui/pyxcybsim_workbench/widgets/project_tree.py`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/viewmodels/__init__.py`, `tests/gui/test_workbench_source_status.py`, and this backlog.
+- Scope adjustment: no separate `viewmodels/project_tree.py` was added; the small Qt-independent tree plan lives in `widgets/project_tree.py`. `viewmodels/__init__.py` was made lazy because the focused validation exposed an eager package-initializer circular import while importing `viewmodels.diagnostics`.
+- Implementation summary: the project tree now builds explicit project, folder, and artifact nodes from project-relative paths. Root and folder nodes carry only non-artifact metadata; only artifact leaves carry artifact path/kind/source-status/editable/source roles. First-level folders are expanded with the root, and double-click toggles root/folder expansion without opening artifacts.
+- Preserved contracts: tree construction and selection do not run parsing, validation, generation, simulations, notebooks, Modelica/FMU, R/PKNCA, or LLM providers. Artifact selection still uses the existing source-editor planning path.
+- Validation:
+  - `conda run --no-capture-output -n om_env python -c "<core import-origin check>"`: exit code 0; `core` resolved to this checkout.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py`: first run exit code 1 due eager `viewmodels/__init__.py` circular import; fixed as part of the GUI import-boundary cleanup.
+  - Same focused test command after fix: exit code 0; log `notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_195548.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py`: exit code 0; log `notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_195759.log`.
+  - `git diff --check -- gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/viewmodels/project_tree.py gui/pyxcybsim_workbench/viewmodels/__init__.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md`: exit code 0.
+- Programmatic smoke:
+  - Command: `$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH=(Get-Location).Path; conda run --no-capture-output -n om_env python notes\agent-runs\2026-06-29\workbench_phase2_tree_smoke.py`.
+  - Result: exit code 0 before the temporary script was deleted.
+  - Verified: root selection, folder selection, folder double-click toggle and restore, `.experimentspec` source preview, `.py` source preview, and clean close.
+- Skipped: fully manual native click-through remains a human smoke-test item because the agent cannot physically operate the native Qt window.
+- Recommended next phase: Phase 3 - Role-Aware Source Opening.
+
 Ready-to-use Phase 2 prompt:
 
 ```text
@@ -581,6 +601,107 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 Manual validation: run all source-opening checklist items.
 
+Phase 3 execution record, 2026-06-29:
+
+- Status: completed.
+- Files changed: `gui/pyxcybsim_workbench/widgets/source_editor.py`, `gui/pyxcybsim_workbench/main_window.py`, `tests/gui/test_workbench_source_status.py`, `tests/gui/test_workbench_external_editor_service.py`, and this backlog.
+- Implementation summary: added a central non-Qt `SourceOpeningPlan` in `source_editor.py` that wraps the existing `plan_source_editor()` authority and records artifact kind, default target, read-only recommendation, external-edit recommendation, authoritative source path, and a user-facing message. Main-window selection and artifact double-click now use this plan consistently; external-editor action planning now uses artifact-aware read-only/source metadata.
+- Preserved contracts: source opening does not execute simulations, generation, notebooks, Modelica/FMU, R/PKNCA, or LLM providers; generated/output/external artifacts remain protected; detached artifacts remain user-owned; notebook opening remains external-recommended and non-executing.
+- Validation:
+  - `conda run --no-capture-output -n om_env python -c "<core import-origin check>"`: exit code 0; `core` resolved to this checkout.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_external_editor_service.py`: exit code 0; log `notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_external_editor_service.py_201235.log`.
+  - `git diff --check -- gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/services/external_editor_service.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_external_editor_service.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md`: exit code 0.
+- Programmatic smoke:
+  - Command: `$env:QT_QPA_PLATFORM='offscreen'; $env:PYTHONPATH=(Get-Location).Path; conda run --no-capture-output -n om_env python notes\agent-runs\2026-06-29\workbench_phase3_source_opening_smoke.py`.
+  - Result: exit code 0 before the temporary script was deleted.
+  - Verified: root selection, folder selection, `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated `.py`, detached `.py`, `.ipynb`, output CSV, `.fmu`, `.mo`, generated external-open read-only recommendation with source path, and clean close.
+- Skipped: fully manual native click-through remains a human smoke-test item because the agent cannot physically operate the native Qt window.
+- Recommended next phase: Phase 4 - Context Menus and External Open UX.
+
+Ready-to-use Phase 3 prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 3 of the PyxCybSim Workbench UX stabilization backlog: Role-Aware Source Opening.
+
+Task classification:
+Implementation in the GUI/tooling layer only.
+
+Affected layer:
+Workbench source-opening planning, project-tree interaction glue, source-editor planning, and external-editor request planning. Widgets remain orchestration/inspection adapters only and must not own scientific, model, experiment, dataset, metric, Modelica/FMU, notebook, or LLM semantics.
+
+Constraints:
+- Do not implement new scientific features.
+- Do not change core simulation, model, experiment, dataset, metric, Modelica/FMU, notebook, or LLM behavior.
+- Do not edit `.modelspec` or `.experimentspec` sources.
+- Do not edit generated artifacts.
+- Do not add heavy dependencies.
+- Preserve the optional PySide6 runtime boundary.
+- Do not execute simulations, notebooks, generation, external runtimes, R/PKNCA, Modelica/FMU, or LLM calls from source opening.
+- Keep Phase 3 focused on one role-aware source-opening plan for selection/double-click/menu plumbing. Do not implement full context menus, external editor launching, notebook UX redesign, visual polish, or Phase 4 workflows.
+
+Editable files:
+- gui/pyxcybsim_workbench/widgets/source_editor.py
+- gui/pyxcybsim_workbench/widgets/project_tree.py
+- gui/pyxcybsim_workbench/main_window.py
+- gui/pyxcybsim_workbench/services/external_editor_service.py
+- optional new source-opening viewmodel/controller file under gui/pyxcybsim_workbench/viewmodels/ or gui/pyxcybsim_workbench/services/
+- tests/gui/test_workbench_source_status.py
+- tests/gui/test_workbench_external_editor_service.py
+- optional focused source-opening test under tests/gui/
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md, only for the Phase 3 execution record and next prompt
+
+Read-only context files:
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+- pyproject.toml
+- gui/pyxcybsim_workbench/app.py
+- gui/pyxcybsim_workbench/actions.py
+- gui/pyxcybsim_workbench/settings.py
+- gui/pyxcybsim_workbench/services/artifact_registry.py
+- gui/pyxcybsim_workbench/services/source_status.py
+- gui/pyxcybsim_workbench/widgets/project_tree.py
+- gui/pyxcybsim_workbench/widgets/source_editor.py
+- tests/gui/test_workbench_import_smoke.py
+- tests/gui/test_workbench_project_service.py
+
+Implementation requirements:
+1. Centralize source-opening decisions in one non-Qt plan that can be used consistently by single-click selection, future double-click behavior, and future context-menu actions.
+2. Preserve `plan_source_editor()` as the authority for embedded preview/editability, or wrap it without duplicating source-status semantics in Qt widgets.
+3. Ensure `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, `.py`, `.ipynb`, generated, detached, output, external, and unknown artifacts resolve to the expected preview/edit/external recommendation.
+4. Generated artifacts must remain read-only by default and expose their authoritative source path when known.
+5. Detached artifacts must remain user-owned/editable when text-like.
+6. Output and external artifacts must remain inspect-only by default.
+7. Notebook opening must remain safe: no execution, no output mutation, no embedded Jupyter requirement.
+8. Add or update focused non-Qt tests for the source-opening matrix and external-editor recommendations. Add optional Qt smoke coverage only if reliable; otherwise document skipped GUI interaction.
+
+Validation:
+Run focused tests through the repository wrapper:
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_external_editor_service.py
+
+Run static hygiene:
+
+git diff --check -- gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/services/external_editor_service.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_external_editor_service.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Manual or programmatic smoke:
+Verify `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, `.py`, generated `.py`, detached `.py`, `.ipynb`, output CSV/JSON, external `.fmu`/`.mo`, folder selection, root selection, and clean close. Report exact command, result, and skipped items.
+
+Completion report:
+Report files inspected, files changed, affected layer, implementation summary, preserved contracts, explicit exclusions, validation commands and exit codes, log paths or output summaries, smoke result, roadmap updates, repository state, and that execution stopped after Phase 3 pending user confirmation.
+```
+
 ### Phase 4 - Context Menus and External Open UX
 
 Objective: add role-aware context menus and make external-open planning visible and safe.
@@ -607,6 +728,86 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 ```
 
 Manual validation: run context-menu and external-open checklist items.
+
+Ready-to-use Phase 4 prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 4 of the PyxCybSim Workbench UX stabilization backlog: Context Menus and External Open UX.
+
+Task classification:
+Implementation in the GUI/tooling layer only.
+
+Affected layer:
+Workbench action planning, project-tree context menu adapters, main-window action glue, and external-editor source-protection UX. Widgets remain orchestration/inspection adapters only and must call existing services/plans; they must not own scientific, model, experiment, dataset, metric, Modelica/FMU, notebook, or LLM semantics.
+
+Constraints:
+- Do not implement new scientific features.
+- Do not change core simulation, model, experiment, dataset, metric, Modelica/FMU, notebook, or LLM behavior.
+- Do not edit `.modelspec` or `.experimentspec` sources.
+- Do not edit generated artifacts.
+- Do not add heavy dependencies.
+- Preserve the optional PySide6 runtime boundary.
+- Do not execute simulations, notebooks, generation, external runtimes, R/PKNCA, Modelica/FMU, or LLM calls from context menus or external-open planning.
+- Keep Phase 4 focused on role-aware context menus and visible/safe external-open planning. Do not implement actual external process launching, detach-copy writing, validation/generation/execution actions, notebook UX redesign, or visual polish from later phases.
+
+Editable files:
+- gui/pyxcybsim_workbench/actions.py
+- gui/pyxcybsim_workbench/main_window.py
+- gui/pyxcybsim_workbench/widgets/project_tree.py
+- gui/pyxcybsim_workbench/services/external_editor_service.py
+- tests/gui/test_workbench_import_smoke.py
+- tests/gui/test_workbench_external_editor_service.py
+- optional focused context-menu/source-action test under tests/gui/
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md, only for the Phase 4 execution record and next prompt
+
+Read-only context files:
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+- pyproject.toml
+- gui/pyxcybsim_workbench/app.py
+- gui/pyxcybsim_workbench/settings.py
+- gui/pyxcybsim_workbench/services/artifact_registry.py
+- gui/pyxcybsim_workbench/services/source_status.py
+- gui/pyxcybsim_workbench/widgets/source_editor.py
+- tests/gui/test_workbench_source_status.py
+- tests/gui/test_workbench_project_service.py
+
+Implementation requirements:
+1. Add role-aware context-menu planning for project root, folder, editable source, generated artifact, detached artifact, output artifact, external artifact, and unknown artifact nodes.
+2. Keep the context-menu plan non-Qt where practical, then adapt it in the project tree/main window.
+3. Context menus may expose planned/disabled actions only; unsupported validation, generation, execution, detach, or external launch actions must not execute in this phase.
+4. File menu `Open Externally` and context-menu external-open actions must use the same artifact-aware external-editor planning boundary and read-only/source-protection metadata.
+5. Generated/output/external artifacts must surface read-only recommendations or authoritative-source hints before external editing.
+6. Root/folder context actions may include expand/collapse/refresh planning but must not rebuild or mutate sources unless an explicit existing refresh path is already safe.
+7. Add or update tests for role-aware action eligibility and external-open protection. Add optional Qt smoke coverage only if reliable; otherwise document skipped GUI interaction.
+
+Validation:
+Run focused tests through the repository wrapper:
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_external_editor_service.py
+
+Run static hygiene:
+
+git diff --check -- gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/services/external_editor_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_external_editor_service.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Manual or programmatic smoke:
+Verify root context menu, folder context menu, editable source context menu, generated artifact context menu, detached artifact context menu, output artifact context menu, external artifact context menu, File menu external-open state, read-only/source-protection properties for generated/output/external artifacts, and clean close. Report exact command, result, and skipped items.
+
+Completion report:
+Report files inspected, files changed, affected layer, implementation summary, preserved contracts, explicit exclusions, validation commands and exit codes, log paths or output summaries, smoke result, roadmap updates, repository state, and that execution stopped after Phase 4 pending user confirmation.
+```
 
 ### Phase 5 - Visual Polish and Manual Release Checklist
 
@@ -640,9 +841,9 @@ git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workben
 
 ## 8. Recommended Next Implementation Sprint
 
-Continue with **Phase 2 - Real Project Tree Model**.
+Continue with **Phase 4 - Context Menus and External Open UX**.
 
-Phase 1 is complete. User confirmation is required before Phase 2 starts because the active execution mode is `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 3 is complete. User confirmation is required before Phase 4 starts because the active execution mode is `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

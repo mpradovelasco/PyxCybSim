@@ -54,3 +54,32 @@ def test_external_editor_artifact_request_allows_detached_artifact(tmp_path: Pat
 
     assert request.source_status.status is SourceStatus.DETACHED
     assert not request.read_only_recommended
+
+
+def test_external_editor_artifact_request_marks_outputs_read_only(tmp_path: Path) -> None:
+    output = tmp_path / "outputs" / "dataset_long.csv"
+    output.parent.mkdir()
+    output.write_text("time,value\n", encoding="utf-8")
+
+    request = build_external_editor_artifact_request(output)
+
+    assert request.paths == (output,)
+    assert request.source_status.status is SourceStatus.OUTPUT
+    assert request.read_only_recommended
+
+
+def test_external_editor_artifact_request_marks_external_artifacts_read_only(
+    tmp_path: Path,
+) -> None:
+    fmu = tmp_path / "model.fmu"
+    modelica = tmp_path / "package.mo"
+    fmu.write_text("", encoding="utf-8")
+    modelica.write_text("", encoding="utf-8")
+
+    fmu_request = build_external_editor_artifact_request(fmu)
+    modelica_request = build_external_editor_artifact_request(modelica)
+
+    assert fmu_request.source_status.status is SourceStatus.EXTERNAL_ARTIFACT
+    assert fmu_request.read_only_recommended
+    assert modelica_request.source_status.status is SourceStatus.EXTERNAL_ARTIFACT
+    assert modelica_request.read_only_recommended

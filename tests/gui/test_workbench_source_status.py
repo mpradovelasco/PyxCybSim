@@ -20,11 +20,20 @@ from gui.pyxcybsim_workbench.widgets.project_tree import build_project_tree_rows
 from gui.pyxcybsim_workbench.widgets.project_tree import (
     ARTIFACT_PATH_ROLE,
     NODE_KIND_ARTIFACT,
+    NODE_KIND_FOLDER,
     NODE_KIND_PROJECT,
+    NODE_RELATIVE_PATH_ROLE,
     NODE_KIND_ROLE,
     artifact_path_from_item,
+    build_project_tree_plan,
+    node_kind_from_item,
+    node_relative_path_from_item,
 )
-from gui.pyxcybsim_workbench.widgets.source_editor import plan_source_editor
+from gui.pyxcybsim_workbench.widgets.source_editor import (
+    SourceOpenTarget,
+    plan_source_editor,
+    plan_source_opening,
+)
 
 pytestmark = pytest.mark.sandbox
 
@@ -143,6 +152,24 @@ def test_source_editor_plan_allows_authoritative_sources(tmp_path: Path) -> None
     assert not plans[2].external_simulation_builder_generation_available
 
 
+def test_source_opening_plan_matrix_for_authoritative_sources(tmp_path: Path) -> None:
+    paths = (
+        tmp_path / "demo.modelspec",
+        tmp_path / "demo.experimentspec",
+        tmp_path / "demo.simulationbuilder.json",
+    )
+    for path in paths:
+        path.write_text("source text\n", encoding="utf-8")
+
+    plans = [plan_source_opening(path) for path in paths]
+
+    assert all(plan.default_target is SourceOpenTarget.EMBEDDED_PREVIEW for plan in plans)
+    assert all(plan.editor_plan.editable for plan in plans)
+    assert all(not plan.read_only_recommended for plan in plans)
+    assert all(plan.external_open_available for plan in plans)
+    assert all(plan.authoritative_source_path is None for plan in plans)
+
+
 def test_source_editor_plan_marks_external_simulation_builder_sources(tmp_path: Path) -> None:
     builder = tmp_path / "external.simulationbuilder.json"
     builder.write_text(
@@ -228,6 +255,26 @@ def test_source_editor_plan_protects_generated_artifacts(tmp_path: Path) -> None
     assert not notebook_plan.notebook_generation_available
 
 
+def test_source_opening_plan_protects_generated_artifacts(tmp_path: Path) -> None:
+    spec = tmp_path / "case.experimentspec"
+    runner = tmp_path / "case.py"
+    notebook = tmp_path / "case.ipynb"
+    spec.write_text("EXPERIMENT case\n", encoding="utf-8")
+    runner.write_text("# generated runner\n", encoding="utf-8")
+    notebook.write_text("{}", encoding="utf-8")
+
+    runner_plan = plan_source_opening(runner)
+    notebook_plan = plan_source_opening(notebook)
+
+    assert runner_plan.default_target is SourceOpenTarget.EMBEDDED_PREVIEW
+    assert runner_plan.read_only_recommended
+    assert runner_plan.authoritative_source_path == spec
+    assert "Generated artifact" in runner_plan.message
+    assert notebook_plan.default_target is SourceOpenTarget.EXTERNAL_RECOMMENDED
+    assert notebook_plan.read_only_recommended
+    assert notebook_plan.authoritative_source_path == runner
+
+
 def test_source_editor_plan_marks_generated_model_origin(tmp_path: Path) -> None:
     models = tmp_path / "core" / "models_py" / "models"
     specs = tmp_path / "core" / "models_py" / "model_specs"
@@ -258,6 +305,65 @@ def test_source_editor_plan_allows_detached_artifact(tmp_path: Path) -> None:
     assert plan.llm_assistance_available
 
 
+def test_source_opening_plan_recommends_external_for_notebooks(tmp_path: Path) -> None:
+    detached_script = tmp_path / "case__detached.py"
+    detached_notebook = tmp_path / "case__detached.ipynb"
+    user_notebook = tmp_path / "analysis.ipynb"
+    detached_script.write_text("# detached\n", encoding="utf-8")
+    detached_notebook.write_text("{}", encoding="utf-8")
+    user_notebook.write_text("{}", encoding="utf-8")
+
+    script_plan = plan_source_opening(detached_script)
+    detached_notebook_plan = plan_source_opening(detached_notebook)
+    notebook_plan = plan_source_opening(user_notebook)
+
+    assert script_plan.default_target is SourceOpenTarget.EMBEDDED_PREVIEW
+    assert script_plan.external_edit_recommended
+    assert not script_plan.read_only_recommended
+    assert detached_notebook_plan.default_target is SourceOpenTarget.EXTERNAL_RECOMMENDED
+    assert detached_notebook_plan.external_edit_recommended
+    assert not detached_notebook_plan.read_only_recommended
+    assert notebook_plan.default_target is SourceOpenTarget.EXTERNAL_RECOMMENDED
+    assert not notebook_plan.editor_plan.editable
+
+
+def test_source_opening_plan_marks_outputs_and_external_artifacts_inspect_only(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "outputs" / "dataset_long.csv"
+    fmu = tmp_path / "model.fmu"
+    package = tmp_path / "package.mo"
+    output.parent.mkdir()
+    output.write_text("time,value\n", encoding="utf-8")
+    fmu.write_text("", encoding="utf-8")
+    package.write_text("", encoding="utf-8")
+
+    output_plan = plan_source_opening(output)
+    fmu_plan = plan_source_opening(fmu)
+    package_plan = plan_source_opening(package)
+
+    assert output_plan.default_target is SourceOpenTarget.INSPECT_ONLY
+    assert output_plan.read_only_recommended
+    assert output_plan.editor_plan.read_only_reason == "output artifact"
+    assert fmu_plan.default_target is SourceOpenTarget.INSPECT_ONLY
+    assert fmu_plan.read_only_recommended
+    assert package_plan.default_target is SourceOpenTarget.INSPECT_ONLY
+    assert package_plan.read_only_recommended
+
+
+def test_source_opening_plan_previews_unknown_python_without_editing(tmp_path: Path) -> None:
+    script = tmp_path / "scratch.py"
+    script.write_text("print('hello')\n", encoding="utf-8")
+
+    plan = plan_source_opening(script)
+
+    assert plan.default_target is SourceOpenTarget.EMBEDDED_PREVIEW
+    assert plan.artifact_kind is ArtifactKind.PYTHON
+    assert plan.editor_plan.source_status.status is SourceStatus.UNKNOWN
+    assert not plan.editor_plan.editable
+    assert plan.read_only_recommended
+
+
 def test_project_tree_rows_preserve_artifact_status_labels(tmp_path: Path) -> None:
     spec = tmp_path / "case.experimentspec"
     runner = tmp_path / "case.py"
@@ -281,8 +387,67 @@ def test_project_tree_rows_preserve_artifact_status_labels(tmp_path: Path) -> No
     assert any(row.status_label in {"generated", "stale-generated"} for row in rows)
 
 
+def test_project_tree_plan_groups_artifacts_by_folder(tmp_path: Path) -> None:
+    experiments = tmp_path / "experiments" / "demo"
+    models = tmp_path / "core" / "models_py" / "model_specs"
+    outputs = tmp_path / "experiments" / "demo" / "outputs"
+    experiments.mkdir(parents=True)
+    models.mkdir(parents=True)
+    outputs.mkdir(parents=True)
+    (experiments / "case.experimentspec").write_text("EXPERIMENT case\n", encoding="utf-8")
+    (experiments / "case.py").write_text("# generated\n", encoding="utf-8")
+    (models / "two_comp.modelspec").write_text("MODEL: two_comp\n", encoding="utf-8")
+    (outputs / "dataset_long.csv").write_text("time,value\n", encoding="utf-8")
+
+    root = build_project_tree_plan(project_root=tmp_path)
+
+    assert root.node_kind == NODE_KIND_PROJECT
+    assert root.label == tmp_path.name
+    top_level = {child.label: child for child in root.children}
+    assert set(top_level) == {"core", "experiments"}
+    assert all(child.node_kind == NODE_KIND_FOLDER for child in root.children)
+
+    demo = top_level["experiments"].children[0]
+    assert demo.relative_path == Path("experiments") / "demo"
+    demo_artifacts = [child for child in demo.children if child.is_artifact]
+    output_folder = [child for child in demo.children if child.label == "outputs"][0]
+
+    assert [artifact.label for artifact in demo_artifacts] == [
+        "case.experimentspec",
+        "case.py",
+    ]
+    assert [child.label for child in output_folder.children] == ["dataset_long.csv"]
+    assert all(artifact.row is not None for artifact in demo_artifacts)
+    assert all(folder.row is None for folder in root.children)
+
+
+def test_project_tree_plan_keeps_artifact_roles_on_leaves_only(tmp_path: Path) -> None:
+    source_dir = tmp_path / "experiments"
+    source_dir.mkdir()
+    spec = source_dir / "case.experimentspec"
+    spec.write_text("EXPERIMENT case\n", encoding="utf-8")
+
+    root = build_project_tree_plan(project_root=tmp_path)
+    folder = root.children[0]
+    artifact = folder.children[0]
+
+    assert folder.node_kind == NODE_KIND_FOLDER
+    assert folder.row is None
+    assert artifact.node_kind == NODE_KIND_ARTIFACT
+    assert artifact.row is not None
+    assert artifact.row.path == spec.resolve()
+    assert artifact.row.relative_path == Path("experiments") / "case.experimentspec"
+
+
 def test_artifact_path_from_item_ignores_non_artifact_rows(tmp_path: Path) -> None:
     root_item = _FakeTreeItem({NODE_KIND_ROLE: NODE_KIND_PROJECT})
+    folder_item = _FakeTreeItem(
+        {
+            NODE_KIND_ROLE: NODE_KIND_FOLDER,
+            NODE_RELATIVE_PATH_ROLE: "experiments",
+            ARTIFACT_PATH_ROLE: str(tmp_path / "case.experimentspec"),
+        }
+    )
     untyped_item = _FakeTreeItem({ARTIFACT_PATH_ROLE: str(tmp_path / "case.experimentspec")})
     artifact_path = tmp_path / "case.experimentspec"
     artifact_item = _FakeTreeItem(
@@ -294,5 +459,8 @@ def test_artifact_path_from_item_ignores_non_artifact_rows(tmp_path: Path) -> No
 
     assert artifact_path_from_item(None) is None
     assert artifact_path_from_item(root_item) is None
+    assert artifact_path_from_item(folder_item) is None
     assert artifact_path_from_item(untyped_item) is None
     assert artifact_path_from_item(artifact_item) == artifact_path
+    assert node_kind_from_item(folder_item) == NODE_KIND_FOLDER
+    assert node_relative_path_from_item(folder_item) == Path("experiments")

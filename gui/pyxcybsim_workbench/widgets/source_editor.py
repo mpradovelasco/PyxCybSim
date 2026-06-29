@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 from ..app import require_qt_runtime
+from ..services.artifact_registry import ArtifactKind, classify_artifact
 from ..services.declarative_language_service import detect_declarative_source_kind
 from ..services.simulation_builder_schema import builder_spec_from_json_text, is_external_builder_kind
 from ..services.source_status import SourceStatus, SourceStatusInfo, classify_source_status
@@ -58,6 +60,35 @@ class SourceEditorPlan:
         return self.source_status.status.value
 
 
+class SourceOpenTarget(StrEnum):
+    """Default target for opening an artifact from the Workbench tree."""
+
+    EMBEDDED_PREVIEW = "embedded_preview"
+    EXTERNAL_RECOMMENDED = "external_recommended"
+    INSPECT_ONLY = "inspect_only"
+
+
+@dataclass(frozen=True)
+class SourceOpeningPlan:
+    """Role-aware, Qt-independent source-opening decision for one artifact."""
+
+    path: Path
+    artifact_kind: ArtifactKind
+    editor_plan: SourceEditorPlan
+    default_target: SourceOpenTarget
+    external_open_available: bool
+    external_edit_recommended: bool
+    read_only_recommended: bool
+    authoritative_source_path: Path | None
+    message: str
+
+    @property
+    def embedded_preview_available(self) -> bool:
+        """Whether the embedded Source dock can show a safe preview."""
+
+        return is_text_like_artifact(self.path) or bool(self.editor_plan.text)
+
+
 def is_text_like_artifact(path: str | Path) -> bool:
     """Return whether the artifact can be shown by the simple text preview."""
 
@@ -65,6 +96,51 @@ def is_text_like_artifact(path: str | Path) -> bool:
     return (
         path.suffix.lower() in TEXT_LIKE_SUFFIXES
         or path.name.lower().endswith(".simulationbuilder.json")
+    )
+
+
+def plan_source_opening(
+    path: str | Path,
+    *,
+    project_root: str | Path | None = None,
+    max_bytes: int = MAX_SOURCE_PREVIEW_BYTES,
+) -> SourceOpeningPlan:
+    """Build the central role-aware source-opening plan for one artifact."""
+
+    artifact_path = Path(path)
+    root = None if project_root is None else Path(project_root)
+    editor_plan = plan_source_editor(
+        artifact_path,
+        project_root=root,
+        max_bytes=max_bytes,
+    )
+    artifact_kind = classify_artifact(artifact_path, project_root=root)
+    default_target = _default_open_target(
+        artifact_path,
+        artifact_kind=artifact_kind,
+        editor_plan=editor_plan,
+    )
+    external_edit_recommended = _external_edit_recommended(
+        artifact_kind=artifact_kind,
+        editor_plan=editor_plan,
+    )
+    read_only_recommended = not editor_plan.source_status.is_editable_source
+    authoritative_source_path = editor_plan.generated_from_path
+    return SourceOpeningPlan(
+        path=artifact_path,
+        artifact_kind=artifact_kind,
+        editor_plan=editor_plan,
+        default_target=default_target,
+        external_open_available=True,
+        external_edit_recommended=external_edit_recommended,
+        read_only_recommended=read_only_recommended,
+        authoritative_source_path=authoritative_source_path,
+        message=_source_open_message(
+            artifact_kind=artifact_kind,
+            editor_plan=editor_plan,
+            default_target=default_target,
+            authoritative_source_path=authoritative_source_path,
+        ),
     )
 
 
@@ -249,6 +325,67 @@ def suffix_is_modelspec(path: Path) -> bool:
     """Return whether the path is an authoritative model specification."""
 
     return path.suffix.lower() == ".modelspec"
+
+
+def _default_open_target(
+    path: Path,
+    *,
+    artifact_kind: ArtifactKind,
+    editor_plan: SourceEditorPlan,
+) -> SourceOpenTarget:
+    status = editor_plan.source_status.status
+    suffix = path.suffix.lower()
+    if status is SourceStatus.EXTERNAL_ARTIFACT:
+        return SourceOpenTarget.INSPECT_ONLY
+    if status is SourceStatus.OUTPUT:
+        return SourceOpenTarget.INSPECT_ONLY
+    if suffix == ".ipynb":
+        return SourceOpenTarget.EXTERNAL_RECOMMENDED
+    if artifact_kind in {
+        ArtifactKind.EXTERNAL_FMU,
+        ArtifactKind.EXTERNAL_MODELICA,
+    }:
+        return SourceOpenTarget.INSPECT_ONLY
+    return SourceOpenTarget.EMBEDDED_PREVIEW
+
+
+def _external_edit_recommended(
+    *,
+    artifact_kind: ArtifactKind,
+    editor_plan: SourceEditorPlan,
+) -> bool:
+    if artifact_kind is ArtifactKind.DETACHED_NOTEBOOK:
+        return True
+    if artifact_kind is ArtifactKind.NOTEBOOK:
+        return True
+    return editor_plan.source_status.status is SourceStatus.DETACHED and (
+        artifact_kind is ArtifactKind.DETACHED_PYTHON
+    )
+
+
+def _source_open_message(
+    *,
+    artifact_kind: ArtifactKind,
+    editor_plan: SourceEditorPlan,
+    default_target: SourceOpenTarget,
+    authoritative_source_path: Path | None,
+) -> str:
+    status = editor_plan.source_status.status
+    if editor_plan.editable:
+        return "Editable source preview."
+    if status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}:
+        if authoritative_source_path is None:
+            return "Generated artifact; open read-only or locate its authoritative source."
+        return f"Generated artifact; authoritative source: {authoritative_source_path}."
+    if status is SourceStatus.OUTPUT:
+        return "Output artifact; inspect only."
+    if status is SourceStatus.EXTERNAL_ARTIFACT:
+        return "External runtime artifact; inspect/open externally only."
+    if artifact_kind in {ArtifactKind.NOTEBOOK, ArtifactKind.DETACHED_NOTEBOOK}:
+        return "Notebook artifact; external notebook-aware editing is recommended."
+    if default_target is SourceOpenTarget.EXTERNAL_RECOMMENDED:
+        return "External opening is recommended for this artifact."
+    return editor_plan.read_only_reason or "Read-only source preview."
 
 
 def _read_text_preview(path: Path, *, max_bytes: int) -> tuple[str, bool, str | None]:

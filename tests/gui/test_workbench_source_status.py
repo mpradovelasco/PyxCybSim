@@ -17,9 +17,24 @@ from gui.pyxcybsim_workbench.services.source_status import (
     classify_source_status,
 )
 from gui.pyxcybsim_workbench.widgets.project_tree import build_project_tree_rows, source_status_label
+from gui.pyxcybsim_workbench.widgets.project_tree import (
+    ARTIFACT_PATH_ROLE,
+    NODE_KIND_ARTIFACT,
+    NODE_KIND_PROJECT,
+    NODE_KIND_ROLE,
+    artifact_path_from_item,
+)
 from gui.pyxcybsim_workbench.widgets.source_editor import plan_source_editor
 
 pytestmark = pytest.mark.sandbox
+
+
+class _FakeTreeItem:
+    def __init__(self, values: dict[int, object]) -> None:
+        self._values = values
+
+    def data(self, _column: int, role: int) -> object:
+        return self._values.get(role)
 
 
 def test_classifies_declarative_sources_and_simulation_builder(tmp_path: Path) -> None:
@@ -264,3 +279,20 @@ def test_project_tree_rows_preserve_artifact_status_labels(tmp_path: Path) -> No
     assert labels[SourceStatus.EXTERNAL_ARTIFACT] == "external"
     assert labels[SourceStatus.UNKNOWN] == "unknown"
     assert any(row.status_label in {"generated", "stale-generated"} for row in rows)
+
+
+def test_artifact_path_from_item_ignores_non_artifact_rows(tmp_path: Path) -> None:
+    root_item = _FakeTreeItem({NODE_KIND_ROLE: NODE_KIND_PROJECT})
+    untyped_item = _FakeTreeItem({ARTIFACT_PATH_ROLE: str(tmp_path / "case.experimentspec")})
+    artifact_path = tmp_path / "case.experimentspec"
+    artifact_item = _FakeTreeItem(
+        {
+            NODE_KIND_ROLE: NODE_KIND_ARTIFACT,
+            ARTIFACT_PATH_ROLE: str(artifact_path),
+        }
+    )
+
+    assert artifact_path_from_item(None) is None
+    assert artifact_path_from_item(root_item) is None
+    assert artifact_path_from_item(untyped_item) is None
+    assert artifact_path_from_item(artifact_item) == artifact_path

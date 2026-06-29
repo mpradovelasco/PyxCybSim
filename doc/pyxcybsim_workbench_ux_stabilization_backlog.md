@@ -412,6 +412,43 @@ git diff --check -- pyproject.toml gui/pyxcybsim_workbench/app.py gui/pyxcybsim_
 
 Manual validation: run the manual smoke checklist through launch, root selection, `.experimentspec` click, `.py` click, and close. Report every required Sprint 1 smoke item explicitly.
 
+Phase 1 execution record, 2026-06-29:
+
+- Status: completed.
+- Files changed: `pyproject.toml`, `gui/pyxcybsim_workbench/app.py`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/widgets/project_tree.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_source_status.py`.
+- Scope adjustment: no full hierarchical project tree was implemented; only root/non-artifact selection guards and artifact-role metadata were added.
+- Validation:
+  - `conda run --no-capture-output -n om_env python -c "<core import-origin check>"`: exit code 0; `core` resolved to this checkout.
+  - `conda run --no-capture-output -n om_env python tools/agent/install_editable.py --no-deps`: exit code 0; editable install verified.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0; printed help without launching Qt.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_external_editor_service.py`: exit code 0; log `notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_191700.log`.
+  - `git diff --check -- pyproject.toml gui/pyxcybsim_workbench/app.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/project_tree.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_external_editor_service.py`: exit code 0.
+- Smoke evidence:
+  - Exact installed launch probe: `conda run --no-capture-output -n om_env pyxcybsim-workbench --no-splash --project-root .` with `QT_QPA_PLATFORM=offscreen`; it did not traceback and timed out because the Qt event loop remained open, as expected for a GUI command without manual close.
+  - Programmatic Qt smoke: temporary script under `notes/agent-runs/2026-06-29/` with `QT_QPA_PLATFORM=offscreen` and `PYTHONPATH` set to the repository root; exit code 0; temporary script deleted after execution.
+  - Window opened: yes, programmatically.
+  - Root node selection avoided traceback: yes.
+  - `.experimentspec` selection opened/planned a source preview: yes.
+  - `.py` selection opened/planned a source preview: yes.
+  - Workbench closed cleanly: yes, programmatically.
+  - Skipped: fully manual native click-through was not performed because this agent session cannot physically control the native Qt window; offscreen/programmatic smoke was used instead.
+- Recommended next phase: Phase 2 - Real Project Tree Model.
+
+Sprint 1 launch-failure follow-up, 2026-06-29:
+
+- Status: fixed as a Sprint 1 stabilization correction.
+- Manual validation failure addressed: `conda run --no-capture-output -n om_env pyxcybsim-workbench` failed before the GUI opened because importing `widgets.splash` executed broad package initializers, which eagerly imported experiment-generation services and attempted `from scripts import experimentspec_generate, experimentspec_generate_real_driver`.
+- Root cause: `gui/pyxcybsim_workbench/widgets/__init__.py` and `gui/pyxcybsim_workbench/services/__init__.py` re-exported heavy symbols eagerly; `experiment_generation_service.py` also required the repository `scripts/` namespace at module import time.
+- Files changed: `gui/pyxcybsim_workbench/widgets/__init__.py`, `gui/pyxcybsim_workbench/services/__init__.py`, `gui/pyxcybsim_workbench/services/experiment_generation_service.py`, and `tests/gui/test_workbench_import_smoke.py`.
+- Import-boundary change: widget and service package-level exports are now lazy compatibility exports; importing `gui.pyxcybsim_workbench.widgets.splash` no longer imports all widgets, generation services, or script-generation tooling.
+- Experiment-generation change: generator scripts are resolved lazily only when runner generation is requested, using explicit repository-root script paths instead of requiring `scripts` to be importable during GUI startup.
+- Validation:
+  - `conda run --no-capture-output -n om_env python -c "<core import-origin check>"`: exit code 0; `core` resolved to this checkout.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_experiment_generation_service.py`: exit code 0; log `notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_experiment_generation_service_193427.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0; printed help without importing GUI widgets or launching Qt.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench`: timed out in the non-interactive agent run after startup, with no `scripts` ImportError or traceback output; this is consistent with a GUI event loop remaining open without manual close.
+- Skipped: fully manual native close/click-through remains a human smoke-test item.
+
 ### Phase 2 - Real Project Tree Model
 
 Objective: replace the flat artifact list with stable root/folder/artifact nodes.
@@ -437,6 +474,84 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 ```
 
 Manual validation: run project-tree expand/collapse checklist.
+
+Ready-to-use Phase 2 prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 2 of the PyxCybSim Workbench UX stabilization backlog: Real Project Tree Model.
+
+Task classification:
+Implementation in the GUI/tooling layer only.
+
+Affected layer:
+Workbench project tree widget/viewmodel planning and main-window selection glue. Widgets remain orchestration/inspection adapters only and must not own scientific, model, experiment, dataset, metric, Modelica/FMU, notebook, or LLM semantics.
+
+Constraints:
+- Do not implement new scientific features.
+- Do not change core simulation, model, experiment, dataset, metric, Modelica/FMU, notebook, or LLM behavior.
+- Do not edit generated artifacts.
+- Do not add heavy dependencies.
+- Preserve the optional PySide6 runtime boundary.
+- Do not execute simulations, notebooks, generation, external runtimes, R/PKNCA, Modelica/FMU, or LLM calls from tree construction or selection.
+- Keep Phase 2 focused on root/folder/artifact tree structure, expand/collapse behavior, and selection safety. Do not implement full context menus, external-open UX, notebook UX redesign, or visual polish from later phases.
+
+Editable files:
+- gui/pyxcybsim_workbench/widgets/project_tree.py
+- gui/pyxcybsim_workbench/main_window.py
+- optional new non-Qt tree viewmodel, for example gui/pyxcybsim_workbench/viewmodels/project_tree.py
+- tests/gui/test_workbench_source_status.py
+- tests/gui/test_workbench_project_service.py
+- optional focused GUI/tree smoke test under tests/gui/
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md, only for the Phase 2 execution record and next prompt
+
+Read-only context files:
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+- pyproject.toml
+- gui/pyxcybsim_workbench/app.py
+- gui/pyxcybsim_workbench/actions.py
+- gui/pyxcybsim_workbench/settings.py
+- gui/pyxcybsim_workbench/services/artifact_registry.py
+- gui/pyxcybsim_workbench/services/source_status.py
+- gui/pyxcybsim_workbench/widgets/source_editor.py
+- tests/gui/test_workbench_import_smoke.py
+- tests/gui/test_workbench_external_editor_service.py
+
+Implementation requirements:
+1. Build a real project tree from project-relative paths with root, folder, and artifact nodes.
+2. Keep root and folder nodes explicitly non-artifact; only artifact leaves may carry artifact path/kind/status/editable/source roles.
+3. Preserve the Phase 1 artifact selection/opening behavior for `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, `.py`, generated, detached, output, external, and unknown artifacts.
+4. Add deterministic expand/collapse behavior for root/folder nodes without implementing full context menus.
+5. Preserve stable row ordering and source-status labels.
+6. Add or update non-Qt tests for tree-node planning, folder grouping, non-artifact guards, and artifact-role preservation. Add optional Qt smoke coverage only if reliable; otherwise document skipped GUI interaction.
+
+Validation:
+Run focused tests through the repository wrapper:
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py
+
+Run static hygiene:
+
+git diff --check -- gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/viewmodels/project_tree.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Manual or programmatic smoke:
+Verify root selection, folder selection, folder expand/collapse, `.experimentspec` artifact selection, `.py` artifact selection, and clean close. Report exact command, result, and skipped items.
+
+Completion report:
+Report files inspected, files changed, affected layer, implementation summary, preserved contracts, explicit exclusions, validation commands and exit codes, log paths or output summaries, smoke result, roadmap updates, repository state, and that execution stopped after Phase 2 pending user confirmation.
+```
 
 ### Phase 3 - Role-Aware Source Opening
 
@@ -523,144 +638,11 @@ git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workben
 
 ---
 
-## 8. Recommended First Implementation Sprint
+## 8. Recommended Next Implementation Sprint
 
-Start with **Phase 1 - Crash-Free Launch and Selection**.
+Continue with **Phase 2 - Real Project Tree Model**.
 
-Reason: it addresses the two highest-friction user-visible failures: Python-only launch and a crash during project-tree selection. It is also the smallest safe change set because it touches packaging/entrypoint and GUI selection guards without changing scientific layers or introducing new feature semantics.
-
-Expected editable files for Sprint 1:
-
-- `pyproject.toml`
-- `gui/pyxcybsim_workbench/app.py`
-- `gui/pyxcybsim_workbench/main_window.py`
-- `gui/pyxcybsim_workbench/widgets/project_tree.py`
-- `tests/gui/test_workbench_import_smoke.py`
-- optional focused Qt smoke test under `tests/gui/`
-
-Sprint 1 must not implement the full hierarchical tree. Keep root/folder/artifact tree modeling for Phase 2; Sprint 1 is for launch, CLI parsing, crash guards, and minimal source-opening reliability.
-
-Do not edit:
-
-- `core/`
-- `.modelspec` sources
-- `.experimentspec` sources
-- generated Python modules
-- generated runners
-- notebooks
-- datasets/metrics/summaries/exports
-- Modelica/FMU artifacts
-- LLM provider code
-
----
-
-## 9. Ready-to-Use Sprint 1 Prompt
-
-```text
-Read and follow:
-- AGENTS.md
-- .github/copilot-instructions.md
-- doc/guia_operativa_agentes_pyxcybsim.md
-- doc/pyxcybsim_gui_workbench_meta_roadmap.md
-- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
-
-Task:
-Implement Sprint 1 of the PyxCybSim Workbench UX stabilization backlog: crash-free launch and project-tree selection.
-
-Task classification:
-Implementation in the GUI/tooling layer only.
-
-Affected layer:
-Workbench packaging/launch entry point, optional PySide6 shell, project tree widget adapter, and source-opening selection glue. Widgets must remain orchestration/inspection only and must call services/viewmodels for source status and editor planning.
-
-Constraints:
-- Do not implement new scientific features.
-- Do not change core simulation, model, experiment, dataset, metric, Modelica/FMU, notebook, or LLM semantics.
-- Do not edit generated artifacts.
-- Do not add heavy dependencies.
-- Preserve the PySide6 optional runtime boundary.
-- Do not execute simulations, notebooks, generation, external runtimes, R/PKNCA, Modelica/FMU, or LLM calls from startup or selection.
-
-Editable files:
-- pyproject.toml
-- gui/pyxcybsim_workbench/app.py, only if needed for entrypoint argument handling or help-safe startup
-- gui/pyxcybsim_workbench/main_window.py
-- gui/pyxcybsim_workbench/widgets/project_tree.py
-- tests/gui/test_workbench_import_smoke.py
-- optional new focused GUI smoke test under tests/gui/
-
-Read-only context files:
-- AGENTS.md
-- .github/copilot-instructions.md
-- doc/guia_operativa_agentes_pyxcybsim.md
-- doc/pyxcybsim_gui_workbench_meta_roadmap.md
-- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
-- gui/pyxcybsim_workbench/actions.py
-- gui/pyxcybsim_workbench/settings.py
-- gui/pyxcybsim_workbench/services/artifact_registry.py
-- gui/pyxcybsim_workbench/services/source_status.py
-- gui/pyxcybsim_workbench/services/external_editor_service.py
-- gui/pyxcybsim_workbench/widgets/source_editor.py
-- tests/gui/test_workbench_source_status.py
-- tests/gui/test_workbench_external_editor_service.py
-
-Implementation requirements:
-1. Add this canonical user-facing launch command through `pyproject.toml`:
-
-   [project.scripts]
-   pyxcybsim-workbench = "gui.pyxcybsim_workbench.app:main"
-
-   Use `[project.scripts]` during stabilization so console diagnostics and tracebacks remain visible. Do not use `[project.gui-scripts]` in Sprint 1; it may be reconsidered after the GUI is stable.
-2. Keep `gui.pyxcybsim_workbench.app:main` as the entrypoint unless inspection shows a better already-existing entrypoint.
-3. Add minimal `argparse` support in `app.main()` so these options are safe:
-   - `--help`: print help and exit without launching Qt.
-   - `--project-root`: choose the project root passed to `run()`.
-   - `--version`: print version and exit without launching Qt.
-   - `--no-splash`: launch without splash.
-4. Do not add repository-local launchers in Sprint 1 unless explicitly requested after the installed command works. If later added, use `scripts/pyxcybsim-workbench.ps1`, `scripts/pyxcybsim-workbench.bat`, or the same names under `tools/launchers/`; never place launchers under `tools/agent/`, which is reserved for canonical validation and agent wrappers.
-5. Guard project-tree selection so root/non-artifact/missing-path selections cannot call artifact opening logic or crash.
-6. Do not implement the full hierarchical root/folder/artifact tree in Sprint 1. Preserve that work for Phase 2.
-7. Ensure artifact leaves still carry stable path/kind/status/editable/source roles.
-8. Ensure `.py` and `.experimentspec` artifact selections open or plan the Source dock preview through existing source-editor planning.
-9. Keep external editor behavior as planning only unless this sprint explicitly adds a safe launch adapter.
-10. Add or update focused tests for import/entrypoint metadata and selection-role behavior. If Qt offscreen is unreliable, keep Qt tests skipped with a clear environment reason and rely on the manual checklist for visual evidence.
-
-Validation:
-First verify import origin:
-
-conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
-
-Then run/update editable install if packaging changed:
-
-conda run --no-capture-output -n om_env python tools/agent/install_editable.py --no-deps
-
-Validate the installed command without launching the GUI:
-
-conda run --no-capture-output -n om_env pyxcybsim-workbench --help
-
-Run focused tests:
-
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_external_editor_service.py
-
-Run static hygiene:
-
-git diff --check -- pyproject.toml gui/pyxcybsim_workbench/app.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/project_tree.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_external_editor_service.py
-
-Manual smoke:
-Run the checklist in `doc/pyxcybsim_workbench_ux_stabilization_backlog.md` at least through launch, root selection, `.experimentspec` click, `.py` click, and close.
-
-Sprint 1 is not complete unless you report:
-- exact launch command used;
-- whether the Workbench window opened;
-- whether selecting the root node avoids traceback;
-- whether clicking a `.experimentspec` opens or plans a source preview;
-- whether clicking a `.py` opens or plans a source preview;
-- whether the Workbench closes cleanly;
-- any skipped smoke items and why.
-
-Completion report:
-Report files inspected, files changed, affected layer, exact commands, exit codes, log paths if generated, validation result, manual smoke result, skipped checks, and unresolved risks.
-```
+Phase 1 is complete. User confirmation is required before Phase 2 starts because the active execution mode is `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

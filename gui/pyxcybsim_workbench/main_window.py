@@ -28,8 +28,6 @@ def create_main_window(
     from .widgets.model_workspace import create_model_workspace
     from .widgets.monitor_workspace import create_monitor_workspace
     from .widgets.project_tree import (
-        ARTIFACT_PATH_ROLE,
-        SOURCE_STATUS_ROLE,
         create_project_tree,
     )
     from .widgets.source_editor import create_source_editor_placeholder
@@ -121,6 +119,7 @@ def _connect_project_tree_selection(
     project_root: str | Path | None,
     window: Any,
 ) -> None:
+    from .widgets.project_tree import SOURCE_STATUS_ROLE, artifact_path_from_item
     from .widgets.source_editor import create_source_editor_for_path
 
     open_external_action = actions.get("open_external")
@@ -134,18 +133,13 @@ def _connect_project_tree_selection(
         return Path(path_text)
 
     def on_current_item_changed(item: Any, _previous: Any) -> None:
-        if item is None:
+        path = artifact_path_from_item(item)
+        if path is None:
             if open_external_action is not None:
                 open_external_action.setEnabled(False)
                 open_external_action.setData(None)
+            window.statusBar().showMessage("No artifact selected")
             return
-        path_text = item.data(0, ARTIFACT_PATH_ROLE)
-        if not path_text:
-            if open_external_action is not None:
-                open_external_action.setEnabled(False)
-                open_external_action.setData(None)
-            return
-        path = Path(path_text)
         source_dock.setWidget(create_source_editor_for_path(path, project_root=project_root))
         if open_external_action is not None:
             open_external_action.setEnabled(True)

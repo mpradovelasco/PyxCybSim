@@ -1,5 +1,7 @@
 import importlib
 import importlib.util
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -12,6 +14,17 @@ pytestmark = pytest.mark.sandbox
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _run_import_boundary_probe(code: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=ROOT,
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
 
 
 def test_non_qt_services_import_without_gui_launch() -> None:
@@ -106,6 +119,146 @@ def test_optional_gui_extra_is_not_base_dependency() -> None:
 
     assert not any("PySide6" in dependency for dependency in dependencies)
     assert any("PySide6" in dependency for dependency in optional["gui"])
+
+
+def test_workbench_console_script_entrypoint_is_declared() -> None:
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+    assert data["project"]["scripts"]["pyxcybsim-workbench"] == (
+        "gui.pyxcybsim_workbench.app:main"
+    )
+
+
+def test_workbench_help_does_not_require_qt(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(app, "is_qt_available", lambda: False)
+
+    assert app.main(["--help"]) == 0
+
+    captured = capsys.readouterr()
+    assert "pyxcybsim-workbench" in captured.out
+    assert "--project-root" in captured.out
+    assert "--no-splash" in captured.out
+
+
+def test_workbench_help_does_not_import_gui_or_generation_packages() -> None:
+    result = _run_import_boundary_probe(
+        "\n".join(
+            [
+                "import sys",
+                "from gui.pyxcybsim_workbench import app",
+                "exit_code = app.main(['--help'])",
+                "blocked = [",
+                "    name for name in (",
+                "        'gui.pyxcybsim_workbench.widgets',",
+                "        'gui.pyxcybsim_workbench.widgets.splash',",
+                "        'gui.pyxcybsim_workbench.services.experiment_generation_service',",
+                "        'scripts',",
+                "        'scripts.experimentspec_generate',",
+                "    )",
+                "    if name in sys.modules",
+                "]",
+                "print('exit_code=', exit_code)",
+                "print('blocked=', blocked)",
+                "raise SystemExit(0 if exit_code == 0 and not blocked else 1)",
+            ]
+        )
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_workbench_version_does_not_require_qt(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(app, "is_qt_available", lambda: False)
+
+    assert app.main(["--version"]) == 0
+
+    captured = capsys.readouterr()
+    assert "pyxcybsim-workbench" in captured.out
+
+
+def test_splash_import_does_not_import_all_widgets_or_generation_services() -> None:
+    result = _run_import_boundary_probe(
+        "\n".join(
+            [
+                "import importlib",
+                "import sys",
+                "importlib.import_module('gui.pyxcybsim_workbench.widgets.splash')",
+                "blocked = [",
+                "    name for name in (",
+                "        'gui.pyxcybsim_workbench.widgets.declarative_creation_dialogs',",
+                "        'gui.pyxcybsim_workbench.services.experiment_generation_service',",
+                "        'scripts',",
+                "        'scripts.experimentspec_generate',",
+                "    )",
+                "    if name in sys.modules",
+                "]",
+                "print('blocked=', blocked)",
+                "raise SystemExit(0 if not blocked else 1)",
+            ]
+        )
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_services_package_import_is_lightweight() -> None:
+    result = _run_import_boundary_probe(
+        "\n".join(
+            [
+                "import importlib",
+                "import sys",
+                "services = importlib.import_module('gui.pyxcybsim_workbench.services')",
+                "blocked = [",
+                "    name for name in (",
+                "        'gui.pyxcybsim_workbench.services.experiment_generation_service',",
+                "        'gui.pyxcybsim_workbench.services.experiment_execution_service',",
+                "        'gui.pyxcybsim_workbench.services.external_runtime_service',",
+                "        'scripts',",
+                "        'scripts.experimentspec_generate',",
+                "    )",
+                "    if name in sys.modules",
+                "]",
+                "legacy = getattr(services, 'ArtifactRegistry')",
+                "print('blocked=', blocked)",
+                "print('legacy=', legacy.__name__)",
+                "raise SystemExit(0 if not blocked and legacy.__name__ == 'ArtifactRegistry' else 1)",
+            ]
+        )
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_experiment_generation_service_import_does_not_import_scripts_package() -> None:
+    result = _run_import_boundary_probe(
+        "\n".join(
+            [
+                "import importlib",
+                "import sys",
+                "importlib.import_module(",
+                "    'gui.pyxcybsim_workbench.services.experiment_generation_service'",
+                ")",
+                "blocked = [",
+                "    name for name in (",
+                "        'scripts',",
+                "        'scripts.experimentspec_generate',",
+                "        'scripts.experimentspec_generate_real_driver',",
+                "    )",
+                "    if name in sys.modules",
+                "]",
+                "print('blocked=', blocked)",
+                "raise SystemExit(0 if not blocked else 1)",
+            ]
+        )
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_settings_remain_non_qt() -> None:

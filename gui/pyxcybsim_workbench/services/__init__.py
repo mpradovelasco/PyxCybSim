@@ -1,167 +1,96 @@
-"""Non-Qt services for the PyxCybSim Workbench."""
+"""Non-Qt services for the PyxCybSim Workbench.
 
-from .artifact_registry import ArtifactKind, ArtifactRecord, ArtifactRegistry, classify_artifact
-from .declarative_creation_service import (
-    draft_experiment_spec,
-    draft_model_spec,
-    render_experiment_spec_draft,
-    render_model_spec_draft,
-    write_declarative_source,
-)
-from .declarative_language_service import (
-    analyze_declarative_source_text,
-    complete_declarative_source,
-    detect_declarative_source_kind,
-    list_declarative_snippets,
-)
-from .experimentspec_service import (
-    ExperimentSpecAnalysis,
-    ExperimentSpecSummary,
-    analyze_experiment_spec_file,
-    analyze_experiment_spec_text,
-)
-from .experiment_generation_service import (
-    classify_generated_experiment_artifact_status,
-    generate_experiment_runner,
-    plan_experiment_runner_generation,
-    summarize_experiment_generation_result,
-)
-from .experiment_execution_service import run_internal_experiment_spec
-from .external_runtime_service import (
-    ExternalRuntimePreflightRequest,
-    build_external_runtime_preflight_request,
-    summarize_external_runtime_preflight_request,
-)
-from .external_simulation_builder_service import (
-    build_external_request_preview,
-    build_external_simulation_builder_widget_plan,
-    draft_external_simulation_builder_source,
-    generate_external_simulation_builder_script,
-    plan_external_simulation_builder_generation,
-    summarize_external_simulation_builder_generation_result,
-)
-from .llm_assist_service import (
-    build_llm_preflight_request,
-    build_llm_prompt_bundle,
-    plan_llm_draft,
-    select_llm_prompt_paths_for_artifact,
-    summarize_llm_prompt_bundle,
-)
-from .model_generation_service import (
-    classify_generated_model_status,
-    generate_model_from_spec,
-    plan_model_generation,
-    summarize_model_generation_result,
-)
-from .notebook_generation_service import (
-    generate_experiment_notebook,
-    plan_experiment_notebook_generation,
-)
-from .modelspec_service import (
-    ModelSpecAnalysis,
-    ModelSpecSummary,
-    analyze_model_spec_file,
-    analyze_model_spec_text,
-)
-from .plot_service import (
-    build_monitor_plot_plan,
-    classify_plot_figure_status,
-    plan_plot_recipe_for_artifact,
-    summarize_plot_recipe,
-    write_plot_figure,
-)
-from .plugin_registry import (
-    build_builtin_tool_registry,
-    plan_tools_for_artifact,
-    register_workbench_tool,
-    summarize_tool_plan,
-    summarize_tool_registry,
-)
-from .project_service import ProjectContext, ProjectRootNotFoundError, find_project_root
-from .result_artifact_service import (
-    describe_table_artifact_table,
-    index_experiment_result_artifacts,
-    summarize_experiment_run_result,
-)
-from .simulation_builder_generation_service import (
-    classify_generated_simulation_builder_status,
-    generate_internal_simulation_builder_script,
-    plan_internal_simulation_builder_generation,
-    summarize_simulation_builder_generation_result,
-)
-from .omedit_service import OMEditOpenRequest, build_omedit_open_request
-from .source_status import SourceStatus, SourceStatusInfo, classify_source_status
+Import service modules directly for new code. Package-level names are resolved
+lazily for compatibility so startup does not import generation or runtime tools.
+"""
 
-__all__ = [
-    "ArtifactKind",
-    "ArtifactRecord",
-    "ArtifactRegistry",
-    "ExperimentSpecAnalysis",
-    "ExperimentSpecSummary",
-    "ExternalRuntimePreflightRequest",
-    "ModelSpecAnalysis",
-    "ModelSpecSummary",
-    "OMEditOpenRequest",
-    "ProjectContext",
-    "ProjectRootNotFoundError",
-    "SourceStatus",
-    "SourceStatusInfo",
-    "analyze_experiment_spec_file",
-    "analyze_experiment_spec_text",
-    "analyze_declarative_source_text",
-    "analyze_model_spec_file",
-    "analyze_model_spec_text",
-    "classify_artifact",
-    "classify_generated_experiment_artifact_status",
-    "classify_generated_model_status",
-    "classify_generated_simulation_builder_status",
-    "classify_source_status",
-    "complete_declarative_source",
-    "build_external_request_preview",
-    "build_external_runtime_preflight_request",
-    "build_external_simulation_builder_widget_plan",
-    "build_builtin_tool_registry",
-    "build_llm_preflight_request",
-    "build_llm_prompt_bundle",
-    "build_monitor_plot_plan",
-    "build_omedit_open_request",
-    "classify_plot_figure_status",
-    "describe_table_artifact_table",
-    "detect_declarative_source_kind",
-    "draft_experiment_spec",
-    "draft_external_simulation_builder_source",
-    "draft_model_spec",
-    "find_project_root",
-    "generate_experiment_notebook",
-    "generate_experiment_runner",
-    "generate_external_simulation_builder_script",
-    "generate_internal_simulation_builder_script",
-    "generate_model_from_spec",
-    "index_experiment_result_artifacts",
-    "list_declarative_snippets",
-    "plan_llm_draft",
-    "plan_experiment_notebook_generation",
-    "plan_experiment_runner_generation",
-    "plan_external_simulation_builder_generation",
-    "plan_tools_for_artifact",
-    "plan_internal_simulation_builder_generation",
-    "plan_model_generation",
-    "plan_plot_recipe_for_artifact",
-    "render_experiment_spec_draft",
-    "render_model_spec_draft",
-    "register_workbench_tool",
-    "run_internal_experiment_spec",
-    "select_llm_prompt_paths_for_artifact",
-    "summarize_experiment_generation_result",
-    "summarize_external_runtime_preflight_request",
-    "summarize_external_simulation_builder_generation_result",
-    "summarize_llm_prompt_bundle",
-    "summarize_tool_plan",
-    "summarize_tool_registry",
-    "summarize_simulation_builder_generation_result",
-    "summarize_model_generation_result",
-    "summarize_experiment_run_result",
-    "summarize_plot_recipe",
-    "write_plot_figure",
-    "write_declarative_source",
-]
+from __future__ import annotations
+
+import importlib
+from typing import Any
+
+_EXPORTS: dict[str, str] = {
+    "ArtifactKind": "artifact_registry",
+    "ArtifactRecord": "artifact_registry",
+    "ArtifactRegistry": "artifact_registry",
+    "ExperimentSpecAnalysis": "experimentspec_service",
+    "ExperimentSpecSummary": "experimentspec_service",
+    "ExternalRuntimePreflightRequest": "external_runtime_service",
+    "ModelSpecAnalysis": "modelspec_service",
+    "ModelSpecSummary": "modelspec_service",
+    "OMEditOpenRequest": "omedit_service",
+    "ProjectContext": "project_service",
+    "ProjectRootNotFoundError": "project_service",
+    "SourceStatus": "source_status",
+    "SourceStatusInfo": "source_status",
+    "analyze_declarative_source_text": "declarative_language_service",
+    "analyze_experiment_spec_file": "experimentspec_service",
+    "analyze_experiment_spec_text": "experimentspec_service",
+    "analyze_model_spec_file": "modelspec_service",
+    "analyze_model_spec_text": "modelspec_service",
+    "build_builtin_tool_registry": "plugin_registry",
+    "build_external_request_preview": "external_simulation_builder_service",
+    "build_external_runtime_preflight_request": "external_runtime_service",
+    "build_external_simulation_builder_widget_plan": "external_simulation_builder_service",
+    "build_llm_preflight_request": "llm_assist_service",
+    "build_llm_prompt_bundle": "llm_assist_service",
+    "build_monitor_plot_plan": "plot_service",
+    "build_omedit_open_request": "omedit_service",
+    "classify_artifact": "artifact_registry",
+    "classify_generated_experiment_artifact_status": "experiment_generation_service",
+    "classify_generated_model_status": "model_generation_service",
+    "classify_generated_simulation_builder_status": "simulation_builder_generation_service",
+    "classify_plot_figure_status": "plot_service",
+    "classify_source_status": "source_status",
+    "complete_declarative_source": "declarative_language_service",
+    "describe_table_artifact_table": "result_artifact_service",
+    "detect_declarative_source_kind": "declarative_language_service",
+    "draft_experiment_spec": "declarative_creation_service",
+    "draft_external_simulation_builder_source": "external_simulation_builder_service",
+    "draft_model_spec": "declarative_creation_service",
+    "find_project_root": "project_service",
+    "generate_experiment_notebook": "notebook_generation_service",
+    "generate_experiment_runner": "experiment_generation_service",
+    "generate_external_simulation_builder_script": "external_simulation_builder_service",
+    "generate_internal_simulation_builder_script": "simulation_builder_generation_service",
+    "generate_model_from_spec": "model_generation_service",
+    "index_experiment_result_artifacts": "result_artifact_service",
+    "list_declarative_snippets": "declarative_language_service",
+    "plan_experiment_notebook_generation": "notebook_generation_service",
+    "plan_experiment_runner_generation": "experiment_generation_service",
+    "plan_external_simulation_builder_generation": "external_simulation_builder_service",
+    "plan_internal_simulation_builder_generation": "simulation_builder_generation_service",
+    "plan_llm_draft": "llm_assist_service",
+    "plan_model_generation": "model_generation_service",
+    "plan_plot_recipe_for_artifact": "plot_service",
+    "plan_tools_for_artifact": "plugin_registry",
+    "register_workbench_tool": "plugin_registry",
+    "run_internal_experiment_spec": "experiment_execution_service",
+    "select_llm_prompt_paths_for_artifact": "llm_assist_service",
+    "summarize_experiment_generation_result": "experiment_generation_service",
+    "summarize_experiment_run_result": "result_artifact_service",
+    "summarize_external_runtime_preflight_request": "external_runtime_service",
+    "summarize_external_simulation_builder_generation_result": "external_simulation_builder_service",
+    "summarize_llm_prompt_bundle": "llm_assist_service",
+    "summarize_model_generation_result": "model_generation_service",
+    "summarize_plot_recipe": "plot_service",
+    "summarize_simulation_builder_generation_result": "simulation_builder_generation_service",
+    "summarize_tool_plan": "plugin_registry",
+    "summarize_tool_registry": "plugin_registry",
+    "write_declarative_source": "declarative_creation_service",
+    "write_plot_figure": "plot_service",
+}
+
+__all__ = sorted(_EXPORTS)
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve legacy package-level service exports without eager imports."""
+
+    module_name = _EXPORTS.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module = importlib.import_module(f"{__name__}.{module_name}")
+    value = getattr(module, name)
+    globals()[name] = value
+    return value

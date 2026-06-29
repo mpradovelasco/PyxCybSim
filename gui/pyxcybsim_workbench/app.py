@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
 import importlib
+import importlib.metadata
 import importlib.util
 import sys
 from collections.abc import Sequence
@@ -67,13 +69,16 @@ def run(
     *,
     settings: WorkbenchSettings | None = None,
     project_root: str | Path | None = None,
+    no_splash: bool = False,
 ) -> int:
     """Launch the Workbench shell and enter the Qt event loop."""
 
     app = create_application(argv)
-    from .widgets.splash import create_splash_screen
+    splash = None
+    if not no_splash:
+        from .widgets.splash import create_splash_screen
 
-    splash = create_splash_screen(settings=settings)
+        splash = create_splash_screen(settings=settings)
     if splash is not None:
         splash.show()
         app.processEvents()
@@ -88,11 +93,53 @@ def run(
 def main(argv: Sequence[str] | None = None) -> int:
     """Console-script compatible entrypoint."""
 
+    args = list(sys.argv[1:] if argv is None else argv)
+    parser = _build_arg_parser()
     try:
-        return run(sys.argv if argv is None else argv)
+        parsed = parser.parse_args(args)
+    except SystemExit as exc:
+        return int(exc.code or 0)
+
+    try:
+        return run(
+            ["pyxcybsim-workbench", *args],
+            project_root=parsed.project_root,
+            no_splash=parsed.no_splash,
+        )
     except MissingGuiRuntimeError as exc:
         print(str(exc), file=sys.stderr)
         return 2
+
+
+def _build_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="pyxcybsim-workbench",
+        description="Launch the PyxCybSim Workbench GUI.",
+    )
+    parser.add_argument(
+        "--project-root",
+        type=Path,
+        default=Path.cwd(),
+        help="Project root to open. Defaults to the current working directory.",
+    )
+    parser.add_argument(
+        "--no-splash",
+        action="store_true",
+        help="Launch the Workbench without showing a splash screen.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {_package_version()}",
+    )
+    return parser
+
+
+def _package_version() -> str:
+    try:
+        return importlib.metadata.version("PyxCybSim")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
 
 
 __all__ = [

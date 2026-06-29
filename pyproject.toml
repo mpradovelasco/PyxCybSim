@@ -21,6 +21,9 @@ dependencies = [
   "pydantic",
 ]
 
+[project.scripts]
+pyxcybsim-workbench = "gui.pyxcybsim_workbench.app:main"
+
 [project.optional-dependencies]
 # Matches your om_env.yml content, but keeps non-library tooling optional.
 jupyter = ["jupyterlab", "ipykernel", "widgetsnbextension", "jupyterlab_widgets"]

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
+import sys
 from pathlib import Path
-
-from scripts import experimentspec_generate, experimentspec_generate_real_driver
+from types import ModuleType
 
 from ..viewmodels.diagnostics import (
     DiagnosticStage,
@@ -23,6 +24,8 @@ from ..viewmodels.experiment_generation import (
     GeneratedExperimentArtifactStatus,
 )
 from .experimentspec_service import analyze_experiment_spec_file
+
+_GENERATOR_MODULE_CACHE: dict[str, ModuleType] = {}
 
 
 def plan_experiment_runner_generation(
@@ -284,17 +287,66 @@ def _run_runner_generator(
 ) -> ExperimentGenerationResult:
     path = Path(request.path)
     args = _runner_args(request, dry_run=dry_run)
-    module = (
-        experimentspec_generate_real_driver
-        if request.runner_kind is ExperimentRunnerKind.EXTERNAL_REAL_DRIVER
-        else experimentspec_generate
-    )
+    try:
+        main_func = _load_runner_generator_main(request.runner_kind)
+    except Exception as exc:  # pragma: no cover - defensive import boundary
+        diagnostic = diagnostic_from_exception(
+            exc,
+            stage=DiagnosticStage.INTERNAL,
+            source_name=str(path),
+        )
+        return ExperimentGenerationResult(
+            requested_path=path,
+            status=ExperimentGenerationActionStatus.FAILED,
+            failure_kind=ExperimentGenerationFailureKind.INTERNAL,
+            message=str(exc),
+            diagnostics=(diagnostic,),
+        )
     return _run_script_main(
-        module.main,
+        main_func,
         args=args,
         requested_path=path,
         dry_run=dry_run,
     )
+
+
+def _load_runner_generator_main(kind: ExperimentRunnerKind):
+    module_stem = (
+        "experimentspec_generate_real_driver"
+        if kind is ExperimentRunnerKind.EXTERNAL_REAL_DRIVER
+        else "experimentspec_generate"
+    )
+    module = _load_repo_script_module(module_stem)
+    main_func = getattr(module, "main", None)
+    if main_func is None:
+        raise ImportError(f"script module {module_stem!r} does not define main()")
+    return main_func
+
+
+def _load_repo_script_module(module_stem: str) -> ModuleType:
+    cached = _GENERATOR_MODULE_CACHE.get(module_stem)
+    if cached is not None:
+        return cached
+
+    repo_root = Path(__file__).resolve().parents[3]
+    script_path = repo_root / "scripts" / f"{module_stem}.py"
+    if not script_path.exists():
+        raise ImportError(f"could not locate generator script: {script_path}")
+
+    module_name = f"_pyxcybsim_workbench_scripts.{module_stem}"
+    spec = importlib.util.spec_from_file_location(module_name, script_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"could not load generator script: {script_path}")
+
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(module_name, None)
+        raise
+    _GENERATOR_MODULE_CACHE[module_stem] = module
+    return module
 
 
 def _runner_args(request: ExperimentGenerationRequest, *, dry_run: bool) -> list[str]:

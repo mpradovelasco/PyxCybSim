@@ -16,6 +16,10 @@ ARTIFACT_KIND_ROLE = 0x0101
 SOURCE_STATUS_ROLE = 0x0102
 EDITABLE_SOURCE_ROLE = 0x0103
 SOURCE_PATH_ROLE = 0x0104
+NODE_KIND_ROLE = 0x0105
+
+NODE_KIND_PROJECT = "project"
+NODE_KIND_ARTIFACT = "artifact"
 
 
 _SOURCE_STATUS_LABELS = {
@@ -76,6 +80,19 @@ def source_status_label(info: SourceStatusInfo) -> str:
     return _SOURCE_STATUS_LABELS.get(info.status, SourceStatus.UNKNOWN.value)
 
 
+def artifact_path_from_item(item: Any) -> Path | None:
+    """Return the artifact path for a leaf item, or ``None`` for non-artifact rows."""
+
+    if item is None:
+        return None
+    if item.data(0, NODE_KIND_ROLE) != NODE_KIND_ARTIFACT:
+        return None
+    path_text = item.data(0, ARTIFACT_PATH_ROLE)
+    if not path_text:
+        return None
+    return Path(path_text)
+
+
 def create_project_tree(
     *,
     project_root: str | Path | None = None,
@@ -91,9 +108,11 @@ def create_project_tree(
     tree.setHeaderLabels(["Artifact", "Kind", "Status"])
     root_label = "Project" if project_root is None else Path(project_root).name
     root_item = QTreeWidgetItem([root_label, "project", ""])
+    root_item.setData(0, NODE_KIND_ROLE, NODE_KIND_PROJECT)
     tree.addTopLevelItem(root_item)
     for row in build_project_tree_rows(project_root=project_root, records=records):
         item = QTreeWidgetItem([row.relative_path.as_posix(), row.kind.value, row.status_label])
+        item.setData(0, NODE_KIND_ROLE, NODE_KIND_ARTIFACT)
         item.setData(0, ARTIFACT_PATH_ROLE, str(row.path))
         item.setData(0, ARTIFACT_KIND_ROLE, row.kind.value)
         item.setData(0, SOURCE_STATUS_ROLE, row.source_status.status.value)

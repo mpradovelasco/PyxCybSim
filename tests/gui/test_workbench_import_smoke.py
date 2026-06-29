@@ -22,12 +22,14 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.project_service",
         "gui.pyxcybsim_workbench.services.artifact_registry",
         "gui.pyxcybsim_workbench.services.declarative_creation_service",
+        "gui.pyxcybsim_workbench.services.declarative_language_service",
         "gui.pyxcybsim_workbench.services.source_status",
         "gui.pyxcybsim_workbench.services.modelspec_service",
         "gui.pyxcybsim_workbench.services.experimentspec_service",
         "gui.pyxcybsim_workbench.services.simulation_builder_schema",
         "gui.pyxcybsim_workbench.viewmodels",
         "gui.pyxcybsim_workbench.viewmodels.declarative_creation",
+        "gui.pyxcybsim_workbench.viewmodels.declarative_language",
     ]
 
     for module in modules:

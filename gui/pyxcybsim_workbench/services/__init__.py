@@ -8,6 +8,12 @@ from .declarative_creation_service import (
     render_model_spec_draft,
     write_declarative_source,
 )
+from .declarative_language_service import (
+    analyze_declarative_source_text,
+    complete_declarative_source,
+    detect_declarative_source_kind,
+    list_declarative_snippets,
+)
 from .experimentspec_service import (
     ExperimentSpecAnalysis,
     ExperimentSpecSummary,
@@ -37,13 +43,17 @@ __all__ = [
     "SourceStatusInfo",
     "analyze_experiment_spec_file",
     "analyze_experiment_spec_text",
+    "analyze_declarative_source_text",
     "analyze_model_spec_file",
     "analyze_model_spec_text",
     "classify_artifact",
     "classify_source_status",
+    "complete_declarative_source",
+    "detect_declarative_source_kind",
     "draft_experiment_spec",
     "draft_model_spec",
     "find_project_root",
+    "list_declarative_snippets",
     "render_experiment_spec_draft",
     "render_model_spec_draft",
     "write_declarative_source",

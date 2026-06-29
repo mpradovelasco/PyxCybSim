@@ -11,9 +11,9 @@ This document replaces the earlier preliminary meta-roadmap. It is intentionally
 
 ## 1. Roadmap status
 
-**Current roadmap phase:** Phase 6 completed for declarative source draft services and creation dialog adapters.
-**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6.
-**Next implementation phase:** Phase 7 - Declarative autocomplete Stage A/B.
+**Current roadmap phase:** Phase 7 completed for declarative language assistance Stage A/B.
+**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7.
+**Next implementation phase:** Phase 8 - Internal `.experimentspec` execution and Monitor MVP.
 **Default execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.  
 **Executor prompt:** `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 
@@ -1437,6 +1437,95 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 **Exclusions:** no full LSP, no semantic completion unless cheap.  
 **Dependencies:** Phase 2 and Phase 5.
 
+**Phase 7 closeout:**
+
+- Status: completed on 2026-06-29.
+- Files inspected:
+  - `AGENTS.md`
+  - `.github/copilot-instructions.md`
+  - `.github/prompts/action-execute-roadmap-phases.prompt.md`
+  - `doc/guia_operativa_agentes_pyxcybsim.md`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+  - `gui/pyxcybsim_workbench/services/declarative_creation_service.py`
+  - `gui/pyxcybsim_workbench/services/modelspec_service.py`
+  - `gui/pyxcybsim_workbench/services/experimentspec_service.py`
+  - `gui/pyxcybsim_workbench/services/__init__.py`
+  - `gui/pyxcybsim_workbench/viewmodels/diagnostics.py`
+  - `gui/pyxcybsim_workbench/viewmodels/__init__.py`
+  - `gui/pyxcybsim_workbench/widgets/source_editor.py`
+  - `gui/pyxcybsim_workbench/widgets/__init__.py`
+  - `core/models_py/model_specs/two_comp_depot.modelspec`
+  - `core/models_py/model_specs/simple_tmdd_hybrid.modelspec`
+  - `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`
+  - model-spec and experiment-spec parser section definitions
+  - `tests/gui/test_workbench_declarative_creation.py`
+  - `tests/gui/test_workbench_declarative_services.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - `tools/agent/run_tests.py`
+- Files changed:
+  - `gui/pyxcybsim_workbench/services/__init__.py`
+  - `gui/pyxcybsim_workbench/services/declarative_language_service.py`
+  - `gui/pyxcybsim_workbench/viewmodels/__init__.py`
+  - `gui/pyxcybsim_workbench/viewmodels/declarative_language.py`
+  - `gui/pyxcybsim_workbench/widgets/source_editor.py`
+  - `tests/gui/test_workbench_declarative_language_service.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+- Design decisions:
+  - language assistance is a non-Qt service with DTOs for source kind, snippets, completion requests/items/responses, and diagnostic responses;
+  - snippets are static and reuse the Phase 6 declarative draft renderers;
+  - completions are conservative section/block keyword candidates, filtered only by source kind and current line prefix;
+  - diagnostics are delegated to the Phase 2 `.modelspec` and `.experimentspec` analysis services;
+  - `source_editor.py` exposes only plan/widget properties for declarative language kind and assistance availability; no popup UI, QScintilla, WebEngine, or LSP was introduced.
+- Preserved contracts:
+  - no Python generation, lowering, simulation execution, notebook generation, database access, LLM integration, external runtime handling, dependency change, or parser rewrite;
+  - parser/validator services remain the diagnostic authority;
+  - model-bound validation remains opt-in for `.experimentspec` diagnostics.
+- Validation:
+  - Import-origin command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+    ```
+
+    Exit code: `0`.
+
+  - Focused declarative language command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_declarative_language_service.py
+    ```
+
+    Exit code: `0`.
+
+    Log:
+
+    ```text
+    notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_declarative_language_service.py_092804.log
+    ```
+
+  - Import-boundary smoke command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py
+    ```
+
+    Exit code: `0`.
+
+    Log:
+
+    ```text
+    notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_092836.log
+    ```
+
+- Skipped checks:
+  - no GUI event-loop launch, interactive editor popup QA, QScintilla/WebEngine evaluation, LSP behavior, model-bound validation by default, code generation, execution, notebooks, external runtime, database, or LLM provider call was relevant to this phase.
+- Known risks:
+  - completions are intentionally static and do not enumerate live model symbols, imported model contracts, or full parser grammar;
+  - source editor integration is a plan/property marker only; actual completion UI remains deferred;
+  - static snippets follow Phase 6 minimal drafts and may need richer templates as authoring workflows mature.
+- Next phase: Phase 8 - Internal `.experimentspec` execution and Monitor MVP.
+
 ---
 
 ### Phase 8 - Internal `.experimentspec` execution and Monitor MVP
@@ -1799,7 +1888,7 @@ Each area must receive its own `action-plan-roadmap` phase plan before implement
 
 ## 17. Recommended next implementation phase
 
-Continue with **Phase 7 - Declarative autocomplete Stage A/B**.
+Continue with **Phase 8 - Internal `.experimentspec` execution and Monitor MVP**.
 
 Reasons:
 
@@ -1809,11 +1898,12 @@ Reasons:
 - Phase 4 added the optional PySide6 shell and placeholder dock layout.
 - Phase 5 connected artifact registry/source status to the shell and source-opening workflows without validating, executing, or generating artifacts.
 - Phase 6 added the first standard-mode source creation workflow, with non-Qt draft services, save-as protection, source preview, and optional PySide6 dialog adapters.
-- Phase 7 can now add low-risk DSL authoring assistance on top of existing parser diagnostics and source preview/editor adapters without committing to full LSP or QScintilla/WebEngine integration.
+- Phase 7 added low-risk DSL authoring assistance on top of existing parser diagnostics and source preview/editor adapters without committing to full LSP or QScintilla/WebEngine integration.
+- Phase 8 can now connect explicit internal `.experimentspec` execution to Workbench services and Monitor-facing result summaries while preserving the core execution, dataset, metric, and summary layers as the authority.
 
 ---
 
-## 18. Ready-to-use Phase 7 implementation prompt
+## 18. Ready-to-use Phase 8 implementation prompt
 
 ```text
 Read and follow:
@@ -1825,33 +1915,35 @@ Read and follow:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Task:
-Implement Phase 7 of the PyxCybSim Workbench roadmap: Declarative autocomplete Stage A/B.
+Implement Phase 8 of the PyxCybSim Workbench roadmap: Internal `.experimentspec` execution and Monitor MVP.
 
 Task classification:
-Implementation, limited to a non-Qt declarative language-assistance service for `.modelspec` and `.experimentspec` authoring, plus optional lightweight integration with the existing source editor. Do not implement Python code generation, execution, notebooks, database, LLM, external runtime handling, QScintilla/WebEngine adoption, full LSP behavior, semantic model introspection, or scientific runtime behavior.
+Implementation, limited to explicit execution of valid internal `.experimentspec` sources through existing core experiment-spec APIs, plus non-Qt result viewmodels and minimal optional Monitor adapters. Do not implement external Modelica/FMU execution, notebook generation, Python runner generation, model generation, database, LLM, plot builder, background job scheduling, or new scientific runtime behavior.
 
 Affected layer:
-GUI services, viewmodels/widgets, and declarative editor assistance. Existing non-Qt services must remain importable without PySide6, and widgets must delegate parsing/diagnostics to services rather than implementing DSL semantics.
+GUI services, result viewmodels, and Monitor-facing adapters over the existing internal experiment-spec execution layer. Existing non-Qt services must remain importable without PySide6, and widgets must not compute datasets, metrics, summaries, or simulation results.
 
 Source-of-truth artifacts:
 - This roadmap document.
 - Existing project files on disk.
-- `.modelspec` and `.experimentspec` sources remain authoritative declarative sources.
-- Existing model-spec and experiment-spec parser/validator services remain the authority for diagnostics.
+- `.experimentspec` sources remain authoritative declarative experiment sources.
+- Existing experiment-spec parser, validator, model-binding, lowering, execution, dataset, metric, and summary services remain the authority for scientific behavior.
 - Generated Python/notebooks remain derived artifacts and must not be generated or edited in this phase.
-- `*.simulationbuilder.json` remains authoritative for advanced builder workflows, but builder authoring is not part of this phase.
+- `*.simulationbuilder.json` remains authoritative for advanced builder workflows, but builder execution is not part of this phase.
 
 Generated or derived artifacts:
-None. This phase must not generate Python, notebooks, datasets, metrics, summaries, FMUs, external artifacts, database records, or GUI resource binaries.
+No Python, notebook, FMU, external, database, or GUI resource artifacts. Internal execution may return in-memory result, dataset, metric, and summary artifacts produced by existing core APIs; this phase must not invent or recompute them in GUI code.
 
 Editable files:
-- gui/pyxcybsim_workbench/services/declarative_language_service.py
+- gui/pyxcybsim_workbench/services/experiment_execution_service.py
+- gui/pyxcybsim_workbench/services/result_artifact_service.py
 - gui/pyxcybsim_workbench/services/__init__.py
-- gui/pyxcybsim_workbench/viewmodels/declarative_language.py
+- gui/pyxcybsim_workbench/viewmodels/execution.py
+- gui/pyxcybsim_workbench/viewmodels/results.py
 - gui/pyxcybsim_workbench/viewmodels/__init__.py
-- gui/pyxcybsim_workbench/widgets/source_editor.py
-- gui/pyxcybsim_workbench/widgets/__init__.py
-- tests/gui/test_workbench_declarative_language_service.py
+- gui/pyxcybsim_workbench/widgets/monitor_workspace.py
+- tests/gui/test_workbench_execution_service.py
+- tests/gui/test_workbench_result_artifacts.py
 - tests/gui/test_workbench_import_smoke.py
 - doc/pyxcybsim_gui_workbench_meta_roadmap.md
 
@@ -1869,11 +1961,13 @@ Read-only context files:
 - gui/pyxcybsim_workbench/actions.py
 - gui/pyxcybsim_workbench/main_window.py
 - gui/pyxcybsim_workbench/services/declarative_creation_service.py
+- gui/pyxcybsim_workbench/services/declarative_language_service.py
 - gui/pyxcybsim_workbench/services/modelspec_service.py
 - gui/pyxcybsim_workbench/services/experimentspec_service.py
 - gui/pyxcybsim_workbench/services/artifact_registry.py
 - gui/pyxcybsim_workbench/services/source_status.py
 - gui/pyxcybsim_workbench/services/project_service.py
+- gui/pyxcybsim_workbench/viewmodels/declarative_language.py
 - gui/pyxcybsim_workbench/viewmodels/diagnostics.py
 - gui/pyxcybsim_workbench/widgets/project_tree.py
 - gui/pyxcybsim_workbench/widgets/source_editor.py
@@ -1882,11 +1976,19 @@ Read-only context files:
 - gui/pyxcybsim_workbench/widgets/monitor_workspace.py
 - core/models_py/model_specs/*.modelspec
 - core/models_py/specs/*
+- core/scenarios/datasets.py
+- core/scenarios/engines/*
 - core/scenarios/experiment_specs/*
+- experiments/tutorial/specchap/*.experimentspec
+- tests/test_experiment_spec_execution*.py
+- tests/test_experiment_spec_dataset*.py
+- tests/test_experiment_spec_metric*.py
+- tests/test_experiment_spec_summary*.py
 - tests/test_model_spec_*.py
 - tests/test_experiment_spec_*.py
 - tests/gui/test_workbench_declarative_creation.py
 - tests/gui/test_workbench_declarative_services.py
+- tests/gui/test_workbench_declarative_language_service.py
 - tests/gui/test_workbench_source_status.py
 - tests/gui/test_workbench_import_smoke.py
 - tests/gui/test_workbench_settings.py
@@ -1894,50 +1996,50 @@ Read-only context files:
 - tools/agent/run_tests.py
 
 Implementation requirements:
-- Inspect Phase 2 analysis services and Phase 6 declarative creation services before editing.
-- Preserve the Phase 4 optional-GUI runtime boundary; the language service and viewmodels must import without PySide6.
-- Add Qt-independent DTOs for completion requests, completion items, snippet items, and diagnostic responses.
-- Implement Stage A:
-  - static snippets for minimal `.modelspec` and `.experimentspec` skeletons, using existing DSL examples as source of truth;
-  - section/block keyword completions for common model-spec and experiment-spec headings;
-  - source-kind detection from explicit kind or file suffix.
-- Implement Stage B:
-  - parser-driven diagnostics on demand through the existing Phase 2 services;
-  - no custom DSL parser in the language service beyond lightweight source-kind and line-prefix context needed to select static completions;
-  - diagnostic results must preserve stage, severity, message, line/column availability, and raw type.
-- Keep completion behavior conservative:
-  - no semantic completion from imported model modules;
-  - no inspection of live runtime state;
-  - no model-bound validation by default unless explicitly requested by a non-Qt service parameter;
-  - no automatic file writes.
-- Integrate with `source_editor.py` only if a minimal, testable plan/property can expose available assistance for text-like DSL sources. Do not build a popup completion UI unless it is trivial and headless-testable.
+- Inspect `core/scenarios/experiment_specs/execution.py`, dataset/metric/summary helpers, and existing experiment-spec execution tests before editing.
+- Preserve the Phase 4 optional-GUI runtime boundary; execution services and viewmodels must import without PySide6.
+- Add Qt-independent execution/result DTOs for:
+  - requested source path;
+  - execution status;
+  - diagnostics/failure classification;
+  - experiment name and source path;
+  - result, dataset, metric, and summary artifact names;
+  - lightweight table metadata such as table keys, row counts, column names, and shapes when safely available.
+- Implement a non-Qt service wrapper around `run_experiment_spec_file` or the current authoritative execution API:
+  - run only when the service is called explicitly;
+  - reject or classify external `.experimentspec` sources as out of scope for this phase;
+  - do not execute on project-tree selection, import, preview, or dialog creation;
+  - do not write result files unless the existing core API already does so explicitly for the requested source and test fixture.
+- Reuse Phase 2 diagnostics for parse/static/model-binding errors where feasible before execution.
+- Index in-memory result artifacts returned by core APIs; do not recompute datasets, metrics, summaries, or simulations in GUI code.
+- Add a minimal Monitor-facing adapter only if it can be headless import-tested; no rich tables, plots, background threads, cancellation UI, or long-running job manager in this phase.
 - Mark new tests with `pytest.mark.sandbox`.
-- Preserve units, time semantics, model references, state/input names, and experiment structure semantics by delegating diagnostics to existing parser/diagnostic layers.
-- Do not implement code generation, lowering, execution, notebook creation, database/LLM integration, external runtime handling, QScintilla, WebEngine, full LSP, rich IDE features, or platform process launching.
+- Preserve units, time semantics, model references, state/input names, dose/event semantics, solver behavior, output names, dataset columns, metric definitions, and summary definitions by delegating execution and artifact construction to existing core APIs.
+- Do not implement Python runner generation, model generation, notebook creation, database/LLM integration, external Modelica/FMU execution, plot building, QScintilla, WebEngine, full LSP, rich IDE features, or platform process launching.
 - Do not add dependencies.
 - Do not edit generated artifacts.
 
 Suggested service shape:
-- `detect_declarative_source_kind(path_or_name: str | Path | None, explicit_kind: ...)`
-- `list_declarative_snippets(kind: DeclarativeLanguageKind | None)`
-- `complete_declarative_source(request: DeclarativeCompletionRequest)`
-- `analyze_declarative_source_text(text: str, kind: DeclarativeLanguageKind, ...)`
+- `run_internal_experiment_spec(request: ExperimentExecutionRequest)`
+- `summarize_experiment_run_result(result: Any, source_path: Path | None = None)`
+- `index_experiment_result_artifacts(result: Any)`
+- `describe_table_artifact_table(table: Any)`
 
 Use existing names only when they fit the codebase style; keep the public surface small and tested.
 
 Validation:
 Run the focused tests through the canonical wrapper:
 
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_declarative_language_service.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_execution_service.py tests/gui/test_workbench_result_artifacts.py
 
-Also run an import-boundary smoke if `source_editor.py`, `widgets/__init__.py`, `services/__init__.py`, `viewmodels/__init__.py`, or other import-sensitive modules are changed:
+Also run an import-boundary smoke if `monitor_workspace.py`, `widgets/__init__.py`, `services/__init__.py`, `viewmodels/__init__.py`, or other import-sensitive modules are changed:
 
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py
 
 If import origin or environment issues occur before project logic is reached, follow the repository editable-install and managed-escalation policy before treating it as code failure.
 
 Completion:
-- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 7 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 8 prompt.
+- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 8 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 9 prompt.
 - Report files inspected, files changed, affected layer, validation command, exit code, validation result, skipped checks, unresolved risks, and next phase.
 ```
 

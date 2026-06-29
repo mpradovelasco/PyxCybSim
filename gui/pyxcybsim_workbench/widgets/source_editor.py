@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ..app import require_qt_runtime
+from ..services.declarative_language_service import detect_declarative_source_kind
 from ..services.source_status import SourceStatus, SourceStatusInfo, classify_source_status
 
 
@@ -36,6 +37,8 @@ class SourceEditorPlan:
     text: str
     editable: bool
     read_only_reason: str
+    declarative_language_kind: str | None = None
+    language_assistance_available: bool = False
     truncated: bool = False
 
     @property
@@ -71,6 +74,7 @@ def plan_source_editor(
     text, truncated, read_error = _read_text_preview(artifact_path, max_bytes=max_bytes)
     text_like = is_text_like_artifact(artifact_path)
     editable = text_like and read_error is None and status.is_editable_source
+    declarative_kind = detect_declarative_source_kind(artifact_path)
     reason = (
         ""
         if editable
@@ -87,6 +91,8 @@ def plan_source_editor(
         text=text,
         editable=editable,
         read_only_reason=reason,
+        declarative_language_kind=None if declarative_kind is None else declarative_kind.value,
+        language_assistance_available=editable and declarative_kind is not None,
         truncated=truncated,
     )
 
@@ -129,6 +135,8 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     widget.setProperty("source_path", str(plan.path))
     widget.setProperty("source_status", plan.source_status.status.value)
     widget.setProperty("editable_source", plan.editable)
+    widget.setProperty("declarative_language_kind", plan.declarative_language_kind)
+    widget.setProperty("language_assistance_available", plan.language_assistance_available)
 
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
@@ -143,6 +151,8 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     editor.setProperty("source_path", str(plan.path))
     editor.setProperty("source_status", plan.source_status.status.value)
     editor.setProperty("editable_source", plan.editable)
+    editor.setProperty("declarative_language_kind", plan.declarative_language_kind)
+    editor.setProperty("language_assistance_available", plan.language_assistance_available)
     layout.addWidget(editor, 1)
     return widget
 

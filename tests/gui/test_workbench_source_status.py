@@ -1,8 +1,12 @@
+import json
 from pathlib import Path
 
 import pytest
 
 from gui.pyxcybsim_workbench.services.artifact_registry import ArtifactKind, classify_artifact
+from gui.pyxcybsim_workbench.services.simulation_builder_schema import (
+    SIMULATION_BUILDER_SCHEMA_VERSION,
+)
 from gui.pyxcybsim_workbench.services.source_status import (
     SourceStatus,
     SourceStatusInfo,
@@ -115,6 +119,46 @@ def test_source_editor_plan_allows_authoritative_sources(tmp_path: Path) -> None
     assert plans[1].experiment_runner_generation_available
     assert not plans[2].generation_available
     assert not plans[2].experiment_runner_generation_available
+    assert plans[2].simulation_builder_generation_available
+
+
+def test_source_status_uses_declared_builder_generation_path(tmp_path: Path) -> None:
+    builder = tmp_path / "demo.simulationbuilder.json"
+    script = tmp_path / "generated_demo.py"
+    builder.write_text(
+        json.dumps(
+            {
+                "schema_version": SIMULATION_BUILDER_SCHEMA_VERSION,
+                "kind": "basic_simulation",
+                "name": "demo",
+                "source": {},
+                "model": {
+                    "module": "core.models_py.models.two_comp_depot",
+                    "factory": "make_model",
+                },
+                "time": {"start": 0.0, "end": 1.0, "dt": 1.0},
+                "parameters": {},
+                "initial": {"Ac": 0.0},
+                "inputs": {"events": []},
+                "outputs": ["Cp"],
+                "execution": {"engine": "lin"},
+                "datasets": [],
+                "generation": {"python_path": "generated_demo.py"},
+                "metadata": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    script.write_text("# generated\n", encoding="utf-8")
+
+    info = classify_source_status(script)
+    plan = plan_source_editor(script)
+
+    assert classify_artifact(script) is ArtifactKind.PYTHON
+    assert info.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}
+    assert info.source_path == builder
+    assert not plan.editable
+    assert plan.generated_from_path == builder
 
 
 def test_source_editor_plan_protects_generated_artifacts(tmp_path: Path) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -54,6 +55,9 @@ def infer_generated_source(path: Path, *, project_root: Path | None = None) -> P
         ):
             if candidate.exists():
                 return candidate
+        builder_source = _builder_source_for_generated_script(path, project_root=project_root)
+        if builder_source is not None:
+            return builder_source
         model_spec = _model_spec_for_module(path, project_root=project_root)
         if model_spec is not None and model_spec.exists():
             return model_spec
@@ -107,6 +111,43 @@ def _model_spec_for_module(path: Path, *, project_root: Path | None) -> Path | N
     return prefix / "model_specs" / f"{path.stem}.modelspec"
 
 
+def _builder_source_for_generated_script(path: Path, *, project_root: Path | None) -> Path | None:
+    candidates = list(path.parent.glob("*.simulationbuilder.json"))
+    if project_root is not None and not candidates:
+        candidates = list(Path(project_root).glob("*.simulationbuilder.json"))
+    for candidate in candidates:
+        if _declares_generated_python(candidate, path, project_root=project_root):
+            return candidate
+    return None
+
+
+def _declares_generated_python(
+    builder_path: Path,
+    generated_path: Path,
+    *,
+    project_root: Path | None,
+) -> bool:
+    try:
+        data = json.loads(builder_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    generation = data.get("generation")
+    if not isinstance(generation, dict):
+        return False
+    python_path = generation.get("python_path")
+    if not isinstance(python_path, str) or not python_path:
+        return False
+    declared = Path(python_path)
+    if not declared.is_absolute():
+        declared = (Path(project_root) / declared) if project_root is not None else builder_path.parent / declared
+    try:
+        return declared.resolve() == generated_path.resolve()
+    except OSError:
+        return declared.absolute() == generated_path.absolute()
+
+
 def _is_stale_generated(path: Path, source: Path) -> bool:
     if not path.exists() or not source.exists():
         return False
@@ -135,4 +176,3 @@ def _looks_like_external_artifact(path: Path) -> bool:
     if suffix == ".mo":
         return True
     return path.name.lower() == "package.mo"
-

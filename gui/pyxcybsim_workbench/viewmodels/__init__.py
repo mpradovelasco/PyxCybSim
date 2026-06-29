@@ -50,6 +50,14 @@ from .results import (
     ResultArtifactSummary,
     ResultTableSummary,
 )
+from .simulation_builder_generation import (
+    GeneratedSimulationBuilderArtifactStatus,
+    SimulationBuilderGenerationActionStatus,
+    SimulationBuilderGenerationFailureKind,
+    SimulationBuilderGenerationPlan,
+    SimulationBuilderGenerationRequest,
+    SimulationBuilderGenerationResult,
+)
 
 __all__ = [
     "DeclarativeCompletionItem",
@@ -82,6 +90,7 @@ __all__ = [
     "ExperimentSpecDraftFields",
     "GeneratedExperimentArtifactStatus",
     "GeneratedModelOutputStatus",
+    "GeneratedSimulationBuilderArtifactStatus",
     "ModelGenerationActionStatus",
     "ModelGenerationFailureKind",
     "ModelGenerationPlan",
@@ -90,5 +99,10 @@ __all__ = [
     "ModelSpecDraftFields",
     "ResultArtifactSummary",
     "ResultTableSummary",
+    "SimulationBuilderGenerationActionStatus",
+    "SimulationBuilderGenerationFailureKind",
+    "SimulationBuilderGenerationPlan",
+    "SimulationBuilderGenerationRequest",
+    "SimulationBuilderGenerationResult",
     "WorkbenchDiagnostic",
 ]

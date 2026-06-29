@@ -8,6 +8,8 @@ from gui.pyxcybsim_workbench.services.simulation_builder_schema import (
     builder_spec_from_json_text,
     builder_spec_from_mapping,
     builder_spec_to_json,
+    is_external_builder_kind,
+    is_internal_builder_kind,
     is_simulation_builder_path,
 )
 from gui.pyxcybsim_workbench.services.simulation_builder_service import (
@@ -33,6 +35,10 @@ def test_builder_kinds_cover_roadmap_contract() -> None:
     assert {item.value for item in BuilderKind} == EXPECTED_KINDS
     assert is_simulation_builder_path("demo.simulationbuilder.json")
     assert not is_simulation_builder_path("demo.json")
+    assert is_internal_builder_kind("basic_simulation")
+    assert is_internal_builder_kind(BuilderKind.STANDARD_STUDY)
+    assert is_external_builder_kind("external_om")
+    assert is_external_builder_kind(BuilderKind.EXTERNAL_FMU)
 
 
 def test_simulation_builder_round_trips_valid_basic_mapping() -> None:

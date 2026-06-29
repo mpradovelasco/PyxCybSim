@@ -49,6 +49,12 @@ from .result_artifact_service import (
     index_experiment_result_artifacts,
     summarize_experiment_run_result,
 )
+from .simulation_builder_generation_service import (
+    classify_generated_simulation_builder_status,
+    generate_internal_simulation_builder_script,
+    plan_internal_simulation_builder_generation,
+    summarize_simulation_builder_generation_result,
+)
 from .source_status import SourceStatus, SourceStatusInfo, classify_source_status
 
 __all__ = [
@@ -71,6 +77,7 @@ __all__ = [
     "classify_artifact",
     "classify_generated_experiment_artifact_status",
     "classify_generated_model_status",
+    "classify_generated_simulation_builder_status",
     "classify_source_status",
     "complete_declarative_source",
     "describe_table_artifact_table",
@@ -80,16 +87,19 @@ __all__ = [
     "find_project_root",
     "generate_experiment_notebook",
     "generate_experiment_runner",
+    "generate_internal_simulation_builder_script",
     "generate_model_from_spec",
     "index_experiment_result_artifacts",
     "list_declarative_snippets",
     "plan_experiment_notebook_generation",
     "plan_experiment_runner_generation",
+    "plan_internal_simulation_builder_generation",
     "plan_model_generation",
     "render_experiment_spec_draft",
     "render_model_spec_draft",
     "run_internal_experiment_spec",
     "summarize_experiment_generation_result",
+    "summarize_simulation_builder_generation_result",
     "summarize_model_generation_result",
     "summarize_experiment_run_result",
     "write_declarative_source",

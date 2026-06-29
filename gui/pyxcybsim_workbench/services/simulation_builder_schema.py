@@ -354,6 +354,18 @@ def is_simulation_builder_path(path: str | Path) -> bool:
     return str(Path(path).name).lower().endswith(SIMULATION_BUILDER_SUFFIX)
 
 
+def is_internal_builder_kind(kind: BuilderKind | str) -> bool:
+    """Return whether a builder kind targets internal PyxCybSim APIs."""
+
+    return BuilderKind(str(kind)) in INTERNAL_BUILDER_KINDS
+
+
+def is_external_builder_kind(kind: BuilderKind | str) -> bool:
+    """Return whether a builder kind targets external model integration."""
+
+    return BuilderKind(str(kind)) in EXTERNAL_BUILDER_KINDS
+
+
 def _validate_outputs(
     value: object,
     diagnostics: list[WorkbenchDiagnostic],

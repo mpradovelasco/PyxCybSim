@@ -43,6 +43,7 @@ class SourceEditorPlan:
     generation_available: bool = False
     experiment_runner_generation_available: bool = False
     notebook_generation_available: bool = False
+    simulation_builder_generation_available: bool = False
     truncated: bool = False
 
     @property
@@ -83,6 +84,10 @@ def plan_source_editor(
     experiment_runner_generation_available = (
         artifact_path.suffix.lower() == ".experimentspec" and status.is_editable_source
     )
+    simulation_builder_generation_available = (
+        artifact_path.name.lower().endswith(".simulationbuilder.json")
+        and status.is_editable_source
+    )
     notebook_generation_available = (
         artifact_path.suffix.lower() == ".py"
         and status.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}
@@ -111,6 +116,7 @@ def plan_source_editor(
         generation_available=generation_available,
         experiment_runner_generation_available=experiment_runner_generation_available,
         notebook_generation_available=notebook_generation_available,
+        simulation_builder_generation_available=simulation_builder_generation_available,
         truncated=truncated,
     )
 
@@ -161,6 +167,10 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     )
     widget.setProperty("generation_available", plan.generation_available)
     widget.setProperty(
+        "simulation_builder_generation_available",
+        plan.simulation_builder_generation_available,
+    )
+    widget.setProperty(
         "experiment_runner_generation_available",
         plan.experiment_runner_generation_available,
     )
@@ -186,6 +196,10 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
         "" if plan.generated_from_path is None else str(plan.generated_from_path),
     )
     editor.setProperty("generation_available", plan.generation_available)
+    editor.setProperty(
+        "simulation_builder_generation_available",
+        plan.simulation_builder_generation_available,
+    )
     editor.setProperty(
         "experiment_runner_generation_available",
         plan.experiment_runner_generation_available,

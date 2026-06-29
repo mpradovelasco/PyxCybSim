@@ -31,6 +31,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.modelspec_service",
         "gui.pyxcybsim_workbench.services.experimentspec_service",
         "gui.pyxcybsim_workbench.services.result_artifact_service",
+        "gui.pyxcybsim_workbench.services.simulation_builder_generation_service",
         "gui.pyxcybsim_workbench.services.simulation_builder_schema",
         "gui.pyxcybsim_workbench.viewmodels",
         "gui.pyxcybsim_workbench.viewmodels.declarative_creation",
@@ -39,6 +40,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.viewmodels.experiment_generation",
         "gui.pyxcybsim_workbench.viewmodels.model_generation",
         "gui.pyxcybsim_workbench.viewmodels.results",
+        "gui.pyxcybsim_workbench.viewmodels.simulation_builder_generation",
     ]
 
     for module in modules:

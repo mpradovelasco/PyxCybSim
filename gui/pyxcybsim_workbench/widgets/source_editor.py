@@ -1,0 +1,185 @@
+"""Simple source preview/editor adapters for Workbench artifacts."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from ..app import require_qt_runtime
+from ..services.source_status import SourceStatus, SourceStatusInfo, classify_source_status
+
+
+MAX_SOURCE_PREVIEW_BYTES = 1_000_000
+TEXT_LIKE_SUFFIXES = frozenset(
+    {
+        ".experimentspec",
+        ".ipynb",
+        ".json",
+        ".md",
+        ".modelspec",
+        ".py",
+        ".toml",
+        ".txt",
+        ".yaml",
+        ".yml",
+    }
+)
+
+
+@dataclass(frozen=True)
+class SourceEditorPlan:
+    """Qt-independent plan for previewing or editing one artifact."""
+
+    path: Path
+    source_status: SourceStatusInfo
+    text: str
+    editable: bool
+    read_only_reason: str
+    truncated: bool = False
+
+    @property
+    def status_label(self) -> str:
+        """Stable source-status label for display."""
+
+        return self.source_status.status.value
+
+
+def is_text_like_artifact(path: str | Path) -> bool:
+    """Return whether the artifact can be shown by the simple text preview."""
+
+    path = Path(path)
+    return (
+        path.suffix.lower() in TEXT_LIKE_SUFFIXES
+        or path.name.lower().endswith(".simulationbuilder.json")
+    )
+
+
+def plan_source_editor(
+    path: str | Path,
+    *,
+    project_root: str | Path | None = None,
+    max_bytes: int = MAX_SOURCE_PREVIEW_BYTES,
+) -> SourceEditorPlan:
+    """Build a source editor plan without constructing Qt widgets."""
+
+    artifact_path = Path(path)
+    status = classify_source_status(
+        artifact_path,
+        project_root=None if project_root is None else Path(project_root),
+    )
+    text, truncated, read_error = _read_text_preview(artifact_path, max_bytes=max_bytes)
+    text_like = is_text_like_artifact(artifact_path)
+    editable = text_like and read_error is None and status.is_editable_source
+    reason = (
+        ""
+        if editable
+        else _read_only_reason(
+            artifact_path,
+            status,
+            text_like=text_like,
+            read_error=read_error,
+        )
+    )
+    return SourceEditorPlan(
+        path=artifact_path,
+        source_status=status,
+        text=text,
+        editable=editable,
+        read_only_reason=reason,
+        truncated=truncated,
+    )
+
+
+def create_source_editor_for_path(
+    path: str | Path,
+    *,
+    project_root: str | Path | None = None,
+) -> Any:
+    """Create a simple source editor widget for one path."""
+
+    return create_source_editor_widget(plan_source_editor(path, project_root=project_root))
+
+
+def create_source_editor_placeholder() -> Any:
+    """Create an empty source viewer placeholder for the shell."""
+
+    require_qt_runtime()
+    from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+
+    widget = QWidget()
+    widget.setObjectName("source_editor_placeholder")
+    layout = QVBoxLayout(widget)
+    layout.setContentsMargins(8, 8, 8, 8)
+    label = QLabel("Source")
+    label.setObjectName("source_editor_placeholder_label")
+    layout.addWidget(label)
+    layout.addStretch(1)
+    return widget
+
+
+def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
+    """Create a simple text editor/preview widget from a plan."""
+
+    require_qt_runtime()
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
+
+    widget = QWidget()
+    widget.setObjectName("source_editor")
+    widget.setProperty("source_path", str(plan.path))
+    widget.setProperty("source_status", plan.source_status.status.value)
+    widget.setProperty("editable_source", plan.editable)
+
+    layout = QVBoxLayout(widget)
+    layout.setContentsMargins(8, 8, 8, 8)
+    title = QLabel(f"{plan.path.name} [{plan.source_status.status.value}]")
+    title.setObjectName("source_editor_title")
+    layout.addWidget(title)
+
+    editor = QPlainTextEdit()
+    editor.setObjectName("source_editor_text")
+    editor.setPlainText(plan.text)
+    editor.setReadOnly(not plan.editable)
+    editor.setProperty("source_path", str(plan.path))
+    editor.setProperty("source_status", plan.source_status.status.value)
+    editor.setProperty("editable_source", plan.editable)
+    layout.addWidget(editor, 1)
+    return widget
+
+
+def _read_text_preview(path: Path, *, max_bytes: int) -> tuple[str, bool, str | None]:
+    if not is_text_like_artifact(path):
+        return "", False, None
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        return f"Unable to read source preview: {exc}", False, str(exc)
+    truncated = len(raw) > max_bytes
+    if truncated:
+        raw = raw[:max_bytes]
+    text = raw.decode("utf-8", errors="replace")
+    if truncated:
+        text += "\n[preview truncated]\n"
+    return text, truncated, None
+
+
+def _read_only_reason(
+    path: Path,
+    status: SourceStatusInfo,
+    *,
+    text_like: bool,
+    read_error: str | None,
+) -> str:
+    if read_error is not None:
+        return "source preview could not be read"
+    if not text_like:
+        return "artifact is not text-like"
+    if status.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}:
+        return "generated artifact"
+    if status.status is SourceStatus.OUTPUT:
+        return "output artifact"
+    if status.status is SourceStatus.EXTERNAL_ARTIFACT:
+        return "external runtime artifact"
+    if not path.exists():
+        return "artifact does not exist"
+    return "not an editable source"

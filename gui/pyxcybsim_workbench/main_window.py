@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .actions import install_default_actions
+from .actions import build_open_external_editor_request, install_default_actions
 from .app import require_qt_runtime
 from .docking import create_dock_widget
 from .settings import WorkbenchSettings
@@ -27,7 +27,12 @@ def create_main_window(
     from .widgets.mode_banner import create_mode_banner
     from .widgets.model_workspace import create_model_workspace
     from .widgets.monitor_workspace import create_monitor_workspace
-    from .widgets.project_tree import create_project_tree
+    from .widgets.project_tree import (
+        ARTIFACT_PATH_ROLE,
+        SOURCE_STATUS_ROLE,
+        create_project_tree,
+    )
+    from .widgets.source_editor import create_source_editor_placeholder
 
     window = QMainWindow()
     window.setObjectName("pyxcybsim_workbench_main_window")
@@ -50,15 +55,22 @@ def create_main_window(
     shell_layout.addWidget(workspace_splitter, 1)
     window.setCentralWidget(shell)
 
+    project_tree = create_project_tree(project_root=project_root)
     project_dock = create_dock_widget(
         "Project",
-        create_project_tree(project_root=project_root),
+        project_tree,
         object_name="project_tree_dock",
     )
     monitor_dock = create_dock_widget(
         "Monitor",
         create_monitor_workspace(),
         object_name="monitor_workspace_dock",
+    )
+    source_dock = create_dock_widget(
+        "Source",
+        create_source_editor_placeholder(),
+        object_name="source_editor_dock",
+        floating=True,
     )
     tools_dock = create_dock_widget(
         "Tools",
@@ -68,9 +80,18 @@ def create_main_window(
     )
     window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, project_dock)
     window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, monitor_dock)
+    window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, source_dock)
     window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, tools_dock)
 
-    install_default_actions(window)
+    actions = install_default_actions(window)
+    _connect_project_tree_selection(
+        tree=project_tree,
+        source_dock=source_dock,
+        actions=actions,
+        settings=active_settings,
+        project_root=project_root,
+        window=window,
+    )
     window.statusBar().showMessage(f"{active_settings.mode.value} mode")
     return window
 
@@ -88,3 +109,59 @@ def _create_tools_placeholder() -> Any:
     layout.addWidget(label)
     layout.addStretch(1)
     return widget
+
+
+def _connect_project_tree_selection(
+    *,
+    tree: Any,
+    source_dock: Any,
+    actions: dict[str, Any],
+    settings: WorkbenchSettings,
+    project_root: str | Path | None,
+    window: Any,
+) -> None:
+    from .widgets.source_editor import create_source_editor_for_path
+
+    open_external_action = actions.get("open_external")
+
+    def selected_path() -> Path | None:
+        if open_external_action is None:
+            return None
+        path_text = open_external_action.data()
+        if not path_text:
+            return None
+        return Path(path_text)
+
+    def on_current_item_changed(item: Any, _previous: Any) -> None:
+        if item is None:
+            if open_external_action is not None:
+                open_external_action.setEnabled(False)
+                open_external_action.setData(None)
+            return
+        path_text = item.data(0, ARTIFACT_PATH_ROLE)
+        if not path_text:
+            if open_external_action is not None:
+                open_external_action.setEnabled(False)
+                open_external_action.setData(None)
+            return
+        path = Path(path_text)
+        source_dock.setWidget(create_source_editor_for_path(path, project_root=project_root))
+        if open_external_action is not None:
+            open_external_action.setEnabled(True)
+            open_external_action.setData(str(path))
+        status = item.data(0, SOURCE_STATUS_ROLE) or "unknown"
+        window.statusBar().showMessage(f"{path.name}: {status}")
+
+    def on_open_external() -> None:
+        path = selected_path()
+        if path is None:
+            return
+        request = build_open_external_editor_request((path,), settings=settings)
+        window.setProperty("last_external_editor_request_argv", request.argv)
+        window.statusBar().showMessage(
+            "External editor request planned: " + " ".join(request.argv)
+        )
+
+    tree.currentItemChanged.connect(on_current_item_changed)
+    if open_external_action is not None:
+        open_external_action.triggered.connect(on_open_external)

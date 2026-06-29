@@ -11,9 +11,9 @@ This document replaces the earlier preliminary meta-roadmap. It is intentionally
 
 ## 1. Roadmap status
 
-**Current roadmap phase:** Phase 4 completed for minimal PySide6 shell, startup image, and dock layout.
-**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4.
-**Next implementation phase:** Phase 5 - Project tree, source editor adapters, and external VSCode actions.
+**Current roadmap phase:** Phase 5 completed for project tree, source editor adapters, and external VSCode action planning.
+**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5.
+**Next implementation phase:** Phase 6 - Declarative creation dialogs for models and experiments.
 **Default execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.  
 **Executor prompt:** `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 
@@ -1182,6 +1182,107 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 **Exclusions:** no rich IDE/LSP features.  
 **Dependencies:** Phase 1 and Phase 4.
 
+**Phase 5 closeout:**
+
+- Files inspected:
+  - `AGENTS.md`
+  - `.github/copilot-instructions.md`
+  - `.github/prompts/action-execute-roadmap-phases.prompt.md`
+  - `doc/guia_operativa_agentes_pyxcybsim.md`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+  - `tools/agent/run_tests.py`
+  - `gui/pyxcybsim_workbench/__init__.py`
+  - `gui/pyxcybsim_workbench/actions.py`
+  - `gui/pyxcybsim_workbench/app.py`
+  - `gui/pyxcybsim_workbench/docking.py`
+  - `gui/pyxcybsim_workbench/main_window.py`
+  - `gui/pyxcybsim_workbench/modes.py`
+  - `gui/pyxcybsim_workbench/settings.py`
+  - `gui/pyxcybsim_workbench/services/artifact_registry.py`
+  - `gui/pyxcybsim_workbench/services/external_editor_service.py`
+  - `gui/pyxcybsim_workbench/services/project_service.py`
+  - `gui/pyxcybsim_workbench/services/script_generation_service.py`
+  - `gui/pyxcybsim_workbench/services/simulation_builder_schema.py`
+  - `gui/pyxcybsim_workbench/services/simulation_builder_service.py`
+  - `gui/pyxcybsim_workbench/services/source_status.py`
+  - `gui/pyxcybsim_workbench/viewmodels/simulation_builder.py`
+  - `gui/pyxcybsim_workbench/widgets/__init__.py`
+  - `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/model_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/project_tree.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - `tests/gui/test_workbench_project_service.py`
+  - `tests/gui/test_workbench_settings.py`
+  - `tests/gui/test_workbench_source_status.py`
+- Files changed:
+  - `gui/pyxcybsim_workbench/actions.py`
+  - `gui/pyxcybsim_workbench/main_window.py`
+  - `gui/pyxcybsim_workbench/services/external_editor_service.py`
+  - `gui/pyxcybsim_workbench/widgets/__init__.py`
+  - `gui/pyxcybsim_workbench/widgets/project_tree.py`
+  - `gui/pyxcybsim_workbench/widgets/source_editor.py`
+  - `tests/gui/test_workbench_external_editor_service.py`
+  - `tests/gui/test_workbench_source_status.py`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+- Implementation summary:
+  - project-tree rows are built from `ArtifactRegistry` with stable artifact/status labels and Qt item data roles;
+  - source preview/editor planning is Qt-independent and uses `SourceStatusInfo.is_editable_source` to protect generated/output/external artifacts;
+  - a simple PySide6 `QPlainTextEdit` source widget is available when the optional GUI runtime is present;
+  - the main window now wires project-tree selection to a floating source dock and enables an external-editor action;
+  - external-editor behavior remains command planning only and does not launch a process.
+- Contracts preserved:
+  - no `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated Python, notebooks, datasets, metrics, FMUs, or external artifacts were generated or edited as data artifacts;
+  - generated Python/notebook artifacts are read-only by default unless detached;
+  - non-Qt services and widget adapters remain importable without constructing `QApplication`;
+  - opening or planning external editor access does not validate, execute, generate, or mutate artifacts;
+  - no scientific runtime, units, solver, dosing, dataset, metric, or external-runtime semantics were changed.
+- Validation:
+  - Import-origin check:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+    ```
+
+    Exit code: `0`; `core` resolved to the current checkout.
+
+  - Required Phase 5 command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_external_editor_service.py tests/gui/test_workbench_source_status.py
+    ```
+
+    Exit code: `0`.
+
+    Log:
+
+    ```text
+    notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_external_editor_service.py_tests_gui_test_workbench_source_status.py_085910.log
+    ```
+
+  - Additional import-boundary command:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py
+    ```
+
+    Exit code: `0`.
+
+    Log:
+
+    ```text
+    notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_090503.log
+    ```
+
+- Skipped checks:
+  - no GUI event-loop launch, offscreen visual QA, manual VSCode launch, notebook rendering, or source save workflow was executed;
+  - no external runtime, database, LLM, Modelica/FMU, R, or notebook validation was relevant to this phase.
+- Known risks:
+  - the embedded source widget is a simple text buffer/preview; persistent save/edit workflows belong to later declarative source phases;
+  - the external editor action currently plans and records argv on the window property only; actual process-launching remains deferred to a platform adapter phase;
+  - project-tree scans use the current registry classification and may need filtering/grouping as project size grows.
+- Next phase: Phase 6 - Declarative creation dialogs for models and experiments.
+
 ---
 
 ### Phase 6 - Declarative creation dialogs for models and experiments
@@ -1607,7 +1708,7 @@ Each area must receive its own `action-plan-roadmap` phase plan before implement
 
 ## 17. Recommended next implementation phase
 
-Continue with **Phase 5 - Project tree, source editor adapters, and external VSCode actions**.
+Continue with **Phase 6 - Declarative creation dialogs for models and experiments**.
 
 Reasons:
 
@@ -1615,11 +1716,12 @@ Reasons:
 - Phase 2 added declarative `.modelspec` and `.experimentspec` analysis services with normalized diagnostics.
 - Phase 3 added the non-Qt simulation-builder source and generation-plan baseline.
 - Phase 4 added the optional PySide6 shell and placeholder dock layout.
-- Phase 5 connects artifact registry/source status to the shell and source-opening workflows without validating, executing, or generating artifacts.
+- Phase 5 connected artifact registry/source status to the shell and source-opening workflows without validating, executing, or generating artifacts.
+- Phase 6 can now add the first standard-mode source creation workflow while reusing source preview, diagnostics, and artifact protection from earlier phases.
 
 ---
 
-## 18. Ready-to-use Phase 5 implementation prompt
+## 18. Ready-to-use Phase 6 implementation prompt
 
 ```text
 Read and follow:
@@ -1631,36 +1733,39 @@ Read and follow:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Task:
-Implement Phase 5 of the PyxCybSim Workbench roadmap: Project tree, source editor adapters, and external VSCode actions.
+Implement Phase 6 of the PyxCybSim Workbench roadmap: Declarative creation dialogs for models and experiments.
 
 Task classification:
-Implementation, limited to artifact-tree population/adapters, source status presentation, simple source preview/editor boundaries, and external editor action planning. Do not implement declarative creation dialogs, execution, generation, notebooks, database, LLM, or scientific runtime behavior.
+Implementation, limited to non-Qt declarative source draft services and optional PySide6 dialog adapters for creating `.modelspec` and `.experimentspec` source files. Do not implement Python code generation, execution, notebooks, database, LLM, external runtime handling, rich editor/LSP behavior, or scientific runtime behavior.
 
 Affected layer:
-GUI widgets/adapters and non-executing source-opening services. Existing non-Qt services must remain importable without PySide6.
+GUI services, viewmodels/widgets, and declarative source creation adapters. Existing non-Qt services must remain importable without PySide6, and widgets must delegate parsing/diagnostics to services rather than implementing DSL semantics.
 
 Source-of-truth artifacts:
 - This roadmap document.
 - Existing project files on disk.
-- `.modelspec`, `.experimentspec`, and `*.simulationbuilder.json` sources remain authoritative.
-- Generated Python/notebooks remain derived artifacts and must be previewed/opened read-only unless detached.
-- `WorkbenchSettings.external_editor_command` remains the source for external VSCode/editor command planning.
+- `.modelspec` and `.experimentspec` files created by this phase are authoritative declarative sources.
+- Existing model-spec and experiment-spec parser/validator services remain the authority for diagnostics.
+- Generated Python/notebooks remain derived artifacts and must not be generated or edited in this phase.
+- `*.simulationbuilder.json` remains authoritative for advanced builder workflows, but builder creation is not part of this phase.
 
 Generated or derived artifacts:
-None. Do not generate Python, notebooks, datasets, metrics, summaries, FMUs, external artifacts, or GUI resource binaries.
+None. This phase may create user-selected DSL source files only through explicit save-as behavior. Do not generate Python, notebooks, datasets, metrics, summaries, FMUs, external artifacts, database records, or GUI resource binaries.
 
 Editable files:
-- gui/pyxcybsim_workbench/actions.py
-- gui/pyxcybsim_workbench/main_window.py
-- gui/pyxcybsim_workbench/widgets/__init__.py
-- gui/pyxcybsim_workbench/widgets/project_tree.py
+- gui/pyxcybsim_workbench/services/declarative_creation_service.py
+- gui/pyxcybsim_workbench/viewmodels/declarative_creation.py
+- gui/pyxcybsim_workbench/widgets/declarative_creation_dialogs.py
 - gui/pyxcybsim_workbench/widgets/source_editor.py
-- gui/pyxcybsim_workbench/services/external_editor_service.py
-- tests/gui/test_workbench_external_editor_service.py
-- tests/gui/test_workbench_source_status.py
+- gui/pyxcybsim_workbench/widgets/__init__.py
+- gui/pyxcybsim_workbench/main_window.py
+- gui/pyxcybsim_workbench/actions.py
+- tests/gui/test_workbench_declarative_creation.py
+- tests/gui/test_workbench_declarative_services.py
 - doc/pyxcybsim_gui_workbench_meta_roadmap.md
 
 Read-only context files:
+- AGENTS.md
 - .github/copilot-instructions.md
 - doc/guia_operativa_agentes_pyxcybsim.md
 - doc/pyxcybsim_gui_workbench_meta_roadmap.md
@@ -1668,49 +1773,68 @@ Read-only context files:
 - gui/pyxcybsim_workbench/__init__.py
 - gui/pyxcybsim_workbench/settings.py
 - gui/pyxcybsim_workbench/modes.py
+- gui/pyxcybsim_workbench/app.py
+- gui/pyxcybsim_workbench/docking.py
+- gui/pyxcybsim_workbench/actions.py
+- gui/pyxcybsim_workbench/main_window.py
+- gui/pyxcybsim_workbench/services/modelspec_service.py
+- gui/pyxcybsim_workbench/services/experimentspec_service.py
 - gui/pyxcybsim_workbench/services/artifact_registry.py
 - gui/pyxcybsim_workbench/services/source_status.py
 - gui/pyxcybsim_workbench/services/project_service.py
-- gui/pyxcybsim_workbench/services/external_editor_service.py
-- gui/pyxcybsim_workbench/app.py
-- gui/pyxcybsim_workbench/docking.py
+- gui/pyxcybsim_workbench/viewmodels/diagnostics.py
+- gui/pyxcybsim_workbench/widgets/project_tree.py
+- gui/pyxcybsim_workbench/widgets/source_editor.py
 - gui/pyxcybsim_workbench/widgets/model_workspace.py
 - gui/pyxcybsim_workbench/widgets/experiment_workspace.py
 - gui/pyxcybsim_workbench/widgets/monitor_workspace.py
+- core/models_py/model_specs/*.modelspec
+- core/models_py/specs/*
+- core/scenarios/experiment_specs/*
+- tests/test_model_spec_*.py
+- tests/test_experiment_spec_*.py
+- tests/gui/test_workbench_modelspec_service.py
+- tests/gui/test_workbench_experimentspec_service.py
+- tests/gui/test_workbench_source_status.py
 - tests/gui/test_workbench_import_smoke.py
 - tests/gui/test_workbench_settings.py
-- tests/gui/test_workbench_source_status.py
 - tests/gui/test_workbench_project_service.py
 - tools/agent/run_tests.py
 
 Implementation requirements:
-- Inspect Phase 1 artifact registry, source status, settings, and external editor service before editing.
-- Preserve the Phase 4 optional-GUI runtime boundary; non-Qt services must still import without PySide6.
-- Populate the project tree from `ArtifactRegistry` when PySide6 is available, but keep module imports lazy so tests pass without PySide6.
-- Represent source status visibly through stable item data/labels; generated, stale-generated, detached, output, external, source, and unknown statuses must remain distinguishable.
-- Add a simple source editor/preview adapter for text-like source artifacts:
-  - editable for authoritative `.modelspec`, `.experimentspec`, and `*.simulationbuilder.json` sources;
-  - read-only for generated Python/notebook artifacts unless detached;
-  - no syntax highlighting, autocomplete, LSP, QScintilla, WebEngine, or notebook rendering in this phase.
-- Extend or test external editor request planning for VSCode-compatible commands without launching processes.
-- Add or preserve action wiring only as command planning; opening externally must not validate, execute, generate, or mutate artifacts.
-- Keep generated-file protection aligned with `SourceStatusInfo.is_editable_source`.
-- Add focused sandbox tests for external editor service planning and source-status protection. GUI instantiation tests are optional only if robust on Windows.
+- Inspect Phase 2 model-spec and experiment-spec analysis services before editing.
+- Preserve the Phase 4 optional-GUI runtime boundary; non-Qt draft services must import without PySide6.
+- Add Qt-independent DTOs/services for drafting minimal `.modelspec` and `.experimentspec` text from explicit user-facing fields.
+- Keep drafts conservative and minimal:
+  - model draft fields should include a model name, kind/category when useful, units/context placeholders only when supported by existing DSL samples, and at least enough structure for diagnostics to run;
+  - experiment draft fields should include an experiment name, model reference placeholder, unit context/time grid fields when supported, and at least enough structure for diagnostics to run.
+- Use the existing Phase 2 services for diagnostics; do not parse or validate DSL inside widgets.
+- Provide source preview text before save. Reuse the simple source editor/preview adapter where appropriate.
+- Provide explicit save-as planning and service behavior for `.modelspec` and `.experimentspec` files:
+  - no overwrite unless explicitly requested by the service call;
+  - parent directories may be created only when the service call explicitly allows it;
+  - saved files are authoritative DSL sources, not generated Python.
+- Add optional PySide6 dialogs/actions only as adapters over the non-Qt service DTOs. Module imports must remain lazy and safe without PySide6.
+- Wire dialog entry points from the shell/menu only if robust and minimal; GUI tests are optional unless they are headless and stable on Windows.
 - Mark new tests with `pytest.mark.sandbox`.
-- Do not implement declarative creation dialogs, execution, notebook handling, external runtime handling, database/LLM integration, generation workflows, or rich IDE features.
-- Do not add QScintilla, WebEngine, PostgreSQL, LLM, notebook, Modelica, FMU, or R dependencies.
-- Do not alter scientific runtime behavior.
+- Preserve units, time semantics, model references, state/input names, and experiment structure semantics by delegating to existing parser/diagnostic layers.
+- Do not implement code generation, lowering, execution, notebook creation, database/LLM integration, external runtime handling, QScintilla, WebEngine, LSP/autocomplete, or rich IDE features.
+- Do not add dependencies.
 - Do not edit generated artifacts.
 
 Validation:
 Run the focused tests through the canonical wrapper:
 
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_external_editor_service.py tests/gui/test_workbench_source_status.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_declarative_creation.py tests/gui/test_workbench_declarative_services.py
+
+Also run an import-boundary smoke if `main_window.py`, `actions.py`, `widgets/__init__.py`, or other import-sensitive GUI modules are changed:
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py
 
 If import origin or environment issues occur before project logic is reached, follow the repository editable-install and managed-escalation policy before treating it as code failure.
 
 Completion:
-- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 5 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 6 prompt.
+- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 6 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 7 prompt.
 - Report files inspected, files changed, affected layer, validation command, exit code, validation result, skipped checks, unresolved risks, and next phase.
 ```
 

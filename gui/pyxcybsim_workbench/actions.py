@@ -2,9 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Any
+from pathlib import Path
+from typing import Any, Iterable
 
 from .app import require_qt_runtime
+from .services.external_editor_service import ExternalEditorRequest, build_external_editor_request
+from .settings import WorkbenchSettings
+
+
+def build_open_external_editor_request(
+    paths: Iterable[str | Path],
+    *,
+    settings: WorkbenchSettings | None = None,
+) -> ExternalEditorRequest:
+    """Build an external-editor request for action handlers without launching."""
+
+    return build_external_editor_request(paths, settings=settings)
 
 
 def install_default_actions(window: Any) -> dict[str, Any]:
@@ -14,6 +27,11 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     from PySide6.QtGui import QAction
 
     file_menu = window.menuBar().addMenu("&File")
+    open_external_action = QAction("Open Externally", window)
+    open_external_action.setObjectName("action_open_external")
+    open_external_action.setEnabled(False)
+    file_menu.addAction(open_external_action)
+
     quit_action = QAction("Exit", window)
     quit_action.setObjectName("action_exit")
     quit_action.triggered.connect(window.close)
@@ -26,5 +44,6 @@ def install_default_actions(window: Any) -> dict[str, Any]:
 
     return {
         "exit": quit_action,
+        "open_external": open_external_action,
         "reset_layout": reset_layout_action,
     }

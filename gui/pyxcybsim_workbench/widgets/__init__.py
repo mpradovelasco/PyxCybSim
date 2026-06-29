@@ -4,15 +4,20 @@ from .experiment_workspace import create_experiment_workspace
 from .mode_banner import create_mode_banner
 from .model_workspace import create_model_workspace
 from .monitor_workspace import create_monitor_workspace
-from .project_tree import create_project_tree
+from .project_tree import build_project_tree_rows, create_project_tree
+from .source_editor import SourceEditorPlan, create_source_editor_for_path, plan_source_editor
 from .splash import create_splash_screen, default_splash_path
 
 __all__ = [
+    "SourceEditorPlan",
+    "build_project_tree_rows",
     "create_experiment_workspace",
     "create_mode_banner",
     "create_model_workspace",
     "create_monitor_workspace",
     "create_project_tree",
+    "create_source_editor_for_path",
     "create_splash_screen",
     "default_splash_path",
+    "plan_source_editor",
 ]

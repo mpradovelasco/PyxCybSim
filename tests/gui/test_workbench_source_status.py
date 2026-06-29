@@ -3,7 +3,13 @@ from pathlib import Path
 import pytest
 
 from gui.pyxcybsim_workbench.services.artifact_registry import ArtifactKind, classify_artifact
-from gui.pyxcybsim_workbench.services.source_status import SourceStatus, classify_source_status
+from gui.pyxcybsim_workbench.services.source_status import (
+    SourceStatus,
+    SourceStatusInfo,
+    classify_source_status,
+)
+from gui.pyxcybsim_workbench.widgets.project_tree import build_project_tree_rows, source_status_label
+from gui.pyxcybsim_workbench.widgets.source_editor import plan_source_editor
 
 pytestmark = pytest.mark.sandbox
 
@@ -79,3 +85,84 @@ def test_classifies_generated_model_module_from_project_root(tmp_path: Path) -> 
 
     assert classify_artifact(module, project_root=tmp_path) is ArtifactKind.GENERATED_MODEL_MODULE
     assert classify_source_status(module, project_root=tmp_path).source_path == spec
+
+
+def test_source_status_labels_are_distinguishable() -> None:
+    labels = {status: source_status_label(SourceStatusInfo(status)) for status in SourceStatus}
+
+    assert len(set(labels.values())) == len(SourceStatus)
+    assert labels[SourceStatus.STALE_GENERATED] == "stale-generated"
+    assert labels[SourceStatus.EXTERNAL_ARTIFACT] == "external"
+
+
+def test_source_editor_plan_allows_authoritative_sources(tmp_path: Path) -> None:
+    paths = (
+        tmp_path / "demo.modelspec",
+        tmp_path / "demo.experimentspec",
+        tmp_path / "demo.simulationbuilder.json",
+    )
+    for path in paths:
+        path.write_text("source text\n", encoding="utf-8")
+
+    plans = [plan_source_editor(path) for path in paths]
+
+    assert all(plan.source_status.status is SourceStatus.SOURCE for plan in plans)
+    assert all(plan.editable for plan in plans)
+    assert all(plan.read_only_reason == "" for plan in plans)
+
+
+def test_source_editor_plan_protects_generated_artifacts(tmp_path: Path) -> None:
+    spec = tmp_path / "case.experimentspec"
+    runner = tmp_path / "case.py"
+    notebook = tmp_path / "case.ipynb"
+    spec.write_text("EXPERIMENT case\n", encoding="utf-8")
+    runner.write_text("# generated runner\n", encoding="utf-8")
+    notebook.write_text("{}", encoding="utf-8")
+
+    runner_plan = plan_source_editor(runner)
+    notebook_plan = plan_source_editor(notebook)
+
+    assert runner_plan.source_status.status in {
+        SourceStatus.GENERATED,
+        SourceStatus.STALE_GENERATED,
+    }
+    assert not runner_plan.editable
+    assert runner_plan.read_only_reason == "generated artifact"
+    assert notebook_plan.source_status.status in {
+        SourceStatus.GENERATED,
+        SourceStatus.STALE_GENERATED,
+    }
+    assert not notebook_plan.editable
+
+
+def test_source_editor_plan_allows_detached_artifact(tmp_path: Path) -> None:
+    detached = tmp_path / "case__detached.py"
+    detached.write_text("# detached\n", encoding="utf-8")
+
+    plan = plan_source_editor(detached)
+
+    assert plan.source_status.status is SourceStatus.DETACHED
+    assert plan.editable
+
+
+def test_project_tree_rows_preserve_artifact_status_labels(tmp_path: Path) -> None:
+    spec = tmp_path / "case.experimentspec"
+    runner = tmp_path / "case.py"
+    output = tmp_path / "outputs" / "dataset_long.csv"
+    fmu = tmp_path / "model.fmu"
+    unknown = tmp_path / "notes.custom"
+    output.parent.mkdir()
+    spec.write_text("EXPERIMENT case\n", encoding="utf-8")
+    runner.write_text("# generated runner\n", encoding="utf-8")
+    output.write_text("time,value\n", encoding="utf-8")
+    fmu.write_text("", encoding="utf-8")
+    unknown.write_text("", encoding="utf-8")
+
+    rows = build_project_tree_rows(project_root=tmp_path)
+    labels = {row.source_status.status: row.status_label for row in rows}
+
+    assert labels[SourceStatus.SOURCE] == "source"
+    assert labels[SourceStatus.OUTPUT] == "output"
+    assert labels[SourceStatus.EXTERNAL_ARTIFACT] == "external"
+    assert labels[SourceStatus.UNKNOWN] == "unknown"
+    assert any(row.status_label in {"generated", "stale-generated"} for row in rows)

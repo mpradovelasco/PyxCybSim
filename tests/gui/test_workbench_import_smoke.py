@@ -32,6 +32,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.notebook_generation_service",
         "gui.pyxcybsim_workbench.services.omedit_service",
         "gui.pyxcybsim_workbench.services.plot_service",
+        "gui.pyxcybsim_workbench.services.plugin_registry",
         "gui.pyxcybsim_workbench.services.source_status",
         "gui.pyxcybsim_workbench.services.modelspec_service",
         "gui.pyxcybsim_workbench.services.experimentspec_service",
@@ -47,6 +48,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.viewmodels.llm_assist",
         "gui.pyxcybsim_workbench.viewmodels.model_generation",
         "gui.pyxcybsim_workbench.viewmodels.plots",
+        "gui.pyxcybsim_workbench.viewmodels.plugin_registry",
         "gui.pyxcybsim_workbench.viewmodels.results",
         "gui.pyxcybsim_workbench.viewmodels.simulation_builder_generation",
         "gui.pyxcybsim_workbench.viewmodels.simulation_builder_widgets",
@@ -75,6 +77,7 @@ def test_gui_shell_modules_import_without_constructing_qapplication() -> None:
         "gui.pyxcybsim_workbench.widgets.simulation_builder_widgets",
         "gui.pyxcybsim_workbench.widgets.source_editor",
         "gui.pyxcybsim_workbench.widgets.splash",
+        "gui.pyxcybsim_workbench.widgets.tool_registry",
     ]
 
     for module in modules:

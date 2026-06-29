@@ -25,6 +25,7 @@ from .simulation_builder_widgets import (
 )
 from .source_editor import SourceEditorPlan, create_source_editor_for_path, plan_source_editor
 from .splash import create_splash_screen, default_splash_path
+from .tool_registry import create_tool_registry_placeholder, create_tool_registry_widget
 
 __all__ = [
     "SourceEditorPlan",
@@ -47,6 +48,8 @@ __all__ = [
     "create_project_tree",
     "create_source_editor_for_path",
     "create_splash_screen",
+    "create_tool_registry_placeholder",
+    "create_tool_registry_widget",
     "default_splash_path",
     "plan_monitor_workspace",
     "plan_source_editor",

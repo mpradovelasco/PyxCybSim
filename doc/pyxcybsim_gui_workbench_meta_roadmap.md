@@ -11,9 +11,9 @@ This document replaces the earlier preliminary meta-roadmap. It is intentionally
 
 ## 1. Roadmap status
 
-**Current roadmap phase:** Phase 15 completed for PyxCybSim LLM code assistance.
-**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15.
-**Next implementation phase:** Phase 16 - Service/plugin registry for future tools.
+**Current roadmap phase:** Phase 16 completed for service/plugin registry for future tools.
+**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15, Phase 16.
+**Next implementation phase:** Phase 17 - Database-backed protected library and parameter DB design pass.
 **Roadmap product boundary:** this executable Workbench product-phase roadmap ends at Phase 18.
 **Post-roadmap product phase:** Phase 19+ is not part of this phase chain; it starts a different product phase and requires a fresh `action-plan-roadmap` pass before implementation.
 **Default execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.  
@@ -2460,6 +2460,19 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 **Exclusions:** no third-party plugin system.  
 **Dependencies:** Phase 1 and at least one real service phase.
 
+**Phase 16 closeout status:** completed on 2026-06-29.
+
+- Files inspected: `AGENTS.md`, `.github/copilot-instructions.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `.github/prompts/action-execute-roadmap-phases.prompt.md`, this roadmap, `gui/pyxcybsim_workbench/services/artifact_registry.py`, `gui/pyxcybsim_workbench/services/source_status.py`, `gui/pyxcybsim_workbench/services/__init__.py`, `gui/pyxcybsim_workbench/viewmodels/__init__.py`, `gui/pyxcybsim_workbench/widgets/__init__.py`, `gui/pyxcybsim_workbench/actions.py`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/services/external_runtime_service.py`, `gui/pyxcybsim_workbench/services/omedit_service.py`, `gui/pyxcybsim_workbench/viewmodels/diagnostics.py`, `gui/pyxcybsim_workbench/widgets/llm_assist.py`, `tests/gui/test_workbench_import_smoke.py`, and `tests/gui/test_workbench_llm_prompt_assembly.py`.
+- Files changed: `gui/pyxcybsim_workbench/viewmodels/plugin_registry.py`, `gui/pyxcybsim_workbench/services/plugin_registry.py`, `gui/pyxcybsim_workbench/widgets/tool_registry.py`, GUI package `__init__.py` exports, `tests/gui/test_workbench_plugin_registry.py`, `tests/gui/test_workbench_import_smoke.py`, and this roadmap.
+- Design decisions: the registry is descriptive and deterministic, not a runtime dispatcher; built-in tools have stable ids, categories, capability kinds, availability labels, ownership notes, and artifact/source-status compatibility; duplicate ids produce diagnostics; external runtime and OMEdit commands are represented only as planned command metadata.
+- Validation command: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_plugin_registry.py tests/gui/test_workbench_import_smoke.py`
+- Validation exit code: 0.
+- Validation log: `notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_plugin_registry.py_tests_gui_test_workbench_import_smoke.py_145712.log`
+- Additional hygiene: `python -m py_compile ...` on the edited Phase 16 modules/tests exited 0; `git diff --check` exited 0.
+- Skipped checks: no dynamic plugin loading, third-party marketplace, provider calls, simulations, notebook generation/execution, database access, external runtime execution, GUI event-loop tests, QScintilla/WebEngine, or LSP workflows were run or implemented.
+- Open issues: actual tool dispatch, richer UI integration into `main_window.py`, user-triggered execution gates, and third-party plugin mechanics remain deferred.
+- Next phase: Phase 17 - Database-backed protected library and parameter DB design pass.
+
 ---
 
 ### Phase 17 - Database-backed protected library and parameter DB design pass
@@ -2548,7 +2561,7 @@ Each area must receive its own `action-plan-roadmap` planning pass before implem
 
 ## 17. Recommended next implementation phase
 
-Continue with **Phase 16 - Service/plugin registry for future tools**.
+Continue with **Phase 17 - Database-backed protected library and parameter DB design pass**.
 
 Reasons:
 
@@ -2567,11 +2580,12 @@ Reasons:
 - Phase 13 added external OM/FMU builder DTOs, safe request-preview and generated-script planning/writing services, preflight/OMEdit command planning, compact optional widget adapters, and source-editor external-builder flags while keeping fake-first/preflight/real-runtime evidence clearly separated.
 - Phase 14 added reproducible plotting recipes, stored CSV/TSV artifact planning, optional protected figure writing, result-table numeric metadata, Monitor plot previews, and compact optional plot-viewer adapters without turning the GUI into a computation or metrics engine.
 - Phase 15 added deterministic, review-first LLM prompt assembly, bounded context extraction, draft-management DTOs, provider/preflight status planning, source-editor LLM availability flags, and compact optional prompt-preview widgets while keeping real provider calls optional and outside default sandbox validation.
-- Phase 16 should now formalize a small registry for built-in Workbench tools/services so future estimation, optimization, database, reporting, and richer LLM surfaces can be discovered without hard-coding each tool directly into the main window.
+- Phase 16 formalized a small deterministic registry for built-in Workbench tools/services so future estimation, optimization, database, reporting, and richer LLM surfaces can be discovered without hard-coding each tool directly into the main window.
+- Phase 17 should now define the backend database architecture and GUI browsing contract for protected validated models, parameter databases, references, notes, and frozen studies before any DB code is implemented or coupled into the GUI.
 
 ---
 
-## 18. Ready-to-use Phase 16 implementation prompt
+## 18. Ready-to-use Phase 17 implementation prompt
 
 ```text
 Read and follow:
@@ -2583,33 +2597,27 @@ Read and follow:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Task:
-Implement Phase 16 of the PyxCybSim Workbench roadmap: Service/plugin registry for future tools.
+Implement Phase 17 of the PyxCybSim Workbench roadmap: Database-backed protected library and parameter DB design pass.
 
 Task classification:
-Implementation, limited to a deterministic built-in Workbench tool/service registry, Qt-independent descriptor DTOs, artifact-compatibility planning, duplicate-id diagnostics, and a compact optional widget adapter. Do not implement a third-party plugin marketplace, dynamic loading from arbitrary paths, provider execution, simulations, notebooks, database access, background scheduling, QScintilla/WebEngine, full LSP, or rich IDE shell rewrites.
+Documentation/design implementation only, limited to a backend database architecture and GUI browsing contract design document plus roadmap closeout. Do not implement database code, add dependencies, create migrations, connect PostgreSQL, introduce SQLAlchemy/ORM code, modify GUI runtime behavior, run simulations, generate notebooks, execute external runtimes, call LLM providers, or implement Phase 18 browser widgets.
 
 Affected layer:
-GUI services, viewmodels, and optional widgets over the existing Workbench service/viewmodel/widget surface. Non-Qt services and viewmodels must remain importable without PySide6. The registry must describe and plan built-in tools; it must not execute simulations, mutate sources, import untrusted modules dynamically, or become a runtime dispatcher for scientific semantics.
+Backend architecture design and future GUI browsing contract only. This phase should describe how a relational database, probably PostgreSQL-backed, will later store protected validated models, model-associated parameters, biochemical/physiological species parameters, publications, research notes, and frozen complex studies. The GUI remains a future consumer of backend read/clone APIs; no GUI database code is implemented in this phase.
 
 Source-of-truth artifacts:
 - This roadmap document.
 - Existing project files on disk.
 - `.github/copilot-instructions.md` and `doc/guia_operativa_agentes_pyxcybsim.md` remain the project and validation authority.
-- Existing Workbench services, viewmodels, widgets, source-status classification, and artifact registry remain the source of current capabilities.
+- Existing Workbench services, viewmodels, widgets, source-status classification, artifact registry, result-artifact summaries, simulation-builder provenance, and plugin registry remain the GUI-side context.
 - Existing source/derived ownership rules for `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated scripts/notebooks, result artifacts, external artifacts, and LLM draft plans remain authoritative.
+- Existing model, experiment, dataset/export, metrics, and study API conventions on disk define what future frozen studies must preserve.
 
 Generated or derived artifacts:
-Registry descriptors, compatibility summaries, and invocation plans are derived GUI planning artifacts. They may be returned by services or shown in optional widgets, but they must not execute the described tool, load third-party code, mutate files, generate notebooks, call LLM providers, call external runtimes, or create database records.
+A new design document under `doc/` is the only new artifact expected. It is planning/design documentation, not an executable backend. No database schema file, migration, generated code, notebook, simulation result, metric output, external-runtime artifact, provider response, or DB record is produced.
 
 Editable files:
-- gui/pyxcybsim_workbench/services/plugin_registry.py
-- gui/pyxcybsim_workbench/services/__init__.py
-- gui/pyxcybsim_workbench/viewmodels/plugin_registry.py
-- gui/pyxcybsim_workbench/viewmodels/__init__.py
-- gui/pyxcybsim_workbench/widgets/tool_registry.py
-- gui/pyxcybsim_workbench/widgets/__init__.py
-- tests/gui/test_workbench_plugin_registry.py
-- tests/gui/test_workbench_import_smoke.py
+- doc/pyxcybsim_database_backend_design.md
 - doc/pyxcybsim_gui_workbench_meta_roadmap.md
 
 Read-only context files:
@@ -2625,64 +2633,55 @@ Read-only context files:
 - gui/pyxcybsim_workbench/docking.py
 - gui/pyxcybsim_workbench/services/artifact_registry.py
 - gui/pyxcybsim_workbench/services/source_status.py
-- gui/pyxcybsim_workbench/services/declarative_creation_service.py
-- gui/pyxcybsim_workbench/services/declarative_language_service.py
+- gui/pyxcybsim_workbench/services/result_artifact_service.py
+- gui/pyxcybsim_workbench/services/plugin_registry.py
+- gui/pyxcybsim_workbench/services/llm_assist_service.py
 - gui/pyxcybsim_workbench/services/experiment_execution_service.py
 - gui/pyxcybsim_workbench/services/experiment_generation_service.py
 - gui/pyxcybsim_workbench/services/model_generation_service.py
 - gui/pyxcybsim_workbench/services/notebook_generation_service.py
 - gui/pyxcybsim_workbench/services/simulation_builder_generation_service.py
 - gui/pyxcybsim_workbench/services/external_simulation_builder_service.py
-- gui/pyxcybsim_workbench/services/result_artifact_service.py
+- gui/pyxcybsim_workbench/services/external_runtime_service.py
+- gui/pyxcybsim_workbench/services/modelspec_service.py
+- gui/pyxcybsim_workbench/services/experimentspec_service.py
 - gui/pyxcybsim_workbench/services/plot_service.py
-- gui/pyxcybsim_workbench/services/llm_assist_service.py
-- gui/pyxcybsim_workbench/widgets/source_editor.py
-- gui/pyxcybsim_workbench/widgets/monitor_workspace.py
-- gui/pyxcybsim_workbench/widgets/llm_assist.py
-- tests/gui/test_workbench_import_smoke.py
+- gui/pyxcybsim_workbench/viewmodels/plugin_registry.py
+- gui/pyxcybsim_workbench/viewmodels/results.py
+- gui/pyxcybsim_workbench/viewmodels/simulation_builder_generation.py
+- tests/gui/test_workbench_plugin_registry.py
+- tests/gui/test_workbench_result_artifacts.py
 - tests/gui/test_workbench_source_status.py
-- tests/gui/test_workbench_llm_prompt_assembly.py
-- tools/agent/run_tests.py
+- pyproject.toml
 
 Implementation requirements:
-- Inspect existing service/viewmodel/widget exports, source-status/artifact classification, action/main-window patterns, and import-smoke tests before editing.
-- Preserve the optional-GUI boundary; non-Qt registry services and viewmodels must import without PySide6.
-- Add Qt-independent registry DTOs/plans for:
-  - stable tool id, label, category, and capability kind;
-  - built-in/provisional/deferred availability status;
-  - compatible artifact kinds and source statuses;
-  - source/derived ownership notes;
-  - planned action labels, diagnostics, and provenance;
-  - optional command/preflight metadata where an existing service already exposes it as a plan.
-- Implement a deterministic built-in registry service for current Workbench capabilities, such as source preview/editing, model/experiment creation, DSL assistance, model generation, experiment runner/notebook planning, internal/external simulation builders, result summaries, plot recipes, LLM prompt assistance, external preflight planning, and OMEdit-open planning where appropriate.
-- Implement artifact-compatibility planning from a selected path using existing artifact/source-status services. The plan should identify relevant registry entries without executing them.
-- Guard duplicate tool ids with deterministic diagnostics or a failure result.
-- Keep descriptors small, serializable-friendly, and stable for future GUI use.
-- Implement a compact optional PySide6 widget adapter that displays a registry/plan preview with stable properties; avoid event-loop-dependent tests unless existing patterns support them safely.
-- Mark new tests with `pytest.mark.sandbox`.
-- Do not add dependencies.
-- Do not implement dynamic plugin loading, installation, external marketplace integration, arbitrary import execution, actual tool dispatch, provider calls, simulation execution, notebook generation/execution, database integration, external runtime execution, background jobs, QScintilla/WebEngine, or full LSP.
-
-Suggested service/widget shape:
-- `build_builtin_tool_registry(...)`
-- `register_workbench_tool(...)`
-- `plan_tools_for_artifact(...)`
-- `summarize_tool_registry(...)`
-- `summarize_tool_plan(...)`
-- `create_tool_registry_widget(...)`
-- `create_tool_registry_placeholder(...)`
-
-Use existing names only when they fit the codebase style; keep the public surface small and tested.
+- Inspect the listed read-only context and use it to align names, provenance concepts, source/derived ownership, result artifacts, generated artifacts, external artifacts, and plugin-registry descriptors.
+- Create `doc/pyxcybsim_database_backend_design.md` as a concise but complete design document.
+- The document must cover:
+  - goals, non-goals, product boundary, and Phase 17/18 relationship;
+  - proposed PostgreSQL-first relational strategy without adding dependencies yet;
+  - logical domains for protected validated model library, model validation state, model-associated parameters, species biochemical/physiological parameters, publications, research notes, and frozen studies;
+  - a relational entity proposal with primary entities, key relationships, version/provenance fields, validation-state fields, and artifact-reference policy;
+  - protected model lifecycle, validation-state lifecycle, clone/edit policy, and source-of-truth policy for `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated scripts/notebooks, result artifacts, and external artifacts;
+  - frozen complex study storage policy: copy every input/source artifact used by the study, preserve references to notes/publications, preserve results metadata, and omit output artifacts unless explicitly requested;
+  - parameter database semantics, including species, units, provenance, evidence quality, uncertainty/range fields, and applicability constraints;
+  - publication and research-note storage semantics;
+  - GUI browser/viewmodel contract for Phase 18: search/filter, inspect fields, inspect provenance, inspect validation status, view linked publications/notes, clone-to-workspace planning, and read-only default behavior;
+  - security/access assumptions, migration/versioning strategy, backup/export strategy, and focused test-fixture strategy for a future backend implementation;
+  - open questions and deferred decisions.
+- Keep the design explicit enough that a later backend implementation roadmap can be derived from it, but do not write backend code.
+- Do not change existing Python modules, tests, notebooks, generated artifacts, source declarations, or prompt files in this phase.
+- Preserve the roadmap boundary: Phase 18 remains a GUI browser phase after a backend exists; Phase 19+ remains outside this product-phase roadmap.
 
 Validation:
-Run the focused tests through the canonical wrapper:
+Run static hygiene only:
 
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_plugin_registry.py tests/gui/test_workbench_import_smoke.py
+git diff --check -- doc/pyxcybsim_database_backend_design.md doc/pyxcybsim_gui_workbench_meta_roadmap.md
 
-If import origin or environment issues occur before project logic is reached, follow the repository editable-install and managed-escalation policy before treating it as code failure.
+No pytest is required because this phase is documentation-only. If executable code is modified, stop and reassess scope.
 
 Completion:
-- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 16 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 17 prompt.
+- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 17 status, files inspected, files changed, validation command, exit code, output summary, open issues, and the ready-to-use Phase 18 prompt.
 - Report files inspected, files changed, affected layer, validation command, exit code, validation result, skipped checks, unresolved risks, and next phase.
 ```
 

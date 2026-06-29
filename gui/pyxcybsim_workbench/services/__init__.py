@@ -70,6 +70,13 @@ from .plot_service import (
     summarize_plot_recipe,
     write_plot_figure,
 )
+from .plugin_registry import (
+    build_builtin_tool_registry,
+    plan_tools_for_artifact,
+    register_workbench_tool,
+    summarize_tool_plan,
+    summarize_tool_registry,
+)
 from .project_service import ProjectContext, ProjectRootNotFoundError, find_project_root
 from .result_artifact_service import (
     describe_table_artifact_table,
@@ -113,6 +120,7 @@ __all__ = [
     "build_external_request_preview",
     "build_external_runtime_preflight_request",
     "build_external_simulation_builder_widget_plan",
+    "build_builtin_tool_registry",
     "build_llm_preflight_request",
     "build_llm_prompt_bundle",
     "build_monitor_plot_plan",
@@ -135,17 +143,21 @@ __all__ = [
     "plan_experiment_notebook_generation",
     "plan_experiment_runner_generation",
     "plan_external_simulation_builder_generation",
+    "plan_tools_for_artifact",
     "plan_internal_simulation_builder_generation",
     "plan_model_generation",
     "plan_plot_recipe_for_artifact",
     "render_experiment_spec_draft",
     "render_model_spec_draft",
+    "register_workbench_tool",
     "run_internal_experiment_spec",
     "select_llm_prompt_paths_for_artifact",
     "summarize_experiment_generation_result",
     "summarize_external_runtime_preflight_request",
     "summarize_external_simulation_builder_generation_result",
     "summarize_llm_prompt_bundle",
+    "summarize_tool_plan",
+    "summarize_tool_registry",
     "summarize_simulation_builder_generation_result",
     "summarize_model_generation_result",
     "summarize_experiment_run_result",

@@ -77,6 +77,16 @@ from .plots import (
     PlotRenderResult,
     PlotRenderStatus,
 )
+from .plugin_registry import (
+    WorkbenchToolAvailability,
+    WorkbenchToolCapability,
+    WorkbenchToolCategory,
+    WorkbenchToolDescriptor,
+    WorkbenchToolPlan,
+    WorkbenchToolPlanItem,
+    WorkbenchToolPlanStatus,
+    WorkbenchToolRegistry,
+)
 from .results import (
     ExperimentResultArtifactIndex,
     ExperimentResultSummary,
@@ -163,6 +173,14 @@ __all__ = [
     "PlotRenderFailureKind",
     "PlotRenderResult",
     "PlotRenderStatus",
+    "WorkbenchToolAvailability",
+    "WorkbenchToolCapability",
+    "WorkbenchToolCategory",
+    "WorkbenchToolDescriptor",
+    "WorkbenchToolPlan",
+    "WorkbenchToolPlanItem",
+    "WorkbenchToolPlanStatus",
+    "WorkbenchToolRegistry",
     "ResultArtifactSummary",
     "ResultTableSummary",
     "SimulationBuilderGenerationActionStatus",

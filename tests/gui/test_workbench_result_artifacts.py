@@ -84,6 +84,7 @@ def test_result_artifact_service_indexes_existing_core_artifacts() -> None:
     assert table.key == "data"
     assert table.row_count == 8
     assert {"TIME", "VAR", "VALUE"} <= set(table.column_names)
+    assert {"TIME", "VALUE"} <= set(table.numeric_column_names)
     assert index.metric_artifacts == ()
     assert index.summary_artifacts == ()
 
@@ -107,3 +108,6 @@ def test_result_summary_and_monitor_plan_are_qt_independent() -> None:
     assert plan.dataset_count == 1
     assert plan.metric_count == 0
     assert plan.summary_count == 0
+    assert plan.plot_recipe_count == 1
+    assert plan.plot_recipes[0].x_column == "TIME"
+    assert plan.plot_recipes[0].y_columns == ("VALUE",)

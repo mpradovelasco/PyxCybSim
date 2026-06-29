@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..app import require_qt_runtime
+from ..services.plot_service import build_monitor_plot_plan
 from ..viewmodels.execution import ExperimentExecutionResult, ExperimentExecutionStatus
+from ..viewmodels.plots import PlotRecipe
 from ..viewmodels.results import ExperimentResultSummary
 
 
@@ -20,6 +22,8 @@ class MonitorWorkspacePlan:
     dataset_count: int = 0
     metric_count: int = 0
     summary_count: int = 0
+    plot_recipe_count: int = 0
+    plot_recipes: tuple[PlotRecipe, ...] = ()
 
 
 def plan_monitor_workspace(
@@ -53,6 +57,7 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
 
     widget = QWidget()
     widget.setObjectName("monitor_workspace")
+    widget.setProperty("plot_recipe_count", active_plan.plot_recipe_count)
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
     title = QLabel("Monitor")
@@ -70,6 +75,9 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     )
     counts.setObjectName("monitor_workspace_counts")
     layout.addWidget(counts)
+    plots = QLabel(f"Plot recipes: {active_plan.plot_recipe_count}")
+    plots.setObjectName("monitor_workspace_plot_recipes")
+    layout.addWidget(plots)
     layout.addStretch(1)
     return widget
 
@@ -80,6 +88,7 @@ def _plan_from_result_summary(
     status_text: str,
 ) -> MonitorWorkspacePlan:
     artifacts = summary.artifact_index
+    plot_plan = build_monitor_plot_plan(summary)
     return MonitorWorkspacePlan(
         status_text=status_text,
         experiment_name=summary.experiment_name,
@@ -87,4 +96,6 @@ def _plan_from_result_summary(
         dataset_count=len(artifacts.dataset_artifacts),
         metric_count=len(artifacts.metric_artifacts),
         summary_count=len(artifacts.summary_artifacts),
+        plot_recipe_count=plot_plan.recipe_count,
+        plot_recipes=plot_plan.recipes,
     )

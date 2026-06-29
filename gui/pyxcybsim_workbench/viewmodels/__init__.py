@@ -53,6 +53,17 @@ from .model_generation import (
     ModelGenerationRequest,
     ModelGenerationResult,
 )
+from .plots import (
+    MonitorPlotPlan,
+    PlotColumnSummary,
+    PlotFigureStatus,
+    PlotKind,
+    PlotRecipe,
+    PlotRecipePlan,
+    PlotRenderFailureKind,
+    PlotRenderResult,
+    PlotRenderStatus,
+)
 from .results import (
     ExperimentResultArtifactIndex,
     ExperimentResultSummary,
@@ -119,6 +130,15 @@ __all__ = [
     "ModelGenerationRequest",
     "ModelGenerationResult",
     "ModelSpecDraftFields",
+    "MonitorPlotPlan",
+    "PlotColumnSummary",
+    "PlotFigureStatus",
+    "PlotKind",
+    "PlotRecipe",
+    "PlotRecipePlan",
+    "PlotRenderFailureKind",
+    "PlotRenderResult",
+    "PlotRenderStatus",
     "ResultArtifactSummary",
     "ResultTableSummary",
     "SimulationBuilderGenerationActionStatus",

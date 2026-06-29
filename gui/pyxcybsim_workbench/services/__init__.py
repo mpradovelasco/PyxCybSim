@@ -56,6 +56,13 @@ from .modelspec_service import (
     analyze_model_spec_file,
     analyze_model_spec_text,
 )
+from .plot_service import (
+    build_monitor_plot_plan,
+    classify_plot_figure_status,
+    plan_plot_recipe_for_artifact,
+    summarize_plot_recipe,
+    write_plot_figure,
+)
 from .project_service import ProjectContext, ProjectRootNotFoundError, find_project_root
 from .result_artifact_service import (
     describe_table_artifact_table,
@@ -99,7 +106,9 @@ __all__ = [
     "build_external_request_preview",
     "build_external_runtime_preflight_request",
     "build_external_simulation_builder_widget_plan",
+    "build_monitor_plot_plan",
     "build_omedit_open_request",
+    "classify_plot_figure_status",
     "describe_table_artifact_table",
     "detect_declarative_source_kind",
     "draft_experiment_spec",
@@ -118,6 +127,7 @@ __all__ = [
     "plan_external_simulation_builder_generation",
     "plan_internal_simulation_builder_generation",
     "plan_model_generation",
+    "plan_plot_recipe_for_artifact",
     "render_experiment_spec_draft",
     "render_model_spec_draft",
     "run_internal_experiment_spec",
@@ -127,5 +137,7 @@ __all__ = [
     "summarize_simulation_builder_generation_result",
     "summarize_model_generation_result",
     "summarize_experiment_run_result",
+    "summarize_plot_recipe",
+    "write_plot_figure",
     "write_declarative_source",
 ]

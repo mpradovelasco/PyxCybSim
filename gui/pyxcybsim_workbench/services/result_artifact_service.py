@@ -25,6 +25,7 @@ def describe_table_artifact_table(table: Any, *, key: str = "data") -> ResultTab
         row_count=row_count,
         column_names=columns,
         shape=shape,
+        numeric_column_names=_numeric_column_names(table, columns=columns),
     )
 
 
@@ -127,6 +128,48 @@ def _row_count(table: Any, *, shape: tuple[int, ...] | None) -> int | None:
         return len(table)
     except TypeError:
         return None
+
+
+def _numeric_column_names(table: Any, *, columns: tuple[str, ...]) -> tuple[str, ...]:
+    dtypes = getattr(table, "dtypes", None)
+    if dtypes is not None:
+        numeric: list[str] = []
+        for column in columns:
+            dtype = dtypes.get(column) if hasattr(dtypes, "get") else None
+            if dtype is not None and _dtype_is_numeric(dtype):
+                numeric.append(column)
+        return tuple(numeric)
+    if isinstance(table, Mapping):
+        return tuple(
+            column
+            for column in columns
+            if _mapping_values_are_numeric(table.get(column))
+        )
+    return ()
+
+
+def _dtype_is_numeric(dtype: Any) -> bool:
+    text = str(dtype).lower()
+    return any(token in text for token in ("int", "float", "double"))
+
+
+def _mapping_values_are_numeric(values: Any) -> bool:
+    if values is None or isinstance(values, str | bytes | bytearray):
+        return False
+    try:
+        iterator = iter(values)
+    except TypeError:
+        return False
+    seen = False
+    for value in iterator:
+        if value is None:
+            continue
+        try:
+            float(value)
+        except (TypeError, ValueError):
+            return False
+        seen = True
+    return seen
 
 
 def _mapping_get(mapping: Any, key: str) -> str | None:

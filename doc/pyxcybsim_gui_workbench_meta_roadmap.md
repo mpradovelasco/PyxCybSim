@@ -11,9 +11,9 @@ This document replaces the earlier preliminary meta-roadmap. It is intentionally
 
 ## 1. Roadmap status
 
-**Current roadmap phase:** Phase 13 completed for external OM/FMU builder services and widgets.
-**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13.
-**Next implementation phase:** Phase 14 - Plot builder and monitor visualizations.
+**Current roadmap phase:** Phase 14 completed for plot builder and monitor visualizations.
+**Completed implementation phases:** Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14.
+**Next implementation phase:** Phase 15 - PyxCybSim LLM code assistance.
 **Roadmap product boundary:** this executable Workbench product-phase roadmap ends at Phase 18.
 **Post-roadmap product phase:** Phase 19+ is not part of this phase chain; it starts a different product phase and requires a fresh `action-plan-roadmap` pass before implementation.
 **Default execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.  
@@ -2308,6 +2308,82 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 **Exclusions:** no statistical/model inference.  
 **Dependencies:** Phase 8.
 
+**Phase 14 implementation closeout (2026-06-29):**
+
+- Status: completed.
+- Files inspected:
+  - `AGENTS.md`
+  - `.github/copilot-instructions.md`
+  - `doc/guia_operativa_agentes_pyxcybsim.md`
+  - `.github/prompts/action-execute-roadmap-phases.prompt.md`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+  - `gui/pyxcybsim_workbench/services/result_artifact_service.py`
+  - `gui/pyxcybsim_workbench/viewmodels/results.py`
+  - `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
+  - `gui/pyxcybsim_workbench/services/__init__.py`
+  - `gui/pyxcybsim_workbench/viewmodels/__init__.py`
+  - `gui/pyxcybsim_workbench/widgets/__init__.py`
+  - `core/scenarios/datasets.py`
+  - `tests/gui/test_workbench_result_artifacts.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - existing GUI Monitor/result tests under `tests/gui/`.
+- Files changed:
+  - `gui/pyxcybsim_workbench/services/plot_service.py`
+  - `gui/pyxcybsim_workbench/services/result_artifact_service.py`
+  - `gui/pyxcybsim_workbench/services/__init__.py`
+  - `gui/pyxcybsim_workbench/viewmodels/plots.py`
+  - `gui/pyxcybsim_workbench/viewmodels/results.py`
+  - `gui/pyxcybsim_workbench/viewmodels/__init__.py`
+  - `gui/pyxcybsim_workbench/widgets/plot_viewer.py`
+  - `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/__init__.py`
+  - `tests/gui/test_workbench_plot_service.py`
+  - `tests/gui/test_workbench_monitor_workspace.py`
+  - `tests/gui/test_workbench_result_artifacts.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+- Implementation summary:
+  - added Qt-independent plot DTOs for plot kinds, column summaries, recipes, render plans/results, figure status, failure classification, and Monitor plot previews;
+  - added a non-Qt plot service that plans deterministic recipes from stored CSV/TSV result artifacts and from already-indexed result summaries;
+  - added explicit, protected figure writing through an optional matplotlib backend, returning `skipped` when the backend is unavailable instead of adding a dependency;
+  - extended result table summaries with numeric-column metadata;
+  - extended Monitor planning with plot recipe previews and counts without re-running simulations, metrics, notebooks, or datasets;
+  - added a compact optional PySide6 plot-viewer adapter with stable properties and textual recipe preview.
+- Preserved contracts:
+  - stored result artifacts and dataset/export contracts remain the source of truth;
+  - plot recipes and figures are derived/user-owned artifacts;
+  - no GUI-only metrics, statistical inference, simulation execution, generated script execution, notebook execution, database operation, LLM call, external runtime call, or background scheduling was introduced;
+  - non-Qt services and viewmodels import without PySide6.
+- Validation:
+  - import-origin check:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+    ```
+
+    Exit code: 0. `core` resolved to the current checkout.
+  - focused validation:
+
+    ```powershell
+    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_plot_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py tests/gui/test_workbench_import_smoke.py
+    ```
+
+    Exit code: 0. Log: `notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_plot_service.py_tests_gui_test_workbench_monitor_workspace.py_tests_gu_142012.log`.
+  - whitespace check:
+
+    ```powershell
+    git diff --check
+    ```
+
+    Exit code: 0.
+- Skipped checks:
+  - no notebook generation/execution, simulation execution, generated script execution, external runtime preflight, LLM provider call, database operation, or Qt event-loop launch was run, by phase contract.
+- Known risks:
+  - plot inference is intentionally conservative and optimized for existing long-form result tables (`TIME`, `VAR`, `VALUE`) plus simple CSV/TSV artifacts;
+  - figure rendering is optional and backend-dependent; sandbox tests accept `skipped` when matplotlib is unavailable;
+  - Monitor currently previews recipes and counts, not a final polished interactive plotting workspace.
+- Next phase: Phase 15 - PyxCybSim LLM code assistance.
+
 ---
 
 ### Phase 15 - PyxCybSim LLM code assistance
@@ -2459,7 +2535,7 @@ Each area must receive its own `action-plan-roadmap` planning pass before implem
 
 ## 17. Recommended next implementation phase
 
-Continue with **Phase 14 - Plot builder and monitor visualizations**.
+Continue with **Phase 15 - PyxCybSim LLM code assistance**.
 
 Reasons:
 
@@ -2476,11 +2552,12 @@ Reasons:
 - Phase 11 added internal `*.simulationbuilder.json -> generated Python` planning/writing services for the five internal builder categories, while keeping builder JSON authoritative and generated scripts derived/read-only by default.
 - Phase 12 added compact internal simulation-builder widget plans and optional PySide6 adapters for creating/updating builder JSON text and requesting safe script generation without executing simulations.
 - Phase 13 added external OM/FMU builder DTOs, safe request-preview and generated-script planning/writing services, preflight/OMEdit command planning, compact optional widget adapters, and source-editor external-builder flags while keeping fake-first/preflight/real-runtime evidence clearly separated.
-- Phase 14 should now add reproducible plotting recipes and monitor-facing visualization previews for stored result artifacts without turning the GUI into a computation or metrics engine.
+- Phase 14 added reproducible plotting recipes, stored CSV/TSV artifact planning, optional protected figure writing, result-table numeric metadata, Monitor plot previews, and compact optional plot-viewer adapters without turning the GUI into a computation or metrics engine.
+- Phase 15 should now add deterministic, review-first LLM prompt assembly and draft-management services for Python code assistance related to models, experiments, simulation builders, and analysis, while keeping real provider calls optional and outside default sandbox validation.
 
 ---
 
-## 18. Ready-to-use Phase 14 implementation prompt
+## 18. Ready-to-use Phase 15 implementation prompt
 
 ```text
 Read and follow:
@@ -2492,38 +2569,37 @@ Read and follow:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Task:
-Implement Phase 14 of the PyxCybSim Workbench roadmap: Plot builder and monitor visualizations.
+Implement Phase 15 of the PyxCybSim Workbench roadmap: PyxCybSim LLM code assistance.
 
 Task classification:
-Implementation, limited to reproducible plot recipes, result-artifact inspection, monitor-facing visualization plans, and compact optional widget adapters. Do not compute new scientific metrics, execute simulations, execute generated scripts, run notebooks, run external OpenModelica/FMU/R/LLM runtimes, implement database, implement LLM assistance, implement background scheduling, or add rich IDE/editor features.
+Implementation, limited to deterministic, review-first LLM prompt assembly, context extraction, draft management DTOs, optional provider/preflight planning, and compact optional widget adapters. Do not call real LLM providers by default, execute generated code, mutate authoritative sources silently, generate notebooks, run simulations, run external OpenModelica/FMU/R runtimes, implement database, implement background scheduling, QScintilla/WebEngine, full LSP, or rich IDE features.
 
 Affected layer:
-GUI services, viewmodels, and widgets over stored result artifacts and existing dataset/export conventions. Non-Qt services and viewmodels must remain importable without PySide6. Plot recipes and monitor plans must describe or render from existing saved data only; widgets must not mutate datasets or become a separate computation engine.
+GUI services, viewmodels, and widgets over existing prompt files, source/status services, generated-artifact provenance, result summaries, simulation-builder metadata, and the seed `core/llm` provider layer. Non-Qt services and viewmodels must remain importable without PySide6. The default sandbox implementation must assemble prompts and reviewable drafts only; provider calls require explicit future/user action and LLM preflight.
 
 Source-of-truth artifacts:
 - This roadmap document.
 - Existing project files on disk.
-- Stored result artifacts indexed by `gui/pyxcybsim_workbench/services/result_artifact_service.py`.
-- Dataset/export contracts under `core/scenarios/datasets.py` and existing result-artifact tests.
-- Plot recipes, if saved, are user-owned GUI artifacts; they must point to source data and preserve provenance.
-- Metrics definitions remain outside this phase; no GUI-only metrics are allowed.
+- `.github/prompts/*.prompt.md` remain the source of workflow/prompt policy.
+- `.github/copilot-instructions.md` and `doc/guia_operativa_agentes_pyxcybsim.md` remain the project and validation authority.
+- Existing source artifacts (`.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated scripts, notebooks, datasets) keep their established source/derived ownership.
+- `core/llm/*` remains the provider/client seed layer; this phase must not redesign provider semantics.
+- Reviewable draft artifacts are user-owned and must preserve provenance and target/source status.
 
 Generated or derived artifacts:
-Plot recipes and optional figure files may be planned or written only through explicit service calls. Figure rendering must be deterministic and derived from stored result artifacts. No notebooks, simulations, metrics outputs, database records, generated scientific code, or external-runtime artifacts are generated in this phase.
+Prompt bundles, context summaries, and draft code suggestions are derived review artifacts. They may be returned by services or shown in widgets, but must not be inserted into authoritative source files without an explicit future/user-owned write path. No provider response, notebook, simulation result, metric output, database record, generated scientific code, or external-runtime artifact is produced by default.
 
 Editable files:
-- gui/pyxcybsim_workbench/services/plot_service.py
-- gui/pyxcybsim_workbench/services/result_artifact_service.py
+- gui/pyxcybsim_workbench/services/llm_assist_service.py
+- gui/pyxcybsim_workbench/services/source_status.py
 - gui/pyxcybsim_workbench/services/__init__.py
-- gui/pyxcybsim_workbench/viewmodels/plots.py
-- gui/pyxcybsim_workbench/viewmodels/results.py
+- gui/pyxcybsim_workbench/viewmodels/llm_assist.py
 - gui/pyxcybsim_workbench/viewmodels/__init__.py
-- gui/pyxcybsim_workbench/widgets/plot_viewer.py
-- gui/pyxcybsim_workbench/widgets/monitor_workspace.py
+- gui/pyxcybsim_workbench/widgets/llm_assist.py
+- gui/pyxcybsim_workbench/widgets/source_editor.py
 - gui/pyxcybsim_workbench/widgets/__init__.py
-- tests/gui/test_workbench_plot_service.py
-- tests/gui/test_workbench_monitor_workspace.py
-- tests/gui/test_workbench_result_artifacts.py
+- tests/gui/test_workbench_llm_prompt_assembly.py
+- tests/gui/test_workbench_source_status.py
 - tests/gui/test_workbench_import_smoke.py
 - doc/pyxcybsim_gui_workbench_meta_roadmap.md
 
@@ -2537,62 +2613,86 @@ Read-only context files:
 - gui/pyxcybsim_workbench/app.py
 - gui/pyxcybsim_workbench/main_window.py
 - gui/pyxcybsim_workbench/docking.py
-- gui/pyxcybsim_workbench/widgets/experiment_workspace.py
-- gui/pyxcybsim_workbench/widgets/model_workspace.py
-- gui/pyxcybsim_workbench/widgets/source_editor.py
 - gui/pyxcybsim_workbench/services/artifact_registry.py
-- gui/pyxcybsim_workbench/services/source_status.py
 - gui/pyxcybsim_workbench/services/project_service.py
+- gui/pyxcybsim_workbench/services/declarative_language_service.py
 - gui/pyxcybsim_workbench/services/experiment_execution_service.py
 - gui/pyxcybsim_workbench/services/experiment_generation_service.py
+- gui/pyxcybsim_workbench/services/model_generation_service.py
 - gui/pyxcybsim_workbench/services/notebook_generation_service.py
 - gui/pyxcybsim_workbench/services/simulation_builder_generation_service.py
+- gui/pyxcybsim_workbench/services/external_simulation_builder_service.py
+- gui/pyxcybsim_workbench/services/plot_service.py
 - gui/pyxcybsim_workbench/viewmodels/results.py
-- core/scenarios/datasets.py
-- core/scenarios/study_api.py
-- tests/gui/test_workbench_execution_service.py
-- tests/gui/test_workbench_result_artifacts.py
+- gui/pyxcybsim_workbench/viewmodels/plots.py
+- core/llm/__init__.py
+- core/llm/config.py
+- core/llm/client.py
+- core/llm/ai_helper.py
+- core/llm/providers/*
+- .github/prompts/README.md
+- .github/prompts/create-model-linear-spec.prompt.md
+- .github/prompts/create-model-nonlinear-hybrid-spec.prompt.md
+- .github/prompts/create-experiment-spec.prompt.md
+- .github/prompts/create-experiment-spec-baseline-from-module.prompt.md
+- .github/prompts/flow-study.prompt.md
+- .github/prompts/flow-sim-lti.prompt.md
+- .github/prompts/flow-sim-modelica.prompt.md
+- .github/prompts/flow-sweeps.prompt.md
+- .github/prompts/flow-datasets.prompt.md
+- .github/prompts/module-create-python.prompt.md
+- .github/prompts/module-extend-python.prompt.md
+- .github/prompts/module-review-python.prompt.md
+- tests/gui/test_workbench_declarative_language_service.py
+- tests/gui/test_workbench_source_status.py
 - tests/gui/test_workbench_import_smoke.py
+- core/llm/tests/test_local_provider_smoke.py
+- tools/agent/preflight_runtime.py
 - tools/agent/run_tests.py
 
 Implementation requirements:
-- Inspect existing result-artifact summaries, monitor workspace plans, dataset/export contracts, and tests before editing.
+- Inspect existing `core/llm` provider/client seed files, prompt files, source-status behavior, source-editor plans, and import-smoke patterns before editing.
 - Preserve the Phase 4 optional-GUI boundary; non-Qt services and viewmodels must import without PySide6.
-- Add Qt-independent plot DTOs/plans for:
-  - source dataset/result artifact path;
-  - table columns and detected candidate axes;
-  - x variable, y variables, group/facet/color fields when available;
-  - plot kind such as line, scatter, or profile;
-  - figure/output path planning and overwrite policy;
-  - provenance and diagnostics/failure classification.
-- Implement a non-Qt plot service that can plan recipes from stored result artifacts and, only if the existing dependency stack supports it, render a simple headless figure through an explicit write call.
-- If no plotting backend is available in the base environment, keep rendering as a planned/skipped capability and test recipe planning rather than adding dependencies.
-- Extend Monitor Workspace planning to surface result artifact summaries and plot recipe previews without executing simulations or computing metrics.
-- Implement compact optional PySide6 adapters for a plot viewer/preview surface using stable properties and text/table placeholders; avoid event-loop-dependent tests unless the existing patterns support them safely.
-- Keep plot recipes deterministic and reproducible from saved artifacts; do not mutate source datasets.
+- Add Qt-independent LLM-assist DTOs/plans for:
+  - task intent and assistance mode such as create, modify, review, explain, or analyze;
+  - selected source artifact path and source status;
+  - bounded source/context snippets;
+  - included prompt-file paths and prompt layers;
+  - deterministic system/user prompt bundle;
+  - draft text, draft status, provenance, diagnostics, and provider/preflight status labels.
+- Implement a non-Qt LLM assist service that assembles prompts from selected project artifacts and current prompt files without calling providers.
+- Include project-specific value by selecting appropriate prompt layers for models, experiments, simulation builders, result/plot analysis, and generic Python review.
+- Keep source snippets bounded and deterministic; preserve source/derived ownership in provenance.
+- Expose LLM preflight command planning only; do not run preflight from widgets or sandbox tests unless explicitly requested.
+- Implement compact optional PySide6 widget adapters for prompt/draft preview using stable properties and text placeholders; avoid event-loop-dependent tests unless existing patterns support them safely.
+- If provider calls are represented at all, represent them only as planned/disabled actions in this phase.
 - Mark new tests with `pytest.mark.sandbox`.
 - Do not add dependencies.
-- Do not implement notebook insertion, statistical inference, metric computation, database integration, LLM integration, external runtime execution, or background job scheduling.
+- Do not implement provider execution, automatic source insertion, notebook execution/generation, simulation execution, statistical inference, metric computation, database integration, external runtime execution, background job scheduling, QScintilla/WebEngine, or full LSP.
 
 Suggested service/widget shape:
-- `plan_plot_recipe_for_artifact(...)`
-- `render_plot_recipe(...)` or `write_plot_figure(...)` only if safe with existing dependencies
-- `summarize_plot_recipe(...)`
-- `build_monitor_plot_plan(...)`
-- `create_plot_viewer_widget(...)`
-- `create_plot_viewer_placeholder(...)`
+- `build_llm_prompt_bundle(...)`
+- `plan_llm_draft(...)`
+- `build_llm_preflight_request(...)`
+- `summarize_llm_prompt_bundle(...)`
+- `create_llm_assist_widget(...)`
+- `create_llm_assist_placeholder(...)`
 
 Use existing names only when they fit the codebase style; keep the public surface small and tested.
 
 Validation:
 Run the focused tests through the canonical wrapper:
 
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_plot_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py tests/gui/test_workbench_import_smoke.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_import_smoke.py
+
+Do not run real LLM providers by default. For provider evidence only when explicitly requested and after preflight passes:
+
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py llm
 
 If import origin or environment issues occur before project logic is reached, follow the repository editable-install and managed-escalation policy before treating it as code failure.
 
 Completion:
-- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 14 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 15 prompt.
+- Update doc/pyxcybsim_gui_workbench_meta_roadmap.md with Phase 15 status, files inspected, files changed, validation command, exit code, log/output summary, open issues, and the ready-to-use Phase 16 prompt.
 - Report files inspected, files changed, affected layer, validation command, exit code, validation result, skipped checks, unresolved risks, and next phase.
 ```
 

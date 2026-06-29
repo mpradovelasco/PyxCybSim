@@ -14,6 +14,7 @@ class ResultTableSummary:
     row_count: int | None
     column_names: tuple[str, ...]
     shape: tuple[int, ...] | None = None
+    numeric_column_names: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

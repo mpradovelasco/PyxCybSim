@@ -20,6 +20,7 @@ from .experimentspec_service import (
     analyze_experiment_spec_file,
     analyze_experiment_spec_text,
 )
+from .experiment_execution_service import run_internal_experiment_spec
 from .modelspec_service import (
     ModelSpecAnalysis,
     ModelSpecSummary,
@@ -27,6 +28,11 @@ from .modelspec_service import (
     analyze_model_spec_text,
 )
 from .project_service import ProjectContext, ProjectRootNotFoundError, find_project_root
+from .result_artifact_service import (
+    describe_table_artifact_table,
+    index_experiment_result_artifacts,
+    summarize_experiment_run_result,
+)
 from .source_status import SourceStatus, SourceStatusInfo, classify_source_status
 
 __all__ = [
@@ -49,12 +55,16 @@ __all__ = [
     "classify_artifact",
     "classify_source_status",
     "complete_declarative_source",
+    "describe_table_artifact_table",
     "detect_declarative_source_kind",
     "draft_experiment_spec",
     "draft_model_spec",
     "find_project_root",
+    "index_experiment_result_artifacts",
     "list_declarative_snippets",
     "render_experiment_spec_draft",
     "render_model_spec_draft",
+    "run_internal_experiment_spec",
+    "summarize_experiment_run_result",
     "write_declarative_source",
 ]

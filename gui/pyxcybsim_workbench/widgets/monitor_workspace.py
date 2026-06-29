@@ -2,14 +2,52 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from ..app import require_qt_runtime
+from ..viewmodels.execution import ExperimentExecutionResult, ExperimentExecutionStatus
+from ..viewmodels.results import ExperimentResultSummary
 
 
-def create_monitor_workspace() -> Any:
+@dataclass(frozen=True)
+class MonitorWorkspacePlan:
+    """Qt-independent Monitor state derived from execution/result viewmodels."""
+
+    status_text: str = "No experiment run selected"
+    experiment_name: str | None = None
+    artifact_count: int = 0
+    dataset_count: int = 0
+    metric_count: int = 0
+    summary_count: int = 0
+
+
+def plan_monitor_workspace(
+    result: ExperimentExecutionResult | ExperimentResultSummary | None = None,
+) -> MonitorWorkspacePlan:
+    """Build a minimal Monitor plan without touching Qt or recomputing results."""
+
+    if result is None:
+        return MonitorWorkspacePlan()
+    if isinstance(result, ExperimentExecutionResult):
+        if result.summary is None:
+            return MonitorWorkspacePlan(
+                status_text=result.message or f"Execution {result.status.value}",
+                experiment_name=result.experiment_name,
+            )
+        status_text = (
+            "Execution completed"
+            if result.status is ExperimentExecutionStatus.SUCCEEDED
+            else result.message
+        )
+        return _plan_from_result_summary(result.summary, status_text=status_text)
+    return _plan_from_result_summary(result, status_text="Execution result loaded")
+
+
+def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     """Create the right-side monitor placeholder."""
 
+    active_plan = plan or MonitorWorkspacePlan()
     require_qt_runtime()
     from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
@@ -20,5 +58,33 @@ def create_monitor_workspace() -> Any:
     title = QLabel("Monitor")
     title.setObjectName("monitor_workspace_title")
     layout.addWidget(title)
+    status = QLabel(active_plan.status_text)
+    status.setObjectName("monitor_workspace_status")
+    layout.addWidget(status)
+    counts = QLabel(
+        "Artifacts: "
+        f"{active_plan.artifact_count} | "
+        f"Datasets: {active_plan.dataset_count} | "
+        f"Metrics: {active_plan.metric_count} | "
+        f"Summaries: {active_plan.summary_count}"
+    )
+    counts.setObjectName("monitor_workspace_counts")
+    layout.addWidget(counts)
     layout.addStretch(1)
     return widget
+
+
+def _plan_from_result_summary(
+    summary: ExperimentResultSummary,
+    *,
+    status_text: str,
+) -> MonitorWorkspacePlan:
+    artifacts = summary.artifact_index
+    return MonitorWorkspacePlan(
+        status_text=status_text,
+        experiment_name=summary.experiment_name,
+        artifact_count=len(artifacts.all_artifacts),
+        dataset_count=len(artifacts.dataset_artifacts),
+        metric_count=len(artifacts.metric_artifacts),
+        summary_count=len(artifacts.summary_artifacts),
+    )

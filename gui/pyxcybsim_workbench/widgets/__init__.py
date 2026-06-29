@@ -7,13 +7,18 @@ from .declarative_creation_dialogs import (
 from .experiment_workspace import create_experiment_workspace
 from .mode_banner import create_mode_banner
 from .model_workspace import create_model_workspace
-from .monitor_workspace import create_monitor_workspace
+from .monitor_workspace import (
+    MonitorWorkspacePlan,
+    create_monitor_workspace,
+    plan_monitor_workspace,
+)
 from .project_tree import build_project_tree_rows, create_project_tree
 from .source_editor import SourceEditorPlan, create_source_editor_for_path, plan_source_editor
 from .splash import create_splash_screen, default_splash_path
 
 __all__ = [
     "SourceEditorPlan",
+    "MonitorWorkspacePlan",
     "build_project_tree_rows",
     "create_experiment_creation_dialog",
     "create_experiment_workspace",
@@ -25,5 +30,6 @@ __all__ = [
     "create_source_editor_for_path",
     "create_splash_screen",
     "default_splash_path",
+    "plan_monitor_workspace",
     "plan_source_editor",
 ]

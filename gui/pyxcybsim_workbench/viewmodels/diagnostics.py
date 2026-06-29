@@ -14,6 +14,7 @@ class DiagnosticStage(StrEnum):
     VALIDATION = "validation"
     MODEL_BINDING = "model_binding"
     LOWERING = "lowering"
+    EXECUTION = "execution"
     INTERNAL = "internal"
 
 
@@ -98,4 +99,3 @@ def diagnostic_from_raw(raw: Any, *, stage: DiagnosticStage) -> WorkbenchDiagnos
         column=None if start is None else getattr(start, "column", None),
         raw_type=type(raw).__name__,
     )
-

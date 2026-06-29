@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+import pytest
+
+from core.scenarios.experiment_specs import run_experiment_spec
+from gui.pyxcybsim_workbench.services.result_artifact_service import (
+    index_experiment_result_artifacts,
+    summarize_experiment_run_result,
+)
+from gui.pyxcybsim_workbench.widgets.monitor_workspace import plan_monitor_workspace
+
+pytestmark = pytest.mark.sandbox
+
+
+INTERNAL_DATASET_SPEC = """\
+EXPERIMENT: WorkbenchInternalExecution
+VERSION: 1.0
+
+MODEL:
+module: core.models_py.models.two_comp_depot
+factory: make_model
+variant: extended
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 4 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+Adep = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=10 mg, tag=iv)
+
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+
+DATASETS:
+dataset observations:
+  kind = long
+  id_from_meta = arm
+  meta_cols = [cohort, arm, regimen]
+  sample_times = [0, 1, 2, 4]
+  variables:
+    Cp = output:Cp unit=mg/L label="Central concentration"
+    Ac = state:Ac unit=mg label="Central amount"
+"""
+
+
+def test_result_artifact_service_indexes_existing_core_artifacts() -> None:
+    result = run_experiment_spec(INTERNAL_DATASET_SPEC)
+
+    index = index_experiment_result_artifacts(result)
+
+    assert len(index.dataset_artifacts) == 1
+    artifact = index.dataset_artifacts[0]
+    assert artifact.category == "dataset"
+    assert artifact.name == "observations"
+    assert artifact.kind == "long"
+    assert len(artifact.tables) == 1
+    table = artifact.tables[0]
+    assert table.key == "data"
+    assert table.row_count == 8
+    assert {"TIME", "VAR", "VALUE"} <= set(table.column_names)
+    assert index.metric_artifacts == ()
+    assert index.summary_artifacts == ()
+
+
+def test_result_summary_and_monitor_plan_are_qt_independent() -> None:
+    result = run_experiment_spec(INTERNAL_DATASET_SPEC)
+
+    summary = summarize_experiment_run_result(result, source_path="source.experimentspec")
+    plan = plan_monitor_workspace(summary)
+
+    assert summary.experiment_name == "WorkbenchInternalExecution"
+    assert summary.source_path is not None
+    assert summary.execution_backend == "run_study"
+    assert summary.dataset_names == ("observations",)
+    assert summary.metric_names == ()
+    assert summary.summary_names == ()
+    assert summary.artifact_index.all_artifacts
+    assert plan.status_text == "Execution result loaded"
+    assert plan.experiment_name == "WorkbenchInternalExecution"
+    assert plan.artifact_count == 1
+    assert plan.dataset_count == 1
+    assert plan.metric_count == 0
+    assert plan.summary_count == 0

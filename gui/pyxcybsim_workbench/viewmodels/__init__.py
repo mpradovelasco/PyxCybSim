@@ -19,6 +19,18 @@ from .declarative_language import (
     DeclarativeSnippet,
 )
 from .diagnostics import DiagnosticStage, WorkbenchDiagnostic
+from .execution import (
+    ExperimentExecutionFailureKind,
+    ExperimentExecutionRequest,
+    ExperimentExecutionResult,
+    ExperimentExecutionStatus,
+)
+from .results import (
+    ExperimentResultArtifactIndex,
+    ExperimentResultSummary,
+    ResultArtifactSummary,
+    ResultTableSummary,
+)
 
 __all__ = [
     "DeclarativeCompletionItem",
@@ -32,9 +44,17 @@ __all__ = [
     "DeclarativeSourceWriteResult",
     "DeclarativeSnippet",
     "DiagnosticStage",
+    "ExperimentExecutionFailureKind",
+    "ExperimentExecutionRequest",
+    "ExperimentExecutionResult",
+    "ExperimentExecutionStatus",
     "ExperimentInitialStateDraft",
     "ExperimentOutputDraft",
+    "ExperimentResultArtifactIndex",
+    "ExperimentResultSummary",
     "ExperimentSpecDraftFields",
     "ModelSpecDraftFields",
+    "ResultArtifactSummary",
+    "ResultTableSummary",
     "WorkbenchDiagnostic",
 ]

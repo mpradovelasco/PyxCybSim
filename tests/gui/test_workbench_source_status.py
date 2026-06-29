@@ -109,6 +109,9 @@ def test_source_editor_plan_allows_authoritative_sources(tmp_path: Path) -> None
     assert all(plan.source_status.status is SourceStatus.SOURCE for plan in plans)
     assert all(plan.editable for plan in plans)
     assert all(plan.read_only_reason == "" for plan in plans)
+    assert plans[0].generation_available
+    assert not plans[1].generation_available
+    assert not plans[2].generation_available
 
 
 def test_source_editor_plan_protects_generated_artifacts(tmp_path: Path) -> None:
@@ -133,6 +136,25 @@ def test_source_editor_plan_protects_generated_artifacts(tmp_path: Path) -> None
         SourceStatus.STALE_GENERATED,
     }
     assert not notebook_plan.editable
+
+
+def test_source_editor_plan_marks_generated_model_origin(tmp_path: Path) -> None:
+    models = tmp_path / "core" / "models_py" / "models"
+    specs = tmp_path / "core" / "models_py" / "model_specs"
+    models.mkdir(parents=True)
+    specs.mkdir(parents=True)
+    module = models / "two_comp.py"
+    spec = specs / "two_comp.modelspec"
+    module.write_text("# generated\n", encoding="utf-8")
+    spec.write_text("MODEL: two_comp\n", encoding="utf-8")
+
+    module_plan = plan_source_editor(module, project_root=tmp_path)
+    spec_plan = plan_source_editor(spec, project_root=tmp_path)
+
+    assert module_plan.generated_from_path == spec
+    assert not module_plan.editable
+    assert module_plan.read_only_reason == "generated artifact"
+    assert spec_plan.generation_available
 
 
 def test_source_editor_plan_allows_detached_artifact(tmp_path: Path) -> None:

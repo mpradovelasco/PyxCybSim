@@ -39,6 +39,8 @@ class SourceEditorPlan:
     read_only_reason: str
     declarative_language_kind: str | None = None
     language_assistance_available: bool = False
+    generated_from_path: Path | None = None
+    generation_available: bool = False
     truncated: bool = False
 
     @property
@@ -75,6 +77,7 @@ def plan_source_editor(
     text_like = is_text_like_artifact(artifact_path)
     editable = text_like and read_error is None and status.is_editable_source
     declarative_kind = detect_declarative_source_kind(artifact_path)
+    generation_available = suffix_is_modelspec(artifact_path) and status.is_editable_source
     reason = (
         ""
         if editable
@@ -93,6 +96,8 @@ def plan_source_editor(
         read_only_reason=reason,
         declarative_language_kind=None if declarative_kind is None else declarative_kind.value,
         language_assistance_available=editable and declarative_kind is not None,
+        generated_from_path=status.source_path,
+        generation_available=generation_available,
         truncated=truncated,
     )
 
@@ -137,6 +142,11 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     widget.setProperty("editable_source", plan.editable)
     widget.setProperty("declarative_language_kind", plan.declarative_language_kind)
     widget.setProperty("language_assistance_available", plan.language_assistance_available)
+    widget.setProperty(
+        "generated_from_path",
+        "" if plan.generated_from_path is None else str(plan.generated_from_path),
+    )
+    widget.setProperty("generation_available", plan.generation_available)
 
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
@@ -153,8 +163,19 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     editor.setProperty("editable_source", plan.editable)
     editor.setProperty("declarative_language_kind", plan.declarative_language_kind)
     editor.setProperty("language_assistance_available", plan.language_assistance_available)
+    editor.setProperty(
+        "generated_from_path",
+        "" if plan.generated_from_path is None else str(plan.generated_from_path),
+    )
+    editor.setProperty("generation_available", plan.generation_available)
     layout.addWidget(editor, 1)
     return widget
+
+
+def suffix_is_modelspec(path: Path) -> bool:
+    """Return whether the path is an authoritative model specification."""
+
+    return path.suffix.lower() == ".modelspec"
 
 
 def _read_text_preview(path: Path, *, max_bytes: int) -> tuple[str, bool, str | None]:

@@ -14,6 +14,8 @@ class DiagnosticStage(StrEnum):
     VALIDATION = "validation"
     MODEL_BINDING = "model_binding"
     LOWERING = "lowering"
+    CODEGEN = "codegen"
+    WRITE = "write"
     EXECUTION = "execution"
     INTERNAL = "internal"
 

@@ -25,6 +25,14 @@ from .execution import (
     ExperimentExecutionResult,
     ExperimentExecutionStatus,
 )
+from .model_generation import (
+    GeneratedModelOutputStatus,
+    ModelGenerationActionStatus,
+    ModelGenerationFailureKind,
+    ModelGenerationPlan,
+    ModelGenerationRequest,
+    ModelGenerationResult,
+)
 from .results import (
     ExperimentResultArtifactIndex,
     ExperimentResultSummary,
@@ -53,6 +61,12 @@ __all__ = [
     "ExperimentResultArtifactIndex",
     "ExperimentResultSummary",
     "ExperimentSpecDraftFields",
+    "GeneratedModelOutputStatus",
+    "ModelGenerationActionStatus",
+    "ModelGenerationFailureKind",
+    "ModelGenerationPlan",
+    "ModelGenerationRequest",
+    "ModelGenerationResult",
     "ModelSpecDraftFields",
     "ResultArtifactSummary",
     "ResultTableSummary",

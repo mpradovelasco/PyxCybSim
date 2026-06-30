@@ -6,6 +6,7 @@ from core.scenarios.experiment_specs import run_experiment_spec
 from gui.pyxcybsim_workbench.services.result_artifact_service import (
     index_experiment_result_artifacts,
     summarize_experiment_run_result,
+    write_experiment_result_artifacts,
 )
 from gui.pyxcybsim_workbench.widgets.monitor_workspace import plan_monitor_workspace
 
@@ -111,3 +112,16 @@ def test_result_summary_and_monitor_plan_are_qt_independent() -> None:
     assert plan.plot_recipe_count == 1
     assert plan.plot_recipes[0].x_column == "TIME"
     assert plan.plot_recipes[0].y_columns == ("VALUE",)
+    assert plan.dataset_artifacts[0].name == "observations"
+
+
+def test_result_artifact_export_writes_materialized_tables(tmp_path) -> None:
+    result = run_experiment_spec(INTERNAL_DATASET_SPEC)
+
+    export = write_experiment_result_artifacts(result, output_dir=tmp_path / "exports")
+
+    assert export.ok
+    assert export.output_dir.exists()
+    assert any(path.name == "manifest.json" for path in export.written_paths)
+    assert any(path.suffix == ".csv" for path in export.written_paths)
+    assert "Exported" in export.message

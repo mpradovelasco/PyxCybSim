@@ -328,7 +328,16 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
     from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import QComboBox, QDockWidget, QPushButton, QSplitter, QTabWidget, QTreeWidget
+    from PySide6.QtWidgets import (
+        QComboBox,
+        QDockWidget,
+        QLabel,
+        QPlainTextEdit,
+        QPushButton,
+        QSplitter,
+        QTabWidget,
+        QTreeWidget,
+    )
 
     (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
     source_dir = tmp_path / "experiments" / "tutorial"
@@ -353,6 +362,11 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert project_splitter.count() == 2
         assert lower_tabs is not None
         assert lower_tabs.tabText(0) == "Inspector"
+        assert isinstance(lower_tabs.widget(0), QPlainTextEdit)
+        assert isinstance(lower_tabs.widget(1), QPlainTextEdit)
+        source_status = window.findChild(QLabel, "workbench_source_status_indicator")
+        assert source_status is not None
+        assert source_status.text() == "No source"
         assert tree is not None
         assert tree.property("tree_column_policy") == "interactive_elided"
         assert tree.property("delete_shortcut_enabled") is True

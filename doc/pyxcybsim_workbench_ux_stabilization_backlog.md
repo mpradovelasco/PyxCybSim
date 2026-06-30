@@ -1576,6 +1576,53 @@ Phase 5 execution record, 2026-06-30:
 - Validation: focused GUI sandbox tests passed with exit code 0; installed `pyxcybsim-workbench --help` passed with exit code 0; static hygiene passed with exit code 0.
 - Stop rule: execution stopped after Phase 5. User confirmation and manual UX acceptance are required before Phase 6.
 
+### Phase 5B - Monitor Artifacts, Scrollable Feedback, and Compact Status
+
+Objective: correct the remaining pre-Phase-6 usability issues found in manual validation after Phase 5: pipeline success messages must not occupy editor space, lower feedback tabs must be scrollable, source editability/status must be visible in the IDE status area, and Monitor must expose execution result artifacts and an explicit export location.
+
+Scope:
+
+- Route successful pipeline feedback to the lower `Execution`/`Messages`/`Diagnostics` tabs instead of persistent banners above editors.
+- Keep editor-area status compact, for example `Last execution: succeeded.`, while detailed logs stay in lower feedback tabs.
+- Move source editability/status such as `Editable source`, read-only, generated, and inspect-only to a compact status-bar indicator.
+- Make lower-right feedback tabs scrollable/read-only so long execution output, diagnostics, and logs remain inspectable.
+- Populate Monitor tabs with already-materialized dataset, metric, summary, provenance, and artifact index details returned by existing execution services.
+- Show where result artifacts currently live: in memory until the user explicitly exports them.
+- Add `Save Artifacts` in Monitor to export already-materialized result tables and a manifest under project-local `.pyxcybsim/workbench_exports/...`.
+
+Constraints:
+
+- Do not change parser, validator, lowering, simulation, dataset, metric, Modelica/FMU, notebook execution, R/PKNCA, LLM, or scientific runtime semantics.
+- Do not execute anything on selection, open, restore, refresh, or Monitor population.
+- Do not edit generated artifacts directly.
+- Exporting Monitor artifacts is an explicit user action that writes inspection copies only.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/services/result_artifact_service.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+```
+
+Manual UX acceptance required before Phase 6:
+
+- Execute experiment success details appear in `Execution`, not as a large editor banner.
+- Validation/generation diagnostics and messages go to the lower feedback tabs.
+- `Editable source`/read-only/generated/inspect-only status is visible compactly in the IDE status area.
+- `Execution`, `Messages`, `Diagnostics`, and related lower tabs scroll when content is long.
+- Monitor shows inspectable dataset/metric/summary/provenance/artifact details, not only counts.
+- Monitor shows the export root and clearly states that artifacts are in memory until explicit export.
+- `Save Artifacts` writes inspection copies and a manifest to `.pyxcybsim/workbench_exports/...`.
+- Close remains clean and no scientific/runtime action is triggered merely by selecting/opening/refreshing/restoring.
+
+Phase 5B execution record, 2026-06-30:
+
+- Status: implemented programmatically; native manual UX smoke remains required before starting Phase 6.
+- Implementation summary: converted lower feedback tabs to scrollable read-only text panes, added a compact source-status indicator to the status bar, routed pipeline details to lower tabs with compact editor status, exposed Monitor result-artifact tabs, and added explicit Monitor artifact export under `.pyxcybsim/workbench_exports`.
+- Preserved contracts: no scientific semantics changed; execution/generation still require explicit user actions through existing services; Monitor export writes inspection copies only.
+- Stop rule: execution stops after Phase 5B. User confirmation and manual UX acceptance are required before Phase 6.
+
 ### Phase 6 - Native Qt Project Tree Model
 
 Objective: replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior.
@@ -1621,7 +1668,7 @@ Task classification:
 GUI/tooling stabilization and project-tree architecture refactor only. Do not add scientific/runtime semantics.
 
 Entry gate:
-Start only after human manual UX acceptance confirms Phase 5 create/open/edit/save, validation, explicit generation, explicit execution, diagnostics, Monitor feedback, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
+Start only after human manual UX acceptance confirms Phase 5B create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, Monitor artifact inspection/export, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
 
 Scope:
 Replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior. Evaluate `QTreeView + QAbstractItemModel` versus `QFileSystemModel + QSortFilterProxyModel + semantic/delegate layer` and implement the smallest coherent option that removes full-tree synchronous rebuilds for ordinary refresh.
@@ -1641,14 +1688,14 @@ Run focused GUI/project-tree tests through `tools/agent/run_tests.py`, installed
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 5 human executable-IDE workflow smoke checklist** first.
+Run the **Phase 5B human Monitor/feedback workflow smoke checklist** first.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Phase 5 is implemented programmatically, but Phase 6 must not start until human manual UX acceptance confirms create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, Monitor feedback, generated-artifact protection, and clean close. If the checklist passes, the next implementation phase is **Phase 6 - Native Qt Project Tree Model** using the ready-to-use Phase 6 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 5B is implemented programmatically, but Phase 6 must not start until human manual UX acceptance confirms create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable lower feedback, Monitor artifact inspection/export, generated-artifact protection, and clean close. If the checklist passes, the next implementation phase is **Phase 6 - Native Qt Project Tree Model** using the ready-to-use Phase 6 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

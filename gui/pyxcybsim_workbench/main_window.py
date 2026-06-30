@@ -38,7 +38,7 @@ def create_main_window(
     require_qt_runtime()
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QIcon
-    from PySide6.QtWidgets import QComboBox, QMainWindow, QSplitter, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QComboBox, QMainWindow, QSplitter, QVBoxLayout, QWidget
 
     from .widgets.experiment_workspace import create_experiment_workspace
     from .widgets.info_panel import create_info_panel_widget
@@ -106,6 +106,10 @@ def create_main_window(
     center_splitter.setMinimumWidth(420)
 
     monitor_workspace = create_monitor_workspace()
+    monitor_workspace.setProperty(
+        "monitor_export_root",
+        str(Path(project_root or Path.cwd()).resolve() / ".pyxcybsim" / "workbench_exports"),
+    )
     monitor_workspace.setMinimumWidth(220)
     window._monitor_workspace_widget = monitor_workspace
 
@@ -133,6 +137,10 @@ def create_main_window(
     tools_dock.setFloating(True)
     tools_dock.setProperty("tools_dock_policy", "floating_only")
     mode_banner = create_mode_banner(settings=active_settings)
+    source_status_indicator = QLabel("No source")
+    source_status_indicator.setObjectName("workbench_source_status_indicator")
+    source_status_indicator.setToolTip("Active source editability/status.")
+    window.statusBar().addPermanentWidget(source_status_indicator)
     window.statusBar().addPermanentWidget(mode_banner)
     mode_selector = QComboBox()
     mode_selector.setObjectName("workbench_mode_selector")
@@ -265,7 +273,7 @@ QStatusBar {
 
 def _create_lower_tab_panel() -> Any:
     require_qt_runtime()
-    from PySide6.QtWidgets import QLabel, QTabWidget
+    from PySide6.QtWidgets import QPlainTextEdit, QTabWidget
 
     tabs = QTabWidget()
     tabs.setObjectName("lower_right_tabs")
@@ -281,10 +289,12 @@ def _create_lower_tab_panel() -> Any:
         ("DB Preview", "Database preview is deferred.", False),
         ("Terminal", "Terminal access is deferred.", False),
     ):
-        label = QLabel(text)
-        label.setObjectName(f"lower_tab_{name.lower().replace(' ', '_')}")
-        label.setWordWrap(True)
-        index = tabs.addTab(label, name)
+        viewer = QPlainTextEdit()
+        viewer.setObjectName(f"lower_tab_{name.lower().replace(' ', '_')}")
+        viewer.setReadOnly(True)
+        viewer.setPlainText(text)
+        viewer.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        index = tabs.addTab(viewer, name)
         tabs.setTabEnabled(index, enabled)
     return tabs
 
@@ -301,7 +311,8 @@ def _set_inspector_widget(inspector_tabs: Any, widget: Any, title: str) -> None:
 
 
 def _set_lower_tab_text(tabs: Any, tab_name: str, text: str) -> None:
-    from PySide6.QtWidgets import QLabel, QTabWidget
+    from PySide6.QtGui import QTextCursor
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QTabWidget
 
     if not isinstance(tabs, QTabWidget):
         return
@@ -311,6 +322,9 @@ def _set_lower_tab_text(tabs: Any, tab_name: str, text: str) -> None:
         widget = tabs.widget(index)
         if isinstance(widget, QLabel):
             widget.setText(text)
+        elif isinstance(widget, QPlainTextEdit):
+            widget.setPlainText(text)
+            widget.moveCursor(QTextCursor.MoveOperation.Start)
         tabs.setCurrentIndex(index)
         return
 
@@ -530,11 +544,17 @@ def _connect_project_tree_selection(
         )
 
     def apply_action_policy(policy: Any) -> None:
+        from PySide6.QtWidgets import QLabel
+
         window.setProperty("active_action_policy_node_kind", policy.node_kind)
         window.setProperty("active_action_policy_artifact_kind", policy.artifact_kind)
         window.setProperty("active_action_policy_source_status", policy.source_status)
         window.setProperty("active_action_policy_workspace_target", policy.workspace_target)
         window.setProperty("active_action_policy_diagnostic", policy.diagnostic)
+        indicator = window.findChild(QLabel, "workbench_source_status_indicator")
+        if indicator is not None:
+            indicator.setText(_source_status_indicator_text(policy))
+            indicator.setToolTip(policy.diagnostic or "No active source.")
         if open_external_action is not None:
             open_external_action.setEnabled(policy.can_open_external)
             open_external_action.setData(None if policy.path is None else str(policy.path))
@@ -1510,7 +1530,7 @@ def _apply_mode_action_visibility(
 
 
 def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) -> None:
-    from PySide6.QtWidgets import QTabWidget
+    from PySide6.QtWidgets import QLabel, QTabWidget
 
     bindings = (
         ("experiment_document_tabs", "experiment"),
@@ -1575,6 +1595,10 @@ def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) ->
             window.setProperty("active_artifact_kind", kind_text)
             window.setProperty("active_artifact_path", path_text)
             window.setProperty("active_action_policy_diagnostic", policy.diagnostic)
+            indicator = window.findChild(QLabel, "workbench_source_status_indicator")
+            if indicator is not None:
+                indicator.setText(_source_status_indicator_text(policy))
+                indicator.setToolTip(policy.diagnostic or "No active source.")
 
         tabs.currentChanged.connect(on_changed)
 
@@ -1766,6 +1790,21 @@ def _update_active_workflow_actions(
         action = actions.get(key)
         if action is not None:
             action.setEnabled(enabled)
+
+
+def _source_status_indicator_text(policy: Any) -> str:
+    if not getattr(policy, "is_artifact", False):
+        return "No source"
+    if bool(getattr(policy, "read_only_recommended", False)):
+        return "Read-only/protected"
+    status = str(getattr(policy, "source_status", "") or "")
+    if status in {"source", "detached"}:
+        return "Editable source"
+    if status in {"generated", "stale_generated"}:
+        return "Generated read-only"
+    if status in {"output", "external_artifact"}:
+        return "Inspect-only"
+    return "Inspectable source"
 
 
 def _context_open_label(target: Any, kind: Any, editable: bool) -> str:

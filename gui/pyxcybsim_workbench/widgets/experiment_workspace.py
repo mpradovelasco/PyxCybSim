@@ -245,7 +245,6 @@ def _update_action_buttons(workspace: Any, *, active_kind: str) -> None:
 
 def _validate_active_experiment(workspace: Any) -> None:
     from ..services.experimentspec_service import analyze_experiment_spec_file
-    from PySide6.QtWidgets import QLabel
 
     path_text = workspace.property("active_artifact_path") or ""
     if not path_text:
@@ -256,12 +255,9 @@ def _validate_active_experiment(workspace: Any) -> None:
     if current is not None and bool(current.property("document_dirty")):
         dirty_prefix = "Validated saved file; unsaved editor changes were not included.\n"
     result = analyze_experiment_spec_file(path_text, model_bound=False, lower=False)
-    diagnostics = workspace.findChild(QLabel, "experiment_workspace_diagnostics")
-    if diagnostics is not None:
-        diagnostics.setText(
-            dirty_prefix
-            + _format_diagnostics(result.diagnostics, ok_message="Validation passed.")
-        )
+    message = dirty_prefix + _format_diagnostics(result.diagnostics, ok_message="Validation passed.")
+    _set_experiment_diagnostics(workspace, "Last validation: passed." if result.ok else "Last validation: diagnostics reported.")
+    _report_to_main_window_tab(workspace, "Diagnostics", message)
     workspace.setProperty("last_validation_ok", result.ok)
 
 
@@ -273,11 +269,9 @@ def _bind_lower_active_experiment(workspace: Any) -> None:
         return
     result = analyze_experiment_spec_file(path_text, model_bound=True, lower=True)
     workspace.setProperty("last_bind_lower_ok", result.ok)
-    _set_experiment_diagnostics(
-        workspace,
-        _format_diagnostics(result.diagnostics, ok_message="Bind/lower passed."),
-    )
-    _report_to_main_window_tab(workspace, "Diagnostics", _format_diagnostics(result.diagnostics, ok_message="Bind/lower passed."))
+    message = _format_diagnostics(result.diagnostics, ok_message="Bind/lower passed.")
+    _set_experiment_diagnostics(workspace, "Last bind/lower: passed." if result.ok else "Last bind/lower: diagnostics reported.")
+    _report_to_main_window_tab(workspace, "Diagnostics", message)
 
 
 def _generate_active_runner(workspace: Any) -> None:
@@ -303,7 +297,8 @@ def _generate_active_runner(workspace: Any) -> None:
     )
     workspace.setProperty("last_runner_generation_confirmed", answer == QMessageBox.StandardButton.Yes)
     if answer != QMessageBox.StandardButton.Yes:
-        _set_experiment_diagnostics(workspace, "Runner generation cancelled.")
+        _set_experiment_diagnostics(workspace, "Last generation: cancelled.")
+        _report_to_main_window_tab(workspace, "Messages", "Runner generation cancelled.")
         return
     result = generate_experiment_runner(ExperimentGenerationRequest(path=path_text, overwrite=False))
     workspace.setProperty("last_runner_generation_status", result.status.value)
@@ -312,7 +307,7 @@ def _generate_active_runner(workspace: Any) -> None:
         "" if result.plan is None or result.plan.generated_path is None else str(result.plan.generated_path),
     )
     message = _format_generation_pairs(summarize_experiment_generation_result(result), prefix=result.message)
-    _set_experiment_diagnostics(workspace, message)
+    _set_experiment_diagnostics(workspace, f"Last runner generation: {result.status.value}.")
     _report_to_main_window_tab(workspace, "Messages", message)
     if result.ok:
         _request_project_refresh(workspace, reason="runner_generation")
@@ -341,7 +336,8 @@ def _generate_active_notebook(workspace: Any) -> None:
     )
     workspace.setProperty("last_notebook_generation_confirmed", answer == QMessageBox.StandardButton.Yes)
     if answer != QMessageBox.StandardButton.Yes:
-        _set_experiment_diagnostics(workspace, "Notebook generation cancelled.")
+        _set_experiment_diagnostics(workspace, "Last notebook generation: cancelled.")
+        _report_to_main_window_tab(workspace, "Messages", "Notebook generation cancelled.")
         return
     result = generate_experiment_notebook(ExperimentNotebookGenerationRequest(runner_path=path_text, overwrite=False))
     workspace.setProperty("last_notebook_generation_status", result.status.value)
@@ -350,7 +346,7 @@ def _generate_active_notebook(workspace: Any) -> None:
         "" if result.plan is None or result.plan.generated_path is None else str(result.plan.generated_path),
     )
     message = _format_generation_pairs(summarize_experiment_generation_result(result), prefix=result.message)
-    _set_experiment_diagnostics(workspace, message)
+    _set_experiment_diagnostics(workspace, f"Last notebook generation: {result.status.value}.")
     _report_to_main_window_tab(workspace, "Messages", message)
     if result.ok:
         _request_project_refresh(workspace, reason="notebook_generation")
@@ -376,14 +372,17 @@ def _execute_active_experiment(workspace: Any) -> None:
     )
     workspace.setProperty("last_execution_confirmed", answer == QMessageBox.StandardButton.Yes)
     if answer != QMessageBox.StandardButton.Yes:
-        _set_experiment_diagnostics(workspace, "Execution cancelled.")
+        _set_experiment_diagnostics(workspace, "Last execution: cancelled.")
+        _report_to_main_window_tab(workspace, "Execution", "Execution cancelled.")
         return
     result = run_internal_experiment_spec(ExperimentExecutionRequest(path=path_text, validate=True))
     workspace.setProperty("last_execution_status", result.status.value)
     workspace.setProperty("last_execution_failure_kind", result.failure_kind.value)
     message = _format_execution_result(result)
-    _set_experiment_diagnostics(workspace, message)
+    _set_experiment_diagnostics(workspace, f"Last execution: {result.status.value}.")
     _report_to_main_window_tab(workspace, "Execution", message)
+    if result.diagnostics:
+        _report_to_main_window_tab(workspace, "Diagnostics", _format_diagnostics(result.diagnostics, ok_message=""))
     _update_monitor_from_execution(workspace, result)
 
 
@@ -449,14 +448,16 @@ def _report_to_main_window_tab(workspace: Any, tab_name: str, text: str) -> None
         label = tabs.widget(index)
         if isinstance(label, QLabel):
             label.setText(text)
+        elif hasattr(label, "setPlainText"):
+            label.setPlainText(text)
         tabs.setCurrentIndex(index)
         return
 
 
 def _update_monitor_from_execution(workspace: Any, result: Any) -> None:
-    from PySide6.QtWidgets import QLabel, QMainWindow
+    from PySide6.QtWidgets import QMainWindow
 
-    from .monitor_workspace import plan_monitor_workspace
+    from .monitor_workspace import populate_monitor_with_execution_result
 
     parent = workspace.parent()
     while parent is not None and not isinstance(parent, QMainWindow):
@@ -466,24 +467,7 @@ def _update_monitor_from_execution(workspace: Any, result: Any) -> None:
     monitor = parent.findChild(_qt_widget_class(), "monitor_workspace")
     if monitor is None:
         return
-    plan = plan_monitor_workspace(result)
-    labels = {
-        "monitor_workspace_status": plan.status_text,
-        "monitor_workspace_counts": (
-            "Artifacts: "
-            f"{plan.artifact_count} | "
-            f"Datasets: {plan.dataset_count} | "
-            f"Metrics: {plan.metric_count} | "
-            f"Summaries: {plan.summary_count}"
-        ),
-        "monitor_workspace_plot_recipes": f"Plot recipes: {plan.plot_recipe_count}",
-    }
-    for object_name, text in labels.items():
-        label = monitor.findChild(QLabel, object_name)
-        if label is not None:
-            label.setText(text)
-    monitor.setProperty("last_execution_status", result.status.value)
-    monitor.setProperty("last_execution_artifact_count", plan.artifact_count)
+    populate_monitor_with_execution_result(monitor, result)
 
 
 def _request_project_refresh(workspace: Any, *, reason: str) -> None:

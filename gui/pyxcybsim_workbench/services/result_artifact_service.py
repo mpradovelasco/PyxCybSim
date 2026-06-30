@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +14,16 @@ from ..viewmodels.results import (
     ResultArtifactSummary,
     ResultTableSummary,
 )
+
+
+@dataclass(frozen=True)
+class ResultArtifactExport:
+    """Result of explicitly exporting already-materialized run artifacts."""
+
+    ok: bool
+    output_dir: Path
+    written_paths: tuple[Path, ...] = ()
+    message: str = ""
 
 
 def describe_table_artifact_table(table: Any, *, key: str = "data") -> ResultTableSummary:
@@ -71,6 +83,58 @@ def summarize_experiment_run_result(
     )
 
 
+def write_experiment_result_artifacts(
+    result: Any,
+    *,
+    output_dir: str | Path,
+) -> ResultArtifactExport:
+    """Write already-materialized result artifacts for user inspection."""
+
+    target_dir = Path(output_dir)
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return ResultArtifactExport(False, target_dir, message=f"Could not create export folder: {exc}")
+
+    written: list[Path] = []
+    for category, artifacts in (
+        ("dataset", getattr(result, "dataset_artifacts", {})),
+        ("metric", getattr(result, "metric_artifacts", {})),
+        ("summary", getattr(result, "summary_artifacts", {})),
+    ):
+        for name, artifact in artifacts.items():
+            written.extend(_write_single_artifact(target_dir, category, str(name), artifact))
+
+    manifest = target_dir / "manifest.json"
+    summary = summarize_experiment_run_result(result)
+    manifest.write_text(
+        json.dumps(
+            {
+                "experiment_name": summary.experiment_name,
+                "execution_backend": summary.execution_backend,
+                "outcome_count": summary.outcome_count,
+                "materialized_case_count": summary.materialized_case_count,
+                "dataset_names": summary.dataset_names,
+                "metric_names": summary.metric_names,
+                "summary_names": summary.summary_names,
+                "provenance_keys": summary.provenance_keys,
+                "written_paths": [str(path) for path in written],
+                "storage_policy": "exported_on_explicit_user_action",
+            },
+            indent=2,
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    written.append(manifest)
+    return ResultArtifactExport(
+        True,
+        target_dir,
+        tuple(written),
+        f"Exported {len(written)} result artifact file(s) to {target_dir}.",
+    )
+
+
 def _dataset_artifact_summary(name: str, artifact: Any) -> ResultArtifactSummary:
     tables = getattr(artifact, "tables", {})
     provenance = getattr(artifact, "provenance", {})
@@ -84,6 +148,53 @@ def _dataset_artifact_summary(name: str, artifact: Any) -> ResultArtifactSummary
         ),
         metadata_keys=tuple(str(key) for key in getattr(provenance, "keys", lambda: ())()),
     )
+
+
+def _write_single_artifact(
+    output_dir: Path,
+    category: str,
+    name: str,
+    artifact: Any,
+) -> list[Path]:
+    written: list[Path] = []
+    tables = getattr(artifact, "tables", None)
+    if isinstance(tables, Mapping):
+        for key, table in tables.items():
+            written.append(_write_table(output_dir, category, name, str(key), table))
+        return written
+    data = getattr(artifact, "data", None)
+    if data is not None:
+        written.append(_write_table(output_dir, category, name, "data", data))
+        return written
+    table = getattr(artifact, "table", None)
+    if table is not None:
+        written.append(_write_table(output_dir, category, name, "table", table))
+        return written
+    payload_path = output_dir / f"{_safe_name(category)}__{_safe_name(name)}.txt"
+    payload_path.write_text(str(artifact), encoding="utf-8")
+    written.append(payload_path)
+    return written
+
+
+def _write_table(output_dir: Path, category: str, name: str, key: str, table: Any) -> Path:
+    base = output_dir / f"{_safe_name(category)}__{_safe_name(name)}__{_safe_name(key)}"
+    if hasattr(table, "to_csv"):
+        path = base.with_suffix(".csv")
+        table.to_csv(path, index=False)
+        return path
+    path = base.with_suffix(".json")
+    try:
+        payload = table.to_dict(orient="records") if hasattr(table, "to_dict") else table
+        path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    except TypeError:
+        path = base.with_suffix(".txt")
+        path.write_text(str(table), encoding="utf-8")
+    return path
+
+
+def _safe_name(value: str) -> str:
+    cleaned = "".join(char if char.isalnum() or char in {"-", "_"} else "_" for char in value.strip())
+    return cleaned or "artifact"
 
 
 def _single_table_artifact_summary(

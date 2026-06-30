@@ -47,6 +47,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.plot_service",
         "gui.pyxcybsim_workbench.services.plugin_registry",
         "gui.pyxcybsim_workbench.services.source_status",
+        "gui.pyxcybsim_workbench.services.workspace_routing",
         "gui.pyxcybsim_workbench.services.modelspec_service",
         "gui.pyxcybsim_workbench.services.experimentspec_service",
         "gui.pyxcybsim_workbench.services.result_artifact_service",
@@ -265,3 +266,5 @@ def test_settings_remain_non_qt() -> None:
     settings = WorkbenchSettings.create(mode="standard")
 
     assert settings.mode.value == "standard"
+    assert settings.splash_max_width == 640
+    assert settings.splash_max_height == 360

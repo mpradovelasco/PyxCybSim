@@ -753,6 +753,39 @@ Phase 3B execution record, 2026-06-29:
 - Skipped manual smoke items: no `*__detached.py` file and no output-classified artifact were visible in the default current-project tree; their policies remain covered by focused tests. A human right-click inspection of the native context menu remains required because the agent verified context-menu installation programmatically, not by physical native interaction.
 - Next gate: run a human native GUI smoke pass for Phase 3B. Do not start Phase 4 until that pass confirms context-menu labels/actions and any detached/output artifacts available in the user's project.
 
+### Phase 3B.2 - Workspace-Aware Opening and Workflow Menus
+
+Objective: correct the remaining visible UX mismatch by routing source artifacts to semantic workspaces, bounding the splash image, and exposing workflow-oriented menus and contextual panels.
+
+Acceptance criteria:
+
+- Splash is scaled to a conventional bounded size while preserving aspect ratio.
+- Default layout remains Project left, Experiment above Model, Monitor right, Source/Inspector bottom.
+- `.experimentspec` opens in the Experiment workspace with editable source and experiment workflow controls.
+- `.modelspec` opens in the Model workspace with editable source and model workflow controls.
+- Generated Python routes by source provenance and remains read-only with source-of-truth path visible.
+- Notebooks show notebook-safe summaries and never raw JSON by default.
+- Ordinary Python opens read-only in Source/Inspector unless detached/user-owned.
+- Top menus expose File, Model, Experiment, Builder, Monitor, External, View, and Help workflows.
+- Project-tree context menu is role-aware, with unsupported workflow actions disabled and explained.
+
+Phase 3B.2 execution record, 2026-06-29:
+
+- Status: implemented; native programmatic smoke passed, with final human click-through acceptance still required before any next phase.
+- Files changed: `gui/pyxcybsim_workbench/actions.py`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/settings.py`, `gui/pyxcybsim_workbench/services/artifact_registry.py`, new `gui/pyxcybsim_workbench/services/workspace_routing.py`, `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`, `gui/pyxcybsim_workbench/widgets/model_workspace.py`, `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`, `gui/pyxcybsim_workbench/widgets/splash.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_source_status.py`, and this backlog.
+- Implementation summary: added non-Qt workspace routing for Experiment, Model, Builder, Monitor, and Source/Inspector targets; routed artifact double-click through that policy; made Experiment and Model workspaces contextual panels with active path/status/source editor and disabled planned workflow controls; added Monitor artifact inspection; expanded top menus; improved context-menu role actions; added Reset Layout and layout versioning; bounded splash pixmap size through settings; added safe GUI Python classification by path without imports.
+- Menu structure implemented: File, Model, Experiment, Builder, Monitor, External, View, Help. Workflow actions that are not wired yet are disabled with tooltips/status tips rather than pretending to execute.
+- Context menu matrix implemented: root/folder refresh/expand/collapse/recursive expand/collapse; experiment/model/builder source open plus disabled planned workflow actions; generated artifacts open read-only with source/provenance affordances; notebooks show notebook summary; output/external/unknown artifacts inspect/open externally where applicable.
+- Preserved contracts: opening/selecting files does not run parser validation, lowering, execution, generation, notebook execution, Modelica/FMU, R/PKNCA, or LLM providers. Python classification uses only path/provenance/adjacent-source heuristics and never imports arbitrary project modules.
+- Validation:
+  - First sandboxed `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 1 due to Windows sandbox `conda.exe` access denied.
+  - Managed-escalation rerun of the same focused test command: exit code 0; log `notes/agent-runs/2026-06-29/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_211557.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
+  - Native GUI smoke with a temporary agent-run script: exit code 0; observed splash size `480x360`, Project dock left, Monitor dock right, Source/Inspector bottom, Experiment above Model, menus `File,Model,Experiment,Builder,Monitor,External,View,Help`, `.experimentspec` routed editable to Experiment workspace, `.modelspec` routed editable to Model workspace, notebook showed safe summary, generated `.py` routed read-only to Experiment workspace with authoritative `.experimentspec`, ordinary `.py` opened read-only in Source/Inspector, and close was clean.
+  - `git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/docking.py gui/pyxcybsim_workbench/settings.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/splash.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/workspace_routing.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md`: exit code 0.
+- Skipped/manual caveats: detached `.py`, output artifact, and physical right-click context-menu inspection still require a human project-specific pass. The agent verified context-menu policy and routing programmatically, but not a physical right-click in the native GUI.
+- Next gate: run the Phase 3B.2 human native GUI smoke checklist. Do not start another stabilization phase until manual UX acceptance confirms the context menu and any detached/output artifacts available in the user's project.
+
 ### Phase 4 - Context Menus and External Open UX
 
 Objective: add role-aware context menus and make external-open planning visible and safe.
@@ -892,9 +925,9 @@ git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workben
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 3B human native GUI smoke pass** first.
+Run the **Phase 3B.2 human native GUI smoke pass** first.
 
-Phase 3B implementation is present, but Phase 4 must not start until a human confirms the native context menu and any project-specific detached/output artifact behavior. User confirmation is required before Phase 4 starts because the active execution mode is `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 3B.2 implementation is present, but Phase 4 or any next stabilization phase must not start until a human confirms native context-menu behavior, workspace routing, splash sizing, layout persistence, and any project-specific detached/output artifact behavior. User confirmation is required before Phase 4 starts because the active execution mode is `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

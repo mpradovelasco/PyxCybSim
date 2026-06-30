@@ -26,34 +26,154 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     require_qt_runtime()
     from PySide6.QtGui import QAction
 
+    actions: dict[str, Any] = {}
+
     file_menu = window.menuBar().addMenu("&File")
+    open_project_action = _add_action(
+        actions,
+        file_menu,
+        window,
+        key="open_project",
+        text="Open Project",
+        enabled=False,
+        tooltip="Project picker is planned; launch with --project-root for now.",
+    )
+    refresh_project_action = _add_action(
+        actions,
+        file_menu,
+        window,
+        key="refresh_project",
+        text="Refresh Project",
+    )
+    file_menu.addSeparator()
+    open_external_action = _add_action(
+        actions,
+        file_menu,
+        window,
+        key="open_external",
+        text="Open Externally",
+        enabled=False,
+        tooltip="Select an artifact first.",
+    )
+    reset_layout_action = _add_action(
+        actions,
+        file_menu,
+        window,
+        key="reset_layout",
+        text="Reset Layout",
+    )
+    file_menu.addSeparator()
+    quit_action = _add_action(actions, file_menu, window, key="exit", text="Exit")
+    quit_action.triggered.connect(window.close)
+
+    model_menu = window.menuBar().addMenu("&Model")
     new_model_spec_action = QAction("New Model Spec", window)
     new_model_spec_action.setObjectName("action_new_modelspec")
-    file_menu.addAction(new_model_spec_action)
+    model_menu.addAction(new_model_spec_action)
+    actions["new_model_spec"] = new_model_spec_action
+    _add_action(actions, model_menu, window, key="open_active_model_source", text="Open Active Model Source", enabled=False)
+    _add_planned_action(actions, model_menu, window, key="validate_model_spec", text="Validate Model Spec")
+    _add_planned_action(actions, model_menu, window, key="lower_model_spec", text="Lower Model Spec")
+    _add_planned_action(actions, model_menu, window, key="generate_python_model", text="Generate Python Model")
+    _add_planned_action(actions, model_menu, window, key="open_generated_model_module", text="Open Generated Model Module")
 
+    experiment_menu = window.menuBar().addMenu("&Experiment")
     new_experiment_spec_action = QAction("New Experiment Spec", window)
     new_experiment_spec_action.setObjectName("action_new_experimentspec")
-    file_menu.addAction(new_experiment_spec_action)
+    experiment_menu.addAction(new_experiment_spec_action)
+    actions["new_experiment_spec"] = new_experiment_spec_action
+    _add_action(actions, experiment_menu, window, key="open_active_experiment_source", text="Open Active Experiment Source", enabled=False)
+    _add_planned_action(actions, experiment_menu, window, key="validate_experiment_spec", text="Validate Experiment Spec")
+    _add_planned_action(actions, experiment_menu, window, key="bind_lower_experiment", text="Bind/Lower Experiment")
+    _add_planned_action(actions, experiment_menu, window, key="execute_experiment", text="Execute Experiment")
+    _add_planned_action(actions, experiment_menu, window, key="generate_runner", text="Generate Runner")
+    _add_planned_action(actions, experiment_menu, window, key="generate_notebook", text="Generate Notebook")
 
-    open_external_action = QAction("Open Externally", window)
-    open_external_action.setObjectName("action_open_external")
-    open_external_action.setEnabled(False)
-    file_menu.addAction(open_external_action)
+    builder_menu = window.menuBar().addMenu("&Builder")
+    _add_action(actions, builder_menu, window, key="open_builder_json", text="Open Builder JSON", enabled=False)
+    _add_planned_action(actions, builder_menu, window, key="validate_builder", text="Validate Builder")
+    _add_planned_action(actions, builder_menu, window, key="generate_builder_script", text="Generate Script")
+    _add_planned_action(actions, builder_menu, window, key="generate_builder_notebook", text="Generate Notebook if Supported")
 
-    quit_action = QAction("Exit", window)
-    quit_action.setObjectName("action_exit")
-    quit_action.triggered.connect(window.close)
-    file_menu.addAction(quit_action)
+    monitor_menu = window.menuBar().addMenu("M&onitor")
+    _add_action(actions, monitor_menu, window, key="show_diagnostics", text="Show Diagnostics", enabled=False)
+    _add_action(actions, monitor_menu, window, key="show_datasets", text="Show Datasets", enabled=False)
+    _add_action(actions, monitor_menu, window, key="show_metrics", text="Show Metrics", enabled=False)
+    _add_action(actions, monitor_menu, window, key="show_summaries", text="Show Summaries", enabled=False)
+    _add_action(actions, monitor_menu, window, key="clear_monitor", text="Clear Monitor", enabled=False)
+
+    external_menu = window.menuBar().addMenu("E&xternal")
+    _add_action(actions, external_menu, window, key="open_modelica_fmu_artifact", text="Open Modelica/FMU Artifact", enabled=False)
+    _add_action(actions, external_menu, window, key="open_in_omedit", text="Open in OMEdit if Supported", enabled=False)
+    _add_planned_action(actions, external_menu, window, key="preflight_modelica_fmu", text="Preflight Modelica/FMU")
 
     view_menu = window.menuBar().addMenu("&View")
-    reset_layout_action = QAction("Reset Layout", window)
-    reset_layout_action.setObjectName("action_reset_layout")
+    _add_checkable_action(actions, view_menu, window, key="view_project_tree", text="Project Tree")
+    _add_checkable_action(actions, view_menu, window, key="view_experiment_workspace", text="Experiment Workspace")
+    _add_checkable_action(actions, view_menu, window, key="view_model_workspace", text="Model Workspace")
+    _add_checkable_action(actions, view_menu, window, key="view_monitor", text="Monitor")
+    _add_checkable_action(actions, view_menu, window, key="view_source_inspector", text="Source/Inspector")
+    view_menu.addSeparator()
     view_menu.addAction(reset_layout_action)
 
-    return {
-        "exit": quit_action,
-        "new_experiment_spec": new_experiment_spec_action,
-        "new_model_spec": new_model_spec_action,
-        "open_external": open_external_action,
-        "reset_layout": reset_layout_action,
-    }
+    help_menu = window.menuBar().addMenu("&Help")
+    _add_action(actions, help_menu, window, key="about_workbench", text="About PyxCybSim Workbench", enabled=False)
+    _add_action(actions, help_menu, window, key="environment_info", text="Environment Info", enabled=False)
+
+    return actions
+
+
+def _add_action(
+    actions: dict[str, Any],
+    menu: Any,
+    window: Any,
+    *,
+    key: str,
+    text: str,
+    enabled: bool = True,
+    tooltip: str = "",
+) -> Any:
+    from PySide6.QtGui import QAction
+
+    action = QAction(text, window)
+    action.setObjectName(f"action_{key}")
+    action.setEnabled(enabled)
+    if tooltip:
+        action.setToolTip(tooltip)
+        action.setStatusTip(tooltip)
+    menu.addAction(action)
+    actions[key] = action
+    return action
+
+
+def _add_planned_action(
+    actions: dict[str, Any],
+    menu: Any,
+    window: Any,
+    *,
+    key: str,
+    text: str,
+) -> Any:
+    return _add_action(
+        actions,
+        menu,
+        window,
+        key=key,
+        text=text,
+        enabled=False,
+        tooltip="Planned workflow action; not wired in this stabilization phase.",
+    )
+
+
+def _add_checkable_action(
+    actions: dict[str, Any],
+    menu: Any,
+    window: Any,
+    *,
+    key: str,
+    text: str,
+) -> Any:
+    action = _add_action(actions, menu, window, key=key, text=text)
+    action.setCheckable(True)
+    action.setChecked(True)
+    return action

@@ -7,6 +7,7 @@ from typing import Any
 
 from ..app import require_qt_runtime
 from ..services.plot_service import build_monitor_plot_plan
+from .source_editor import SourceOpeningPlan, create_source_editor_widget
 from ..viewmodels.execution import ExperimentExecutionResult, ExperimentExecutionStatus
 from ..viewmodels.plots import PlotRecipe
 from ..viewmodels.results import ExperimentResultSummary
@@ -79,6 +80,33 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     plots.setObjectName("monitor_workspace_plot_recipes")
     layout.addWidget(plots)
     layout.addStretch(1)
+    return widget
+
+
+def create_monitor_artifact_workspace(opening: SourceOpeningPlan) -> Any:
+    """Create a Monitor inspection view for output/result artifacts."""
+
+    require_qt_runtime()
+    from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+
+    widget = QWidget()
+    widget.setObjectName("monitor_workspace")
+    widget.setProperty("active_artifact_path", str(opening.path))
+    widget.setProperty("active_workspace_role", "monitor")
+    layout = QVBoxLayout(widget)
+    layout.setContentsMargins(8, 8, 8, 8)
+    layout.setSpacing(6)
+    title = QLabel("Monitor")
+    title.setObjectName("monitor_workspace_title")
+    layout.addWidget(title)
+    status = QLabel(
+        "Inspect-only artifact: "
+        f"{opening.path.name} | status: {opening.editor_plan.source_status.status.value}"
+    )
+    status.setObjectName("monitor_workspace_status")
+    status.setWordWrap(True)
+    layout.addWidget(status)
+    layout.addWidget(create_source_editor_widget(opening.editor_plan), 1)
     return widget
 
 

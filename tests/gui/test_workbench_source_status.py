@@ -34,6 +34,10 @@ from gui.pyxcybsim_workbench.widgets.source_editor import (
     plan_source_editor,
     plan_source_opening,
 )
+from gui.pyxcybsim_workbench.services.workspace_routing import (
+    WorkspaceTarget,
+    plan_workspace_opening,
+)
 
 pytestmark = pytest.mark.sandbox
 
@@ -119,6 +123,14 @@ def test_classifies_generated_model_module_from_project_root(tmp_path: Path) -> 
     assert classify_source_status(module, project_root=tmp_path).source_path == spec
 
 
+def test_classifies_gui_python_by_path_without_importing(tmp_path: Path) -> None:
+    gui_module = tmp_path / "gui" / "pyxcybsim_workbench" / "main_window.py"
+    gui_module.parent.mkdir(parents=True)
+    gui_module.write_text("raise RuntimeError('must not import')\n", encoding="utf-8")
+
+    assert classify_artifact(gui_module, project_root=tmp_path) is ArtifactKind.GUI_SOURCE_MODULE
+
+
 def test_source_status_labels_are_distinguishable() -> None:
     labels = {status: source_status_label(SourceStatusInfo(status)) for status in SourceStatus}
 
@@ -168,6 +180,61 @@ def test_source_opening_plan_matrix_for_authoritative_sources(tmp_path: Path) ->
     assert all(not plan.read_only_recommended for plan in plans)
     assert all(plan.external_open_available for plan in plans)
     assert all(plan.authoritative_source_path is None for plan in plans)
+
+
+def test_workspace_routing_sends_authoritative_specs_to_primary_workspaces(
+    tmp_path: Path,
+) -> None:
+    model_spec = tmp_path / "demo.modelspec"
+    experiment_spec = tmp_path / "demo.experimentspec"
+    builder = tmp_path / "demo.simulationbuilder.json"
+    for path in (model_spec, experiment_spec, builder):
+        path.write_text("source text\n", encoding="utf-8")
+
+    assert plan_workspace_opening(model_spec).target is WorkspaceTarget.MODEL
+    assert plan_workspace_opening(experiment_spec).target is WorkspaceTarget.EXPERIMENT
+    assert plan_workspace_opening(builder).target is WorkspaceTarget.BUILDER
+
+
+def test_workspace_routing_uses_generated_python_provenance(tmp_path: Path) -> None:
+    experiments = tmp_path / "experiments" / "tutorial"
+    models = tmp_path / "core" / "models_py" / "models"
+    specs = tmp_path / "core" / "models_py" / "model_specs"
+    experiments.mkdir(parents=True)
+    models.mkdir(parents=True)
+    specs.mkdir(parents=True)
+    experiment_spec = experiments / "case.experimentspec"
+    experiment_runner = experiments / "case.py"
+    model_spec = specs / "two_comp.modelspec"
+    model_module = models / "two_comp.py"
+    experiment_spec.write_text("EXPERIMENT case\n", encoding="utf-8")
+    experiment_runner.write_text("# generated runner\n", encoding="utf-8")
+    model_spec.write_text("MODEL two_comp\n", encoding="utf-8")
+    model_module.write_text("# generated model\n", encoding="utf-8")
+
+    runner_plan = plan_workspace_opening(experiment_runner, project_root=tmp_path)
+    module_plan = plan_workspace_opening(model_module, project_root=tmp_path)
+
+    assert runner_plan.target is WorkspaceTarget.EXPERIMENT
+    assert runner_plan.source_opening.authoritative_source_path == experiment_spec
+    assert module_plan.target is WorkspaceTarget.MODEL
+    assert module_plan.source_opening.authoritative_source_path == model_spec
+
+
+def test_workspace_routing_sends_generated_experiment_notebook_to_experiment(
+    tmp_path: Path,
+) -> None:
+    experiment_spec = tmp_path / "case.experimentspec"
+    runner = tmp_path / "case.py"
+    notebook = tmp_path / "case.ipynb"
+    experiment_spec.write_text("EXPERIMENT case\n", encoding="utf-8")
+    runner.write_text("# generated runner\n", encoding="utf-8")
+    notebook.write_text("{}", encoding="utf-8")
+
+    plan = plan_workspace_opening(notebook, project_root=tmp_path)
+
+    assert plan.target is WorkspaceTarget.EXPERIMENT
+    assert plan.source_opening.authoritative_source_path == runner
 
 
 def test_source_editor_plan_marks_external_simulation_builder_sources(tmp_path: Path) -> None:

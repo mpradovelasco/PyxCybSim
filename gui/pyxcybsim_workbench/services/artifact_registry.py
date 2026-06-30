@@ -23,6 +23,7 @@ class ArtifactKind(StrEnum):
     DETACHED_PYTHON = "detached_python"
     DETACHED_NOTEBOOK = "detached_notebook"
     NOTEBOOK = "notebook"
+    GUI_SOURCE_MODULE = "gui_source_module"
     PYTHON = "python"
     DATASET_OUTPUT = "dataset_output"
     METRIC_OUTPUT = "metric_output"
@@ -106,6 +107,8 @@ def classify_artifact(path: Path, *, project_root: Path | None = None) -> Artifa
             return ArtifactKind.GENERATED_SIMULATION_BUILDER_SCRIPT
         if _has_model_spec(path, project_root=project_root):
             return ArtifactKind.GENERATED_MODEL_MODULE
+        if _is_gui_source_module(path, project_root=project_root):
+            return ArtifactKind.GUI_SOURCE_MODULE
         return ArtifactKind.PYTHON
     if _is_metric_output(path):
         return ArtifactKind.METRIC_OUTPUT
@@ -184,6 +187,16 @@ def _has_model_spec(path: Path, *, project_root: Path | None) -> bool:
         return False
     spec = Path(project_root) / "core" / "models_py" / "model_specs" / f"{path.stem}.modelspec"
     return spec.exists()
+
+
+def _is_gui_source_module(path: Path, *, project_root: Path | None) -> bool:
+    if project_root is None:
+        return False
+    try:
+        relative = path.resolve().relative_to(Path(project_root).resolve())
+    except ValueError:
+        return False
+    return len(relative.parts) > 1 and relative.parts[0].lower() == "gui"
 
 
 def _is_dataset_output(path: Path) -> bool:

@@ -10,6 +10,10 @@ from ..services.splash_service import resolve_splash_image
 from ..settings import WorkbenchSettings
 
 
+DEFAULT_SPLASH_MAX_WIDTH = 640
+DEFAULT_SPLASH_MAX_HEIGHT = 360
+
+
 def default_splash_path() -> Path:
     """Return the conventional default splash image path."""
 
@@ -39,12 +43,25 @@ def create_splash_screen(
         return None
 
     require_qt_runtime()
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QPixmap
     from PySide6.QtWidgets import QSplashScreen
 
     pixmap = QPixmap(str(image_path))
     if pixmap.isNull():
         return None
+    active_settings = settings or WorkbenchSettings()
+    max_width = max(1, int(active_settings.splash_max_width or DEFAULT_SPLASH_MAX_WIDTH))
+    max_height = max(1, int(active_settings.splash_max_height or DEFAULT_SPLASH_MAX_HEIGHT))
+    if pixmap.width() > max_width or pixmap.height() > max_height:
+        pixmap = pixmap.scaled(
+            max_width,
+            max_height,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
     splash = QSplashScreen(pixmap)
     splash.setObjectName("workbench_splash")
+    splash.setProperty("splash_max_width", max_width)
+    splash.setProperty("splash_max_height", max_height)
     return splash

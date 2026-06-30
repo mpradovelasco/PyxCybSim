@@ -108,6 +108,11 @@ def _rules_for_kind(kind: str, qre: Any, fmt_cls: Any, color_cls: Any, font_cls:
         rules = [(_format_keyword(qre, fmt_cls, color_cls, font_cls, word), _keyword_format(fmt_cls, color_cls, font_cls)) for word in PYTHON_KEYWORDS]
         rules.extend(
             [
+                (qre(r"^\s*@\w+.*$"), _format(fmt_cls, color_cls, "#7c3aed", bold=True)),
+                (qre(r"\b(def|class)\s+([A-Za-z_][A-Za-z0-9_]*)"), _format(fmt_cls, color_cls, "#0f766e", bold=True)),
+                (qre(r"\b[A-Za-z_][A-Za-z0-9_]*(?=\()"), _format(fmt_cls, color_cls, "#0369a1")),
+                (qre(r"\b(self|cls)\b"), _format(fmt_cls, color_cls, "#9333ea", bold=True)),
+                (qre(r"\b[0-9]+(\.[0-9]+)?\b"), _format(fmt_cls, color_cls, "#b45309")),
                 (qre(r"#.*$"), _format(fmt_cls, color_cls, "#64748b")),
                 (qre(r'"[^"\\]*(\\.[^"\\]*)*"'), _format(fmt_cls, color_cls, "#15803d")),
                 (qre(r"'[^'\\]*(\\.[^'\\]*)*'"), _format(fmt_cls, color_cls, "#15803d")),

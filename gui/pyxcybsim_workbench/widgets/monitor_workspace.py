@@ -7,7 +7,7 @@ from typing import Any
 
 from ..app import require_qt_runtime
 from ..services.plot_service import build_monitor_plot_plan
-from .source_editor import SourceOpeningPlan, create_source_editor_widget
+from .source_editor import SourceOpeningPlan, can_close_source_widget, create_source_editor_widget
 from ..viewmodels.execution import ExperimentExecutionResult, ExperimentExecutionStatus
 from ..viewmodels.plots import PlotRecipe
 from ..viewmodels.results import ExperimentResultSummary
@@ -54,16 +54,26 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
 
     active_plan = plan or MonitorWorkspacePlan()
     require_qt_runtime()
-    from PySide6.QtWidgets import QLabel, QTabWidget, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QTabWidget, QVBoxLayout, QWidget
 
     widget = QWidget()
     widget.setObjectName("monitor_workspace")
     widget.setProperty("plot_recipe_count", active_plan.plot_recipe_count)
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
+    header = QHBoxLayout()
     title = QLabel("Monitor")
     title.setObjectName("monitor_workspace_title")
-    layout.addWidget(title)
+    header.addWidget(title, 1)
+    maximize = QPushButton("Max")
+    maximize.setObjectName("monitor_workspace_maximize")
+    maximize.setToolTip("Maximize the Monitor panel.")
+    restore = QPushButton("Restore")
+    restore.setObjectName("monitor_workspace_restore")
+    restore.setToolTip("Restore the standard workspace layout.")
+    header.addWidget(maximize, 0)
+    header.addWidget(restore, 0)
+    layout.addLayout(header)
     status = QLabel(active_plan.status_text)
     status.setObjectName("monitor_workspace_status")
     layout.addWidget(status)
@@ -170,6 +180,9 @@ def _close_document_tab(workspace: Any, index: int) -> None:
         return
     widget = tabs.widget(index)
     if widget is not None and widget.property("placeholder_tab"):
+        return
+    if widget is not None and not can_close_source_widget(widget):
+        workspace.setProperty("last_close_blocked_unsaved", True)
         return
     tabs.removeTab(index)
     if widget is not None:

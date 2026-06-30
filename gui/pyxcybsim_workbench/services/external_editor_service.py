@@ -209,10 +209,25 @@ def detached_copy_path(path: str | Path) -> Path:
         counter += 1
 
 
-def create_detached_copy(path: str | Path) -> DetachedCopyResult:
+def create_detached_copy(
+    path: str | Path,
+    *,
+    authoritative_source: str | Path | None = None,
+) -> DetachedCopyResult:
     """Create a detached user-owned copy without mutating the source artifact."""
 
     source = Path(path)
+    if source.suffix.lower() == ".ipynb":
+        from .notebook_document_service import detach_notebook_copy
+
+        result = detach_notebook_copy(source, authoritative_source=authoritative_source)
+        return DetachedCopyResult(
+            ok=result.ok,
+            source_path=result.source_path,
+            detached_path=result.detached_path,
+            message=result.message,
+            error=result.error,
+        )
     target = detached_copy_path(source)
     try:
         target.parent.mkdir(parents=True, exist_ok=True)

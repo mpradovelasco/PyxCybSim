@@ -849,6 +849,38 @@ Phase 3B.4 execution record, 2026-06-30:
 - Skipped/manual caveats: physical native splitter dragging, tree click/column resizing feel, no-overlap visual inspection, actual VS Code/Jupyter external launch, generated notebook detach via context menu, ordinary notebook external editing, close/reopen layout persistence, taskbar icon, and clean native close still require a human smoke pass in the user's desktop environment.
 - Next gate: run the Phase 3B.4 human native GUI smoke checklist. Do not start Phase 4 until the blocking layout/resizing/opening/document-close/external-open acceptance items pass.
 
+### Phase 3B.5 - Editor Usability, Notebook Editing, Workspace Actions, and Final Pre-Phase-4 Polish
+
+Objective: make the Workbench usable for real inspection/editing before Phase 4 by finishing safe editor save/dirty behavior, ordinary notebook editing, generated notebook detachment metadata, workspace action clarity, model-related Python routing, and compact panel controls.
+
+Acceptance criteria:
+
+- Project tree preserves stable user-controlled columns while allowing horizontal inspection of long names.
+- Selected-item info panel scrolls and avoids text overlap in compact sizes.
+- Experiment, Model, and Monitor panels have visible maximize/restore controls that work alongside View menu actions.
+- Editable authoritative sources and user-owned detached sources have explicit Save and dirty-state tracking.
+- Ordinary/detached notebooks open in a safe cell-source editor and can be saved as notebook JSON without execution.
+- Generated notebooks remain protected and offer detach/copy before editing; detached copies carry Workbench metadata.
+- Experiment and Model action bars are compact, meaningful, and only enable safe service-backed actions.
+- Python modules under `core/models_py/models/` route to the Model workspace by path without importing them.
+- Standard/Advanced mode switching is visible and records mode state without changing scientific semantics.
+
+Phase 3B.5 execution record, 2026-06-30:
+
+- Status: implemented programmatically; native human UX acceptance remains required before Phase 4.
+- Files changed: `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/services/external_editor_service.py`, new `gui/pyxcybsim_workbench/services/notebook_document_service.py`, `gui/pyxcybsim_workbench/services/workspace_routing.py`, `gui/pyxcybsim_workbench/widgets/project_tree.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`, `gui/pyxcybsim_workbench/widgets/model_workspace.py`, `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`, `gui/pyxcybsim_workbench/widgets/info_panel.py`, `gui/pyxcybsim_workbench/widgets/syntax_highlighters.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_source_status.py`, `tests/gui/test_workbench_project_service.py`, `tests/gui/test_workbench_external_editor_service.py`, and this backlog.
+- Implementation summary: enabled horizontal tree scrolling while keeping interactive/elided columns; made the lower-left info panel a scroll area with compact selectable fields; added visible Max/Restore buttons for Experiment, Model, and Monitor; made maximize actions hide/show sibling panels so they visibly work; added a status-bar Standard/Advanced mode selector; added explicit Save buttons, dirty-state properties, and `*` tab markers to source editors; blocked dirty tab close with an inline warning; added a lightweight notebook cell-list/source editor for ordinary/detached notebooks; added notebook JSON save and detached-copy metadata services; routed ordinary notebooks to Experiment workspace and `core/models_py/models/*.py` to Model workspace without importing Python modules; improved Python highlighting; compacted editor headers; and enabled safe `Validate` for active `.experimentspec` plus `Validate`/`Lower` for active `.modelspec` through existing analysis services only.
+- Preserved contracts: opening/selecting files does not execute simulations, notebooks, generated scripts, Modelica/FMU, R/PKNCA, or LLM providers. Classification remains path/status based and does not import arbitrary project Python. Generated artifacts are not edited in place; generated notebook editing requires an explicit detached copy.
+- Validation:
+  - `python -m py_compile gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/syntax_highlighters.py gui/pyxcybsim_workbench/services/external_editor_service.py gui/pyxcybsim_workbench/services/notebook_document_service.py gui/pyxcybsim_workbench/services/workspace_routing.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 0.
+  - Import-origin check: first restricted sandbox attempt failed with Windows `conda.exe` access denied; managed-escalation rerun of `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"`: exit code 0.
+  - First focused test run: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 1 due to a stale Windows-path raw JSON string assertion in the new detach metadata test.
+  - Focused test rerun after fixing the stale assertion: same command exit code 0; log `notes/agent-runs/2026-06-30/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_125902.log`.
+  - Installed command help: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
+- Programmatic smoke evidence: offscreen Qt tests verified mode switching, visible Max/Restore controls, source-editor dirty marker and Save, dirty close blocking, notebook cell editing without execution, notebook JSON save, stable splitter layout, and interactive tree column policy.
+- Skipped/manual caveats: physical native tree scrolling, visual panel delineation, click/resize feel, real external editor launch, generated notebook detach from the live context menu, layout persistence after close/reopen, and human judgment of action-bar polish still require manual desktop smoke.
+- Next gate: run the Phase 3B.5 human native GUI smoke checklist. Do not start Phase 4 until editor save/dirty behavior, notebook editing/detachment, model/experiment routing, mode switching, maximize/restore, and tree/info-panel acceptance pass.
+
 ### Phase 4 - Context Menus and External Open UX
 
 Objective: add role-aware context menus and make external-open planning visible and safe.

@@ -192,7 +192,7 @@ def test_project_tree_columns_are_interactive_and_elided(
     header = tree.header()
 
     assert tree.property("tree_column_policy") == "interactive_elided"
-    assert tree.horizontalScrollBarPolicy() is Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+    assert tree.horizontalScrollBarPolicy() is Qt.ScrollBarPolicy.ScrollBarAsNeeded
     assert tree.textElideMode() is Qt.TextElideMode.ElideMiddle
     assert [tree.columnWidth(column) for column in range(3)] == [230, 108, 96]
     assert all(

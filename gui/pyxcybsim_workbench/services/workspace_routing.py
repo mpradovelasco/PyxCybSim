@@ -78,6 +78,10 @@ def _target_for_opening(
         return WorkspaceTarget.BUILDER
     if kind is ArtifactKind.GENERATED_NOTEBOOK:
         return _target_from_source(source, project_root=project_root)
+    if kind in {ArtifactKind.NOTEBOOK, ArtifactKind.DETACHED_NOTEBOOK}:
+        return WorkspaceTarget.EXPERIMENT
+    if path.suffix.lower() == ".py" and _is_model_python_path(path, project_root=project_root):
+        return WorkspaceTarget.MODEL
     if kind in {
         ArtifactKind.DATASET_OUTPUT,
         ArtifactKind.METRIC_OUTPUT,
@@ -94,6 +98,17 @@ def _target_for_opening(
     ):
         return _target_from_source(source, project_root=project_root)
     return WorkspaceTarget.SOURCE_INSPECTOR
+
+
+def _is_model_python_path(path: Path, *, project_root: Path | None) -> bool:
+    if path.suffix.lower() != ".py":
+        return False
+    try:
+        relative = path.resolve().relative_to(Path(project_root).resolve()) if project_root is not None else path
+    except ValueError:
+        relative = path
+    parts = tuple(part.lower() for part in relative.parts)
+    return len(parts) >= 4 and parts[:3] == ("core", "models_py", "models")
 
 
 def _target_from_source(

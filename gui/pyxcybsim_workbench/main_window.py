@@ -15,7 +15,7 @@ from .services.external_editor_service import (
 from .settings import WorkbenchSettings
 
 
-_LAYOUT_VERSION = "phase3b4-v1"
+_LAYOUT_VERSION = "phase3b5-v1"
 
 
 def create_main_window(
@@ -29,7 +29,7 @@ def create_main_window(
     require_qt_runtime()
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QIcon
-    from PySide6.QtWidgets import QMainWindow, QSplitter, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QComboBox, QMainWindow, QSplitter, QVBoxLayout, QWidget
 
     from .widgets.experiment_workspace import create_experiment_workspace
     from .widgets.info_panel import create_info_panel_widget
@@ -119,9 +119,23 @@ def create_main_window(
     tools_dock.setAllowedAreas(_no_dock_widget_area(Qt))
     tools_dock.setFloating(True)
     tools_dock.setProperty("tools_dock_policy", "floating_only")
-    window.statusBar().addPermanentWidget(create_mode_banner(settings=active_settings))
+    mode_banner = create_mode_banner(settings=active_settings)
+    window.statusBar().addPermanentWidget(mode_banner)
+    mode_selector = QComboBox()
+    mode_selector.setObjectName("workbench_mode_selector")
+    mode_selector.addItems(["standard", "advanced"])
+    mode_selector.setCurrentText(active_settings.mode.value)
+    mode_selector.setToolTip("Switch between Standard and Advanced Workbench action exposure.")
+    window.statusBar().addPermanentWidget(mode_selector)
+    window.setProperty("active_workbench_mode", active_settings.mode.value)
 
     actions = install_default_actions(window)
+    _connect_mode_selector(
+        window=window,
+        selector=mode_selector,
+        banner=mode_banner,
+        actions=actions,
+    )
     _connect_layout_actions(
         actions=actions,
         window=window,
@@ -212,8 +226,20 @@ QTabBar::tab:selected {
     background: #ffffff;
     border-bottom-color: #ffffff;
 }
+QTabBar::close-button {
+    width: 11px;
+    height: 11px;
+    margin-left: 4px;
+}
+QWidget#experiment_workspace,
+QWidget#model_workspace,
+QWidget#monitor_workspace,
+QScrollArea#selection_info_panel {
+    border: 1px solid #cbd5e0;
+    background: #ffffff;
+}
 QToolButton, QPushButton {
-    padding: 4px 8px;
+    padding: 3px 7px;
 }
 QStatusBar {
     background: #edf2f7;
@@ -457,8 +483,11 @@ def _connect_project_tree_selection(
             select_relative_path(tree, selected)
         window.statusBar().showMessage("Project tree refreshed")
 
-    def on_detach_copy(path: Path) -> None:
-        result = create_detached_copy(path)
+    def on_detach_copy(path: Path, authoritative_source: Path | None = None) -> None:
+        result = create_detached_copy(
+            path,
+            authoritative_source=authoritative_source,
+        )
         window.setProperty("last_detached_copy_ok", result.ok)
         window.setProperty(
             "last_detached_copy_path",
@@ -528,7 +557,10 @@ def _connect_project_tree_selection(
                 "Create a user-owned copy before editing generated artifacts."
             )
             detach_action.triggered.connect(
-                lambda _checked=False, target_path=path: on_detach_copy(target_path)
+                lambda _checked=False, target_path=path, source=source_plan.authoritative_source_path: on_detach_copy(
+                    target_path,
+                    source,
+                )
             )
             if path.suffix.lower() in {".py", ".ipynb"}:
                 force_experiment_action = menu.addAction("Open in Experiment Workspace")
@@ -537,6 +569,15 @@ def _connect_project_tree_selection(
                         target_path,
                         explicit=True,
                         force_target=WorkspaceTarget.EXPERIMENT,
+                    )
+                )
+            if path.suffix.lower() == ".py":
+                force_model_action = menu.addAction("Open in Model Workspace")
+                force_model_action.triggered.connect(
+                    lambda _checked=False, target_path=path: open_artifact_path(
+                        target_path,
+                        explicit=True,
+                        force_target=WorkspaceTarget.MODEL,
                     )
                 )
             external_action = menu.addAction("Open externally")
@@ -659,6 +700,57 @@ def _connect_layout_actions(
                 tools_dock=tools_dock,
             )
         )
+    from PySide6.QtWidgets import QPushButton
+
+    button_bindings = {
+        "experiment_workspace_maximize": lambda: _maximize_experiment_workspace(
+            window,
+            workspace_splitter,
+        ),
+        "model_workspace_maximize": lambda: _maximize_model_workspace(
+            window,
+            workspace_splitter,
+        ),
+        "monitor_workspace_maximize": lambda: _maximize_monitor(window, root_splitter),
+        "experiment_workspace_restore": lambda: _apply_default_layout(window),
+        "model_workspace_restore": lambda: _apply_default_layout(window),
+        "monitor_workspace_restore": lambda: _apply_default_layout(window),
+    }
+    for object_name, callback in button_bindings.items():
+        button = window.findChild(QPushButton, object_name)
+        if button is not None:
+            button.clicked.connect(lambda _checked=False, cb=callback: cb())
+
+
+def _connect_mode_selector(
+    *,
+    window: Any,
+    selector: Any,
+    banner: Any,
+    actions: dict[str, Any],
+) -> None:
+    from .modes import WorkbenchMode
+
+    def apply_mode(value: str) -> None:
+        mode = WorkbenchMode.parse(value)
+        window.setProperty("active_workbench_mode", mode.value)
+        banner.setText(mode.value.upper())
+        banner.setToolTip(
+            "Standard mode protects generated artifacts and emphasizes DSL workflows."
+            if mode is WorkbenchMode.STANDARD
+            else "Advanced mode exposes builder, Python, notebook, and detach workflows."
+        )
+        builder_action = actions.get("open_builder_json")
+        if builder_action is not None:
+            builder_action.setToolTip(
+                "Advanced mode exposes builder JSON workflows."
+                if mode is WorkbenchMode.STANDARD
+                else "Open the active simulationbuilder JSON source."
+            )
+        window.statusBar().showMessage(f"{mode.value} mode")
+
+    selector.currentTextChanged.connect(apply_mode)
+    apply_mode(selector.currentText())
 
 
 def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) -> None:
@@ -695,18 +787,37 @@ def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) ->
 
 
 def _maximize_experiment_workspace(window: Any, workspace_splitter: Any) -> None:
+    experiment = workspace_splitter.widget(0)
+    model = workspace_splitter.widget(1)
+    if experiment is not None:
+        experiment.show()
+    if model is not None:
+        model.hide()
     workspace_splitter.setSizes([1, 0])
     window.setProperty("last_workspace_layout_action", "maximize_experiment")
     window.statusBar().showMessage("Experiment workspace maximized")
 
 
 def _maximize_model_workspace(window: Any, workspace_splitter: Any) -> None:
+    experiment = workspace_splitter.widget(0)
+    model = workspace_splitter.widget(1)
+    if experiment is not None:
+        experiment.hide()
+    if model is not None:
+        model.show()
     workspace_splitter.setSizes([0, 1])
     window.setProperty("last_workspace_layout_action", "maximize_model")
     window.statusBar().showMessage("Model workspace maximized")
 
 
 def _maximize_monitor(window: Any, root_splitter: Any) -> None:
+    for index in (0, 1):
+        widget = root_splitter.widget(index)
+        if widget is not None:
+            widget.hide()
+    monitor = root_splitter.widget(2)
+    if monitor is not None:
+        monitor.show()
     root_splitter.setSizes([250, 360, 680])
     window.setProperty("last_workspace_layout_action", "maximize_monitor")
     window.statusBar().showMessage("Monitor panel enlarged")
@@ -751,10 +862,22 @@ def _apply_default_layout(window: Any) -> None:
     project_info = window.findChild(_qt_splitter_class(), "project_info_splitter")
     tree = window.findChild(_qt_tree_class(), "project_tree")
     if root is not None:
+        for index in range(root.count()):
+            widget = root.widget(index)
+            if widget is not None:
+                widget.show()
         root.setSizes([320, 760, 280])
     if center is not None:
+        for index in range(center.count()):
+            widget = center.widget(index)
+            if widget is not None:
+                widget.show()
         center.setSizes([620, 150])
     if workspace is not None:
+        for index in range(workspace.count()):
+            widget = workspace.widget(index)
+            if widget is not None:
+                widget.show()
         workspace.setSizes([360, 260])
     if project_info is not None:
         project_info.setSizes([620, 105])

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ..app import require_qt_runtime
-from .source_editor import SourceOpeningPlan, create_source_editor_widget
+from .source_editor import SourceOpeningPlan, can_close_source_widget, create_source_editor_widget
 
 
 @dataclass(frozen=True)
@@ -50,14 +50,25 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
     layout.setSpacing(6)
+    header = QHBoxLayout()
+    header.setSpacing(6)
     title = QLabel("Experiment Workspace")
     title.setObjectName("experiment_workspace_title")
     title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    layout.addWidget(title)
+    header.addWidget(title, 1)
+    maximize = QPushButton("Max")
+    maximize.setObjectName("experiment_workspace_maximize")
+    maximize.setToolTip("Maximize the Experiment workspace.")
+    restore = QPushButton("Restore")
+    restore.setObjectName("experiment_workspace_restore")
+    restore.setToolTip("Restore the standard workspace layout.")
+    header.addWidget(maximize, 0)
+    header.addWidget(restore, 0)
+    layout.addLayout(header)
 
     status = QLabel(_status_text(active_plan))
     status.setObjectName("experiment_workspace_status")
-    status.setWordWrap(True)
+    status.setWordWrap(False)
     status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     layout.addWidget(status)
 
@@ -68,13 +79,15 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
         button.setObjectName(f"experiment_action_{_object_key(key)}")
         button.setEnabled(False)
         button.setToolTip(tooltip)
+        if key == "Validate":
+            button.clicked.connect(lambda _checked=False, target=widget: _validate_active_experiment(target))
         actions.addWidget(button)
     actions.addStretch(1)
     layout.addLayout(actions)
 
     diagnostics = QLabel(_diagnostics_text(active_plan))
     diagnostics.setObjectName("experiment_workspace_diagnostics")
-    diagnostics.setWordWrap(True)
+    diagnostics.setWordWrap(False)
     layout.addWidget(diagnostics)
 
     tabs = QTabWidget()
@@ -148,6 +161,9 @@ def _close_document_tab(workspace: Any, index: int) -> None:
     widget = tabs.widget(index)
     if widget is not None and widget.property("placeholder_tab"):
         return
+    if widget is not None and not can_close_source_widget(widget):
+        workspace.setProperty("last_close_blocked_unsaved", True)
+        return
     tabs.removeTab(index)
     if widget is not None:
         widget.deleteLater()
@@ -168,6 +184,7 @@ def _sync_active_document(workspace: Any) -> None:
     if current is None or current.property("placeholder_tab"):
         workspace.setProperty("active_artifact_path", "")
         workspace.setProperty("active_artifact_kind", "")
+        _update_action_buttons(workspace, active_kind="")
         if status is not None:
             status.setText("No experiment source active")
         if diagnostics is not None:
@@ -177,7 +194,9 @@ def _sync_active_document(workspace: Any) -> None:
     mode = "editable" if current.property("editable_source") else "read-only"
     source_status = current.property("source_status") or "unknown"
     workspace.setProperty("active_artifact_path", path_text)
-    workspace.setProperty("active_artifact_kind", current.property("artifact_kind") or "")
+    active_kind = current.property("artifact_kind") or ""
+    workspace.setProperty("active_artifact_kind", active_kind)
+    _update_action_buttons(workspace, active_kind=active_kind)
     if status is not None:
         status.setText(
             f"Active: {Path(path_text).name} | status: {source_status} | mode: {mode}"
@@ -186,6 +205,78 @@ def _sync_active_document(workspace: Any) -> None:
         diagnostics.setText(
             "Diagnostics: not run. Opening a file never validates, lowers, executes, or generates artifacts."
         )
+
+
+def _update_action_buttons(workspace: Any, *, active_kind: str) -> None:
+    from PySide6.QtWidgets import QPushButton
+
+    is_experiment_source = active_kind == "experiment_spec"
+    tooltips = {
+        "experiment_action_validate": (
+            is_experiment_source,
+            "Validate the active ExperimentSpec without executing it.",
+        ),
+        "experiment_action_bind_lower": (
+            False,
+            "Prepare/bind/lower remains explicit service work for a later stabilization pass.",
+        ),
+        "experiment_action_execute": (
+            False,
+            "Execution is not wired in this editor stabilization phase.",
+        ),
+        "experiment_action_generate_runner": (
+            False,
+            "Runner generation is available through generation services, not this action bar yet.",
+        ),
+        "experiment_action_generate_notebook": (
+            False,
+            "Notebook generation is deferred here; generated notebooks remain protected.",
+        ),
+        "experiment_action_open_externally": (
+            False,
+            "Use File > Open Externally or the project-tree context menu.",
+        ),
+    }
+    for object_name, (enabled, tooltip) in tooltips.items():
+        button = workspace.findChild(QPushButton, object_name)
+        if button is not None:
+            button.setEnabled(enabled)
+            button.setToolTip(tooltip)
+
+
+def _validate_active_experiment(workspace: Any) -> None:
+    from .source_editor import can_close_source_widget
+    from ..services.experimentspec_service import analyze_experiment_spec_file
+    from PySide6.QtWidgets import QLabel
+
+    path_text = workspace.property("active_artifact_path") or ""
+    if not path_text:
+        return
+    active_tabs = workspace.findChild(_qt_tab_class(), "experiment_document_tabs")
+    current = None if active_tabs is None else active_tabs.currentWidget()
+    if current is not None and not can_close_source_widget(current):
+        return
+    result = analyze_experiment_spec_file(path_text, model_bound=False, lower=False)
+    diagnostics = workspace.findChild(QLabel, "experiment_workspace_diagnostics")
+    if diagnostics is not None:
+        diagnostics.setText(_format_diagnostics(result.diagnostics, ok_message="Validation passed."))
+    workspace.setProperty("last_validation_ok", result.ok)
+
+
+def _format_diagnostics(diagnostics: tuple[Any, ...], *, ok_message: str) -> str:
+    if not diagnostics:
+        return ok_message
+    return "\n".join(
+        f"{getattr(item, 'severity', 'info')}: {getattr(item, 'message', str(item))}"
+        for item in diagnostics[:5]
+    )
+
+
+def _qt_tab_class() -> Any:
+    require_qt_runtime()
+    from PySide6.QtWidgets import QTabWidget
+
+    return QTabWidget
 
 
 def _status_text(plan: ExperimentWorkspacePlan) -> str:

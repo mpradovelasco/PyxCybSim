@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 
 import pytest
 
@@ -12,6 +13,12 @@ from gui.pyxcybsim_workbench.services.external_editor_service import (
 )
 from gui.pyxcybsim_workbench.services.source_status import SourceStatus
 from gui.pyxcybsim_workbench.settings import WorkbenchSettings
+from gui.pyxcybsim_workbench.services.notebook_document_service import (
+    detach_notebook_copy,
+    load_notebook_document,
+    save_notebook_document,
+    update_notebook_cell_source,
+)
 
 pytestmark = pytest.mark.sandbox
 
@@ -166,4 +173,37 @@ def test_detached_copy_path_and_creation_do_not_mutate_source(tmp_path: Path) ->
     assert result.ok
     assert result.detached_path == tmp_path / "case__detached.ipynb"
     assert generated.read_text(encoding="utf-8") == '{"cells": []}'
-    assert result.detached_path.read_text(encoding="utf-8") == '{"cells": []}'
+    detached_text = result.detached_path.read_text(encoding="utf-8")
+    assert '"detached": true' in detached_text
+    assert '"detached_from":' in detached_text
+
+
+def test_notebook_document_service_edits_cell_source_and_saves(tmp_path: Path) -> None:
+    notebook = tmp_path / "analysis.ipynb"
+    notebook.write_text(
+        '{"nbformat": 4, "metadata": {}, "cells": [{"cell_type": "code", "source": ["print(1)\\n"]}]}',
+        encoding="utf-8",
+    )
+
+    document = load_notebook_document(notebook)
+    updated = update_notebook_cell_source(document, index=0, source="print(2)\n")
+    save_notebook_document(updated)
+    reloaded = load_notebook_document(notebook)
+
+    assert reloaded.cells[0].source == "print(2)\n"
+
+
+def test_detach_notebook_copy_records_authoritative_source_metadata(tmp_path: Path) -> None:
+    notebook = tmp_path / "case.ipynb"
+    source = tmp_path / "case.py"
+    notebook.write_text('{"nbformat": 4, "metadata": {}, "cells": []}', encoding="utf-8")
+    source.write_text("# runner\n", encoding="utf-8")
+
+    result = detach_notebook_copy(notebook, authoritative_source=source)
+
+    assert result.ok
+    assert result.detached_path == tmp_path / "case__detached.ipynb"
+    data = json.loads(result.detached_path.read_text(encoding="utf-8"))
+    metadata = data["metadata"]["pyxcybsim_workbench"]
+    assert metadata["authoritative_source"] == str(source)
+    assert metadata["policy"] == "user_owned_detached_copy"

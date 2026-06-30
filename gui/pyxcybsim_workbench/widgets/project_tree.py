@@ -215,7 +215,7 @@ def create_project_tree(
     tree = QTreeWidget()
     tree.setObjectName("project_tree")
     tree.setHeaderLabels(["Artifact", "Kind", "Status"])
-    tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
     tree.setTextElideMode(Qt.TextElideMode.ElideMiddle)
     tree.setIndentation(16)
     tree.setUniformRowHeights(True)

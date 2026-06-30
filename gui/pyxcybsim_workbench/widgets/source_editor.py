@@ -54,6 +54,8 @@ class SourceEditorPlan:
     simulation_builder_generation_available: bool = False
     external_simulation_builder_generation_available: bool = False
     truncated: bool = False
+    save_allowed: bool = False
+    notebook_editable: bool = False
 
     @property
     def status_label(self) -> str:
@@ -162,15 +164,31 @@ def plan_source_editor(
         artifact_path,
         project_root=None if project_root is None else Path(project_root),
     )
+    artifact_kind = classify_artifact(
+        artifact_path,
+        project_root=None if project_root is None else Path(project_root),
+    )
     text, truncated, read_error = _read_text_preview(artifact_path, max_bytes=max_bytes)
     text_like = is_text_like_artifact(artifact_path)
     notebook_preview = artifact_path.suffix.lower() == ".ipynb"
-    editable = (
+    notebook_editable = (
+        notebook_preview
+        and read_error is None
+        and artifact_kind in {ArtifactKind.NOTEBOOK, ArtifactKind.DETACHED_NOTEBOOK}
+        and status.status not in {
+            SourceStatus.GENERATED,
+            SourceStatus.STALE_GENERATED,
+            SourceStatus.OUTPUT,
+            SourceStatus.EXTERNAL_ARTIFACT,
+        }
+    )
+    text_editable = (
         text_like
         and not notebook_preview
         and read_error is None
         and status.is_editable_source
     )
+    editable = text_editable or notebook_editable
     declarative_kind = detect_declarative_source_kind(artifact_path)
     generation_available = suffix_is_modelspec(artifact_path) and status.is_editable_source
     experiment_runner_generation_available = (
@@ -231,6 +249,8 @@ def plan_source_editor(
             external_simulation_builder_generation_available
         ),
         truncated=truncated,
+        save_allowed=editable,
+        notebook_editable=notebook_editable,
     )
 
 
@@ -266,7 +286,15 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
 
     require_qt_runtime()
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import (
+        QHBoxLayout,
+        QLabel,
+        QLineEdit,
+        QPlainTextEdit,
+        QPushButton,
+        QVBoxLayout,
+        QWidget,
+    )
 
     widget = QWidget()
     widget.setObjectName("source_editor")
@@ -295,21 +323,23 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     )
     widget.setProperty("notebook_generation_available", plan.notebook_generation_available)
     widget.setProperty("read_only_reason", plan.read_only_reason)
+    widget.setProperty("save_allowed", plan.save_allowed)
+    widget.setProperty("document_dirty", False)
+    widget.setProperty("notebook_editable", plan.notebook_editable)
 
     layout = QVBoxLayout(widget)
-    layout.setContentsMargins(8, 8, 8, 8)
-    layout.setSpacing(6)
+    layout.setContentsMargins(6, 6, 6, 6)
+    layout.setSpacing(4)
 
-    title = QLabel(plan.path.name)
-    title.setObjectName("source_editor_title")
-    title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    layout.addWidget(title)
-
-    path_label = QLabel(str(plan.path))
+    header = QHBoxLayout()
+    header.setSpacing(6)
+    path_label = QLineEdit(str(plan.path))
     path_label.setObjectName("source_editor_path")
-    path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    path_label.setWordWrap(True)
-    layout.addWidget(path_label)
+    path_label.setReadOnly(True)
+    path_label.setFrame(False)
+    path_label.setCursorPosition(0)
+    path_label.setToolTip(str(plan.path))
+    header.addWidget(path_label, 1)
 
     mode = "Editable source" if plan.editable else "Read-only preview"
     suffix = plan.path.suffix.lower() or "file"
@@ -318,8 +348,41 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     )
     meta.setObjectName("source_editor_meta")
     meta.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    meta.setWordWrap(True)
-    layout.addWidget(meta)
+    meta.setWordWrap(False)
+    header.addWidget(meta, 0)
+    save_button = QPushButton("Save")
+    save_button.setObjectName("source_editor_save")
+    save_button.setEnabled(False)
+    save_button.setToolTip(
+        "Save modified editable source."
+        if plan.save_allowed
+        else "Save is disabled for read-only/protected artifacts."
+    )
+    header.addWidget(save_button, 0)
+    if plan.path.suffix.lower() == ".ipynb" and plan.generated_from_path is not None:
+        detach_button = QPushButton("Detach")
+        detach_button.setObjectName("source_editor_detach_notebook")
+        detach_button.setToolTip("Create a user-owned notebook copy before editing.")
+        header.addWidget(detach_button, 0)
+
+        def detach_notebook() -> None:
+            from ..services.notebook_document_service import detach_notebook_copy
+
+            result = detach_notebook_copy(
+                plan.path,
+                authoritative_source=plan.generated_from_path,
+            )
+            widget.setProperty("last_detached_copy_ok", result.ok)
+            widget.setProperty(
+                "last_detached_copy_path",
+                "" if result.detached_path is None else str(result.detached_path),
+            )
+            notice_label = widget.findChild(QLabel, "source_editor_save_status")
+            if notice_label is not None:
+                notice_label.setText(result.message)
+
+        detach_button.clicked.connect(detach_notebook)
+    layout.addLayout(header)
 
     notice_text = _source_editor_notice(plan)
     if notice_text:
@@ -333,6 +396,21 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
             "}"
         )
         layout.addWidget(notice)
+
+    save_status = QLabel("")
+    save_status.setObjectName("source_editor_save_status")
+    save_status.setWordWrap(False)
+    layout.addWidget(save_status)
+
+    if plan.notebook_editable:
+        _add_notebook_editor(
+            parent=widget,
+            layout=layout,
+            plan=plan,
+            save_button=save_button,
+            save_status=save_status,
+        )
+        return widget
 
     editor = QPlainTextEdit()
     editor.setObjectName("source_editor_text")
@@ -369,8 +447,193 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
         editor.setStyleSheet(
             "QPlainTextEdit#source_editor_text { background: #f6f8fa; color: #24292f; }"
         )
+    else:
+        editor.textChanged.connect(
+            lambda target=widget, button=save_button: _mark_source_dirty(
+                target,
+                True,
+                save_button=button,
+            )
+        )
+        save_button.clicked.connect(
+            lambda _checked=False, target=widget, text_editor=editor, button=save_button, status=save_status: _save_text_source(
+                target,
+                text_editor,
+                save_button=button,
+                status_label=status,
+            )
+        )
     layout.addWidget(editor, 1)
     return widget
+
+
+def can_close_source_widget(widget: Any) -> bool:
+    """Return whether a source editor can be closed without losing edits."""
+
+    if widget is None or not bool(widget.property("document_dirty")):
+        return True
+    label = widget.findChild(_qt_label_class(), "source_editor_save_status")
+    if label is not None:
+        label.setText("Unsaved changes. Save before closing this tab.")
+    widget.setProperty("close_blocked_unsaved", True)
+    return False
+
+
+def _add_notebook_editor(
+    *,
+    parent: Any,
+    layout: Any,
+    plan: SourceEditorPlan,
+    save_button: Any,
+    save_status: Any,
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QListWidget, QPlainTextEdit, QSplitter
+
+    from ..services.notebook_document_service import load_notebook_document
+
+    splitter = QSplitter(Qt.Orientation.Horizontal)
+    splitter.setObjectName("notebook_editor_splitter")
+    cell_list = QListWidget()
+    cell_list.setObjectName("notebook_cell_list")
+    cell_list.setMinimumWidth(160)
+    cell_editor = QPlainTextEdit()
+    cell_editor.setObjectName("notebook_cell_source_editor")
+    cell_editor.setReadOnly(False)
+    cell_editor.setProperty("source_path", str(plan.path))
+    apply_syntax_highlighting(cell_editor, "notebook_cell.py")
+    try:
+        document = load_notebook_document(plan.path)
+    except Exception as exc:
+        cell_editor.setPlainText(f"Unable to open notebook for editing: {exc}")
+        cell_editor.setReadOnly(True)
+        save_button.setEnabled(False)
+        save_status.setText("Notebook could not be parsed safely.")
+        splitter.addWidget(cell_list)
+        splitter.addWidget(cell_editor)
+        layout.addWidget(splitter, 1)
+        return
+    state: dict[str, Any] = {
+        "document": document,
+        "current_index": -1,
+        "loading": False,
+    }
+    parent.setProperty("notebook_cell_count", len(document.cells))
+    for cell in document.cells:
+        cell_list.addItem(f"{cell.index + 1}: {cell.cell_type}")
+    splitter.addWidget(cell_list)
+    splitter.addWidget(cell_editor)
+    splitter.setSizes([180, 620])
+    layout.addWidget(splitter, 1)
+
+    def load_cell(index: int) -> None:
+        if index < 0 or index >= len(state["document"].cells):
+            return
+        state["loading"] = True
+        try:
+            cell = state["document"].cells[index]
+            cell_editor.setPlainText(cell.source)
+            cell_editor.setProperty("notebook_cell_type", cell.cell_type)
+            state["current_index"] = index
+        finally:
+            state["loading"] = False
+
+    def commit_current_cell() -> None:
+        if state["loading"]:
+            return
+        index = int(state["current_index"])
+        if index < 0:
+            return
+        from ..services.notebook_document_service import update_notebook_cell_source
+
+        state["document"] = update_notebook_cell_source(
+            state["document"],
+            index=index,
+            source=cell_editor.toPlainText(),
+        )
+
+    def on_cell_changed(index: int) -> None:
+        commit_current_cell()
+        load_cell(index)
+
+    def on_text_changed() -> None:
+        if state["loading"]:
+            return
+        commit_current_cell()
+        _mark_source_dirty(parent, True, save_button=save_button)
+
+    def save_notebook() -> None:
+        commit_current_cell()
+        from ..services.notebook_document_service import save_notebook_document
+
+        try:
+            save_notebook_document(state["document"])
+        except OSError as exc:
+            save_status.setText(f"Save failed: {exc}")
+            return
+        _mark_source_dirty(parent, False, save_button=save_button)
+        save_status.setText(f"Saved {plan.path.name}.")
+
+    cell_list.currentRowChanged.connect(on_cell_changed)
+    cell_editor.textChanged.connect(on_text_changed)
+    save_button.clicked.connect(lambda _checked=False: save_notebook())
+    if document.cells:
+        cell_list.setCurrentRow(0)
+        load_cell(0)
+    else:
+        cell_editor.setPlainText("Notebook has no cells.")
+        cell_editor.setReadOnly(True)
+        save_button.setEnabled(False)
+    save_status.setText("Notebook cell editor. Cells are never executed by the Workbench.")
+
+
+def _save_text_source(
+    widget: Any,
+    editor: Any,
+    *,
+    save_button: Any,
+    status_label: Any,
+) -> None:
+    path_text = widget.property("source_path")
+    if not path_text or not bool(widget.property("save_allowed")):
+        status_label.setText("Save is disabled for this artifact.")
+        return
+    try:
+        Path(str(path_text)).write_text(editor.toPlainText(), encoding="utf-8")
+    except OSError as exc:
+        status_label.setText(f"Save failed: {exc}")
+        return
+    _mark_source_dirty(widget, False, save_button=save_button)
+    status_label.setText(f"Saved {Path(str(path_text)).name}.")
+
+
+def _mark_source_dirty(widget: Any, dirty: bool, *, save_button: Any | None = None) -> None:
+    widget.setProperty("document_dirty", dirty)
+    if save_button is not None:
+        save_button.setEnabled(dirty and bool(widget.property("save_allowed")))
+    _update_tab_dirty_marker(widget, dirty)
+
+
+def _update_tab_dirty_marker(widget: Any, dirty: bool) -> None:
+    from PySide6.QtWidgets import QTabWidget
+
+    parent = widget.parent()
+    while parent is not None:
+        if isinstance(parent, QTabWidget):
+            index = parent.indexOf(widget)
+            if index >= 0:
+                text = parent.tabText(index)
+                clean = text[1:] if text.startswith("*") else text
+                parent.setTabText(index, f"*{clean}" if dirty else clean)
+            return
+        parent = parent.parent()
+
+
+def _qt_label_class() -> Any:
+    require_qt_runtime()
+    from PySide6.QtWidgets import QLabel
+
+    return QLabel
 
 
 def suffix_is_modelspec(path: Path) -> bool:
@@ -391,6 +654,8 @@ def _default_open_target(
         return SourceOpenTarget.INSPECT_ONLY
     if status is SourceStatus.OUTPUT:
         return SourceOpenTarget.INSPECT_ONLY
+    if suffix == ".ipynb" and editor_plan.notebook_editable:
+        return SourceOpenTarget.EMBEDDED_PREVIEW
     if suffix == ".ipynb":
         return SourceOpenTarget.EXTERNAL_RECOMMENDED
     if artifact_kind in {
@@ -433,6 +698,8 @@ def _source_open_message(
     authoritative_source_path: Path | None,
 ) -> str:
     status = editor_plan.source_status.status
+    if editor_plan.notebook_editable:
+        return "Notebook opened in safe cell editor; cells are never executed."
     if editor_plan.editable:
         return "Editable source preview."
     if status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}:
@@ -496,7 +763,9 @@ def _read_only_reason(
 
 def _source_editor_notice(plan: SourceEditorPlan) -> str:
     if plan.editable:
-        return "Editable buffer. Changes are in-memory only; explicit Save is deferred."
+        if plan.notebook_editable:
+            return "Notebook cell editor. Save writes notebook JSON; cells are never executed."
+        return "Editable source. Use Save to write changes to disk."
     parts = [f"Editing disabled: {plan.read_only_reason or 'read-only preview'}."]
     if plan.generated_from_path is not None:
         parts.append(f"Authoritative source: {plan.generated_from_path}.")

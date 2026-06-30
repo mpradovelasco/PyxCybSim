@@ -59,6 +59,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.llm_assist_service",
         "gui.pyxcybsim_workbench.services.model_generation_service",
         "gui.pyxcybsim_workbench.services.notebook_generation_service",
+        "gui.pyxcybsim_workbench.services.notebook_document_service",
         "gui.pyxcybsim_workbench.services.omedit_service",
         "gui.pyxcybsim_workbench.services.plot_service",
         "gui.pyxcybsim_workbench.services.plugin_registry",
@@ -295,7 +296,7 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
     from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import QDockWidget, QSplitter, QTabWidget, QTreeWidget
+    from PySide6.QtWidgets import QComboBox, QDockWidget, QPushButton, QSplitter, QTabWidget, QTreeWidget
 
     (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
     source_dir = tmp_path / "experiments" / "tutorial"
@@ -328,6 +329,19 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert window.findChild(QDockWidget, "project_tree_dock") is None
         assert window.findChild(QDockWidget, "monitor_workspace_dock") is None
         assert window.findChild(QDockWidget, "source_editor_dock") is None
+        mode_selector = window.findChild(QComboBox, "workbench_mode_selector")
+        assert mode_selector is not None
+        mode_selector.setCurrentText("advanced")
+        assert window.property("active_workbench_mode") == "advanced"
+
+        maximize_experiment = window.findChild(QPushButton, "experiment_workspace_maximize")
+        restore_experiment = window.findChild(QPushButton, "experiment_workspace_restore")
+        assert maximize_experiment is not None
+        assert restore_experiment is not None
+        maximize_experiment.click()
+        assert window.findChild(QSplitter, "experiment_model_splitter").widget(1).isHidden()
+        restore_experiment.click()
+        assert not window.findChild(QSplitter, "experiment_model_splitter").widget(1).isHidden()
 
         tree.setColumnWidth(0, 321)
         reset_layout = window.findChild(QAction, "action_reset_layout")
@@ -395,3 +409,76 @@ def test_workspace_document_tabs_are_closable(
     model_tabs.tabCloseRequested.emit(0)
     assert model_tabs.count() == 1
     assert model_tabs.widget(0).property("placeholder_tab")
+
+
+def test_source_editor_tracks_dirty_state_and_saves_text(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QPushButton, QPlainTextEdit, QTabWidget
+
+    from gui.pyxcybsim_workbench.widgets.source_editor import (
+        can_close_source_widget,
+        create_source_editor_widget,
+        plan_source_editor,
+    )
+
+    source = tmp_path / "case.experimentspec"
+    source.write_text("EXPERIMENT case\n", encoding="utf-8")
+    tabs = QTabWidget()
+    widget = create_source_editor_widget(plan_source_editor(source))
+    tabs.addTab(widget, source.name)
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    save = widget.findChild(QPushButton, "source_editor_save")
+
+    assert editor is not None
+    assert save is not None
+    assert widget.property("save_allowed")
+    editor.setPlainText("EXPERIMENT changed\n")
+
+    assert widget.property("document_dirty")
+    assert save.isEnabled()
+    assert tabs.tabText(0).startswith("*")
+    assert not can_close_source_widget(widget)
+    save.click()
+    assert source.read_text(encoding="utf-8") == "EXPERIMENT changed\n"
+    assert not widget.property("document_dirty")
+    assert not save.isEnabled()
+    assert tabs.tabText(0) == source.name
+
+
+def test_source_editor_edits_user_notebook_cells_without_execution(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QListWidget, QPushButton, QPlainTextEdit, QTabWidget
+
+    from gui.pyxcybsim_workbench.widgets.source_editor import (
+        create_source_editor_widget,
+        plan_source_editor,
+    )
+
+    notebook = tmp_path / "analysis.ipynb"
+    notebook.write_text(
+        '{"nbformat": 4, "metadata": {}, "cells": [{"cell_type": "code", "source": ["print(1)\\n"]}]}',
+        encoding="utf-8",
+    )
+    tabs = QTabWidget()
+    widget = create_source_editor_widget(plan_source_editor(notebook))
+    tabs.addTab(widget, notebook.name)
+    cell_list = widget.findChild(QListWidget, "notebook_cell_list")
+    cell_editor = widget.findChild(QPlainTextEdit, "notebook_cell_source_editor")
+    save = widget.findChild(QPushButton, "source_editor_save")
+
+    assert widget.property("notebook_editable")
+    assert cell_list is not None
+    assert cell_list.count() == 1
+    assert cell_editor is not None
+    assert save is not None
+    cell_editor.setPlainText("print(2)\n")
+    assert widget.property("document_dirty")
+    save.click()
+    assert "print(2)" in notebook.read_text(encoding="utf-8")
+    assert not widget.property("document_dirty")

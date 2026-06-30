@@ -237,6 +237,30 @@ def test_workspace_routing_sends_generated_experiment_notebook_to_experiment(
     assert plan.source_opening.authoritative_source_path == runner
 
 
+def test_workspace_routing_sends_user_notebooks_to_experiment(
+    tmp_path: Path,
+) -> None:
+    notebook = tmp_path / "SimulationManager_LinModel.ipynb"
+    notebook.write_text("{}", encoding="utf-8")
+
+    plan = plan_workspace_opening(notebook, project_root=tmp_path)
+
+    assert plan.target is WorkspaceTarget.EXPERIMENT
+    assert plan.source_opening.editor_plan.notebook_editable
+
+
+def test_workspace_routing_sends_model_python_modules_to_model(
+    tmp_path: Path,
+) -> None:
+    module = tmp_path / "core" / "models_py" / "models" / "custom_model.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("# user model module\n", encoding="utf-8")
+
+    plan = plan_workspace_opening(module, project_root=tmp_path)
+
+    assert plan.target is WorkspaceTarget.MODEL
+
+
 def test_source_editor_plan_marks_external_simulation_builder_sources(tmp_path: Path) -> None:
     builder = tmp_path / "external.simulationbuilder.json"
     builder.write_text(
@@ -387,15 +411,17 @@ def test_source_opening_plan_recommends_external_for_notebooks(tmp_path: Path) -
     assert script_plan.default_target is SourceOpenTarget.EMBEDDED_PREVIEW
     assert script_plan.external_edit_recommended
     assert not script_plan.read_only_recommended
-    assert detached_notebook_plan.default_target is SourceOpenTarget.EXTERNAL_RECOMMENDED
+    assert detached_notebook_plan.default_target is SourceOpenTarget.EMBEDDED_PREVIEW
     assert detached_notebook_plan.external_edit_recommended
     assert not detached_notebook_plan.read_only_recommended
-    assert not detached_notebook_plan.editor_plan.editable
+    assert detached_notebook_plan.editor_plan.editable
+    assert detached_notebook_plan.editor_plan.notebook_editable
     assert "Notebook preview" in detached_notebook_plan.editor_plan.text
     assert '"cells"' not in detached_notebook_plan.editor_plan.text
-    assert notebook_plan.default_target is SourceOpenTarget.EXTERNAL_RECOMMENDED
+    assert notebook_plan.default_target is SourceOpenTarget.EMBEDDED_PREVIEW
     assert not notebook_plan.read_only_recommended
-    assert not notebook_plan.editor_plan.editable
+    assert notebook_plan.editor_plan.editable
+    assert notebook_plan.editor_plan.notebook_editable
 
 
 def test_source_editor_plan_summarizes_notebook_without_raw_json(tmp_path: Path) -> None:
@@ -419,8 +445,9 @@ def test_source_editor_plan_summarizes_notebook_without_raw_json(tmp_path: Path)
 
     plan = plan_source_editor(notebook)
 
-    assert not plan.editable
-    assert plan.read_only_reason == "notebook artifact; use a notebook-aware external editor"
+    assert plan.editable
+    assert plan.notebook_editable
+    assert plan.read_only_reason == ""
     assert "Notebook preview (read-only)" in plan.text
     assert "Cells: 2" in plan.text
     assert "\"cells\"" not in plan.text

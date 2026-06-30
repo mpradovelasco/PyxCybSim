@@ -69,21 +69,32 @@ def create_info_panel_widget(plan: InfoPanelPlan | None = None) -> Any:
     )
     require_qt_runtime()
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QLabel, QFormLayout, QSizePolicy, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import (
+        QLabel,
+        QFormLayout,
+        QLineEdit,
+        QScrollArea,
+        QSizePolicy,
+        QVBoxLayout,
+        QWidget,
+    )
 
+    scroll = QScrollArea()
+    scroll.setObjectName("selection_info_panel")
+    scroll.setProperty("selected_path", active_plan.path_text)
+    scroll.setProperty("selected_kind", active_plan.kind_text)
+    scroll.setMinimumHeight(78)
+    scroll.setWidgetResizable(True)
+    scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
     widget = QWidget()
-    widget.setObjectName("selection_info_panel")
-    widget.setProperty("selected_path", active_plan.path_text)
-    widget.setProperty("selected_kind", active_plan.kind_text)
-    widget.setMinimumHeight(78)
-    widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+    widget.setObjectName("selection_info_content")
     layout = QVBoxLayout(widget)
-    layout.setContentsMargins(8, 8, 8, 8)
-    layout.setSpacing(5)
+    layout.setContentsMargins(6, 6, 6, 6)
+    layout.setSpacing(4)
     title = QLabel(active_plan.title)
     title.setObjectName("selection_info_title")
     title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    title.setWordWrap(True)
+    title.setWordWrap(False)
     layout.addWidget(title)
 
     form = QFormLayout()
@@ -101,16 +112,18 @@ def create_info_panel_widget(plan: InfoPanelPlan | None = None) -> Any:
     message.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     layout.addWidget(message)
     layout.addStretch(1)
-    return widget
+    scroll.setWidget(widget)
+    return scroll
 
 
 def _add_row(form: Any, label: str, value: str) -> None:
     if not value:
         return
-    from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QLabel
+    from PySide6.QtWidgets import QLineEdit
 
-    field = QLabel(value)
-    field.setWordWrap(True)
-    field.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    field = QLineEdit(value)
+    field.setReadOnly(True)
+    field.setFrame(False)
+    field.setCursorPosition(0)
+    field.setToolTip(value)
     form.addRow(label + ":", field)

@@ -47,6 +47,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.plot_service",
         "gui.pyxcybsim_workbench.services.plugin_registry",
         "gui.pyxcybsim_workbench.services.source_status",
+        "gui.pyxcybsim_workbench.services.workbench_ui_config_service",
         "gui.pyxcybsim_workbench.services.workspace_routing",
         "gui.pyxcybsim_workbench.services.modelspec_service",
         "gui.pyxcybsim_workbench.services.experimentspec_service",
@@ -87,10 +88,12 @@ def test_gui_shell_modules_import_without_constructing_qapplication() -> None:
         "gui.pyxcybsim_workbench.widgets.mode_banner",
         "gui.pyxcybsim_workbench.widgets.plot_viewer",
         "gui.pyxcybsim_workbench.widgets.external_simulation_builder_widgets",
+        "gui.pyxcybsim_workbench.widgets.info_panel",
         "gui.pyxcybsim_workbench.widgets.llm_assist",
         "gui.pyxcybsim_workbench.widgets.simulation_builder_widgets",
         "gui.pyxcybsim_workbench.widgets.source_editor",
         "gui.pyxcybsim_workbench.widgets.splash",
+        "gui.pyxcybsim_workbench.widgets.syntax_highlighters",
         "gui.pyxcybsim_workbench.widgets.tool_registry",
     ]
 

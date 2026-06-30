@@ -39,7 +39,7 @@ def create_model_workspace(plan: ModelWorkspacePlan | None = None) -> Any:
     active_plan = plan or ModelWorkspacePlan()
     require_qt_runtime()
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QTabWidget, QVBoxLayout, QWidget
 
     widget = QWidget()
     widget.setObjectName("model_workspace")
@@ -76,12 +76,42 @@ def create_model_workspace(plan: ModelWorkspacePlan | None = None) -> Any:
     diagnostics.setWordWrap(True)
     layout.addWidget(diagnostics)
 
+    tabs = QTabWidget()
+    tabs.setObjectName("model_document_tabs")
+    tabs.setTabsClosable(False)
+    tabs.setDocumentMode(True)
+    layout.addWidget(tabs, 1)
+
     if active_plan.source_opening is not None:
-        layout.addWidget(create_source_editor_widget(active_plan.source_opening.editor_plan), 1)
+        add_model_document(widget, active_plan.source_opening)
         return widget
 
-    layout.addStretch(1)
+    placeholder = QLabel("Open a .modelspec or model-related artifact to inspect it here.")
+    placeholder.setObjectName("model_workspace_placeholder")
+    placeholder.setWordWrap(True)
+    tabs.addTab(placeholder, "Model")
     return widget
+
+
+def add_model_document(workspace: Any, opening: SourceOpeningPlan) -> Any:
+    """Add or activate a model-related document tab."""
+
+    from PySide6.QtWidgets import QTabWidget
+
+    tabs = workspace.findChild(QTabWidget, "model_document_tabs")
+    if tabs is None:
+        return None
+    source_path = str(opening.path)
+    for index in range(tabs.count()):
+        if tabs.widget(index).property("source_path") == source_path:
+            tabs.setCurrentIndex(index)
+            return tabs.widget(index)
+    editor = create_source_editor_widget(opening.editor_plan)
+    editor.setProperty("source_path", source_path)
+    tabs.addTab(editor, opening.path.name)
+    tabs.setCurrentWidget(editor)
+    workspace.setProperty("active_artifact_path", source_path)
+    return editor
 
 
 def _status_text(plan: ModelWorkspacePlan) -> str:

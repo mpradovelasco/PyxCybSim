@@ -9,6 +9,7 @@ from typing import Any
 from ..app import require_qt_runtime
 from ..services.artifact_registry import ArtifactKind, ArtifactRecord, ArtifactRegistry
 from ..services.source_status import SourceStatus, SourceStatusInfo
+from ..services.workbench_ui_config_service import WorkbenchUiConfig, load_workbench_ui_config
 
 
 ARTIFACT_PATH_ROLE = 0x0100
@@ -90,6 +91,7 @@ def build_project_tree_rows(
     project_root: str | Path | None = None,
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
     show_all: bool = False,
+    ui_config: WorkbenchUiConfig | None = None,
 ) -> tuple[ProjectTreeRow, ...]:
     """Build stable tree rows from an artifact registry scan."""
 
@@ -97,16 +99,24 @@ def build_project_tree_rows(
         if project_root is None:
             return ()
         records = ArtifactRegistry(Path(project_root), show_all=show_all).scan()
-    rows = [
-        ProjectTreeRow(
-            path=record.path,
-            relative_path=record.relative_path,
-            kind=record.kind,
-            source_status=record.source_status,
-            status_label=source_status_label(record.source_status),
+    rows = []
+    for record in records:
+        if ui_config is not None:
+            style = ui_config.style_for(
+                suffix=record.path.suffix,
+                artifact_kind=record.kind.value,
+            )
+            if not style.visible:
+                continue
+        rows.append(
+            ProjectTreeRow(
+                path=record.path,
+                relative_path=record.relative_path,
+                kind=record.kind,
+                source_status=record.source_status,
+                status_label=source_status_label(record.source_status),
+            )
         )
-        for record in records
-    ]
     return tuple(sorted(rows, key=lambda row: row.relative_path.as_posix().lower()))
 
 
@@ -115,6 +125,7 @@ def build_project_tree_plan(
     project_root: str | Path | None = None,
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
     show_all: bool = False,
+    ui_config: WorkbenchUiConfig | None = None,
 ) -> ProjectTreeNode:
     """Build a root/folder/artifact tree plan from classified artifacts."""
 
@@ -124,6 +135,7 @@ def build_project_tree_plan(
         project_root=project_root,
         records=records,
         show_all=show_all,
+        ui_config=ui_config,
     ):
         parent = root
         parts = row.relative_path.parts
@@ -196,17 +208,30 @@ def create_project_tree(
     """Create a populated project tree when a project root is available."""
 
     require_qt_runtime()
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QHeaderView
     from PySide6.QtWidgets import QTreeWidget
 
     tree = QTreeWidget()
     tree.setObjectName("project_tree")
     tree.setHeaderLabels(["Artifact", "Kind", "Status"])
+    tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    tree.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+    tree.setIndentation(16)
+    tree.setUniformRowHeights(True)
+    tree.header().setStretchLastSection(False)
+    tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+    tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+    tree.header().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
     tree.setProperty("show_all_project_files", show_all)
+    ui_config = load_workbench_ui_config(project_root)
+    tree.setProperty("workbench_ui_config_diagnostics", tuple(ui_config.diagnostics))
     populate_project_tree(
         tree,
         project_root=project_root,
         records=records,
         show_all=show_all,
+        ui_config=ui_config,
     )
     tree.itemDoubleClicked.connect(lambda item, _column: _toggle_expandable_item(item))
     return tree
@@ -218,18 +243,21 @@ def populate_project_tree(
     project_root: str | Path | None = None,
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
     show_all: bool = False,
+    ui_config: WorkbenchUiConfig | None = None,
 ) -> Any:
     """Populate an existing QTreeWidget with the current project-tree plan."""
 
     require_qt_runtime()
 
+    active_config = ui_config or load_workbench_ui_config(project_root)
     tree.clear()
     root_node = build_project_tree_plan(
         project_root=project_root,
         records=records,
         show_all=show_all,
+        ui_config=active_config,
     )
-    root_item = _create_tree_item(root_node)
+    root_item = _create_tree_item(root_node, ui_config=active_config)
     tree.addTopLevelItem(root_item)
     tree.expandItem(root_item)
     for index in range(root_item.childCount()):
@@ -268,13 +296,16 @@ def _freeze_tree_node(node: _MutableTreeNode) -> ProjectTreeNode:
     )
 
 
-def _create_tree_item(node: ProjectTreeNode) -> Any:
+def _create_tree_item(node: ProjectTreeNode, *, ui_config: WorkbenchUiConfig) -> Any:
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QApplication
     from PySide6.QtWidgets import QTreeWidgetItem
 
     if node.row is None:
         item = QTreeWidgetItem([node.label, node.node_kind, ""])
         item.setData(0, NODE_KIND_ROLE, node.node_kind)
         item.setData(0, NODE_RELATIVE_PATH_ROLE, node.relative_path.as_posix())
+        style = ui_config.style_for(suffix="", artifact_kind=node.node_kind)
     else:
         row = node.row
         item = QTreeWidgetItem([node.label, row.kind.value, row.status_label])
@@ -286,8 +317,17 @@ def _create_tree_item(node: ProjectTreeNode) -> Any:
         item.setData(0, EDITABLE_SOURCE_ROLE, row.editable)
         source_path = row.source_status.source_path
         item.setData(0, SOURCE_PATH_ROLE, "" if source_path is None else str(source_path))
+        style = ui_config.style_for(
+            suffix=row.path.suffix,
+            artifact_kind=row.kind.value,
+        )
+    item.setToolTip(0, _tree_item_tooltip(node))
+    item.setToolTip(1, item.text(1))
+    item.setToolTip(2, item.text(2))
+    item.setForeground(0, QColor(style.color))
+    item.setIcon(0, _standard_icon(style.icon_key, QApplication.style()))
     for child_node in node.children:
-        item.addChild(_create_tree_item(child_node))
+        item.addChild(_create_tree_item(child_node, ui_config=ui_config))
     return item
 
 
@@ -295,3 +335,87 @@ def _toggle_expandable_item(item: Any) -> None:
     if node_kind_from_item(item) not in {NODE_KIND_PROJECT, NODE_KIND_FOLDER}:
         return
     item.setExpanded(not item.isExpanded())
+
+
+def expanded_relative_paths(tree: Any) -> tuple[str, ...]:
+    """Return project-relative paths for expanded nodes."""
+
+    root = tree.topLevelItem(0)
+    if root is None:
+        return ()
+    values: list[str] = []
+    for item in _walk_items(root):
+        if item.isExpanded():
+            relative_path = item.data(0, NODE_RELATIVE_PATH_ROLE)
+            values.append("" if relative_path is None else str(relative_path))
+    return tuple(values)
+
+
+def restore_expanded_relative_paths(tree: Any, values: tuple[str, ...] | list[str]) -> None:
+    """Restore expanded nodes by project-relative path."""
+
+    wanted = set(values)
+    root = tree.topLevelItem(0)
+    if root is None:
+        return
+    for item in _walk_items(root):
+        relative_path = item.data(0, NODE_RELATIVE_PATH_ROLE)
+        key = "" if relative_path is None else str(relative_path)
+        item.setExpanded(key in wanted)
+
+
+def select_relative_path(tree: Any, relative_path: str | Path | None) -> bool:
+    """Select a node by project-relative path."""
+
+    if relative_path is None:
+        return False
+    target = Path(relative_path).as_posix()
+    root = tree.topLevelItem(0)
+    if root is None:
+        return False
+    for item in _walk_items(root):
+        value = item.data(0, NODE_RELATIVE_PATH_ROLE)
+        if value is not None and Path(str(value)).as_posix() == target:
+            tree.setCurrentItem(item)
+            return True
+    return False
+
+
+def _walk_items(item: Any):
+    yield item
+    for index in range(item.childCount()):
+        yield from _walk_items(item.child(index))
+
+
+def _tree_item_tooltip(node: ProjectTreeNode) -> str:
+    if node.row is None:
+        path = node.relative_path.as_posix() or node.label
+        return f"{node.node_kind}: {path}"
+    row = node.row
+    lines = [
+        row.relative_path.as_posix(),
+        f"type: {row.kind.value}",
+        f"status: {row.status_label}",
+    ]
+    if row.source_status.source_path is not None:
+        lines.append(f"source: {row.source_status.source_path}")
+    return "\n".join(lines)
+
+
+def _standard_icon(icon_key: str, style: Any) -> Any:
+    from PySide6.QtWidgets import QStyle
+
+    icon_map = {
+        "builder": QStyle.StandardPixmap.SP_FileDialogDetailedView,
+        "external": QStyle.StandardPixmap.SP_DriveNetIcon,
+        "file": QStyle.StandardPixmap.SP_FileIcon,
+        "folder": QStyle.StandardPixmap.SP_DirIcon,
+        "generated": QStyle.StandardPixmap.SP_FileLinkIcon,
+        "json": QStyle.StandardPixmap.SP_FileDialogInfoView,
+        "model": QStyle.StandardPixmap.SP_ComputerIcon,
+        "notebook": QStyle.StandardPixmap.SP_FileDialogContentsView,
+        "project": QStyle.StandardPixmap.SP_DirHomeIcon,
+        "python": QStyle.StandardPixmap.SP_FileIcon,
+        "table": QStyle.StandardPixmap.SP_FileDialogListView,
+    }
+    return style.standardIcon(icon_map.get(icon_key, QStyle.StandardPixmap.SP_FileIcon))

@@ -114,6 +114,58 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     _add_checkable_action(actions, view_menu, window, key="view_monitor", text="Monitor")
     _add_checkable_action(actions, view_menu, window, key="view_source_inspector", text="Source/Inspector")
     view_menu.addSeparator()
+    _add_action(
+        actions,
+        view_menu,
+        window,
+        key="maximize_experiment_workspace",
+        text="Maximize Experiment Workspace",
+        tooltip="Give the Experiment workspace most of the central editor area.",
+    )
+    _add_action(
+        actions,
+        view_menu,
+        window,
+        key="maximize_model_workspace",
+        text="Maximize Model Workspace",
+        tooltip="Give the Model workspace most of the central editor area.",
+    )
+    _add_action(
+        actions,
+        view_menu,
+        window,
+        key="maximize_monitor",
+        text="Maximize Monitor",
+        tooltip="Float and enlarge the Monitor dock.",
+    )
+    _add_action(
+        actions,
+        view_menu,
+        window,
+        key="restore_workspace_layout",
+        text="Restore Workspace Layout",
+        tooltip="Restore the standard Experiment/Model/Monitor proportions.",
+    )
+    view_menu.addSeparator()
+    _add_action(
+        actions,
+        view_menu,
+        window,
+        key="document_mode_tabbed",
+        text="Document Mode: Tabs",
+        enabled=False,
+        tooltip="Tabbed document mode is active in this phase.",
+    )
+    _add_action(
+        actions,
+        view_menu,
+        window,
+        key="document_mode_subwindows",
+        text="Document Mode: Subwindows",
+        enabled=False,
+        tooltip="MDI/subwindow document mode is deferred.",
+    )
+    view_menu.addSeparator()
     view_menu.addAction(reset_layout_action)
 
     help_menu = window.menuBar().addMenu("&Help")

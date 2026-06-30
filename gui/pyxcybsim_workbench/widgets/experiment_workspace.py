@@ -40,7 +40,7 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
     active_plan = plan or ExperimentWorkspacePlan()
     require_qt_runtime()
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QTabWidget, QVBoxLayout, QWidget
 
     widget = QWidget()
     widget.setObjectName("experiment_workspace")
@@ -77,17 +77,43 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
     diagnostics.setWordWrap(True)
     layout.addWidget(diagnostics)
 
+    tabs = QTabWidget()
+    tabs.setObjectName("experiment_document_tabs")
+    tabs.setTabsClosable(False)
+    tabs.setDocumentMode(True)
+    layout.addWidget(tabs, 1)
+
     if active_plan.source_opening is not None:
-        layout.addWidget(create_source_editor_widget(active_plan.source_opening.editor_plan), 1)
+        add_experiment_document(widget, active_plan.source_opening)
         return widget
 
     from .external_simulation_builder_widgets import create_external_simulation_builder_placeholder
     from .simulation_builder_widgets import create_internal_simulation_builder_placeholder
 
-    layout.addWidget(create_external_simulation_builder_placeholder())
-    layout.addWidget(create_internal_simulation_builder_placeholder())
-    layout.addStretch(1)
+    tabs.addTab(create_external_simulation_builder_placeholder(), "External Builder")
+    tabs.addTab(create_internal_simulation_builder_placeholder(), "Internal Builder")
     return widget
+
+
+def add_experiment_document(workspace: Any, opening: SourceOpeningPlan) -> Any:
+    """Add or activate an experiment-related document tab."""
+
+    from PySide6.QtWidgets import QTabWidget
+
+    tabs = workspace.findChild(QTabWidget, "experiment_document_tabs")
+    if tabs is None:
+        return None
+    source_path = str(opening.path)
+    for index in range(tabs.count()):
+        if tabs.widget(index).property("source_path") == source_path:
+            tabs.setCurrentIndex(index)
+            return tabs.widget(index)
+    editor = create_source_editor_widget(opening.editor_plan)
+    editor.setProperty("source_path", source_path)
+    tabs.addTab(editor, opening.path.name)
+    tabs.setCurrentWidget(editor)
+    workspace.setProperty("active_artifact_path", source_path)
+    return editor
 
 
 def _status_text(plan: ExperimentWorkspacePlan) -> str:

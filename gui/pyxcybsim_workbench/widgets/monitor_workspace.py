@@ -54,7 +54,7 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
 
     active_plan = plan or MonitorWorkspacePlan()
     require_qt_runtime()
-    from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QTabWidget, QVBoxLayout, QWidget
 
     widget = QWidget()
     widget.setObjectName("monitor_workspace")
@@ -79,7 +79,14 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     plots = QLabel(f"Plot recipes: {active_plan.plot_recipe_count}")
     plots.setObjectName("monitor_workspace_plot_recipes")
     layout.addWidget(plots)
-    layout.addStretch(1)
+    tabs = QTabWidget()
+    tabs.setObjectName("monitor_document_tabs")
+    tabs.setDocumentMode(True)
+    overview = QLabel("Open monitor/result artifacts to inspect them here.")
+    overview.setWordWrap(True)
+    overview.setObjectName("monitor_workspace_overview")
+    tabs.addTab(overview, "Overview")
+    layout.addWidget(tabs, 1)
     return widget
 
 
@@ -87,7 +94,7 @@ def create_monitor_artifact_workspace(opening: SourceOpeningPlan) -> Any:
     """Create a Monitor inspection view for output/result artifacts."""
 
     require_qt_runtime()
-    from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QTabWidget, QVBoxLayout, QWidget
 
     widget = QWidget()
     widget.setObjectName("monitor_workspace")
@@ -106,8 +113,33 @@ def create_monitor_artifact_workspace(opening: SourceOpeningPlan) -> Any:
     status.setObjectName("monitor_workspace_status")
     status.setWordWrap(True)
     layout.addWidget(status)
-    layout.addWidget(create_source_editor_widget(opening.editor_plan), 1)
+    tabs = QTabWidget()
+    tabs.setObjectName("monitor_document_tabs")
+    tabs.setDocumentMode(True)
+    tabs.addTab(create_source_editor_widget(opening.editor_plan), opening.path.name)
+    layout.addWidget(tabs, 1)
     return widget
+
+
+def add_monitor_document(workspace: Any, opening: SourceOpeningPlan) -> Any:
+    """Add or activate a Monitor artifact tab."""
+
+    from PySide6.QtWidgets import QTabWidget
+
+    tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
+    if tabs is None:
+        return None
+    source_path = str(opening.path)
+    for index in range(tabs.count()):
+        if tabs.widget(index).property("source_path") == source_path:
+            tabs.setCurrentIndex(index)
+            return tabs.widget(index)
+    editor = create_source_editor_widget(opening.editor_plan)
+    editor.setProperty("source_path", source_path)
+    tabs.addTab(editor, opening.path.name)
+    tabs.setCurrentWidget(editor)
+    workspace.setProperty("active_artifact_path", source_path)
+    return editor
 
 
 def _plan_from_result_summary(

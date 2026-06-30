@@ -20,12 +20,20 @@ def create_mode_banner(*, settings: WorkbenchSettings | None = None) -> Any:
     label = QLabel(active_settings.mode.value.upper())
     label.setObjectName("mode_banner")
     label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    label.setMinimumHeight(28)
+    label.setMinimumHeight(18)
     label.setStyleSheet(_mode_stylesheet(active_settings.mode))
     return label
 
 
 def _mode_stylesheet(mode: WorkbenchMode) -> str:
     if mode is WorkbenchMode.ADVANCED:
-        return "QLabel#mode_banner { background: #2f4f4f; color: white; font-weight: 600; }"
-    return "QLabel#mode_banner { background: #edf2f7; color: #1a202c; font-weight: 600; }"
+        return (
+            "QLabel#mode_banner { background: #2f4f4f; color: white; "
+            "border: 1px solid #1f3434; border-radius: 3px; "
+            "font-size: 10px; font-weight: 600; padding: 1px 6px; }"
+        )
+    return (
+        "QLabel#mode_banner { background: #ffffff; color: #1a202c; "
+        "border: 1px solid #a0aec0; border-radius: 3px; "
+        "font-size: 10px; font-weight: 600; padding: 1px 6px; }"
+    )

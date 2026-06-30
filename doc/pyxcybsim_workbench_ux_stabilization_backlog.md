@@ -786,6 +786,37 @@ Phase 3B.2 execution record, 2026-06-29:
 - Skipped/manual caveats: detached `.py`, output artifact, and physical right-click context-menu inspection still require a human project-specific pass. The agent verified context-menu policy and routing programmatically, but not a physical right-click in the native GUI.
 - Next gate: run the Phase 3B.2 human native GUI smoke checklist. Do not start another stabilization phase until manual UX acceptance confirms the context menu and any detached/output artifacts available in the user's project.
 
+### Phase 3B.3 - IDE-Like Interaction and Layout Control
+
+Objective: make the Workbench feel like an early professional IDE by refining tree interaction, layout resizing, file identity, focus behavior, document tabs, lower information panels, and lightweight editor styling.
+
+Acceptance criteria:
+
+- Single-click selects only and updates the lower-left selected-item information panel.
+- Double-click opens artifacts through the workspace-aware routing policy.
+- Project tree rows have tooltips plus file-type colors/icons, with project-local UI configuration under `.pyxcybsim/workbench_ui.json`.
+- The Project area is vertically split into tree and selected-item info; the lower-right dock is a tabbed Messages/Diagnostics/Execution/DB/Terminal area.
+- Experiment, Model, and Monitor workspaces support tabbed opened documents.
+- View actions can maximize/restore Experiment, Model, and Monitor focus areas.
+- Main-window geometry, dock state, central splitter state, project/info splitter state, and lower tab selection persist.
+- Editors apply lightweight syntax display for Python, `.modelspec`, `.experimentspec`, JSON/`*.simulationbuilder.json`, and notebook summaries.
+- The `STANDARD` mode indicator is compact, the application window uses `pyxcybsim.ico` when present, and splitter/dock/tab divisions are clearer.
+
+Phase 3B.3 execution record, 2026-06-30:
+
+- Status: implemented programmatically; human native UX acceptance remains pending before Phase 4.
+- Files changed: `gui/pyxcybsim_workbench/actions.py`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/services/workbench_ui_config_service.py`, `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`, `gui/pyxcybsim_workbench/widgets/info_panel.py`, `gui/pyxcybsim_workbench/widgets/mode_banner.py`, `gui/pyxcybsim_workbench/widgets/model_workspace.py`, `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`, `gui/pyxcybsim_workbench/widgets/project_tree.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `gui/pyxcybsim_workbench/widgets/syntax_highlighters.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_project_service.py`, and this backlog.
+- Implementation summary: added selected-item info planning, split Project tree/info layout, lower-right tabbed information area, tabbed document handling in Experiment/Model/Monitor, View menu maximize/restore actions, active artifact/workspace focus properties, project-local file style config, tree tooltips/icons/colors/visibility filtering, compact status-bar mode badge, Workbench icon use, lightweight QSyntaxHighlighter support, and clearer dock/splitter/tab styling.
+- Preserved contracts: opening/selecting files does not validate, lower, execute, generate, run notebooks, import arbitrary project Python, launch Modelica/FMU, call R/PKNCA, or call LLM providers. Generated artifacts remain read-only previews linked to authoritative source status.
+- Validation:
+  - Import-origin check: `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"`: first sandbox attempt failed with Windows `conda.exe` access denied; managed-escalation rerun exit code 0.
+  - First focused test run: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 1 because a new test expected only the experiment spec while the registry also correctly kept `pyproject.toml` visible; classified as stale test assertion and fixed.
+  - Focused test rerun of the same command: exit code 0; log `notes/agent-runs/2026-06-30/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_104930.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
+  - Offscreen programmatic GUI smoke with a temporary agent-run script: exit code 0; observed bounded splash, non-empty window icon, professional tree scrollbar policy, Project tree/info splitter, lower-right tabs, root selection without artifact open, single-click info-only behavior, `.experimentspec` double-click to Experiment tabs, `.modelspec` double-click to Model tabs, Python and notebook syntax markers, external-open command planning, View maximize/restore actions, expected File/Model/Experiment/Builder/Monitor/External/View/Help menus, and clean close. The temporary smoke script was removed after execution.
+- Skipped/manual caveats: physical native right-click context-menu inspection, freehand splitter resizing, taskbar icon visibility, real human visual polish judgment, detached `.py`, output artifacts, and close/reopen layout persistence still require a human GUI smoke pass in the user's environment.
+- Next gate: run the Phase 3B.3 human native GUI smoke checklist. Do not start Phase 4 until that pass confirms the context menu, resizing ergonomics, layout persistence, detached/output artifact behavior when available, and no scientific/runtime action on selection/open.
+
 ### Phase 4 - Context Menus and External Open UX
 
 Objective: add role-aware context menus and make external-open planning visible and safe.

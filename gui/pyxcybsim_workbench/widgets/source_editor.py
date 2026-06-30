@@ -13,6 +13,7 @@ from ..services.artifact_registry import ArtifactKind, classify_artifact
 from ..services.declarative_language_service import detect_declarative_source_kind
 from ..services.simulation_builder_schema import builder_spec_from_json_text, is_external_builder_kind
 from ..services.source_status import SourceStatus, SourceStatusInfo, classify_source_status
+from .syntax_highlighters import apply_syntax_highlighting
 
 
 MAX_SOURCE_PREVIEW_BYTES = 1_000_000
@@ -359,6 +360,8 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     )
     editor.setProperty("notebook_generation_available", plan.notebook_generation_available)
     editor.setProperty("read_only_reason", plan.read_only_reason)
+    syntax_kind = apply_syntax_highlighting(editor, plan.path)
+    editor.setProperty("syntax_kind", syntax_kind)
     if not plan.editable:
         editor.setStyleSheet(
             "QPlainTextEdit#source_editor_text { background: #f6f8fa; color: #24292f; }"

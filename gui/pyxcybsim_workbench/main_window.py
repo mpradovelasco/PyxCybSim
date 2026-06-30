@@ -546,9 +546,15 @@ def _connect_project_tree_selection(
         enabled_by_key = {
             "open_active_experiment_source": policy.workspace_target == "experiment" and policy.can_open,
             "validate_experiment_spec": policy.can_validate_experiment,
+            "bind_lower_experiment": policy.can_bind_lower_experiment,
+            "execute_experiment": policy.can_execute_experiment,
+            "generate_runner": policy.can_generate_runner,
+            "generate_notebook": policy.can_generate_notebook,
             "open_active_model_source": policy.workspace_target == "model" and policy.can_open,
             "validate_model_spec": policy.can_validate_model,
             "lower_model_spec": policy.can_lower_model,
+            "generate_python_model": policy.can_generate_python_model,
+            "open_generated_model_module": policy.can_open_generated_model_module,
             "open_builder_json": policy.can_open_builder_json,
             "show_diagnostics": policy.can_show_diagnostics,
             "show_datasets": policy.can_show_monitor_datasets,
@@ -1476,12 +1482,6 @@ def _apply_mode_action_visibility(
         "preflight_modelica_fmu",
         "document_mode_subwindows",
         "view_tools",
-        "generate_python_model",
-        "open_generated_model_module",
-        "bind_lower_experiment",
-        "execute_experiment",
-        "generate_runner",
-        "generate_notebook",
     }
     for key in advanced_only:
         action = actions.get(key)
@@ -1550,9 +1550,15 @@ def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) ->
             for key, enabled in {
                 "open_active_experiment_source": policy.workspace_target == "experiment" and policy.can_open,
                 "validate_experiment_spec": policy.can_validate_experiment,
+                "bind_lower_experiment": policy.can_bind_lower_experiment,
+                "execute_experiment": policy.can_execute_experiment,
+                "generate_runner": policy.can_generate_runner,
+                "generate_notebook": policy.can_generate_notebook,
                 "open_active_model_source": policy.workspace_target == "model" and policy.can_open,
                 "validate_model_spec": policy.can_validate_model,
                 "lower_model_spec": policy.can_lower_model,
+                "generate_python_model": policy.can_generate_python_model,
+                "open_generated_model_module": policy.can_open_generated_model_module,
                 "open_builder_json": policy.can_open_builder_json,
                 "show_diagnostics": policy.can_show_diagnostics,
                 "show_datasets": policy.can_show_monitor_datasets,
@@ -1578,8 +1584,14 @@ def _connect_workspace_menu_actions(*, window: Any, actions: dict[str, Any]) -> 
 
     bindings = {
         "validate_experiment_spec": "experiment_action_validate",
+        "bind_lower_experiment": "experiment_action_bind_lower",
+        "execute_experiment": "experiment_action_execute",
+        "generate_runner": "experiment_action_generate_runner",
+        "generate_notebook": "experiment_action_generate_notebook",
         "validate_model_spec": "model_action_validate",
         "lower_model_spec": "model_action_lower",
+        "generate_python_model": "model_action_generate",
+        "open_generated_model_module": "model_action_open_generated",
     }
     for action_key, button_name in bindings.items():
         action = actions.get(action_key)
@@ -1593,8 +1605,14 @@ def _connect_workspace_diagnostic_forwarding(*, window: Any, lower_tabs: Any) ->
 
     bindings = (
         ("experiment_action_validate", "experiment_workspace_diagnostics"),
+        ("experiment_action_bind_lower", "experiment_workspace_diagnostics"),
+        ("experiment_action_execute", "experiment_workspace_diagnostics"),
+        ("experiment_action_generate_runner", "experiment_workspace_diagnostics"),
+        ("experiment_action_generate_notebook", "experiment_workspace_diagnostics"),
         ("model_action_validate", "model_workspace_diagnostics"),
         ("model_action_lower", "model_workspace_diagnostics"),
+        ("model_action_generate", "model_workspace_diagnostics"),
+        ("model_action_open_generated", "model_workspace_diagnostics"),
     )
 
     def copy_diagnostics(label_name: str) -> None:
@@ -1769,27 +1787,15 @@ def _context_open_label(target: Any, kind: Any, editable: bool) -> str:
 def _add_context_workflow_actions(menu: Any, *, kind: Any, policy: Any, actions: dict[str, Any]) -> None:
     kind_value = getattr(kind, "value", str(kind))
     if kind_value == "experiment_spec":
-        validate_action = menu.addAction("Validate")
-        global_action = actions.get("validate_experiment_spec")
-        validate_action.setEnabled(policy.can_validate_experiment and global_action is not None)
-        validate_action.setToolTip(
-            action_enabled_tooltip("Validate", enabled=validate_action.isEnabled(), policy=policy)
-        )
-        if global_action is not None:
-            validate_action.triggered.connect(lambda _checked=False, action=global_action: action.trigger())
-        for label in ("Generate Runner", "Generate Notebook"):
-            _add_disabled_context_action(menu, label, "Deferred: generation remains service-backed and explicit.")
+        _add_context_proxy_action(menu, actions, "validate_experiment_spec", "Validate", policy.can_validate_experiment, policy)
+        _add_context_proxy_action(menu, actions, "bind_lower_experiment", "Bind/Lower", policy.can_bind_lower_experiment, policy)
+        _add_context_proxy_action(menu, actions, "execute_experiment", "Execute", policy.can_execute_experiment, policy)
+        _add_context_proxy_action(menu, actions, "generate_runner", "Generate Runner", policy.can_generate_runner, policy)
     elif kind_value == "model_spec":
-        validate_action = menu.addAction("Validate")
-        global_action = actions.get("validate_model_spec")
-        validate_action.setEnabled(policy.can_validate_model and global_action is not None)
-        validate_action.setToolTip(
-            action_enabled_tooltip("Validate", enabled=validate_action.isEnabled(), policy=policy)
-        )
-        if global_action is not None:
-            validate_action.triggered.connect(lambda _checked=False, action=global_action: action.trigger())
-        for label in ("Generate Model Module", "Open Generated Module"):
-            _add_disabled_context_action(menu, label, "Deferred: generation/discovery remains service-backed and explicit.")
+        _add_context_proxy_action(menu, actions, "validate_model_spec", "Validate", policy.can_validate_model, policy)
+        _add_context_proxy_action(menu, actions, "lower_model_spec", "Lower", policy.can_lower_model, policy)
+        _add_context_proxy_action(menu, actions, "generate_python_model", "Generate Model Module", policy.can_generate_python_model, policy)
+        _add_context_proxy_action(menu, actions, "open_generated_model_module", "Open Generated Module", policy.can_open_generated_model_module, policy)
     elif kind_value == "simulation_builder":
         open_builder_action = menu.addAction("Open Builder JSON")
         global_action = actions.get("open_builder_json")
@@ -1803,12 +1809,38 @@ def _add_context_workflow_actions(menu: Any, *, kind: Any, policy: Any, actions:
             _add_disabled_context_action(menu, label, "Deferred: builder workflow action is not wired yet.")
     elif kind_value.startswith("generated"):
         _add_disabled_context_action(menu, "Show Provenance", "Provenance is shown in the inspector.")
+        if kind_value == "generated_experiment_runner":
+            _add_context_proxy_action(
+                menu,
+                actions,
+                "generate_notebook",
+                "Generate Notebook",
+                policy.can_generate_notebook,
+                policy,
+            )
 
 
 def _add_disabled_context_action(menu: Any, label: str, tooltip: str) -> Any:
     action = menu.addAction(label)
     action.setEnabled(False)
     action.setToolTip(tooltip)
+    return action
+
+
+def _add_context_proxy_action(
+    menu: Any,
+    actions: dict[str, Any],
+    action_key: str,
+    label: str,
+    enabled: bool,
+    policy: Any,
+) -> Any:
+    action = menu.addAction(label)
+    global_action = actions.get(action_key)
+    action.setEnabled(bool(enabled and global_action is not None))
+    action.setToolTip(action_enabled_tooltip(label, enabled=action.isEnabled(), policy=policy))
+    if global_action is not None:
+        action.triggered.connect(lambda _checked=False, target=global_action: target.trigger())
     return action
 
 

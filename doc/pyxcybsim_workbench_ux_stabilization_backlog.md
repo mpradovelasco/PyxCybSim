@@ -1526,7 +1526,7 @@ Validation:
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py
 conda run --no-capture-output -n om_env pyxcybsim-workbench --help
-git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/source_editor.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/services/action_policy.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/source_editor.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
 ```
 
 Ready-to-use Phase 5 prompt:
@@ -1566,6 +1566,16 @@ Validation:
 Run the Phase 5 validation commands recorded in the Phase 5 section, plus static hygiene for edited files. Report exact commands, exit codes, logs, manual smoke result or skipped manual items, files inspected, files changed, preserved contracts, and remaining blockers.
 ```
 
+Phase 5 execution record, 2026-06-30:
+
+- Gate update: Phase 4 human acceptance was provided by the user in chat, so Phase 5 was executed.
+- Status: implemented programmatically; native manual UX smoke remains required before starting Phase 6.
+- Implementation summary: made Standard mode expose stable model/experiment workflow actions, wired Model and Experiment workspace action bars and context/menu proxies to existing analysis, generation, and execution services, required confirmation before writes/execution, refreshed the project tree after successful generated-artifact writes, and routed workflow feedback into Diagnostics/Messages/Execution plus Monitor metadata where execution returns summaries.
+- Files changed: `gui/pyxcybsim_workbench/services/action_policy.py`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`, `gui/pyxcybsim_workbench/widgets/model_workspace.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_project_service.py`, and this backlog.
+- Preserved contracts: opening/selecting/restoring/refreshing still never validates, lowers, generates, executes, imports arbitrary project Python, runs notebooks, calls external runtimes, or edits generated artifacts; explicit generation/execution actions use existing services only.
+- Validation: focused GUI sandbox tests passed with exit code 0; installed `pyxcybsim-workbench --help` passed with exit code 0; static hygiene passed with exit code 0.
+- Stop rule: execution stopped after Phase 5. User confirmation and manual UX acceptance are required before Phase 6.
+
 ### Phase 6 - Native Qt Project Tree Model
 
 Objective: replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior.
@@ -1590,18 +1600,55 @@ Exclusions:
 - Do not change core simulation, parser, validator, lowering, execution, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
 - Do not implement this phase before Phase 4 and Phase 5 stabilize the command/workflow surfaces.
 
+Ready-to-use Phase 6 prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/guia_prompt_files_copilot_codex.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 6 - Native Qt Project Tree Model from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
+
+Task classification:
+GUI/tooling stabilization and project-tree architecture refactor only. Do not add scientific/runtime semantics.
+
+Entry gate:
+Start only after human manual UX acceptance confirms Phase 5 create/open/edit/save, validation, explicit generation, explicit execution, diagnostics, Monitor feedback, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
+
+Scope:
+Replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior. Evaluate `QTreeView + QAbstractItemModel` versus `QFileSystemModel + QSortFilterProxyModel + semantic/delegate layer` and implement the smallest coherent option that removes full-tree synchronous rebuilds for ordinary refresh.
+
+Constraints:
+- Do not change core simulation, parser, validator, lowering, execution, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
+- Do not execute simulations, notebooks, generation, external runtimes, or LLM calls from selection, open, refresh, watcher, or restore.
+- Do not import arbitrary project Python modules for classification.
+- Keep artifact classification and source-status policy in services/viewmodels; Qt widgets must remain orchestration/inspection adapters.
+- Do not edit generated artifacts directly.
+
+Validation:
+Run focused GUI/project-tree tests through `tools/agent/run_tests.py`, installed `pyxcybsim-workbench --help`, and static hygiene for edited files. Manual UX acceptance must report refresh responsiveness, watcher behavior, Standard/Advanced filters, semantic badges/tooltips, selection/opening preservation, and clean close.
+```
+
 ---
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 4 human context/action/external-tool/focus smoke checklist** first.
+Run the **Phase 5 human executable-IDE workflow smoke checklist** first.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Phase 4 is implemented programmatically, but Phase 5 must not start until human manual UX acceptance confirms role-aware context menus, external-open/reveal/copy/refresh/rename/delete/detach diagnostics, focus-aware action enablement after tab switches, source-protection behavior, and clean close. If the checklist passes, the next implementation phase is **Phase 5 - Executable Early IDE Closure** using the ready-to-use Phase 5 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 5 is implemented programmatically, but Phase 6 must not start until human manual UX acceptance confirms create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, Monitor feedback, generated-artifact protection, and clean close. If the checklist passes, the next implementation phase is **Phase 6 - Native Qt Project Tree Model** using the ready-to-use Phase 6 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

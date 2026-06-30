@@ -391,6 +391,8 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         mode_selector.setCurrentText("standard")
         assert window.property("active_workbench_mode") == "standard"
         assert not subwindow_mode.isVisible()
+        assert window.findChild(QAction, "action_generate_python_model").isVisible()
+        assert window.findChild(QAction, "action_execute_experiment").isVisible()
         mode_selector.setCurrentText("advanced")
         assert window.property("active_workbench_mode") == "advanced"
         assert subwindow_mode.isVisible()

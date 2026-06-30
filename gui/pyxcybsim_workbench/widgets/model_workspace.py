@@ -82,6 +82,10 @@ def create_model_workspace(plan: ModelWorkspacePlan | None = None) -> Any:
             button.clicked.connect(lambda _checked=False, target=widget: _validate_active_model(target, lower=False))
         elif key == "Lower":
             button.clicked.connect(lambda _checked=False, target=widget: _validate_active_model(target, lower=True))
+        elif key == "Generate":
+            button.clicked.connect(lambda _checked=False, target=widget: _generate_active_model(target))
+        elif key == "Open Generated":
+            button.clicked.connect(lambda _checked=False, target=widget: _plan_open_generated_model(target))
         actions.addWidget(button)
     actions.addStretch(1)
     layout.addLayout(actions)
@@ -213,12 +217,12 @@ def _update_action_buttons(workspace: Any, *, active_kind: str) -> None:
             "Lower the active ModelSpec in memory without writing generated code.",
         ),
         "model_action_generate": (
-            False,
-            "Python model generation is available through generation services, not this action bar yet.",
+            is_model_source,
+            "Generate a Python model module through the existing modelspec generation service.",
         ),
         "model_action_open_generated": (
-            False,
-            "Generated module discovery/opening is deferred for this action bar.",
+            is_model_source,
+            "Plan/open the generated module path without generating code.",
         ),
         "model_action_open_externally": (
             False,
@@ -259,6 +263,68 @@ def _validate_active_model(workspace: Any, *, lower: bool) -> None:
     workspace.setProperty("last_validation_ok", result.ok)
 
 
+def _generate_active_model(workspace: Any) -> None:
+    from PySide6.QtWidgets import QLabel, QMessageBox
+
+    from ..services.model_generation_service import (
+        generate_model_from_spec,
+        summarize_model_generation_result,
+    )
+    from ..viewmodels.model_generation import ModelGenerationRequest
+
+    path_text = workspace.property("active_artifact_path") or ""
+    if not path_text:
+        return
+    answer = QMessageBox.question(
+        workspace,
+        "Generate Python model?",
+        "Generate the Python model module from the active .modelspec?\n\n"
+        f"Source: {path_text}\n\n"
+        "Existing generated files are protected unless overwrite is explicitly requested.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
+    )
+    workspace.setProperty("last_model_generation_confirmed", answer == QMessageBox.StandardButton.Yes)
+    if answer != QMessageBox.StandardButton.Yes:
+        _set_model_diagnostics(workspace, "Model generation cancelled.")
+        return
+    result = generate_model_from_spec(ModelGenerationRequest(path=path_text, overwrite=False))
+    workspace.setProperty("last_model_generation_status", result.status.value)
+    workspace.setProperty(
+        "last_model_generation_path",
+        "" if result.plan is None or result.plan.generated_path is None else str(result.plan.generated_path),
+    )
+    _set_model_diagnostics(
+        workspace,
+        _format_generation_pairs(summarize_model_generation_result(result), prefix=result.message),
+    )
+    if result.ok:
+        _request_project_refresh(workspace, reason="model_generation")
+
+
+def _plan_open_generated_model(workspace: Any) -> None:
+    from ..services.model_generation_service import (
+        plan_model_generation,
+        summarize_model_generation_result,
+    )
+    from ..viewmodels.model_generation import ModelGenerationRequest
+
+    path_text = workspace.property("active_artifact_path") or ""
+    if not path_text:
+        return
+    result = plan_model_generation(ModelGenerationRequest(path=path_text, overwrite=False))
+    generated_path = "" if result.plan is None or result.plan.generated_path is None else str(result.plan.generated_path)
+    workspace.setProperty("last_open_generated_model_status", result.status.value)
+    workspace.setProperty("last_open_generated_model_path", generated_path)
+    _set_model_diagnostics(
+        workspace,
+        _format_generation_pairs(
+            summarize_model_generation_result(result),
+            prefix=f"Generated model module: {generated_path or result.message}",
+        ),
+    )
+
+
 def _format_diagnostics(diagnostics: tuple[Any, ...], *, ok_message: str) -> str:
     if not diagnostics:
         return ok_message
@@ -266,6 +332,34 @@ def _format_diagnostics(diagnostics: tuple[Any, ...], *, ok_message: str) -> str
         f"{getattr(item, 'severity', 'info')}: {getattr(item, 'message', str(item))}"
         for item in diagnostics[:5]
     )
+
+
+def _format_generation_pairs(pairs: tuple[tuple[str, str], ...], *, prefix: str) -> str:
+    lines = [prefix or "Workflow result"]
+    lines.extend(f"{key}: {value}" for key, value in pairs[:8])
+    return "\n".join(lines)
+
+
+def _set_model_diagnostics(workspace: Any, text: str) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    diagnostics = workspace.findChild(QLabel, "model_workspace_diagnostics")
+    if diagnostics is not None:
+        diagnostics.setText(text)
+
+
+def _request_project_refresh(workspace: Any, *, reason: str) -> None:
+    from PySide6.QtWidgets import QMainWindow
+
+    parent = workspace.parent()
+    while parent is not None and not isinstance(parent, QMainWindow):
+        parent = parent.parent()
+    if parent is None:
+        return
+    parent.setProperty("last_project_refresh_reason", reason)
+    refresher = getattr(parent, "_refresh_project_tree", None)
+    if callable(refresher):
+        refresher(full_rescan=False)
 
 
 def _qt_tab_class() -> Any:

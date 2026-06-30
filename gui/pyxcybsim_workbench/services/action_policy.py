@@ -55,7 +55,13 @@ class ArtifactActionPolicy:
     can_expand_collapse: bool = False
     can_validate_model: bool = False
     can_lower_model: bool = False
+    can_generate_python_model: bool = False
+    can_open_generated_model_module: bool = False
     can_validate_experiment: bool = False
+    can_bind_lower_experiment: bool = False
+    can_execute_experiment: bool = False
+    can_generate_runner: bool = False
+    can_generate_notebook: bool = False
     can_open_builder_json: bool = False
     can_show_diagnostics: bool = False
     can_show_monitor_datasets: bool = False
@@ -149,7 +155,13 @@ def plan_artifact_action_policy(
         can_refresh=True,
         can_validate_model=kind == "model_spec",
         can_lower_model=kind == "model_spec",
+        can_generate_python_model=kind == "model_spec",
+        can_open_generated_model_module=kind == "model_spec",
         can_validate_experiment=kind == "experiment_spec",
+        can_bind_lower_experiment=kind == "experiment_spec",
+        can_execute_experiment=kind == "experiment_spec",
+        can_generate_runner=kind == "experiment_spec",
+        can_generate_notebook=kind == "generated_experiment_runner",
         can_open_builder_json=is_builder,
         can_show_diagnostics=is_experiment or is_model or is_monitor,
         can_show_monitor_datasets=is_monitor,

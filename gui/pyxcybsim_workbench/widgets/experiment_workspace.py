@@ -81,6 +81,14 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
         button.setToolTip(tooltip)
         if key == "Validate":
             button.clicked.connect(lambda _checked=False, target=widget: _validate_active_experiment(target))
+        elif key == "Bind/Lower":
+            button.clicked.connect(lambda _checked=False, target=widget: _bind_lower_active_experiment(target))
+        elif key == "Execute":
+            button.clicked.connect(lambda _checked=False, target=widget: _execute_active_experiment(target))
+        elif key == "Generate Runner":
+            button.clicked.connect(lambda _checked=False, target=widget: _generate_active_runner(target))
+        elif key == "Generate Notebook":
+            button.clicked.connect(lambda _checked=False, target=widget: _generate_active_notebook(target))
         actions.addWidget(button)
     actions.addStretch(1)
     layout.addLayout(actions)
@@ -208,20 +216,20 @@ def _update_action_buttons(workspace: Any, *, active_kind: str) -> None:
             "Validate the active ExperimentSpec without executing it.",
         ),
         "experiment_action_bind_lower": (
-            False,
-            "Prepare/bind/lower remains explicit service work for a later stabilization pass.",
+            is_experiment_source,
+            "Bind and lower the active ExperimentSpec in memory without executing it.",
         ),
         "experiment_action_execute": (
-            False,
-            "Execution is not wired in this editor stabilization phase.",
+            is_experiment_source,
+            "Execute the active internal ExperimentSpec through the existing execution service.",
         ),
         "experiment_action_generate_runner": (
-            False,
-            "Runner generation is available through generation services, not this action bar yet.",
+            is_experiment_source,
+            "Generate a Python runner through the existing experimentspec generation service.",
         ),
         "experiment_action_generate_notebook": (
-            False,
-            "Notebook generation is deferred here; generated notebooks remain protected.",
+            active_kind == "generated_experiment_runner",
+            "Generate a notebook scaffold from the active generated runner.",
         ),
         "experiment_action_open_externally": (
             False,
@@ -257,6 +265,128 @@ def _validate_active_experiment(workspace: Any) -> None:
     workspace.setProperty("last_validation_ok", result.ok)
 
 
+def _bind_lower_active_experiment(workspace: Any) -> None:
+    from ..services.experimentspec_service import analyze_experiment_spec_file
+
+    path_text = workspace.property("active_artifact_path") or ""
+    if not path_text:
+        return
+    result = analyze_experiment_spec_file(path_text, model_bound=True, lower=True)
+    workspace.setProperty("last_bind_lower_ok", result.ok)
+    _set_experiment_diagnostics(
+        workspace,
+        _format_diagnostics(result.diagnostics, ok_message="Bind/lower passed."),
+    )
+    _report_to_main_window_tab(workspace, "Diagnostics", _format_diagnostics(result.diagnostics, ok_message="Bind/lower passed."))
+
+
+def _generate_active_runner(workspace: Any) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from ..services.experiment_generation_service import (
+        generate_experiment_runner,
+        summarize_experiment_generation_result,
+    )
+    from ..viewmodels.experiment_generation import ExperimentGenerationRequest
+
+    path_text = workspace.property("active_artifact_path") or ""
+    if not path_text:
+        return
+    answer = QMessageBox.question(
+        workspace,
+        "Generate experiment runner?",
+        "Generate a Python runner from the active .experimentspec?\n\n"
+        f"Source: {path_text}\n\n"
+        "Existing generated files are protected unless overwrite is explicitly requested.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
+    )
+    workspace.setProperty("last_runner_generation_confirmed", answer == QMessageBox.StandardButton.Yes)
+    if answer != QMessageBox.StandardButton.Yes:
+        _set_experiment_diagnostics(workspace, "Runner generation cancelled.")
+        return
+    result = generate_experiment_runner(ExperimentGenerationRequest(path=path_text, overwrite=False))
+    workspace.setProperty("last_runner_generation_status", result.status.value)
+    workspace.setProperty(
+        "last_runner_generation_path",
+        "" if result.plan is None or result.plan.generated_path is None else str(result.plan.generated_path),
+    )
+    message = _format_generation_pairs(summarize_experiment_generation_result(result), prefix=result.message)
+    _set_experiment_diagnostics(workspace, message)
+    _report_to_main_window_tab(workspace, "Messages", message)
+    if result.ok:
+        _request_project_refresh(workspace, reason="runner_generation")
+
+
+def _generate_active_notebook(workspace: Any) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from ..services.notebook_generation_service import (
+        generate_experiment_notebook,
+        summarize_experiment_generation_result,
+    )
+    from ..viewmodels.experiment_generation import ExperimentNotebookGenerationRequest
+
+    path_text = workspace.property("active_artifact_path") or ""
+    if not path_text:
+        return
+    answer = QMessageBox.question(
+        workspace,
+        "Generate experiment notebook?",
+        "Generate a notebook scaffold from the active runner?\n\n"
+        f"Runner: {path_text}\n\n"
+        "Existing notebooks are protected unless overwrite is explicitly requested.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
+    )
+    workspace.setProperty("last_notebook_generation_confirmed", answer == QMessageBox.StandardButton.Yes)
+    if answer != QMessageBox.StandardButton.Yes:
+        _set_experiment_diagnostics(workspace, "Notebook generation cancelled.")
+        return
+    result = generate_experiment_notebook(ExperimentNotebookGenerationRequest(runner_path=path_text, overwrite=False))
+    workspace.setProperty("last_notebook_generation_status", result.status.value)
+    workspace.setProperty(
+        "last_notebook_generation_path",
+        "" if result.plan is None or result.plan.generated_path is None else str(result.plan.generated_path),
+    )
+    message = _format_generation_pairs(summarize_experiment_generation_result(result), prefix=result.message)
+    _set_experiment_diagnostics(workspace, message)
+    _report_to_main_window_tab(workspace, "Messages", message)
+    if result.ok:
+        _request_project_refresh(workspace, reason="notebook_generation")
+
+
+def _execute_active_experiment(workspace: Any) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from ..services.experiment_execution_service import run_internal_experiment_spec
+    from ..viewmodels.execution import ExperimentExecutionRequest
+
+    path_text = workspace.property("active_artifact_path") or ""
+    if not path_text:
+        return
+    answer = QMessageBox.question(
+        workspace,
+        "Execute experiment?",
+        "Execute the active internal .experimentspec through the existing execution service?\n\n"
+        f"Source: {path_text}\n\n"
+        "Execution is never triggered by selection, opening, refresh, or restore.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
+    )
+    workspace.setProperty("last_execution_confirmed", answer == QMessageBox.StandardButton.Yes)
+    if answer != QMessageBox.StandardButton.Yes:
+        _set_experiment_diagnostics(workspace, "Execution cancelled.")
+        return
+    result = run_internal_experiment_spec(ExperimentExecutionRequest(path=path_text, validate=True))
+    workspace.setProperty("last_execution_status", result.status.value)
+    workspace.setProperty("last_execution_failure_kind", result.failure_kind.value)
+    message = _format_execution_result(result)
+    _set_experiment_diagnostics(workspace, message)
+    _report_to_main_window_tab(workspace, "Execution", message)
+    _update_monitor_from_execution(workspace, result)
+
+
 def _format_diagnostics(diagnostics: tuple[Any, ...], *, ok_message: str) -> str:
     if not diagnostics:
         return ok_message
@@ -266,11 +396,122 @@ def _format_diagnostics(diagnostics: tuple[Any, ...], *, ok_message: str) -> str
     )
 
 
+def _format_generation_pairs(pairs: tuple[tuple[str, str], ...], *, prefix: str) -> str:
+    lines = [prefix or "Workflow result"]
+    lines.extend(f"{key}: {value}" for key, value in pairs[:8])
+    return "\n".join(lines)
+
+
+def _format_execution_result(result: Any) -> str:
+    lines = [result.message or f"Execution {result.status.value}"]
+    lines.append(f"status: {result.status.value}")
+    lines.append(f"failure_kind: {result.failure_kind.value}")
+    if result.experiment_name:
+        lines.append(f"experiment: {result.experiment_name}")
+    summary = result.summary
+    if summary is not None:
+        lines.extend(
+            [
+                f"outcomes: {summary.outcome_count}",
+                f"cases: {summary.materialized_case_count}",
+                f"datasets: {', '.join(summary.dataset_names) or 'none'}",
+                f"metrics: {', '.join(summary.metric_names) or 'none'}",
+                f"summaries: {', '.join(summary.summary_names) or 'none'}",
+            ]
+        )
+    if result.diagnostics:
+        lines.append(_format_diagnostics(result.diagnostics, ok_message=""))
+    return "\n".join(line for line in lines if line)
+
+
+def _set_experiment_diagnostics(workspace: Any, text: str) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    diagnostics = workspace.findChild(QLabel, "experiment_workspace_diagnostics")
+    if diagnostics is not None:
+        diagnostics.setText(text)
+
+
+def _report_to_main_window_tab(workspace: Any, tab_name: str, text: str) -> None:
+    from PySide6.QtWidgets import QLabel, QMainWindow, QTabWidget
+
+    parent = workspace.parent()
+    while parent is not None and not isinstance(parent, QMainWindow):
+        parent = parent.parent()
+    if parent is None:
+        return
+    tabs = parent.findChild(QTabWidget, "lower_right_tabs")
+    if tabs is None:
+        return
+    for index in range(tabs.count()):
+        if tabs.tabText(index) != tab_name:
+            continue
+        label = tabs.widget(index)
+        if isinstance(label, QLabel):
+            label.setText(text)
+        tabs.setCurrentIndex(index)
+        return
+
+
+def _update_monitor_from_execution(workspace: Any, result: Any) -> None:
+    from PySide6.QtWidgets import QLabel, QMainWindow
+
+    from .monitor_workspace import plan_monitor_workspace
+
+    parent = workspace.parent()
+    while parent is not None and not isinstance(parent, QMainWindow):
+        parent = parent.parent()
+    if parent is None:
+        return
+    monitor = parent.findChild(_qt_widget_class(), "monitor_workspace")
+    if monitor is None:
+        return
+    plan = plan_monitor_workspace(result)
+    labels = {
+        "monitor_workspace_status": plan.status_text,
+        "monitor_workspace_counts": (
+            "Artifacts: "
+            f"{plan.artifact_count} | "
+            f"Datasets: {plan.dataset_count} | "
+            f"Metrics: {plan.metric_count} | "
+            f"Summaries: {plan.summary_count}"
+        ),
+        "monitor_workspace_plot_recipes": f"Plot recipes: {plan.plot_recipe_count}",
+    }
+    for object_name, text in labels.items():
+        label = monitor.findChild(QLabel, object_name)
+        if label is not None:
+            label.setText(text)
+    monitor.setProperty("last_execution_status", result.status.value)
+    monitor.setProperty("last_execution_artifact_count", plan.artifact_count)
+
+
+def _request_project_refresh(workspace: Any, *, reason: str) -> None:
+    from PySide6.QtWidgets import QMainWindow
+
+    parent = workspace.parent()
+    while parent is not None and not isinstance(parent, QMainWindow):
+        parent = parent.parent()
+    if parent is None:
+        return
+    parent.setProperty("last_project_refresh_reason", reason)
+    refresher = getattr(parent, "_refresh_project_tree", None)
+    if callable(refresher):
+        refresher(full_rescan=False)
+
+
 def _qt_tab_class() -> Any:
     require_qt_runtime()
     from PySide6.QtWidgets import QTabWidget
 
     return QTabWidget
+
+
+def _qt_widget_class() -> Any:
+    require_qt_runtime()
+    from PySide6.QtWidgets import QWidget
+
+    return QWidget
 
 
 def _status_text(plan: ExperimentWorkspacePlan) -> str:

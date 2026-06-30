@@ -26,6 +26,18 @@ class ResultArtifactExport:
     message: str = ""
 
 
+@dataclass(frozen=True)
+class ResultArtifactTableData:
+    """Small, display-ready table extracted from an already-materialized artifact."""
+
+    category: str
+    artifact_name: str
+    table_key: str
+    columns: tuple[str, ...]
+    rows: tuple[tuple[str, ...], ...]
+    truncated: bool = False
+
+
 def describe_table_artifact_table(table: Any, *, key: str = "data") -> ResultTableSummary:
     """Return safe metadata for a table-like object."""
 
@@ -87,10 +99,12 @@ def write_experiment_result_artifacts(
     result: Any,
     *,
     output_dir: str | Path,
+    table_format: str = "csv",
 ) -> ResultArtifactExport:
     """Write already-materialized result artifacts for user inspection."""
 
     target_dir = Path(output_dir)
+    export_format = "json" if str(table_format).lower() == "json" else "csv"
     try:
         target_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
@@ -103,7 +117,15 @@ def write_experiment_result_artifacts(
         ("summary", getattr(result, "summary_artifacts", {})),
     ):
         for name, artifact in artifacts.items():
-            written.extend(_write_single_artifact(target_dir, category, str(name), artifact))
+            written.extend(
+                _write_single_artifact(
+                    target_dir,
+                    category,
+                    str(name),
+                    artifact,
+                    table_format=export_format,
+                )
+            )
 
     manifest = target_dir / "manifest.json"
     summary = summarize_experiment_run_result(result)
@@ -120,6 +142,7 @@ def write_experiment_result_artifacts(
                 "provenance_keys": summary.provenance_keys,
                 "written_paths": [str(path) for path in written],
                 "storage_policy": "exported_on_explicit_user_action",
+                "table_format": export_format,
             },
             indent=2,
             sort_keys=True,
@@ -133,6 +156,35 @@ def write_experiment_result_artifacts(
         tuple(written),
         f"Exported {len(written)} result artifact file(s) to {target_dir}.",
     )
+
+
+def extract_experiment_result_tables(
+    result: Any,
+    *,
+    max_rows: int = 500,
+) -> tuple[ResultArtifactTableData, ...]:
+    """Extract display-ready rows from already-materialized result artifacts."""
+
+    tables: list[ResultArtifactTableData] = []
+    for category, artifacts in (
+        ("dataset", getattr(result, "dataset_artifacts", {})),
+        ("metric", getattr(result, "metric_artifacts", {})),
+        ("summary", getattr(result, "summary_artifacts", {})),
+    ):
+        for name, artifact in artifacts.items():
+            for table_key, table in _iter_artifact_tables(artifact):
+                columns, rows, truncated = _table_preview_rows(table, max_rows=max_rows)
+                tables.append(
+                    ResultArtifactTableData(
+                        category=category,
+                        artifact_name=str(name),
+                        table_key=str(table_key),
+                        columns=columns,
+                        rows=rows,
+                        truncated=truncated,
+                    )
+                )
+    return tuple(tables)
 
 
 def _dataset_artifact_summary(name: str, artifact: Any) -> ResultArtifactSummary:
@@ -155,20 +207,23 @@ def _write_single_artifact(
     category: str,
     name: str,
     artifact: Any,
+    *,
+    table_format: str,
 ) -> list[Path]:
     written: list[Path] = []
-    tables = getattr(artifact, "tables", None)
-    if isinstance(tables, Mapping):
-        for key, table in tables.items():
-            written.append(_write_table(output_dir, category, name, str(key), table))
-        return written
-    data = getattr(artifact, "data", None)
-    if data is not None:
-        written.append(_write_table(output_dir, category, name, "data", data))
-        return written
-    table = getattr(artifact, "table", None)
-    if table is not None:
-        written.append(_write_table(output_dir, category, name, "table", table))
+    artifact_tables = tuple(_iter_artifact_tables(artifact))
+    if artifact_tables:
+        for key, table in artifact_tables:
+            written.append(
+                _write_table(
+                    output_dir,
+                    category,
+                    name,
+                    str(key),
+                    table,
+                    table_format=table_format,
+                )
+            )
         return written
     payload_path = output_dir / f"{_safe_name(category)}__{_safe_name(name)}.txt"
     payload_path.write_text(str(artifact), encoding="utf-8")
@@ -176,9 +231,17 @@ def _write_single_artifact(
     return written
 
 
-def _write_table(output_dir: Path, category: str, name: str, key: str, table: Any) -> Path:
+def _write_table(
+    output_dir: Path,
+    category: str,
+    name: str,
+    key: str,
+    table: Any,
+    *,
+    table_format: str,
+) -> Path:
     base = output_dir / f"{_safe_name(category)}__{_safe_name(name)}__{_safe_name(key)}"
-    if hasattr(table, "to_csv"):
+    if table_format == "csv" and hasattr(table, "to_csv"):
         path = base.with_suffix(".csv")
         table.to_csv(path, index=False)
         return path
@@ -190,6 +253,86 @@ def _write_table(output_dir: Path, category: str, name: str, key: str, table: An
         path = base.with_suffix(".txt")
         path.write_text(str(table), encoding="utf-8")
     return path
+
+
+def _iter_artifact_tables(artifact: Any) -> tuple[tuple[str, Any], ...]:
+    tables = getattr(artifact, "tables", None)
+    if isinstance(tables, Mapping):
+        return tuple((str(key), table) for key, table in tables.items())
+    data = getattr(artifact, "data", None)
+    if data is not None:
+        return (("data", data),)
+    table = getattr(artifact, "table", None)
+    if table is not None:
+        return (("table", table),)
+    return ()
+
+
+def _table_preview_rows(
+    table: Any,
+    *,
+    max_rows: int,
+) -> tuple[tuple[str, ...], tuple[tuple[str, ...], ...], bool]:
+    records = _table_records(table)
+    columns = _columns_from_records(records, table)
+    rows: list[tuple[str, ...]] = []
+    truncated = False
+    for index, record in enumerate(records):
+        if index >= max_rows:
+            truncated = True
+            break
+        rows.append(tuple("" if record.get(column) is None else str(record.get(column)) for column in columns))
+    return columns, tuple(rows), truncated
+
+
+def _table_records(table: Any) -> tuple[Mapping[str, Any], ...]:
+    if hasattr(table, "to_dict"):
+        try:
+            records = table.to_dict(orient="records")
+            if isinstance(records, list):
+                return tuple(record for record in records if isinstance(record, Mapping))
+        except TypeError:
+            pass
+    if isinstance(table, Mapping):
+        if _mapping_is_columnar(table):
+            keys = tuple(str(key) for key in table)
+            values = tuple(tuple(table[key]) for key in table)
+            return tuple(
+                {key: values[column_index][row_index] for column_index, key in enumerate(keys)}
+                for row_index in range(min(len(column_values) for column_values in values))
+            )
+        return ({str(key): value for key, value in table.items()},)
+    if isinstance(table, list | tuple):
+        if all(isinstance(item, Mapping) for item in table):
+            return tuple({str(key): value for key, value in item.items()} for item in table)
+        return tuple({"value": item} for item in table)
+    return ({"value": str(table)},)
+
+
+def _mapping_is_columnar(mapping: Mapping[Any, Any]) -> bool:
+    if not mapping:
+        return False
+    for value in mapping.values():
+        if value is None or isinstance(value, str | bytes | bytearray):
+            return False
+        try:
+            iter(value)
+            len(value)
+        except TypeError:
+            return False
+    return True
+
+
+def _columns_from_records(records: tuple[Mapping[str, Any], ...], table: Any) -> tuple[str, ...]:
+    columns = _column_names(table)
+    if columns:
+        return columns
+    ordered: list[str] = []
+    for record in records:
+        for key in record:
+            if key not in ordered:
+                ordered.append(str(key))
+    return tuple(ordered)
 
 
 def _safe_name(value: str) -> str:

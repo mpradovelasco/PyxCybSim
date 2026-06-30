@@ -8,7 +8,11 @@ from typing import Any
 
 from ..app import require_qt_runtime
 from ..services.plot_service import build_monitor_plot_plan
-from ..services.result_artifact_service import write_experiment_result_artifacts
+from ..services.result_artifact_service import (
+    ResultArtifactTableData,
+    extract_experiment_result_tables,
+    write_experiment_result_artifacts,
+)
 from .source_editor import SourceOpeningPlan, can_close_source_widget, create_source_editor_widget
 from ..viewmodels.execution import ExperimentExecutionResult, ExperimentExecutionStatus
 from ..viewmodels.plots import PlotRecipe
@@ -64,6 +68,7 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     widget = QWidget()
     widget.setObjectName("monitor_workspace")
     widget.setProperty("plot_recipe_count", active_plan.plot_recipe_count)
+    widget.setProperty("monitor_export_dialog_enabled", True)
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
     header = QHBoxLayout()
@@ -81,9 +86,15 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     save_artifacts.setEnabled(False)
     save_artifacts.setToolTip("Export the latest in-memory result artifacts to disk.")
     save_artifacts.clicked.connect(lambda _checked=False, target=widget: _save_latest_artifacts(target))
+    open_export = QPushButton("Open Export")
+    open_export.setObjectName("monitor_open_export_folder")
+    open_export.setEnabled(False)
+    open_export.setToolTip("Reveal the latest exported artifact folder.")
+    open_export.clicked.connect(lambda _checked=False, target=widget: _open_latest_export_folder(target))
     header.addWidget(maximize, 0)
     header.addWidget(restore, 0)
     header.addWidget(save_artifacts, 0)
+    header.addWidget(open_export, 0)
     layout.addLayout(header)
     status = QLabel(active_plan.status_text)
     status.setObjectName("monitor_workspace_status")
@@ -216,10 +227,17 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
     from PySide6.QtWidgets import QLabel, QPushButton, QPlainTextEdit, QTabWidget
 
     plan = plan_monitor_workspace(result)
+    table_data = (
+        ()
+        if result.raw_result is None
+        else extract_experiment_result_tables(result.raw_result, max_rows=500)
+    )
     workspace._last_execution_result = result
+    workspace._last_result_table_data = table_data
     workspace.setProperty("latest_result_storage_policy", "in_memory_until_explicit_export")
     workspace.setProperty("last_execution_status", result.status.value)
     workspace.setProperty("last_execution_artifact_count", plan.artifact_count)
+    workspace.setProperty("last_execution_table_view_count", len(table_data))
     labels = {
         "monitor_workspace_status": plan.status_text,
         "monitor_workspace_counts": (
@@ -260,16 +278,32 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
         )
     )
     _add_text_tab(tabs, "Overview", overview)
-    _add_text_tab(tabs, "Datasets", _artifact_index_text(plan, category="dataset"))
-    _add_text_tab(tabs, "Metrics", _artifact_index_text(plan, category="metric"))
-    _add_text_tab(tabs, "Summaries", _artifact_index_text(plan, category="summary"))
+    _add_artifact_table_tabs(
+        tabs,
+        "Datasets",
+        _tables_for_category(table_data, "dataset"),
+        fallback_text=_artifact_index_text(plan, category="dataset"),
+    )
+    _add_artifact_table_tabs(
+        tabs,
+        "Metrics",
+        _tables_for_category(table_data, "metric"),
+        fallback_text=_artifact_index_text(plan, category="metric"),
+    )
+    _add_artifact_table_tabs(
+        tabs,
+        "Summaries",
+        _tables_for_category(table_data, "summary"),
+        fallback_text=_artifact_index_text(plan, category="summary"),
+    )
+    _add_plot_tabs(tabs, plan, table_data)
     _add_text_tab(tabs, "Provenance", _provenance_text(result))
 
 
 def _save_latest_artifacts(workspace: Any) -> None:
     from datetime import datetime
 
-    from PySide6.QtWidgets import QLabel
+    from PySide6.QtWidgets import QLabel, QPushButton
 
     result = getattr(workspace, "_last_execution_result", None)
     raw_result = None if result is None else result.raw_result
@@ -279,12 +313,25 @@ def _save_latest_artifacts(workspace: Any) -> None:
         return
     source_name = (result.experiment_name or "experiment").replace(" ", "_")
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    export_dir = Path(str(export_root)) / f"{source_name}_{stamp}"
-    export = write_experiment_result_artifacts(raw_result, output_dir=export_dir)
+    default_dir = Path(str(export_root)) / f"{source_name}_{stamp}"
+    target = _choose_export_target(workspace, default_dir=default_dir)
+    if target is None:
+        _set_monitor_status(workspace, "Artifact export cancelled.")
+        return
+    export_dir, table_format = target
+    export = write_experiment_result_artifacts(
+        raw_result,
+        output_dir=export_dir,
+        table_format=table_format,
+    )
     workspace.setProperty("last_result_export_ok", export.ok)
     workspace.setProperty("last_result_export_dir", str(export.output_dir))
     workspace.setProperty("last_result_export_count", len(export.written_paths))
+    workspace.setProperty("last_result_export_format", table_format)
     _set_monitor_status(workspace, export.message)
+    open_export = workspace.findChild(QPushButton, "monitor_open_export_folder")
+    if open_export is not None:
+        open_export.setEnabled(export.ok)
     tabs = workspace.findChild(_qt_tab_class(), "monitor_document_tabs")
     if tabs is not None:
         _add_or_replace_text_tab(
@@ -295,6 +342,49 @@ def _save_latest_artifacts(workspace: Any) -> None:
     status = workspace.findChild(QLabel, "monitor_workspace_status")
     if status is not None:
         status.setText(export.message)
+
+
+def _open_latest_export_folder(workspace: Any) -> None:
+    from ..services.file_operation_service import (
+        build_reveal_in_file_manager_request,
+        launch_file_manager_request,
+    )
+
+    path_text = workspace.property("last_result_export_dir") or ""
+    if not path_text:
+        _set_monitor_status(workspace, "No exported artifact folder is available yet.")
+        return
+    request = build_reveal_in_file_manager_request(Path(str(path_text)))
+    result = launch_file_manager_request(request)
+    workspace.setProperty("last_export_reveal_ok", result.ok)
+    workspace.setProperty("last_export_reveal_argv", " ".join(result.argv))
+    _set_monitor_status(workspace, result.message)
+
+
+def _choose_export_target(workspace: Any, *, default_dir: Path) -> tuple[Path, str] | None:
+    dialog_enabled = bool(workspace.property("monitor_export_dialog_enabled"))
+    if not dialog_enabled:
+        return default_dir, str(workspace.property("monitor_export_format") or "csv")
+    from PySide6.QtWidgets import QFileDialog
+
+    default_manifest = default_dir / "manifest.json"
+    filters = "CSV tables + manifest (*.json);;JSON tables + manifest (*.json)"
+    selected, selected_filter = QFileDialog.getSaveFileName(
+        workspace,
+        "Save result artifacts",
+        str(default_manifest),
+        filters,
+    )
+    if not selected:
+        return None
+    manifest_path = Path(selected)
+    output_dir = (
+        manifest_path.parent
+        if manifest_path.name.lower() == "manifest.json"
+        else manifest_path.with_suffix("")
+    )
+    table_format = "json" if selected_filter.startswith("JSON") else "csv"
+    return output_dir, table_format
 
 
 def _artifact_index_text(plan: MonitorWorkspacePlan, *, category: str) -> str:
@@ -322,6 +412,210 @@ def _artifact_index_text(plan: MonitorWorkspacePlan, *, category: str) -> str:
     lines.append("")
     lines.append("Use Save Artifacts to export materialized tables for external inspection.")
     return "\n".join(lines)
+
+
+def _tables_for_category(
+    tables: tuple[ResultArtifactTableData, ...],
+    category: str,
+) -> tuple[ResultArtifactTableData, ...]:
+    return tuple(table for table in tables if table.category == category)
+
+
+def _add_artifact_table_tabs(
+    tabs: Any,
+    name: str,
+    tables: tuple[ResultArtifactTableData, ...],
+    *,
+    fallback_text: str,
+) -> None:
+    if not tables:
+        _add_text_tab(tabs, name, fallback_text)
+        return
+    from PySide6.QtWidgets import QTabWidget
+
+    container = QTabWidget()
+    container.setObjectName(f"monitor_{name.lower()}_table_tabs")
+    container.setDocumentMode(True)
+    for table in tables:
+        container.addTab(_table_view_widget(table), f"{table.artifact_name}:{table.table_key}")
+    tabs.addTab(container, name)
+
+
+def _table_view_widget(table: ResultArtifactTableData) -> Any:
+    from PySide6.QtWidgets import (
+        QAbstractItemView,
+        QLabel,
+        QTableWidget,
+        QTableWidgetItem,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    widget = QWidget()
+    layout = QVBoxLayout(widget)
+    layout.setContentsMargins(4, 4, 4, 4)
+    label = QLabel(
+        f"{table.category} / {table.artifact_name} / {table.table_key}"
+        + (" (preview truncated)" if table.truncated else "")
+    )
+    label.setObjectName("monitor_table_view_label")
+    layout.addWidget(label)
+    view = QTableWidget()
+    view.setObjectName("monitor_table_view")
+    view.setColumnCount(len(table.columns))
+    view.setRowCount(len(table.rows))
+    view.setHorizontalHeaderLabels(table.columns)
+    view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    view.setAlternatingRowColors(True)
+    view.setSortingEnabled(True)
+    for row_index, row in enumerate(table.rows):
+        for column_index, value in enumerate(row):
+            view.setItem(row_index, column_index, QTableWidgetItem(value))
+    view.resizeColumnsToContents()
+    layout.addWidget(view, 1)
+    return widget
+
+
+def _add_plot_tabs(
+    tabs: Any,
+    plan: MonitorWorkspacePlan,
+    tables: tuple[ResultArtifactTableData, ...],
+) -> None:
+    from PySide6.QtWidgets import QTabWidget
+
+    if not plan.plot_recipes:
+        _add_text_tab(tabs, "Plots", "No plot recipes could be inferred from the current result.")
+        return
+    container = QTabWidget()
+    container.setObjectName("monitor_plot_tabs")
+    container.setDocumentMode(True)
+    for index, recipe in enumerate(plan.plot_recipes, start=1):
+        table = _table_for_plot_recipe(recipe, tables)
+        container.addTab(_plot_recipe_widget(recipe, table), f"Plot {index}")
+    tabs.addTab(container, "Plots")
+
+
+def _table_for_plot_recipe(
+    recipe: PlotRecipe,
+    tables: tuple[ResultArtifactTableData, ...],
+) -> ResultArtifactTableData | None:
+    for table in tables:
+        if f"{table.artifact_name}:{table.table_key}" == recipe.table_key:
+            return table
+    return None
+
+
+def _plot_recipe_widget(recipe: PlotRecipe, table: ResultArtifactTableData | None) -> Any:
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QColor, QPen
+    from PySide6.QtWidgets import (
+        QGraphicsScene,
+        QGraphicsView,
+        QLabel,
+        QPlainTextEdit,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    widget = QWidget()
+    layout = QVBoxLayout(widget)
+    layout.setContentsMargins(4, 4, 4, 4)
+    title = QLabel(
+        f"{recipe.title or recipe.table_key}: {recipe.plot_kind.value} "
+        f"{recipe.x_column} -> {', '.join(recipe.y_columns)}"
+    )
+    title.setObjectName("monitor_plot_title")
+    layout.addWidget(title)
+    if table is None:
+        details = QPlainTextEdit("Plot recipe available, but in-memory table rows were not available.")
+        details.setReadOnly(True)
+        layout.addWidget(details, 1)
+        return widget
+
+    scene = QGraphicsScene()
+    view = QGraphicsView(scene)
+    view.setObjectName("monitor_plot_view")
+    view.setMinimumHeight(220)
+    layout.addWidget(view, 2)
+    details = QPlainTextEdit(_plot_recipe_text(recipe, table))
+    details.setReadOnly(True)
+    layout.addWidget(details, 1)
+
+    points_by_series = _plot_points(recipe, table)
+    scene.setSceneRect(QRectF(0, 0, 520, 240))
+    scene.addRect(QRectF(36, 16, 460, 190), QPen(QColor("#9ca3af")))
+    if not points_by_series:
+        scene.addText("No numeric points available for this plot preview.").setPos(48, 80)
+        return widget
+    all_x = [point[0] for points in points_by_series.values() for point in points]
+    all_y = [point[1] for points in points_by_series.values() for point in points]
+    min_x, max_x = min(all_x), max(all_x)
+    min_y, max_y = min(all_y), max(all_y)
+    if min_x == max_x:
+        max_x += 1.0
+    if min_y == max_y:
+        max_y += 1.0
+    colors = ("#2563eb", "#16a34a", "#dc2626", "#9333ea", "#ea580c")
+    for series_index, (series, points) in enumerate(points_by_series.items()):
+        pen = QPen(QColor(colors[series_index % len(colors)]), 2)
+        mapped = [
+            (
+                36 + ((x - min_x) / (max_x - min_x)) * 460,
+                206 - ((y - min_y) / (max_y - min_y)) * 190,
+            )
+            for x, y in points
+        ]
+        for start, end in zip(mapped, mapped[1:]):
+            scene.addLine(start[0], start[1], end[0], end[1], pen)
+        if mapped:
+            label_item = scene.addText(series)
+            label_item.setDefaultTextColor(QColor(colors[series_index % len(colors)]))
+            label_item.setPos(48, 20 + series_index * 18)
+    scene.addText(str(min_x)).setPos(32, 210)
+    scene.addText(str(max_x)).setPos(458, 210)
+    scene.addText(str(min_y)).setPos(0, 194)
+    scene.addText(str(max_y)).setPos(0, 8)
+    view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+    view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+    return widget
+
+
+def _plot_recipe_text(recipe: PlotRecipe, table: ResultArtifactTableData) -> str:
+    return "\n".join(
+        (
+            f"Table: {table.artifact_name}:{table.table_key}",
+            f"Rows shown: {len(table.rows)}",
+            f"Plot kind: {recipe.plot_kind.value}",
+            f"X column: {recipe.x_column}",
+            f"Y columns: {', '.join(recipe.y_columns)}",
+            "This is a lightweight preview of already-materialized result data.",
+        )
+    )
+
+
+def _plot_points(
+    recipe: PlotRecipe,
+    table: ResultArtifactTableData,
+) -> dict[str, list[tuple[float, float]]]:
+    try:
+        x_index = table.columns.index(recipe.x_column)
+    except ValueError:
+        return {}
+    output: dict[str, list[tuple[float, float]]] = {}
+    for y_column in recipe.y_columns:
+        try:
+            y_index = table.columns.index(y_column)
+        except ValueError:
+            continue
+        points: list[tuple[float, float]] = []
+        for row in table.rows:
+            try:
+                points.append((float(row[x_index]), float(row[y_index])))
+            except (IndexError, TypeError, ValueError):
+                continue
+        if points:
+            output[y_column] = points
+    return output
 
 
 def _provenance_text(result: ExperimentExecutionResult) -> str:

@@ -4,6 +4,7 @@ import pytest
 
 from core.scenarios.experiment_specs import run_experiment_spec
 from gui.pyxcybsim_workbench.services.result_artifact_service import (
+    extract_experiment_result_tables,
     index_experiment_result_artifacts,
     summarize_experiment_run_result,
     write_experiment_result_artifacts,
@@ -125,3 +126,24 @@ def test_result_artifact_export_writes_materialized_tables(tmp_path) -> None:
     assert any(path.name == "manifest.json" for path in export.written_paths)
     assert any(path.suffix == ".csv" for path in export.written_paths)
     assert "Exported" in export.message
+
+
+def test_result_artifact_tables_are_extractable_for_monitor_viewers(tmp_path) -> None:
+    result = run_experiment_spec(INTERNAL_DATASET_SPEC)
+
+    tables = extract_experiment_result_tables(result, max_rows=3)
+    export = write_experiment_result_artifacts(
+        result,
+        output_dir=tmp_path / "json_exports",
+        table_format="json",
+    )
+
+    assert tables
+    assert tables[0].category == "dataset"
+    assert tables[0].artifact_name == "observations"
+    assert tables[0].table_key == "data"
+    assert "TIME" in tables[0].columns
+    assert len(tables[0].rows) == 3
+    assert tables[0].truncated
+    assert export.ok
+    assert any(path.suffix == ".json" for path in export.written_paths)

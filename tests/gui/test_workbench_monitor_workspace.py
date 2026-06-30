@@ -78,7 +78,7 @@ def test_monitor_workspace_populates_scrollable_result_tabs_and_export(
     _prepare_qt_offscreen(monkeypatch, tmp_path)
     from types import SimpleNamespace
 
-    from PySide6.QtWidgets import QPushButton, QPlainTextEdit, QTabWidget
+    from PySide6.QtWidgets import QPushButton, QGraphicsView, QPlainTextEdit, QTableWidget, QTabWidget
 
     from gui.pyxcybsim_workbench.widgets.monitor_workspace import (
         create_monitor_workspace,
@@ -137,6 +137,7 @@ def test_monitor_workspace_populates_scrollable_result_tabs_and_export(
     )
     workspace = create_monitor_workspace()
     workspace.setProperty("monitor_export_root", str(tmp_path / "exports"))
+    workspace.setProperty("monitor_export_dialog_enabled", False)
 
     populate_monitor_with_execution_result(workspace, execution)
 
@@ -147,13 +148,21 @@ def test_monitor_workspace_populates_scrollable_result_tabs_and_export(
         "Datasets",
         "Metrics",
         "Summaries",
+        "Plots",
         "Provenance",
     ]
-    for index in range(tabs.count()):
-        assert isinstance(tabs.widget(index), QPlainTextEdit)
-        assert tabs.widget(index).isReadOnly()
+    assert isinstance(tabs.widget(0), QPlainTextEdit)
+    assert tabs.widget(0).isReadOnly()
     assert "Export folder:" in tabs.widget(0).toPlainText()
-    assert "observations" in tabs.widget(1).toPlainText()
+    dataset_tabs = tabs.widget(1)
+    assert isinstance(dataset_tabs, QTabWidget)
+    dataset_table = dataset_tabs.widget(0).findChild(QTableWidget, "monitor_table_view")
+    assert dataset_table is not None
+    assert dataset_table.rowCount() == 2
+    assert dataset_table.columnCount() == 2
+    plot_tabs = tabs.widget(4)
+    assert isinstance(plot_tabs, QTabWidget)
+    assert plot_tabs.widget(0).findChild(QGraphicsView, "monitor_plot_view") is not None
 
     save_artifacts = workspace.findChild(QPushButton, "monitor_save_artifacts")
     assert save_artifacts is not None
@@ -161,6 +170,10 @@ def test_monitor_workspace_populates_scrollable_result_tabs_and_export(
     save_artifacts.click()
 
     assert workspace.property("last_result_export_ok") is True
+    assert workspace.property("last_result_export_format") == "csv"
     export_dir = tmp_path / "exports"
     assert export_dir.exists()
     assert any(path.name == "manifest.json" for path in export_dir.rglob("manifest.json"))
+    open_export = workspace.findChild(QPushButton, "monitor_open_export_folder")
+    assert open_export is not None
+    assert open_export.isEnabled()

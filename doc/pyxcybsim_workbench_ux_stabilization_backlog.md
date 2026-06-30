@@ -1623,6 +1623,128 @@ Phase 5B execution record, 2026-06-30:
 - Preserved contracts: no scientific semantics changed; execution/generation still require explicit user actions through existing services; Monitor export writes inspection copies only.
 - Stop rule: execution stops after Phase 5B. User confirmation and manual UX acceptance are required before Phase 6.
 
+### Phase 5C - Monitor Viewers and Export UX
+
+Objective: make Monitor result artifacts genuinely inspectable and exportable before starting advanced execution and tree refactor work.
+
+Observed defects:
+
+- Monitor still showed metadata/counts more than the artifact contents.
+- Datasets and metrics needed table viewers, not only dimension summaries.
+- Plot recipes existed but there was no `Plots` tab.
+- `Save Artifacts` needed a normal file dialog to select location, export name, and table format.
+- After export, the user needed a direct way to reveal the saved folder.
+
+Scope:
+
+- Add read-only Qt table viewers for already-materialized dataset, metric, and summary result tables.
+- Add a `Plots` tab with lightweight in-GUI previews based on existing monitor plot recipes and in-memory result tables.
+- Keep plot previews as inspection only; no notebook execution, experiment execution, or scientific recomputation is triggered.
+- Make `Save Artifacts` open a save dialog in normal GUI use, with CSV/JSON table export format selection.
+- Keep non-interactive/test export path support for offscreen tests.
+- Add `Open Export` to reveal the latest saved artifact folder through the existing file-operation adapter.
+- Continue writing a manifest so exported folders can be inspected later.
+
+Constraints:
+
+- Do not change parser, validator, lowering, simulation, dataset, metric, Modelica/FMU, notebook execution, R/PKNCA, LLM, or scientific runtime semantics.
+- Do not execute anything on selection, open, restore, refresh, or Monitor population.
+- Table/plot viewers consume already-materialized in-memory result objects only.
+- Exporting writes inspection copies only after explicit user action.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+git diff --check -- gui/pyxcybsim_workbench/services/result_artifact_service.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+```
+
+Manual UX acceptance required before Phase 5D:
+
+- Monitor `Datasets` tab shows actual table rows/columns for generated dataset artifacts.
+- Monitor `Metrics`/`Summaries` show table viewers when such artifacts exist, or clear empty states when they do not.
+- Monitor has a visible `Plots` tab and shows lightweight plot previews when recipes can be inferred.
+- `Save Artifacts` opens a file dialog in normal GUI use and supports at least CSV and JSON table export choices.
+- Export writes a manifest and table files to the chosen location/name.
+- `Open Export` reveals the latest saved artifact folder.
+- No scientific/runtime action is triggered merely by viewing Monitor artifacts.
+
+Phase 5C execution record, 2026-06-30:
+
+- Status: implemented programmatically; native manual UX smoke remains required before Phase 5D.
+- Implementation summary: added display-ready result table extraction, CSV/JSON export selection, Monitor table viewers, Monitor plot preview tabs, export folder reveal, and tests for table extraction/export/viewer construction.
+- Preserved contracts: no scientific semantics changed; Monitor viewers and exports inspect existing results only.
+- Stop rule: execution stops after Phase 5C. User confirmation and manual UX acceptance are required before Phase 5D.
+
+### Phase 5D - Advanced Python and Notebook Cell Execution Controls
+
+Objective: in Advanced mode only, provide explicit, controlled execution for user-owned Python snippets/files and notebook cells without changing PyxCybSim scientific execution semantics.
+
+Scope:
+
+- Add a GUI/tooling execution adapter for selected Python text or selected notebook code cells.
+- Capture stdout, stderr, return status, and exceptions into lower `Execution`/`Diagnostics` tabs.
+- Never execute on selection, open, restore, refresh, or session restore.
+- Require explicit user action and keep generated/protected artifacts read-only unless detached.
+- Markdown cells may render/preview, but code execution must be explicit and disabled in Standard mode.
+- Use existing Python environment boundaries; do not import arbitrary project modules merely for classification.
+
+Acceptance criteria:
+
+- Advanced mode exposes clear Run Cell/Run Selection controls for editable user-owned notebooks/Python.
+- Standard mode hides or disables these controls.
+- Execution output appears in lower `Execution`; errors go to `Diagnostics`.
+- Long-running or unsafe behavior has a clear blocked/deferred message if not implemented.
+
+Ready-to-use Phase 5D prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/guia_prompt_files_copilot_codex.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 5D - Advanced Python and Notebook Cell Execution Controls from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
+
+Task classification:
+GUI/tooling execution controls only. Do not add or change scientific/runtime semantics.
+
+Entry gate:
+Start only after human manual UX acceptance confirms Phase 5C Monitor viewers/export behavior is acceptable. If acceptance is missing, stop and record Phase 5D as blocked.
+
+Scope:
+Add explicit Advanced-mode controls to execute selected user-owned Python text or selected notebook code cells through a controlled adapter, capture stdout/stderr/errors into lower feedback tabs, and keep Standard mode focused on declarative model/experiment workflows. Never execute on selection/open/restore/refresh.
+
+Constraints:
+- Do not change core simulation, parser, validator, lowering, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
+- Do not execute generated/protected artifacts unless detached by explicit user action.
+- Do not import arbitrary project Python for classification.
+- Keep widgets as orchestration adapters over services/viewmodels.
+
+Validation:
+Run focused GUI tests through `tools/agent/run_tests.py`, installed `pyxcybsim-workbench --help`, and static hygiene for edited files. Manual UX acceptance must confirm Advanced-only execution controls, explicit action requirement, stdout/stderr/diagnostics routing, generated-artifact protection, and clean close.
+```
+
+### Phase 5E - Real Document Presentation Mode or Removal
+
+Objective: close the currently deferred MDI/subwindow promise before Phase 6.
+
+Scope:
+
+- Either implement a real, usable subwindow/MDI presentation mode for Experiment, Model, and Monitor documents, or remove/rename the UI claim so it is not misleading.
+- Persist the selected document presentation mode only if both modes are real.
+- Keep tab mode as the stable default.
+
+Gate: Phase 6 must not claim IDE document-mode closure until Phase 5E is accepted or MDI is explicitly removed from the completion claim.
+
 ### Phase 6 - Native Qt Project Tree Model
 
 Objective: replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior.
@@ -1668,7 +1790,7 @@ Task classification:
 GUI/tooling stabilization and project-tree architecture refactor only. Do not add scientific/runtime semantics.
 
 Entry gate:
-Start only after human manual UX acceptance confirms Phase 5B create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, Monitor artifact inspection/export, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
+Start only after human manual UX acceptance confirms Phase 5C Monitor artifact viewers/export, Phase 5D Advanced-mode Python/notebook execution controls if kept in scope, Phase 5E MDI/subwindow closure or honest removal, create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
 
 Scope:
 Replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior. Evaluate `QTreeView + QAbstractItemModel` versus `QFileSystemModel + QSortFilterProxyModel + semantic/delegate layer` and implement the smallest coherent option that removes full-tree synchronous rebuilds for ordinary refresh.
@@ -1688,14 +1810,14 @@ Run focused GUI/project-tree tests through `tools/agent/run_tests.py`, installed
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 5B human Monitor/feedback workflow smoke checklist** first.
+Run the **Phase 5C human Monitor viewer/export smoke checklist** first.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Phase 5B is implemented programmatically, but Phase 6 must not start until human manual UX acceptance confirms create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable lower feedback, Monitor artifact inspection/export, generated-artifact protection, and clean close. If the checklist passes, the next implementation phase is **Phase 6 - Native Qt Project Tree Model** using the ready-to-use Phase 6 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 5C is implemented programmatically, but Phase 6 must not start yet. The next implementation phase is **Phase 5D - Advanced Python and Notebook Cell Execution Controls** after human manual UX acceptance confirms Monitor table viewers, plot previews, export dialog, export manifest/files, and Open Export behavior. Use the ready-to-use Phase 5D prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

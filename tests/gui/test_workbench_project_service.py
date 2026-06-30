@@ -64,6 +64,11 @@ def test_artifact_registry_hides_noisy_project_files_by_default(tmp_path: Path) 
         "EXPERIMENT demo\n",
         encoding="utf-8",
     )
+    (tmp_path / "experiments" / "custom").mkdir(parents=True)
+    (tmp_path / "experiments" / "custom" / "custom_case.experimentspec").write_text(
+        "EXPERIMENT custom\n",
+        encoding="utf-8",
+    )
     noisy_paths = [
         tmp_path / ".pytest_tmp" / "trace.txt",
         tmp_path / ".pytest_tmp_selection" / "selection.txt",
@@ -87,6 +92,7 @@ def test_artifact_registry_hides_noisy_project_files_by_default(tmp_path: Path) 
     show_all_names = {record.relative_path.as_posix() for record in show_all_records}
 
     assert "experiments/tutorial/case.experimentspec" in default_names
+    assert "experiments/custom/custom_case.experimentspec" in default_names
     assert all(path.relative_to(tmp_path).as_posix() not in default_names for path in noisy_paths)
     assert all(path.relative_to(tmp_path).as_posix() in show_all_names for path in noisy_paths)
 
@@ -97,6 +103,9 @@ def test_workbench_ui_config_uses_defaults_when_missing(tmp_path: Path) -> None:
     style = config.style_for(suffix=".experimentspec", artifact_kind="experiment_spec")
 
     assert config.diagnostics == ()
+    assert config.config_path == tmp_path / CONFIG_RELATIVE_PATH
+    assert not config.loaded
+    assert ".git" in config.default_hidden_paths
     assert style.label == "ExperimentSpec"
     assert style.visible is True
 
@@ -110,6 +119,7 @@ def test_workbench_ui_config_falls_back_on_invalid_json(tmp_path: Path) -> None:
 
     assert config.diagnostics
     assert "Invalid Workbench UI config" in config.diagnostics[0]
+    assert config.config_path == config_path
     assert config.style_for(suffix=".modelspec", artifact_kind="model_spec").label == "ModelSpec"
 
 
@@ -157,6 +167,8 @@ def test_workbench_ui_config_allows_project_local_file_type_styles(tmp_path: Pat
     assert py_style.color == "#123456"
     assert py_style.icon_key == "python"
     assert py_style.label == "Python Source"
+    assert config.loaded
+    assert config.config_path == config_path
     assert generated_style.color == "#654321"
     assert generated_style.visible is False
     visible_names = {

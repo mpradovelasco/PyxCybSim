@@ -225,7 +225,20 @@ def create_project_tree(
     configure_project_tree_columns(tree)
     tree.setProperty("show_all_project_files", show_all)
     ui_config = load_workbench_ui_config(project_root)
+    tree.setProperty("workbench_ui_filter_mode", "show_all" if show_all else "standard")
+    tree.setProperty(
+        "workbench_ui_config_path",
+        "" if ui_config.config_path is None else str(ui_config.config_path),
+    )
+    tree.setProperty("workbench_ui_config_loaded", ui_config.loaded)
+    tree.setProperty("workbench_ui_default_hidden_paths", tuple(ui_config.default_hidden_paths))
     tree.setProperty("workbench_ui_config_diagnostics", tuple(ui_config.diagnostics))
+    tree.setToolTip(
+        "Filter: "
+        + ("Show All" if show_all else "Standard")
+        + ". Config: "
+        + (str(ui_config.config_path) if ui_config.config_path is not None else "built-in defaults")
+    )
     populate_project_tree(
         tree,
         project_root=project_root,
@@ -274,6 +287,21 @@ def populate_project_tree(
     require_qt_runtime()
 
     active_config = ui_config or load_workbench_ui_config(project_root)
+    tree.setProperty("show_all_project_files", show_all)
+    tree.setProperty("workbench_ui_filter_mode", "show_all" if show_all else "standard")
+    tree.setProperty(
+        "workbench_ui_config_path",
+        "" if active_config.config_path is None else str(active_config.config_path),
+    )
+    tree.setProperty("workbench_ui_config_loaded", active_config.loaded)
+    tree.setProperty("workbench_ui_default_hidden_paths", tuple(active_config.default_hidden_paths))
+    tree.setProperty("workbench_ui_config_diagnostics", tuple(active_config.diagnostics))
+    tree.setToolTip(
+        "Filter: "
+        + ("Show All" if show_all else "Standard")
+        + ". Config: "
+        + (str(active_config.config_path) if active_config.config_path is not None else "built-in defaults")
+    )
     tree.clear()
     root_node = build_project_tree_plan(
         project_root=project_root,
@@ -414,7 +442,7 @@ def _walk_items(item: Any):
 def _tree_item_tooltip(node: ProjectTreeNode) -> str:
     if node.row is None:
         path = node.relative_path.as_posix() or node.label
-        return f"{node.node_kind}: {path}"
+        return f"{node.node_kind}: {path}\nDouble-click to expand/collapse; right-click for refresh/filter actions."
     row = node.row
     lines = [
         row.relative_path.as_posix(),

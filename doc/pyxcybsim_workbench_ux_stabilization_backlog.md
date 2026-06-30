@@ -616,7 +616,7 @@ Phase 3 execution record, 2026-06-29:
   - Result: exit code 0 before the temporary script was deleted.
   - Verified: root selection, folder selection, `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, generated `.py`, detached `.py`, `.ipynb`, output CSV, `.fmu`, `.mo`, generated external-open read-only recommendation with source path, and clean close.
 - Skipped: fully manual native click-through remains a human smoke-test item because the agent cannot physically operate the native Qt window.
-- Recommended next phase: Phase 4 - Context Menus and External Open UX.
+- Historical next phase at that point was Phase 4; later manual validation reopened the stabilization gate and the current next phase is Phase 3B.6.
 
 Ready-to-use Phase 3 prompt:
 
@@ -835,7 +835,7 @@ Acceptance criteria:
 
 Phase 3B.4 execution record, 2026-06-30:
 
-- Status: implemented programmatically; native human UX acceptance remains required before Phase 4.
+- Status: implemented programmatically; subsequent human manual validation found remaining blockers now captured in Phase 3B.6.
 - Root causes addressed: prior `QDockWidget`-heavy layout plus persisted `QMainWindow.saveState()` could restore locked or overlapping geometry; tree columns used automatic stretch/resize modes; Tools was a floating dock with broad docking permissions; workspace document tabs lacked close behavior; external-open only planned command argv and never launched; notebook policy over-protected ordinary/detached notebooks.
 - Files changed: `gui/pyxcybsim_workbench/actions.py`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/services/external_editor_service.py`, `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`, `gui/pyxcybsim_workbench/widgets/info_panel.py`, `gui/pyxcybsim_workbench/widgets/model_workspace.py`, `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`, `gui/pyxcybsim_workbench/widgets/project_tree.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `tests/gui/test_workbench_external_editor_service.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_project_service.py`, `tests/gui/test_workbench_source_status.py`, and this backlog.
 - Implementation summary: replaced the primary shell layout with a splitter-first central layout; stopped restoring stale `QMainWindow` dock state; versioned/sanitized layout persistence for geometry, splitter states, tree header state, lower tab selection, and Tools visibility; made Project tree columns interactive/elided with resettable default widths; made lower-left info compact; kept lower-right Inspector/Messages/Diagnostics/Execution/Tools/DB/Terminal tabs separate; made Experiment/Model/Monitor document tabs closable; removed confusing builder placeholder tabs from Experiment; made Tools floating-only and hidden by default; implemented controlled external-editor launch and diagnostic result handling; added detached-copy service support for generated artifacts; treated ordinary/detached notebooks as externally editable while keeping generated notebooks read-only until detached.
@@ -879,11 +879,245 @@ Phase 3B.5 execution record, 2026-06-30:
   - Installed command help: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
 - Programmatic smoke evidence: offscreen Qt tests verified mode switching, visible Max/Restore controls, source-editor dirty marker and Save, dirty close blocking, notebook cell editing without execution, notebook JSON save, stable splitter layout, and interactive tree column policy.
 - Skipped/manual caveats: physical native tree scrolling, visual panel delineation, click/resize feel, real external editor launch, generated notebook detach from the live context menu, layout persistence after close/reopen, and human judgment of action-bar polish still require manual desktop smoke.
-- Next gate: run the Phase 3B.5 human native GUI smoke checklist. Do not start Phase 4 until editor save/dirty behavior, notebook editing/detachment, model/experiment routing, mode switching, maximize/restore, and tree/info-panel acceptance pass.
+- Next gate: execute Phase 3B.6. Do not start Phase 4 until file operations, truthful state, diagnostics, dirty-close behavior, notebook policy, session restore, and human manual UX acceptance pass.
 
-### Phase 4 - Context Menus and External Open UX
+### Phase 3B.6 - IDE file operations, truthful state, diagnostics, and workflow closure
 
-Objective: add role-aware context menus and make external-open planning visible and safe.
+Objective: close the remaining blocking UX defects before Phase 4 so the Workbench feels like a comfortable early IDE for creating, opening, editing, validating, and preparing model/experiment sources without crossing scientific-layer boundaries.
+
+Human manual UX acceptance is mandatory before moving from Phase 3B.6 to Phase 4.
+
+Observed defects to address:
+
+- Project-tree context menus still lack common IDE file operations: rename, delete, reveal in file explorer, copy path, refresh, open externally, and open in the appropriate workspace.
+- External file deletion is not clearly reflected in the tree; manual Refresh must be reliable and any automatic watcher must be safe and lightweight.
+- Filtering hides most of `experiments/` and the user cannot see the active filter mode, hidden-path defaults, or project UI config location.
+- The selected-artifact info panel can claim a file was opened in a workspace after mere selection.
+- Placeholder tabs named `Model` or `Experiment` make empty workspaces look like fake documents.
+- Context menus can show duplicate actions such as `Open in Model Workspace`.
+- Python editability is too restrictive for ordinary project files; only generated/protected Python should be read-only by default.
+- Large yellow editor banners consume too much space; status, validation, save, and diagnostics messages need compact destinations.
+- Validation actions must not mutate editor buffers or mark documents dirty unless the user edited text.
+- Dirty close must use a normal Save / Discard / Cancel dialog.
+- Notebook cell display needs clearer code/markdown styling; generated notebooks still require detach-before-edit.
+- Lower-right Messages, Diagnostics, Execution, and Logs tabs must start receiving workflow feedback.
+- Session state should restore layout, open documents, active workspace, selected tree item, and Standard/Advanced mode safely.
+
+Required visible behavior:
+
+- Project tree supports rename, delete with confirmation, reveal in Explorer, copy path, refresh subtree/project, open externally, and role-aware open-in-workspace actions.
+- Manual Refresh works after external deletion; if filesystem watching is not implemented, the UI clearly exposes Refresh and documents that watching is deferred.
+- Filter mode is visible; Standard, Advanced, and Show All behavior is clear; `.pyxcybsim/workbench_ui.json` location and default hidden paths are discoverable.
+- Lower-left info distinguishes selected artifact, previewed artifact, actually opened document, and active workspace document. It never says "opened" unless a tab/document exists.
+- Empty Model and Experiment workspaces show compact empty states, not fake document tabs.
+- Tab close buttons have professional hover/visual affordance.
+- Context-menu construction is centralized enough to prevent duplicate actions.
+- Generated/protected Python is read-only; ordinary project Python may be editable in Advanced mode or by explicit policy; detached Python remains editable. Classification must use safe provenance/path/status only, with no arbitrary imports.
+- Persistent warning banners are removed except for blocking warnings; compact status labels, status bar messages, lower-right panels, and tooltips carry routine state.
+- Validation reports to Messages/Diagnostics, does not rewrite buffers, and does not create dirty state unless the user changed text.
+- Dirty tab close shows Save, Discard, and Cancel.
+- Ordinary notebooks remain editable through the safe notebook editor; generated notebooks offer detach/copy before editing; detached notebooks preserve metadata.
+- Notebook or Python cell execution, if introduced, is a GUI/tooling action only. It must not alter PyxCybSim scientific execution semantics and must never run merely from selection or opening.
+- Lower-right Messages, Diagnostics, Execution, and Logs tabs receive validation, save, close, file-operation, external-open, and optional cell-execution feedback.
+- Session restore is safe: it restores layout, open files, active workspace, selected item, and mode without executing notebooks, experiments, generated scripts, Modelica/FMU, R/PKNCA, LLM calls, or importing arbitrary Python; missing files are skipped with a clear message.
+
+Architecture constraints:
+
+- Widgets remain orchestration/inspection adapters over services/viewmodels.
+- File operations must use a small controlled service boundary; destructive operations require confirmation and must not touch generated artifacts as if they were sources.
+- Refresh/watch behavior must not mutate project scientific sources.
+- Validation must call existing model/experiment services and report diagnostics; widgets must not implement parser, validator, lowering, execution, dataset, metric, notebook-execution, Modelica/FMU, R/PKNCA, or LLM semantics.
+- Python/notebook execution, if added, must be explicit, controlled, and GUI/tooling scoped; it must not become a replacement for PyxCybSim experiment execution.
+- Session state belongs in Workbench settings, not in `.modelspec`, `.experimentspec`, generated artifacts, datasets, metrics, or scientific outputs.
+
+Likely editable files:
+
+- `gui/pyxcybsim_workbench/main_window.py`
+- `gui/pyxcybsim_workbench/actions.py`
+- `gui/pyxcybsim_workbench/settings.py`
+- `gui/pyxcybsim_workbench/widgets/project_tree.py`
+- `gui/pyxcybsim_workbench/widgets/info_panel.py`
+- `gui/pyxcybsim_workbench/widgets/source_editor.py`
+- `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
+- `gui/pyxcybsim_workbench/widgets/model_workspace.py`
+- `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
+- `gui/pyxcybsim_workbench/services/artifact_registry.py`
+- `gui/pyxcybsim_workbench/services/source_status.py`
+- `gui/pyxcybsim_workbench/services/external_editor_service.py`
+- `gui/pyxcybsim_workbench/services/notebook_document_service.py`
+- `gui/pyxcybsim_workbench/services/workbench_ui_config_service.py`
+- optional new service/viewmodel for file operations or session state
+- focused tests under `tests/gui/`
+- this backlog for the Phase 3B.6 execution record
+
+Validation commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/settings.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/external_editor_service.py gui/pyxcybsim_workbench/services/notebook_document_service.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+```
+
+Manual UX acceptance checklist:
+
+- Tree context menu exposes rename, delete, reveal in Explorer, copy path, refresh, open externally, and appropriate workspace-open actions.
+- Delete requires confirmation and Refresh handles externally deleted files without traceback.
+- Current filter mode and config location are visible; Standard/Advanced/Show All behavior is understandable.
+- `experiments/` filtering is explained or corrected, including why `experiments/tutorial` remains visible.
+- Info panel truthfully separates selected, previewed, opened, and active document state.
+- No fake `Model` or `Experiment` document tab is shown when the workspace is empty.
+- Context menu has no duplicate `Open in Model Workspace` or equivalent duplicated actions.
+- Ordinary project Python is not falsely marked generated/protected; generated Python remains read-only; detached Python remains editable.
+- Routine editability/status messages are compact and no longer appear as large persistent editor banners.
+- Validate Model Spec and Validate Experiment Spec do not mark buffers dirty unless the user edited text.
+- Validation results appear in lower-right Messages/Diagnostics.
+- Dirty close dialog offers Save, Discard, and Cancel.
+- Notebook cell list visually distinguishes code and markdown cells.
+- Generated notebook editing requires detach/copy; ordinary notebook editing remains available.
+- Optional explicit cell execution, if implemented, runs only by user action and reports to Execution/Messages.
+- Lower-right Messages/Diagnostics/Execution/Logs receive useful workflow feedback.
+- Reopening the Workbench restores layout, open files, active workspace, selected item, and mode safely; missing files are skipped with a clear message.
+- No scientific/runtime action is triggered merely by selecting, opening, restoring, or refreshing files.
+
+Completion report requirements:
+
+- root causes addressed;
+- files inspected;
+- files changed;
+- file-operation and refresh/watch policy;
+- filter/config transparency result;
+- selected/opened/active state policy;
+- workspace empty-state and tab-close behavior;
+- Python and notebook editability policy;
+- validation/dirty-state behavior;
+- lower-right diagnostics/messages usage;
+- session-restore behavior;
+- tests and exit codes;
+- installed command help result;
+- manual UX acceptance result;
+- skipped items and why;
+- remaining blockers before Phase 4.
+
+Ready-to-use Phase 3B.6 implementation prompt:
+
+```text
+Read and follow:
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/guia_prompt_files_copilot_codex.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Task:
+Implement Phase 3B.6 of the PyxCybSim Workbench UX stabilization backlog: IDE file operations, truthful state, diagnostics, and workflow closure.
+
+Task classification:
+Blocking GUI/UX stabilization. This is not a scientific/runtime feature phase.
+
+Priority order:
+1. Project tree file operations and refresh:
+   - rename file;
+   - delete with confirmation;
+   - reveal in Windows File Explorer;
+   - copy path;
+   - refresh subtree/project;
+   - safe handling of external deletion;
+   - clear filter configuration location and active filter mode.
+2. Truthful selected/opened/active state:
+   - selected artifact;
+   - previewed artifact;
+   - opened document;
+   - active workspace;
+   - no false "opened in workspace" messages on mere selection.
+3. Workspace tab cleanup:
+   - no fake empty `Model` or `Experiment` document tabs;
+   - compact empty-state panels;
+   - improved close hover/visual affordance;
+   - normal dirty-close dialog with Save, Discard, Cancel.
+4. Editability policy:
+   - generated/protected Python read-only;
+   - ordinary Python editable in Advanced mode or by explicit policy;
+   - detached Python editable;
+   - no arbitrary imports for classification.
+5. Status and diagnostics:
+   - move bulky banners to status bar, compact tab labels, lower-right Messages/Diagnostics, or tooltips;
+   - validation results to lower-right diagnostics/messages;
+   - validation must not mutate buffers or mark them dirty unless the user edited text.
+6. Notebook workflow:
+   - improve notebook cell display and code/markdown styling;
+   - keep ordinary notebooks editable;
+   - keep generated notebooks detach-before-edit;
+   - analyze and, only if small and safe, implement explicit selected-cell execution with stdout/stderr/errors in lower-right Execution/Messages;
+   - otherwise move cell execution to Phase 5 with a precise architecture and validation plan.
+7. Lower-right panel activation:
+   - use Messages, Diagnostics, Execution, and Logs tabs for validation, save, close, file-operation, external-open, and optional cell-execution feedback.
+8. Session restore:
+   - restore layout, open files, active workspace, selected item, and Standard/Advanced mode;
+   - skip missing/deleted files with a clear message;
+   - never execute notebooks, experiments, generated scripts, external runtimes, R/PKNCA, LLM calls, or import arbitrary Python during restore.
+9. Phase transition:
+   - update this backlog with Phase 3B.6 status;
+   - do not proceed to Phase 4 until human manual UX acceptance passes.
+
+Constraints:
+- Do not change core scientific code.
+- Do not change parser, validator, lowering, execution, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
+- Do not execute simulations, notebooks, generation, Modelica/FMU, R/PKNCA, or LLM actions merely by selecting, opening, validating, restoring, or refreshing files.
+- Notebook or Python cell execution, if introduced, is a GUI/tooling action only and must be explicit.
+- Do not import arbitrary project Python files for classification.
+- Do not edit generated artifacts directly.
+- Do not add heavy dependencies.
+- Keep widgets as orchestration/inspection adapters over services/viewmodels.
+- Keep non-GUI services importable without Qt unless explicitly GUI-only.
+
+Validation:
+Run focused tests:
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py
+
+Run installed command help:
+
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+
+Run static hygiene on edited files:
+
+git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/settings.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/external_editor_service.py gui/pyxcybsim_workbench/services/notebook_document_service.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Manual UX acceptance:
+Execute and report every Phase 3B.6 checklist item from the backlog. Phase 3B.6 is not complete without human manual UX acceptance or an explicit statement of what remains blocked.
+
+Completion report:
+Report root causes, visible UX changes, files inspected, files changed, validation commands and exit codes, log paths, installed help result, manual UX acceptance result, skipped items, remaining blockers, and confirmation that execution stopped after Phase 3B.6.
+```
+
+Phase 3B.6 execution record, 2026-06-30:
+
+- Status: implemented programmatically; native human UX acceptance remains mandatory before Phase 4.
+- Root causes addressed: selection reused opening messages; workspace empty states were fake document tabs; context-menu file operations were incomplete; ordinary Python was over-classified as generated by path/name alone; validation used the dirty-close warning path; lower-right diagnostics were underused; user-local session restore lacked project-root safety.
+- Files changed: `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/widgets/project_tree.py`, `gui/pyxcybsim_workbench/widgets/info_panel.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`, `gui/pyxcybsim_workbench/widgets/model_workspace.py`, `gui/pyxcybsim_workbench/services/artifact_registry.py`, `gui/pyxcybsim_workbench/services/source_status.py`, `gui/pyxcybsim_workbench/services/external_editor_service.py`, `gui/pyxcybsim_workbench/services/workbench_ui_config_service.py`, new `gui/pyxcybsim_workbench/services/file_operation_service.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_source_status.py`, `tests/gui/test_workbench_project_service.py`, `tests/gui/test_workbench_external_editor_service.py`, and this backlog.
+- Implementation summary: added a controlled file-operation service for rename, delete, reveal, and copy-path actions; added root/folder/artifact context-menu actions for refresh, filter toggle, rename, delete, reveal, copy path, open externally, detach, and role-aware workspace opening; made manual Refresh handle deleted selections; exposed filter mode/config/default hidden paths through tree properties/tooltips and root info; made `experiments/` visible by default beyond only `experiments/tutorial`; made selected-item info say selected/planned/not opened until a real tab exists; removed fake `Model` and `Experiment` document tabs in favor of compact empty states; added Save/Discard/Cancel dirty-close prompting for tabs and Workbench close; moved routine source notices to compact labels; styled notebook code/markdown cells; forwarded validation results to the lower-right Diagnostics tab; added a Logs lower tab; made session restore project-root guarded and safe for layout, mode, selected item, open documents, and missing files; kept optional notebook/cell execution deferred.
+- Source/editability policy: generated/protected Python is read-only only with safe provenance such as generated headers or explicit builder-generation metadata; ordinary project Python remains inspectable by default and becomes editable when opened with the Advanced-mode policy; detached Python/notebooks remain user-owned/editable; no Python modules are imported for classification.
+- Preserved contracts: selecting, opening, refreshing, restoring, validating, or showing context menus does not execute simulations, notebooks, generated scripts, Modelica/FMU, R/PKNCA, or LLM providers. Generated artifacts are not edited directly; generated notebooks still require detach/copy before editing.
+- Validation:
+  - `python -m py_compile gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/settings.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/external_editor_service.py gui/pyxcybsim_workbench/services/notebook_document_service.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py gui/pyxcybsim_workbench/services/file_operation_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 0.
+  - Import-origin check: first restricted sandbox attempt failed with Windows `conda.exe` access denied; managed-escalation rerun of `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"`: exit code 0.
+  - First focused test run: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 1 due to stale Qt/test expectations for empty-state visibility and explicit builder generated-script classification.
+  - Focused test rerun after test updates: same command exit code 0; log `notes/agent-runs/2026-06-30/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_141024.log`.
+  - Installed command help: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
+  - Static hygiene: `git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/settings.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/external_editor_service.py gui/pyxcybsim_workbench/services/notebook_document_service.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py gui/pyxcybsim_workbench/services/file_operation_service.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md`: exit code 0.
+- Programmatic smoke evidence: focused tests cover no fake Experiment/Model tabs, closable document tabs, source save/dirty markers, notebook cell editing without execution, provenance-based generated/user Python classification, truthful selected/not-opened info, visible experiments outside tutorial, UI config metadata, controlled file operations, injected file-manager reveal, missing-file external-open handling, and stable splitter layout.
+- Skipped/manual caveats: native right-click context-menu feel, rename/delete confirmation dialogs, real Explorer reveal, real external editor launch, physical Refresh after external deletion, filter-mode discoverability, dirty close dialogs, session restore after real close/reopen, and full manual visual judgment require a human desktop smoke pass.
+- Next gate: run the Phase 3B.6 human native GUI smoke checklist. Do not start Phase 4 until the manual checklist passes and any remaining blocking UX defects are recorded.
+
+### Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows
+
+Entry gate: start only after Phase 3B.6 human UX acceptance passes.
+
+Objective: consolidate the now-partial context-menu, external-open, workspace-routing, diagnostics, and focus/action systems into a coherent Workbench command layer.
 
 Editable files:
 
@@ -891,22 +1125,26 @@ Editable files:
 - `gui/pyxcybsim_workbench/main_window.py`
 - `gui/pyxcybsim_workbench/widgets/project_tree.py`
 - `gui/pyxcybsim_workbench/services/external_editor_service.py`
+- optional file-operation/session/action service files created in Phase 3B.6
 - focused tests under `tests/gui/`
 
 Acceptance criteria:
 
-- Context menus match node/artifact role.
-- File menu and context actions use the same source-opening/action eligibility logic.
-- External open is either clearly planned or safely launched through an explicit adapter.
-- Generated/output artifacts show protection guidance before external editing.
+- File menu, top workflow menus, toolbar/workspace buttons, and project-tree context menus use the same action eligibility and source-protection policy.
+- Context actions are role-aware, non-duplicated, and routed through services/viewmodels.
+- External open, reveal-in-Explorer, copy path, refresh, rename, delete, detach, and workspace-open actions report success/failure in Messages/Diagnostics.
+- Focus-aware action enablement follows the active document/workspace, not stale tree selection.
+- Generated/output/external artifacts continue to surface read-only/provenance guidance before editing.
+- Unsupported actions are disabled with precise tooltips/status tips.
 
 Validation:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_external_editor_service.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
 ```
 
-Manual validation: run context-menu and external-open checklist items.
+Manual validation: run the Phase 4 context/action/external-tool checklist after the Phase 3B.6 acceptance baseline is already green.
 
 Ready-to-use Phase 4 prompt:
 
@@ -921,32 +1159,37 @@ Read and follow:
 - doc/pyxcybsim_workbench_ux_stabilization_backlog.md
 
 Task:
-Implement Phase 4 of the PyxCybSim Workbench UX stabilization backlog: Context Menus and External Open UX.
+Implement Phase 4 of the PyxCybSim Workbench UX stabilization backlog: Integrated File Actions, External Tool UX, and Focus-Aware Workflows.
 
 Task classification:
 Implementation in the GUI/tooling layer only.
 
 Affected layer:
-Workbench action planning, project-tree context menu adapters, main-window action glue, and external-editor source-protection UX. Widgets remain orchestration/inspection adapters only and must call existing services/plans; they must not own scientific, model, experiment, dataset, metric, Modelica/FMU, notebook, or LLM semantics.
+Workbench action planning, file-operation adapters, project-tree context menus, main-window action glue, focus/action state, diagnostics routing, and external-editor source-protection UX. Widgets remain orchestration/inspection adapters only and must call existing services/plans; they must not own scientific, model, experiment, dataset, metric, Modelica/FMU, notebook, or LLM semantics.
 
 Constraints:
 - Do not implement new scientific features.
 - Do not change core simulation, model, experiment, dataset, metric, Modelica/FMU, notebook, or LLM behavior.
-- Do not edit `.modelspec` or `.experimentspec` sources.
+- Do not edit `.modelspec` or `.experimentspec` sources except through explicit user-triggered editor Save already established by previous stabilization phases.
 - Do not edit generated artifacts.
 - Do not add heavy dependencies.
 - Preserve the optional PySide6 runtime boundary.
 - Do not execute simulations, notebooks, generation, external runtimes, R/PKNCA, Modelica/FMU, or LLM calls from context menus or external-open planning.
-- Keep Phase 4 focused on role-aware context menus and visible/safe external-open planning. Do not implement actual external process launching, detach-copy writing, validation/generation/execution actions, notebook UX redesign, or visual polish from later phases.
+- Keep Phase 4 focused on integrating action surfaces, external-tool UX, focus-aware enablement, diagnostics, and source-protection behavior. Do not add new scientific execution semantics.
 
 Editable files:
 - gui/pyxcybsim_workbench/actions.py
 - gui/pyxcybsim_workbench/main_window.py
 - gui/pyxcybsim_workbench/widgets/project_tree.py
 - gui/pyxcybsim_workbench/services/external_editor_service.py
+- gui/pyxcybsim_workbench/services/source_status.py
+- gui/pyxcybsim_workbench/services/artifact_registry.py
+- optional file-operation/session/action service files created in Phase 3B.6
 - tests/gui/test_workbench_import_smoke.py
+- tests/gui/test_workbench_source_status.py
+- tests/gui/test_workbench_project_service.py
 - tests/gui/test_workbench_external_editor_service.py
-- optional focused context-menu/source-action test under tests/gui/
+- optional focused context-menu/action-state test under tests/gui/
 - doc/pyxcybsim_workbench_ux_stabilization_backlog.md, only for the Phase 4 execution record and next prompt
 
 Read-only context files:
@@ -964,65 +1207,84 @@ Read-only context files:
 - tests/gui/test_workbench_project_service.py
 
 Implementation requirements:
-1. Add role-aware context-menu planning for project root, folder, editable source, generated artifact, detached artifact, output artifact, external artifact, and unknown artifact nodes.
-2. Keep the context-menu plan non-Qt where practical, then adapt it in the project tree/main window.
-3. Context menus may expose planned/disabled actions only; unsupported validation, generation, execution, detach, or external launch actions must not execute in this phase.
-4. File menu `Open Externally` and context-menu external-open actions must use the same artifact-aware external-editor planning boundary and read-only/source-protection metadata.
-5. Generated/output/external artifacts must surface read-only recommendations or authoritative-source hints before external editing.
-6. Root/folder context actions may include expand/collapse/refresh planning but must not rebuild or mutate sources unless an explicit existing refresh path is already safe.
-7. Add or update tests for role-aware action eligibility and external-open protection. Add optional Qt smoke coverage only if reliable; otherwise document skipped GUI interaction.
+1. Verify that Phase 3B.6 human acceptance passed; if not, stop and record Phase 4 as blocked.
+2. Centralize role-aware action eligibility for root, folder, editable source, generated artifact, detached artifact, output artifact, external artifact, notebook, Python module, and unknown artifact nodes.
+3. Make File menu, workflow menus, toolbar/workspace buttons, and project-tree context menu share the same eligibility, source-protection, and diagnostics policy.
+4. Ensure external open, reveal-in-Explorer, copy path, refresh, rename, delete, detach, and open-in-workspace actions report results in lower-right Messages/Diagnostics.
+5. Ensure focus-aware action enablement follows the active workspace document and degrades cleanly when no document is active.
+6. Keep unsupported validation, generation, execution, detach, external runtime, notebook execution, and LLM actions disabled or service-backed only.
+7. Add or update tests for action eligibility, focus-aware state, external-open protection, and diagnostics routing. Add optional Qt smoke coverage only if reliable; otherwise document skipped GUI interaction.
 
 Validation:
 Run focused tests through the repository wrapper:
 
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_external_editor_service.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py
+
+Run installed command help:
+
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
 
 Run static hygiene:
 
-git diff --check -- gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/services/external_editor_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_external_editor_service.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+git diff --check -- gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/services/external_editor_service.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/artifact_registry.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
 
 Manual or programmatic smoke:
-Verify root context menu, folder context menu, editable source context menu, generated artifact context menu, detached artifact context menu, output artifact context menu, external artifact context menu, File menu external-open state, read-only/source-protection properties for generated/output/external artifacts, and clean close. Report exact command, result, and skipped items.
+Verify root/folder/source/generated/detached/notebook/output/external context menus, File menu external-open state, reveal/copy/refresh/rename/delete diagnostics, focus-aware action state after switching tabs, read-only/source-protection properties for generated/output/external artifacts, and clean close. Report exact command, result, and skipped items.
 
 Completion report:
 Report files inspected, files changed, affected layer, implementation summary, preserved contracts, explicit exclusions, validation commands and exit codes, log paths or output summaries, smoke result, roadmap updates, repository state, and that execution stopped after Phase 4 pending user confirmation.
 ```
 
-### Phase 5 - Visual Polish and Manual Release Checklist
+### Phase 5 - First IDE Stabilization Closure and Workflow Readiness
 
-Objective: make the current Workbench feel coherent without adding new scientific workflows.
+Objective: close the first stabilization stage as a professional early IDE that can create/open/edit model and experiment sources, validate them, prepare generation/execution workflows, and report diagnostics coherently without adding scientific semantics.
 
 Editable files:
 
 - `gui/pyxcybsim_workbench/main_window.py`
+- `gui/pyxcybsim_workbench/actions.py`
 - `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
 - `gui/pyxcybsim_workbench/widgets/model_workspace.py`
 - `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
 - `gui/pyxcybsim_workbench/widgets/source_editor.py`
+- `gui/pyxcybsim_workbench/widgets/project_tree.py`
+- `gui/pyxcybsim_workbench/widgets/info_panel.py`
+- Workbench settings/session/action services as needed
 - `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`
 - focused tests under `tests/gui/`
 
 Acceptance criteria:
 
-- First screen shows useful project/source state, not only placeholders.
-- Status text and action states are consistent.
-- No nested decorative card-heavy redesign.
+- Professional visual style is restrained, consistent, and useful for repeated work.
+- Menus, context menus, action bars, status bar, panel headers, and lower-right feedback are coherent.
+- Layout/session restore is stable for geometry, splitters, open documents, active workspace, selected item, mode, and diagnostics without executing anything on restore.
+- Model and Experiment workspaces can create/open/edit/save `.modelspec` and `.experimentspec` sources and run safe validation through existing services.
+- Generation/execution preparation actions are visible, gated, service-backed where available, and disabled with clear tooltips where not ready.
+- Messages/Diagnostics/Execution/Logs are the primary workflow feedback locations.
+- Notebook/Python cell execution, if deferred from Phase 3B.6, has a precise GUI-tooling plan or minimal explicit implementation that never runs on open/selection and never changes PyxCybSim scientific execution semantics.
+- The remaining gap before "create, validate, generate, and execute an experiment from the GUI" is explicit: creation/edit/save/validate must be stable; generation and execution must remain explicit, service-backed, validated, and manually accepted before deeper execution features.
 - Manual smoke checklist result is recorded for the stabilization sprint.
 
 Validation:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py
-git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/source_editor.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/source_editor.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md
 ```
 
 ---
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 3B.2 human native GUI smoke pass** first.
+Run the **Phase 3B.6 human native GUI smoke checklist** first.
 
-Phase 3B.2 implementation is present, but Phase 4 or any next stabilization phase must not start until a human confirms native context-menu behavior, workspace routing, splash sizing, layout persistence, and any project-specific detached/output artifact behavior. User confirmation is required before Phase 4 starts because the active execution mode is `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+```text
+.github/prompts/action-execute-roadmap-phases.prompt.md
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+```
+
+Phase 3B.6 is implemented programmatically, but Phase 4 must not start until human manual UX acceptance passes. If the checklist passes, the next implementation phase is **Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows** using the ready-to-use Phase 4 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

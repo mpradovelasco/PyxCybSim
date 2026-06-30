@@ -7,7 +7,12 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Iterable
 
-from .source_status import SourceStatusInfo, classify_source_status, has_detached_suffix
+from .source_status import (
+    SourceStatusInfo,
+    classify_source_status,
+    has_detached_suffix,
+    infer_generated_source,
+)
 
 
 class ArtifactKind(StrEnum):
@@ -97,15 +102,17 @@ def classify_artifact(path: Path, *, project_root: Path | None = None) -> Artifa
     if has_detached_suffix(path) and suffix == ".ipynb":
         return ArtifactKind.DETACHED_NOTEBOOK
     if suffix == ".ipynb":
-        if path.with_suffix(".py").exists():
+        source = infer_generated_source(path, project_root=project_root)
+        if source is not None:
             return ArtifactKind.GENERATED_NOTEBOOK
         return ArtifactKind.NOTEBOOK
     if suffix == ".py":
-        if path.with_suffix(".experimentspec").exists():
+        source = infer_generated_source(path, project_root=project_root)
+        if source is not None and source.suffix.lower() == ".experimentspec":
             return ArtifactKind.GENERATED_EXPERIMENT_RUNNER
-        if path.with_name(f"{path.stem}.simulationbuilder.json").exists():
+        if source is not None and source.name.lower().endswith(".simulationbuilder.json"):
             return ArtifactKind.GENERATED_SIMULATION_BUILDER_SCRIPT
-        if _has_model_spec(path, project_root=project_root):
+        if source is not None and source.suffix.lower() == ".modelspec":
             return ArtifactKind.GENERATED_MODEL_MODULE
         if _is_gui_source_module(path, project_root=project_root):
             return ArtifactKind.GUI_SOURCE_MODULE
@@ -171,7 +178,7 @@ def _is_default_visible_project_file(lower_parts: tuple[str, ...]) -> bool:
     if lower_parts[0] in source_relevant_roots:
         return True
     if lower_parts[0] == "experiments":
-        return len(lower_parts) > 1 and lower_parts[1] == "tutorial"
+        return True
     return len(lower_parts) == 1 and lower_parts[0] in source_relevant_files
 
 

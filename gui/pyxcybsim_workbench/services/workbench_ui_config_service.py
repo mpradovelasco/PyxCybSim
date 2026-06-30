@@ -9,6 +9,21 @@ from typing import Any
 
 
 CONFIG_RELATIVE_PATH = Path(".pyxcybsim") / "workbench_ui.json"
+DEFAULT_HIDDEN_PATHS = (
+    ".git",
+    ".ipynb_checkpoints",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".pytest_tmp",
+    ".pytest_tmp_selection",
+    ".ruff_cache",
+    "__pycache__",
+    "artifacts/sources_bundles",
+    "build",
+    "dist",
+    "notes/agent-runs",
+    "*.egg-info",
+)
 
 
 @dataclass(frozen=True)
@@ -27,6 +42,9 @@ class WorkbenchUiConfig:
 
     styles: dict[str, FileTypeStyle]
     diagnostics: tuple[str, ...] = ()
+    config_path: Path | None = None
+    loaded: bool = False
+    default_hidden_paths: tuple[str, ...] = DEFAULT_HIDDEN_PATHS
 
     def style_for(self, *, suffix: str, artifact_kind: str = "") -> FileTypeStyle:
         """Return a display style by artifact kind or suffix."""
@@ -75,13 +93,14 @@ def load_workbench_ui_config(project_root: str | Path | None) -> WorkbenchUiConf
 
     path = Path(project_root) / CONFIG_RELATIVE_PATH
     if not path.exists():
-        return WorkbenchUiConfig(styles=styles)
+        return WorkbenchUiConfig(styles=styles, config_path=path)
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         return WorkbenchUiConfig(
             styles=styles,
             diagnostics=(f"Unable to read {path}: {exc}",),
+            config_path=path,
         )
     try:
         data = json.loads(text)
@@ -89,16 +108,23 @@ def load_workbench_ui_config(project_root: str | Path | None) -> WorkbenchUiConf
         return WorkbenchUiConfig(
             styles=styles,
             diagnostics=(f"Invalid Workbench UI config {path}: {exc}",),
+            config_path=path,
         )
     if not isinstance(data, dict):
         return WorkbenchUiConfig(
             styles=styles,
             diagnostics=(f"Workbench UI config must be a JSON object: {path}",),
+            config_path=path,
         )
 
     file_types = data.get("file_types")
     if not isinstance(file_types, dict):
-        return WorkbenchUiConfig(styles=styles, diagnostics=tuple(diagnostics))
+        return WorkbenchUiConfig(
+            styles=styles,
+            diagnostics=tuple(diagnostics),
+            config_path=path,
+            loaded=True,
+        )
 
     for key, raw_style in file_types.items():
         if not isinstance(key, str) or not isinstance(raw_style, dict):
@@ -111,7 +137,12 @@ def load_workbench_ui_config(project_root: str | Path | None) -> WorkbenchUiConf
             label=_string_or(raw_style.get("label"), base.label),
             visible=_bool_or(raw_style.get("visible"), base.visible),
         )
-    return WorkbenchUiConfig(styles=styles, diagnostics=tuple(diagnostics))
+    return WorkbenchUiConfig(
+        styles=styles,
+        diagnostics=tuple(diagnostics),
+        config_path=path,
+        loaded=True,
+    )
 
 
 def _string_or(value: Any, fallback: str) -> str:

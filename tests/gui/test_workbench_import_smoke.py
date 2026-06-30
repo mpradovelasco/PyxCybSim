@@ -378,8 +378,12 @@ def test_workspace_document_tabs_are_closable(
     experiment_workspace = create_experiment_workspace()
     experiment_tabs = experiment_workspace.findChild(QTabWidget, "experiment_document_tabs")
     experiment_status = experiment_workspace.findChild(QLabel, "experiment_workspace_status")
+    experiment_empty = experiment_workspace.findChild(QLabel, "experiment_workspace_empty_state")
     assert experiment_tabs is not None
     assert experiment_tabs.tabsClosable()
+    assert experiment_tabs.count() == 0
+    assert experiment_empty is not None
+    assert not experiment_empty.isHidden()
 
     add_experiment_document(
         experiment_workspace,
@@ -388,27 +392,33 @@ def test_workspace_document_tabs_are_closable(
 
     assert experiment_tabs.count() == 1
     assert experiment_tabs.widget(0).property("source_path") == str(experiment_spec)
+    assert experiment_empty.isHidden()
     assert experiment_status is not None
     assert "case.experimentspec" in experiment_status.text()
     experiment_tabs.tabCloseRequested.emit(0)
-    assert experiment_tabs.count() == 1
-    assert experiment_tabs.widget(0).property("placeholder_tab")
+    assert experiment_tabs.count() == 0
+    assert not experiment_empty.isHidden()
 
     model_workspace = create_model_workspace()
     model_tabs = model_workspace.findChild(QTabWidget, "model_document_tabs")
     model_status = model_workspace.findChild(QLabel, "model_workspace_status")
+    model_empty = model_workspace.findChild(QLabel, "model_workspace_empty_state")
     assert model_tabs is not None
     assert model_tabs.tabsClosable()
+    assert model_tabs.count() == 0
+    assert model_empty is not None
+    assert not model_empty.isHidden()
 
     add_model_document(model_workspace, plan_source_opening(model_spec))
 
     assert model_tabs.count() == 1
     assert model_tabs.widget(0).property("source_path") == str(model_spec)
+    assert model_empty.isHidden()
     assert model_status is not None
     assert "case.modelspec" in model_status.text()
     model_tabs.tabCloseRequested.emit(0)
-    assert model_tabs.count() == 1
-    assert model_tabs.widget(0).property("placeholder_tab")
+    assert model_tabs.count() == 0
+    assert not model_empty.isHidden()
 
 
 def test_source_editor_tracks_dirty_state_and_saves_text(

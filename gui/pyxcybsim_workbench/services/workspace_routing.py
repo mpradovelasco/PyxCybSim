@@ -41,12 +41,17 @@ def plan_workspace_opening(
     path: str | Path,
     *,
     project_root: str | Path | None = None,
+    allow_unknown_python_edit: bool = False,
 ) -> WorkspaceOpeningPlan:
     """Plan the primary visible Workbench target for an artifact."""
 
     artifact_path = Path(path)
     root = None if project_root is None else Path(project_root)
-    opening = plan_source_opening(artifact_path, project_root=root)
+    opening = plan_source_opening(
+        artifact_path,
+        project_root=root,
+        allow_unknown_python_edit=allow_unknown_python_edit,
+    )
     target = _target_for_opening(opening, project_root=root)
     return WorkspaceOpeningPlan(
         path=artifact_path,

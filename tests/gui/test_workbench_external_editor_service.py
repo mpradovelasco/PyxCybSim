@@ -11,6 +11,13 @@ from gui.pyxcybsim_workbench.services.external_editor_service import (
     launch_external_editor_request,
     resolve_external_editor_command,
 )
+from gui.pyxcybsim_workbench.services.file_operation_service import (
+    build_reveal_in_file_manager_request,
+    copy_path_text,
+    delete_file,
+    launch_file_manager_request,
+    rename_file,
+)
 from gui.pyxcybsim_workbench.services.source_status import SourceStatus
 from gui.pyxcybsim_workbench.settings import WorkbenchSettings
 from gui.pyxcybsim_workbench.services.notebook_document_service import (
@@ -162,6 +169,20 @@ def test_external_editor_launch_reports_missing_command(tmp_path: Path) -> None:
     assert result.argv == ("missing-pyxcybsim-editor", str(source))
 
 
+def test_external_editor_launch_reports_missing_file(tmp_path: Path) -> None:
+    source = tmp_path / "missing.experimentspec"
+    request = build_external_editor_request(
+        (source,),
+        settings=WorkbenchSettings.create(external_editor_command=("code",)),
+    )
+
+    result = launch_external_editor_request(request, launcher=lambda _argv: None)
+
+    assert not result.ok
+    assert "missing" in result.message.lower()
+    assert result.argv == ("code", str(source))
+
+
 def test_detached_copy_path_and_creation_do_not_mutate_source(tmp_path: Path) -> None:
     generated = tmp_path / "case.ipynb"
     generated.write_text('{"cells": []}', encoding="utf-8")
@@ -207,3 +228,36 @@ def test_detach_notebook_copy_records_authoritative_source_metadata(tmp_path: Pa
     metadata = data["metadata"]["pyxcybsim_workbench"]
     assert metadata["authoritative_source"] == str(source)
     assert metadata["policy"] == "user_owned_detached_copy"
+
+
+def test_file_operation_service_renames_deletes_and_copies_path(tmp_path: Path) -> None:
+    source = tmp_path / "old_name.py"
+    source.write_text("print('hello')\n", encoding="utf-8")
+
+    rename_result = rename_file(source, "new_name.py")
+
+    assert rename_result.ok
+    assert rename_result.target_path == tmp_path / "new_name.py"
+    assert not source.exists()
+    assert rename_result.target_path.exists()
+    assert copy_path_text(rename_result.target_path) == str(rename_result.target_path)
+
+    delete_result = delete_file(rename_result.target_path)
+
+    assert delete_result.ok
+    assert not rename_result.target_path.exists()
+
+
+def test_file_manager_reveal_uses_injected_launcher(tmp_path: Path) -> None:
+    source = tmp_path / "case.experimentspec"
+    source.write_text("EXPERIMENT case\n", encoding="utf-8")
+    request = build_reveal_in_file_manager_request(source)
+    launched: list[tuple[str, ...]] = []
+
+    result = launch_file_manager_request(
+        request,
+        launcher=lambda argv: launched.append(tuple(argv)),
+    )
+
+    assert result.ok
+    assert launched == [request.argv]

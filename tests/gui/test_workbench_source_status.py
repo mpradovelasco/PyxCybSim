@@ -34,6 +34,7 @@ from gui.pyxcybsim_workbench.widgets.source_editor import (
     plan_source_editor,
     plan_source_opening,
 )
+from gui.pyxcybsim_workbench.widgets.info_panel import plan_info_for_selection
 from gui.pyxcybsim_workbench.services.workspace_routing import (
     WorkspaceTarget,
     plan_workspace_opening,
@@ -69,7 +70,7 @@ def test_classifies_declarative_sources_and_simulation_builder(tmp_path: Path) -
 def test_classifies_generated_runner_and_staleness(tmp_path: Path) -> None:
     spec = tmp_path / "case.experimentspec"
     runner = tmp_path / "case.py"
-    runner.write_text("# runner\n", encoding="utf-8")
+    runner.write_text("# generated runner\n", encoding="utf-8")
     spec.write_text("EXPERIMENT demo\n", encoding="utf-8")
 
     info = classify_source_status(runner)
@@ -249,6 +250,23 @@ def test_workspace_routing_sends_user_notebooks_to_experiment(
     assert plan.source_opening.editor_plan.notebook_editable
 
 
+def test_info_panel_selection_does_not_claim_document_opened(tmp_path: Path) -> None:
+    spec = tmp_path / "case.experimentspec"
+    spec.write_text("EXPERIMENT case\n", encoding="utf-8")
+
+    plan = plan_info_for_selection(
+        label=spec.name,
+        node_kind=NODE_KIND_ARTIFACT,
+        relative_path=Path("case.experimentspec"),
+        artifact_path=spec,
+        project_root=tmp_path,
+    )
+
+    assert plan.target_text == "planned: experiment"
+    assert plan.opened_text == "not opened"
+    assert "Selected only" in plan.message
+
+
 def test_workspace_routing_sends_model_python_modules_to_model(
     tmp_path: Path,
 ) -> None:
@@ -311,7 +329,7 @@ def test_source_status_uses_declared_builder_generation_path(tmp_path: Path) -> 
     info = classify_source_status(script)
     plan = plan_source_editor(script)
 
-    assert classify_artifact(script) is ArtifactKind.PYTHON
+    assert classify_artifact(script) is ArtifactKind.GENERATED_SIMULATION_BUILDER_SCRIPT
     assert info.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}
     assert info.source_path == builder
     assert not plan.editable
@@ -383,6 +401,32 @@ def test_source_editor_plan_marks_generated_model_origin(tmp_path: Path) -> None
     assert not module_plan.editable
     assert module_plan.read_only_reason == "generated artifact"
     assert spec_plan.generation_available
+
+
+def test_model_python_with_matching_spec_is_not_generated_without_provenance(
+    tmp_path: Path,
+) -> None:
+    models = tmp_path / "core" / "models_py" / "models"
+    specs = tmp_path / "core" / "models_py" / "model_specs"
+    models.mkdir(parents=True)
+    specs.mkdir(parents=True)
+    module = models / "custom_model.py"
+    spec = specs / "custom_model.modelspec"
+    module.write_text("# user-owned model module\n", encoding="utf-8")
+    spec.write_text("MODEL custom_model\n", encoding="utf-8")
+
+    default_plan = plan_source_editor(module, project_root=tmp_path)
+    advanced_plan = plan_source_editor(
+        module,
+        project_root=tmp_path,
+        allow_unknown_python_edit=True,
+    )
+
+    assert classify_artifact(module, project_root=tmp_path) is ArtifactKind.PYTHON
+    assert classify_source_status(module, project_root=tmp_path).status is SourceStatus.UNKNOWN
+    assert not default_plan.editable
+    assert advanced_plan.editable
+    assert advanced_plan.save_allowed
 
 
 def test_source_editor_plan_allows_detached_artifact(tmp_path: Path) -> None:
@@ -482,12 +526,15 @@ def test_source_opening_plan_previews_unknown_python_without_editing(tmp_path: P
     script.write_text("print('hello')\n", encoding="utf-8")
 
     plan = plan_source_opening(script)
+    advanced_plan = plan_source_opening(script, allow_unknown_python_edit=True)
 
     assert plan.default_target is SourceOpenTarget.EMBEDDED_PREVIEW
     assert plan.artifact_kind is ArtifactKind.PYTHON
     assert plan.editor_plan.source_status.status is SourceStatus.UNKNOWN
     assert not plan.editor_plan.editable
     assert plan.read_only_recommended
+    assert advanced_plan.editor_plan.editable
+    assert not advanced_plan.read_only_recommended
 
 
 def test_project_tree_rows_preserve_artifact_status_labels(tmp_path: Path) -> None:

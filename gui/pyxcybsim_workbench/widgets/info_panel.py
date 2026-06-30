@@ -19,6 +19,8 @@ class InfoPanelPlan:
     kind_text: str = ""
     status_text: str = ""
     target_text: str = ""
+    opened_text: str = ""
+    active_text: str = ""
     message: str = ""
     source_path_text: str = ""
 
@@ -30,6 +32,9 @@ def plan_info_for_selection(
     relative_path: Path | None,
     artifact_path: Path | None = None,
     project_root: str | Path | None = None,
+    message: str | None = None,
+    status_text: str = "",
+    target_text: str = "",
 ) -> InfoPanelPlan:
     """Build selected-item information without touching Qt."""
 
@@ -38,10 +43,29 @@ def plan_info_for_selection(
             title=label or "Project item",
             path_text="" if relative_path is None else relative_path.as_posix(),
             kind_text=node_kind or "selection",
-            message="Selected. Double-click folders to expand/collapse; double-click files to open.",
+            status_text=status_text,
+            target_text=target_text,
+            message=message
+            or "Selected. Double-click folders to expand/collapse; double-click files to open.",
         )
     opening = plan_workspace_opening(artifact_path, project_root=project_root)
-    return plan_info_from_opening(opening)
+    source = opening.source_opening
+    editor = source.editor_plan
+    return InfoPanelPlan(
+        title=artifact_path.name,
+        path_text=str(artifact_path),
+        kind_text=source.artifact_kind.value,
+        status_text=editor.source_status.status.value,
+        target_text=f"planned: {opening.target.value}",
+        opened_text="not opened",
+        active_text="selection only",
+        message=message
+        or (
+            "Selected only. Double-click to open in the planned workspace; "
+            "single-click never opens or validates artifacts."
+        ),
+        source_path_text="" if source.authoritative_source_path is None else str(source.authoritative_source_path),
+    )
 
 
 def plan_info_from_opening(opening: WorkspaceOpeningPlan) -> InfoPanelPlan:
@@ -55,6 +79,8 @@ def plan_info_from_opening(opening: WorkspaceOpeningPlan) -> InfoPanelPlan:
         kind_text=source.artifact_kind.value,
         status_text=editor.source_status.status.value,
         target_text=opening.target.value,
+        opened_text="opened",
+        active_text=opening.target.value,
         message=opening.message,
         source_path_text="" if source.authoritative_source_path is None else str(source.authoritative_source_path),
     )
@@ -103,6 +129,8 @@ def create_info_panel_widget(plan: InfoPanelPlan | None = None) -> Any:
     _add_row(form, "Type", active_plan.kind_text)
     _add_row(form, "Status", active_plan.status_text)
     _add_row(form, "Target", active_plan.target_text)
+    _add_row(form, "Opened", active_plan.opened_text)
+    _add_row(form, "Active", active_plan.active_text)
     _add_row(form, "Source", active_plan.source_path_text)
     layout.addLayout(form)
 

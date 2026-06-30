@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ..app import require_qt_runtime
-from .source_editor import SourceOpeningPlan, can_close_source_widget, create_source_editor_widget
+from .source_editor import SourceOpeningPlan, confirm_close_source_widget, create_source_editor_widget
 
 
 @dataclass(frozen=True)
@@ -90,6 +90,11 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
     diagnostics.setWordWrap(False)
     layout.addWidget(diagnostics)
 
+    empty_state = QLabel("Open an .experimentspec or experiment-related artifact to inspect it here.")
+    empty_state.setObjectName("experiment_workspace_empty_state")
+    empty_state.setWordWrap(True)
+    layout.addWidget(empty_state)
+
     tabs = QTabWidget()
     tabs.setObjectName("experiment_document_tabs")
     tabs.setTabsClosable(True)
@@ -102,7 +107,6 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
         add_experiment_document(widget, active_plan.source_opening)
         return widget
 
-    _add_placeholder_tab(tabs)
     return widget
 
 
@@ -120,7 +124,7 @@ def add_experiment_document(workspace: Any, opening: SourceOpeningPlan) -> Any:
             tabs.setCurrentIndex(index)
             _sync_active_document(workspace)
             return tabs.widget(index)
-    _remove_placeholder_tabs(tabs)
+    _set_empty_state_visible(workspace, False)
     editor = create_source_editor_widget(opening.editor_plan)
     editor.setProperty("source_path", source_path)
     editor.setProperty("artifact_kind", opening.artifact_kind.value)
@@ -133,23 +137,12 @@ def add_experiment_document(workspace: Any, opening: SourceOpeningPlan) -> Any:
     return editor
 
 
-def _add_placeholder_tab(tabs: Any) -> None:
+def _set_empty_state_visible(workspace: Any, visible: bool) -> None:
     from PySide6.QtWidgets import QLabel
 
-    placeholder = QLabel("Open an .experimentspec or experiment-related artifact to inspect it here.")
-    placeholder.setObjectName("experiment_workspace_placeholder")
-    placeholder.setWordWrap(True)
-    placeholder.setProperty("placeholder_tab", True)
-    index = tabs.addTab(placeholder, "Experiment")
-    tabs.setTabEnabled(index, True)
-
-
-def _remove_placeholder_tabs(tabs: Any) -> None:
-    for index in reversed(range(tabs.count())):
-        widget = tabs.widget(index)
-        if widget is not None and widget.property("placeholder_tab"):
-            tabs.removeTab(index)
-            widget.deleteLater()
+    empty_state = workspace.findChild(QLabel, "experiment_workspace_empty_state")
+    if empty_state is not None:
+        empty_state.setVisible(visible)
 
 
 def _close_document_tab(workspace: Any, index: int) -> None:
@@ -159,16 +152,14 @@ def _close_document_tab(workspace: Any, index: int) -> None:
     if tabs is None:
         return
     widget = tabs.widget(index)
-    if widget is not None and widget.property("placeholder_tab"):
-        return
-    if widget is not None and not can_close_source_widget(widget):
+    if widget is not None and not confirm_close_source_widget(widget, parent=workspace):
         workspace.setProperty("last_close_blocked_unsaved", True)
         return
     tabs.removeTab(index)
     if widget is not None:
         widget.deleteLater()
     if tabs.count() == 0:
-        _add_placeholder_tab(tabs)
+        _set_empty_state_visible(workspace, True)
     _sync_active_document(workspace)
 
 
@@ -181,7 +172,7 @@ def _sync_active_document(workspace: Any) -> None:
     current = None if tabs is None else tabs.currentWidget()
     status = workspace.findChild(QLabel, "experiment_workspace_status")
     diagnostics = workspace.findChild(QLabel, "experiment_workspace_diagnostics")
-    if current is None or current.property("placeholder_tab"):
+    if current is None:
         workspace.setProperty("active_artifact_path", "")
         workspace.setProperty("active_artifact_kind", "")
         _update_action_buttons(workspace, active_kind="")
@@ -245,7 +236,6 @@ def _update_action_buttons(workspace: Any, *, active_kind: str) -> None:
 
 
 def _validate_active_experiment(workspace: Any) -> None:
-    from .source_editor import can_close_source_widget
     from ..services.experimentspec_service import analyze_experiment_spec_file
     from PySide6.QtWidgets import QLabel
 
@@ -254,12 +244,16 @@ def _validate_active_experiment(workspace: Any) -> None:
         return
     active_tabs = workspace.findChild(_qt_tab_class(), "experiment_document_tabs")
     current = None if active_tabs is None else active_tabs.currentWidget()
-    if current is not None and not can_close_source_widget(current):
-        return
+    dirty_prefix = ""
+    if current is not None and bool(current.property("document_dirty")):
+        dirty_prefix = "Validated saved file; unsaved editor changes were not included.\n"
     result = analyze_experiment_spec_file(path_text, model_bound=False, lower=False)
     diagnostics = workspace.findChild(QLabel, "experiment_workspace_diagnostics")
     if diagnostics is not None:
-        diagnostics.setText(_format_diagnostics(result.diagnostics, ok_message="Validation passed."))
+        diagnostics.setText(
+            dirty_prefix
+            + _format_diagnostics(result.diagnostics, ok_message="Validation passed.")
+        )
     workspace.setProperty("last_validation_ok", result.ok)
 
 

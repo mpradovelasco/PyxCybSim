@@ -12,10 +12,17 @@ from .services.external_editor_service import (
     create_detached_copy,
     launch_external_editor_artifact,
 )
+from .services.file_operation_service import (
+    build_reveal_in_file_manager_request,
+    copy_path_text,
+    delete_file,
+    launch_file_manager_request,
+    rename_file,
+)
 from .settings import WorkbenchSettings
 
 
-_LAYOUT_VERSION = "phase3b5-v1"
+_LAYOUT_VERSION = "phase3b6-v1"
 
 
 def create_main_window(
@@ -40,11 +47,15 @@ def create_main_window(
 
     class WorkbenchMainWindow(QMainWindow):
         def closeEvent(self, event: Any) -> None:  # noqa: N802 - Qt API
+            if not _confirm_close_all_documents(self):
+                event.ignore()
+                return
             _save_window_layout(self)
             super().closeEvent(event)
 
     window = WorkbenchMainWindow()
     window.setObjectName("pyxcybsim_workbench_main_window")
+    window.setProperty("project_root", str(Path(project_root or Path.cwd()).resolve()))
     window.setWindowTitle("PyxCybSim Workbench")
     window.resize(1320, 840)
     icon_path = Path(__file__).resolve().parent / "resources" / "pyxcybsim.ico"
@@ -162,6 +173,8 @@ def create_main_window(
         window=window,
     )
     _connect_workspace_focus_actions(window=window, actions=actions)
+    _connect_workspace_menu_actions(window=window, actions=actions)
+    _connect_workspace_diagnostic_forwarding(window=window, lower_tabs=lower_tabs)
     _restore_window_layout(window)
     window.statusBar().showMessage(f"{active_settings.mode.value} mode")
     return window
@@ -261,6 +274,7 @@ def _create_lower_tab_panel() -> Any:
         ("Messages", "Workbench messages will appear here.", True),
         ("Diagnostics", "Validation and diagnostics are shown here when explicitly requested.", True),
         ("Execution", "Execution messages are deferred in this stabilization phase.", True),
+        ("Logs", "Workbench operation logs and launch diagnostics will appear here.", True),
         ("Tools", "Tool surfaces are exposed through the floating Tools panel for now.", True),
         ("DB Preview", "Database preview is deferred.", False),
         ("Terminal", "Terminal access is deferred.", False),
@@ -312,12 +326,12 @@ def _connect_project_tree_selection(
     window: Any,
 ) -> None:
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QMenu
+    from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox
 
     from .services.artifact_registry import ArtifactKind
     from .services.workspace_routing import WorkspaceTarget, plan_workspace_opening
     from .widgets.experiment_workspace import add_experiment_document
-    from .widgets.info_panel import create_info_panel_widget, plan_info_for_selection
+    from .widgets.info_panel import create_info_panel_widget, plan_info_for_selection, plan_info_from_opening
     from .widgets.model_workspace import add_model_document
     from .widgets.monitor_workspace import add_monitor_document
     from .widgets.project_tree import (
@@ -354,6 +368,27 @@ def _connect_project_tree_selection(
             parent.setSizes([620, 110])
         window._selection_info_panel = new_panel
 
+    def active_mode_allows_python_edit() -> bool:
+        return str(window.property("active_workbench_mode") or "standard") == "advanced"
+
+    def report_to_lower_tab(tab_name: str, message: str) -> None:
+        _set_lower_tab_text(inspector_tabs, tab_name, message)
+        window.statusBar().showMessage(message)
+
+    def filter_status_text() -> tuple[str, str]:
+        mode = "Show All" if show_all else "Standard"
+        config_path = str(tree.property("workbench_ui_config_path") or "")
+        loaded = "loaded" if bool(tree.property("workbench_ui_config_loaded")) else "built-in defaults"
+        hidden = tree.property("workbench_ui_default_hidden_paths") or ()
+        hidden_text = ", ".join(str(value) for value in hidden[:6])
+        if len(hidden) > 6:
+            hidden_text += ", ..."
+        message = (
+            f"Filter mode: {mode}. UI config: {config_path or 'none'} ({loaded}). "
+            f"Default hidden paths: {hidden_text or 'none'}."
+        )
+        return mode, message
+
     def show_non_artifact_status(item: Any) -> None:
         if open_external_action is not None:
             open_external_action.setEnabled(False)
@@ -372,6 +407,11 @@ def _connect_project_tree_selection(
                 relative_path=relative_path,
                 artifact_path=None,
                 project_root=project_root,
+                status_text=filter_status_text()[0] if kind == NODE_KIND_PROJECT else "",
+                target_text="manual refresh" if kind in {NODE_KIND_PROJECT, NODE_KIND_FOLDER} else "",
+                message=filter_status_text()[1]
+                if kind == NODE_KIND_PROJECT
+                else None,
             )
         )
         if kind == NODE_KIND_PROJECT:
@@ -382,10 +422,13 @@ def _connect_project_tree_selection(
         else:
             window.statusBar().showMessage("No artifact selected")
 
-    def set_active_artifact(path: Path, target: Any, kind: Any) -> None:
+    def set_selected_artifact(path: Path) -> None:
         if open_external_action is not None:
             open_external_action.setEnabled(True)
             open_external_action.setData(str(path))
+
+    def set_active_artifact(path: Path, target: Any, kind: Any) -> None:
+        set_selected_artifact(path)
         _update_active_workflow_actions(actions, target=target, artifact_kind=kind)
         window.setProperty("active_workspace_target", getattr(target, "value", str(target)))
         window.setProperty("active_artifact_kind", getattr(kind, "value", str(kind)))
@@ -397,7 +440,15 @@ def _connect_project_tree_selection(
         explicit: bool,
         force_target: Any | None = None,
     ) -> None:
-        workspace_plan = plan_workspace_opening(path, project_root=project_root)
+        if not path.exists():
+            report_to_lower_tab("Messages", f"Open skipped; file is missing: {path}")
+            refresh_tree()
+            return
+        workspace_plan = plan_workspace_opening(
+            path,
+            project_root=project_root,
+            allow_unknown_python_edit=active_mode_allows_python_edit(),
+        )
         source_plan = workspace_plan.source_opening
         target = workspace_plan.target if force_target is None else force_target
         if target is WorkspaceTarget.EXPERIMENT:
@@ -422,6 +473,7 @@ def _connect_project_tree_selection(
             if explicit:
                 inspector_tabs.setFocus()
         set_active_artifact(path, target, source_plan.artifact_kind)
+        set_info_widget(plan_info_from_opening(workspace_plan))
         window.setProperty("last_workspace_opening_target", target.value)
         window.setProperty("last_source_opening_default_target", source_plan.default_target.value)
         window.setProperty("last_source_opening_read_only_recommended", source_plan.read_only_recommended)
@@ -452,8 +504,15 @@ def _connect_project_tree_selection(
                 project_root=project_root,
             )
         )
-        workspace_plan = plan_workspace_opening(path, project_root=project_root)
-        set_active_artifact(path, workspace_plan.target, workspace_plan.source_opening.artifact_kind)
+        workspace_plan = plan_workspace_opening(
+            path,
+            project_root=project_root,
+            allow_unknown_python_edit=active_mode_allows_python_edit(),
+        )
+        set_selected_artifact(path)
+        window.setProperty("selected_artifact_path", str(path))
+        window.setProperty("selected_artifact_kind", workspace_plan.source_opening.artifact_kind.value)
+        window.setProperty("selected_workspace_target", workspace_plan.target.value)
         window.setProperty("last_project_tree_source_status", status)
         window.statusBar().showMessage(f"Selected {path.name}. Double-click to open.")
 
@@ -475,13 +534,70 @@ def _connect_project_tree_selection(
         open_artifact_item(item, explicit=True)
 
     def refresh_tree() -> None:
+        nonlocal show_all
+        show_all = bool(tree.property("show_all_project_files"))
         expanded = expanded_relative_paths(tree)
         selected = node_relative_path_from_item(tree.currentItem())
         populate_project_tree(tree, project_root=project_root, show_all=show_all)
         restore_expanded_relative_paths(tree, expanded)
-        if selected is not None:
-            select_relative_path(tree, selected)
-        window.statusBar().showMessage("Project tree refreshed")
+        restored_selection = select_relative_path(tree, selected) if selected is not None else False
+        message = "Project tree refreshed"
+        if selected is not None and not restored_selection:
+            message += "; previous selection no longer exists"
+        report_to_lower_tab("Messages", message)
+
+    def set_show_all(value: bool) -> None:
+        nonlocal show_all
+        show_all = value
+        tree.setProperty("show_all_project_files", show_all)
+        tree.setProperty("workbench_ui_filter_mode", "show_all" if show_all else "standard")
+        refresh_tree()
+
+    def on_copy_path(path: Path) -> None:
+        QApplication.clipboard().setText(copy_path_text(path))
+        report_to_lower_tab("Messages", f"Copied path: {path}")
+
+    def on_reveal(path: Path) -> None:
+        request = build_reveal_in_file_manager_request(path)
+        result = launch_file_manager_request(request)
+        window.setProperty("last_file_manager_request_argv", result.argv)
+        window.setProperty("last_file_manager_launch_success", result.ok)
+        report_to_lower_tab("Messages", result.message)
+
+    def on_rename(path: Path) -> None:
+        new_name, ok = QInputDialog.getText(tree, "Rename File", "New file name:", text=path.name)
+        if not ok:
+            report_to_lower_tab("Messages", f"Rename cancelled: {path.name}")
+            return
+        result = rename_file(path, new_name)
+        window.setProperty("last_file_rename_ok", result.ok)
+        window.setProperty("last_file_rename_target", "" if result.target_path is None else str(result.target_path))
+        report_to_lower_tab("Messages", result.message)
+        if result.ok:
+            refresh_tree()
+            if result.target_path is not None:
+                try:
+                    relative = result.target_path.relative_to(Path(project_root or Path.cwd()))
+                except ValueError:
+                    relative = result.target_path
+                select_relative_path(tree, relative)
+
+    def on_delete(path: Path) -> None:
+        answer = QMessageBox.question(
+            tree,
+            "Delete File",
+            f"Delete this file?\n\n{path}",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            report_to_lower_tab("Messages", f"Delete cancelled: {path.name}")
+            return
+        result = delete_file(path)
+        window.setProperty("last_file_delete_ok", result.ok)
+        report_to_lower_tab("Messages", result.message)
+        if result.ok:
+            refresh_tree()
 
     def on_detach_copy(path: Path, authoritative_source: Path | None = None) -> None:
         result = create_detached_copy(
@@ -525,12 +641,24 @@ def _connect_project_tree_selection(
             menu.addSeparator()
             refresh_action = menu.addAction("Refresh")
             refresh_action.triggered.connect(refresh_tree)
+            if node_kind_from_item(item) == NODE_KIND_PROJECT:
+                filter_action = menu.addAction("Show All Project Files" if not show_all else "Use Standard Filter")
+                filter_action.setToolTip(
+                    "Toggle between the standard Workbench filter and all project files."
+                )
+                filter_action.triggered.connect(lambda _checked=False: set_show_all(not show_all))
         else:
-            workspace_plan = plan_workspace_opening(path, project_root=project_root)
+            workspace_plan = plan_workspace_opening(
+                path,
+                project_root=project_root,
+                allow_unknown_python_edit=active_mode_allows_python_edit(),
+            )
             source_plan = workspace_plan.source_opening
             kind = source_plan.artifact_kind
+            added_labels: set[str] = set()
             open_label = _context_open_label(workspace_plan.target, kind, source_plan.editor_plan.editable)
             open_action = menu.addAction(open_label)
+            added_labels.add(open_label)
             open_action.triggered.connect(
                 lambda _checked=False, target=item: open_artifact_item(target, explicit=True)
             )
@@ -544,6 +672,7 @@ def _connect_project_tree_selection(
                     )
                 )
             detach_action = menu.addAction("Detach Copy")
+            added_labels.add("Detach Copy")
             detach_action.setEnabled(
                 kind
                 in {
@@ -563,23 +692,40 @@ def _connect_project_tree_selection(
                 )
             )
             if path.suffix.lower() in {".py", ".ipynb"}:
-                force_experiment_action = menu.addAction("Open in Experiment Workspace")
-                force_experiment_action.triggered.connect(
-                    lambda _checked=False, target_path=path: open_artifact_path(
-                        target_path,
-                        explicit=True,
-                        force_target=WorkspaceTarget.EXPERIMENT,
+                label = "Open in Experiment Workspace"
+                if workspace_plan.target is not WorkspaceTarget.EXPERIMENT and label not in added_labels:
+                    force_experiment_action = menu.addAction(label)
+                    added_labels.add(label)
+                    force_experiment_action.triggered.connect(
+                        lambda _checked=False, target_path=path: open_artifact_path(
+                            target_path,
+                            explicit=True,
+                            force_target=WorkspaceTarget.EXPERIMENT,
+                        )
                     )
-                )
             if path.suffix.lower() == ".py":
-                force_model_action = menu.addAction("Open in Model Workspace")
-                force_model_action.triggered.connect(
-                    lambda _checked=False, target_path=path: open_artifact_path(
-                        target_path,
-                        explicit=True,
-                        force_target=WorkspaceTarget.MODEL,
+                label = "Open in Model Workspace"
+                if workspace_plan.target is not WorkspaceTarget.MODEL and label not in added_labels:
+                    force_model_action = menu.addAction(label)
+                    added_labels.add(label)
+                    force_model_action.triggered.connect(
+                        lambda _checked=False, target_path=path: open_artifact_path(
+                            target_path,
+                            explicit=True,
+                            force_target=WorkspaceTarget.MODEL,
+                        )
                     )
-                )
+            menu.addSeparator()
+            copy_action = menu.addAction("Copy Path")
+            copy_action.triggered.connect(lambda _checked=False, target_path=path: on_copy_path(target_path))
+            reveal_action = menu.addAction("Reveal in File Explorer")
+            reveal_action.triggered.connect(lambda _checked=False, target_path=path: on_reveal(target_path))
+            rename_action = menu.addAction("Rename File")
+            rename_action.triggered.connect(lambda _checked=False, target_path=path: on_rename(target_path))
+            delete_action = menu.addAction("Delete File")
+            delete_action.triggered.connect(lambda _checked=False, target_path=path: on_delete(target_path))
+            refresh_action = menu.addAction("Refresh Project")
+            refresh_action.triggered.connect(refresh_tree)
             external_action = menu.addAction("Open externally")
             if source_plan.read_only_recommended:
                 external_action.setToolTip("Read-only/source-protected artifact; external editing is not recommended.")
@@ -614,6 +760,9 @@ def _connect_project_tree_selection(
         path = selected_path()
         if path is not None:
             open_artifact_path(path, explicit=True)
+
+    window._open_workbench_artifact_path = open_artifact_path
+    window._refresh_project_tree = refresh_tree
 
     tree.currentItemChanged.connect(on_current_item_changed)
     tree.itemDoubleClicked.connect(on_item_double_clicked)
@@ -786,6 +935,44 @@ def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) ->
         tabs.currentChanged.connect(on_changed)
 
 
+def _connect_workspace_menu_actions(*, window: Any, actions: dict[str, Any]) -> None:
+    from PySide6.QtWidgets import QPushButton
+
+    bindings = {
+        "validate_experiment_spec": "experiment_action_validate",
+        "validate_model_spec": "model_action_validate",
+        "lower_model_spec": "model_action_lower",
+    }
+    for action_key, button_name in bindings.items():
+        action = actions.get(action_key)
+        button = window.findChild(QPushButton, button_name)
+        if action is not None and button is not None:
+            action.triggered.connect(lambda _checked=False, target=button: target.click())
+
+
+def _connect_workspace_diagnostic_forwarding(*, window: Any, lower_tabs: Any) -> None:
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    bindings = (
+        ("experiment_action_validate", "experiment_workspace_diagnostics"),
+        ("model_action_validate", "model_workspace_diagnostics"),
+        ("model_action_lower", "model_workspace_diagnostics"),
+    )
+
+    def copy_diagnostics(label_name: str) -> None:
+        label = window.findChild(QLabel, label_name)
+        if label is None:
+            return
+        text = label.text()
+        _set_lower_tab_text(lower_tabs, "Diagnostics", text)
+        window.setProperty("last_diagnostics_message", text)
+
+    for button_name, label_name in bindings:
+        button = window.findChild(QPushButton, button_name)
+        if button is not None:
+            button.clicked.connect(lambda _checked=False, target=label_name: copy_diagnostics(target))
+
+
 def _maximize_experiment_workspace(window: Any, workspace_splitter: Any) -> None:
     experiment = workspace_splitter.widget(0)
     model = workspace_splitter.widget(1)
@@ -908,7 +1095,10 @@ def _update_active_workflow_actions(
     is_external = kind_value in {"external_modelica", "external_fmu"} or target_value == "source_inspector"
     active_map = {
         "open_active_experiment_source": is_experiment,
+        "validate_experiment_spec": is_experiment and kind_value == "experiment_spec",
         "open_active_model_source": is_model,
+        "validate_model_spec": is_model and kind_value == "model_spec",
+        "lower_model_spec": is_model and kind_value == "model_spec",
         "open_builder_json": is_builder,
         "show_diagnostics": is_experiment or is_model or is_monitor,
         "show_datasets": is_monitor,
@@ -966,6 +1156,28 @@ def _set_expanded_recursive(item: Any, expanded: bool) -> None:
         _set_expanded_recursive(item.child(index), expanded)
 
 
+def _confirm_close_all_documents(window: Any) -> bool:
+    from PySide6.QtWidgets import QTabWidget
+
+    from .widgets.source_editor import confirm_close_source_widget
+
+    for object_name in (
+        "experiment_document_tabs",
+        "model_document_tabs",
+        "monitor_document_tabs",
+    ):
+        tabs = window.findChild(QTabWidget, object_name)
+        if tabs is None:
+            continue
+        for index in range(tabs.count()):
+            widget = tabs.widget(index)
+            if widget is None or not widget.property("source_path"):
+                continue
+            if not confirm_close_source_widget(widget, parent=window):
+                return False
+    return True
+
+
 def _layout_settings() -> Any:
     require_qt_runtime()
     from PySide6.QtCore import QSettings
@@ -981,6 +1193,7 @@ def _restore_window_layout(window: Any) -> None:
         _apply_default_layout(window)
         window.setProperty("layout_persistence_enabled", True)
         window.setProperty("layout_restored", False)
+        _restore_session_state(window, settings)
         return
     geometry = settings.value("main_window/geometry")
     restored = False
@@ -1011,6 +1224,7 @@ def _restore_window_layout(window: Any) -> None:
         tools.setVisible(bool(tools_visible))
     window.setProperty("layout_persistence_enabled", True)
     window.setProperty("layout_restored", restored)
+    _restore_session_state(window, settings)
 
 
 def _save_window_layout(window: Any) -> None:
@@ -1037,7 +1251,112 @@ def _save_window_layout(window: Any) -> None:
     tools = window.findChild(_qt_dock_class(), "tools_placeholder_dock")
     if tools is not None:
         settings.setValue("main_window/tools_visible", tools.isVisible())
+    settings.setValue("session/mode", str(window.property("active_workbench_mode") or "standard"))
+    settings.setValue("session/project_root", str(window.property("project_root") or ""))
+    settings.setValue("session/active_artifact_path", str(window.property("active_artifact_path") or ""))
+    settings.setValue("session/selected_artifact_path", str(window.property("selected_artifact_path") or ""))
+    tree_current = None if tree is None else tree.currentItem()
+    if tree_current is not None:
+        relative = tree_current.data(0, 0x0106)
+        settings.setValue("session/selected_relative_path", "" if relative is None else str(relative))
+    for key, object_name in (
+        ("experiment_documents", "experiment_document_tabs"),
+        ("model_documents", "model_document_tabs"),
+        ("monitor_documents", "monitor_document_tabs"),
+    ):
+        settings.setValue(f"session/{key}", list(_source_paths_from_tabs(window, object_name)))
     settings.sync()
+
+
+def _restore_session_state(window: Any, settings: Any) -> None:
+    from PySide6.QtWidgets import QComboBox, QTabWidget, QTreeWidget
+
+    mode_selector = window.findChild(QComboBox, "workbench_mode_selector")
+    mode_value = settings.value("session/mode")
+    if mode_selector is not None and mode_value in {"standard", "advanced"}:
+        mode_selector.setCurrentText(str(mode_value))
+    saved_root = str(settings.value("session/project_root", "") or "")
+    current_root = str(window.property("project_root") or "")
+    if not saved_root:
+        window.setProperty("session_restore_skipped_reason", "no_saved_project_root")
+        return
+    if current_root and saved_root != current_root:
+        window.setProperty("session_restore_skipped_reason", "project_root_mismatch")
+        return
+    opener = getattr(window, "_open_workbench_artifact_path", None)
+    skipped: list[str] = []
+    for key in ("experiment_documents", "model_documents", "monitor_documents"):
+        values = settings.value(f"session/{key}", [])
+        for value in _as_string_list(values):
+            path = Path(value)
+            if not path.exists():
+                skipped.append(str(path))
+                continue
+            if callable(opener):
+                opener(path, explicit=False)
+    tree = window.findChild(QTreeWidget, "project_tree")
+    selected_relative = settings.value("session/selected_relative_path")
+    if tree is not None and selected_relative:
+        from .widgets.project_tree import select_relative_path
+
+        select_relative_path(tree, str(selected_relative))
+    active_path = str(settings.value("session/active_artifact_path", "") or "")
+    if active_path:
+        _activate_restored_document(window, active_path)
+    if skipped:
+        lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
+        if lower_tabs is not None:
+            _set_lower_tab_text(
+                lower_tabs,
+                "Messages",
+                "Skipped missing restored files: " + "; ".join(skipped[:5]),
+            )
+    window.setProperty("session_restore_skipped_missing", tuple(skipped))
+
+
+def _source_paths_from_tabs(window: Any, object_name: str) -> tuple[str, ...]:
+    from PySide6.QtWidgets import QTabWidget
+
+    tabs = window.findChild(QTabWidget, object_name)
+    if tabs is None:
+        return ()
+    values: list[str] = []
+    for index in range(tabs.count()):
+        widget = tabs.widget(index)
+        if widget is None:
+            continue
+        path_text = widget.property("source_path")
+        if path_text:
+            values.append(str(path_text))
+    return tuple(values)
+
+
+def _as_string_list(value: Any) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        return (value,) if value else ()
+    if isinstance(value, (list, tuple)):
+        return tuple(str(item) for item in value if str(item))
+    return (str(value),) if str(value) else ()
+
+
+def _activate_restored_document(window: Any, path_text: str) -> None:
+    from PySide6.QtWidgets import QTabWidget
+
+    for object_name in (
+        "experiment_document_tabs",
+        "model_document_tabs",
+        "monitor_document_tabs",
+    ):
+        tabs = window.findChild(QTabWidget, object_name)
+        if tabs is None:
+            continue
+        for index in range(tabs.count()):
+            widget = tabs.widget(index)
+            if widget is not None and str(widget.property("source_path") or "") == path_text:
+                tabs.setCurrentIndex(index)
+                return
 
 
 def _ensure_splitter_sane(splitter: Any, defaults: list[int]) -> None:

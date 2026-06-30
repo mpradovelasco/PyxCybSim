@@ -108,6 +108,7 @@ def plan_source_opening(
     *,
     project_root: str | Path | None = None,
     max_bytes: int = MAX_SOURCE_PREVIEW_BYTES,
+    allow_unknown_python_edit: bool = False,
 ) -> SourceOpeningPlan:
     """Build the central role-aware source-opening plan for one artifact."""
 
@@ -117,6 +118,7 @@ def plan_source_opening(
         artifact_path,
         project_root=root,
         max_bytes=max_bytes,
+        allow_unknown_python_edit=allow_unknown_python_edit,
     )
     artifact_kind = classify_artifact(artifact_path, project_root=root)
     default_target = _default_open_target(
@@ -156,6 +158,7 @@ def plan_source_editor(
     *,
     project_root: str | Path | None = None,
     max_bytes: int = MAX_SOURCE_PREVIEW_BYTES,
+    allow_unknown_python_edit: bool = False,
 ) -> SourceEditorPlan:
     """Build a source editor plan without constructing Qt widgets."""
 
@@ -186,7 +189,14 @@ def plan_source_editor(
         text_like
         and not notebook_preview
         and read_error is None
-        and status.is_editable_source
+        and (
+            status.is_editable_source
+            or (
+                allow_unknown_python_edit
+                and artifact_kind is ArtifactKind.PYTHON
+                and status.status is SourceStatus.UNKNOWN
+            )
+        )
     )
     editable = text_editable or notebook_editable
     declarative_kind = detect_declarative_source_kind(artifact_path)
@@ -388,13 +398,9 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     if notice_text:
         notice = QLabel(notice_text)
         notice.setObjectName("source_editor_notice")
-        notice.setWordWrap(True)
+        notice.setWordWrap(False)
         notice.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        notice.setStyleSheet(
-            "QLabel#source_editor_notice {"
-            "border: 1px solid #d4b106; padding: 6px; background: #fffbe6;"
-            "}"
-        )
+        notice.setToolTip(notice_text)
         layout.addWidget(notice)
 
     save_status = QLabel("")
@@ -479,6 +485,42 @@ def can_close_source_widget(widget: Any) -> bool:
     return False
 
 
+def confirm_close_source_widget(widget: Any, *, parent: Any | None = None) -> bool:
+    """Prompt for Save/Discard/Cancel when closing a dirty source editor."""
+
+    if widget is None or not bool(widget.property("document_dirty")):
+        return True
+    require_qt_runtime()
+    from PySide6.QtWidgets import QMessageBox, QPushButton
+
+    path_text = widget.property("source_path") or "this document"
+    result = QMessageBox.question(
+        parent,
+        "Unsaved changes",
+        f"Save changes to {Path(str(path_text)).name} before closing?",
+        QMessageBox.StandardButton.Save
+        | QMessageBox.StandardButton.Discard
+        | QMessageBox.StandardButton.Cancel,
+        QMessageBox.StandardButton.Save,
+    )
+    if result == QMessageBox.StandardButton.Cancel:
+        widget.setProperty("close_cancelled_unsaved", True)
+        return False
+    save_button = widget.findChild(QPushButton, "source_editor_save")
+    if result == QMessageBox.StandardButton.Save:
+        if save_button is None or not save_button.isEnabled():
+            label = widget.findChild(_qt_label_class(), "source_editor_save_status")
+            if label is not None:
+                label.setText("Save is unavailable for this document.")
+            widget.setProperty("close_blocked_unsaved", True)
+            return False
+        save_button.click()
+        return not bool(widget.property("document_dirty"))
+    _mark_source_dirty(widget, False, save_button=save_button)
+    widget.setProperty("close_discarded_unsaved", True)
+    return True
+
+
 def _add_notebook_editor(
     *,
     parent: Any,
@@ -488,7 +530,8 @@ def _add_notebook_editor(
     save_status: Any,
 ) -> None:
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QListWidget, QPlainTextEdit, QSplitter
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QListWidget, QListWidgetItem, QPlainTextEdit, QSplitter
 
     from ..services.notebook_document_service import load_notebook_document
 
@@ -520,7 +563,17 @@ def _add_notebook_editor(
     }
     parent.setProperty("notebook_cell_count", len(document.cells))
     for cell in document.cells:
-        cell_list.addItem(f"{cell.index + 1}: {cell.cell_type}")
+        item = QListWidgetItem(f"{cell.index + 1}: {cell.cell_type}")
+        item.setToolTip(f"{cell.cell_type} cell {cell.index + 1}")
+        if cell.cell_type == "code":
+            item.setForeground(QColor("#1d4ed8"))
+            item.setBackground(QColor("#eff6ff"))
+        elif cell.cell_type == "markdown":
+            item.setForeground(QColor("#047857"))
+            item.setBackground(QColor("#ecfdf5"))
+        else:
+            item.setForeground(QColor("#475569"))
+        cell_list.addItem(item)
     splitter.addWidget(cell_list)
     splitter.addWidget(cell_editor)
     splitter.setSizes([180, 620])

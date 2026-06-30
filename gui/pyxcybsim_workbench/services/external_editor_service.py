@@ -144,6 +144,14 @@ def launch_external_editor_request(
 ) -> ExternalEditorLaunchResult:
     """Launch an external editor request through a controlled adapter."""
 
+    missing = tuple(path for path in request.paths if not path.exists())
+    if missing:
+        return ExternalEditorLaunchResult(
+            ok=False,
+            argv=request.argv,
+            message="External editor launch skipped; file is missing: " + str(missing[0]),
+            error=f"missing file: {missing[0]}",
+        )
     command = resolve_external_editor_command(request.command)
     if command is None:
         argv = request.argv

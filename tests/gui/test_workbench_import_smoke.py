@@ -360,8 +360,19 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert tools_dock.isFloating()
         watcher = getattr(window, "_project_tree_file_watcher", None)
         assert watcher is not None
-        assert window.property("project_tree_refresh_strategy") == "background_fast_scan_with_debounced_watcher"
+        assert window.property("project_tree_refresh_strategy") == "manual_standard_snapshot_refresh"
+        assert window.property("project_tree_auto_refresh_enabled") is False
+        assert window.property("project_tree_watched_directory_count") == 0
+        auto_refresh = window.findChild(QAction, "action_auto_refresh_project")
+        assert auto_refresh is not None
+        assert auto_refresh.isCheckable()
+        assert not auto_refresh.isChecked()
+        auto_refresh.trigger()
+        assert window.property("project_tree_auto_refresh_enabled") is True
         assert window.property("project_tree_watched_directory_count") >= 1
+        auto_refresh.trigger()
+        assert window.property("project_tree_auto_refresh_enabled") is False
+        assert window.property("project_tree_watched_directory_count") == 0
         tabbed_mode = window.findChild(QAction, "action_document_mode_tabbed")
         subwindow_mode = window.findChild(QAction, "action_document_mode_subwindows")
         assert tabbed_mode is not None
@@ -448,6 +459,9 @@ def test_main_window_refresh_and_inspector_read_only_policy(
         assert tree is not None
         assert _tree_contains_relative_path(tree, "experiments/tutorial/new_external.experimentspec")
         assert window.property("last_project_refresh_selected_restored") in {True, False}
+        assert window.property("last_project_refresh_scope") == "advanced"
+        assert "registry_scan=" in str(window.property("last_project_refresh_timings"))
+        assert int(window.property("last_project_tree_item_count") or 0) >= 1
     finally:
         window.close()
 

@@ -171,6 +171,12 @@ def source_status_label(info: SourceStatusInfo) -> str:
     return _SOURCE_STATUS_LABELS.get(info.status, SourceStatus.UNKNOWN.value)
 
 
+def count_project_tree_nodes(node: ProjectTreeNode) -> int:
+    """Return the number of nodes in a Qt-independent tree plan."""
+
+    return 1 + sum(count_project_tree_nodes(child) for child in node.children)
+
+
 def node_kind_from_item(item: Any) -> str | None:
     """Return a tree item's node kind, if present."""
 
@@ -250,6 +256,7 @@ def create_project_tree(
         records=records,
         show_all=show_all,
         ui_config=ui_config,
+        scan_scope="full" if show_all else "standard",
     )
     tree.itemDoubleClicked.connect(lambda item, _column: _toggle_expandable_item(item))
     return tree
@@ -284,6 +291,7 @@ def populate_project_tree(
     *,
     project_root: str | Path | None = None,
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
+    root_node: ProjectTreeNode | None = None,
     show_all: bool = False,
     ui_config: WorkbenchUiConfig | None = None,
     scan_scope: str = "fast",
@@ -309,13 +317,14 @@ def populate_project_tree(
         + (str(active_config.config_path) if active_config.config_path is not None else "built-in defaults")
     )
     tree.clear()
-    root_node = build_project_tree_plan(
-        project_root=project_root,
-        records=records,
-        show_all=show_all,
-        ui_config=active_config,
-        scan_scope=scan_scope,
-    )
+    if root_node is None:
+        root_node = build_project_tree_plan(
+            project_root=project_root,
+            records=records,
+            show_all=show_all,
+            ui_config=active_config,
+            scan_scope=scan_scope,
+        )
     root_item = _create_tree_item(root_node, ui_config=active_config)
     tree.addTopLevelItem(root_item)
     tree.expandItem(root_item)

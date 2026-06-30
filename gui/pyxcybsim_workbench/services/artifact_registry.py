@@ -66,13 +66,21 @@ class ArtifactRegistry:
         """Return classified project files."""
 
         effective_show_all = self.show_all if show_all is None else show_all
+        normalized_scope = scan_scope.strip().lower()
         records: list[ArtifactRecord] = []
         for path in _iter_project_files(
             self.project_root,
             show_all=effective_show_all,
-            scan_scope=scan_scope,
+            scan_scope=normalized_scope,
         ):
-            records.append(self.classify(path))
+            record = self.classify(path)
+            if (
+                not effective_show_all
+                and normalized_scope == "standard"
+                and not _is_standard_workflow_record(record)
+            ):
+                continue
+            records.append(record)
         return records
 
     def classify(self, path: Path) -> ArtifactRecord:
@@ -139,6 +147,18 @@ def classify_artifact(path: Path, *, project_root: Path | None = None) -> Artifa
 
 
 SOURCE_RELEVANT_ROOTS = frozenset({"core", "doc", "experiments", "gui", "scripts", "tests", "tools"})
+STANDARD_WORKFLOW_ROOTS = (
+    ("experiments",),
+    ("core", "models_py", "model_specs"),
+    (".pyxcybsim",),
+)
+ADVANCED_WORKFLOW_ROOTS = (
+    ("core",),
+    ("experiments",),
+    ("scripts",),
+    ("tools",),
+    (".pyxcybsim",),
+)
 SOURCE_RELEVANT_FILES = frozenset({"AGENTS.md", "pyproject.toml", "README.md"})
 IGNORED_DIR_NAMES = frozenset(
     {
@@ -171,6 +191,22 @@ def _iter_project_files(
         yield from _walk_project_files(root, project_root=root, show_all=show_all)
         return
 
+    if scan_scope == "standard":
+        yield from _iter_scoped_project_files(
+            root,
+            roots=STANDARD_WORKFLOW_ROOTS,
+            show_all=False,
+        )
+        return
+
+    if scan_scope == "advanced":
+        yield from _iter_scoped_project_files(
+            root,
+            roots=ADVANCED_WORKFLOW_ROOTS,
+            show_all=False,
+        )
+        return
+
     for file_name in sorted(SOURCE_RELEVANT_FILES):
         path = root / file_name
         if _is_regular_file(path):
@@ -181,6 +217,23 @@ def _iter_project_files(
         if not source_root.exists() or not source_root.is_dir():
             continue
         yield from _walk_project_files(source_root, project_root=root, show_all=False)
+
+
+def _iter_scoped_project_files(
+    root: Path,
+    *,
+    roots: tuple[tuple[str, ...], ...],
+    show_all: bool,
+) -> Iterable[Path]:
+    for file_name in sorted(SOURCE_RELEVANT_FILES):
+        path = root / file_name
+        if _is_regular_file(path):
+            yield path
+    for parts in roots:
+        source_root = root.joinpath(*parts)
+        if not source_root.exists() or not source_root.is_dir():
+            continue
+        yield from _walk_project_files(source_root, project_root=root, show_all=show_all)
 
 
 def _walk_project_files(
@@ -257,6 +310,22 @@ def _is_default_visible_project_file(lower_parts: tuple[str, ...]) -> bool:
     if lower_parts[0] == "experiments":
         return True
     return len(lower_parts) == 1 and lower_parts[0] in source_relevant_files
+
+
+def _is_standard_workflow_record(record: ArtifactRecord) -> bool:
+    workflow_kinds = {
+        ArtifactKind.MODEL_SPEC,
+        ArtifactKind.EXPERIMENT_SPEC,
+        ArtifactKind.SIMULATION_BUILDER,
+        ArtifactKind.NOTEBOOK,
+        ArtifactKind.GENERATED_NOTEBOOK,
+        ArtifactKind.DETACHED_NOTEBOOK,
+        ArtifactKind.DETACHED_PYTHON,
+    }
+    if record.kind in workflow_kinds:
+        return True
+    parts = tuple(part.lower() for part in record.relative_path.parts)
+    return bool(parts) and parts[0] == ".pyxcybsim"
 
 
 def _safe_relative_to(path: Path, root: Path) -> Path:

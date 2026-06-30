@@ -341,6 +341,8 @@ def _connect_project_tree_selection(
         NODE_KIND_PROJECT,
         SOURCE_STATUS_ROLE,
         artifact_path_from_item,
+        build_project_tree_plan,
+        count_project_tree_nodes,
         expanded_relative_paths,
         node_kind_from_item,
         node_relative_path_from_item,
@@ -349,6 +351,7 @@ def _connect_project_tree_selection(
         select_relative_path,
     )
     from .widgets.source_editor import create_source_editor_widget, force_inspector_read_only_plan
+    from .services.workbench_ui_config_service import load_workbench_ui_config
 
     open_external_action = actions.get("open_external")
     show_all = bool(tree.property("show_all_project_files"))
@@ -362,9 +365,12 @@ def _connect_project_tree_selection(
     file_watcher.setObjectName("project_tree_file_watcher")
     window._project_tree_file_watcher = file_watcher
     window._project_tree_refresh_timer = refresh_timer
-    window.setProperty("project_tree_refresh_strategy", "background_fast_scan_with_debounced_watcher")
+    window.setProperty("project_tree_refresh_strategy", "manual_standard_snapshot_refresh")
     window.setProperty("project_tree_watcher_available", True)
+    window.setProperty("project_tree_auto_refresh_enabled", False)
     window.setProperty("project_tree_refresh_running", False)
+    window.setProperty("project_tree_watched_directory_count", 0)
+    window.setProperty("last_project_tree_item_count", 0)
     active_refresh_workers: list[Any] = []
 
     class RefreshSignals(QObject):
@@ -382,6 +388,7 @@ def _connect_project_tree_selection(
             show_all_files: bool,
             scan_scope: str,
             full_rescan: bool,
+            refresh_started: float,
         ) -> None:
             super().__init__()
             self.root = root
@@ -392,21 +399,50 @@ def _connect_project_tree_selection(
             self.show_all_files = show_all_files
             self.scan_scope = scan_scope
             self.full_rescan = full_rescan
+            self.refresh_started = refresh_started
             self.signals = RefreshSignals()
 
         def run(self) -> None:
             started = perf_counter()
+            timings: dict[str, float] = {}
             records: object = ()
+            root_node: object = None
+            ui_config: object = None
+            signature: object = ()
+            item_count = 0
             error = ""
             try:
+                phase_started = perf_counter()
                 records = tuple(
                     ArtifactRegistry(self.root, show_all=self.show_all_files).scan(
                         scan_scope=self.scan_scope,
                     )
                 )
+                timings["registry_scan"] = perf_counter() - phase_started
+                phase_started = perf_counter()
+                ui_config = load_workbench_ui_config(self.root)
+                root_node = build_project_tree_plan(
+                    project_root=self.root,
+                    records=records,
+                    show_all=self.show_all_files,
+                    ui_config=ui_config,
+                    scan_scope=self.scan_scope,
+                )
+                item_count = count_project_tree_nodes(root_node)
+                signature = tuple(
+                    (
+                        record.relative_path.as_posix(),
+                        record.kind.value,
+                        record.source_status.status.value,
+                        "" if record.source_status.source_path is None else str(record.source_status.source_path),
+                    )
+                    for record in records
+                )
+                timings["tree_plan_build"] = perf_counter() - phase_started
             except Exception as exc:  # pragma: no cover - defensive UI boundary
                 error = str(exc)
             elapsed = perf_counter() - started
+            timings["worker_total"] = elapsed
             self.signals.completed.emit(
                 {
                     "reason": self.reason,
@@ -414,11 +450,17 @@ def _connect_project_tree_selection(
                     "selected": self.selected,
                     "select_after": self.select_after,
                     "records": records,
+                    "root_node": root_node,
+                    "ui_config": ui_config,
+                    "signature": signature,
+                    "item_count": item_count,
+                    "timings": timings,
                     "elapsed": elapsed,
                     "error": error,
                     "full_rescan": self.full_rescan,
                     "scan_scope": self.scan_scope,
                     "show_all_files": self.show_all_files,
+                    "refresh_started": self.refresh_started,
                 }
             )
 
@@ -620,6 +662,7 @@ def _connect_project_tree_selection(
         active_refresh_workers.clear()
         refresh_state["running"] = False
         window.setProperty("project_tree_refresh_running", False)
+        total_started = float(result.get("refresh_started") or perf_counter())
         reason = str(result.get("reason") or "manual")
         elapsed = float(result.get("elapsed") or 0.0)
         error = str(result.get("error") or "")
@@ -629,6 +672,9 @@ def _connect_project_tree_selection(
         expanded = tuple(str(value) for value in result.get("expanded", ()) or ())
         selected = str(result.get("selected") or "")
         select_after = str(result.get("select_after") or "")
+        signature = tuple(result.get("signature", ()) or ())
+        item_count = int(result.get("item_count") or 0)
+        timings = dict(result.get("timings") or {})
         restored_selection = True
 
         if error:
@@ -646,38 +692,83 @@ def _connect_project_tree_selection(
                 )
             return
 
-        tree.setUpdatesEnabled(False)
-        previous_watcher_blocked = file_watcher.blockSignals(True)
-        try:
-            populate_project_tree(
-                tree,
-                project_root=project_root,
-                records=result.get("records", ()),
-                show_all=show_all,
-                scan_scope=scan_scope,
-            )
-            restore_expanded_relative_paths(tree, expanded)
-            wanted_selection = select_after or selected
-            restored_selection = (
-                select_relative_path(tree, wanted_selection) if wanted_selection else True
-            )
-            _refresh_project_file_watcher()
-        finally:
-            file_watcher.blockSignals(previous_watcher_blocked)
-            tree.setUpdatesEnabled(True)
+        previous_signature = tuple(window.property("last_project_tree_signature") or ())
+        skip_rebuild = (
+            signature == previous_signature
+            and not select_after
+            and not full_rescan
+        )
+        watcher_update_seconds = 0.0
+        if not skip_rebuild:
+            tree.setUpdatesEnabled(False)
+            previous_watcher_blocked = file_watcher.blockSignals(True)
+            try:
+                phase_started = perf_counter()
+                populate_project_tree(
+                    tree,
+                    project_root=project_root,
+                    root_node=result.get("root_node"),
+                    show_all=show_all,
+                    ui_config=result.get("ui_config"),
+                    scan_scope=scan_scope,
+                )
+                timings["tree_clear_create_update"] = perf_counter() - phase_started
+                if expanded and _should_restore_project_tree_state(item_count, full_rescan=full_rescan):
+                    phase_started = perf_counter()
+                    restore_expanded_relative_paths(tree, expanded)
+                    timings["expansion_restore"] = perf_counter() - phase_started
+                else:
+                    timings["expansion_restore"] = 0.0
+                wanted_selection = select_after or selected
+                if wanted_selection and _should_restore_project_tree_state(item_count, full_rescan=full_rescan):
+                    phase_started = perf_counter()
+                    restored_selection = select_relative_path(tree, wanted_selection)
+                    timings["selection_restore"] = perf_counter() - phase_started
+                else:
+                    restored_selection = not bool(wanted_selection)
+                    timings["selection_restore"] = 0.0
+                if _auto_refresh_enabled():
+                    phase_started = perf_counter()
+                    _refresh_project_file_watcher()
+                    watcher_update_seconds = perf_counter() - phase_started
+                else:
+                    _clear_project_file_watcher()
+            finally:
+                file_watcher.blockSignals(previous_watcher_blocked)
+                tree.setUpdatesEnabled(True)
+        else:
+            timings["tree_clear_create_update"] = 0.0
+            timings["expansion_restore"] = 0.0
+            timings["selection_restore"] = 0.0
+            restored_selection = True
+        timings["watcher_update"] = watcher_update_seconds
+        timings["total"] = perf_counter() - total_started
+        window.setProperty("last_project_tree_signature", signature)
+        window.setProperty("last_project_tree_item_count", item_count)
 
-        message = f"Project tree refreshed ({reason}, {scan_scope}, {elapsed:.2f}s)"
+        message = (
+            f"Project tree refreshed ({reason}, {scan_scope}, "
+            f"{item_count} items, {timings['total']:.2f}s)"
+        )
+        if skip_rebuild:
+            message += "; no tree changes"
         if (select_after or selected) and not restored_selection:
-            message += "; previous selection no longer exists"
-        if elapsed > 2.0 and not full_rescan:
+            message += "; selection not restored"
+        if timings["total"] > 2.0 and not full_rescan:
             message += "; refresh was slower than expected"
+        timing_text = _format_refresh_timings(timings)
+        if timing_text:
+            message += f"\nTimings: {timing_text}"
         report_to_lower_tab("Messages", message)
         window.setProperty("last_project_refresh_message", message)
         window.setProperty("last_project_refresh_error", "")
         window.setProperty("last_project_refresh_selected_restored", restored_selection)
-        window.setProperty("last_project_refresh_seconds", elapsed)
+        window.setProperty("last_project_refresh_seconds", timings["total"])
+        window.setProperty("last_project_refresh_worker_seconds", elapsed)
         window.setProperty("last_project_refresh_scope", scan_scope)
         window.setProperty("last_project_refresh_full_rescan", full_rescan)
+        window.setProperty("last_project_refresh_timings", timing_text)
+        window.setProperty("last_project_refresh_skipped_rebuild", skip_rebuild)
 
         pending = refresh_state.get("pending")
         if pending is not None:
@@ -692,8 +783,13 @@ def _connect_project_tree_selection(
 
         show_all = bool(tree.property("show_all_project_files"))
         reason = str(window.property("last_project_refresh_reason") or "manual")
-        scan_scope = "full" if full_rescan else "fast"
-        selected = node_relative_path_from_item(tree.currentItem())
+        scan_scope = _current_project_tree_scan_scope(full_rescan=full_rescan)
+        last_item_count = int(window.property("last_project_tree_item_count") or 0)
+        preserve_state = _should_restore_project_tree_state(
+            last_item_count,
+            full_rescan=full_rescan,
+        )
+        selected = node_relative_path_from_item(tree.currentItem()) if preserve_state else None
         selected_text = "" if selected is None else selected.as_posix()
         select_after_text = "" if select_after is None else Path(select_after).as_posix()
         if refresh_state.get("running"):
@@ -704,7 +800,7 @@ def _connect_project_tree_selection(
             report_to_lower_tab("Messages", f"Project refresh queued ({reason}, {scan_scope}).")
             return
 
-        expanded = expanded_relative_paths(tree)
+        expanded = expanded_relative_paths(tree) if preserve_state else ()
         root = Path(project_root or Path.cwd()).resolve()
         refresh_state["running"] = True
         window.setProperty("project_tree_refresh_running", True)
@@ -714,8 +810,9 @@ def _connect_project_tree_selection(
             "Messages",
             "Full project rescan started in background; this may be heavier."
             if full_rescan or show_all
-            else "Refreshing Workbench-visible project tree in background...",
+            else f"Refreshing visible project tree ({scan_scope}) in background...",
         )
+        refresh_started = perf_counter()
         worker = RefreshRunnable(
             root=root,
             reason=reason,
@@ -725,12 +822,60 @@ def _connect_project_tree_selection(
             show_all_files=show_all,
             scan_scope=scan_scope,
             full_rescan=full_rescan,
+            refresh_started=refresh_started,
         )
         worker.signals.completed.connect(refresh_bridge.handle_completed)
         active_refresh_workers.append(worker)
         thread_pool.start(worker)
 
+    def _current_project_tree_scan_scope(*, full_rescan: bool) -> str:
+        if full_rescan or show_all:
+            return "full"
+        return (
+            "advanced"
+            if str(window.property("active_workbench_mode") or "standard") == "advanced"
+            else "standard"
+        )
+
+    def _auto_refresh_enabled() -> bool:
+        return bool(window.property("project_tree_auto_refresh_enabled"))
+
+    def _should_restore_project_tree_state(item_count: int, *, full_rescan: bool) -> bool:
+        if full_rescan:
+            return False
+        if item_count <= 0:
+            return True
+        return item_count <= 600
+
+    def _clear_project_file_watcher() -> None:
+        existing = tuple(file_watcher.directories()) + tuple(file_watcher.files())
+        if existing:
+            file_watcher.removePaths(list(existing))
+        window.setProperty("project_tree_watched_directory_count", 0)
+
+    def _format_refresh_timings(timings: dict[str, float]) -> str:
+        ordered = (
+            "registry_scan",
+            "tree_plan_build",
+            "tree_clear_create_update",
+            "expansion_restore",
+            "selection_restore",
+            "watcher_update",
+            "total",
+        )
+        parts = []
+        for key in ordered:
+            value = timings.get(key)
+            if value is not None:
+                parts.append(f"{key}={value:.3f}s")
+        return ", ".join(parts)
+
     def request_debounced_refresh(reason: str) -> None:
+        if not _auto_refresh_enabled():
+            window.setProperty("last_project_refresh_reason", reason)
+            window.setProperty("last_project_refresh_skipped_reason", "auto_refresh_disabled")
+            window.statusBar().showMessage("Auto-refresh is disabled; use Refresh Visible Project.")
+            return
         window.setProperty("last_project_refresh_reason", reason)
         if not refresh_timer.isActive():
             report_to_lower_tab("Messages", f"Project refresh scheduled ({reason}).")
@@ -747,6 +892,27 @@ def _connect_project_tree_selection(
 
     refresh_timer.timeout.connect(lambda: refresh_tree(full_rescan=False))
     file_watcher.directoryChanged.connect(lambda _path: request_debounced_refresh("filesystem"))
+
+    auto_refresh_action = actions.get("auto_refresh_project")
+    if auto_refresh_action is not None:
+        auto_refresh_action.setChecked(False)
+
+        def on_auto_refresh_toggled(enabled: bool) -> None:
+            window.setProperty("project_tree_auto_refresh_enabled", bool(enabled))
+            if enabled:
+                _refresh_project_file_watcher()
+                report_to_lower_tab(
+                    "Messages",
+                    "Auto-refresh enabled with conservative watched directories.",
+                )
+            else:
+                _clear_project_file_watcher()
+                report_to_lower_tab(
+                    "Messages",
+                    "Auto-refresh disabled. Use Refresh Visible Project for external filesystem changes.",
+                )
+
+        auto_refresh_action.toggled.connect(on_auto_refresh_toggled)
 
     def set_show_all(value: bool) -> None:
         nonlocal show_all
@@ -1058,7 +1224,7 @@ def _connect_project_tree_selection(
         action = actions.get(key)
         if action is not None:
             action.triggered.connect(reopen_selected)
-    _refresh_project_file_watcher()
+    _clear_project_file_watcher()
 
 
 def _connect_layout_actions(
@@ -1194,6 +1360,10 @@ def _connect_mode_selector(
             actions=actions,
             advanced=mode is WorkbenchMode.ADVANCED,
         )
+        refresher = getattr(window, "_refresh_project_tree", None)
+        if callable(refresher):
+            window.setProperty("last_project_refresh_reason", "mode_change")
+            refresher(full_rescan=False)
         window.statusBar().showMessage(f"{mode.value} mode")
 
     selector.currentTextChanged.connect(apply_mode)
@@ -1513,52 +1683,26 @@ def _project_tree_watch_directories(
     project_root: str | Path | None,
     max_dirs: int = 512,
 ) -> tuple[str, ...]:
-    """Return a bounded set of project directories for filesystem watching."""
-
-    from .widgets.project_tree import (
-        NODE_KIND_FOLDER,
-        NODE_KIND_PROJECT,
-        artifact_path_from_item,
-        node_kind_from_item,
-        node_relative_path_from_item,
-    )
+    """Return a conservative directory set for optional filesystem watching."""
 
     root = Path(project_root or Path.cwd()).resolve()
-    directories: set[Path] = {root}
-
-    def add_parent_chain(path: Path) -> None:
-        parent = path if path.is_dir() else path.parent
+    candidates = (
+        root,
+        root / "experiments",
+        root / "core" / "models_py" / "model_specs",
+        root / ".pyxcybsim",
+    )
+    directories = []
+    for path in candidates:
         try:
-            current = parent.resolve()
+            resolved = path.resolve()
         except OSError:
-            current = parent.absolute()
-        while True:
-            if not current.exists() or not current.is_dir():
-                break
-            try:
-                current.relative_to(root)
-            except ValueError:
-                break
-            directories.add(current)
-            if current == root or len(directories) >= max_dirs:
-                break
-            current = current.parent
-
-    def walk(item: Any) -> None:
-        node_kind = node_kind_from_item(item)
-        relative = node_relative_path_from_item(item)
-        if node_kind in {NODE_KIND_PROJECT, NODE_KIND_FOLDER} and relative is not None:
-            add_parent_chain(root / relative)
-        path = artifact_path_from_item(item)
-        if path is not None:
-            add_parent_chain(path)
-        for child_index in range(item.childCount()):
-            walk(item.child(child_index))
-
-    top = tree.topLevelItem(0)
-    if top is not None:
-        walk(top)
-    return tuple(str(path) for path in sorted(directories)[:max_dirs])
+            resolved = path.absolute()
+        if resolved.exists() and resolved.is_dir():
+            directories.append(resolved)
+        if len(directories) >= max_dirs:
+            break
+    return tuple(str(path) for path in directories)
 
 
 def _apply_document_presentation_mode(window: Any, mode: str) -> None:

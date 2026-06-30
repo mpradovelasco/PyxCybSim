@@ -43,7 +43,7 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         file_menu,
         window,
         key="refresh_project",
-        text="Refresh Project",
+        text="Refresh Visible Project",
         tooltip="Fast refresh of Workbench-visible project sources.",
     )
     full_rescan_action = _add_action(
@@ -54,6 +54,16 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         text="Full Project Rescan",
         tooltip="Explicit heavier rescan for troubleshooting missing files.",
     )
+    auto_refresh_action = _add_action(
+        actions,
+        file_menu,
+        window,
+        key="auto_refresh_project",
+        text="Auto-refresh Project Tree",
+        tooltip="Disabled by default. Enable conservative debounced filesystem refresh.",
+    )
+    auto_refresh_action.setCheckable(True)
+    auto_refresh_action.setChecked(False)
     file_menu.addSeparator()
     open_external_action = _add_action(
         actions,

@@ -1318,11 +1318,39 @@ Phase 3B.8 execution record, 2026-06-30:
   - Focused tests: first restricted-sandbox attempt failed because Windows denied `conda.exe`; managed-escalation rerun of `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: wrapper `EXIT_CODE=0`; log `notes/agent-runs/2026-06-30/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_182449.log`.
   - Installed command help: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
   - Static hygiene: `git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/docking.py gui/pyxcybsim_workbench/settings.py gui/pyxcybsim_workbench/modes.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/workspace_documents.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md`: exit code 0.
-- Next gate: run the Phase 3B.8 human native GUI smoke checklist. Do not start Phase 4 until refresh responsiveness, deferred-action clarity, and Standard/Advanced behavior are manually accepted.
+- Next gate: Phase 3B.9 was opened because human validation still found blocking refresh freezes. Do not start Phase 4 until Phase 3B.9 human acceptance passes.
+
+### Phase 3B.9 - Emergency Refresh Usability Fix and Backlog Realignment
+
+Objective: keep the current `QTreeWidget` Workbench usable before Phase 4 by reducing normal refresh scope, disabling automatic refresh by default, separating fast refresh from full rescan, and recording precise refresh diagnostics. The proper native Qt tree model refactor is deferred to Phase 6.
+
+Required visible behavior:
+
+- `Refresh Visible Project` is the normal fast refresh and must not rebuild broad internal/development roots in Standard mode.
+- `Full Project Rescan` remains explicit and heavier.
+- Auto-refresh is disabled by default. If enabled, watcher behavior is conservative and debounced.
+- Standard-mode tree is focused on user workflow artifacts: `.modelspec`, `.experimentspec`, `*.simulationbuilder.json`, relevant notebooks, detached/user-owned workflow scripts, `.pyxcybsim` config, and useful experiment/model folders.
+- Advanced mode may expose broader Python/notebook/builder/generated/detached/external artifacts, but must still avoid pathological refresh cost.
+- Refresh reports scope, item count, total duration, and phase timings for registry scan, tree plan build, tree clear/create/update, expansion restore, selection restore, watcher update, and total duration.
+- Expansion/selection restoration is best-effort and may be skipped for large trees or full rescans to protect UI responsiveness.
+- Deferred execution, generation, runtime, terminal/database, notebook/Python cell execution, and MDI/subwindow actions are hidden in Standard or disabled with precise tooltips in Advanced.
+
+Phase 3B.9 execution record, 2026-06-30:
+
+- Status: implemented programmatically; native human UX acceptance remains mandatory before Phase 4.
+- Root cause addressed: Phase 3B.8 moved scanning to a worker but still rebuilt the full `QTreeWidget`, restored expansion/selection, and recalculated watchers on the Qt GUI thread. Broad Standard-mode roots also made normal refresh too large for day-to-day use.
+- Implementation summary: Standard scan scope now targets workflow roots instead of broad dev roots; normal Refresh is `Refresh Visible Project`; Full Project Rescan is separated; auto-refresh is an explicit unchecked menu action; watcher paths are conservative and no longer derived by walking every tree item; worker refresh now builds the tree plan and signature off the GUI thread; unchanged snapshots skip full tree rebuild; large/full refreshes may skip expansion/selection restoration; Messages report item count and per-phase timings.
+- Preserved contracts: selecting, opening, refreshing, watching, restoring, mode switching, and deferred action visibility do not validate, lower, execute, generate, run notebooks, import arbitrary project Python, call external runtimes, or mutate generated artifacts.
+- Validation:
+  - `python -m py_compile gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/widgets/project_tree.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_project_service.py`: exit code 0.
+  - Focused tests: first restricted-sandbox attempt failed because Windows denied `conda.exe`; managed-escalation rerun of `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: wrapper `EXIT_CODE=0`; log `notes/agent-runs/2026-06-30/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_185618.log`.
+  - Installed command help: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
+  - Static hygiene: `git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/settings.py gui/pyxcybsim_workbench/modes.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md`: exit code 0.
+- Next gate: run the Phase 3B.9 human native GUI smoke checklist. Do not start Phase 4 until normal refresh responsiveness, Auto-refresh policy, Standard tree reduction, timing diagnostics, and deferred-action clarity are manually accepted.
 
 ### Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows
 
-Entry gate: start only after Phase 3B.8 human UX acceptance passes.
+Entry gate: start only after Phase 3B.9 human UX acceptance passes.
 
 Objective: consolidate the now-partial context-menu, external-open, workspace-routing, diagnostics, and focus/action systems into a coherent Workbench command layer.
 
@@ -1351,7 +1379,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 conda run --no-capture-output -n om_env pyxcybsim-workbench --help
 ```
 
-Manual validation: run the Phase 4 context/action/external-tool checklist only after the Phase 3B.8 acceptance baseline is green.
+Manual validation: run the Phase 4 context/action/external-tool checklist only after the Phase 3B.9 acceptance baseline is green.
 
 Ready-to-use Phase 4 prompt:
 
@@ -1414,7 +1442,7 @@ Read-only context files:
 - tests/gui/test_workbench_project_service.py
 
 Implementation requirements:
-1. Verify that Phase 3B.8 human acceptance passed; if not, stop and record Phase 4 as blocked.
+1. Verify that Phase 3B.9 human acceptance passed; if not, stop and record Phase 4 as blocked.
 2. Centralize role-aware action eligibility for root, folder, editable source, generated artifact, detached artifact, output artifact, external artifact, notebook, Python module, and unknown artifact nodes.
 3. Make File menu, workflow menus, toolbar/workspace buttons, and project-tree context menu share the same eligibility, source-protection, and diagnostics policy.
 4. Ensure external open, reveal-in-Explorer, copy path, refresh, rename, delete, detach, and open-in-workspace actions report results in lower-right Messages/Diagnostics.
@@ -1442,9 +1470,9 @@ Completion report:
 Report files inspected, files changed, affected layer, implementation summary, preserved contracts, explicit exclusions, validation commands and exit codes, log paths or output summaries, smoke result, roadmap updates, repository state, and that execution stopped after Phase 4 pending user confirmation.
 ```
 
-### Phase 5 - First IDE Stabilization Closure and Workflow Readiness
+### Phase 5 - Executable Early IDE Closure
 
-Objective: close the first stabilization stage as a professional early IDE that can create/open/edit model and experiment sources, validate them, prepare generation/execution workflows, and report diagnostics coherently without adding scientific semantics.
+Objective: close the first executable IDE backlog as a professional early Workbench that can create/open/edit/save model and experiment sources, validate them, generate supported artifacts through existing services, execute internal `.experimentspec` studies by explicit user action, and populate Monitor with coherent execution feedback. This phase may wire existing services, but must not add new scientific semantics.
 
 Editable files:
 
@@ -1465,11 +1493,14 @@ Acceptance criteria:
 - Professional visual style is restrained, consistent, and useful for repeated work.
 - Menus, context menus, action bars, status bar, panel headers, and lower-right feedback are coherent.
 - Layout/session restore is stable for geometry, splitters, open documents, active workspace, selected item, mode, and diagnostics without executing anything on restore.
-- Model and Experiment workspaces can create/open/edit/save `.modelspec` and `.experimentspec` sources and run safe validation through existing services.
-- Generation/execution preparation actions are visible, gated, service-backed where available, and disabled with clear tooltips where not ready.
+- Model and Experiment workspaces can create/open/edit/save `.modelspec` and `.experimentspec` sources and run safe validation through existing parser/analysis services.
+- Supported model/experiment generation actions call existing generator services only, with explicit user action, diagnostics, and generated-artifact protection.
+- Internal `.experimentspec` execution is available only through existing execution services, only on explicit user action, and never from selection/open/restore.
+- Advanced execution options for external/fake-first/real-runtime workflows are exposed only where services and preflight/runtime checks already exist; otherwise they remain disabled with precise tooltips.
+- Monitor is populated with execution log, diagnostics, datasets, metrics, summaries, generated/exported artifacts, and provenance where existing services provide those outputs.
 - Messages/Diagnostics/Execution/Logs are the primary workflow feedback locations.
-- Notebook/Python cell execution, if deferred from Phase 3B.6, has a precise GUI-tooling plan or minimal explicit implementation that never runs on open/selection and never changes PyxCybSim scientific execution semantics.
-- The remaining gap before "create, validate, generate, and execute an experiment from the GUI" is explicit: creation/edit/save/validate must be stable; generation and execution must remain explicit, service-backed, validated, and manually accepted before deeper execution features.
+- Notebook/Python cell execution, if introduced, is a GUI/tooling action only; it never runs on open/selection and never changes PyxCybSim scientific execution semantics.
+- Real MDI/subwindow mode is implemented by the end of the extended backlog or removed from the Workbench completion claim.
 - Manual smoke checklist result is recorded for the stabilization sprint.
 
 Validation:
@@ -1480,18 +1511,42 @@ conda run --no-capture-output -n om_env pyxcybsim-workbench --help
 git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/source_editor.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md
 ```
 
+### Phase 6 - Native Qt Project Tree Model
+
+Objective: replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior.
+
+Design options to evaluate:
+
+- `QTreeView + QAbstractItemModel`, with a Workbench-owned project/artifact model and explicit insert/remove/data-change events.
+- `QFileSystemModel + QSortFilterProxyModel + semantic/delegate layer`, with Qt-owned filesystem watching and a Workbench classification/provenance overlay.
+
+Acceptance criteria:
+
+- No full-tree clear/rebuild for ordinary refresh.
+- Lazy folder loading and incremental updates keep the GUI responsive on large repositories.
+- Standard, Advanced, Show All, and project-local `.pyxcybsim/workbench_ui.json` filters are explicit and testable.
+- Semantic artifact classification stays in services/viewmodels; Qt widgets do not own scientific semantics.
+- Generated/protected/detached/source/output/external status appears as badges/icons/tooltips without importing arbitrary Python or executing workflows.
+- Watcher behavior is bounded, debounced, and safe on Windows.
+- Existing workspace routing, source-opening, context-menu, focus/action, and diagnostics contracts survive the refactor.
+
+Exclusions:
+
+- Do not change core simulation, parser, validator, lowering, execution, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
+- Do not implement this phase before Phase 4 and Phase 5 stabilize the command/workflow surfaces.
+
 ---
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 3B.8 human native GUI smoke checklist** first.
+Run the **Phase 3B.9 human native GUI smoke checklist** first.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Phase 3B.8 is implemented programmatically, but Phase 4 must not start until human manual UX acceptance confirms refresh responsiveness, truthful deferred actions, MDI/subwindow deferral clarity, and visible Standard/Advanced behavior. If the checklist passes, the next implementation phase is **Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows** using the ready-to-use Phase 4 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 3B.9 is implemented programmatically, but Phase 4 must not start until human manual UX acceptance confirms normal refresh responsiveness, explicit Auto-refresh behavior, clear Full Project Rescan separation, Standard tree reduction, timing diagnostics, truthful deferred actions, MDI/subwindow deferral clarity, and visible Standard/Advanced behavior. If the checklist passes, the next implementation phase is **Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows** using the ready-to-use Phase 4 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

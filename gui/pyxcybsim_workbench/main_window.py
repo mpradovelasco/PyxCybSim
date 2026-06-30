@@ -9,6 +9,7 @@ from typing import Any
 from .actions import install_default_actions
 from .app import require_qt_runtime
 from .docking import create_dock_widget
+from .services.action_policy import action_enabled_tooltip, plan_artifact_action_policy
 from .services.external_editor_service import (
     create_detached_copy,
     launch_external_editor_artifact,
@@ -330,7 +331,7 @@ def _connect_project_tree_selection(
     from PySide6.QtGui import QKeySequence, QShortcut
     from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox
 
-    from .services.artifact_registry import ArtifactKind, ArtifactRegistry
+    from .services.artifact_registry import ArtifactRegistry
     from .services.workspace_routing import WorkspaceTarget, plan_workspace_opening
     from .widgets.experiment_workspace import add_experiment_document
     from .widgets.info_panel import create_info_panel_widget, plan_info_for_selection, plan_info_from_opening
@@ -510,11 +511,65 @@ def _connect_project_tree_selection(
         )
         return mode, message
 
-    def show_non_artifact_status(item: Any) -> None:
+    def action_policy_from_opening(
+        workspace_plan: Any,
+        *,
+        node_kind: str = "artifact",
+        workspace_target: Any | None = None,
+    ) -> Any:
+        source_plan = workspace_plan.source_opening
+        editor_plan = source_plan.editor_plan
+        return plan_artifact_action_policy(
+            node_kind=node_kind,
+            artifact_kind=source_plan.artifact_kind,
+            source_status=editor_plan.source_status.status,
+            workspace_target=workspace_plan.target if workspace_target is None else workspace_target,
+            path=source_plan.path,
+            authoritative_source_path=source_plan.authoritative_source_path,
+            read_only_recommended=source_plan.read_only_recommended,
+        )
+
+    def apply_action_policy(policy: Any) -> None:
+        window.setProperty("active_action_policy_node_kind", policy.node_kind)
+        window.setProperty("active_action_policy_artifact_kind", policy.artifact_kind)
+        window.setProperty("active_action_policy_source_status", policy.source_status)
+        window.setProperty("active_action_policy_workspace_target", policy.workspace_target)
+        window.setProperty("active_action_policy_diagnostic", policy.diagnostic)
         if open_external_action is not None:
-            open_external_action.setEnabled(False)
-            open_external_action.setData(None)
-        _update_active_workflow_actions(actions, target="")
+            open_external_action.setEnabled(policy.can_open_external)
+            open_external_action.setData(None if policy.path is None else str(policy.path))
+            open_external_action.setToolTip(
+                action_enabled_tooltip("Open externally", enabled=policy.can_open_external, policy=policy)
+            )
+            open_external_action.setStatusTip(open_external_action.toolTip())
+
+        enabled_by_key = {
+            "open_active_experiment_source": policy.workspace_target == "experiment" and policy.can_open,
+            "validate_experiment_spec": policy.can_validate_experiment,
+            "open_active_model_source": policy.workspace_target == "model" and policy.can_open,
+            "validate_model_spec": policy.can_validate_model,
+            "lower_model_spec": policy.can_lower_model,
+            "open_builder_json": policy.can_open_builder_json,
+            "show_diagnostics": policy.can_show_diagnostics,
+            "show_datasets": policy.can_show_monitor_datasets,
+            "show_metrics": policy.can_show_monitor_metrics,
+            "show_summaries": policy.can_show_monitor_summaries,
+            "open_modelica_fmu_artifact": policy.can_open_external_runtime_artifact,
+        }
+        for key, enabled in enabled_by_key.items():
+            action = actions.get(key)
+            if action is None:
+                continue
+            action.setEnabled(bool(enabled))
+            action.setToolTip(action_enabled_tooltip(action.text(), enabled=bool(enabled), policy=policy))
+            action.setStatusTip(action.toolTip())
+
+    def apply_non_artifact_action_policy(item: Any) -> None:
+        policy = plan_artifact_action_policy(node_kind=node_kind_from_item(item))
+        apply_action_policy(policy)
+
+    def show_non_artifact_status(item: Any) -> None:
+        apply_non_artifact_action_policy(item)
         window.setProperty("active_workspace_target", "")
         window.setProperty("active_artifact_kind", "")
         window.setProperty("active_artifact_path", "")
@@ -596,6 +651,7 @@ def _connect_project_tree_selection(
             if explicit:
                 inspector_tabs.setFocus()
         set_active_artifact(path, target, source_plan.artifact_kind)
+        apply_action_policy(action_policy_from_opening(workspace_plan, workspace_target=target))
         set_info_widget(plan_info_from_opening(workspace_plan))
         window.setProperty("last_workspace_opening_target", target.value)
         window.setProperty("last_source_opening_default_target", source_plan.default_target.value)
@@ -632,6 +688,7 @@ def _connect_project_tree_selection(
             project_root=project_root,
             allow_unknown_python_edit=active_mode_allows_python_edit(),
         )
+        apply_action_policy(action_policy_from_opening(workspace_plan))
         set_selected_artifact(path)
         window.setProperty("selected_artifact_path", str(path))
         window.setProperty("selected_artifact_kind", workspace_plan.source_opening.artifact_kind.value)
@@ -1074,16 +1131,27 @@ def _connect_project_tree_selection(
             )
             source_plan = workspace_plan.source_opening
             kind = source_plan.artifact_kind
+            policy = action_policy_from_opening(workspace_plan)
+            apply_action_policy(policy)
             added_labels: set[str] = set()
             open_label = _context_open_label(workspace_plan.target, kind, source_plan.editor_plan.editable)
             open_action = menu.addAction(open_label)
+            open_action.setEnabled(policy.can_open)
+            open_action.setToolTip(action_enabled_tooltip(open_label, enabled=policy.can_open, policy=policy))
             added_labels.add(open_label)
             open_action.triggered.connect(
                 lambda _checked=False, target=item: open_artifact_item(target, explicit=True)
             )
-            _add_context_workflow_actions(menu, kind=kind)
-            if source_plan.authoritative_source_path is not None:
+            _add_context_workflow_actions(menu, kind=kind, policy=policy, actions=actions)
+            if policy.can_open_authoritative_source and source_plan.authoritative_source_path is not None:
                 source_action = menu.addAction("Open authoritative source")
+                source_action.setToolTip(
+                    action_enabled_tooltip(
+                        "Open authoritative source",
+                        enabled=policy.can_open_authoritative_source,
+                        policy=policy,
+                    )
+                )
                 source_action.triggered.connect(
                     lambda _checked=False, source=source_plan.authoritative_source_path: open_artifact_path(
                         source,
@@ -1092,17 +1160,9 @@ def _connect_project_tree_selection(
                 )
             detach_action = menu.addAction("Detach Copy")
             added_labels.add("Detach Copy")
-            detach_action.setEnabled(
-                kind
-                in {
-                    ArtifactKind.GENERATED_NOTEBOOK,
-                    ArtifactKind.GENERATED_EXPERIMENT_RUNNER,
-                    ArtifactKind.GENERATED_MODEL_MODULE,
-                    ArtifactKind.GENERATED_SIMULATION_BUILDER_SCRIPT,
-                }
-            )
+            detach_action.setEnabled(policy.can_detach)
             detach_action.setToolTip(
-                "Create a user-owned copy before editing generated artifacts."
+                action_enabled_tooltip("Detach Copy", enabled=policy.can_detach, policy=policy)
             )
             detach_action.triggered.connect(
                 lambda _checked=False, target_path=path, source=source_plan.authoritative_source_path: on_detach_copy(
@@ -1110,10 +1170,13 @@ def _connect_project_tree_selection(
                     source,
                 )
             )
-            if path.suffix.lower() in {".py", ".ipynb"}:
+            if policy.can_open_in_experiment:
                 label = "Open in Experiment Workspace"
                 if workspace_plan.target is not WorkspaceTarget.EXPERIMENT and label not in added_labels:
                     force_experiment_action = menu.addAction(label)
+                    force_experiment_action.setToolTip(
+                        action_enabled_tooltip(label, enabled=policy.can_open_in_experiment, policy=policy)
+                    )
                     added_labels.add(label)
                     force_experiment_action.triggered.connect(
                         lambda _checked=False, target_path=path: open_artifact_path(
@@ -1122,10 +1185,13 @@ def _connect_project_tree_selection(
                             force_target=WorkspaceTarget.EXPERIMENT,
                         )
                     )
-            if path.suffix.lower() == ".py":
+            if policy.can_open_in_model:
                 label = "Open in Model Workspace"
                 if workspace_plan.target is not WorkspaceTarget.MODEL and label not in added_labels:
                     force_model_action = menu.addAction(label)
+                    force_model_action.setToolTip(
+                        action_enabled_tooltip(label, enabled=policy.can_open_in_model, policy=policy)
+                    )
                     added_labels.add(label)
                     force_model_action.triggered.connect(
                         lambda _checked=False, target_path=path: open_artifact_path(
@@ -1136,14 +1202,27 @@ def _connect_project_tree_selection(
                     )
             menu.addSeparator()
             copy_action = menu.addAction("Copy Path")
+            copy_action.setEnabled(policy.can_copy_path)
+            copy_action.setToolTip(action_enabled_tooltip("Copy Path", enabled=policy.can_copy_path, policy=policy))
             copy_action.triggered.connect(lambda _checked=False, target_path=path: on_copy_path(target_path))
             reveal_action = menu.addAction("Reveal in File Explorer")
+            reveal_action.setEnabled(policy.can_reveal)
+            reveal_action.setToolTip(
+                action_enabled_tooltip("Reveal in File Explorer", enabled=policy.can_reveal, policy=policy)
+            )
             reveal_action.triggered.connect(lambda _checked=False, target_path=path: on_reveal(target_path))
             rename_action = menu.addAction("Rename File")
+            rename_action.setEnabled(policy.can_rename)
+            rename_action.setToolTip(action_enabled_tooltip("Rename File", enabled=policy.can_rename, policy=policy))
             rename_action.triggered.connect(lambda _checked=False, target_path=path: on_rename(target_path))
             delete_action = menu.addAction("Delete File")
+            delete_action.setEnabled(policy.can_delete)
+            delete_action.setToolTip(
+                action_enabled_tooltip("Delete File", enabled=policy.can_delete, policy=policy)
+            )
             delete_action.triggered.connect(lambda _checked=False, target_path=path: on_delete(target_path))
             refresh_action = menu.addAction("Refresh Project")
+            refresh_action.setEnabled(policy.can_refresh)
             refresh_action.triggered.connect(
                 lambda _checked=False: (
                     window.setProperty("last_project_refresh_reason", "context_menu"),
@@ -1151,11 +1230,18 @@ def _connect_project_tree_selection(
                 )
             )
             external_action = menu.addAction("Open externally")
-            if source_plan.read_only_recommended:
-                external_action.setToolTip("Read-only/source-protected artifact; external editing is not recommended.")
+            external_action.setEnabled(policy.can_open_external)
+            external_action.setToolTip(
+                action_enabled_tooltip(
+                    "Open externally",
+                    enabled=policy.can_open_external,
+                    policy=policy,
+                )
+            )
             external_action.triggered.connect(on_open_external)
             window.setProperty("last_context_menu_default_target", source_plan.default_target.value)
             window.setProperty("last_context_menu_workspace_target", workspace_plan.target.value)
+            window.setProperty("last_context_menu_action_policy", policy.diagnostic)
         menu.exec(tree.viewport().mapToGlobal(point))
 
     def on_open_external() -> None:
@@ -1442,16 +1528,47 @@ def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) ->
                 return
             path_text = current.property("source_path") or ""
             kind_text = current.property("artifact_kind") or ""
+            status_text = current.property("source_status") or ""
             if not path_text:
                 return
+            policy = plan_artifact_action_policy(
+                node_kind="artifact",
+                artifact_kind=kind_text,
+                source_status=status_text,
+                workspace_target=active_target,
+                path=path_text,
+                read_only_recommended=not bool(current.property("editable_source")),
+            )
             open_external_action = actions.get("open_external")
             if open_external_action is not None:
-                open_external_action.setEnabled(True)
+                open_external_action.setEnabled(policy.can_open_external)
                 open_external_action.setData(path_text)
-            _update_active_workflow_actions(actions, target=active_target, artifact_kind=kind_text)
+                open_external_action.setToolTip(
+                    action_enabled_tooltip("Open externally", enabled=policy.can_open_external, policy=policy)
+                )
+                open_external_action.setStatusTip(open_external_action.toolTip())
+            for key, enabled in {
+                "open_active_experiment_source": policy.workspace_target == "experiment" and policy.can_open,
+                "validate_experiment_spec": policy.can_validate_experiment,
+                "open_active_model_source": policy.workspace_target == "model" and policy.can_open,
+                "validate_model_spec": policy.can_validate_model,
+                "lower_model_spec": policy.can_lower_model,
+                "open_builder_json": policy.can_open_builder_json,
+                "show_diagnostics": policy.can_show_diagnostics,
+                "show_datasets": policy.can_show_monitor_datasets,
+                "show_metrics": policy.can_show_monitor_metrics,
+                "show_summaries": policy.can_show_monitor_summaries,
+                "open_modelica_fmu_artifact": policy.can_open_external_runtime_artifact,
+            }.items():
+                action = actions.get(key)
+                if action is not None:
+                    action.setEnabled(bool(enabled))
+                    action.setToolTip(action_enabled_tooltip(action.text(), enabled=bool(enabled), policy=policy))
+                    action.setStatusTip(action.toolTip())
             window.setProperty("active_workspace_target", active_target)
             window.setProperty("active_artifact_kind", kind_text)
             window.setProperty("active_artifact_path", path_text)
+            window.setProperty("active_action_policy_diagnostic", policy.diagnostic)
 
         tabs.currentChanged.connect(on_changed)
 
@@ -1649,17 +1766,41 @@ def _context_open_label(target: Any, kind: Any, editable: bool) -> str:
     return "Inspect"
 
 
-def _add_context_workflow_actions(menu: Any, *, kind: Any) -> None:
+def _add_context_workflow_actions(menu: Any, *, kind: Any, policy: Any, actions: dict[str, Any]) -> None:
     kind_value = getattr(kind, "value", str(kind))
     if kind_value == "experiment_spec":
-        for label in ("Validate", "Generate Runner", "Generate Notebook"):
-            _add_disabled_context_action(menu, label, "Planned experiment workflow action.")
+        validate_action = menu.addAction("Validate")
+        global_action = actions.get("validate_experiment_spec")
+        validate_action.setEnabled(policy.can_validate_experiment and global_action is not None)
+        validate_action.setToolTip(
+            action_enabled_tooltip("Validate", enabled=validate_action.isEnabled(), policy=policy)
+        )
+        if global_action is not None:
+            validate_action.triggered.connect(lambda _checked=False, action=global_action: action.trigger())
+        for label in ("Generate Runner", "Generate Notebook"):
+            _add_disabled_context_action(menu, label, "Deferred: generation remains service-backed and explicit.")
     elif kind_value == "model_spec":
-        for label in ("Validate", "Generate Model Module", "Open Generated Module"):
-            _add_disabled_context_action(menu, label, "Planned model workflow action.")
+        validate_action = menu.addAction("Validate")
+        global_action = actions.get("validate_model_spec")
+        validate_action.setEnabled(policy.can_validate_model and global_action is not None)
+        validate_action.setToolTip(
+            action_enabled_tooltip("Validate", enabled=validate_action.isEnabled(), policy=policy)
+        )
+        if global_action is not None:
+            validate_action.triggered.connect(lambda _checked=False, action=global_action: action.trigger())
+        for label in ("Generate Model Module", "Open Generated Module"):
+            _add_disabled_context_action(menu, label, "Deferred: generation/discovery remains service-backed and explicit.")
     elif kind_value == "simulation_builder":
+        open_builder_action = menu.addAction("Open Builder JSON")
+        global_action = actions.get("open_builder_json")
+        open_builder_action.setEnabled(policy.can_open_builder_json and global_action is not None)
+        open_builder_action.setToolTip(
+            action_enabled_tooltip("Open Builder JSON", enabled=open_builder_action.isEnabled(), policy=policy)
+        )
+        if global_action is not None:
+            open_builder_action.triggered.connect(lambda _checked=False, action=global_action: action.trigger())
         for label in ("Validate Builder", "Generate Script"):
-            _add_disabled_context_action(menu, label, "Planned builder workflow action.")
+            _add_disabled_context_action(menu, label, "Deferred: builder workflow action is not wired yet.")
     elif kind_value.startswith("generated"):
         _add_disabled_context_action(menu, "Show Provenance", "Provenance is shown in the inspector.")
 

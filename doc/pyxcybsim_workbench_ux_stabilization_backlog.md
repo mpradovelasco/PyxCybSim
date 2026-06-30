@@ -1470,6 +1470,24 @@ Completion report:
 Report files inspected, files changed, affected layer, implementation summary, preserved contracts, explicit exclusions, validation commands and exit codes, log paths or output summaries, smoke result, roadmap updates, repository state, and that execution stopped after Phase 4 pending user confirmation.
 ```
 
+Phase 4 blocked attempt, 2026-06-30:
+
+- Status: blocked before implementation.
+- Gate that failed: the Phase 4 ready-to-use prompt requires verifying that Phase 3B.9 human acceptance passed. The backlog currently records Phase 3B.9 as implemented programmatically, but still requiring native human UX acceptance before Phase 4.
+- Files changed in this attempt: this backlog only.
+- No GUI code, tests, project metadata, scientific sources, generated artifacts, parsers, validators, lowering, execution, dataset, metric, Modelica/FMU, notebook, R/PKNCA, or LLM behavior was changed.
+- Required next action: run and record the Phase 3B.9 human native GUI smoke checklist. Re-run the Phase 4 prompt only after normal refresh responsiveness, Auto-refresh policy, Standard tree reduction, timing diagnostics, and deferred-action clarity are accepted.
+
+Phase 4 execution record, 2026-06-30:
+
+- Gate update: Phase 3B.9 human acceptance was provided by the user in chat, so Phase 4 was reopened and executed.
+- Status: implemented programmatically; native manual UX smoke remains the required acceptance check before Phase 5.
+- Implementation summary: added a Qt-free Workbench action policy service and applied it to project-tree selection, context menus, active workspace document focus, external-open state, workflow action enablement, and source-protection diagnostics.
+- Files changed: `gui/pyxcybsim_workbench/services/action_policy.py`, `gui/pyxcybsim_workbench/main_window.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_project_service.py`, and this backlog.
+- Preserved contracts: no simulation, parser, validator, lowering, dataset, metric, Modelica/FMU, notebook execution, R/PKNCA, LLM, or generated-artifact semantics changed.
+- Validation: focused GUI sandbox tests passed with exit code 0; installed `pyxcybsim-workbench --help` passed with exit code 0; static hygiene passed with exit code 0.
+- Stop rule: execution stopped after Phase 4. User confirmation and manual UX acceptance are required before Phase 5.
+
 ### Phase 5 - Executable Early IDE Closure
 
 Objective: close the first executable IDE backlog as a professional early Workbench that can create/open/edit/save model and experiment sources, validate them, generate supported artifacts through existing services, execute internal `.experimentspec` studies by explicit user action, and populate Monitor with coherent execution feedback. This phase may wire existing services, but must not add new scientific semantics.
@@ -1511,6 +1529,43 @@ conda run --no-capture-output -n om_env pyxcybsim-workbench --help
 git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/source_editor.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md
 ```
 
+Ready-to-use Phase 5 prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/guia_prompt_files_copilot_codex.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 5 - Executable Early IDE Closure from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
+
+Task classification:
+GUI/tooling stabilization and workflow wiring only. Do not add scientific/runtime semantics.
+
+Entry gate:
+Start only after human manual UX acceptance confirms Phase 4 context/action/external-tool/focus behavior is acceptable. If acceptance is missing, stop and record Phase 5 as blocked.
+
+Scope:
+Close the first executable Workbench IDE backlog so the GUI can create/open/edit/save `.modelspec` and `.experimentspec` sources, validate them through existing services, generate supported artifacts through existing services, execute internal `.experimentspec` studies only by explicit user action where existing execution services support it, and populate Monitor/Messages/Diagnostics/Execution/Logs with clear feedback.
+
+Constraints:
+- Do not change core simulation, model, experiment, dataset, metric, parser, validator, lowering, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
+- Do not execute simulations, notebooks, generation, external runtimes, or LLM calls on selection, open, restore, refresh, or watcher events.
+- Do not edit generated artifacts directly; generated artifacts remain protected unless detached through the existing copy workflow.
+- Keep widgets as orchestration/inspection adapters over services/viewmodels.
+- Preserve PySide6 optional runtime boundary and do not add heavy dependencies.
+
+Validation:
+Run the Phase 5 validation commands recorded in the Phase 5 section, plus static hygiene for edited files. Report exact commands, exit codes, logs, manual smoke result or skipped manual items, files inspected, files changed, preserved contracts, and remaining blockers.
+```
+
 ### Phase 6 - Native Qt Project Tree Model
 
 Objective: replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior.
@@ -1539,14 +1594,14 @@ Exclusions:
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 3B.9 human native GUI smoke checklist** first.
+Run the **Phase 4 human context/action/external-tool/focus smoke checklist** first.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Phase 3B.9 is implemented programmatically, but Phase 4 must not start until human manual UX acceptance confirms normal refresh responsiveness, explicit Auto-refresh behavior, clear Full Project Rescan separation, Standard tree reduction, timing diagnostics, truthful deferred actions, MDI/subwindow deferral clarity, and visible Standard/Advanced behavior. If the checklist passes, the next implementation phase is **Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows** using the ready-to-use Phase 4 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 4 is implemented programmatically, but Phase 5 must not start until human manual UX acceptance confirms role-aware context menus, external-open/reveal/copy/refresh/rename/delete/detach diagnostics, focus-aware action enablement after tab switches, source-protection behavior, and clean close. If the checklist passes, the next implementation phase is **Phase 5 - Executable Early IDE Closure** using the ready-to-use Phase 5 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

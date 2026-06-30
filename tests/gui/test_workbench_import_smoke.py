@@ -79,6 +79,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench",
         "gui.pyxcybsim_workbench.settings",
         "gui.pyxcybsim_workbench.services",
+        "gui.pyxcybsim_workbench.services.action_policy",
         "gui.pyxcybsim_workbench.services.project_service",
         "gui.pyxcybsim_workbench.services.artifact_registry",
         "gui.pyxcybsim_workbench.services.declarative_creation_service",

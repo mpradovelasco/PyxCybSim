@@ -22,7 +22,7 @@ from .services.file_operation_service import (
 from .settings import WorkbenchSettings
 
 
-_LAYOUT_VERSION = "phase3b6-v1"
+_LAYOUT_VERSION = "phase3b7-v1"
 
 
 def create_main_window(
@@ -325,7 +325,8 @@ def _connect_project_tree_selection(
     project_root: str | Path | None,
     window: Any,
 ) -> None:
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QFileSystemWatcher, QTimer, Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
     from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox
 
     from .services.artifact_registry import ArtifactKind
@@ -346,10 +347,20 @@ def _connect_project_tree_selection(
         restore_expanded_relative_paths,
         select_relative_path,
     )
-    from .widgets.source_editor import create_source_editor_widget
+    from .widgets.source_editor import create_source_editor_widget, force_inspector_read_only_plan
 
     open_external_action = actions.get("open_external")
     show_all = bool(tree.property("show_all_project_files"))
+    refresh_timer = QTimer(tree)
+    refresh_timer.setObjectName("project_tree_refresh_debounce_timer")
+    refresh_timer.setSingleShot(True)
+    refresh_timer.setInterval(450)
+    file_watcher = QFileSystemWatcher(tree)
+    file_watcher.setObjectName("project_tree_file_watcher")
+    window._project_tree_file_watcher = file_watcher
+    window._project_tree_refresh_timer = refresh_timer
+    window.setProperty("project_tree_refresh_strategy", "debounced_filesystem_watcher")
+    window.setProperty("project_tree_watcher_available", True)
 
     def selected_path() -> Path | None:
         if open_external_action is None:
@@ -465,9 +476,11 @@ def _connect_project_tree_selection(
             add_monitor_document(monitor_panel, source_plan)
             monitor_panel.show()
         else:
-            editor = create_source_editor_widget(source_plan.editor_plan)
+            inspector_plan = force_inspector_read_only_plan(source_plan.editor_plan)
+            editor = create_source_editor_widget(inspector_plan)
             editor.setProperty("artifact_kind", source_plan.artifact_kind.value)
             editor.setProperty("workspace_target", target.value)
+            editor.setProperty("inspector_read_only_enforced", True)
             _set_inspector_widget(inspector_tabs, editor, path.name)
             inspector_tabs.show()
             if explicit:
@@ -538,13 +551,42 @@ def _connect_project_tree_selection(
         show_all = bool(tree.property("show_all_project_files"))
         expanded = expanded_relative_paths(tree)
         selected = node_relative_path_from_item(tree.currentItem())
-        populate_project_tree(tree, project_root=project_root, show_all=show_all)
-        restore_expanded_relative_paths(tree, expanded)
-        restored_selection = select_relative_path(tree, selected) if selected is not None else False
-        message = "Project tree refreshed"
+        reason = str(window.property("last_project_refresh_reason") or "manual")
+        tree.setUpdatesEnabled(False)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        QApplication.processEvents()
+        try:
+            populate_project_tree(tree, project_root=project_root, show_all=show_all)
+            restore_expanded_relative_paths(tree, expanded)
+            restored_selection = select_relative_path(tree, selected) if selected is not None else False
+            _refresh_project_file_watcher()
+        finally:
+            tree.setUpdatesEnabled(True)
+            QApplication.restoreOverrideCursor()
+        message = f"Project tree refreshed ({reason})"
         if selected is not None and not restored_selection:
             message += "; previous selection no longer exists"
         report_to_lower_tab("Messages", message)
+        window.setProperty("last_project_refresh_message", message)
+        window.setProperty("last_project_refresh_selected_restored", selected is None or restored_selection)
+
+    def request_debounced_refresh(reason: str) -> None:
+        window.setProperty("last_project_refresh_reason", reason)
+        if not refresh_timer.isActive():
+            report_to_lower_tab("Messages", f"Project refresh scheduled ({reason}).")
+        refresh_timer.start()
+
+    def _refresh_project_file_watcher() -> None:
+        existing = tuple(file_watcher.directories()) + tuple(file_watcher.files())
+        if existing:
+            file_watcher.removePaths(list(existing))
+        watch_paths = _project_tree_watch_directories(tree, project_root=project_root)
+        if watch_paths:
+            file_watcher.addPaths(list(watch_paths))
+        window.setProperty("project_tree_watched_directory_count", len(file_watcher.directories()))
+
+    refresh_timer.timeout.connect(lambda: refresh_tree())
+    file_watcher.directoryChanged.connect(lambda _path: request_debounced_refresh("filesystem"))
 
     def set_show_all(value: bool) -> None:
         nonlocal show_all
@@ -574,6 +616,7 @@ def _connect_project_tree_selection(
         window.setProperty("last_file_rename_target", "" if result.target_path is None else str(result.target_path))
         report_to_lower_tab("Messages", result.message)
         if result.ok:
+            window.setProperty("last_project_refresh_reason", "rename")
             refresh_tree()
             if result.target_path is not None:
                 try:
@@ -583,13 +626,48 @@ def _connect_project_tree_selection(
                 select_relative_path(tree, relative)
 
     def on_delete(path: Path) -> None:
-        answer = QMessageBox.question(
-            tree,
-            "Delete File",
-            f"Delete this file?\n\n{path}",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
+        if not path.exists():
+            report_to_lower_tab("Messages", f"Delete skipped; file is already missing: {path}")
+            window.setProperty("last_project_refresh_reason", "missing_delete_target")
+            refresh_tree()
+            return
+        if path.is_dir():
+            report_to_lower_tab("Messages", f"Folder deletion is not enabled from the Workbench: {path}")
+            return
+        workspace_plan = plan_workspace_opening(
+            path,
+            project_root=project_root,
+            allow_unknown_python_edit=active_mode_allows_python_edit(),
         )
+        source_plan = workspace_plan.source_opening
+        generated_or_protected = source_plan.read_only_recommended or str(
+            source_plan.artifact_kind.value
+        ).startswith("generated")
+        box = QMessageBox(tree)
+        box.setIcon(
+            QMessageBox.Icon.Warning
+            if generated_or_protected
+            else QMessageBox.Icon.Question
+        )
+        box.setWindowTitle("Delete generated/protected file?" if generated_or_protected else "Delete file?")
+        box.setText("Delete this file from disk?")
+        box.setInformativeText(
+            f"Path: {path}\n"
+            f"Type: {source_plan.artifact_kind.value}\n"
+            f"Status: {source_plan.editor_plan.source_status.status.value}\n\n"
+            "This operation cannot be undone."
+        )
+        if generated_or_protected:
+            box.setDetailedText(
+                "This artifact is read-only, generated, output, external, or otherwise protected "
+                "by the Workbench source policy. Prefer opening its authoritative source or "
+                "creating a detached copy before editing."
+            )
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        answer = box.exec()
+        window.setProperty("last_delete_confirmation_protected", generated_or_protected)
+        window.setProperty("last_delete_confirmation_path", str(path))
         if answer != QMessageBox.StandardButton.Yes:
             report_to_lower_tab("Messages", f"Delete cancelled: {path.name}")
             return
@@ -597,7 +675,16 @@ def _connect_project_tree_selection(
         window.setProperty("last_file_delete_ok", result.ok)
         report_to_lower_tab("Messages", result.message)
         if result.ok:
+            window.setProperty("last_project_refresh_reason", "delete")
             refresh_tree()
+
+    def on_delete_selected() -> None:
+        item = tree.currentItem()
+        path = artifact_path_from_item(item)
+        if path is None:
+            report_to_lower_tab("Messages", "Delete is available for file artifacts only.")
+            return
+        on_delete(path)
 
     def on_detach_copy(path: Path, authoritative_source: Path | None = None) -> None:
         result = create_detached_copy(
@@ -612,6 +699,7 @@ def _connect_project_tree_selection(
         _set_lower_tab_text(inspector_tabs, "Messages", result.message)
         window.statusBar().showMessage(result.message)
         if result.ok and result.detached_path is not None:
+            window.setProperty("last_project_refresh_reason", "detach_copy")
             refresh_tree()
             try:
                 relative = result.detached_path.relative_to(Path(project_root or Path.cwd()))
@@ -640,7 +728,12 @@ def _connect_project_tree_selection(
             collapse_all_action.triggered.connect(lambda _checked=False, target=item: _set_expanded_recursive(target, False))
             menu.addSeparator()
             refresh_action = menu.addAction("Refresh")
-            refresh_action.triggered.connect(refresh_tree)
+            refresh_action.triggered.connect(
+                lambda _checked=False: (
+                    window.setProperty("last_project_refresh_reason", "context_menu"),
+                    refresh_tree(),
+                )
+            )
             if node_kind_from_item(item) == NODE_KIND_PROJECT:
                 filter_action = menu.addAction("Show All Project Files" if not show_all else "Use Standard Filter")
                 filter_action.setToolTip(
@@ -725,7 +818,12 @@ def _connect_project_tree_selection(
             delete_action = menu.addAction("Delete File")
             delete_action.triggered.connect(lambda _checked=False, target_path=path: on_delete(target_path))
             refresh_action = menu.addAction("Refresh Project")
-            refresh_action.triggered.connect(refresh_tree)
+            refresh_action.triggered.connect(
+                lambda _checked=False: (
+                    window.setProperty("last_project_refresh_reason", "context_menu"),
+                    refresh_tree(),
+                )
+            )
             external_action = menu.addAction("Open externally")
             if source_plan.read_only_recommended:
                 external_action.setToolTip("Read-only/source-protected artifact; external editing is not recommended.")
@@ -763,14 +861,25 @@ def _connect_project_tree_selection(
 
     window._open_workbench_artifact_path = open_artifact_path
     window._refresh_project_tree = refresh_tree
+    window._request_project_tree_refresh = request_debounced_refresh
 
     tree.currentItemChanged.connect(on_current_item_changed)
     tree.itemDoubleClicked.connect(on_item_double_clicked)
     tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
     tree.customContextMenuRequested.connect(on_context_menu)
+    delete_shortcut = QShortcut(QKeySequence("Del"), tree)
+    delete_shortcut.setObjectName("project_tree_delete_shortcut")
+    delete_shortcut.activated.connect(on_delete_selected)
+    window._project_tree_delete_shortcut = delete_shortcut
+    tree.setProperty("delete_shortcut_enabled", True)
     refresh_project_action = actions.get("refresh_project")
     if refresh_project_action is not None:
-        refresh_project_action.triggered.connect(refresh_tree)
+        refresh_project_action.triggered.connect(
+            lambda _checked=False: (
+                window.setProperty("last_project_refresh_reason", "manual"),
+                refresh_tree(),
+            )
+        )
     if open_external_action is not None:
         open_external_action.triggered.connect(on_open_external)
     for key in (
@@ -781,6 +890,7 @@ def _connect_project_tree_selection(
         action = actions.get(key)
         if action is not None:
             action.triggered.connect(reopen_selected)
+    _refresh_project_file_watcher()
 
 
 def _connect_layout_actions(
@@ -835,6 +945,21 @@ def _connect_layout_actions(
         restore_workspace_action.triggered.connect(
             lambda _checked=False: _apply_default_layout(window)
         )
+    document_tab_action = actions.get("document_mode_tabbed")
+    if document_tab_action is not None:
+        document_tab_action.triggered.connect(
+            lambda _checked=False: _apply_document_presentation_mode(window, "tabs")
+        )
+    document_subwindow_action = actions.get("document_mode_subwindows")
+    if document_subwindow_action is not None:
+        document_subwindow_action.setEnabled(False)
+        document_subwindow_action.setToolTip(
+            "MDI/subwindow document mode is explicitly deferred; tabs remain active."
+        )
+        document_subwindow_action.setStatusTip(
+            "MDI/subwindow document mode is explicitly deferred; tabs remain active."
+        )
+    _apply_document_presentation_mode(window, str(window.property("document_presentation_mode") or "tabs"))
 
     reset_action = actions.get("reset_layout")
     if reset_action is not None:
@@ -1156,6 +1281,86 @@ def _set_expanded_recursive(item: Any, expanded: bool) -> None:
         _set_expanded_recursive(item.child(index), expanded)
 
 
+def _project_tree_watch_directories(
+    tree: Any,
+    *,
+    project_root: str | Path | None,
+    max_dirs: int = 512,
+) -> tuple[str, ...]:
+    """Return a bounded set of project directories for filesystem watching."""
+
+    from .widgets.project_tree import (
+        NODE_KIND_FOLDER,
+        NODE_KIND_PROJECT,
+        artifact_path_from_item,
+        node_kind_from_item,
+        node_relative_path_from_item,
+    )
+
+    root = Path(project_root or Path.cwd()).resolve()
+    directories: set[Path] = {root}
+
+    def add_parent_chain(path: Path) -> None:
+        parent = path if path.is_dir() else path.parent
+        try:
+            current = parent.resolve()
+        except OSError:
+            current = parent.absolute()
+        while True:
+            if not current.exists() or not current.is_dir():
+                break
+            try:
+                current.relative_to(root)
+            except ValueError:
+                break
+            directories.add(current)
+            if current == root or len(directories) >= max_dirs:
+                break
+            current = current.parent
+
+    def walk(item: Any) -> None:
+        node_kind = node_kind_from_item(item)
+        relative = node_relative_path_from_item(item)
+        if node_kind in {NODE_KIND_PROJECT, NODE_KIND_FOLDER} and relative is not None:
+            add_parent_chain(root / relative)
+        path = artifact_path_from_item(item)
+        if path is not None:
+            add_parent_chain(path)
+        for child_index in range(item.childCount()):
+            walk(item.child(child_index))
+
+    top = tree.topLevelItem(0)
+    if top is not None:
+        walk(top)
+    return tuple(str(path) for path in sorted(directories)[:max_dirs])
+
+
+def _apply_document_presentation_mode(window: Any, mode: str) -> None:
+    """Apply the currently supported document presentation mode."""
+
+    from PySide6.QtGui import QAction
+
+    active_mode = "tabs" if mode != "tabs" else mode
+    window.setProperty("document_presentation_mode", active_mode)
+    window.setProperty("document_subwindow_mode_available", False)
+    for object_name in ("experiment_workspace", "model_workspace"):
+        workspace = window.findChild(_qt_widget_class(), object_name)
+        if workspace is not None:
+            workspace.setProperty("document_presentation_mode", active_mode)
+            workspace.setProperty("document_subwindow_mode_available", False)
+    tab_action = window.findChild(QAction, "action_document_mode_tabbed")
+    if tab_action is not None:
+        tab_action.setChecked(True)
+        tab_action.setEnabled(True)
+    subwindow_action = window.findChild(QAction, "action_document_mode_subwindows")
+    if subwindow_action is not None:
+        subwindow_action.setChecked(False)
+        subwindow_action.setEnabled(False)
+    window.statusBar().showMessage(
+        "Document mode: tabs. Subwindow mode is deferred."
+    )
+
+
 def _confirm_close_all_documents(window: Any) -> bool:
     from PySide6.QtWidgets import QTabWidget
 
@@ -1191,6 +1396,10 @@ def _restore_window_layout(window: Any) -> None:
     settings = _layout_settings()
     if settings.value("main_window/layout_version") != _LAYOUT_VERSION:
         _apply_default_layout(window)
+        _apply_document_presentation_mode(
+            window,
+            str(settings.value("main_window/document_presentation_mode", "tabs") or "tabs"),
+        )
         window.setProperty("layout_persistence_enabled", True)
         window.setProperty("layout_restored", False)
         _restore_session_state(window, settings)
@@ -1222,6 +1431,10 @@ def _restore_window_layout(window: Any) -> None:
     tools_visible = settings.value("main_window/tools_visible", False, type=bool)
     if tools is not None:
         tools.setVisible(bool(tools_visible))
+    _apply_document_presentation_mode(
+        window,
+        str(settings.value("main_window/document_presentation_mode", "tabs") or "tabs"),
+    )
     window.setProperty("layout_persistence_enabled", True)
     window.setProperty("layout_restored", restored)
     _restore_session_state(window, settings)
@@ -1252,6 +1465,10 @@ def _save_window_layout(window: Any) -> None:
     if tools is not None:
         settings.setValue("main_window/tools_visible", tools.isVisible())
     settings.setValue("session/mode", str(window.property("active_workbench_mode") or "standard"))
+    settings.setValue(
+        "main_window/document_presentation_mode",
+        str(window.property("document_presentation_mode") or "tabs"),
+    )
     settings.setValue("session/project_root", str(window.property("project_root") or ""))
     settings.setValue("session/active_artifact_path", str(window.property("active_artifact_path") or ""))
     settings.setValue("session/selected_artifact_path", str(window.property("selected_artifact_path") or ""))
@@ -1377,6 +1594,13 @@ def _qt_tree_class() -> Any:
     from PySide6.QtWidgets import QTreeWidget
 
     return QTreeWidget
+
+
+def _qt_widget_class() -> Any:
+    require_qt_runtime()
+    from PySide6.QtWidgets import QWidget
+
+    return QWidget
 
 
 def _qt_dock_class() -> Any:

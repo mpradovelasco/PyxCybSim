@@ -1113,9 +1113,136 @@ Phase 3B.6 execution record, 2026-06-30:
 - Skipped/manual caveats: native right-click context-menu feel, rename/delete confirmation dialogs, real Explorer reveal, real external editor launch, physical Refresh after external deletion, filter-mode discoverability, dirty close dialogs, session restore after real close/reopen, and full manual visual judgment require a human desktop smoke pass.
 - Next gate: run the Phase 3B.6 human native GUI smoke checklist. Do not start Phase 4 until the manual checklist passes and any remaining blocking UX defects are recorded.
 
+### Phase 3B.7 - Final Pre-Phase-4 Usability Closure
+
+Objective: close the remaining manual-validation blockers before Phase 4 by making project-tree refresh/delete behavior reliable, enforcing Inspector read-only semantics, and making workspace document presentation mode explicit.
+
+Entry context: manual validation after Phase 3B.6 found that external filesystem changes are not reflected reliably, Refresh can feel blocking, Delete/Supr is missing, internal file operations need immediate tree refresh, Inspector editability is too permissive, and tab/subwindow presentation mode is not clearly implemented or deferred.
+
+Required visible behavior:
+
+- Project tree reflects external create/delete/rename changes through a lightweight debounced watcher where available, plus a reliable manual Refresh.
+- Refresh preserves expanded/selected tree state where practical and must not require collapse/expand hacks.
+- Refresh should avoid repeated synchronous rebuilds that freeze the UI; watcher-driven refresh must be debounced and limitations must be visible through Messages/status properties.
+- Delete/Supr on a selected file opens a clear confirmation dialog with the full path, file/folder distinction, and an explicit generated/protected warning when applicable.
+- Confirmed delete removes only the selected file and refreshes the tree; cancel leaves the file untouched.
+- Rename/delete/detach/save-as style internal file operations refresh the tree automatically and restore selection when practical.
+- Any file opened in the Inspector is read-only. Editing belongs to Experiment/Model workspaces or explicit external editing, never the Inspector.
+- Experiment and Model document presentation mode defaults to tabs. Subwindow/MDI mode may be deferred, but then the View menu must state that clearly and not pretend it works.
+- The selected document presentation mode, at minimum tab mode, is persisted safely.
+- No scientific/runtime action is triggered merely by selecting, opening, refreshing, deleting, restoring, or watching files.
+
+Likely editable files:
+
+- `gui/pyxcybsim_workbench/main_window.py`
+- `gui/pyxcybsim_workbench/actions.py`
+- `gui/pyxcybsim_workbench/widgets/project_tree.py`
+- `gui/pyxcybsim_workbench/widgets/source_editor.py`
+- `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
+- `gui/pyxcybsim_workbench/widgets/model_workspace.py`
+- `gui/pyxcybsim_workbench/services/file_operation_service.py`
+- focused tests under `tests/gui/`
+- this backlog for the Phase 3B.7 execution record
+
+Validation commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/services/file_operation_service.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+```
+
+Manual UX acceptance checklist:
+
+- Creating a file externally becomes visible after automatic/debounced refresh or a reliable manual Refresh.
+- Deleting a file externally is reflected after refresh without collapse/expand hacks.
+- Refresh does not freeze the GUI for several seconds.
+- Selected/expanded tree state is preserved where practical.
+- Delete/Supr on a selected file opens a clear confirmation dialog.
+- Confirmed delete removes the file and refreshes the tree; cancel leaves it untouched.
+- Generated/protected artifacts show an explicit delete warning.
+- Inspector opens all files read-only.
+- Files can still be explicitly opened in Experiment or Model workspace for editing according to policy.
+- Experiment/Model presentation mode is tab mode by default; subwindow mode is either real or explicitly deferred with a clear tooltip/status.
+- Presentation mode state persists safely.
+- Close is clean.
+- No scientific/runtime action is triggered merely by selecting/opening/refreshing/watching files.
+
+Ready-to-use Phase 3B.7 prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/guia_prompt_files_copilot_codex.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 3B.7 of the PyxCybSim Workbench UX stabilization: final pre-Phase-4 usability closure.
+
+Task classification:
+Blocking GUI/UX stabilization in the Workbench tooling layer only.
+
+Constraints:
+- Do not change core scientific code or semantics.
+- Do not execute simulations, notebooks, generation, external runtimes, R/PKNCA, Modelica/FMU, or LLM calls merely by selecting/opening/refreshing/watching files.
+- Do not import arbitrary project Python modules.
+- Do not edit generated artifacts directly.
+- Do not add heavy dependencies.
+- Keep widgets as orchestration/inspection adapters over services/viewmodels.
+- Preserve the optional PySide6 runtime boundary.
+- Do not proceed to Phase 4.
+
+Implementation requirements:
+1. Audit current Project tree refresh, filtering, selection preservation, context-menu/delete behavior, Inspector opening, and document-mode actions.
+2. Implement lightweight debounced refresh, using `QFileSystemWatcher` if reliable and available; keep manual Refresh robust and document watcher limitations through Messages/status properties.
+3. Preserve expanded/selected state across refresh where practical and refresh after internal rename/delete/detach/save-as operations.
+4. Add Delete/Supr behavior for the selected file with a professional confirmation dialog and explicit generated/protected warning.
+5. Enforce Inspector read-only policy for all files opened in the lower-right Inspector tab.
+6. Make Experiment/Model document presentation mode explicit: tabs are real/default/persisted; subwindow mode is real or clearly disabled/deferred.
+7. Update focused tests and record the Phase 3B.7 execution result in this backlog.
+
+Validation:
+Run focused tests:
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py
+
+Run installed command help:
+
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+
+Run static hygiene:
+
+git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/services/file_operation_service.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Completion:
+Report root cause of stale/frozen tree refresh, refresh strategy, delete key behavior and safety policy, Inspector read-only enforcement, tab/subwindow mode behavior, files inspected, files changed, tests and exit codes, installed help result, manual UX acceptance result or explicit statement that only programmatic smoke was possible, remaining blockers before Phase 4, and confirmation that execution stopped after Phase 3B.7.
+```
+
+Phase 3B.7 execution record, 2026-06-30:
+
+- Status: implemented programmatically; native human UX acceptance remains mandatory before Phase 4.
+- Root causes addressed: Refresh still rebuilt the tree synchronously on every trigger with no debounce/watch strategy; Delete existed only as a context-menu action; delete confirmation did not expose source-protection context; the Inspector reused editable editor plans; document-mode actions were disabled placeholders without persisted state.
+- Files changed: `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/actions.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_source_status.py`, and this backlog.
+- Implementation summary: added a bounded `QFileSystemWatcher` over visible project folders/artifact parents with a debounced refresh timer; kept manual/internal refresh immediate but disabled tree updates during rebuild and preserved expansion/selection where practical; added Delete/Supr keyboard handling for selected file artifacts; replaced the delete prompt with a path/type/status confirmation dialog and explicit generated/protected warning; refreshed after internal rename/delete/detach operations; forced all lower-right Inspector openings through a read-only source-editor plan; made document presentation mode explicit as persisted tab mode and marked subwindow/MDI mode clearly deferred/disabled.
+- Preserved contracts: selecting, opening, refreshing, watching, deleting, or restoring files does not validate, lower, execute, generate, run notebooks, import arbitrary project Python, launch Modelica/FMU, call R/PKNCA, or call LLM providers. Generated/protected artifacts are still not edited directly.
+- Validation:
+  - `python -m py_compile gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/services/file_operation_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 0.
+  - Import-origin check: first restricted sandbox attempt failed with Windows `conda.exe` access denied; managed-escalation rerun of `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"`: exit code 0.
+  - Focused tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 0; log `notes/agent-runs/2026-06-30/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_175105.log`.
+  - Installed command help: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
+- Programmatic smoke evidence: focused tests verify the watcher/debounce properties, delete shortcut wiring, manual refresh visibility for an externally created file, Inspector read-only override even when Advanced mode would otherwise allow Python editing, explicit tab document mode, deferred subwindow action state, and source-editor read-only plan override.
+- Skipped/manual caveats: native filesystem watcher behavior, perceived Refresh freeze duration on the full project, Delete/Supr confirmation appearance and cancel/confirm behavior, generated/protected delete warning copy, external deletion/rename observation, close/reopen presentation-mode persistence, and clean native close require a human desktop smoke pass.
+- Next gate: run the Phase 3B.7 human native GUI smoke checklist. Do not start Phase 4 until the manual checklist passes and any remaining blocking UX defects are recorded.
+
 ### Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows
 
-Entry gate: start only after Phase 3B.6 human UX acceptance passes.
+Entry gate: start only after Phase 3B.7 human UX acceptance passes.
 
 Objective: consolidate the now-partial context-menu, external-open, workspace-routing, diagnostics, and focus/action systems into a coherent Workbench command layer.
 
@@ -1207,7 +1334,7 @@ Read-only context files:
 - tests/gui/test_workbench_project_service.py
 
 Implementation requirements:
-1. Verify that Phase 3B.6 human acceptance passed; if not, stop and record Phase 4 as blocked.
+1. Verify that Phase 3B.7 human acceptance passed; if not, stop and record Phase 4 as blocked.
 2. Centralize role-aware action eligibility for root, folder, editable source, generated artifact, detached artifact, output artifact, external artifact, notebook, Python module, and unknown artifact nodes.
 3. Make File menu, workflow menus, toolbar/workspace buttons, and project-tree context menu share the same eligibility, source-protection, and diagnostics policy.
 4. Ensure external open, reveal-in-Explorer, copy path, refresh, rename, delete, detach, and open-in-workspace actions report results in lower-right Messages/Diagnostics.
@@ -1277,14 +1404,14 @@ git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workben
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 3B.6 human native GUI smoke checklist** first.
+Run the **Phase 3B.7 human native GUI smoke checklist** first.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Phase 3B.6 is implemented programmatically, but Phase 4 must not start until human manual UX acceptance passes. If the checklist passes, the next implementation phase is **Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows** using the ready-to-use Phase 4 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 3B.7 is implemented programmatically, but Phase 4 must not start until human manual UX acceptance passes. If the checklist passes, the next implementation phase is **Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows** using the ready-to-use Phase 4 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

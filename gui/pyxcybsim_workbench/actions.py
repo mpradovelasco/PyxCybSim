@@ -148,24 +148,26 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         tooltip="Restore the standard Experiment/Model/Monitor proportions.",
     )
     view_menu.addSeparator()
-    _add_action(
+    tabbed_mode_action = _add_action(
         actions,
         view_menu,
         window,
         key="document_mode_tabbed",
         text="Document Mode: Tabs",
-        enabled=False,
-        tooltip="Tabbed document mode is active in this phase.",
+        tooltip="Tabbed document mode is active and persisted.",
     )
-    _add_action(
+    tabbed_mode_action.setCheckable(True)
+    tabbed_mode_action.setChecked(True)
+    subwindow_mode_action = _add_action(
         actions,
         view_menu,
         window,
         key="document_mode_subwindows",
         text="Document Mode: Subwindows",
         enabled=False,
-        tooltip="MDI/subwindow document mode is deferred.",
+        tooltip="MDI/subwindow document mode is deferred; tab mode remains active.",
     )
+    subwindow_mode_action.setCheckable(True)
     view_menu.addSeparator()
     view_menu.addAction(reset_layout_action)
 

@@ -43,6 +43,22 @@ def _run_import_boundary_probe(code: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _tree_contains_relative_path(tree: object, relative_path: str) -> bool:
+    from gui.pyxcybsim_workbench.widgets.project_tree import NODE_RELATIVE_PATH_ROLE
+
+    root = tree.topLevelItem(0)
+    if root is None:
+        return False
+
+    def walk(item: object) -> bool:
+        value = item.data(0, NODE_RELATIVE_PATH_ROLE)
+        if value == relative_path:
+            return True
+        return any(walk(item.child(index)) for index in range(item.childCount()))
+
+    return walk(root)
+
+
 def test_non_qt_services_import_without_gui_launch() -> None:
     modules = [
         "gui.pyxcybsim_workbench",
@@ -323,9 +339,23 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert lower_tabs.tabText(0) == "Inspector"
         assert tree is not None
         assert tree.property("tree_column_policy") == "interactive_elided"
+        assert tree.property("delete_shortcut_enabled") is True
         assert tools_dock is not None
         assert tools_dock.property("tools_dock_policy") == "floating_only"
         assert tools_dock.isFloating()
+        watcher = getattr(window, "_project_tree_file_watcher", None)
+        assert watcher is not None
+        assert window.property("project_tree_refresh_strategy") == "debounced_filesystem_watcher"
+        assert window.property("project_tree_watched_directory_count") >= 1
+        tabbed_mode = window.findChild(QAction, "action_document_mode_tabbed")
+        subwindow_mode = window.findChild(QAction, "action_document_mode_subwindows")
+        assert tabbed_mode is not None
+        assert tabbed_mode.isEnabled()
+        assert tabbed_mode.isChecked()
+        assert subwindow_mode is not None
+        assert not subwindow_mode.isEnabled()
+        assert window.property("document_presentation_mode") == "tabs"
+        assert window.property("document_subwindow_mode_available") is False
         assert window.findChild(QDockWidget, "project_tree_dock") is None
         assert window.findChild(QDockWidget, "monitor_workspace_dock") is None
         assert window.findChild(QDockWidget, "source_editor_dock") is None
@@ -349,6 +379,51 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         reset_layout.trigger()
         assert tree.columnWidth(0) == 230
         assert project_splitter.sizes()[1] <= 130
+    finally:
+        window.close()
+
+
+def test_main_window_refresh_and_inspector_read_only_policy(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QComboBox, QPushButton, QTabWidget, QTreeWidget
+
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+    experiment_dir = tmp_path / "experiments" / "tutorial"
+    experiment_dir.mkdir(parents=True)
+    scratch = tmp_path / "scratch.py"
+    scratch.write_text("print('hello')\n", encoding="utf-8")
+    settings = WorkbenchSettings.create()
+    window = app.create_workbench_window(settings=settings, project_root=tmp_path)
+
+    try:
+        mode_selector = window.findChild(QComboBox, "workbench_mode_selector")
+        assert mode_selector is not None
+        mode_selector.setCurrentText("advanced")
+        opener = getattr(window, "_open_workbench_artifact_path")
+        opener(scratch, explicit=True)
+        lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
+        assert lower_tabs is not None
+        inspector = lower_tabs.widget(0)
+        assert inspector.property("inspector_read_only_enforced") is True
+        assert not inspector.property("editable_source")
+        assert not inspector.property("save_allowed")
+        assert "Inspector is read-only" in str(inspector.property("read_only_reason"))
+        save = inspector.findChild(QPushButton, "source_editor_save")
+        assert save is not None
+        assert not save.isEnabled()
+
+        external_spec = experiment_dir / "new_external.experimentspec"
+        external_spec.write_text("EXPERIMENT external\n", encoding="utf-8")
+        refresher = getattr(window, "_refresh_project_tree")
+        window.setProperty("last_project_refresh_reason", "test_external_create")
+        refresher()
+        tree = window.findChild(QTreeWidget, "project_tree")
+        assert tree is not None
+        assert _tree_contains_relative_path(tree, "experiments/tutorial/new_external.experimentspec")
+        assert window.property("last_project_refresh_selected_restored") in {True, False}
     finally:
         window.close()
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from dataclasses import replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -471,6 +472,22 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
         )
     layout.addWidget(editor, 1)
     return widget
+
+
+def force_inspector_read_only_plan(plan: SourceEditorPlan) -> SourceEditorPlan:
+    """Return a read-only variant for the lower-right Inspector surface."""
+
+    reason = plan.read_only_reason or "Inspector is read-only; open in a workspace to edit."
+    if plan.editable or plan.save_allowed or plan.notebook_editable:
+        reason = "Inspector is read-only; open in Experiment or Model workspace to edit."
+    return replace(
+        plan,
+        editable=False,
+        read_only_reason=reason,
+        language_assistance_available=False,
+        save_allowed=False,
+        notebook_editable=False,
+    )
 
 
 def can_close_source_widget(widget: Any) -> bool:

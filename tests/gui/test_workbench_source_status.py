@@ -537,6 +537,32 @@ def test_source_opening_plan_previews_unknown_python_without_editing(tmp_path: P
     assert not advanced_plan.read_only_recommended
 
 
+def test_inspector_read_only_plan_overrides_editable_policy(tmp_path: Path) -> None:
+    from gui.pyxcybsim_workbench.widgets.source_editor import (
+        force_inspector_read_only_plan,
+        plan_source_editor,
+    )
+
+    script = tmp_path / "scratch.py"
+    notebook = tmp_path / "analysis.ipynb"
+    script.write_text("print('hello')\n", encoding="utf-8")
+    notebook.write_text('{"nbformat": 4, "metadata": {}, "cells": []}', encoding="utf-8")
+
+    editable_python = plan_source_editor(script, allow_unknown_python_edit=True)
+    editable_notebook = plan_source_editor(notebook)
+    inspector_python = force_inspector_read_only_plan(editable_python)
+    inspector_notebook = force_inspector_read_only_plan(editable_notebook)
+
+    assert editable_python.editable
+    assert editable_notebook.notebook_editable
+    assert not inspector_python.editable
+    assert not inspector_python.save_allowed
+    assert "Inspector is read-only" in inspector_python.read_only_reason
+    assert not inspector_notebook.editable
+    assert not inspector_notebook.notebook_editable
+    assert not inspector_notebook.save_allowed
+
+
 def test_project_tree_rows_preserve_artifact_status_labels(tmp_path: Path) -> None:
     spec = tmp_path / "case.experimentspec"
     runner = tmp_path / "case.py"

@@ -219,10 +219,10 @@ def create_project_tree(
     tree.setTextElideMode(Qt.TextElideMode.ElideMiddle)
     tree.setIndentation(16)
     tree.setUniformRowHeights(True)
-    tree.header().setStretchLastSection(False)
-    tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-    tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-    tree.header().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+    tree.setAnimated(False)
+    tree.setMinimumWidth(220)
+    tree.setProperty("tree_column_policy", "interactive_elided")
+    configure_project_tree_columns(tree)
     tree.setProperty("show_all_project_files", show_all)
     ui_config = load_workbench_ui_config(project_root)
     tree.setProperty("workbench_ui_config_diagnostics", tuple(ui_config.diagnostics))
@@ -235,6 +235,30 @@ def create_project_tree(
     )
     tree.itemDoubleClicked.connect(lambda item, _column: _toggle_expandable_item(item))
     return tree
+
+
+def configure_project_tree_columns(tree: Any) -> None:
+    """Configure tree columns for stable user-controlled sizing."""
+
+    require_qt_runtime()
+    from PySide6.QtWidgets import QHeaderView
+
+    header = tree.header()
+    header.setStretchLastSection(False)
+    header.setSectionsMovable(False)
+    header.setMinimumSectionSize(48)
+    for column in range(tree.columnCount()):
+        header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+    reset_project_tree_column_widths(tree)
+
+
+def reset_project_tree_column_widths(tree: Any) -> None:
+    """Restore stable default project-tree column widths."""
+
+    widths = (230, 108, 96)
+    for column, width in enumerate(widths):
+        if column < tree.columnCount():
+            tree.setColumnWidth(column, width)
 
 
 def populate_project_tree(

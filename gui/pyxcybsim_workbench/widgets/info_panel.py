@@ -69,12 +69,14 @@ def create_info_panel_widget(plan: InfoPanelPlan | None = None) -> Any:
     )
     require_qt_runtime()
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QLabel, QFormLayout, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QFormLayout, QSizePolicy, QVBoxLayout, QWidget
 
     widget = QWidget()
     widget.setObjectName("selection_info_panel")
     widget.setProperty("selected_path", active_plan.path_text)
     widget.setProperty("selected_kind", active_plan.kind_text)
+    widget.setMinimumHeight(78)
+    widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
     layout.setSpacing(5)

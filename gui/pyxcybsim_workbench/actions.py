@@ -113,6 +113,7 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     _add_checkable_action(actions, view_menu, window, key="view_model_workspace", text="Model Workspace")
     _add_checkable_action(actions, view_menu, window, key="view_monitor", text="Monitor")
     _add_checkable_action(actions, view_menu, window, key="view_source_inspector", text="Source/Inspector")
+    _add_checkable_action(actions, view_menu, window, key="view_tools", text="Tools")
     view_menu.addSeparator()
     _add_action(
         actions,
@@ -136,7 +137,7 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         window,
         key="maximize_monitor",
         text="Maximize Monitor",
-        tooltip="Float and enlarge the Monitor dock.",
+        tooltip="Give the Monitor panel more horizontal space.",
     )
     _add_action(
         actions,

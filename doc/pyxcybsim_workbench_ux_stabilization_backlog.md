@@ -817,6 +817,38 @@ Phase 3B.3 execution record, 2026-06-30:
 - Skipped/manual caveats: physical native right-click context-menu inspection, freehand splitter resizing, taskbar icon visibility, real human visual polish judgment, detached `.py`, output artifacts, and close/reopen layout persistence still require a human GUI smoke pass in the user's environment.
 - Next gate: run the Phase 3B.3 human native GUI smoke checklist. Do not start Phase 4 until that pass confirms the context menu, resizing ergonomics, layout persistence, detached/output artifact behavior when available, and no scientific/runtime action on selection/open.
 
+### Phase 3B.4 - Blocking Layout, Docking, Resizing, Opening, and Editor Usability Fix
+
+Objective: fix the blocking usability defects found after Phase 3B.3 before any later UX phase or Phase 4 work proceeds.
+
+Acceptance criteria:
+
+- Project tree width and columns remain user-controllable; clicking files does not auto-resize, shift, or lock the tree.
+- Main layout uses stable resizable splitters without overlapping panels or dock/splitter conflicts.
+- Lower-left selected-item info remains compact under the Project tree; lower-right tabs remain separate from the tree and workspaces.
+- Experiment, Model, and Monitor opened documents are tabbed and closable.
+- Tools has a deterministic dock/floating policy with a stable View menu action.
+- `Open externally` launches through a controlled service adapter or reports an actionable failure.
+- Generated notebooks and generated scripts remain protected; generated notebooks offer detached copy before editing; ordinary/detached notebooks are externally editable.
+- Experiment Builder placeholder tabs are not shown as confusing active documents.
+- Focus/action state follows the active document where practical and never executes scientific/runtime workflows on selection/open.
+
+Phase 3B.4 execution record, 2026-06-30:
+
+- Status: implemented programmatically; native human UX acceptance remains required before Phase 4.
+- Root causes addressed: prior `QDockWidget`-heavy layout plus persisted `QMainWindow.saveState()` could restore locked or overlapping geometry; tree columns used automatic stretch/resize modes; Tools was a floating dock with broad docking permissions; workspace document tabs lacked close behavior; external-open only planned command argv and never launched; notebook policy over-protected ordinary/detached notebooks.
+- Files changed: `gui/pyxcybsim_workbench/actions.py`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/services/external_editor_service.py`, `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`, `gui/pyxcybsim_workbench/widgets/info_panel.py`, `gui/pyxcybsim_workbench/widgets/model_workspace.py`, `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`, `gui/pyxcybsim_workbench/widgets/project_tree.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `tests/gui/test_workbench_external_editor_service.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_project_service.py`, `tests/gui/test_workbench_source_status.py`, and this backlog.
+- Implementation summary: replaced the primary shell layout with a splitter-first central layout; stopped restoring stale `QMainWindow` dock state; versioned/sanitized layout persistence for geometry, splitter states, tree header state, lower tab selection, and Tools visibility; made Project tree columns interactive/elided with resettable default widths; made lower-left info compact; kept lower-right Inspector/Messages/Diagnostics/Execution/Tools/DB/Terminal tabs separate; made Experiment/Model/Monitor document tabs closable; removed confusing builder placeholder tabs from Experiment; made Tools floating-only and hidden by default; implemented controlled external-editor launch and diagnostic result handling; added detached-copy service support for generated artifacts; treated ordinary/detached notebooks as externally editable while keeping generated notebooks read-only until detached.
+- Preserved contracts: selecting/opening files does not validate, lower, execute, generate, run notebooks, import arbitrary project Python, launch Modelica/FMU, call R/PKNCA, or call LLM providers. Generated artifacts are not edited in place; detachment copies the artifact to a user-owned `__detached` file.
+- Validation:
+  - `python -m py_compile gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/services/external_editor_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 0.
+  - Import-origin check: first restricted sandbox attempt failed with Windows `conda.exe` access denied; managed-escalation rerun of `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"`: exit code 0.
+  - Focused tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: exit code 0; log `notes/agent-runs/2026-06-30/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_114303.log`.
+  - Installed command help: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
+- Programmatic smoke evidence: offscreen Qt tests verified splitter-first layout, absence of old Project/Monitor/Source docks, floating-only Tools policy, resettable tree column widths, interactive/elided tree column policy, compact project/info splitter reset, and closable Experiment/Model document tabs.
+- Skipped/manual caveats: physical native splitter dragging, tree click/column resizing feel, no-overlap visual inspection, actual VS Code/Jupyter external launch, generated notebook detach via context menu, ordinary notebook external editing, close/reopen layout persistence, taskbar icon, and clean native close still require a human smoke pass in the user's desktop environment.
+- Next gate: run the Phase 3B.4 human native GUI smoke checklist. Do not start Phase 4 until the blocking layout/resizing/opening/document-close/external-open acceptance items pass.
+
 ### Phase 4 - Context Menus and External Open UX
 
 Objective: add role-aware context menus and make external-open planning visible and safe.

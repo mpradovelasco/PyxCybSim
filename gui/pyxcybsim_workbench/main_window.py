@@ -8,11 +8,14 @@ from typing import Any
 from .actions import install_default_actions
 from .app import require_qt_runtime
 from .docking import create_dock_widget
-from .services.external_editor_service import build_external_editor_artifact_request
+from .services.external_editor_service import (
+    create_detached_copy,
+    launch_external_editor_artifact,
+)
 from .settings import WorkbenchSettings
 
 
-_LAYOUT_VERSION = "phase3b3-v1"
+_LAYOUT_VERSION = "phase3b4-v1"
 
 
 def create_main_window(
@@ -20,7 +23,7 @@ def create_main_window(
     settings: WorkbenchSettings | None = None,
     project_root: str | Path | None = None,
 ) -> Any:
-    """Create the first Workbench shell with the agreed dock layout."""
+    """Create the Workbench shell with a stable splitter-first layout."""
 
     active_settings = settings or WorkbenchSettings()
     require_qt_runtime()
@@ -33,9 +36,7 @@ def create_main_window(
     from .widgets.mode_banner import create_mode_banner
     from .widgets.model_workspace import create_model_workspace
     from .widgets.monitor_workspace import create_monitor_workspace
-    from .widgets.project_tree import (
-        create_project_tree,
-    )
+    from .widgets.project_tree import create_project_tree
 
     class WorkbenchMainWindow(QMainWindow):
         def closeEvent(self, event: Any) -> None:  # noqa: N802 - Qt API
@@ -45,7 +46,7 @@ def create_main_window(
     window = WorkbenchMainWindow()
     window.setObjectName("pyxcybsim_workbench_main_window")
     window.setWindowTitle("PyxCybSim Workbench")
-    window.resize(1280, 820)
+    window.resize(1320, 840)
     icon_path = Path(__file__).resolve().parent / "resources" / "pyxcybsim.ico"
     if icon_path.exists():
         window.setWindowIcon(QIcon(str(icon_path)))
@@ -54,76 +55,91 @@ def create_main_window(
     shell = QWidget()
     shell.setObjectName("workbench_central_shell")
     shell_layout = QVBoxLayout(shell)
-    shell_layout.setContentsMargins(8, 8, 8, 8)
-    shell_layout.setSpacing(6)
-
-    workspace_splitter = QSplitter(Qt.Orientation.Vertical)
-    workspace_splitter.setObjectName("experiment_model_splitter")
-    experiment_workspace = create_experiment_workspace()
-    model_workspace = create_model_workspace()
-    window._experiment_workspace_widget = experiment_workspace
-    window._model_workspace_widget = model_workspace
-    workspace_splitter.addWidget(experiment_workspace)
-    workspace_splitter.addWidget(model_workspace)
-    workspace_splitter.setStretchFactor(0, 3)
-    workspace_splitter.setStretchFactor(1, 2)
-    shell_layout.addWidget(workspace_splitter, 1)
-    window.setCentralWidget(shell)
+    shell_layout.setContentsMargins(6, 6, 6, 6)
+    shell_layout.setSpacing(0)
 
     project_tree = create_project_tree(project_root=project_root)
     info_panel = create_info_panel_widget()
     project_panel = QSplitter(Qt.Orientation.Vertical)
     project_panel.setObjectName("project_info_splitter")
+    project_panel.setChildrenCollapsible(False)
     project_panel.addWidget(project_tree)
     project_panel.addWidget(info_panel)
-    project_panel.setStretchFactor(0, 4)
-    project_panel.setStretchFactor(1, 1)
+    project_panel.setStretchFactor(0, 1)
+    project_panel.setStretchFactor(1, 0)
+    project_panel.setMinimumWidth(230)
     window._selection_info_panel = info_panel
-    project_dock = create_dock_widget(
-        "Project",
-        project_panel,
-        object_name="project_tree_dock",
-    )
-    monitor_dock = create_dock_widget(
-        "Monitor",
-        create_monitor_workspace(),
-        object_name="monitor_workspace_dock",
-    )
-    source_dock = create_dock_widget(
-        "Info / Messages",
-        _create_lower_tab_panel(),
-        object_name="source_editor_dock",
-        floating=False,
-    )
+
+    experiment_workspace = create_experiment_workspace()
+    model_workspace = create_model_workspace()
+    window._experiment_workspace_widget = experiment_workspace
+    window._model_workspace_widget = model_workspace
+    workspace_splitter = QSplitter(Qt.Orientation.Vertical)
+    workspace_splitter.setObjectName("experiment_model_splitter")
+    workspace_splitter.setChildrenCollapsible(False)
+    workspace_splitter.addWidget(experiment_workspace)
+    workspace_splitter.addWidget(model_workspace)
+    workspace_splitter.setStretchFactor(0, 3)
+    workspace_splitter.setStretchFactor(1, 2)
+
+    lower_tabs = _create_lower_tab_panel()
+    center_splitter = QSplitter(Qt.Orientation.Vertical)
+    center_splitter.setObjectName("center_workspace_splitter")
+    center_splitter.setChildrenCollapsible(False)
+    center_splitter.addWidget(workspace_splitter)
+    center_splitter.addWidget(lower_tabs)
+    center_splitter.setStretchFactor(0, 1)
+    center_splitter.setStretchFactor(1, 0)
+    center_splitter.setMinimumWidth(420)
+
+    monitor_workspace = create_monitor_workspace()
+    monitor_workspace.setMinimumWidth(220)
+    window._monitor_workspace_widget = monitor_workspace
+
+    root_splitter = QSplitter(Qt.Orientation.Horizontal)
+    root_splitter.setObjectName("workbench_root_splitter")
+    root_splitter.setChildrenCollapsible(False)
+    root_splitter.addWidget(project_panel)
+    root_splitter.addWidget(center_splitter)
+    root_splitter.addWidget(monitor_workspace)
+    root_splitter.setStretchFactor(0, 0)
+    root_splitter.setStretchFactor(1, 1)
+    root_splitter.setStretchFactor(2, 0)
+    shell_layout.addWidget(root_splitter, 1)
+    window.setCentralWidget(shell)
+
     tools_dock = create_dock_widget(
         "Tools",
         _create_tools_placeholder(),
         object_name="tools_placeholder_dock",
         floating=True,
     )
-    window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, project_dock)
-    window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, monitor_dock)
-    window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, source_dock)
-    window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, tools_dock)
+    tools_dock.hide()
+    window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, tools_dock)
+    tools_dock.setAllowedAreas(_no_dock_widget_area(Qt))
     tools_dock.setFloating(True)
+    tools_dock.setProperty("tools_dock_policy", "floating_only")
     window.statusBar().addPermanentWidget(create_mode_banner(settings=active_settings))
 
     actions = install_default_actions(window)
     _connect_layout_actions(
         actions=actions,
         window=window,
+        root_splitter=root_splitter,
+        center_splitter=center_splitter,
         workspace_splitter=workspace_splitter,
         project_info_splitter=project_panel,
-        project_dock=project_dock,
-        monitor_dock=monitor_dock,
-        source_dock=source_dock,
+        project_panel=project_panel,
+        monitor_panel=monitor_workspace,
+        lower_tabs=lower_tabs,
         tools_dock=tools_dock,
+        project_tree=project_tree,
     )
     _connect_declarative_creation_actions(actions=actions, window=window)
     _connect_project_tree_selection(
         tree=project_tree,
-        source_dock=source_dock,
-        monitor_dock=monitor_dock,
+        inspector_tabs=lower_tabs,
+        monitor_panel=monitor_workspace,
         workspace_splitter=workspace_splitter,
         info_panel=info_panel,
         actions=actions,
@@ -131,7 +147,8 @@ def create_main_window(
         project_root=project_root,
         window=window,
     )
-    _restore_window_layout(window, workspace_splitter)
+    _connect_workspace_focus_actions(window=window, actions=actions)
+    _restore_window_layout(window)
     window.statusBar().showMessage(f"{active_settings.mode.value} mode")
     return window
 
@@ -146,6 +163,10 @@ def _create_tools_placeholder() -> Any:
     layout.setContentsMargins(8, 8, 8, 8)
     label = QLabel("Tools")
     label.setObjectName("tools_placeholder_label")
+    label.setWordWrap(True)
+    label.setText(
+        "Floating-only tool surface. Builder, database, and terminal tools are deferred."
+    )
     layout.addWidget(label)
     layout.addStretch(1)
     return widget
@@ -156,24 +177,26 @@ def _workbench_stylesheet() -> str:
 QMainWindow {
     background: #f6f8fa;
 }
-QDockWidget {
-    titlebar-close-icon: none;
-    titlebar-normal-icon: none;
-}
-QDockWidget::title {
-    background: #edf2f7;
-    border: 1px solid #cbd5e0;
-    padding: 4px 6px;
-    font-weight: 600;
-}
 QSplitter::handle {
-    background: #cbd5e0;
+    background: #aeb9c6;
+}
+QSplitter::handle:hover {
+    background: #718096;
 }
 QSplitter::handle:horizontal {
-    width: 5px;
+    width: 6px;
 }
 QSplitter::handle:vertical {
-    height: 5px;
+    height: 6px;
+}
+QTreeWidget {
+    background: #ffffff;
+    border: 1px solid #cbd5e0;
+}
+QHeaderView::section {
+    background: #edf2f7;
+    border: 1px solid #cbd5e0;
+    padding: 3px 5px;
 }
 QTabWidget::pane {
     border: 1px solid #cbd5e0;
@@ -206,11 +229,13 @@ def _create_lower_tab_panel() -> Any:
     tabs = QTabWidget()
     tabs.setObjectName("lower_right_tabs")
     tabs.setDocumentMode(True)
+    tabs.setMinimumHeight(115)
     for name, text, enabled in (
-        ("Inspector", "Double-click an artifact to inspect it here when it is not routed to a workspace.", True),
+        ("Inspector", "Double-click a source-inspector artifact to inspect it here.", True),
         ("Messages", "Workbench messages will appear here.", True),
-        ("Diagnostics", "Validation and diagnostic summaries are shown here when explicitly requested.", True),
-        ("Execution", "Execution messages are not wired in this stabilization phase.", True),
+        ("Diagnostics", "Validation and diagnostics are shown here when explicitly requested.", True),
+        ("Execution", "Execution messages are deferred in this stabilization phase.", True),
+        ("Tools", "Tool surfaces are exposed through the floating Tools panel for now.", True),
         ("DB Preview", "Database preview is deferred.", False),
         ("Terminal", "Terminal access is deferred.", False),
     ):
@@ -222,24 +247,37 @@ def _create_lower_tab_panel() -> Any:
     return tabs
 
 
-def _set_inspector_widget(source_dock: Any, widget: Any, title: str) -> None:
+def _set_inspector_widget(inspector_tabs: Any, widget: Any, title: str) -> None:
     from PySide6.QtWidgets import QTabWidget
 
-    tabs = source_dock.widget()
-    if not isinstance(tabs, QTabWidget):
-        source_dock.setWidget(widget)
+    if not isinstance(inspector_tabs, QTabWidget):
         return
-    tabs.removeTab(0)
-    tabs.insertTab(0, widget, "Inspector")
-    tabs.setTabToolTip(0, title)
-    tabs.setCurrentIndex(0)
+    inspector_tabs.removeTab(0)
+    inspector_tabs.insertTab(0, widget, "Inspector")
+    inspector_tabs.setTabToolTip(0, title)
+    inspector_tabs.setCurrentIndex(0)
+
+
+def _set_lower_tab_text(tabs: Any, tab_name: str, text: str) -> None:
+    from PySide6.QtWidgets import QLabel, QTabWidget
+
+    if not isinstance(tabs, QTabWidget):
+        return
+    for index in range(tabs.count()):
+        if tabs.tabText(index) != tab_name:
+            continue
+        widget = tabs.widget(index)
+        if isinstance(widget, QLabel):
+            widget.setText(text)
+        tabs.setCurrentIndex(index)
+        return
 
 
 def _connect_project_tree_selection(
     *,
     tree: Any,
-    source_dock: Any,
-    monitor_dock: Any,
+    inspector_tabs: Any,
+    monitor_panel: Any,
     workspace_splitter: Any,
     info_panel: Any,
     actions: dict[str, Any],
@@ -247,31 +285,28 @@ def _connect_project_tree_selection(
     project_root: str | Path | None,
     window: Any,
 ) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QMenu
+
+    from .services.artifact_registry import ArtifactKind
+    from .services.workspace_routing import WorkspaceTarget, plan_workspace_opening
+    from .widgets.experiment_workspace import add_experiment_document
+    from .widgets.info_panel import create_info_panel_widget, plan_info_for_selection
+    from .widgets.model_workspace import add_model_document
+    from .widgets.monitor_workspace import add_monitor_document
     from .widgets.project_tree import (
         NODE_KIND_FOLDER,
         NODE_KIND_PROJECT,
         SOURCE_STATUS_ROLE,
         artifact_path_from_item,
+        expanded_relative_paths,
         node_kind_from_item,
         node_relative_path_from_item,
-        expanded_relative_paths,
         populate_project_tree,
         restore_expanded_relative_paths,
         select_relative_path,
     )
-    from .services.artifact_registry import ArtifactKind
-    from .services.workspace_routing import WorkspaceTarget, plan_workspace_opening
-    from .widgets.experiment_workspace import (
-        ExperimentWorkspacePlan,
-        add_experiment_document,
-        create_experiment_workspace,
-    )
-    from .widgets.info_panel import create_info_panel_widget, plan_info_for_selection
-    from .widgets.model_workspace import ModelWorkspacePlan, add_model_document, create_model_workspace
-    from .widgets.monitor_workspace import add_monitor_document, create_monitor_artifact_workspace
     from .widgets.source_editor import create_source_editor_widget
-    from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QMenu
 
     open_external_action = actions.get("open_external")
     show_all = bool(tree.property("show_all_project_files"))
@@ -290,6 +325,7 @@ def _connect_project_tree_selection(
         parent = current_panel.parent()
         if parent is not None and hasattr(parent, "replaceWidget"):
             parent.replaceWidget(parent.indexOf(current_panel), new_panel)
+            parent.setSizes([620, 110])
         window._selection_info_panel = new_panel
 
     def show_non_artifact_status(item: Any) -> None:
@@ -315,10 +351,19 @@ def _connect_project_tree_selection(
         if kind == NODE_KIND_PROJECT:
             window.statusBar().showMessage("Project selected")
         elif kind == NODE_KIND_FOLDER:
-            label = "" if relative_path is None else relative_path.as_posix()
-            window.statusBar().showMessage(f"Folder selected: {label}")
+            folder = "" if relative_path is None else relative_path.as_posix()
+            window.statusBar().showMessage(f"Folder selected: {folder}")
         else:
             window.statusBar().showMessage("No artifact selected")
+
+    def set_active_artifact(path: Path, target: Any, kind: Any) -> None:
+        if open_external_action is not None:
+            open_external_action.setEnabled(True)
+            open_external_action.setData(str(path))
+        _update_active_workflow_actions(actions, target=target, artifact_kind=kind)
+        window.setProperty("active_workspace_target", getattr(target, "value", str(target)))
+        window.setProperty("active_artifact_kind", getattr(kind, "value", str(kind)))
+        window.setProperty("active_artifact_path", str(path))
 
     def open_artifact_path(
         path: Path,
@@ -331,46 +376,26 @@ def _connect_project_tree_selection(
         target = workspace_plan.target if force_target is None else force_target
         if target is WorkspaceTarget.EXPERIMENT:
             experiment_widget = getattr(window, "_experiment_workspace_widget", None)
-            if experiment_widget is None or add_experiment_document(experiment_widget, source_plan) is None:
-                experiment_widget = create_experiment_workspace(
-                    ExperimentWorkspacePlan(source_plan, workspace_plan.message)
-                )
-                workspace_splitter.replaceWidget(0, experiment_widget)
-                window._experiment_workspace_widget = experiment_widget
+            if experiment_widget is not None:
+                add_experiment_document(experiment_widget, source_plan)
             workspace_splitter.setSizes([3, 1])
-            window.setProperty("active_experiment_source_path", str(path))
         elif target is WorkspaceTarget.MODEL:
             model_widget = getattr(window, "_model_workspace_widget", None)
-            if model_widget is None or add_model_document(model_widget, source_plan) is None:
-                model_widget = create_model_workspace(ModelWorkspacePlan(source_plan, workspace_plan.message))
-                workspace_splitter.replaceWidget(1, model_widget)
-                window._model_workspace_widget = model_widget
+            if model_widget is not None:
+                add_model_document(model_widget, source_plan)
             workspace_splitter.setSizes([1, 3])
-            window.setProperty("active_model_source_path", str(path))
         elif target is WorkspaceTarget.MONITOR:
-            monitor_widget = monitor_dock.widget()
-            if monitor_widget is None or add_monitor_document(monitor_widget, source_plan) is None:
-                monitor_dock.setWidget(create_monitor_artifact_workspace(source_plan))
-            monitor_dock.show()
-            monitor_dock.raise_()
+            add_monitor_document(monitor_panel, source_plan)
+            monitor_panel.show()
         else:
-            _set_inspector_widget(
-                source_dock,
-                create_source_editor_widget(source_plan.editor_plan),
-                path.name,
-            )
-            source_dock.setWindowTitle(("Source/Inspector - " if explicit else "Preview - ") + path.name)
-            source_dock.show()
+            editor = create_source_editor_widget(source_plan.editor_plan)
+            editor.setProperty("artifact_kind", source_plan.artifact_kind.value)
+            editor.setProperty("workspace_target", target.value)
+            _set_inspector_widget(inspector_tabs, editor, path.name)
+            inspector_tabs.show()
             if explicit:
-                source_dock.raise_()
-                source_dock.setFocus()
-        if open_external_action is not None:
-            open_external_action.setEnabled(True)
-            open_external_action.setData(str(path))
-        _update_active_workflow_actions(actions, target=target, artifact_kind=source_plan.artifact_kind)
-        window.setProperty("active_workspace_target", target.value)
-        window.setProperty("active_artifact_kind", source_plan.artifact_kind.value)
-        window.setProperty("active_artifact_path", str(path))
+                inspector_tabs.setFocus()
+        set_active_artifact(path, target, source_plan.artifact_kind)
         window.setProperty("last_workspace_opening_target", target.value)
         window.setProperty("last_source_opening_default_target", source_plan.default_target.value)
         window.setProperty("last_source_opening_read_only_recommended", source_plan.read_only_recommended)
@@ -401,15 +426,8 @@ def _connect_project_tree_selection(
                 project_root=project_root,
             )
         )
-        if open_external_action is not None:
-            open_external_action.setEnabled(True)
-            open_external_action.setData(str(path))
         workspace_plan = plan_workspace_opening(path, project_root=project_root)
-        artifact_kind = workspace_plan.source_opening.artifact_kind
-        _update_active_workflow_actions(actions, target=workspace_plan.target, artifact_kind=artifact_kind)
-        window.setProperty("active_workspace_target", workspace_plan.target.value)
-        window.setProperty("active_artifact_kind", artifact_kind.value)
-        window.setProperty("active_artifact_path", str(path))
+        set_active_artifact(path, workspace_plan.target, workspace_plan.source_opening.artifact_kind)
         window.setProperty("last_project_tree_source_status", status)
         window.statusBar().showMessage(f"Selected {path.name}. Double-click to open.")
 
@@ -438,6 +456,24 @@ def _connect_project_tree_selection(
         if selected is not None:
             select_relative_path(tree, selected)
         window.statusBar().showMessage("Project tree refreshed")
+
+    def on_detach_copy(path: Path) -> None:
+        result = create_detached_copy(path)
+        window.setProperty("last_detached_copy_ok", result.ok)
+        window.setProperty(
+            "last_detached_copy_path",
+            "" if result.detached_path is None else str(result.detached_path),
+        )
+        _set_lower_tab_text(inspector_tabs, "Messages", result.message)
+        window.statusBar().showMessage(result.message)
+        if result.ok and result.detached_path is not None:
+            refresh_tree()
+            try:
+                relative = result.detached_path.relative_to(Path(project_root or Path.cwd()))
+            except ValueError:
+                relative = result.detached_path
+            select_relative_path(tree, relative)
+            open_artifact_path(result.detached_path, explicit=True)
 
     def on_context_menu(point: Any) -> None:
         item = tree.itemAt(point)
@@ -478,7 +514,22 @@ def _connect_project_tree_selection(
                         explicit=True,
                     )
                 )
-            _add_disabled_context_action(menu, "Detach Copy", "Detach-copy service is not wired in this phase.")
+            detach_action = menu.addAction("Detach Copy")
+            detach_action.setEnabled(
+                kind
+                in {
+                    ArtifactKind.GENERATED_NOTEBOOK,
+                    ArtifactKind.GENERATED_EXPERIMENT_RUNNER,
+                    ArtifactKind.GENERATED_MODEL_MODULE,
+                    ArtifactKind.GENERATED_SIMULATION_BUILDER_SCRIPT,
+                }
+            )
+            detach_action.setToolTip(
+                "Create a user-owned copy before editing generated artifacts."
+            )
+            detach_action.triggered.connect(
+                lambda _checked=False, target_path=path: on_detach_copy(target_path)
+            )
             if path.suffix.lower() in {".py", ".ipynb"}:
                 force_experiment_action = menu.addAction("Open in Experiment Workspace")
                 force_experiment_action.triggered.connect(
@@ -489,8 +540,8 @@ def _connect_project_tree_selection(
                     )
                 )
             external_action = menu.addAction("Open externally")
-            if not source_plan.editor_plan.editable:
-                external_action.setToolTip("Read-only/source-protected artifact; external opening is only planned.")
+            if source_plan.read_only_recommended:
+                external_action.setToolTip("Read-only/source-protected artifact; external editing is not recommended.")
             external_action.triggered.connect(on_open_external)
             window.setProperty("last_context_menu_default_target", source_plan.default_target.value)
             window.setProperty("last_context_menu_workspace_target", workspace_plan.target.value)
@@ -500,20 +551,23 @@ def _connect_project_tree_selection(
         path = selected_path()
         if path is None:
             return
-        request = build_external_editor_artifact_request(
+        request, result = launch_external_editor_artifact(
             path,
             settings=settings,
             project_root=project_root,
         )
-        window.setProperty("last_external_editor_request_argv", request.argv)
+        warning = " Read-only/source-protected artifact." if request.read_only_recommended else ""
+        window.setProperty("last_external_editor_request_argv", result.argv)
+        window.setProperty("last_external_editor_launch_success", result.ok)
+        window.setProperty("last_external_editor_launch_message", result.message)
         window.setProperty("last_external_editor_read_only_recommended", request.read_only_recommended)
         window.setProperty(
             "last_external_editor_source_path",
             "" if request.source_status.source_path is None else str(request.source_status.source_path),
         )
-        window.statusBar().showMessage(
-            "External editor request planned: " + " ".join(request.argv)
-        )
+        message = result.message + warning
+        _set_lower_tab_text(inspector_tabs, "Messages", message)
+        window.statusBar().showMessage(message)
 
     def reopen_selected() -> None:
         path = selected_path()
@@ -543,32 +597,33 @@ def _connect_layout_actions(
     *,
     actions: dict[str, Any],
     window: Any,
+    root_splitter: Any,
+    center_splitter: Any,
     workspace_splitter: Any,
     project_info_splitter: Any,
-    project_dock: Any,
-    monitor_dock: Any,
-    source_dock: Any,
+    project_panel: Any,
+    monitor_panel: Any,
+    lower_tabs: Any,
     tools_dock: Any,
+    project_tree: Any,
 ) -> None:
-    dock_actions = {
-        "view_project_tree": project_dock,
-        "view_monitor": monitor_dock,
-        "view_source_inspector": source_dock,
+    toggles = {
+        "view_project_tree": project_panel,
+        "view_monitor": monitor_panel,
+        "view_source_inspector": lower_tabs,
+        "view_experiment_workspace": getattr(window, "_experiment_workspace_widget", None),
+        "view_model_workspace": getattr(window, "_model_workspace_widget", None),
     }
-    for key, dock in dock_actions.items():
+    for key, widget in toggles.items():
         action = actions.get(key)
-        if action is not None:
-            action.triggered.connect(lambda checked=False, target=dock: target.setVisible(checked))
-            dock.visibilityChanged.connect(action.setChecked)
+        if action is not None and widget is not None:
+            action.triggered.connect(lambda checked=False, target=widget: target.setVisible(checked))
 
-    experiment_action = actions.get("view_experiment_workspace")
-    if experiment_action is not None:
-        experiment_action.triggered.connect(
-            lambda _checked=False: workspace_splitter.setSizes([3, 1])
-        )
-    model_action = actions.get("view_model_workspace")
-    if model_action is not None:
-        model_action.triggered.connect(lambda _checked=False: workspace_splitter.setSizes([1, 3]))
+    tools_action = actions.get("view_tools")
+    if tools_action is not None:
+        tools_action.setChecked(False)
+        tools_action.triggered.connect(lambda checked=False: tools_dock.setVisible(checked))
+        tools_dock.visibilityChanged.connect(tools_action.setChecked)
 
     maximize_experiment_action = actions.get("maximize_experiment_workspace")
     if maximize_experiment_action is not None:
@@ -583,16 +638,12 @@ def _connect_layout_actions(
     maximize_monitor_action = actions.get("maximize_monitor")
     if maximize_monitor_action is not None:
         maximize_monitor_action.triggered.connect(
-            lambda _checked=False: _maximize_monitor(window, monitor_dock)
+            lambda _checked=False: _maximize_monitor(window, root_splitter)
         )
     restore_workspace_action = actions.get("restore_workspace_layout")
     if restore_workspace_action is not None:
         restore_workspace_action.triggered.connect(
-            lambda _checked=False: _restore_workspace_layout(
-                window=window,
-                workspace_splitter=workspace_splitter,
-                monitor_dock=monitor_dock,
-            )
+            lambda _checked=False: _apply_default_layout(window)
         )
 
     reset_action = actions.get("reset_layout")
@@ -600,14 +651,47 @@ def _connect_layout_actions(
         reset_action.triggered.connect(
             lambda _checked=False: _reset_window_layout(
                 window=window,
+                root_splitter=root_splitter,
+                center_splitter=center_splitter,
                 workspace_splitter=workspace_splitter,
                 project_info_splitter=project_info_splitter,
-                project_dock=project_dock,
-                monitor_dock=monitor_dock,
-                source_dock=source_dock,
+                project_tree=project_tree,
                 tools_dock=tools_dock,
             )
         )
+
+
+def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) -> None:
+    from PySide6.QtWidgets import QTabWidget
+
+    bindings = (
+        ("experiment_document_tabs", "experiment"),
+        ("model_document_tabs", "model"),
+        ("monitor_document_tabs", "monitor"),
+    )
+    for object_name, target in bindings:
+        tabs = window.findChild(QTabWidget, object_name)
+        if tabs is None:
+            continue
+
+        def on_changed(_index: int, active_tabs=tabs, active_target=target) -> None:
+            current = active_tabs.currentWidget()
+            if current is None or current.property("placeholder_tab"):
+                return
+            path_text = current.property("source_path") or ""
+            kind_text = current.property("artifact_kind") or ""
+            if not path_text:
+                return
+            open_external_action = actions.get("open_external")
+            if open_external_action is not None:
+                open_external_action.setEnabled(True)
+                open_external_action.setData(path_text)
+            _update_active_workflow_actions(actions, target=active_target, artifact_kind=kind_text)
+            window.setProperty("active_workspace_target", active_target)
+            window.setProperty("active_artifact_kind", kind_text)
+            window.setProperty("active_artifact_path", path_text)
+
+        tabs.currentChanged.connect(on_changed)
 
 
 def _maximize_experiment_workspace(window: Any, workspace_splitter: Any) -> None:
@@ -622,55 +706,61 @@ def _maximize_model_workspace(window: Any, workspace_splitter: Any) -> None:
     window.statusBar().showMessage("Model workspace maximized")
 
 
-def _maximize_monitor(window: Any, monitor_dock: Any) -> None:
-    monitor_dock.setFloating(True)
-    monitor_dock.resize(820, 640)
-    monitor_dock.show()
-    monitor_dock.raise_()
+def _maximize_monitor(window: Any, root_splitter: Any) -> None:
+    root_splitter.setSizes([250, 360, 680])
     window.setProperty("last_workspace_layout_action", "maximize_monitor")
-    window.statusBar().showMessage("Monitor dock floated and enlarged")
-
-
-def _restore_workspace_layout(
-    *,
-    window: Any,
-    workspace_splitter: Any,
-    monitor_dock: Any,
-) -> None:
-    from PySide6.QtCore import Qt
-
-    monitor_dock.setFloating(False)
-    window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, monitor_dock)
-    monitor_dock.show()
-    workspace_splitter.setSizes([3, 2])
-    window.setProperty("last_workspace_layout_action", "restore_workspace")
-    window.statusBar().showMessage("Workspace layout restored")
+    window.statusBar().showMessage("Monitor panel enlarged")
 
 
 def _reset_window_layout(
     *,
     window: Any,
+    root_splitter: Any,
+    center_splitter: Any,
     workspace_splitter: Any,
     project_info_splitter: Any,
-    project_dock: Any,
-    monitor_dock: Any,
-    source_dock: Any,
+    project_tree: Any,
     tools_dock: Any,
 ) -> None:
-    from PySide6.QtCore import Qt
+    from .widgets.project_tree import reset_project_tree_column_widths
 
     settings = _layout_settings()
     settings.clear()
-    window.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, project_dock)
-    window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, monitor_dock)
-    window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, source_dock)
-    window.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, tools_dock)
-    for dock in (project_dock, monitor_dock, source_dock, tools_dock):
-        dock.show()
-    tools_dock.setFloating(True)
-    workspace_splitter.setSizes([3, 2])
-    project_info_splitter.setSizes([4, 1])
+    for widget in (
+        root_splitter.widget(0),
+        root_splitter.widget(1),
+        root_splitter.widget(2),
+        workspace_splitter.widget(0),
+        workspace_splitter.widget(1),
+        center_splitter.widget(1),
+    ):
+        if widget is not None:
+            widget.show()
+    tools_dock.hide()
+    _apply_default_layout(window)
+    reset_project_tree_column_widths(project_tree)
     window.statusBar().showMessage("Default Workbench layout restored")
+
+
+def _apply_default_layout(window: Any) -> None:
+    from .widgets.project_tree import reset_project_tree_column_widths
+
+    root = window.findChild(_qt_splitter_class(), "workbench_root_splitter")
+    center = window.findChild(_qt_splitter_class(), "center_workspace_splitter")
+    workspace = window.findChild(_qt_splitter_class(), "experiment_model_splitter")
+    project_info = window.findChild(_qt_splitter_class(), "project_info_splitter")
+    tree = window.findChild(_qt_tree_class(), "project_tree")
+    if root is not None:
+        root.setSizes([320, 760, 280])
+    if center is not None:
+        center.setSizes([620, 150])
+    if workspace is not None:
+        workspace.setSizes([360, 260])
+    if project_info is not None:
+        project_info.setSizes([620, 105])
+    if tree is not None:
+        reset_project_tree_column_widths(tree)
+    window.setProperty("last_workspace_layout_action", "reset")
 
 
 def _update_active_workflow_actions(
@@ -684,6 +774,7 @@ def _update_active_workflow_actions(
     is_experiment = target_value == "experiment" or kind_value in {
         "experiment_spec",
         "generated_experiment_runner",
+        "generated_notebook",
     }
     is_model = target_value == "model" or kind_value in {
         "model_spec",
@@ -759,53 +850,105 @@ def _layout_settings() -> Any:
     return QSettings("PyxCybSim", "PyxCybSim Workbench")
 
 
-def _restore_window_layout(window: Any, workspace_splitter: Any) -> None:
-    from PySide6.QtWidgets import QSplitter, QTabWidget
+def _restore_window_layout(window: Any) -> None:
+    from PySide6.QtWidgets import QSplitter, QTabWidget, QTreeWidget
 
     settings = _layout_settings()
     if settings.value("main_window/layout_version") != _LAYOUT_VERSION:
+        _apply_default_layout(window)
         window.setProperty("layout_persistence_enabled", True)
         window.setProperty("layout_restored", False)
         return
     geometry = settings.value("main_window/geometry")
-    state = settings.value("main_window/state")
-    splitter_state = settings.value("main_window/experiment_model_splitter")
-    project_info_state = settings.value("main_window/project_info_splitter")
-    lower_tab_index = settings.value("main_window/lower_right_tab_index")
     restored = False
     if geometry is not None:
         restored = bool(window.restoreGeometry(geometry)) or restored
-    if state is not None:
-        restored = bool(window.restoreState(state)) or restored
-    if splitter_state is not None:
-        restored = bool(workspace_splitter.restoreState(splitter_state)) or restored
-    project_info = window.findChild(QSplitter, "project_info_splitter")
-    if project_info_state is not None and project_info is not None:
-        restored = bool(project_info.restoreState(project_info_state)) or restored
+    for object_name, defaults in (
+        ("workbench_root_splitter", [320, 760, 280]),
+        ("center_workspace_splitter", [620, 150]),
+        ("experiment_model_splitter", [360, 260]),
+        ("project_info_splitter", [620, 105]),
+    ):
+        splitter = window.findChild(QSplitter, object_name)
+        state = settings.value(f"main_window/{object_name}")
+        if splitter is not None and state is not None:
+            restored = bool(splitter.restoreState(state)) or restored
+            _ensure_splitter_sane(splitter, defaults)
+    tree = window.findChild(QTreeWidget, "project_tree")
+    header_state = settings.value("main_window/project_tree_header")
+    if tree is not None and header_state is not None:
+        restored = bool(tree.header().restoreState(header_state)) or restored
     lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
+    lower_tab_index = settings.value("main_window/lower_right_tab_index")
     if lower_tab_index is not None and lower_tabs is not None:
         lower_tabs.setCurrentIndex(int(lower_tab_index))
+    tools = window.findChild(_qt_dock_class(), "tools_placeholder_dock")
+    tools_visible = settings.value("main_window/tools_visible", False, type=bool)
+    if tools is not None:
+        tools.setVisible(bool(tools_visible))
     window.setProperty("layout_persistence_enabled", True)
     window.setProperty("layout_restored", restored)
 
 
 def _save_window_layout(window: Any) -> None:
-    from PySide6.QtWidgets import QSplitter, QTabWidget
+    from PySide6.QtWidgets import QSplitter, QTabWidget, QTreeWidget
 
     settings = _layout_settings()
     settings.setValue("main_window/layout_version", _LAYOUT_VERSION)
     settings.setValue("main_window/geometry", window.saveGeometry())
-    settings.setValue("main_window/state", window.saveState())
-    splitter = window.findChild(QSplitter, "experiment_model_splitter")
-    if splitter is not None and hasattr(splitter, "saveState"):
-        settings.setValue("main_window/experiment_model_splitter", splitter.saveState())
-    project_info = window.findChild(QSplitter, "project_info_splitter")
-    if project_info is not None and hasattr(project_info, "saveState"):
-        settings.setValue("main_window/project_info_splitter", project_info.saveState())
+    for object_name in (
+        "workbench_root_splitter",
+        "center_workspace_splitter",
+        "experiment_model_splitter",
+        "project_info_splitter",
+    ):
+        splitter = window.findChild(QSplitter, object_name)
+        if splitter is not None and hasattr(splitter, "saveState"):
+            settings.setValue(f"main_window/{object_name}", splitter.saveState())
+    tree = window.findChild(QTreeWidget, "project_tree")
+    if tree is not None:
+        settings.setValue("main_window/project_tree_header", tree.header().saveState())
     lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
     if lower_tabs is not None:
         settings.setValue("main_window/lower_right_tab_index", lower_tabs.currentIndex())
+    tools = window.findChild(_qt_dock_class(), "tools_placeholder_dock")
+    if tools is not None:
+        settings.setValue("main_window/tools_visible", tools.isVisible())
     settings.sync()
+
+
+def _ensure_splitter_sane(splitter: Any, defaults: list[int]) -> None:
+    sizes = splitter.sizes()
+    if not sizes or len(sizes) != len(defaults) or any(size < 24 for size in sizes):
+        splitter.setSizes(defaults)
+
+
+def _qt_splitter_class() -> Any:
+    require_qt_runtime()
+    from PySide6.QtWidgets import QSplitter
+
+    return QSplitter
+
+
+def _qt_tree_class() -> Any:
+    require_qt_runtime()
+    from PySide6.QtWidgets import QTreeWidget
+
+    return QTreeWidget
+
+
+def _qt_dock_class() -> Any:
+    require_qt_runtime()
+    from PySide6.QtWidgets import QDockWidget
+
+    return QDockWidget
+
+
+def _no_dock_widget_area(Qt: Any) -> Any:
+    no_dock = getattr(Qt.DockWidgetArea, "NoDockWidgetArea", None)
+    if no_dock is not None:
+        return no_dock
+    return Qt.NoDockWidgetArea
 
 
 def _connect_declarative_creation_actions(

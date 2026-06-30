@@ -126,7 +126,10 @@ def plan_source_opening(
         artifact_kind=artifact_kind,
         editor_plan=editor_plan,
     )
-    read_only_recommended = not editor_plan.editable
+    read_only_recommended = _read_only_recommended_for_opening(
+        artifact_kind=artifact_kind,
+        editor_plan=editor_plan,
+    )
     authoritative_source_path = editor_plan.generated_from_path
     return SourceOpeningPlan(
         path=artifact_path,
@@ -412,6 +415,16 @@ def _external_edit_recommended(
     )
 
 
+def _read_only_recommended_for_opening(
+    *,
+    artifact_kind: ArtifactKind,
+    editor_plan: SourceEditorPlan,
+) -> bool:
+    if artifact_kind in {ArtifactKind.NOTEBOOK, ArtifactKind.DETACHED_NOTEBOOK}:
+        return False
+    return not editor_plan.editable
+
+
 def _source_open_message(
     *,
     artifact_kind: ArtifactKind,
@@ -483,10 +496,12 @@ def _read_only_reason(
 
 def _source_editor_notice(plan: SourceEditorPlan) -> str:
     if plan.editable:
-        return ""
+        return "Editable buffer. Changes are in-memory only; explicit Save is deferred."
     parts = [f"Editing disabled: {plan.read_only_reason or 'read-only preview'}."]
     if plan.generated_from_path is not None:
         parts.append(f"Authoritative source: {plan.generated_from_path}.")
+    if plan.path.suffix.lower() == ".ipynb" and plan.generated_from_path is not None:
+        parts.append("Create a detached copy before notebook editing.")
     return " ".join(parts)
 
 

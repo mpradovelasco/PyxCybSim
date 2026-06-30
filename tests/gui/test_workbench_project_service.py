@@ -13,6 +13,7 @@ from gui.pyxcybsim_workbench.services.workbench_ui_config_service import (
     load_workbench_ui_config,
 )
 from gui.pyxcybsim_workbench.widgets.project_tree import build_project_tree_rows
+from gui.pyxcybsim_workbench import app
 
 pytestmark = pytest.mark.sandbox
 
@@ -164,3 +165,37 @@ def test_workbench_ui_config_allows_project_local_file_type_styles(tmp_path: Pat
     }
     assert "experiments/tutorial/case.experimentspec" in visible_names
     assert "experiments/tutorial/case.py" not in visible_names
+
+
+def test_project_tree_columns_are_interactive_and_elided(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    if not app.is_qt_available():
+        pytest.skip("PySide6 is not available in this environment")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QHeaderView
+
+    from gui.pyxcybsim_workbench.widgets.project_tree import create_project_tree
+
+    app.create_application(["test"])
+    _make_project(tmp_path)
+    experiment_dir = tmp_path / "experiments" / "tutorial"
+    experiment_dir.mkdir(parents=True)
+    (experiment_dir / "case_with_a_very_long_name.experimentspec").write_text(
+        "EXPERIMENT demo\n",
+        encoding="utf-8",
+    )
+
+    tree = create_project_tree(project_root=tmp_path)
+    header = tree.header()
+
+    assert tree.property("tree_column_policy") == "interactive_elided"
+    assert tree.horizontalScrollBarPolicy() is Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+    assert tree.textElideMode() is Qt.TextElideMode.ElideMiddle
+    assert [tree.columnWidth(column) for column in range(3)] == [230, 108, 96]
+    assert all(
+        header.sectionResizeMode(column) is QHeaderView.ResizeMode.Interactive
+        for column in range(3)
+    )

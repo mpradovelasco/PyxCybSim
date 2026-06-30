@@ -82,9 +82,12 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     tabs = QTabWidget()
     tabs.setObjectName("monitor_document_tabs")
     tabs.setDocumentMode(True)
+    tabs.setTabsClosable(True)
+    tabs.tabCloseRequested.connect(lambda index, target=widget: _close_document_tab(target, index))
     overview = QLabel("Open monitor/result artifacts to inspect them here.")
     overview.setWordWrap(True)
     overview.setObjectName("monitor_workspace_overview")
+    overview.setProperty("placeholder_tab", True)
     tabs.addTab(overview, "Overview")
     layout.addWidget(tabs, 1)
     return widget
@@ -116,7 +119,13 @@ def create_monitor_artifact_workspace(opening: SourceOpeningPlan) -> Any:
     tabs = QTabWidget()
     tabs.setObjectName("monitor_document_tabs")
     tabs.setDocumentMode(True)
-    tabs.addTab(create_source_editor_widget(opening.editor_plan), opening.path.name)
+    tabs.setTabsClosable(True)
+    tabs.tabCloseRequested.connect(lambda index, target=widget: _close_document_tab(target, index))
+    editor = create_source_editor_widget(opening.editor_plan)
+    editor.setProperty("source_path", str(opening.path))
+    editor.setProperty("artifact_kind", opening.artifact_kind.value)
+    editor.setProperty("workspace_target", "monitor")
+    tabs.addTab(editor, opening.path.name)
     layout.addWidget(tabs, 1)
     return widget
 
@@ -134,12 +143,43 @@ def add_monitor_document(workspace: Any, opening: SourceOpeningPlan) -> Any:
         if tabs.widget(index).property("source_path") == source_path:
             tabs.setCurrentIndex(index)
             return tabs.widget(index)
+    _remove_placeholder_tabs(tabs)
     editor = create_source_editor_widget(opening.editor_plan)
     editor.setProperty("source_path", source_path)
+    editor.setProperty("artifact_kind", opening.artifact_kind.value)
+    editor.setProperty("workspace_target", "monitor")
     tabs.addTab(editor, opening.path.name)
     tabs.setCurrentWidget(editor)
     workspace.setProperty("active_artifact_path", source_path)
     return editor
+
+
+def _remove_placeholder_tabs(tabs: Any) -> None:
+    for index in reversed(range(tabs.count())):
+        widget = tabs.widget(index)
+        if widget is not None and widget.property("placeholder_tab"):
+            tabs.removeTab(index)
+            widget.deleteLater()
+
+
+def _close_document_tab(workspace: Any, index: int) -> None:
+    from PySide6.QtWidgets import QLabel, QTabWidget
+
+    tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
+    if tabs is None:
+        return
+    widget = tabs.widget(index)
+    if widget is not None and widget.property("placeholder_tab"):
+        return
+    tabs.removeTab(index)
+    if widget is not None:
+        widget.deleteLater()
+    if tabs.count() == 0:
+        overview = QLabel("Open monitor/result artifacts to inspect them here.")
+        overview.setWordWrap(True)
+        overview.setObjectName("monitor_workspace_overview")
+        overview.setProperty("placeholder_tab", True)
+        tabs.addTab(overview, "Overview")
 
 
 def _plan_from_result_summary(

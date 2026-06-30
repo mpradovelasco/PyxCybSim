@@ -16,6 +16,22 @@ pytestmark = pytest.mark.sandbox
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _prepare_qt_offscreen(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    if not app.is_qt_available():
+        pytest.skip("PySide6 is not available in this environment")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+
+    settings_root = tmp_path / "qt-settings"
+    settings_root.mkdir()
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(settings_root))
+    app.create_application(["test"])
+
+
 def _run_import_boundary_probe(code: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-c", code],
@@ -271,3 +287,111 @@ def test_settings_remain_non_qt() -> None:
     assert settings.mode.value == "standard"
     assert settings.splash_max_width == 640
     assert settings.splash_max_height == 360
+
+
+def test_main_window_uses_stable_splitter_layout_and_floating_tools(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QDockWidget, QSplitter, QTabWidget, QTreeWidget
+
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+    source_dir = tmp_path / "experiments" / "tutorial"
+    source_dir.mkdir(parents=True)
+    (source_dir / "case.experimentspec").write_text("EXPERIMENT case\n", encoding="utf-8")
+    settings = WorkbenchSettings.create()
+    window = app.create_workbench_window(settings=settings, project_root=tmp_path)
+
+    try:
+        root_splitter = window.findChild(QSplitter, "workbench_root_splitter")
+        center_splitter = window.findChild(QSplitter, "center_workspace_splitter")
+        project_splitter = window.findChild(QSplitter, "project_info_splitter")
+        lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
+        tree = window.findChild(QTreeWidget, "project_tree")
+        tools_dock = window.findChild(QDockWidget, "tools_placeholder_dock")
+
+        assert root_splitter is not None
+        assert root_splitter.count() == 3
+        assert center_splitter is not None
+        assert center_splitter.count() == 2
+        assert project_splitter is not None
+        assert project_splitter.count() == 2
+        assert lower_tabs is not None
+        assert lower_tabs.tabText(0) == "Inspector"
+        assert tree is not None
+        assert tree.property("tree_column_policy") == "interactive_elided"
+        assert tools_dock is not None
+        assert tools_dock.property("tools_dock_policy") == "floating_only"
+        assert tools_dock.isFloating()
+        assert window.findChild(QDockWidget, "project_tree_dock") is None
+        assert window.findChild(QDockWidget, "monitor_workspace_dock") is None
+        assert window.findChild(QDockWidget, "source_editor_dock") is None
+
+        tree.setColumnWidth(0, 321)
+        reset_layout = window.findChild(QAction, "action_reset_layout")
+        assert reset_layout is not None
+        reset_layout.trigger()
+        assert tree.columnWidth(0) == 230
+        assert project_splitter.sizes()[1] <= 130
+    finally:
+        window.close()
+
+
+def test_workspace_document_tabs_are_closable(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QLabel, QTabWidget
+
+    from gui.pyxcybsim_workbench.widgets.experiment_workspace import (
+        add_experiment_document,
+        create_experiment_workspace,
+    )
+    from gui.pyxcybsim_workbench.widgets.model_workspace import (
+        add_model_document,
+        create_model_workspace,
+    )
+    from gui.pyxcybsim_workbench.widgets.source_editor import plan_source_opening
+
+    experiment_spec = tmp_path / "case.experimentspec"
+    model_spec = tmp_path / "case.modelspec"
+    experiment_spec.write_text("EXPERIMENT case\n", encoding="utf-8")
+    model_spec.write_text("MODEL case\n", encoding="utf-8")
+
+    experiment_workspace = create_experiment_workspace()
+    experiment_tabs = experiment_workspace.findChild(QTabWidget, "experiment_document_tabs")
+    experiment_status = experiment_workspace.findChild(QLabel, "experiment_workspace_status")
+    assert experiment_tabs is not None
+    assert experiment_tabs.tabsClosable()
+
+    add_experiment_document(
+        experiment_workspace,
+        plan_source_opening(experiment_spec),
+    )
+
+    assert experiment_tabs.count() == 1
+    assert experiment_tabs.widget(0).property("source_path") == str(experiment_spec)
+    assert experiment_status is not None
+    assert "case.experimentspec" in experiment_status.text()
+    experiment_tabs.tabCloseRequested.emit(0)
+    assert experiment_tabs.count() == 1
+    assert experiment_tabs.widget(0).property("placeholder_tab")
+
+    model_workspace = create_model_workspace()
+    model_tabs = model_workspace.findChild(QTabWidget, "model_document_tabs")
+    model_status = model_workspace.findChild(QLabel, "model_workspace_status")
+    assert model_tabs is not None
+    assert model_tabs.tabsClosable()
+
+    add_model_document(model_workspace, plan_source_opening(model_spec))
+
+    assert model_tabs.count() == 1
+    assert model_tabs.widget(0).property("source_path") == str(model_spec)
+    assert model_status is not None
+    assert "case.modelspec" in model_status.text()
+    model_tabs.tabCloseRequested.emit(0)
+    assert model_tabs.count() == 1
+    assert model_tabs.widget(0).property("placeholder_tab")

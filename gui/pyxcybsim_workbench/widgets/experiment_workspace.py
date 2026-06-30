@@ -79,19 +79,17 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
 
     tabs = QTabWidget()
     tabs.setObjectName("experiment_document_tabs")
-    tabs.setTabsClosable(False)
+    tabs.setTabsClosable(True)
     tabs.setDocumentMode(True)
+    tabs.currentChanged.connect(lambda _index, target=widget: _sync_active_document(target))
+    tabs.tabCloseRequested.connect(lambda index, target=widget: _close_document_tab(target, index))
     layout.addWidget(tabs, 1)
 
     if active_plan.source_opening is not None:
         add_experiment_document(widget, active_plan.source_opening)
         return widget
 
-    from .external_simulation_builder_widgets import create_external_simulation_builder_placeholder
-    from .simulation_builder_widgets import create_internal_simulation_builder_placeholder
-
-    tabs.addTab(create_external_simulation_builder_placeholder(), "External Builder")
-    tabs.addTab(create_internal_simulation_builder_placeholder(), "Internal Builder")
+    _add_placeholder_tab(tabs)
     return widget
 
 
@@ -107,13 +105,87 @@ def add_experiment_document(workspace: Any, opening: SourceOpeningPlan) -> Any:
     for index in range(tabs.count()):
         if tabs.widget(index).property("source_path") == source_path:
             tabs.setCurrentIndex(index)
+            _sync_active_document(workspace)
             return tabs.widget(index)
+    _remove_placeholder_tabs(tabs)
     editor = create_source_editor_widget(opening.editor_plan)
     editor.setProperty("source_path", source_path)
+    editor.setProperty("artifact_kind", opening.artifact_kind.value)
+    editor.setProperty("workspace_target", "experiment")
     tabs.addTab(editor, opening.path.name)
     tabs.setCurrentWidget(editor)
     workspace.setProperty("active_artifact_path", source_path)
+    workspace.setProperty("active_artifact_kind", opening.artifact_kind.value)
+    _sync_active_document(workspace)
     return editor
+
+
+def _add_placeholder_tab(tabs: Any) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    placeholder = QLabel("Open an .experimentspec or experiment-related artifact to inspect it here.")
+    placeholder.setObjectName("experiment_workspace_placeholder")
+    placeholder.setWordWrap(True)
+    placeholder.setProperty("placeholder_tab", True)
+    index = tabs.addTab(placeholder, "Experiment")
+    tabs.setTabEnabled(index, True)
+
+
+def _remove_placeholder_tabs(tabs: Any) -> None:
+    for index in reversed(range(tabs.count())):
+        widget = tabs.widget(index)
+        if widget is not None and widget.property("placeholder_tab"):
+            tabs.removeTab(index)
+            widget.deleteLater()
+
+
+def _close_document_tab(workspace: Any, index: int) -> None:
+    from PySide6.QtWidgets import QTabWidget
+
+    tabs = workspace.findChild(QTabWidget, "experiment_document_tabs")
+    if tabs is None:
+        return
+    widget = tabs.widget(index)
+    if widget is not None and widget.property("placeholder_tab"):
+        return
+    tabs.removeTab(index)
+    if widget is not None:
+        widget.deleteLater()
+    if tabs.count() == 0:
+        _add_placeholder_tab(tabs)
+    _sync_active_document(workspace)
+
+
+def _sync_active_document(workspace: Any) -> None:
+    from pathlib import Path
+
+    from PySide6.QtWidgets import QLabel, QTabWidget
+
+    tabs = workspace.findChild(QTabWidget, "experiment_document_tabs")
+    current = None if tabs is None else tabs.currentWidget()
+    status = workspace.findChild(QLabel, "experiment_workspace_status")
+    diagnostics = workspace.findChild(QLabel, "experiment_workspace_diagnostics")
+    if current is None or current.property("placeholder_tab"):
+        workspace.setProperty("active_artifact_path", "")
+        workspace.setProperty("active_artifact_kind", "")
+        if status is not None:
+            status.setText("No experiment source active")
+        if diagnostics is not None:
+            diagnostics.setText("Diagnostics: no active experiment source.")
+        return
+    path_text = current.property("source_path") or ""
+    mode = "editable" if current.property("editable_source") else "read-only"
+    source_status = current.property("source_status") or "unknown"
+    workspace.setProperty("active_artifact_path", path_text)
+    workspace.setProperty("active_artifact_kind", current.property("artifact_kind") or "")
+    if status is not None:
+        status.setText(
+            f"Active: {Path(path_text).name} | status: {source_status} | mode: {mode}"
+        )
+    if diagnostics is not None:
+        diagnostics.setText(
+            "Diagnostics: not run. Opening a file never validates, lowers, executes, or generates artifacts."
+        )
 
 
 def _status_text(plan: ExperimentWorkspacePlan) -> str:

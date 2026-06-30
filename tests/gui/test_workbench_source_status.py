@@ -389,11 +389,12 @@ def test_source_opening_plan_recommends_external_for_notebooks(tmp_path: Path) -
     assert not script_plan.read_only_recommended
     assert detached_notebook_plan.default_target is SourceOpenTarget.EXTERNAL_RECOMMENDED
     assert detached_notebook_plan.external_edit_recommended
-    assert detached_notebook_plan.read_only_recommended
+    assert not detached_notebook_plan.read_only_recommended
     assert not detached_notebook_plan.editor_plan.editable
     assert "Notebook preview" in detached_notebook_plan.editor_plan.text
     assert '"cells"' not in detached_notebook_plan.editor_plan.text
     assert notebook_plan.default_target is SourceOpenTarget.EXTERNAL_RECOMMENDED
+    assert not notebook_plan.read_only_recommended
     assert not notebook_plan.editor_plan.editable
 
 

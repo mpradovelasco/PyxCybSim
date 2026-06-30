@@ -1,16 +1,15 @@
-"""External editor command planning.
-
-This service only builds command arguments. Launching a process belongs to a
-future GUI/platform adapter.
-"""
+"""External editor command planning and controlled launch adapters."""
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
 from ..settings import WorkbenchSettings
+from .artifact_registry import ArtifactKind, classify_artifact
 from .source_status import SourceStatusInfo, classify_source_status
 
 
@@ -34,6 +33,7 @@ class ExternalEditorArtifactRequest:
 
     editor_request: ExternalEditorRequest
     source_status: SourceStatusInfo
+    artifact_kind: ArtifactKind = ArtifactKind.UNKNOWN
 
     @property
     def argv(self) -> tuple[str, ...]:
@@ -51,7 +51,30 @@ class ExternalEditorArtifactRequest:
     def read_only_recommended(self) -> bool:
         """Whether the GUI should present this artifact as protected."""
 
+        if self.artifact_kind in {ArtifactKind.NOTEBOOK, ArtifactKind.DETACHED_NOTEBOOK}:
+            return False
         return not self.source_status.is_editable_source
+
+
+@dataclass(frozen=True)
+class ExternalEditorLaunchResult:
+    """Result of attempting to launch an external editor."""
+
+    ok: bool
+    argv: tuple[str, ...]
+    message: str
+    error: str = ""
+
+
+@dataclass(frozen=True)
+class DetachedCopyResult:
+    """Result of creating a user-owned detached artifact copy."""
+
+    ok: bool
+    source_path: Path
+    detached_path: Path | None
+    message: str
+    error: str = ""
 
 
 def build_external_editor_request(
@@ -87,4 +110,124 @@ def build_external_editor_artifact_request(
     return ExternalEditorArtifactRequest(
         editor_request=build_external_editor_request((artifact_path,), settings=settings),
         source_status=status,
+        artifact_kind=classify_artifact(
+            artifact_path,
+            project_root=None if project_root is None else Path(project_root),
+        ),
+    )
+
+
+def resolve_external_editor_command(command: Iterable[str]) -> tuple[str, ...] | None:
+    """Resolve an external-editor command to an executable argv prefix."""
+
+    command_tuple = tuple(str(part) for part in command)
+    if not command_tuple:
+        return None
+    executable = command_tuple[0]
+    if Path(executable).is_absolute() and Path(executable).exists():
+        return command_tuple
+    resolved = shutil.which(executable)
+    if resolved is not None:
+        return (resolved, *command_tuple[1:])
+    if executable.lower() == "code":
+        for candidate in ("code.cmd", "code.exe"):
+            resolved = shutil.which(candidate)
+            if resolved is not None:
+                return (resolved, *command_tuple[1:])
+    return None
+
+
+def launch_external_editor_request(
+    request: ExternalEditorRequest,
+    *,
+    launcher=None,
+) -> ExternalEditorLaunchResult:
+    """Launch an external editor request through a controlled adapter."""
+
+    command = resolve_external_editor_command(request.command)
+    if command is None:
+        argv = request.argv
+        return ExternalEditorLaunchResult(
+            ok=False,
+            argv=argv,
+            message=(
+                "External editor command was not found. "
+                "Install VS Code command-line support or configure WorkbenchSettings."
+            ),
+            error=f"command not found: {request.command[0]}",
+        )
+    argv = (*command, *(str(path) for path in request.paths))
+    active_launcher = launcher or subprocess.Popen
+    try:
+        active_launcher(list(argv))
+    except OSError as exc:
+        return ExternalEditorLaunchResult(
+            ok=False,
+            argv=argv,
+            message=f"External editor launch failed: {exc}",
+            error=str(exc),
+        )
+    return ExternalEditorLaunchResult(
+        ok=True,
+        argv=argv,
+        message="External editor launched.",
+    )
+
+
+def launch_external_editor_artifact(
+    path: str | Path,
+    *,
+    settings: WorkbenchSettings | None = None,
+    project_root: str | Path | None = None,
+    launcher=None,
+) -> tuple[ExternalEditorArtifactRequest, ExternalEditorLaunchResult]:
+    """Build and launch an external-editor request for one artifact."""
+
+    request = build_external_editor_artifact_request(
+        path,
+        settings=settings,
+        project_root=project_root,
+    )
+    return request, launch_external_editor_request(
+        request.editor_request,
+        launcher=launcher,
+    )
+
+
+def detached_copy_path(path: str | Path) -> Path:
+    """Return the first available detached-copy path for an artifact."""
+
+    source = Path(path)
+    base = source.with_name(f"{source.stem}__detached{source.suffix}")
+    if not base.exists():
+        return base
+    counter = 2
+    while True:
+        candidate = source.with_name(f"{source.stem}__detached_{counter}{source.suffix}")
+        if not candidate.exists():
+            return candidate
+        counter += 1
+
+
+def create_detached_copy(path: str | Path) -> DetachedCopyResult:
+    """Create a detached user-owned copy without mutating the source artifact."""
+
+    source = Path(path)
+    target = detached_copy_path(source)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    except OSError as exc:
+        return DetachedCopyResult(
+            ok=False,
+            source_path=source,
+            detached_path=None,
+            message=f"Detached copy could not be created: {exc}",
+            error=str(exc),
+        )
+    return DetachedCopyResult(
+        ok=True,
+        source_path=source,
+        detached_path=target,
+        message=f"Detached copy created: {target}",
     )

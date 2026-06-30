@@ -1240,9 +1240,89 @@ Phase 3B.7 execution record, 2026-06-30:
 - Skipped/manual caveats: native filesystem watcher behavior, perceived Refresh freeze duration on the full project, Delete/Supr confirmation appearance and cancel/confirm behavior, generated/protected delete warning copy, external deletion/rename observation, close/reopen presentation-mode persistence, and clean native close require a human desktop smoke pass.
 - Next gate: run the Phase 3B.7 human native GUI smoke checklist. Do not start Phase 4 until the manual checklist passes and any remaining blocking UX defects are recorded.
 
+### Phase 3B.8 - Refresh Performance and Current-Capability Audit
+
+Objective: remove the remaining blocking project-tree refresh freeze and make the current Workbench capability boundary explicit before Phase 4.
+
+Entry context: manual validation after Phase 3B.7 found that refresh can freeze the GUI for nearly a minute, execution/generation actions still show "deferred" broadly, MDI/subwindow mode appears selectable despite being deferred, and Standard versus Advanced mode behavior is not obvious enough.
+
+Required visible behavior:
+
+- Manual Refresh and watcher-triggered refresh must not freeze the GUI during normal source-tree updates.
+- Refresh uses a fast Workbench-visible scan by default; heavier full repository traversal is separated as `Full Project Rescan`.
+- Filesystem create/delete/rename changes become visible through debounced watcher refresh where available or through reliable manual Refresh without collapse/expand hacks.
+- Refresh start/end/failure messages are reported in Messages/status, with duration and scope.
+- Deferred execution, generation, external-runtime, terminal/database, and MDI/subwindow actions do not look enabled or working.
+- Standard mode emphasizes stable declarative workflows; Advanced mode exposes advanced inspection surfaces and deferred advanced actions without weakening generated-artifact protection.
+- Human manual UX acceptance remains mandatory before Phase 4.
+
+Implementation requirements:
+
+- Audit scanner cost, filtering, watcher event storms, tree rebuild cost, and expansion/selection preservation.
+- Replace synchronous normal refresh with a background scan and main-thread tree update.
+- Prune noisy or irrelevant roots during the fast scan; keep Show All / Full Rescan explicit.
+- Hide deferred advanced actions in Standard mode; show them disabled with precise tooltips in Advanced mode.
+- Keep MDI/subwindow mode hidden in Standard and disabled in Advanced until actually implemented.
+- Update tests and this backlog with the current capability audit.
+
+Current capability audit after Phase 3B.8:
+
+- Implemented now: stable splitter-first layout; Project tree with standard/show-all filtering, tooltips, file colors/icons, context menu file operations, Delete/Supr confirmation, copy path, reveal in file manager, external open through a service, async fast refresh, explicit full rescan, Inspector read-only policy, workspace routing, closable Experiment/Model/Monitor tabs, editable/saveable authoritative `.experimentspec`, `.modelspec`, and safe source buffers, ordinary notebook cell-list editing without execution, generated notebook detach/copy, model/experiment validation/lower diagnostics where existing read-only services support it, layout/session basics, and status/messages feedback.
+- Safe plan only: selected workflow buttons that need generation, execution, external runtime, notebook execution, builder generation, or richer monitor/database/terminal integrations. These must remain explicit and service-backed when later enabled.
+- Disabled/deferred: experiment execution/run, experiment bind/lower as a full runtime workflow, runner/notebook generation from menus, builder validate/generate workflow, Modelica/FMU preflight and OMEdit integration, terminal/database panels, and MDI/subwindow document mode.
+- Misleading UI fixed in this phase: deferred advanced actions are hidden in Standard mode and disabled with precise tooltips in Advanced mode; MDI/subwindow mode is not presented as a working Standard-mode choice; Refresh and Full Project Rescan are separated.
+
+Standard versus Advanced mode audit:
+
+- Standard currently shows the stable IDE shell for declarative `.modelspec` and `.experimentspec` workflows: tree, source workspaces, Inspector, monitor, refresh, layout, open externally, editable authoritative sources, save/dirty tracking, and safe validation/lower actions where already wired.
+- Standard hides advanced/deferred builder, external-runtime, execution/generation, Tools, and MDI/subwindow surfaces so they do not look ready.
+- Advanced exposes Python, notebook, builder/external inspection surfaces, detach/open-in-workspace paths, Tools, and deferred workflow commands, but those deferred commands remain disabled with tooltips.
+- Generated artifacts are protected in both modes unless explicitly detached.
+- Ordinary Python and ordinary notebooks may be edited only through explicit workspace policy; Inspector remains read-only in both modes.
+- Builder JSON remains an advanced/source artifact; full builder validation/generation remains deferred.
+- Planned mode separation for Phase 4/5: centralize action eligibility so mode affects visibility/enabled state consistently across top menus, context menus, workspace buttons, and session restore.
+
+Validation commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/docking.py gui/pyxcybsim_workbench/settings.py gui/pyxcybsim_workbench/modes.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/workspace_documents.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+```
+
+Manual UX acceptance checklist:
+
+- Creating/deleting/renaming a file externally is reflected after watcher/manual refresh without a long freeze.
+- Manual Refresh does not freeze the GUI for many seconds; Full Project Rescan is clearly labeled as heavier.
+- Messages/status report refresh completion, duration, scope, and problems.
+- Deferred execution/run/generation/external-runtime actions are not misleadingly enabled.
+- MDI/subwindow mode is hidden or disabled when deferred.
+- Standard/Advanced mode difference is visible and documented by UI behavior.
+- Standard emphasizes stable declarative workflows; Advanced exposes advanced artifacts/actions without disabling generated-artifact protections.
+- Close is clean.
+- No scientific/runtime action is triggered merely by selecting/opening/refreshing files.
+
+Completion report requirements:
+
+- Report root cause of slow/frozen refresh, refresh strategy, measured refresh behavior, watcher/manual refresh policy, capability audit summary, Standard/Advanced audit summary, deferred actions hidden/disabled/renamed, MDI status, files inspected/changed, tests and exit codes, installed help result, manual UX acceptance result or programmatic-only caveat, remaining blockers before Phase 4, and confirmation that execution stopped before Phase 4.
+
+Phase 3B.8 execution record, 2026-06-30:
+
+- Status: implemented programmatically; native human UX acceptance remains mandatory before Phase 4.
+- Root cause addressed: project refresh still scanned/rebuilt too much synchronously on the GUI thread, and the registry used a broad recursive walk before filtering, including inaccessible/noisy roots.
+- Implementation summary: registry scanning now prunes irrelevant/noisy roots during fast scans; normal Refresh starts a background registry scan and applies the populated tree on the Qt main thread; watcher refresh remains debounced; Full Project Rescan is explicit; refresh messages include scope and duration; Standard mode hides advanced/deferred actions; Advanced mode shows them disabled with precise tooltips; MDI/subwindow mode remains deferred and not presented as working.
+- Preserved contracts: refresh, selection, opening, mode switching, and action visibility do not validate, lower, execute, generate, run notebooks, import arbitrary Python, call external runtimes, or mutate generated artifacts.
+- Measurement evidence: the pre-fix registry walk hit an inaccessible project-root child and failed with Windows `PermissionError`; after pruning, local registry timing completed with `fast_records=1258 seconds=3.319` and `full_records=1258 seconds=3.306`, and GUI Refresh now runs that scan in the background instead of blocking the event loop.
+- Validation:
+  - `python -m py_compile gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/widgets/project_tree.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_project_service.py`: exit code 0.
+  - Focused tests: first restricted-sandbox attempt failed because Windows denied `conda.exe`; managed-escalation rerun of `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py`: wrapper `EXIT_CODE=0`; log `notes/agent-runs/2026-06-30/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_source_status.py_tests_gui_te_182449.log`.
+  - Installed command help: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`: exit code 0.
+  - Static hygiene: `git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/docking.py gui/pyxcybsim_workbench/settings.py gui/pyxcybsim_workbench/modes.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/info_panel.py gui/pyxcybsim_workbench/widgets/workspace_documents.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md`: exit code 0.
+- Next gate: run the Phase 3B.8 human native GUI smoke checklist. Do not start Phase 4 until refresh responsiveness, deferred-action clarity, and Standard/Advanced behavior are manually accepted.
+
 ### Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows
 
-Entry gate: start only after Phase 3B.7 human UX acceptance passes.
+Entry gate: start only after Phase 3B.8 human UX acceptance passes.
 
 Objective: consolidate the now-partial context-menu, external-open, workspace-routing, diagnostics, and focus/action systems into a coherent Workbench command layer.
 
@@ -1271,7 +1351,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 conda run --no-capture-output -n om_env pyxcybsim-workbench --help
 ```
 
-Manual validation: run the Phase 4 context/action/external-tool checklist after the Phase 3B.6 acceptance baseline is already green.
+Manual validation: run the Phase 4 context/action/external-tool checklist only after the Phase 3B.8 acceptance baseline is green.
 
 Ready-to-use Phase 4 prompt:
 
@@ -1334,7 +1414,7 @@ Read-only context files:
 - tests/gui/test_workbench_project_service.py
 
 Implementation requirements:
-1. Verify that Phase 3B.7 human acceptance passed; if not, stop and record Phase 4 as blocked.
+1. Verify that Phase 3B.8 human acceptance passed; if not, stop and record Phase 4 as blocked.
 2. Centralize role-aware action eligibility for root, folder, editable source, generated artifact, detached artifact, output artifact, external artifact, notebook, Python module, and unknown artifact nodes.
 3. Make File menu, workflow menus, toolbar/workspace buttons, and project-tree context menu share the same eligibility, source-protection, and diagnostics policy.
 4. Ensure external open, reveal-in-Explorer, copy path, refresh, rename, delete, detach, and open-in-workspace actions report results in lower-right Messages/Diagnostics.
@@ -1404,14 +1484,14 @@ git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workben
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 3B.7 human native GUI smoke checklist** first.
+Run the **Phase 3B.8 human native GUI smoke checklist** first.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Phase 3B.7 is implemented programmatically, but Phase 4 must not start until human manual UX acceptance passes. If the checklist passes, the next implementation phase is **Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows** using the ready-to-use Phase 4 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 3B.8 is implemented programmatically, but Phase 4 must not start until human manual UX acceptance confirms refresh responsiveness, truthful deferred actions, MDI/subwindow deferral clarity, and visible Standard/Advanced behavior. If the checklist passes, the next implementation phase is **Phase 4 - Integrated File Actions, External Tool UX, and Focus-Aware Workflows** using the ready-to-use Phase 4 prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

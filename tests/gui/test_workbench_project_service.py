@@ -97,6 +97,26 @@ def test_artifact_registry_hides_noisy_project_files_by_default(tmp_path: Path) 
     assert all(path.relative_to(tmp_path).as_posix() in show_all_names for path in noisy_paths)
 
 
+def test_artifact_registry_fast_scan_keeps_default_scope_source_relevant(tmp_path: Path) -> None:
+    _make_project(tmp_path)
+    experiment_dir = tmp_path / "experiments" / "custom"
+    experiment_dir.mkdir(parents=True)
+    (experiment_dir / "case.experimentspec").write_text("EXPERIMENT custom\n", encoding="utf-8")
+    unrelated_dir = tmp_path / "unrelated_large_tree"
+    unrelated_dir.mkdir()
+    (unrelated_dir / "scratch.py").write_text("print('slow to scan')\n", encoding="utf-8")
+
+    default_records = ArtifactRegistry(tmp_path).scan(scan_scope="fast")
+    show_all_records = ArtifactRegistry(tmp_path, show_all=True).scan(scan_scope="fast")
+
+    default_names = {record.relative_path.as_posix() for record in default_records}
+    show_all_names = {record.relative_path.as_posix() for record in show_all_records}
+
+    assert "experiments/custom/case.experimentspec" in default_names
+    assert "unrelated_large_tree/scratch.py" not in default_names
+    assert "unrelated_large_tree/scratch.py" in show_all_names
+
+
 def test_workbench_ui_config_uses_defaults_when_missing(tmp_path: Path) -> None:
     config = load_workbench_ui_config(tmp_path)
 

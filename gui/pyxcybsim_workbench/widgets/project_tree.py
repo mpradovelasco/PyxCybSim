@@ -92,13 +92,16 @@ def build_project_tree_rows(
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
     show_all: bool = False,
     ui_config: WorkbenchUiConfig | None = None,
+    scan_scope: str = "fast",
 ) -> tuple[ProjectTreeRow, ...]:
     """Build stable tree rows from an artifact registry scan."""
 
     if records is None:
         if project_root is None:
             return ()
-        records = ArtifactRegistry(Path(project_root), show_all=show_all).scan()
+        records = ArtifactRegistry(Path(project_root), show_all=show_all).scan(
+            scan_scope=scan_scope,
+        )
     rows = []
     for record in records:
         if ui_config is not None:
@@ -126,6 +129,7 @@ def build_project_tree_plan(
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
     show_all: bool = False,
     ui_config: WorkbenchUiConfig | None = None,
+    scan_scope: str = "fast",
 ) -> ProjectTreeNode:
     """Build a root/folder/artifact tree plan from classified artifacts."""
 
@@ -136,6 +140,7 @@ def build_project_tree_plan(
         records=records,
         show_all=show_all,
         ui_config=ui_config,
+        scan_scope=scan_scope,
     ):
         parent = root
         parts = row.relative_path.parts
@@ -281,6 +286,7 @@ def populate_project_tree(
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
     show_all: bool = False,
     ui_config: WorkbenchUiConfig | None = None,
+    scan_scope: str = "fast",
 ) -> Any:
     """Populate an existing QTreeWidget with the current project-tree plan."""
 
@@ -308,6 +314,7 @@ def populate_project_tree(
         records=records,
         show_all=show_all,
         ui_config=active_config,
+        scan_scope=scan_scope,
     )
     root_item = _create_tree_item(root_node, ui_config=active_config)
     tree.addTopLevelItem(root_item)

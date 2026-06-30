@@ -44,6 +44,15 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         window,
         key="refresh_project",
         text="Refresh Project",
+        tooltip="Fast refresh of Workbench-visible project sources.",
+    )
+    full_rescan_action = _add_action(
+        actions,
+        file_menu,
+        window,
+        key="full_rescan_project",
+        text="Full Project Rescan",
+        tooltip="Explicit heavier rescan for troubleshooting missing files.",
     )
     file_menu.addSeparator()
     open_external_action = _add_action(
@@ -74,8 +83,22 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     _add_action(actions, model_menu, window, key="open_active_model_source", text="Open Active Model Source", enabled=False)
     _add_planned_action(actions, model_menu, window, key="validate_model_spec", text="Validate Model Spec")
     _add_planned_action(actions, model_menu, window, key="lower_model_spec", text="Lower Model Spec")
-    _add_planned_action(actions, model_menu, window, key="generate_python_model", text="Generate Python Model")
-    _add_planned_action(actions, model_menu, window, key="open_generated_model_module", text="Open Generated Model Module")
+    _add_planned_action(
+        actions,
+        model_menu,
+        window,
+        key="generate_python_model",
+        text="Generate Python Model",
+        tooltip="Deferred here: model generation must stay service-backed and explicit.",
+    )
+    _add_planned_action(
+        actions,
+        model_menu,
+        window,
+        key="open_generated_model_module",
+        text="Open Generated Model Module",
+        tooltip="Deferred: generated module discovery/opening is not wired yet.",
+    )
 
     experiment_menu = window.menuBar().addMenu("&Experiment")
     new_experiment_spec_action = QAction("New Experiment Spec", window)
@@ -84,16 +107,66 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     actions["new_experiment_spec"] = new_experiment_spec_action
     _add_action(actions, experiment_menu, window, key="open_active_experiment_source", text="Open Active Experiment Source", enabled=False)
     _add_planned_action(actions, experiment_menu, window, key="validate_experiment_spec", text="Validate Experiment Spec")
-    _add_planned_action(actions, experiment_menu, window, key="bind_lower_experiment", text="Bind/Lower Experiment")
-    _add_planned_action(actions, experiment_menu, window, key="execute_experiment", text="Execute Experiment")
-    _add_planned_action(actions, experiment_menu, window, key="generate_runner", text="Generate Runner")
-    _add_planned_action(actions, experiment_menu, window, key="generate_notebook", text="Generate Notebook")
+    _add_planned_action(
+        actions,
+        experiment_menu,
+        window,
+        key="bind_lower_experiment",
+        text="Bind/Lower Experiment",
+        tooltip="Deferred here: experiment binding/lowering must remain an explicit service-backed action.",
+    )
+    _add_planned_action(
+        actions,
+        experiment_menu,
+        window,
+        key="execute_experiment",
+        text="Execute Experiment",
+        tooltip="Deferred here: execution is not enabled in the stabilization shell.",
+    )
+    _add_planned_action(
+        actions,
+        experiment_menu,
+        window,
+        key="generate_runner",
+        text="Generate Runner",
+        tooltip="Deferred here: runner generation must be explicit and service-backed.",
+    )
+    _add_planned_action(
+        actions,
+        experiment_menu,
+        window,
+        key="generate_notebook",
+        text="Generate Notebook",
+        tooltip="Deferred here: notebook generation is not triggered from this menu yet.",
+    )
 
     builder_menu = window.menuBar().addMenu("&Builder")
+    builder_menu.menuAction().setObjectName("menu_builder")
     _add_action(actions, builder_menu, window, key="open_builder_json", text="Open Builder JSON", enabled=False)
-    _add_planned_action(actions, builder_menu, window, key="validate_builder", text="Validate Builder")
-    _add_planned_action(actions, builder_menu, window, key="generate_builder_script", text="Generate Script")
-    _add_planned_action(actions, builder_menu, window, key="generate_builder_notebook", text="Generate Notebook if Supported")
+    _add_planned_action(
+        actions,
+        builder_menu,
+        window,
+        key="validate_builder",
+        text="Validate Builder",
+        tooltip="Deferred here: builder validation is planned for an advanced workflow phase.",
+    )
+    _add_planned_action(
+        actions,
+        builder_menu,
+        window,
+        key="generate_builder_script",
+        text="Generate Script",
+        tooltip="Deferred here: builder script generation is not wired from this menu.",
+    )
+    _add_planned_action(
+        actions,
+        builder_menu,
+        window,
+        key="generate_builder_notebook",
+        text="Generate Notebook if Supported",
+        tooltip="Deferred here: builder notebook generation is not wired from this menu.",
+    )
 
     monitor_menu = window.menuBar().addMenu("M&onitor")
     _add_action(actions, monitor_menu, window, key="show_diagnostics", text="Show Diagnostics", enabled=False)
@@ -103,9 +176,17 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     _add_action(actions, monitor_menu, window, key="clear_monitor", text="Clear Monitor", enabled=False)
 
     external_menu = window.menuBar().addMenu("E&xternal")
+    external_menu.menuAction().setObjectName("menu_external")
     _add_action(actions, external_menu, window, key="open_modelica_fmu_artifact", text="Open Modelica/FMU Artifact", enabled=False)
     _add_action(actions, external_menu, window, key="open_in_omedit", text="Open in OMEdit if Supported", enabled=False)
-    _add_planned_action(actions, external_menu, window, key="preflight_modelica_fmu", text="Preflight Modelica/FMU")
+    _add_planned_action(
+        actions,
+        external_menu,
+        window,
+        key="preflight_modelica_fmu",
+        text="Preflight Modelica/FMU",
+        tooltip="Deferred here: external runtime preflight remains outside this stabilization shell.",
+    )
 
     view_menu = window.menuBar().addMenu("&View")
     _add_checkable_action(actions, view_menu, window, key="view_project_tree", text="Project Tree")
@@ -208,6 +289,7 @@ def _add_planned_action(
     *,
     key: str,
     text: str,
+    tooltip: str = "Deferred: this workflow action is not wired in this stabilization phase.",
 ) -> Any:
     return _add_action(
         actions,
@@ -216,7 +298,7 @@ def _add_planned_action(
         key=key,
         text=text,
         enabled=False,
-        tooltip="Planned workflow action; not wired in this stabilization phase.",
+        tooltip=tooltip,
     )
 
 

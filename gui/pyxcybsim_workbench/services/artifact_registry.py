@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -56,12 +57,21 @@ class ArtifactRegistry:
         self.project_root = Path(project_root).resolve()
         self.show_all = show_all
 
-    def scan(self, *, show_all: bool | None = None) -> list[ArtifactRecord]:
+    def scan(
+        self,
+        *,
+        show_all: bool | None = None,
+        scan_scope: str = "fast",
+    ) -> list[ArtifactRecord]:
         """Return classified project files."""
 
         effective_show_all = self.show_all if show_all is None else show_all
         records: list[ArtifactRecord] = []
-        for path in _iter_project_files(self.project_root, show_all=effective_show_all):
+        for path in _iter_project_files(
+            self.project_root,
+            show_all=effective_show_all,
+            scan_scope=scan_scope,
+        ):
             records.append(self.classify(path))
         return records
 
@@ -128,22 +138,10 @@ def classify_artifact(path: Path, *, project_root: Path | None = None) -> Artifa
     return ArtifactKind.UNKNOWN
 
 
-def _iter_project_files(project_root: Path, *, show_all: bool = False) -> Iterable[Path]:
-    for path in project_root.rglob("*"):
-        if not path.is_file():
-            continue
-        if not show_all and _is_default_hidden_project_file(path, project_root=project_root):
-            continue
-        yield path
-
-
-def _is_default_hidden_project_file(path: Path, *, project_root: Path) -> bool:
-    relative = path.relative_to(project_root)
-    parts = relative.parts
-    lower_parts = tuple(part.lower() for part in parts)
-    if not _is_default_visible_project_file(lower_parts):
-        return True
-    ignored_dirs = {
+SOURCE_RELEVANT_ROOTS = frozenset({"core", "doc", "experiments", "gui", "scripts", "tests", "tools"})
+SOURCE_RELEVANT_FILES = frozenset({"AGENTS.md", "pyproject.toml", "README.md"})
+IGNORED_DIR_NAMES = frozenset(
+    {
         ".git",
         ".ipynb_checkpoints",
         ".mypy_cache",
@@ -155,26 +153,105 @@ def _is_default_hidden_project_file(path: Path, *, project_root: Path) -> bool:
         "build",
         "dist",
     }
-    if set(lower_parts) & ignored_dirs:
+)
+IGNORED_ROOT_PREFIXES = (
+    ("artifacts", "sources_bundles"),
+    ("notes", "agent-runs"),
+)
+
+
+def _iter_project_files(
+    project_root: Path,
+    *,
+    show_all: bool = False,
+    scan_scope: str = "fast",
+) -> Iterable[Path]:
+    root = Path(project_root).resolve()
+    if show_all or scan_scope == "full":
+        yield from _walk_project_files(root, project_root=root, show_all=show_all)
+        return
+
+    for file_name in sorted(SOURCE_RELEVANT_FILES):
+        path = root / file_name
+        if _is_regular_file(path):
+            yield path
+
+    for root_name in sorted(SOURCE_RELEVANT_ROOTS):
+        source_root = root / root_name
+        if not source_root.exists() or not source_root.is_dir():
+            continue
+        yield from _walk_project_files(source_root, project_root=root, show_all=False)
+
+
+def _walk_project_files(
+    scan_root: Path,
+    *,
+    project_root: Path,
+    show_all: bool,
+) -> Iterable[Path]:
+    def on_error(_error: OSError) -> None:
+        return
+
+    for dirpath, dirnames, filenames in os.walk(scan_root, topdown=True, onerror=on_error):
+        current = Path(dirpath)
+        dirnames[:] = [
+            name
+            for name in dirnames
+            if _should_descend_into_dir(current / name, project_root=project_root, show_all=show_all)
+        ]
+        for name in filenames:
+            path = current / name
+            if not _is_regular_file(path):
+                continue
+            if not show_all and _is_default_hidden_project_file(path, project_root=project_root):
+                continue
+            yield path
+
+
+def _should_descend_into_dir(path: Path, *, project_root: Path, show_all: bool) -> bool:
+    if path.is_symlink():
+        return False
+    if show_all:
+        return True
+    try:
+        relative = path.relative_to(project_root)
+    except ValueError:
+        return False
+    lower_parts = tuple(part.lower() for part in relative.parts)
+    if set(lower_parts) & {name.lower() for name in IGNORED_DIR_NAMES}:
+        return False
+    if any(part.endswith(".egg-info") for part in lower_parts):
+        return False
+    return not any(lower_parts[: len(root)] == root for root in IGNORED_ROOT_PREFIXES)
+
+
+def _is_regular_file(path: Path) -> bool:
+    if path.is_symlink():
+        return False
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
+def _is_default_hidden_project_file(path: Path, *, project_root: Path) -> bool:
+    relative = path.relative_to(project_root)
+    parts = relative.parts
+    lower_parts = tuple(part.lower() for part in parts)
+    if not _is_default_visible_project_file(lower_parts):
+        return True
+    if set(lower_parts) & {name.lower() for name in IGNORED_DIR_NAMES}:
         return True
     if any(part.endswith(".egg-info") for part in lower_parts):
         return True
-    ignored_roots = {
-        ("artifacts", "sources_bundles"),
-        ("notes", "agent-runs"),
-    }
-    return any(lower_parts[: len(root)] == root for root in ignored_roots)
+    return any(lower_parts[: len(root)] == root for root in IGNORED_ROOT_PREFIXES)
 
 
 def _is_default_visible_project_file(lower_parts: tuple[str, ...]) -> bool:
     if not lower_parts:
         return False
-    source_relevant_roots = {"core", "doc", "gui", "scripts", "tests", "tools"}
-    source_relevant_files = {
-        "agents.md",
-        "pyproject.toml",
-        "readme.md",
-    }
+    source_relevant_roots = {root.lower() for root in SOURCE_RELEVANT_ROOTS}
+    source_relevant_files = {file_name.lower() for file_name in SOURCE_RELEVANT_FILES}
     if lower_parts[0] in source_relevant_roots:
         return True
     if lower_parts[0] == "experiments":

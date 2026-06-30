@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 from .actions import install_default_actions
@@ -325,11 +326,11 @@ def _connect_project_tree_selection(
     project_root: str | Path | None,
     window: Any,
 ) -> None:
-    from PySide6.QtCore import QFileSystemWatcher, QTimer, Qt
+    from PySide6.QtCore import QFileSystemWatcher, QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, Slot
     from PySide6.QtGui import QKeySequence, QShortcut
     from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox
 
-    from .services.artifact_registry import ArtifactKind
+    from .services.artifact_registry import ArtifactKind, ArtifactRegistry
     from .services.workspace_routing import WorkspaceTarget, plan_workspace_opening
     from .widgets.experiment_workspace import add_experiment_document
     from .widgets.info_panel import create_info_panel_widget, plan_info_for_selection, plan_info_from_opening
@@ -351,6 +352,8 @@ def _connect_project_tree_selection(
 
     open_external_action = actions.get("open_external")
     show_all = bool(tree.property("show_all_project_files"))
+    refresh_state: dict[str, Any] = {"running": False, "pending": None}
+    thread_pool = QThreadPool.globalInstance()
     refresh_timer = QTimer(tree)
     refresh_timer.setObjectName("project_tree_refresh_debounce_timer")
     refresh_timer.setSingleShot(True)
@@ -359,8 +362,73 @@ def _connect_project_tree_selection(
     file_watcher.setObjectName("project_tree_file_watcher")
     window._project_tree_file_watcher = file_watcher
     window._project_tree_refresh_timer = refresh_timer
-    window.setProperty("project_tree_refresh_strategy", "debounced_filesystem_watcher")
+    window.setProperty("project_tree_refresh_strategy", "background_fast_scan_with_debounced_watcher")
     window.setProperty("project_tree_watcher_available", True)
+    window.setProperty("project_tree_refresh_running", False)
+    active_refresh_workers: list[Any] = []
+
+    class RefreshSignals(QObject):
+        completed = Signal(object)
+
+    class RefreshRunnable(QRunnable):
+        def __init__(
+            self,
+            *,
+            root: Path,
+            reason: str,
+            expanded: tuple[str, ...],
+            selected: str,
+            select_after: str,
+            show_all_files: bool,
+            scan_scope: str,
+            full_rescan: bool,
+        ) -> None:
+            super().__init__()
+            self.root = root
+            self.reason = reason
+            self.expanded = expanded
+            self.selected = selected
+            self.select_after = select_after
+            self.show_all_files = show_all_files
+            self.scan_scope = scan_scope
+            self.full_rescan = full_rescan
+            self.signals = RefreshSignals()
+
+        def run(self) -> None:
+            started = perf_counter()
+            records: object = ()
+            error = ""
+            try:
+                records = tuple(
+                    ArtifactRegistry(self.root, show_all=self.show_all_files).scan(
+                        scan_scope=self.scan_scope,
+                    )
+                )
+            except Exception as exc:  # pragma: no cover - defensive UI boundary
+                error = str(exc)
+            elapsed = perf_counter() - started
+            self.signals.completed.emit(
+                {
+                    "reason": self.reason,
+                    "expanded": self.expanded,
+                    "selected": self.selected,
+                    "select_after": self.select_after,
+                    "records": records,
+                    "elapsed": elapsed,
+                    "error": error,
+                    "full_rescan": self.full_rescan,
+                    "scan_scope": self.scan_scope,
+                    "show_all_files": self.show_all_files,
+                }
+            )
+
+    class RefreshBridge(QObject):
+        @Slot(object)
+        def handle_completed(self, result: dict[str, object]) -> None:
+            apply_refresh_result(result)
+
+    refresh_bridge = RefreshBridge(tree)
+    window._project_tree_refresh_bridge = refresh_bridge
 
     def selected_path() -> Path | None:
         if open_external_action is None:
@@ -453,7 +521,7 @@ def _connect_project_tree_selection(
     ) -> None:
         if not path.exists():
             report_to_lower_tab("Messages", f"Open skipped; file is missing: {path}")
-            refresh_tree()
+            refresh_tree(full_rescan=False)
             return
         workspace_plan = plan_workspace_opening(
             path,
@@ -546,29 +614,121 @@ def _connect_project_tree_selection(
             return
         open_artifact_item(item, explicit=True)
 
-    def refresh_tree() -> None:
+    def apply_refresh_result(result: dict[str, object]) -> None:
         nonlocal show_all
-        show_all = bool(tree.property("show_all_project_files"))
-        expanded = expanded_relative_paths(tree)
-        selected = node_relative_path_from_item(tree.currentItem())
-        reason = str(window.property("last_project_refresh_reason") or "manual")
+
+        active_refresh_workers.clear()
+        refresh_state["running"] = False
+        window.setProperty("project_tree_refresh_running", False)
+        reason = str(result.get("reason") or "manual")
+        elapsed = float(result.get("elapsed") or 0.0)
+        error = str(result.get("error") or "")
+        scan_scope = str(result.get("scan_scope") or "fast")
+        full_rescan = bool(result.get("full_rescan"))
+        show_all = bool(result.get("show_all_files"))
+        expanded = tuple(str(value) for value in result.get("expanded", ()) or ())
+        selected = str(result.get("selected") or "")
+        select_after = str(result.get("select_after") or "")
+        restored_selection = True
+
+        if error:
+            message = f"Project tree refresh failed ({reason}, {scan_scope}, {elapsed:.2f}s): {error}"
+            report_to_lower_tab("Messages", message)
+            window.setProperty("last_project_refresh_message", message)
+            window.setProperty("last_project_refresh_error", error)
+            window.setProperty("last_project_refresh_seconds", elapsed)
+            pending = refresh_state.get("pending")
+            if pending is not None:
+                refresh_state["pending"] = None
+                refresh_tree(
+                    full_rescan=bool(pending.get("full_rescan")),
+                    select_after=pending.get("select_after"),
+                )
+            return
+
         tree.setUpdatesEnabled(False)
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        QApplication.processEvents()
+        previous_watcher_blocked = file_watcher.blockSignals(True)
         try:
-            populate_project_tree(tree, project_root=project_root, show_all=show_all)
+            populate_project_tree(
+                tree,
+                project_root=project_root,
+                records=result.get("records", ()),
+                show_all=show_all,
+                scan_scope=scan_scope,
+            )
             restore_expanded_relative_paths(tree, expanded)
-            restored_selection = select_relative_path(tree, selected) if selected is not None else False
+            wanted_selection = select_after or selected
+            restored_selection = (
+                select_relative_path(tree, wanted_selection) if wanted_selection else True
+            )
             _refresh_project_file_watcher()
         finally:
+            file_watcher.blockSignals(previous_watcher_blocked)
             tree.setUpdatesEnabled(True)
-            QApplication.restoreOverrideCursor()
-        message = f"Project tree refreshed ({reason})"
-        if selected is not None and not restored_selection:
+
+        message = f"Project tree refreshed ({reason}, {scan_scope}, {elapsed:.2f}s)"
+        if (select_after or selected) and not restored_selection:
             message += "; previous selection no longer exists"
+        if elapsed > 2.0 and not full_rescan:
+            message += "; refresh was slower than expected"
         report_to_lower_tab("Messages", message)
         window.setProperty("last_project_refresh_message", message)
-        window.setProperty("last_project_refresh_selected_restored", selected is None or restored_selection)
+        window.setProperty("last_project_refresh_error", "")
+        window.setProperty("last_project_refresh_selected_restored", restored_selection)
+        window.setProperty("last_project_refresh_seconds", elapsed)
+        window.setProperty("last_project_refresh_scope", scan_scope)
+        window.setProperty("last_project_refresh_full_rescan", full_rescan)
+
+        pending = refresh_state.get("pending")
+        if pending is not None:
+            refresh_state["pending"] = None
+            refresh_tree(
+                full_rescan=bool(pending.get("full_rescan")),
+                select_after=pending.get("select_after"),
+            )
+
+    def refresh_tree(*, full_rescan: bool = False, select_after: str | Path | None = None) -> None:
+        nonlocal show_all
+
+        show_all = bool(tree.property("show_all_project_files"))
+        reason = str(window.property("last_project_refresh_reason") or "manual")
+        scan_scope = "full" if full_rescan else "fast"
+        selected = node_relative_path_from_item(tree.currentItem())
+        selected_text = "" if selected is None else selected.as_posix()
+        select_after_text = "" if select_after is None else Path(select_after).as_posix()
+        if refresh_state.get("running"):
+            refresh_state["pending"] = {
+                "full_rescan": full_rescan,
+                "select_after": select_after_text,
+            }
+            report_to_lower_tab("Messages", f"Project refresh queued ({reason}, {scan_scope}).")
+            return
+
+        expanded = expanded_relative_paths(tree)
+        root = Path(project_root or Path.cwd()).resolve()
+        refresh_state["running"] = True
+        window.setProperty("project_tree_refresh_running", True)
+        window.setProperty("last_project_refresh_scope", scan_scope)
+        window.setProperty("last_project_refresh_full_rescan", full_rescan)
+        report_to_lower_tab(
+            "Messages",
+            "Full project rescan started in background; this may be heavier."
+            if full_rescan or show_all
+            else "Refreshing Workbench-visible project tree in background...",
+        )
+        worker = RefreshRunnable(
+            root=root,
+            reason=reason,
+            expanded=expanded,
+            selected=selected_text,
+            select_after=select_after_text,
+            show_all_files=show_all,
+            scan_scope=scan_scope,
+            full_rescan=full_rescan,
+        )
+        worker.signals.completed.connect(refresh_bridge.handle_completed)
+        active_refresh_workers.append(worker)
+        thread_pool.start(worker)
 
     def request_debounced_refresh(reason: str) -> None:
         window.setProperty("last_project_refresh_reason", reason)
@@ -585,7 +745,7 @@ def _connect_project_tree_selection(
             file_watcher.addPaths(list(watch_paths))
         window.setProperty("project_tree_watched_directory_count", len(file_watcher.directories()))
 
-    refresh_timer.timeout.connect(lambda: refresh_tree())
+    refresh_timer.timeout.connect(lambda: refresh_tree(full_rescan=False))
     file_watcher.directoryChanged.connect(lambda _path: request_debounced_refresh("filesystem"))
 
     def set_show_all(value: bool) -> None:
@@ -593,7 +753,7 @@ def _connect_project_tree_selection(
         show_all = value
         tree.setProperty("show_all_project_files", show_all)
         tree.setProperty("workbench_ui_filter_mode", "show_all" if show_all else "standard")
-        refresh_tree()
+        refresh_tree(full_rescan=False)
 
     def on_copy_path(path: Path) -> None:
         QApplication.clipboard().setText(copy_path_text(path))
@@ -616,20 +776,21 @@ def _connect_project_tree_selection(
         window.setProperty("last_file_rename_target", "" if result.target_path is None else str(result.target_path))
         report_to_lower_tab("Messages", result.message)
         if result.ok:
-            window.setProperty("last_project_refresh_reason", "rename")
-            refresh_tree()
             if result.target_path is not None:
                 try:
                     relative = result.target_path.relative_to(Path(project_root or Path.cwd()))
                 except ValueError:
                     relative = result.target_path
-                select_relative_path(tree, relative)
+            else:
+                relative = None
+            window.setProperty("last_project_refresh_reason", "rename")
+            refresh_tree(full_rescan=False, select_after=relative)
 
     def on_delete(path: Path) -> None:
         if not path.exists():
             report_to_lower_tab("Messages", f"Delete skipped; file is already missing: {path}")
             window.setProperty("last_project_refresh_reason", "missing_delete_target")
-            refresh_tree()
+            refresh_tree(full_rescan=False)
             return
         if path.is_dir():
             report_to_lower_tab("Messages", f"Folder deletion is not enabled from the Workbench: {path}")
@@ -676,7 +837,7 @@ def _connect_project_tree_selection(
         report_to_lower_tab("Messages", result.message)
         if result.ok:
             window.setProperty("last_project_refresh_reason", "delete")
-            refresh_tree()
+            refresh_tree(full_rescan=False)
 
     def on_delete_selected() -> None:
         item = tree.currentItem()
@@ -699,13 +860,12 @@ def _connect_project_tree_selection(
         _set_lower_tab_text(inspector_tabs, "Messages", result.message)
         window.statusBar().showMessage(result.message)
         if result.ok and result.detached_path is not None:
-            window.setProperty("last_project_refresh_reason", "detach_copy")
-            refresh_tree()
             try:
                 relative = result.detached_path.relative_to(Path(project_root or Path.cwd()))
             except ValueError:
                 relative = result.detached_path
-            select_relative_path(tree, relative)
+            window.setProperty("last_project_refresh_reason", "detach_copy")
+            refresh_tree(full_rescan=False, select_after=relative)
             open_artifact_path(result.detached_path, explicit=True)
 
     def on_context_menu(point: Any) -> None:
@@ -731,7 +891,7 @@ def _connect_project_tree_selection(
             refresh_action.triggered.connect(
                 lambda _checked=False: (
                     window.setProperty("last_project_refresh_reason", "context_menu"),
-                    refresh_tree(),
+                    refresh_tree(full_rescan=False),
                 )
             )
             if node_kind_from_item(item) == NODE_KIND_PROJECT:
@@ -821,7 +981,7 @@ def _connect_project_tree_selection(
             refresh_action.triggered.connect(
                 lambda _checked=False: (
                     window.setProperty("last_project_refresh_reason", "context_menu"),
-                    refresh_tree(),
+                    refresh_tree(full_rescan=False),
                 )
             )
             external_action = menu.addAction("Open externally")
@@ -877,7 +1037,15 @@ def _connect_project_tree_selection(
         refresh_project_action.triggered.connect(
             lambda _checked=False: (
                 window.setProperty("last_project_refresh_reason", "manual"),
-                refresh_tree(),
+                refresh_tree(full_rescan=False),
+            )
+        )
+    full_rescan_action = actions.get("full_rescan_project")
+    if full_rescan_action is not None:
+        full_rescan_action.triggered.connect(
+            lambda _checked=False: (
+                window.setProperty("last_project_refresh_reason", "full_rescan"),
+                refresh_tree(full_rescan=True),
             )
         )
     if open_external_action is not None:
@@ -1008,23 +1176,81 @@ def _connect_mode_selector(
     def apply_mode(value: str) -> None:
         mode = WorkbenchMode.parse(value)
         window.setProperty("active_workbench_mode", mode.value)
+        window.setProperty(
+            "standard_advanced_mode_policy",
+            (
+                "standard: declarative source focus; advanced: exposes Python, notebooks, "
+                "builder/external/deferred inspection actions while preserving generated-artifact protection"
+            ),
+        )
         banner.setText(mode.value.upper())
         banner.setToolTip(
             "Standard mode protects generated artifacts and emphasizes DSL workflows."
             if mode is WorkbenchMode.STANDARD
             else "Advanced mode exposes builder, Python, notebook, and detach workflows."
         )
-        builder_action = actions.get("open_builder_json")
-        if builder_action is not None:
-            builder_action.setToolTip(
-                "Advanced mode exposes builder JSON workflows."
-                if mode is WorkbenchMode.STANDARD
-                else "Open the active simulationbuilder JSON source."
-            )
+        _apply_mode_action_visibility(
+            window=window,
+            actions=actions,
+            advanced=mode is WorkbenchMode.ADVANCED,
+        )
         window.statusBar().showMessage(f"{mode.value} mode")
 
     selector.currentTextChanged.connect(apply_mode)
     apply_mode(selector.currentText())
+
+
+def _apply_mode_action_visibility(
+    *,
+    window: Any,
+    actions: dict[str, Any],
+    advanced: bool,
+) -> None:
+    """Keep Standard focused and show deferred advanced surfaces only in Advanced."""
+
+    from PySide6.QtGui import QAction
+
+    advanced_only = {
+        "open_builder_json",
+        "validate_builder",
+        "generate_builder_script",
+        "generate_builder_notebook",
+        "open_modelica_fmu_artifact",
+        "open_in_omedit",
+        "preflight_modelica_fmu",
+        "document_mode_subwindows",
+        "view_tools",
+        "generate_python_model",
+        "open_generated_model_module",
+        "bind_lower_experiment",
+        "execute_experiment",
+        "generate_runner",
+        "generate_notebook",
+    }
+    for key in advanced_only:
+        action = actions.get(key)
+        if action is not None:
+            action.setVisible(advanced)
+    for menu_object_name in ("menu_builder", "menu_external"):
+        menu_action = window.findChild(QAction, menu_object_name)
+        if menu_action is not None:
+            menu_action.setVisible(advanced)
+    subwindow_action = actions.get("document_mode_subwindows")
+    if subwindow_action is not None:
+        subwindow_action.setEnabled(False)
+        subwindow_action.setToolTip(
+            "Deferred: MDI/subwindow mode is not implemented yet."
+            if advanced
+            else "Hidden in Standard mode; tab mode is the implemented document mode."
+        )
+        subwindow_action.setStatusTip(subwindow_action.toolTip())
+    builder_action = actions.get("open_builder_json")
+    if builder_action is not None:
+        builder_action.setToolTip(
+            "Hidden in Standard mode; Advanced mode exposes builder JSON workflows."
+            if not advanced
+            else "Open the active simulationbuilder JSON source when one is active."
+        )
 
 
 def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) -> None:

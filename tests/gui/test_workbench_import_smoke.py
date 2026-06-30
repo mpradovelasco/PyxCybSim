@@ -3,6 +3,7 @@ import importlib.util
 import subprocess
 import sys
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -57,6 +58,20 @@ def _tree_contains_relative_path(tree: object, relative_path: str) -> bool:
         return any(walk(item.child(index)) for index in range(item.childCount()))
 
     return walk(root)
+
+
+def _process_qt_until(predicate: Callable[[], bool], *, timeout_ms: int = 3000) -> bool:
+    from PySide6.QtCore import QCoreApplication, QElapsedTimer, QThread
+
+    timer = QElapsedTimer()
+    timer.start()
+    while timer.elapsed() < timeout_ms:
+        QCoreApplication.processEvents()
+        if predicate():
+            return True
+        QThread.msleep(10)
+    QCoreApplication.processEvents()
+    return bool(predicate())
 
 
 def test_non_qt_services_import_without_gui_launch() -> None:
@@ -345,7 +360,7 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert tools_dock.isFloating()
         watcher = getattr(window, "_project_tree_file_watcher", None)
         assert watcher is not None
-        assert window.property("project_tree_refresh_strategy") == "debounced_filesystem_watcher"
+        assert window.property("project_tree_refresh_strategy") == "background_fast_scan_with_debounced_watcher"
         assert window.property("project_tree_watched_directory_count") >= 1
         tabbed_mode = window.findChild(QAction, "action_document_mode_tabbed")
         subwindow_mode = window.findChild(QAction, "action_document_mode_subwindows")
@@ -361,8 +376,13 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert window.findChild(QDockWidget, "source_editor_dock") is None
         mode_selector = window.findChild(QComboBox, "workbench_mode_selector")
         assert mode_selector is not None
+        mode_selector.setCurrentText("standard")
+        assert window.property("active_workbench_mode") == "standard"
+        assert not subwindow_mode.isVisible()
         mode_selector.setCurrentText("advanced")
         assert window.property("active_workbench_mode") == "advanced"
+        assert subwindow_mode.isVisible()
+        assert not subwindow_mode.isEnabled()
 
         maximize_experiment = window.findChild(QPushButton, "experiment_workspace_maximize")
         restore_experiment = window.findChild(QPushButton, "experiment_workspace_restore")
@@ -420,6 +440,10 @@ def test_main_window_refresh_and_inspector_read_only_policy(
         refresher = getattr(window, "_refresh_project_tree")
         window.setProperty("last_project_refresh_reason", "test_external_create")
         refresher()
+        assert _process_qt_until(
+            lambda: window.property("project_tree_refresh_running") is False,
+            timeout_ms=5000,
+        )
         tree = window.findChild(QTreeWidget, "project_tree")
         assert tree is not None
         assert _tree_contains_relative_path(tree, "experiments/tutorial/new_external.experimentspec")

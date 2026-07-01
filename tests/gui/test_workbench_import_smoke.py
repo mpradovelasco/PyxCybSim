@@ -1,5 +1,6 @@
 import importlib
 import importlib.util
+import json
 import subprocess
 import sys
 import tomllib
@@ -92,6 +93,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.model_generation_service",
         "gui.pyxcybsim_workbench.services.notebook_generation_service",
         "gui.pyxcybsim_workbench.services.notebook_document_service",
+        "gui.pyxcybsim_workbench.services.notebook_kernel_service",
         "gui.pyxcybsim_workbench.services.omedit_service",
         "gui.pyxcybsim_workbench.services.plot_service",
         "gui.pyxcybsim_workbench.services.plugin_registry",
@@ -594,7 +596,7 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QListWidget, QPushButton, QPlainTextEdit, QTabWidget
+    from PySide6.QtWidgets import QListWidget, QPushButton, QPlainTextEdit, QScrollArea, QTabWidget
 
     from gui.pyxcybsim_workbench.widgets.source_editor import (
         create_source_editor_widget,
@@ -610,19 +612,81 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     widget = create_source_editor_widget(plan_source_editor(notebook))
     tabs.addTab(widget, notebook.name)
     cell_list = widget.findChild(QListWidget, "notebook_cell_list")
+    cell_scroll = widget.findChild(QScrollArea, "notebook_cell_scroll_area")
     cell_editor = widget.findChild(QPlainTextEdit, "notebook_cell_source_editor")
     save = widget.findChild(QPushButton, "source_editor_save")
 
     assert widget.property("notebook_editable")
     assert cell_list is not None
     assert cell_list.count() == 1
+    assert cell_scroll is not None
     assert cell_editor is not None
     assert save is not None
+    assert widget.property("last_python_execution_output") is None
+    assert widget.property("notebook_kernel_status") == "not started"
     cell_editor.setPlainText("print(2)\n")
     assert widget.property("document_dirty")
     save.click()
     assert "print(2)" in notebook.read_text(encoding="utf-8")
     assert not widget.property("document_dirty")
+
+
+def test_source_editor_renders_saved_notebook_outputs_and_markdown(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QTextBrowser
+
+    from gui.pyxcybsim_workbench.widgets.source_editor import (
+        create_source_editor_widget,
+        plan_source_editor,
+    )
+
+    notebook = tmp_path / "analysis.ipynb"
+    notebook.write_text(
+        json.dumps(
+            {
+                "nbformat": 4,
+                "metadata": {},
+                "cells": [
+                    {
+                        "cell_type": "markdown",
+                        "metadata": {},
+                        "source": ["# Analysis\n\nSome **markdown**.\n"],
+                    },
+                    {
+                        "cell_type": "code",
+                        "metadata": {},
+                        "source": ["2 + 2\n"],
+                        "execution_count": 2,
+                        "outputs": [
+                            {
+                                "output_type": "execute_result",
+                                "execution_count": 2,
+                                "data": {"text/plain": "4"},
+                                "metadata": {},
+                            }
+                        ],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    widget = create_source_editor_widget(plan_source_editor(notebook))
+
+    blocks = widget.findChildren(QLabel, "notebook_cell_header")
+    markdown = widget.findChild(QTextBrowser, "notebook_markdown_preview")
+    output = widget.findChild(QPlainTextEdit, "notebook_cell_text_output")
+
+    assert len(blocks) == 2
+    assert markdown is not None
+    assert "Analysis" in markdown.toPlainText()
+    assert output is not None
+    assert output.toPlainText() == "4"
+    assert widget.property("last_python_execution_output") is None
 
 
 def test_source_editor_python_execution_controls_are_advanced_only(
@@ -664,7 +728,7 @@ def test_notebook_run_cell_control_requires_advanced_mode(
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QListWidget, QPushButton
+    from PySide6.QtWidgets import QListWidget, QPushButton, QPlainTextEdit
 
     from gui.pyxcybsim_workbench.widgets.source_editor import (
         create_source_editor_widget,
@@ -674,20 +738,71 @@ def test_notebook_run_cell_control_requires_advanced_mode(
 
     notebook = tmp_path / "analysis.ipynb"
     notebook.write_text(
-        '{"nbformat": 4, "metadata": {}, "cells": [{"cell_type": "code", "source": ["print(3)\\n"]}]}',
+        json.dumps(
+            {
+                "nbformat": 4,
+                "metadata": {},
+                "cells": [
+                    {
+                        "cell_type": "code",
+                        "metadata": {},
+                        "source": ["value = 3\n"],
+                        "outputs": [],
+                        "execution_count": None,
+                    },
+                    {
+                        "cell_type": "markdown",
+                        "metadata": {},
+                        "source": ["raise RuntimeError('markdown must not run')\n"],
+                    },
+                    {
+                        "cell_type": "code",
+                        "metadata": {},
+                        "source": ["print(value)\n"],
+                        "outputs": [],
+                        "execution_count": None,
+                    },
+                ],
+            }
+        ),
         encoding="utf-8",
     )
     widget = create_source_editor_widget(plan_source_editor(notebook))
     cell_list = widget.findChild(QListWidget, "notebook_cell_list")
     run = widget.findChild(QPushButton, "notebook_run_cell")
+    capture = widget.findChild(QPushButton, "notebook_capture_outputs")
 
     assert cell_list is not None
     assert run is not None
+    assert capture is not None
     assert not run.isEnabled()
     set_source_execution_controls_enabled(widget, True)
     assert run.isEnabled()
+    assert capture.isEnabled()
     cell_list.setCurrentRow(0)
+    run.click()
+    assert widget.property("last_python_execution_ok")
+    cell_list.setCurrentRow(1)
+    run.click()
+    assert widget.property("last_python_execution_ok")
+    assert "markdown must not run" not in str(widget.property("last_python_execution_output"))
+    cell_list.setCurrentRow(2)
     run.click()
     assert widget.property("last_python_execution_ok")
     assert "print(3)" not in str(widget.property("last_python_execution_output"))
     assert "3" in str(widget.property("last_python_execution_output"))
+    output_widgets = widget.findChildren(QPlainTextEdit, "notebook_cell_stream_output")
+    assert any(output.toPlainText() == "3\n" for output in output_widgets)
+    capture.click()
+    assert widget.property("last_monitor_capture_count") == 1
+    assert widget.property("notebook_kernel_status") == "idle"
+    assert widget.property("notebook_kernel_name")
+    save = widget.findChild(QPushButton, "source_editor_save")
+    assert save is not None
+    assert save.isEnabled()
+    save.click()
+    data = json.loads(notebook.read_text(encoding="utf-8"))
+    assert data["cells"][0]["execution_count"] is not None
+    assert "outputs" not in data["cells"][1]
+    assert data["cells"][2]["execution_count"] is not None
+    assert data["cells"][2]["outputs"][0]["text"] == "3\n"

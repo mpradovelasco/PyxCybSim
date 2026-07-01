@@ -580,16 +580,48 @@ def set_source_execution_controls_enabled(widget: Any, enabled: bool) -> None:
     available = bool(widget.property("python_execution_available"))
     final_enabled = bool(enabled and available)
     widget.setProperty("python_execution_enabled", final_enabled)
-    for object_name in ("source_editor_run_selection", "notebook_run_cell"):
-        button = widget.findChild(QPushButton, object_name)
-        if button is None:
+    notebook_buttons = {
+        "notebook_run_cell",
+        "notebook_run_selected_cells",
+        "notebook_run_above",
+        "notebook_run_below",
+        "notebook_run_all",
+        "notebook_restart_kernel",
+        "notebook_interrupt_kernel",
+        "notebook_clear_outputs",
+        "notebook_capture_outputs",
+        "notebook_cell_run",
+        "notebook_cell_clear_output",
+        "notebook_cell_capture_output",
+    }
+    kernel_required_buttons = notebook_buttons - {
+        "notebook_clear_outputs",
+        "notebook_capture_outputs",
+        "notebook_cell_clear_output",
+        "notebook_cell_capture_output",
+    }
+    notebook_available = bool(widget.property("notebook_kernel_available"))
+    for object_name in ("source_editor_run_selection", *sorted(notebook_buttons)):
+        buttons = widget.findChildren(QPushButton, object_name)
+        if not buttons:
             continue
-        button.setEnabled(final_enabled)
-        button.setToolTip(
-            button.toolTip()
-            if final_enabled
-            else "Advanced mode required; execution is never triggered by selection/opening."
-        )
+        for button in buttons:
+            button_enabled = final_enabled
+            if object_name in kernel_required_buttons and not notebook_available:
+                button_enabled = False
+            button.setEnabled(button_enabled)
+            if not button_enabled:
+                if object_name in kernel_required_buttons and not notebook_available:
+                    button.setToolTip(
+                        str(
+                            widget.property("notebook_kernel_message")
+                            or "Notebook kernel support is unavailable."
+                        )
+                    )
+                else:
+                    button.setToolTip(
+                        "Advanced mode required; execution is never triggered by selection/opening."
+                    )
 
 
 def _add_notebook_editor(
@@ -603,61 +635,101 @@ def _add_notebook_editor(
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QColor
     from PySide6.QtWidgets import (
+        QAbstractItemView,
+        QFrame,
         QHBoxLayout,
         QLabel,
         QListWidget,
         QListWidgetItem,
         QPlainTextEdit,
         QPushButton,
+        QScrollArea,
         QSplitter,
+        QTextBrowser,
+        QVBoxLayout,
+        QWidget,
     )
 
     from ..services.notebook_document_service import load_notebook_document
+    from ..services.notebook_kernel_service import check_notebook_kernel_dependencies
 
     splitter = QSplitter(Qt.Orientation.Horizontal)
     splitter.setObjectName("notebook_editor_splitter")
     cell_list = QListWidget()
     cell_list.setObjectName("notebook_cell_list")
     cell_list.setMinimumWidth(160)
-    cell_editor = QPlainTextEdit()
-    cell_editor.setObjectName("notebook_cell_source_editor")
-    cell_editor.setReadOnly(False)
-    cell_editor.setProperty("source_path", str(plan.path))
-    apply_syntax_highlighting(cell_editor, "notebook_cell.py")
+    cell_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+    cell_container = QWidget()
+    cell_container.setObjectName("notebook_cell_container")
+    cell_layout = QVBoxLayout(cell_container)
+    cell_layout.setContentsMargins(4, 4, 4, 4)
+    cell_layout.setSpacing(8)
+    cell_scroll = QScrollArea()
+    cell_scroll.setObjectName("notebook_cell_scroll_area")
+    cell_scroll.setWidgetResizable(True)
+    cell_scroll.setWidget(cell_container)
     toolbar = QHBoxLayout()
     toolbar.setSpacing(6)
-    run_cell_button = QPushButton("Run Cell")
-    run_cell_button.setObjectName("notebook_run_cell")
-    run_cell_button.setEnabled(False)
-    run_cell_button.setToolTip(
-        "Advanced mode only. Explicitly runs the selected notebook code cell without running the whole notebook."
-    )
-    toolbar.addWidget(run_cell_button, 0)
-    execution_hint = QLabel("Code cells execute only by explicit Advanced-mode action.")
-    execution_hint.setObjectName("notebook_execution_hint")
-    execution_hint.setWordWrap(False)
-    toolbar.addWidget(execution_hint, 1)
+    notebook_buttons: dict[str, QPushButton] = {}
+    for text, object_name, tooltip in (
+        ("Run Cell", "notebook_run_cell", "Run the current code cell."),
+        ("Run Selected", "notebook_run_selected_cells", "Run selected code cells in order."),
+        ("Run Above", "notebook_run_above", "Run code cells above the current cell."),
+        ("Run Below", "notebook_run_below", "Run code cells below the current cell."),
+        ("Run All", "notebook_run_all", "Run all code cells in order."),
+        ("Restart", "notebook_restart_kernel", "Restart the notebook kernel."),
+        ("Interrupt", "notebook_interrupt_kernel", "Interrupt the notebook kernel."),
+        ("Clear Outputs", "notebook_clear_outputs", "Clear notebook code-cell outputs."),
+        ("Capture Outputs", "notebook_capture_outputs", "Capture selected/current cell outputs to Monitor."),
+    ):
+        button = QPushButton(text)
+        button.setObjectName(object_name)
+        button.setEnabled(False)
+        button.setToolTip(f"Advanced mode only. {tooltip}")
+        notebook_buttons[object_name] = button
+        toolbar.addWidget(button, 0)
+    kernel_label = QLabel("Kernel: not started")
+    kernel_label.setObjectName("notebook_kernel_status")
+    kernel_label.setWordWrap(False)
+    toolbar.addWidget(kernel_label, 1)
     layout.addLayout(toolbar)
+    dependency_status = check_notebook_kernel_dependencies()
+    parent.setProperty("notebook_kernel_available", dependency_status.available)
+    parent.setProperty("notebook_kernel_message", dependency_status.message)
+    parent.setProperty("notebook_kernel_status", "not started")
+    parent.setProperty("notebook_kernel_name", dependency_status.preferred_kernel or "")
+    parent.setProperty("notebook_kernel_python", "")
+    parent.setProperty("notebook_kernel_cwd", str(plan.path.parent))
+    if not dependency_status.available:
+        kernel_label.setText("Kernel: unavailable")
+        kernel_label.setToolTip(dependency_status.message)
     try:
         document = load_notebook_document(plan.path)
     except Exception as exc:
-        cell_editor.setPlainText(f"Unable to open notebook for editing: {exc}")
-        cell_editor.setReadOnly(True)
         save_button.setEnabled(False)
         save_status.setText("Notebook could not be parsed safely.")
+        error_label = QLabel(f"Unable to open notebook for editing: {exc}")
+        error_label.setObjectName("notebook_parse_error")
+        error_label.setWordWrap(True)
+        cell_layout.addWidget(error_label)
         splitter.addWidget(cell_list)
-        splitter.addWidget(cell_editor)
+        splitter.addWidget(cell_scroll)
         layout.addWidget(splitter, 1)
         return
     state: dict[str, Any] = {
         "document": document,
         "current_index": -1,
         "loading": False,
+        "kernel_session": None,
+        "cell_editors": {},
+        "cell_blocks": {},
+        "output_areas": {},
+        "markdown_previews": {},
+        "cell_labels": {},
     }
     parent.setProperty("notebook_cell_count", len(document.cells))
     for cell in document.cells:
-        item = QListWidgetItem(f"{cell.index + 1}: {cell.cell_type}")
-        item.setToolTip(f"{cell.cell_type} cell {cell.index + 1}")
+        item = QListWidgetItem()
         if cell.cell_type == "code":
             item.setForeground(QColor("#1d4ed8"))
             item.setBackground(QColor("#eff6ff"))
@@ -667,49 +739,234 @@ def _add_notebook_editor(
         else:
             item.setForeground(QColor("#475569"))
         cell_list.addItem(item)
+    _refresh_notebook_cell_labels(cell_list, document)
     splitter.addWidget(cell_list)
-    splitter.addWidget(cell_editor)
+    splitter.addWidget(cell_scroll)
     splitter.setSizes([180, 620])
     layout.addWidget(splitter, 1)
 
-    def load_cell(index: int) -> None:
-        if index < 0 or index >= len(state["document"].cells):
-            return
-        state["loading"] = True
-        try:
-            cell = state["document"].cells[index]
-            cell_editor.setPlainText(cell.source)
-            cell_editor.setProperty("notebook_cell_type", cell.cell_type)
-            state["current_index"] = index
-        finally:
-            state["loading"] = False
+    def selected_indexes() -> list[int]:
+        indexes = sorted({index.row() for index in cell_list.selectedIndexes()})
+        if indexes:
+            return indexes
+        current = int(state["current_index"])
+        return [] if current < 0 else [current]
 
-    def commit_current_cell() -> None:
+    def commit_cell(index: int) -> None:
         if state["loading"]:
             return
-        index = int(state["current_index"])
-        if index < 0:
+        editor = state["cell_editors"].get(index)
+        if editor is None:
             return
         from ..services.notebook_document_service import update_notebook_cell_source
 
         state["document"] = update_notebook_cell_source(
             state["document"],
             index=index,
-            source=cell_editor.toPlainText(),
+            source=editor.toPlainText(),
         )
 
-    def on_cell_changed(index: int) -> None:
-        commit_current_cell()
-        load_cell(index)
+    def commit_all_cells() -> None:
+        for index in sorted(state["cell_editors"]):
+            commit_cell(index)
 
-    def on_text_changed() -> None:
+    def refresh_cell(index: int) -> None:
+        if index < 0 or index >= len(state["document"].cells):
+            return
+        cell = state["document"].cells[index]
+        label = state["cell_labels"].get(index)
+        if label is not None:
+            suffix = f" [{cell.execution_count}]" if cell.execution_count is not None else ""
+            label.setText(f"Cell {cell.index + 1}: {cell.cell_type}{suffix}")
+        preview = state["markdown_previews"].get(index)
+        if preview is not None:
+            _set_markdown_preview(preview, cell.source)
+        output_area = state["output_areas"].get(index)
+        if output_area is not None:
+            _render_notebook_outputs(output_area, cell)
+
+    def select_cell(index: int, *, from_list: bool = False) -> None:
+        if index < 0 or index >= len(state["document"].cells):
+            return
+        state["current_index"] = index
+        for cell_index, block in state["cell_blocks"].items():
+            block.setProperty("selected_cell", cell_index == index)
+            block.setStyleSheet(
+                "QFrame#notebook_cell_block[selected_cell=\"true\"] { border: 2px solid #2563eb; background: #f8fafc; }"
+                "QFrame#notebook_cell_block { border: 1px solid #cbd5e1; background: #ffffff; }"
+            )
+        if not from_list and cell_list.currentRow() != index:
+            cell_list.setCurrentRow(index)
+
+    def make_cell_block(index: int) -> Any:
+        cell = state["document"].cells[index]
+        block = QFrame()
+        block.setObjectName("notebook_cell_block")
+        block.setProperty("cell_index", index)
+        block.setFrameShape(QFrame.Shape.StyledPanel)
+        block_layout = QVBoxLayout(block)
+        block_layout.setContentsMargins(6, 6, 6, 6)
+        block_layout.setSpacing(4)
+        header = QHBoxLayout()
+        title = QLabel("")
+        title.setObjectName("notebook_cell_header")
+        header.addWidget(title, 1)
+        run_button = QPushButton("Run")
+        run_button.setObjectName("notebook_cell_run")
+        run_button.setEnabled(False)
+        run_button.setToolTip("Advanced mode only. Run this code cell explicitly.")
+        clear_button = QPushButton("Clear Output")
+        clear_button.setObjectName("notebook_cell_clear_output")
+        clear_button.setEnabled(False)
+        clear_button.setToolTip("Advanced mode only. Clear this cell output.")
+        capture_button = QPushButton("Capture")
+        capture_button.setObjectName("notebook_cell_capture_output")
+        capture_button.setEnabled(False)
+        capture_button.setToolTip("Advanced mode only. Capture this cell output to Monitor.")
+        for button in (run_button, clear_button, capture_button):
+            button.setProperty("cell_index", index)
+            header.addWidget(button, 0)
+        block_layout.addLayout(header)
+        editor = QPlainTextEdit()
+        editor.setObjectName("notebook_cell_source_editor")
+        editor.setProperty("cell_index", index)
+        editor.setProperty("source_path", str(plan.path))
+        editor.setPlainText(cell.source)
+        editor.setReadOnly(False)
+        apply_syntax_highlighting(editor, "notebook_cell.py" if cell.cell_type == "code" else "notebook_cell.md")
+        block_layout.addWidget(editor)
+        preview = None
+        if cell.cell_type == "markdown":
+            preview = QTextBrowser()
+            preview.setObjectName("notebook_markdown_preview")
+            preview.setProperty("cell_index", index)
+            preview.setOpenExternalLinks(False)
+            _set_markdown_preview(preview, cell.source)
+            block_layout.addWidget(preview)
+        output_area = QWidget()
+        output_area.setObjectName("notebook_cell_output_area")
+        output_area.setProperty("cell_index", index)
+        output_area.setLayout(QVBoxLayout())
+        output_area.layout().setContentsMargins(0, 0, 0, 0)
+        output_area.layout().setSpacing(3)
+        block_layout.addWidget(output_area)
+        state["cell_blocks"][index] = block
+        state["cell_editors"][index] = editor
+        state["output_areas"][index] = output_area
+        state["cell_labels"][index] = title
+        if preview is not None:
+            state["markdown_previews"][index] = preview
+        editor.textChanged.connect(lambda target_index=index: on_cell_text_changed(target_index))
+        run_button.clicked.connect(lambda _checked=False, target_index=index: run_cell_indexes([target_index], action_label="Run Cell"))
+        clear_button.clicked.connect(lambda _checked=False, target_index=index: clear_outputs(indexes=[target_index]))
+        capture_button.clicked.connect(lambda _checked=False, target_index=index: capture_outputs([target_index]))
+        block.mousePressEvent = lambda _event, target_index=index: select_cell(target_index)
+        return block
+
+    def rebuild_cells() -> None:
+        _clear_layout(cell_layout)
+        state["cell_editors"].clear()
+        state["cell_blocks"].clear()
+        state["output_areas"].clear()
+        state["markdown_previews"].clear()
+        state["cell_labels"].clear()
+        for index in range(len(state["document"].cells)):
+            block = make_cell_block(index)
+            cell_layout.addWidget(block)
+            refresh_cell(index)
+        cell_layout.addStretch(1)
+        if state["document"].cells:
+            select_cell(max(0, min(int(state["current_index"]), len(state["document"].cells) - 1)))
+
+    def on_cell_text_changed(index: int) -> None:
         if state["loading"]:
             return
-        commit_current_cell()
+        commit_cell(index)
+        refresh_cell(index)
         _mark_source_dirty(parent, True, save_button=save_button)
 
+    def update_kernel_info(info: Any) -> None:
+        parent.setProperty("notebook_kernel_status", info.status.value)
+        parent.setProperty("notebook_kernel_name", info.kernel_name)
+        parent.setProperty("notebook_kernel_python", info.python_executable)
+        parent.setProperty("notebook_kernel_cwd", str(info.working_directory))
+        kernel_label.setText(f"Kernel: {info.status.value} ({info.kernel_name})")
+        kernel_label.setToolTip(
+            "\n".join(
+                (
+                    f"Python: {info.python_executable}",
+                    f"Kernel: {info.kernel_name}",
+                    f"CWD: {info.working_directory}",
+                    f"Connection: {info.connection_file}",
+                )
+            )
+        )
+
+    def kernel_disabled_message() -> str | None:
+        if bool(parent.property("python_execution_enabled")):
+            return None
+        return "Execution disabled: switch to Advanced mode and use explicit Run controls."
+
+    def ensure_kernel_session() -> Any | None:
+        disabled = kernel_disabled_message()
+        if disabled is not None:
+            _record_python_execution(
+                parent,
+                ok=False,
+                message=disabled,
+                execution_text=disabled,
+                diagnostics_text="",
+                status_label=save_status,
+            )
+            return None
+        if not dependency_status.available:
+            message = dependency_status.message
+            _record_python_execution(
+                parent,
+                ok=False,
+                message=message,
+                execution_text=message,
+                diagnostics_text=message,
+                status_label=save_status,
+            )
+            return None
+        from ..services.notebook_kernel_service import (
+            NotebookKernelSession,
+            NotebookKernelUnavailableError,
+        )
+
+        session = state.get("kernel_session")
+        was_started = bool(session is not None and session.is_started)
+        if session is None:
+            session = NotebookKernelSession(
+                notebook_path=plan.path,
+                cwd=plan.path.parent,
+                kernel_name=dependency_status.preferred_kernel,
+            )
+            state["kernel_session"] = session
+        try:
+            info = session.start()
+        except NotebookKernelUnavailableError as exc:
+            message = str(exc)
+            _record_python_execution(
+                parent,
+                ok=False,
+                message=message,
+                execution_text=message,
+                diagnostics_text=message,
+                status_label=save_status,
+            )
+            return None
+        update_kernel_info(info)
+        if not was_started:
+            _report_to_main_window_tab(parent, "Messages", f"Notebook kernel started: {info.kernel_name}")
+        return session
+
+    def on_cell_changed(index: int) -> None:
+        select_cell(index, from_list=True)
+
     def save_notebook() -> None:
-        commit_current_cell()
+        commit_all_cells()
         from ..services.notebook_document_service import save_notebook_document
 
         try:
@@ -720,51 +977,357 @@ def _add_notebook_editor(
         _mark_source_dirty(parent, False, save_button=save_button)
         save_status.setText(f"Saved {plan.path.name}.")
 
-    def run_current_cell() -> None:
-        commit_current_cell()
-        index = int(state["current_index"])
-        if index < 0 or index >= len(state["document"].cells):
+    def run_cell_indexes(indexes: list[int], *, action_label: str) -> None:
+        commit_all_cells()
+        valid_indexes = [
+            index for index in indexes if 0 <= index < len(state["document"].cells)
+        ]
+        code_indexes = [
+            index
+            for index in valid_indexes
+            if state["document"].cells[index].cell_type == "code"
+        ]
+        if not code_indexes:
             _record_python_execution(
                 parent,
-                ok=False,
-                message="Execution skipped: no notebook cell is selected.",
-                execution_text="Execution skipped: no notebook cell is selected.",
+                ok=True,
+                message=f"{action_label} skipped: no code cells selected.",
+                execution_text=f"{action_label} skipped: no code cells selected.",
                 diagnostics_text="",
                 status_label=save_status,
             )
             return
-        cell = state["document"].cells[index]
-        if cell.cell_type != "code":
-            message = "Execution skipped: selected notebook cell is not a Python code cell."
+        session = ensure_kernel_session()
+        if session is None:
+            return
+        from ..services.notebook_document_service import update_notebook_cell_execution
+        from ..services.notebook_kernel_service import (
+            NotebookCellExecutionRequest,
+            format_notebook_diagnostics,
+            format_notebook_execution_result,
+        )
+
+        execution_messages: list[str] = []
+        diagnostics_messages: list[str] = []
+        ok = True
+        for index in code_indexes:
+            cell = state["document"].cells[index]
+            result = session.execute(
+                NotebookCellExecutionRequest(
+                    code=cell.source,
+                    label=f"Notebook cell {index + 1}",
+                )
+            )
+            update_kernel_info(session.info())
+            state["document"] = update_notebook_cell_execution(
+                state["document"],
+                index=index,
+                outputs=result.outputs,
+                execution_count=result.execution_count,
+            )
+            refresh_cell(index)
+            execution_messages.append(format_notebook_execution_result(result))
+            diagnostics = format_notebook_diagnostics(result)
+            if diagnostics:
+                diagnostics_messages.append(diagnostics)
+            ok = ok and result.ok
+            if not result.ok:
+                break
+        _refresh_notebook_cell_labels(cell_list, state["document"])
+        _mark_source_dirty(parent, True, save_button=save_button)
+        message = (
+            f"{action_label} completed for {len(code_indexes)} code cell(s)."
+            if ok
+            else f"{action_label} stopped after a failed code cell."
+        )
+        _record_python_execution(
+            parent,
+            ok=ok,
+            message=message,
+            execution_text="\n\n".join(execution_messages),
+            diagnostics_text="\n\n".join(diagnostics_messages),
+            status_label=save_status,
+        )
+
+    def run_current_cell() -> None:
+        run_cell_indexes([int(state["current_index"])], action_label="Run Cell")
+
+    def run_selected_cells() -> None:
+        run_cell_indexes(selected_indexes(), action_label="Run Selected")
+
+    def run_above() -> None:
+        current = int(state["current_index"])
+        run_cell_indexes(list(range(max(0, current))), action_label="Run Above")
+
+    def run_below() -> None:
+        current = int(state["current_index"])
+        run_cell_indexes(
+            list(range(current + 1, len(state["document"].cells))),
+            action_label="Run Below",
+        )
+
+    def run_all() -> None:
+        run_cell_indexes(list(range(len(state["document"].cells))), action_label="Run All")
+
+    def restart_kernel() -> None:
+        session = ensure_kernel_session()
+        if session is None:
+            return
+        info = session.restart()
+        update_kernel_info(info)
+        message = f"Notebook kernel restarted: {info.kernel_name}"
+        save_status.setText(message)
+        _report_to_main_window_tab(parent, "Messages", message)
+
+    def interrupt_kernel() -> None:
+        session = state.get("kernel_session")
+        if session is None:
+            message = "Notebook kernel interrupt skipped: no kernel has been started."
+            save_status.setText(message)
+            _report_to_main_window_tab(parent, "Messages", message)
+            return
+        info = session.interrupt()
+        update_kernel_info(info)
+        message = f"Notebook kernel interrupted: {info.kernel_name}"
+        save_status.setText(message)
+        _report_to_main_window_tab(parent, "Messages", message)
+
+    def clear_outputs(indexes: list[int] | None = None) -> None:
+        commit_all_cells()
+        from ..services.notebook_document_service import clear_notebook_outputs
+
+        try:
+            state["document"] = clear_notebook_outputs(state["document"], indexes=indexes)
+        except (IndexError, ValueError) as exc:
+            message = f"Clear Outputs failed: {exc}"
             _record_python_execution(
                 parent,
                 ok=False,
                 message=message,
                 execution_text=message,
-                diagnostics_text="",
+                diagnostics_text=message,
                 status_label=save_status,
             )
             return
-        _run_python_code(
-            parent,
-            cell.source,
-            label=f"Notebook cell {index + 1}",
-            cwd=plan.path.parent,
-            status_label=save_status,
+        _refresh_notebook_cell_labels(cell_list, state["document"])
+        for index in range(len(state["document"].cells)):
+            refresh_cell(index)
+        _mark_source_dirty(parent, True, save_button=save_button)
+        message = "Notebook outputs cleared."
+        save_status.setText(message)
+        _report_to_main_window_tab(parent, "Messages", message)
+
+    def capture_outputs(indexes: list[int] | None = None) -> None:
+        commit_all_cells()
+        from ..services.monitor_capture_service import capture_notebook_outputs
+
+        captures = capture_notebook_outputs(
+            state["document"],
+            indexes=selected_indexes() if indexes is None else indexes,
         )
+        _capture_notebook_outputs_to_monitor(parent, captures, status_label=save_status)
 
     cell_list.currentRowChanged.connect(on_cell_changed)
-    cell_editor.textChanged.connect(on_text_changed)
     save_button.clicked.connect(lambda _checked=False: save_notebook())
-    run_cell_button.clicked.connect(lambda _checked=False: run_current_cell())
+    notebook_buttons["notebook_run_cell"].clicked.connect(lambda _checked=False: run_current_cell())
+    notebook_buttons["notebook_run_selected_cells"].clicked.connect(lambda _checked=False: run_selected_cells())
+    notebook_buttons["notebook_run_above"].clicked.connect(lambda _checked=False: run_above())
+    notebook_buttons["notebook_run_below"].clicked.connect(lambda _checked=False: run_below())
+    notebook_buttons["notebook_run_all"].clicked.connect(lambda _checked=False: run_all())
+    notebook_buttons["notebook_restart_kernel"].clicked.connect(lambda _checked=False: restart_kernel())
+    notebook_buttons["notebook_interrupt_kernel"].clicked.connect(lambda _checked=False: interrupt_kernel())
+    notebook_buttons["notebook_clear_outputs"].clicked.connect(lambda _checked=False: clear_outputs())
+    notebook_buttons["notebook_capture_outputs"].clicked.connect(lambda _checked=False: capture_outputs())
+    parent.destroyed.connect(lambda *_args: _shutdown_notebook_session(state))
     if document.cells:
+        rebuild_cells()
         cell_list.setCurrentRow(0)
-        load_cell(0)
     else:
-        cell_editor.setPlainText("Notebook has no cells.")
-        cell_editor.setReadOnly(True)
+        cell_layout.addWidget(QLabel("Notebook has no cells."))
         save_button.setEnabled(False)
-    save_status.setText("Notebook cell editor. Cells are never executed by the Workbench.")
+    save_status.setText("Ready. Kernel not started.")
+
+
+def _refresh_notebook_cell_labels(cell_list: Any, document: Any) -> None:
+    for index, cell in enumerate(document.cells):
+        item = cell_list.item(index)
+        if item is None:
+            continue
+        suffix = ""
+        if cell.cell_type == "code" and cell.execution_count is not None:
+            suffix = f" [{cell.execution_count}]"
+        item.setText(f"{cell.index + 1}: {cell.cell_type}{suffix}")
+        item.setToolTip(f"{cell.cell_type} cell {cell.index + 1}{suffix}")
+
+
+def _shutdown_notebook_session(state: dict[str, Any]) -> None:
+    session = state.get("kernel_session")
+    if session is not None:
+        session.shutdown()
+    state["kernel_session"] = None
+
+
+def _render_markdown_preview(source: str) -> str:
+    import html
+
+    lines: list[str] = []
+    for raw_line in source.splitlines():
+        escaped = html.escape(raw_line)
+        stripped = escaped.strip()
+        if stripped.startswith("### "):
+            lines.append(f"<h3>{stripped[4:]}</h3>")
+        elif stripped.startswith("## "):
+            lines.append(f"<h2>{stripped[3:]}</h2>")
+        elif stripped.startswith("# "):
+            lines.append(f"<h1>{stripped[2:]}</h1>")
+        elif stripped:
+            lines.append(f"<p>{stripped}</p>")
+        else:
+            lines.append("<br>")
+    return "\n".join(lines) or "<p></p>"
+
+
+def _set_markdown_preview(preview: Any, source: str) -> None:
+    if hasattr(preview, "setMarkdown"):
+        preview.setMarkdown(source)
+        return
+    preview.setHtml(_render_markdown_preview(source))
+
+
+def _render_notebook_outputs(output_area: Any, cell: Any) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    layout = output_area.layout()
+    _clear_layout(layout)
+    if cell.cell_type != "code":
+        output_area.setVisible(False)
+        return
+    output_area.setVisible(True)
+    if not cell.outputs:
+        empty = QLabel("No outputs")
+        empty.setObjectName("notebook_cell_output_empty")
+        layout.addWidget(empty)
+        return
+    for index, output in enumerate(cell.outputs):
+        widget = _notebook_output_widget(output)
+        widget.setProperty("output_index", index)
+        layout.addWidget(widget)
+
+
+def _notebook_output_widget(output: dict[str, Any]) -> Any:
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QTextBrowser
+
+    output_type = str(output.get("output_type") or "")
+    if output_type == "stream":
+        text = QPlainTextEdit()
+        text.setObjectName("notebook_cell_stream_output")
+        text.setReadOnly(True)
+        text.setPlainText(str(output.get("text") or ""))
+        return text
+    if output_type == "error":
+        text = QPlainTextEdit()
+        text.setObjectName("notebook_cell_error_output")
+        text.setReadOnly(True)
+        traceback = output.get("traceback")
+        if isinstance(traceback, list):
+            text.setPlainText("\n".join(str(line) for line in traceback))
+        else:
+            text.setPlainText(f"{output.get('ename', '')}: {output.get('evalue', '')}".strip(": "))
+        return text
+    data = output.get("data") if isinstance(output.get("data"), dict) else {}
+    image = _png_output_label(data)
+    if image is not None:
+        return image
+    if "image/svg+xml" in data:
+        browser = QTextBrowser()
+        browser.setObjectName("notebook_cell_svg_output")
+        svg = data["image/svg+xml"]
+        browser.setHtml("".join(str(part) for part in svg) if isinstance(svg, list) else str(svg))
+        return browser
+    if "text/html" in data:
+        browser = QTextBrowser()
+        browser.setObjectName("notebook_cell_html_output")
+        html = data["text/html"]
+        browser.setHtml("".join(str(part) for part in html) if isinstance(html, list) else str(html))
+        return browser
+    text = QPlainTextEdit()
+    text.setObjectName("notebook_cell_text_output")
+    text.setReadOnly(True)
+    text.setPlainText(_plain_output_text(output, data))
+    return text
+
+
+def _plain_output_text(output: dict[str, Any], data: dict[str, Any]) -> str:
+    if "text/plain" in data:
+        value = data["text/plain"]
+        return "".join(str(part) for part in value) if isinstance(value, list) else str(value)
+    if data:
+        return "\n".join(f"{key}: {value}" for key, value in data.items())
+    return str(output)
+
+
+def _png_output_label(data: dict[str, Any]) -> Any | None:
+    if "image/png" not in data:
+        return None
+    import base64
+
+    from PySide6.QtCore import QByteArray, Qt
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtWidgets import QLabel
+
+    try:
+        image_bytes = base64.b64decode(str(data["image/png"]))
+    except Exception:
+        return None
+    pixmap = QPixmap()
+    if not pixmap.loadFromData(QByteArray(image_bytes), "PNG"):
+        return None
+    label = QLabel()
+    label.setObjectName("notebook_cell_image_output")
+    label.setAlignment(Qt.AlignmentFlag.AlignLeft)
+    label.setPixmap(pixmap)
+    return label
+
+
+def _clear_layout(layout: Any) -> None:
+    while layout.count():
+        item = layout.takeAt(0)
+        widget = item.widget()
+        if widget is not None:
+            widget.deleteLater()
+
+
+def _capture_notebook_outputs_to_monitor(
+    widget: Any,
+    captures: tuple[Any, ...],
+    *,
+    status_label: Any,
+) -> None:
+    if not captures:
+        message = "No notebook outputs selected for Monitor capture."
+        status_label.setText(message)
+        _report_to_main_window_tab(widget, "Messages", message)
+        widget.setProperty("last_monitor_capture_count", 0)
+        return
+    from PySide6.QtWidgets import QMainWindow, QWidget
+
+    from .monitor_workspace import populate_monitor_with_notebook_outputs
+
+    parent = widget.parent()
+    while parent is not None and not isinstance(parent, QMainWindow):
+        parent = parent.parent()
+    monitor = None if parent is None else parent.findChild(QWidget, "monitor_workspace")
+    if monitor is None:
+        message = f"Captured {len(captures)} notebook output(s); Monitor workspace is not open."
+        widget.setProperty("last_monitor_capture_count", len(captures))
+        status_label.setText(message)
+        _report_to_main_window_tab(widget, "Messages", message)
+        return
+    populate_monitor_with_notebook_outputs(monitor, captures)
+    widget.setProperty("last_monitor_capture_count", len(captures))
+    message = f"Captured {len(captures)} notebook output(s) to Monitor."
+    status_label.setText(message)
+    _report_to_main_window_tab(widget, "Messages", message)
 
 
 def _run_text_selection(widget: Any, editor: Any, *, status_label: Any) -> None:
@@ -977,7 +1540,7 @@ def _source_open_message(
 ) -> str:
     status = editor_plan.source_status.status
     if editor_plan.notebook_editable:
-        return "Notebook opened in safe cell editor; cells are never executed."
+        return "Notebook opened; execution requires explicit Advanced-mode action."
     if editor_plan.editable:
         return "Editable source preview."
     if status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}:
@@ -1042,7 +1605,7 @@ def _read_only_reason(
 def _source_editor_notice(plan: SourceEditorPlan) -> str:
     if plan.editable:
         if plan.notebook_editable:
-            return "Notebook cell editor. Save writes notebook JSON; cells are never executed."
+            return ""
         return "Editable source. Use Save to write changes to disk."
     parts = [f"Editing disabled: {plan.read_only_reason or 'read-only preview'}."]
     if plan.generated_from_path is not None:

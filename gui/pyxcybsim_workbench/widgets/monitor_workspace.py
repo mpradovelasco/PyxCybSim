@@ -13,6 +13,11 @@ from ..services.result_artifact_service import (
     extract_experiment_result_tables,
     write_experiment_result_artifacts,
 )
+from ..services.monitor_capture_service import (
+    NotebookOutputCapture,
+    capture_summary_text,
+    write_notebook_output_captures,
+)
 from .source_editor import SourceOpeningPlan, can_close_source_widget, create_source_editor_widget
 from ..viewmodels.execution import ExperimentExecutionResult, ExperimentExecutionStatus
 from ..viewmodels.plots import PlotRecipe
@@ -312,6 +317,51 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
     _add_text_tab(tabs, "Provenance", _provenance_text(result))
 
 
+def populate_monitor_with_notebook_outputs(
+    workspace: Any,
+    captures: tuple[NotebookOutputCapture, ...],
+) -> None:
+    """Expose captured notebook outputs in Monitor tabs without recomputing them."""
+
+    from PySide6.QtWidgets import QLabel, QPushButton, QTabWidget
+
+    workspace._last_notebook_output_captures = captures
+    workspace._last_execution_result = None
+    workspace._last_result_table_data = ()
+    workspace.setProperty("latest_result_storage_policy", "notebook_outputs_until_explicit_export")
+    workspace.setProperty("last_notebook_output_capture_count", len(captures))
+    workspace.setProperty("last_execution_artifact_count", len(captures))
+    workspace.setProperty("last_execution_status", "notebook_outputs_captured")
+    status = f"Captured {len(captures)} notebook output(s) for Monitor inspection."
+    for object_name, text in {
+        "monitor_workspace_status": status,
+        "monitor_workspace_counts": (
+            f"Artifacts: {len(captures)} | Datasets: 0 | Metrics: 0 | Summaries: 0"
+        ),
+        "monitor_workspace_plot_recipes": (
+            f"Notebook plots: {sum(1 for capture in captures if capture.mime_type.startswith('image/'))}"
+        ),
+    }.items():
+        label = workspace.findChild(QLabel, object_name)
+        if label is not None:
+            label.setText(text)
+    save_button = workspace.findChild(QPushButton, "monitor_save_artifacts")
+    if save_button is not None:
+        save_button.setEnabled(bool(captures))
+    tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
+    if tabs is None:
+        return
+    while tabs.count():
+        widget = tabs.widget(0)
+        tabs.removeTab(0)
+        if widget is not None:
+            widget.deleteLater()
+    _add_text_tab(tabs, "Overview", capture_summary_text(captures))
+    _add_notebook_output_tab(tabs, captures)
+    _add_notebook_plot_tab(tabs, captures)
+    _add_text_tab(tabs, "Provenance", _notebook_capture_provenance(captures))
+
+
 def _save_latest_artifacts(workspace: Any) -> None:
     from datetime import datetime
 
@@ -319,11 +369,19 @@ def _save_latest_artifacts(workspace: Any) -> None:
 
     result = getattr(workspace, "_last_execution_result", None)
     raw_result = None if result is None else result.raw_result
+    captures = tuple(getattr(workspace, "_last_notebook_output_captures", ()) or ())
     export_root = workspace.property("monitor_export_root") or ""
-    if raw_result is None or not export_root:
+    if raw_result is None and not captures:
         _set_monitor_status(workspace, "No in-memory result artifacts are available to export.")
         return
-    source_name = (result.experiment_name or "experiment").replace(" ", "_")
+    if not export_root:
+        _set_monitor_status(workspace, "No export root is configured.")
+        return
+    source_name = (
+        "notebook_outputs"
+        if captures
+        else (result.experiment_name or "experiment").replace(" ", "_")
+    )
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     default_dir = Path(str(export_root)) / f"{source_name}_{stamp}"
     target = _choose_export_target(workspace, default_dir=default_dir)
@@ -331,6 +389,34 @@ def _save_latest_artifacts(workspace: Any) -> None:
         _set_monitor_status(workspace, "Artifact export cancelled.")
         return
     export_dir = target.output_dir
+    if captures:
+        export = write_notebook_output_captures(captures, output_dir=export_dir)
+        workspace.setProperty("last_result_export_ok", export.ok)
+        workspace.setProperty("last_result_export_dir", str(export.output_dir))
+        workspace.setProperty("last_result_export_count", len(export.written_paths))
+        workspace.setProperty("last_result_export_dataset_format", "notebook-output")
+        workspace.setProperty("last_result_export_metric_format", "notebook-output")
+        workspace.setProperty("last_result_export_summary_format", "notebook-output")
+        workspace.setProperty("last_result_export_plot_format", "captured")
+        _set_monitor_status(workspace, export.message)
+        open_export = workspace.findChild(QPushButton, "monitor_open_export_folder")
+        if open_export is not None:
+            open_export.setEnabled(export.ok)
+        tabs = workspace.findChild(_qt_tab_class(), "monitor_document_tabs")
+        if tabs is not None:
+            _add_or_replace_text_tab(
+                tabs,
+                "Export",
+                "\n".join(
+                    (
+                        export.message,
+                        "",
+                        *(str(path) for path in export.written_paths),
+                        *(f"WARNING: {warning}" for warning in export.warnings),
+                    )
+                ),
+            )
+        return
     export = write_experiment_result_artifacts(
         raw_result,
         output_dir=export_dir,
@@ -873,6 +959,116 @@ def _add_text_tab(tabs: Any, name: str, text: str) -> None:
     viewer.setPlainText(text)
     viewer.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
     tabs.addTab(viewer, name)
+
+
+def _add_notebook_output_tab(
+    tabs: Any,
+    captures: tuple[NotebookOutputCapture, ...],
+) -> None:
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QScrollArea, QVBoxLayout, QWidget
+
+    container = QWidget()
+    container.setObjectName("monitor_notebook_outputs_panel")
+    layout = QVBoxLayout(container)
+    layout.setContentsMargins(4, 4, 4, 4)
+    if not captures:
+        layout.addWidget(QLabel("No notebook outputs captured."))
+    for capture in captures:
+        label = QLabel(
+            f"Cell {capture.cell_index + 1}, output {capture.output_index + 1} | "
+            f"{capture.output_type} | {capture.mime_type or 'data'}"
+        )
+        label.setObjectName("monitor_notebook_output_label")
+        layout.addWidget(label)
+        text = QPlainTextEdit()
+        text.setObjectName("monitor_notebook_output_text")
+        text.setReadOnly(True)
+        text.setPlainText(capture.text or _capture_data_summary(capture))
+        layout.addWidget(text)
+    layout.addStretch(1)
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setObjectName("monitor_notebook_outputs_scroll")
+    scroll.setWidget(container)
+    tabs.addTab(scroll, "Notebook Outputs")
+
+
+def _add_notebook_plot_tab(
+    tabs: Any,
+    captures: tuple[NotebookOutputCapture, ...],
+) -> None:
+    from PySide6.QtWidgets import QLabel, QScrollArea, QVBoxLayout, QWidget
+
+    plot_captures = tuple(capture for capture in captures if capture.mime_type.startswith("image/"))
+    container = QWidget()
+    container.setObjectName("monitor_notebook_plots_panel")
+    layout = QVBoxLayout(container)
+    layout.setContentsMargins(4, 4, 4, 4)
+    if not plot_captures:
+        layout.addWidget(QLabel("No captured notebook plot/image outputs."))
+    for capture in plot_captures:
+        title = QLabel(
+            f"Cell {capture.cell_index + 1}, output {capture.output_index + 1} | {capture.mime_type}"
+        )
+        title.setObjectName("monitor_notebook_plot_label")
+        layout.addWidget(title)
+        image = _notebook_capture_image_label(capture)
+        layout.addWidget(image if image is not None else QLabel("Image preview unavailable."))
+    layout.addStretch(1)
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setObjectName("monitor_notebook_plots_scroll")
+    scroll.setWidget(container)
+    tabs.addTab(scroll, "Plots")
+
+
+def _notebook_capture_image_label(capture: NotebookOutputCapture) -> Any | None:
+    if capture.mime_type != "image/png" or not capture.data or "image/png" not in capture.data:
+        return None
+    import base64
+
+    from PySide6.QtCore import QByteArray, Qt
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtWidgets import QLabel
+
+    try:
+        image_bytes = base64.b64decode(str(capture.data["image/png"]))
+    except Exception:
+        return None
+    pixmap = QPixmap()
+    if not pixmap.loadFromData(QByteArray(image_bytes), "PNG"):
+        return None
+    label = QLabel()
+    label.setObjectName("monitor_notebook_plot_image")
+    label.setAlignment(Qt.AlignmentFlag.AlignLeft)
+    label.setPixmap(pixmap)
+    return label
+
+
+def _capture_data_summary(capture: NotebookOutputCapture) -> str:
+    keys = sorted((capture.data or {}).keys())
+    return "Data keys: " + ", ".join(keys) if keys else capture.label
+
+
+def _notebook_capture_provenance(captures: tuple[NotebookOutputCapture, ...]) -> str:
+    if not captures:
+        return "No notebook output provenance."
+    lines = ["Notebook output capture provenance"]
+    for capture in captures:
+        lines.extend(
+            (
+                "",
+                capture.label,
+                f"notebook: {capture.notebook_path}",
+                f"cell_index: {capture.cell_index}",
+                f"output_index: {capture.output_index}",
+                f"output_type: {capture.output_type}",
+                f"mime_type: {capture.mime_type or 'none'}",
+                f"execution_count: {capture.execution_count}",
+                f"timestamp: {capture.timestamp}",
+            )
+        )
+    return "\n".join(lines)
 
 
 def _add_or_replace_text_tab(tabs: Any, name: str, text: str) -> None:

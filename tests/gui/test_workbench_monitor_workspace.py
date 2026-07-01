@@ -1,3 +1,5 @@
+import base64
+
 import pytest
 
 from gui.pyxcybsim_workbench import app
@@ -199,3 +201,80 @@ def test_monitor_workspace_populates_scrollable_result_tabs_and_export(
     open_export = workspace.findChild(QPushButton, "monitor_open_export_folder")
     assert open_export is not None
     assert open_export.isEnabled()
+
+
+def test_monitor_workspace_populates_and_exports_notebook_outputs(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from pathlib import Path
+
+    from PySide6.QtCore import QBuffer, QIODevice
+    from PySide6.QtGui import QImage
+    from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea, QTabWidget
+
+    from gui.pyxcybsim_workbench.services.monitor_capture_service import NotebookOutputCapture
+    from gui.pyxcybsim_workbench.widgets.monitor_workspace import (
+        create_monitor_workspace,
+        populate_monitor_with_notebook_outputs,
+    )
+
+    image = QImage(1, 1, QImage.Format.Format_RGB32)
+    image.fill(0xFF336699)
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")
+    png_text = base64.b64encode(bytes(buffer.data())).decode("ascii")
+    captures = (
+        NotebookOutputCapture(
+            notebook_path=Path("analysis.ipynb"),
+            cell_index=0,
+            output_index=0,
+            output_type="stream",
+            mime_type="text/plain",
+            text="hello\n",
+            label="analysis cell 1 output 1",
+            timestamp="2026-07-01T00:00:00+00:00",
+            execution_count=1,
+        ),
+        NotebookOutputCapture(
+            notebook_path=Path("analysis.ipynb"),
+            cell_index=1,
+            output_index=0,
+            output_type="display_data",
+            mime_type="image/png",
+            data={"image/png": png_text},
+            label="analysis cell 2 output 1",
+            timestamp="2026-07-01T00:00:00+00:00",
+            execution_count=2,
+        ),
+    )
+    workspace = create_monitor_workspace()
+    workspace.setProperty("monitor_export_root", str(tmp_path / "exports"))
+    workspace.setProperty("monitor_export_dialog_enabled", False)
+
+    populate_monitor_with_notebook_outputs(workspace, captures)
+
+    tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
+    assert tabs is not None
+    assert [tabs.tabText(index) for index in range(tabs.count())] == [
+        "Overview",
+        "Notebook Outputs",
+        "Plots",
+        "Provenance",
+    ]
+    assert workspace.property("last_notebook_output_capture_count") == 2
+    assert isinstance(tabs.widget(1), QScrollArea)
+    assert tabs.widget(1).objectName() == "monitor_notebook_outputs_scroll"
+    assert tabs.widget(2).findChild(QLabel, "monitor_notebook_plot_image") is not None
+    save_artifacts = workspace.findChild(QPushButton, "monitor_save_artifacts")
+    assert save_artifacts is not None
+    assert save_artifacts.isEnabled()
+    save_artifacts.click()
+
+    assert workspace.property("last_result_export_ok") is True
+    export_dir = tmp_path / "exports"
+    assert any(path.name == "notebook_outputs_manifest.json" for path in export_dir.rglob("*.json"))
+    assert any(path.suffix == ".txt" for path in export_dir.rglob("*.txt"))
+    assert any(path.suffix == ".png" for path in export_dir.rglob("*.png"))

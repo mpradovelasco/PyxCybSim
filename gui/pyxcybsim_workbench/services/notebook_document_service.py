@@ -11,6 +11,7 @@ import json
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,8 @@ class NotebookCell:
     index: int
     cell_type: str
     source: str
+    execution_count: int | None = None
+    outputs: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,8 @@ def load_notebook_document(path: str | Path) -> NotebookDocument:
                 index=index,
                 cell_type=str(cell.get("cell_type") or "unknown"),
                 source=_source_to_text(cell.get("source")),
+                execution_count=_execution_count(cell.get("execution_count")),
+                outputs=_outputs_tuple(cell.get("outputs")),
             )
         )
     return NotebookDocument(path=notebook_path, raw=data, cells=tuple(normalized))
@@ -116,9 +121,54 @@ def load_notebook_document_from_data(path: str | Path, data: dict) -> NotebookDo
                 index=index,
                 cell_type=str(cell.get("cell_type") or "unknown"),
                 source=_source_to_text(cell.get("source")),
+                execution_count=_execution_count(cell.get("execution_count")),
+                outputs=_outputs_tuple(cell.get("outputs")),
             )
         )
     return NotebookDocument(path=notebook_path, raw=data, cells=tuple(normalized))
+
+
+def update_notebook_cell_execution(
+    document: NotebookDocument,
+    *,
+    index: int,
+    outputs: tuple[dict[str, Any], ...] | list[dict[str, Any]],
+    execution_count: int | None,
+) -> NotebookDocument:
+    """Return a notebook document with one code cell's execution metadata updated."""
+
+    data = copy.deepcopy(document.raw)
+    cell = _mutable_cell_at(data, index)
+    if str(cell.get("cell_type") or "unknown") != "code":
+        raise ValueError("Only code cells can store execution outputs.")
+    cell["outputs"] = copy.deepcopy(list(outputs))
+    cell["execution_count"] = execution_count
+    return load_notebook_document_from_data(document.path, data)
+
+
+def clear_notebook_outputs(
+    document: NotebookDocument,
+    *,
+    indexes: tuple[int, ...] | list[int] | None = None,
+) -> NotebookDocument:
+    """Return a notebook document with code-cell outputs cleared."""
+
+    data = copy.deepcopy(document.raw)
+    cells = data.setdefault("cells", [])
+    if not isinstance(cells, list):
+        raise ValueError("Notebook cells must be a list.")
+    target_indexes = range(len(cells)) if indexes is None else indexes
+    for index in target_indexes:
+        if index < 0 or index >= len(cells):
+            raise IndexError(index)
+        cell = cells[index]
+        if not isinstance(cell, dict):
+            continue
+        if str(cell.get("cell_type") or "unknown") != "code":
+            continue
+        cell["outputs"] = []
+        cell["execution_count"] = None
+    return load_notebook_document_from_data(document.path, data)
 
 
 def detached_notebook_path(path: str | Path) -> Path:
@@ -196,3 +246,27 @@ def _source_to_text(source: object) -> str:
 def _text_to_source(source: str) -> list[str]:
     return source.splitlines(keepends=True)
 
+
+def _mutable_cell_at(data: dict, index: int) -> dict:
+    cells = data.setdefault("cells", [])
+    if not isinstance(cells, list):
+        raise ValueError("Notebook cells must be a list.")
+    if index < 0 or index >= len(cells):
+        raise IndexError(index)
+    cell = cells[index]
+    if not isinstance(cell, dict):
+        cell = {"cell_type": "code", "metadata": {}, "outputs": [], "source": []}
+        cells[index] = cell
+    return cell
+
+
+def _execution_count(value: object) -> int | None:
+    if isinstance(value, int):
+        return value
+    return None
+
+
+def _outputs_tuple(value: object) -> tuple[dict[str, Any], ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(copy.deepcopy(item) for item in value if isinstance(item, dict))

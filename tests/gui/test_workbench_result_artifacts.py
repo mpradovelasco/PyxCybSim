@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from core.scenarios.experiment_specs import run_experiment_spec
@@ -147,3 +149,38 @@ def test_result_artifact_tables_are_extractable_for_monitor_viewers(tmp_path) ->
     assert tables[0].truncated
     assert export.ok
     assert any(path.suffix == ".json" for path in export.written_paths)
+
+
+def test_result_artifact_export_supports_category_formats(tmp_path) -> None:
+    dataset = SimpleNamespace(
+        tables={"data": {"TIME": [0, 1], "VALUE": [2.0, 3.0]}},
+        provenance={},
+    )
+    metric = SimpleNamespace(
+        table={"VALUE": [1.25, 2.5]},
+        metadata={},
+    )
+    result = SimpleNamespace(
+        spec=SimpleNamespace(name="WorkbenchSyntheticExport"),
+        dataset_artifacts={"observations": dataset},
+        metric_artifacts={"exposure": metric},
+        summary_artifacts={},
+        datasets={},
+        metrics={},
+        provenance={"execution_backend": "test"},
+        outcomes=(),
+        materialized_cases=(),
+    )
+
+    export = write_experiment_result_artifacts(
+        result,
+        output_dir=tmp_path / "formatted_exports",
+        dataset_format="xlsx",
+        metric_format="mat",
+        summary_format="csv",
+    )
+
+    assert export.ok
+    assert any(path.suffix == ".xlsx" for path in export.written_paths)
+    assert any(path.suffix == ".mat" for path in export.written_paths)
+    assert any(path.name == "manifest.json" for path in export.written_paths)

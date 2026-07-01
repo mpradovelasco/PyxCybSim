@@ -261,3 +261,12 @@ def test_file_manager_reveal_uses_injected_launcher(tmp_path: Path) -> None:
 
     assert result.ok
     assert launched == [request.argv]
+
+
+def test_file_manager_reveal_folder_opens_folder_directly(tmp_path: Path) -> None:
+    request = build_reveal_in_file_manager_request(tmp_path)
+
+    if request.argv[0].lower() == "explorer.exe":
+        assert request.argv == ("explorer.exe", str(tmp_path))
+    else:
+        assert str(tmp_path) in request.argv

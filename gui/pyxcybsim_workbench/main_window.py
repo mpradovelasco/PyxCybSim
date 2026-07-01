@@ -677,6 +677,10 @@ def _connect_project_tree_selection(
             if explicit:
                 inspector_tabs.setFocus()
         set_active_artifact(path, target, source_plan.artifact_kind)
+        _set_source_execution_controls_for_mode(
+            window,
+            advanced=active_mode_allows_python_edit(),
+        )
         apply_action_policy(action_policy_from_opening(workspace_plan, workspace_target=target))
         set_info_widget(plan_info_from_opening(workspace_plan))
         window.setProperty("last_workspace_opening_target", target.value)
@@ -1527,6 +1531,18 @@ def _apply_mode_action_visibility(
             if not advanced
             else "Open the active simulationbuilder JSON source when one is active."
         )
+    _set_source_execution_controls_for_mode(window, advanced=advanced)
+
+
+def _set_source_execution_controls_for_mode(window: Any, *, advanced: bool) -> None:
+    """Toggle Advanced-only Python/notebook execution controls on open documents."""
+
+    from PySide6.QtWidgets import QWidget
+
+    from .widgets.source_editor import set_source_execution_controls_enabled
+
+    for widget in window.findChildren(QWidget, "source_editor"):
+        set_source_execution_controls_enabled(widget, advanced)
 
 
 def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) -> None:

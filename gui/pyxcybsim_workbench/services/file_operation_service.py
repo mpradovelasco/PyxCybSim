@@ -40,7 +40,7 @@ def build_reveal_in_file_manager_request(path: str | Path) -> FileManagerRequest
 
     target = Path(path)
     if sys.platform.startswith("win"):
-        argv = ("explorer.exe", f"/select,{target}")
+        argv = ("explorer.exe", str(target)) if target.is_dir() else ("explorer.exe", f"/select,{target}")
     elif sys.platform == "darwin":
         argv = ("open", "-R", str(target))
     else:

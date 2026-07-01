@@ -36,6 +36,17 @@ class MonitorWorkspacePlan:
     summary_artifacts: tuple[ResultArtifactSummary, ...] = ()
 
 
+@dataclass(frozen=True)
+class MonitorExportSelection:
+    """User-selected Monitor export target and formats."""
+
+    output_dir: Path
+    dataset_format: str = "csv"
+    metric_format: str = "csv"
+    summary_format: str = "csv"
+    plot_image_format: str = "none"
+
+
 def plan_monitor_workspace(
     result: ExperimentExecutionResult | ExperimentResultSummary | None = None,
 ) -> MonitorWorkspacePlan:
@@ -86,10 +97,10 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     save_artifacts.setEnabled(False)
     save_artifacts.setToolTip("Export the latest in-memory result artifacts to disk.")
     save_artifacts.clicked.connect(lambda _checked=False, target=widget: _save_latest_artifacts(target))
-    open_export = QPushButton("Open Export")
+    open_export = QPushButton("Reveal Export")
     open_export.setObjectName("monitor_open_export_folder")
     open_export.setEnabled(False)
-    open_export.setToolTip("Reveal the latest exported artifact folder.")
+    open_export.setToolTip("Open the latest exported artifact folder in the system file explorer.")
     open_export.clicked.connect(lambda _checked=False, target=widget: _open_latest_export_folder(target))
     header.addWidget(maximize, 0)
     header.addWidget(restore, 0)
@@ -234,6 +245,7 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
     )
     workspace._last_execution_result = result
     workspace._last_result_table_data = table_data
+    workspace._last_monitor_plan = plan
     workspace.setProperty("latest_result_storage_policy", "in_memory_until_explicit_export")
     workspace.setProperty("last_execution_status", result.status.value)
     workspace.setProperty("last_execution_artifact_count", plan.artifact_count)
@@ -318,16 +330,27 @@ def _save_latest_artifacts(workspace: Any) -> None:
     if target is None:
         _set_monitor_status(workspace, "Artifact export cancelled.")
         return
-    export_dir, table_format = target
+    export_dir = target.output_dir
     export = write_experiment_result_artifacts(
         raw_result,
         output_dir=export_dir,
-        table_format=table_format,
+        dataset_format=target.dataset_format,
+        metric_format=target.metric_format,
+        summary_format=target.summary_format,
+    )
+    plot_paths = _write_plot_images(
+        export_dir,
+        getattr(workspace, "_last_monitor_plan", None),
+        getattr(workspace, "_last_result_table_data", ()),
+        image_format=target.plot_image_format,
     )
     workspace.setProperty("last_result_export_ok", export.ok)
     workspace.setProperty("last_result_export_dir", str(export.output_dir))
-    workspace.setProperty("last_result_export_count", len(export.written_paths))
-    workspace.setProperty("last_result_export_format", table_format)
+    workspace.setProperty("last_result_export_count", len(export.written_paths) + len(plot_paths))
+    workspace.setProperty("last_result_export_dataset_format", target.dataset_format)
+    workspace.setProperty("last_result_export_metric_format", target.metric_format)
+    workspace.setProperty("last_result_export_summary_format", target.summary_format)
+    workspace.setProperty("last_result_export_plot_format", target.plot_image_format)
     _set_monitor_status(workspace, export.message)
     open_export = workspace.findChild(QPushButton, "monitor_open_export_folder")
     if open_export is not None:
@@ -337,7 +360,18 @@ def _save_latest_artifacts(workspace: Any) -> None:
         _add_or_replace_text_tab(
             tabs,
             "Export",
-            export.message + "\n\n" + "\n".join(str(path) for path in export.written_paths),
+            "\n".join(
+                (
+                    export.message,
+                    f"Dataset format: {target.dataset_format}",
+                    f"Metric format: {target.metric_format}",
+                    f"Summary format: {target.summary_format}",
+                    f"Plot image format: {target.plot_image_format}",
+                    "",
+                    *(str(path) for path in (*export.written_paths, *plot_paths)),
+                    *(f"WARNING: {warning}" for warning in export.warnings),
+                )
+            ),
         )
     status = workspace.findChild(QLabel, "monitor_workspace_status")
     if status is not None:
@@ -361,30 +395,162 @@ def _open_latest_export_folder(workspace: Any) -> None:
     _set_monitor_status(workspace, result.message)
 
 
-def _choose_export_target(workspace: Any, *, default_dir: Path) -> tuple[Path, str] | None:
+def _choose_export_target(workspace: Any, *, default_dir: Path) -> MonitorExportSelection | None:
     dialog_enabled = bool(workspace.property("monitor_export_dialog_enabled"))
     if not dialog_enabled:
-        return default_dir, str(workspace.property("monitor_export_format") or "csv")
-    from PySide6.QtWidgets import QFileDialog
+        return MonitorExportSelection(
+            default_dir,
+            dataset_format=str(workspace.property("monitor_export_dataset_format") or "csv"),
+            metric_format=str(workspace.property("monitor_export_metric_format") or "csv"),
+            summary_format=str(workspace.property("monitor_export_summary_format") or "csv"),
+            plot_image_format=str(workspace.property("monitor_export_plot_format") or "none"),
+        )
+    from PySide6.QtWidgets import (
+        QComboBox,
+        QDialog,
+        QDialogButtonBox,
+        QFileDialog,
+        QFormLayout,
+        QHBoxLayout,
+        QLineEdit,
+        QPushButton,
+        QVBoxLayout,
+    )
 
-    default_manifest = default_dir / "manifest.json"
-    filters = "CSV tables + manifest (*.json);;JSON tables + manifest (*.json)"
-    selected, selected_filter = QFileDialog.getSaveFileName(
-        workspace,
-        "Save result artifacts",
-        str(default_manifest),
-        filters,
-    )
-    if not selected:
+    dialog = QDialog(workspace)
+    dialog.setWindowTitle("Save result artifacts")
+    layout = QVBoxLayout(dialog)
+    form = QFormLayout()
+    folder = QLineEdit(str(default_dir.parent))
+    folder.setObjectName("monitor_export_folder")
+    name = QLineEdit(default_dir.name)
+    name.setObjectName("monitor_export_name")
+    browse = QPushButton("Browse")
+    browse.setObjectName("monitor_export_browse")
+    folder_row = QHBoxLayout()
+    folder_row.addWidget(folder, 1)
+    folder_row.addWidget(browse, 0)
+    form.addRow("Folder", folder_row)
+    form.addRow("Export name", name)
+    dataset_format = _format_combo("monitor_export_dataset_format", default="csv")
+    metric_format = _format_combo("monitor_export_metric_format", default="csv")
+    summary_format = _format_combo("monitor_export_summary_format", default="csv")
+    plot_format = QComboBox()
+    plot_format.setObjectName("monitor_export_plot_format")
+    plot_format.addItems(("none", "png", "svg"))
+    form.addRow("Datasets", dataset_format)
+    form.addRow("Metrics", metric_format)
+    form.addRow("Summaries", summary_format)
+    form.addRow("Plots", plot_format)
+    layout.addLayout(form)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+    layout.addWidget(buttons)
+
+    def browse_folder() -> None:
+        selected = QFileDialog.getExistingDirectory(dialog, "Choose export folder", folder.text())
+        if selected:
+            folder.setText(selected)
+
+    browse.clicked.connect(browse_folder)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    if dialog.exec() != QDialog.DialogCode.Accepted:
         return None
-    manifest_path = Path(selected)
-    output_dir = (
-        manifest_path.parent
-        if manifest_path.name.lower() == "manifest.json"
-        else manifest_path.with_suffix("")
+    export_name = name.text().strip() or default_dir.name
+    return MonitorExportSelection(
+        Path(folder.text()) / export_name,
+        dataset_format=dataset_format.currentText(),
+        metric_format=metric_format.currentText(),
+        summary_format=summary_format.currentText(),
+        plot_image_format=plot_format.currentText(),
     )
-    table_format = "json" if selected_filter.startswith("JSON") else "csv"
-    return output_dir, table_format
+
+
+def _format_combo(object_name: str, *, default: str) -> Any:
+    from PySide6.QtWidgets import QComboBox
+
+    combo = QComboBox()
+    combo.setObjectName(object_name)
+    combo.addItems(("csv", "xlsx", "mat", "json"))
+    combo.setCurrentText(default)
+    return combo
+
+
+def _write_plot_images(
+    output_dir: Path,
+    plan: MonitorWorkspacePlan | None,
+    tables: tuple[ResultArtifactTableData, ...],
+    *,
+    image_format: str,
+) -> tuple[Path, ...]:
+    if plan is None or image_format == "none" or not plan.plot_recipes:
+        return ()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    for index, recipe in enumerate(plan.plot_recipes, start=1):
+        table = _table_for_plot_recipe(recipe, tables)
+        if table is None or not recipe.y_columns:
+            continue
+        path = output_dir / f"plot__{index}.{image_format}"
+        if image_format == "svg":
+            if _write_plot_svg(path, recipe, table):
+                written.append(path)
+        else:
+            if _write_plot_png(path, recipe, table):
+                written.append(path)
+    return tuple(written)
+
+
+def _write_plot_png(path: Path, recipe: PlotRecipe, table: ResultArtifactTableData) -> bool:
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtWidgets import QGraphicsScene
+
+    scene = QGraphicsScene()
+    _render_plot_scene(
+        scene,
+        table,
+        x_column=recipe.x_column,
+        y_column=recipe.y_columns[0],
+        plot_kind=recipe.plot_kind.value,
+    )
+    image = QImage(560, 280, QImage.Format.Format_ARGB32)
+    image.fill(0xFFFFFFFF)
+    painter = QPainter(image)
+    try:
+        scene.render(painter, QRectF(0, 0, 560, 280), scene.sceneRect())
+    finally:
+        painter.end()
+    return image.save(str(path))
+
+
+def _write_plot_svg(path: Path, recipe: PlotRecipe, table: ResultArtifactTableData) -> bool:
+    try:
+        from PySide6.QtCore import QRectF, QSize
+        from PySide6.QtSvg import QSvgGenerator
+        from PySide6.QtGui import QPainter
+        from PySide6.QtWidgets import QGraphicsScene
+    except ImportError:
+        return False
+
+    scene = QGraphicsScene()
+    _render_plot_scene(
+        scene,
+        table,
+        x_column=recipe.x_column,
+        y_column=recipe.y_columns[0],
+        plot_kind=recipe.plot_kind.value,
+    )
+    generator = QSvgGenerator()
+    generator.setFileName(str(path))
+    generator.setSize(QSize(560, 280))
+    generator.setViewBox(QRectF(0, 0, 560, 280))
+    painter = QPainter(generator)
+    try:
+        scene.render(painter, QRectF(0, 0, 560, 280), scene.sceneRect())
+    finally:
+        painter.end()
+    return path.exists()
 
 
 def _artifact_index_text(plan: MonitorWorkspacePlan, *, category: str) -> str:
@@ -481,18 +647,10 @@ def _add_plot_tabs(
     plan: MonitorWorkspacePlan,
     tables: tuple[ResultArtifactTableData, ...],
 ) -> None:
-    from PySide6.QtWidgets import QTabWidget
-
     if not plan.plot_recipes:
         _add_text_tab(tabs, "Plots", "No plot recipes could be inferred from the current result.")
         return
-    container = QTabWidget()
-    container.setObjectName("monitor_plot_tabs")
-    container.setDocumentMode(True)
-    for index, recipe in enumerate(plan.plot_recipes, start=1):
-        table = _table_for_plot_recipe(recipe, tables)
-        container.addTab(_plot_recipe_widget(recipe, table), f"Plot {index}")
-    tabs.addTab(container, "Plots")
+    tabs.addTab(_plot_control_widget(plan.plot_recipes, tables), "Plots")
 
 
 def _table_for_plot_recipe(
@@ -505,117 +663,193 @@ def _table_for_plot_recipe(
     return None
 
 
-def _plot_recipe_widget(recipe: PlotRecipe, table: ResultArtifactTableData | None) -> Any:
-    from PySide6.QtCore import QRectF, Qt
-    from PySide6.QtGui import QColor, QPen
+def _plot_control_widget(
+    recipes: tuple[PlotRecipe, ...],
+    tables: tuple[ResultArtifactTableData, ...],
+) -> Any:
     from PySide6.QtWidgets import (
+        QComboBox,
         QGraphicsScene,
         QGraphicsView,
         QLabel,
         QPlainTextEdit,
+        QHBoxLayout,
         QVBoxLayout,
         QWidget,
     )
 
     widget = QWidget()
+    widget.setObjectName("monitor_plot_panel")
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(4, 4, 4, 4)
-    title = QLabel(
-        f"{recipe.title or recipe.table_key}: {recipe.plot_kind.value} "
-        f"{recipe.x_column} -> {', '.join(recipe.y_columns)}"
-    )
-    title.setObjectName("monitor_plot_title")
-    layout.addWidget(title)
-    if table is None:
-        details = QPlainTextEdit("Plot recipe available, but in-memory table rows were not available.")
-        details.setReadOnly(True)
-        layout.addWidget(details, 1)
-        return widget
-
+    controls = QHBoxLayout()
+    recipe_selector = QComboBox()
+    recipe_selector.setObjectName("monitor_plot_recipe_selector")
+    for recipe in recipes:
+        recipe_selector.addItem(recipe.title or recipe.table_key, recipe.table_key)
+    x_selector = QComboBox()
+    x_selector.setObjectName("monitor_plot_x_selector")
+    y_selector = QComboBox()
+    y_selector.setObjectName("monitor_plot_y_selector")
+    kind_selector = QComboBox()
+    kind_selector.setObjectName("monitor_plot_kind_selector")
+    kind_selector.addItems(("line", "scatter"))
+    for label, control in (
+        ("Plot", recipe_selector),
+        ("X", x_selector),
+        ("Y", y_selector),
+        ("Kind", kind_selector),
+    ):
+        controls.addWidget(QLabel(label), 0)
+        controls.addWidget(control, 1)
+    layout.addLayout(controls)
     scene = QGraphicsScene()
     view = QGraphicsView(scene)
     view.setObjectName("monitor_plot_view")
     view.setMinimumHeight(220)
-    layout.addWidget(view, 2)
-    details = QPlainTextEdit(_plot_recipe_text(recipe, table))
+    layout.addWidget(view, 3)
+    details = QPlainTextEdit()
+    details.setObjectName("monitor_plot_details")
     details.setReadOnly(True)
     layout.addWidget(details, 1)
 
-    points_by_series = _plot_points(recipe, table)
+    def active_recipe() -> PlotRecipe:
+        return recipes[max(0, recipe_selector.currentIndex())]
+
+    def populate_columns() -> None:
+        recipe = active_recipe()
+        table = _table_for_plot_recipe(recipe, tables)
+        x_selector.blockSignals(True)
+        y_selector.blockSignals(True)
+        x_selector.clear()
+        y_selector.clear()
+        columns = () if table is None else table.columns
+        x_selector.addItems(columns)
+        y_selector.addItems(columns)
+        if recipe.x_column in columns:
+            x_selector.setCurrentText(recipe.x_column)
+        for column in recipe.y_columns:
+            if column in columns:
+                y_selector.setCurrentText(column)
+                break
+        x_selector.blockSignals(False)
+        y_selector.blockSignals(False)
+
+    def redraw() -> None:
+        recipe = active_recipe()
+        table = _table_for_plot_recipe(recipe, tables)
+        x_column = x_selector.currentText()
+        y_column = y_selector.currentText()
+        plot_kind = kind_selector.currentText()
+        _render_plot_scene(
+            scene,
+            table,
+            x_column=x_column,
+            y_column=y_column,
+            plot_kind=plot_kind,
+        )
+        details.setPlainText(_plot_recipe_text(recipe, table, x_column=x_column, y_column=y_column, plot_kind=plot_kind))
+
+    recipe_selector.currentIndexChanged.connect(lambda _index: (populate_columns(), redraw()))
+    x_selector.currentTextChanged.connect(lambda _text: redraw())
+    y_selector.currentTextChanged.connect(lambda _text: redraw())
+    kind_selector.currentTextChanged.connect(lambda _text: redraw())
+    populate_columns()
+    redraw()
+    return widget
+
+
+def _render_plot_scene(
+    scene: Any,
+    table: ResultArtifactTableData | None,
+    *,
+    x_column: str,
+    y_column: str,
+    plot_kind: str,
+) -> None:
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QColor, QBrush, QPen
+
+    scene.clear()
     scene.setSceneRect(QRectF(0, 0, 520, 240))
     scene.addRect(QRectF(36, 16, 460, 190), QPen(QColor("#9ca3af")))
-    if not points_by_series:
+    if table is None:
+        scene.addText("No in-memory table rows are available for this plot.").setPos(48, 80)
+        return
+    points = _plot_points(table, x_column=x_column, y_column=y_column)
+    if not points:
         scene.addText("No numeric points available for this plot preview.").setPos(48, 80)
-        return widget
-    all_x = [point[0] for points in points_by_series.values() for point in points]
-    all_y = [point[1] for points in points_by_series.values() for point in points]
+        return
+    all_x = [point[0] for point in points]
+    all_y = [point[1] for point in points]
     min_x, max_x = min(all_x), max(all_x)
     min_y, max_y = min(all_y), max(all_y)
     if min_x == max_x:
         max_x += 1.0
     if min_y == max_y:
         max_y += 1.0
-    colors = ("#2563eb", "#16a34a", "#dc2626", "#9333ea", "#ea580c")
-    for series_index, (series, points) in enumerate(points_by_series.items()):
-        pen = QPen(QColor(colors[series_index % len(colors)]), 2)
-        mapped = [
-            (
-                36 + ((x - min_x) / (max_x - min_x)) * 460,
-                206 - ((y - min_y) / (max_y - min_y)) * 190,
-            )
-            for x, y in points
-        ]
+    pen = QPen(QColor("#2563eb"), 2)
+    brush = QBrush(QColor("#2563eb"))
+    mapped = [
+        (
+            36 + ((x - min_x) / (max_x - min_x)) * 460,
+            206 - ((y - min_y) / (max_y - min_y)) * 190,
+        )
+        for x, y in points
+    ]
+    if plot_kind == "scatter":
+        for start in mapped:
+            scene.addEllipse(start[0] - 2, start[1] - 2, 4, 4, pen, brush)
+    else:
         for start, end in zip(mapped, mapped[1:]):
             scene.addLine(start[0], start[1], end[0], end[1], pen)
-        if mapped:
-            label_item = scene.addText(series)
-            label_item.setDefaultTextColor(QColor(colors[series_index % len(colors)]))
-            label_item.setPos(48, 20 + series_index * 18)
+        for point in mapped:
+            scene.addEllipse(point[0] - 1.5, point[1] - 1.5, 3, 3, pen, brush)
     scene.addText(str(min_x)).setPos(32, 210)
     scene.addText(str(max_x)).setPos(458, 210)
     scene.addText(str(min_y)).setPos(0, 194)
     scene.addText(str(max_y)).setPos(0, 8)
-    view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-    view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-    return widget
 
 
-def _plot_recipe_text(recipe: PlotRecipe, table: ResultArtifactTableData) -> str:
+def _plot_recipe_text(
+    recipe: PlotRecipe,
+    table: ResultArtifactTableData | None,
+    *,
+    x_column: str,
+    y_column: str,
+    plot_kind: str,
+) -> str:
     return "\n".join(
         (
-            f"Table: {table.artifact_name}:{table.table_key}",
-            f"Rows shown: {len(table.rows)}",
-            f"Plot kind: {recipe.plot_kind.value}",
-            f"X column: {recipe.x_column}",
-            f"Y columns: {', '.join(recipe.y_columns)}",
+            f"Table: {'not available' if table is None else f'{table.artifact_name}:{table.table_key}'}",
+            f"Rows shown: {0 if table is None else len(table.rows)}",
+            f"Default recipe: {recipe.plot_kind.value} {recipe.x_column} -> {', '.join(recipe.y_columns)}",
+            f"Current plot kind: {plot_kind}",
+            f"Current X column: {x_column}",
+            f"Current Y column: {y_column}",
             "This is a lightweight preview of already-materialized result data.",
         )
     )
 
 
 def _plot_points(
-    recipe: PlotRecipe,
     table: ResultArtifactTableData,
-) -> dict[str, list[tuple[float, float]]]:
+    *,
+    x_column: str,
+    y_column: str,
+) -> list[tuple[float, float]]:
     try:
-        x_index = table.columns.index(recipe.x_column)
+        x_index = table.columns.index(x_column)
+        y_index = table.columns.index(y_column)
     except ValueError:
-        return {}
-    output: dict[str, list[tuple[float, float]]] = {}
-    for y_column in recipe.y_columns:
+        return []
+    points: list[tuple[float, float]] = []
+    for row in table.rows:
         try:
-            y_index = table.columns.index(y_column)
-        except ValueError:
+            points.append((float(row[x_index]), float(row[y_index])))
+        except (IndexError, TypeError, ValueError):
             continue
-        points: list[tuple[float, float]] = []
-        for row in table.rows:
-            try:
-                points.append((float(row[x_index]), float(row[y_index])))
-            except (IndexError, TypeError, ValueError):
-                continue
-        if points:
-            output[y_column] = points
-    return output
+    return points
 
 
 def _provenance_text(result: ExperimentExecutionResult) -> str:

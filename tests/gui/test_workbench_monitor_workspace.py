@@ -78,7 +78,14 @@ def test_monitor_workspace_populates_scrollable_result_tabs_and_export(
     _prepare_qt_offscreen(monkeypatch, tmp_path)
     from types import SimpleNamespace
 
-    from PySide6.QtWidgets import QPushButton, QGraphicsView, QPlainTextEdit, QTableWidget, QTabWidget
+    from PySide6.QtWidgets import (
+        QComboBox,
+        QGraphicsView,
+        QPlainTextEdit,
+        QPushButton,
+        QTableWidget,
+        QTabWidget,
+    )
 
     from gui.pyxcybsim_workbench.widgets.monitor_workspace import (
         create_monitor_workspace,
@@ -138,6 +145,10 @@ def test_monitor_workspace_populates_scrollable_result_tabs_and_export(
     workspace = create_monitor_workspace()
     workspace.setProperty("monitor_export_root", str(tmp_path / "exports"))
     workspace.setProperty("monitor_export_dialog_enabled", False)
+    workspace.setProperty("monitor_export_dataset_format", "xlsx")
+    workspace.setProperty("monitor_export_metric_format", "mat")
+    workspace.setProperty("monitor_export_summary_format", "csv")
+    workspace.setProperty("monitor_export_plot_format", "png")
 
     populate_monitor_with_execution_result(workspace, execution)
 
@@ -160,9 +171,16 @@ def test_monitor_workspace_populates_scrollable_result_tabs_and_export(
     assert dataset_table is not None
     assert dataset_table.rowCount() == 2
     assert dataset_table.columnCount() == 2
-    plot_tabs = tabs.widget(4)
-    assert isinstance(plot_tabs, QTabWidget)
-    assert plot_tabs.widget(0).findChild(QGraphicsView, "monitor_plot_view") is not None
+    plot_panel = tabs.widget(4)
+    assert plot_panel.objectName() == "monitor_plot_panel"
+    assert plot_panel.findChild(QGraphicsView, "monitor_plot_view") is not None
+    x_selector = plot_panel.findChild(QComboBox, "monitor_plot_x_selector")
+    y_selector = plot_panel.findChild(QComboBox, "monitor_plot_y_selector")
+    assert x_selector is not None
+    assert y_selector is not None
+    assert x_selector.currentText() == "TIME"
+    y_selector.setCurrentText("TIME")
+    assert y_selector.currentText() == "TIME"
 
     save_artifacts = workspace.findChild(QPushButton, "monitor_save_artifacts")
     assert save_artifacts is not None
@@ -170,10 +188,14 @@ def test_monitor_workspace_populates_scrollable_result_tabs_and_export(
     save_artifacts.click()
 
     assert workspace.property("last_result_export_ok") is True
-    assert workspace.property("last_result_export_format") == "csv"
+    assert workspace.property("last_result_export_dataset_format") == "xlsx"
+    assert workspace.property("last_result_export_metric_format") == "mat"
+    assert workspace.property("last_result_export_plot_format") == "png"
     export_dir = tmp_path / "exports"
     assert export_dir.exists()
     assert any(path.name == "manifest.json" for path in export_dir.rglob("manifest.json"))
+    assert any(path.suffix == ".xlsx" for path in export_dir.rglob("*.xlsx"))
+    assert any(path.suffix == ".png" for path in export_dir.rglob("*.png"))
     open_export = workspace.findChild(QPushButton, "monitor_open_export_folder")
     assert open_export is not None
     assert open_export.isEnabled()

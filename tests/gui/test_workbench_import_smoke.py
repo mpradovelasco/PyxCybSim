@@ -95,6 +95,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.omedit_service",
         "gui.pyxcybsim_workbench.services.plot_service",
         "gui.pyxcybsim_workbench.services.plugin_registry",
+        "gui.pyxcybsim_workbench.services.python_execution_service",
         "gui.pyxcybsim_workbench.services.source_status",
         "gui.pyxcybsim_workbench.services.workbench_ui_config_service",
         "gui.pyxcybsim_workbench.services.workspace_routing",
@@ -622,3 +623,71 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     save.click()
     assert "print(2)" in notebook.read_text(encoding="utf-8")
     assert not widget.property("document_dirty")
+
+
+def test_source_editor_python_execution_controls_are_advanced_only(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QPushButton, QPlainTextEdit
+
+    from gui.pyxcybsim_workbench.widgets.source_editor import (
+        create_source_editor_widget,
+        plan_source_editor,
+        set_source_execution_controls_enabled,
+    )
+
+    source = tmp_path / "scratch.py"
+    source.write_text("print('whole buffer')\n", encoding="utf-8")
+    widget = create_source_editor_widget(
+        plan_source_editor(source, allow_unknown_python_edit=True)
+    )
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    run = widget.findChild(QPushButton, "source_editor_run_selection")
+
+    assert editor is not None
+    assert run is not None
+    assert widget.property("python_execution_available")
+    assert not run.isEnabled()
+
+    set_source_execution_controls_enabled(widget, True)
+    assert run.isEnabled()
+    editor.setPlainText("print('advanced run')\n")
+    run.click()
+    assert widget.property("last_python_execution_ok")
+    assert "advanced run" in str(widget.property("last_python_execution_output"))
+
+
+def test_notebook_run_cell_control_requires_advanced_mode(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QListWidget, QPushButton
+
+    from gui.pyxcybsim_workbench.widgets.source_editor import (
+        create_source_editor_widget,
+        plan_source_editor,
+        set_source_execution_controls_enabled,
+    )
+
+    notebook = tmp_path / "analysis.ipynb"
+    notebook.write_text(
+        '{"nbformat": 4, "metadata": {}, "cells": [{"cell_type": "code", "source": ["print(3)\\n"]}]}',
+        encoding="utf-8",
+    )
+    widget = create_source_editor_widget(plan_source_editor(notebook))
+    cell_list = widget.findChild(QListWidget, "notebook_cell_list")
+    run = widget.findChild(QPushButton, "notebook_run_cell")
+
+    assert cell_list is not None
+    assert run is not None
+    assert not run.isEnabled()
+    set_source_execution_controls_enabled(widget, True)
+    assert run.isEnabled()
+    cell_list.setCurrentRow(0)
+    run.click()
+    assert widget.property("last_python_execution_ok")
+    assert "print(3)" not in str(widget.property("last_python_execution_output"))
+    assert "3" in str(widget.property("last_python_execution_output"))

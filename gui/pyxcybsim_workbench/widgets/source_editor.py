@@ -337,6 +337,22 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     widget.setProperty("save_allowed", plan.save_allowed)
     widget.setProperty("document_dirty", False)
     widget.setProperty("notebook_editable", plan.notebook_editable)
+    python_execution_available = (
+        plan.editable
+        and plan.path.suffix.lower() == ".py"
+        and plan.source_status.status
+        not in {
+            SourceStatus.GENERATED,
+            SourceStatus.STALE_GENERATED,
+            SourceStatus.OUTPUT,
+            SourceStatus.EXTERNAL_ARTIFACT,
+        }
+    )
+    widget.setProperty(
+        "python_execution_available",
+        python_execution_available or plan.notebook_editable,
+    )
+    widget.setProperty("python_execution_enabled", False)
 
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(6, 6, 6, 6)
@@ -370,6 +386,15 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
         else "Save is disabled for read-only/protected artifacts."
     )
     header.addWidget(save_button, 0)
+    run_selection_button = None
+    if python_execution_available:
+        run_selection_button = QPushButton("Run Selection")
+        run_selection_button.setObjectName("source_editor_run_selection")
+        run_selection_button.setEnabled(False)
+        run_selection_button.setToolTip(
+            "Advanced mode only. Runs selected Python text, or the whole buffer if nothing is selected."
+        )
+        header.addWidget(run_selection_button, 0)
     if plan.path.suffix.lower() == ".ipynb" and plan.generated_from_path is not None:
         detach_button = QPushButton("Detach")
         detach_button.setObjectName("source_editor_detach_notebook")
@@ -470,6 +495,14 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
                 status_label=status,
             )
         )
+    if run_selection_button is not None:
+        run_selection_button.clicked.connect(
+            lambda _checked=False, target=widget, text_editor=editor, status=save_status: _run_text_selection(
+                target,
+                text_editor,
+                status_label=status,
+            )
+        )
     layout.addWidget(editor, 1)
     return widget
 
@@ -538,6 +571,27 @@ def confirm_close_source_widget(widget: Any, *, parent: Any | None = None) -> bo
     return True
 
 
+def set_source_execution_controls_enabled(widget: Any, enabled: bool) -> None:
+    """Enable or disable Advanced-only Python execution controls in a source widget."""
+
+    require_qt_runtime()
+    from PySide6.QtWidgets import QPushButton
+
+    available = bool(widget.property("python_execution_available"))
+    final_enabled = bool(enabled and available)
+    widget.setProperty("python_execution_enabled", final_enabled)
+    for object_name in ("source_editor_run_selection", "notebook_run_cell"):
+        button = widget.findChild(QPushButton, object_name)
+        if button is None:
+            continue
+        button.setEnabled(final_enabled)
+        button.setToolTip(
+            button.toolTip()
+            if final_enabled
+            else "Advanced mode required; execution is never triggered by selection/opening."
+        )
+
+
 def _add_notebook_editor(
     *,
     parent: Any,
@@ -548,7 +602,15 @@ def _add_notebook_editor(
 ) -> None:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QColor
-    from PySide6.QtWidgets import QListWidget, QListWidgetItem, QPlainTextEdit, QSplitter
+    from PySide6.QtWidgets import (
+        QHBoxLayout,
+        QLabel,
+        QListWidget,
+        QListWidgetItem,
+        QPlainTextEdit,
+        QPushButton,
+        QSplitter,
+    )
 
     from ..services.notebook_document_service import load_notebook_document
 
@@ -562,6 +624,20 @@ def _add_notebook_editor(
     cell_editor.setReadOnly(False)
     cell_editor.setProperty("source_path", str(plan.path))
     apply_syntax_highlighting(cell_editor, "notebook_cell.py")
+    toolbar = QHBoxLayout()
+    toolbar.setSpacing(6)
+    run_cell_button = QPushButton("Run Cell")
+    run_cell_button.setObjectName("notebook_run_cell")
+    run_cell_button.setEnabled(False)
+    run_cell_button.setToolTip(
+        "Advanced mode only. Explicitly runs the selected notebook code cell without running the whole notebook."
+    )
+    toolbar.addWidget(run_cell_button, 0)
+    execution_hint = QLabel("Code cells execute only by explicit Advanced-mode action.")
+    execution_hint.setObjectName("notebook_execution_hint")
+    execution_hint.setWordWrap(False)
+    toolbar.addWidget(execution_hint, 1)
+    layout.addLayout(toolbar)
     try:
         document = load_notebook_document(plan.path)
     except Exception as exc:
@@ -644,9 +720,43 @@ def _add_notebook_editor(
         _mark_source_dirty(parent, False, save_button=save_button)
         save_status.setText(f"Saved {plan.path.name}.")
 
+    def run_current_cell() -> None:
+        commit_current_cell()
+        index = int(state["current_index"])
+        if index < 0 or index >= len(state["document"].cells):
+            _record_python_execution(
+                parent,
+                ok=False,
+                message="Execution skipped: no notebook cell is selected.",
+                execution_text="Execution skipped: no notebook cell is selected.",
+                diagnostics_text="",
+                status_label=save_status,
+            )
+            return
+        cell = state["document"].cells[index]
+        if cell.cell_type != "code":
+            message = "Execution skipped: selected notebook cell is not a Python code cell."
+            _record_python_execution(
+                parent,
+                ok=False,
+                message=message,
+                execution_text=message,
+                diagnostics_text="",
+                status_label=save_status,
+            )
+            return
+        _run_python_code(
+            parent,
+            cell.source,
+            label=f"Notebook cell {index + 1}",
+            cwd=plan.path.parent,
+            status_label=save_status,
+        )
+
     cell_list.currentRowChanged.connect(on_cell_changed)
     cell_editor.textChanged.connect(on_text_changed)
     save_button.clicked.connect(lambda _checked=False: save_notebook())
+    run_cell_button.clicked.connect(lambda _checked=False: run_current_cell())
     if document.cells:
         cell_list.setCurrentRow(0)
         load_cell(0)
@@ -655,6 +765,104 @@ def _add_notebook_editor(
         cell_editor.setReadOnly(True)
         save_button.setEnabled(False)
     save_status.setText("Notebook cell editor. Cells are never executed by the Workbench.")
+
+
+def _run_text_selection(widget: Any, editor: Any, *, status_label: Any) -> None:
+    cursor = editor.textCursor()
+    selected = cursor.selectedText().replace("\u2029", "\n")
+    code = selected if selected.strip() else editor.toPlainText()
+    path_text = widget.property("source_path") or ""
+    _run_python_code(
+        widget,
+        code,
+        label="Python selection",
+        cwd=None if not path_text else Path(str(path_text)).parent,
+        status_label=status_label,
+    )
+
+
+def _run_python_code(
+    widget: Any,
+    code: str,
+    *,
+    label: str,
+    cwd: Path | None,
+    status_label: Any,
+) -> None:
+    from ..services.python_execution_service import (
+        PythonExecutionRequest,
+        format_python_execution_result,
+        run_python_snippet,
+    )
+
+    if not bool(widget.property("python_execution_enabled")):
+        message = "Execution disabled: switch to Advanced mode and use explicit Run controls."
+        _record_python_execution(
+            widget,
+            ok=False,
+            message=message,
+            execution_text=message,
+            diagnostics_text="",
+            status_label=status_label,
+        )
+        return
+    result = run_python_snippet(
+        PythonExecutionRequest(code=code, cwd=cwd, label=label)
+    )
+    formatted = format_python_execution_result(result)
+    diagnostics = formatted if (not result.ok or result.stderr) else ""
+    _record_python_execution(
+        widget,
+        ok=result.ok,
+        message=result.message,
+        execution_text=formatted,
+        diagnostics_text=diagnostics,
+        status_label=status_label,
+    )
+
+
+def _record_python_execution(
+    widget: Any,
+    *,
+    ok: bool,
+    message: str,
+    execution_text: str,
+    diagnostics_text: str,
+    status_label: Any,
+) -> None:
+    widget.setProperty("last_python_execution_ok", ok)
+    widget.setProperty("last_python_execution_message", message)
+    widget.setProperty("last_python_execution_output", execution_text)
+    widget.setProperty("last_python_execution_diagnostics", diagnostics_text)
+    status_label.setText(message)
+    _report_to_main_window_tab(widget, "Execution", execution_text)
+    if diagnostics_text:
+        _report_to_main_window_tab(widget, "Diagnostics", diagnostics_text)
+
+
+def _report_to_main_window_tab(widget: Any, tab_name: str, text: str) -> None:
+    from PySide6.QtGui import QTextCursor
+    from PySide6.QtWidgets import QMainWindow, QPlainTextEdit, QTabWidget
+
+    parent = widget.parent()
+    while parent is not None and not isinstance(parent, QMainWindow):
+        parent = parent.parent()
+    if parent is None:
+        return
+    tabs = parent.findChild(QTabWidget, "lower_right_tabs")
+    if tabs is None:
+        return
+    for index in range(tabs.count()):
+        if tabs.tabText(index) != tab_name:
+            continue
+        target = tabs.widget(index)
+        if isinstance(target, QPlainTextEdit):
+            target.setPlainText(text)
+            target.moveCursor(QTextCursor.MoveOperation.Start)
+        elif hasattr(target, "setText"):
+            target.setText(text)
+        tabs.setCurrentIndex(index)
+        return
 
 
 def _save_text_source(

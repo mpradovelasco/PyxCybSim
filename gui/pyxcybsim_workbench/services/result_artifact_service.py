@@ -24,6 +24,7 @@ class ResultArtifactExport:
     output_dir: Path
     written_paths: tuple[Path, ...] = ()
     message: str = ""
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -100,32 +101,42 @@ def write_experiment_result_artifacts(
     *,
     output_dir: str | Path,
     table_format: str = "csv",
+    dataset_format: str | None = None,
+    metric_format: str | None = None,
+    summary_format: str | None = None,
 ) -> ResultArtifactExport:
     """Write already-materialized result artifacts for user inspection."""
 
     target_dir = Path(output_dir)
-    export_format = "json" if str(table_format).lower() == "json" else "csv"
+    fallback_format = _normalize_table_format(table_format)
+    formats = {
+        "dataset": _normalize_table_format(dataset_format or fallback_format),
+        "metric": _normalize_table_format(metric_format or fallback_format),
+        "summary": _normalize_table_format(summary_format or fallback_format),
+    }
     try:
         target_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         return ResultArtifactExport(False, target_dir, message=f"Could not create export folder: {exc}")
 
     written: list[Path] = []
+    warnings: list[str] = []
     for category, artifacts in (
         ("dataset", getattr(result, "dataset_artifacts", {})),
         ("metric", getattr(result, "metric_artifacts", {})),
         ("summary", getattr(result, "summary_artifacts", {})),
     ):
         for name, artifact in artifacts.items():
-            written.extend(
-                _write_single_artifact(
-                    target_dir,
-                    category,
-                    str(name),
-                    artifact,
-                    table_format=export_format,
-                )
-            )
+            for path, warning in _write_single_artifact(
+                target_dir,
+                category,
+                str(name),
+                artifact,
+                table_format=formats[category],
+            ):
+                written.append(path)
+                if warning:
+                    warnings.append(warning)
 
     manifest = target_dir / "manifest.json"
     summary = summarize_experiment_run_result(result)
@@ -142,7 +153,8 @@ def write_experiment_result_artifacts(
                 "provenance_keys": summary.provenance_keys,
                 "written_paths": [str(path) for path in written],
                 "storage_policy": "exported_on_explicit_user_action",
-                "table_format": export_format,
+                "table_formats": formats,
+                "warnings": warnings,
             },
             indent=2,
             sort_keys=True,
@@ -151,10 +163,15 @@ def write_experiment_result_artifacts(
     )
     written.append(manifest)
     return ResultArtifactExport(
-        True,
+        not warnings,
         target_dir,
         tuple(written),
-        f"Exported {len(written)} result artifact file(s) to {target_dir}.",
+        (
+            f"Exported {len(written)} result artifact file(s) to {target_dir}."
+            if not warnings
+            else f"Exported with {len(warnings)} warning(s) to {target_dir}."
+        ),
+        tuple(warnings),
     )
 
 
@@ -209,8 +226,8 @@ def _write_single_artifact(
     artifact: Any,
     *,
     table_format: str,
-) -> list[Path]:
-    written: list[Path] = []
+) -> list[tuple[Path, str | None]]:
+    written: list[tuple[Path, str | None]] = []
     artifact_tables = tuple(_iter_artifact_tables(artifact))
     if artifact_tables:
         for key, table in artifact_tables:
@@ -227,7 +244,7 @@ def _write_single_artifact(
         return written
     payload_path = output_dir / f"{_safe_name(category)}__{_safe_name(name)}.txt"
     payload_path.write_text(str(artifact), encoding="utf-8")
-    written.append(payload_path)
+    written.append((payload_path, None))
     return written
 
 
@@ -239,20 +256,86 @@ def _write_table(
     table: Any,
     *,
     table_format: str,
-) -> Path:
+) -> tuple[Path, str | None]:
     base = output_dir / f"{_safe_name(category)}__{_safe_name(name)}__{_safe_name(key)}"
     if table_format == "csv" and hasattr(table, "to_csv"):
         path = base.with_suffix(".csv")
         table.to_csv(path, index=False)
-        return path
+        return path, None
+    if table_format == "csv":
+        path = base.with_suffix(".csv")
+        _table_to_dataframe(table).to_csv(path, index=False)
+        return path, None
+    if table_format == "xlsx":
+        path = base.with_suffix(".xlsx")
+        try:
+            _table_to_dataframe(table).to_excel(path, index=False)
+        except Exception as exc:  # pragma: no cover - depends on optional Excel engine
+            fallback = base.with_suffix(".json")
+            fallback = _write_json_table(fallback, table)
+            return fallback, f"XLSX export fallback for {name}:{key}: {exc}"
+        return path, None
+    if table_format == "mat":
+        path = base.with_suffix(".mat")
+        try:
+            _write_mat_table(path, table)
+        except Exception as exc:  # pragma: no cover - defensive optional scipy boundary
+            fallback = base.with_suffix(".json")
+            fallback = _write_json_table(fallback, table)
+            return fallback, f"MAT export fallback for {name}:{key}: {exc}"
+        return path, None
     path = base.with_suffix(".json")
+    path = _write_json_table(path, table)
+    return path, None
+
+
+def _write_json_table(path: Path, table: Any) -> Path:
     try:
         payload = table.to_dict(orient="records") if hasattr(table, "to_dict") else table
         path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+        return path
     except TypeError:
-        path = base.with_suffix(".txt")
-        path.write_text(str(table), encoding="utf-8")
-    return path
+        fallback = path.with_suffix(".txt")
+        fallback.write_text(str(table), encoding="utf-8")
+        return fallback
+
+
+def _table_to_dataframe(table: Any) -> Any:
+    import pandas as pd
+
+    if hasattr(table, "to_csv") and hasattr(table, "columns"):
+        return table
+    records = _table_records(table)
+    columns = _columns_from_records(records, table)
+    return pd.DataFrame((dict(record) for record in records), columns=list(columns))
+
+
+def _write_mat_table(path: Path, table: Any) -> None:
+    from scipy.io import savemat
+
+    records = _table_records(table)
+    columns = _columns_from_records(records, table)
+    payload: dict[str, list[Any]] = { _mat_key(column): [] for column in columns }
+    for record in records:
+        for column in columns:
+            payload[_mat_key(column)].append(record.get(column))
+    savemat(path, payload)
+
+
+def _normalize_table_format(value: str | None) -> str:
+    text = str(value or "csv").lower().strip()
+    if text in {"csv", "json", "xlsx", "mat"}:
+        return text
+    return "csv"
+
+
+def _mat_key(value: str) -> str:
+    cleaned = "".join(char if char.isalnum() else "_" for char in str(value).strip())
+    if not cleaned:
+        return "value"
+    if cleaned[0].isdigit():
+        cleaned = f"v_{cleaned}"
+    return cleaned
 
 
 def _iter_artifact_tables(artifact: Any) -> tuple[tuple[str, Any], ...]:
@@ -348,11 +431,17 @@ def _single_table_artifact_summary(
     table_key: str,
 ) -> ResultArtifactSummary:
     metadata = getattr(artifact, "metadata", {})
+    tables = _iter_artifact_tables(artifact)
+    if not tables:
+        tables = ((table_key, artifact),)
     return ResultArtifactSummary(
         category=category,
         name=str(getattr(artifact, "name", name)),
         kind=str(getattr(artifact, "kind", "")),
-        tables=(describe_table_artifact_table(getattr(artifact, table_key), key=table_key),),
+        tables=tuple(
+            describe_table_artifact_table(table, key=key)
+            for key, table in tables
+        ),
         metadata_keys=tuple(str(key) for key in getattr(metadata, "keys", lambda: ())()),
     )
 

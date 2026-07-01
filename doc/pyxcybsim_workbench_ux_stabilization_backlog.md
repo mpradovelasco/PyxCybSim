@@ -1677,6 +1677,61 @@ Phase 5C execution record, 2026-06-30:
 - Preserved contracts: no scientific semantics changed; Monitor viewers and exports inspect existing results only.
 - Stop rule: execution stops after Phase 5C. User confirmation and manual UX acceptance are required before Phase 5D.
 
+### Phase 5C.2 - Plot Controls and Export Dialog Clarification
+
+Objective: correct the remaining Monitor UX problems before Phase 5D by making plot handling explicit, making export choices clear, and removing ambiguity from export-folder access.
+
+Observed defects:
+
+- The `Plots` surface looked like duplicated plot tabs rather than one controllable plot area.
+- Plot variables were not user-selectable.
+- Artifact export did not clearly ask for dataset, metric, and plot formats.
+- Export needed at least dataset/metric table choices for `csv`, `xlsx`, and `mat`; JSON remains available as a practical interchange fallback.
+- Plot export needs explicit image-format selection.
+- `Open Export` was ambiguous; it should reveal the latest export folder directly.
+
+Scope:
+
+- Replace nested plot tabs with one `Plots` panel containing controls for recipe/table, X variable, Y variable, and plot kind.
+- Keep plot controls as display-only configuration; do not modify scientific result artifacts.
+- Extend export to choose separate formats for datasets, metrics, and summaries: `csv`, `xlsx`, `mat`, and `json`.
+- Add plot image export choices: `none`, `png`, and `svg`.
+- Keep export manifest generation.
+- Rename/clarify the export-folder action as reveal/open latest export folder, using the controlled file-operation service.
+
+Constraints:
+
+- Do not change parser, validator, lowering, simulation, dataset, metric, Modelica/FMU, notebook execution, R/PKNCA, LLM, or scientific runtime semantics.
+- Do not execute anything on selection, open, restore, refresh, Monitor viewing, or plot-control changes.
+- Table/plot export writes inspection copies only after explicit user action.
+- Optional writer failures must be reported as warnings/fallbacks, not hidden.
+
+Validation:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+git diff --check -- gui/pyxcybsim_workbench/services/file_operation_service.py gui/pyxcybsim_workbench/services/result_artifact_service.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+```
+
+Manual UX acceptance required before Phase 5D:
+
+- Monitor has one `Plots` tab/panel, not confusing duplicated plot tabs.
+- Plot panel lets the user select X variable, Y variable, and plot kind.
+- Changing plot controls updates the preview without executing scientific workflows.
+- `Save Artifacts` opens a dialog with dataset, metric, summary, and plot image format choices.
+- Dataset/metric/summary export offers at least `csv`, `xlsx`, and `mat`; JSON may remain available.
+- Plot export offers image choices and writes selected plot image files when requested.
+- `Reveal Export` opens the latest export folder in the system file explorer.
+- No scientific/runtime action is triggered merely by viewing or configuring plots.
+
+Phase 5C.2 execution record, 2026-06-30:
+
+- Status: implemented programmatically; native manual UX smoke remains required before Phase 5D.
+- Implementation summary: replaced nested plot tabs with a single controllable plot panel, added per-category table export formats, added plot image export, clarified export-folder reveal behavior, and added focused tests.
+- Preserved contracts: no scientific semantics changed; all viewing/exporting uses already-materialized results and explicit user actions only.
+- Stop rule: execution stops after Phase 5C.2. User confirmation and manual UX acceptance are required before Phase 5D.
+
 ### Phase 5D - Advanced Python and Notebook Cell Execution Controls
 
 Objective: in Advanced mode only, provide explicit, controlled execution for user-owned Python snippets/files and notebook cells without changing PyxCybSim scientific execution semantics.
@@ -1696,6 +1751,14 @@ Acceptance criteria:
 - Standard mode hides or disables these controls.
 - Execution output appears in lower `Execution`; errors go to `Diagnostics`.
 - Long-running or unsafe behavior has a clear blocked/deferred message if not implemented.
+
+Phase 5D execution record, 2026-06-30:
+
+- Status: implemented programmatically; native manual UX smoke remains required before Phase 5E.
+- Implementation summary: added a non-Qt bounded Python execution adapter, added Advanced-only `Run Selection` and `Run Cell` controls for editable user-owned Python/notebook documents, routed stdout/status to `Execution` and failures/stderr to `Diagnostics`, and kept controls disabled in Standard mode and for read-only/protected artifacts.
+- Preserved contracts: no PyxCybSim scientific semantics changed; no execution occurs on selection, open, restore, refresh, or session restore; generated/protected artifacts remain read-only unless detached.
+- Validation scope: focused GUI/import tests include `tests/gui/test_workbench_python_execution_service.py` plus existing Workbench GUI service tests.
+- Stop rule: execution stops after Phase 5D. User confirmation and manual UX acceptance are required before Phase 5E.
 
 Ready-to-use Phase 5D prompt:
 
@@ -1718,7 +1781,7 @@ Task classification:
 GUI/tooling execution controls only. Do not add or change scientific/runtime semantics.
 
 Entry gate:
-Start only after human manual UX acceptance confirms Phase 5C Monitor viewers/export behavior is acceptable. If acceptance is missing, stop and record Phase 5D as blocked.
+Start only after human manual UX acceptance confirms Phase 5C.2 Monitor plot controls/export dialog/reveal behavior is acceptable. If acceptance is missing, stop and record Phase 5D as blocked.
 
 Scope:
 Add explicit Advanced-mode controls to execute selected user-owned Python text or selected notebook code cells through a controlled adapter, capture stdout/stderr/errors into lower feedback tabs, and keep Standard mode focused on declarative model/experiment workflows. Never execute on selection/open/restore/refresh.
@@ -1744,6 +1807,42 @@ Scope:
 - Keep tab mode as the stable default.
 
 Gate: Phase 6 must not claim IDE document-mode closure until Phase 5E is accepted or MDI is explicitly removed from the completion claim.
+
+Ready-to-use Phase 5E prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/guia_prompt_files_copilot_codex.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 5E - Real Document Presentation Mode or Removal from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
+
+Task classification:
+GUI/tooling stabilization only. Do not add or change scientific/runtime semantics.
+
+Entry gate:
+Start only after human manual UX acceptance confirms Phase 5D Advanced-mode Python/notebook execution controls are acceptable. If acceptance is missing, stop and record Phase 5E as blocked.
+
+Scope:
+Resolve the currently deferred MDI/subwindow promise. Either implement a real, usable subwindow/MDI presentation mode for Experiment, Model, and Monitor documents, or remove/rename the UI claim so it is not misleading. Keep tab mode as the stable default. Persist document presentation mode only if both modes are real.
+
+Constraints:
+- Do not change core simulation, parser, validator, lowering, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
+- Do not execute simulations, notebooks, generation, external runtimes, or LLM calls merely from selection, open, refresh, restore, mode switching, or presentation-mode switching.
+- Keep widgets as orchestration adapters over services/viewmodels.
+- Do not proceed to Phase 6.
+
+Validation:
+Run focused GUI tests through `tools/agent/run_tests.py`, installed `pyxcybsim-workbench --help`, and static hygiene for edited files. Manual UX acceptance must confirm that document presentation mode is either genuinely implemented or honestly removed/disabled, tab mode remains stable, layout/session behavior remains clean, and close remains clean.
+```
 
 ### Phase 6 - Native Qt Project Tree Model
 
@@ -1790,7 +1889,7 @@ Task classification:
 GUI/tooling stabilization and project-tree architecture refactor only. Do not add scientific/runtime semantics.
 
 Entry gate:
-Start only after human manual UX acceptance confirms Phase 5C Monitor artifact viewers/export, Phase 5D Advanced-mode Python/notebook execution controls if kept in scope, Phase 5E MDI/subwindow closure or honest removal, create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
+Start only after human manual UX acceptance confirms Phase 5C.2 Monitor plot controls/export dialog/reveal behavior, Phase 5D Advanced-mode Python/notebook execution controls if kept in scope, Phase 5E MDI/subwindow closure or honest removal, create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
 
 Scope:
 Replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior. Evaluate `QTreeView + QAbstractItemModel` versus `QFileSystemModel + QSortFilterProxyModel + semantic/delegate layer` and implement the smallest coherent option that removes full-tree synchronous rebuilds for ordinary refresh.
@@ -1810,14 +1909,14 @@ Run focused GUI/project-tree tests through `tools/agent/run_tests.py`, installed
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 5C human Monitor viewer/export smoke checklist** first.
+Run the **Phase 5D human Advanced execution smoke checklist** first.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Phase 5C is implemented programmatically, but Phase 6 must not start yet. The next implementation phase is **Phase 5D - Advanced Python and Notebook Cell Execution Controls** after human manual UX acceptance confirms Monitor table viewers, plot previews, export dialog, export manifest/files, and Open Export behavior. Use the ready-to-use Phase 5D prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 5D is implemented programmatically, but Phase 6 must not start yet. The next implementation phase is **Phase 5E - Real Document Presentation Mode or Removal** after human manual UX acceptance confirms Advanced-only Python/notebook execution controls, explicit action requirement, stdout/stderr/diagnostics routing, generated-artifact protection, and clean close. Use the ready-to-use Phase 5E prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 ---
 

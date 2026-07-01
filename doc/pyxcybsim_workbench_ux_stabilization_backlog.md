@@ -1736,31 +1736,104 @@ Phase 5C.2 execution record, 2026-06-30:
 
 Objective: in Advanced mode only, provide explicit, controlled execution for user-owned Python snippets/files and notebook cells without changing PyxCybSim scientific execution semantics.
 
+Phase 5D manual status, 2026-07-01:
+
+- Status: partially implemented but not manually accepted.
+- Phase 5D implemented only minimal isolated Python/cell execution controls: a bounded snippet subprocess, `Run Selection`, and `Run Cell` for editable user-owned Python/notebook documents.
+- Manual UX validation rejected this as insufficient for real notebook workflows.
+- The partial implementation must not be treated as an accepted gate for Phase 5E.
+
+Root issue:
+
+```text
+The current execution model appears to execute cells as isolated snippets rather than through a persistent notebook kernel. Therefore, later cells do not see variables/imports/state created by earlier cells.
+```
+
+Observed gaps to resolve before Phase 5E:
+
+- No persistent kernel state per notebook.
+- No execution context shared across cells.
+- No clear kernel/environment display.
+- It is unclear whether execution uses the same `om_env` environment as the Workbench.
+- No clear Run Selected Cells, Run Above, Run Below, or Run All workflow.
+- Notebook outputs are not interpreted, rendered, or saved back into cell outputs as normal `.ipynb` outputs.
+- Markdown cells are listed/editable but not rendered as Markdown previews.
+- Execution messages are duplicated or over-broad between `Execution` and `Diagnostics`.
+- Obsolete editor-header/status messages still appear, including text such as `Notebook cell editor. Safe writes notebook JSON; cells are never executed` and one-off failure banners such as `Notebook cell 4 failed with exit code 1`.
+
+Preserved contracts from the partial implementation:
+
+- No PyxCybSim scientific semantics changed.
+- No execution occurs on selection, open, restore, refresh, autosave, or session restore.
+- Generated/protected artifacts remain read-only unless detached.
+- Standard mode hides or disables Python/notebook execution controls.
+
+### Phase 5D.1 - Notebook Execution Architecture Audit
+
+Status: planned. This phase is planning/audit only.
+
+Objective: audit the current notebook and Python execution implementation, decide the correct architecture for real notebook execution, and produce a ready-to-use implementation prompt for Phase 5D.2.
+
 Scope:
 
-- Add a GUI/tooling execution adapter for selected Python text or selected notebook code cells.
-- Capture stdout, stderr, return status, and exceptions into lower `Execution`/`Diagnostics` tabs.
-- Never execute on selection, open, restore, refresh, or session restore.
-- Require explicit user action and keep generated/protected artifacts read-only unless detached.
-- Markdown cells may render/preview, but code execution must be explicit and disabled in Standard mode.
-- Use existing Python environment boundaries; do not import arbitrary project modules merely for classification.
+- Inspect the current notebook editor, notebook document service, Python execution service, output routing, action policy, Experiment Workspace, Monitor/Execution/Diagnostics panels, and GUI tests.
+- Determine how the current implementation executes notebook cells.
+- Determine whether execution uses `sys.executable`, `om_env`, subprocesses, in-process `exec`, Jupyter kernels, or another mechanism.
+- Decide whether Phase 5D.2 should use `jupyter_client`, `nbclient`, a subprocess-backed persistent Python kernel, or another explicit architecture.
+- Prefer a real Jupyter kernel approach if available and appropriate, because it matches `.ipynb` semantics.
+- Check optional dependency implications; do not silently add heavy dependencies.
+- Verify whether `jupyter_client`, `ipykernel`, `nbformat`, `nbclient`, and `markdown` or an equivalent Markdown renderer are already available in `om_env` and/or project dependencies before requiring them.
+- Preserve graceful degradation when notebook kernel support is unavailable.
+
+Initial static dependency clue:
+
+- `pyproject.toml` currently lists `ipykernel` under the optional `jupyter` extra through `["jupyterlab", "ipykernel", "widgetsnbextension", "jupyterlab_widgets"]`.
+- `jupyter_client`, `nbformat`, `nbclient`, and `markdown` are not listed directly in `pyproject.toml`; Phase 5D.1 must verify actual `om_env` availability before treating transitive packages as reliable requirements.
+
+Required output of Phase 5D.1:
+
+- current implementation diagnosis;
+- kernel/session architecture decision;
+- dependency/preflight decision;
+- notebook output model design;
+- message routing policy;
+- save/output persistence policy;
+- Advanced/Standard mode policy;
+- safety constraints;
+- tests/validation plan;
+- ready-to-use prompt for Phase 5D.2.
+
+Editable files:
+
+- `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`, only if the audit records findings or updates the Phase 5D.2 prompt.
+
+Read-only context files:
+
+- `pyproject.toml`
+- `gui/pyxcybsim_workbench/main_window.py`
+- `gui/pyxcybsim_workbench/actions.py`
+- `gui/pyxcybsim_workbench/services/notebook_document_service.py`
+- `gui/pyxcybsim_workbench/services/python_execution_service.py`
+- `gui/pyxcybsim_workbench/services/action_policy.py`
+- `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
+- `gui/pyxcybsim_workbench/widgets/source_editor.py`
+- `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
+- `tests/gui/*`
 
 Acceptance criteria:
 
-- Advanced mode exposes clear Run Cell/Run Selection controls for editable user-owned notebooks/Python.
-- Standard mode hides or disables these controls.
-- Execution output appears in lower `Execution`; errors go to `Diagnostics`.
-- Long-running or unsafe behavior has a clear blocked/deferred message if not implemented.
+- The audit identifies the current execution mechanism and why it fails real notebook semantics.
+- The audit chooses an explicit kernel/session architecture and records fallback behavior if dependencies are missing.
+- The audit defines how outputs, execution counts, kernel state, and UI messages will be represented before implementation starts.
+- No GUI code, tests, dependencies, scientific code, generated artifacts, notebooks, or runtime semantics are modified.
 
-Phase 5D execution record, 2026-06-30:
+Validation for a documentation-only Phase 5D.1 update:
 
-- Status: implemented programmatically; native manual UX smoke remains required before Phase 5E.
-- Implementation summary: added a non-Qt bounded Python execution adapter, added Advanced-only `Run Selection` and `Run Cell` controls for editable user-owned Python/notebook documents, routed stdout/status to `Execution` and failures/stderr to `Diagnostics`, and kept controls disabled in Standard mode and for read-only/protected artifacts.
-- Preserved contracts: no PyxCybSim scientific semantics changed; no execution occurs on selection, open, restore, refresh, or session restore; generated/protected artifacts remain read-only unless detached.
-- Validation scope: focused GUI/import tests include `tests/gui/test_workbench_python_execution_service.py` plus existing Workbench GUI service tests.
-- Stop rule: execution stops after Phase 5D. User confirmation and manual UX acceptance are required before Phase 5E.
+```powershell
+git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+```
 
-Ready-to-use Phase 5D prompt:
+Ready-to-use Phase 5D.1 prompt:
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -1775,26 +1848,113 @@ Read and follow:
 - doc/pyxcybsim_workbench_ux_stabilization_backlog.md
 
 Task:
-Implement Phase 5D - Advanced Python and Notebook Cell Execution Controls from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
+Execute Phase 5D.1 - Notebook Execution Architecture Audit from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
 
 Task classification:
-GUI/tooling execution controls only. Do not add or change scientific/runtime semantics.
-
-Entry gate:
-Start only after human manual UX acceptance confirms Phase 5C.2 Monitor plot controls/export dialog/reveal behavior is acceptable. If acceptance is missing, stop and record Phase 5D as blocked.
+Planning/audit only. Do not implement notebook execution, edit GUI code, edit tests, modify dependencies, alter pyproject.toml, or change scientific/runtime semantics.
 
 Scope:
-Add explicit Advanced-mode controls to execute selected user-owned Python text or selected notebook code cells through a controlled adapter, capture stdout/stderr/errors into lower feedback tabs, and keep Standard mode focused on declarative model/experiment workflows. Never execute on selection/open/restore/refresh.
+Audit the current notebook editor, notebook document service, Python execution service, output routing, action policy, Experiment Workspace, Monitor/Execution/Diagnostics panels, tests, and dependency declarations. Diagnose the current isolated-snippet execution model and decide the Phase 5D.2 architecture for persistent notebook execution.
 
-Constraints:
-- Do not change core simulation, parser, validator, lowering, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
-- Do not execute generated/protected artifacts unless detached by explicit user action.
-- Do not import arbitrary project Python for classification.
-- Keep widgets as orchestration adapters over services/viewmodels.
+Required output:
+Update the backlog with current implementation diagnosis, kernel/session architecture decision, dependency/preflight decision, output model design, message routing policy, save/output persistence policy, Advanced/Standard mode policy, safety constraints, tests/validation plan, and a ready-to-use Phase 5D.2 implementation prompt.
 
 Validation:
-Run focused GUI tests through `tools/agent/run_tests.py`, installed `pyxcybsim-workbench --help`, and static hygiene for edited files. Manual UX acceptance must confirm Advanced-only execution controls, explicit action requirement, stdout/stderr/diagnostics routing, generated-artifact protection, and clean close.
+git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
 ```
+
+### Phase 5D.2 - Persistent Kernel Notebook Execution
+
+Objective: implement real notebook execution semantics for user-owned/detached notebooks in Advanced mode.
+
+Scope:
+
+- Add a persistent kernel/session per explicitly started notebook, using the architecture selected in Phase 5D.1.
+- Expose explicit notebook execution actions only in Advanced mode.
+- Capture notebook outputs into the in-memory notebook document model and save them only through explicit Save.
+- Preserve generated/protected notebook read-only behavior until the user detaches a user-owned copy.
+- Keep notebook execution as GUI/tooling functionality, separate from `.experimentspec` execution and scientific runtime layers.
+
+Acceptance criteria:
+
+- A notebook has a persistent kernel/session when explicitly started.
+- Running Cell 2 can use variables/imports/state defined by Cell 1.
+- Kernel/environment is visible in the UI: Python executable path, kernel name/spec if available, working directory, and status `not started`, `starting`, `idle`, `busy`, `interrupted`, or `dead`.
+- Execution is explicit only: Run Cell, Run Selected Cells, Run Above, Run Below, Run All, Restart Kernel, Interrupt Kernel, and Clear Outputs.
+- No execution occurs on open, selection, restore, refresh, autosave, or session restore.
+- Markdown cells render/preview Markdown and do not run as Python.
+- Code cell outputs are captured and written back into the in-memory notebook document: stdout/stderr streams, `execute_result`, `display_data` when feasible, error traceback, and `execution_count`.
+- Save writes updated notebook JSON including outputs.
+- Generated/protected notebooks remain read-only until detached.
+- Detached notebooks are user-owned, editable, and executable.
+- Standard mode hides or disables notebook execution controls.
+- Advanced mode exposes execution controls with clear tooltips and status.
+
+Expected validation for Phase 5D.2:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_python_execution_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_source_status.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+git diff --check -- gui/pyxcybsim_workbench/services gui/pyxcybsim_workbench/widgets gui/pyxcybsim_workbench/main_window.py tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+```
+
+Future tests must cover:
+
+- persistent kernel state;
+- Cell 2 seeing variables/imports from Cell 1;
+- Markdown cells not executing as Python;
+- outputs stored in notebook JSON;
+- generated/protected notebooks staying protected;
+- no execution on open/restore/refresh;
+- static hygiene.
+
+### Phase 5D.3 - Notebook Editor Polish and Output Rendering
+
+Status: optional later phase unless human manual UX acceptance after Phase 5D.2 makes it a required gate before Phase 5E.
+
+Objective: improve usability once persistent kernel execution works.
+
+Scope may include:
+
+- better output rendering;
+- image output preview;
+- HTML/text rendering improvements;
+- cell-level status icons;
+- cell execution counters;
+- keyboard shortcuts such as Shift+Enter and Ctrl+Enter;
+- move cell up/down;
+- insert/delete cell;
+- better Markdown preview;
+- trust/untrusted indicators if needed.
+
+Notebook execution message routing policy:
+
+- `Execution` tab: code execution start/end, stdout, stderr when it is not an error-level diagnostic, execution duration, kernel status, and cell execution results.
+- `Diagnostics` tab: tracebacks, kernel startup failure, execution failure summaries, malformed notebook JSON, dependency/preflight failures, and safety/protection violations.
+- `Messages` tab: file opened/saved, notebook detached, kernel started/restarted/interrupted, refresh/export/file-operation status, and non-error workflow information.
+- Do not duplicate full messages across `Execution` and `Diagnostics`.
+- If execution fails, put the full traceback/error detail in `Diagnostics` and a short failure summary in `Execution`.
+- Remove obsolete editor-header banners and route them to compact status bar text or the lower feedback tabs.
+
+Notebook execution safety contract:
+
+- Notebook execution is Advanced-mode GUI/tooling functionality.
+- Notebook execution does not replace `.experimentspec` execution.
+- Notebook execution must not change PyxCybSim scientific runtime behavior.
+- Notebook execution must not run on open, selection, restore, refresh, autosave, or session restore.
+- Generated/protected notebooks must not execute unless detached.
+- The UI must clearly show kernel/environment.
+- The UI must support interruption and restart.
+- Outputs must stay tied to notebook cells.
+- Outputs are saved only through explicit Save.
+- This work must not alter parser, validator, lowering, simulation, dataset, metric, Modelica/FMU, R/PKNCA, LLM, or external-runtime semantics.
+
+Notebook dependency/preflight requirements:
+
+- Phase 5D.1 must record required dependencies, optional dependencies, graceful degradation behavior, and the user-facing error when kernel support is unavailable.
+- Required/optional decisions must explicitly consider `jupyter_client`, `ipykernel`, `nbformat`, `nbclient`, and `markdown` or an equivalent Markdown renderer.
+- Do not require adding all packages immediately.
+- Do not silently rely on transitive dependencies without an `om_env` or dependency declaration check.
 
 ### Phase 5E - Real Document Presentation Mode or Removal
 
@@ -1806,7 +1966,11 @@ Scope:
 - Persist the selected document presentation mode only if both modes are real.
 - Keep tab mode as the stable default.
 
-Gate: Phase 6 must not claim IDE document-mode closure until Phase 5E is accepted or MDI is explicitly removed from the completion claim.
+Gate:
+
+- Phase 5E starts only after human manual UX acceptance confirms Phase 5D.2 persistent notebook kernel execution is acceptable, or after the user explicitly defers notebook execution to a later roadmap.
+- Phase 5D.3 is optional and is not a Phase 5E gate unless a later backlog update or human UX decision marks notebook editor polish/output rendering as required before 5E.
+- Phase 6 must not claim IDE document-mode closure until Phase 5E is accepted or MDI is explicitly removed from the completion claim.
 
 Ready-to-use Phase 5E prompt:
 
@@ -1829,7 +1993,7 @@ Task classification:
 GUI/tooling stabilization only. Do not add or change scientific/runtime semantics.
 
 Entry gate:
-Start only after human manual UX acceptance confirms Phase 5D Advanced-mode Python/notebook execution controls are acceptable. If acceptance is missing, stop and record Phase 5E as blocked.
+Start only after human manual UX acceptance confirms Phase 5D.2 persistent notebook kernel execution is acceptable, or after the user explicitly defers notebook execution to a later roadmap. If neither condition is met, stop and record Phase 5E as blocked. If Phase 5D.3 has been marked required before 5E, require that acceptance too.
 
 Scope:
 Resolve the currently deferred MDI/subwindow promise. Either implement a real, usable subwindow/MDI presentation mode for Experiment, Model, and Monitor documents, or remove/rename the UI claim so it is not misleading. Keep tab mode as the stable default. Persist document presentation mode only if both modes are real.
@@ -1889,7 +2053,7 @@ Task classification:
 GUI/tooling stabilization and project-tree architecture refactor only. Do not add scientific/runtime semantics.
 
 Entry gate:
-Start only after human manual UX acceptance confirms Phase 5C.2 Monitor plot controls/export dialog/reveal behavior, Phase 5D Advanced-mode Python/notebook execution controls if kept in scope, Phase 5E MDI/subwindow closure or honest removal, create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
+Start only after human manual UX acceptance confirms Phase 5C.2 Monitor plot controls/export dialog/reveal behavior, Phase 5D.2 persistent notebook kernel execution or an explicit user deferral to a later roadmap, Phase 5D.3 if later marked required, Phase 5E MDI/subwindow closure or honest removal, create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
 
 Scope:
 Replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior. Evaluate `QTreeView + QAbstractItemModel` versus `QFileSystemModel + QSortFilterProxyModel + semantic/delegate layer` and implement the smallest coherent option that removes full-tree synchronous rebuilds for ordinary refresh.
@@ -1909,14 +2073,14 @@ Run focused GUI/project-tree tests through `tools/agent/run_tests.py`, installed
 
 ## 8. Recommended Next Implementation Sprint
 
-Run the **Phase 5D human Advanced execution smoke checklist** first.
+Run **Phase 5D.1 - Notebook Execution Architecture Audit** next.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Phase 5D is implemented programmatically, but Phase 6 must not start yet. The next implementation phase is **Phase 5E - Real Document Presentation Mode or Removal** after human manual UX acceptance confirms Advanced-only Python/notebook execution controls, explicit action requirement, stdout/stderr/diagnostics routing, generated-artifact protection, and clean close. Use the ready-to-use Phase 5E prompt above with `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+Phase 5D is partially implemented but not manually accepted. The next sprint is planning/audit only: diagnose the current isolated-snippet execution model, decide the persistent-kernel notebook architecture, record dependency/preflight requirements, and produce the ready-to-use Phase 5D.2 implementation prompt. Do not implement notebook execution in Phase 5D.1. Phase 5E must wait until Phase 5D.2 is manually accepted or notebook execution is explicitly deferred to a later roadmap.
 
 ---
 

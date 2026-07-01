@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from queue import Empty
-from typing import Any
+from typing import Any, Callable
 
 
 DEFAULT_KERNEL_TIMEOUT_SECONDS = 30.0
@@ -56,6 +56,18 @@ class NotebookCellExecutionRequest:
     code: str
     label: str = "Notebook cell"
     timeout_seconds: float = DEFAULT_KERNEL_TIMEOUT_SECONDS
+    event_callback: Callable[["NotebookKernelExecutionEvent"], None] | None = None
+
+
+@dataclass(frozen=True)
+class NotebookKernelExecutionEvent:
+    """Normalized kernel event emitted while a cell is executing."""
+
+    event_type: str
+    label: str
+    status: NotebookKernelStatus | None = None
+    output: dict[str, Any] | None = None
+    text: str = ""
 
 
 @dataclass(frozen=True)
@@ -164,6 +176,15 @@ class NotebookKernelSession:
             raise NotebookKernelUnavailableError("Notebook kernel client is not available.")
         started = time.monotonic()
         self.status = NotebookKernelStatus.BUSY
+        _emit_execution_event(
+            request.event_callback,
+            NotebookKernelExecutionEvent(
+                event_type="kernel_status",
+                label=request.label,
+                status=self.status,
+                text=self.status.value,
+            ),
+        )
         outputs: list[dict[str, Any]] = []
         stdout_parts: list[str] = []
         stderr_parts: list[str] = []
@@ -176,6 +197,8 @@ class NotebookKernelSession:
             outputs, stdout_parts, stderr_parts, traceback, error = self._collect_iopub(
                 msg_id,
                 timeout_seconds=request.timeout_seconds,
+                label=request.label,
+                event_callback=request.event_callback,
             )
             reply = self._read_execute_reply(
                 msg_id,
@@ -205,6 +228,15 @@ class NotebookKernelSession:
                 status=self.status,
             )
         self.status = NotebookKernelStatus.IDLE
+        _emit_execution_event(
+            request.event_callback,
+            NotebookKernelExecutionEvent(
+                event_type="kernel_status",
+                label=request.label,
+                status=self.status,
+                text=self.status.value,
+            ),
+        )
         elapsed = time.monotonic() - started
         ok = reply_status == "ok" and not error
         message = (
@@ -262,6 +294,8 @@ class NotebookKernelSession:
         msg_id: str,
         *,
         timeout_seconds: float,
+        label: str,
+        event_callback: Callable[[NotebookKernelExecutionEvent], None] | None,
     ) -> tuple[list[dict[str, Any]], list[str], list[str], tuple[str, ...], str]:
         if self._client is None:
             raise NotebookKernelUnavailableError("Notebook kernel client is not available.")
@@ -286,14 +320,42 @@ class NotebookKernelSession:
             if msg_type == "status":
                 state = str(content.get("execution_state") or "")
                 if state == "idle":
+                    _emit_execution_event(
+                        event_callback,
+                        NotebookKernelExecutionEvent(
+                            event_type="kernel_status",
+                            label=label,
+                            status=NotebookKernelStatus.IDLE,
+                            text=state,
+                        ),
+                    )
                     break
                 if state == "busy":
                     self.status = NotebookKernelStatus.BUSY
+                    _emit_execution_event(
+                        event_callback,
+                        NotebookKernelExecutionEvent(
+                            event_type="kernel_status",
+                            label=label,
+                            status=self.status,
+                            text=state,
+                        ),
+                    )
                 continue
             output = _output_from_iopub_message(msg_type, content)
             if output is None:
                 continue
             outputs.append(output)
+            _emit_execution_event(
+                event_callback,
+                NotebookKernelExecutionEvent(
+                    event_type=_event_type_for_output(output),
+                    label=label,
+                    status=self.status,
+                    output=output,
+                    text=_event_text_for_output(output),
+                ),
+            )
             if output.get("output_type") == "stream":
                 text = str(output.get("text") or "")
                 if output.get("name") == "stderr":
@@ -412,6 +474,38 @@ def format_notebook_diagnostics(result: NotebookCellExecutionResult) -> str:
     if result.traceback:
         lines.extend(result.traceback)
     return "\n".join(lines)
+
+
+def _emit_execution_event(
+    callback: Callable[[NotebookKernelExecutionEvent], None] | None,
+    event: NotebookKernelExecutionEvent,
+) -> None:
+    if callback is None:
+        return
+    callback(event)
+
+
+def _event_type_for_output(output: dict[str, Any]) -> str:
+    output_type = str(output.get("output_type") or "")
+    if output_type == "stream":
+        name = str(output.get("name") or "stdout")
+        return "stderr" if name == "stderr" else "stdout"
+    if output_type == "error":
+        return "error"
+    return "display_data"
+
+
+def _event_text_for_output(output: dict[str, Any]) -> str:
+    output_type = str(output.get("output_type") or "")
+    if output_type == "stream":
+        return str(output.get("text") or "")
+    if output_type == "error":
+        return f"{output.get('ename', '')}: {output.get('evalue', '')}".strip(": ")
+    data = output.get("data") if isinstance(output.get("data"), dict) else {}
+    if "text/plain" in data:
+        value = data["text/plain"]
+        return "".join(str(part) for part in value) if isinstance(value, list) else str(value)
+    return ", ".join(sorted(str(key) for key in data))
 
 
 def _select_preferred_kernel_name(kernels: tuple[str, ...]) -> str | None:

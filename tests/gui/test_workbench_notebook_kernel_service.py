@@ -51,6 +51,35 @@ def test_notebook_kernel_session_preserves_state_across_cells(tmp_path: Path) ->
     assert session.status is NotebookKernelStatus.NOT_STARTED
 
 
+def test_notebook_kernel_session_emits_execution_events(tmp_path: Path) -> None:
+    _skip_if_kernel_unavailable()
+    notebook = tmp_path / "analysis.ipynb"
+    notebook.write_text('{"nbformat": 4, "metadata": {}, "cells": []}', encoding="utf-8")
+    events = []
+    session = NotebookKernelSession(
+        notebook_path=notebook,
+        cwd=tmp_path,
+        startup_timeout_seconds=30,
+    )
+    try:
+        result = session.execute(
+            NotebookCellExecutionRequest(
+                code="print('hello from worker events')",
+                label="Cell 1",
+                event_callback=events.append,
+            )
+        )
+    finally:
+        session.shutdown()
+
+    assert result.ok
+    assert any(event.event_type == "kernel_status" for event in events)
+    assert any(
+        event.event_type == "stdout" and "hello from worker events" in event.text
+        for event in events
+    )
+
+
 def test_notebook_document_service_persists_execution_outputs(tmp_path: Path) -> None:
     notebook = tmp_path / "analysis.ipynb"
     notebook.write_text(

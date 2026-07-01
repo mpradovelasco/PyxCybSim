@@ -2176,8 +2176,8 @@ Phase 5D.2b implementation record (2026-07-01):
 - Monitor capture policy: capture is selected/current-cell based from the notebook editor. Captured outputs are grouped with notebook path, cell index, output index, output type, MIME type, timestamp, execution count, label, and metadata/data keys. Export writes text/HTML, PNG/SVG when available, per-output JSON, and `notebook_outputs_manifest.json` as inspection copies only.
 - Preserved contracts: notebook rendering/capture remains Workbench GUI/tooling only. No changes were made to `.experimentspec` execution, parser/validator/lowering, simulation, dataset/metric/summaries semantics, Modelica/FMU, R/PKNCA, LLM, or generated artifact semantics. Opening, selection, refresh, restore, save, and export still do not execute notebooks.
 - Validation: non-escalated Conda preflight failed with the known Windows sandbox `NotWritableError`; managed-escalation rerun passed, exit 0. Kernel dependency and Qt Markdown check passed, exit 0, reporting `notebook kernel deps ok` and `qt setMarkdown True`. Primary focused tests first failed, exit 1, due an incorrect test assertion that treated the tab widget itself as a child scroll area; fixed and reran successfully, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_kernel_service.py_te_142703.log`. Additional GUI tests passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_tests_gui_142725.log`. `pyxcybsim-workbench --help` passed, exit 0. Static hygiene passed, exit 0.
-- Manual UX acceptance: pending. A human must still confirm scroll feel, layout density, plot rendering with real matplotlib outputs, Markdown behavior on realistic notebooks, selected-output capture, Monitor export contents, and no automatic execution before Phase 5E can start.
-- Remaining blockers before Phase 5D.3/5E: 5D.2b needs manual UX acceptance. Phase 5D.3 remains optional polish after that acceptance unless human review marks it required. Phase 5E remains blocked until Phase 5D.2b acceptance or explicit notebook-execution deferral.
+- Manual UX acceptance: pending/partially accepted. Human validation says the notebook workflow works substantially better and is accepted as the current baseline for scrollable output rendering, plots, Markdown preview, and Monitor capture/export, but remaining UX defects were recorded after validation.
+- Remaining blockers before Phase 5E: GUI blocking during long-running notebook execution is a blocker for Phase 5D.3. Notebook editor ergonomics, commands, shortcuts, configuration, and Monitor capture UX are split into Phase 5D.4. Phase 5E must not start until Phase 5D.3 and Phase 5D.4 receive manual acceptance, unless the user explicitly defers Phase 5D.4 and records that deferral.
 
 Ready-to-use Phase 5D.2b prompt:
 
@@ -2212,53 +2212,236 @@ Validation:
 Run the Phase 5D.2b validation block recorded in this backlog, then update the backlog with status, dependency decision, files changed, validation exit codes/logs, manual UX status, and next recommended phase. Stop after Phase 5D.2b.
 ```
 
-### Phase 5D.3 - Notebook Editor Polish and Output Rendering
+### Phase 5D.3 - Notebook Execution Responsiveness and Feedback Policy
 
-Status: optional later polish phase after Phase 5D.2b unless human manual UX acceptance after Phase 5D.2b makes it a required gate before Phase 5E.
+Status: implemented programmatically on 2026-07-01; manual UX acceptance pending. Manual acceptance remains required before Phase 5D.4 and Phase 5E can be accepted.
 
-Objective: improve usability once persistent kernel execution works.
+Objective: ensure notebook execution is asynchronous from the Workbench GUI perspective and enforce clean routing for notebook execution, kernel state, messages, diagnostics, and compact status without changing PyxCybSim scientific/runtime semantics.
 
-Scope may include:
+Observed defects:
 
-- better output rendering;
-- image output preview;
-- HTML/text rendering improvements;
-- cell-level status icons;
-- cell execution counters;
-- keyboard shortcuts such as Shift+Enter and Ctrl+Enter;
-- move cell up/down;
-- insert/delete cell;
-- better Markdown preview;
-- trust/untrusted indicators if needed.
+- Long-running notebook cells appear to block the GUI because the Qt widget calls `NotebookKernelSession.execute(...)` directly and waits for Jupyter IOPub/shell messages on the GUI thread.
+- `Interrupt` and `Restart` behavior must remain clear while a cell/range is running.
+- Status/header text such as `Ready. Kernel not started.`, `Notebook cell editor. Safe writes notebook JSON; cells are never executed`, and cell failure banners must not occupy bulky editor-header space.
+- Feedback routing needs a complete policy pass so normal execution output, diagnostics, and workflow messages do not duplicate full content across tabs.
 
-Notebook execution message routing policy:
+Architecture plan:
 
-- `Execution` tab: code execution start/end, stdout, stderr when it is not an error-level diagnostic, execution duration, kernel status, and cell execution results.
-- `Diagnostics` tab: tracebacks, kernel startup failure, execution failure summaries, malformed notebook JSON, dependency/preflight failures, and safety/protection violations.
-- `Messages` tab: file opened/saved, notebook detached, kernel started/restarted/interrupted, refresh/export/file-operation status, and non-error workflow information.
-- Do not duplicate full messages across `Execution` and `Diagnostics`.
-- If execution fails, put the full traceback/error detail in `Diagnostics` and a short failure summary in `Execution`.
-- Remove obsolete editor-header banners and route them to compact status bar text or the lower feedback tabs.
+- Keep non-Qt services responsible for notebook document, kernel/session, execution protocol, and output conversion: `notebook_kernel_service.py`, `notebook_document_service.py`, and output/capture services.
+- Add a Qt-owned worker orchestration layer using `QThread`/worker signals for long-running cell/range execution.
+- The worker may call the non-Qt kernel service but must not mutate widgets directly.
+- Main-thread slots receive normalized execution events and update cell outputs, execution counts, compact status, and lower feedback tabs.
+- Do not run user code in the Qt GUI thread. User code remains inside the Jupyter kernel process.
+- Prevent conflicting concurrent execution in the same notebook kernel. Multiple-notebook execution remains deferred unless naturally supported by separate widget/session instances.
 
-Notebook execution safety contract:
+Implementation scope:
 
-- Notebook execution is Advanced-mode GUI/tooling functionality.
-- Notebook execution does not replace `.experimentspec` execution.
-- Notebook execution must not change PyxCybSim scientific runtime behavior.
-- Notebook execution must not run on open, selection, restore, refresh, autosave, or session restore.
-- Generated/protected notebooks must not execute unless detached.
-- The UI must clearly show kernel/environment.
-- The UI must support interruption and restart.
-- Outputs must stay tied to notebook cells.
-- Outputs are saved only through explicit Save.
-- This work must not alter parser, validator, lowering, simulation, dataset, metric, Modelica/FMU, R/PKNCA, LLM, or external-runtime semantics.
+- Make Run Cell, Run Selected, Run Above, Run Below, and Run All non-blocking from the GUI perspective.
+- Emit/route execution started, per-cell started, stdout/stderr/display/error output events, per-cell completed, range completed, kernel status, interrupt/restart success/failure where testable.
+- Keep `Interrupt` available during execution.
+- Disable `Restart` during active execution with a precise explanation, or require safe confirmation if later implemented.
+- Mark same-notebook concurrent execution as blocked with clear status.
+- Clean up worker/thread state on completion and controlled widget close.
+- Route normal state changes and informational messages to `Messages` or `Execution`; failures and full traceback/error detail to `Diagnostics`.
+- Preserve in-memory output updates and explicit Save-only notebook JSON persistence.
 
-Notebook dependency/preflight requirements:
+Feedback-routing policy:
 
-- Phase 5D.1 must record required dependencies, optional dependencies, graceful degradation behavior, and the user-facing error when kernel support is unavailable.
-- Required/optional decisions must explicitly consider `jupyter_client`, `ipykernel`, `nbformat`, `nbclient`, and `markdown` or an equivalent Markdown renderer.
-- Do not require adding all packages immediately.
-- Do not silently rely on transitive dependencies without an `om_env` or dependency declaration check.
+- `Execution`: cell/range start and end, stdout, non-diagnostic stderr, elapsed time, short result summary, and kernel busy/idle transitions relevant to execution.
+- `Diagnostics`: tracebacks, kernel startup failure, kernel death, failed interrupt/restart, malformed notebook JSON, dependency/preflight failure, safety/protection violations, and full error details.
+- `Messages`: kernel not started/ready/idle informational messages, notebook opened/saved/detached, successful kernel started/restarted/interrupted, output captured/exported, and non-error workflow information.
+- Do not duplicate full messages across tabs. If a cell fails, `Execution` gets a short summary such as `Cell 4 failed`; `Diagnostics` gets the full traceback/error details.
+
+Constraints:
+
+- Do not implement Phase 5D.4, Phase 5E, or Phase 6 in this phase.
+- Do not add dependencies unless an audit proves one is required; if so, stop and ask first.
+- Do not edit `pyproject.toml` or `om_env.yml` unless explicitly approved.
+- Do not change `.experimentspec` execution semantics, parser/validator/lowering, simulation engines, dataset/metric/summaries, Modelica/FMU, R/PKNCA, LLM, or generated artifact semantics.
+- No scientific/runtime action may be triggered by notebook open, select, restore, refresh, save, or export.
+- Generated/protected notebooks remain non-executable unless detached. Standard mode keeps notebook execution hidden/disabled. Detached/user-owned notebooks may execute only through explicit Advanced-mode actions.
+
+Likely editable files:
+
+- `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`
+- `gui/pyxcybsim_workbench/widgets/source_editor.py`
+- `gui/pyxcybsim_workbench/widgets/notebook_execution_worker.py`
+- `gui/pyxcybsim_workbench/services/notebook_kernel_service.py`
+- `gui/pyxcybsim_workbench/services/notebook_document_service.py`, only if output/status update support needs adjustment
+- `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`, only if lower-panel routing consistency requires it
+- `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`, only if routing/status consistency requires it
+- `tests/gui/test_workbench_notebook_kernel_service.py`
+- `tests/gui/test_workbench_notebook_document_service.py`
+- `tests/gui/test_workbench_import_smoke.py`
+- `tests/gui/test_workbench_monitor_workspace.py`
+
+Validation commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py jupyter
+conda run --no-capture-output -n om_env python -c "import jupyter_client, ipykernel, nbformat; print('notebook kernel deps ok')"
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md gui/pyxcybsim_workbench/services/notebook_kernel_service.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/notebook_execution_worker.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_import_smoke.py
+```
+
+Manual UX acceptance checklist:
+
+- running a slow cell does not freeze the Workbench GUI;
+- while a cell runs, the notebook can still scroll;
+- while a cell runs, lower panels remain inspectable;
+- Interrupt remains available and reports success/failure clearly;
+- Restart remains available with safe behavior or is clearly disabled with explanation;
+- running a range/all cells shows progress/status;
+- kernel status changes are visible and compact;
+- `ready. kernel not started` and similar messages appear in Messages/status, not as a bulky editor header;
+- stdout/result output appears in the producing cell as before;
+- errors appear in the producing cell and route full traceback to Diagnostics;
+- Execution does not duplicate full traceback text;
+- Diagnostics does not duplicate normal stdout/status text;
+- generated/protected notebooks still cannot execute unless detached;
+- no execution occurs on open, selection, restore, refresh, save, or export;
+- close is clean even if a kernel exists or a run was recently interrupted.
+
+Completion report requirements:
+
+- root cause of GUI blocking;
+- asynchronous execution strategy and worker/thread design;
+- kernel status routing and feedback-routing policy changes;
+- stale editor-header messages removed or routed compactly;
+- same-notebook concurrent execution policy;
+- interrupt/restart behavior;
+- files inspected and changed;
+- dependency/preflight checks, tests, installed command help, static hygiene, exit codes, and log paths where available;
+- manual UX acceptance result or explicit programmatic-only caveat;
+- remaining blockers before Phase 5D.4;
+- confirmation that execution stopped after Phase 5D.3.
+
+Ready-to-use Phase 5D.3 prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/guia_prompt_files_copilot_codex.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 5D.3 - Notebook Execution Responsiveness and Feedback Policy from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
+
+Task classification:
+Workbench GUI/tooling stabilization only. Improve notebook execution responsiveness and feedback routing. Do not change PyxCybSim scientific/runtime semantics.
+
+Scope:
+Move notebook cell/range execution off the Qt GUI thread with a Qt-safe worker pattern. Route normalized execution/kernel events to main-thread widget updates and lower feedback tabs. Prevent same-notebook concurrent execution. Keep Interrupt usable and Restart safe/clearly disabled while execution is active. Preserve explicit execution only and Save-only output persistence.
+
+Constraints:
+Do not implement Phase 5D.4, Phase 5E, or Phase 6. Do not change `.experimentspec`, simulation, datasets, metrics, Modelica/FMU, R/PKNCA, LLM, dependencies, generated artifact semantics, `pyproject.toml`, or `om_env.yml`.
+
+Validation:
+Run the Phase 5D.3 validation block recorded in this backlog. Update the backlog with status, files changed, validation exit codes/logs, manual UX status, and next recommended phase. Stop after Phase 5D.3.
+```
+
+Phase 5D.3 implementation record (2026-07-01):
+
+- Root cause of GUI blocking: the notebook editor called `NotebookKernelSession.execute(...)` directly from Qt button handlers. That service waits for Jupyter IOPub and shell messages in blocking loops, so long-running cells could block the GUI thread even though user code itself runs in the separate Jupyter kernel process.
+- Asynchronous execution strategy: added a Qt worker object in `gui/pyxcybsim_workbench/widgets/notebook_execution_worker.py` and moved cell/range execution to a `QThread`. The worker calls the existing non-Qt kernel service and emits Qt signals for range start, cell start, kernel info, output events, cell completion, range completion, and failure. Main-thread slots update widgets, cell outputs, compact status, and lower feedback tabs.
+- Service event support: extended `notebook_kernel_service.py` with a non-Qt `NotebookKernelExecutionEvent` callback so IOPub status/stdout/stderr/display/error events can be observed without importing Qt or mutating widgets.
+- Feedback policy changes: Execution receives run/cell start, stdout/stderr snippets, and final summaries; Diagnostics receives full failure details; Messages receives workflow/status information such as kernel start, skipped interrupt, and blocked concurrent execution. Full tracebacks are not duplicated into Execution.
+- Stale editor-header routing: `Ready. Kernel not started.` remains compact status text and is represented by kernel/status properties; bulky execution/failure messages are routed through lower tabs via `_record_python_execution`/`_report_to_main_window_tab`.
+- Same-notebook concurrency policy: if a run is active, new Run Cell/Run Selected/Run Above/Run Below/Run All requests are blocked for that notebook and reported to `Messages`/status. The current implementation does not implement cross-notebook scheduling beyond each widget owning its own session/worker.
+- Interrupt/restart behavior: Interrupt remains enabled during active execution and requests kernel interrupt/worker abort. Restart is disabled while execution is active with the tooltip/status explanation `Restart is disabled while notebook execution is active; interrupt first.`
+- Worker lifecycle: worker/thread references are stored in editor state, cleaned on range completion, and interrupted/waited briefly during widget destruction before kernel shutdown. Widget mutation is only performed by main-thread slots.
+- Files inspected: `AGENTS.md`, `.github/copilot-instructions.md`, `.github/prompts/action-execute-roadmap-phases.prompt.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `doc/guia_prompt_files_copilot_codex.md`, `doc/pyxcybsim_gui_workbench_meta_roadmap.md`, this backlog, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `gui/pyxcybsim_workbench/services/notebook_kernel_service.py`, `gui/pyxcybsim_workbench/services/notebook_document_service.py`, `tests/gui/test_workbench_import_smoke.py`, and `tests/gui/test_workbench_notebook_kernel_service.py`.
+- Files changed: this backlog, `gui/pyxcybsim_workbench/services/notebook_kernel_service.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, new `gui/pyxcybsim_workbench/widgets/notebook_execution_worker.py`, `tests/gui/test_workbench_import_smoke.py`, and `tests/gui/test_workbench_notebook_kernel_service.py`.
+- Preserved contracts: no changes to `.experimentspec` execution, parser/validator/lowering, simulation engines, dataset/metric/summaries, Modelica/FMU, R/PKNCA, LLM, generated artifact semantics, dependencies, `pyproject.toml`, or `om_env.yml`. Notebook open/select/restore/refresh/save/export still do not execute code. Outputs remain in memory until explicit Save.
+- Validation:
+  - Import-origin check passed, exit 0; `core` resolves to this checkout.
+  - `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py jupyter` passed, exit 0.
+  - `conda run --no-capture-output -n om_env python -c "import jupyter_client, ipykernel, nbformat; print('notebook kernel deps ok')"` passed, exit 0.
+  - Primary focused tests first failed during development on missing `QThread` import and async smoke-test timing/render assumptions; fixed and reran.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py` passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_kernel_service.py_te_191413.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py` passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_tests_gui_191458.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed, exit 0.
+  - `git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md gui/pyxcybsim_workbench/services/notebook_kernel_service.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/notebook_execution_worker.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_import_smoke.py` passed, exit 0.
+- Manual UX acceptance: pending. A human must confirm slow-cell GUI responsiveness, notebook scrolling during execution, lower-panel inspectability, Interrupt behavior, Restart disabled/explanation behavior, progress/status for range execution, compact kernel status, correct lower-tab routing, generated/protected notebook safety, no execution on open/select/restore/refresh/save/export, and clean close after an active or interrupted run.
+- Remaining blockers before Phase 5D.4: manual UX acceptance of Phase 5D.3. Phase 5D.4 remains planned and unimplemented. Phase 5E remains blocked until Phase 5D.3 and Phase 5D.4 are manually accepted, unless Phase 5D.4 is explicitly deferred and recorded.
+- Stop rule: execution stops after Phase 5D.3. Do not proceed to Phase 5D.4, Phase 5E, or Phase 6 without user confirmation.
+
+Phase 5D.3 manual-validation follow-up, 2026-07-01:
+
+- Manual finding: `Run All` progressed through a notebook but the Workbench exited near the end. Console output showed repeated Qt thread-affinity violations: `QObject: Cannot create children for a parent that is in a different thread` involving `QTextDocument`, followed by kernel shutdown after the parent process exited.
+- Classification: Workbench GUI/threading regression introduced by Phase 5D.3 worker orchestration, not a PyxCybSim scientific/runtime failure and not a Jupyter kernel execution semantic change.
+- Root cause: worker signals were connected to local Python callables in `source_editor.py`. PySide did not guarantee delivery through a receiver `QObject` in the GUI thread, so those callables could run in the worker thread and touch lower-tab/editor Qt widgets.
+- Fix: added a GUI-thread `QObject` bridge with `@Slot` methods and queued connections for worker range/cell/output/kernel/completion signals. Only bridge slots mutate widgets; the worker continues to call non-Qt kernel services off the GUI thread.
+- Validation after fix:
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_kernel_service.py` passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_kernel_service.py_192647.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py` passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_kernel_service.py_te_192721.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py` passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_tests_gui_192758.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed, exit 0.
+- Manual UX acceptance remains pending: rerun `Run All` manually and confirm the Qt thread-affinity console warnings no longer appear, the Workbench no longer exits, outputs/status still update, Interrupt remains available, and close is clean.
+
+### Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX
+
+Status: planned and not implemented in Phase 5D.3. Manual acceptance is required before Phase 5E unless the user explicitly defers this phase and records the deferral.
+
+Objective: polish notebook editing ergonomics, commands, shortcuts, local configuration, menus, toolbar organization, and Monitor capture/selection UX after asynchronous execution is accepted.
+
+Scope:
+
+- Markdown cells should normally show rendered Markdown; source display is acceptable only before render/execute/preview.
+- Add project-local Workbench config at `.pyxcybsim/config.json`; use it for configurable visible notebook cell width, defaulting to approximately 88 characters.
+- Add document-scroll/command mode so no cell editor captures scroll focus and the whole notebook scrolls naturally.
+- Add Esc command mode behavior and Enter edit mode behavior.
+- Add `Experiment > Notebook > ...` submenu for notebook actions.
+- Define common notebook/editor shortcuts: `Ctrl+Enter` Run Cell, `Shift+Enter` Run Cell and Advance if implemented, `Esc` command mode, `Enter` edit mode, and search/replace shortcuts where supported.
+- Later document shortcuts in basic help.
+- Reorganize notebook action buttons into a compact toolbar/container with important visible actions: Run All, Run Cell and Below, Run Above Cell, Restart, Interrupt. Move less common actions under a `...` menu.
+- Add Split Cell action.
+- Make top-level `Capture Outputs` capture all notebook outputs; per-cell capture captures only the active/current cell output.
+- Add Monitor notebook selector and cell selector above tabs for captured notebook outputs.
+- Clarify export wording: export applies to selected notebook and captured cells, or active Monitor tab/artifact group according to explicit UI wording.
+- State clearly that captures are session-local and lost when the Workbench exits unless explicitly exported.
+- Add an `Edit` menu to the right of `File` with Undo, Redo, Cut, Copy, Paste, Select All, Find, Replace, Find Next, and Find Previous. Disable unsupported items with precise tooltips if full Find/Replace is too large.
+
+Exclusions:
+
+- Do not implement Phase 5D.4 during Phase 5D.3.
+- Do not change scientific/runtime semantics, generated artifact semantics, or notebook execution protocol beyond already-accepted 5D.3 behavior.
+- Edit-menu work may be deferred to a later common-editor phase if it grows beyond notebook ergonomics.
+
+Ready-to-use Phase 5D.4 prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/guia_prompt_files_copilot_codex.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
+
+Entry gate:
+Start only after Phase 5D.3 automated validation completes and manual UX acceptance confirms asynchronous notebook execution responsiveness and feedback routing are acceptable.
+
+Scope:
+Implement only the Phase 5D.4 notebook/editor ergonomics, menu, shortcut, config, toolbar, and Monitor selector/capture UX items recorded in the backlog.
+
+Constraints:
+Do not change PyxCybSim scientific/runtime semantics. Do not implement Phase 5E or Phase 6. Stop after Phase 5D.4.
+```
 
 ### Phase 5E - Real Document Presentation Mode or Removal
 
@@ -2272,8 +2455,8 @@ Scope:
 
 Gate:
 
-- Phase 5E starts only after human manual UX acceptance confirms Phase 5D.2b notebook output rendering, scrollable notebook UI, Markdown rendering, and Monitor capture are acceptable, or after the user explicitly defers notebook execution/rendering/capture to a later roadmap.
-- Phase 5D.3 is optional and is not a Phase 5E gate unless a later backlog update or human UX decision marks notebook editor polish/output rendering as required before 5E.
+- Phase 5E starts only after human manual UX acceptance confirms Phase 5D.3 notebook execution responsiveness/feedback routing and Phase 5D.4 notebook ergonomics/capture UX are acceptable.
+- If Phase 5D.4 is explicitly deferred by the user, record that deferral before starting Phase 5E.
 - Phase 6 must not claim IDE document-mode closure until Phase 5E is accepted or MDI is explicitly removed from the completion claim.
 
 Ready-to-use Phase 5E prompt:
@@ -2297,7 +2480,7 @@ Task classification:
 GUI/tooling stabilization only. Do not add or change scientific/runtime semantics.
 
 Entry gate:
-Start only after human manual UX acceptance confirms Phase 5D.2b notebook output rendering, scrollable notebook UI, Markdown rendering, and Monitor capture are acceptable, or after the user explicitly defers notebook execution/rendering/capture to a later roadmap. If neither condition is met, stop and record Phase 5E as blocked. If Phase 5D.3 has been marked required before 5E, require that acceptance too.
+Start only after human manual UX acceptance confirms Phase 5D.3 notebook execution responsiveness/feedback routing and Phase 5D.4 notebook ergonomics/capture UX are acceptable. If Phase 5D.4 is explicitly deferred by the user, record that deferral before starting Phase 5E. If neither condition is met, stop and record Phase 5E as blocked.
 
 Scope:
 Resolve the currently deferred MDI/subwindow promise. Either implement a real, usable subwindow/MDI presentation mode for Experiment, Model, and Monitor documents, or remove/rename the UI claim so it is not misleading. Keep tab mode as the stable default. Persist document presentation mode only if both modes are real.
@@ -2335,6 +2518,7 @@ Exclusions:
 
 - Do not change core simulation, parser, validator, lowering, execution, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
 - Do not implement this phase before Phase 4 and Phase 5 stabilize the command/workflow surfaces.
+- Do not move notebook UX work into Phase 6; notebook execution responsiveness belongs to Phase 5D.3 and notebook ergonomics/capture UX belongs to Phase 5D.4.
 
 Ready-to-use Phase 6 prompt:
 
@@ -2357,7 +2541,7 @@ Task classification:
 GUI/tooling stabilization and project-tree architecture refactor only. Do not add scientific/runtime semantics.
 
 Entry gate:
-Start only after human manual UX acceptance confirms Phase 5C.2 Monitor plot controls/export dialog/reveal behavior, Phase 5D.2b notebook output rendering/scrollable UI/Markdown/Monitor capture or an explicit user deferral to a later roadmap, Phase 5D.3 if later marked required, Phase 5E MDI/subwindow closure or honest removal, create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
+Start only after human manual UX acceptance confirms Phase 5C.2 Monitor plot controls/export dialog/reveal behavior, Phase 5D.3 notebook execution responsiveness/feedback routing, Phase 5D.4 notebook ergonomics/capture UX or an explicit recorded deferral, Phase 5E MDI/subwindow closure or honest removal, create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
 
 Scope:
 Replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior. Evaluate `QTreeView + QAbstractItemModel` versus `QFileSystemModel + QSortFilterProxyModel + semantic/delegate layer` and implement the smallest coherent option that removes full-tree synchronous rebuilds for ordinary refresh.
@@ -2377,16 +2561,18 @@ Run focused GUI/project-tree tests through `tools/agent/run_tests.py`, installed
 
 ## 8. Recommended Next Implementation Sprint
 
-Do not start another implementation phase until **Phase 5D.2b - Notebook Output Rendering, Scrollable Notebook UI, Markdown Rendering, and Monitor Capture** receives human manual UX acceptance, or the user explicitly defers notebook execution/rendering/capture to a later roadmap.
+Phase 5D.3 was the recommended sprint for this run and is now implemented programmatically. Recommended next implementation sprint after manual acceptance: **Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX**.
+
+Do not start Phase 5E until **Phase 5D.3 - Notebook Execution Responsiveness and Feedback Policy** and **Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX** receive human manual UX acceptance. If the user explicitly defers Phase 5D.4, record that deferral before starting Phase 5E.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Phase 5D.1 is complete as a documentation/audit phase. Phase 5D.2 is partially accepted for persistent kernel/basic execution. Phase 5D.2b has been implemented with automated validation passing, but manual UX acceptance is pending. Recommended next action is a human notebook usability smoke pass covering scrollable multi-cell editing, inline outputs, real matplotlib plots, Markdown preview, persistent kernel execution, output persistence through Save, Monitor capture/export, generated/protected notebook safety, and lower-tab message routing.
+Phase 5D.1 is complete as a documentation/audit phase. Phase 5D.2 is partially accepted for persistent kernel/basic execution. Phase 5D.2b has been implemented with automated validation passing and is partially accepted as the baseline for scrollable notebook editing, inline outputs/plots, Markdown preview, and Monitor capture/export, but manual validation found remaining issues.
 
-If Phase 5D.2b is manually accepted, the next implementation sprint may be optional **Phase 5D.3 - Notebook Editor Polish and Output Rendering** or **Phase 5E - Real Document Presentation Mode or Removal**. If notebook execution/rendering/capture is explicitly deferred instead, record that deferral before starting Phase 5E. Phase 5E must not start while Phase 5D.2b acceptance/deferral is unresolved.
+Phase 5D.3 resolved the programmatic side of the GUI-blocking issue with asynchronous notebook execution. Next, proceed only to manual UX acceptance of Phase 5D.3 and then Phase 5D.4. Do not proceed to Phase 5E until Phase 5D.3 and Phase 5D.4 are accepted, or Phase 5D.4 is explicitly deferred by the user and recorded.
 
 ---
 

@@ -296,7 +296,7 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     """Create a simple text editor/preview widget from a plan."""
 
     require_qt_runtime()
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QObject, QThread, Qt, Slot
     from PySide6.QtWidgets import (
         QHBoxLayout,
         QLabel,
@@ -580,6 +580,7 @@ def set_source_execution_controls_enabled(widget: Any, enabled: bool) -> None:
     available = bool(widget.property("python_execution_available"))
     final_enabled = bool(enabled and available)
     widget.setProperty("python_execution_enabled", final_enabled)
+    notebook_execution_active = bool(widget.property("notebook_execution_active"))
     notebook_buttons = {
         "notebook_run_cell",
         "notebook_run_selected_cells",
@@ -607,6 +608,8 @@ def set_source_execution_controls_enabled(widget: Any, enabled: bool) -> None:
             continue
         for button in buttons:
             button_enabled = final_enabled
+            if notebook_execution_active and object_name != "notebook_interrupt_kernel":
+                button_enabled = False
             if object_name in kernel_required_buttons and not notebook_available:
                 button_enabled = False
             button.setEnabled(button_enabled)
@@ -632,7 +635,7 @@ def _add_notebook_editor(
     save_button: Any,
     save_status: Any,
 ) -> None:
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QObject, QThread, Qt, Slot
     from PySide6.QtGui import QColor
     from PySide6.QtWidgets import (
         QAbstractItemView,
@@ -726,6 +729,10 @@ def _add_notebook_editor(
         "output_areas": {},
         "markdown_previews": {},
         "cell_labels": {},
+        "execution_thread": None,
+        "execution_worker": None,
+        "execution_bridge": None,
+        "closing": False,
     }
     parent.setProperty("notebook_cell_count", len(document.cells))
     for cell in document.cells:
@@ -902,12 +909,58 @@ def _add_notebook_editor(
             )
         )
 
+    def set_notebook_execution_active(active: bool, message: str = "") -> None:
+        parent.setProperty("notebook_execution_active", bool(active))
+        run_buttons = {
+            "notebook_run_cell",
+            "notebook_run_selected_cells",
+            "notebook_run_above",
+            "notebook_run_below",
+            "notebook_run_all",
+            "notebook_cell_run",
+        }
+        conflicting_buttons = run_buttons | {
+            "notebook_restart_kernel",
+            "notebook_clear_outputs",
+            "notebook_capture_outputs",
+            "notebook_cell_clear_output",
+            "notebook_cell_capture_output",
+        }
+        advanced_enabled = bool(parent.property("python_execution_enabled"))
+        kernel_available = bool(parent.property("notebook_kernel_available"))
+        for object_name, button in notebook_buttons.items():
+            if active:
+                if object_name == "notebook_interrupt_kernel":
+                    button.setEnabled(advanced_enabled and kernel_available)
+                    button.setToolTip("Interrupt the currently running notebook cell.")
+                elif object_name in conflicting_buttons:
+                    button.setEnabled(False)
+                    if object_name == "notebook_restart_kernel":
+                        button.setToolTip(
+                            "Restart is disabled while notebook execution is active; interrupt first."
+                        )
+                continue
+            button.setToolTip(f"Advanced mode only. {button.text()} notebook action.")
+        for object_name in sorted(conflicting_buttons | {"notebook_interrupt_kernel"}):
+            if object_name.startswith("notebook_cell_"):
+                buttons = parent.findChildren(QPushButton, object_name)
+            else:
+                buttons = []
+            for button in buttons:
+                if active:
+                    button.setEnabled(False)
+                    button.setToolTip("Wait for the active notebook execution to finish.")
+        if not active:
+            set_source_execution_controls_enabled(parent, advanced_enabled)
+        if message:
+            save_status.setText(message)
+
     def kernel_disabled_message() -> str | None:
         if bool(parent.property("python_execution_enabled")):
             return None
         return "Execution disabled: switch to Advanced mode and use explicit Run controls."
 
-    def ensure_kernel_session() -> Any | None:
+    def ensure_kernel_session(*, start: bool = True) -> Any | None:
         disabled = kernel_disabled_message()
         if disabled is not None:
             _record_python_execution(
@@ -944,6 +997,8 @@ def _add_notebook_editor(
                 kernel_name=dependency_status.preferred_kernel,
             )
             state["kernel_session"] = session
+        if not start:
+            return session
         try:
             info = session.start()
         except NotebookKernelUnavailableError as exc:
@@ -978,6 +1033,15 @@ def _add_notebook_editor(
         save_status.setText(f"Saved {plan.path.name}.")
 
     def run_cell_indexes(indexes: list[int], *, action_label: str) -> None:
+        if bool(parent.property("notebook_execution_active")):
+            message = (
+                f"{action_label} skipped: another notebook execution is already running "
+                "for this notebook."
+            )
+            save_status.setText(message)
+            _report_to_main_window_tab(parent, "Messages", message)
+            parent.setProperty("last_notebook_concurrent_execution_blocked", True)
+            return
         commit_all_cells()
         valid_indexes = [
             index for index in indexes if 0 <= index < len(state["document"].cells)
@@ -997,28 +1061,66 @@ def _add_notebook_editor(
                 status_label=save_status,
             )
             return
-        session = ensure_kernel_session()
+        session = ensure_kernel_session(start=False)
         if session is None:
             return
         from ..services.notebook_document_service import update_notebook_cell_execution
-        from ..services.notebook_kernel_service import (
-            NotebookCellExecutionRequest,
-            format_notebook_diagnostics,
-            format_notebook_execution_result,
+        from .notebook_execution_worker import (
+            NotebookExecutionCell,
+            NotebookExecutionWorker,
         )
 
-        execution_messages: list[str] = []
-        diagnostics_messages: list[str] = []
-        ok = True
-        for index in code_indexes:
-            cell = state["document"].cells[index]
-            result = session.execute(
-                NotebookCellExecutionRequest(
-                    code=cell.source,
-                    label=f"Notebook cell {index + 1}",
-                )
+        cells = tuple(
+            NotebookExecutionCell(
+                index=index,
+                code=state["document"].cells[index].source,
+                label=f"Notebook cell {index + 1}",
             )
-            update_kernel_info(session.info())
+            for index in code_indexes
+        )
+        thread = QThread(parent)
+        worker = NotebookExecutionWorker(
+            session=session,
+            cells=cells,
+            action_label=action_label,
+        )
+        worker.moveToThread(thread)
+        state["execution_thread"] = thread
+        state["execution_worker"] = worker
+        set_notebook_execution_active(
+            True,
+            f"{action_label} queued for {len(cells)} code cell(s).",
+        )
+
+        def on_range_started(label: str, cell_count: int) -> None:
+            set_notebook_execution_active(
+                True,
+                f"{label} running for {cell_count} code cell(s).",
+            )
+            _report_to_main_window_tab(
+                parent,
+                "Execution",
+                f"{label} started for {cell_count} code cell(s).",
+            )
+
+        def on_cell_started(index: int, label: str) -> None:
+            save_status.setText(f"{label} running.")
+            _report_to_main_window_tab(parent, "Execution", f"{label} started.")
+
+        def on_output_event(index: int, event: Any) -> None:
+            event_type = str(getattr(event, "event_type", ""))
+            text = str(getattr(event, "text", "") or "")
+            if event_type in {"stdout", "stderr"} and text:
+                _report_to_main_window_tab(
+                    parent,
+                    "Execution",
+                    f"Notebook cell {index + 1} {event_type}:\n{text.rstrip()}",
+                )
+
+        def on_cell_completed(index: int, result: Any) -> None:
+            parent.setProperty("notebook_last_completed_cell_index", index)
+            parent.setProperty("notebook_last_completed_output_count", len(result.outputs))
+            parent.setProperty("notebook_last_completed_stdout", result.stdout)
             state["document"] = update_notebook_cell_execution(
                 state["document"],
                 index=index,
@@ -1026,28 +1128,88 @@ def _add_notebook_editor(
                 execution_count=result.execution_count,
             )
             refresh_cell(index)
-            execution_messages.append(format_notebook_execution_result(result))
-            diagnostics = format_notebook_diagnostics(result)
-            if diagnostics:
-                diagnostics_messages.append(diagnostics)
-            ok = ok and result.ok
-            if not result.ok:
-                break
-        _refresh_notebook_cell_labels(cell_list, state["document"])
-        _mark_source_dirty(parent, True, save_button=save_button)
-        message = (
-            f"{action_label} completed for {len(code_indexes)} code cell(s)."
-            if ok
-            else f"{action_label} stopped after a failed code cell."
-        )
-        _record_python_execution(
-            parent,
-            ok=ok,
-            message=message,
-            execution_text="\n\n".join(execution_messages),
-            diagnostics_text="\n\n".join(diagnostics_messages),
-            status_label=save_status,
-        )
+
+        def on_range_completed(
+            ok: bool,
+            execution_text: str,
+            diagnostics_text: str,
+            message: str,
+        ) -> None:
+            if not bool(state.get("closing")):
+                _refresh_notebook_cell_labels(cell_list, state["document"])
+                for cell in cells:
+                    refresh_cell(cell.index)
+                _mark_source_dirty(parent, True, save_button=save_button)
+                _record_python_execution(
+                    parent,
+                    ok=ok,
+                    message=message,
+                    execution_text=execution_text,
+                    diagnostics_text=diagnostics_text,
+                    status_label=save_status,
+                )
+            set_notebook_execution_active(False)
+
+        def cleanup_thread() -> None:
+            if state.get("execution_thread") is thread:
+                state["execution_thread"] = None
+            if state.get("execution_worker") is worker:
+                state["execution_worker"] = None
+            if state.get("execution_bridge") is bridge:
+                state["execution_bridge"] = None
+            if not bool(state.get("closing")):
+                set_notebook_execution_active(False)
+
+        class NotebookExecutionUiBridge(QObject):
+            @Slot(str, int)
+            def range_started(self, label: str, cell_count: int) -> None:
+                on_range_started(label, cell_count)
+
+            @Slot(object)
+            def kernel_info(self, info: Any) -> None:
+                update_kernel_info(info)
+
+            @Slot(int, str)
+            def cell_started(self, index: int, label: str) -> None:
+                on_cell_started(index, label)
+
+            @Slot(int, object)
+            def output_event(self, index: int, event: Any) -> None:
+                on_output_event(index, event)
+
+            @Slot(int, object)
+            def cell_completed(self, index: int, result: Any) -> None:
+                on_cell_completed(index, result)
+
+            @Slot(bool, str, str, str)
+            def range_completed(
+                self,
+                ok: bool,
+                execution_text: str,
+                diagnostics_text: str,
+                message: str,
+            ) -> None:
+                on_range_completed(ok, execution_text, diagnostics_text, message)
+
+            @Slot()
+            def thread_finished(self) -> None:
+                cleanup_thread()
+
+        bridge = NotebookExecutionUiBridge(parent)
+        state["execution_bridge"] = bridge
+        queued = Qt.ConnectionType.QueuedConnection
+        thread.started.connect(worker.run)
+        worker.rangeStarted.connect(bridge.range_started, queued)
+        worker.kernelInfo.connect(bridge.kernel_info, queued)
+        worker.cellStarted.connect(bridge.cell_started, queued)
+        worker.outputEvent.connect(bridge.output_event, queued)
+        worker.cellCompleted.connect(bridge.cell_completed, queued)
+        worker.rangeCompleted.connect(bridge.range_completed, queued)
+        worker.rangeCompleted.connect(thread.quit)
+        worker.rangeCompleted.connect(worker.deleteLater)
+        thread.finished.connect(bridge.thread_finished, queued)
+        thread.finished.connect(thread.deleteLater)
+        thread.start()
 
     def run_current_cell() -> None:
         run_cell_indexes([int(state["current_index"])], action_label="Run Cell")
@@ -1070,6 +1232,11 @@ def _add_notebook_editor(
         run_cell_indexes(list(range(len(state["document"].cells))), action_label="Run All")
 
     def restart_kernel() -> None:
+        if bool(parent.property("notebook_execution_active")):
+            message = "Restart Kernel disabled while notebook execution is active; interrupt first."
+            save_status.setText(message)
+            _report_to_main_window_tab(parent, "Messages", message)
+            return
         session = ensure_kernel_session()
         if session is None:
             return
@@ -1086,6 +1253,9 @@ def _add_notebook_editor(
             save_status.setText(message)
             _report_to_main_window_tab(parent, "Messages", message)
             return
+        worker = state.get("execution_worker")
+        if worker is not None:
+            worker.request_abort()
         info = session.interrupt()
         update_kernel_info(info)
         message = f"Notebook kernel interrupted: {info.kernel_name}"
@@ -1161,10 +1331,20 @@ def _refresh_notebook_cell_labels(cell_list: Any, document: Any) -> None:
 
 
 def _shutdown_notebook_session(state: dict[str, Any]) -> None:
+    state["closing"] = True
+    worker = state.get("execution_worker")
+    if worker is not None:
+        worker.request_abort()
+    thread = state.get("execution_thread")
+    if thread is not None and thread.isRunning():
+        thread.quit()
+        thread.wait(2000)
     session = state.get("kernel_session")
     if session is not None:
         session.shutdown()
     state["kernel_session"] = None
+    state["execution_thread"] = None
+    state["execution_worker"] = None
 
 
 def _render_markdown_preview(source: str) -> str:

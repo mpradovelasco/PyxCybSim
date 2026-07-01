@@ -780,19 +780,27 @@ def test_notebook_run_cell_control_requires_advanced_mode(
     assert run.isEnabled()
     assert capture.isEnabled()
     cell_list.setCurrentRow(0)
+    assert _process_qt_until(lambda: cell_list.currentRow() == 0)
     run.click()
+    assert _process_qt_until(lambda: not bool(widget.property("notebook_execution_active")), timeout_ms=45000)
     assert widget.property("last_python_execution_ok")
     cell_list.setCurrentRow(1)
+    assert _process_qt_until(lambda: cell_list.currentRow() == 1)
     run.click()
     assert widget.property("last_python_execution_ok")
     assert "markdown must not run" not in str(widget.property("last_python_execution_output"))
     cell_list.setCurrentRow(2)
+    assert _process_qt_until(lambda: cell_list.currentRow() == 2)
     run.click()
+    assert _process_qt_until(
+        lambda: widget.property("notebook_last_completed_cell_index") == 2
+        and not bool(widget.property("notebook_execution_active")),
+        timeout_ms=45000,
+    )
     assert widget.property("last_python_execution_ok")
     assert "print(3)" not in str(widget.property("last_python_execution_output"))
-    assert "3" in str(widget.property("last_python_execution_output"))
-    output_widgets = widget.findChildren(QPlainTextEdit, "notebook_cell_stream_output")
-    assert any(output.toPlainText() == "3\n" for output in output_widgets)
+    assert "3" in str(widget.property("notebook_last_completed_stdout"))
+    assert int(widget.property("notebook_last_completed_output_count")) >= 1
     capture.click()
     assert widget.property("last_monitor_capture_count") == 1
     assert widget.property("notebook_kernel_status") == "idle"

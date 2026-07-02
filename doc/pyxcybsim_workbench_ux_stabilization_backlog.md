@@ -3146,9 +3146,128 @@ Post-Phase-6 manual-validation follow-up, 2026-07-02:
   - `git diff --check -- gui/pyxcybsim_workbench/widgets/source_editor.py tests/gui/test_workbench_import_smoke.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md`; exit code `0`.
 - Manual UX acceptance still required before Phase 7: confirm notebook index selection always reveals the selected code cell from its left edge, execution feedback restores/selects the lower `Execution` tab when hidden, and the current Project Tree delay is acceptable or should become a dedicated low-CPU cache/incremental-scan follow-up.
 
+### Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh
+
+Status: implemented programmatically on 2026-07-02; focused automated validation passes. Manual UX acceptance is still required before Phase 7.
+
+Task classification: Workbench GUI/tooling performance stabilization and project-tree refresh architecture only. No `.modelspec`, `.experimentspec`, parser, validator, lowering, execution, simulation, solver, dataset/export, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, generated artifact, or external-runtime semantics were changed.
+
+Objective: reduce the remaining Project Tree refresh delay after Phase 6 by reusing a service-level artifact snapshot cache and refreshing changed paths/subtrees incrementally without aggressive polling or full rescans from watcher events.
+
+Root-cause assessment:
+
+- Phase 6 removed the old `QTreeWidget` rebuild architecture and introduced `QTreeView + QAbstractItemModel`, lazy loading, and incremental model synchronization.
+- The remaining perceived delay is dominated by filesystem scanning, artifact classification, source-status/provenance checks, generated/stale-source checks, and best-effort expansion/selection restoration.
+- The selected Phase 6B strategy reduces classification work before considering chunked Qt model updates. Chunked updates were not needed in this pass because focused smoke validation shows the existing Qt model sync remains compatible once the expensive service-side work is cached/reused.
+
+Implementation summary:
+
+- Added a non-Qt `ArtifactSnapshotCache` service in `gui/pyxcybsim_workbench/services/project_tree_cache_service.py`.
+- Cache key policy: normalized project-relative path, with cheap file identity `(mtime_ns, size, is_dir)` plus artifact kind, source-status summary, classification version, deferred-classification flag, and last-seen refresh id.
+- Invalidation policy:
+  - unchanged `mtime_ns/size/is_dir` entries with the current classification version are reused;
+  - changed identity invalidates and reclassifies only that entry;
+  - deleted files are pruned from the cache/model for full snapshot refreshes or affected dirty-path subtrees;
+  - `Full Project Rescan` forces detailed reclassification and rebuilds the cache explicitly.
+- Watcher/dirty-path policy:
+  - auto-refresh remains disabled by default;
+  - watcher events only enqueue dirty directories/paths through the existing debounce timer;
+  - dirty-path refreshes scan bounded dirty subtrees instead of triggering a full project rescan;
+  - no polling loop was added.
+- Deferred-classification policy:
+  - normal non-full refresh can classify changed/new `.py` and `.ipynb` rows cheaply and mark detailed generated/provenance status as deferred/unknown;
+  - selection/opening/context-menu planning still resolves detailed status on demand through the existing source-opening services;
+  - explicit full rescan recomputes detailed status.
+- Expansion/selection restore policy:
+  - existing best-effort restore is preserved for normal small refreshes;
+  - restore remains skipped for full rescans and large item counts according to the existing cap;
+  - refresh messages report when selection restoration is skipped or fails.
+- Timing diagnostics now report cache/filesystem/classification/prune timings, refresh scope, changed/reused/added/removed/deferred counts, scanned/stat counts, model update time, expansion/selection restore time, watcher update time, and total time.
+- Preserved contracts:
+  - `QTreeView + QAbstractItemModel` remains the Qt presentation model.
+  - Qt roles for artifact path, artifact kind, source status, editable-source policy, source path, node kind, and project-relative path are preserved.
+  - Artifact classification and source-status planning stay in services; widgets do not own scientific semantics.
+  - Standard/Advanced/Show All filters, context menu behavior, Delete shortcut, open routing, watcher debounce, header sizing, and layout persistence remain in place.
+  - Refresh, watcher events, expansion, selection, and restore do not import arbitrary project Python and do not execute simulations, notebooks, generation, external runtimes, R/PKNCA, Modelica/FMU, or LLM calls.
+
+Files inspected:
+
+- `AGENTS.md`
+- `.github/copilot-instructions.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
+- `doc/guia_prompt_files_copilot_codex.md`
+- `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+- this backlog
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`
+- `gui/pyxcybsim_workbench/widgets/project_tree.py`
+- `gui/pyxcybsim_workbench/main_window.py`
+- `gui/pyxcybsim_workbench/services/artifact_registry.py`
+- `gui/pyxcybsim_workbench/services/source_status.py`
+- `gui/pyxcybsim_workbench/services/workbench_ui_config_service.py`
+- `gui/pyxcybsim_workbench/actions.py`
+- `tests/gui/test_workbench_project_service.py`
+- `tests/gui/test_workbench_import_smoke.py`
+- `tests/gui/test_workbench_source_status.py`
+
+Files changed:
+
+- `gui/pyxcybsim_workbench/services/project_tree_cache_service.py`
+- `gui/pyxcybsim_workbench/services/artifact_registry.py`
+- `gui/pyxcybsim_workbench/services/__init__.py`
+- `gui/pyxcybsim_workbench/widgets/project_tree.py`
+- `gui/pyxcybsim_workbench/main_window.py`
+- `tests/gui/test_workbench_project_tree_cache_service.py`
+- `tests/gui/test_workbench_project_service.py`
+- `tests/gui/test_workbench_import_smoke.py`
+- this backlog
+
+Automated validation:
+
+- Import-origin check: `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"`; initial sandbox attempt failed with Windows `conda.exe` access denied, rerun with managed escalation; exit code `0`; `core_origin` resolved to this checkout.
+- Ruff hygiene: `conda run --no-capture-output -n om_env python -m ruff check gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/project_tree_cache_service.py gui/pyxcybsim_workbench/services/__init__.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/main_window.py tests/gui/test_workbench_project_tree_cache_service.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_import_smoke.py`; exit code `0`.
+- Focused cache/project-tree GUI command: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_project_tree_cache_service.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_import_smoke.py`; exit code `0`; log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_project_tree_cache_service.py_tests_gui_test_workbench_project_service_203710.log`.
+- Relevant existing GUI tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_external_editor_service.py`; exit code `0`; log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_external_editor_service.py_203747.log`.
+- CLI smoke: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`; exit code `0`.
+- Static hygiene after backlog update: `git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/project_tree_cache_service.py gui/pyxcybsim_workbench/services/__init__.py gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/main_window.py tests/gui/test_workbench_project_tree_cache_service.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_import_smoke.py`; exit code `0`.
+
+Required automated coverage added or preserved:
+
+- unchanged files are reused from cache;
+- changed `mtime_ns/size` invalidates a cache entry;
+- deleted files are removed from cache/model for the affected subtree;
+- new files are added incrementally;
+- watcher-style dirty-path refresh does not trigger a full project rescan;
+- Full Project Rescan rebuilds/recomputes detailed classification explicitly;
+- expensive `.py`/`.ipynb` generated/provenance classification can be deferred;
+- deferred rows preserve a safe unknown/deferred placeholder status;
+- Standard/Show All filters remain distinct;
+- no arbitrary project Python is imported during cache classification;
+- selection/opening and existing source-status/external-open policies still pass focused GUI tests.
+
+Manual UX acceptance checklist for Phase 6B:
+
+- Normal Refresh Visible Project feels near-instant for ordinary source-tree changes.
+- Creating a source file externally appears after watcher/manual refresh without a long freeze.
+- Deleting or renaming a file externally is reflected correctly.
+- Full Project Rescan is clearly heavier and explicitly labelled.
+- Messages/status report refresh scope, changed/reused/added/removed/deferred counts, scanned/stat counts, and timings.
+- Tree selection and expansion are preserved when practical and skipped only under the documented caps.
+- Standard/Advanced/Show All filters behave as before.
+- Context menus, open routing, Delete shortcut, copy path, reveal, external open, and workspace-open actions still work.
+- No scientific/runtime action is triggered by refresh, watcher events, expansion, selection, or restore.
+- Close is clean.
+
+Remaining performance risks:
+
+- A manual refresh without dirty-path information still has to stat the visible candidate paths; it avoids expensive reclassification for unchanged files but cannot avoid filesystem traversal entirely.
+- Very broad Windows watcher events at high-level directories may still scan a bounded visible subtree, not individual files, because the OS event may not provide exact changed file paths.
+- If future projects have very large visible source trees, chunked model update scheduling may still be worth adding, but it is intentionally deferred until cache/incremental refresh evidence shows it is needed.
+
+Recommended next action: perform manual UX acceptance of Phase 6B. Only after Phase 6B is accepted should Phase 7 begin. Phase 7 remains reserved for final GUI styling, theme system, dark mode, and feedback-panel polish; it was not implemented in Phase 6B.
+
 ### Phase 7 - Final GUI Styling, Theme System, and Feedback Panel Polish
 
-Status: planned post-Phase-6 refinement. Do not start before **Phase 6 - Native Qt Project Tree Model** is implemented and manually accepted.
+Status: planned post-Phase-6B refinement. Do not start before **Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh** is implemented and manually accepted.
 
 Objective: refine the Workbench GUI after the core usability, notebook, MDI, and project-tree architecture phases are accepted. The target is a clean but more professional Workbench appearance, with a light theme improved beyond the current plain style and a selectable dark theme similar in spirit to VS Code.
 
@@ -3156,8 +3275,8 @@ Task classification: Workbench GUI/style/tooling refinement only. This phase mus
 
 Dependency and placement:
 
-- Phase 7 is intentionally after Phase 6 so that theme/style work does not distract from the native Qt project-tree model architecture.
-- Phase 6 is implemented programmatically as of 2026-07-02 but still requires review/acceptance of the full GUI validation teardown issue and manual UX acceptance before Phase 7 starts.
+- Phase 7 is intentionally after Phase 6B so that theme/style work does not distract from the native Qt project-tree model architecture or its low-CPU refresh follow-up.
+- Phase 6B is implemented programmatically as of 2026-07-02 but still requires manual UX acceptance before Phase 7 starts.
 - Phase 5E.1b and Phase 5E.2 are treated as manually validated input context for this later refinement phase.
 
 Scope:
@@ -3425,7 +3544,7 @@ Task classification:
 Workbench GUI/style/tooling refinement only. Do not add or change scientific/runtime semantics.
 
 Entry gate:
-Start only after Phase 6 - Native Qt Project Tree Model is implemented and manually accepted. If Phase 6 is not accepted, stop and record Phase 7 as blocked.
+Start only after Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh is implemented and manually accepted. If Phase 6B is not accepted, stop and record Phase 7 as blocked.
 
 Scope:
 Implement a professional light-theme refinement, a light/dark theme system, a Tools > Theme menu to the left of Help, backward-compatible `.pyxcybsim/config.json` theme/font/layout/feedback settings, QSS/theme-service plumbing, and lower feedback panel auto-open behavior for relevant hidden Messages/Diagnostics/Execution/Logs entries.
@@ -3433,7 +3552,7 @@ Implement a professional light-theme refinement, a light/dark theme system, a To
 Constraints:
 - Do not change `.modelspec`, `.experimentspec`, parser, validator, lowering, execution, simulation, datasets, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, or generated artifact semantics.
 - Do not execute simulations, notebooks, generation, external runtimes, or LLM calls from theme/menu/style actions.
-- Do not move project-tree model architecture work into Phase 7.
+- Do not move project-tree model/cache/refresh architecture work into Phase 7.
 - Do not edit generated artifacts directly.
 
 Validation:
@@ -3444,9 +3563,9 @@ Run focused GUI tests through `tools/agent/run_tests.py`, installed `pyxcybsim-w
 
 ## 8. Recommended Next Implementation Sprint
 
-Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented and manually accepted by the user. Phase 6 is implemented programmatically with focused Project Tree validation passing, but the full GUI validation batch exits with `3221225477` after Qt/notebook teardown traces in `source_editor.py`. Recommended next action is to review/resolve or explicitly accept that validation issue and perform manual UX acceptance of **Phase 6 - Native Qt Project Tree Model**. Phase 7 is recorded only as a post-Phase-6 refinement phase and must not be started before Phase 6 is manually accepted.
+Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented and manually accepted by the user. Phase 6 is implemented programmatically with focused Project Tree validation passing, and Phase 6B is implemented programmatically with focused cache/project-tree validation passing. Recommended next action is to perform manual UX acceptance of **Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh**, including refresh responsiveness, dirty-path watcher behavior, filter preservation, context menus, and clean close. Phase 7 is recorded only as a post-Phase-6B refinement phase and must not be started before Phase 6B is manually accepted.
 
-Do not move Phase 7 styling, theme-system, or feedback-panel polish into Phase 6. Do not move additional MDI work into Phase 6.
+Do not move Phase 7 styling, theme-system, or feedback-panel polish into Phase 6B. Do not move additional MDI work into Phase 6B.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
@@ -3455,7 +3574,7 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Phase 5D.1 is complete as a documentation/audit phase. Phase 5D.2 is partially accepted for persistent kernel/basic execution. Phase 5D.2b has been implemented with automated validation passing and is partially accepted as the baseline for scrollable notebook editing, inline outputs/plots, Markdown preview, and Monitor capture/export, but manual validation found remaining issues.
 
-Phase 5D.3 is manually accepted. Phase 5D.4 remains the notebook ergonomics/capture UX baseline feeding the Phase 6 gate unless the user reopens it. Phase 5E.1 has reformulated the MDI direction toward real per-workspace presentation modes. Phase 5E.1b has introduced stable notebook document/session ownership and is manually accepted. Phase 5E.2 has implemented real per-workspace tabs/subwindows and is manually accepted. Do not proceed to Phase 7 until Phase 6 is manually accepted.
+Phase 5D.3 is manually accepted. Phase 5D.4 remains the notebook ergonomics/capture UX baseline feeding the Phase 6 gate unless the user reopens it. Phase 5E.1 has reformulated the MDI direction toward real per-workspace presentation modes. Phase 5E.1b has introduced stable notebook document/session ownership and is manually accepted. Phase 5E.2 has implemented real per-workspace tabs/subwindows and is manually accepted. Do not proceed to Phase 7 until Phase 6B is manually accepted.
 
 ---
 

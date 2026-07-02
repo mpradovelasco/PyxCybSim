@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -40,6 +41,7 @@ def create_main_window(
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QComboBox, QLabel, QMainWindow, QSplitter, QVBoxLayout, QWidget
 
+    from .services.project_tree_cache_service import ArtifactSnapshotCache
     from .widgets.experiment_workspace import create_experiment_workspace
     from .widgets.info_panel import create_info_panel_widget
     from .widgets.mode_banner import create_mode_banner
@@ -71,7 +73,13 @@ def create_main_window(
     shell_layout.setContentsMargins(6, 6, 6, 6)
     shell_layout.setSpacing(0)
 
-    project_tree = create_project_tree(project_root=project_root)
+    resolved_project_root = Path(project_root or Path.cwd()).resolve()
+    project_tree_cache = ArtifactSnapshotCache(resolved_project_root)
+    window._project_tree_artifact_cache = project_tree_cache
+    project_tree = create_project_tree(
+        project_root=project_root,
+        snapshot_cache=project_tree_cache,
+    )
     info_panel = create_info_panel_widget()
     project_panel = QSplitter(Qt.Orientation.Vertical)
     project_panel.setObjectName("project_info_splitter")
@@ -503,7 +511,7 @@ def _connect_project_tree_selection(
     from PySide6.QtGui import QKeySequence, QShortcut
     from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox
 
-    from .services.artifact_registry import ArtifactRegistry
+    from .services.project_tree_cache_service import ArtifactSnapshotCache
     from .services.workbench_ui_config_service import load_workbench_ui_config
     from .services.workspace_routing import WorkspaceTarget, plan_workspace_opening
     from .widgets.experiment_workspace import add_experiment_document
@@ -542,6 +550,11 @@ def _connect_project_tree_selection(
     open_external_action = actions.get("open_external")
     show_all = bool(tree.property("show_all_project_files"))
     refresh_state: dict[str, Any] = {"running": False, "pending": None}
+    dirty_project_paths: set[str] = set()
+    artifact_cache = getattr(window, "_project_tree_artifact_cache", None)
+    if not isinstance(artifact_cache, ArtifactSnapshotCache):
+        artifact_cache = ArtifactSnapshotCache(Path(project_root or Path.cwd()).resolve())
+        window._project_tree_artifact_cache = artifact_cache
     thread_pool = QThreadPool.globalInstance()
     refresh_timer = QTimer(tree)
     refresh_timer.setObjectName("project_tree_refresh_debounce_timer")
@@ -551,7 +564,7 @@ def _connect_project_tree_selection(
     file_watcher.setObjectName("project_tree_file_watcher")
     window._project_tree_file_watcher = file_watcher
     window._project_tree_refresh_timer = refresh_timer
-    window.setProperty("project_tree_refresh_strategy", "manual_standard_snapshot_refresh")
+    window.setProperty("project_tree_refresh_strategy", "low_cpu_snapshot_cache_incremental_refresh")
     window.setProperty("project_tree_watcher_available", True)
     window.setProperty("project_tree_auto_refresh_enabled", False)
     window.setProperty("project_tree_refresh_running", False)
@@ -567,6 +580,7 @@ def _connect_project_tree_selection(
             self,
             *,
             root: Path,
+            cache: ArtifactSnapshotCache,
             reason: str,
             expanded: tuple[str, ...],
             selected: str,
@@ -574,10 +588,12 @@ def _connect_project_tree_selection(
             show_all_files: bool,
             scan_scope: str,
             full_rescan: bool,
+            dirty_paths: tuple[str, ...],
             refresh_started: float,
         ) -> None:
             super().__init__()
             self.root = root
+            self.cache = cache
             self.reason = reason
             self.expanded = expanded
             self.selected = selected
@@ -585,6 +601,7 @@ def _connect_project_tree_selection(
             self.show_all_files = show_all_files
             self.scan_scope = scan_scope
             self.full_rescan = full_rescan
+            self.dirty_paths = dirty_paths
             self.refresh_started = refresh_started
             self.signals = RefreshSignals()
 
@@ -597,14 +614,41 @@ def _connect_project_tree_selection(
             signature: object = ()
             item_count = 0
             error = ""
+            cache_refresh_scope = "unknown"
+            cache_changed_count = 0
+            cache_reused_count = 0
+            cache_added_count = 0
+            cache_removed_count = 0
+            cache_deferred_count = 0
+            cache_scanned_count = 0
+            cache_stat_count = 0
+            cache_dirty_path_count = len(self.dirty_paths)
             try:
                 phase_started = perf_counter()
-                records = tuple(
-                    ArtifactRegistry(self.root, show_all=self.show_all_files).scan(
-                        scan_scope=self.scan_scope,
-                    )
+                refresh_summary = self.cache.refresh(
+                    show_all=self.show_all_files,
+                    scan_scope=self.scan_scope,
+                    dirty_paths=self.dirty_paths,
+                    full_rescan=self.full_rescan,
+                    defer_expensive=not self.full_rescan,
                 )
+                records = refresh_summary.records
                 timings["registry_scan"] = perf_counter() - phase_started
+                timings.update(
+                    {
+                        f"cache_{key}": value
+                        for key, value in refresh_summary.timings.items()
+                    }
+                )
+                cache_refresh_scope = refresh_summary.refresh_scope
+                cache_changed_count = refresh_summary.changed_count
+                cache_reused_count = refresh_summary.reused_count
+                cache_added_count = refresh_summary.added_count
+                cache_removed_count = refresh_summary.removed_count
+                cache_deferred_count = refresh_summary.deferred_count
+                cache_scanned_count = refresh_summary.scanned_count
+                cache_stat_count = refresh_summary.stat_count
+                cache_dirty_path_count = len(refresh_summary.dirty_paths)
                 phase_started = perf_counter()
                 ui_config = load_workbench_ui_config(self.root)
                 root_node = build_project_tree_plan(
@@ -647,6 +691,15 @@ def _connect_project_tree_selection(
                     "scan_scope": self.scan_scope,
                     "show_all_files": self.show_all_files,
                     "refresh_started": self.refresh_started,
+                    "cache_refresh_scope": cache_refresh_scope,
+                    "cache_changed_count": cache_changed_count,
+                    "cache_reused_count": cache_reused_count,
+                    "cache_added_count": cache_added_count,
+                    "cache_removed_count": cache_removed_count,
+                    "cache_deferred_count": cache_deferred_count,
+                    "cache_scanned_count": cache_scanned_count,
+                    "cache_stat_count": cache_stat_count,
+                    "cache_dirty_path_count": cache_dirty_path_count,
                 }
             )
 
@@ -815,7 +868,7 @@ def _connect_project_tree_selection(
     ) -> None:
         if not path.exists():
             report_to_lower_tab("Messages", f"Open skipped; file is missing: {path}")
-            refresh_tree(full_rescan=False)
+            refresh_tree(full_rescan=False, dirty_paths=(path.parent,))
             return
         workspace_plan = plan_workspace_opening(
             path,
@@ -939,6 +992,15 @@ def _connect_project_tree_selection(
         signature = tuple(result.get("signature", ()) or ())
         item_count = int(result.get("item_count") or 0)
         timings = dict(result.get("timings") or {})
+        cache_refresh_scope = str(result.get("cache_refresh_scope") or "unknown")
+        cache_changed_count = int(result.get("cache_changed_count") or 0)
+        cache_reused_count = int(result.get("cache_reused_count") or 0)
+        cache_added_count = int(result.get("cache_added_count") or 0)
+        cache_removed_count = int(result.get("cache_removed_count") or 0)
+        cache_deferred_count = int(result.get("cache_deferred_count") or 0)
+        cache_scanned_count = int(result.get("cache_scanned_count") or 0)
+        cache_stat_count = int(result.get("cache_stat_count") or 0)
+        cache_dirty_path_count = int(result.get("cache_dirty_path_count") or 0)
         restored_selection = True
 
         if error:
@@ -953,6 +1015,7 @@ def _connect_project_tree_selection(
                 refresh_tree(
                     full_rescan=bool(pending.get("full_rescan")),
                     select_after=pending.get("select_after"),
+                    dirty_paths=pending.get("dirty_paths", ()),
                 )
             return
 
@@ -1012,8 +1075,11 @@ def _connect_project_tree_selection(
 
         message = (
             f"Project tree refreshed ({reason}, {scan_scope}, "
-            f"{item_count} items, {timings['total']:.2f}s)"
+            f"{item_count} items, changed={cache_changed_count}, added={cache_added_count}, "
+            f"removed={cache_removed_count}, reused={cache_reused_count}, "
+            f"deferred={cache_deferred_count}, {timings['total']:.2f}s)"
         )
+        message += f"; cache={cache_refresh_scope}, scanned={cache_scanned_count}, dirty={cache_dirty_path_count}"
         if skip_rebuild:
             message += "; no tree changes"
         if (select_after or selected) and not restored_selection:
@@ -1030,6 +1096,15 @@ def _connect_project_tree_selection(
         window.setProperty("last_project_refresh_seconds", timings["total"])
         window.setProperty("last_project_refresh_worker_seconds", elapsed)
         window.setProperty("last_project_refresh_scope", scan_scope)
+        window.setProperty("last_project_refresh_cache_scope", cache_refresh_scope)
+        window.setProperty("last_project_refresh_changed_count", cache_changed_count)
+        window.setProperty("last_project_refresh_reused_count", cache_reused_count)
+        window.setProperty("last_project_refresh_added_count", cache_added_count)
+        window.setProperty("last_project_refresh_removed_count", cache_removed_count)
+        window.setProperty("last_project_refresh_deferred_count", cache_deferred_count)
+        window.setProperty("last_project_refresh_scanned_count", cache_scanned_count)
+        window.setProperty("last_project_refresh_stat_count", cache_stat_count)
+        window.setProperty("last_project_refresh_dirty_path_count", cache_dirty_path_count)
         window.setProperty("last_project_refresh_full_rescan", full_rescan)
         window.setProperty("last_project_refresh_timings", timing_text)
         window.setProperty("last_project_refresh_skipped_rebuild", skip_rebuild)
@@ -1040,14 +1115,21 @@ def _connect_project_tree_selection(
             refresh_tree(
                 full_rescan=bool(pending.get("full_rescan")),
                 select_after=pending.get("select_after"),
+                dirty_paths=pending.get("dirty_paths", ()),
             )
 
-    def refresh_tree(*, full_rescan: bool = False, select_after: str | Path | None = None) -> None:
+    def refresh_tree(
+        *,
+        full_rescan: bool = False,
+        select_after: str | Path | None = None,
+        dirty_paths: Iterable[str | Path] = (),
+    ) -> None:
         nonlocal show_all
 
         show_all = bool(tree.property("show_all_project_files"))
         reason = str(window.property("last_project_refresh_reason") or "manual")
         scan_scope = _current_project_tree_scan_scope(full_rescan=full_rescan)
+        dirty_path_tuple = tuple(str(Path(path)) for path in dirty_paths)
         last_item_count = int(window.property("last_project_tree_item_count") or 0)
         preserve_state = _should_restore_project_tree_state(
             last_item_count,
@@ -1060,6 +1142,7 @@ def _connect_project_tree_selection(
             refresh_state["pending"] = {
                 "full_rescan": full_rescan,
                 "select_after": select_after_text,
+                "dirty_paths": dirty_path_tuple,
             }
             report_to_lower_tab("Messages", f"Project refresh queued ({reason}, {scan_scope}).")
             return
@@ -1079,6 +1162,7 @@ def _connect_project_tree_selection(
         refresh_started = perf_counter()
         worker = RefreshRunnable(
             root=root,
+            cache=artifact_cache,
             reason=reason,
             expanded=expanded,
             selected=selected_text,
@@ -1086,6 +1170,7 @@ def _connect_project_tree_selection(
             show_all_files=show_all,
             scan_scope=scan_scope,
             full_rescan=full_rescan,
+            dirty_paths=dirty_path_tuple,
             refresh_started=refresh_started,
         )
         worker.signals.completed.connect(refresh_bridge.handle_completed)
@@ -1120,6 +1205,9 @@ def _connect_project_tree_selection(
     def _format_refresh_timings(timings: dict[str, float]) -> str:
         ordered = (
             "registry_scan",
+            "cache_filesystem_scan",
+            "cache_classification_update",
+            "cache_cache_prune",
             "tree_plan_build",
             "tree_clear_create_update",
             "expansion_restore",
@@ -1134,7 +1222,10 @@ def _connect_project_tree_selection(
                 parts.append(f"{key}={value:.3f}s")
         return ", ".join(parts)
 
-    def request_debounced_refresh(reason: str) -> None:
+    def request_debounced_refresh(reason: str, dirty_path: str | Path | None = None) -> None:
+        if dirty_path is not None:
+            dirty_project_paths.add(str(dirty_path))
+            window.setProperty("last_project_refresh_dirty_path_count", len(dirty_project_paths))
         if not _auto_refresh_enabled():
             window.setProperty("last_project_refresh_reason", reason)
             window.setProperty("last_project_refresh_skipped_reason", "auto_refresh_disabled")
@@ -1145,6 +1236,11 @@ def _connect_project_tree_selection(
             report_to_lower_tab("Messages", f"Project refresh scheduled ({reason}).")
         refresh_timer.start()
 
+    def run_debounced_refresh() -> None:
+        pending_dirty_paths = tuple(dirty_project_paths)
+        dirty_project_paths.clear()
+        refresh_tree(full_rescan=False, dirty_paths=pending_dirty_paths)
+
     def _refresh_project_file_watcher() -> None:
         existing = tuple(file_watcher.directories()) + tuple(file_watcher.files())
         if existing:
@@ -1154,8 +1250,8 @@ def _connect_project_tree_selection(
             file_watcher.addPaths(list(watch_paths))
         window.setProperty("project_tree_watched_directory_count", len(file_watcher.directories()))
 
-    refresh_timer.timeout.connect(lambda: refresh_tree(full_rescan=False))
-    file_watcher.directoryChanged.connect(lambda _path: request_debounced_refresh("filesystem"))
+    refresh_timer.timeout.connect(run_debounced_refresh)
+    file_watcher.directoryChanged.connect(lambda path: request_debounced_refresh("filesystem", dirty_path=path))
 
     auto_refresh_action = actions.get("auto_refresh_project")
     if auto_refresh_action is not None:
@@ -1214,13 +1310,17 @@ def _connect_project_tree_selection(
             else:
                 relative = None
             window.setProperty("last_project_refresh_reason", "rename")
-            refresh_tree(full_rescan=False, select_after=relative)
+            refresh_tree(
+                full_rescan=False,
+                select_after=relative,
+                dirty_paths=(path.parent, result.target_path.parent if result.target_path is not None else path.parent),
+            )
 
     def on_delete(path: Path) -> None:
         if not path.exists():
             report_to_lower_tab("Messages", f"Delete skipped; file is already missing: {path}")
             window.setProperty("last_project_refresh_reason", "missing_delete_target")
-            refresh_tree(full_rescan=False)
+            refresh_tree(full_rescan=False, dirty_paths=(path.parent,))
             return
         if path.is_dir():
             report_to_lower_tab("Messages", f"Folder deletion is not enabled from the Workbench: {path}")
@@ -1267,7 +1367,7 @@ def _connect_project_tree_selection(
         report_to_lower_tab("Messages", result.message)
         if result.ok:
             window.setProperty("last_project_refresh_reason", "delete")
-            refresh_tree(full_rescan=False)
+            refresh_tree(full_rescan=False, dirty_paths=(path.parent,))
 
     def on_delete_selected() -> None:
         item = project_tree_current_item(tree)
@@ -1295,7 +1395,11 @@ def _connect_project_tree_selection(
             except ValueError:
                 relative = result.detached_path
             window.setProperty("last_project_refresh_reason", "detach_copy")
-            refresh_tree(full_rescan=False, select_after=relative)
+            refresh_tree(
+                full_rescan=False,
+                select_after=relative,
+                dirty_paths=(result.detached_path.parent,),
+            )
             open_artifact_path(result.detached_path, explicit=True)
 
     def on_context_menu(point: Any) -> None:

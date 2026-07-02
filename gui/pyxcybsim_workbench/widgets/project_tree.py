@@ -609,6 +609,7 @@ def create_project_tree(
     project_root: str | Path | None = None,
     records: tuple[ArtifactRecord, ...] | list[ArtifactRecord] | None = None,
     show_all: bool = False,
+    snapshot_cache: Any | None = None,
 ) -> Any:
     """Create a populated project tree when a project root is available."""
 
@@ -632,7 +633,7 @@ def create_project_tree(
     tree.setProperty("tree_column_policy", "interactive_elided")
     tree.setProperty("project_tree_model_type", "qabstract_item_model")
     tree.setProperty("project_tree_model_lazy_loading", True)
-    tree.setProperty("project_tree_update_strategy", "qabstract_item_model_incremental_sync")
+    tree.setProperty("project_tree_update_strategy", "snapshot_cache_incremental_sync")
     tree.setProperty("show_all_project_files", show_all)
     ui_config = load_workbench_ui_config(project_root)
     tree.setProperty("workbench_ui_filter_mode", "show_all" if show_all else "standard")
@@ -649,13 +650,32 @@ def create_project_tree(
         + ". Config: "
         + (str(ui_config.config_path) if ui_config.config_path is not None else "built-in defaults")
     )
+    initial_scan_scope = "full" if show_all else "standard"
+    if snapshot_cache is not None and records is None:
+        summary = snapshot_cache.refresh(
+            show_all=show_all,
+            scan_scope=initial_scan_scope,
+            full_rescan=True,
+            defer_expensive=False,
+        )
+        records = summary.records
+        tree.setProperty("project_tree_cache_enabled", True)
+        tree.setProperty("last_project_refresh_scope", summary.scan_scope)
+        tree.setProperty("last_project_refresh_reused_count", summary.reused_count)
+        tree.setProperty("last_project_refresh_added_count", summary.added_count)
+        tree.setProperty("last_project_refresh_removed_count", summary.removed_count)
+        tree.setProperty("last_project_refresh_deferred_count", summary.deferred_count)
+        tree.setProperty("last_project_refresh_changed_count", summary.changed_count)
+        tree.setProperty("last_project_refresh_cache_scope", summary.refresh_scope)
+    else:
+        tree.setProperty("project_tree_cache_enabled", False)
     populate_project_tree(
         tree,
         project_root=project_root,
         records=records,
         show_all=show_all,
         ui_config=ui_config,
-        scan_scope="full" if show_all else "standard",
+        scan_scope=initial_scan_scope,
     )
     configure_project_tree_columns(tree)
     return tree
@@ -735,7 +755,7 @@ def populate_project_tree(
         tree.setProperty("project_tree_last_model_update", "initial")
     tree.setProperty("project_tree_model_type", "qabstract_item_model")
     tree.setProperty("project_tree_model_lazy_loading", True)
-    tree.setProperty("project_tree_update_strategy", "qabstract_item_model_incremental_sync")
+    tree.setProperty("project_tree_update_strategy", "snapshot_cache_incremental_sync")
     tree.setProperty(
         "project_tree_incremental_update_count",
         current_model.property("project_tree_incremental_update_count"),

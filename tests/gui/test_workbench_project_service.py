@@ -255,7 +255,7 @@ def test_project_tree_columns_are_interactive_and_elided(
     assert tree.property("tree_column_policy") == "interactive_elided"
     assert tree.property("project_tree_model_type") == "qabstract_item_model"
     assert tree.property("project_tree_model_lazy_loading") is True
-    assert tree.property("project_tree_update_strategy") == "qabstract_item_model_incremental_sync"
+    assert tree.property("project_tree_update_strategy") == "snapshot_cache_incremental_sync"
     assert tree.horizontalScrollBarPolicy() is Qt.ScrollBarPolicy.ScrollBarAsNeeded
     assert tree.textElideMode() is Qt.TextElideMode.ElideMiddle
     assert [tree.columnWidth(column) for column in range(3)] == [230, 108, 96]

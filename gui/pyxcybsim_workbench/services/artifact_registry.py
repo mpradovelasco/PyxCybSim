@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Iterable
 
 from .source_status import (
     SourceStatusInfo,
@@ -68,7 +68,7 @@ class ArtifactRegistry:
         effective_show_all = self.show_all if show_all is None else show_all
         normalized_scope = scan_scope.strip().lower()
         records: list[ArtifactRecord] = []
-        for path in _iter_project_files(
+        for path in iter_project_artifact_paths(
             self.project_root,
             show_all=effective_show_all,
             scan_scope=normalized_scope,
@@ -97,13 +97,65 @@ class ArtifactRegistry:
         )
 
 
+def iter_project_artifact_paths(
+    project_root: Path,
+    *,
+    show_all: bool = False,
+    scan_scope: str = "fast",
+    scan_roots: Iterable[str | Path] | None = None,
+) -> Iterable[Path]:
+    """Yield project files that are candidates for Workbench artifact classification."""
+
+    root = Path(project_root).resolve()
+    normalized_scope = scan_scope.strip().lower()
+    if scan_roots is None:
+        yield from _iter_project_files(
+            root,
+            show_all=show_all,
+            scan_scope=normalized_scope,
+        )
+        return
+
+    for raw_scan_root in scan_roots:
+        scan_root = Path(raw_scan_root)
+        if not scan_root.is_absolute():
+            scan_root = root / scan_root
+        try:
+            resolved = scan_root.resolve()
+        except OSError:
+            resolved = scan_root.absolute()
+        if not _is_within_project(resolved, root):
+            continue
+        if _is_regular_file(resolved):
+            if _is_candidate_file_visible(
+                resolved,
+                project_root=root,
+                show_all=show_all,
+                scan_scope=normalized_scope,
+            ):
+                yield resolved
+            continue
+        if not resolved.exists() or not resolved.is_dir():
+            continue
+        if resolved == root:
+            yield from _iter_root_level_candidate_files(root, show_all=show_all)
+            continue
+        if not _is_candidate_scan_root_visible(
+            resolved,
+            project_root=root,
+            show_all=show_all,
+            scan_scope=normalized_scope,
+        ):
+            continue
+        yield from _walk_project_files(resolved, project_root=root, show_all=show_all)
+
+
 def classify_artifact(path: Path, *, project_root: Path | None = None) -> ArtifactKind:
     """Classify a file path by Workbench artifact kind."""
 
     path = Path(path)
     name = path.name.lower()
     suffix = path.suffix.lower()
-    stem = path.stem.lower()
 
     if name.endswith(".simulationbuilder.json"):
         return ArtifactKind.SIMULATION_BUILDER
@@ -328,11 +380,92 @@ def _is_standard_workflow_record(record: ArtifactRecord) -> bool:
     return bool(parts) and parts[0] == ".pyxcybsim"
 
 
+def is_standard_workflow_record(record: ArtifactRecord) -> bool:
+    """Return whether a record belongs in the standard Workbench tree filter."""
+
+    return _is_standard_workflow_record(record)
+
+
 def _safe_relative_to(path: Path, root: Path) -> Path:
     try:
         return path.relative_to(root)
     except ValueError:
         return Path(path.name)
+
+
+def _is_within_project(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+    except ValueError:
+        return False
+    return True
+
+
+def _iter_root_level_candidate_files(root: Path, *, show_all: bool) -> Iterable[Path]:
+    file_names = sorted(SOURCE_RELEVANT_FILES)
+    if show_all:
+        try:
+            file_names = sorted(path.name for path in root.iterdir() if path.is_file())
+        except OSError:
+            file_names = sorted(SOURCE_RELEVANT_FILES)
+    for file_name in file_names:
+        path = root / file_name
+        if _is_regular_file(path):
+            yield path
+
+
+def _is_candidate_file_visible(
+    path: Path,
+    *,
+    project_root: Path,
+    show_all: bool,
+    scan_scope: str,
+) -> bool:
+    if not _is_regular_file(path):
+        return False
+    if not show_all and _is_default_hidden_project_file(path, project_root=project_root):
+        return False
+    if show_all or scan_scope == "full":
+        return True
+    try:
+        relative = path.relative_to(project_root)
+    except ValueError:
+        return False
+    return _is_relative_path_in_scope(relative, scan_scope=scan_scope)
+
+
+def _is_candidate_scan_root_visible(
+    path: Path,
+    *,
+    project_root: Path,
+    show_all: bool,
+    scan_scope: str,
+) -> bool:
+    if show_all or scan_scope == "full":
+        return True
+    try:
+        relative = path.relative_to(project_root)
+    except ValueError:
+        return False
+    return _is_relative_path_in_scope(relative, scan_scope=scan_scope)
+
+
+def _is_relative_path_in_scope(relative: Path, *, scan_scope: str) -> bool:
+    lower_parts = tuple(part.lower() for part in relative.parts)
+    if not lower_parts:
+        return True
+    if scan_scope == "standard":
+        roots = STANDARD_WORKFLOW_ROOTS
+    elif scan_scope == "advanced":
+        roots = ADVANCED_WORKFLOW_ROOTS
+    else:
+        roots = tuple((root,) for root in SOURCE_RELEVANT_ROOTS) + tuple(
+            (file_name.lower(),) for file_name in SOURCE_RELEVANT_FILES
+        )
+    return any(
+        lower_parts[: len(root)] == root or root[: len(lower_parts)] == lower_parts
+        for root in roots
+    )
 
 
 def _has_model_spec(path: Path, *, project_root: Path | None) -> bool:

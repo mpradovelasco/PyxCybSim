@@ -107,6 +107,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.omedit_service",
         "gui.pyxcybsim_workbench.services.plot_service",
         "gui.pyxcybsim_workbench.services.plugin_registry",
+        "gui.pyxcybsim_workbench.services.project_tree_cache_service",
         "gui.pyxcybsim_workbench.services.python_execution_service",
         "gui.pyxcybsim_workbench.services.source_status",
         "gui.pyxcybsim_workbench.services.workbench_config_service",
@@ -407,14 +408,15 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert tree.property("tree_column_policy") == "interactive_elided"
         assert tree.property("project_tree_model_type") == "qabstract_item_model"
         assert tree.property("project_tree_model_lazy_loading") is True
-        assert tree.property("project_tree_update_strategy") == "qabstract_item_model_incremental_sync"
+        assert tree.property("project_tree_update_strategy") == "snapshot_cache_incremental_sync"
         assert tree.property("delete_shortcut_enabled") is True
         assert tools_dock is not None
         assert tools_dock.property("tools_dock_policy") == "floating_only"
         assert tools_dock.isFloating()
         watcher = getattr(window, "_project_tree_file_watcher", None)
         assert watcher is not None
-        assert window.property("project_tree_refresh_strategy") == "manual_standard_snapshot_refresh"
+        assert window.property("project_tree_refresh_strategy") == "low_cpu_snapshot_cache_incremental_refresh"
+        assert tree.property("project_tree_cache_enabled") is True
         assert window.property("project_tree_auto_refresh_enabled") is False
         assert window.property("project_tree_watched_directory_count") == 0
         auto_refresh = window.findChild(QAction, "action_auto_refresh_project")
@@ -637,7 +639,11 @@ def test_main_window_refresh_and_inspector_read_only_policy(
         assert _tree_contains_relative_path(tree, "experiments/tutorial/new_external.experimentspec")
         assert window.property("last_project_refresh_selected_restored") in {True, False}
         assert window.property("last_project_refresh_scope") == "advanced"
-        assert "registry_scan=" in str(window.property("last_project_refresh_timings"))
+        timing_text = str(window.property("last_project_refresh_timings"))
+        assert "registry_scan=" in timing_text
+        assert "cache_filesystem_scan=" in timing_text
+        assert int(window.property("last_project_refresh_reused_count") or 0) >= 0
+        assert int(window.property("last_project_refresh_removed_count") or 0) >= 0
         assert int(window.property("last_project_tree_item_count") or 0) >= 1
     finally:
         window.close()

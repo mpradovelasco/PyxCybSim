@@ -17,6 +17,11 @@ CONFIG_RELATIVE_PATH = Path(".pyxcybsim") / "config.json"
 DEFAULT_NOTEBOOK_CELL_WIDTH_CHARS = 88
 MIN_NOTEBOOK_CELL_WIDTH_CHARS = 40
 MAX_NOTEBOOK_CELL_WIDTH_CHARS = 160
+DEFAULT_CONFIG_DATA = {
+    "notebook": {
+        "cell_width_chars": DEFAULT_NOTEBOOK_CELL_WIDTH_CHARS,
+    }
+}
 
 
 @dataclass(frozen=True)
@@ -79,6 +84,24 @@ def load_workbench_config(project_root: str | Path | None) -> WorkbenchConfig:
         config_path=path,
         loaded=True,
     )
+
+
+def ensure_workbench_config(project_root: str | Path | None) -> WorkbenchConfig:
+    """Create the project-local default config when it is missing, then load it."""
+
+    if project_root is None:
+        return WorkbenchConfig()
+    path = Path(project_root) / CONFIG_RELATIVE_PATH
+    if not path.exists():
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(DEFAULT_CONFIG_DATA, indent=2) + "\n", encoding="utf-8")
+        except OSError as exc:
+            return WorkbenchConfig(
+                config_path=path,
+                diagnostics=(f"Unable to create Workbench config {path}: {exc}",),
+            )
+    return load_workbench_config(project_root)
 
 
 def find_project_root_for_config(path: str | Path) -> Path:

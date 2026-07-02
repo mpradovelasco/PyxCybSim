@@ -152,9 +152,6 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     cell_selector.setObjectName("monitor_notebook_cell_selector")
     cell_selector.setToolTip("Select captured outputs for all cells or one captured cell.")
     notebook_layout.addWidget(cell_selector, 1)
-    note = QLabel("Session-local captures; export explicitly to persist.")
-    note.setObjectName("monitor_notebook_capture_policy")
-    notebook_layout.addWidget(note, 1)
     notebook_selector.currentIndexChanged.connect(
         lambda _index, target=widget: _refresh_monitor_notebook_output_tabs(target)
     )
@@ -363,7 +360,9 @@ def populate_monitor_with_notebook_outputs(
 
     from PySide6.QtWidgets import QLabel, QPushButton, QTabWidget
 
-    workspace._last_notebook_output_captures = captures
+    existing_captures = tuple(getattr(workspace, "_last_notebook_output_captures", ()) or ())
+    all_captures = _merge_notebook_output_captures(existing_captures, captures)
+    workspace._last_notebook_output_captures = all_captures
     workspace._last_execution_result = None
     workspace._last_result_table_data = ()
     workspace.setProperty("latest_result_storage_policy", "notebook_outputs_until_explicit_export")
@@ -372,16 +371,20 @@ def populate_monitor_with_notebook_outputs(
         "selected_notebook_all_captured_cells",
     )
     workspace.setProperty("last_notebook_output_capture_count", len(captures))
-    workspace.setProperty("last_execution_artifact_count", len(captures))
+    workspace.setProperty("last_notebook_output_session_capture_count", len(all_captures))
+    workspace.setProperty("last_execution_artifact_count", len(all_captures))
     workspace.setProperty("last_execution_status", "notebook_outputs_captured")
-    status = f"Captured {len(captures)} notebook output(s) for Monitor inspection."
+    status = (
+        f"Captured {len(captures)} notebook output(s); "
+        f"{len(all_captures)} session output(s) available for Monitor inspection."
+    )
     for object_name, text in {
         "monitor_workspace_status": status,
         "monitor_workspace_counts": (
-            f"Artifacts: {len(captures)} | Datasets: 0 | Metrics: 0 | Summaries: 0"
+            f"Artifacts: {len(all_captures)} | Datasets: 0 | Metrics: 0 | Summaries: 0"
         ),
         "monitor_workspace_plot_recipes": (
-            f"Notebook plots: {sum(1 for capture in captures if capture.mime_type.startswith('image/'))}"
+            f"Notebook plots: {sum(1 for capture in all_captures if capture.mime_type.startswith('image/'))}"
         ),
     }.items():
         label = workspace.findChild(QLabel, object_name)
@@ -389,14 +392,32 @@ def populate_monitor_with_notebook_outputs(
             label.setText(text)
     save_button = workspace.findChild(QPushButton, "monitor_save_artifacts")
     if save_button is not None:
-        save_button.setEnabled(bool(captures))
-    _set_notebook_capture_selectors(workspace, captures)
+        save_button.setEnabled(bool(all_captures))
+    selected_path = "" if not captures else str(captures[0].notebook_path)
+    _set_notebook_capture_selectors(workspace, all_captures, selected_path=selected_path)
     _refresh_monitor_notebook_output_tabs(workspace)
+
+
+def _merge_notebook_output_captures(
+    existing: tuple[NotebookOutputCapture, ...],
+    incoming: tuple[NotebookOutputCapture, ...],
+) -> tuple[NotebookOutputCapture, ...]:
+    incoming_cell_keys = {
+        (str(capture.notebook_path), capture.cell_index) for capture in incoming
+    }
+    retained = tuple(
+        capture
+        for capture in existing
+        if (str(capture.notebook_path), capture.cell_index) not in incoming_cell_keys
+    )
+    return (*retained, *incoming)
 
 
 def _set_notebook_capture_selectors(
     workspace: Any,
     captures: tuple[NotebookOutputCapture, ...],
+    *,
+    selected_path: str = "",
 ) -> None:
     from PySide6.QtWidgets import QComboBox, QWidget
 
@@ -411,6 +432,11 @@ def _set_notebook_capture_selectors(
     notebook_selector.clear()
     for path in notebook_paths:
         notebook_selector.addItem(Path(path).name, path)
+    if selected_path:
+        for index in range(notebook_selector.count()):
+            if str(notebook_selector.itemData(index)) == selected_path:
+                notebook_selector.setCurrentIndex(index)
+                break
     notebook_selector.blockSignals(False)
     _populate_notebook_cell_selector(workspace)
 
@@ -485,11 +511,11 @@ def _selected_capture_summary_text(
     base = capture_summary_text(captures)
     return "\n".join(
         (
-            base,
-            "",
+            "Storage: session-local captures; export explicitly to persist.",
             "Monitor selection: selected notebook; selected cell or all cells.",
-            "Storage: session-local until explicit export.",
             f"Export scope: {workspace.property('monitor_notebook_export_scope') or 'selected notebook'}",
+            "",
+            base,
         )
     )
 

@@ -296,7 +296,7 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     """Create a simple text editor/preview widget from a plan."""
 
     require_qt_runtime()
-    from PySide6.QtCore import QObject, QThread, Qt, Slot
+    from PySide6.QtCore import QEvent, QObject, QThread, QTimer, Qt, Slot
     from PySide6.QtWidgets import (
         QHBoxLayout,
         QLabel,
@@ -637,7 +637,7 @@ def _add_notebook_editor(
     save_button: Any,
     save_status: Any,
 ) -> None:
-    from PySide6.QtCore import QObject, QThread, Qt, Slot
+    from PySide6.QtCore import QEvent, QObject, QThread, QTimer, Qt, Slot
     from PySide6.QtGui import QAction, QColor, QFontMetrics, QKeySequence, QShortcut
     from PySide6.QtWidgets import (
         QAbstractItemView,
@@ -650,6 +650,7 @@ def _add_notebook_editor(
         QPlainTextEdit,
         QPushButton,
         QScrollArea,
+        QSizePolicy,
         QSplitter,
         QTextBrowser,
         QToolButton,
@@ -659,21 +660,25 @@ def _add_notebook_editor(
 
     from ..services.notebook_document_service import load_notebook_document
     from ..services.notebook_kernel_service import check_notebook_kernel_dependencies
-    from ..services.workbench_config_service import find_project_root_for_config, load_workbench_config
+    from ..services.workbench_config_service import ensure_workbench_config, find_project_root_for_config
 
     splitter = QSplitter(Qt.Orientation.Horizontal)
     splitter.setObjectName("notebook_editor_splitter")
+    splitter.setChildrenCollapsible(False)
     cell_list = QListWidget()
     cell_list.setObjectName("notebook_cell_list")
-    cell_list.setMinimumWidth(160)
+    cell_list.setMinimumWidth(48)
+    cell_list.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
     cell_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
     cell_container = QWidget()
     cell_container.setObjectName("notebook_cell_container")
     cell_layout = QVBoxLayout(cell_container)
     cell_layout.setContentsMargins(4, 4, 4, 4)
     cell_layout.setSpacing(8)
+    cell_layout.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
     cell_scroll = QScrollArea()
     cell_scroll.setObjectName("notebook_cell_scroll_area")
+    cell_scroll.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     cell_scroll.setWidgetResizable(True)
     cell_scroll.setWidget(cell_container)
     toolbar_frame = QFrame()
@@ -737,10 +742,11 @@ def _add_notebook_editor(
     layout.addWidget(toolbar_frame)
     dependency_status = check_notebook_kernel_dependencies()
     project_root_for_config = find_project_root_for_config(plan.path)
-    workbench_config = load_workbench_config(project_root_for_config)
+    workbench_config = ensure_workbench_config(project_root_for_config)
     notebook_cell_width_chars = workbench_config.notebook.cell_width_chars
     parent.setProperty("workbench_config_path", str(workbench_config.config_path or ""))
     parent.setProperty("workbench_config_loaded", workbench_config.loaded)
+    parent.setProperty("workbench_config_created_or_available", not workbench_config.diagnostics)
     parent.setProperty("notebook_cell_width_chars", notebook_cell_width_chars)
     parent.setProperty("notebook_kernel_available", dependency_status.available)
     parent.setProperty("notebook_kernel_message", dependency_status.message)
@@ -779,6 +785,8 @@ def _add_notebook_editor(
         "execution_thread": None,
         "execution_worker": None,
         "execution_bridge": None,
+        "editor_event_filter": None,
+        "shortcuts": [],
         "closing": False,
     }
     parent.setProperty("notebook_cell_count", len(document.cells))
@@ -801,7 +809,9 @@ def _add_notebook_editor(
     rebuild_cell_list()
     splitter.addWidget(cell_list)
     splitter.addWidget(cell_scroll)
-    splitter.setSizes([180, 620])
+    splitter.setCollapsible(0, False)
+    splitter.setCollapsible(1, False)
+    splitter.setSizes([120, 760])
     layout.addWidget(splitter, 1)
 
     def selected_indexes() -> list[int]:
@@ -845,8 +855,8 @@ def _add_notebook_editor(
             _render_notebook_outputs(output_area, cell)
 
     def notebook_cell_max_width() -> int:
-        char_width = max(7, QFontMetrics(parent.font()).horizontalAdvance("M"))
-        return max(520, (char_width * int(notebook_cell_width_chars)) + 96)
+        char_width = max(7, QFontMetrics(parent.font()).horizontalAdvance("x"))
+        return max(520, (char_width * int(notebook_cell_width_chars)) + 112)
 
     def set_cell_editor_mode(index: int, *, editing: bool) -> None:
         editor = state["cell_editors"].get(index)
@@ -858,6 +868,8 @@ def _add_notebook_editor(
         editor.setFocusPolicy(
             Qt.FocusPolicy.StrongFocus if editing else Qt.FocusPolicy.NoFocus
         )
+        if not editing:
+            editor.clearFocus()
         if cell.cell_type == "markdown":
             editor.setVisible(editing)
             if preview is not None:
@@ -874,6 +886,7 @@ def _add_notebook_editor(
         parent.setProperty("notebook_editing_cell_index", -1)
         for index in sorted(state["cell_editors"]):
             set_cell_editor_mode(index, editing=False)
+        parent.setFocus(Qt.FocusReason.OtherFocusReason)
         cell_scroll.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def enter_edit_mode(index: int | None = None) -> None:
@@ -891,7 +904,42 @@ def _add_notebook_editor(
         if editor is not None:
             editor.setFocus(Qt.FocusReason.OtherFocusReason)
 
-    def select_cell(index: int, *, from_list: bool = False) -> None:
+    class NotebookCellEditorEventFilter(QObject):
+        def eventFilter(self, watched: Any, event: Any) -> bool:  # noqa: N802 - Qt API
+            if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+                enter_command_mode()
+                event.accept()
+                return True
+            if (
+                event.type() == QEvent.Type.KeyPress
+                and event.key() in (Qt.Key.Key_Enter, Qt.Key.Key_Return)
+                and bool(state.get("command_mode"))
+            ):
+                enter_edit_mode()
+                event.accept()
+                return True
+            if event.type() == QEvent.Type.Wheel and bool(state.get("command_mode")):
+                delta = event.angleDelta().y()
+                if delta:
+                    scroll_bar = cell_scroll.verticalScrollBar()
+                    scroll_bar.setValue(scroll_bar.value() - delta)
+                    event.accept()
+                    return True
+            return super().eventFilter(watched, event)
+
+    editor_event_filter = NotebookCellEditorEventFilter(parent)
+    state["editor_event_filter"] = editor_event_filter
+    cell_scroll.installEventFilter(editor_event_filter)
+    cell_scroll.viewport().installEventFilter(editor_event_filter)
+
+    def reveal_cell(index: int) -> None:
+        block = state["cell_blocks"].get(index)
+        if block is None:
+            return
+        cell_scroll.ensureWidgetVisible(block, 12, 12)
+        parent.setProperty("notebook_last_revealed_cell_index", index)
+
+    def select_cell(index: int, *, from_list: bool = False, reveal: bool = True) -> None:
         if index < 0 or index >= len(state["document"].cells):
             return
         state["current_index"] = index
@@ -903,13 +951,17 @@ def _add_notebook_editor(
             )
         if not from_list and cell_list.currentRow() != index:
             cell_list.setCurrentRow(index)
+        if reveal:
+            QTimer.singleShot(0, lambda target=index: reveal_cell(target))
 
     def make_cell_block(index: int) -> Any:
         cell = state["document"].cells[index]
         block = QFrame()
         block.setObjectName("notebook_cell_block")
         block.setProperty("cell_index", index)
-        block.setMaximumWidth(notebook_cell_max_width())
+        max_width = notebook_cell_max_width()
+        block.setMaximumWidth(max_width)
+        block.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Minimum)
         block.setFrameShape(QFrame.Shape.StyledPanel)
         block_layout = QVBoxLayout(block)
         block_layout.setContentsMargins(6, 6, 6, 6)
@@ -941,7 +993,12 @@ def _add_notebook_editor(
         editor.setPlainText(cell.source)
         editor.setReadOnly(False)
         editor.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        editor.setMaximumWidth(max_width - 24)
+        editor.setMinimumHeight(84)
+        editor.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         apply_syntax_highlighting(editor, "notebook_cell.py" if cell.cell_type == "code" else "notebook_cell.md")
+        editor.installEventFilter(editor_event_filter)
+        editor.viewport().installEventFilter(editor_event_filter)
         block_layout.addWidget(editor)
         preview = None
         if cell.cell_type == "markdown":
@@ -949,16 +1006,28 @@ def _add_notebook_editor(
             preview.setObjectName("notebook_markdown_preview")
             preview.setProperty("cell_index", index)
             preview.setOpenExternalLinks(False)
+            preview.setMaximumWidth(max_width - 24)
             _set_markdown_preview(preview, cell.source)
+            preview.installEventFilter(editor_event_filter)
+            preview.viewport().installEventFilter(editor_event_filter)
             block_layout.addWidget(preview)
             editor.setVisible(False)
         output_area = QWidget()
         output_area.setObjectName("notebook_cell_output_area")
         output_area.setProperty("cell_index", index)
+        output_area.setMaximumWidth(max_width - 24)
         output_area.setLayout(QVBoxLayout())
         output_area.layout().setContentsMargins(0, 0, 0, 0)
         output_area.layout().setSpacing(3)
         block_layout.addWidget(output_area)
+        resize_handle = QFrame()
+        resize_handle.setObjectName("notebook_cell_resize_handle")
+        resize_handle.setProperty("cell_index", index)
+        resize_handle.setFixedHeight(8)
+        resize_handle.setCursor(Qt.CursorShape.SizeVerCursor)
+        resize_handle.setToolTip("Drag to adjust this cell height.")
+        resize_handle.setStyleSheet("QFrame#notebook_cell_resize_handle { background: #e5e7eb; }")
+        block_layout.addWidget(resize_handle)
         state["cell_blocks"][index] = block
         state["cell_editors"][index] = editor
         state["output_areas"][index] = output_area
@@ -969,8 +1038,12 @@ def _add_notebook_editor(
         run_button.clicked.connect(lambda _checked=False, target_index=index: run_cell_indexes([target_index], action_label="Run Cell"))
         clear_button.clicked.connect(lambda _checked=False, target_index=index: clear_outputs(indexes=[target_index]))
         capture_button.clicked.connect(lambda _checked=False, target_index=index: capture_outputs([target_index]))
-        def block_mouse_press(_event: Any, target_index: int = index) -> None:
-            select_cell(target_index)
+        def block_mouse_press(event: Any, target_index: int = index) -> None:
+            if bool(state.get("command_mode")) or int(state.get("editing_cell_index", -1)) != target_index:
+                enter_edit_mode(target_index)
+            else:
+                select_cell(target_index)
+            event.accept()
 
         original_editor_mouse_press = editor.mousePressEvent
 
@@ -981,6 +1054,24 @@ def _add_notebook_editor(
 
         editor.mousePressEvent = editor_mouse_press
         block.mousePressEvent = block_mouse_press
+        if preview is not None:
+            preview.mousePressEvent = block_mouse_press
+        resize_state: dict[str, int] = {}
+
+        def resize_press(event: Any, target_block: Any = block) -> None:
+            resize_state["start_y"] = event.globalPosition().toPoint().y()
+            resize_state["base_height"] = target_block.height()
+
+        def resize_move(event: Any, target_block: Any = block) -> None:
+            if "start_y" not in resize_state:
+                return
+            delta = event.globalPosition().toPoint().y() - resize_state["start_y"]
+            target_height = max(120, resize_state["base_height"] + delta)
+            target_block.setMinimumHeight(target_height)
+            target_block.setProperty("notebook_cell_user_height", target_height)
+
+        resize_handle.mousePressEvent = resize_press
+        resize_handle.mouseMoveEvent = resize_move
         return block
 
     def rebuild_cells() -> None:
@@ -1474,14 +1565,23 @@ def _add_notebook_editor(
         lambda _checked=False: capture_outputs(list(range(len(state["document"].cells))))
     )
     notebook_buttons["notebook_split_cell"].clicked.connect(lambda _checked=False: split_current_cell())
-    QShortcut(QKeySequence("Ctrl+Return"), parent).activated.connect(run_current_cell)
-    QShortcut(QKeySequence("Ctrl+Enter"), parent).activated.connect(run_current_cell)
-    QShortcut(QKeySequence("Shift+Return"), parent).activated.connect(run_current_cell_and_advance)
-    QShortcut(QKeySequence("Shift+Enter"), parent).activated.connect(run_current_cell_and_advance)
-    QShortcut(QKeySequence("Esc"), parent).activated.connect(enter_command_mode)
+    def add_shortcut(sequence: str, receiver: Any, callback: Any) -> Any:
+        shortcut = QShortcut(QKeySequence(sequence), receiver)
+        shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        shortcut.activated.connect(callback)
+        state["shortcuts"].append(shortcut)
+        return shortcut
+
+    add_shortcut("Ctrl+Return", parent, run_current_cell)
+    add_shortcut("Ctrl+Enter", parent, run_current_cell)
+    add_shortcut("Shift+Return", parent, run_current_cell_and_advance)
+    add_shortcut("Shift+Enter", parent, run_current_cell_and_advance)
+    add_shortcut("Esc", parent, enter_command_mode)
     enter_shortcut = QShortcut(QKeySequence("Return"), cell_scroll)
     enter_shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
     enter_shortcut.activated.connect(lambda: enter_edit_mode())
+    state["shortcuts"].append(enter_shortcut)
+    parent.setProperty("notebook_shortcut_count", len(state["shortcuts"]))
     parent.setProperty("notebook_shortcuts_enabled", True)
     parent.destroyed.connect(lambda *_args: _shutdown_notebook_session(state))
     if document.cells:
@@ -1543,7 +1643,169 @@ def _render_markdown_preview(source: str) -> str:
     return "\n".join(lines) or "<p></p>"
 
 
+def _render_latex_math_source(source: str, renderer: Any) -> str:
+    if not any(token in source for token in ("$", r"\(", r"\[")):
+        return source
+
+    chunks: list[str] = []
+    pending: list[str] = []
+    in_fence = False
+    fence_marker = ""
+    for line in source.splitlines(keepends=True):
+        stripped = line.lstrip()
+        if stripped.startswith(("```", "~~~")):
+            if pending:
+                chunks.append(_replace_latex_math("".join(pending), renderer))
+                pending.clear()
+            marker = stripped[:3]
+            if in_fence and marker == fence_marker:
+                in_fence = False
+                fence_marker = ""
+            elif not in_fence:
+                in_fence = True
+                fence_marker = marker
+            chunks.append(line)
+            continue
+        if in_fence:
+            chunks.append(line)
+        else:
+            pending.append(line)
+    if pending:
+        chunks.append(_replace_latex_math("".join(pending), renderer))
+    return "".join(chunks)
+
+
+def _replace_latex_math(source: str, renderer: Any) -> str:
+    result: list[str] = []
+    index = 0
+    while index < len(source):
+        match = _next_latex_math(source, index)
+        if match is None:
+            result.append(source[index:])
+            break
+        start, body_start, body_end, end, display = match
+        result.append(source[index:start])
+        expression = source[body_start:body_end].strip()
+        result.append(renderer(expression, display=display, original=source[start:end]))
+        index = end
+    return "".join(result)
+
+
+def _next_latex_math(source: str, index: int) -> tuple[int, int, int, int, bool] | None:
+    while index < len(source):
+        if source.startswith("$$", index) and not _is_escaped(source, index):
+            close = _find_latex_close(source, index + 2, "$$", inline=False)
+            if close >= 0:
+                return (index, index + 2, close, close + 2, True)
+            index += 2
+            continue
+        if source.startswith(r"\[", index):
+            close = _find_latex_close(source, index + 2, r"\]", inline=False)
+            if close >= 0:
+                return (index, index + 2, close, close + 2, True)
+            index += 2
+            continue
+        if source.startswith(r"\(", index):
+            close = _find_latex_close(source, index + 2, r"\)", inline=True)
+            if close >= 0:
+                return (index, index + 2, close, close + 2, False)
+            index += 2
+            continue
+        if (
+            source[index] == "$"
+            and not _is_escaped(source, index)
+            and not source.startswith("$$", index)
+            and index + 1 < len(source)
+            and not source[index + 1].isspace()
+        ):
+            close = _find_latex_close(source, index + 1, "$", inline=True)
+            if close >= 0 and not source[close - 1].isspace():
+                return (index, index + 1, close, close + 1, False)
+        index += 1
+    return None
+
+
+def _find_latex_close(source: str, index: int, close: str, *, inline: bool) -> int:
+    while index < len(source):
+        found = source.find(close, index)
+        if found < 0:
+            return -1
+        if inline and "\n" in source[index:found]:
+            return -1
+        if _is_escaped(source, found):
+            index = found + len(close)
+            continue
+        if close == "$" and source.startswith("$$", found):
+            index = found + 2
+            continue
+        return found
+    return -1
+
+
+def _is_escaped(source: str, index: int) -> bool:
+    slash_count = 0
+    cursor = index - 1
+    while cursor >= 0 and source[cursor] == "\\":
+        slash_count += 1
+        cursor -= 1
+    return slash_count % 2 == 1
+
+
+def _latex_math_image_html(expression: str, *, display: bool, original: str) -> str:
+    import base64
+    import html
+    import io
+
+    if not expression:
+        return html.escape(original)
+    try:
+        from matplotlib.mathtext import math_to_image
+
+        buffer = io.BytesIO()
+        math_to_image(f"${expression}$", buffer, format="png", dpi=144)
+    except Exception:
+        return html.escape(original)
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    alt = html.escape(expression, quote=True)
+    style = "vertical-align: middle;"
+    image = f'<img alt="{alt}" src="data:image/png;base64,{encoded}" style="{style}">'
+    if display:
+        return f'\n\n<p align="center">{image}</p>\n\n'
+    return image
+
+
+def _render_markdown_latex_html(source: str) -> str | None:
+    placeholders: list[tuple[str, str]] = []
+
+    def placeholder_renderer(expression: str, *, display: bool, original: str) -> str:
+        token = f"PYXCYBSIMLATEXMATH{len(placeholders):04d}"
+        placeholders.append(
+            (token, _latex_math_image_html(expression, display=display, original=original))
+        )
+        return f"\n\n{token}\n\n" if display else token
+
+    markdown_source = _render_latex_math_source(source, placeholder_renderer)
+    if not placeholders:
+        return None
+
+    from PySide6.QtGui import QTextDocument
+
+    document = QTextDocument()
+    if hasattr(document, "setMarkdown"):
+        document.setMarkdown(markdown_source)
+        html_source = document.toHtml()
+    else:
+        html_source = _render_markdown_preview(markdown_source)
+    for token, replacement in placeholders:
+        html_source = html_source.replace(token, replacement)
+    return html_source
+
+
 def _set_markdown_preview(preview: Any, source: str) -> None:
+    html_source = _render_markdown_latex_html(source)
+    if html_source is not None:
+        preview.setHtml(html_source)
+        return
     if hasattr(preview, "setMarkdown"):
         preview.setMarkdown(source)
         return

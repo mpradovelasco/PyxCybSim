@@ -2432,7 +2432,7 @@ Exclusions:
 Phase 5D.4 implementation record (2026-07-01):
 
 - Implemented notebook editor ergonomics in the Qt layer only. Markdown cells now default to rendered preview, with source shown when entering edit mode. The notebook starts in document/command mode so cell editors do not retain scroll focus; `Esc` returns to command mode and `Enter` enters edit mode for the selected cell.
-- Added project-local Workbench configuration reader `gui/pyxcybsim_workbench/services/workbench_config_service.py` for `.pyxcybsim/config.json`. Notebook cell width defaults to 88 characters and honors `{"notebook": {"cell_width_chars": <int>}}` within a bounded UI-only range. No config file is generated automatically.
+- Added project-local Workbench configuration reader `gui/pyxcybsim_workbench/services/workbench_config_service.py` for `.pyxcybsim/config.json`. Notebook cell width defaults to 88 characters and honors `{"notebook": {"cell_width_chars": <int>}}` within a bounded UI-only range.
 - Reorganized the notebook action toolbar into a compact `notebook_action_toolbar`: visible actions are Run All, Run Below, Run Above, Restart, Interrupt, and Capture All; less common actions are available under `...`. Added Split Cell support through notebook JSON document helpers, clearing split code-cell outputs/execution counts without executing code.
 - Added notebook shortcuts in the editor: `Ctrl+Enter`/`Ctrl+Return` Run Cell, `Shift+Enter`/`Shift+Return` Run Cell and Advance, `Esc` command mode, and `Enter` edit mode when the scroll/document surface has focus.
 - Added `Experiment > Notebook` submenu with notebook action entries that delegate to the active notebook widget when a matching safe button is available. Added an `Edit` menu immediately after `File` with Undo, Redo, Cut, Copy, Paste, Select All, and disabled Find/Replace/Find Next/Find Previous actions carrying precise tooltips.
@@ -2451,6 +2451,81 @@ Phase 5D.4 implementation record (2026-07-01):
   - `git diff --check` passed, exit 0.
 - Manual UX acceptance: pending. Human validation should confirm rendered Markdown default/source edit toggle, natural document scrolling/command mode, `Esc`/`Enter` behavior, `Ctrl+Enter` and `Shift+Enter` behavior, compact toolbar/menu actions, Split Cell, `.pyxcybsim/config.json` width behavior, top-level Capture All versus per-cell Capture, Monitor notebook/cell selectors and session-local/export wording, Edit menu presence/tooltips, and no regressions in 5D.3 asynchronous execution.
 - Remaining blocker before Phase 5E: manual UX acceptance of Phase 5D.4. Do not proceed to Phase 5E until accepted or explicitly deferred and recorded.
+
+Phase 5D.4 manual-validation follow-up, 2026-07-02:
+
+- Manual findings: `.pyxcybsim/config.json` did not exist in the project root and notebook width did not appear constrained to the 88-character default; notebook shortcuts did not appear to respond; capturing a second notebook replaced the previously captured notebook in Monitor; cell block height could not be resized by mouse; the notebook cell-index pane could not be narrowed enough and appeared to close/collapse when dragged too far.
+- Classification: Workbench GUI/tooling ergonomics and session-state defects within Phase 5D.4. No scientific/runtime, notebook execution protocol, dataset/metric, parser/lowering, Modelica/FMU, R/PKNCA, or LLM semantics were changed.
+- Fixes:
+  - Added default `.pyxcybsim/config.json` with `notebook.cell_width_chars = 88`, and added `ensure_workbench_config(...)` so missing project-local config is created safely before notebook UI config is loaded.
+  - Tightened notebook width application by using the configured character width for cell block maximum width and centered/max-width cell layout instead of allowing all cells to stretch with the window.
+  - Stored `QShortcut` objects in notebook editor state and set `WidgetWithChildrenShortcut` context for run/advance/Esc shortcuts so Python garbage collection does not drop them after widget construction.
+  - Changed Monitor notebook-output capture from replacement to session accumulation. Capturing a new notebook keeps previous notebook captures selectable; recapturing a cell replaces that cell's previous captured outputs.
+  - Added a draggable per-cell vertical resize handle (`notebook_cell_resize_handle`) that adjusts the cell block minimum height.
+  - Lowered the notebook cell-index pane minimum width and made the notebook splitter non-collapsible so the index pane can be narrowed without disappearing.
+- Files changed in this follow-up: `.pyxcybsim/config.json`, this backlog, `gui/pyxcybsim_workbench/services/workbench_config_service.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`, `tests/gui/test_workbench_import_smoke.py`, and `tests/gui/test_workbench_monitor_workspace.py`.
+- Validation after fix:
+  - Non-escalated Conda test command failed with the known Windows sandbox `conda.exe` access-denied condition; managed-escalation rerun used the same command.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py` passed, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_document_service.py__084137.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py` passed, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_kernel_service.py_te_084224.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py` passed, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_tests_gui_084320.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed, exit 0.
+- Manual UX acceptance remains pending: repeat manual checks for config file presence/width, shortcuts, accumulated Monitor notebook captures, cell height resizing, and narrowing the cell-index pane without collapse.
+
+Phase 5D.4 manual-validation follow-up 2, 2026-07-02:
+
+- Manual findings: `Esc` still left the active cell consuming wheel scroll, so the notebook did not reliably return to document-scroll/command mode. Monitor notebook selectors worked, but the session-local capture policy label consumed horizontal space in the selector row.
+- Classification: Workbench GUI/tooling ergonomics and Monitor layout polish within Phase 5D.4. No scientific/runtime, notebook execution protocol, dataset/metric, parser/lowering, Modelica/FMU, R/PKNCA, LLM, or export-format semantics were changed.
+- Fixes:
+  - Added a notebook cell editor event filter that handles `Esc` at the cell editor/viewport level, clears editor focus, returns to command mode, and routes wheel events over cell editors/previews to the notebook scroll area while command mode is active.
+  - Removed the session-local policy label from the Monitor notebook selector row and moved the message to the beginning of the captured-output Overview text.
+- Validation after fix:
+  - Non-escalated Conda test command failed with the known Windows sandbox `conda.exe` access-denied condition; managed-escalation rerun used the same command.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py` passed, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_monitor_workspace.py_090109.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py` passed, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_document_service.py__090201.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py` passed, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_tests_gui_090211.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed, exit 0.
+  - `git diff --check` passed, exit 0.
+- Manual UX acceptance remains pending: repeat manual checks for `Esc` leaving edit mode, notebook-level wheel scrolling after `Esc`, and Monitor selector width with the session-local policy visible in Overview.
+
+Phase 5D.4 manual-validation follow-up 3, 2026-07-02:
+
+- Manual finding: Markdown preview did not understand LaTeX/math notation in notebook Markdown cells.
+- Classification: Workbench GUI/tooling Markdown preview defect within Phase 5D.4. No notebook execution, kernel protocol, scientific/runtime, dataset/metric, parser/lowering, Modelica/FMU, R/PKNCA, LLM, or generated artifact semantics were changed.
+- Fixes:
+  - Added a local Markdown preview preprocessing path for LaTeX math delimiters `$...$`, `$$...$$`, `\(...\)`, and `\[...\]` outside fenced code blocks.
+  - Rendered detected formulas through Matplotlib MathText, which is already a base project dependency, to embedded PNG images in the `QTextBrowser` preview. No dependency was added and `pyproject.toml`/`om_env.yml` were not changed.
+  - Preserved Qt native Markdown rendering by converting Markdown to HTML with safe placeholders first, then replacing placeholders with formula images. Invalid or unsupported MathText formulas fall back to legible source text instead of breaking notebook preview.
+- Validation after fix:
+  - Non-escalated Conda test command failed with the known Windows sandbox `conda.exe` access-denied condition; managed-escalation rerun used the same command.
+  - `conda run --no-capture-output -n om_env python -c 'from matplotlib.mathtext import math_to_image; import io; b=io.BytesIO(); math_to_image("$E=mc^2$", b, format="png", dpi=144); print(len(b.getvalue()))'` passed, exit 0.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py` passed, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_091350.log`.
+  - A first parallel expanded validation attempt failed because two `run_tests.py` commands shared `.pytest_tmp`; this was classified as an environment/test-harness collision, not a project-code regression. The generated `.pytest_tmp` directory was removed after verifying it was inside the workspace.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py` passed on serial rerun, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_document_service.py__091619.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py` passed on serial rerun, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_tests_gui_091705.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed, exit 0.
+- Manual UX acceptance remains pending: confirm common inline and display notebook Markdown formulas render acceptably and that non-math Markdown preview behavior remains acceptable.
+
+Phase 5D.4 manual-validation follow-up 4, 2026-07-02:
+
+- Manual findings: clicking a cell in the notebook index moved selection/cursor state but did not reveal the corresponding cell in the notebook view; after `Enter` or clicking a cell, wheel scroll could remain at notebook/document level instead of moving inside the active cell editor.
+- Classification: Workbench GUI/tooling notebook navigation, focus, and scroll ergonomics within Phase 5D.4. No notebook execution, kernel protocol, scientific/runtime, dataset/metric, parser/lowering, Modelica/FMU, R/PKNCA, LLM, or generated artifact semantics were changed.
+- Fixes:
+  - Added explicit reveal behavior for notebook cell selection using the notebook scroll area so index navigation scrolls the selected cell into view.
+  - Added explicit `Enter` handling through the notebook scroll-area event filter, so command mode enters edit mode reliably even when `QShortcut` focus routing is inconsistent.
+  - Changed direct clicks on cell blocks and Markdown previews to enter edit mode for the clicked cell, aligning focus state with subsequent wheel scrolling.
+  - Stabilized lightweight syntax highlighting by avoiding empty highlighters and detaching active highlighters from documents when editors are destroyed, after expanded GUI validation exposed a Qt highlighter teardown crash.
+- Validation after fix:
+  - Non-escalated Conda test command failed with the known Windows sandbox `conda.exe` access-denied condition; managed-escalation rerun used the same command.
+  - First focused rerun failed, exit 1, because `QTimer` was imported in the wrong Qt scope after adding delayed cell reveal; corrected before proceeding.
+  - Second focused rerun failed, exit 1, because `Enter` through `QShortcut` did not reliably switch to edit mode in the offscreen test path; corrected by handling `Enter` in the notebook scroll-area event filter.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py` passed, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_092623.log`.
+  - First expanded GUI rerun executed the tests but exited with a Qt `QSyntaxHighlighter.highlightBlock` teardown crash; this was classified as GUI highlighter lifecycle instability and fixed locally without changing scientific/runtime behavior.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py` passed after highlighter stabilization, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_document_service.py__092830.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py` passed, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_tests_gui_092934.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed, exit 0.
+  - `git diff --check` passed, exit 0.
+- Manual UX acceptance remains pending: confirm index clicks reveal selected cells, `Enter` enters cell edit mode, clicks on code/Markdown cells place focus into the active cell, and wheel scroll is routed to the active editor while editing and to the notebook after `Esc`.
 
 Ready-to-use Phase 5D.4 prompt:
 

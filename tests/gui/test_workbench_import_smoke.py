@@ -609,7 +609,17 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QListWidget, QPushButton, QPlainTextEdit, QScrollArea, QTabWidget
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import (
+        QFrame,
+        QListWidget,
+        QPushButton,
+        QPlainTextEdit,
+        QScrollArea,
+        QSplitter,
+        QTabWidget,
+    )
 
     from gui.pyxcybsim_workbench.widgets.source_editor import (
         create_source_editor_widget,
@@ -627,16 +637,37 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     cell_list = widget.findChild(QListWidget, "notebook_cell_list")
     cell_scroll = widget.findChild(QScrollArea, "notebook_cell_scroll_area")
     cell_editor = widget.findChild(QPlainTextEdit, "notebook_cell_source_editor")
+    splitter = widget.findChild(QSplitter, "notebook_editor_splitter")
+    resize_handle = widget.findChild(QFrame, "notebook_cell_resize_handle")
     save = widget.findChild(QPushButton, "source_editor_save")
 
     assert widget.property("notebook_editable")
+    assert Path(str(widget.property("workbench_config_path"))).exists()
+    assert widget.property("notebook_cell_width_chars") == 88
+    assert int(widget.property("notebook_shortcut_count")) >= 6
+    assert widget.property("notebook_command_mode") is True
     assert cell_list is not None
     assert cell_list.count() == 1
+    assert cell_list.minimumWidth() <= 48
     assert cell_scroll is not None
+    assert splitter is not None
+    assert not splitter.childrenCollapsible()
     assert cell_editor is not None
+    assert resize_handle is not None
     assert save is not None
     assert widget.property("last_python_execution_output") is None
     assert widget.property("notebook_kernel_status") == "not started"
+    cell_editor.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    cell_editor.setReadOnly(False)
+    QTest.keyClick(cell_editor, Qt.Key.Key_Escape)
+    assert widget.property("notebook_command_mode") is True
+    assert widget.property("notebook_editing_cell_index") == -1
+    assert cell_editor.focusPolicy() == Qt.FocusPolicy.NoFocus
+    cell_scroll.setFocus()
+    QTest.keyClick(cell_scroll, Qt.Key.Key_Return)
+    assert widget.property("notebook_command_mode") is False
+    assert widget.property("notebook_editing_cell_index") == 0
+    assert cell_editor.focusPolicy() == Qt.FocusPolicy.StrongFocus
     cell_editor.setPlainText("print(2)\n")
     assert widget.property("document_dirty")
     save.click()
@@ -672,7 +703,11 @@ def test_source_editor_renders_saved_notebook_outputs_and_markdown(
                     {
                         "cell_type": "markdown",
                         "metadata": {},
-                        "source": ["# Analysis\n\nSome **markdown**.\n"],
+                        "source": [
+                            "# Analysis\n\n"
+                            "Some **markdown** with $E=mc^2$.\n\n"
+                            "$$\\int_0^1 x^2 dx$$\n"
+                        ],
                     },
                     {
                         "cell_type": "code",
@@ -707,6 +742,7 @@ def test_source_editor_renders_saved_notebook_outputs_and_markdown(
     assert markdown is not None
     assert not markdown.isHidden()
     assert "Analysis" in markdown.toPlainText()
+    assert "data:image/png;base64" in markdown.toHtml()
     assert markdown_source is not None
     assert markdown_source.isHidden()
     assert output is not None
@@ -753,7 +789,7 @@ def test_notebook_run_cell_control_requires_advanced_mode(
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QLabel, QListWidget, QPushButton, QPlainTextEdit
+    from PySide6.QtWidgets import QLabel, QListWidget, QPushButton, QPlainTextEdit, QScrollArea
 
     from gui.pyxcybsim_workbench.widgets.source_editor import (
         create_source_editor_widget,
@@ -794,11 +830,13 @@ def test_notebook_run_cell_control_requires_advanced_mode(
     )
     widget = create_source_editor_widget(plan_source_editor(notebook))
     cell_list = widget.findChild(QListWidget, "notebook_cell_list")
+    cell_scroll = widget.findChild(QScrollArea, "notebook_cell_scroll_area")
     run = widget.findChild(QPushButton, "notebook_run_cell")
     capture = widget.findChild(QPushButton, "notebook_capture_outputs")
     save_status = widget.findChild(QLabel, "source_editor_save_status")
 
     assert cell_list is not None
+    assert cell_scroll is not None
     assert run is not None
     assert capture is not None
     assert save_status is not None
@@ -814,6 +852,7 @@ def test_notebook_run_cell_control_requires_advanced_mode(
     assert widget.property("last_python_execution_ok")
     cell_list.setCurrentRow(1)
     assert _process_qt_until(lambda: cell_list.currentRow() == 1)
+    assert _process_qt_until(lambda: widget.property("notebook_last_revealed_cell_index") == 1)
     run.click()
     assert widget.property("last_python_execution_ok")
     assert "markdown must not run" not in str(widget.property("last_python_execution_output"))

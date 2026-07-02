@@ -211,7 +211,15 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
 
     from PySide6.QtCore import QBuffer, QIODevice
     from PySide6.QtGui import QImage
-    from PySide6.QtWidgets import QLabel, QPushButton, QComboBox, QScrollArea, QTabWidget, QWidget
+    from PySide6.QtWidgets import (
+        QLabel,
+        QPushButton,
+        QComboBox,
+        QPlainTextEdit,
+        QScrollArea,
+        QTabWidget,
+        QWidget,
+    )
 
     from gui.pyxcybsim_workbench.services.monitor_capture_service import NotebookOutputCapture
     from gui.pyxcybsim_workbench.widgets.monitor_workspace import (
@@ -262,6 +270,7 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     assert tabs is not None
     assert controls is not None
     assert not controls.isHidden()
+    assert workspace.findChild(QLabel, "monitor_notebook_capture_policy") is None
     assert notebook_selector is not None
     assert notebook_selector.count() == 1
     assert notebook_selector.currentData() == "analysis.ipynb"
@@ -275,9 +284,36 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
         "Provenance",
     ]
     assert workspace.property("last_notebook_output_capture_count") == 2
+    assert workspace.property("last_notebook_output_session_capture_count") == 2
+    assert isinstance(tabs.widget(0), QPlainTextEdit)
+    assert tabs.widget(0).toPlainText().startswith(
+        "Storage: session-local captures; export explicitly to persist."
+    )
     assert isinstance(tabs.widget(1), QScrollArea)
     assert tabs.widget(1).objectName() == "monitor_notebook_outputs_scroll"
     assert tabs.widget(2).findChild(QLabel, "monitor_notebook_plot_image") is not None
+    populate_monitor_with_notebook_outputs(
+        workspace,
+        (
+            NotebookOutputCapture(
+                notebook_path=Path("second.ipynb"),
+                cell_index=0,
+                output_index=0,
+                output_type="stream",
+                mime_type="text/plain",
+                text="second\n",
+                label="second cell 1 output 1",
+                timestamp="2026-07-01T00:01:00+00:00",
+                execution_count=1,
+            ),
+        ),
+    )
+    assert workspace.property("last_notebook_output_capture_count") == 1
+    assert workspace.property("last_notebook_output_session_capture_count") == 3
+    assert notebook_selector.count() == 2
+    assert notebook_selector.currentData() == "second.ipynb"
+    notebook_selector.setCurrentIndex(0)
+    assert notebook_selector.currentData() == "analysis.ipynb"
     save_artifacts = workspace.findChild(QPushButton, "monitor_save_artifacts")
     assert save_artifacts is not None
     assert save_artifacts.isEnabled()

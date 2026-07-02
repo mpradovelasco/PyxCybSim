@@ -82,8 +82,12 @@ def apply_syntax_highlighting(editor: Any, path: str | Path) -> str:
 
     kind = _syntax_kind(path)
     rules = _rules_for_kind(kind, QRegularExpression, QTextCharFormat, QColor, QFont)
+    if not rules:
+        editor.setProperty("syntax_highlighting", kind)
+        return kind
     highlighter = PatternHighlighter(editor.document(), rules)
     editor._workbench_syntax_highlighter = highlighter
+    editor.destroyed.connect(lambda *_args, target=highlighter: target.setDocument(None))
     editor.setProperty("syntax_highlighting", kind)
     return kind
 

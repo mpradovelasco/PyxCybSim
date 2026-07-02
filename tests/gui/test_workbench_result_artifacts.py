@@ -184,3 +184,27 @@ def test_result_artifact_export_supports_category_formats(tmp_path) -> None:
     assert any(path.suffix == ".xlsx" for path in export.written_paths)
     assert any(path.suffix == ".mat" for path in export.written_paths)
     assert any(path.name == "manifest.json" for path in export.written_paths)
+
+
+def test_result_artifact_export_treats_mapping_artifacts_as_tables(tmp_path) -> None:
+    result = SimpleNamespace(
+        spec=SimpleNamespace(name="WorkbenchMappingExport"),
+        dataset_artifacts={"observations": {"TIME": [0, 1], "VALUE": [2.0, 3.0]}},
+        metric_artifacts={},
+        summary_artifacts={},
+        datasets={},
+        metrics={},
+        provenance={"execution_backend": "test"},
+        outcomes=(),
+        materialized_cases=(),
+    )
+
+    export = write_experiment_result_artifacts(
+        result,
+        output_dir=tmp_path / "mapping_exports",
+        dataset_format="xlsx",
+    )
+
+    assert export.ok
+    assert any(path.suffix == ".xlsx" for path in export.written_paths)
+    assert not any(path.suffix == ".txt" for path in export.written_paths)

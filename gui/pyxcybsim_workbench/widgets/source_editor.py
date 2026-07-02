@@ -591,6 +591,7 @@ def set_source_execution_controls_enabled(widget: Any, enabled: bool) -> None:
         "notebook_interrupt_kernel",
         "notebook_clear_outputs",
         "notebook_capture_outputs",
+        "notebook_split_cell",
         "notebook_cell_run",
         "notebook_cell_clear_output",
         "notebook_cell_capture_output",
@@ -598,6 +599,7 @@ def set_source_execution_controls_enabled(widget: Any, enabled: bool) -> None:
     kernel_required_buttons = notebook_buttons - {
         "notebook_clear_outputs",
         "notebook_capture_outputs",
+        "notebook_split_cell",
         "notebook_cell_clear_output",
         "notebook_cell_capture_output",
     }
@@ -636,7 +638,7 @@ def _add_notebook_editor(
     save_status: Any,
 ) -> None:
     from PySide6.QtCore import QObject, QThread, Qt, Slot
-    from PySide6.QtGui import QColor
+    from PySide6.QtGui import QAction, QColor, QFontMetrics, QKeySequence, QShortcut
     from PySide6.QtWidgets import (
         QAbstractItemView,
         QFrame,
@@ -644,17 +646,20 @@ def _add_notebook_editor(
         QLabel,
         QListWidget,
         QListWidgetItem,
+        QMenu,
         QPlainTextEdit,
         QPushButton,
         QScrollArea,
         QSplitter,
         QTextBrowser,
+        QToolButton,
         QVBoxLayout,
         QWidget,
     )
 
     from ..services.notebook_document_service import load_notebook_document
     from ..services.notebook_kernel_service import check_notebook_kernel_dependencies
+    from ..services.workbench_config_service import find_project_root_for_config, load_workbench_config
 
     splitter = QSplitter(Qt.Orientation.Horizontal)
     splitter.setObjectName("notebook_editor_splitter")
@@ -671,32 +676,72 @@ def _add_notebook_editor(
     cell_scroll.setObjectName("notebook_cell_scroll_area")
     cell_scroll.setWidgetResizable(True)
     cell_scroll.setWidget(cell_container)
-    toolbar = QHBoxLayout()
-    toolbar.setSpacing(6)
+    toolbar_frame = QFrame()
+    toolbar_frame.setObjectName("notebook_action_toolbar")
+    toolbar = QHBoxLayout(toolbar_frame)
+    toolbar.setContentsMargins(4, 4, 4, 4)
+    toolbar.setSpacing(4)
     notebook_buttons: dict[str, QPushButton] = {}
-    for text, object_name, tooltip in (
-        ("Run Cell", "notebook_run_cell", "Run the current code cell."),
-        ("Run Selected", "notebook_run_selected_cells", "Run selected code cells in order."),
-        ("Run Above", "notebook_run_above", "Run code cells above the current cell."),
-        ("Run Below", "notebook_run_below", "Run code cells below the current cell."),
+    notebook_menu_actions: dict[str, QAction] = {}
+    visible_actions = (
         ("Run All", "notebook_run_all", "Run all code cells in order."),
+        ("Run Below", "notebook_run_below", "Run code cells below the current cell."),
+        ("Run Above", "notebook_run_above", "Run code cells above the current cell."),
         ("Restart", "notebook_restart_kernel", "Restart the notebook kernel."),
         ("Interrupt", "notebook_interrupt_kernel", "Interrupt the notebook kernel."),
+        ("Capture All", "notebook_capture_outputs", "Capture all notebook outputs to Monitor."),
+    )
+    more_actions = (
+        ("Run Cell", "notebook_run_cell", "Run the current code cell."),
+        ("Run Selected", "notebook_run_selected_cells", "Run selected code cells in order."),
         ("Clear Outputs", "notebook_clear_outputs", "Clear notebook code-cell outputs."),
-        ("Capture Outputs", "notebook_capture_outputs", "Capture selected/current cell outputs to Monitor."),
-    ):
-        button = QPushButton(text)
+        ("Split Cell", "notebook_split_cell", "Split the current cell at the cursor."),
+    )
+
+    def make_notebook_button(text: str, object_name: str, tooltip: str) -> QPushButton:
+        button = QPushButton(text, toolbar_frame)
         button.setObjectName(object_name)
         button.setEnabled(False)
         button.setToolTip(f"Advanced mode only. {tooltip}")
         notebook_buttons[object_name] = button
+        return button
+
+    for text, object_name, tooltip in visible_actions:
+        button = make_notebook_button(text, object_name, tooltip)
         toolbar.addWidget(button, 0)
+    more_button = QToolButton()
+    more_button.setObjectName("notebook_more_actions")
+    more_button.setText("...")
+    more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    more_menu = QMenu(more_button)
+    more_menu.setObjectName("notebook_more_actions_menu")
+    for text, object_name, tooltip in more_actions:
+        button = make_notebook_button(text, object_name, tooltip)
+        button.setVisible(False)
+        action = QAction(text, more_menu)
+        action.setObjectName(f"action_{object_name}")
+        action.setToolTip(tooltip)
+        action.triggered.connect(
+            lambda _checked=False, target_button=button: (
+                target_button.click() if target_button.isEnabled() else None
+            )
+        )
+        more_menu.addAction(action)
+        notebook_menu_actions[object_name] = action
+    more_button.setMenu(more_menu)
+    toolbar.addWidget(more_button, 0)
     kernel_label = QLabel("Kernel: not started")
     kernel_label.setObjectName("notebook_kernel_status")
     kernel_label.setWordWrap(False)
     toolbar.addWidget(kernel_label, 1)
-    layout.addLayout(toolbar)
+    layout.addWidget(toolbar_frame)
     dependency_status = check_notebook_kernel_dependencies()
+    project_root_for_config = find_project_root_for_config(plan.path)
+    workbench_config = load_workbench_config(project_root_for_config)
+    notebook_cell_width_chars = workbench_config.notebook.cell_width_chars
+    parent.setProperty("workbench_config_path", str(workbench_config.config_path or ""))
+    parent.setProperty("workbench_config_loaded", workbench_config.loaded)
+    parent.setProperty("notebook_cell_width_chars", notebook_cell_width_chars)
     parent.setProperty("notebook_kernel_available", dependency_status.available)
     parent.setProperty("notebook_kernel_message", dependency_status.message)
     parent.setProperty("notebook_kernel_status", "not started")
@@ -722,6 +767,8 @@ def _add_notebook_editor(
     state: dict[str, Any] = {
         "document": document,
         "current_index": -1,
+        "editing_cell_index": -1,
+        "command_mode": True,
         "loading": False,
         "kernel_session": None,
         "cell_editors": {},
@@ -735,18 +782,23 @@ def _add_notebook_editor(
         "closing": False,
     }
     parent.setProperty("notebook_cell_count", len(document.cells))
-    for cell in document.cells:
-        item = QListWidgetItem()
-        if cell.cell_type == "code":
-            item.setForeground(QColor("#1d4ed8"))
-            item.setBackground(QColor("#eff6ff"))
-        elif cell.cell_type == "markdown":
-            item.setForeground(QColor("#047857"))
-            item.setBackground(QColor("#ecfdf5"))
-        else:
-            item.setForeground(QColor("#475569"))
-        cell_list.addItem(item)
-    _refresh_notebook_cell_labels(cell_list, document)
+
+    def rebuild_cell_list() -> None:
+        cell_list.clear()
+        for cell in state["document"].cells:
+            item = QListWidgetItem()
+            if cell.cell_type == "code":
+                item.setForeground(QColor("#1d4ed8"))
+                item.setBackground(QColor("#eff6ff"))
+            elif cell.cell_type == "markdown":
+                item.setForeground(QColor("#047857"))
+                item.setBackground(QColor("#ecfdf5"))
+            else:
+                item.setForeground(QColor("#475569"))
+            cell_list.addItem(item)
+        _refresh_notebook_cell_labels(cell_list, state["document"])
+
+    rebuild_cell_list()
     splitter.addWidget(cell_list)
     splitter.addWidget(cell_scroll)
     splitter.setSizes([180, 620])
@@ -792,6 +844,53 @@ def _add_notebook_editor(
         if output_area is not None:
             _render_notebook_outputs(output_area, cell)
 
+    def notebook_cell_max_width() -> int:
+        char_width = max(7, QFontMetrics(parent.font()).horizontalAdvance("M"))
+        return max(520, (char_width * int(notebook_cell_width_chars)) + 96)
+
+    def set_cell_editor_mode(index: int, *, editing: bool) -> None:
+        editor = state["cell_editors"].get(index)
+        if editor is None:
+            return
+        cell = state["document"].cells[index]
+        preview = state["markdown_previews"].get(index)
+        editor.setReadOnly(not editing)
+        editor.setFocusPolicy(
+            Qt.FocusPolicy.StrongFocus if editing else Qt.FocusPolicy.NoFocus
+        )
+        if cell.cell_type == "markdown":
+            editor.setVisible(editing)
+            if preview is not None:
+                preview.setVisible(not editing)
+        else:
+            editor.setVisible(True)
+
+    def enter_command_mode() -> None:
+        if not state["loading"]:
+            commit_all_cells()
+        state["command_mode"] = True
+        state["editing_cell_index"] = -1
+        parent.setProperty("notebook_command_mode", True)
+        parent.setProperty("notebook_editing_cell_index", -1)
+        for index in sorted(state["cell_editors"]):
+            set_cell_editor_mode(index, editing=False)
+        cell_scroll.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def enter_edit_mode(index: int | None = None) -> None:
+        target = int(state["current_index"] if index is None else index)
+        if target < 0 or target >= len(state["document"].cells):
+            return
+        select_cell(target)
+        state["command_mode"] = False
+        state["editing_cell_index"] = target
+        parent.setProperty("notebook_command_mode", False)
+        parent.setProperty("notebook_editing_cell_index", target)
+        for cell_index in sorted(state["cell_editors"]):
+            set_cell_editor_mode(cell_index, editing=cell_index == target)
+        editor = state["cell_editors"].get(target)
+        if editor is not None:
+            editor.setFocus(Qt.FocusReason.OtherFocusReason)
+
     def select_cell(index: int, *, from_list: bool = False) -> None:
         if index < 0 or index >= len(state["document"].cells):
             return
@@ -810,6 +909,7 @@ def _add_notebook_editor(
         block = QFrame()
         block.setObjectName("notebook_cell_block")
         block.setProperty("cell_index", index)
+        block.setMaximumWidth(notebook_cell_max_width())
         block.setFrameShape(QFrame.Shape.StyledPanel)
         block_layout = QVBoxLayout(block)
         block_layout.setContentsMargins(6, 6, 6, 6)
@@ -840,6 +940,7 @@ def _add_notebook_editor(
         editor.setProperty("source_path", str(plan.path))
         editor.setPlainText(cell.source)
         editor.setReadOnly(False)
+        editor.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         apply_syntax_highlighting(editor, "notebook_cell.py" if cell.cell_type == "code" else "notebook_cell.md")
         block_layout.addWidget(editor)
         preview = None
@@ -850,6 +951,7 @@ def _add_notebook_editor(
             preview.setOpenExternalLinks(False)
             _set_markdown_preview(preview, cell.source)
             block_layout.addWidget(preview)
+            editor.setVisible(False)
         output_area = QWidget()
         output_area.setObjectName("notebook_cell_output_area")
         output_area.setProperty("cell_index", index)
@@ -867,7 +969,18 @@ def _add_notebook_editor(
         run_button.clicked.connect(lambda _checked=False, target_index=index: run_cell_indexes([target_index], action_label="Run Cell"))
         clear_button.clicked.connect(lambda _checked=False, target_index=index: clear_outputs(indexes=[target_index]))
         capture_button.clicked.connect(lambda _checked=False, target_index=index: capture_outputs([target_index]))
-        block.mousePressEvent = lambda _event, target_index=index: select_cell(target_index)
+        def block_mouse_press(_event: Any, target_index: int = index) -> None:
+            select_cell(target_index)
+
+        original_editor_mouse_press = editor.mousePressEvent
+
+        def editor_mouse_press(event: Any, target_index: int = index) -> None:
+            if bool(state.get("command_mode")) or int(state.get("editing_cell_index", -1)) != target_index:
+                enter_edit_mode(target_index)
+            original_editor_mouse_press(event)
+
+        editor.mousePressEvent = editor_mouse_press
+        block.mousePressEvent = block_mouse_press
         return block
 
     def rebuild_cells() -> None:
@@ -884,6 +997,7 @@ def _add_notebook_editor(
         cell_layout.addStretch(1)
         if state["document"].cells:
             select_cell(max(0, min(int(state["current_index"]), len(state["document"].cells) - 1)))
+        enter_command_mode()
 
     def on_cell_text_changed(index: int) -> None:
         if state["loading"]:
@@ -923,6 +1037,7 @@ def _add_notebook_editor(
             "notebook_restart_kernel",
             "notebook_clear_outputs",
             "notebook_capture_outputs",
+            "notebook_split_cell",
             "notebook_cell_clear_output",
             "notebook_cell_capture_output",
         }
@@ -952,8 +1067,11 @@ def _add_notebook_editor(
                     button.setToolTip("Wait for the active notebook execution to finish.")
         if not active:
             set_source_execution_controls_enabled(parent, advanced_enabled)
+        for object_name, action in notebook_menu_actions.items():
+            button = notebook_buttons.get(object_name)
+            action.setEnabled(False if button is None else button.isEnabled())
         if message:
-            save_status.setText(message)
+            parent.setProperty("notebook_execution_status_message", message)
 
     def kernel_disabled_message() -> str | None:
         if bool(parent.property("python_execution_enabled")):
@@ -1027,9 +1145,11 @@ def _add_notebook_editor(
         try:
             save_notebook_document(state["document"])
         except OSError as exc:
+            save_status.setVisible(True)
             save_status.setText(f"Save failed: {exc}")
             return
         _mark_source_dirty(parent, False, save_button=save_button)
+        save_status.setVisible(True)
         save_status.setText(f"Saved {plan.path.name}.")
 
     def run_cell_indexes(indexes: list[int], *, action_label: str) -> None:
@@ -1059,6 +1179,7 @@ def _add_notebook_editor(
                 execution_text=f"{action_label} skipped: no code cells selected.",
                 diagnostics_text="",
                 status_label=save_status,
+                update_status_label=False,
             )
             return
         session = ensure_kernel_session(start=False)
@@ -1104,7 +1225,7 @@ def _add_notebook_editor(
             )
 
         def on_cell_started(index: int, label: str) -> None:
-            save_status.setText(f"{label} running.")
+            parent.setProperty("notebook_execution_status_message", f"{label} running.")
             _report_to_main_window_tab(parent, "Execution", f"{label} started.")
 
         def on_output_event(index: int, event: Any) -> None:
@@ -1147,6 +1268,7 @@ def _add_notebook_editor(
                     execution_text=execution_text,
                     diagnostics_text=diagnostics_text,
                     status_label=save_status,
+                    update_status_label=False,
                 )
             set_notebook_execution_active(False)
 
@@ -1214,6 +1336,14 @@ def _add_notebook_editor(
     def run_current_cell() -> None:
         run_cell_indexes([int(state["current_index"])], action_label="Run Cell")
 
+    def run_current_cell_and_advance() -> None:
+        current = int(state["current_index"])
+        run_cell_indexes([current], action_label="Run Cell")
+        next_index = current + 1
+        if next_index < len(state["document"].cells):
+            select_cell(next_index)
+            enter_command_mode()
+
     def run_selected_cells() -> None:
         run_cell_indexes(selected_indexes(), action_label="Run Selected")
 
@@ -1230,6 +1360,39 @@ def _add_notebook_editor(
 
     def run_all() -> None:
         run_cell_indexes(list(range(len(state["document"].cells))), action_label="Run All")
+
+    def split_current_cell() -> None:
+        commit_all_cells()
+        current = int(state["current_index"])
+        editor = state["cell_editors"].get(current)
+        if editor is None:
+            return
+        from ..services.notebook_document_service import split_notebook_cell
+
+        try:
+            state["document"] = split_notebook_cell(
+                state["document"],
+                index=current,
+                offset=editor.textCursor().position(),
+            )
+        except (IndexError, ValueError) as exc:
+            message = f"Split Cell failed: {exc}"
+            _record_python_execution(
+                parent,
+                ok=False,
+                message=message,
+                execution_text=message,
+                diagnostics_text=message,
+                status_label=save_status,
+            )
+            return
+        parent.setProperty("notebook_cell_count", len(state["document"].cells))
+        rebuild_cell_list()
+        _mark_source_dirty(parent, True, save_button=save_button)
+        state["current_index"] = min(current + 1, len(state["document"].cells) - 1)
+        rebuild_cells()
+        cell_list.setCurrentRow(int(state["current_index"]))
+        _report_to_main_window_tab(parent, "Messages", f"Notebook cell {current + 1} split.")
 
     def restart_kernel() -> None:
         if bool(parent.property("notebook_execution_active")):
@@ -1307,7 +1470,19 @@ def _add_notebook_editor(
     notebook_buttons["notebook_restart_kernel"].clicked.connect(lambda _checked=False: restart_kernel())
     notebook_buttons["notebook_interrupt_kernel"].clicked.connect(lambda _checked=False: interrupt_kernel())
     notebook_buttons["notebook_clear_outputs"].clicked.connect(lambda _checked=False: clear_outputs())
-    notebook_buttons["notebook_capture_outputs"].clicked.connect(lambda _checked=False: capture_outputs())
+    notebook_buttons["notebook_capture_outputs"].clicked.connect(
+        lambda _checked=False: capture_outputs(list(range(len(state["document"].cells))))
+    )
+    notebook_buttons["notebook_split_cell"].clicked.connect(lambda _checked=False: split_current_cell())
+    QShortcut(QKeySequence("Ctrl+Return"), parent).activated.connect(run_current_cell)
+    QShortcut(QKeySequence("Ctrl+Enter"), parent).activated.connect(run_current_cell)
+    QShortcut(QKeySequence("Shift+Return"), parent).activated.connect(run_current_cell_and_advance)
+    QShortcut(QKeySequence("Shift+Enter"), parent).activated.connect(run_current_cell_and_advance)
+    QShortcut(QKeySequence("Esc"), parent).activated.connect(enter_command_mode)
+    enter_shortcut = QShortcut(QKeySequence("Return"), cell_scroll)
+    enter_shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+    enter_shortcut.activated.connect(lambda: enter_edit_mode())
+    parent.setProperty("notebook_shortcuts_enabled", True)
     parent.destroyed.connect(lambda *_args: _shutdown_notebook_session(state))
     if document.cells:
         rebuild_cells()
@@ -1315,7 +1490,8 @@ def _add_notebook_editor(
     else:
         cell_layout.addWidget(QLabel("Notebook has no cells."))
         save_button.setEnabled(False)
-    save_status.setText("Ready. Kernel not started.")
+    save_status.setText("")
+    save_status.setVisible(False)
 
 
 def _refresh_notebook_cell_labels(cell_list: Any, document: Any) -> None:
@@ -1572,12 +1748,16 @@ def _record_python_execution(
     execution_text: str,
     diagnostics_text: str,
     status_label: Any,
+    update_status_label: bool = True,
 ) -> None:
     widget.setProperty("last_python_execution_ok", ok)
     widget.setProperty("last_python_execution_message", message)
     widget.setProperty("last_python_execution_output", execution_text)
     widget.setProperty("last_python_execution_diagnostics", diagnostics_text)
-    status_label.setText(message)
+    if update_status_label:
+        if hasattr(status_label, "setVisible"):
+            status_label.setVisible(True)
+        status_label.setText(message)
     _report_to_main_window_tab(widget, "Execution", execution_text)
     if diagnostics_text:
         _report_to_main_window_tab(widget, "Diagnostics", diagnostics_text)

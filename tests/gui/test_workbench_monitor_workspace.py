@@ -150,7 +150,6 @@ def test_monitor_workspace_populates_scrollable_result_tabs_and_export(
     workspace.setProperty("monitor_export_dataset_format", "xlsx")
     workspace.setProperty("monitor_export_metric_format", "mat")
     workspace.setProperty("monitor_export_summary_format", "csv")
-    workspace.setProperty("monitor_export_plot_format", "png")
 
     populate_monitor_with_execution_result(workspace, execution)
 
@@ -212,7 +211,7 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
 
     from PySide6.QtCore import QBuffer, QIODevice
     from PySide6.QtGui import QImage
-    from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea, QTabWidget
+    from PySide6.QtWidgets import QLabel, QPushButton, QComboBox, QScrollArea, QTabWidget, QWidget
 
     from gui.pyxcybsim_workbench.services.monitor_capture_service import NotebookOutputCapture
     from gui.pyxcybsim_workbench.widgets.monitor_workspace import (
@@ -257,7 +256,18 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     populate_monitor_with_notebook_outputs(workspace, captures)
 
     tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
+    controls = workspace.findChild(QWidget, "monitor_notebook_capture_controls")
+    notebook_selector = workspace.findChild(QComboBox, "monitor_notebook_selector")
+    cell_selector = workspace.findChild(QComboBox, "monitor_notebook_cell_selector")
     assert tabs is not None
+    assert controls is not None
+    assert not controls.isHidden()
+    assert notebook_selector is not None
+    assert notebook_selector.count() == 1
+    assert notebook_selector.currentData() == "analysis.ipynb"
+    assert cell_selector is not None
+    assert cell_selector.itemData(0) == -1
+    assert cell_selector.count() == 3
     assert [tabs.tabText(index) for index in range(tabs.count())] == [
         "Overview",
         "Notebook Outputs",
@@ -278,3 +288,4 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     assert any(path.name == "notebook_outputs_manifest.json" for path in export_dir.rglob("*.json"))
     assert any(path.suffix == ".txt" for path in export_dir.rglob("*.txt"))
     assert any(path.suffix == ".png" for path in export_dir.rglob("*.png"))
+    assert workspace.property("last_result_export_capture_count") == 2

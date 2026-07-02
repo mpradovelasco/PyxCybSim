@@ -24,7 +24,7 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     """Install shell-level menu actions and return them by stable key."""
 
     require_qt_runtime()
-    from PySide6.QtGui import QAction
+    from PySide6.QtGui import QAction, QKeySequence
 
     actions: dict[str, Any] = {}
 
@@ -84,6 +84,59 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     file_menu.addSeparator()
     quit_action = _add_action(actions, file_menu, window, key="exit", text="Exit")
     quit_action.triggered.connect(window.close)
+
+    edit_menu = window.menuBar().addMenu("&Edit")
+    edit_specs = (
+        ("undo", "Undo", QKeySequence.StandardKey.Undo, "undo"),
+        ("redo", "Redo", QKeySequence.StandardKey.Redo, "redo"),
+        ("cut", "Cut", QKeySequence.StandardKey.Cut, "cut"),
+        ("copy", "Copy", QKeySequence.StandardKey.Copy, "copy"),
+        ("paste", "Paste", QKeySequence.StandardKey.Paste, "paste"),
+        ("select_all", "Select All", QKeySequence.StandardKey.SelectAll, "selectAll"),
+    )
+    for key, text, standard_key, method_name in edit_specs:
+        action = _add_action(actions, edit_menu, window, key=key, text=text)
+        action.setShortcut(QKeySequence(standard_key))
+        action.triggered.connect(
+            lambda _checked=False, name=method_name: _trigger_focus_widget_method(name)
+        )
+    edit_menu.addSeparator()
+    for key, text, shortcut, tooltip in (
+        (
+            "find",
+            "Find",
+            QKeySequence.StandardKey.Find,
+            "Find is planned for the common editor command surface.",
+        ),
+        (
+            "replace",
+            "Replace",
+            QKeySequence.StandardKey.Replace,
+            "Replace is planned for the common editor command surface.",
+        ),
+        (
+            "find_next",
+            "Find Next",
+            QKeySequence.StandardKey.FindNext,
+            "Find Next is disabled until common Find is implemented.",
+        ),
+        (
+            "find_previous",
+            "Find Previous",
+            QKeySequence.StandardKey.FindPrevious,
+            "Find Previous is disabled until common Find is implemented.",
+        ),
+    ):
+        action = _add_action(
+            actions,
+            edit_menu,
+            window,
+            key=key,
+            text=text,
+            enabled=False,
+            tooltip=tooltip,
+        )
+        action.setShortcut(QKeySequence(shortcut))
 
     model_menu = window.menuBar().addMenu("&Model")
     new_model_spec_action = QAction("New Model Spec", window)
@@ -149,6 +202,39 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         text="Generate Notebook",
         tooltip="Deferred here: notebook generation is not triggered from this menu yet.",
     )
+    notebook_menu = experiment_menu.addMenu("Notebook")
+    notebook_menu.menuAction().setObjectName("menu_experiment_notebook")
+    for key, text, button_name, tooltip in (
+        ("notebook_menu_run_cell", "Run Cell", "notebook_run_cell", "Run the active notebook cell."),
+        ("notebook_menu_run_all", "Run All", "notebook_run_all", "Run all code cells."),
+        ("notebook_menu_run_below", "Run Cell and Below", "notebook_run_below", "Run cells below the active cell."),
+        ("notebook_menu_run_above", "Run Above Cell", "notebook_run_above", "Run cells above the active cell."),
+        ("notebook_menu_restart", "Restart Kernel", "notebook_restart_kernel", "Restart the active notebook kernel."),
+        ("notebook_menu_interrupt", "Interrupt Kernel", "notebook_interrupt_kernel", "Interrupt the active notebook kernel."),
+        ("notebook_menu_split_cell", "Split Cell", "notebook_split_cell", "Split the active notebook cell."),
+        ("notebook_menu_capture_outputs", "Capture Outputs", "notebook_capture_outputs", "Capture notebook outputs to Monitor."),
+    ):
+        action = _add_action(
+            actions,
+            notebook_menu,
+            window,
+            key=key,
+            text=text,
+            tooltip=tooltip,
+        )
+        action.triggered.connect(
+            lambda _checked=False, target=button_name: _click_focused_notebook_button(window, target)
+        )
+    run_advance = _add_action(
+        actions,
+        notebook_menu,
+        window,
+        key="notebook_menu_run_cell_advance",
+        text="Run Cell and Advance",
+        enabled=False,
+        tooltip="Use Shift+Enter in the notebook editor; menu routing is deferred.",
+    )
+    run_advance.setShortcut(QKeySequence("Shift+Return"))
 
     builder_menu = window.menuBar().addMenu("&Builder")
     builder_menu.menuAction().setObjectName("menu_builder")
@@ -324,3 +410,28 @@ def _add_checkable_action(
     action.setCheckable(True)
     action.setChecked(True)
     return action
+
+
+def _trigger_focus_widget_method(method_name: str) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    widget = QApplication.focusWidget()
+    method = None if widget is None else getattr(widget, method_name, None)
+    if callable(method):
+        method()
+
+
+def _click_focused_notebook_button(window: Any, object_name: str) -> None:
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    focus = QApplication.focusWidget()
+    current = focus
+    while current is not None and current is not window:
+        button = current.findChild(QPushButton, object_name)
+        if button is not None and button.isEnabled():
+            button.click()
+            return
+        current = current.parent()
+    button = window.findChild(QPushButton, object_name)
+    if button is not None and button.isEnabled():
+        button.click()

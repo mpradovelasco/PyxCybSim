@@ -171,6 +171,37 @@ def clear_notebook_outputs(
     return load_notebook_document_from_data(document.path, data)
 
 
+def split_notebook_cell(
+    document: NotebookDocument,
+    *,
+    index: int,
+    offset: int,
+) -> NotebookDocument:
+    """Return a notebook document with one cell split at a source-text offset."""
+
+    data = copy.deepcopy(document.raw)
+    cells = data.setdefault("cells", [])
+    if not isinstance(cells, list):
+        raise ValueError("Notebook cells must be a list.")
+    if index < 0 or index >= len(cells):
+        raise IndexError(index)
+    cell = _mutable_cell_at(data, index)
+    source = _source_to_text(cell.get("source"))
+    split_at = max(0, min(int(offset), len(source)))
+    first_source = source[:split_at]
+    second_source = source[split_at:]
+    first = copy.deepcopy(cell)
+    second = copy.deepcopy(cell)
+    first["source"] = _text_to_source(first_source)
+    second["source"] = _text_to_source(second_source)
+    if str(cell.get("cell_type") or "unknown") == "code":
+        for target in (first, second):
+            target["outputs"] = []
+            target["execution_count"] = None
+    cells[index : index + 1] = [first, second]
+    return load_notebook_document_from_data(document.path, data)
+
+
 def detached_notebook_path(path: str | Path) -> Path:
     """Return the first available detached notebook copy path."""
 

@@ -2214,7 +2214,7 @@ Run the Phase 5D.2b validation block recorded in this backlog, then update the b
 
 ### Phase 5D.3 - Notebook Execution Responsiveness and Feedback Policy
 
-Status: implemented programmatically on 2026-07-01; manual UX acceptance pending. Manual acceptance remains required before Phase 5D.4 and Phase 5E can be accepted.
+Status: implemented programmatically on 2026-07-01; manually accepted by the user on 2026-07-01 after follow-up fixes for Qt thread-affinity, Monitor export defaults, and redundant editor-header execution feedback. Phase 5E still requires Phase 5D.4 implementation and manual acceptance.
 
 Objective: ensure notebook execution is asynchronous from the Workbench GUI perspective and enforce clean routing for notebook execution, kernel state, messages, diagnostics, and compact status without changing PyxCybSim scientific/runtime semantics.
 
@@ -2387,9 +2387,23 @@ Phase 5D.3 manual-validation follow-up, 2026-07-01:
   - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed, exit 0.
 - Manual UX acceptance remains pending: rerun `Run All` manually and confirm the Qt thread-affinity console warnings no longer appear, the Workbench no longer exits, outputs/status still update, Interrupt remains available, and close is clean.
 
+Phase 5D.3 manual-validation follow-up 2, 2026-07-01:
+
+- Manual findings: Monitor dataset export wrote `.txt` files even when a table format was selected; plot/image export exposed a `none` option that should not exist in the user-facing dialog; notebook run feedback appeared correctly in the lower `Execution` tab but also appeared redundantly above the notebook editor.
+- Classification: Workbench GUI/export UX and feedback-routing issues, not scientific/runtime or notebook-kernel semantic failures.
+- Fixes:
+  - Treat direct mapping/list/tuple result artifacts as exportable tables in `result_artifact_service.py` so selected dataset/metric/summary formats are respected instead of falling back to `str(artifact).txt`.
+  - Remove the user-facing `none` option from the Monitor plot export combo and default plot image export to `png`; internal no-dialog paths may still use `none` only as explicit configuration/test control.
+  - Keep notebook execution feedback in lower tabs/properties and stop writing run-cell/range messages to the upper `source_editor_save_status` label. The initial `Ready. Kernel not started.` text is no longer shown above the notebook editor.
+- Validation after fix:
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py` passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_monitor_workspace.py_tests_gu_195329.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py` passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_kernel_service.py_te_195409.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed, exit 0.
+- Manual UX acceptance remains pending: confirm Monitor exports datasets in the selected format, plot export offers only concrete formats, and notebook execution feedback appears in `Execution`/status but not as a redundant editor-header message.
+
 ### Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX
 
-Status: planned and not implemented in Phase 5D.3. Manual acceptance is required before Phase 5E unless the user explicitly defers this phase and records the deferral.
+Status: implemented programmatically on 2026-07-01; manual UX acceptance pending. Manual acceptance is required before Phase 5E unless the user explicitly defers this phase and records the deferral.
 
 Objective: polish notebook editing ergonomics, commands, shortcuts, local configuration, menus, toolbar organization, and Monitor capture/selection UX after asynchronous execution is accepted.
 
@@ -2412,9 +2426,31 @@ Scope:
 
 Exclusions:
 
-- Do not implement Phase 5D.4 during Phase 5D.3.
 - Do not change scientific/runtime semantics, generated artifact semantics, or notebook execution protocol beyond already-accepted 5D.3 behavior.
 - Edit-menu work may be deferred to a later common-editor phase if it grows beyond notebook ergonomics.
+
+Phase 5D.4 implementation record (2026-07-01):
+
+- Implemented notebook editor ergonomics in the Qt layer only. Markdown cells now default to rendered preview, with source shown when entering edit mode. The notebook starts in document/command mode so cell editors do not retain scroll focus; `Esc` returns to command mode and `Enter` enters edit mode for the selected cell.
+- Added project-local Workbench configuration reader `gui/pyxcybsim_workbench/services/workbench_config_service.py` for `.pyxcybsim/config.json`. Notebook cell width defaults to 88 characters and honors `{"notebook": {"cell_width_chars": <int>}}` within a bounded UI-only range. No config file is generated automatically.
+- Reorganized the notebook action toolbar into a compact `notebook_action_toolbar`: visible actions are Run All, Run Below, Run Above, Restart, Interrupt, and Capture All; less common actions are available under `...`. Added Split Cell support through notebook JSON document helpers, clearing split code-cell outputs/execution counts without executing code.
+- Added notebook shortcuts in the editor: `Ctrl+Enter`/`Ctrl+Return` Run Cell, `Shift+Enter`/`Shift+Return` Run Cell and Advance, `Esc` command mode, and `Enter` edit mode when the scroll/document surface has focus.
+- Added `Experiment > Notebook` submenu with notebook action entries that delegate to the active notebook widget when a matching safe button is available. Added an `Edit` menu immediately after `File` with Undo, Redo, Cut, Copy, Paste, Select All, and disabled Find/Replace/Find Next/Find Previous actions carrying precise tooltips.
+- Updated capture policy: the top notebook `Capture All` action captures all notebook outputs; per-cell Capture still captures only that cell.
+- Added Monitor notebook/cell selectors above captured notebook-output tabs. Captures are labelled as session-local and export uses the selected notebook/cell set. Result-artifact Monitor tabs hide the notebook selector controls.
+- Files inspected: `AGENTS.md`, `.github/copilot-instructions.md`, `.github/prompts/action-execute-roadmap-phases.prompt.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `doc/guia_prompt_files_copilot_codex.md`, `doc/pyxcybsim_gui_workbench_meta_roadmap.md`, this backlog, `gui/pyxcybsim_workbench/actions.py`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`, `gui/pyxcybsim_workbench/services/notebook_document_service.py`, `gui/pyxcybsim_workbench/services/workbench_ui_config_service.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_monitor_workspace.py`, and `tests/gui/test_workbench_notebook_document_service.py`.
+- Files changed: this backlog, `gui/pyxcybsim_workbench/actions.py`, `gui/pyxcybsim_workbench/services/notebook_document_service.py`, new `gui/pyxcybsim_workbench/services/workbench_config_service.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_monitor_workspace.py`, and `tests/gui/test_workbench_notebook_document_service.py`.
+- Preserved contracts: no changes to `.experimentspec` execution, parser/validator/lowering, simulation engines, datasets/metrics semantics, Modelica/FMU, R/PKNCA, LLM, generated artifact semantics, notebook kernel execution protocol, dependencies, `pyproject.toml`, or `om_env.yml`. Notebook open/select/restore/refresh/save/export still do not execute code.
+- Validation:
+  - Non-escalated Conda test command failed with the known Windows sandbox `conda.exe` access-denied condition; managed-escalation rerun used the same command.
+  - Initial focused tests failed during development, exit 1, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_document_service.py__200910.log`, because hidden toolbar menu buttons had no Qt parent after compaction; fixed by parenting hidden command buttons to the toolbar.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py` passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_document_service.py__201100.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_result_artifacts.py` passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_notebook_kernel_service.py_te_201143.log`.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py` passed, exit 0, log `notes/agent-runs/2026-07-01/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_tests_gui_201225.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed, exit 0.
+  - `git diff --check` passed, exit 0.
+- Manual UX acceptance: pending. Human validation should confirm rendered Markdown default/source edit toggle, natural document scrolling/command mode, `Esc`/`Enter` behavior, `Ctrl+Enter` and `Shift+Enter` behavior, compact toolbar/menu actions, Split Cell, `.pyxcybsim/config.json` width behavior, top-level Capture All versus per-cell Capture, Monitor notebook/cell selectors and session-local/export wording, Edit menu presence/tooltips, and no regressions in 5D.3 asynchronous execution.
+- Remaining blocker before Phase 5E: manual UX acceptance of Phase 5D.4. Do not proceed to Phase 5E until accepted or explicitly deferred and recorded.
 
 Ready-to-use Phase 5D.4 prompt:
 
@@ -2561,7 +2597,7 @@ Run focused GUI/project-tree tests through `tools/agent/run_tests.py`, installed
 
 ## 8. Recommended Next Implementation Sprint
 
-Phase 5D.3 was the recommended sprint for this run and is now implemented programmatically. Recommended next implementation sprint after manual acceptance: **Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX**.
+Phase 5D.4 was the recommended sprint for this run and is now implemented programmatically. Recommended next step: **manual UX acceptance of Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX**.
 
 Do not start Phase 5E until **Phase 5D.3 - Notebook Execution Responsiveness and Feedback Policy** and **Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX** receive human manual UX acceptance. If the user explicitly defers Phase 5D.4, record that deferral before starting Phase 5E.
 
@@ -2572,7 +2608,7 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Phase 5D.1 is complete as a documentation/audit phase. Phase 5D.2 is partially accepted for persistent kernel/basic execution. Phase 5D.2b has been implemented with automated validation passing and is partially accepted as the baseline for scrollable notebook editing, inline outputs/plots, Markdown preview, and Monitor capture/export, but manual validation found remaining issues.
 
-Phase 5D.3 resolved the programmatic side of the GUI-blocking issue with asynchronous notebook execution. Next, proceed only to manual UX acceptance of Phase 5D.3 and then Phase 5D.4. Do not proceed to Phase 5E until Phase 5D.3 and Phase 5D.4 are accepted, or Phase 5D.4 is explicitly deferred by the user and recorded.
+Phase 5D.3 is manually accepted. Phase 5D.4 is implemented programmatically and awaits manual UX acceptance. Do not proceed to Phase 5E until Phase 5D.4 is accepted, or Phase 5D.4 is explicitly deferred by the user and recorded.
 
 ---
 

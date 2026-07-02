@@ -49,7 +49,7 @@ class MonitorExportSelection:
     dataset_format: str = "csv"
     metric_format: str = "csv"
     summary_format: str = "csv"
-    plot_image_format: str = "none"
+    plot_image_format: str = "png"
 
 
 def plan_monitor_workspace(
@@ -79,7 +79,16 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
 
     active_plan = plan or MonitorWorkspacePlan()
     require_qt_runtime()
-    from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QPlainTextEdit, QTabWidget, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import (
+        QComboBox,
+        QLabel,
+        QPushButton,
+        QHBoxLayout,
+        QPlainTextEdit,
+        QTabWidget,
+        QVBoxLayout,
+        QWidget,
+    )
 
     widget = QWidget()
     widget.setObjectName("monitor_workspace")
@@ -127,6 +136,32 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     plots = QLabel(f"Plot recipes: {active_plan.plot_recipe_count}")
     plots.setObjectName("monitor_workspace_plot_recipes")
     layout.addWidget(plots)
+    notebook_controls = QWidget()
+    notebook_controls.setObjectName("monitor_notebook_capture_controls")
+    notebook_controls.setVisible(False)
+    notebook_layout = QHBoxLayout(notebook_controls)
+    notebook_layout.setContentsMargins(0, 0, 0, 0)
+    notebook_layout.setSpacing(6)
+    notebook_layout.addWidget(QLabel("Notebook"), 0)
+    notebook_selector = QComboBox()
+    notebook_selector.setObjectName("monitor_notebook_selector")
+    notebook_selector.setToolTip("Select the captured notebook shown in Monitor.")
+    notebook_layout.addWidget(notebook_selector, 2)
+    notebook_layout.addWidget(QLabel("Cell"), 0)
+    cell_selector = QComboBox()
+    cell_selector.setObjectName("monitor_notebook_cell_selector")
+    cell_selector.setToolTip("Select captured outputs for all cells or one captured cell.")
+    notebook_layout.addWidget(cell_selector, 1)
+    note = QLabel("Session-local captures; export explicitly to persist.")
+    note.setObjectName("monitor_notebook_capture_policy")
+    notebook_layout.addWidget(note, 1)
+    notebook_selector.currentIndexChanged.connect(
+        lambda _index, target=widget: _refresh_monitor_notebook_output_tabs(target)
+    )
+    cell_selector.currentIndexChanged.connect(
+        lambda _index, target=widget: _refresh_monitor_notebook_output_tabs(target)
+    )
+    layout.addWidget(notebook_controls)
     tabs = QTabWidget()
     tabs.setObjectName("monitor_document_tabs")
     tabs.setDocumentMode(True)
@@ -240,7 +275,7 @@ def _close_document_tab(workspace: Any, index: int) -> None:
 def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExecutionResult) -> None:
     """Expose already-materialized execution result artifacts in Monitor tabs."""
 
-    from PySide6.QtWidgets import QLabel, QPushButton, QPlainTextEdit, QTabWidget
+    from PySide6.QtWidgets import QLabel, QPushButton, QPlainTextEdit, QTabWidget, QWidget
 
     plan = plan_monitor_workspace(result)
     table_data = (
@@ -252,6 +287,9 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
     workspace._last_result_table_data = table_data
     workspace._last_monitor_plan = plan
     workspace.setProperty("latest_result_storage_policy", "in_memory_until_explicit_export")
+    controls = workspace.findChild(QWidget, "monitor_notebook_capture_controls")
+    if controls is not None:
+        controls.setVisible(False)
     workspace.setProperty("last_execution_status", result.status.value)
     workspace.setProperty("last_execution_artifact_count", plan.artifact_count)
     workspace.setProperty("last_execution_table_view_count", len(table_data))
@@ -329,6 +367,10 @@ def populate_monitor_with_notebook_outputs(
     workspace._last_execution_result = None
     workspace._last_result_table_data = ()
     workspace.setProperty("latest_result_storage_policy", "notebook_outputs_until_explicit_export")
+    workspace.setProperty(
+        "monitor_notebook_export_scope",
+        "selected_notebook_all_captured_cells",
+    )
     workspace.setProperty("last_notebook_output_capture_count", len(captures))
     workspace.setProperty("last_execution_artifact_count", len(captures))
     workspace.setProperty("last_execution_status", "notebook_outputs_captured")
@@ -348,6 +390,57 @@ def populate_monitor_with_notebook_outputs(
     save_button = workspace.findChild(QPushButton, "monitor_save_artifacts")
     if save_button is not None:
         save_button.setEnabled(bool(captures))
+    _set_notebook_capture_selectors(workspace, captures)
+    _refresh_monitor_notebook_output_tabs(workspace)
+
+
+def _set_notebook_capture_selectors(
+    workspace: Any,
+    captures: tuple[NotebookOutputCapture, ...],
+) -> None:
+    from PySide6.QtWidgets import QComboBox, QWidget
+
+    controls = workspace.findChild(QWidget, "monitor_notebook_capture_controls")
+    notebook_selector = workspace.findChild(QComboBox, "monitor_notebook_selector")
+    cell_selector = workspace.findChild(QComboBox, "monitor_notebook_cell_selector")
+    if controls is None or notebook_selector is None or cell_selector is None:
+        return
+    controls.setVisible(bool(captures))
+    notebook_paths = tuple(dict.fromkeys(str(capture.notebook_path) for capture in captures))
+    notebook_selector.blockSignals(True)
+    notebook_selector.clear()
+    for path in notebook_paths:
+        notebook_selector.addItem(Path(path).name, path)
+    notebook_selector.blockSignals(False)
+    _populate_notebook_cell_selector(workspace)
+
+
+def _populate_notebook_cell_selector(workspace: Any) -> None:
+    from PySide6.QtWidgets import QComboBox
+
+    cell_selector = workspace.findChild(QComboBox, "monitor_notebook_cell_selector")
+    if cell_selector is None:
+        return
+    captures = _captures_for_selected_notebook(workspace)
+    cell_indexes = tuple(dict.fromkeys(capture.cell_index for capture in captures))
+    cell_selector.blockSignals(True)
+    current = cell_selector.currentData()
+    cell_selector.clear()
+    cell_selector.addItem("All cells", -1)
+    for index in cell_indexes:
+        cell_selector.addItem(f"Cell {index + 1}", index)
+    if current is not None:
+        for row in range(cell_selector.count()):
+            if cell_selector.itemData(row) == current:
+                cell_selector.setCurrentIndex(row)
+                break
+    cell_selector.blockSignals(False)
+
+
+def _refresh_monitor_notebook_output_tabs(workspace: Any) -> None:
+    from PySide6.QtWidgets import QTabWidget
+
+    _populate_notebook_cell_selector(workspace)
     tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
     if tabs is None:
         return
@@ -356,10 +449,49 @@ def populate_monitor_with_notebook_outputs(
         tabs.removeTab(0)
         if widget is not None:
             widget.deleteLater()
-    _add_text_tab(tabs, "Overview", capture_summary_text(captures))
-    _add_notebook_output_tab(tabs, captures)
-    _add_notebook_plot_tab(tabs, captures)
-    _add_text_tab(tabs, "Provenance", _notebook_capture_provenance(captures))
+    selected = _selected_notebook_output_captures(workspace)
+    _add_text_tab(tabs, "Overview", _selected_capture_summary_text(workspace, selected))
+    _add_notebook_output_tab(tabs, selected)
+    _add_notebook_plot_tab(tabs, selected)
+    _add_text_tab(tabs, "Provenance", _notebook_capture_provenance(selected))
+
+
+def _captures_for_selected_notebook(workspace: Any) -> tuple[NotebookOutputCapture, ...]:
+    from PySide6.QtWidgets import QComboBox
+
+    captures = tuple(getattr(workspace, "_last_notebook_output_captures", ()) or ())
+    notebook_selector = workspace.findChild(QComboBox, "monitor_notebook_selector")
+    selected_path = "" if notebook_selector is None else str(notebook_selector.currentData() or "")
+    if not selected_path:
+        return captures
+    return tuple(capture for capture in captures if str(capture.notebook_path) == selected_path)
+
+
+def _selected_notebook_output_captures(workspace: Any) -> tuple[NotebookOutputCapture, ...]:
+    from PySide6.QtWidgets import QComboBox
+
+    captures = _captures_for_selected_notebook(workspace)
+    cell_selector = workspace.findChild(QComboBox, "monitor_notebook_cell_selector")
+    selected_cell = None if cell_selector is None else cell_selector.currentData()
+    if selected_cell in (None, -1):
+        return captures
+    return tuple(capture for capture in captures if capture.cell_index == int(selected_cell))
+
+
+def _selected_capture_summary_text(
+    workspace: Any,
+    captures: tuple[NotebookOutputCapture, ...],
+) -> str:
+    base = capture_summary_text(captures)
+    return "\n".join(
+        (
+            base,
+            "",
+            "Monitor selection: selected notebook; selected cell or all cells.",
+            "Storage: session-local until explicit export.",
+            f"Export scope: {workspace.property('monitor_notebook_export_scope') or 'selected notebook'}",
+        )
+    )
 
 
 def _save_latest_artifacts(workspace: Any) -> None:
@@ -390,10 +522,15 @@ def _save_latest_artifacts(workspace: Any) -> None:
         return
     export_dir = target.output_dir
     if captures:
-        export = write_notebook_output_captures(captures, output_dir=export_dir)
+        selected_captures = _selected_notebook_output_captures(workspace)
+        if not selected_captures:
+            _set_monitor_status(workspace, "No captured outputs match the current Monitor selection.")
+            return
+        export = write_notebook_output_captures(selected_captures, output_dir=export_dir)
         workspace.setProperty("last_result_export_ok", export.ok)
         workspace.setProperty("last_result_export_dir", str(export.output_dir))
         workspace.setProperty("last_result_export_count", len(export.written_paths))
+        workspace.setProperty("last_result_export_capture_count", len(selected_captures))
         workspace.setProperty("last_result_export_dataset_format", "notebook-output")
         workspace.setProperty("last_result_export_metric_format", "notebook-output")
         workspace.setProperty("last_result_export_summary_format", "notebook-output")
@@ -489,7 +626,7 @@ def _choose_export_target(workspace: Any, *, default_dir: Path) -> MonitorExport
             dataset_format=str(workspace.property("monitor_export_dataset_format") or "csv"),
             metric_format=str(workspace.property("monitor_export_metric_format") or "csv"),
             summary_format=str(workspace.property("monitor_export_summary_format") or "csv"),
-            plot_image_format=str(workspace.property("monitor_export_plot_format") or "none"),
+            plot_image_format=str(workspace.property("monitor_export_plot_format") or "png"),
         )
     from PySide6.QtWidgets import (
         QComboBox,
@@ -523,7 +660,7 @@ def _choose_export_target(workspace: Any, *, default_dir: Path) -> MonitorExport
     summary_format = _format_combo("monitor_export_summary_format", default="csv")
     plot_format = QComboBox()
     plot_format.setObjectName("monitor_export_plot_format")
-    plot_format.addItems(("none", "png", "svg"))
+    plot_format.addItems(("png", "svg"))
     form.addRow("Datasets", dataset_format)
     form.addRow("Metrics", metric_format)
     form.addRow("Summaries", summary_format)

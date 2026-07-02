@@ -348,6 +348,10 @@ def _iter_artifact_tables(artifact: Any) -> tuple[tuple[str, Any], ...]:
     table = getattr(artifact, "table", None)
     if table is not None:
         return (("table", table),)
+    if isinstance(artifact, Mapping):
+        return (("data", artifact),)
+    if isinstance(artifact, list | tuple):
+        return (("data", artifact),)
     return ()
 
 

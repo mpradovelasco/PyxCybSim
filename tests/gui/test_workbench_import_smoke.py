@@ -94,6 +94,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.notebook_generation_service",
         "gui.pyxcybsim_workbench.services.notebook_document_service",
         "gui.pyxcybsim_workbench.services.notebook_kernel_service",
+        "gui.pyxcybsim_workbench.services.notebook_session_service",
         "gui.pyxcybsim_workbench.services.omedit_service",
         "gui.pyxcybsim_workbench.services.plot_service",
         "gui.pyxcybsim_workbench.services.plugin_registry",
@@ -148,6 +149,7 @@ def test_gui_shell_modules_import_without_constructing_qapplication() -> None:
         "gui.pyxcybsim_workbench.widgets.splash",
         "gui.pyxcybsim_workbench.widgets.syntax_highlighters",
         "gui.pyxcybsim_workbench.widgets.tool_registry",
+        "gui.pyxcybsim_workbench.widgets.workspace_documents",
     ]
 
     for module in modules:
@@ -402,7 +404,7 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert tabbed_mode.isEnabled()
         assert tabbed_mode.isChecked()
         assert subwindow_mode is not None
-        assert not subwindow_mode.isEnabled()
+        assert subwindow_mode.isEnabled() == subwindow_mode.isVisible()
         assert edit_undo is not None
         assert edit_undo.isEnabled()
         assert edit_find is not None
@@ -412,7 +414,7 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert notebook_split is not None
         assert notebook_split.isEnabled()
         assert window.property("document_presentation_mode") == "tabs"
-        assert window.property("document_subwindow_mode_available") is False
+        assert window.property("document_subwindow_mode_available") is True
         assert window.findChild(QDockWidget, "project_tree_dock") is None
         assert window.findChild(QDockWidget, "monitor_workspace_dock") is None
         assert window.findChild(QDockWidget, "source_editor_dock") is None
@@ -426,7 +428,13 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         mode_selector.setCurrentText("advanced")
         assert window.property("active_workbench_mode") == "advanced"
         assert subwindow_mode.isVisible()
-        assert not subwindow_mode.isEnabled()
+        assert subwindow_mode.isEnabled()
+        subwindow_mode.trigger()
+        assert window.property("document_presentation_mode") == "subwindows"
+        assert subwindow_mode.isChecked()
+        assert not tabbed_mode.isChecked()
+        tabbed_mode.trigger()
+        assert window.property("document_presentation_mode") == "tabs"
 
         maximize_experiment = window.findChild(QPushButton, "experiment_workspace_maximize")
         restore_experiment = window.findChild(QPushButton, "experiment_workspace_restore")
@@ -567,6 +575,99 @@ def test_workspace_document_tabs_are_closable(
     assert not model_empty.isHidden()
 
 
+def test_workspace_document_host_switches_real_subwindows_without_recreating_widgets(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QMdiArea, QTabWidget
+
+    from gui.pyxcybsim_workbench.widgets.experiment_workspace import (
+        add_experiment_document,
+        create_experiment_workspace,
+    )
+    from gui.pyxcybsim_workbench.widgets.source_editor import plan_source_opening
+
+    experiment_spec = tmp_path / "case.experimentspec"
+    experiment_spec.write_text("EXPERIMENT case\n", encoding="utf-8")
+    workspace = create_experiment_workspace()
+    tabs = workspace.findChild(QTabWidget, "experiment_document_tabs")
+    mdi = workspace.findChild(QMdiArea, "experiment_document_mdi")
+
+    editor = add_experiment_document(workspace, plan_source_opening(experiment_spec))
+    host = workspace._document_host
+
+    assert tabs is not None
+    assert mdi is not None
+    assert tabs.count() == 1
+    assert tabs.widget(0) is editor
+    assert workspace.property("document_presentation_mode") == "tabs"
+
+    host.set_presentation_mode("subwindows")
+
+    assert workspace.property("document_presentation_mode") == "subwindows"
+    assert tabs.count() == 0
+    assert len(mdi.subWindowList()) == 1
+    assert mdi.subWindowList()[0].widget() is editor
+    assert editor.property("document_presentation_mode") == "subwindows"
+
+    host.set_presentation_mode("tabs")
+
+    assert workspace.property("document_presentation_mode") == "tabs"
+    assert tabs.count() == 1
+    assert tabs.widget(0) is editor
+
+
+def test_notebook_session_survives_document_presentation_mode_switch(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QMdiArea, QPlainTextEdit, QTabWidget
+
+    from gui.pyxcybsim_workbench.services.notebook_session_service import (
+        get_notebook_session_registry,
+    )
+    from gui.pyxcybsim_workbench.widgets.experiment_workspace import (
+        add_experiment_document,
+        create_experiment_workspace,
+    )
+    from gui.pyxcybsim_workbench.widgets.source_editor import plan_source_opening
+
+    notebook = tmp_path / "analysis.ipynb"
+    notebook.write_text(
+        '{"nbformat": 4, "metadata": {}, "cells": [{"cell_type": "code", "source": ["print(1)\\n"], "outputs": [], "execution_count": null}]}',
+        encoding="utf-8",
+    )
+    workspace = create_experiment_workspace()
+    tabs = workspace.findChild(QTabWidget, "experiment_document_tabs")
+    mdi = workspace.findChild(QMdiArea, "experiment_document_mdi")
+    editor = add_experiment_document(workspace, plan_source_opening(notebook))
+    cell_editor = editor.findChild(QPlainTextEdit, "notebook_cell_source_editor")
+    assert cell_editor is not None
+    cell_editor.setPlainText("print(2)\n")
+
+    registry = get_notebook_session_registry()
+    session_key = str(editor.property("notebook_session_key"))
+    session = registry.get_session_by_key(session_key)
+    assert session is not None
+    assert session.dirty
+    assert session.kernel_session is None
+
+    workspace._document_host.set_presentation_mode("subwindows")
+    assert mdi is not None
+    assert mdi.subWindowList()[0].widget() is editor
+    assert registry.get_session_by_key(session_key) is session
+    assert session.document.cells[0].source == "print(2)\n"
+    assert session.kernel_session is None
+
+    workspace._document_host.set_presentation_mode("tabs")
+    assert tabs is not None
+    assert tabs.widget(0) is editor
+    assert registry.get_session_by_key(session_key) is session
+    registry.close_session_by_key(session_key)
+
+
 def test_source_editor_tracks_dirty_state_and_saves_text(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -673,6 +774,50 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     save.click()
     assert "print(2)" in notebook.read_text(encoding="utf-8")
     assert not widget.property("document_dirty")
+
+
+def test_source_editor_rebinds_notebook_session_state_without_execution(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QPlainTextEdit
+
+    from gui.pyxcybsim_workbench.services.notebook_session_service import (
+        get_notebook_session_registry,
+    )
+    from gui.pyxcybsim_workbench.widgets.source_editor import (
+        create_source_editor_widget,
+        plan_source_editor,
+    )
+
+    notebook = tmp_path / "analysis.ipynb"
+    notebook.write_text(
+        '{"nbformat": 4, "metadata": {}, "cells": [{"cell_type": "code", "source": ["print(1)\\n"], "outputs": [], "execution_count": null}]}',
+        encoding="utf-8",
+    )
+    registry = get_notebook_session_registry()
+    widget = create_source_editor_widget(plan_source_editor(notebook))
+    editor = widget.findChild(QPlainTextEdit, "notebook_cell_source_editor")
+    assert editor is not None
+
+    editor.setPlainText("print(2)\n")
+    session_key = str(widget.property("notebook_session_key"))
+    session = registry.get_session_by_key(session_key)
+    assert session is not None
+    assert session.dirty
+    assert session.kernel_session is None
+
+    rebound = create_source_editor_widget(plan_source_editor(notebook))
+    rebound_editor = rebound.findChild(QPlainTextEdit, "notebook_cell_source_editor")
+
+    assert rebound.property("notebook_session_key") == session_key
+    assert rebound.property("document_dirty")
+    assert rebound.property("notebook_kernel_status") == "not started"
+    assert rebound_editor is not None
+    assert rebound_editor.toPlainText() == "print(2)\n"
+    assert registry.get_session_by_key(session_key) is session
+    registry.close_session_by_key(session_key)
 
 
 def test_source_editor_renders_saved_notebook_outputs_and_markdown(

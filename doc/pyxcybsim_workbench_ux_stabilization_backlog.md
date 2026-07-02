@@ -2554,23 +2554,359 @@ Constraints:
 Do not change PyxCybSim scientific/runtime semantics. Do not implement Phase 5E or Phase 6. Stop after Phase 5D.4.
 ```
 
-### Phase 5E - Real Document Presentation Mode or Removal
+### Phase 5E - Real Per-Workspace Document Presentation Modes
 
-Objective: close the currently deferred MDI/subwindow promise before Phase 6.
+Objective: replace the currently deferred MDI/subwindow promise with real per-workspace document presentation modes before Phase 6.
 
-Scope:
+Intent:
 
-- Either implement a real, usable subwindow/MDI presentation mode for Experiment, Model, and Monitor documents, or remove/rename the UI claim so it is not misleading.
-- Persist the selected document presentation mode only if both modes are real.
-- Keep tab mode as the stable default.
+- Tab mode remains the stable default.
+- Subwindow/MDI mode is not a global application MDI. It applies only inside the document area of each workspace:
+  - Experiment Workspace: tab mode or subwindow/MDI mode.
+  - Model Workspace: tab mode or subwindow/MDI mode.
+  - Monitor Workspace: tab mode or subwindow/MDI mode.
+- Project Tree, Messages, Diagnostics, Execution, lower panels, menu bar, status bar, mode controls, and the main Workbench layout remain outside the MDI area.
+- Removing MDI is not the default path. Removal is allowed only after an explicit audit proves that even a minimal honest MDI implementation would break accepted contracts, and only after user confirmation.
 
 Gate:
 
-- Phase 5E starts only after human manual UX acceptance confirms Phase 5D.3 notebook execution responsiveness/feedback routing and Phase 5D.4 notebook ergonomics/capture UX are acceptable.
-- If Phase 5D.4 is explicitly deferred by the user, record that deferral before starting Phase 5E.
-- Phase 6 must not claim IDE document-mode closure until Phase 5E is accepted or MDI is explicitly removed from the completion claim.
+- Phase 5E.1 may start after the Phase 5D.3/5D.4 planning context is understood.
+- Phase 5E.1b starts only after Phase 5E.1 documents the current notebook/presentation ownership risk and the user explicitly chooses the stable notebook session refactor before MDI.
+- Phase 5E.2 starts only after Phase 5D.3 manual acceptance, Phase 5D.4 manual acceptance unless explicitly deferred by the user, Phase 5E.1b implementation and manual acceptance, and no unresolved notebook execution/responsiveness blocker remains.
+- Phase 5E.2 must use the stable notebook session ownership from Phase 5E.1b when switching presentation modes.
+- Phase 6 remains the native Qt project-tree refactor and must not absorb notebook UX or MDI implementation work.
+- Phase 6 starts only after Phase 5E.2 is accepted, or MDI is explicitly deferred/removed by user decision after the 5E.1 audit, the Phase 5E.1b ownership decision, and user confirmation.
 
-Ready-to-use Phase 5E prompt:
+### Phase 5E.1 - Document Presentation Architecture Audit
+
+Status: completed as a static documentation/design pass on 2026-07-02.
+
+Objective: audit and design the per-workspace document presentation architecture before implementation.
+
+Scope:
+
+- Static code inspection and backlog update only.
+- No GUI code implementation, no MDI removal, no runtime execution, and no scientific/modeling changes.
+
+Deliverables:
+
+- current architecture map;
+- risks;
+- recommended `DocumentHost` abstraction;
+- mode-switching policy;
+- session persistence policy;
+- notebook kernel preservation policy;
+- dirty/close behavior;
+- focus/action policy;
+- Monitor artifact behavior;
+- Phase 5E.2 implementation prompt.
+
+Current architecture map:
+
+- `gui/pyxcybsim_workbench/widgets/workspace_documents.py` does not exist. There is no shared document-host abstraction yet.
+- Experiment documents are opened by `add_experiment_document()` in `widgets/experiment_workspace.py`, which owns a workspace-local `QTabWidget` named `experiment_document_tabs`.
+- Model documents are opened by `add_model_document()` in `widgets/model_workspace.py`, which owns a separate `QTabWidget` named `model_document_tabs`.
+- Monitor inspection/result views are represented by `QTabWidget` tabs named `monitor_document_tabs` in `widgets/monitor_workspace.py`. Monitor can show source/editor inspection tabs, in-memory execution-result tabs, plot tabs, and session-local captured notebook output tabs.
+- Tabs are implemented separately in each workspace. Experiment and Model have near-duplicate add/activate/close/sync logic; Monitor has related but different logic for result artifacts and notebook captures.
+- `main_window.open_artifact_path()` routes artifacts through `plan_workspace_opening()` and calls `add_experiment_document()`, `add_model_document()`, `add_monitor_document()`, or a lower Inspector replacement.
+- The current View menu exposes `Document Mode: Tabs` and a disabled `Document Mode: Subwindows` action. `_apply_document_presentation_mode()` forces all non-tabs requests back to `"tabs"` and marks subwindow mode unavailable.
+
+Active document and focus/action policy:
+
+- Workspace-local active document state is stored on widget properties such as `active_artifact_path`, `active_artifact_kind`, and `active_workspace_role`.
+- Experiment/Model active state is updated from `QTabWidget.currentChanged` via each workspace's `_sync_active_document()`.
+- Main-window focus-aware actions are updated by `_connect_workspace_focus_actions()`, which listens to `currentChanged` on the three workspace tab widgets and feeds `plan_artifact_action_policy()`.
+- Phase 5E.2 must make the same action update path work for `QMdiArea.subWindowActivated`. A shared `DocumentHost.active_document_changed` signal or callback should emit the same normalized document identity used by tab mode.
+
+Dirty/save/close behavior:
+
+- Dirty state is stored on each source editor widget as `document_dirty`.
+- Text and notebook editors call `_mark_source_dirty()`, which also updates the tab title marker.
+- Save is owned by `source_editor.py`: `_save_text_source()` writes text sources, and the notebook editor uses `save_notebook_document()` after explicit Save.
+- Save / Discard / Cancel is handled by `confirm_close_source_widget()`. Experiment and Model tab closes use it; `main_window._confirm_close_all_documents()` also uses it on application close.
+- Monitor tab close currently uses `can_close_source_widget()`, which blocks dirty close without a Save / Discard / Cancel prompt. Phase 5E.2 should normalize Monitor close through the same close-confirmation policy for source-editor documents while keeping pure result-view tabs closeable without prompts.
+- The same dirty-close logic is reusable for subwindows if each subwindow wraps the same document widget and delegates `closeEvent` through `confirm_close_source_widget()`.
+
+Notebook safety policy:
+
+- Notebook JSON ownership is represented by `NotebookDocument` in `services/notebook_document_service.py`, which reads/writes JSON and explicitly does not execute cells or start kernels.
+- Kernel/session state is currently owned by the notebook editor widget in `source_editor.py`: `_add_notebook_editor()` stores `state["kernel_session"]`, worker/thread state, and the in-memory `NotebookDocument`; `parent.destroyed` calls `_shutdown_notebook_session()`.
+- Reparenting a notebook editor widget between a `QTabWidget` and a `QMdiSubWindow` should preserve the kernel if the widget is not destroyed. Recreating the editor widget would restart the notebook UI state and lose or shut down the current kernel session.
+- Phase 5E.1b is inserted before Phase 5E.2 to introduce a stable document/session owner keyed by normalized notebook path.
+- Phase 5E.2 must not rely on widget survival as the only notebook-state preservation mechanism. It should avoid unnecessary widget recreation, but notebook document/kernel/output/dirty/current-cell state must be recoverable from the Phase 5E.1b session service if a visual widget is rebound or recreated.
+- Mode switching must not restart kernels, shut down kernels, execute cells, save automatically, lose outputs, lose dirty state, duplicate documents, mutate notebook JSON, or trigger `.experimentspec` execution.
+
+Monitor safety policy:
+
+- In-memory execution result artifacts are stored on the Monitor workspace as `_last_execution_result`, `_last_result_table_data`, and `_last_monitor_plan` after `populate_monitor_with_execution_result()`.
+- Notebook output captures are stored as `_last_notebook_output_captures` and represented by `NotebookOutputCapture` DTOs from `monitor_capture_service.py`.
+- `result_artifact_service.py` indexes and exports already-materialized result artifacts; it must not recompute results during presentation changes.
+- Phase 5E.2 should represent Monitor result tabs/captured-output tabs as documents backed by already-materialized DTOs or existing widgets. Switching presentation must not rerun experiments, re-extract notebook outputs from disk, or recompute plots beyond repainting already-materialized preview widgets.
+
+Session persistence policy:
+
+- Current persistence stores main-window geometry, splitter/header/lower-tab state, tools visibility, `main_window/document_presentation_mode`, selected/active artifact paths, and open document path lists for Experiment, Model, and Monitor.
+- Restore reopens saved document paths through `_open_workbench_artifact_path(..., explicit=False)` and activates the saved active path. Opening/restoring creates editor widgets and previews but must not validate, lower, execute, generate, or save.
+- Phase 5E.2 should extend persistence only after real subwindow mode exists:
+  - per-workspace presentation mode, defaulting to tabs;
+  - open document identity by normalized path or stable monitor-result key;
+  - active document per workspace;
+  - subwindow geometry per workspace/document;
+  - z-order if feasible;
+  - maximized/tiled/cascaded state if feasible.
+- Restore should tolerate missing files and unsupported/older layout records by falling back to tab mode and reporting a precise message.
+
+Recommended architecture:
+
+- Add a shared `gui/pyxcybsim_workbench/widgets/workspace_documents.py`.
+- Introduce a small document identity/model layer:
+  - `DocumentRecord` or equivalent: stable id, path or monitor artifact key, title, kind, workspace target, widget factory or existing widget, dirty/close callbacks, active metadata.
+  - `DocumentHost`: `add_document(...)`, `close_document(...)`, `active_document()`, `documents()`, `set_presentation_mode("tabs" | "subwindows")`, `save_layout_state()`, and `restore_layout_state()`.
+  - `TabbedDocumentHost` backed by `QTabWidget`.
+  - `MdiDocumentHost` backed by `QMdiArea` / `QMdiSubWindow`.
+- `QMdiArea` / `QMdiSubWindow` is recommended for Phase 5E.2 because it is the native Qt widget family for internal subwindows and supports activation, tiling/cascading, and per-subwindow close events.
+- The host should preserve logical document identity and preferably the live document widget across mode switches. A mode switch should move the same widget into the other backend, not create a second editor for the same path.
+- A per-workspace host is recommended. Do not introduce one global Workbench-wide MDI.
+
+Minimal Phase 5E.2 implementation plan:
+
+- Implement the shared `DocumentHost` abstraction first, then migrate Experiment, Model, and Monitor to use it.
+- Implement MDI for all three workspaces in one coherent pass because the View/action/session contracts are shared; if risk forces sequencing, complete Experiment/Model first behind the host and then adapt Monitor result views before claiming Phase 5E.2 complete.
+- Keep tabs as the default and keep existing object names or compatibility adapters where tests and main-window wiring depend on them.
+- Replace the disabled global subwindow action with real per-workspace mode controls and/or View menu actions. Unsupported secondary actions such as tile/cascade should be disabled with precise tooltips until implemented.
+- Add tests for tab default, duplicate-open activation, dirty close in both modes, active subwindow action policy, session persistence of mode and geometry, notebook widget identity across mode switch, and Monitor artifact non-recompute behavior.
+
+Risks:
+
+- Duplicated document state if mode switching creates a second widget for the same path.
+- Lost notebook kernels if notebook editor widgets are destroyed during presentation switching.
+- Broken focus-aware actions if `QMdiSubWindow` activation is not normalized to the same active-document policy as `QTabWidget.currentChanged`.
+- Broken dirty close if subwindow close bypasses `confirm_close_source_widget()`.
+- Confusing restore if subwindow geometry is persisted before the open-document identity model is stable.
+- Over-building MDI before Phase 6 if project-tree refactor concerns are mixed into document hosting.
+
+Phase 5E.1 execution record:
+
+- Files inspected: `AGENTS.md`, `.github/copilot-instructions.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `doc/guia_prompt_files_copilot_codex.md`, `doc/pyxcybsim_gui_workbench_meta_roadmap.md`, this backlog, `.github/prompts/action-execute-roadmap-phases.prompt.md`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/actions.py`, `gui/pyxcybsim_workbench/settings.py`, `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`, `gui/pyxcybsim_workbench/widgets/model_workspace.py`, `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`, `gui/pyxcybsim_workbench/widgets/source_editor.py`, `gui/pyxcybsim_workbench/services/action_policy.py`, `gui/pyxcybsim_workbench/services/notebook_kernel_service.py`, `gui/pyxcybsim_workbench/services/notebook_document_service.py`, `gui/pyxcybsim_workbench/services/monitor_capture_service.py`, `gui/pyxcybsim_workbench/services/result_artifact_service.py`, `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_monitor_workspace.py`, `tests/gui/test_workbench_notebook_kernel_service.py`, `tests/gui/test_workbench_notebook_document_service.py`, `tests/gui/test_workbench_project_service.py`, and `tests/gui/test_workbench_source_status.py`.
+- Missing expected context: `gui/pyxcybsim_workbench/widgets/workspace_documents.py` and `gui/pyxcybsim_workbench/services/notebook_execution_service.py` are not present in the current tree.
+- Files changed: this backlog only.
+- Preserved contracts: no GUI implementation, no MDI removal, no changes to notebook execution protocol, no changes to `.experimentspec` parser/validator/lowering/execution, no changes to simulation/datasets/metrics/Modelica/FMU/R/PKNCA/LLM/generated artifact semantics, and no runtime execution from open/selection/mode/restore was introduced.
+- Validation for this documentation-only phase: `git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
+
+### Phase 5E.1b - Stable Notebook Document/Session Ownership Refactor
+
+Status: implemented programmatically on 2026-07-02; manually accepted by the user on 2026-07-02.
+
+Objective: move notebook document/kernel/session ownership out of the visual editor widget and into a stable non-Qt session service keyed by normalized notebook path, so Phase 5E.2 can implement real per-workspace presentation switching without making notebook state depend on widget lifetime.
+
+Why this phase was inserted:
+
+- Phase 5E.1 found that Experiment, Model, and Monitor documents use separate `QTabWidget` instances and there is no shared `workspace_documents.py` or common document host yet.
+- Phase 5E.1 also found that notebook JSON, kernel/session handle, selected cell, dirty state, execution worker state, and final kernel shutdown were effectively widget-owned in `widgets/source_editor.py`.
+- A real MDI/subwindow mode would be risky if presentation switching destroyed or recreated notebook editor widgets while those widgets were the only owner of kernel/session/output/dirty state.
+- The user decision is to refactor notebook ownership before Phase 5E.2, not to remove MDI and not to implement MDI yet.
+
+Scope:
+
+- Workbench GUI/tooling architecture only.
+- No MDI/subwindow UI implementation.
+- No `.experimentspec`, `.modelspec`, parser, validator, lowering, simulation, datasets, metrics, Modelica/FMU, R/PKNCA, LLM, dependency, or generated-artifact semantic changes.
+- No execution on open, selection, restore, refresh, save, export, rebind, or future presentation-mode switch.
+
+Ownership boundary before:
+
+- `source_editor.py` loaded `NotebookDocument` directly in `_add_notebook_editor()` and kept it in widget-local `state["document"]`.
+- `source_editor.py` created and owned `NotebookKernelSession` in widget-local `state["kernel_session"]`.
+- Dirty state was stored only as the widget property `document_dirty`.
+- Selected/current cell was stored only in widget-local `state["current_index"]`.
+- Execution in progress was tracked primarily by the widget property `notebook_execution_active` and worker/thread refs stored in widget-local state.
+- `parent.destroyed` called `_shutdown_notebook_session()`, which interrupted worker state and shut down the kernel as a side effect of visual widget destruction.
+
+Ownership boundary after:
+
+- `gui/pyxcybsim_workbench/services/notebook_session_service.py` owns notebook sessions without importing Qt.
+- `NotebookSessionRegistry` is keyed by a normalized notebook path string and returns the same session for repeated opens of the same path.
+- `NotebookSession` owns the session `NotebookDocument`, source/protection metadata, dirty flag, selected cell index, execution-in-progress flag, last execution summary, and optional kernel handle/status.
+- The visual notebook editor binds to a `NotebookSession`, renders `session.document`, and updates the session for edits, execution outputs, output clearing, split-cell operations, save, selected cell, and Monitor capture.
+- Widget destruction now releases view-local references through `_detach_notebook_view()` and does not shut down the session-owned kernel.
+- Final document close goes through `confirm_close_source_widget()`, then explicitly closes the notebook session through the registry after Save / Discard / Cancel resolves.
+
+Session registry key policy:
+
+- Session identity is `notebook_session_key(path)`, derived from `normalize_notebook_path(path)`.
+- On Windows the key is case-folded so repeated opens with case differences reuse one session.
+- The registry is process-local to the Workbench. Persistent kernels across Workbench restarts are intentionally out of scope.
+
+Duplicate-open policy:
+
+- Existing workspace tab logic still focuses an already-open tab for the same `source_path` inside a workspace.
+- If a second visual notebook view is created for the same normalized path, it binds to the existing `NotebookSession` instead of creating a second independent notebook document or kernel/session.
+- Technical debt: after Phase 5E.1b, future work may support multiple simultaneous views over the same notebook session more explicitly. For now, a single active Workbench view per notebook path is acceptable.
+
+Kernel ownership policy:
+
+- The session owns the optional `NotebookKernelSession`.
+- Session creation, rebind, restore, save, export, and Monitor capture do not start a kernel.
+- The editor may request `start()`, `restart()`, `interrupt()`, or execution through the session on explicit user notebook actions only.
+- The Qt `NotebookExecutionWorker` receives the stable `NotebookSession` facade instead of a widget-owned kernel handle.
+
+Final-close/shutdown policy:
+
+- Closing a visual notebook document calls the existing Save / Discard / Cancel dirty-close policy.
+- If close is accepted, `confirm_close_source_widget()` closes the session through `NotebookSessionRegistry.close_session_by_key()`.
+- Closing the session shuts down the session-owned kernel cleanly if one exists.
+- If shutdown fails, the source editor records `notebook_session_close_error` and reports the failure to Diagnostics.
+- Invisible kernels are not intentionally kept alive after final close; a later "keep kernel alive" option would be a separate phase.
+
+Dirty/save policy:
+
+- Dirty state is session-owned and mirrored to the existing widget property/tab marker for compatibility.
+- Cell edits, execution output updates, output clearing, and cell splitting mark the session dirty.
+- Save writes the session-owned `NotebookDocument` to disk and clears both the session dirty flag and widget/tab dirty marker.
+- Discard clears the dirty flag only as part of accepted final close.
+
+Execution-in-progress policy:
+
+- `NotebookSession.begin_execution()` blocks same-notebook concurrent execution before the Qt worker starts.
+- `NotebookSession.finish_execution()` clears the in-progress flag on normal range completion and cleanup.
+- Restart is blocked while the session reports execution in progress.
+- The policy is per normalized notebook path, not per visual widget.
+
+Monitor-capture policy:
+
+- Monitor output capture still uses `monitor_capture_service.capture_notebook_outputs()`, but the editor now passes `session.document` instead of a fragile widget-local document owner.
+- Captures remain session-local/current-Workbench inspection artifacts unless exported by the user.
+- Switching or rebinding visual presentation must not recompute notebook outputs or Monitor artifacts.
+
+Files changed:
+
+- `gui/pyxcybsim_workbench/services/notebook_session_service.py`
+- `gui/pyxcybsim_workbench/services/__init__.py`
+- `gui/pyxcybsim_workbench/widgets/source_editor.py`
+- `tests/gui/test_workbench_notebook_session_service.py`
+- `tests/gui/test_workbench_import_smoke.py`
+- `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`
+
+Required automated coverage added:
+
+- service is importable without Qt;
+- same notebook path reuses one session;
+- session owns `NotebookDocument`;
+- dirty state, selected cell, outputs, and execution counts survive session rebind;
+- kernel session is not created or started on session creation/rebind;
+- same-notebook concurrent execution is blocked by session state;
+- final session close performs controlled kernel shutdown;
+- generated/protected policy remains represented on the session;
+- Monitor capture can read session-owned outputs;
+- source editor rebind can recover unsaved session-owned notebook state without starting a kernel.
+
+Manual UX acceptance checklist:
+
+- opening a notebook still shows the same notebook UI as before;
+- executing cells still works and outputs render inline;
+- dirty state and Save still write notebook JSON correctly;
+- generated/protected notebooks remain protected and require detached/user-owned copies for editing/execution;
+- opening the same notebook twice focuses/reuses the existing document where visible or binds to the same session without creating a second independent kernel;
+- closing a notebook with an active kernel shuts it down explicitly and cleanly;
+- no kernel starts on open, restore, rebind, save, export, or Monitor capture;
+- no execution occurs on open, selection, restore, refresh, save, export, or rebind;
+- Monitor capture still works from notebook outputs;
+- Workbench close shuts notebook sessions down cleanly;
+- no regressions in asynchronous execution from Phase 5D.3;
+- no regressions in notebook ergonomics/capture UX from Phase 5D.4.
+
+Updated Phase 5E.2 gate:
+
+- Phase 5E.2 must start only after Phase 5D.3 manual acceptance, Phase 5D.4 manual acceptance unless explicitly deferred by the user, Phase 5E.1b manual acceptance, and no unresolved notebook execution/responsiveness blocker remains.
+- Phase 5E.2 must use the stable notebook session ownership when moving, reparenting, or recreating notebook visual widgets.
+- Phase 5E.2 still must not start/restart/execute kernels, save notebooks, duplicate sessions, mutate notebook JSON, or recompute Monitor artifacts on presentation-mode switch.
+
+Phase 5E.1b validation record:
+
+- Initial Conda preflight attempt in the restricted Windows sandbox failed with `NotWritableError` for `C:\Users\usuario\AppData\Local\conda\conda\envs\.conda_envs_dir_test`; the same command was rerun with Codex managed escalation as required by `AGENTS.md`.
+- `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py jupyter` exited 0 under managed escalation. Log path: none emitted by this helper. Result: `FAILURES=0`; `nbformat`, `nbconvert`, `nbclient`, and `jupyter` import checks passed.
+- `conda run --no-capture-output -n om_env python -c "import jupyter_client, ipykernel, nbformat; print('notebook kernel deps ok')"` exited 0 under managed escalation. Log path: none. Result: `notebook kernel deps ok`.
+- `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_notebook_session_service.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py` exited 0 under managed escalation. Log path: `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_notebook_session_service.py_tests_gui_test_workbench_notebook_kernel_s_123633.log`.
+- `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py` exited 0 under managed escalation. Log path: `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_tests_gui_123656.log`.
+- `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` exited 0 under managed escalation. Log path: none. Result: installed command help printed successfully.
+- `git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md gui/pyxcybsim_workbench/services/__init__.py gui/pyxcybsim_workbench/services/notebook_session_service.py gui/pyxcybsim_workbench/widgets/source_editor.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_notebook_session_service.py` exited 0.
+- Manual UX acceptance received on 2026-07-02. The user reported the system as stable and functionally correct and explicitly validated Phase 5E.1b before requesting Phase 5E.2.
+
+### Phase 5E.2 - Minimal Real MDI/Subwindow Implementation
+
+Objective: implement a real, usable subwindow/MDI presentation mode for Experiment, Model, and Monitor workspaces, while preserving tab mode as the default.
+
+Minimum acceptance criteria:
+
+- tab mode remains stable and default;
+- subwindow mode opens real internal subwindows;
+- mode can be selected from View and/or workspace controls;
+- mode is persisted safely;
+- Experiment workspace documents can appear as tabs or subwindows;
+- Model workspace documents can appear as tabs or subwindows;
+- Monitor workspace result views can appear as tabs or subwindows;
+- active subwindow updates focus-aware actions;
+- close respects dirty Save / Discard / Cancel behavior;
+- dirty state is preserved across mode switching;
+- notebook document/kernel/output/dirty/current-cell state is owned by the Phase 5E.1b session service, not only by the visual widget;
+- notebook kernels are not restarted or duplicated by switching modes;
+- notebook outputs remain attached to the same document;
+- Monitor artifacts are not recomputed by switching modes;
+- layout/session restore does not execute anything;
+- unsupported features are disabled with precise tooltips;
+- no fake/deferred MDI menu remains after 5E.2.
+
+Status: implemented programmatically on 2026-07-02; native manual UX acceptance is pending.
+
+Implementation record:
+
+- Added `gui/pyxcybsim_workbench/widgets/workspace_documents.py` with a shared per-workspace `DocumentHost`.
+- `DocumentHost` preserves logical document identity and the live document widget while switching between:
+  - `TabbedDocumentHost` behavior backed by the existing `QTabWidget` object names;
+  - `MdiDocumentHost` behavior backed by real `QMdiArea` / `QMdiSubWindow` widgets.
+- Experiment, Model, and Monitor workspaces now each own their own document host. There is no global Workbench-wide MDI area.
+- View > Document Mode: Tabs and View > Document Mode: Subwindows now switch real presentation modes. Tabs remain the stable default.
+- The Subwindows action is no longer a fake/deferred menu item. It remains hidden/disabled in Standard mode by the existing Standard/Advanced exposure policy, and is visible/enabled in Advanced mode.
+- Mode switching moves the same live document widgets between tab and subwindow presentation; it does not reload source documents, execute notebooks, start kernels, save files, or recompute Monitor artifacts.
+- Notebook widgets continue to use the Phase 5E.1b `NotebookSessionRegistry`; switching presentation mode preserves the session-owned notebook document, dirty state, selected/current cell, outputs, and optional kernel handle.
+- Monitor result views, plot views, and captured notebook-output views are represented as host documents backed by already-materialized widgets/DTOs. Switching presentation mode does not rerun experiments, recapture notebook outputs, or regenerate artifacts.
+- Workspace active-document updates now flow from both `QTabWidget.currentChanged` and `QMdiArea.subWindowActivated`, preserving focus-aware action updates.
+- Dirty title markers update both tab labels and `QMdiSubWindow` titles.
+- Closing tabs and subwindows delegates through the same close policy. Source editor documents use Save / Discard / Cancel; pure Monitor result views close without source prompts; placeholder overview tabs are protected from user close.
+- Session/layout persistence now records the selected presentation mode and per-host subwindow layout state as JSON through `QSettings`. Restore reopens saved documents without executing anything, then reapplies host layout state.
+
+Files changed for Phase 5E.2:
+
+- `gui/pyxcybsim_workbench/widgets/workspace_documents.py`
+- `gui/pyxcybsim_workbench/actions.py`
+- `gui/pyxcybsim_workbench/main_window.py`
+- `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
+- `gui/pyxcybsim_workbench/widgets/model_workspace.py`
+- `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
+- `gui/pyxcybsim_workbench/widgets/source_editor.py`
+- `tests/gui/test_workbench_import_smoke.py`
+- `tests/gui/test_workbench_monitor_workspace.py`
+- `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`
+
+Validation record:
+
+- `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_notebook_session_service.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_notebook_document_service.py` exited 0 under managed escalation. Log path: `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_monitor_workspace.py_tests_gu_125555.log`.
+- `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_status.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_external_editor_service.py` exited 0 under managed escalation. Log path: `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_source_status.py_tests_gui_test_workbench_project_service.py_tests_gui_125619.log`.
+- `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` exited 0 under managed escalation. Log path: none. Result: installed command help printed successfully.
+- `git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/services/__init__.py gui/pyxcybsim_workbench/services/notebook_session_service.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/workspace_documents.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_notebook_session_service.py` exited 0.
+
+Manual UX acceptance checklist:
+
+- tabs remain stable/default;
+- subwindows are real internal workspace subwindows in Experiment, Model, and Monitor;
+- View menu switching is understandable and reversible;
+- dirty Save / Discard / Cancel close works from tabs and subwindows;
+- active subwindow updates focus-aware actions;
+- notebook mode switching does not start/restart kernels, execute, save, lose outputs, duplicate sessions, or mutate notebook JSON;
+- Monitor result/capture presentation switching does not recompute or recapture artifacts;
+- session restore reopens documents without execution and restores presentation mode safely.
+
+Historical Phase 5E.2 execution prompt retained for traceability:
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -2585,25 +2921,37 @@ Read and follow:
 - doc/pyxcybsim_workbench_ux_stabilization_backlog.md
 
 Task:
-Implement Phase 5E - Real Document Presentation Mode or Removal from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
+Implement Phase 5E.2 - Minimal Real MDI/Subwindow Implementation from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
 
 Task classification:
 GUI/tooling stabilization only. Do not add or change scientific/runtime semantics.
 
 Entry gate:
-Start only after human manual UX acceptance confirms Phase 5D.3 notebook execution responsiveness/feedback routing and Phase 5D.4 notebook ergonomics/capture UX are acceptable. If Phase 5D.4 is explicitly deferred by the user, record that deferral before starting Phase 5E. If neither condition is met, stop and record Phase 5E as blocked.
+Start only after Phase 5D.3 manual acceptance, Phase 5D.4 manual acceptance unless explicitly deferred by the user, Phase 5E.1b manual acceptance, and no unresolved notebook execution/responsiveness blocker remains. If the gate is not met, stop and record Phase 5E.2 as blocked.
 
 Scope:
-Resolve the currently deferred MDI/subwindow promise. Either implement a real, usable subwindow/MDI presentation mode for Experiment, Model, and Monitor documents, or remove/rename the UI claim so it is not misleading. Keep tab mode as the stable default. Persist document presentation mode only if both modes are real.
+Implement real per-workspace document presentation modes. Keep tab mode as the stable default. Implement a minimal but honest subwindow/MDI mode inside the Experiment, Model, and Monitor document areas only. Do not implement a global application-wide MDI. Do not remove MDI unless a new explicit audit proves minimal MDI would break accepted contracts and the user confirms removal.
+
+Preferred technical direction:
+- Add `gui/pyxcybsim_workbench/widgets/workspace_documents.py` or an equivalent local abstraction.
+- Implement `DocumentHost` with `add_document(...)`, `close_document(...)`, `active_document()`, `documents()`, `set_presentation_mode("tabs" | "subwindows")`, `save_layout_state()`, and `restore_layout_state()`.
+- Implement `TabbedDocumentHost` backed by `QTabWidget`.
+- Implement `MdiDocumentHost` backed by `QMdiArea` / `QMdiSubWindow`.
+- Preserve the same logical opened document across modes; switching modes must not recreate scientific/runtime state.
+- Use the stable notebook session ownership from Phase 5E.1b for notebook documents. Prefer moving/reparenting the existing widget, but if a notebook visual widget must be recreated, bind it back to the existing `NotebookSession` instead of reloading or restarting notebook state.
+- Keep focus/action updates compatible with `plan_artifact_action_policy()` and existing main-window actions.
 
 Constraints:
 - Do not change core simulation, parser, validator, lowering, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
 - Do not execute simulations, notebooks, generation, external runtimes, or LLM calls merely from selection, open, refresh, restore, mode switching, or presentation-mode switching.
+- Switching between tab mode and MDI/subwindow mode must not restart kernels, shutdown kernels unexpectedly, execute cells, save automatically, lose outputs, lose dirty state, duplicate documents, mutate notebook JSON, or trigger `.experimentspec` execution.
+- Mode switching must not start kernels for sessions that have no live kernel.
+- Monitor artifacts must remain already-materialized inspection artifacts; mode switching must not recompute result artifacts or notebook captures.
 - Keep widgets as orchestration adapters over services/viewmodels.
 - Do not proceed to Phase 6.
 
 Validation:
-Run focused GUI tests through `tools/agent/run_tests.py`, installed `pyxcybsim-workbench --help`, and static hygiene for edited files. Manual UX acceptance must confirm that document presentation mode is either genuinely implemented or honestly removed/disabled, tab mode remains stable, layout/session behavior remains clean, and close remains clean.
+Run focused GUI tests through `tools/agent/run_tests.py`, installed `pyxcybsim-workbench --help`, and static hygiene for edited files. Include coverage for tab default, duplicate-open activation, mode switch without document duplication, dirty Save / Discard / Cancel close, notebook widget/session preservation across mode switch using the Phase 5E.1b registry, active subwindow action updates, session restore without execution, and Monitor artifact non-recompute behavior. Manual UX acceptance must confirm that tabs remain stable, real internal subwindows are usable per workspace, close is clean, and no fake/deferred MDI menu remains.
 ```
 
 ### Phase 6 - Native Qt Project Tree Model
@@ -2630,6 +2978,7 @@ Exclusions:
 - Do not change core simulation, parser, validator, lowering, execution, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
 - Do not implement this phase before Phase 4 and Phase 5 stabilize the command/workflow surfaces.
 - Do not move notebook UX work into Phase 6; notebook execution responsiveness belongs to Phase 5D.3 and notebook ergonomics/capture UX belongs to Phase 5D.4.
+- Do not move MDI/subwindow implementation into Phase 6; Phase 5E.2 owns real per-workspace document presentation modes unless the user explicitly defers or removes MDI after the audit and after accounting for Phase 5E.1b notebook session ownership.
 
 Ready-to-use Phase 6 prompt:
 
@@ -2652,7 +3001,7 @@ Task classification:
 GUI/tooling stabilization and project-tree architecture refactor only. Do not add scientific/runtime semantics.
 
 Entry gate:
-Start only after human manual UX acceptance confirms Phase 5C.2 Monitor plot controls/export dialog/reveal behavior, Phase 5D.3 notebook execution responsiveness/feedback routing, Phase 5D.4 notebook ergonomics/capture UX or an explicit recorded deferral, Phase 5E MDI/subwindow closure or honest removal, create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
+Start only after human manual UX acceptance confirms Phase 5C.2 Monitor plot controls/export dialog/reveal behavior, Phase 5D.3 notebook execution responsiveness/feedback routing, Phase 5D.4 notebook ergonomics/capture UX or an explicit recorded deferral, Phase 5E.1b stable notebook ownership, Phase 5E.2 real per-workspace MDI/subwindow implementation acceptance or explicit user decision to defer/remove MDI, create/open/edit/save, validation, explicit generation, explicit execution, diagnostics routing, scrollable feedback tabs, and clean close behavior are acceptable. If acceptance is missing, stop and record Phase 6 as blocked.
 
 Scope:
 Replace or deeply refactor the current `QTreeWidget` rebuild approach with a native Qt model/view architecture that supports lazy loading, incremental updates, semantic badges, source-status overlays, project filters, and fast watcher behavior. Evaluate `QTreeView + QAbstractItemModel` versus `QFileSystemModel + QSortFilterProxyModel + semantic/delegate layer` and implement the smallest coherent option that removes full-tree synchronous rebuilds for ordinary refresh.
@@ -2660,6 +3009,7 @@ Replace or deeply refactor the current `QTreeWidget` rebuild approach with a nat
 Constraints:
 - Do not change core simulation, parser, validator, lowering, execution, datasets, metrics, Modelica/FMU, notebook execution, R/PKNCA, or LLM semantics.
 - Do not execute simulations, notebooks, generation, external runtimes, or LLM calls from selection, open, refresh, watcher, or restore.
+- Do not implement MDI/subwindow document presentation work in Phase 6.
 - Do not import arbitrary project Python modules for classification.
 - Keep artifact classification and source-status policy in services/viewmodels; Qt widgets must remain orchestration/inspection adapters.
 - Do not edit generated artifacts directly.
@@ -2672,9 +3022,9 @@ Run focused GUI/project-tree tests through `tools/agent/run_tests.py`, installed
 
 ## 8. Recommended Next Implementation Sprint
 
-Phase 5D.4 was the recommended sprint for this run and is now implemented programmatically. Recommended next step: **manual UX acceptance of Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX**.
+Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented programmatically and awaits native manual UX acceptance. Recommended next step is **manual UX acceptance of Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX** and **manual UX acceptance of Phase 5E.2 - Minimal Real MDI/Subwindow Implementation** before Phase 6.
 
-Do not start Phase 5E until **Phase 5D.3 - Notebook Execution Responsiveness and Feedback Policy** and **Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX** receive human manual UX acceptance. If the user explicitly defers Phase 5D.4, record that deferral before starting Phase 5E.
+Do not start Phase 6 until **Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX** is manually accepted or explicitly deferred by the user, and **Phase 5E.2 - Minimal Real MDI/Subwindow Implementation** receives human manual UX acceptance. Do not move additional MDI work into Phase 6.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
@@ -2683,7 +3033,7 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Phase 5D.1 is complete as a documentation/audit phase. Phase 5D.2 is partially accepted for persistent kernel/basic execution. Phase 5D.2b has been implemented with automated validation passing and is partially accepted as the baseline for scrollable notebook editing, inline outputs/plots, Markdown preview, and Monitor capture/export, but manual validation found remaining issues.
 
-Phase 5D.3 is manually accepted. Phase 5D.4 is implemented programmatically and awaits manual UX acceptance. Do not proceed to Phase 5E until Phase 5D.4 is accepted, or Phase 5D.4 is explicitly deferred by the user and recorded.
+Phase 5D.3 is manually accepted. Phase 5D.4 is implemented programmatically and awaits manual UX acceptance. Phase 5E.1 has reformulated the MDI direction toward real per-workspace presentation modes. Phase 5E.1b has introduced stable notebook document/session ownership and is manually accepted. Phase 5E.2 has implemented real per-workspace tabs/subwindows programmatically and awaits manual UX acceptance. Do not proceed to Phase 6 until Phase 5E.2 is manually accepted and the remaining Phase 6 entry gate is satisfied.
 
 ---
 

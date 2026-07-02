@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -1402,13 +1403,13 @@ def _connect_layout_actions(
         )
     document_subwindow_action = actions.get("document_mode_subwindows")
     if document_subwindow_action is not None:
-        document_subwindow_action.setEnabled(False)
+        document_subwindow_action.triggered.connect(
+            lambda _checked=False: _apply_document_presentation_mode(window, "subwindows")
+        )
         document_subwindow_action.setToolTip(
-            "MDI/subwindow document mode is explicitly deferred; tabs remain active."
+            "Use real internal subwindows inside each workspace document area."
         )
-        document_subwindow_action.setStatusTip(
-            "MDI/subwindow document mode is explicitly deferred; tabs remain active."
-        )
+        document_subwindow_action.setStatusTip(document_subwindow_action.toolTip())
     _apply_document_presentation_mode(window, str(window.property("document_presentation_mode") or "tabs"))
 
     reset_action = actions.get("reset_layout")
@@ -1517,9 +1518,9 @@ def _apply_mode_action_visibility(
             menu_action.setVisible(advanced)
     subwindow_action = actions.get("document_mode_subwindows")
     if subwindow_action is not None:
-        subwindow_action.setEnabled(False)
+        subwindow_action.setEnabled(advanced)
         subwindow_action.setToolTip(
-            "Deferred: MDI/subwindow mode is not implemented yet."
+            "Use real internal subwindows inside each workspace document area."
             if advanced
             else "Hidden in Standard mode; tab mode is the implemented document mode."
         )
@@ -1548,6 +1549,65 @@ def _set_source_execution_controls_for_mode(window: Any, *, advanced: bool) -> N
 def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) -> None:
     from PySide6.QtWidgets import QLabel, QTabWidget
 
+    from .widgets.workspace_documents import document_host_for_tabs
+
+    def on_active_document(current: Any, active_target: str) -> None:
+        if current is None or current.property("placeholder_tab"):
+            return
+        path_text = current.property("source_path") or ""
+        kind_text = current.property("artifact_kind") or ""
+        status_text = current.property("source_status") or ""
+        if not path_text:
+            return
+        policy = plan_artifact_action_policy(
+            node_kind="artifact",
+            artifact_kind=kind_text,
+            source_status=status_text,
+            workspace_target=active_target,
+            path=path_text,
+            read_only_recommended=not bool(current.property("editable_source")),
+        )
+        open_external_action = actions.get("open_external")
+        if open_external_action is not None:
+            open_external_action.setEnabled(policy.can_open_external)
+            open_external_action.setData(path_text)
+            open_external_action.setToolTip(
+                action_enabled_tooltip("Open externally", enabled=policy.can_open_external, policy=policy)
+            )
+            open_external_action.setStatusTip(open_external_action.toolTip())
+        for key, enabled in {
+            "open_active_experiment_source": policy.workspace_target == "experiment" and policy.can_open,
+            "validate_experiment_spec": policy.can_validate_experiment,
+            "bind_lower_experiment": policy.can_bind_lower_experiment,
+            "execute_experiment": policy.can_execute_experiment,
+            "generate_runner": policy.can_generate_runner,
+            "generate_notebook": policy.can_generate_notebook,
+            "open_active_model_source": policy.workspace_target == "model" and policy.can_open,
+            "validate_model_spec": policy.can_validate_model,
+            "lower_model_spec": policy.can_lower_model,
+            "generate_python_model": policy.can_generate_python_model,
+            "open_generated_model_module": policy.can_open_generated_model_module,
+            "open_builder_json": policy.can_open_builder_json,
+            "show_diagnostics": policy.can_show_diagnostics,
+            "show_datasets": policy.can_show_monitor_datasets,
+            "show_metrics": policy.can_show_monitor_metrics,
+            "show_summaries": policy.can_show_monitor_summaries,
+            "open_modelica_fmu_artifact": policy.can_open_external_runtime_artifact,
+        }.items():
+            action = actions.get(key)
+            if action is not None:
+                action.setEnabled(bool(enabled))
+                action.setToolTip(action_enabled_tooltip(action.text(), enabled=bool(enabled), policy=policy))
+                action.setStatusTip(action.toolTip())
+        window.setProperty("active_workspace_target", active_target)
+        window.setProperty("active_artifact_kind", kind_text)
+        window.setProperty("active_artifact_path", path_text)
+        window.setProperty("active_action_policy_diagnostic", policy.diagnostic)
+        indicator = window.findChild(QLabel, "workbench_source_status_indicator")
+        if indicator is not None:
+            indicator.setText(_source_status_indicator_text(policy))
+            indicator.setToolTip(policy.diagnostic or "No active source.")
+
     bindings = (
         ("experiment_document_tabs", "experiment"),
         ("model_document_tabs", "model"),
@@ -1557,64 +1617,14 @@ def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) ->
         tabs = window.findChild(QTabWidget, object_name)
         if tabs is None:
             continue
+        host = document_host_for_tabs(tabs)
+        if host is not None:
+            host.on_active_document_changed(
+                lambda current, active_target=target: on_active_document(current, active_target)
+            )
 
         def on_changed(_index: int, active_tabs=tabs, active_target=target) -> None:
-            current = active_tabs.currentWidget()
-            if current is None or current.property("placeholder_tab"):
-                return
-            path_text = current.property("source_path") or ""
-            kind_text = current.property("artifact_kind") or ""
-            status_text = current.property("source_status") or ""
-            if not path_text:
-                return
-            policy = plan_artifact_action_policy(
-                node_kind="artifact",
-                artifact_kind=kind_text,
-                source_status=status_text,
-                workspace_target=active_target,
-                path=path_text,
-                read_only_recommended=not bool(current.property("editable_source")),
-            )
-            open_external_action = actions.get("open_external")
-            if open_external_action is not None:
-                open_external_action.setEnabled(policy.can_open_external)
-                open_external_action.setData(path_text)
-                open_external_action.setToolTip(
-                    action_enabled_tooltip("Open externally", enabled=policy.can_open_external, policy=policy)
-                )
-                open_external_action.setStatusTip(open_external_action.toolTip())
-            for key, enabled in {
-                "open_active_experiment_source": policy.workspace_target == "experiment" and policy.can_open,
-                "validate_experiment_spec": policy.can_validate_experiment,
-                "bind_lower_experiment": policy.can_bind_lower_experiment,
-                "execute_experiment": policy.can_execute_experiment,
-                "generate_runner": policy.can_generate_runner,
-                "generate_notebook": policy.can_generate_notebook,
-                "open_active_model_source": policy.workspace_target == "model" and policy.can_open,
-                "validate_model_spec": policy.can_validate_model,
-                "lower_model_spec": policy.can_lower_model,
-                "generate_python_model": policy.can_generate_python_model,
-                "open_generated_model_module": policy.can_open_generated_model_module,
-                "open_builder_json": policy.can_open_builder_json,
-                "show_diagnostics": policy.can_show_diagnostics,
-                "show_datasets": policy.can_show_monitor_datasets,
-                "show_metrics": policy.can_show_monitor_metrics,
-                "show_summaries": policy.can_show_monitor_summaries,
-                "open_modelica_fmu_artifact": policy.can_open_external_runtime_artifact,
-            }.items():
-                action = actions.get(key)
-                if action is not None:
-                    action.setEnabled(bool(enabled))
-                    action.setToolTip(action_enabled_tooltip(action.text(), enabled=bool(enabled), policy=policy))
-                    action.setStatusTip(action.toolTip())
-            window.setProperty("active_workspace_target", active_target)
-            window.setProperty("active_artifact_kind", kind_text)
-            window.setProperty("active_artifact_path", path_text)
-            window.setProperty("active_action_policy_diagnostic", policy.diagnostic)
-            indicator = window.findChild(QLabel, "workbench_source_status_indicator")
-            if indicator is not None:
-                indicator.setText(_source_status_indicator_text(policy))
-                indicator.setToolTip(policy.diagnostic or "No active source.")
+            on_active_document(active_tabs.currentWidget(), active_target)
 
         tabs.currentChanged.connect(on_changed)
 
@@ -1934,28 +1944,35 @@ def _project_tree_watch_directories(
 
 
 def _apply_document_presentation_mode(window: Any, mode: str) -> None:
-    """Apply the currently supported document presentation mode."""
+    """Apply the document presentation mode inside each workspace document area."""
 
     from PySide6.QtGui import QAction
 
-    active_mode = "tabs" if mode != "tabs" else mode
+    from .widgets.workspace_documents import set_workspace_document_mode
+
+    active_mode = "subwindows" if mode == "subwindows" else "tabs"
     window.setProperty("document_presentation_mode", active_mode)
-    window.setProperty("document_subwindow_mode_available", False)
-    for object_name in ("experiment_workspace", "model_workspace"):
+    window.setProperty("document_subwindow_mode_available", True)
+    for object_name in ("experiment_workspace", "model_workspace", "monitor_workspace"):
         workspace = window.findChild(_qt_widget_class(), object_name)
         if workspace is not None:
-            workspace.setProperty("document_presentation_mode", active_mode)
-            workspace.setProperty("document_subwindow_mode_available", False)
+            set_workspace_document_mode(workspace, active_mode)
     tab_action = window.findChild(QAction, "action_document_mode_tabbed")
     if tab_action is not None:
-        tab_action.setChecked(True)
+        tab_action.setChecked(active_mode == "tabs")
         tab_action.setEnabled(True)
+        tab_action.setToolTip("Use tabbed documents inside each workspace document area.")
+        tab_action.setStatusTip(tab_action.toolTip())
     subwindow_action = window.findChild(QAction, "action_document_mode_subwindows")
     if subwindow_action is not None:
-        subwindow_action.setChecked(False)
-        subwindow_action.setEnabled(False)
+        subwindow_action.setChecked(active_mode == "subwindows")
+        subwindow_action.setEnabled(str(window.property("active_workbench_mode") or "standard") == "advanced")
+        subwindow_action.setToolTip("Use real internal subwindows inside each workspace document area.")
+        subwindow_action.setStatusTip(subwindow_action.toolTip())
     window.statusBar().showMessage(
-        "Document mode: tabs. Subwindow mode is deferred."
+        "Document mode: tabs."
+        if active_mode == "tabs"
+        else "Document mode: subwindows inside each workspace."
     )
 
 
@@ -1963,6 +1980,7 @@ def _confirm_close_all_documents(window: Any) -> bool:
     from PySide6.QtWidgets import QTabWidget
 
     from .widgets.source_editor import confirm_close_source_widget
+    from .widgets.workspace_documents import document_host_for_tabs
 
     for object_name in (
         "experiment_document_tabs",
@@ -1971,6 +1989,11 @@ def _confirm_close_all_documents(window: Any) -> bool:
     ):
         tabs = window.findChild(QTabWidget, object_name)
         if tabs is None:
+            continue
+        host = document_host_for_tabs(tabs)
+        if host is not None:
+            if not host.close_all_documents():
+                return False
             continue
         for index in range(tabs.count()):
             widget = tabs.widget(index)
@@ -2041,6 +2064,8 @@ def _restore_window_layout(window: Any) -> None:
 def _save_window_layout(window: Any) -> None:
     from PySide6.QtWidgets import QSplitter, QTabWidget, QTreeWidget
 
+    from .widgets.workspace_documents import document_host_for_tabs
+
     settings = _layout_settings()
     settings.setValue("main_window/layout_version", _LAYOUT_VERSION)
     settings.setValue("main_window/geometry", window.saveGeometry())
@@ -2080,11 +2105,18 @@ def _save_window_layout(window: Any) -> None:
         ("monitor_documents", "monitor_document_tabs"),
     ):
         settings.setValue(f"session/{key}", list(_source_paths_from_tabs(window, object_name)))
+        tabs = window.findChild(QTabWidget, object_name)
+        host = None if tabs is None else document_host_for_tabs(tabs)
+        if host is not None:
+            settings.setValue(f"session/{key}_presentation_mode", host.presentation_mode)
+            settings.setValue(f"session/{key}_layout_state", json.dumps(host.save_layout_state()))
     settings.sync()
 
 
 def _restore_session_state(window: Any, settings: Any) -> None:
     from PySide6.QtWidgets import QComboBox, QTabWidget, QTreeWidget
+
+    from .widgets.workspace_documents import document_host_for_tabs
 
     mode_selector = window.findChild(QComboBox, "workbench_mode_selector")
     mode_value = settings.value("session/mode")
@@ -2118,6 +2150,20 @@ def _restore_session_state(window: Any, settings: Any) -> None:
     active_path = str(settings.value("session/active_artifact_path", "") or "")
     if active_path:
         _activate_restored_document(window, active_path)
+    for key, object_name in (
+        ("experiment_documents", "experiment_document_tabs"),
+        ("model_documents", "model_document_tabs"),
+        ("monitor_documents", "monitor_document_tabs"),
+    ):
+        tabs = window.findChild(QTabWidget, object_name)
+        host = None if tabs is None else document_host_for_tabs(tabs)
+        state_text = str(settings.value(f"session/{key}_layout_state", "") or "")
+        if host is not None and state_text:
+            try:
+                state = json.loads(state_text)
+            except json.JSONDecodeError:
+                state = None
+            host.restore_layout_state(state)
     if skipped:
         lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
         if lower_tabs is not None:
@@ -2132,9 +2178,14 @@ def _restore_session_state(window: Any, settings: Any) -> None:
 def _source_paths_from_tabs(window: Any, object_name: str) -> tuple[str, ...]:
     from PySide6.QtWidgets import QTabWidget
 
+    from .widgets.workspace_documents import document_host_for_tabs
+
     tabs = window.findChild(QTabWidget, object_name)
     if tabs is None:
         return ()
+    host = document_host_for_tabs(tabs)
+    if host is not None:
+        return host.source_paths()
     values: list[str] = []
     for index in range(tabs.count()):
         widget = tabs.widget(index)
@@ -2159,6 +2210,8 @@ def _as_string_list(value: Any) -> tuple[str, ...]:
 def _activate_restored_document(window: Any, path_text: str) -> None:
     from PySide6.QtWidgets import QTabWidget
 
+    from .widgets.workspace_documents import document_host_for_tabs
+
     for object_name in (
         "experiment_document_tabs",
         "model_document_tabs",
@@ -2167,6 +2220,12 @@ def _activate_restored_document(window: Any, path_text: str) -> None:
         tabs = window.findChild(QTabWidget, object_name)
         if tabs is None:
             continue
+        host = document_host_for_tabs(tabs)
+        if host is not None:
+            widget = host.document_for_source_path(path_text)
+            if widget is not None:
+                host.activate_document(str(widget.property("document_host_id") or path_text))
+                return
         for index in range(tabs.count()):
             widget = tabs.widget(index)
             if widget is not None and str(widget.property("source_path") or "") == path_text:

@@ -65,6 +65,8 @@ _EXPORTS: dict[str, str] = {
     "NotebookKernelSession": "notebook_kernel_service",
     "NotebookKernelStatus": "notebook_kernel_service",
     "NotebookKernelUnavailableError": "notebook_kernel_service",
+    "NotebookSession": "notebook_session_service",
+    "NotebookSessionRegistry": "notebook_session_service",
     "plan_experiment_notebook_generation": "notebook_generation_service",
     "plan_experiment_runner_generation": "experiment_generation_service",
     "plan_external_simulation_builder_generation": "external_simulation_builder_service",
@@ -79,6 +81,7 @@ _EXPORTS: dict[str, str] = {
     "check_notebook_kernel_dependencies": "notebook_kernel_service",
     "format_notebook_diagnostics": "notebook_kernel_service",
     "format_notebook_execution_result": "notebook_kernel_service",
+    "get_notebook_session_registry": "notebook_session_service",
     "summarize_experiment_generation_result": "experiment_generation_service",
     "summarize_experiment_run_result": "result_artifact_service",
     "summarize_external_runtime_preflight_request": "external_runtime_service",
@@ -92,6 +95,8 @@ _EXPORTS: dict[str, str] = {
     "write_declarative_source": "declarative_creation_service",
     "write_notebook_output_captures": "monitor_capture_service",
     "write_plot_figure": "plot_service",
+    "notebook_session_key": "notebook_session_service",
+    "normalize_notebook_path": "notebook_session_service",
 }
 
 __all__ = sorted(_EXPORTS)

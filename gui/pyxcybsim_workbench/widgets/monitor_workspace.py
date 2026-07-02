@@ -18,7 +18,8 @@ from ..services.monitor_capture_service import (
     capture_summary_text,
     write_notebook_output_captures,
 )
-from .source_editor import SourceOpeningPlan, can_close_source_widget, create_source_editor_widget
+from .source_editor import SourceOpeningPlan, confirm_close_source_widget, create_source_editor_widget
+from .workspace_documents import create_document_host, document_host_for_tabs, document_host_for_workspace
 from ..viewmodels.execution import ExperimentExecutionResult, ExperimentExecutionStatus
 from ..viewmodels.plots import PlotRecipe
 from ..viewmodels.results import ExperimentResultSummary, ResultArtifactSummary
@@ -85,7 +86,6 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
         QPushButton,
         QHBoxLayout,
         QPlainTextEdit,
-        QTabWidget,
         QVBoxLayout,
         QWidget,
     )
@@ -159,19 +159,21 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
         lambda _index, target=widget: _refresh_monitor_notebook_output_tabs(target)
     )
     layout.addWidget(notebook_controls)
-    tabs = QTabWidget()
-    tabs.setObjectName("monitor_document_tabs")
-    tabs.setDocumentMode(True)
-    tabs.setTabsClosable(True)
-    tabs.tabCloseRequested.connect(lambda index, target=widget: _close_document_tab(target, index))
+    host = create_document_host(
+        workspace=widget,
+        role="monitor",
+        tab_object_name="monitor_document_tabs",
+        mdi_object_name="monitor_document_mdi",
+        close_callback=lambda document, target=widget: _confirm_monitor_document_close(target, document),
+    )
     overview = QPlainTextEdit()
     overview.setPlainText("Open monitor/result artifacts to inspect them here.")
     overview.setReadOnly(True)
     overview.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
     overview.setObjectName("monitor_workspace_overview")
     overview.setProperty("placeholder_tab", True)
-    tabs.addTab(overview, "Overview")
-    layout.addWidget(tabs, 1)
+    host.add_document(overview, "Overview", document_id="monitor:placeholder:overview", activate=False)
+    layout.addWidget(host.container, 1)
     return widget
 
 
@@ -179,7 +181,7 @@ def create_monitor_artifact_workspace(opening: SourceOpeningPlan) -> Any:
     """Create a Monitor inspection view for output/result artifacts."""
 
     require_qt_runtime()
-    from PySide6.QtWidgets import QLabel, QTabWidget, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
     widget = QWidget()
     widget.setObjectName("monitor_workspace")
@@ -198,75 +200,78 @@ def create_monitor_artifact_workspace(opening: SourceOpeningPlan) -> Any:
     status.setObjectName("monitor_workspace_status")
     status.setWordWrap(True)
     layout.addWidget(status)
-    tabs = QTabWidget()
-    tabs.setObjectName("monitor_document_tabs")
-    tabs.setDocumentMode(True)
-    tabs.setTabsClosable(True)
-    tabs.tabCloseRequested.connect(lambda index, target=widget: _close_document_tab(target, index))
+    host = create_document_host(
+        workspace=widget,
+        role="monitor",
+        tab_object_name="monitor_document_tabs",
+        mdi_object_name="monitor_document_mdi",
+        close_callback=lambda document, target=widget: _confirm_monitor_document_close(target, document),
+    )
     editor = create_source_editor_widget(opening.editor_plan)
     editor.setProperty("source_path", str(opening.path))
     editor.setProperty("artifact_kind", opening.artifact_kind.value)
     editor.setProperty("workspace_target", "monitor")
-    tabs.addTab(editor, opening.path.name)
-    layout.addWidget(tabs, 1)
+    host.add_document(editor, opening.path.name, document_id=str(opening.path))
+    layout.addWidget(host.container, 1)
     return widget
 
 
 def add_monitor_document(workspace: Any, opening: SourceOpeningPlan) -> Any:
     """Add or activate a Monitor artifact tab."""
 
-    from PySide6.QtWidgets import QTabWidget
-
-    tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
-    if tabs is None:
+    host = document_host_for_workspace(workspace)
+    if host is None:
         return None
     source_path = str(opening.path)
-    for index in range(tabs.count()):
-        if tabs.widget(index).property("source_path") == source_path:
-            tabs.setCurrentIndex(index)
-            return tabs.widget(index)
-    _remove_placeholder_tabs(tabs)
+    existing = host.document_for_source_path(source_path)
+    if existing is not None:
+        host.activate_document(str(existing.property("document_host_id") or source_path))
+        return existing
+    _remove_placeholder_documents(host)
     editor = create_source_editor_widget(opening.editor_plan)
     editor.setProperty("source_path", source_path)
     editor.setProperty("artifact_kind", opening.artifact_kind.value)
     editor.setProperty("workspace_target", "monitor")
-    tabs.addTab(editor, opening.path.name)
-    tabs.setCurrentWidget(editor)
+    host.add_document(editor, opening.path.name, document_id=source_path)
     workspace.setProperty("active_artifact_path", source_path)
     return editor
 
 
-def _remove_placeholder_tabs(tabs: Any) -> None:
-    for index in reversed(range(tabs.count())):
-        widget = tabs.widget(index)
-        if widget is not None and widget.property("placeholder_tab"):
-            tabs.removeTab(index)
-            widget.deleteLater()
+def _remove_placeholder_documents(host: Any) -> None:
+    for record in tuple(host.documents()):
+        if record.widget.property("placeholder_tab"):
+            host.remove_document(record.document_id, delete_widget=True, confirm=False)
 
 
 def _close_document_tab(workspace: Any, index: int) -> None:
     from PySide6.QtWidgets import QPlainTextEdit, QTabWidget
 
+    host = document_host_for_workspace(workspace)
     tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
-    if tabs is None:
+    if host is None or tabs is None:
         return
     widget = tabs.widget(index)
     if widget is not None and widget.property("placeholder_tab"):
         return
-    if widget is not None and not can_close_source_widget(widget):
+    if not host.close_document_at_tab(index):
         workspace.setProperty("last_close_blocked_unsaved", True)
         return
-    tabs.removeTab(index)
-    if widget is not None:
-        widget.deleteLater()
-    if tabs.count() == 0:
+    if not host.documents():
         overview = QPlainTextEdit()
         overview.setPlainText("Open monitor/result artifacts to inspect them here.")
         overview.setReadOnly(True)
         overview.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         overview.setObjectName("monitor_workspace_overview")
         overview.setProperty("placeholder_tab", True)
-        tabs.addTab(overview, "Overview")
+        host.add_document(overview, "Overview", document_id="monitor:placeholder:overview", activate=False)
+
+
+def _confirm_monitor_document_close(workspace: Any, widget: Any) -> bool:
+    if widget is not None and widget.property("placeholder_tab"):
+        return False
+    if widget is not None and widget.property("source_path"):
+        return confirm_close_source_widget(widget, parent=workspace)
+    return True
 
 
 def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExecutionResult) -> None:
@@ -311,11 +316,7 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
     tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
     if tabs is None:
         return
-    while tabs.count():
-        widget = tabs.widget(0)
-        tabs.removeTab(0)
-        if widget is not None:
-            widget.deleteLater()
+    _clear_monitor_documents(tabs)
     export_root = str(workspace.property("monitor_export_root") or "")
     overview = "\n".join(
         (
@@ -470,11 +471,7 @@ def _refresh_monitor_notebook_output_tabs(workspace: Any) -> None:
     tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
     if tabs is None:
         return
-    while tabs.count():
-        widget = tabs.widget(0)
-        tabs.removeTab(0)
-        if widget is not None:
-            widget.deleteLater()
+    _clear_monitor_documents(tabs)
     selected = _selected_notebook_output_captures(workspace)
     _add_text_tab(tabs, "Overview", _selected_capture_summary_text(workspace, selected))
     _add_notebook_output_tab(tabs, selected)
@@ -853,7 +850,7 @@ def _add_artifact_table_tabs(
     container.setDocumentMode(True)
     for table in tables:
         container.addTab(_table_view_widget(table), f"{table.artifact_name}:{table.table_key}")
-    tabs.addTab(container, name)
+    _add_monitor_document_widget(tabs, container, name, document_id=f"monitor:tables:{name.lower()}")
 
 
 def _table_view_widget(table: ResultArtifactTableData) -> Any:
@@ -899,7 +896,12 @@ def _add_plot_tabs(
     if not plan.plot_recipes:
         _add_text_tab(tabs, "Plots", "No plot recipes could be inferred from the current result.")
         return
-    tabs.addTab(_plot_control_widget(plan.plot_recipes, tables), "Plots")
+    _add_monitor_document_widget(
+        tabs,
+        _plot_control_widget(plan.plot_recipes, tables),
+        "Plots",
+        document_id="monitor:plots",
+    )
 
 
 def _table_for_plot_recipe(
@@ -1121,7 +1123,12 @@ def _add_text_tab(tabs: Any, name: str, text: str) -> None:
     viewer.setReadOnly(True)
     viewer.setPlainText(text)
     viewer.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
-    tabs.addTab(viewer, name)
+    _add_monitor_document_widget(
+        tabs,
+        viewer,
+        name,
+        document_id=f"monitor:text:{name.lower().replace(' ', '_')}",
+    )
 
 
 def _add_notebook_output_tab(
@@ -1153,7 +1160,12 @@ def _add_notebook_output_tab(
     scroll.setWidgetResizable(True)
     scroll.setObjectName("monitor_notebook_outputs_scroll")
     scroll.setWidget(container)
-    tabs.addTab(scroll, "Notebook Outputs")
+    _add_monitor_document_widget(
+        tabs,
+        scroll,
+        "Notebook Outputs",
+        document_id="monitor:notebook_outputs",
+    )
 
 
 def _add_notebook_plot_tab(
@@ -1182,7 +1194,7 @@ def _add_notebook_plot_tab(
     scroll.setWidgetResizable(True)
     scroll.setObjectName("monitor_notebook_plots_scroll")
     scroll.setWidget(container)
-    tabs.addTab(scroll, "Plots")
+    _add_monitor_document_widget(tabs, scroll, "Plots", document_id="monitor:notebook_plots")
 
 
 def _notebook_capture_image_label(capture: NotebookOutputCapture) -> Any | None:
@@ -1235,6 +1247,16 @@ def _notebook_capture_provenance(captures: tuple[NotebookOutputCapture, ...]) ->
 
 
 def _add_or_replace_text_tab(tabs: Any, name: str, text: str) -> None:
+    host = document_host_for_tabs(tabs)
+    if host is not None:
+        for record in host.documents():
+            if record.title == name and hasattr(record.widget, "setPlainText"):
+                record.widget.setPlainText(text)
+                host.activate_document(record.document_id)
+                return
+        _add_text_tab(tabs, name, text)
+        host.activate_document(f"monitor:text:{name.lower().replace(' ', '_')}")
+        return
     for index in range(tabs.count()):
         if tabs.tabText(index) == name:
             widget = tabs.widget(index)
@@ -1244,6 +1266,33 @@ def _add_or_replace_text_tab(tabs: Any, name: str, text: str) -> None:
             return
     _add_text_tab(tabs, name, text)
     tabs.setCurrentIndex(tabs.count() - 1)
+
+
+def _clear_monitor_documents(tabs: Any) -> None:
+    host = document_host_for_tabs(tabs)
+    if host is not None:
+        host.clear_documents(delete_widgets=True)
+        return
+    while tabs.count():
+        widget = tabs.widget(0)
+        tabs.removeTab(0)
+        if widget is not None:
+            widget.deleteLater()
+
+
+def _add_monitor_document_widget(
+    tabs: Any,
+    widget: Any,
+    title: str,
+    *,
+    document_id: str,
+) -> None:
+    widget.setProperty("monitor_document_key", document_id)
+    host = document_host_for_tabs(tabs)
+    if host is not None:
+        host.add_document(widget, title, document_id=document_id)
+        return
+    tabs.addTab(widget, title)
 
 
 def _set_monitor_status(workspace: Any, text: str) -> None:

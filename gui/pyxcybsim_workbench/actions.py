@@ -341,8 +341,7 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         window,
         key="document_mode_subwindows",
         text="Document Mode: Subwindows",
-        enabled=False,
-        tooltip="MDI/subwindow document mode is deferred; tab mode remains active.",
+        tooltip="Use real internal subwindows inside each workspace document area.",
     )
     subwindow_mode_action.setCheckable(True)
     view_menu.addSeparator()

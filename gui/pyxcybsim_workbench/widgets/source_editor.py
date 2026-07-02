@@ -538,7 +538,10 @@ def can_close_source_widget(widget: Any) -> bool:
 def confirm_close_source_widget(widget: Any, *, parent: Any | None = None) -> bool:
     """Prompt for Save/Discard/Cancel when closing a dirty source editor."""
 
-    if widget is None or not bool(widget.property("document_dirty")):
+    if widget is None:
+        return True
+    if not bool(widget.property("document_dirty")):
+        _close_notebook_session_for_widget(widget)
         return True
     require_qt_runtime()
     from PySide6.QtWidgets import QMessageBox, QPushButton
@@ -565,9 +568,13 @@ def confirm_close_source_widget(widget: Any, *, parent: Any | None = None) -> bo
             widget.setProperty("close_blocked_unsaved", True)
             return False
         save_button.click()
-        return not bool(widget.property("document_dirty"))
+        if bool(widget.property("document_dirty")):
+            return False
+        _close_notebook_session_for_widget(widget)
+        return True
     _mark_source_dirty(widget, False, save_button=save_button)
     widget.setProperty("close_discarded_unsaved", True)
+    _close_notebook_session_for_widget(widget)
     return True
 
 
@@ -658,8 +665,8 @@ def _add_notebook_editor(
         QWidget,
     )
 
-    from ..services.notebook_document_service import load_notebook_document
     from ..services.notebook_kernel_service import check_notebook_kernel_dependencies
+    from ..services.notebook_session_service import get_notebook_session_registry
     from ..services.workbench_config_service import ensure_workbench_config, find_project_root_for_config
 
     splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -757,8 +764,16 @@ def _add_notebook_editor(
     if not dependency_status.available:
         kernel_label.setText("Kernel: unavailable")
         kernel_label.setToolTip(dependency_status.message)
+    registry = get_notebook_session_registry()
+    editable_policy = "editable" if plan.notebook_editable else "protected"
     try:
-        document = load_notebook_document(plan.path)
+        notebook_session = registry.get_or_create_session(
+            plan.path,
+            source_status=plan.source_status,
+            editable_policy=editable_policy,
+            kernel_name=dependency_status.preferred_kernel,
+        )
+        document = notebook_session.document
     except Exception as exc:
         save_button.setEnabled(False)
         save_status.setText("Notebook could not be parsed safely.")
@@ -771,12 +786,13 @@ def _add_notebook_editor(
         layout.addWidget(splitter, 1)
         return
     state: dict[str, Any] = {
+        "session": notebook_session,
         "document": document,
         "current_index": -1,
         "editing_cell_index": -1,
         "command_mode": True,
         "loading": False,
-        "kernel_session": None,
+        "kernel_session": notebook_session.kernel_session,
         "cell_editors": {},
         "cell_blocks": {},
         "output_areas": {},
@@ -789,7 +805,12 @@ def _add_notebook_editor(
         "shortcuts": [],
         "closing": False,
     }
+    parent.setProperty("notebook_session_key", notebook_session.key)
+    parent.setProperty("notebook_normalized_path", str(notebook_session.normalized_path))
+    parent.setProperty("notebook_generated_or_protected", notebook_session.is_generated_or_protected)
+    parent.setProperty("notebook_execution_active", notebook_session.execution_in_progress)
     parent.setProperty("notebook_cell_count", len(document.cells))
+    _mark_source_dirty(parent, notebook_session.dirty, save_button=save_button)
 
     def rebuild_cell_list() -> None:
         cell_list.clear()
@@ -827,10 +848,7 @@ def _add_notebook_editor(
         editor = state["cell_editors"].get(index)
         if editor is None:
             return
-        from ..services.notebook_document_service import update_notebook_cell_source
-
-        state["document"] = update_notebook_cell_source(
-            state["document"],
+        state["document"] = state["session"].update_cell_source(
             index=index,
             source=editor.toPlainText(),
         )
@@ -943,6 +961,7 @@ def _add_notebook_editor(
         if index < 0 or index >= len(state["document"].cells):
             return
         state["current_index"] = index
+        state["session"].select_cell(index)
         for cell_index, block in state["cell_blocks"].items():
             block.setProperty("selected_cell", cell_index == index)
             block.setStyleSheet(
@@ -1114,6 +1133,9 @@ def _add_notebook_editor(
             )
         )
 
+    if state["session"].kernel_session is not None:
+        update_kernel_info(state["session"].info())
+
     def set_notebook_execution_active(active: bool, message: str = "") -> None:
         parent.setProperty("notebook_execution_active", bool(active))
         run_buttons = {
@@ -1192,24 +1214,19 @@ def _add_notebook_editor(
                 status_label=save_status,
             )
             return None
-        from ..services.notebook_kernel_service import (
-            NotebookKernelSession,
-            NotebookKernelUnavailableError,
-        )
+        from ..services.notebook_kernel_service import NotebookKernelUnavailableError
 
-        session = state.get("kernel_session")
-        was_started = bool(session is not None and session.is_started)
-        if session is None:
-            session = NotebookKernelSession(
-                notebook_path=plan.path,
-                cwd=plan.path.parent,
-                kernel_name=dependency_status.preferred_kernel,
-            )
-            state["kernel_session"] = session
+        notebook_session = state["session"]
+        kernel_session = notebook_session.kernel_session
+        was_started = bool(kernel_session is not None and kernel_session.is_started)
+        kernel_session = notebook_session.ensure_kernel_session(
+            kernel_name=dependency_status.preferred_kernel
+        )
+        state["kernel_session"] = kernel_session
         if not start:
-            return session
+            return kernel_session
         try:
-            info = session.start()
+            info = notebook_session.start()
         except NotebookKernelUnavailableError as exc:
             message = str(exc)
             _record_python_execution(
@@ -1224,17 +1241,17 @@ def _add_notebook_editor(
         update_kernel_info(info)
         if not was_started:
             _report_to_main_window_tab(parent, "Messages", f"Notebook kernel started: {info.kernel_name}")
-        return session
+        return kernel_session
 
     def on_cell_changed(index: int) -> None:
         select_cell(index, from_list=True)
 
     def save_notebook() -> None:
         commit_all_cells()
-        from ..services.notebook_document_service import save_notebook_document
 
         try:
-            save_notebook_document(state["document"])
+            state["session"].save()
+            state["document"] = state["session"].document
         except OSError as exc:
             save_status.setVisible(True)
             save_status.setText(f"Save failed: {exc}")
@@ -1244,7 +1261,8 @@ def _add_notebook_editor(
         save_status.setText(f"Saved {plan.path.name}.")
 
     def run_cell_indexes(indexes: list[int], *, action_label: str) -> None:
-        if bool(parent.property("notebook_execution_active")):
+        notebook_session = state["session"]
+        if bool(parent.property("notebook_execution_active")) or notebook_session.execution_in_progress:
             message = (
                 f"{action_label} skipped: another notebook execution is already running "
                 "for this notebook."
@@ -1276,7 +1294,6 @@ def _add_notebook_editor(
         session = ensure_kernel_session(start=False)
         if session is None:
             return
-        from ..services.notebook_document_service import update_notebook_cell_execution
         from .notebook_execution_worker import (
             NotebookExecutionCell,
             NotebookExecutionWorker,
@@ -1290,9 +1307,18 @@ def _add_notebook_editor(
             )
             for index in code_indexes
         )
+        if not notebook_session.begin_execution(action_label):
+            message = (
+                f"{action_label} skipped: another notebook execution is already running "
+                "for this notebook session."
+            )
+            save_status.setText(message)
+            _report_to_main_window_tab(parent, "Messages", message)
+            parent.setProperty("last_notebook_concurrent_execution_blocked", True)
+            return
         thread = QThread(parent)
         worker = NotebookExecutionWorker(
-            session=session,
+            session=notebook_session,
             cells=cells,
             action_label=action_label,
         )
@@ -1333,8 +1359,7 @@ def _add_notebook_editor(
             parent.setProperty("notebook_last_completed_cell_index", index)
             parent.setProperty("notebook_last_completed_output_count", len(result.outputs))
             parent.setProperty("notebook_last_completed_stdout", result.stdout)
-            state["document"] = update_notebook_cell_execution(
-                state["document"],
+            state["document"] = state["session"].update_cell_execution(
                 index=index,
                 outputs=result.outputs,
                 execution_count=result.execution_count,
@@ -1361,6 +1386,7 @@ def _add_notebook_editor(
                     status_label=save_status,
                     update_status_label=False,
                 )
+            state["session"].finish_execution(message)
             set_notebook_execution_active(False)
 
         def cleanup_thread() -> None:
@@ -1371,6 +1397,7 @@ def _add_notebook_editor(
             if state.get("execution_bridge") is bridge:
                 state["execution_bridge"] = None
             if not bool(state.get("closing")):
+                state["session"].finish_execution()
                 set_notebook_execution_active(False)
 
         class NotebookExecutionUiBridge(QObject):
@@ -1458,11 +1485,9 @@ def _add_notebook_editor(
         editor = state["cell_editors"].get(current)
         if editor is None:
             return
-        from ..services.notebook_document_service import split_notebook_cell
 
         try:
-            state["document"] = split_notebook_cell(
-                state["document"],
+            state["document"] = state["session"].split_cell(
                 index=current,
                 offset=editor.textCursor().position(),
             )
@@ -1486,7 +1511,7 @@ def _add_notebook_editor(
         _report_to_main_window_tab(parent, "Messages", f"Notebook cell {current + 1} split.")
 
     def restart_kernel() -> None:
-        if bool(parent.property("notebook_execution_active")):
+        if bool(parent.property("notebook_execution_active")) or state["session"].execution_in_progress:
             message = "Restart Kernel disabled while notebook execution is active; interrupt first."
             save_status.setText(message)
             _report_to_main_window_tab(parent, "Messages", message)
@@ -1494,15 +1519,15 @@ def _add_notebook_editor(
         session = ensure_kernel_session()
         if session is None:
             return
-        info = session.restart()
+        info = state["session"].restart()
         update_kernel_info(info)
         message = f"Notebook kernel restarted: {info.kernel_name}"
         save_status.setText(message)
         _report_to_main_window_tab(parent, "Messages", message)
 
     def interrupt_kernel() -> None:
-        session = state.get("kernel_session")
-        if session is None:
+        notebook_session = state["session"]
+        if notebook_session.kernel_session is None:
             message = "Notebook kernel interrupt skipped: no kernel has been started."
             save_status.setText(message)
             _report_to_main_window_tab(parent, "Messages", message)
@@ -1510,7 +1535,7 @@ def _add_notebook_editor(
         worker = state.get("execution_worker")
         if worker is not None:
             worker.request_abort()
-        info = session.interrupt()
+        info = notebook_session.interrupt()
         update_kernel_info(info)
         message = f"Notebook kernel interrupted: {info.kernel_name}"
         save_status.setText(message)
@@ -1518,10 +1543,9 @@ def _add_notebook_editor(
 
     def clear_outputs(indexes: list[int] | None = None) -> None:
         commit_all_cells()
-        from ..services.notebook_document_service import clear_notebook_outputs
 
         try:
-            state["document"] = clear_notebook_outputs(state["document"], indexes=indexes)
+            state["document"] = state["session"].clear_outputs(indexes=indexes)
         except (IndexError, ValueError) as exc:
             message = f"Clear Outputs failed: {exc}"
             _record_python_execution(
@@ -1546,7 +1570,7 @@ def _add_notebook_editor(
         from ..services.monitor_capture_service import capture_notebook_outputs
 
         captures = capture_notebook_outputs(
-            state["document"],
+            state["session"].document,
             indexes=selected_indexes() if indexes is None else indexes,
         )
         _capture_notebook_outputs_to_monitor(parent, captures, status_label=save_status)
@@ -1583,10 +1607,13 @@ def _add_notebook_editor(
     state["shortcuts"].append(enter_shortcut)
     parent.setProperty("notebook_shortcut_count", len(state["shortcuts"]))
     parent.setProperty("notebook_shortcuts_enabled", True)
-    parent.destroyed.connect(lambda *_args: _shutdown_notebook_session(state))
+    parent.destroyed.connect(lambda *_args: _detach_notebook_view(state))
     if document.cells:
+        saved_index = int(state["session"].selected_cell_index)
+        if 0 <= saved_index < len(document.cells):
+            state["current_index"] = saved_index
         rebuild_cells()
-        cell_list.setCurrentRow(0)
+        cell_list.setCurrentRow(max(0, int(state["current_index"])))
     else:
         cell_layout.addWidget(QLabel("Notebook has no cells."))
         save_button.setEnabled(False)
@@ -1606,21 +1633,14 @@ def _refresh_notebook_cell_labels(cell_list: Any, document: Any) -> None:
         item.setToolTip(f"{cell.cell_type} cell {cell.index + 1}{suffix}")
 
 
-def _shutdown_notebook_session(state: dict[str, Any]) -> None:
+def _detach_notebook_view(state: dict[str, Any]) -> None:
+    """Release widget-owned refs without ending the session-owned kernel."""
+
     state["closing"] = True
-    worker = state.get("execution_worker")
-    if worker is not None:
-        worker.request_abort()
-    thread = state.get("execution_thread")
-    if thread is not None and thread.isRunning():
-        thread.quit()
-        thread.wait(2000)
-    session = state.get("kernel_session")
-    if session is not None:
-        session.shutdown()
     state["kernel_session"] = None
     state["execution_thread"] = None
     state["execution_worker"] = None
+    state["execution_bridge"] = None
 
 
 def _render_markdown_preview(source: str) -> str:
@@ -2050,6 +2070,32 @@ def _report_to_main_window_tab(widget: Any, tab_name: str, text: str) -> None:
         return
 
 
+def _close_notebook_session_for_widget(widget: Any) -> None:
+    session_key = widget.property("notebook_session_key")
+    if not session_key:
+        return
+    from ..services.notebook_session_service import get_notebook_session_registry
+
+    registry = get_notebook_session_registry()
+    try:
+        closed = registry.close_session_by_key(str(session_key))
+    except Exception as exc:
+        widget.setProperty("notebook_session_close_error", str(exc))
+        _report_to_main_window_tab(
+            widget,
+            "Diagnostics",
+            f"Notebook session shutdown failed for {widget.property('source_path')}: {exc}",
+        )
+        return
+    widget.setProperty("notebook_session_closed", closed is not None)
+    if closed is not None:
+        _report_to_main_window_tab(
+            widget,
+            "Messages",
+            f"Notebook session closed: {closed.path.name}",
+        )
+
+
 def _save_text_source(
     widget: Any,
     editor: Any,
@@ -2071,6 +2117,13 @@ def _save_text_source(
 
 
 def _mark_source_dirty(widget: Any, dirty: bool, *, save_button: Any | None = None) -> None:
+    session_key = widget.property("notebook_session_key")
+    if session_key:
+        from ..services.notebook_session_service import get_notebook_session_registry
+
+        session = get_notebook_session_registry().get_session_by_key(str(session_key))
+        if session is not None:
+            session.set_dirty(dirty)
     widget.setProperty("document_dirty", dirty)
     if save_button is not None:
         save_button.setEnabled(dirty and bool(widget.property("save_allowed")))
@@ -2078,7 +2131,7 @@ def _mark_source_dirty(widget: Any, dirty: bool, *, save_button: Any | None = No
 
 
 def _update_tab_dirty_marker(widget: Any, dirty: bool) -> None:
-    from PySide6.QtWidgets import QTabWidget
+    from PySide6.QtWidgets import QMdiSubWindow, QTabWidget
 
     parent = widget.parent()
     while parent is not None:
@@ -2088,6 +2141,11 @@ def _update_tab_dirty_marker(widget: Any, dirty: bool) -> None:
                 text = parent.tabText(index)
                 clean = text[1:] if text.startswith("*") else text
                 parent.setTabText(index, f"*{clean}" if dirty else clean)
+            return
+        if isinstance(parent, QMdiSubWindow):
+            text = parent.windowTitle() or str(widget.property("document_title") or "")
+            clean = text[1:] if text.startswith("*") else text
+            parent.setWindowTitle(f"*{clean}" if dirty else clean)
             return
         parent = parent.parent()
 

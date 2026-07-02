@@ -213,6 +213,7 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     from PySide6.QtGui import QImage
     from PySide6.QtWidgets import (
         QLabel,
+        QMdiArea,
         QPushButton,
         QComboBox,
         QPlainTextEdit,
@@ -264,6 +265,7 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     populate_monitor_with_notebook_outputs(workspace, captures)
 
     tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
+    mdi = workspace.findChild(QMdiArea, "monitor_document_mdi")
     controls = workspace.findChild(QWidget, "monitor_notebook_capture_controls")
     notebook_selector = workspace.findChild(QComboBox, "monitor_notebook_selector")
     cell_selector = workspace.findChild(QComboBox, "monitor_notebook_cell_selector")
@@ -292,6 +294,18 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     assert isinstance(tabs.widget(1), QScrollArea)
     assert tabs.widget(1).objectName() == "monitor_notebook_outputs_scroll"
     assert tabs.widget(2).findChild(QLabel, "monitor_notebook_plot_image") is not None
+    assert mdi is not None
+    workspace._document_host.set_presentation_mode("subwindows")
+    assert tabs.count() == 0
+    assert len(mdi.subWindowList()) == 4
+    assert workspace.property("last_notebook_output_session_capture_count") == 2
+    workspace._document_host.set_presentation_mode("tabs")
+    assert [tabs.tabText(index) for index in range(tabs.count())] == [
+        "Overview",
+        "Notebook Outputs",
+        "Plots",
+        "Provenance",
+    ]
     populate_monitor_with_notebook_outputs(
         workspace,
         (

@@ -8,6 +8,7 @@ from typing import Any
 
 from ..app import require_qt_runtime
 from .source_editor import SourceOpeningPlan, confirm_close_source_widget, create_source_editor_widget
+from .workspace_documents import create_document_host, document_host_for_workspace
 
 
 @dataclass(frozen=True)
@@ -39,7 +40,7 @@ def create_model_workspace(plan: ModelWorkspacePlan | None = None) -> Any:
     active_plan = plan or ModelWorkspacePlan()
     require_qt_runtime()
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QTabWidget, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QVBoxLayout, QWidget
 
     widget = QWidget()
     widget.setObjectName("model_workspace")
@@ -100,13 +101,15 @@ def create_model_workspace(plan: ModelWorkspacePlan | None = None) -> Any:
     empty_state.setWordWrap(True)
     layout.addWidget(empty_state)
 
-    tabs = QTabWidget()
-    tabs.setObjectName("model_document_tabs")
-    tabs.setTabsClosable(True)
-    tabs.setDocumentMode(True)
-    tabs.currentChanged.connect(lambda _index, target=widget: _sync_active_document(target))
-    tabs.tabCloseRequested.connect(lambda index, target=widget: _close_document_tab(target, index))
-    layout.addWidget(tabs, 1)
+    host = create_document_host(
+        workspace=widget,
+        role="model",
+        tab_object_name="model_document_tabs",
+        mdi_object_name="model_document_mdi",
+        close_callback=lambda editor, target=widget: confirm_close_source_widget(editor, parent=target),
+        active_callback=lambda _editor, target=widget: _sync_active_document(target),
+    )
+    layout.addWidget(host.container, 1)
 
     if active_plan.source_opening is not None:
         add_model_document(widget, active_plan.source_opening)
@@ -118,24 +121,21 @@ def create_model_workspace(plan: ModelWorkspacePlan | None = None) -> Any:
 def add_model_document(workspace: Any, opening: SourceOpeningPlan) -> Any:
     """Add or activate a model-related document tab."""
 
-    from PySide6.QtWidgets import QTabWidget
-
-    tabs = workspace.findChild(QTabWidget, "model_document_tabs")
-    if tabs is None:
+    host = document_host_for_workspace(workspace)
+    if host is None:
         return None
     source_path = str(opening.path)
-    for index in range(tabs.count()):
-        if tabs.widget(index).property("source_path") == source_path:
-            tabs.setCurrentIndex(index)
-            _sync_active_document(workspace)
-            return tabs.widget(index)
+    existing = host.document_for_source_path(source_path)
+    if existing is not None:
+        host.activate_document(str(existing.property("document_host_id") or source_path))
+        _sync_active_document(workspace)
+        return existing
     _set_empty_state_visible(workspace, False)
     editor = create_source_editor_widget(opening.editor_plan)
     editor.setProperty("source_path", source_path)
     editor.setProperty("artifact_kind", opening.artifact_kind.value)
     editor.setProperty("workspace_target", "model")
-    tabs.addTab(editor, opening.path.name)
-    tabs.setCurrentWidget(editor)
+    host.add_document(editor, opening.path.name, document_id=source_path)
     workspace.setProperty("active_artifact_path", source_path)
     workspace.setProperty("active_artifact_kind", opening.artifact_kind.value)
     _sync_active_document(workspace)
@@ -151,19 +151,13 @@ def _set_empty_state_visible(workspace: Any, visible: bool) -> None:
 
 
 def _close_document_tab(workspace: Any, index: int) -> None:
-    from PySide6.QtWidgets import QTabWidget
-
-    tabs = workspace.findChild(QTabWidget, "model_document_tabs")
-    if tabs is None:
+    host = document_host_for_workspace(workspace)
+    if host is None:
         return
-    widget = tabs.widget(index)
-    if widget is not None and not confirm_close_source_widget(widget, parent=workspace):
+    if not host.close_document_at_tab(index):
         workspace.setProperty("last_close_blocked_unsaved", True)
         return
-    tabs.removeTab(index)
-    if widget is not None:
-        widget.deleteLater()
-    if tabs.count() == 0:
+    if not host.documents():
         _set_empty_state_visible(workspace, True)
     _sync_active_document(workspace)
 
@@ -171,21 +165,23 @@ def _close_document_tab(workspace: Any, index: int) -> None:
 def _sync_active_document(workspace: Any) -> None:
     from pathlib import Path
 
-    from PySide6.QtWidgets import QLabel, QTabWidget
+    from PySide6.QtWidgets import QLabel
 
-    tabs = workspace.findChild(QTabWidget, "model_document_tabs")
-    current = None if tabs is None else tabs.currentWidget()
+    host = document_host_for_workspace(workspace)
+    current = None if host is None else host.active_document()
     status = workspace.findChild(QLabel, "model_workspace_status")
     diagnostics = workspace.findChild(QLabel, "model_workspace_diagnostics")
     if current is None:
         workspace.setProperty("active_artifact_path", "")
         workspace.setProperty("active_artifact_kind", "")
         _update_action_buttons(workspace, active_kind="")
+        _set_empty_state_visible(workspace, True)
         if status is not None:
             status.setText("No model source active")
         if diagnostics is not None:
             diagnostics.setText("Diagnostics: no active model source.")
         return
+    _set_empty_state_visible(workspace, False)
     path_text = current.property("source_path") or ""
     mode = "editable" if current.property("editable_source") else "read-only"
     source_status = current.property("source_status") or "unknown"
@@ -242,8 +238,8 @@ def _validate_active_model(workspace: Any, *, lower: bool) -> None:
     path_text = workspace.property("active_artifact_path") or ""
     if not path_text:
         return
-    active_tabs = workspace.findChild(_qt_tab_class(), "model_document_tabs")
-    current = None if active_tabs is None else active_tabs.currentWidget()
+    host = document_host_for_workspace(workspace)
+    current = None if host is None else host.active_document()
     dirty_prefix = ""
     if current is not None and bool(current.property("document_dirty")):
         dirty_prefix = "Validated saved file; unsaved editor changes were not included.\n"

@@ -7,7 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from ..app import require_qt_runtime
-from .source_editor import SourceOpeningPlan, confirm_close_source_widget, create_source_editor_widget
+from .source_editor import (
+    SourceOpeningPlan,
+    confirm_close_source_widget,
+    create_source_editor_widget,
+)
 from .workspace_documents import create_document_host, document_host_for_workspace
 
 
@@ -41,7 +45,7 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
     active_plan = plan or ExperimentWorkspacePlan()
     require_qt_runtime()
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
     widget = QWidget()
     widget.setObjectName("experiment_workspace")
@@ -62,9 +66,20 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
     maximize.setToolTip("Maximize the Experiment workspace.")
     restore = QPushButton("Restore")
     restore.setObjectName("experiment_workspace_restore")
-    restore.setToolTip("Restore the standard workspace layout.")
+    restore.setToolTip("Restore the Experiment/Model workspace split.")
+    tabs_mode = QPushButton("Tabs")
+    tabs_mode.setObjectName("experiment_document_mode_tabs")
+    tabs_mode.setCheckable(True)
+    tabs_mode.setChecked(True)
+    tabs_mode.setToolTip("Show Experiment documents as tabs.")
+    mdi_mode = QPushButton("MDI")
+    mdi_mode.setObjectName("experiment_document_mode_subwindows")
+    mdi_mode.setCheckable(True)
+    mdi_mode.setToolTip("Show Experiment documents as internal subwindows.")
     header.addWidget(maximize, 0)
     header.addWidget(restore, 0)
+    header.addWidget(tabs_mode, 0)
+    header.addWidget(mdi_mode, 0)
     layout.addLayout(header)
 
     status = QLabel(_status_text(active_plan))
@@ -112,6 +127,8 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
         close_callback=lambda editor, target=widget: confirm_close_source_widget(editor, parent=target),
         active_callback=lambda _editor, target=widget: _sync_active_document(target),
     )
+    tabs_mode.clicked.connect(lambda _checked=False, target=host: target.set_presentation_mode("tabs"))
+    mdi_mode.clicked.connect(lambda _checked=False, target=host: target.set_presentation_mode("subwindows"))
     layout.addWidget(host.container, 1)
 
     if active_plan.source_opening is not None:

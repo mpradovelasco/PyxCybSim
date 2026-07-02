@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 from ..app import require_qt_runtime
-
 
 DocumentCloseCallback = Callable[[Any], bool]
 DocumentActiveCallback = Callable[[Any | None], None]
@@ -135,8 +135,7 @@ class DocumentHost:
             if record.subwindow is None:
                 self._add_mdi_record(record)
             self.mdi_area.setActiveSubWindow(record.subwindow)
-            if record.subwindow is not None:
-                record.subwindow.show()
+            self._show_mdi_record(record)
         else:
             index = self.tabs.indexOf(record.widget)
             if index >= 0:
@@ -187,19 +186,22 @@ class DocumentHost:
         if active_mode == self._mode and self.container.currentWidget() is not None:
             self.workspace.setProperty("document_presentation_mode", active_mode)
             self.workspace.setProperty("document_subwindow_mode_available", True)
+            self._sync_mode_controls()
             return
         active_id = self._active_document_id
         self._moving_between_modes = True
         try:
             if active_mode == "subwindows":
+                self.container.setCurrentWidget(self.mdi_area)
                 for record in self.documents():
                     index = self.tabs.indexOf(record.widget)
                     if index >= 0:
                         self.tabs.removeTab(index)
                     self._add_mdi_record(record)
-                self.container.setCurrentWidget(self.mdi_area)
-                if self.mdi_area.subWindowList():
+                if len(self.mdi_area.subWindowList()) > 1:
                     self.mdi_area.tileSubWindows()
+                for record in self.documents():
+                    self._show_mdi_record(record)
             else:
                 for record in self.documents():
                     self._detach_mdi_record(record)
@@ -213,6 +215,7 @@ class DocumentHost:
         self.workspace.setProperty("document_subwindow_mode_available", True)
         for record in self.documents():
             record.widget.setProperty("document_presentation_mode", active_mode)
+        self._sync_mode_controls()
         if active_id and active_id in self._records:
             self.activate_document(active_id)
         else:
@@ -263,22 +266,32 @@ class DocumentHost:
         subwindow.setWindowTitle(_display_title(record))
         subwindow.setObjectName(f"{self.role}_document_subwindow")
         subwindow.setProperty("document_host_id", record.document_id)
+        record.widget.setParent(None)
         subwindow.setWidget(record.widget)
         self.mdi_area.addSubWindow(subwindow)
         record.subwindow = subwindow
-        subwindow.show()
+        self._show_mdi_record(record)
 
     def _detach_mdi_record(self, record: DocumentRecord) -> None:
         subwindow = record.subwindow
         if subwindow is None:
             return
         widget = record.widget
-        subwindow.setWidget(None)
         self.mdi_area.removeSubWindow(subwindow)
         subwindow.hide()
-        subwindow.deleteLater()
         widget.setParent(None)
+        subwindow.deleteLater()
         record.subwindow = None
+
+    def _show_mdi_record(self, record: DocumentRecord) -> None:
+        subwindow = record.subwindow
+        if subwindow is None:
+            return
+        _ensure_subwindow_geometry(self.mdi_area, subwindow)
+        record.widget.show()
+        subwindow.showNormal()
+        subwindow.show()
+        subwindow.raise_()
 
     def _confirm_close(self, widget: Any) -> bool:
         if self._close_callback is None:
@@ -349,6 +362,20 @@ class DocumentHost:
         for callback in tuple(self._active_callbacks):
             callback(widget)
 
+    def _sync_mode_controls(self) -> None:
+        from PySide6.QtWidgets import QAbstractButton
+
+        for mode, object_name in (
+            ("tabs", f"{self.role}_document_mode_tabs"),
+            ("subwindows", f"{self.role}_document_mode_subwindows"),
+        ):
+            button = self.workspace.findChild(QAbstractButton, object_name)
+            if button is None:
+                continue
+            button.setCheckable(True)
+            button.setChecked(self._mode == mode)
+            button.setProperty("document_presentation_mode", self._mode)
+
 
 def create_document_host(
     *,
@@ -415,6 +442,21 @@ def _create_document_subwindow(host: DocumentHost, record: DocumentRecord) -> An
             event.ignore()
 
     return DocumentMdiSubWindow()
+
+
+def _ensure_subwindow_geometry(mdi_area: Any, subwindow: Any) -> None:
+    size = mdi_area.viewport().size()
+    available_width = int(size.width())
+    available_height = int(size.height())
+    if available_width <= 80 or available_height <= 80:
+        return
+    geometry = subwindow.geometry()
+    if int(geometry.width()) >= 120 and int(geometry.height()) >= 90:
+        return
+    margin = 12
+    width = max(320, available_width - margin * 2)
+    height = max(220, available_height - margin * 2)
+    subwindow.setGeometry(margin, margin, width, height)
 
 
 def _document_id_for_widget(widget: Any, *, fallback_title: str) -> str:

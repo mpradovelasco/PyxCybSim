@@ -7,22 +7,30 @@ from pathlib import Path
 from typing import Any
 
 from ..app import require_qt_runtime
+from ..services.monitor_capture_service import (
+    NotebookOutputCapture,
+    capture_summary_text,
+    write_notebook_output_captures,
+)
 from ..services.plot_service import build_monitor_plot_plan
 from ..services.result_artifact_service import (
     ResultArtifactTableData,
     extract_experiment_result_tables,
     write_experiment_result_artifacts,
 )
-from ..services.monitor_capture_service import (
-    NotebookOutputCapture,
-    capture_summary_text,
-    write_notebook_output_captures,
-)
-from .source_editor import SourceOpeningPlan, confirm_close_source_widget, create_source_editor_widget
-from .workspace_documents import create_document_host, document_host_for_tabs, document_host_for_workspace
 from ..viewmodels.execution import ExperimentExecutionResult, ExperimentExecutionStatus
 from ..viewmodels.plots import PlotRecipe
 from ..viewmodels.results import ExperimentResultSummary, ResultArtifactSummary
+from .source_editor import (
+    SourceOpeningPlan,
+    confirm_close_source_widget,
+    create_source_editor_widget,
+)
+from .workspace_documents import (
+    create_document_host,
+    document_host_for_tabs,
+    document_host_for_workspace,
+)
 
 
 @dataclass(frozen=True)
@@ -82,10 +90,10 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     require_qt_runtime()
     from PySide6.QtWidgets import (
         QComboBox,
-        QLabel,
-        QPushButton,
         QHBoxLayout,
+        QLabel,
         QPlainTextEdit,
+        QPushButton,
         QVBoxLayout,
         QWidget,
     )
@@ -105,7 +113,16 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     maximize.setToolTip("Maximize the Monitor panel.")
     restore = QPushButton("Restore")
     restore.setObjectName("monitor_workspace_restore")
-    restore.setToolTip("Restore the standard workspace layout.")
+    restore.setToolTip("Restore the Monitor panel size.")
+    tabs_mode = QPushButton("Tabs")
+    tabs_mode.setObjectName("monitor_document_mode_tabs")
+    tabs_mode.setCheckable(True)
+    tabs_mode.setChecked(True)
+    tabs_mode.setToolTip("Show Monitor documents as tabs.")
+    mdi_mode = QPushButton("MDI")
+    mdi_mode.setObjectName("monitor_document_mode_subwindows")
+    mdi_mode.setCheckable(True)
+    mdi_mode.setToolTip("Show Monitor documents as internal subwindows.")
     save_artifacts = QPushButton("Save Artifacts")
     save_artifacts.setObjectName("monitor_save_artifacts")
     save_artifacts.setEnabled(False)
@@ -118,6 +135,8 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     open_export.clicked.connect(lambda _checked=False, target=widget: _open_latest_export_folder(target))
     header.addWidget(maximize, 0)
     header.addWidget(restore, 0)
+    header.addWidget(tabs_mode, 0)
+    header.addWidget(mdi_mode, 0)
     header.addWidget(save_artifacts, 0)
     header.addWidget(open_export, 0)
     layout.addLayout(header)
@@ -166,6 +185,8 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
         mdi_object_name="monitor_document_mdi",
         close_callback=lambda document, target=widget: _confirm_monitor_document_close(target, document),
     )
+    tabs_mode.clicked.connect(lambda _checked=False, target=host: target.set_presentation_mode("tabs"))
+    mdi_mode.clicked.connect(lambda _checked=False, target=host: target.set_presentation_mode("subwindows"))
     overview = QPlainTextEdit()
     overview.setPlainText("Open monitor/result artifacts to inspect them here.")
     overview.setReadOnly(True)
@@ -277,7 +298,7 @@ def _confirm_monitor_document_close(workspace: Any, widget: Any) -> bool:
 def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExecutionResult) -> None:
     """Expose already-materialized execution result artifacts in Monitor tabs."""
 
-    from PySide6.QtWidgets import QLabel, QPushButton, QPlainTextEdit, QTabWidget, QWidget
+    from PySide6.QtWidgets import QLabel, QPushButton, QTabWidget, QWidget
 
     plan = plan_monitor_workspace(result)
     table_data = (
@@ -322,7 +343,7 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
         (
             plan.status_text,
             f"Experiment: {plan.experiment_name or result.experiment_name or 'unknown'}",
-            f"Storage: in memory until explicit Save Artifacts.",
+            "Storage: in memory until explicit Save Artifacts.",
             f"Export folder: {export_root or 'not configured'}",
             f"Artifacts: {plan.artifact_count}",
             f"Datasets: {plan.dataset_count}",
@@ -359,7 +380,7 @@ def populate_monitor_with_notebook_outputs(
 ) -> None:
     """Expose captured notebook outputs in Monitor tabs without recomputing them."""
 
-    from PySide6.QtWidgets import QLabel, QPushButton, QTabWidget
+    from PySide6.QtWidgets import QLabel, QPushButton
 
     existing_captures = tuple(getattr(workspace, "_last_notebook_output_captures", ()) or ())
     all_captures = _merge_notebook_output_captures(existing_captures, captures)
@@ -773,8 +794,8 @@ def _write_plot_png(path: Path, recipe: PlotRecipe, table: ResultArtifactTableDa
 def _write_plot_svg(path: Path, recipe: PlotRecipe, table: ResultArtifactTableData) -> bool:
     try:
         from PySide6.QtCore import QRectF, QSize
-        from PySide6.QtSvg import QSvgGenerator
         from PySide6.QtGui import QPainter
+        from PySide6.QtSvg import QSvgGenerator
         from PySide6.QtWidgets import QGraphicsScene
     except ImportError:
         return False
@@ -922,9 +943,9 @@ def _plot_control_widget(
         QComboBox,
         QGraphicsScene,
         QGraphicsView,
+        QHBoxLayout,
         QLabel,
         QPlainTextEdit,
-        QHBoxLayout,
         QVBoxLayout,
         QWidget,
     )
@@ -1019,7 +1040,7 @@ def _render_plot_scene(
     plot_kind: str,
 ) -> None:
     from PySide6.QtCore import QRectF
-    from PySide6.QtGui import QColor, QBrush, QPen
+    from PySide6.QtGui import QBrush, QColor, QPen
 
     scene.clear()
     scene.setSceneRect(QRectF(0, 0, 520, 240))
@@ -1052,7 +1073,7 @@ def _render_plot_scene(
         for start in mapped:
             scene.addEllipse(start[0] - 2, start[1] - 2, 4, 4, pen, brush)
     else:
-        for start, end in zip(mapped, mapped[1:]):
+        for start, end in zip(mapped, mapped[1:], strict=False):
             scene.addLine(start[0], start[1], end[0], end[1], pen)
         for point in mapped:
             scene.addEllipse(point[0] - 1.5, point[1] - 1.5, 3, 3, pen, brush)

@@ -2895,6 +2895,64 @@ Validation record:
 - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` exited 0 under managed escalation. Log path: none. Result: installed command help printed successfully.
 - `git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/services/__init__.py gui/pyxcybsim_workbench/services/notebook_session_service.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/workspace_documents.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_notebook_session_service.py` exited 0.
 
+Post-5E.2 manual-validation follow-up, 2026-07-02:
+
+- Manual findings: documents could report as loaded but disappear after switching Tab -> MDI; Markdown cells left rendered mode on single click and could shift the view on re-render; notebook source/output heights were not independently adjustable; command mode lacked `Ctrl+Home` / `Ctrl+End`; Monitor MDI mode was coupled to Experiment/Model mode; per-panel restore/maximize controls had global/overlapping behavior; the lower central panel could not be minimized/restored and did not auto-restore on new lower-tab content.
+- Classification: Workbench GUI/tooling post-5E.2 stabilization. No `.experimentspec`, `.modelspec`, parser, lowering, simulation, solver, dataset/export, metrics, Modelica/FMU, R/PKNCA, LLM, generated artifact, notebook execution, or external-runtime semantics were changed.
+- Fixes:
+  - Stabilized `DocumentHost` Tab/MDI transitions by showing the MDI container before moving widgets, avoiding fragile `setWidget(None)` detachment, enforcing visible subwindow geometry, and syncing per-workspace mode buttons.
+  - Changed Markdown notebook click semantics: single click selects without leaving rendered mode or revealing/scolling the cell; double click enters edit mode; double click while editing Markdown or `Ctrl+E` returns to rendered command mode.
+  - Added command-mode `Ctrl+Home` / `Ctrl+End` navigation to first/last notebook cell.
+  - Added independent source and output height handles for code cells while preserving the existing whole-cell height handle.
+  - Added per-workspace Tabs/MDI controls for Experiment, Model, and Monitor. The View menu shared document mode now applies to Experiment/Model; Monitor keeps an independent presentation mode.
+  - Changed Experiment/Model restore buttons to restore only their shared split, Monitor restore to restore only Monitor, and moved the global layout restore affordance to the status bar.
+  - Added minimize/restore controls for the lower central panel and auto-restore when a lower tab receives new content.
+- Files changed for this follow-up:
+  - `gui/pyxcybsim_workbench/widgets/workspace_documents.py`
+  - `gui/pyxcybsim_workbench/widgets/source_editor.py`
+  - `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/model_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
+  - `gui/pyxcybsim_workbench/main_window.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`
+- Validation after fix:
+  - Non-escalated Conda import-origin check failed with the known Windows sandbox `conda.exe` access-denied condition; managed-escalation rerun used the same command and confirmed `core_origin` under the active worktree, exit 0.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py` passed under managed escalation, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_monitor_workspace.py_180202.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed under managed escalation, exit 0.
+  - `conda run --no-capture-output -n om_env python -m ruff check '--select=E9,F63,F7,F82' gui/pyxcybsim_workbench/widgets/workspace_documents.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/main_window.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py` passed under managed escalation, exit 0. A broader touched-file Ruff run remains unsuitable as a gate here because it reports pre-existing import-order/style findings unrelated to this follow-up.
+  - `git diff --check` passed, exit 0.
+- Manual UX acceptance remains pending: rerun native manual validation for Tab <-> MDI document visibility, Markdown single/double-click render semantics, `Ctrl+E`, `Ctrl+Home` / `Ctrl+End`, independent code/output height handles, independent Monitor MDI mode, per-panel restore/maximize behavior, and lower central panel minimize/auto-restore.
+
+Post-5E.2 manual-validation follow-up 2, 2026-07-02:
+
+- Manual findings: switching an already-loaded notebook from Tab -> MDI still left the internal subwindow present and sized but visually blank; View > Tabs/MDI still looked globally selected when individual workspace controls produced mixed workspace modes; hiding/restoring the lower panel did not fully synchronize the Source/Inspector View action; quick recovery controls were needed at the top of the GUI for Project Tree, lower panel, and Monitor; Monitor also needed to be hideable/recoverable from that affordance; the previous broad Ruff pass reported import/style debt in the edited GUI/test files.
+- Classification: Workbench GUI/tooling post-5E.2 stabilization and lint hygiene. No `.experimentspec`, `.modelspec`, parser, lowering, simulation, solver, dataset/export, metrics, Modelica/FMU, R/PKNCA, LLM, generated artifact, notebook execution, or external-runtime semantics were changed.
+- Fixes:
+  - Detached document widgets explicitly from the tab stack before assigning them to `QMdiSubWindow` and forced the live document widget visible when showing the subwindow. This preserves the Phase 5E.1b notebook session and does not reload, execute, save, or recreate notebook state.
+  - Made View > Tabs/MDI represent a uniform global mode only. If Experiment, Model, and Monitor are not all in the same presentation mode, both View actions are unchecked and the window records `document_presentation_mode=mixed`.
+  - Restored View > Tabs/MDI as an intentional global command: choosing either action applies that mode to Experiment, Model, and Monitor.
+  - Added top quick panel controls for Project Tree, lower panel, and Monitor visibility, with compact left/bottom/right panel symbols and synchronized checked state.
+  - Synchronized Source/Inspector, Project Tree, and Monitor View actions with the new quick controls and the lower-panel minimize/restore paths.
+  - Resolved broad Ruff import/style findings in the touched GUI/test files, including import ordering, unused imports, constant `getattr`, `capture_output=True`, and explicit `zip(..., strict=False)`.
+- Files changed for this follow-up:
+  - `gui/pyxcybsim_workbench/widgets/workspace_documents.py`
+  - `gui/pyxcybsim_workbench/main_window.py`
+  - `gui/pyxcybsim_workbench/widgets/experiment_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/model_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
+  - `gui/pyxcybsim_workbench/widgets/source_editor.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - `tests/gui/test_workbench_monitor_workspace.py`
+  - `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`
+- Validation after fix:
+  - `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); origin=None if spec is None else Path(spec.origin).resolve(); print('repo_root=', root); print('core_origin=', origin); raise SystemExit(0 if origin is not None and str(origin).startswith(str(root)) else 1)"` passed under managed escalation, exit 0, confirming `core_origin` under the active worktree.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py` passed under managed escalation, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_monitor_workspace.py_183525.log`.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed under managed escalation, exit 0.
+  - `conda run --no-capture-output -n om_env python -m ruff check gui/pyxcybsim_workbench/widgets/workspace_documents.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/experiment_workspace.py gui/pyxcybsim_workbench/widgets/model_workspace.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/main_window.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py` passed under managed escalation, exit 0.
+  - `git diff --check` passed, exit 0.
+- Manual UX acceptance remains pending: rerun native manual validation for Tab -> MDI notebook visibility, mixed workspace mode action state, global View mode application to all workspaces, Source/Inspector synchronization, and top quick controls for Project Tree, lower panel, and Monitor.
+
 Manual UX acceptance checklist:
 
 - tabs remain stable/default;

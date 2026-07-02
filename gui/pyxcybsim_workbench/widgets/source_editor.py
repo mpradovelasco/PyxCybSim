@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -12,10 +11,12 @@ from typing import Any
 from ..app import require_qt_runtime
 from ..services.artifact_registry import ArtifactKind, classify_artifact
 from ..services.declarative_language_service import detect_declarative_source_kind
-from ..services.simulation_builder_schema import builder_spec_from_json_text, is_external_builder_kind
+from ..services.simulation_builder_schema import (
+    builder_spec_from_json_text,
+    is_external_builder_kind,
+)
 from ..services.source_status import SourceStatus, SourceStatusInfo, classify_source_status
 from .syntax_highlighters import apply_syntax_highlighting
-
 
 MAX_SOURCE_PREVIEW_BYTES = 1_000_000
 TEXT_LIKE_SUFFIXES = frozenset(
@@ -296,7 +297,7 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     """Create a simple text editor/preview widget from a plan."""
 
     require_qt_runtime()
-    from PySide6.QtCore import QEvent, QObject, QThread, QTimer, Qt, Slot
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import (
         QHBoxLayout,
         QLabel,
@@ -644,7 +645,7 @@ def _add_notebook_editor(
     save_button: Any,
     save_status: Any,
 ) -> None:
-    from PySide6.QtCore import QEvent, QObject, QThread, QTimer, Qt, Slot
+    from PySide6.QtCore import QEvent, QObject, Qt, QThread, QTimer, Slot
     from PySide6.QtGui import QAction, QColor, QFontMetrics, QKeySequence, QShortcut
     from PySide6.QtWidgets import (
         QAbstractItemView,
@@ -667,7 +668,10 @@ def _add_notebook_editor(
 
     from ..services.notebook_kernel_service import check_notebook_kernel_dependencies
     from ..services.notebook_session_service import get_notebook_session_registry
-    from ..services.workbench_config_service import ensure_workbench_config, find_project_root_for_config
+    from ..services.workbench_config_service import (
+        ensure_workbench_config,
+        find_project_root_for_config,
+    )
 
     splitter = QSplitter(Qt.Orientation.Horizontal)
     splitter.setObjectName("notebook_editor_splitter")
@@ -907,11 +911,11 @@ def _add_notebook_editor(
         parent.setFocus(Qt.FocusReason.OtherFocusReason)
         cell_scroll.setFocus(Qt.FocusReason.OtherFocusReason)
 
-    def enter_edit_mode(index: int | None = None) -> None:
+    def enter_edit_mode(index: int | None = None, *, reveal: bool = True) -> None:
         target = int(state["current_index"] if index is None else index)
         if target < 0 or target >= len(state["document"].cells):
             return
-        select_cell(target)
+        select_cell(target, reveal=reveal)
         state["command_mode"] = False
         state["editing_cell_index"] = target
         parent.setProperty("notebook_command_mode", False)
@@ -930,10 +934,27 @@ def _add_notebook_editor(
                 return True
             if (
                 event.type() == QEvent.Type.KeyPress
+                and bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+                and event.key() == Qt.Key.Key_E
+            ):
+                enter_command_mode()
+                event.accept()
+                return True
+            if (
+                event.type() == QEvent.Type.KeyPress
                 and event.key() in (Qt.Key.Key_Enter, Qt.Key.Key_Return)
                 and bool(state.get("command_mode"))
             ):
                 enter_edit_mode()
+                event.accept()
+                return True
+            if (
+                event.type() == QEvent.Type.KeyPress
+                and bool(state.get("command_mode"))
+                and bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+                and event.key() in (Qt.Key.Key_Home, Qt.Key.Key_End)
+            ):
+                goto_boundary_cell(last=event.key() == Qt.Key.Key_End)
                 event.accept()
                 return True
             if event.type() == QEvent.Type.Wheel and bool(state.get("command_mode")):
@@ -972,6 +993,11 @@ def _add_notebook_editor(
             cell_list.setCurrentRow(index)
         if reveal:
             QTimer.singleShot(0, lambda target=index: reveal_cell(target))
+
+    def goto_boundary_cell(*, last: bool) -> None:
+        if not bool(state.get("command_mode")) or not state["document"].cells:
+            return
+        select_cell(len(state["document"].cells) - 1 if last else 0)
 
     def make_cell_block(index: int) -> Any:
         cell = state["document"].cells[index]
@@ -1019,6 +1045,17 @@ def _add_notebook_editor(
         editor.installEventFilter(editor_event_filter)
         editor.viewport().installEventFilter(editor_event_filter)
         block_layout.addWidget(editor)
+        source_resize_handle = QFrame()
+        source_resize_handle.setObjectName("notebook_cell_source_resize_handle")
+        source_resize_handle.setProperty("cell_index", index)
+        source_resize_handle.setFixedHeight(6)
+        source_resize_handle.setCursor(Qt.CursorShape.SizeVerCursor)
+        source_resize_handle.setToolTip("Drag to adjust this cell source height.")
+        source_resize_handle.setStyleSheet(
+            "QFrame#notebook_cell_source_resize_handle { background: #f1f5f9; }"
+        )
+        source_resize_handle.setVisible(cell.cell_type == "code")
+        block_layout.addWidget(source_resize_handle)
         preview = None
         if cell.cell_type == "markdown":
             preview = QTextBrowser()
@@ -1039,6 +1076,17 @@ def _add_notebook_editor(
         output_area.layout().setContentsMargins(0, 0, 0, 0)
         output_area.layout().setSpacing(3)
         block_layout.addWidget(output_area)
+        output_resize_handle = QFrame()
+        output_resize_handle.setObjectName("notebook_cell_output_resize_handle")
+        output_resize_handle.setProperty("cell_index", index)
+        output_resize_handle.setFixedHeight(6)
+        output_resize_handle.setCursor(Qt.CursorShape.SizeVerCursor)
+        output_resize_handle.setToolTip("Drag to adjust this cell output height.")
+        output_resize_handle.setStyleSheet(
+            "QFrame#notebook_cell_output_resize_handle { background: #eef2ff; }"
+        )
+        output_resize_handle.setVisible(cell.cell_type == "code")
+        block_layout.addWidget(output_resize_handle)
         resize_handle = QFrame()
         resize_handle.setObjectName("notebook_cell_resize_handle")
         resize_handle.setProperty("cell_index", index)
@@ -1058,39 +1106,112 @@ def _add_notebook_editor(
         clear_button.clicked.connect(lambda _checked=False, target_index=index: clear_outputs(indexes=[target_index]))
         capture_button.clicked.connect(lambda _checked=False, target_index=index: capture_outputs([target_index]))
         def block_mouse_press(event: Any, target_index: int = index) -> None:
-            if bool(state.get("command_mode")) or int(state.get("editing_cell_index", -1)) != target_index:
-                enter_edit_mode(target_index)
-            else:
-                select_cell(target_index)
+            select_cell(target_index, reveal=False)
+            event.accept()
+
+        def block_mouse_double_click(event: Any, target_index: int = index) -> None:
+            enter_edit_mode(target_index, reveal=False)
             event.accept()
 
         original_editor_mouse_press = editor.mousePressEvent
+        original_editor_viewport_mouse_press = editor.viewport().mousePressEvent
+        original_editor_mouse_double_click = editor.mouseDoubleClickEvent
+        original_editor_viewport_mouse_double_click = editor.viewport().mouseDoubleClickEvent
 
-        def editor_mouse_press(event: Any, target_index: int = index) -> None:
+        def editor_mouse_press(event: Any, target_index: int = index, original_handler: Any = None) -> None:
             if bool(state.get("command_mode")) or int(state.get("editing_cell_index", -1)) != target_index:
-                enter_edit_mode(target_index)
-            original_editor_mouse_press(event)
+                select_cell(target_index, reveal=False)
+                event.accept()
+                return
+            if original_handler is None:
+                original_editor_mouse_press(event)
+            else:
+                original_handler(event)
+
+        def editor_mouse_double_click(event: Any, target_index: int = index, original_handler: Any = None) -> None:
+            cell = state["document"].cells[target_index]
+            if (
+                cell.cell_type == "markdown"
+                and not bool(state.get("command_mode"))
+                and int(state.get("editing_cell_index", -1)) == target_index
+            ):
+                enter_command_mode()
+                event.accept()
+                return
+            if bool(state.get("command_mode")) or int(state.get("editing_cell_index", -1)) != target_index:
+                enter_edit_mode(target_index, reveal=False)
+                event.accept()
+                return
+            if original_handler is None:
+                original_editor_mouse_double_click(event)
+            else:
+                original_handler(event)
 
         editor.mousePressEvent = editor_mouse_press
+
+        def editor_viewport_mouse_press(event: Any, target_index: int = index) -> None:
+            editor_mouse_press(event, target_index, original_editor_viewport_mouse_press)
+
+        editor.viewport().mousePressEvent = editor_viewport_mouse_press
+        editor.mouseDoubleClickEvent = editor_mouse_double_click
+
+        def editor_viewport_mouse_double_click(event: Any, target_index: int = index) -> None:
+            editor_mouse_double_click(event, target_index, original_editor_viewport_mouse_double_click)
+
+        editor.viewport().mouseDoubleClickEvent = editor_viewport_mouse_double_click
         block.mousePressEvent = block_mouse_press
+        block.mouseDoubleClickEvent = block_mouse_double_click
         if preview is not None:
             preview.mousePressEvent = block_mouse_press
-        resize_state: dict[str, int] = {}
+            preview.mouseDoubleClickEvent = block_mouse_double_click
+            preview.viewport().mousePressEvent = block_mouse_press
+            preview.viewport().mouseDoubleClickEvent = block_mouse_double_click
+        resize_state: dict[str, dict[str, int]] = {}
 
-        def resize_press(event: Any, target_block: Any = block) -> None:
-            resize_state["start_y"] = event.globalPosition().toPoint().y()
-            resize_state["base_height"] = target_block.height()
+        def bind_resize_handle(
+            handle: Any,
+            target_widget: Any,
+            *,
+            minimum_height: int,
+            property_name: str,
+        ) -> None:
+            def resize_press(event: Any) -> None:
+                resize_state[property_name] = {
+                    "start_y": event.globalPosition().toPoint().y(),
+                    "base_height": max(target_widget.height(), target_widget.minimumHeight()),
+                }
 
-        def resize_move(event: Any, target_block: Any = block) -> None:
-            if "start_y" not in resize_state:
-                return
-            delta = event.globalPosition().toPoint().y() - resize_state["start_y"]
-            target_height = max(120, resize_state["base_height"] + delta)
-            target_block.setMinimumHeight(target_height)
-            target_block.setProperty("notebook_cell_user_height", target_height)
+            def resize_move(event: Any) -> None:
+                current_state = resize_state.get(property_name)
+                if current_state is None:
+                    return
+                delta = event.globalPosition().toPoint().y() - current_state["start_y"]
+                target_height = max(minimum_height, current_state["base_height"] + delta)
+                target_widget.setMinimumHeight(target_height)
+                target_widget.setProperty(property_name, target_height)
+                handle.setProperty(property_name, target_height)
 
-        resize_handle.mousePressEvent = resize_press
-        resize_handle.mouseMoveEvent = resize_move
+            handle.mousePressEvent = resize_press
+            handle.mouseMoveEvent = resize_move
+
+        bind_resize_handle(
+            resize_handle,
+            block,
+            minimum_height=120,
+            property_name="notebook_cell_user_height",
+        )
+        bind_resize_handle(
+            source_resize_handle,
+            editor,
+            minimum_height=48,
+            property_name="notebook_cell_source_user_height",
+        )
+        bind_resize_handle(
+            output_resize_handle,
+            output_area,
+            minimum_height=36,
+            property_name="notebook_cell_output_user_height",
+        )
         return block
 
     def rebuild_cells() -> None:
@@ -1600,11 +1721,18 @@ def _add_notebook_editor(
     add_shortcut("Ctrl+Enter", parent, run_current_cell)
     add_shortcut("Shift+Return", parent, run_current_cell_and_advance)
     add_shortcut("Shift+Enter", parent, run_current_cell_and_advance)
+    add_shortcut("Ctrl+E", parent, enter_command_mode)
     add_shortcut("Esc", parent, enter_command_mode)
-    enter_shortcut = QShortcut(QKeySequence("Return"), cell_scroll)
-    enter_shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
-    enter_shortcut.activated.connect(lambda: enter_edit_mode())
-    state["shortcuts"].append(enter_shortcut)
+
+    def add_scroll_shortcut(sequence: str, callback: Any) -> None:
+        shortcut = QShortcut(QKeySequence(sequence), cell_scroll)
+        shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+        shortcut.activated.connect(callback)
+        state["shortcuts"].append(shortcut)
+
+    add_scroll_shortcut("Return", lambda: enter_edit_mode())
+    add_scroll_shortcut("Ctrl+Home", lambda: goto_boundary_cell(last=False))
+    add_scroll_shortcut("Ctrl+End", lambda: goto_boundary_cell(last=True))
     parent.setProperty("notebook_shortcut_count", len(state["shortcuts"]))
     parent.setProperty("notebook_shortcuts_enabled", True)
     parent.destroyed.connect(lambda *_args: _detach_notebook_view(state))
@@ -1853,7 +1981,7 @@ def _render_notebook_outputs(output_area: Any, cell: Any) -> None:
 
 
 def _notebook_output_widget(output: dict[str, Any]) -> Any:
-    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QTextBrowser
+    from PySide6.QtWidgets import QPlainTextEdit, QTextBrowser
 
     output_type = str(output.get("output_type") or "")
     if output_type == "stream":

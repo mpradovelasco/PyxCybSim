@@ -9,8 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from gui.pyxcybsim_workbench import WorkbenchSettings
-from gui.pyxcybsim_workbench import app
+from gui.pyxcybsim_workbench import WorkbenchSettings, app
 
 pytestmark = pytest.mark.sandbox
 
@@ -38,10 +37,9 @@ def _run_import_boundary_probe(code: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-c", code],
         cwd=ROOT,
+        capture_output=True,
         check=False,
         text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
     )
 
 
@@ -342,7 +340,9 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         QPushButton,
         QSplitter,
         QTabWidget,
+        QToolButton,
         QTreeWidget,
+        QWidget,
     )
 
     (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
@@ -370,6 +370,21 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert lower_tabs.tabText(0) == "Inspector"
         assert isinstance(lower_tabs.widget(0), QPlainTextEdit)
         assert isinstance(lower_tabs.widget(1), QPlainTextEdit)
+        global_restore = window.findChild(QPushButton, "global_restore_workspace_layout")
+        lower_toggle = window.findChild(QPushButton, "lower_panel_minimize_restore")
+        assert global_restore is not None
+        assert lower_toggle is not None
+        assert lower_toggle.isCheckable()
+        assert lower_toggle.isChecked()
+        quick_project = window.findChild(QToolButton, "quick_toggle_project_tree")
+        quick_lower = window.findChild(QToolButton, "quick_toggle_lower_panel")
+        quick_monitor = window.findChild(QToolButton, "quick_toggle_monitor")
+        assert quick_project is not None
+        assert quick_project.isChecked()
+        assert quick_lower is not None
+        assert quick_lower.isChecked()
+        assert quick_monitor is not None
+        assert quick_monitor.isChecked()
         source_status = window.findChild(QLabel, "workbench_source_status_indicator")
         assert source_status is not None
         assert source_status.text() == "No source"
@@ -396,15 +411,20 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert window.property("project_tree_watched_directory_count") == 0
         tabbed_mode = window.findChild(QAction, "action_document_mode_tabbed")
         subwindow_mode = window.findChild(QAction, "action_document_mode_subwindows")
+        view_project_tree = window.findChild(QAction, "action_view_project_tree")
+        view_monitor = window.findChild(QAction, "action_view_monitor")
+        view_source_inspector = window.findChild(QAction, "action_view_source_inspector")
         edit_undo = window.findChild(QAction, "action_undo")
         edit_find = window.findChild(QAction, "action_find")
         notebook_run_all = window.findChild(QAction, "action_notebook_menu_run_all")
         notebook_split = window.findChild(QAction, "action_notebook_menu_split_cell")
         assert tabbed_mode is not None
         assert tabbed_mode.isEnabled()
-        assert tabbed_mode.isChecked()
         assert subwindow_mode is not None
         assert subwindow_mode.isEnabled() == subwindow_mode.isVisible()
+        assert view_project_tree is not None
+        assert view_monitor is not None
+        assert view_source_inspector is not None
         assert edit_undo is not None
         assert edit_undo.isEnabled()
         assert edit_find is not None
@@ -413,8 +433,32 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert notebook_run_all.isEnabled()
         assert notebook_split is not None
         assert notebook_split.isEnabled()
+        experiment_workspace = window.findChild(QWidget, "experiment_workspace")
+        model_workspace = window.findChild(QWidget, "model_workspace")
+        monitor_workspace = window.findChild(QWidget, "monitor_workspace")
+        assert experiment_workspace is not None
+        assert model_workspace is not None
+        assert monitor_workspace is not None
+        for object_name in (
+            "experiment_document_mode_tabs",
+            "experiment_document_mode_subwindows",
+            "model_document_mode_tabs",
+            "model_document_mode_subwindows",
+            "monitor_document_mode_tabs",
+            "monitor_document_mode_subwindows",
+        ):
+            assert window.findChild(QPushButton, object_name) is not None
+        baseline_monitor_tabs = window.findChild(QPushButton, "monitor_document_mode_tabs")
+        assert baseline_monitor_tabs is not None
+        tabbed_mode.trigger()
+        baseline_monitor_tabs.click()
         assert window.property("document_presentation_mode") == "tabs"
         assert window.property("document_subwindow_mode_available") is True
+        assert tabbed_mode.isChecked()
+        assert not subwindow_mode.isChecked()
+        assert experiment_workspace.property("document_presentation_mode") == "tabs"
+        assert model_workspace.property("document_presentation_mode") == "tabs"
+        assert monitor_workspace.property("document_presentation_mode") == "tabs"
         assert window.findChild(QDockWidget, "project_tree_dock") is None
         assert window.findChild(QDockWidget, "monitor_workspace_dock") is None
         assert window.findChild(QDockWidget, "source_editor_dock") is None
@@ -431,10 +475,41 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert subwindow_mode.isEnabled()
         subwindow_mode.trigger()
         assert window.property("document_presentation_mode") == "subwindows"
+        assert experiment_workspace.property("document_presentation_mode") == "subwindows"
+        assert model_workspace.property("document_presentation_mode") == "subwindows"
+        assert monitor_workspace.property("document_presentation_mode") == "subwindows"
         assert subwindow_mode.isChecked()
         assert not tabbed_mode.isChecked()
         tabbed_mode.trigger()
         assert window.property("document_presentation_mode") == "tabs"
+        assert experiment_workspace.property("document_presentation_mode") == "tabs"
+        assert model_workspace.property("document_presentation_mode") == "tabs"
+        assert monitor_workspace.property("document_presentation_mode") == "tabs"
+
+        monitor_mdi = window.findChild(QPushButton, "monitor_document_mode_subwindows")
+        monitor_tabs = window.findChild(QPushButton, "monitor_document_mode_tabs")
+        assert monitor_mdi is not None
+        assert monitor_tabs is not None
+        experiment_mdi = window.findChild(QPushButton, "experiment_document_mode_subwindows")
+        assert experiment_mdi is not None
+        experiment_mdi.click()
+        assert experiment_workspace.property("document_presentation_mode") == "subwindows"
+        assert model_workspace.property("document_presentation_mode") == "tabs"
+        assert monitor_workspace.property("document_presentation_mode") == "tabs"
+        assert window.property("document_presentation_mode") == "mixed"
+        assert not tabbed_mode.isChecked()
+        assert not subwindow_mode.isChecked()
+        tabbed_mode.trigger()
+        assert experiment_workspace.property("document_presentation_mode") == "tabs"
+        assert model_workspace.property("document_presentation_mode") == "tabs"
+        assert monitor_workspace.property("document_presentation_mode") == "tabs"
+        monitor_mdi.click()
+        assert monitor_workspace.property("document_presentation_mode") == "subwindows"
+        assert window.property("document_presentation_mode") == "mixed"
+        assert not tabbed_mode.isChecked()
+        assert not subwindow_mode.isChecked()
+        tabbed_mode.trigger()
+        assert monitor_workspace.property("document_presentation_mode") == "tabs"
 
         maximize_experiment = window.findChild(QPushButton, "experiment_workspace_maximize")
         restore_experiment = window.findChild(QPushButton, "experiment_workspace_restore")
@@ -444,6 +519,39 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert window.findChild(QSplitter, "experiment_model_splitter").widget(1).isHidden()
         restore_experiment.click()
         assert not window.findChild(QSplitter, "experiment_model_splitter").widget(1).isHidden()
+        assert window.property("last_workspace_layout_action") == "restore_experiment_model"
+
+        lower_toggle.click()
+        assert lower_tabs.property("lower_panel_minimized") is True
+        assert lower_tabs.isHidden()
+        assert not view_source_inspector.isChecked()
+        assert not quick_lower.isChecked()
+        from gui.pyxcybsim_workbench.main_window import _set_lower_tab_text
+
+        _set_lower_tab_text(lower_tabs, "Messages", "new message")
+        assert lower_tabs.property("lower_panel_minimized") is False
+        assert not lower_tabs.isHidden()
+        assert view_source_inspector.isChecked()
+        assert quick_lower.isChecked()
+        assert lower_tabs.tabText(lower_tabs.currentIndex()) == "Messages"
+        quick_lower.click()
+        assert lower_tabs.isHidden()
+        assert not view_source_inspector.isChecked()
+        quick_lower.click()
+        assert not lower_tabs.isHidden()
+        assert view_source_inspector.isChecked()
+        quick_monitor.click()
+        assert monitor_workspace.isHidden()
+        assert not view_monitor.isChecked()
+        quick_monitor.click()
+        assert not monitor_workspace.isHidden()
+        assert view_monitor.isChecked()
+        quick_project.click()
+        assert project_splitter.isHidden()
+        assert not view_project_tree.isChecked()
+        quick_project.click()
+        assert not project_splitter.isHidden()
+        assert view_project_tree.isChecked()
 
         tree.setColumnWidth(0, 321)
         reset_layout = window.findChild(QAction, "action_reset_layout")
@@ -474,7 +582,7 @@ def test_main_window_refresh_and_inspector_read_only_policy(
         mode_selector = window.findChild(QComboBox, "workbench_mode_selector")
         assert mode_selector is not None
         mode_selector.setCurrentText("advanced")
-        opener = getattr(window, "_open_workbench_artifact_path")
+        opener = window._open_workbench_artifact_path
         opener(scratch, explicit=True)
         lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
         assert lower_tabs is not None
@@ -489,7 +597,7 @@ def test_main_window_refresh_and_inspector_read_only_policy(
 
         external_spec = experiment_dir / "new_external.experimentspec"
         external_spec.write_text("EXPERIMENT external\n", encoding="utf-8")
-        refresher = getattr(window, "_refresh_project_tree")
+        refresher = window._refresh_project_tree
         window.setProperty("last_project_refresh_reason", "test_external_create")
         refresher()
         assert _process_qt_until(
@@ -591,6 +699,8 @@ def test_workspace_document_host_switches_real_subwindows_without_recreating_wid
     experiment_spec = tmp_path / "case.experimentspec"
     experiment_spec.write_text("EXPERIMENT case\n", encoding="utf-8")
     workspace = create_experiment_workspace()
+    workspace.resize(800, 600)
+    workspace.show()
     tabs = workspace.findChild(QTabWidget, "experiment_document_tabs")
     mdi = workspace.findChild(QMdiArea, "experiment_document_mdi")
 
@@ -606,16 +716,27 @@ def test_workspace_document_host_switches_real_subwindows_without_recreating_wid
     host.set_presentation_mode("subwindows")
 
     assert workspace.property("document_presentation_mode") == "subwindows"
+    assert host.container.currentWidget() is mdi
     assert tabs.count() == 0
     assert len(mdi.subWindowList()) == 1
-    assert mdi.subWindowList()[0].widget() is editor
+    subwindow = mdi.subWindowList()[0]
+    assert subwindow.widget() is editor
+    assert not subwindow.isHidden()
+    assert subwindow.geometry().width() >= 120
+    assert subwindow.geometry().height() >= 90
     assert editor.property("document_presentation_mode") == "subwindows"
 
     host.set_presentation_mode("tabs")
 
     assert workspace.property("document_presentation_mode") == "tabs"
+    assert host.container.currentWidget() is tabs
     assert tabs.count() == 1
     assert tabs.widget(0) is editor
+
+    host.set_presentation_mode("subwindows")
+    assert host.container.currentWidget() is mdi
+    assert len(mdi.subWindowList()) == 1
+    assert mdi.subWindowList()[0].widget() is editor
 
 
 def test_notebook_session_survives_document_presentation_mode_switch(
@@ -623,7 +744,7 @@ def test_notebook_session_survives_document_presentation_mode_switch(
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QMdiArea, QPlainTextEdit, QTabWidget
+    from PySide6.QtWidgets import QMdiArea, QPlainTextEdit, QScrollArea, QTabWidget
 
     from gui.pyxcybsim_workbench.services.notebook_session_service import (
         get_notebook_session_registry,
@@ -640,11 +761,15 @@ def test_notebook_session_survives_document_presentation_mode_switch(
         encoding="utf-8",
     )
     workspace = create_experiment_workspace()
+    workspace.resize(900, 700)
+    workspace.show()
     tabs = workspace.findChild(QTabWidget, "experiment_document_tabs")
     mdi = workspace.findChild(QMdiArea, "experiment_document_mdi")
     editor = add_experiment_document(workspace, plan_source_opening(notebook))
     cell_editor = editor.findChild(QPlainTextEdit, "notebook_cell_source_editor")
+    cell_scroll = editor.findChild(QScrollArea, "notebook_cell_scroll_area")
     assert cell_editor is not None
+    assert cell_scroll is not None
     cell_editor.setPlainText("print(2)\n")
 
     registry = get_notebook_session_registry()
@@ -657,6 +782,8 @@ def test_notebook_session_survives_document_presentation_mode_switch(
     workspace._document_host.set_presentation_mode("subwindows")
     assert mdi is not None
     assert mdi.subWindowList()[0].widget() is editor
+    assert editor.isVisible()
+    assert cell_scroll.isVisible()
     assert registry.get_session_by_key(session_key) is session
     assert session.document.cells[0].source == "print(2)\n"
     assert session.kernel_session is None
@@ -673,7 +800,7 @@ def test_source_editor_tracks_dirty_state_and_saves_text(
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QPushButton, QPlainTextEdit, QTabWidget
+    from PySide6.QtWidgets import QPlainTextEdit, QPushButton, QTabWidget
 
     from gui.pyxcybsim_workbench.widgets.source_editor import (
         can_close_source_widget,
@@ -715,8 +842,8 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     from PySide6.QtWidgets import (
         QFrame,
         QListWidget,
-        QPushButton,
         QPlainTextEdit,
+        QPushButton,
         QScrollArea,
         QSplitter,
         QTabWidget,
@@ -740,6 +867,8 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     cell_editor = widget.findChild(QPlainTextEdit, "notebook_cell_source_editor")
     splitter = widget.findChild(QSplitter, "notebook_editor_splitter")
     resize_handle = widget.findChild(QFrame, "notebook_cell_resize_handle")
+    source_resize_handle = widget.findChild(QFrame, "notebook_cell_source_resize_handle")
+    output_resize_handle = widget.findChild(QFrame, "notebook_cell_output_resize_handle")
     save = widget.findChild(QPushButton, "source_editor_save")
 
     assert widget.property("notebook_editable")
@@ -755,6 +884,12 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     assert not splitter.childrenCollapsible()
     assert cell_editor is not None
     assert resize_handle is not None
+    assert source_resize_handle is not None
+    assert source_resize_handle.property("cell_index") == 0
+    assert not source_resize_handle.isHidden()
+    assert output_resize_handle is not None
+    assert output_resize_handle.property("cell_index") == 0
+    assert not output_resize_handle.isHidden()
     assert save is not None
     assert widget.property("last_python_execution_output") is None
     assert widget.property("notebook_kernel_status") == "not started"
@@ -825,7 +960,9 @@ def test_source_editor_renders_saved_notebook_outputs_and_markdown(
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QTextBrowser
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QLabel, QListWidget, QPlainTextEdit, QScrollArea, QTextBrowser
 
     from gui.pyxcybsim_workbench.widgets.source_editor import (
         create_source_editor_widget,
@@ -875,8 +1012,12 @@ def test_source_editor_renders_saved_notebook_outputs_and_markdown(
     )
 
     widget = create_source_editor_widget(plan_source_editor(notebook))
+    widget.resize(900, 700)
+    widget.show()
 
     blocks = widget.findChildren(QLabel, "notebook_cell_header")
+    cell_list = widget.findChild(QListWidget, "notebook_cell_list")
+    cell_scroll = widget.findChild(QScrollArea, "notebook_cell_scroll_area")
     markdown = widget.findChild(QTextBrowser, "notebook_markdown_preview")
     output = widget.findChild(QPlainTextEdit, "notebook_cell_text_output")
     markdown_source = widget.findChild(QPlainTextEdit, "notebook_cell_source_editor")
@@ -893,6 +1034,41 @@ def test_source_editor_renders_saved_notebook_outputs_and_markdown(
     assert output is not None
     assert output.toPlainText() == "4"
     assert widget.property("last_python_execution_output") is None
+    assert cell_scroll is not None
+    start_scroll = cell_scroll.verticalScrollBar().value()
+    QTest.mouseClick(markdown.viewport(), Qt.MouseButton.LeftButton)
+    assert widget.property("notebook_command_mode") is True
+    assert not markdown.isHidden()
+    assert markdown_source.isHidden()
+    assert cell_scroll.verticalScrollBar().value() == start_scroll
+
+    QTest.mouseDClick(markdown.viewport(), Qt.MouseButton.LeftButton)
+    assert widget.property("notebook_command_mode") is False
+    assert widget.property("notebook_editing_cell_index") == 0
+    assert markdown.isHidden()
+    assert not markdown_source.isHidden()
+    QTest.keyClick(markdown_source, Qt.Key.Key_E, Qt.KeyboardModifier.ControlModifier)
+    assert widget.property("notebook_command_mode") is True
+    assert not markdown.isHidden()
+    assert markdown_source.isHidden()
+
+    QTest.mouseDClick(markdown.viewport(), Qt.MouseButton.LeftButton)
+    assert widget.property("notebook_command_mode") is False
+    QTest.mouseDClick(markdown_source.viewport(), Qt.MouseButton.LeftButton)
+    assert widget.property("notebook_command_mode") is True
+    assert not markdown.isHidden()
+
+    assert cell_list is not None
+    cell_scroll.setFocus()
+    QTest.keyClick(cell_scroll, Qt.Key.Key_End, Qt.KeyboardModifier.ControlModifier)
+    assert cell_list.currentRow() == 1
+    assert _process_qt_until(
+        lambda: widget.property("notebook_last_revealed_cell_index") == 1,
+        timeout_ms=1000,
+    )
+    assert widget.property("notebook_last_revealed_cell_index") == 1
+    QTest.keyClick(cell_scroll, Qt.Key.Key_Home, Qt.KeyboardModifier.ControlModifier)
+    assert cell_list.currentRow() == 0
 
 
 def test_source_editor_python_execution_controls_are_advanced_only(
@@ -900,7 +1076,7 @@ def test_source_editor_python_execution_controls_are_advanced_only(
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QPushButton, QPlainTextEdit
+    from PySide6.QtWidgets import QPlainTextEdit, QPushButton
 
     from gui.pyxcybsim_workbench.widgets.source_editor import (
         create_source_editor_widget,
@@ -934,7 +1110,7 @@ def test_notebook_run_cell_control_requires_advanced_mode(
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QLabel, QListWidget, QPushButton, QPlainTextEdit, QScrollArea
+    from PySide6.QtWidgets import QLabel, QListWidget, QPushButton, QScrollArea
 
     from gui.pyxcybsim_workbench.widgets.source_editor import (
         create_source_editor_widget,

@@ -24,7 +24,6 @@ from .services.file_operation_service import (
 )
 from .settings import WorkbenchSettings
 
-
 _LAYOUT_VERSION = "phase3b7-v1"
 
 
@@ -39,7 +38,7 @@ def create_main_window(
     require_qt_runtime()
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QIcon
-    from PySide6.QtWidgets import QLabel, QComboBox, QMainWindow, QSplitter, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QComboBox, QLabel, QMainWindow, QSplitter, QVBoxLayout, QWidget
 
     from .widgets.experiment_workspace import create_experiment_workspace
     from .widgets.info_panel import create_info_panel_widget
@@ -123,6 +122,7 @@ def create_main_window(
     root_splitter.setStretchFactor(0, 0)
     root_splitter.setStretchFactor(1, 1)
     root_splitter.setStretchFactor(2, 0)
+    shell_layout.addWidget(_create_panel_visibility_controls(), 0)
     shell_layout.addWidget(root_splitter, 1)
     window.setCentralWidget(shell)
 
@@ -272,14 +272,46 @@ QStatusBar {
 """
 
 
+def _create_panel_visibility_controls() -> Any:
+    require_qt_runtime()
+    from PySide6.QtWidgets import QHBoxLayout, QToolButton, QWidget
+
+    controls = QWidget()
+    controls.setObjectName("workbench_panel_visibility_controls")
+    layout = QHBoxLayout(controls)
+    layout.setContentsMargins(0, 0, 0, 4)
+    layout.setSpacing(4)
+    layout.addStretch(1)
+    for object_name, text, tooltip in (
+        ("quick_toggle_project_tree", "▌□", "Show or hide the Project Tree panel."),
+        ("quick_toggle_lower_panel", "□▁", "Show or hide the lower central panel."),
+        ("quick_toggle_monitor", "□▐", "Show or hide the Monitor panel."),
+    ):
+        button = QToolButton()
+        button.setObjectName(object_name)
+        button.setText(text)
+        button.setCheckable(True)
+        button.setChecked(True)
+        button.setFixedWidth(28)
+        button.setToolTip(tooltip)
+        layout.addWidget(button, 0)
+    return controls
+
+
 def _create_lower_tab_panel() -> Any:
     require_qt_runtime()
-    from PySide6.QtWidgets import QPlainTextEdit, QTabWidget
+    from PySide6.QtWidgets import QPlainTextEdit, QPushButton, QTabWidget
 
     tabs = QTabWidget()
     tabs.setObjectName("lower_right_tabs")
     tabs.setDocumentMode(True)
     tabs.setMinimumHeight(115)
+    tabs.setProperty("lower_panel_minimizable", True)
+    minimize = QPushButton("Min")
+    minimize.setObjectName("lower_panel_minimize")
+    minimize.setToolTip("Minimize the lower central panel.")
+    minimize.clicked.connect(lambda _checked=False, target=tabs: _restore_lower_panel_from_tabs(target, visible=False))
+    tabs.setCornerWidget(minimize)
     for name, text, enabled in (
         ("Inspector", "Double-click a source-inspector artifact to inspect it here.", True),
         ("Messages", "Workbench messages will appear here.", True),
@@ -300,6 +332,42 @@ def _create_lower_tab_panel() -> Any:
     return tabs
 
 
+def _main_window_for_widget(widget: Any) -> Any:
+    from PySide6.QtWidgets import QMainWindow
+
+    current = widget
+    while current is not None:
+        if isinstance(current, QMainWindow):
+            return current
+        current = current.parentWidget()
+    return None
+
+
+def _restore_lower_panel_from_tabs(tabs: Any, *, visible: bool = True) -> None:
+    window = _main_window_for_widget(tabs)
+    if window is None:
+        tabs.setVisible(visible)
+        tabs.setProperty("lower_panel_minimized", not visible)
+        return
+    _set_lower_panel_visible(window, visible)
+
+
+def _set_action_checked(window: Any, object_name: str, checked: bool) -> None:
+    from PySide6.QtGui import QAction
+
+    action = window.findChild(QAction, object_name)
+    if action is not None:
+        action.setChecked(checked)
+
+
+def _set_button_checked(window: Any, object_name: str, checked: bool) -> None:
+    from PySide6.QtWidgets import QAbstractButton
+
+    button = window.findChild(QAbstractButton, object_name)
+    if button is not None:
+        button.setChecked(checked)
+
+
 def _set_inspector_widget(inspector_tabs: Any, widget: Any, title: str) -> None:
     from PySide6.QtWidgets import QTabWidget
 
@@ -317,6 +385,7 @@ def _set_lower_tab_text(tabs: Any, tab_name: str, text: str) -> None:
 
     if not isinstance(tabs, QTabWidget):
         return
+    _restore_lower_panel_from_tabs(tabs, visible=True)
     for index in range(tabs.count()):
         if tabs.tabText(index) != tab_name:
             continue
@@ -328,6 +397,66 @@ def _set_lower_tab_text(tabs: Any, tab_name: str, text: str) -> None:
             widget.moveCursor(QTextCursor.MoveOperation.Start)
         tabs.setCurrentIndex(index)
         return
+
+
+def _set_lower_panel_visible(window: Any, visible: bool) -> None:
+    from PySide6.QtWidgets import QPushButton, QSplitter, QTabWidget
+
+    lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
+    center_splitter = window.findChild(QSplitter, "center_workspace_splitter")
+    if lower_tabs is not None:
+        lower_tabs.setVisible(visible)
+        lower_tabs.setProperty("lower_panel_minimized", not visible)
+    _set_action_checked(window, "action_view_source_inspector", visible)
+    _set_button_checked(window, "quick_toggle_lower_panel", visible)
+    if center_splitter is not None:
+        upper = center_splitter.widget(0)
+        if upper is not None:
+            upper.show()
+        center_splitter.setSizes([650, 180] if visible else [1, 0])
+    toggle = window.findChild(QPushButton, "lower_panel_minimize_restore")
+    if toggle is not None:
+        toggle.setChecked(visible)
+        toggle.setText("Lower" if visible else "Lower +")
+        toggle.setToolTip(
+            "Minimize the lower central panel."
+            if visible
+            else "Restore the lower central panel."
+        )
+    minimize = window.findChild(QPushButton, "lower_panel_minimize")
+    if minimize is not None:
+        minimize.setText("Min" if visible else "Show")
+        minimize.setToolTip(
+            "Minimize the lower central panel."
+            if visible
+            else "Restore the lower central panel."
+        )
+
+
+def _set_project_panel_visible(window: Any, visible: bool) -> None:
+    from PySide6.QtWidgets import QSplitter
+
+    project_panel = window.findChild(QSplitter, "project_info_splitter")
+    if project_panel is not None:
+        project_panel.setVisible(visible)
+    root = window.findChild(QSplitter, "workbench_root_splitter")
+    if visible and root is not None:
+        root.setSizes([320, 760, 280])
+    _set_action_checked(window, "action_view_project_tree", visible)
+    _set_button_checked(window, "quick_toggle_project_tree", visible)
+
+
+def _set_monitor_panel_visible(window: Any, visible: bool) -> None:
+    from PySide6.QtWidgets import QSplitter, QWidget
+
+    monitor = window.findChild(QWidget, "monitor_workspace")
+    if monitor is not None:
+        monitor.setVisible(visible)
+    root = window.findChild(QSplitter, "workbench_root_splitter")
+    if visible and root is not None:
+        root.setSizes([320, 760, 280])
+    _set_action_checked(window, "action_view_monitor", visible)
+    _set_button_checked(window, "quick_toggle_monitor", visible)
 
 
 def _connect_project_tree_selection(
@@ -342,14 +471,28 @@ def _connect_project_tree_selection(
     project_root: str | Path | None,
     window: Any,
 ) -> None:
-    from PySide6.QtCore import QFileSystemWatcher, QObject, QRunnable, QThreadPool, QTimer, Qt, Signal, Slot
+    from PySide6.QtCore import (
+        QFileSystemWatcher,
+        QObject,
+        QRunnable,
+        Qt,
+        QThreadPool,
+        QTimer,
+        Signal,
+        Slot,
+    )
     from PySide6.QtGui import QKeySequence, QShortcut
     from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox
 
     from .services.artifact_registry import ArtifactRegistry
+    from .services.workbench_ui_config_service import load_workbench_ui_config
     from .services.workspace_routing import WorkspaceTarget, plan_workspace_opening
     from .widgets.experiment_workspace import add_experiment_document
-    from .widgets.info_panel import create_info_panel_widget, plan_info_for_selection, plan_info_from_opening
+    from .widgets.info_panel import (
+        create_info_panel_widget,
+        plan_info_for_selection,
+        plan_info_from_opening,
+    )
     from .widgets.model_workspace import add_model_document
     from .widgets.monitor_workspace import add_monitor_document
     from .widgets.project_tree import (
@@ -367,7 +510,6 @@ def _connect_project_tree_selection(
         select_relative_path,
     )
     from .widgets.source_editor import create_source_editor_widget, force_inspector_read_only_plan
-    from .services.workbench_ui_config_service import load_workbench_ui_config
 
     open_external_action = actions.get("open_external")
     show_all = bool(tree.property("show_all_project_files"))
@@ -1358,14 +1500,21 @@ def _connect_layout_actions(
     tools_dock: Any,
     project_tree: Any,
 ) -> None:
-    toggles = {
-        "view_project_tree": project_panel,
-        "view_monitor": monitor_panel,
-        "view_source_inspector": lower_tabs,
+    panel_toggles = {
+        "view_project_tree": lambda checked=False: _set_project_panel_visible(window, bool(checked)),
+        "view_monitor": lambda checked=False: _set_monitor_panel_visible(window, bool(checked)),
+        "view_source_inspector": lambda checked=False: _set_lower_panel_visible(window, bool(checked)),
+    }
+    for key, callback in panel_toggles.items():
+        action = actions.get(key)
+        if action is not None:
+            action.triggered.connect(callback)
+
+    workspace_toggles = {
         "view_experiment_workspace": getattr(window, "_experiment_workspace_widget", None),
         "view_model_workspace": getattr(window, "_model_workspace_widget", None),
     }
-    for key, widget in toggles.items():
+    for key, widget in workspace_toggles.items():
         action = actions.get(key)
         if action is not None and widget is not None:
             action.triggered.connect(lambda checked=False, target=widget: target.setVisible(checked))
@@ -1411,6 +1560,7 @@ def _connect_layout_actions(
         )
         document_subwindow_action.setStatusTip(document_subwindow_action.toolTip())
     _apply_document_presentation_mode(window, str(window.property("document_presentation_mode") or "tabs"))
+    _install_status_layout_controls(window)
 
     reset_action = actions.get("reset_layout")
     if reset_action is not None:
@@ -1425,7 +1575,29 @@ def _connect_layout_actions(
                 tools_dock=tools_dock,
             )
         )
-    from PySide6.QtWidgets import QPushButton
+    from PySide6.QtWidgets import QPushButton, QToolButton
+
+    quick_bindings = {
+        "quick_toggle_project_tree": lambda checked=False: _set_project_panel_visible(window, bool(checked)),
+        "quick_toggle_lower_panel": lambda checked=False: _set_lower_panel_visible(window, bool(checked)),
+        "quick_toggle_monitor": lambda checked=False: _set_monitor_panel_visible(window, bool(checked)),
+    }
+    for object_name, callback in quick_bindings.items():
+        button = window.findChild(QToolButton, object_name)
+        if button is not None:
+            button.clicked.connect(callback)
+
+    for object_name in (
+        "experiment_document_mode_tabs",
+        "experiment_document_mode_subwindows",
+        "model_document_mode_tabs",
+        "model_document_mode_subwindows",
+        "monitor_document_mode_tabs",
+        "monitor_document_mode_subwindows",
+    ):
+        button = window.findChild(QPushButton, object_name)
+        if button is not None:
+            button.clicked.connect(lambda _checked=False: _sync_document_mode_action_state(window))
 
     button_bindings = {
         "experiment_workspace_maximize": lambda: _maximize_experiment_workspace(
@@ -1437,14 +1609,40 @@ def _connect_layout_actions(
             workspace_splitter,
         ),
         "monitor_workspace_maximize": lambda: _maximize_monitor(window, root_splitter),
-        "experiment_workspace_restore": lambda: _apply_default_layout(window),
-        "model_workspace_restore": lambda: _apply_default_layout(window),
-        "monitor_workspace_restore": lambda: _apply_default_layout(window),
+        "experiment_workspace_restore": lambda: _restore_experiment_model_workspaces(
+            window,
+            workspace_splitter,
+        ),
+        "model_workspace_restore": lambda: _restore_experiment_model_workspaces(
+            window,
+            workspace_splitter,
+        ),
+        "monitor_workspace_restore": lambda: _restore_monitor_panel(window, root_splitter),
     }
     for object_name, callback in button_bindings.items():
         button = window.findChild(QPushButton, object_name)
         if button is not None:
             button.clicked.connect(lambda _checked=False, cb=callback: cb())
+
+
+def _install_status_layout_controls(window: Any) -> None:
+    from PySide6.QtWidgets import QPushButton
+
+    status_bar = window.statusBar()
+    if window.findChild(QPushButton, "global_restore_workspace_layout") is None:
+        restore = QPushButton("Restore Layout")
+        restore.setObjectName("global_restore_workspace_layout")
+        restore.setToolTip("Restore the full default workspace layout.")
+        restore.clicked.connect(lambda _checked=False: _apply_default_layout(window))
+        status_bar.addPermanentWidget(restore)
+    if window.findChild(QPushButton, "lower_panel_minimize_restore") is None:
+        lower = QPushButton("Lower")
+        lower.setObjectName("lower_panel_minimize_restore")
+        lower.setCheckable(True)
+        lower.setChecked(True)
+        lower.setToolTip("Minimize the lower central panel.")
+        lower.clicked.connect(lambda checked=False: _set_lower_panel_visible(window, bool(checked)))
+        status_bar.addPermanentWidget(lower)
 
 
 def _connect_mode_selector(
@@ -1716,6 +1914,26 @@ def _maximize_monitor(window: Any, root_splitter: Any) -> None:
     window.statusBar().showMessage("Monitor panel enlarged")
 
 
+def _restore_experiment_model_workspaces(window: Any, workspace_splitter: Any) -> None:
+    for index in (0, 1):
+        widget = workspace_splitter.widget(index)
+        if widget is not None:
+            widget.show()
+    workspace_splitter.setSizes([520, 360])
+    window.setProperty("last_workspace_layout_action", "restore_experiment_model")
+    window.statusBar().showMessage("Experiment/Model workspaces restored")
+
+
+def _restore_monitor_panel(window: Any, root_splitter: Any) -> None:
+    for index in range(root_splitter.count()):
+        widget = root_splitter.widget(index)
+        if widget is not None:
+            widget.show()
+    root_splitter.setSizes([320, 760, 300])
+    window.setProperty("last_workspace_layout_action", "restore_monitor")
+    window.statusBar().showMessage("Monitor panel restored")
+
+
 def _reset_window_layout(
     *,
     window: Any,
@@ -1747,6 +1965,8 @@ def _reset_window_layout(
 
 
 def _apply_default_layout(window: Any) -> None:
+    from PySide6.QtWidgets import QPushButton, QTabWidget
+
     from .widgets.project_tree import reset_project_tree_column_widths
 
     root = window.findChild(_qt_splitter_class(), "workbench_root_splitter")
@@ -1754,6 +1974,7 @@ def _apply_default_layout(window: Any) -> None:
     workspace = window.findChild(_qt_splitter_class(), "experiment_model_splitter")
     project_info = window.findChild(_qt_splitter_class(), "project_info_splitter")
     tree = window.findChild(_qt_tree_class(), "project_tree")
+    lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
     if root is not None:
         for index in range(root.count()):
             widget = root.widget(index)
@@ -1776,6 +1997,18 @@ def _apply_default_layout(window: Any) -> None:
         project_info.setSizes([620, 105])
     if tree is not None:
         reset_project_tree_column_widths(tree)
+    if lower_tabs is not None:
+        lower_tabs.setProperty("lower_panel_minimized", False)
+    _set_action_checked(window, "action_view_project_tree", True)
+    _set_button_checked(window, "quick_toggle_project_tree", True)
+    _set_action_checked(window, "action_view_monitor", True)
+    _set_button_checked(window, "quick_toggle_monitor", True)
+    _set_action_checked(window, "action_view_source_inspector", True)
+    _set_button_checked(window, "quick_toggle_lower_panel", True)
+    lower_toggle = window.findChild(QPushButton, "lower_panel_minimize_restore")
+    if lower_toggle is not None:
+        lower_toggle.setChecked(True)
+        lower_toggle.setText("Lower")
     window.setProperty("last_workspace_layout_action", "reset")
 
 
@@ -1943,8 +2176,31 @@ def _project_tree_watch_directories(
     return tuple(str(path) for path in directories)
 
 
+def _workspace_document_modes(window: Any) -> tuple[str, ...]:
+    modes: list[str] = []
+    for object_name in ("experiment_workspace", "model_workspace", "monitor_workspace"):
+        workspace = window.findChild(_qt_widget_class(), object_name)
+        if workspace is not None:
+            modes.append(str(workspace.property("document_presentation_mode") or "tabs"))
+    return tuple(modes)
+
+
+def _sync_document_mode_action_state(window: Any) -> None:
+    from PySide6.QtGui import QAction
+
+    modes = _workspace_document_modes(window)
+    uniform_mode = modes[0] if modes and all(mode == modes[0] for mode in modes) else ""
+    tab_action = window.findChild(QAction, "action_document_mode_tabbed")
+    if tab_action is not None:
+        tab_action.setChecked(uniform_mode == "tabs")
+    subwindow_action = window.findChild(QAction, "action_document_mode_subwindows")
+    if subwindow_action is not None:
+        subwindow_action.setChecked(uniform_mode == "subwindows")
+    window.setProperty("document_presentation_mode", uniform_mode or "mixed")
+
+
 def _apply_document_presentation_mode(window: Any, mode: str) -> None:
-    """Apply the document presentation mode inside each workspace document area."""
+    """Apply a global document presentation mode to every workspace."""
 
     from PySide6.QtGui import QAction
 
@@ -1969,10 +2225,11 @@ def _apply_document_presentation_mode(window: Any, mode: str) -> None:
         subwindow_action.setEnabled(str(window.property("active_workbench_mode") or "standard") == "advanced")
         subwindow_action.setToolTip("Use real internal subwindows inside each workspace document area.")
         subwindow_action.setStatusTip(subwindow_action.toolTip())
+    _sync_document_mode_action_state(window)
     window.statusBar().showMessage(
-        "Document mode: tabs."
+        "Document mode: tabs for all workspaces."
         if active_mode == "tabs"
-        else "Document mode: subwindows inside each workspace."
+        else "Document mode: subwindows for all workspaces."
     )
 
 
@@ -2024,6 +2281,7 @@ def _restore_window_layout(window: Any) -> None:
         window.setProperty("layout_persistence_enabled", True)
         window.setProperty("layout_restored", False)
         _restore_session_state(window, settings)
+        _sync_document_mode_action_state(window)
         return
     geometry = settings.value("main_window/geometry")
     restored = False
@@ -2059,6 +2317,7 @@ def _restore_window_layout(window: Any) -> None:
     window.setProperty("layout_persistence_enabled", True)
     window.setProperty("layout_restored", restored)
     _restore_session_state(window, settings)
+    _sync_document_mode_action_state(window)
 
 
 def _save_window_layout(window: Any) -> None:
@@ -2088,9 +2347,10 @@ def _save_window_layout(window: Any) -> None:
     if tools is not None:
         settings.setValue("main_window/tools_visible", tools.isVisible())
     settings.setValue("session/mode", str(window.property("active_workbench_mode") or "standard"))
+    document_mode = str(window.property("document_presentation_mode") or "tabs")
     settings.setValue(
         "main_window/document_presentation_mode",
-        str(window.property("document_presentation_mode") or "tabs"),
+        document_mode if document_mode in {"tabs", "subwindows"} else "tabs",
     )
     settings.setValue("session/project_root", str(window.property("project_root") or ""))
     settings.setValue("session/active_artifact_path", str(window.property("active_artifact_path") or ""))

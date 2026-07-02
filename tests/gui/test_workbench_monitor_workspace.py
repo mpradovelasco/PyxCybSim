@@ -212,11 +212,11 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     from PySide6.QtCore import QBuffer, QIODevice
     from PySide6.QtGui import QImage
     from PySide6.QtWidgets import (
+        QComboBox,
         QLabel,
         QMdiArea,
-        QPushButton,
-        QComboBox,
         QPlainTextEdit,
+        QPushButton,
         QScrollArea,
         QTabWidget,
         QWidget,

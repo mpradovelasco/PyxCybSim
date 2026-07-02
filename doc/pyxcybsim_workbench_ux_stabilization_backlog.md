@@ -3099,13 +3099,307 @@ Validation:
 Run focused GUI/project-tree tests through `tools/agent/run_tests.py`, installed `pyxcybsim-workbench --help`, and static hygiene for edited files. Manual UX acceptance must report refresh responsiveness, watcher behavior, Standard/Advanced filters, semantic badges/tooltips, selection/opening preservation, and clean close.
 ```
 
+### Phase 7 - Final GUI Styling, Theme System, and Feedback Panel Polish
+
+Status: planned post-Phase-6 refinement. Do not start before **Phase 6 - Native Qt Project Tree Model** is implemented and manually accepted.
+
+Objective: refine the Workbench GUI after the core usability, notebook, MDI, and project-tree architecture phases are accepted. The target is a clean but more professional Workbench appearance, with a light theme improved beyond the current plain style and a selectable dark theme similar in spirit to VS Code.
+
+Task classification: Workbench GUI/style/tooling refinement only. This phase must not change `.modelspec` semantics, `.experimentspec` parser/validator/lowering/execution semantics, simulation, datasets, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution semantics, or generated artifact semantics.
+
+Dependency and placement:
+
+- Phase 7 is intentionally after Phase 6 so that theme/style work does not distract from the native Qt project-tree model architecture.
+- Phase 6 remains the next recommended implementation action. Phase 7 must not absorb project-tree architecture work and Phase 6 must not absorb theme-system polish.
+- Phase 5E.1b and Phase 5E.2 are treated as manually validated input context for this later refinement phase.
+
+Scope:
+
+1. Professional light theme refinement.
+
+   Improve the current light-mode visual style while keeping the Workbench clean, dense, and technical:
+
+   - preserve the current clean style and avoid decorative clutter;
+   - add subtle panel delineation, soft borders, restrained beveling, and light gradients only where they improve readability;
+   - approximate the professional feel of Matlab App Designer / Simulink-like workbenches without introducing large whitespace or excessive decorative cards;
+   - keep active controls and blue accent states coherent within the theme rather than isolated blue highlights.
+
+   Specific areas to review and style:
+
+   - main workspaces;
+   - Project Tree;
+   - Experiment workspace;
+   - Model workspace;
+   - Monitor workspace;
+   - lower feedback tabs;
+   - Inspector;
+   - menus;
+   - toolbars;
+   - tab bars;
+   - splitters;
+   - status bar;
+   - document headers;
+   - notebook cell blocks;
+   - table viewers;
+   - Monitor plot panels.
+
+   Acceptance: the Workbench still feels clean, but no longer flat or unfinished. Panel boundaries are clear without wasting space.
+
+2. Theme system and Tools menu.
+
+   Add a theme system with at least:
+
+   - `light`;
+   - `dark`.
+
+   The light theme remains the default. The dark theme should be selectable from a new top-level `Tools` menu placed to the left of `Help`.
+
+   Initial menu structure:
+
+   ```text
+   Tools >
+     Theme >
+       Light
+       Dark
+   ```
+
+   Equivalent clear menu structure is acceptable if it fits the existing action/menu architecture better.
+
+   Dark theme direction:
+
+   - similar in spirit to VS Code dark mode;
+   - readable for long coding/modeling sessions;
+   - no pure black unless justified;
+   - good contrast for tree, editors, tabs, messages, diagnostics, and Monitor tables;
+   - syntax highlighting remains readable;
+   - generated/read-only/protected states remain visible;
+   - diagnostics, errors, and warnings remain distinguishable.
+
+   Tools menu policy:
+
+   - create `Tools` to the left of `Help`;
+   - initial content is theme selection only;
+   - leave it as a future expansion point for tools, settings, diagnostics, environment, and optional integrations;
+   - do not overload `Tools` with scientific execution semantics;
+   - do not call external runtimes from theme/tool menu actions unless a later phase explicitly designs that behavior.
+
+3. Project-local GUI configuration in `.pyxcybsim/config.json`.
+
+   Extend project-local GUI configuration under `.pyxcybsim/config.json`. Do not create a separate config file unless a later implementation audit finds a strong reason.
+
+   Required policy:
+
+   - configuration must be backward-compatible with missing keys;
+   - malformed config must report a warning and fall back to safe defaults;
+   - theme switching must persist the selected theme without mutating scientific source files or generated artifacts;
+   - the exact schema may differ if `gui/pyxcybsim_workbench/services/workbench_config_service.py` already defines a better structure, but the implemented schema must be clear and documented.
+
+   Required configuration capabilities:
+
+   - current theme;
+   - accent color;
+   - font sizes for menus;
+   - font sizes for Project Tree;
+   - font sizes for editors/notebook cells;
+   - optional global UI font size or scale;
+   - optional panel border radius / bevel strength / spacing if implemented;
+   - optional tree row height;
+   - optional editor line height.
+
+   Suggested schema:
+
+   ```json
+   {
+     "workbench": {
+       "theme": {
+         "name": "light",
+         "accent_color": "#2f6db3",
+         "light": {
+           "panel_background": "#f7f7f7",
+           "workspace_background": "#ffffff",
+           "border": "#c8c8c8",
+           "soft_border": "#dddddd"
+         },
+         "dark": {
+           "panel_background": "#252526",
+           "workspace_background": "#1e1e1e",
+           "border": "#3c3c3c",
+           "soft_border": "#2d2d30"
+         }
+       },
+       "fonts": {
+         "menu_point_size": 9,
+         "tree_point_size": 9,
+         "editor_point_size": 10,
+         "notebook_point_size": 10
+       },
+       "layout": {
+         "tree_row_height": 22,
+         "panel_border_radius": 4,
+         "panel_spacing": 4
+       }
+     }
+   }
+   ```
+
+4. Theme service and QSS direction.
+
+   Phase 7 should likely introduce or consolidate:
+
+   - a theme service;
+   - QSS generation/application;
+   - theme persistence;
+   - config loading/validation;
+   - safe defaults if config is missing or malformed.
+
+   Likely files for later implementation:
+
+   - `gui/pyxcybsim_workbench/services/workbench_config_service.py`;
+   - `gui/pyxcybsim_workbench/services/theme_service.py`;
+   - `gui/pyxcybsim_workbench/resources/styles/light.qss`;
+   - `gui/pyxcybsim_workbench/resources/styles/dark.qss`;
+   - `gui/pyxcybsim_workbench/main_window.py`;
+   - `gui/pyxcybsim_workbench/actions.py`;
+   - `gui/pyxcybsim_workbench/widgets/*`;
+   - focused GUI tests under `tests/gui/`.
+
+   These files are implementation targets for the future Phase 7 pass only. They are not edited by this backlog update.
+
+5. Lower feedback panel auto-open behavior.
+
+   Add UI feedback behavior so the lower central feedback panel is not missed when hidden or minimized.
+
+   Required behavior:
+
+   - if the lower panel is hidden and a new `Messages`, `Diagnostics`, `Execution`, or `Logs` entry is added, the lower panel should open/restore automatically according to severity and context;
+   - the relevant tab should become selected if the message severity or context warrants it;
+   - routine low-priority messages may restore less aggressively if the UI policy distinguishes severity;
+   - errors and diagnostics should always make the feedback panel visible;
+   - the behavior must not steal focus unnecessarily from text editing unless the event is an error or blocking diagnostic;
+   - this behavior must not execute anything and must remain UI feedback only.
+
+   Suggested policy:
+
+   - `Diagnostics` error -> restore lower panel and select Diagnostics;
+   - `Execution` start/failure/finish -> restore lower panel and select Execution when execution was user-triggered;
+   - `Messages` informational event -> restore lower panel only if it relates to a just-triggered user action or if the panel was previously auto-opened by workflow;
+   - `Logs` -> do not auto-open for routine logs unless explicitly configured.
+
+   Suggested configuration:
+
+   ```json
+   {
+     "workbench": {
+       "feedback": {
+         "auto_open_lower_panel": true,
+         "auto_select_diagnostics_on_error": true,
+         "auto_select_execution_on_run": true
+       }
+     }
+   }
+   ```
+
+6. Future implementation validation plan.
+
+   Expected validation commands for the future implementation:
+
+   ```powershell
+   conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_monitor_workspace.py
+   conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+   git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/services/workbench_config_service.py gui/pyxcybsim_workbench/services/theme_service.py gui/pyxcybsim_workbench/resources/styles tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+   ```
+
+   Tests to add later:
+
+   - theme config loads from `.pyxcybsim/config.json`;
+   - missing config falls back safely;
+   - malformed config reports a warning and uses defaults;
+   - `Tools > Theme` actions exist;
+   - dark/light theme switching persists;
+   - editor/tree/menu font size config applies or is represented in the theme plan;
+   - lower feedback panel auto-restores on Diagnostics/Execution messages;
+   - hidden lower panel does not miss errors;
+   - no scientific/runtime action occurs from theme switching.
+
+7. Manual UX acceptance checklist.
+
+   - Light theme looks cleaner and more professional than the current flat style.
+   - Panel boundaries are clear without wasting space.
+   - Bevel/border styling is subtle and not decorative.
+   - Menus, tree, editors, notebook cells, Monitor tables, and feedback tabs are readable.
+   - Blue/active accent is coherent and configurable.
+   - `.pyxcybsim/config.json` can control theme, accent color, and font sizes.
+   - Tools menu appears to the left of Help.
+   - Tools > Theme > Light/Dark works.
+   - Dark theme is readable and similar in spirit to VS Code dark mode.
+   - Theme switching does not alter project files, generated artifacts, scientific sources, or runtime state.
+   - Hidden lower feedback panel auto-opens when Diagnostics/Execution receives a relevant new entry.
+   - Error diagnostics are not missed.
+   - Auto-open behavior does not steal focus excessively during ordinary editing.
+   - Close/reopen preserves selected theme and relevant style configuration.
+   - No scientific/runtime action is triggered by theme/style/menu changes.
+
+8. Completion report requirements.
+
+   The future Phase 7 implementation report must include:
+
+   - theme system implemented;
+   - files inspected;
+   - files changed;
+   - config keys added;
+   - light theme changes;
+   - dark theme changes;
+   - Tools menu behavior;
+   - lower panel auto-open behavior;
+   - validation commands and exit codes;
+   - manual UX acceptance result;
+   - skipped items and why;
+   - preserved contracts;
+   - remaining post-stabilization polish items.
+
+Ready-to-use Phase 7 prompt:
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read and follow:
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/guia_prompt_files_copilot_codex.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+
+Task:
+Implement Phase 7 - Final GUI Styling, Theme System, and Feedback Panel Polish from `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`.
+
+Task classification:
+Workbench GUI/style/tooling refinement only. Do not add or change scientific/runtime semantics.
+
+Entry gate:
+Start only after Phase 6 - Native Qt Project Tree Model is implemented and manually accepted. If Phase 6 is not accepted, stop and record Phase 7 as blocked.
+
+Scope:
+Implement a professional light-theme refinement, a light/dark theme system, a Tools > Theme menu to the left of Help, backward-compatible `.pyxcybsim/config.json` theme/font/layout/feedback settings, QSS/theme-service plumbing, and lower feedback panel auto-open behavior for relevant hidden Messages/Diagnostics/Execution/Logs entries.
+
+Constraints:
+- Do not change `.modelspec`, `.experimentspec`, parser, validator, lowering, execution, simulation, datasets, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, or generated artifact semantics.
+- Do not execute simulations, notebooks, generation, external runtimes, or LLM calls from theme/menu/style actions.
+- Do not move project-tree model architecture work into Phase 7.
+- Do not edit generated artifacts directly.
+
+Validation:
+Run focused GUI tests through `tools/agent/run_tests.py`, installed `pyxcybsim-workbench --help`, and static hygiene for edited files. Manual UX acceptance must confirm professional light theme polish, readable VS Code-like dark theme, Tools > Theme behavior, config persistence, and lower feedback panel auto-open behavior without scientific/runtime side effects.
+```
+
 ---
 
 ## 8. Recommended Next Implementation Sprint
 
-Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented programmatically and awaits native manual UX acceptance. Recommended next step is **manual UX acceptance of Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX** and **manual UX acceptance of Phase 5E.2 - Minimal Real MDI/Subwindow Implementation** before Phase 6.
+Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented and manually accepted by the user. Recommended next implementation action remains **Phase 6 - Native Qt Project Tree Model**. Phase 7 is recorded only as a post-Phase-6 refinement phase and must not be started before Phase 6 is complete and manually accepted.
 
-Do not start Phase 6 until **Phase 5D.4 - Notebook Editor Ergonomics, Commands, Shortcuts, Configuration, and Monitor Capture UX** is manually accepted or explicitly deferred by the user, and **Phase 5E.2 - Minimal Real MDI/Subwindow Implementation** receives human manual UX acceptance. Do not move additional MDI work into Phase 6.
+Do not move Phase 7 styling, theme-system, or feedback-panel polish into Phase 6. Do not move additional MDI work into Phase 6.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
@@ -3114,7 +3408,7 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Phase 5D.1 is complete as a documentation/audit phase. Phase 5D.2 is partially accepted for persistent kernel/basic execution. Phase 5D.2b has been implemented with automated validation passing and is partially accepted as the baseline for scrollable notebook editing, inline outputs/plots, Markdown preview, and Monitor capture/export, but manual validation found remaining issues.
 
-Phase 5D.3 is manually accepted. Phase 5D.4 is implemented programmatically and awaits manual UX acceptance. Phase 5E.1 has reformulated the MDI direction toward real per-workspace presentation modes. Phase 5E.1b has introduced stable notebook document/session ownership and is manually accepted. Phase 5E.2 has implemented real per-workspace tabs/subwindows programmatically and awaits manual UX acceptance. Do not proceed to Phase 6 until Phase 5E.2 is manually accepted and the remaining Phase 6 entry gate is satisfied.
+Phase 5D.3 is manually accepted. Phase 5D.4 remains the notebook ergonomics/capture UX baseline feeding the Phase 6 gate unless the user reopens it. Phase 5E.1 has reformulated the MDI direction toward real per-workspace presentation modes. Phase 5E.1b has introduced stable notebook document/session ownership and is manually accepted. Phase 5E.2 has implemented real per-workspace tabs/subwindows and is manually accepted. Do not proceed to Phase 7 until Phase 6 is manually accepted.
 
 ---
 

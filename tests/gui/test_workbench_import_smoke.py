@@ -545,6 +545,7 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert not view_source_inspector.isChecked()
         assert not quick_lower.isChecked()
         from gui.pyxcybsim_workbench.main_window import _set_lower_tab_text
+        from gui.pyxcybsim_workbench.widgets.source_editor import _report_to_main_window_tab
 
         _set_lower_tab_text(lower_tabs, "Messages", "new message")
         assert lower_tabs.property("lower_panel_minimized") is False
@@ -552,6 +553,15 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert view_source_inspector.isChecked()
         assert quick_lower.isChecked()
         assert lower_tabs.tabText(lower_tabs.currentIndex()) == "Messages"
+        quick_lower.click()
+        assert lower_tabs.isHidden()
+        assert not view_source_inspector.isChecked()
+        _report_to_main_window_tab(experiment_workspace, "Execution", "execution message")
+        assert lower_tabs.property("lower_panel_minimized") is False
+        assert not lower_tabs.isHidden()
+        assert view_source_inspector.isChecked()
+        assert quick_lower.isChecked()
+        assert lower_tabs.tabText(lower_tabs.currentIndex()) == "Execution"
         quick_lower.click()
         assert lower_tabs.isHidden()
         assert not view_source_inspector.isChecked()
@@ -924,10 +934,18 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     assert widget.property("notebook_command_mode") is True
     assert widget.property("notebook_editing_cell_index") == -1
     assert cell_editor.focusPolicy() == Qt.FocusPolicy.NoFocus
+    cell_scroll.horizontalScrollBar().setValue(cell_scroll.horizontalScrollBar().maximum())
+    cell_editor.horizontalScrollBar().setValue(cell_editor.horizontalScrollBar().maximum())
     cell_scroll.setFocus()
     QTest.keyClick(cell_scroll, Qt.Key.Key_Return)
     assert widget.property("notebook_command_mode") is False
     assert widget.property("notebook_editing_cell_index") == 0
+    assert _process_qt_until(
+        lambda: widget.property("notebook_last_reveal_horizontal_scroll_reset") is True,
+        timeout_ms=1000,
+    )
+    assert cell_scroll.horizontalScrollBar().value() == cell_scroll.horizontalScrollBar().minimum()
+    assert cell_editor.horizontalScrollBar().value() == cell_editor.horizontalScrollBar().minimum()
     assert cell_editor.focusPolicy() == Qt.FocusPolicy.StrongFocus
     cell_editor.setPlainText("print(2)\n")
     assert widget.property("document_dirty")

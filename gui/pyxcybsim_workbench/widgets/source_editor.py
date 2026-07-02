@@ -976,7 +976,9 @@ def _add_notebook_editor(
         if block is None:
             return
         cell_scroll.ensureWidgetVisible(block, 12, 12)
+        _reset_notebook_cell_horizontal_scroll(cell_scroll, state["cell_editors"].get(index))
         parent.setProperty("notebook_last_revealed_cell_index", index)
+        parent.setProperty("notebook_last_reveal_horizontal_scroll_reset", True)
 
     def select_cell(index: int, *, from_list: bool = False, reveal: bool = True) -> None:
         if index < 0 or index >= len(state["document"].cells):
@@ -2177,7 +2179,13 @@ def _record_python_execution(
 
 def _report_to_main_window_tab(widget: Any, tab_name: str, text: str) -> None:
     from PySide6.QtGui import QTextCursor
-    from PySide6.QtWidgets import QMainWindow, QPlainTextEdit, QTabWidget
+    from PySide6.QtWidgets import (
+        QAbstractButton,
+        QMainWindow,
+        QPlainTextEdit,
+        QSplitter,
+        QTabWidget,
+    )
 
     parent = widget.parent()
     while parent is not None and not isinstance(parent, QMainWindow):
@@ -2187,6 +2195,12 @@ def _report_to_main_window_tab(widget: Any, tab_name: str, text: str) -> None:
     tabs = parent.findChild(QTabWidget, "lower_right_tabs")
     if tabs is None:
         return
+    _restore_main_window_lower_panel(
+        parent,
+        tabs=tabs,
+        button_class=QAbstractButton,
+        splitter_class=QSplitter,
+    )
     for index in range(tabs.count()):
         if tabs.tabText(index) != tab_name:
             continue
@@ -2198,6 +2212,45 @@ def _report_to_main_window_tab(widget: Any, tab_name: str, text: str) -> None:
             target.setText(text)
         tabs.setCurrentIndex(index)
         return
+
+
+def _restore_main_window_lower_panel(
+    window: Any,
+    *,
+    tabs: Any,
+    button_class: Any,
+    splitter_class: Any,
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAction
+
+    tabs.setVisible(True)
+    tabs.setProperty("lower_panel_minimized", False)
+    center_splitter = window.findChild(splitter_class, "center_workspace_splitter")
+    if center_splitter is not None:
+        upper = center_splitter.widget(0)
+        if upper is not None:
+            upper.show()
+        center_splitter.setSizes([650, 180])
+    action = window.findChild(QAction, "action_view_source_inspector")
+    if action is not None:
+        action.setChecked(True)
+    for object_name in ("quick_toggle_lower_panel", "lower_panel_minimize_restore"):
+        button = window.findChild(button_class, object_name)
+        if button is None:
+            corner = window.menuBar().cornerWidget(Qt.Corner.TopRightCorner)
+            button = None if corner is None else corner.findChild(button_class, object_name)
+        if button is not None:
+            button.setChecked(True)
+
+
+def _reset_notebook_cell_horizontal_scroll(cell_scroll: Any, editor: Any | None = None) -> None:
+    for target in (cell_scroll, editor):
+        if target is None or not hasattr(target, "horizontalScrollBar"):
+            continue
+        scroll_bar = target.horizontalScrollBar()
+        if scroll_bar is not None:
+            scroll_bar.setValue(scroll_bar.minimum())
 
 
 def _close_notebook_session_for_widget(widget: Any) -> None:

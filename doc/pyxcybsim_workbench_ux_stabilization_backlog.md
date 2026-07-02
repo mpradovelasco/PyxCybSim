@@ -3124,6 +3124,28 @@ Phase 6 execution record, 2026-07-02:
 - Manual UX acceptance required before Phase 7: native validation should confirm refresh responsiveness, watcher behavior, Standard/Advanced/Show All filters, badges/tooltips, selection/opening preservation, context menus, and clean close.
 - Recommended next action: first review/resolve or explicitly accept the full GUI validation teardown issue, then perform manual UX acceptance of Phase 6. Only after Phase 6 is accepted should Phase 7 begin.
 
+Post-Phase-6 manual-validation follow-up, 2026-07-02:
+
+- Status: implemented and automatically validated.
+- Classification: Workbench GUI/tooling polish after Phase 6. No `.modelspec`, `.experimentspec`, parser, validator, lowering, execution semantics, simulation, solver, dataset/export, metrics, Modelica/FMU, R/PKNCA, LLM, generated artifact, notebook file format, or external-runtime semantics were changed.
+- Manual findings addressed:
+  - Selecting a notebook code cell through the left cell index could reveal the cell with horizontal scroll offset, cutting the left side of the source text.
+  - Notebook execution messages routed to `Execution` could update the lower tab without restoring the hidden lower central panel.
+  - The native Qt Project Tree is much improved but still has a small perceived delay.
+- Implementation summary:
+  - Notebook cell reveal now resets the notebook scroll-area horizontal scrollbar and the selected cell editor horizontal scrollbar to their minimum positions after revealing a cell.
+  - Source-editor feedback routing to lower Workbench tabs now restores the lower central panel, selects the relevant tab, and synchronizes the View/quick-toggle controls when `Execution`, `Diagnostics`, `Messages`, or other lower tabs receive content from the editor path.
+  - Added GUI smoke coverage for horizontal-scroll reset on notebook cell reveal and lower-panel restoration from editor-routed `Execution` messages.
+- Project Tree delay analysis:
+  - The remaining delay is likely dominated by filesystem scanning/classification, source-status checks, and UI expansion/selection restoration rather than by `QTreeWidget` item creation, which Phase 6 already removed.
+  - Low-CPU improvement options for a later pass: maintain a cached artifact snapshot keyed by relative path and mtime/size; classify only changed watcher paths instead of rescanning visible roots; defer expensive generated/stale-source checks until a branch is expanded or an artifact row becomes visible; coalesce refreshes over a slightly longer debounce window; cap expansion/selection restore for large trees; and perform chunked model updates with an idle timer so the GUI paints between batches.
+  - Avoid high-CPU polling. Keep auto-refresh watcher-based and disabled by default unless the user enables it.
+- Validation:
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py`; exit code `0`; log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_201153.log`.
+  - `conda run --no-capture-output -n om_env python -m ruff check gui/pyxcybsim_workbench/widgets/source_editor.py tests/gui/test_workbench_import_smoke.py`; exit code `0`.
+  - `git diff --check -- gui/pyxcybsim_workbench/widgets/source_editor.py tests/gui/test_workbench_import_smoke.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md`; exit code `0`.
+- Manual UX acceptance still required before Phase 7: confirm notebook index selection always reveals the selected code cell from its left edge, execution feedback restores/selects the lower `Execution` tab when hidden, and the current Project Tree delay is acceptable or should become a dedicated low-CPU cache/incremental-scan follow-up.
+
 ### Phase 7 - Final GUI Styling, Theme System, and Feedback Panel Polish
 
 Status: planned post-Phase-6 refinement. Do not start before **Phase 6 - Native Qt Project Tree Model** is implemented and manually accepted.

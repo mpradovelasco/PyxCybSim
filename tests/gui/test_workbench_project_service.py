@@ -2,11 +2,12 @@ from pathlib import Path
 
 import pytest
 
+from gui.pyxcybsim_workbench import app
+from gui.pyxcybsim_workbench.services.action_policy import plan_artifact_action_policy
 from gui.pyxcybsim_workbench.services.artifact_registry import (
     ArtifactKind,
     ArtifactRegistry,
 )
-from gui.pyxcybsim_workbench.services.action_policy import plan_artifact_action_policy
 from gui.pyxcybsim_workbench.services.project_service import find_project_root, open_project
 from gui.pyxcybsim_workbench.services.source_status import SourceStatus
 from gui.pyxcybsim_workbench.services.workbench_ui_config_service import (
@@ -14,7 +15,6 @@ from gui.pyxcybsim_workbench.services.workbench_ui_config_service import (
     load_workbench_ui_config,
 )
 from gui.pyxcybsim_workbench.widgets.project_tree import build_project_tree_rows
-from gui.pyxcybsim_workbench import app
 
 pytestmark = pytest.mark.sandbox
 
@@ -253,6 +253,9 @@ def test_project_tree_columns_are_interactive_and_elided(
     header = tree.header()
 
     assert tree.property("tree_column_policy") == "interactive_elided"
+    assert tree.property("project_tree_model_type") == "qabstract_item_model"
+    assert tree.property("project_tree_model_lazy_loading") is True
+    assert tree.property("project_tree_update_strategy") == "qabstract_item_model_incremental_sync"
     assert tree.horizontalScrollBarPolicy() is Qt.ScrollBarPolicy.ScrollBarAsNeeded
     assert tree.textElideMode() is Qt.TextElideMode.ElideMiddle
     assert [tree.columnWidth(column) for column in range(3)] == [230, 108, 96]
@@ -260,6 +263,51 @@ def test_project_tree_columns_are_interactive_and_elided(
         header.sectionResizeMode(column) is QHeaderView.ResizeMode.Interactive
         for column in range(3)
     )
+
+
+def test_project_tree_model_incrementally_refreshes_existing_view(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    if not app.is_qt_available():
+        pytest.skip("PySide6 is not available in this environment")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+
+    from PySide6.QtCore import QModelIndex
+
+    from gui.pyxcybsim_workbench.widgets.project_tree import (
+        ARTIFACT_KIND_ROLE,
+        NODE_RELATIVE_PATH_ROLE,
+        create_project_tree,
+        populate_project_tree,
+        project_tree_item_data,
+        select_relative_path,
+    )
+
+    app.create_application(["test"])
+    _make_project(tmp_path)
+    experiment_dir = tmp_path / "experiments" / "tutorial"
+    experiment_dir.mkdir(parents=True)
+    first = experiment_dir / "case.experimentspec"
+    second = experiment_dir / "second.experimentspec"
+    first.write_text("EXPERIMENT case\n", encoding="utf-8")
+
+    tree = create_project_tree(project_root=tmp_path)
+    model = tree.model()
+
+    second.write_text("EXPERIMENT second\n", encoding="utf-8")
+    populate_project_tree(tree, project_root=tmp_path, scan_scope="standard")
+
+    assert tree.model() is model
+    assert tree.property("project_tree_last_model_update") == "incremental_sync"
+    assert int(tree.property("project_tree_incremental_update_count") or 0) >= 1
+    assert select_relative_path(tree, "experiments/tutorial/second.experimentspec")
+    current = tree.currentIndex()
+    assert project_tree_item_data(current, NODE_RELATIVE_PATH_ROLE) == "experiments/tutorial/second.experimentspec"
+    assert project_tree_item_data(current, ARTIFACT_KIND_ROLE) == ArtifactKind.EXPERIMENT_SPEC.value
+    root = model.index(0, 0, QModelIndex())
+    assert root.isValid()
+    assert model.hasChildren(root)
 
 
 def test_action_policy_limits_root_and_folder_nodes_to_tree_actions() -> None:

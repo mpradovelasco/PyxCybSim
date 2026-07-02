@@ -44,17 +44,28 @@ def _run_import_boundary_probe(code: str) -> subprocess.CompletedProcess[str]:
 
 
 def _tree_contains_relative_path(tree: object, relative_path: str) -> bool:
-    from gui.pyxcybsim_workbench.widgets.project_tree import NODE_RELATIVE_PATH_ROLE
+    from gui.pyxcybsim_workbench.widgets.project_tree import (
+        NODE_RELATIVE_PATH_ROLE,
+        project_tree_item_data,
+    )
 
-    root = tree.topLevelItem(0)
-    if root is None:
+    model = tree.model()
+    if model is None:
+        return False
+
+    from PySide6.QtCore import QModelIndex
+
+    root = model.index(0, 0, QModelIndex())
+    if not root.isValid():
         return False
 
     def walk(item: object) -> bool:
-        value = item.data(0, NODE_RELATIVE_PATH_ROLE)
+        value = project_tree_item_data(item, NODE_RELATIVE_PATH_ROLE)
         if value == relative_path:
             return True
-        return any(walk(item.child(index)) for index in range(item.childCount()))
+        while model.canFetchMore(item):
+            model.fetchMore(item)
+        return any(walk(model.index(index, 0, item)) for index in range(model.rowCount(item)))
 
     return walk(root)
 
@@ -341,7 +352,7 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         QSplitter,
         QTabWidget,
         QToolButton,
-        QTreeWidget,
+        QTreeView,
         QWidget,
     )
 
@@ -357,7 +368,7 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         center_splitter = window.findChild(QSplitter, "center_workspace_splitter")
         project_splitter = window.findChild(QSplitter, "project_info_splitter")
         lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
-        tree = window.findChild(QTreeWidget, "project_tree")
+        tree = window.findChild(QTreeView, "project_tree")
         tools_dock = window.findChild(QDockWidget, "tools_placeholder_dock")
 
         assert root_splitter is not None
@@ -394,6 +405,9 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert source_status.text() == "No source"
         assert tree is not None
         assert tree.property("tree_column_policy") == "interactive_elided"
+        assert tree.property("project_tree_model_type") == "qabstract_item_model"
+        assert tree.property("project_tree_model_lazy_loading") is True
+        assert tree.property("project_tree_update_strategy") == "qabstract_item_model_incremental_sync"
         assert tree.property("delete_shortcut_enabled") is True
         assert tools_dock is not None
         assert tools_dock.property("tools_dock_policy") == "floating_only"
@@ -572,7 +586,7 @@ def test_main_window_refresh_and_inspector_read_only_policy(
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QComboBox, QPushButton, QTabWidget, QTreeWidget
+    from PySide6.QtWidgets import QComboBox, QPushButton, QTabWidget, QTreeView
 
     (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
     experiment_dir = tmp_path / "experiments" / "tutorial"
@@ -608,7 +622,7 @@ def test_main_window_refresh_and_inspector_read_only_policy(
             lambda: window.property("project_tree_refresh_running") is False,
             timeout_ms=5000,
         )
-        tree = window.findChild(QTreeWidget, "project_tree")
+        tree = window.findChild(QTreeView, "project_tree")
         assert tree is not None
         assert _tree_contains_relative_path(tree, "experiments/tutorial/new_external.experimentspec")
         assert window.property("last_project_refresh_selected_restored") in {True, False}

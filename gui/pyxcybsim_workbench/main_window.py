@@ -24,7 +24,7 @@ from .services.file_operation_service import (
 )
 from .settings import WorkbenchSettings
 
-_LAYOUT_VERSION = "phase3b7-v1"
+_LAYOUT_VERSION = "phase6-project-tree-model-v1"
 
 
 def create_main_window(
@@ -233,7 +233,7 @@ QSplitter::handle:horizontal {
 QSplitter::handle:vertical {
     height: 6px;
 }
-QTreeWidget {
+QTreeView {
     background: #ffffff;
     border: 1px solid #cbd5e0;
 }
@@ -525,8 +525,17 @@ def _connect_project_tree_selection(
         node_kind_from_item,
         node_relative_path_from_item,
         populate_project_tree,
+        project_tree_current_item,
+        project_tree_item_at,
+        project_tree_item_child_count,
+        project_tree_item_data,
+        project_tree_item_is_expanded,
+        project_tree_item_text,
         restore_expanded_relative_paths,
         select_relative_path,
+        set_project_tree_current_item,
+        set_project_tree_item_expanded,
+        set_project_tree_item_expanded_recursive,
     )
     from .widgets.source_editor import create_source_editor_widget, force_inspector_read_only_plan
 
@@ -763,7 +772,7 @@ def _connect_project_tree_selection(
         window.setProperty("active_artifact_path", "")
         kind = node_kind_from_item(item)
         relative_path = node_relative_path_from_item(item)
-        label = "" if item is None else item.text(0)
+        label = project_tree_item_text(item, 0)
         set_info_widget(
             plan_info_for_selection(
                 label=label,
@@ -863,12 +872,12 @@ def _connect_project_tree_selection(
         if path is None:
             show_non_artifact_status(item)
             return
-        status = item.data(0, SOURCE_STATUS_ROLE) or "unknown"
+        status = project_tree_item_data(item, SOURCE_STATUS_ROLE) or "unknown"
         kind = node_kind_from_item(item)
         relative_path = node_relative_path_from_item(item)
         set_info_widget(
             plan_info_for_selection(
-                label=item.text(0),
+                label=project_tree_item_text(item, 0),
                 node_kind=kind,
                 relative_path=relative_path,
                 artifact_path=path,
@@ -899,8 +908,14 @@ def _connect_project_tree_selection(
     def on_current_item_changed(item: Any, _previous: Any) -> None:
         inspect_artifact_item(item)
 
-    def on_item_double_clicked(item: Any, _column: int) -> None:
+    def on_item_double_clicked(item: Any, _column: int | None = None) -> None:
         if artifact_path_from_item(item) is None:
+            if node_kind_from_item(item) in {NODE_KIND_PROJECT, NODE_KIND_FOLDER}:
+                set_project_tree_item_expanded(
+                    tree,
+                    item,
+                    not project_tree_item_is_expanded(tree, item),
+                )
             show_non_artifact_status(item)
             return
         open_artifact_item(item, explicit=True)
@@ -1038,7 +1053,7 @@ def _connect_project_tree_selection(
             last_item_count,
             full_rescan=full_rescan,
         )
-        selected = node_relative_path_from_item(tree.currentItem()) if preserve_state else None
+        selected = node_relative_path_from_item(project_tree_current_item(tree)) if preserve_state else None
         selected_text = "" if selected is None else selected.as_posix()
         select_after_text = "" if select_after is None else Path(select_after).as_posix()
         if refresh_state.get("running"):
@@ -1167,7 +1182,7 @@ def _connect_project_tree_selection(
         nonlocal show_all
         show_all = value
         tree.setProperty("show_all_project_files", show_all)
-        tree.setProperty("workbench_ui_filter_mode", "show_all" if show_all else "standard")
+        tree.setProperty("workbench_ui_filter_mode", _current_project_tree_scan_scope(full_rescan=False))
         refresh_tree(full_rescan=False)
 
     def on_copy_path(path: Path) -> None:
@@ -1255,7 +1270,7 @@ def _connect_project_tree_selection(
             refresh_tree(full_rescan=False)
 
     def on_delete_selected() -> None:
-        item = tree.currentItem()
+        item = project_tree_current_item(tree)
         path = artifact_path_from_item(item)
         if path is None:
             report_to_lower_tab("Messages", "Delete is available for file artifacts only.")
@@ -1284,23 +1299,37 @@ def _connect_project_tree_selection(
             open_artifact_path(result.detached_path, explicit=True)
 
     def on_context_menu(point: Any) -> None:
-        item = tree.itemAt(point)
+        item = project_tree_item_at(tree, point)
         if item is None:
             return
-        tree.setCurrentItem(item)
+        set_project_tree_current_item(tree, item)
         menu = QMenu(tree)
         path = artifact_path_from_item(item)
         if path is None:
             expand_action = menu.addAction("Expand")
-            expand_action.setEnabled(item.childCount() > 0 and not item.isExpanded())
-            expand_action.triggered.connect(lambda _checked=False, target=item: target.setExpanded(True))
+            expand_action.setEnabled(
+                project_tree_item_child_count(tree, item) > 0
+                and not project_tree_item_is_expanded(tree, item)
+            )
+            expand_action.triggered.connect(
+                lambda _checked=False, target=item: set_project_tree_item_expanded(tree, target, True)
+            )
             collapse_action = menu.addAction("Collapse")
-            collapse_action.setEnabled(item.childCount() > 0 and item.isExpanded())
-            collapse_action.triggered.connect(lambda _checked=False, target=item: target.setExpanded(False))
+            collapse_action.setEnabled(
+                project_tree_item_child_count(tree, item) > 0
+                and project_tree_item_is_expanded(tree, item)
+            )
+            collapse_action.triggered.connect(
+                lambda _checked=False, target=item: set_project_tree_item_expanded(tree, target, False)
+            )
             expand_all_action = menu.addAction("Expand all below")
-            expand_all_action.triggered.connect(lambda _checked=False, target=item: _set_expanded_recursive(target, True))
+            expand_all_action.triggered.connect(
+                lambda _checked=False, target=item: set_project_tree_item_expanded_recursive(tree, target, True)
+            )
             collapse_all_action = menu.addAction("Collapse all below")
-            collapse_all_action.triggered.connect(lambda _checked=False, target=item: _set_expanded_recursive(target, False))
+            collapse_all_action.triggered.connect(
+                lambda _checked=False, target=item: set_project_tree_item_expanded_recursive(tree, target, False)
+            )
             menu.addSeparator()
             refresh_action = menu.addAction("Refresh")
             refresh_action.triggered.connect(
@@ -1467,8 +1496,10 @@ def _connect_project_tree_selection(
     window._refresh_project_tree = refresh_tree
     window._request_project_tree_refresh = request_debounced_refresh
 
-    tree.currentItemChanged.connect(on_current_item_changed)
-    tree.itemDoubleClicked.connect(on_item_double_clicked)
+    selection_model = tree.selectionModel()
+    if selection_model is not None:
+        selection_model.currentChanged.connect(on_current_item_changed)
+    tree.doubleClicked.connect(on_item_double_clicked)
     tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
     tree.customContextMenuRequested.connect(on_context_menu)
     delete_shortcut = QShortcut(QKeySequence("Del"), tree)
@@ -2161,12 +2192,6 @@ def _add_context_proxy_action(
     return action
 
 
-def _set_expanded_recursive(item: Any, expanded: bool) -> None:
-    item.setExpanded(expanded)
-    for index in range(item.childCount()):
-        _set_expanded_recursive(item.child(index), expanded)
-
-
 def _project_tree_watch_directories(
     tree: Any,
     *,
@@ -2288,7 +2313,7 @@ def _layout_settings() -> Any:
 
 
 def _restore_window_layout(window: Any) -> None:
-    from PySide6.QtWidgets import QSplitter, QTabWidget, QTreeWidget
+    from PySide6.QtWidgets import QSplitter, QTabWidget, QTreeView
 
     settings = _layout_settings()
     if settings.value("main_window/layout_version") != _LAYOUT_VERSION:
@@ -2317,7 +2342,7 @@ def _restore_window_layout(window: Any) -> None:
         if splitter is not None and state is not None:
             restored = bool(splitter.restoreState(state)) or restored
             _ensure_splitter_sane(splitter, defaults)
-    tree = window.findChild(QTreeWidget, "project_tree")
+    tree = window.findChild(QTreeView, "project_tree")
     header_state = settings.value("main_window/project_tree_header")
     if tree is not None and header_state is not None:
         restored = bool(tree.header().restoreState(header_state)) or restored
@@ -2340,8 +2365,9 @@ def _restore_window_layout(window: Any) -> None:
 
 
 def _save_window_layout(window: Any) -> None:
-    from PySide6.QtWidgets import QSplitter, QTabWidget, QTreeWidget
+    from PySide6.QtWidgets import QSplitter, QTabWidget, QTreeView
 
+    from .widgets.project_tree import project_tree_current_item, project_tree_item_data
     from .widgets.workspace_documents import document_host_for_tabs
 
     settings = _layout_settings()
@@ -2356,7 +2382,7 @@ def _save_window_layout(window: Any) -> None:
         splitter = window.findChild(QSplitter, object_name)
         if splitter is not None and hasattr(splitter, "saveState"):
             settings.setValue(f"main_window/{object_name}", splitter.saveState())
-    tree = window.findChild(QTreeWidget, "project_tree")
+    tree = window.findChild(QTreeView, "project_tree")
     if tree is not None:
         settings.setValue("main_window/project_tree_header", tree.header().saveState())
     lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
@@ -2374,9 +2400,9 @@ def _save_window_layout(window: Any) -> None:
     settings.setValue("session/project_root", str(window.property("project_root") or ""))
     settings.setValue("session/active_artifact_path", str(window.property("active_artifact_path") or ""))
     settings.setValue("session/selected_artifact_path", str(window.property("selected_artifact_path") or ""))
-    tree_current = None if tree is None else tree.currentItem()
+    tree_current = None if tree is None else project_tree_current_item(tree)
     if tree_current is not None:
-        relative = tree_current.data(0, 0x0106)
+        relative = project_tree_item_data(tree_current, 0x0106)
         settings.setValue("session/selected_relative_path", "" if relative is None else str(relative))
     for key, object_name in (
         ("experiment_documents", "experiment_document_tabs"),
@@ -2393,7 +2419,7 @@ def _save_window_layout(window: Any) -> None:
 
 
 def _restore_session_state(window: Any, settings: Any) -> None:
-    from PySide6.QtWidgets import QComboBox, QTabWidget, QTreeWidget
+    from PySide6.QtWidgets import QComboBox, QTabWidget, QTreeView
 
     from .widgets.workspace_documents import document_host_for_tabs
 
@@ -2420,7 +2446,7 @@ def _restore_session_state(window: Any, settings: Any) -> None:
                 continue
             if callable(opener):
                 opener(path, explicit=False)
-    tree = window.findChild(QTreeWidget, "project_tree")
+    tree = window.findChild(QTreeView, "project_tree")
     selected_relative = settings.value("session/selected_relative_path")
     if tree is not None and selected_relative:
         from .widgets.project_tree import select_relative_path
@@ -2527,9 +2553,9 @@ def _qt_splitter_class() -> Any:
 
 def _qt_tree_class() -> Any:
     require_qt_runtime()
-    from PySide6.QtWidgets import QTreeWidget
+    from PySide6.QtWidgets import QTreeView
 
-    return QTreeWidget
+    return QTreeView
 
 
 def _qt_widget_class() -> Any:

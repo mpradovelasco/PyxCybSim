@@ -3099,6 +3099,31 @@ Validation:
 Run focused GUI/project-tree tests through `tools/agent/run_tests.py`, installed `pyxcybsim-workbench --help`, and static hygiene for edited files. Manual UX acceptance must report refresh responsiveness, watcher behavior, Standard/Advanced filters, semantic badges/tooltips, selection/opening preservation, and clean close.
 ```
 
+Phase 6 execution record, 2026-07-02:
+
+- Status: implemented programmatically; focused Project Tree validation passes. The full requested GUI validation batch still needs a follow-up because pytest exits with `3221225477` after the listed tests pass, with teardown traces from Qt/notebook widgets in `gui/pyxcybsim_workbench/widgets/source_editor.py`.
+- Classification: Workbench GUI/tooling stabilization and project-tree architecture refactor only. No `.modelspec`, `.experimentspec`, parser, validator, lowering, execution, simulation, solver, dataset/export, metrics, Modelica/FMU, R/PKNCA, LLM, generated artifact, notebook execution, or external-runtime semantics were changed.
+- Files inspected: `AGENTS.md`, `.github/copilot-instructions.md`, `.github/prompts/action-execute-roadmap-phases.prompt.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `doc/guia_prompt_files_copilot_codex.md`, `doc/pyxcybsim_gui_workbench_meta_roadmap.md`, this backlog, `gui/pyxcybsim_workbench/widgets/project_tree.py`, `gui/pyxcybsim_workbench/main_window.py`, `gui/pyxcybsim_workbench/services/artifact_registry.py`, `gui/pyxcybsim_workbench/services/source_status.py`, `gui/pyxcybsim_workbench/services/workbench_ui_config_service.py`, `tests/gui/test_workbench_project_service.py`, `tests/gui/test_workbench_import_smoke.py`, and `tests/gui/test_workbench_source_status.py`.
+- Files changed: `gui/pyxcybsim_workbench/widgets/project_tree.py`, `gui/pyxcybsim_workbench/main_window.py`, `tests/gui/test_workbench_project_service.py`, `tests/gui/test_workbench_import_smoke.py`, and this backlog.
+- Implementation summary:
+  - Replaced the live Project Tree widget with `QTreeView + QAbstractItemModel`.
+  - Preserved Qt roles for artifact path, artifact kind, source status, editable-source policy, source path, node kind, and project-relative path.
+  - Kept artifact classification and source-status policy in services/viewmodels; the Qt widget/model only adapts existing `ProjectTreeNode` data for display.
+  - Added lazy model branch loading through `hasChildren`, `canFetchMore`, and `fetchMore`.
+  - Added incremental model synchronization for refreshes using insert/remove/move/data-change operations on the existing model instead of rebuilding `QTreeWidgetItem` trees.
+  - Preserved selection restore, expansion restore, context menu behavior, Delete shortcut, open routing, watcher debounce policy, header sizing, layout persistence, Standard/Advanced/Show All filter properties, and `.pyxcybsim/workbench_ui.json` styling/filter behavior.
+  - Updated focused GUI tests to assert the native model/view contract, lazy-loading property, incremental refresh, and semantic roles.
+- Validation:
+  - Initial sandbox attempt for the requested test command failed with Windows sandbox `conda.exe` access denied; rerun through managed escalation as instructed by `AGENTS.md`.
+  - Requested command rerun through managed escalation: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_monitor_workspace.py`.
+  - Requested command result: wrapper log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_project_service.py_tests_gui__194328.log`; pytest process exit code `3221225477`; the visible log tail lists the selected tests as `PASSED` before process termination and shows Qt/notebook teardown traces in `source_editor.py`.
+  - Focused Project Tree command: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_project_service.py`; exit code `0`; log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_project_service.py_194657.log`.
+  - CLI smoke: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`; exit code `0`.
+  - Ruff hygiene: `conda run --no-capture-output -n om_env python -m ruff check gui/pyxcybsim_workbench/widgets/project_tree.py gui/pyxcybsim_workbench/main_window.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_project_service.py`; exit code `0`.
+  - Static hygiene: `git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/project_tree.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_project_service.py doc/pyxcybsim_workbench_ux_stabilization_backlog.md`; exit code `0`.
+- Manual UX acceptance required before Phase 7: native validation should confirm refresh responsiveness, watcher behavior, Standard/Advanced/Show All filters, badges/tooltips, selection/opening preservation, context menus, and clean close.
+- Recommended next action: first review/resolve or explicitly accept the full GUI validation teardown issue, then perform manual UX acceptance of Phase 6. Only after Phase 6 is accepted should Phase 7 begin.
+
 ### Phase 7 - Final GUI Styling, Theme System, and Feedback Panel Polish
 
 Status: planned post-Phase-6 refinement. Do not start before **Phase 6 - Native Qt Project Tree Model** is implemented and manually accepted.
@@ -3110,7 +3135,7 @@ Task classification: Workbench GUI/style/tooling refinement only. This phase mus
 Dependency and placement:
 
 - Phase 7 is intentionally after Phase 6 so that theme/style work does not distract from the native Qt project-tree model architecture.
-- Phase 6 remains the next recommended implementation action. Phase 7 must not absorb project-tree architecture work and Phase 6 must not absorb theme-system polish.
+- Phase 6 is implemented programmatically as of 2026-07-02 but still requires review/acceptance of the full GUI validation teardown issue and manual UX acceptance before Phase 7 starts.
 - Phase 5E.1b and Phase 5E.2 are treated as manually validated input context for this later refinement phase.
 
 Scope:
@@ -3397,7 +3422,7 @@ Run focused GUI tests through `tools/agent/run_tests.py`, installed `pyxcybsim-w
 
 ## 8. Recommended Next Implementation Sprint
 
-Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented and manually accepted by the user. Recommended next implementation action remains **Phase 6 - Native Qt Project Tree Model**. Phase 7 is recorded only as a post-Phase-6 refinement phase and must not be started before Phase 6 is complete and manually accepted.
+Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented and manually accepted by the user. Phase 6 is implemented programmatically with focused Project Tree validation passing, but the full GUI validation batch exits with `3221225477` after Qt/notebook teardown traces in `source_editor.py`. Recommended next action is to review/resolve or explicitly accept that validation issue and perform manual UX acceptance of **Phase 6 - Native Qt Project Tree Model**. Phase 7 is recorded only as a post-Phase-6 refinement phase and must not be started before Phase 6 is manually accepted.
 
 Do not move Phase 7 styling, theme-system, or feedback-panel polish into Phase 6. Do not move additional MDI work into Phase 6.
 

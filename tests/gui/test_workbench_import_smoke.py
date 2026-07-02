@@ -376,9 +376,13 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert lower_toggle is not None
         assert lower_toggle.isCheckable()
         assert lower_toggle.isChecked()
-        quick_project = window.findChild(QToolButton, "quick_toggle_project_tree")
-        quick_lower = window.findChild(QToolButton, "quick_toggle_lower_panel")
-        quick_monitor = window.findChild(QToolButton, "quick_toggle_monitor")
+        corner_controls = getattr(window, "_panel_visibility_controls", None)
+        assert corner_controls is not None
+        assert corner_controls.objectName() == "workbench_panel_visibility_controls"
+        assert window.property("panel_visibility_controls_location") == "menu_bar_top_right"
+        quick_project = corner_controls.findChild(QToolButton, "quick_toggle_project_tree")
+        quick_lower = corner_controls.findChild(QToolButton, "quick_toggle_lower_panel")
+        quick_monitor = corner_controls.findChild(QToolButton, "quick_toggle_monitor")
         assert quick_project is not None
         assert quick_project.isChecked()
         assert quick_lower is not None
@@ -869,6 +873,7 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     resize_handle = widget.findChild(QFrame, "notebook_cell_resize_handle")
     source_resize_handle = widget.findChild(QFrame, "notebook_cell_source_resize_handle")
     output_resize_handle = widget.findChild(QFrame, "notebook_cell_output_resize_handle")
+    cell_block = widget.findChild(QFrame, "notebook_cell_block")
     save = widget.findChild(QPushButton, "source_editor_save")
 
     assert widget.property("notebook_editable")
@@ -883,6 +888,12 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     assert splitter is not None
     assert not splitter.childrenCollapsible()
     assert cell_editor is not None
+    assert cell_block is not None
+    header_layout = cell_block.layout().itemAt(0).layout()
+    assert header_layout.itemAt(0).widget().objectName() == "notebook_cell_run"
+    assert header_layout.itemAt(1).widget().objectName() == "notebook_cell_clear_output"
+    assert header_layout.itemAt(2).widget().objectName() == "notebook_cell_capture_output"
+    assert header_layout.itemAt(3).widget().objectName() == "notebook_cell_header"
     assert resize_handle is not None
     assert source_resize_handle is not None
     assert source_resize_handle.property("cell_index") == 0

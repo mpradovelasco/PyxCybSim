@@ -269,6 +269,7 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     controls = workspace.findChild(QWidget, "monitor_notebook_capture_controls")
     notebook_selector = workspace.findChild(QComboBox, "monitor_notebook_selector")
     cell_selector = workspace.findChild(QComboBox, "monitor_notebook_cell_selector")
+    clear_selected = workspace.findChild(QPushButton, "monitor_clear_selected_notebook_captures")
     assert tabs is not None
     assert controls is not None
     assert not controls.isHidden()
@@ -279,6 +280,8 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     assert cell_selector is not None
     assert cell_selector.itemData(0) == -1
     assert cell_selector.count() == 3
+    assert clear_selected is not None
+    assert clear_selected.isEnabled()
     assert [tabs.tabText(index) for index in range(tabs.count())] == [
         "Overview",
         "Notebook Outputs",
@@ -328,6 +331,11 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     assert notebook_selector.currentData() == "second.ipynb"
     notebook_selector.setCurrentIndex(0)
     assert notebook_selector.currentData() == "analysis.ipynb"
+    clear_selected.click()
+    assert workspace.property("last_monitor_cleared_notebook_path") == "analysis.ipynb"
+    assert workspace.property("last_notebook_output_session_capture_count") == 1
+    assert notebook_selector.count() == 1
+    assert notebook_selector.currentData() == "second.ipynb"
     save_artifacts = workspace.findChild(QPushButton, "monitor_save_artifacts")
     assert save_artifacts is not None
     assert save_artifacts.isEnabled()
@@ -337,5 +345,5 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     export_dir = tmp_path / "exports"
     assert any(path.name == "notebook_outputs_manifest.json" for path in export_dir.rglob("*.json"))
     assert any(path.suffix == ".txt" for path in export_dir.rglob("*.txt"))
-    assert any(path.suffix == ".png" for path in export_dir.rglob("*.png"))
-    assert workspace.property("last_result_export_capture_count") == 2
+    assert not any(path.suffix == ".png" for path in export_dir.rglob("*.png"))
+    assert workspace.property("last_result_export_capture_count") == 1

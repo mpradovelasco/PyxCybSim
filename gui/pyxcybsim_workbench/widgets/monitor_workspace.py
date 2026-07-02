@@ -171,6 +171,12 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     cell_selector.setObjectName("monitor_notebook_cell_selector")
     cell_selector.setToolTip("Select captured outputs for all cells or one captured cell.")
     notebook_layout.addWidget(cell_selector, 1)
+    clear_selected = QPushButton("Clear Notebook")
+    clear_selected.setObjectName("monitor_clear_selected_notebook_captures")
+    clear_selected.setEnabled(False)
+    clear_selected.setToolTip("Remove captured outputs for the selected notebook from Monitor.")
+    clear_selected.clicked.connect(lambda _checked=False, target=widget: _clear_selected_notebook_captures(target))
+    notebook_layout.addWidget(clear_selected, 0)
     notebook_selector.currentIndexChanged.connect(
         lambda _index, target=widget: _refresh_monitor_notebook_output_tabs(target)
     )
@@ -441,14 +447,17 @@ def _set_notebook_capture_selectors(
     *,
     selected_path: str = "",
 ) -> None:
-    from PySide6.QtWidgets import QComboBox, QWidget
+    from PySide6.QtWidgets import QComboBox, QPushButton, QWidget
 
     controls = workspace.findChild(QWidget, "monitor_notebook_capture_controls")
     notebook_selector = workspace.findChild(QComboBox, "monitor_notebook_selector")
     cell_selector = workspace.findChild(QComboBox, "monitor_notebook_cell_selector")
+    clear_button = workspace.findChild(QPushButton, "monitor_clear_selected_notebook_captures")
     if controls is None or notebook_selector is None or cell_selector is None:
         return
     controls.setVisible(bool(captures))
+    if clear_button is not None:
+        clear_button.setEnabled(bool(captures))
     notebook_paths = tuple(dict.fromkeys(str(capture.notebook_path) for capture in captures))
     notebook_selector.blockSignals(True)
     notebook_selector.clear()
@@ -461,6 +470,8 @@ def _set_notebook_capture_selectors(
                 break
     notebook_selector.blockSignals(False)
     _populate_notebook_cell_selector(workspace)
+    if clear_button is not None:
+        clear_button.setEnabled(notebook_selector.count() > 0)
 
 
 def _populate_notebook_cell_selector(workspace: Any) -> None:
@@ -520,6 +531,42 @@ def _selected_notebook_output_captures(workspace: Any) -> tuple[NotebookOutputCa
     if selected_cell in (None, -1):
         return captures
     return tuple(capture for capture in captures if capture.cell_index == int(selected_cell))
+
+
+def _clear_selected_notebook_captures(workspace: Any) -> None:
+    from PySide6.QtWidgets import QComboBox, QLabel, QPushButton
+
+    captures = tuple(getattr(workspace, "_last_notebook_output_captures", ()) or ())
+    notebook_selector = workspace.findChild(QComboBox, "monitor_notebook_selector")
+    selected_path = "" if notebook_selector is None else str(notebook_selector.currentData() or "")
+    if not selected_path:
+        return
+    retained = tuple(capture for capture in captures if str(capture.notebook_path) != selected_path)
+    workspace._last_notebook_output_captures = retained
+    workspace.setProperty("last_notebook_output_session_capture_count", len(retained))
+    workspace.setProperty("last_execution_artifact_count", len(retained))
+    workspace.setProperty("last_monitor_cleared_notebook_path", selected_path)
+    for object_name, text in {
+        "monitor_workspace_status": (
+            f"Cleared Monitor captures for {Path(selected_path).name}."
+            if retained
+            else "No notebook output captures available."
+        ),
+        "monitor_workspace_counts": (
+            f"Artifacts: {len(retained)} | Datasets: 0 | Metrics: 0 | Summaries: 0"
+        ),
+        "monitor_workspace_plot_recipes": (
+            f"Notebook plots: {sum(1 for capture in retained if capture.mime_type.startswith('image/'))}"
+        ),
+    }.items():
+        label = workspace.findChild(QLabel, object_name)
+        if label is not None:
+            label.setText(text)
+    save_button = workspace.findChild(QPushButton, "monitor_save_artifacts")
+    if save_button is not None:
+        save_button.setEnabled(bool(retained))
+    _set_notebook_capture_selectors(workspace, retained)
+    _refresh_monitor_notebook_output_tabs(workspace)
 
 
 def _selected_capture_summary_text(

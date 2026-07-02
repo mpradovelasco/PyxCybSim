@@ -2953,6 +2953,29 @@ Post-5E.2 manual-validation follow-up 2, 2026-07-02:
   - `git diff --check` passed, exit 0.
 - Manual UX acceptance remains pending: rerun native manual validation for Tab -> MDI notebook visibility, mixed workspace mode action state, global View mode application to all workspaces, Source/Inspector synchronization, and top quick controls for Project Tree, lower panel, and Monitor.
 
+Post-5E.2 manual-validation follow-up 3, 2026-07-02:
+
+- Manual findings: per-cell notebook actions were functional but visually too far to the right; the Project Tree / lower panel / Monitor quick visibility controls worked but should be smaller and placed in the top-right menu-bar area; Monitor needed an explicit control to clear captured artifacts for the currently selected notebook.
+- Classification: Workbench GUI/tooling post-5E.2 polish. No `.experimentspec`, `.modelspec`, parser, lowering, simulation, solver, dataset/export, metrics, Modelica/FMU, R/PKNCA, LLM, generated artifact, notebook execution, or external-runtime semantics were changed.
+- Fixes:
+  - Moved per-cell `Run`, `Clear Output`, and `Capture` controls to the left side of the notebook cell header, with the cell label immediately to their right.
+  - Moved the Project Tree / lower panel / Monitor quick visibility controls into the top-right menu-bar area, stored as a stable menu-bar control group and reduced their footprint.
+  - Added `Clear Notebook` to Monitor notebook-capture controls. It removes only the captured outputs for the notebook currently selected in the Monitor notebook combo, refreshes Monitor tabs/selectors, disables export when no captures remain, and does not touch files or recompute artifacts.
+- Files changed for this follow-up:
+  - `gui/pyxcybsim_workbench/widgets/source_editor.py`
+  - `gui/pyxcybsim_workbench/widgets/monitor_workspace.py`
+  - `gui/pyxcybsim_workbench/main_window.py`
+  - `tests/gui/test_workbench_import_smoke.py`
+  - `tests/gui/test_workbench_monitor_workspace.py`
+  - `doc/pyxcybsim_workbench_ux_stabilization_backlog.md`
+- Validation after fix:
+  - `conda run --no-capture-output -n om_env python -m ruff check gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/monitor_workspace.py gui/pyxcybsim_workbench/main_window.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py` passed under managed escalation, exit 0.
+  - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_monitor_workspace.py` passed under managed escalation, exit 0, log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_tests_gui_test_workbench_monitor_workspace.py_185727.log`.
+  - `conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); origin=None if spec is None else Path(spec.origin).resolve(); print('repo_root=', root); print('core_origin=', origin); raise SystemExit(0 if origin is not None and str(origin).startswith(str(root)) else 1)"` passed under managed escalation, exit 0, confirming `core_origin` under the active worktree.
+  - `conda run --no-capture-output -n om_env pyxcybsim-workbench --help` passed under managed escalation, exit 0.
+  - `git diff --check` passed, exit 0.
+- Manual UX acceptance remains pending: rerun native manual validation for per-cell header placement, top-right compact visibility controls, and Monitor `Clear Notebook` behavior for selected notebook captures.
+
 Manual UX acceptance checklist:
 
 - tabs remain stable/default;

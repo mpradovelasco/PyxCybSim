@@ -122,7 +122,6 @@ def create_main_window(
     root_splitter.setStretchFactor(0, 0)
     root_splitter.setStretchFactor(1, 1)
     root_splitter.setStretchFactor(2, 0)
-    shell_layout.addWidget(_create_panel_visibility_controls(), 0)
     shell_layout.addWidget(root_splitter, 1)
     window.setCentralWidget(shell)
 
@@ -152,6 +151,13 @@ def create_main_window(
     window.setProperty("active_workbench_mode", active_settings.mode.value)
 
     actions = install_default_actions(window)
+    panel_visibility_controls = _create_panel_visibility_controls()
+    window._panel_visibility_controls = panel_visibility_controls
+    window.setProperty("panel_visibility_controls_location", "menu_bar_top_right")
+    window.menuBar().setCornerWidget(
+        panel_visibility_controls,
+        Qt.Corner.TopRightCorner,
+    )
     _connect_mode_selector(
         window=window,
         selector=mode_selector,
@@ -279,9 +285,8 @@ def _create_panel_visibility_controls() -> Any:
     controls = QWidget()
     controls.setObjectName("workbench_panel_visibility_controls")
     layout = QHBoxLayout(controls)
-    layout.setContentsMargins(0, 0, 0, 4)
-    layout.setSpacing(4)
-    layout.addStretch(1)
+    layout.setContentsMargins(0, 0, 4, 0)
+    layout.setSpacing(2)
     for object_name, text, tooltip in (
         ("quick_toggle_project_tree", "▌□", "Show or hide the Project Tree panel."),
         ("quick_toggle_lower_panel", "□▁", "Show or hide the lower central panel."),
@@ -292,7 +297,7 @@ def _create_panel_visibility_controls() -> Any:
         button.setText(text)
         button.setCheckable(True)
         button.setChecked(True)
-        button.setFixedWidth(28)
+        button.setFixedSize(22, 18)
         button.setToolTip(tooltip)
         layout.addWidget(button, 0)
     return controls
@@ -363,9 +368,23 @@ def _set_action_checked(window: Any, object_name: str, checked: bool) -> None:
 def _set_button_checked(window: Any, object_name: str, checked: bool) -> None:
     from PySide6.QtWidgets import QAbstractButton
 
-    button = window.findChild(QAbstractButton, object_name)
+    button = _find_panel_control_button(window, object_name, button_class=QAbstractButton)
     if button is not None:
         button.setChecked(checked)
+
+
+def _find_panel_control_button(window: Any, object_name: str, *, button_class: Any) -> Any:
+    button = window.findChild(button_class, object_name)
+    if button is not None:
+        return button
+    from PySide6.QtCore import Qt
+
+    corner = getattr(window, "_panel_visibility_controls", None)
+    if corner is None:
+        corner = window.menuBar().cornerWidget(Qt.Corner.TopRightCorner)
+    if corner is None:
+        return None
+    return corner.findChild(button_class, object_name)
 
 
 def _set_inspector_widget(inspector_tabs: Any, widget: Any, title: str) -> None:
@@ -1583,7 +1602,7 @@ def _connect_layout_actions(
         "quick_toggle_monitor": lambda checked=False: _set_monitor_panel_visible(window, bool(checked)),
     }
     for object_name, callback in quick_bindings.items():
-        button = window.findChild(QToolButton, object_name)
+        button = _find_panel_control_button(window, object_name, button_class=QToolButton)
         if button is not None:
             button.clicked.connect(callback)
 

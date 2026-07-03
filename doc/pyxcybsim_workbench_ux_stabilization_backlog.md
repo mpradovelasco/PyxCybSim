@@ -1,7 +1,7 @@
 # PyxCybSim Workbench UX Stabilization Backlog
 
-**Status:** focused stabilization backlog for the current Workbench implementation.
-**Date:** 2026-06-29.
+**Status:** completed stabilization backlog for the current Workbench implementation. All recorded stabilization phases through Phase 7 are implemented, validated, and manually accepted; no stabilization phase remains open.
+**Date:** 2026-06-29. **Completed:** 2026-07-03.
 **Task classification:** documentation / planning with static GUI audit.
 **Affected layer:** Workbench GUI shell, optional PySide6 widgets, GUI services/viewmodels, packaging/launch tooling, and manual GUI validation.
 **Source-of-truth artifacts:** existing GUI code under `gui/pyxcybsim_workbench/`, tests under `tests/gui/`, `pyproject.toml`, `doc/pyxcybsim_gui_workbench_meta_roadmap.md`, `.github/copilot-instructions.md`, and `doc/guia_operativa_agentes_pyxcybsim.md`.
@@ -3267,7 +3267,7 @@ Recommended next action after acceptance: proceed to Phase 7. Phase 7 remains re
 
 ### Phase 7 - Final GUI Styling, Theme System, and Feedback Panel Polish
 
-Status: implemented programmatically on 2026-07-02 after manual acceptance of **Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh**. Focused automated validation passes. A manual Phase 7 follow-up correction was implemented on 2026-07-03 for theme coverage, appearance settings, standard file classification, About, Environment Info, and Help skeleton. Native manual UX acceptance of the corrected Phase 7 remains required before adding another stabilization phase.
+Status: implemented programmatically on 2026-07-02 after manual acceptance of **Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh**. Focused automated validation passes. Manual Phase 7 follow-up corrections were implemented on 2026-07-03 for theme coverage, appearance settings, standard file classification, About, Environment Info, Help skeleton, notebook dark-mode surfaces, and MDI chrome/cursor affordances. Native manual UX acceptance of the corrected Phase 7 was received from the user on 2026-07-03. Phase 7 is complete, and the Workbench UX stabilization backlog is closed.
 
 Objective: refine the Workbench GUI after the core usability, notebook, MDI, and project-tree architecture phases are accepted. The target is a clean but more professional Workbench appearance, with a light theme improved beyond the current plain style and a selectable dark theme similar in spirit to VS Code.
 
@@ -3626,19 +3626,16 @@ Automated coverage added or preserved:
 - lower feedback panel auto-restores and selects `Messages`/`Execution` in focused GUI smoke;
 - no scientific/runtime action is invoked by theme switching.
 
-Manual UX acceptance required:
+Manual UX acceptance completed on 2026-07-03:
 
-- confirm the light theme is cleaner and more professional than the previous flat style;
-- confirm the dark theme is readable and close enough in spirit to VS Code dark mode;
-- confirm `Tools > Theme > Light/Dark` works in the native GUI and persists across close/reopen;
-- confirm menu/tree/editor/notebook/monitor/feedback readability on the target monitor and DPI;
-- confirm lower panel auto-open behavior is helpful and does not steal focus excessively;
-- confirm no scientific/runtime side effects occur from theme/style/menu changes.
+- user accepted the final native GUI result after the Phase 7 follow-up corrections;
+- professional light-theme polish, readable dark theme, appearance settings, standard file classification, About/Environment/Help surfaces, notebook dark-mode coverage, MDI titlebar controls, and resize cursor affordance are accepted as OK for this stabilization backlog;
+- no remaining Phase 7 acceptance item is open.
 
 Skipped or deferred items:
 
-- no screenshot/manual native UX pass was performed by the agent; final visual acceptance remains a human check;
-- syntax-highlighter color tuning may need a later targeted pass if manual dark-theme inspection finds insufficient contrast;
+- no screenshot/manual native UX pass was performed by the agent; final visual acceptance was provided by the user through native manual validation;
+- no syntax-highlighter contrast issue remains recorded in this backlog after manual acceptance; future contrast tuning should be tracked as new work only if a concrete defect is reported;
 - no additional scientific/runtime tests were run because Phase 7 is GUI/style/tooling only.
 
 Preserved contracts:
@@ -3647,7 +3644,7 @@ Preserved contracts:
 - parser, validator, lowering, execution, simulation, datasets, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, and generated artifact semantics remain untouched;
 - theme/menu/style actions do not execute workflows, import arbitrary project Python, generate artifacts, or call external runtimes.
 
-Recommended next action: perform native manual UX acceptance of Phase 7. Do not start another stabilization phase until the user accepts or reports concrete Phase 7 follow-up defects.
+Recommended next action: none for this stabilization backlog. Keep this document as the completion record; future Workbench UX defects or enhancements should be opened as new work rather than extending this closed stabilization backlog.
 
 Manual validation follow-up on 2026-07-03:
 
@@ -3723,12 +3720,12 @@ Manual validation follow-up on 2026-07-03:
   - Focused GUI tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_import_smoke.py`; exit code `0`; log `notes/agent-runs/2026-07-03/pytest_sandbox_tests_gui_test_workbench_theme_service.py_tests_gui_test_workbench_info_service.py_tests_gui_te_091228.log`.
   - CLI smoke: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`; exit code `0`.
   - Static hygiene after backlog update: `git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md gui/pyxcybsim_workbench/resources/styles gui/pyxcybsim_workbench/services/workbench_config_service.py gui/pyxcybsim_workbench/services/theme_service.py gui/pyxcybsim_workbench/services/workbench_info_service.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/project_tree_cache_service.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/mode_banner.py tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_import_smoke.py`; exit code `0`.
-- Manual UX acceptance still required:
-  - confirm dark-mode coverage on native Windows for menus, status bar, combo popup, notebook index/cells, tab mode, MDI mode, top controls, and lower-left selection info panel;
-  - confirm `Tools > Appearance Settings...` is understandable and persists font/layout changes;
-  - confirm About, Environment Info, and Help skeleton are visually acceptable;
-  - confirm `.xlsx`, `.R`, and other common file types no longer appear as unknown in the Project Tree;
-  - confirm the native Windows title bar limitation is acceptable, because Qt stylesheet cannot reliably recolor OS-managed window chrome without a custom title bar.
+- Manual UX acceptance completed on 2026-07-03:
+  - dark-mode coverage on native Windows for menus, status bar, combo popup, notebook index/cells, tab mode, MDI mode, top controls, and lower-left selection info panel is accepted;
+  - `Tools > Appearance Settings...` is accepted as understandable and persistent for font/layout changes;
+  - About, Environment Info, and Help skeleton are accepted as visually acceptable;
+  - `.xlsx`, `.R`, and other common file types no longer appearing as unknown in the Project Tree is accepted;
+  - the native Windows title bar limitation is accepted in context after the later Workbench-owned MDI titlebar follow-ups.
 
 Final dark-mode notebook/MDI follow-up on 2026-07-03:
 
@@ -3824,7 +3821,9 @@ Final MDI dark-control/cursor follow-up on 2026-07-03:
   - no `.modelspec`, `.experimentspec`, parser, validator, lowering, execution, simulation, datasets, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, generated artifact, or external-runtime semantics changed;
   - MDI changes remain limited to titlebar controls, cursor affordance, and resize presentation behavior.
 
-Ready-to-use Phase 7 prompt:
+Historical Phase 7 prompt:
+
+This prompt is retained only as execution history. It is not an active next step after the 2026-07-03 manual acceptance and backlog closure.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -3862,13 +3861,13 @@ Run focused GUI tests through `tools/agent/run_tests.py`, installed `pyxcybsim-w
 
 ---
 
-## 8. Recommended Next Implementation Sprint
+## 8. Stabilization Backlog Completion
 
-Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented and manually accepted by the user. Phase 6 is implemented programmatically with focused Project Tree validation passing. Phase 6B is implemented and manually accepted by the user. Phase 7 is implemented programmatically with focused GUI/theme validation passing.
+Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented and manually accepted by the user. Phase 6 is implemented programmatically with focused Project Tree validation passing. Phase 6B is implemented and manually accepted by the user. Phase 7 is implemented programmatically with focused GUI/theme validation passing and was manually accepted by the user on 2026-07-03 after follow-up fixes.
 
-Recommended next action is to perform native manual UX acceptance of **Phase 7 - Final GUI Styling, Theme System, and Feedback Panel Polish**, including professional light-theme polish, readable VS Code-like dark theme, `Tools > Theme` behavior, `.pyxcybsim/config.json` persistence, lower feedback-panel auto-open behavior, close/reopen persistence, and no scientific/runtime side effects from theme/style/menu changes.
+Completion result: the stabilization backlog is terminated. There is no remaining planned stabilization phase, acceptance gate, or required next implementation sprint in this document.
 
-Do not start another stabilization phase until Phase 7 is manually accepted or concrete Phase 7 follow-up defects are reported. Do not move additional MDI or Project Tree architecture work into Phase 7 follow-up unless it is required by a Phase 7 GUI/style/tooling defect.
+Future Workbench UX defects or enhancements should be tracked as new work with a fresh scope. Do not reopen this stabilization backlog unless the user explicitly asks to revise its historical record.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
@@ -3877,7 +3876,7 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Phase 5D.1 is complete as a documentation/audit phase. Phase 5D.2 is partially accepted for persistent kernel/basic execution. Phase 5D.2b has been implemented with automated validation passing and is partially accepted as the baseline for scrollable notebook editing, inline outputs/plots, Markdown preview, and Monitor capture/export, but manual validation found remaining issues.
 
-Phase 5D.3 is manually accepted. Phase 5D.4 remains the notebook ergonomics/capture UX baseline feeding the Phase 6 gate unless the user reopens it. Phase 5E.1 has reformulated the MDI direction toward real per-workspace presentation modes. Phase 5E.1b has introduced stable notebook document/session ownership and is manually accepted. Phase 5E.2 has implemented real per-workspace tabs/subwindows and is manually accepted. Phase 6B has been manually accepted. Phase 7 now requires native manual UX acceptance before any later polish phase.
+Phase 5D.3 is manually accepted. Phase 5D.4 remains the accepted notebook ergonomics/capture UX baseline feeding the later GUI phases unless the user reopens it. Phase 5E.1 has reformulated the MDI direction toward real per-workspace presentation modes. Phase 5E.1b has introduced stable notebook document/session ownership and is manually accepted. Phase 5E.2 has implemented real per-workspace tabs/subwindows and is manually accepted. Phase 6B has been manually accepted. Phase 7 has been manually accepted. No later stabilization polish phase remains open in this backlog.
 
 ---
 

@@ -3760,6 +3760,70 @@ Final dark-mode notebook/MDI follow-up on 2026-07-03:
   - no `.modelspec`, `.experimentspec`, parser, validator, lowering, execution, simulation, datasets, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, generated artifact, or external-runtime semantics changed;
   - notebook cell selection/editing behavior remains unchanged except for theme-owned styling.
 
+Final MDI chrome/usability follow-up on 2026-07-03:
+
+- Trigger:
+  - user manual validation reported that MDI window titles still looked light in dark mode;
+  - minimize, maximize, restore, and close controls were not visible in MDI windows in either theme;
+  - MDI window resize hit targets were too narrow and not usable.
+- Implemented minimal corrections:
+  - replaced reliance on platform/stylesheet-dependent `QMdiSubWindow` title chrome with a Workbench-owned MDI frame and title bar inside each document subwindow;
+  - added visible title text plus minimize, maximize, restore, and close `QToolButton` controls using Qt standard title-bar icons;
+  - kept document widget ownership stable by moving the existing document widget into/out of the MDI frame instead of recreating it;
+  - kept `DocumentHost.active_document()` and active-subwindow routing pointed at the real document widget, not the visual frame wrapper;
+  - enabled `RubberBandMove` and `RubberBandResize`;
+  - added an 8 px custom resize hit margin and manual edge/corner resize handling so the cursor can stay in resize mode long enough to resize reliably;
+  - increased MDI subwindow theme border to 4 px and styled the custom title bar/buttons in both light and dark themes.
+- Files changed by this final follow-up:
+  - `gui/pyxcybsim_workbench/widgets/workspace_documents.py`;
+  - `gui/pyxcybsim_workbench/resources/styles/dark.qss`;
+  - `gui/pyxcybsim_workbench/resources/styles/light.qss`;
+  - `tests/gui/test_workbench_import_smoke.py`;
+  - `tests/gui/test_workbench_theme_service.py`;
+  - this backlog.
+- Added automated coverage:
+  - MDI subwindows keep the same document widget when switching between tabs and subwindows;
+  - each MDI subwindow exposes the custom title bar, visible minimize/maximize/restore/close controls, resize margin metadata, and `RubberBandResize`;
+  - theme plan contains custom MDI title-bar/button selectors.
+- Automated validation:
+  - Ruff hygiene: `conda run --no-capture-output -n om_env ruff check gui/pyxcybsim_workbench/widgets/workspace_documents.py tests/gui/test_workbench_import_smoke.py`; initial sandbox attempt hit the known Windows `conda.exe` access-denied issue, rerun with managed escalation; exit code `0`;
+  - Workbench import smoke: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py`; exit code `0`; log `notes/agent-runs/2026-07-03/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_094527.log`;
+  - focused theme/Monitor tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_monitor_workspace.py`; exit code `0`; log `notes/agent-runs/2026-07-03/pytest_sandbox_tests_gui_test_workbench_theme_service.py_tests_gui_test_workbench_monitor_workspace.py_094623.log`;
+  - static hygiene: `git diff --check -- gui/pyxcybsim_workbench/widgets/workspace_documents.py gui/pyxcybsim_workbench/resources/styles/dark.qss gui/pyxcybsim_workbench/resources/styles/light.qss tests/gui/test_workbench_import_smoke.py`; exit code `0`.
+- Preserved contracts:
+  - no `.modelspec`, `.experimentspec`, parser, validator, lowering, execution, simulation, datasets, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, generated artifact, or external-runtime semantics changed;
+  - MDI mode switching still moves existing document widgets and must not reload, execute, save, or recreate notebook/session state.
+
+Final MDI dark-control/cursor follow-up on 2026-07-03:
+
+- Trigger:
+  - user manual validation reported that the custom MDI minimize, maximize, and restore controls still appeared black and were not readable in dark mode;
+  - MDI resize worked, but the resize cursor did not change visibly, making the affordance unintuitive.
+- Implemented minimal corrections:
+  - replaced Qt standard titlebar pixmap icons with text symbols on the custom MDI titlebar buttons so QSS `color` controls their appearance in light and dark modes;
+  - strengthened titlebar button QSS with explicit font size and weight;
+  - kept the button meanings and tooltips unchanged;
+  - reserved a real 8 px resize margin inside the custom MDI frame;
+  - applied the same edge/corner resize cursor from both the subwindow and its custom frame so the cursor changes while the pointer is over the usable resize margin;
+  - kept manual resize handling scoped to presentation chrome only.
+- Files changed by this final follow-up:
+  - `gui/pyxcybsim_workbench/widgets/workspace_documents.py`;
+  - `gui/pyxcybsim_workbench/resources/styles/dark.qss`;
+  - `gui/pyxcybsim_workbench/resources/styles/light.qss`;
+  - `tests/gui/test_workbench_import_smoke.py`;
+  - this backlog.
+- Added automated coverage:
+  - MDI titlebar buttons expose visible theme-owned text for minimize, maximize, restore, and close;
+  - MDI subwindows advertise managed resize-cursor behavior.
+- Automated validation:
+  - Ruff hygiene: `conda run --no-capture-output -n om_env ruff check gui/pyxcybsim_workbench/widgets/workspace_documents.py tests/gui/test_workbench_import_smoke.py`; exit code `0`;
+  - Workbench import smoke: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py`; exit code `0`; log `notes/agent-runs/2026-07-03/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_095805.log`;
+  - focused theme test: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_theme_service.py`; exit code `0`; log `notes/agent-runs/2026-07-03/pytest_sandbox_tests_gui_test_workbench_theme_service.py_095803.log`;
+  - static hygiene: `git diff --check -- gui/pyxcybsim_workbench/widgets/workspace_documents.py gui/pyxcybsim_workbench/resources/styles/dark.qss gui/pyxcybsim_workbench/resources/styles/light.qss tests/gui/test_workbench_import_smoke.py`; exit code `0`.
+- Preserved contracts:
+  - no `.modelspec`, `.experimentspec`, parser, validator, lowering, execution, simulation, datasets, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, generated artifact, or external-runtime semantics changed;
+  - MDI changes remain limited to titlebar controls, cursor affordance, and resize presentation behavior.
+
 Ready-to-use Phase 7 prompt:
 
 ```text

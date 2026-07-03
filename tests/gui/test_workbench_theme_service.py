@@ -104,6 +104,8 @@ def test_dark_theme_covers_notebook_cells_and_mdi_titlebar(tmp_path: Path) -> No
     assert "QListWidget#notebook_cell_list" in plan.stylesheet
     assert "QFrame#notebook_cell_block[selected_cell=\"true\"]" in plan.stylesheet
     assert "QWidget#notebook_cell_output_area" in plan.stylesheet
+    assert "QWidget#document_mdi_title_bar" in plan.stylesheet
+    assert "QToolButton#document_mdi_minimize_button" in plan.stylesheet
     assert "QMdiSubWindow::titlebar" in plan.stylesheet
 
 

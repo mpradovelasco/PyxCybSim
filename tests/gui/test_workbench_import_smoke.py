@@ -766,7 +766,7 @@ def test_workspace_document_host_switches_real_subwindows_without_recreating_wid
     tmp_path: Path,
 ) -> None:
     _prepare_qt_offscreen(monkeypatch, tmp_path)
-    from PySide6.QtWidgets import QMdiArea, QTabWidget
+    from PySide6.QtWidgets import QMdiArea, QMdiSubWindow, QTabWidget, QToolButton, QWidget
 
     from gui.pyxcybsim_workbench.widgets.experiment_workspace import (
         add_experiment_document,
@@ -798,11 +798,29 @@ def test_workspace_document_host_switches_real_subwindows_without_recreating_wid
     assert tabs.count() == 0
     assert len(mdi.subWindowList()) == 1
     subwindow = mdi.subWindowList()[0]
-    assert subwindow.widget() is editor
+    assert subwindow._document_content_widget is editor
     assert not subwindow.isHidden()
     assert subwindow.geometry().width() >= 120
     assert subwindow.geometry().height() >= 90
     assert editor.property("document_presentation_mode") == "subwindows"
+    title_bar = subwindow.findChild(QWidget, "document_mdi_title_bar")
+    assert title_bar is not None
+    assert subwindow.property("document_mdi_resize_margin") == 8
+    assert subwindow.property("document_mdi_resize_cursor_managed") is True
+    assert subwindow.property("document_mdi_controls_available") is True
+    assert subwindow.property("document_mdi_custom_titlebar") is True
+    assert subwindow.testOption(QMdiSubWindow.SubWindowOption.RubberBandResize)
+    expected_button_text = {
+        "document_mdi_minimize_button": "-",
+        "document_mdi_maximize_button": "□",
+        "document_mdi_restore_button": "▣",
+        "document_mdi_close_button": "×",
+    }
+    for object_name, expected_text in expected_button_text.items():
+        button = title_bar.findChild(QToolButton, object_name)
+        assert button is not None
+        assert button.text() == expected_text
+        assert button.isVisibleTo(title_bar)
 
     host.set_presentation_mode("tabs")
 
@@ -814,7 +832,7 @@ def test_workspace_document_host_switches_real_subwindows_without_recreating_wid
     host.set_presentation_mode("subwindows")
     assert host.container.currentWidget() is mdi
     assert len(mdi.subWindowList()) == 1
-    assert mdi.subWindowList()[0].widget() is editor
+    assert mdi.subWindowList()[0]._document_content_widget is editor
 
 
 def test_notebook_session_survives_document_presentation_mode_switch(
@@ -859,7 +877,7 @@ def test_notebook_session_survives_document_presentation_mode_switch(
 
     workspace._document_host.set_presentation_mode("subwindows")
     assert mdi is not None
-    assert mdi.subWindowList()[0].widget() is editor
+    assert mdi.subWindowList()[0]._document_content_widget is editor
     assert editor.isVisible()
     assert cell_scroll.isVisible()
     assert registry.get_session_by_key(session_key) is session

@@ -3267,7 +3267,7 @@ Recommended next action after acceptance: proceed to Phase 7. Phase 7 remains re
 
 ### Phase 7 - Final GUI Styling, Theme System, and Feedback Panel Polish
 
-Status: implemented programmatically on 2026-07-02 after manual acceptance of **Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh**. Focused automated validation passes. Native manual UX acceptance of Phase 7 remains required before adding another stabilization phase.
+Status: implemented programmatically on 2026-07-02 after manual acceptance of **Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh**. Focused automated validation passes. A manual Phase 7 follow-up correction was implemented on 2026-07-03 for theme coverage, appearance settings, standard file classification, About, Environment Info, and Help skeleton. Native manual UX acceptance of the corrected Phase 7 remains required before adding another stabilization phase.
 
 Objective: refine the Workbench GUI after the core usability, notebook, MDI, and project-tree architecture phases are accepted. The target is a clean but more professional Workbench appearance, with a light theme improved beyond the current plain style and a selectable dark theme similar in spirit to VS Code.
 
@@ -3648,6 +3648,117 @@ Preserved contracts:
 - theme/menu/style actions do not execute workflows, import arbitrary project Python, generate artifacts, or call external runtimes.
 
 Recommended next action: perform native manual UX acceptance of Phase 7. Do not start another stabilization phase until the user accepts or reports concrete Phase 7 follow-up defects.
+
+Manual validation follow-up on 2026-07-03:
+
+- Trigger:
+  - user manual validation reported missing font-size configuration UI;
+  - dark mode had poor enabled/disabled menu contrast;
+  - several GUI surfaces remained light in dark mode;
+  - top-right panel visibility symbols were hard to read;
+  - standard files such as `.xlsx` and `.R` were shown as unknown in the Tree;
+  - About, Environment Info, and a minimal Help surface were requested.
+- Implemented theme/style corrections:
+  - dark status bar now uses the dark panel palette instead of the previous blue fill;
+  - menu disabled items, combo-box popups, generic item views, list widgets, scroll areas, MDI areas/subwindows, dock widgets, dialogs, message boxes, notebook cell containers, notebook index/list surfaces, lower-left selection info panel, tab-bar background, and top-right visibility controls are covered by the light/dark QSS;
+  - `STANDARD`/`ADVANCED` mode banner no longer carries a hard-coded light stylesheet and is styled by the active theme;
+  - top-right Project Tree / lower panel / Monitor visibility buttons get explicit background, border, text color, and weight in both themes.
+- Implemented configuration UI:
+  - added `Tools > Appearance Settings...`;
+  - the dialog configures theme, accent color, global UI font size, menu font size, Project Tree font size, editor font size, notebook font size, Tree row height, panel border radius, panel spacing, and editor line height;
+  - settings persist through `.pyxcybsim/config.json` using the existing backward-compatible Workbench config service;
+  - applying appearance updates only the Workbench UI stylesheet/properties and does not trigger execution or generation.
+- Implemented About / Environment / Help:
+  - `Help > About PyxCybSim Workbench` is enabled and shows a branded dialog with the Workbench icon, software name, `pyproject.toml` description/version/date, author `Manuel Prado-Velasco`, contact `mpradov@us.es`, and professional free-software release-preparation wording;
+  - `Help > Environment Info` is enabled and reports project root, Python executable/version, platform, Conda/virtual-env hints, PyxCybSim version, Workbench config paths, and PySide6 version;
+  - `Help > Workbench Help` is enabled and shows a professional initial skeleton derived from `DocSources/main.tex` and chapter/section headings under `DocSources/chapters`.
+- Implemented standard file classification:
+  - added `r_source`, `spreadsheet`, `data_file`, `document`, `image`, and `text_file` artifact kinds;
+  - `.R` / `.Rmd` are classified as editable standard source files;
+  - `.xlsx` / `.xls` / `.ods` are classified as spreadsheets;
+  - common data, document, image, and text formats no longer fall through to `unknown` when the file format is known;
+  - Project Tree display styles now include labels/icons/colors for these standard non-PyxCybSim-specific file types.
+- Files inspected for this follow-up:
+  - `AGENTS.md`;
+  - `.github/copilot-instructions.md`;
+  - `doc/guia_operativa_agentes_pyxcybsim.md`;
+  - `.github/prompts/action-execute-roadmap-phases.prompt.md`;
+  - this backlog;
+  - `pyproject.toml`;
+  - `DocSources/main.tex`;
+  - `DocSources/chapters/12_pyxcybsim_workbench.tex`;
+  - `gui/pyxcybsim_workbench/resources/styles/light.qss`;
+  - `gui/pyxcybsim_workbench/resources/styles/dark.qss`;
+  - `gui/pyxcybsim_workbench/services/workbench_config_service.py`;
+  - `gui/pyxcybsim_workbench/services/theme_service.py`;
+  - `gui/pyxcybsim_workbench/services/artifact_registry.py`;
+  - `gui/pyxcybsim_workbench/services/source_status.py`;
+  - `gui/pyxcybsim_workbench/services/project_tree_cache_service.py`;
+  - `gui/pyxcybsim_workbench/services/workbench_ui_config_service.py`;
+  - `gui/pyxcybsim_workbench/actions.py`;
+  - `gui/pyxcybsim_workbench/main_window.py`;
+  - `gui/pyxcybsim_workbench/widgets/mode_banner.py`;
+  - `gui/pyxcybsim_workbench/widgets/info_panel.py`;
+  - focused GUI tests under `tests/gui/`.
+- Files changed by this follow-up:
+  - `gui/pyxcybsim_workbench/resources/styles/light.qss`;
+  - `gui/pyxcybsim_workbench/resources/styles/dark.qss`;
+  - `gui/pyxcybsim_workbench/services/workbench_config_service.py`;
+  - `gui/pyxcybsim_workbench/services/theme_service.py`;
+  - `gui/pyxcybsim_workbench/services/workbench_info_service.py`;
+  - `gui/pyxcybsim_workbench/services/artifact_registry.py`;
+  - `gui/pyxcybsim_workbench/services/source_status.py`;
+  - `gui/pyxcybsim_workbench/services/project_tree_cache_service.py`;
+  - `gui/pyxcybsim_workbench/services/workbench_ui_config_service.py`;
+  - `gui/pyxcybsim_workbench/actions.py`;
+  - `gui/pyxcybsim_workbench/main_window.py`;
+  - `gui/pyxcybsim_workbench/widgets/mode_banner.py`;
+  - `tests/gui/test_workbench_theme_service.py`;
+  - `tests/gui/test_workbench_info_service.py`;
+  - `tests/gui/test_workbench_project_service.py`;
+  - `tests/gui/test_workbench_import_smoke.py`;
+  - this backlog.
+- Automated validation:
+  - Ruff hygiene: `conda run --no-capture-output -n om_env ruff check gui/pyxcybsim_workbench/services/workbench_config_service.py gui/pyxcybsim_workbench/services/theme_service.py gui/pyxcybsim_workbench/services/workbench_info_service.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/project_tree_cache_service.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/widgets/mode_banner.py tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_import_smoke.py`; initial sandbox attempt hit the known Windows `conda.exe` access-denied issue, rerun with managed escalation; exit code `0`.
+  - Focused GUI tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_import_smoke.py`; exit code `0`; log `notes/agent-runs/2026-07-03/pytest_sandbox_tests_gui_test_workbench_theme_service.py_tests_gui_test_workbench_info_service.py_tests_gui_te_091228.log`.
+  - CLI smoke: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`; exit code `0`.
+  - Static hygiene after backlog update: `git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md gui/pyxcybsim_workbench/resources/styles gui/pyxcybsim_workbench/services/workbench_config_service.py gui/pyxcybsim_workbench/services/theme_service.py gui/pyxcybsim_workbench/services/workbench_info_service.py gui/pyxcybsim_workbench/services/artifact_registry.py gui/pyxcybsim_workbench/services/source_status.py gui/pyxcybsim_workbench/services/project_tree_cache_service.py gui/pyxcybsim_workbench/services/workbench_ui_config_service.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/mode_banner.py tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_import_smoke.py`; exit code `0`.
+- Manual UX acceptance still required:
+  - confirm dark-mode coverage on native Windows for menus, status bar, combo popup, notebook index/cells, tab mode, MDI mode, top controls, and lower-left selection info panel;
+  - confirm `Tools > Appearance Settings...` is understandable and persists font/layout changes;
+  - confirm About, Environment Info, and Help skeleton are visually acceptable;
+  - confirm `.xlsx`, `.R`, and other common file types no longer appear as unknown in the Project Tree;
+  - confirm the native Windows title bar limitation is acceptable, because Qt stylesheet cannot reliably recolor OS-managed window chrome without a custom title bar.
+
+Final dark-mode notebook/MDI follow-up on 2026-07-03:
+
+- Trigger:
+  - user manual validation reported that the notebook cell index column still appeared light in dark mode;
+  - notebook cell frames/containers still appeared light in both tab and MDI presentation;
+  - notebook MDI subwindow title styling still looked light.
+- Implemented minimal corrections:
+  - removed hard-coded light foreground/background item colors from the notebook cell index list so active theme QSS controls the surface;
+  - removed hard-coded light `setStyleSheet` calls from notebook cell blocks and resize handles;
+  - removed the remaining hard-coded light read-only source-editor stylesheet so the active theme owns that surface too;
+  - added explicit dark QSS selectors for `notebook_cell_list`, selected notebook cell blocks, notebook output containers, notebook scroll-area children, and `QMdiSubWindow::titlebar`;
+  - added matching light-theme selected-cell/output-container selectors so moving style ownership from inline code to QSS preserves light-mode behavior;
+  - forced Qt style repolish when `selected_cell` changes so the dynamic QSS selector updates reliably.
+- Files changed by this final follow-up:
+  - `gui/pyxcybsim_workbench/widgets/source_editor.py`;
+  - `gui/pyxcybsim_workbench/resources/styles/dark.qss`;
+  - `gui/pyxcybsim_workbench/resources/styles/light.qss`;
+  - `tests/gui/test_workbench_theme_service.py`;
+  - this backlog.
+- Added automated coverage:
+  - dark theme plan contains notebook index, selected notebook-cell, notebook output-container, and MDI titlebar selectors.
+- Automated validation:
+  - Ruff hygiene: `conda run --no-capture-output -n om_env ruff check gui/pyxcybsim_workbench/widgets/source_editor.py tests/gui/test_workbench_theme_service.py`; initial sandbox attempt hit the known Windows `conda.exe` access-denied issue, rerun with managed escalation; exit code `0`;
+  - focused theme tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_theme_service.py`; initial sandbox attempt hit the known Windows `conda.exe` access-denied issue, rerun with managed escalation; exit code `0`; log `notes/agent-runs/2026-07-03/pytest_sandbox_tests_gui_test_workbench_theme_service.py_092641.log`;
+  - Workbench import smoke: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py`; exit code `0`; log `notes/agent-runs/2026-07-03/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_092713.log`;
+  - static hygiene: `git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md gui/pyxcybsim_workbench/widgets/source_editor.py gui/pyxcybsim_workbench/resources/styles/dark.qss gui/pyxcybsim_workbench/resources/styles/light.qss tests/gui/test_workbench_theme_service.py`; exit code `0`.
+- Preserved contracts:
+  - no `.modelspec`, `.experimentspec`, parser, validator, lowering, execution, simulation, datasets, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, generated artifact, or external-runtime semantics changed;
+  - notebook cell selection/editing behavior remains unchanged except for theme-owned styling.
 
 Ready-to-use Phase 7 prompt:
 

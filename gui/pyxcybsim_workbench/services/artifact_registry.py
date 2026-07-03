@@ -35,6 +35,12 @@ class ArtifactKind(StrEnum):
     METRIC_OUTPUT = "metric_output"
     SUMMARY_OUTPUT = "summary_output"
     EXPORT_OUTPUT = "export_output"
+    R_SOURCE = "r_source"
+    SPREADSHEET = "spreadsheet"
+    DATA_FILE = "data_file"
+    DOCUMENT = "document"
+    IMAGE = "image"
+    TEXT_FILE = "text_file"
     EXTERNAL_FMU = "external_fmu"
     EXTERNAL_MODELICA = "external_modelica"
     UNKNOWN = "unknown"
@@ -195,6 +201,9 @@ def classify_artifact(path: Path, *, project_root: Path | None = None) -> Artifa
         return ArtifactKind.DATASET_OUTPUT
     if _is_export_output(path):
         return ArtifactKind.EXPORT_OUTPUT
+    standard_kind = _classify_standard_known_file(path)
+    if standard_kind is not None:
+        return standard_kind
     return ArtifactKind.UNKNOWN
 
 
@@ -499,6 +508,26 @@ def _is_summary_output(path: Path) -> bool:
 
 def _is_export_output(path: Path) -> bool:
     return _has_output_token(path, "export")
+
+
+def _classify_standard_known_file(path: Path) -> ArtifactKind | None:
+    suffix = path.suffix.lower()
+    name = path.name.lower()
+    if suffix in {".r", ".rmd"}:
+        return ArtifactKind.R_SOURCE
+    if suffix in {".xlsx", ".xls", ".ods"}:
+        return ArtifactKind.SPREADSHEET
+    if suffix in {".csv", ".tsv", ".parquet", ".pkl", ".mat", ".h5", ".hdf5"}:
+        return ArtifactKind.DATA_FILE
+    if suffix in {".md", ".rst", ".tex", ".pdf", ".docx", ".pptx"}:
+        return ArtifactKind.DOCUMENT
+    if suffix in {".png", ".jpg", ".jpeg", ".svg", ".gif", ".bmp", ".tif", ".tiff"}:
+        return ArtifactKind.IMAGE
+    if suffix in {".txt", ".log", ".ini", ".toml", ".yaml", ".yml"}:
+        return ArtifactKind.TEXT_FILE
+    if name in {"license", "notice", "authors", "contributors"}:
+        return ArtifactKind.TEXT_FILE
+    return None
 
 
 def _has_output_token(path: Path, token: str) -> bool:

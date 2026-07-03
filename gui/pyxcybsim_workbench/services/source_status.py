@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-
 DETACHED_SUFFIX = "__detached"
 
 
@@ -86,6 +85,10 @@ def classify_source_status(path: Path, *, project_root: Path | None = None) -> S
         return SourceStatusInfo(SourceStatus.OUTPUT, reason="result or export artifact")
     if _looks_like_external_artifact(path):
         return SourceStatusInfo(SourceStatus.EXTERNAL_ARTIFACT, reason="external runtime artifact")
+    if _looks_like_standard_source(path):
+        return SourceStatusInfo(SourceStatus.SOURCE, reason="standard editable source file")
+    if _looks_like_standard_data_or_document(path):
+        return SourceStatusInfo(SourceStatus.OUTPUT, reason="standard data or document file")
 
     source = infer_generated_source(path, project_root=project_root)
     if source is not None:
@@ -193,3 +196,33 @@ def _looks_like_external_artifact(path: Path) -> bool:
     if suffix == ".mo":
         return True
     return path.name.lower() == "package.mo"
+
+
+def _looks_like_standard_source(path: Path) -> bool:
+    return path.suffix.lower() in {".r", ".rmd", ".md", ".rst", ".tex", ".txt", ".toml", ".yaml", ".yml"}
+
+
+def _looks_like_standard_data_or_document(path: Path) -> bool:
+    return path.suffix.lower() in {
+        ".xlsx",
+        ".xls",
+        ".ods",
+        ".csv",
+        ".tsv",
+        ".parquet",
+        ".pkl",
+        ".mat",
+        ".h5",
+        ".hdf5",
+        ".pdf",
+        ".docx",
+        ".pptx",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".svg",
+        ".gif",
+        ".bmp",
+        ".tif",
+        ".tiff",
+    }

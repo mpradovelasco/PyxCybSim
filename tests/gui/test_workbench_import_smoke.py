@@ -112,6 +112,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.source_status",
         "gui.pyxcybsim_workbench.services.theme_service",
         "gui.pyxcybsim_workbench.services.workbench_config_service",
+        "gui.pyxcybsim_workbench.services.workbench_info_service",
         "gui.pyxcybsim_workbench.services.workbench_ui_config_service",
         "gui.pyxcybsim_workbench.services.workspace_routing",
         "gui.pyxcybsim_workbench.services.modelspec_service",
@@ -428,15 +429,30 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         )
         theme_light = window.findChild(QAction, "action_theme_light")
         theme_dark = window.findChild(QAction, "action_theme_dark")
+        appearance_settings = window.findChild(QAction, "action_appearance_settings")
+        help_contents = window.findChild(QAction, "action_help_contents")
+        environment_info = window.findChild(QAction, "action_environment_info")
+        about_workbench = window.findChild(QAction, "action_about_workbench")
         assert theme_light is not None
         assert theme_light.isCheckable()
         assert theme_light.isChecked()
         assert theme_dark is not None
         assert theme_dark.isCheckable()
         assert not theme_dark.isChecked()
+        assert appearance_settings is not None
+        assert appearance_settings.isEnabled()
+        assert help_contents is not None
+        assert help_contents.isEnabled()
+        assert environment_info is not None
+        assert environment_info.isEnabled()
+        assert about_workbench is not None
+        assert about_workbench.isEnabled()
         assert window.property("workbench_theme_name") == "light"
         assert window.property("workbench_feedback_auto_open_lower_panel") is True
         assert "QMenuBar" in window.styleSheet()
+        mode_banner = window.findChild(QLabel, "mode_banner")
+        assert mode_banner is not None
+        assert mode_banner.styleSheet() == ""
         theme_dark.trigger()
         assert window.property("workbench_theme_name") == "dark"
         assert theme_dark.isChecked()

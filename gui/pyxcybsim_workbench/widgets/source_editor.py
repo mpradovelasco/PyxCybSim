@@ -476,11 +476,7 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     editor.setProperty("read_only_reason", plan.read_only_reason)
     syntax_kind = apply_syntax_highlighting(editor, plan.path)
     editor.setProperty("syntax_kind", syntax_kind)
-    if not plan.editable:
-        editor.setStyleSheet(
-            "QPlainTextEdit#source_editor_text { background: #f6f8fa; color: #24292f; }"
-        )
-    else:
+    if plan.editable:
         editor.textChanged.connect(
             lambda target=widget, button=save_button: _mark_source_dirty(
                 target,
@@ -646,7 +642,7 @@ def _add_notebook_editor(
     save_status: Any,
 ) -> None:
     from PySide6.QtCore import QEvent, QObject, Qt, QThread, QTimer, Slot
-    from PySide6.QtGui import QAction, QColor, QFontMetrics, QKeySequence, QShortcut
+    from PySide6.QtGui import QAction, QFontMetrics, QKeySequence, QShortcut
     from PySide6.QtWidgets import (
         QAbstractItemView,
         QFrame,
@@ -820,14 +816,7 @@ def _add_notebook_editor(
         cell_list.clear()
         for cell in state["document"].cells:
             item = QListWidgetItem()
-            if cell.cell_type == "code":
-                item.setForeground(QColor("#1d4ed8"))
-                item.setBackground(QColor("#eff6ff"))
-            elif cell.cell_type == "markdown":
-                item.setForeground(QColor("#047857"))
-                item.setBackground(QColor("#ecfdf5"))
-            else:
-                item.setForeground(QColor("#475569"))
+            item.setData(Qt.ItemDataRole.UserRole, cell.cell_type)
             cell_list.addItem(item)
         _refresh_notebook_cell_labels(cell_list, state["document"])
 
@@ -987,10 +976,9 @@ def _add_notebook_editor(
         state["session"].select_cell(index)
         for cell_index, block in state["cell_blocks"].items():
             block.setProperty("selected_cell", cell_index == index)
-            block.setStyleSheet(
-                "QFrame#notebook_cell_block[selected_cell=\"true\"] { border: 2px solid #2563eb; background: #f8fafc; }"
-                "QFrame#notebook_cell_block { border: 1px solid #cbd5e1; background: #ffffff; }"
-            )
+            block.style().unpolish(block)
+            block.style().polish(block)
+            block.update()
         if not from_list and cell_list.currentRow() != index:
             cell_list.setCurrentRow(index)
         if reveal:
@@ -1055,9 +1043,6 @@ def _add_notebook_editor(
         source_resize_handle.setFixedHeight(6)
         source_resize_handle.setCursor(Qt.CursorShape.SizeVerCursor)
         source_resize_handle.setToolTip("Drag to adjust this cell source height.")
-        source_resize_handle.setStyleSheet(
-            "QFrame#notebook_cell_source_resize_handle { background: #f1f5f9; }"
-        )
         source_resize_handle.setVisible(cell.cell_type == "code")
         block_layout.addWidget(source_resize_handle)
         preview = None
@@ -1086,9 +1071,6 @@ def _add_notebook_editor(
         output_resize_handle.setFixedHeight(6)
         output_resize_handle.setCursor(Qt.CursorShape.SizeVerCursor)
         output_resize_handle.setToolTip("Drag to adjust this cell output height.")
-        output_resize_handle.setStyleSheet(
-            "QFrame#notebook_cell_output_resize_handle { background: #eef2ff; }"
-        )
         output_resize_handle.setVisible(cell.cell_type == "code")
         block_layout.addWidget(output_resize_handle)
         resize_handle = QFrame()
@@ -1097,7 +1079,6 @@ def _add_notebook_editor(
         resize_handle.setFixedHeight(8)
         resize_handle.setCursor(Qt.CursorShape.SizeVerCursor)
         resize_handle.setToolTip("Drag to adjust this cell height.")
-        resize_handle.setStyleSheet("QFrame#notebook_cell_resize_handle { background: #e5e7eb; }")
         block_layout.addWidget(resize_handle)
         state["cell_blocks"][index] = block
         state["cell_editors"][index] = editor

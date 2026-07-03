@@ -310,8 +310,14 @@ def _cheap_source_status(path: Path, *, kind: ArtifactKind) -> SourceStatusInfo:
         ArtifactKind.METRIC_OUTPUT,
         ArtifactKind.SUMMARY_OUTPUT,
         ArtifactKind.EXPORT_OUTPUT,
+        ArtifactKind.SPREADSHEET,
+        ArtifactKind.DATA_FILE,
+        ArtifactKind.DOCUMENT,
+        ArtifactKind.IMAGE,
     }:
         return SourceStatusInfo(SourceStatus.OUTPUT, reason="result or export artifact")
+    if kind in {ArtifactKind.R_SOURCE, ArtifactKind.TEXT_FILE}:
+        return SourceStatusInfo(SourceStatus.SOURCE, reason="standard editable source file")
     if kind in {ArtifactKind.EXTERNAL_FMU, ArtifactKind.EXTERNAL_MODELICA}:
         return SourceStatusInfo(SourceStatus.EXTERNAL_ARTIFACT, reason="external runtime artifact")
     if path.suffix.lower() in {".py", ".ipynb"}:

@@ -368,11 +368,22 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         action.setCheckable(True)
         theme_group.addAction(action)
     actions["theme_light"].setChecked(True)
+    tools_menu.addSeparator()
+    _add_action(
+        actions,
+        tools_menu,
+        window,
+        key="appearance_settings",
+        text="Appearance Settings...",
+        tooltip="Configure Workbench theme, accent color, font sizes, and compact layout.",
+    )
 
     help_menu = window.menuBar().addMenu("&Help")
     help_menu.menuAction().setObjectName("menu_help")
-    _add_action(actions, help_menu, window, key="about_workbench", text="About PyxCybSim Workbench", enabled=False)
-    _add_action(actions, help_menu, window, key="environment_info", text="Environment Info", enabled=False)
+    _add_action(actions, help_menu, window, key="help_contents", text="Workbench Help")
+    _add_action(actions, help_menu, window, key="environment_info", text="Environment Info")
+    help_menu.addSeparator()
+    _add_action(actions, help_menu, window, key="about_workbench", text="About PyxCybSim Workbench")
 
     return actions
 

@@ -110,8 +110,8 @@ def _derived_palette_values(
             "muted_text_color": "#9da5b4",
             "disabled_text_color": "#6f7782",
             "input_background": palette["workspace_background"],
-            "status_background": "#007acc",
-            "status_text_color": "#ffffff",
+            "status_background": "#252526",
+            "status_text_color": "#d4d4d4",
             "accent_hover": accent_color,
             "accent_pressed": "#1f5f9d",
         }

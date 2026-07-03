@@ -46,6 +46,10 @@ QMenu::item:selected {
     color: ${text_color};
 }
 
+QMenu::item:disabled {
+    color: ${disabled_text_color};
+}
+
 QMenu::separator {
     height: 1px;
     background: ${soft_border};
@@ -72,10 +76,33 @@ QWidget#experiment_workspace,
 QWidget#model_workspace,
 QWidget#monitor_workspace,
 QScrollArea#selection_info_panel,
+QWidget#selection_info_content,
+QWidget#notebook_cell_container,
+QScrollArea#notebook_cell_scroll_area,
+QWidget#workbench_panel_visibility_controls,
 QWidget#tools_placeholder {
     background: ${workspace_background};
     border: 1px solid ${border};
     border-radius: ${panel_border_radius}px;
+}
+
+QScrollArea,
+QScrollArea > QWidget > QWidget {
+    background: ${workspace_background};
+    color: ${text_color};
+}
+
+QLabel {
+    color: ${text_color};
+}
+
+QLabel#selection_info_title {
+    color: ${text_color};
+    font-weight: 600;
+}
+
+QLabel#selection_info_message {
+    color: ${muted_text_color};
 }
 
 QHeaderView::section {
@@ -100,6 +127,34 @@ QTreeView {
     outline: 0;
 }
 
+QListView,
+QListWidget {
+    background: ${workspace_background};
+    alternate-background-color: ${panel_background};
+    color: ${text_color};
+    border: 1px solid ${border};
+    border-radius: ${panel_border_radius}px;
+    outline: 0;
+}
+
+QListView::item,
+QListWidget::item {
+    color: ${text_color};
+    min-height: ${tree_row_height}px;
+    padding: 2px 5px;
+}
+
+QListView::item:hover,
+QListWidget::item:hover {
+    background: ${hover_background};
+}
+
+QListView::item:selected,
+QListWidget::item:selected {
+    background: ${selected_background};
+    color: ${text_color};
+}
+
 QTreeView::item {
     min-height: ${tree_row_height}px;
     padding: 1px 4px;
@@ -119,6 +174,12 @@ QTabWidget::pane {
     border: 1px solid ${border};
     border-radius: ${panel_border_radius}px;
     top: -1px;
+}
+
+QTabWidget,
+QTabBar {
+    background: ${workspace_background};
+    color: ${text_color};
 }
 
 QTabBar::tab {
@@ -166,6 +227,27 @@ QSpinBox {
     font-size: ${editor_point_size}pt;
 }
 
+QComboBox::drop-down {
+    background: ${toolbar_background};
+    border-left: 1px solid ${border};
+    width: 18px;
+}
+
+QComboBox QAbstractItemView {
+    background: ${workspace_background};
+    color: ${text_color};
+    border: 1px solid ${border};
+    selection-background-color: ${selected_background};
+    selection-color: ${text_color};
+}
+
+QAbstractItemView {
+    background: ${workspace_background};
+    color: ${text_color};
+    selection-background-color: ${selected_background};
+    selection-color: ${text_color};
+}
+
 QPlainTextEdit:read-only,
 QTextEdit:read-only {
     background: ${panel_background};
@@ -181,6 +263,26 @@ QFrame#notebook_cell_block {
     background: ${workspace_background};
     border: 1px solid ${border};
     border-radius: ${panel_border_radius}px;
+}
+
+QFrame#notebook_cell_block[selected_cell="true"] {
+    background: ${panel_background};
+    border: 2px solid ${accent_color};
+}
+
+QFrame#notebook_cell_block QWidget,
+QWidget#notebook_cell_output_area,
+QScrollArea#notebook_cell_scroll_area,
+QScrollArea#notebook_cell_scroll_area > QWidget,
+QScrollArea#notebook_cell_scroll_area > QWidget > QWidget {
+    background: ${workspace_background};
+    color: ${text_color};
+}
+
+QFrame#notebook_cell_block QLabel,
+QFrame#notebook_cell_block QToolButton,
+QFrame#notebook_cell_block QPushButton {
+    color: ${text_color};
 }
 
 QLabel#notebook_cell_header,
@@ -232,6 +334,16 @@ QPushButton {
     padding: 3px 7px;
 }
 
+QToolButton#quick_toggle_project_tree,
+QToolButton#quick_toggle_lower_panel,
+QToolButton#quick_toggle_monitor {
+    background: ${toolbar_background};
+    color: ${text_color};
+    border: 1px solid ${border};
+    font-weight: 700;
+    padding: 0;
+}
+
 QToolButton:hover,
 QPushButton:hover {
     background: ${hover_background};
@@ -254,6 +366,40 @@ QStatusBar {
     background: ${status_background};
     color: ${status_text_color};
     border-top: 1px solid ${border};
+}
+
+QLabel#mode_banner {
+    background: ${selected_background};
+    color: ${text_color};
+    border: 1px solid ${accent_color};
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+}
+
+QDockWidget,
+QDockWidget::title,
+QMdiArea,
+QMdiSubWindow,
+QDialog,
+QMessageBox {
+    background: ${workspace_background};
+    color: ${text_color};
+}
+
+QMdiSubWindow {
+    border: 1px solid ${border};
+}
+
+QMdiSubWindow::title {
+    background: ${toolbar_background};
+    color: ${text_color};
+}
+
+QDialog QLabel,
+QMessageBox QLabel {
+    color: ${text_color};
 }
 
 QToolTip {

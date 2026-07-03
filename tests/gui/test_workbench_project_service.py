@@ -58,6 +58,26 @@ def test_artifact_registry_scans_and_classifies_project_files(tmp_path: Path) ->
     )
 
 
+def test_artifact_registry_classifies_common_standard_files(tmp_path: Path) -> None:
+    _make_project(tmp_path)
+    spreadsheet = tmp_path / "experiments" / "tutorial" / "table.xlsx"
+    r_source = tmp_path / "experiments" / "tutorial" / "analysis.R"
+    spreadsheet.parent.mkdir(parents=True)
+    spreadsheet.write_text("placeholder\n", encoding="utf-8")
+    r_source.write_text("# R analysis\n", encoding="utf-8")
+
+    records = ArtifactRegistry(tmp_path).scan(show_all=True)
+    by_name = {record.relative_path.as_posix(): record for record in records}
+    ui_config = load_workbench_ui_config(tmp_path)
+
+    assert by_name["experiments/tutorial/table.xlsx"].kind is ArtifactKind.SPREADSHEET
+    assert by_name["experiments/tutorial/table.xlsx"].source_status.status is SourceStatus.OUTPUT
+    assert by_name["experiments/tutorial/analysis.R"].kind is ArtifactKind.R_SOURCE
+    assert by_name["experiments/tutorial/analysis.R"].source_status.status is SourceStatus.SOURCE
+    assert ui_config.style_for(suffix=".xlsx", artifact_kind="spreadsheet").label == "Spreadsheet"
+    assert ui_config.style_for(suffix=".r", artifact_kind="r_source").label == "R source"
+
+
 def test_artifact_registry_hides_noisy_project_files_by_default(tmp_path: Path) -> None:
     _make_project(tmp_path)
     (tmp_path / "experiments" / "tutorial").mkdir(parents=True)

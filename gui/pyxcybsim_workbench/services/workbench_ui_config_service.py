@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-
 CONFIG_RELATIVE_PATH = Path(".pyxcybsim") / "workbench_ui.json"
 DEFAULT_HIDDEN_PATHS = (
     ".git",
@@ -78,6 +77,16 @@ DEFAULT_FILE_TYPE_STYLES: dict[str, FileTypeStyle] = {
     "metric_output": FileTypeStyle("#0369a1", "table", "Metrics"),
     "summary_output": FileTypeStyle("#0369a1", "table", "Summary"),
     "export_output": FileTypeStyle("#0369a1", "table", "Export"),
+    "r_source": FileTypeStyle("#276749", "r", "R source"),
+    ".r": FileTypeStyle("#276749", "r", "R source"),
+    ".rmd": FileTypeStyle("#276749", "r", "R Markdown"),
+    "spreadsheet": FileTypeStyle("#047857", "spreadsheet", "Spreadsheet"),
+    ".xlsx": FileTypeStyle("#047857", "spreadsheet", "Excel workbook"),
+    ".xls": FileTypeStyle("#047857", "spreadsheet", "Excel workbook"),
+    "data_file": FileTypeStyle("#0369a1", "table", "Data file"),
+    "document": FileTypeStyle("#475569", "document", "Document"),
+    "image": FileTypeStyle("#7c3aed", "image", "Image"),
+    "text_file": FileTypeStyle("#475569", "text", "Text file"),
     "external_fmu": FileTypeStyle("#9333ea", "external", "FMU"),
     "external_modelica": FileTypeStyle("#9333ea", "external", "Modelica"),
 }

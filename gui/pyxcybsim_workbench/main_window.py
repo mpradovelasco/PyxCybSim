@@ -27,7 +27,14 @@ from .services.theme_service import build_theme_application_plan
 from .services.workbench_config_service import (
     WorkbenchConfig,
     load_workbench_config,
+    save_workbench_appearance,
     save_workbench_theme_name,
+)
+from .services.workbench_info_service import (
+    build_about_info,
+    build_environment_info,
+    build_help_sections,
+    format_help_skeleton,
 )
 from .settings import WorkbenchSettings
 
@@ -168,6 +175,11 @@ def create_main_window(
 
     actions = install_default_actions(window)
     _connect_theme_actions(
+        window=window,
+        actions=actions,
+        project_root=resolved_project_root,
+    )
+    _connect_workbench_info_actions(
         window=window,
         actions=actions,
         project_root=resolved_project_root,
@@ -320,6 +332,209 @@ def _sync_theme_actions(actions: dict[str, Any], theme_name: str) -> None:
         action = actions.get(key)
         if action is not None:
             action.setChecked(theme_name == expected)
+
+
+def _connect_workbench_info_actions(
+    *,
+    window: Any,
+    actions: dict[str, Any],
+    project_root: Path,
+) -> None:
+    bindings = {
+        "appearance_settings": lambda: _show_appearance_settings_dialog(
+            window=window,
+            actions=actions,
+            project_root=project_root,
+        ),
+        "about_workbench": lambda: _show_about_dialog(window, project_root),
+        "environment_info": lambda: _show_environment_dialog(window, project_root),
+        "help_contents": lambda: _show_help_dialog(window, project_root),
+    }
+    for key, callback in bindings.items():
+        action = actions.get(key)
+        if action is not None:
+            action.triggered.connect(lambda _checked=False, cb=callback: cb())
+
+
+def _show_appearance_settings_dialog(
+    *,
+    window: Any,
+    actions: dict[str, Any],
+    project_root: Path,
+) -> None:
+    from PySide6.QtWidgets import QDialog
+
+    dialog, fields = _create_appearance_settings_dialog(window, project_root)
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        return
+    config = save_workbench_appearance(
+        project_root,
+        theme_name=fields["theme"].currentText().lower(),
+        accent_color=fields["accent"].text().strip(),
+        menu_point_size=fields["menu"].value(),
+        tree_point_size=fields["tree"].value(),
+        editor_point_size=fields["editor"].value(),
+        notebook_point_size=fields["notebook"].value(),
+        ui_point_size=fields["ui"].value(),
+        tree_row_height=fields["row_height"].value(),
+        panel_border_radius=fields["radius"].value(),
+        panel_spacing=fields["spacing"].value(),
+        editor_line_height=fields["line_height"].value(),
+    )
+    _apply_workbench_config(window, config, actions=actions)
+    message = (
+        config.diagnostics[0]
+        if config.diagnostics
+        else "Workbench appearance settings saved."
+    )
+    window.statusBar().showMessage(message)
+
+
+def _create_appearance_settings_dialog(window: Any, project_root: Path) -> tuple[Any, dict[str, Any]]:
+    from PySide6.QtWidgets import (
+        QComboBox,
+        QDialog,
+        QDialogButtonBox,
+        QFormLayout,
+        QLineEdit,
+        QSpinBox,
+        QVBoxLayout,
+    )
+
+    config = load_workbench_config(project_root)
+    dialog = QDialog(window)
+    dialog.setObjectName("workbench_appearance_dialog")
+    dialog.setWindowTitle("Workbench Appearance Settings")
+    layout = QVBoxLayout(dialog)
+    form = QFormLayout()
+    fields: dict[str, Any] = {}
+    theme = QComboBox()
+    theme.setObjectName("appearance_theme")
+    theme.addItems(["Light", "Dark"])
+    theme.setCurrentText(config.theme.name.title())
+    fields["theme"] = theme
+    form.addRow("Theme:", theme)
+
+    accent = QLineEdit(config.theme.accent_color)
+    accent.setObjectName("appearance_accent_color")
+    accent.setToolTip("Hex RGB color, for example #2f6db3.")
+    fields["accent"] = accent
+    form.addRow("Accent color:", accent)
+
+    for key, label, value, minimum, maximum in (
+        ("ui", "Global UI font:", config.fonts.ui_point_size, 7, 18),
+        ("menu", "Menu font:", config.fonts.menu_point_size, 7, 18),
+        ("tree", "Project Tree font:", config.fonts.tree_point_size, 7, 18),
+        ("editor", "Editor font:", config.fonts.editor_point_size, 7, 20),
+        ("notebook", "Notebook font:", config.fonts.notebook_point_size, 7, 20),
+        ("row_height", "Tree row height:", config.layout.tree_row_height, 16, 40),
+        ("radius", "Panel border radius:", config.layout.panel_border_radius, 0, 12),
+        ("spacing", "Panel spacing:", config.layout.panel_spacing, 0, 12),
+        ("line_height", "Editor line height:", config.layout.editor_line_height, 0, 40),
+    ):
+        spin = QSpinBox()
+        spin.setObjectName(f"appearance_{key}")
+        spin.setRange(minimum, maximum)
+        spin.setValue(value)
+        fields[key] = spin
+        form.addRow(label, spin)
+    layout.addLayout(form)
+    buttons = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+    )
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
+    dialog.setMinimumWidth(420)
+    return dialog, fields
+
+
+def _show_about_dialog(window: Any, project_root: Path) -> None:
+    dialog = _create_about_dialog(window, project_root)
+    dialog.exec()
+
+
+def _create_about_dialog(window: Any, project_root: Path) -> Any:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QVBoxLayout
+
+    info = build_about_info(project_root)
+    dialog = QDialog(window)
+    dialog.setObjectName("workbench_about_dialog")
+    dialog.setWindowTitle("About PyxCybSim Workbench")
+    layout = QHBoxLayout(dialog)
+    icon_label = QLabel()
+    icon_label.setObjectName("about_icon")
+    pixmap = window.windowIcon().pixmap(72, 72)
+    if not pixmap.isNull():
+        icon_label.setPixmap(pixmap)
+    icon_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+    layout.addWidget(icon_label, 0)
+    body = QVBoxLayout()
+    title = QLabel(f"<b>{info.software_name} Workbench</b>")
+    title.setObjectName("about_title")
+    title.setTextFormat(Qt.TextFormat.RichText)
+    body.addWidget(title)
+    detail = QLabel(
+        "<br>".join(
+            (
+                info.description,
+                f"Version: {info.version}",
+                f"Date: {info.release_date}",
+                f"Author: {info.author}",
+                f"Contact: {info.email}",
+                info.license_status,
+            )
+        )
+    )
+    detail.setObjectName("about_detail")
+    detail.setTextFormat(Qt.TextFormat.RichText)
+    detail.setWordWrap(True)
+    body.addWidget(detail)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
+    buttons.accepted.connect(dialog.accept)
+    body.addWidget(buttons)
+    layout.addLayout(body, 1)
+    dialog.setMinimumWidth(520)
+    return dialog
+
+
+def _show_environment_dialog(window: Any, project_root: Path) -> None:
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QVBoxLayout
+
+    dialog = QDialog(window)
+    dialog.setObjectName("workbench_environment_dialog")
+    dialog.setWindowTitle("Environment Info")
+    layout = QVBoxLayout(dialog)
+    text = QPlainTextEdit()
+    text.setObjectName("environment_info_text")
+    text.setReadOnly(True)
+    text.setPlainText("\n".join(build_environment_info(project_root)))
+    layout.addWidget(text)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
+    buttons.accepted.connect(dialog.accept)
+    layout.addWidget(buttons)
+    dialog.resize(720, 420)
+    dialog.exec()
+
+
+def _show_help_dialog(window: Any, project_root: Path) -> None:
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QTextBrowser, QVBoxLayout
+
+    sections = build_help_sections(project_root)
+    dialog = QDialog(window)
+    dialog.setObjectName("workbench_help_dialog")
+    dialog.setWindowTitle("PyxCybSim Workbench Help")
+    layout = QVBoxLayout(dialog)
+    text = QTextBrowser()
+    text.setObjectName("workbench_help_text")
+    text.setPlainText(format_help_skeleton(sections))
+    layout.addWidget(text)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
+    buttons.accepted.connect(dialog.accept)
+    layout.addWidget(buttons)
+    dialog.resize(760, 520)
+    dialog.exec()
 
 
 def _create_panel_visibility_controls() -> Any:
@@ -1890,6 +2105,10 @@ def _connect_mode_selector(
             ),
         )
         banner.setText(mode.value.upper())
+        banner.setProperty("workbench_mode", mode.value)
+        if hasattr(banner, "style"):
+            banner.style().unpolish(banner)
+            banner.style().polish(banner)
         banner.setToolTip(
             "Standard mode protects generated artifacts and emphasizes DSL workflows."
             if mode is WorkbenchMode.STANDARD

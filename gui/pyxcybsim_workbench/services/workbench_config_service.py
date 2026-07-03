@@ -264,6 +264,85 @@ def save_workbench_theme_name(
     return saved
 
 
+def save_workbench_appearance(
+    project_root: str | Path | None,
+    *,
+    theme_name: str,
+    accent_color: str,
+    menu_point_size: int,
+    tree_point_size: int,
+    editor_point_size: int,
+    notebook_point_size: int,
+    ui_point_size: int,
+    tree_row_height: int,
+    panel_border_radius: int,
+    panel_spacing: int,
+    editor_line_height: int,
+) -> WorkbenchConfig:
+    """Persist project-local Workbench appearance preferences."""
+
+    if project_root is None:
+        return WorkbenchConfig(
+            diagnostics=("Unable to save Workbench appearance without a project root.",),
+        )
+    diagnostics: list[str] = []
+    path = Path(project_root) / CONFIG_RELATIVE_PATH
+    data = _read_json_object_for_update(path, diagnostics)
+    if data is None:
+        return WorkbenchConfig(config_path=path, diagnostics=tuple(diagnostics))
+    workbench = _ensure_json_object(data, "workbench", diagnostics)
+    theme = _ensure_json_object(workbench, "theme", diagnostics)
+    fonts = _ensure_json_object(workbench, "fonts", diagnostics)
+    layout = _ensure_json_object(workbench, "layout", diagnostics)
+    if diagnostics:
+        return WorkbenchConfig(config_path=path, diagnostics=tuple(diagnostics))
+    theme["name"] = _theme_name_or_default(theme_name, diagnostics)
+    theme["accent_color"] = _color_or_default(
+        accent_color,
+        DEFAULT_ACCENT_COLOR,
+        diagnostics,
+        "workbench.theme.accent_color",
+    )
+    fonts.update(
+        {
+            "menu_point_size": menu_point_size,
+            "tree_point_size": tree_point_size,
+            "editor_point_size": editor_point_size,
+            "notebook_point_size": notebook_point_size,
+            "ui_point_size": ui_point_size,
+        }
+    )
+    layout.update(
+        {
+            "tree_row_height": tree_row_height,
+            "panel_border_radius": panel_border_radius,
+            "panel_spacing": panel_spacing,
+            "editor_line_height": editor_line_height,
+        }
+    )
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        return WorkbenchConfig(
+            config_path=path,
+            diagnostics=(f"Unable to write Workbench config {path}: {exc}",),
+        )
+    saved = load_workbench_config(project_root)
+    if diagnostics:
+        return WorkbenchConfig(
+            notebook=saved.notebook,
+            theme=saved.theme,
+            fonts=saved.fonts,
+            layout=saved.layout,
+            feedback=saved.feedback,
+            diagnostics=(*diagnostics, *saved.diagnostics),
+            config_path=saved.config_path,
+            loaded=saved.loaded,
+        )
+    return saved
+
+
 def find_project_root_for_config(path: str | Path) -> Path:
     """Return the nearest ancestor that owns Workbench config or `pyproject.toml`."""
 
@@ -454,6 +533,18 @@ def _read_json_object_for_update(path: Path, diagnostics: list[str]) -> dict[str
         diagnostics.append(f"Workbench config must be a JSON object: {path}")
         return None
     return data
+
+
+def _ensure_json_object(
+    data: dict[str, Any],
+    key: str,
+    diagnostics: list[str],
+) -> dict[str, Any]:
+    value = data.setdefault(key, {})
+    if isinstance(value, dict):
+        return value
+    diagnostics.append(f"Unable to save Workbench config: {key} must be a JSON object.")
+    return {}
 
 
 def _dict_or_empty(value: Any, diagnostics: list[str], label: str) -> dict[str, Any]:

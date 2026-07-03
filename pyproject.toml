@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "PyxCybSim"
-version = "1.1.0"
-description = "PyxCybSim: utilities for PK modeling, simulation experiments, and metrics."
+version = "1.2.0 (2026-07-03)"
+description = "PyxCybSim: Python eXperiments for CybSim"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -74,6 +74,10 @@ all = [
   # r
   "rpy2",
 ]
+
+[tool.my-project]
+release-date = "2026-07-03"
+version-date = "2026-07-03"
 
 [tool.setuptools]
 include-package-data = true

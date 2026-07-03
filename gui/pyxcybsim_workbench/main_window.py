@@ -23,6 +23,12 @@ from .services.file_operation_service import (
     launch_file_manager_request,
     rename_file,
 )
+from .services.theme_service import build_theme_application_plan
+from .services.workbench_config_service import (
+    WorkbenchConfig,
+    load_workbench_config,
+    save_workbench_theme_name,
+)
 from .settings import WorkbenchSettings
 
 _LAYOUT_VERSION = "phase6-project-tree-model-v1"
@@ -57,15 +63,18 @@ def create_main_window(
             _save_window_layout(self)
             super().closeEvent(event)
 
+    resolved_project_root = Path(project_root or Path.cwd()).resolve()
+    workbench_config = load_workbench_config(resolved_project_root)
+
     window = WorkbenchMainWindow()
     window.setObjectName("pyxcybsim_workbench_main_window")
-    window.setProperty("project_root", str(Path(project_root or Path.cwd()).resolve()))
+    window.setProperty("project_root", str(resolved_project_root))
     window.setWindowTitle("PyxCybSim Workbench")
     window.resize(1320, 840)
     icon_path = Path(__file__).resolve().parent / "resources" / "pyxcybsim.ico"
     if icon_path.exists():
         window.setWindowIcon(QIcon(str(icon_path)))
-    window.setStyleSheet(_workbench_stylesheet())
+    _apply_workbench_config(window, workbench_config)
 
     shell = QWidget()
     shell.setObjectName("workbench_central_shell")
@@ -73,7 +82,6 @@ def create_main_window(
     shell_layout.setContentsMargins(6, 6, 6, 6)
     shell_layout.setSpacing(0)
 
-    resolved_project_root = Path(project_root or Path.cwd()).resolve()
     project_tree_cache = ArtifactSnapshotCache(resolved_project_root)
     window._project_tree_artifact_cache = project_tree_cache
     project_tree = create_project_tree(
@@ -159,6 +167,11 @@ def create_main_window(
     window.setProperty("active_workbench_mode", active_settings.mode.value)
 
     actions = install_default_actions(window)
+    _connect_theme_actions(
+        window=window,
+        actions=actions,
+        project_root=resolved_project_root,
+    )
     panel_visibility_controls = _create_panel_visibility_controls()
     window._panel_visibility_controls = panel_visibility_controls
     window.setProperty("panel_visibility_controls_location", "menu_bar_top_right")
@@ -224,66 +237,89 @@ def _create_tools_placeholder() -> Any:
     return widget
 
 
-def _workbench_stylesheet() -> str:
-    return """
-QMainWindow {
-    background: #f6f8fa;
-}
-QSplitter::handle {
-    background: #aeb9c6;
-}
-QSplitter::handle:hover {
-    background: #718096;
-}
-QSplitter::handle:horizontal {
-    width: 6px;
-}
-QSplitter::handle:vertical {
-    height: 6px;
-}
-QTreeView {
-    background: #ffffff;
-    border: 1px solid #cbd5e0;
-}
-QHeaderView::section {
-    background: #edf2f7;
-    border: 1px solid #cbd5e0;
-    padding: 3px 5px;
-}
-QTabWidget::pane {
-    border: 1px solid #cbd5e0;
-    background: #ffffff;
-}
-QTabBar::tab {
-    background: #edf2f7;
-    border: 1px solid #cbd5e0;
-    padding: 5px 9px;
-    margin-right: 1px;
-}
-QTabBar::tab:selected {
-    background: #ffffff;
-    border-bottom-color: #ffffff;
-}
-QTabBar::close-button {
-    width: 11px;
-    height: 11px;
-    margin-left: 4px;
-}
-QWidget#experiment_workspace,
-QWidget#model_workspace,
-QWidget#monitor_workspace,
-QScrollArea#selection_info_panel {
-    border: 1px solid #cbd5e0;
-    background: #ffffff;
-}
-QToolButton, QPushButton {
-    padding: 3px 7px;
-}
-QStatusBar {
-    background: #edf2f7;
-    border-top: 1px solid #cbd5e0;
-}
-"""
+def _apply_workbench_config(
+    window: Any,
+    config: WorkbenchConfig,
+    *,
+    actions: dict[str, Any] | None = None,
+) -> None:
+    plan = build_theme_application_plan(config)
+    window.setStyleSheet(plan.stylesheet)
+    window.setProperty("workbench_theme_name", plan.name)
+    window.setProperty("workbench_theme_accent_color", plan.accent_color)
+    window.setProperty("workbench_theme_diagnostics", plan.diagnostics)
+    window.setProperty("workbench_menu_point_size", plan.menu_point_size)
+    window.setProperty("workbench_tree_point_size", plan.tree_point_size)
+    window.setProperty("workbench_editor_point_size", plan.editor_point_size)
+    window.setProperty("workbench_notebook_point_size", plan.notebook_point_size)
+    window.setProperty("workbench_ui_point_size", plan.ui_point_size)
+    window.setProperty("workbench_tree_row_height", plan.tree_row_height)
+    window.setProperty("workbench_panel_border_radius", plan.panel_border_radius)
+    window.setProperty("workbench_panel_spacing", plan.panel_spacing)
+    window.setProperty("workbench_editor_line_height", plan.editor_line_height)
+    window.setProperty("workbench_config_path", str(config.config_path or ""))
+    window.setProperty("workbench_config_loaded", config.loaded)
+    _apply_feedback_config(window, config)
+    if actions is not None:
+        _sync_theme_actions(actions, plan.name)
+
+
+def _apply_feedback_config(window: Any, config: WorkbenchConfig) -> None:
+    window.setProperty(
+        "workbench_feedback_auto_open_lower_panel",
+        config.feedback.auto_open_lower_panel,
+    )
+    window.setProperty(
+        "workbench_feedback_auto_select_diagnostics_on_error",
+        config.feedback.auto_select_diagnostics_on_error,
+    )
+    window.setProperty(
+        "workbench_feedback_auto_select_execution_on_run",
+        config.feedback.auto_select_execution_on_run,
+    )
+
+
+def _connect_theme_actions(
+    *,
+    window: Any,
+    actions: dict[str, Any],
+    project_root: Path,
+) -> None:
+    for key, theme_name in (("theme_light", "light"), ("theme_dark", "dark")):
+        action = actions.get(key)
+        if action is not None:
+            action.triggered.connect(
+                lambda _checked=False, name=theme_name: _set_workbench_theme(
+                    window=window,
+                    actions=actions,
+                    project_root=project_root,
+                    theme_name=name,
+                )
+            )
+    _sync_theme_actions(actions, str(window.property("workbench_theme_name") or "light"))
+
+
+def _set_workbench_theme(
+    *,
+    window: Any,
+    actions: dict[str, Any],
+    project_root: Path,
+    theme_name: str,
+) -> None:
+    config = save_workbench_theme_name(project_root, theme_name)
+    _apply_workbench_config(window, config, actions=actions)
+    diagnostics = tuple(str(item) for item in config.diagnostics)
+    if diagnostics:
+        window.statusBar().showMessage(diagnostics[0])
+        return
+    window.statusBar().showMessage(f"Workbench theme: {config.theme.name}")
+
+
+def _sync_theme_actions(actions: dict[str, Any], theme_name: str) -> None:
+    for key, expected in (("theme_light", "light"), ("theme_dark", "dark")):
+        action = actions.get(key)
+        if action is not None:
+            action.setChecked(theme_name == expected)
 
 
 def _create_panel_visibility_controls() -> Any:
@@ -412,7 +448,14 @@ def _set_lower_tab_text(tabs: Any, tab_name: str, text: str) -> None:
 
     if not isinstance(tabs, QTabWidget):
         return
-    _restore_lower_panel_from_tabs(tabs, visible=True)
+    window = _main_window_for_widget(tabs)
+    auto_restore = (
+        True if window is None else _should_auto_open_lower_tab(window, tab_name, text)
+    )
+    if auto_restore:
+        _restore_lower_panel_from_tabs(tabs, visible=True)
+        if window is not None:
+            window.setProperty("last_lower_feedback_auto_open_tab", tab_name)
     for index in range(tabs.count()):
         if tabs.tabText(index) != tab_name:
             continue
@@ -422,8 +465,36 @@ def _set_lower_tab_text(tabs: Any, tab_name: str, text: str) -> None:
         elif isinstance(widget, QPlainTextEdit):
             widget.setPlainText(text)
             widget.moveCursor(QTextCursor.MoveOperation.Start)
-        tabs.setCurrentIndex(index)
+        if auto_restore or not tabs.isHidden():
+            tabs.setCurrentIndex(index)
         return
+
+
+def _should_auto_open_lower_tab(window: Any, tab_name: str, text: str) -> bool:
+    auto_open = window.property("workbench_feedback_auto_open_lower_panel")
+    if auto_open is False:
+        return False
+    if tab_name == "Diagnostics":
+        return (
+            window.property("workbench_feedback_auto_select_diagnostics_on_error")
+            is not False
+        )
+    if tab_name == "Execution":
+        return (
+            window.property("workbench_feedback_auto_select_execution_on_run")
+            is not False
+        )
+    if tab_name == "Logs":
+        return _feedback_text_is_urgent(text)
+    return tab_name == "Messages" or _feedback_text_is_urgent(text)
+
+
+def _feedback_text_is_urgent(text: str) -> bool:
+    lowered = text.lower()
+    return any(
+        token in lowered
+        for token in ("error", "failed", "failure", "warning", "diagnostic")
+    )
 
 
 def _set_lower_panel_visible(window: Any, visible: bool) -> None:

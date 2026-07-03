@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from .app import require_qt_runtime
 from .services.external_editor_service import ExternalEditorRequest, build_external_editor_request
@@ -24,12 +25,12 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     """Install shell-level menu actions and return them by stable key."""
 
     require_qt_runtime()
-    from PySide6.QtGui import QAction, QKeySequence
+    from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 
     actions: dict[str, Any] = {}
 
     file_menu = window.menuBar().addMenu("&File")
-    open_project_action = _add_action(
+    _add_action(
         actions,
         file_menu,
         window,
@@ -38,7 +39,7 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         enabled=False,
         tooltip="Project picker is planned; launch with --project-root for now.",
     )
-    refresh_project_action = _add_action(
+    _add_action(
         actions,
         file_menu,
         window,
@@ -46,7 +47,7 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         text="Refresh Visible Project",
         tooltip="Fast refresh of Workbench-visible project sources.",
     )
-    full_rescan_action = _add_action(
+    _add_action(
         actions,
         file_menu,
         window,
@@ -65,7 +66,7 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     auto_refresh_action.setCheckable(True)
     auto_refresh_action.setChecked(False)
     file_menu.addSeparator()
-    open_external_action = _add_action(
+    _add_action(
         actions,
         file_menu,
         window,
@@ -347,7 +348,29 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     view_menu.addSeparator()
     view_menu.addAction(reset_layout_action)
 
+    tools_menu = window.menuBar().addMenu("&Tools")
+    tools_menu.menuAction().setObjectName("menu_tools")
+    theme_menu = tools_menu.addMenu("Theme")
+    theme_menu.menuAction().setObjectName("menu_tools_theme")
+    theme_group = QActionGroup(window)
+    theme_group.setObjectName("action_group_theme")
+    theme_group.setExclusive(True)
+    actions["theme_action_group"] = theme_group
+    for key, text in (("theme_light", "Light"), ("theme_dark", "Dark")):
+        action = _add_action(
+            actions,
+            theme_menu,
+            window,
+            key=key,
+            text=text,
+            tooltip="Switch the Workbench visual theme.",
+        )
+        action.setCheckable(True)
+        theme_group.addAction(action)
+    actions["theme_light"].setChecked(True)
+
     help_menu = window.menuBar().addMenu("&Help")
+    help_menu.menuAction().setObjectName("menu_help")
     _add_action(actions, help_menu, window, key="about_workbench", text="About PyxCybSim Workbench", enabled=False)
     _add_action(actions, help_menu, window, key="environment_info", text="Environment Info", enabled=False)
 

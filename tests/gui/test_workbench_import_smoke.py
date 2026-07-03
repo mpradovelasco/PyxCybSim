@@ -110,6 +110,7 @@ def test_non_qt_services_import_without_gui_launch() -> None:
         "gui.pyxcybsim_workbench.services.project_tree_cache_service",
         "gui.pyxcybsim_workbench.services.python_execution_service",
         "gui.pyxcybsim_workbench.services.source_status",
+        "gui.pyxcybsim_workbench.services.theme_service",
         "gui.pyxcybsim_workbench.services.workbench_config_service",
         "gui.pyxcybsim_workbench.services.workbench_ui_config_service",
         "gui.pyxcybsim_workbench.services.workspace_routing",
@@ -419,6 +420,33 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         assert tree.property("project_tree_cache_enabled") is True
         assert window.property("project_tree_auto_refresh_enabled") is False
         assert window.property("project_tree_watched_directory_count") == 0
+        menu_object_names = [action.objectName() for action in window.menuBar().actions()]
+        assert "menu_tools" in menu_object_names
+        assert "menu_help" in menu_object_names
+        assert menu_object_names.index("menu_tools") == (
+            menu_object_names.index("menu_help") - 1
+        )
+        theme_light = window.findChild(QAction, "action_theme_light")
+        theme_dark = window.findChild(QAction, "action_theme_dark")
+        assert theme_light is not None
+        assert theme_light.isCheckable()
+        assert theme_light.isChecked()
+        assert theme_dark is not None
+        assert theme_dark.isCheckable()
+        assert not theme_dark.isChecked()
+        assert window.property("workbench_theme_name") == "light"
+        assert window.property("workbench_feedback_auto_open_lower_panel") is True
+        assert "QMenuBar" in window.styleSheet()
+        theme_dark.trigger()
+        assert window.property("workbench_theme_name") == "dark"
+        assert theme_dark.isChecked()
+        config_data = json.loads(
+            (tmp_path / ".pyxcybsim" / "config.json").read_text(encoding="utf-8")
+        )
+        assert config_data["workbench"]["theme"]["name"] == "dark"
+        theme_light.trigger()
+        assert window.property("workbench_theme_name") == "light"
+        assert theme_light.isChecked()
         auto_refresh = window.findChild(QAction, "action_auto_refresh_project")
         assert auto_refresh is not None
         assert auto_refresh.isCheckable()

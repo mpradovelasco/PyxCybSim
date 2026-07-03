@@ -2195,12 +2195,15 @@ def _report_to_main_window_tab(widget: Any, tab_name: str, text: str) -> None:
     tabs = parent.findChild(QTabWidget, "lower_right_tabs")
     if tabs is None:
         return
-    _restore_main_window_lower_panel(
-        parent,
-        tabs=tabs,
-        button_class=QAbstractButton,
-        splitter_class=QSplitter,
-    )
+    should_restore = _should_restore_main_window_lower_panel(parent, tab_name, text)
+    if should_restore:
+        _restore_main_window_lower_panel(
+            parent,
+            tabs=tabs,
+            button_class=QAbstractButton,
+            splitter_class=QSplitter,
+        )
+        parent.setProperty("last_lower_feedback_auto_open_tab", tab_name)
     for index in range(tabs.count()):
         if tabs.tabText(index) != tab_name:
             continue
@@ -2210,8 +2213,35 @@ def _report_to_main_window_tab(widget: Any, tab_name: str, text: str) -> None:
             target.moveCursor(QTextCursor.MoveOperation.Start)
         elif hasattr(target, "setText"):
             target.setText(text)
-        tabs.setCurrentIndex(index)
+        if should_restore or not tabs.isHidden():
+            tabs.setCurrentIndex(index)
         return
+
+
+def _should_restore_main_window_lower_panel(window: Any, tab_name: str, text: str) -> bool:
+    if window.property("workbench_feedback_auto_open_lower_panel") is False:
+        return False
+    if tab_name == "Diagnostics":
+        return (
+            window.property("workbench_feedback_auto_select_diagnostics_on_error")
+            is not False
+        )
+    if tab_name == "Execution":
+        return (
+            window.property("workbench_feedback_auto_select_execution_on_run")
+            is not False
+        )
+    if tab_name == "Logs":
+        return _feedback_text_is_urgent(text)
+    return tab_name == "Messages" or _feedback_text_is_urgent(text)
+
+
+def _feedback_text_is_urgent(text: str) -> bool:
+    lowered = text.lower()
+    return any(
+        token in lowered
+        for token in ("error", "failed", "failure", "warning", "diagnostic")
+    )
 
 
 def _restore_main_window_lower_panel(

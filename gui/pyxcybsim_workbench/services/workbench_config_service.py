@@ -8,20 +8,65 @@ simulation behavior.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-
 
 CONFIG_RELATIVE_PATH = Path(".pyxcybsim") / "config.json"
 DEFAULT_NOTEBOOK_CELL_WIDTH_CHARS = 88
 MIN_NOTEBOOK_CELL_WIDTH_CHARS = 40
 MAX_NOTEBOOK_CELL_WIDTH_CHARS = 160
+SUPPORTED_THEME_NAMES = ("light", "dark")
+DEFAULT_THEME_NAME = "light"
+DEFAULT_ACCENT_COLOR = "#2f6db3"
+DEFAULT_LIGHT_THEME = {
+    "panel_background": "#f7f7f7",
+    "workspace_background": "#ffffff",
+    "border": "#c8c8c8",
+    "soft_border": "#dddddd",
+}
+DEFAULT_DARK_THEME = {
+    "panel_background": "#252526",
+    "workspace_background": "#1e1e1e",
+    "border": "#3c3c3c",
+    "soft_border": "#2d2d30",
+}
+DEFAULT_FONT_CONFIG = {
+    "menu_point_size": 9,
+    "tree_point_size": 9,
+    "editor_point_size": 10,
+    "notebook_point_size": 10,
+    "ui_point_size": 9,
+}
+DEFAULT_LAYOUT_CONFIG = {
+    "tree_row_height": 22,
+    "panel_border_radius": 4,
+    "panel_spacing": 4,
+    "editor_line_height": 0,
+}
+DEFAULT_FEEDBACK_CONFIG = {
+    "auto_open_lower_panel": True,
+    "auto_select_diagnostics_on_error": True,
+    "auto_select_execution_on_run": True,
+}
 DEFAULT_CONFIG_DATA = {
     "notebook": {
         "cell_width_chars": DEFAULT_NOTEBOOK_CELL_WIDTH_CHARS,
-    }
+    },
+    "workbench": {
+        "theme": {
+            "name": DEFAULT_THEME_NAME,
+            "accent_color": DEFAULT_ACCENT_COLOR,
+            "light": DEFAULT_LIGHT_THEME,
+            "dark": DEFAULT_DARK_THEME,
+        },
+        "fonts": DEFAULT_FONT_CONFIG,
+        "layout": DEFAULT_LAYOUT_CONFIG,
+        "feedback": DEFAULT_FEEDBACK_CONFIG,
+    },
 }
+_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 @dataclass(frozen=True)
@@ -32,10 +77,63 @@ class NotebookUiConfig:
 
 
 @dataclass(frozen=True)
+class WorkbenchThemeConfig:
+    """Workbench visual theme preferences."""
+
+    name: str = DEFAULT_THEME_NAME
+    accent_color: str = DEFAULT_ACCENT_COLOR
+    light: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_LIGHT_THEME))
+    dark: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_DARK_THEME))
+
+    def palette_for(self, name: str | None = None) -> dict[str, str]:
+        """Return the named palette with a safe light fallback."""
+
+        return self.dark if (name or self.name) == "dark" else self.light
+
+
+@dataclass(frozen=True)
+class WorkbenchFontConfig:
+    """Configurable Workbench font sizes in points."""
+
+    menu_point_size: int = DEFAULT_FONT_CONFIG["menu_point_size"]
+    tree_point_size: int = DEFAULT_FONT_CONFIG["tree_point_size"]
+    editor_point_size: int = DEFAULT_FONT_CONFIG["editor_point_size"]
+    notebook_point_size: int = DEFAULT_FONT_CONFIG["notebook_point_size"]
+    ui_point_size: int = DEFAULT_FONT_CONFIG["ui_point_size"]
+
+
+@dataclass(frozen=True)
+class WorkbenchLayoutConfig:
+    """Compact GUI layout preferences."""
+
+    tree_row_height: int = DEFAULT_LAYOUT_CONFIG["tree_row_height"]
+    panel_border_radius: int = DEFAULT_LAYOUT_CONFIG["panel_border_radius"]
+    panel_spacing: int = DEFAULT_LAYOUT_CONFIG["panel_spacing"]
+    editor_line_height: int = DEFAULT_LAYOUT_CONFIG["editor_line_height"]
+
+
+@dataclass(frozen=True)
+class WorkbenchFeedbackConfig:
+    """Lower feedback panel notification policy."""
+
+    auto_open_lower_panel: bool = DEFAULT_FEEDBACK_CONFIG["auto_open_lower_panel"]
+    auto_select_diagnostics_on_error: bool = DEFAULT_FEEDBACK_CONFIG[
+        "auto_select_diagnostics_on_error"
+    ]
+    auto_select_execution_on_run: bool = DEFAULT_FEEDBACK_CONFIG[
+        "auto_select_execution_on_run"
+    ]
+
+
+@dataclass(frozen=True)
 class WorkbenchConfig:
     """General Workbench UI configuration loaded from project-local JSON."""
 
     notebook: NotebookUiConfig = NotebookUiConfig()
+    theme: WorkbenchThemeConfig = field(default_factory=WorkbenchThemeConfig)
+    fonts: WorkbenchFontConfig = WorkbenchFontConfig()
+    layout: WorkbenchLayoutConfig = WorkbenchLayoutConfig()
+    feedback: WorkbenchFeedbackConfig = WorkbenchFeedbackConfig()
     diagnostics: tuple[str, ...] = ()
     config_path: Path | None = None
     loaded: bool = False
@@ -67,19 +165,26 @@ def load_workbench_config(project_root: str | Path | None) -> WorkbenchConfig:
             diagnostics=(f"Workbench config must be a JSON object: {path}",),
         )
     diagnostics: list[str] = []
-    notebook = data.get("notebook")
-    cell_width = DEFAULT_NOTEBOOK_CELL_WIDTH_CHARS
-    if isinstance(notebook, dict):
-        cell_width = _int_in_range(
-            notebook.get("cell_width_chars"),
-            fallback=DEFAULT_NOTEBOOK_CELL_WIDTH_CHARS,
-            minimum=MIN_NOTEBOOK_CELL_WIDTH_CHARS,
-            maximum=MAX_NOTEBOOK_CELL_WIDTH_CHARS,
-            diagnostics=diagnostics,
-            label="notebook.cell_width_chars",
-        )
+    notebook = _dict_or_empty(data.get("notebook"), diagnostics, "notebook")
+    workbench = _dict_or_empty(data.get("workbench"), diagnostics, "workbench")
     return WorkbenchConfig(
-        notebook=NotebookUiConfig(cell_width_chars=cell_width),
+        notebook=_load_notebook_config(notebook, diagnostics),
+        theme=_load_theme_config(
+            _dict_or_empty(workbench.get("theme"), diagnostics, "workbench.theme"),
+            diagnostics,
+        ),
+        fonts=_load_font_config(
+            _dict_or_empty(workbench.get("fonts"), diagnostics, "workbench.fonts"),
+            diagnostics,
+        ),
+        layout=_load_layout_config(
+            _dict_or_empty(workbench.get("layout"), diagnostics, "workbench.layout"),
+            diagnostics,
+        ),
+        feedback=_load_feedback_config(
+            _dict_or_empty(workbench.get("feedback"), diagnostics, "workbench.feedback"),
+            diagnostics,
+        ),
         diagnostics=tuple(diagnostics),
         config_path=path,
         loaded=True,
@@ -95,13 +200,68 @@ def ensure_workbench_config(project_root: str | Path | None) -> WorkbenchConfig:
     if not path.exists():
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(DEFAULT_CONFIG_DATA, indent=2) + "\n", encoding="utf-8")
+            path.write_text(
+                json.dumps(DEFAULT_CONFIG_DATA, indent=2) + "\n",
+                encoding="utf-8",
+            )
         except OSError as exc:
             return WorkbenchConfig(
                 config_path=path,
                 diagnostics=(f"Unable to create Workbench config {path}: {exc}",),
             )
     return load_workbench_config(project_root)
+
+
+def save_workbench_theme_name(
+    project_root: str | Path | None,
+    theme_name: str,
+) -> WorkbenchConfig:
+    """Persist the selected UI theme in `.pyxcybsim/config.json`.
+
+    This function updates only Workbench UI preferences. It preserves unrelated
+    project-local configuration keys and never touches scientific artifacts.
+    """
+
+    if project_root is None:
+        return WorkbenchConfig(
+            diagnostics=("Unable to save Workbench theme without a project root.",),
+        )
+    diagnostics: list[str] = []
+    normalized = _theme_name_or_default(theme_name, diagnostics)
+    path = Path(project_root) / CONFIG_RELATIVE_PATH
+    data = _read_json_object_for_update(path, diagnostics)
+    if data is None:
+        return WorkbenchConfig(config_path=path, diagnostics=tuple(diagnostics))
+    workbench = data.setdefault("workbench", {})
+    if not isinstance(workbench, dict):
+        diagnostics.append("Unable to save theme: workbench config must be a JSON object.")
+        return WorkbenchConfig(config_path=path, diagnostics=tuple(diagnostics))
+    theme = workbench.setdefault("theme", {})
+    if not isinstance(theme, dict):
+        diagnostics.append("Unable to save theme: workbench.theme must be a JSON object.")
+        return WorkbenchConfig(config_path=path, diagnostics=tuple(diagnostics))
+    theme["name"] = normalized
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        return WorkbenchConfig(
+            config_path=path,
+            diagnostics=(f"Unable to write Workbench config {path}: {exc}",),
+        )
+    saved = load_workbench_config(project_root)
+    if diagnostics:
+        return WorkbenchConfig(
+            notebook=saved.notebook,
+            theme=saved.theme,
+            fonts=saved.fonts,
+            layout=saved.layout,
+            feedback=saved.feedback,
+            diagnostics=(*diagnostics, *saved.diagnostics),
+            config_path=saved.config_path,
+            loaded=saved.loaded,
+        )
+    return saved
 
 
 def find_project_root_for_config(path: str | Path) -> Path:
@@ -113,6 +273,233 @@ def find_project_root_for_config(path: str | Path) -> Path:
         if (candidate / CONFIG_RELATIVE_PATH).exists() or (candidate / "pyproject.toml").exists():
             return candidate
     return current
+
+
+def _load_notebook_config(data: dict[str, Any], diagnostics: list[str]) -> NotebookUiConfig:
+    cell_width = _int_in_range(
+        data.get("cell_width_chars"),
+        fallback=DEFAULT_NOTEBOOK_CELL_WIDTH_CHARS,
+        minimum=MIN_NOTEBOOK_CELL_WIDTH_CHARS,
+        maximum=MAX_NOTEBOOK_CELL_WIDTH_CHARS,
+        diagnostics=diagnostics,
+        label="notebook.cell_width_chars",
+    )
+    return NotebookUiConfig(cell_width_chars=cell_width)
+
+
+def _load_theme_config(data: dict[str, Any], diagnostics: list[str]) -> WorkbenchThemeConfig:
+    return WorkbenchThemeConfig(
+        name=_theme_name_or_default(data.get("name"), diagnostics),
+        accent_color=_color_or_default(
+            data.get("accent_color"),
+            DEFAULT_ACCENT_COLOR,
+            diagnostics,
+            "workbench.theme.accent_color",
+        ),
+        light=_load_palette(
+            _dict_or_empty(data.get("light"), diagnostics, "workbench.theme.light"),
+            DEFAULT_LIGHT_THEME,
+            diagnostics,
+            "workbench.theme.light",
+        ),
+        dark=_load_palette(
+            _dict_or_empty(data.get("dark"), diagnostics, "workbench.theme.dark"),
+            DEFAULT_DARK_THEME,
+            diagnostics,
+            "workbench.theme.dark",
+        ),
+    )
+
+
+def _load_font_config(data: dict[str, Any], diagnostics: list[str]) -> WorkbenchFontConfig:
+    return WorkbenchFontConfig(
+        menu_point_size=_int_in_range(
+            data.get("menu_point_size"),
+            fallback=DEFAULT_FONT_CONFIG["menu_point_size"],
+            minimum=7,
+            maximum=18,
+            diagnostics=diagnostics,
+            label="workbench.fonts.menu_point_size",
+        ),
+        tree_point_size=_int_in_range(
+            data.get("tree_point_size"),
+            fallback=DEFAULT_FONT_CONFIG["tree_point_size"],
+            minimum=7,
+            maximum=18,
+            diagnostics=diagnostics,
+            label="workbench.fonts.tree_point_size",
+        ),
+        editor_point_size=_int_in_range(
+            data.get("editor_point_size"),
+            fallback=DEFAULT_FONT_CONFIG["editor_point_size"],
+            minimum=7,
+            maximum=20,
+            diagnostics=diagnostics,
+            label="workbench.fonts.editor_point_size",
+        ),
+        notebook_point_size=_int_in_range(
+            data.get("notebook_point_size"),
+            fallback=DEFAULT_FONT_CONFIG["notebook_point_size"],
+            minimum=7,
+            maximum=20,
+            diagnostics=diagnostics,
+            label="workbench.fonts.notebook_point_size",
+        ),
+        ui_point_size=_int_in_range(
+            data.get("ui_point_size"),
+            fallback=DEFAULT_FONT_CONFIG["ui_point_size"],
+            minimum=7,
+            maximum=18,
+            diagnostics=diagnostics,
+            label="workbench.fonts.ui_point_size",
+        ),
+    )
+
+
+def _load_layout_config(
+    data: dict[str, Any],
+    diagnostics: list[str],
+) -> WorkbenchLayoutConfig:
+    return WorkbenchLayoutConfig(
+        tree_row_height=_int_in_range(
+            data.get("tree_row_height"),
+            fallback=DEFAULT_LAYOUT_CONFIG["tree_row_height"],
+            minimum=16,
+            maximum=40,
+            diagnostics=diagnostics,
+            label="workbench.layout.tree_row_height",
+        ),
+        panel_border_radius=_int_in_range(
+            data.get("panel_border_radius"),
+            fallback=DEFAULT_LAYOUT_CONFIG["panel_border_radius"],
+            minimum=0,
+            maximum=12,
+            diagnostics=diagnostics,
+            label="workbench.layout.panel_border_radius",
+        ),
+        panel_spacing=_int_in_range(
+            data.get("panel_spacing"),
+            fallback=DEFAULT_LAYOUT_CONFIG["panel_spacing"],
+            minimum=0,
+            maximum=12,
+            diagnostics=diagnostics,
+            label="workbench.layout.panel_spacing",
+        ),
+        editor_line_height=_int_in_range(
+            data.get("editor_line_height"),
+            fallback=DEFAULT_LAYOUT_CONFIG["editor_line_height"],
+            minimum=0,
+            maximum=40,
+            diagnostics=diagnostics,
+            label="workbench.layout.editor_line_height",
+        ),
+    )
+
+
+def _load_feedback_config(
+    data: dict[str, Any],
+    diagnostics: list[str],
+) -> WorkbenchFeedbackConfig:
+    return WorkbenchFeedbackConfig(
+        auto_open_lower_panel=_bool_or_default(
+            data.get("auto_open_lower_panel"),
+            DEFAULT_FEEDBACK_CONFIG["auto_open_lower_panel"],
+            diagnostics,
+            "workbench.feedback.auto_open_lower_panel",
+        ),
+        auto_select_diagnostics_on_error=_bool_or_default(
+            data.get("auto_select_diagnostics_on_error"),
+            DEFAULT_FEEDBACK_CONFIG["auto_select_diagnostics_on_error"],
+            diagnostics,
+            "workbench.feedback.auto_select_diagnostics_on_error",
+        ),
+        auto_select_execution_on_run=_bool_or_default(
+            data.get("auto_select_execution_on_run"),
+            DEFAULT_FEEDBACK_CONFIG["auto_select_execution_on_run"],
+            diagnostics,
+            "workbench.feedback.auto_select_execution_on_run",
+        ),
+    )
+
+
+def _load_palette(
+    data: dict[str, Any],
+    defaults: dict[str, str],
+    diagnostics: list[str],
+    label: str,
+) -> dict[str, str]:
+    palette = dict(defaults)
+    for key, fallback in defaults.items():
+        palette[key] = _color_or_default(
+            data.get(key),
+            fallback,
+            diagnostics,
+            f"{label}.{key}",
+        )
+    return palette
+
+
+def _read_json_object_for_update(path: Path, diagnostics: list[str]) -> dict[str, Any] | None:
+    if not path.exists():
+        return json.loads(json.dumps(DEFAULT_CONFIG_DATA))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        diagnostics.append(f"Unable to read Workbench config {path}: {exc}")
+        return None
+    except json.JSONDecodeError as exc:
+        diagnostics.append(f"Invalid Workbench config {path}: {exc}")
+        return None
+    if not isinstance(data, dict):
+        diagnostics.append(f"Workbench config must be a JSON object: {path}")
+        return None
+    return data
+
+
+def _dict_or_empty(value: Any, diagnostics: list[str], label: str) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if isinstance(value, dict):
+        return value
+    diagnostics.append(f"Ignored non-object {label}: {value!r}")
+    return {}
+
+
+def _theme_name_or_default(value: Any, diagnostics: list[str]) -> str:
+    if value is None:
+        return DEFAULT_THEME_NAME
+    if isinstance(value, str) and value.lower() in SUPPORTED_THEME_NAMES:
+        return value.lower()
+    diagnostics.append(f"Ignored unsupported workbench.theme.name: {value!r}")
+    return DEFAULT_THEME_NAME
+
+
+def _color_or_default(
+    value: Any,
+    fallback: str,
+    diagnostics: list[str],
+    label: str,
+) -> str:
+    if value is None:
+        return fallback
+    if isinstance(value, str) and _COLOR_RE.fullmatch(value):
+        return value.lower()
+    diagnostics.append(f"Ignored invalid color {label}: {value!r}")
+    return fallback
+
+
+def _bool_or_default(
+    value: Any,
+    fallback: bool,
+    diagnostics: list[str],
+    label: str,
+) -> bool:
+    if value is None:
+        return fallback
+    if isinstance(value, bool):
+        return value
+    diagnostics.append(f"Ignored non-boolean {label}: {value!r}")
+    return fallback
 
 
 def _int_in_range(

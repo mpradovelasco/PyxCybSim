@@ -1,5 +1,10 @@
 {
   "notebook": {
     "cell_width_chars": 88
+  },
+  "workbench": {
+    "theme": {
+      "name": "dark"
+    }
   }
 }

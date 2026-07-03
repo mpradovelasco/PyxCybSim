@@ -3148,7 +3148,7 @@ Post-Phase-6 manual-validation follow-up, 2026-07-02:
 
 ### Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh
 
-Status: implemented programmatically on 2026-07-02; focused automated validation passes. Manual UX acceptance is still required before Phase 7.
+Status: implemented programmatically on 2026-07-02; focused automated validation passes. Manual UX acceptance received from the user on 2026-07-02, which opens Phase 7.
 
 Task classification: Workbench GUI/tooling performance stabilization and project-tree refresh architecture only. No `.modelspec`, `.experimentspec`, parser, validator, lowering, execution, simulation, solver, dataset/export, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, generated artifact, or external-runtime semantics were changed.
 
@@ -3263,11 +3263,11 @@ Remaining performance risks:
 - Very broad Windows watcher events at high-level directories may still scan a bounded visible subtree, not individual files, because the OS event may not provide exact changed file paths.
 - If future projects have very large visible source trees, chunked model update scheduling may still be worth adding, but it is intentionally deferred until cache/incremental refresh evidence shows it is needed.
 
-Recommended next action: perform manual UX acceptance of Phase 6B. Only after Phase 6B is accepted should Phase 7 begin. Phase 7 remains reserved for final GUI styling, theme system, dark mode, and feedback-panel polish; it was not implemented in Phase 6B.
+Recommended next action after acceptance: proceed to Phase 7. Phase 7 remains reserved for final GUI styling, theme system, dark mode, and feedback-panel polish; it was not implemented in Phase 6B.
 
 ### Phase 7 - Final GUI Styling, Theme System, and Feedback Panel Polish
 
-Status: planned post-Phase-6B refinement. Do not start before **Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh** is implemented and manually accepted.
+Status: implemented programmatically on 2026-07-02 after manual acceptance of **Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh**. Focused automated validation passes. Native manual UX acceptance of Phase 7 remains required before adding another stabilization phase.
 
 Objective: refine the Workbench GUI after the core usability, notebook, MDI, and project-tree architecture phases are accepted. The target is a clean but more professional Workbench appearance, with a light theme improved beyond the current plain style and a selectable dark theme similar in spirit to VS Code.
 
@@ -3276,7 +3276,7 @@ Task classification: Workbench GUI/style/tooling refinement only. This phase mus
 Dependency and placement:
 
 - Phase 7 is intentionally after Phase 6B so that theme/style work does not distract from the native Qt project-tree model architecture or its low-CPU refresh follow-up.
-- Phase 6B is implemented programmatically as of 2026-07-02 but still requires manual UX acceptance before Phase 7 starts.
+- Phase 6B is implemented programmatically and was manually accepted by the user on 2026-07-02.
 - Phase 5E.1b and Phase 5E.2 are treated as manually validated input context for this later refinement phase.
 
 Scope:
@@ -3429,7 +3429,7 @@ Scope:
    - `gui/pyxcybsim_workbench/widgets/*`;
    - focused GUI tests under `tests/gui/`.
 
-   These files are implementation targets for the future Phase 7 pass only. They are not edited by this backlog update.
+   These were the implementation targets for the Phase 7 pass. The implementation record below lists the files actually changed.
 
 5. Lower feedback panel auto-open behavior.
 
@@ -3465,9 +3465,9 @@ Scope:
    }
    ```
 
-6. Future implementation validation plan.
+6. Implementation validation plan.
 
-   Expected validation commands for the future implementation:
+   Expected validation commands for the implementation:
 
    ```powershell
    conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_monitor_workspace.py
@@ -3475,7 +3475,7 @@ Scope:
    git diff --check -- gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/services/workbench_config_service.py gui/pyxcybsim_workbench/services/theme_service.py gui/pyxcybsim_workbench/resources/styles tests/gui doc/pyxcybsim_workbench_ux_stabilization_backlog.md
    ```
 
-   Tests to add later:
+   Tests to add or preserve:
 
    - theme config loads from `.pyxcybsim/config.json`;
    - missing config falls back safely;
@@ -3523,6 +3523,132 @@ Scope:
    - preserved contracts;
    - remaining post-stabilization polish items.
 
+Implementation record on 2026-07-02:
+
+- Theme system implemented:
+  - added a Qt-free `gui/pyxcybsim_workbench/services/theme_service.py` that builds a `ThemeApplicationPlan`;
+  - moved the visual skin from the old fixed `main_window.py` stylesheet into QSS resources under `gui/pyxcybsim_workbench/resources/styles/light.qss` and `gui/pyxcybsim_workbench/resources/styles/dark.qss`;
+  - `main_window.py` applies the generated stylesheet and exposes selected theme, accent color, font sizes, row height, border radius, spacing, and feedback policy as Workbench window properties.
+- Config keys added under `.pyxcybsim/config.json` through `workbench_config_service.py`:
+  - `workbench.theme.name`;
+  - `workbench.theme.accent_color`;
+  - `workbench.theme.light.panel_background`;
+  - `workbench.theme.light.workspace_background`;
+  - `workbench.theme.light.border`;
+  - `workbench.theme.light.soft_border`;
+  - `workbench.theme.dark.panel_background`;
+  - `workbench.theme.dark.workspace_background`;
+  - `workbench.theme.dark.border`;
+  - `workbench.theme.dark.soft_border`;
+  - `workbench.fonts.menu_point_size`;
+  - `workbench.fonts.tree_point_size`;
+  - `workbench.fonts.editor_point_size`;
+  - `workbench.fonts.notebook_point_size`;
+  - `workbench.fonts.ui_point_size`;
+  - `workbench.layout.tree_row_height`;
+  - `workbench.layout.panel_border_radius`;
+  - `workbench.layout.panel_spacing`;
+  - `workbench.layout.editor_line_height`;
+  - `workbench.feedback.auto_open_lower_panel`;
+  - `workbench.feedback.auto_select_diagnostics_on_error`;
+  - `workbench.feedback.auto_select_execution_on_run`.
+- Backward-compatible config policy:
+  - missing config or missing keys use safe defaults;
+  - malformed JSON reports diagnostics and uses defaults;
+  - theme switching persists only the Workbench UI theme key and preserves unrelated config keys;
+  - the existing top-level `notebook.cell_width_chars` config remains supported.
+- Light theme changes:
+  - keeps the existing clean style but adds clearer panel borders, restrained bevel radius, denser menu/tool/button states, subtle header gradient, coherent blue active state, styled splitters, tab bars, feedback tabs, notebook cell blocks, table viewers, and status bar.
+- Dark theme changes:
+  - adds a VS Code-like dark palette based on `#1e1e1e`, `#252526`, and `#2d2d30`;
+  - avoids pure black;
+  - styles tree, menus, editors, tabs, notebook cells, feedback text areas, table viewers, and status bar for long-session readability.
+- Tools menu behavior:
+  - `Tools` is created immediately to the left of `Help`;
+  - initial content is `Tools > Theme > Light/Dark`;
+  - Light and Dark are exclusive checkable actions;
+  - switching theme updates the main-window stylesheet and persists `.pyxcybsim/config.json`;
+  - no simulation, generation, notebook execution, external runtime, Modelica/FMU, R/PKNCA, or LLM action is triggered by theme switching.
+- Lower feedback panel behavior:
+  - `Messages`, `Diagnostics`, and `Execution` updates restore/select the lower panel by default when hidden;
+  - `Logs` restore only for urgent text by default;
+  - `Diagnostics` and `Execution` restoration can be disabled independently through config;
+  - the policy is used by both `main_window.py` lower-tab updates and `source_editor.py` notebook/execution reporting;
+  - restoration updates visibility and selected tab without executing anything.
+
+Files inspected for this implementation:
+
+- `AGENTS.md`
+- `.github/copilot-instructions.md`
+- `doc/guia_operativa_agentes_pyxcybsim.md`
+- `doc/guia_prompt_files_copilot_codex.md`
+- `doc/pyxcybsim_gui_workbench_meta_roadmap.md`
+- this backlog
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`
+- `gui/pyxcybsim_workbench/services/workbench_config_service.py`
+- `gui/pyxcybsim_workbench/actions.py`
+- `gui/pyxcybsim_workbench/main_window.py`
+- `gui/pyxcybsim_workbench/widgets/source_editor.py`
+- `tests/gui/test_workbench_import_smoke.py`
+- `tests/gui/test_workbench_project_service.py`
+- `tests/gui/test_workbench_monitor_workspace.py`
+
+Files changed:
+
+- `gui/pyxcybsim_workbench/services/workbench_config_service.py`
+- `gui/pyxcybsim_workbench/services/theme_service.py`
+- `gui/pyxcybsim_workbench/resources/styles/light.qss`
+- `gui/pyxcybsim_workbench/resources/styles/dark.qss`
+- `gui/pyxcybsim_workbench/actions.py`
+- `gui/pyxcybsim_workbench/main_window.py`
+- `gui/pyxcybsim_workbench/widgets/source_editor.py`
+- `tests/gui/test_workbench_theme_service.py`
+- `tests/gui/test_workbench_import_smoke.py`
+- this backlog
+
+Automated validation:
+
+- Ruff hygiene command: `conda run --no-capture-output -n om_env ruff check gui/pyxcybsim_workbench/services/workbench_config_service.py gui/pyxcybsim_workbench/services/theme_service.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/source_editor.py tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_import_smoke.py`; initial sandbox attempt hit the known Windows `conda.exe` access-denied issue, rerun with managed escalation; exit code `0`.
+- Focused Phase 7 GUI tests: `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_project_service.py tests/gui/test_workbench_monitor_workspace.py`; exit code `0`; log `notes/agent-runs/2026-07-02/pytest_sandbox_tests_gui_test_workbench_theme_service.py_tests_gui_test_workbench_import_smoke.py_tests_gui_te_210953.log`.
+- CLI smoke: `conda run --no-capture-output -n om_env pyxcybsim-workbench --help`; exit code `0`.
+- Static hygiene after backlog update: `git diff --check -- doc/pyxcybsim_workbench_ux_stabilization_backlog.md gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/actions.py gui/pyxcybsim_workbench/services/workbench_config_service.py gui/pyxcybsim_workbench/services/theme_service.py gui/pyxcybsim_workbench/resources/styles gui/pyxcybsim_workbench/widgets/source_editor.py tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_import_smoke.py`; exit code `0`.
+
+Automated coverage added or preserved:
+
+- theme config loads from `.pyxcybsim/config.json`;
+- missing config falls back safely;
+- default config creation remains backward-compatible with `notebook.cell_width_chars`;
+- malformed config reports diagnostics and falls back safely;
+- Light/Dark theme plans build from QSS resources;
+- font sizes, accent color, tree row height, and feedback policy are represented in the theme/config plan;
+- `Tools > Theme` actions exist and are exclusive;
+- dark/light theme switching persists the selected theme;
+- lower feedback panel auto-restores and selects `Messages`/`Execution` in focused GUI smoke;
+- no scientific/runtime action is invoked by theme switching.
+
+Manual UX acceptance required:
+
+- confirm the light theme is cleaner and more professional than the previous flat style;
+- confirm the dark theme is readable and close enough in spirit to VS Code dark mode;
+- confirm `Tools > Theme > Light/Dark` works in the native GUI and persists across close/reopen;
+- confirm menu/tree/editor/notebook/monitor/feedback readability on the target monitor and DPI;
+- confirm lower panel auto-open behavior is helpful and does not steal focus excessively;
+- confirm no scientific/runtime side effects occur from theme/style/menu changes.
+
+Skipped or deferred items:
+
+- no screenshot/manual native UX pass was performed by the agent; final visual acceptance remains a human check;
+- syntax-highlighter color tuning may need a later targeted pass if manual dark-theme inspection finds insufficient contrast;
+- no additional scientific/runtime tests were run because Phase 7 is GUI/style/tooling only.
+
+Preserved contracts:
+
+- no `.modelspec` or `.experimentspec` semantics changed;
+- parser, validator, lowering, execution, simulation, datasets, metrics, summaries, Modelica/FMU, R/PKNCA, LLM, notebook execution, and generated artifact semantics remain untouched;
+- theme/menu/style actions do not execute workflows, import arbitrary project Python, generate artifacts, or call external runtimes.
+
+Recommended next action: perform native manual UX acceptance of Phase 7. Do not start another stabilization phase until the user accepts or reports concrete Phase 7 follow-up defects.
+
 Ready-to-use Phase 7 prompt:
 
 ```text
@@ -3563,9 +3689,11 @@ Run focused GUI tests through `tools/agent/run_tests.py`, installed `pyxcybsim-w
 
 ## 8. Recommended Next Implementation Sprint
 
-Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented and manually accepted by the user. Phase 6 is implemented programmatically with focused Project Tree validation passing, and Phase 6B is implemented programmatically with focused cache/project-tree validation passing. Recommended next action is to perform manual UX acceptance of **Phase 6B - Low-CPU Incremental Project Artifact Cache and Refresh**, including refresh responsiveness, dirty-path watcher behavior, filter preservation, context menus, and clean close. Phase 7 is recorded only as a post-Phase-6B refinement phase and must not be started before Phase 6B is manually accepted.
+Phase 5E.1 is complete as a documentation/audit phase. Phase 5E.1b is implemented and manually accepted. Phase 5E.2 is implemented and manually accepted by the user. Phase 6 is implemented programmatically with focused Project Tree validation passing. Phase 6B is implemented and manually accepted by the user. Phase 7 is implemented programmatically with focused GUI/theme validation passing.
 
-Do not move Phase 7 styling, theme-system, or feedback-panel polish into Phase 6B. Do not move additional MDI work into Phase 6B.
+Recommended next action is to perform native manual UX acceptance of **Phase 7 - Final GUI Styling, Theme System, and Feedback Panel Polish**, including professional light-theme polish, readable VS Code-like dark theme, `Tools > Theme` behavior, `.pyxcybsim/config.json` persistence, lower feedback-panel auto-open behavior, close/reopen persistence, and no scientific/runtime side effects from theme/style/menu changes.
+
+Do not start another stabilization phase until Phase 7 is manually accepted or concrete Phase 7 follow-up defects are reported. Do not move additional MDI or Project Tree architecture work into Phase 7 follow-up unless it is required by a Phase 7 GUI/style/tooling defect.
 
 ```text
 .github/prompts/action-execute-roadmap-phases.prompt.md
@@ -3574,7 +3702,7 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Phase 5D.1 is complete as a documentation/audit phase. Phase 5D.2 is partially accepted for persistent kernel/basic execution. Phase 5D.2b has been implemented with automated validation passing and is partially accepted as the baseline for scrollable notebook editing, inline outputs/plots, Markdown preview, and Monitor capture/export, but manual validation found remaining issues.
 
-Phase 5D.3 is manually accepted. Phase 5D.4 remains the notebook ergonomics/capture UX baseline feeding the Phase 6 gate unless the user reopens it. Phase 5E.1 has reformulated the MDI direction toward real per-workspace presentation modes. Phase 5E.1b has introduced stable notebook document/session ownership and is manually accepted. Phase 5E.2 has implemented real per-workspace tabs/subwindows and is manually accepted. Do not proceed to Phase 7 until Phase 6B is manually accepted.
+Phase 5D.3 is manually accepted. Phase 5D.4 remains the notebook ergonomics/capture UX baseline feeding the Phase 6 gate unless the user reopens it. Phase 5E.1 has reformulated the MDI direction toward real per-workspace presentation modes. Phase 5E.1b has introduced stable notebook document/session ownership and is manually accepted. Phase 5E.2 has implemented real per-workspace tabs/subwindows and is manually accepted. Phase 6B has been manually accepted. Phase 7 now requires native manual UX acceptance before any later polish phase.
 
 ---
 

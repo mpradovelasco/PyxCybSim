@@ -64,13 +64,23 @@ Los `flow-*` no son prompts autosuficientes. Seleccionan la capa de PyxCybSim qu
 |---|---|
 | `flow-model-*` | Capa de definición/instanciación de modelos. |
 | `flow-sim-*` | Capa de ejecución numérica. |
-| `flow-sim-modelica` | Simulación y experimentos con modelos externos Modelica/OpenModelica/FMU. |
+| `flow-sim-modelica` | Flujo PyxCybSim de lectura/ejecución/binding con modelos externos Modelica/OpenModelica/FMU. No edita fuentes CybSim `.mo`. |
 | `flow-sweeps` | Barridos, Monte Carlo y runners. |
 | `flow-study` | API declarativa de estudios. |
 | `flow-datasets` | Exportación y construcción de datasets. |
 | `flow-metrics-lti` | Métricas LTI y estimadores PK. |
 | `flow-pknca` | Integración PKNCA/R y tablas compatibles. |
 | `flow-create-model-py` | Creación de módulos de modelos Python. |
+
+### 2.3.1 Prompts CybSim Modelica source
+
+Estos prompts abren una línea separada para revisar o crear fuentes Modelica de la librería externa CybSim. No sustituyen a `flow-sim-modelica`, que sigue siendo el flujo PyxCybSim de ejecución/binding externo.
+
+| Prompt | Uso correcto |
+|---|---|
+| `flow-sim-modelica.prompt.md` | Listar clases Modelica, exportar FMUs, usar OpenModelica/OMPython, ejecutar tutoriales externos o convertir resultados externos en datasets PyxCybSim. |
+| `cybsim-model-frmgen-review.prompt.md` | Revisar un modelo CybSim Modelica existente con estructura frame-like, usando `.mo`, `package.mo` y `package.order` como fuente. |
+| `cybsim-model-frmgen-create.prompt.md` | Crear un nuevo modelo CybSim Modelica frame-based solo tras extraer el patrón real desde `UseCases.Papers.PBPK.frmRyu2022` y recibir la definición científica del nuevo modelo. |
 
 Ejemplo: `flow-sim-lti.prompt.md` no significa “crea un notebook”. Significa “razona desde la capa de simulación LTI”. Para un módulo se combina con `module-*`; para un notebook se combina con `notebook-*` o `review-*-nb`.
 
@@ -133,6 +143,8 @@ Antes de llamar a un agente, decide en este orden:
 | Módulo Python existente | `module-extend-python.prompt.md` o `module-review-python.prompt.md` |
 | Modelo Python nuevo | `create-model-*.prompt.md` + `flow-create-model-py.prompt.md` |
 | Modelo declarativo `.modelspec` | `create-model-linear-spec.prompt.md` o `create-model-nonlinear-hybrid-spec.prompt.md` |
+| Modelo CybSim `.mo` existente | `cybsim-model-frmgen-review.prompt.md` |
+| Modelo CybSim `.mo` nuevo frame-based | `cybsim-model-frmgen-create.prompt.md` |
 | Baseline mínimo `.experimentspec` desde módulo | `create-experiment-spec-baseline-from-module.prompt.md` + `flow-study.prompt.md` |
 | Experimento declarativo `.experimentspec` | `create-experiment-spec.prompt.md` + flujo dominante (`flow-study`, `flow-sweeps`, `flow-datasets`, `flow-metrics-lti`, etc.) |
 | Notebook nuevo desde un módulo | `notebook-model-evaluation-from-module.prompt.md` |
@@ -151,7 +163,8 @@ Antes de llamar a un agente, decide en este orden:
 | Simulación LTI | `flow-sim-lti.prompt.md` |
 | Simulación NL | `flow-sim-nl.prompt.md` |
 | Simulación híbrida/split | `flow-sim-hybrid.prompt.md` |
-| Modelos externos Modelica/OpenModelica/FMU | `flow-sim-modelica.prompt.md` |
+| Modelos externos Modelica/OpenModelica/FMU usados por PyxCybSim | `flow-sim-modelica.prompt.md` |
+| Fuentes CybSim Modelica `.mo` | `cybsim-model-frmgen-review.prompt.md` o `cybsim-model-frmgen-create.prompt.md` |
 | Sweeps/runners | `flow-sweeps.prompt.md` |
 | Study API / `.experimentspec` | `flow-study.prompt.md`; para baseline mínimo usar además `create-experiment-spec-baseline-from-module.prompt.md`; para especificaciones más amplias usar `create-experiment-spec.prompt.md` |
 | Datasets/export | `flow-datasets.prompt.md` |
@@ -1225,6 +1238,8 @@ Validation:
 | Crear baseline mínimo `.experimentspec` desde módulo | `create-experiment-spec-baseline-from-module` + `flow-study` |
 | Crear experimento declarativo | `create-experiment-spec` + flujo dominante (`flow-study`, `flow-datasets`, `flow-metrics-lti`, etc.) |
 | Planificar o implementar modelos externos Modelica/OpenModelica/FMU | `flow-sim-modelica` + `action-plan-roadmap` o `module-extend-python` si hay implementación explícita |
+| Revisar fuente CybSim Modelica frame-based | `cybsim-model-frmgen-review` |
+| Crear fuente CybSim Modelica frame-based | `cybsim-model-frmgen-create` |
 | Crear modelo LTI genérico | `module-create-python` + `flow-create-model-py` + `create-model-lti` |
 | Crear modelo mamilar | `module-create-python` + `flow-create-model-py` + `create-model-lti-mammillary` |
 | Crear modelo PBPK-FLT | `module-create-python` + `flow-create-model-py` + `create-model-lti-pbpk-flt` |

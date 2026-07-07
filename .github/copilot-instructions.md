@@ -415,6 +415,13 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - If a review workflow is active, diagnose across all relevant layers before proposing edits.
 - Prompt files should not duplicate long execution policies. They should refer back to these workspace instructions and to `tools/agent/` canonical commands.
 
+## CybSim Modelica source boundary
+
+- PyxCybSim external Modelica/FMU integration is a read/execution/binding flow: listing Modelica classes, calling OpenModelica/OMPython, exporting or running FMUs, and bridging external outputs into PyxCybSim datasets remain governed by `flow-sim-modelica.prompt.md` and `core/models_mo/`.
+- CybSim Modelica source coding is a separate flow, activated only by `cybsim-*` prompts or an explicit user request to inspect, review, create, edit, or refactor CybSim `.mo` sources.
+- Treat CybSim `.mo`, `package.mo`, and `package.order` files as Modelica/OpenModelica sources, not as PyxCybSim Python, `.modelspec`, or `.experimentspec` artifacts.
+- Do not change PyxCybSim runtime or wrapper code to compensate for invalid CybSim Modelica source, and do not change CybSim Modelica source to compensate for PyxCybSim wrapper/runtime failures.
+
 ## Planning and implementation roadmaps
 
 - When the user explicitly asks for a roadmap, implementation plan, phased plan, technical plan, design plan, next-phase plan, or phase definition, do not start implementation unless implementation is explicitly requested.

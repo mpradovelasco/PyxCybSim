@@ -269,11 +269,27 @@ Reglas:
 - `real-runtime` debe ir precedido por `preflight_runtime.py modelica fmu` o reportar skips de runtime explícitos;
 - los resúmenes de ejecución se guardan bajo `notes/agent-runs/YYYY-MM-DD/`.
 
+### 5.10 Scripts de contexto CybSim Modelica
+
+Existen scripts útiles para contexto de fuentes CybSim fuera de `tools/agent/`:
+
+```text
+scripts/build_cybsim_sources_bundles.py
+scripts/cybsim_list_models.py
+```
+
+`build_cybsim_sources_bundles.py` genera bundles de fuentes `.mo`, `package.mo` y `package.order` bajo `artifacts/cybsim_sources_bundles/`, con bloques `FILE:` reconstruibles y diagnósticos estáticos conservadores. Es relevante para revisar o crear prompts `cybsim-*`.
+
+`cybsim_list_models.py` carga CybSim mediante OpenModelica/OMPython y lista modelos candidatos bajo raíces seleccionadas. No simula, no exporta FMUs y no valida edición de fuentes CybSim.
+
+Todavía no existe un wrapper canónico dedicado bajo `tools/agent/` para edición de fuentes CybSim `.mo`. Hasta que exista, no declarar validación completa de Modelica/OpenModelica para cambios de fuente CybSim; reportar evidencia estática, disponibilidad de runtime y comandos reales si se ejecutan por petición explícita.
+
 ## 6. Matriz de validación recomendada
 
 | Tipo de cambio | Validación mínima |
 |---|---|
-| Solo documentación/prompt | Revisión estática; no requiere tests salvo que toque comandos ejecutables. |
+| Solo documentación/prompt | Revisión estática; confirmar rutas/nombres, referencias con `rg`, `git diff --check`, y que no se modificaron artefactos fuera de alcance. |
+| Prompt system CybSim | Revisión estática; confirmar separación entre `flow-sim-modelica` y `cybsim-*`, presencia de los prompt files, y ausencia de cambios en Python runtime, `.modelspec`, `.experimentspec`, notebooks, FMUs o fuentes CybSim `.mo`. |
 | `.modelspec` | Parse/validate/lower del fichero; si se genera módulo, usar `generate_model_from_spec.py` cuando exista + tests focales. |
 | `.experimentspec` | Parse/validate/model-bound/lower del fichero; ejecución con `run_experiment_spec_file` solo si se pide o se cambia ejecución/datasets/métricas. |
 | Módulo Python puro | `env_check.py` + `run_tests.py --scope sandbox --paths <tests>`. |
@@ -281,6 +297,7 @@ Reglas:
 | Notebook sin runtime externo | `inspect_notebook.py` si procede + `run_notebook.py --clear-first --inplace`. |
 | Notebook con R/PKNCA | `run_notebook.py --preflight r --preflight pknca --clear-first --inplace`. |
 | FMU/OpenModelica | `preflight_runtime.py modelica fmu` + test/notebook focal. |
+| Fuentes CybSim `.mo` futuras | Revisión estática de `.mo`, `package.mo` y `package.order`; refresco/check de bundles si se usan como contexto; cuando exista wrapper dedicado, `loadFile` + `checkModel` + `instantiateModel` del class path objetivo. |
 | Tutoriales externos OpenModelica/FMU | `run_external_tutorials.py --mode fake-first`; para evidencia real, `preflight_runtime.py modelica fmu` + `run_external_tutorials.py --mode real-runtime`. |
 | LLM local/remoto | `preflight_runtime.py llm` + tests `--scope llm` solo si procede. |
 | Configuración de agente | Revisión estática + comando de comprobación mínimo si existe. |
@@ -651,6 +668,20 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
 conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime
 ```
+
+Este flujo valida contratos PyxCybSim de binding/ejecución/datasets con runtimes externos. No es un flujo de edición de fuentes CybSim `.mo`.
+
+### 16.4.1 Revisar o crear fuentes CybSim Modelica
+
+Usar prompts `cybsim-*` cuando la tarea pida revisar, crear, editar o refactorizar fuentes Modelica de CybSim. El contexto preferente son los bundles de:
+
+```text
+artifacts/cybsim_sources_bundles/
+```
+
+Si esos bundles están obsoletos o ausentes, `scripts/build_cybsim_sources_bundles.py` es el script relevante para regenerarlos desde la librería externa. Para trabajo futuro con fuentes CybSim, se recomienda añadir wrappers dedicados bajo `tools/agent/` que ejecuten preflight, `loadFile`, `checkModel`, `instantiateModel` y validación por class path o subárbol de paquete con logs en `notes/agent-runs/YYYY-MM-DD/`.
+
+Hasta que esa capa exista, la validación de fuentes CybSim debe declararse como estática salvo que se hayan ejecutado comandos reales de OpenModelica y se reporten comando, exit code, runtime disponible y log/salida. No reparar fallos de fuente CybSim cambiando wrappers PyxCybSim, ni reparar fallos de wrappers/runtime PyxCybSim cambiando fuentes CybSim.
 
 ### 16.5 Cierre de sesión larga
 

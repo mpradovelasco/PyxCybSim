@@ -38,7 +38,7 @@ EXPERIMENT: MetricsPhaseOne
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 
@@ -99,7 +99,7 @@ EXPERIMENT: MatrixMetricsCore
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: core
 
@@ -380,7 +380,7 @@ EXPERIMENT: TwoCompDepotVCLzMomentsSmoke
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 
@@ -480,7 +480,7 @@ EXPERIMENT: MatrixOnlyMetrics
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: core
 
@@ -1135,7 +1135,7 @@ def test_matrix_lti_metric_adapter_rejects_non_lti_context() -> None:
 
 def test_matrix_lti_metric_adapter_rejects_missing_matrices() -> None:
     from core.models_py.linmodels import LinModel
-    from core.models_py.models.two_comp_depot import nominal_params
+    from models.models_py.two_comp_depot import nominal_params
     from core.scenarios.runners import ResultCase
     from core.scenarios.sweeps import Case
 
@@ -1853,7 +1853,7 @@ EXPERIMENT: MatrixMetricsPopulation
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: core
 
@@ -1957,7 +1957,7 @@ EXPERIMENT: MatrixOnlyPopulation
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: core
 

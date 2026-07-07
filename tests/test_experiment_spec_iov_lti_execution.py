@@ -164,7 +164,7 @@ EXPERIMENT: LTIIOV
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 
@@ -448,7 +448,7 @@ EXPERIMENT: LTIIOVMetricsOnly
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: core
 

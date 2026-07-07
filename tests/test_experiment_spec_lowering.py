@@ -36,7 +36,7 @@ EXPERIMENT: TwoCompDepotLowering
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 
@@ -459,7 +459,7 @@ def test_lowering_does_not_execute_or_compile_or_build_datasets(
 def test_referenced_model_is_imported_only_when_lowering_is_called() -> None:
     code = (
         "import sys; import core.scenarios.experiment_specs as e; "
-        "name='core.models_py.models.two_comp_depot'; "
+        "name='models.models_py.two_comp_depot'; "
         "before=name in sys.modules; "
         f"spec=e.parse_experiment_spec({SPEC_TEXT!r}); "
         "e.lower_experiment_spec(spec); after=name in sys.modules; "
@@ -477,7 +477,7 @@ EXPERIMENT: ResidualLowering
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 
@@ -569,7 +569,7 @@ EXPERIMENT: IOVLowering
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 
@@ -682,7 +682,7 @@ EXPERIMENT: SummaryLowering
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 

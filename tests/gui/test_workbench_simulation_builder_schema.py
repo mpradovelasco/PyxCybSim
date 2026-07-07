@@ -51,7 +51,7 @@ def test_simulation_builder_round_trips_valid_basic_mapping() -> None:
     assert result.summary is not None
     assert result.summary.name == "demo_builder"
     assert result.summary.builder_kind == "basic_simulation"
-    assert result.summary.model_label == "core.models_py.models.two_comp_depot:make_model"
+    assert result.summary.model_label == "models.models_py.two_comp_depot:make_model"
     assert result.summary.output_names == ("Cp",)
     assert result.diagnostics == ()
 
@@ -116,7 +116,7 @@ def _builder_mapping(kind: str = "basic_simulation") -> dict[str, object]:
             "description": "Sandbox source for structural builder validation.",
         },
         "model": {
-            "module": "core.models_py.models.two_comp_depot",
+            "module": "models.models_py.two_comp_depot",
             "factory": "make_model",
         },
         "time": {"start": "0 h", "end": "24 h", "dt": "1 h"},

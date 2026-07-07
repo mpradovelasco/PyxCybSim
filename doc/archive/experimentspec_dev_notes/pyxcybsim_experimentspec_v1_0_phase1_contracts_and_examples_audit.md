@@ -158,7 +158,7 @@ Core syntax:
 
 ```text
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 kind: linear | nonlinear | hybrid
@@ -506,7 +506,7 @@ Recommended compact final set:
 
 | File | Purpose | Features demonstrated | Model | Expected outputs/artifacts | `.py` generation | `.ipynb` generation | Book section |
 |---|---|---|---|---|---|---|---|
-| `01_lti_fixed_dose.experimentspec` | First runnable LTI experiment | `MODEL`, `UNITS`, `TIME`, `INITIAL`, fixed regimens, `STUDY`, `OUTPUTS`, long dataset, profile metrics | `core.models_py.models.two_comp_depot`, extended | outcomes, `observations`, `auc/cmax/tmax` metrics | Required | Required | Getting started; LTI baseline |
+| `01_lti_fixed_dose.experimentspec` | First runnable LTI experiment | `MODEL`, `UNITS`, `TIME`, `INITIAL`, fixed regimens, `STUDY`, `OUTPUTS`, long dataset, profile metrics | `models.models_py.two_comp_depot`, extended | outcomes, `observations`, `auc/cmax/tmax` metrics | Required | Required | Getting started; LTI baseline |
 | `02_lti_population_iov_summary.experimentspec` | Rich LTI accepted semantics in one compact case | Population, covariates, safe parameter expressions, optional dose grid, executable IOV, residual error, summaries | `two_comp_depot`, extended | expanded outcomes, clean/observed dataset, metric artifacts, summary artifacts | Required | Required | Population, IOV, summaries |
 | `03_dynamic_nonlinear_baseline.experimentspec` | Minimal nonlinear dynamic run | `kind: nonlinear`, dynamic runtime, explicit state dataset, optional observable, interpolation | `simple_tmdd_hybrid`, nonlinear | dynamic outcomes, long dataset | Required | Required | Nonlinear/hybrid dynamic execution |
 | `04_dynamic_regimen_population_residual_summary.experimentspec` | Dynamic population and observation layer | Explicit dynamic bolus/infusion or compact dynamic regimen, population, residual error, summary | `simple_tmdd_hybrid`, nonlinear | dynamic outcomes, long dataset with `OBS_VALUE`, summaries | Required | Required | Dynamic population and observation model |

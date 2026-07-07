@@ -5516,8 +5516,8 @@ Unit policy remains conservative:
   same request and bridge path.
 
 The Ryu2022 FMU tutorial section remains a separate FMU/FMPy path and continues
-to use the recursive FMU search root `core/models_mo/models` plus the
-bundled-family convention `core/models_mo/models/fmu/<model_family>/`.
+to use the recursive FMU search root `models/models_mo` plus the
+bundled-family convention `models/models_mo/fmu/<model_family>/`.
 
 #### Phase 22G Metadata and Result Extraction Design Note
 
@@ -7287,7 +7287,7 @@ VERSION: 1.1
 EXTERNAL_MODEL:
   backend: fmu
   model_id: ryu2022
-  fmu_path: core/models_mo/models/fmu/ryu2022/Ryu2022.fmu
+  fmu_path: models/models_mo/fmu/ryu2022/Ryu2022.fmu
 
 EXTERNAL_RUNTIME:
   start_time: 0
@@ -8147,7 +8147,7 @@ as the injected `fmu_runner`. The repository currently contains a candidate
 Ryu2022 FMU artifact:
 
 ```text
-core/models_mo/models/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu
+models/models_mo/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu
 ```
 
 The associated info file lists actual model variables such as:
@@ -12964,7 +12964,7 @@ Direct OpenModelica path:
     -> central.c[lvchems.MD] trajectory plot
 
 FMU path:
-  core/models_mo/models/fmu/Ryu2022/*.fmu
+  models/models_mo/fmu/Ryu2022/*.fmu
     -> FMPyRuntimeBackend
     -> FMUSimulationResult
     -> ExternalSimulationOutcome
@@ -12980,15 +12980,15 @@ primary direct OM path. The low-level `send(...)` examples remain only for
 diagnostic/control use.
 
 The FMU folder audit found the current default recursive FMU search root is
-`core/models_mo/models`, while the default FMU export/output root is
-`core/models_mo/models/fmu`. Bundled/local FMU families should live below:
+`models/models_mo`, while the default FMU export/output root is
+`models/models_mo/fmu`. Bundled/local FMU families should live below:
 
 ```text
-core/models_mo/models/fmu/<model_or_family_id>/
+models/models_mo/fmu/<model_or_family_id>/
 ```
 
 The Ryu2022 artifact is located at
-`core/models_mo/models/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu`.
+`models/models_mo/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu`.
 It is discovered by the existing recursive search helpers and inspected as an
 FMI 2.0 Model Exchange FMU. No FMU files were moved and no config defaults were
 changed.
@@ -15492,15 +15492,15 @@ Implementation note:
   `simulate(...)`, guarded `val(central.c[lvchems.MD], time)` extraction, and a
   compact matplotlib trajectory plot.
 - The same notebook now demonstrates the Ryu2022 FMU path under
-  `core/models_mo/models/fmu/Ryu2022/`, including metadata inspection,
+  `models/models_mo/fmu/Ryu2022/`, including metadata inspection,
   FMPy-backed short simulation, conversion to `ExternalSimulationOutcome`,
   dataset bridge, generic metrics, and a compact matplotlib trajectory plot.
 - `external_fmu_workflow_dataset_metrics_tutorial.ipynb` now plots synthetic
   bridged `OBS` and `SENSOR` trajectories by external `ID`.
 - The current default recursive FMU search root remains
-  `core/models_mo/models`; the FMU family convention remains
-  `core/models_mo/models/fmu/<family>/`; the default FMU output root remains
-  `core/models_mo/models/fmu`.
+  `models/models_mo`; the FMU family convention remains
+  `models/models_mo/fmu/<family>/`; the default FMU output root remains
+  `models/models_mo/fmu`.
 - No production code, config default, FMU file movement, scenario integration,
   `.experimentspec`, PyFMI, legacy notebook compatibility shim, or `CybSim/`
   change was added.
@@ -15633,8 +15633,8 @@ Implemented:
   `ExternalSimulationOutcome -> external_dataset_bridge ->
   external_timeseries_metrics -> matplotlib plot`;
 - the Ryu2022 FMU path remains a separate FMU/FMPy section using the recursive
-  FMU search root `core/models_mo/models` and bundled-family convention
-  `core/models_mo/models/fmu/<model_family>/`.
+  FMU search root `models/models_mo` and bundled-family convention
+  `models/models_mo/fmu/<model_family>/`.
 
 Unit policy:
 
@@ -20506,7 +20506,7 @@ models_mo/models/fmu
 o, en la organización más reciente del paquete, conceptualmente:
 
 ```text
-core/models_mo/models/fmu
+models/models_mo/fmu
 ```
 
 según cómo se resuelva la raíz del proyecto en la versión concreta.

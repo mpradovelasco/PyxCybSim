@@ -663,7 +663,7 @@ Direct OpenModelica path:
     -> central.c[lvchems.MD] trajectory plot
 
 FMU path:
-  core/models_mo/models/fmu/Ryu2022/*.fmu
+  models/models_mo/fmu/Ryu2022/*.fmu
     -> FMPyRuntimeBackend
     -> FMUSimulationResult
     -> ExternalSimulationOutcome
@@ -679,15 +679,15 @@ primary direct OM path. The low-level `send(...)` examples remain only for
 diagnostic/control use.
 
 The FMU folder audit found the current default recursive FMU search root is
-`core/models_mo/models`, while the default FMU export/output root is
-`core/models_mo/models/fmu`. Bundled/local FMU families should live below:
+`models/models_mo`, while the default FMU export/output root is
+`models/models_mo/fmu`. Bundled/local FMU families should live below:
 
 ```text
-core/models_mo/models/fmu/<model_or_family_id>/
+models/models_mo/fmu/<model_or_family_id>/
 ```
 
 The Ryu2022 artifact is located at
-`core/models_mo/models/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu`.
+`models/models_mo/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu`.
 It is discovered by the existing recursive search helpers and inspected as an
 FMI 2.0 Model Exchange FMU. No FMU files were moved and no config defaults were
 changed.

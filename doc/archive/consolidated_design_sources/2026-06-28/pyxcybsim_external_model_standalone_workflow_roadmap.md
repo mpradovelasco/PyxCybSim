@@ -792,15 +792,15 @@ Implementation note:
   `simulate(...)`, guarded `val(central.c[lvchems.MD], time)` extraction, and a
   compact matplotlib trajectory plot.
 - The same notebook now demonstrates the Ryu2022 FMU path under
-  `core/models_mo/models/fmu/Ryu2022/`, including metadata inspection,
+  `models/models_mo/fmu/Ryu2022/`, including metadata inspection,
   FMPy-backed short simulation, conversion to `ExternalSimulationOutcome`,
   dataset bridge, generic metrics, and a compact matplotlib trajectory plot.
 - `external_fmu_workflow_dataset_metrics_tutorial.ipynb` now plots synthetic
   bridged `OBS` and `SENSOR` trajectories by external `ID`.
 - The current default recursive FMU search root remains
-  `core/models_mo/models`; the FMU family convention remains
-  `core/models_mo/models/fmu/<family>/`; the default FMU output root remains
-  `core/models_mo/models/fmu`.
+  `models/models_mo`; the FMU family convention remains
+  `models/models_mo/fmu/<family>/`; the default FMU output root remains
+  `models/models_mo/fmu`.
 - No production code, config default, FMU file movement, scenario integration,
   `.experimentspec`, PyFMI, legacy notebook compatibility shim, or `CybSim/`
   change was added.
@@ -933,8 +933,8 @@ Implemented:
   `ExternalSimulationOutcome -> external_dataset_bridge ->
   external_timeseries_metrics -> matplotlib plot`;
 - the Ryu2022 FMU path remains a separate FMU/FMPy section using the recursive
-  FMU search root `core/models_mo/models` and bundled-family convention
-  `core/models_mo/models/fmu/<model_family>/`.
+  FMU search root `models/models_mo` and bundled-family convention
+  `models/models_mo/fmu/<model_family>/`.
 
 Unit policy:
 

@@ -223,7 +223,7 @@ def test_include_lowering_summary_is_generic_and_robust(
             name="DidacticExample",
             version="1.0",
             model=SimpleNamespace(
-                module="core.models_py.models.example",
+                module="models.models_py.example",
                 factory="make_model",
                 variant="nominal",
                 kind="lti",
@@ -256,7 +256,7 @@ def test_include_lowering_summary_is_generic_and_robust(
     assert "Lowered experiment" in output
     assert "name: DidacticExample" in output
     assert "source version: 1.0" in output
-    assert "module: core.models_py.models.example" in output
+    assert "module: models.models_py.example" in output
     assert "engine: study" in output
     assert "Study plan" in output
     assert "profiles: kind=wide; variables=central, peripheral" in output

@@ -39,7 +39,7 @@
 
 - Before proposing or applying edits, identify the affected architectural layer(s):
   - foundations: units, utilities, LTI/NL/hybrid primitives
-  - declarative model specs: `core/models_py/model_specs/*.modelspec` and `core/models_py/specs/`
+  - declarative model specs: `pyxcybsim/models/models_py/*.modelspec` and `core/models_py/specs/`
   - domain models: concrete hand-written or generated PK/PBPK model definitions
   - scenarios/inputs: dose events, input options, input compilation, preprocessing, grouping
   - declarative experiment specs: `.experimentspec` sources and `core/scenarios/experiment_specs/`

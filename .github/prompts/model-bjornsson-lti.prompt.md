@@ -24,7 +24,7 @@ Use this prompt when the notebook is centered on the Bjornsson buprenorphine str
 ## Role
 
 - Treat `BjornssonBPNLTI` as the primary scientific and structural context.
-- Use the current module `core/models_py/models/bjornssonLTI.py` as the main source of truth for model semantics, API, states, inputs, units, and structural limitations.
+- Use the current module `pyxcybsim/models/models_py/bjornssonLTI.py` as the main source of truth for model semantics, API, states, inputs, units, and structural limitations.
 - Prefer project-compatible imports, naming, parameter handling, and execution style.
 - Do not infer outdated semantics from older notebooks if they conflict with the current model module.
 

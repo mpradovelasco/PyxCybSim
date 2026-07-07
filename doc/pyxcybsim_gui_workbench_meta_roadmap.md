@@ -45,7 +45,7 @@ Repository facts that shape this roadmap:
 - `pyproject.toml` currently discovers only `core*` packages; a GUI package will need explicit packaging decisions.
 - Optional dependencies already exist for `jupyter`, `dev`, `excel`, `llm`, `om`, `fmi`, and `r`; there is no current `gui` optional extra.
 - Canonical validation wrappers exist under `tools/agent/`.
-- Declarative model specs exist under `core/models_py/model_specs/` with generation support through `tools/agent/generate_model_from_spec.py` and `scripts/modelspec_generate.py`.
+- Declarative model specs exist under `models/models_py/` with generation support through `tools/agent/generate_model_from_spec.py` and `scripts/modelspec_generate.py`.
 - Declarative experiment specs exist under `core/scenarios/experiment_specs/` with parser, IR, diagnostics, validation, model binding, lowering, execution, datasets, metrics, summaries, population, IOV, and external support.
 - Internal high-level study and lower-level orchestration layers exist in `core/scenarios/study_api.py`, `study_compile.py`, `runners.py`, `sweeps.py`, `datasets.py`, `input_compiler.py`, and `engines/`.
 - External Modelica/FMU support exists under `core/models_mo/`, including `OMSimulationRequest`, `FMUSimulationRequest`, external runners, dataset/export bridges, PKNCA/NONMEM helpers, and real-driver scaffolding.
@@ -134,7 +134,7 @@ The roadmap touches these layers:
 
 - **tools, documentation, packaging:** `pyproject.toml`, `doc/`, `tools/agent/`, GUI test files.
 - **GUI/application services:** future `gui/pyxcybsim_workbench/services/*`, `viewmodels/*`, `widgets/*`.
-- **declarative model specs:** `core/models_py/model_specs/*.modelspec`, `core/models_py/specs/*`, generation tools.
+- **declarative model specs:** `models/models_py/*.modelspec`, `core/models_py/specs/*`, generation tools.
 - **generated model modules:** derived Python modules produced from `.modelspec`.
 - **declarative experiment specs:** `core/scenarios/experiment_specs/*`, `.experimentspec` sources.
 - **execution engines and runners:** `core/scenarios/engines/*`, `runners.py`, `sweeps.py`, `study_api.py`, `study_compile.py`.
@@ -760,7 +760,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 - Known risks:
   - generated-artifact detection is intentionally conservative and based on adjacent source/path conventions;
-  - model-module generated status is inferred only when a same-stem `.modelspec` exists under `core/models_py/model_specs/`;
+  - model-module generated status is inferred only when a same-stem `.modelspec` exists under `models/models_py/`;
   - Phase 2 must confirm actual parser/diagnostic DTO shapes before wrapping them.
 - Next phase: Phase 2 - Declarative services and diagnostics DTOs.
 
@@ -793,7 +793,7 @@ tests/gui/test_workbench_declarative_services.py
 
 ```text
 core/models_py/specs/*
-core/models_py/model_specs/*.modelspec
+models/models_py/*.modelspec
 core/scenarios/experiment_specs/*
 tests/test_modelspec_generate_cli.py
 tests/test_experiment_spec_*.py
@@ -832,7 +832,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
   - `core/models_py/specs/parser.py`
   - `core/models_py/specs/validator.py`
   - `core/models_py/specs/lowering.py`
-  - `core/models_py/model_specs/two_comp_depot.modelspec`
+  - `models/models_py/two_comp_depot.modelspec`
   - `core/scenarios/experiment_specs/__init__.py`
   - `core/scenarios/experiment_specs/diagnostics.py`
   - `core/scenarios/experiment_specs/ir.py`
@@ -1345,8 +1345,8 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
   - `gui/pyxcybsim_workbench/viewmodels/diagnostics.py`
   - `gui/pyxcybsim_workbench/widgets/source_editor.py`
   - `gui/pyxcybsim_workbench/widgets/__init__.py`
-  - `core/models_py/model_specs/two_comp_depot.modelspec`
-  - `core/models_py/model_specs/simple_tmdd_hybrid.modelspec`
+  - `models/models_py/two_comp_depot.modelspec`
+  - `models/models_py/simple_tmdd_hybrid.modelspec`
   - `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`
   - representative model-spec and experiment-spec parser/validator tests
   - `tests/gui/test_workbench_declarative_services.py`
@@ -1464,8 +1464,8 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
   - `gui/pyxcybsim_workbench/viewmodels/__init__.py`
   - `gui/pyxcybsim_workbench/widgets/source_editor.py`
   - `gui/pyxcybsim_workbench/widgets/__init__.py`
-  - `core/models_py/model_specs/two_comp_depot.modelspec`
-  - `core/models_py/model_specs/simple_tmdd_hybrid.modelspec`
+  - `models/models_py/two_comp_depot.modelspec`
+  - `models/models_py/simple_tmdd_hybrid.modelspec`
   - `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`
   - model-spec and experiment-spec parser section definitions
   - `tests/gui/test_workbench_declarative_creation.py`
@@ -1706,8 +1706,8 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
   - `tools/agent/generate_model_from_spec.py`
   - `scripts/modelspec_generate.py`
   - `core/models_py/specs/codegen.py`
-  - `core/models_py/model_specs/two_comp_depot.modelspec`
-  - `core/models_py/model_specs/simple_tmdd_hybrid.modelspec`
+  - `models/models_py/two_comp_depot.modelspec`
+  - `models/models_py/simple_tmdd_hybrid.modelspec`
   - `gui/pyxcybsim_workbench/services/__init__.py`
   - `gui/pyxcybsim_workbench/services/artifact_registry.py`
   - `gui/pyxcybsim_workbench/services/modelspec_service.py`
@@ -1734,7 +1734,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
   - `plan_model_generation` performs source preflight, reuses Phase 2 `.modelspec` analysis, and delegates codegen preflight to `scripts.modelspec_generate` with `--dry-run true`;
   - `generate_model_from_spec` writes only after an explicit service call and blocks existing generated modules unless `overwrite=True`;
   - tests write generated modules only under temporary `output_dir` folders, not into repository model packages;
-  - the implementation follows the actual generator contract: generated model modules are written under `core/models_py/models/` by default, even where older roadmap wording mentioned `core/models_py/specs/`;
+  - the implementation follows the actual generator contract: generated model modules are written under `models/models_py/` by default, even where older roadmap wording mentioned `core/models_py/specs/`;
   - source-editor plans now expose minimal generation metadata for `.modelspec` sources and generated-origin metadata for protected generated modules.
 - Preserved contracts:
   - `.modelspec` remains the authoritative editable source;

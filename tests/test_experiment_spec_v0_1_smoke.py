@@ -21,7 +21,7 @@ EXPERIMENT: TwoCompDepotV1Smoke
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 
@@ -130,7 +130,7 @@ def test_canonical_v1_0_smoke_example_exercises_full_pipeline() -> None:
 
     spec = parse_experiment_spec(text, source_name="v1_smoke.experimentspec")
 
-    assert spec.model.module == "core.models_py.models.two_comp_depot"
+    assert spec.model.module == "models.models_py.two_comp_depot"
     assert spec.model.factory == "make_model"
     assert spec.model.variant == "extended"
     assert tuple(regimen.name for regimen in spec.regimens) == (

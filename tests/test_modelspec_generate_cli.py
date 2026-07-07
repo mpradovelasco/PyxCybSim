@@ -1,7 +1,7 @@
 """CLI regression tests for scripts/modelspec_generate.py.
 
 These tests exercise the user-facing .modelspec generation command. They avoid
-writing into core/models_py/models by using a temporary output directory.
+writing into models/models_py by using a temporary output directory.
 """
 
 from __future__ import annotations

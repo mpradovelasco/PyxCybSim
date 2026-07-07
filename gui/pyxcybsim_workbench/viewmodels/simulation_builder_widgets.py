@@ -78,7 +78,7 @@ def draft_internal_simulation_builder_source(
             "description": "Workbench internal builder draft.",
         },
         "model": {
-            "module": "core.models_py.models.two_comp_depot",
+            "module": "models.models_py.two_comp_depot",
             "factory": "make_model",
         },
         "time": {"start": 0.0, "end": 24.0, "dt": 1.0},

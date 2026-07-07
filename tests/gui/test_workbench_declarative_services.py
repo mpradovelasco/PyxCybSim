@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_modelspec_service_summarizes_valid_linear_spec() -> None:
-    result = analyze_model_spec_file(ROOT / "core/models_py/model_specs/two_comp_depot.modelspec")
+    result = analyze_model_spec_file(ROOT / "models/models_py/two_comp_depot.modelspec")
 
     assert result.ok
     assert result.spec is not None
@@ -66,7 +66,7 @@ def test_experimentspec_service_summarizes_static_valid_spec() -> None:
     assert result.summary is not None
     assert result.summary.name
     assert result.summary.version == "1.0"
-    assert result.summary.model_module == "core.models_py.models.two_comp_depot"
+    assert result.summary.model_module == "models.models_py.two_comp_depot"
     assert result.summary.dataset_names
     assert result.diagnostics == ()
 
@@ -86,7 +86,7 @@ def test_experimentspec_service_can_run_model_bound_validation_when_requested() 
 def test_experimentspec_service_reports_static_validation_diagnostics() -> None:
     fixture = ROOT / "experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec"
     text = fixture.read_text(encoding="utf-8").replace(
-        "module: core.models_py.models.two_comp_depot",
+        "module: models.models_py.two_comp_depot",
         "module: 123.not_a_module",
     )
 
@@ -125,6 +125,6 @@ def test_declarative_creation_service_drafts_valid_experimentspec() -> None:
     assert draft.analysis is not None
     assert draft.analysis.summary is not None
     assert draft.analysis.summary.name == "DraftExperiment"
-    assert draft.analysis.summary.model_module == "core.models_py.models.two_comp_depot"
+    assert draft.analysis.summary.model_module == "models.models_py.two_comp_depot"
     assert draft.analysis.model_binding_report is not None
     assert "DATASETS:" in draft.text

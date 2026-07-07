@@ -236,7 +236,7 @@ Example:
 
 ```text
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 ```
@@ -707,7 +707,7 @@ EXPERIMENT: TwoCompDepotDoseGrid
 VERSION: 0.1
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 

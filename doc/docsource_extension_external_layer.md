@@ -446,7 +446,7 @@ Proposed outline:
    - How PyxCybSim exports FMUs from loaded CybSim/OpenModelica classes through `core/models_mo/export_fmu.py`.
    - How the CLI loads `CybSim/package.mo`, lists candidate non-partial Modelica models, and calls `OpenModelica.Scripting.buildModelFMU`.
    - The supported FMU interface modes: Model Exchange (`--type me`), Co-Simulation (`--type cs`), and combined ME+CS (`--type me_cs`) where OpenModelica supports it.
-   - The default FMI version (`--version 2.0`), output root (`core/models_mo/models/fmu`, overridable through `FMU_OUT_DIR`), and model selection through `--model` or `CYBSIM_MODEL`.
+   - The default FMI version (`--version 2.0`), output root (`models/models_mo/fmu`, overridable through `FMU_OUT_DIR`), and model selection through `--model` or `CYBSIM_MODEL`.
    - The VS Code task entry points in `.vscode/tasks.json`: `FMU: List models (prompt roots)`, `FMU: Export (prompt model, ME)`, `FMU: Export (prompt model, CS)`, and `FMU: Export (env CYBSIM_MODEL, ME)`.
    - The operational difference between generating an FMU artifact and executing it later through `FMUSimulationRequest`/`FMPyRuntimeBackend`.
 5. Direct OpenModelica route.

@@ -68,7 +68,7 @@ def main() -> int:
         default=None,
         help=(
             "Optional output directory. If omitted, the selected codegen default "
-            "is used, currently core/models_py/models."
+            "is used, currently models/models_py."
         ),
     )
     args = parser.parse_args()
@@ -89,6 +89,7 @@ def main() -> int:
             output_dir=args.output_dir,
             module_name=None,  # Derive from MODEL in the .modelspec.
             overwrite=overwrite,
+            source_path=spec_path,
         )
     elif isinstance(spec, NonlinearModelSpec):
         kind = "nonlinear"
@@ -97,6 +98,7 @@ def main() -> int:
             output_dir=args.output_dir,
             module_name=None,  # Derive from MODEL in the .modelspec.
             overwrite=overwrite,
+            source_path=spec_path,
         )
     else:
         raise TypeError(f"Unsupported parsed model specification type: {type(spec)!r}")

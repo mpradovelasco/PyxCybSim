@@ -43,7 +43,7 @@ def test_import_specs_remains_lightweight_after_consolidation():
 
 
 def test_common_modules_process_persisted_linear_and_hybrid_specs():
-    specs_dir = Path(__file__).resolve().parents[1] / "core" / "models_py" / "model_specs"
+    specs_dir = Path(__file__).resolve().parents[1] / "pyxcybsim" / "models" / "models_py"
     linear = parse_model_spec_file(specs_dir / "two_comp_depot.modelspec")
     hybrid = parse_model_spec_file(specs_dir / "simple_tmdd_hybrid.modelspec")
 
@@ -56,8 +56,8 @@ def test_common_modules_process_persisted_linear_and_hybrid_specs():
 
 
 def test_existing_generated_linear_and_hybrid_modules_import_and_build():
-    linear = importlib.import_module("core.models_py.models.two_comp_depot")
-    hybrid = importlib.import_module("core.models_py.models.simple_tmdd_hybrid")
+    linear = importlib.import_module("models.models_py.two_comp_depot")
+    hybrid = importlib.import_module("models.models_py.simple_tmdd_hybrid")
 
     linear_system = linear.make_model().build()
     nonlinear_system = hybrid.make_model().build()
@@ -67,3 +67,11 @@ def test_existing_generated_linear_and_hybrid_modules_import_and_build():
     assert callable(nonlinear_system.rhs_user)
     assert hybrid_system.mats.K.shape == (3, 3)
     assert callable(hybrid_system.g)
+
+
+def test_legacy_model_import_path_is_transitional_alias():
+    legacy_name = "core.models_py." "models.two_comp_depot"
+    current = importlib.import_module("models.models_py.two_comp_depot")
+    legacy = importlib.import_module(legacy_name)
+
+    assert legacy is current

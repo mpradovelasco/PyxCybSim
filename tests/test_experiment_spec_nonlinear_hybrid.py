@@ -33,7 +33,7 @@ EXPERIMENT: StraubeV04
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: {factory}
 {kind_line}UNITS:
 time: h
@@ -209,7 +209,7 @@ EXPERIMENT: SimpleTMDDNonlinearExecution
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.simple_tmdd_hybrid
+module: models.models_py.simple_tmdd_hybrid
 factory: make_model
 kind: nonlinear
 
@@ -298,7 +298,7 @@ EXPERIMENT: StraubeHybridExecution
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model_hybrid
 kind: hybrid
 
@@ -722,7 +722,7 @@ EXPERIMENT: NonlinearMetricsOnly
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 
@@ -3743,7 +3743,7 @@ EXPERIMENT: LinearV04
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: core
 kind: linear

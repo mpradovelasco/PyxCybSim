@@ -86,7 +86,7 @@ EXPERIMENT: SimpleTMDDIOV
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.simple_tmdd_hybrid
+module: models.models_py.simple_tmdd_hybrid
 factory: make_model
 kind: nonlinear
 
@@ -281,7 +281,7 @@ EXPERIMENT: LTIIOVGuard
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 

@@ -47,7 +47,7 @@
       "id": "modelSpecPath",
       "type": "promptString",
       "description": "Declarative model spec path relative to workspace",
-      "default": "core/models_py/model_specs/two_comp_depot.modelspec"
+      "default": "pyxcybsim/models/models_py/two_comp_depot.modelspec"
     },
     {
       "id": "generatedModelOverwrite",

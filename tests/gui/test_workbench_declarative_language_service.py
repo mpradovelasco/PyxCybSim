@@ -124,7 +124,7 @@ def test_diagnostics_delegate_to_modelspec_parser_without_invented_column() -> N
 def test_diagnostics_delegate_to_experimentspec_validator_with_positions() -> None:
     draft = draft_experiment_spec()
     text = draft.text.replace(
-        "module: core.models_py.models.two_comp_depot",
+        "module: models.models_py.two_comp_depot",
         "module: 123.not_a_module",
     )
 

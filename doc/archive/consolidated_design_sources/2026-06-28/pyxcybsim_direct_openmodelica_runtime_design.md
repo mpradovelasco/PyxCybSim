@@ -921,8 +921,8 @@ Unit policy remains conservative:
   same request and bridge path.
 
 The Ryu2022 FMU tutorial section remains a separate FMU/FMPy path and continues
-to use the recursive FMU search root `core/models_mo/models` plus the
-bundled-family convention `core/models_mo/models/fmu/<model_family>/`.
+to use the recursive FMU search root `models/models_mo` plus the
+bundled-family convention `models/models_mo/fmu/<model_family>/`.
 
 ## Phase 22G Metadata and Result Extraction Design Note
 

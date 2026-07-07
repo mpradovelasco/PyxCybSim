@@ -34,7 +34,7 @@ EXPERIMENT: TwoCompDepotPopulationSketch
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 
@@ -397,7 +397,7 @@ def test_model_bound_population_rejects_unknown_parameter_target_with_contract_c
 
     assert any(
         "Population parameter target 'CLX'" in message
-        and "core.models_py.models.two_comp_depot" in message
+        and "models.models_py.two_comp_depot" in message
         and "make_model" in message
         and "extended" in message
         and "Available parameters include" in message

@@ -136,8 +136,8 @@ DEFAULT_EXCLUDES = (
     "**/experiments/archive/**",
     "experiments/**/results/**",
     "**/experiments/**/results/**",
-    "core/models_mo/models/fmu/**",
-    "**/core/models_mo/models/fmu/**",
+    "models/models_mo/fmu/**",
+    "**/models/models_mo/fmu/**",
     # Large/generated binary and rendered artifacts.
     "*.ipynb",
     "**/*.ipynb",
@@ -261,9 +261,10 @@ def make_bundle_specs(
         BundleSpec(
             name="01_core_models_and_foundations",
             description=(
-                "Foundations and native Python model layer: public API, configuration, "
-                "units, model primitives, declarative .modelspec tooling, generated "
-                "or domain model modules, and model templates."
+                "Foundations and native Python runtime infrastructure: public API, "
+                "configuration, units, model primitives, declarative .modelspec "
+                "tooling, plus project-owned native model artifacts under "
+                "models/models_py."
             ),
             include_globs=(
                 "core/__init__.py",
@@ -277,9 +278,10 @@ def make_bundle_specs(
                 "core/models_py/linoperators.py",
                 "core/models_py/lin2cmp.py",
                 "core/models_py/lin3cmp.py",
-                "core/models_py/model_specs/*.modelspec",
+                "models/models_py/*.modelspec",
                 "core/models_py/specs/*.py",
-                "core/models_py/models/*.py",
+                "models/models_py/*.py",
+                "models/models_py/templates/*.py",
             ),
             exclude_globs=DEFAULT_EXCLUDES,
         ),
@@ -322,16 +324,29 @@ def make_bundle_specs(
     ]
 
     if include_models_mo:
+        modelica_excludes = tuple(
+            pattern
+            for pattern in DEFAULT_EXCLUDES
+            if "models/models_mo/fmu" not in pattern
+        )
         specs.append(
             BundleSpec(
                 name="04_external_modelica_fmu_optional",
                 description=(
-                    "Optional external Modelica/FMU infrastructure kept separate "
-                    "from native Python simulation layers."
+                    "Optional external Modelica/FMU runtime infrastructure under "
+                    "core/models_mo and project-owned external model artifacts under "
+                    "models/models_mo."
                 ),
-                include_globs=("core/models_mo/*.py",),
-                exclude_globs=DEFAULT_EXCLUDES,
-                source_suffixes=(".py",),
+                include_globs=(
+                    "core/models_mo/*.py",
+                    "models/models_mo/**/*.json",
+                    "models/models_mo/**/*.html",
+                    "models/models_mo/**/*.log",
+                    "models/models_mo/**/*.libs",
+                    "models/models_mo/**/*.makefile",
+                ),
+                exclude_globs=modelica_excludes,
+                source_suffixes=(".py", ".json", ".html", ".log", ".libs", ".makefile"),
             )
         )
 

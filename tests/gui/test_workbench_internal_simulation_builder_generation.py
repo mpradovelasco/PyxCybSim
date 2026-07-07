@@ -131,7 +131,7 @@ def _builder_mapping(kind: str = "basic_simulation") -> dict[str, object]:
         "name": "demo_builder",
         "source": {"artifact_role": "simulation_builder"},
         "model": {
-            "module": "core.models_py.models.two_comp_depot",
+            "module": "models.models_py.two_comp_depot",
             "factory": "make_model",
         },
         "time": {"start": 0.0, "end": 24.0, "dt": 1.0},

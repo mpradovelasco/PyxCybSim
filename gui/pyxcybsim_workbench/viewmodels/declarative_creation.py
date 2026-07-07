@@ -66,7 +66,7 @@ class ExperimentSpecDraftFields:
 
     experiment_name: str = "DraftExperiment"
     version: str = "1.0"
-    model_module: str = "core.models_py.models.two_comp_depot"
+    model_module: str = "models.models_py.two_comp_depot"
     model_factory: str = "make_model"
     model_variant: str = "extended"
     model_kind: str = "linear"

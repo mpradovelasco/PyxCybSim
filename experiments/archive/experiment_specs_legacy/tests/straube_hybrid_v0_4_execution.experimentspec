@@ -2,7 +2,7 @@ EXPERIMENT: StraubeHybridV04Execution
 VERSION: 0.4
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model_hybrid
 kind: hybrid
 

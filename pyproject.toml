@@ -84,7 +84,18 @@ include-package-data = true
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["core*", "gui*"]
+include = ["core*", "gui*", "models*"]
+
+[tool.setuptools.package-data]
+"models.models_py" = ["*.modelspec"]
+"models.models_mo" = [
+  "fmu/**/*.fmu",
+  "fmu/**/*.html",
+  "fmu/**/*.json",
+  "fmu/**/*.libs",
+  "fmu/**/*.log",
+  "fmu/**/*.makefile",
+]
 
 [tool.ruff]
 target-version = "py312"

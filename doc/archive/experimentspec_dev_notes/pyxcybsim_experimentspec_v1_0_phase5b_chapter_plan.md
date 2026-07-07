@@ -399,7 +399,7 @@ Recommended subsection sequence:
 1. Source file identity
    - `EXPERIMENT: LTIFixedDoseDatasets`
    - `VERSION: 1.0`
-   - `MODEL: core.models_py.models.two_comp_depot`
+   - `MODEL: models.models_py.two_comp_depot`
    - `kind: linear`
 2. Numerical frame
    - Units: `time: h`, `amount: mg`, `concentration: mg/L`.

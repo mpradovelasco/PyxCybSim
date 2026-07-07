@@ -30,7 +30,7 @@ EXPERIMENT: TwoCompDepotDoseGrid
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 
@@ -120,7 +120,7 @@ def test_parse_canonical_v1_0_example() -> None:
         "canonical.experimentspec",
     )
     assert (spec.model.module, spec.model.factory, spec.model.variant) == (
-        "core.models_py.models.two_comp_depot",
+        "models.models_py.two_comp_depot",
         "make_model",
         "extended",
     )
@@ -169,7 +169,7 @@ EXPERIMENT: DynamicRegimenBlocks
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.simple_tmdd_hybrid
+module: models.models_py.simple_tmdd_hybrid
 factory: make_model
 kind: nonlinear
 
@@ -327,7 +327,7 @@ EXPERIMENT: DynamicInputConstant
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.simple_tmdd_hybrid
+module: models.models_py.simple_tmdd_hybrid
 factory: make_model
 kind: nonlinear
 
@@ -379,7 +379,7 @@ EXPERIMENT: DynamicInputPiecewise
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.simple_tmdd_hybrid
+module: models.models_py.simple_tmdd_hybrid
 factory: make_model
 kind: nonlinear
 
@@ -1138,7 +1138,7 @@ EXPERIMENT: V10FullContractSyntax
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.simple_tmdd_hybrid
+module: models.models_py.simple_tmdd_hybrid
 factory: make_model
 kind: nonlinear
 

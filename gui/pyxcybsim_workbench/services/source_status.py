@@ -100,20 +100,40 @@ def classify_source_status(path: Path, *, project_root: Path | None = None) -> S
 
 
 def _model_spec_for_module(path: Path, *, project_root: Path | None) -> Path | None:
-    parts = tuple(part.lower() for part in path.parts)
-    if len(parts) < 3 or "models" not in parts:
-        return None
     if project_root is not None:
-        return Path(project_root) / "core" / "models_py" / "model_specs" / f"{path.stem}.modelspec"
+        try:
+            relative = path.resolve().relative_to(Path(project_root).resolve())
+        except ValueError:
+            relative = path
+        parts = tuple(part.lower() for part in relative.parts)
+        if len(parts) >= 4 and parts[:3] == ("pyxcybsim", "models", "models_py"):
+            return (
+                Path(project_root)
+                / "pyxcybsim"
+                / "models"
+                / "models_py"
+                / f"{path.stem}.modelspec"
+            )
+        return None
+
+    parts = tuple(part.lower() for part in path.parts)
+    if len(parts) < 4:
+        return None
 
     try:
-        models_index = parts.index("models")
+        pyxcybsim_index = parts.index("pyxcybsim")
     except ValueError:
         return None
-    prefix = Path(*path.parts[:models_index])
+    if tuple(parts[pyxcybsim_index : pyxcybsim_index + 3]) != (
+        "pyxcybsim",
+        "models",
+        "models_py",
+    ):
+        return None
+    prefix = Path(*path.parts[: pyxcybsim_index + 3])
     if path.is_absolute() and not str(prefix):
         return None
-    return prefix / "model_specs" / f"{path.stem}.modelspec"
+    return prefix / f"{path.stem}.modelspec"
 
 
 def _has_generated_python_header(path: Path) -> bool:

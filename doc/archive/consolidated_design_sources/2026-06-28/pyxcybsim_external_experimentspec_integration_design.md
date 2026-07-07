@@ -137,7 +137,7 @@ VERSION: 1.1
 EXTERNAL_MODEL:
   backend: fmu
   model_id: ryu2022
-  fmu_path: core/models_mo/models/fmu/ryu2022/Ryu2022.fmu
+  fmu_path: models/models_mo/fmu/ryu2022/Ryu2022.fmu
 
 EXTERNAL_RUNTIME:
   start_time: 0

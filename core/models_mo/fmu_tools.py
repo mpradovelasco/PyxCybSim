@@ -2,12 +2,12 @@
 FMU utilities for CybSim / Modelica-derived models.
 
 Location / conventions (project-relative):
-- This module is stored in: <project_root>/core/models_mo/fmu_tools.py
-- FMUs are stored under:    <project_root>/core/models_mo/models/**/*.fmu
-  e.g. <project_root>/core/models_mo/models/fmu/ryu2022/<...>/model.fmu
+- Runtime infrastructure is stored in: <project_root>/core/models_mo/
+- FMUs are stored under: <project_root>/models/models_mo/**/*.fmu
+  e.g. <project_root>/models/models_mo/fmu/ryu2022/<...>/model.fmu
 
 Main capabilities:
-- Discover FMUs recursively under core/models_mo/models/
+- Discover FMUs recursively under models/models_mo/
 - Inspect modelDescription.xml (variables, inputs/outputs/parameters, FMI type)
 - Simulate FMUs using FMPy for both:
   - ME (Model Exchange): external solver (default CVode via FMPy)
@@ -46,7 +46,7 @@ PreferInterface = Literal["auto", "me", "cs"]
 
 
 def default_fmu_root() -> Path:
-    """Return default FMU root folder: <project_root>/core/models_mo/models."""
+    """Return default FMU root folder: <project_root>/models/models_mo."""
     return fmu_models_root()
 
 
@@ -76,7 +76,7 @@ def find_fmus(
     pattern: str = "*.fmu",
 ) -> List[Path]:
     """
-    Recursively list FMU files under `root` (default: core/models_mo/models).
+    Recursively list FMU files under `root` (default: models/models_mo).
 
     Returns a sorted list of Paths.
     """

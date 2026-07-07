@@ -113,7 +113,7 @@ def _is_model_python_path(path: Path, *, project_root: Path | None) -> bool:
     except ValueError:
         relative = path
     parts = tuple(part.lower() for part in relative.parts)
-    return len(parts) >= 4 and parts[:3] == ("core", "models_py", "models")
+    return len(parts) >= 4 and parts[:3] == ("pyxcybsim", "models", "models_py")
 
 
 def _target_from_source(

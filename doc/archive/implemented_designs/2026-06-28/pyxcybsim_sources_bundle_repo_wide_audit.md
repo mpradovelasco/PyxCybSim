@@ -118,7 +118,7 @@ suffix coverage. New or reinforced exclusions include:
 - `.agents/**`
 - `.virtual_documents/**`
 - `experiments/**/results/**`
-- `core/models_mo/models/fmu/**`
+- `models/models_mo/fmu/**`
 - `*.ipynb`
 - `*.pdf`
 - `*.png`

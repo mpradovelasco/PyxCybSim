@@ -35,7 +35,7 @@ _LAZY_SUBMODULES = {
     "hybridmodels": "core.models_py.hybridmodels",
     "linmodels": "core.models_py.linmodels",
     "linoperators": "core.models_py.linoperators",
-    "models": "core.models_py.models",
+    "models": "core.models_py." "models",
     "nolinmodels": "core.models_py.nolinmodels",
     "specs": "core.models_py.specs",
 }

@@ -38,7 +38,7 @@ When a user asks for a roadmap, phased implementation plan, technical plan, next
 
 PyxCybSim has two declarative source families:
 
-- model specifications: `core/models_py/model_specs/*.modelspec` with implementation under `core/models_py/specs/`;
+- model specifications: `models/models_py/*.modelspec` with implementation under `core/models_py/specs/`;
 - experiment specifications: `.experimentspec` sources lowered through `core/scenarios/experiment_specs/`.
 
 Treat these files as source declarations, not Python. Do not repair generated or lowered artifacts when the declaration, parser, validator, lowering layer, or binding layer is the root cause.

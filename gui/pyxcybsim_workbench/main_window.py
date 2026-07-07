@@ -2598,7 +2598,7 @@ def _project_tree_watch_directories(
     candidates = (
         root,
         root / "experiments",
-        root / "core" / "models_py" / "model_specs",
+        root / "pyxcybsim" / "models" / "models_py",
         root / ".pyxcybsim",
     )
     directories = []

@@ -54,7 +54,7 @@ def cybsim_package_mo(override: str | Path | None = None) -> Path:
 
 def default_fmu_models_root() -> Path:
     """Return the repository-local FMU models/artifacts root."""
-    return Path(__file__).resolve().parent / "models"
+    return PROJECT_ROOT / "models" / "models_mo"
 
 
 def fmu_models_root(override: str | Path | None = None) -> Path:

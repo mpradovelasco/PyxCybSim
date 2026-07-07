@@ -148,7 +148,7 @@ as the injected `fmu_runner`. The repository currently contains a candidate
 Ryu2022 FMU artifact:
 
 ```text
-core/models_mo/models/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu
+models/models_mo/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu
 ```
 
 The associated info file lists actual model variables such as:

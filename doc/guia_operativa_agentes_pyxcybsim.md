@@ -238,12 +238,12 @@ Después repetir la comprobación de origen de importación.
 Es el wrapper operativo para generar módulos Python derivados de `.modelspec`:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/generate_model_from_spec.py core/models_py/model_specs/<model>.modelspec --overwrite
+conda run --no-capture-output -n om_env python tools/agent/generate_model_from_spec.py models/models_py/<model>.modelspec --overwrite
 ```
 
 Reglas:
 
-- usarlo para `.modelspec` -> `core/models_py/models/*.py` cuando se solicite generación;
+- usarlo para `.modelspec` -> `models/models_py/*.py` cuando se solicite generación;
 - no editar módulos generados a mano si la fuente de verdad es el `.modelspec`;
 - validar después con tests focales de parser/validator/lowering/codegen o import/build del modelo generado;
 - no usarlo para `.experimentspec`: todavía no hay script equivalente de generación de experimentos.
@@ -574,7 +574,7 @@ Usar:
 Si se solicita el módulo Python derivado y el wrapper existe:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/generate_model_from_spec.py core/models_py/model_specs/<model>.modelspec --overwrite
+conda run --no-capture-output -n om_env python tools/agent/generate_model_from_spec.py models/models_py/<model>.modelspec --overwrite
 ```
 
 Después validar con tests focales de `tests/test_model_spec_*` o import/build del modelo generado.

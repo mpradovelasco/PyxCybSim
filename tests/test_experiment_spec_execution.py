@@ -28,7 +28,7 @@ EXPERIMENT: TwoCompFixedDoseExecution
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 
@@ -419,7 +419,7 @@ EXPERIMENT: ResidualExecutionGuard
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 
@@ -526,7 +526,7 @@ EXPERIMENT: ObservedSummary
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 
@@ -639,7 +639,7 @@ EXPERIMENT: IOVExecutionGuard
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 
@@ -706,7 +706,7 @@ EXPERIMENT: SummaryExecutionGuard
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 

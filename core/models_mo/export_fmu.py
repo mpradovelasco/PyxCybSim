@@ -38,7 +38,7 @@ Configuration via environment variables
 - CYBSIM_MODEL   : default model name if --model is omitted
 - CYBSIM_ROOTS   : default roots string if --roots is omitted (space/comma/semicolon separated)
 - CYBSIM_LIB     : path to CybSim library folder containing package.mo (defaults to repo ./CybSim)
-- FMU_OUT_DIR    : output directory (default: "core/models_mo/models/fmu")
+- FMU_OUT_DIR    : output directory (default: "models/models_mo/fmu")
 - FMU_TYPE       : "me" or "cs" (default: "me")
 - FMU_VERSION    : FMI version string (default: "2.0")
 - FMU_SUFFIX     : optional suffix appended to FMU filename
@@ -184,7 +184,10 @@ def main() -> int:
     parser.add_argument(
         "--out",
         default=str(fmu_output_root()),
-        help="Output directory (relative to workspace or absolute). Default: core/models_mo/models/fmu",
+        help=(
+            "Output directory (relative to workspace or absolute). "
+            "Default: models/models_mo/fmu"
+        ),
     )
     parser.add_argument("--type", default=os.environ.get("FMU_TYPE", "me"), choices=["me", "cs", "me_cs"])
     parser.add_argument("--version", default=os.environ.get("FMU_VERSION", "2.0"))

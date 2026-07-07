@@ -299,7 +299,7 @@ Validation:
 conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths <test file>
 ```
 
-**Cuándo combinarlo con `create-model-*`:** si el módulo nuevo es un modelo científico concreto, por ejemplo `core/models_py/models/newModel.py`.
+**Cuándo combinarlo con `create-model-*`:** si el módulo nuevo es un modelo científico concreto, por ejemplo `models/models_py/newModel.py`.
 
 ---
 
@@ -583,7 +583,7 @@ Editable files:
 - experiments/ModelChecks/MyModel_eval.ipynb
 
 Context files:
-- core/models_py/models/myModel.py
+- models/models_py/myModel.py
 
 Task:
 Create an executable technical evaluation notebook for myModel.
@@ -1417,8 +1417,8 @@ Editable files:
 - experiments/tutorial/<example>.experimentspec
 
 Context files:
-- core/models_py/models/<model>.py
-- core/models_py/model_specs/<model>.modelspec, if the model is generated
+- models/models_py/<model>.py
+- models/models_py/<model>.modelspec, if the model is generated
 
 Task:
 Create a declarative in-silico experiment specification.
@@ -1442,8 +1442,8 @@ Editable files:
 - experiments/experiment_specs/<baseline>.experimentspec
 
 Context files:
-- core/models_py/models/<model>.py
-- core/models_py/model_specs/<model>.modelspec, if the model is generated
+- models/models_py/<model>.py
+- models/models_py/<model>.modelspec, if the model is generated
 
 Task:
 Create the smallest valid declarative baseline for this model.

@@ -128,7 +128,7 @@ Bind an existing Python model module and factory:
 
 ```text
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: pyxcybsim.models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 kind: linear

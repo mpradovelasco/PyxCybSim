@@ -242,7 +242,7 @@ EXPERIMENT: V10FullContractValidation
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.simple_tmdd_hybrid
+module: models.models_py.simple_tmdd_hybrid
 factory: make_model
 kind: nonlinear
 

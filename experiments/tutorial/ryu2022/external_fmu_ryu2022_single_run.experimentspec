@@ -4,7 +4,7 @@ VERSION: 1.1
 EXTERNAL_MODEL:
   backend = fmu
   model_id = ryu2022_fullmod_fmu
-  fmu_path = core/models_mo/models/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu
+  fmu_path = models/models_mo/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu
 
 EXTERNAL_RUNTIME:
   start_time = 0

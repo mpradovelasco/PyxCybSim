@@ -8,7 +8,7 @@ model modules.
 
 Normal workflow
 ---------------
-    python scripts/modelspec_generate.py core/models_py/model_specs/two_comp_depot.modelspec
+    python scripts/modelspec_generate.py models/models_py/two_comp_depot.modelspec
 
 Useful options
 --------------
@@ -440,7 +440,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "Optional output directory. Use an empty string to keep the codegen default, "
-            "currently core/models_py/models."
+            "currently models/models_py."
         ),
     )
     parser.add_argument(

@@ -40,7 +40,7 @@ EXPERIMENT: TwoCompDepotBoundValidation
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.two_comp_depot
+module: models.models_py.two_comp_depot
 factory: make_model
 variant: extended
 
@@ -378,7 +378,7 @@ def test_resolve_model_contract_preserves_known_extended_contract() -> None:
     contract = resolve_model_contract(_valid_spec())
 
     assert isinstance(contract, ResolvedModelContract)
-    assert contract.module == "core.models_py.models.two_comp_depot"
+    assert contract.module == "models.models_py.two_comp_depot"
     assert contract.factory == "make_model"
     assert contract.variant == "extended"
     assert contract.model_name == "TwoCompDepot"
@@ -408,7 +408,7 @@ EXPERIMENT: ResidualBinding
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 
@@ -543,7 +543,7 @@ EXPERIMENT: IOVBinding
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 
@@ -644,7 +644,7 @@ EXPERIMENT: SummaryBinding
 VERSION: 1.0
 
 MODEL:
-module: core.models_py.models.straubeNL
+module: models.models_py.straubeNL
 factory: make_model
 kind: nonlinear
 
@@ -829,7 +829,7 @@ def test_summary_model_bound_accepts_known_metric_summary() -> None:
     [
         (ModelRefDecl("missing.experiment.model", "make_model", "extended"), "Could not import"),
         (
-            ModelRefDecl("core.models_py.models.two_comp_depot", "missing_factory", "extended"),
+            ModelRefDecl("models.models_py.two_comp_depot", "missing_factory", "extended"),
             "was not found",
         ),
     ],
@@ -1058,7 +1058,7 @@ def test_resolve_model_contract_raises_with_diagnostics_on_resolution_error() ->
 def test_referenced_model_modules_are_not_imported_by_package_import() -> None:
     code = (
         "import sys; import core.scenarios.experiment_specs; "
-        "forbidden=('core.models_py.models.two_comp_depot','core.models_py.specs'); "
+        "forbidden=('models.models_py.two_comp_depot','core.models_py.specs'); "
         "raise SystemExit(1 if any(any(name.startswith(p) for p in forbidden) "
         "for name in sys.modules) else 0)"
     )

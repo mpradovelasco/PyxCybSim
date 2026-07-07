@@ -601,7 +601,7 @@ models_mo/models/fmu
 o, en la organización más reciente del paquete, conceptualmente:
 
 ```text
-core/models_mo/models/fmu
+models/models_mo/fmu
 ```
 
 según cómo se resuelva la raíz del proyecto en la versión concreta.

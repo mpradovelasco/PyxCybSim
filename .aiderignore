@@ -28,7 +28,7 @@
 *.rar
 
 # Generated outputs / heavy data
-sim_output/
+generated_outputs/
 data/
 outputs/
 results/

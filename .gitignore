@@ -30,7 +30,7 @@ venv/
 # Project-generated outputs
 # ========================================================
 
-/experiments/sim_output
+/experiments/generated_outputs
 /artifacts/txt
 /artifacts/sources_bundles
 /artifacts/cybsim_sources_bundles

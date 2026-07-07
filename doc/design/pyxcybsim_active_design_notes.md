@@ -2050,7 +2050,7 @@ It builds two `OMInputTrajectory` objects, writes `modelica_text` files, maps
 overrides, runs `run_om_external_batch(...)`, and plots `y` under:
 
 ```text
-experiments/sim_output/direct_om_combitimetable_wrapper_demo/combitimetable_wrapper_y.png
+experiments/generated_outputs/direct_om/direct_om_combitimetable_wrapper_demo/combitimetable_wrapper_y.png
 ```
 
 The local Phase 2C smoke passed with:
@@ -2094,7 +2094,7 @@ interval:   0 to 86400 s with 100 intervals
 Successful runs write a plot to:
 
 ```text
-experiments/sim_output/direct_om_bicmpk_dose_override_demo/central_MD_dose_override.png
+experiments/generated_outputs/direct_om/direct_om_bicmpk_dose_override_demo/central_MD_dose_override.png
 ```
 
 The output directory is ignored by Git. The demo prints `RESULT=PASSED` or a
@@ -4095,7 +4095,7 @@ which represents effective dose values 375 and 750 for this model's operation
 block. Successful runs plot both `central_MD` curves under:
 
 ```text
-experiments/sim_output/direct_om_bicmpk_dose_override_demo/
+experiments/generated_outputs/direct_om/direct_om_bicmpk_dose_override_demo/
 ```
 
 This is deliberately classified as `real direct OM scalar override smoke`.
@@ -11146,7 +11146,7 @@ Implemented scope:
   returns data, plots `central.c[lvchems.MD]` with an explicit diagnostic note;
 - simulates `0..86400 s` with 100 intervals;
 - plots both curves under
-  `experiments/sim_output/direct_om_bicmpk_dose_override_demo/`;
+  `experiments/generated_outputs/direct_om/direct_om_bicmpk_dose_override_demo/`;
 - returns documented skips when OMPython/OpenModelica, `CybSim/package.mo`, the
   target class, or requested names are unavailable.
 
@@ -14605,7 +14605,7 @@ script-based tutorial for the explicit external FMU path:
 `ExternalCaseSpec -> run_fmu_external_case -> ExternalSimulationOutcome ->
 long/wide DataFrames -> export -> reload -> consistency checks`. The script
 uses the stable Python APIs from Phases 7--10, writes generated artifacts under
-`experiments/sim_output/external_fmu_roundtrip_demo`, and skips gracefully when
+`experiments/generated_outputs/fmu/external_fmu_roundtrip_demo`, and skips gracefully when
 FMPy or a local FMU artifact is unavailable. It does not update notebooks,
 preserve legacy notebook APIs, or integrate with `core.scenarios.datasets`,
 study execution, `.experimentspec`, PyFMI, or PKNCA/NONMEM workflows.

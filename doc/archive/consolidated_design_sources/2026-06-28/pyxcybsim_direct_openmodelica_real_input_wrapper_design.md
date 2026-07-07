@@ -527,7 +527,7 @@ which represents effective dose values 375 and 750 for this model's operation
 block. Successful runs plot both `central_MD` curves under:
 
 ```text
-experiments/sim_output/direct_om_bicmpk_dose_override_demo/
+experiments/generated_outputs/direct_om/direct_om_bicmpk_dose_override_demo/
 ```
 
 This is deliberately classified as `real direct OM scalar override smoke`.

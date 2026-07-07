@@ -35,7 +35,13 @@ from core.models_mo.fmu_runtime import inspect_fmu_xml
 from core.models_mo.fmu_tools import find_fmus
 
 
-DEFAULT_OUTPUT_DIR = project_root() / "experiments" / "sim_output" / "external_fmu_roundtrip_demo"
+DEFAULT_OUTPUT_DIR = (
+    project_root()
+    / "experiments"
+    / "generated_outputs"
+    / "fmu"
+    / "external_fmu_roundtrip_demo"
+)
 
 
 @dataclass(frozen=True)

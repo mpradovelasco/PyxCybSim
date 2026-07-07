@@ -24,7 +24,7 @@ from core.config.paths import PROJECT_ROOT
 from core.config.paths import CYBSIM_DIR
 
 # Carpeta de salida
-output_dir = PROJECT_ROOT / "experiments" / "sim_output"
+output_dir = PROJECT_ROOT / "experiments" / "generated_outputs"
 os.makedirs(output_dir, exist_ok=True)
 print(f"Folder created: {output_dir}")
 

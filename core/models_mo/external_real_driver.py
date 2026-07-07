@@ -306,7 +306,11 @@ def _resolve_working_directory(
     output_root = (
         Path(options.output_dir).expanduser().resolve()
         if options.output_dir is not None
-        else project_root() / "experiments" / "sim_output" / options.output_dir_name
+        else project_root()
+        / "experiments"
+        / "generated_outputs"
+        / "direct_om"
+        / options.output_dir_name
     )
     return output_root / "om_work"
 

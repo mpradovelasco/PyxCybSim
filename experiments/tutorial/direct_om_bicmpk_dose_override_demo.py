@@ -55,7 +55,11 @@ DOSE_CASES: tuple[tuple[str, float, float], ...] = (
     ("dose_10x75", 10.0 * 75.0, 0.5),
 )
 DEFAULT_OUTPUT_DIR = (
-    project_root() / "experiments" / "sim_output" / "direct_om_bicmpk_dose_override_demo"
+    project_root()
+    / "experiments"
+    / "generated_outputs"
+    / "direct_om"
+    / "direct_om_bicmpk_dose_override_demo"
 )
 DEMO_CLASSIFICATION = "real direct OM scalar override smoke"
 TUTORIAL_PATH = "scalar parameter override"

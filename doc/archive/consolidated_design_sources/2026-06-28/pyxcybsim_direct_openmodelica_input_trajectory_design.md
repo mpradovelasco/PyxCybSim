@@ -65,7 +65,7 @@ It builds two `OMInputTrajectory` objects, writes `modelica_text` files, maps
 overrides, runs `run_om_external_batch(...)`, and plots `y` under:
 
 ```text
-experiments/sim_output/direct_om_combitimetable_wrapper_demo/combitimetable_wrapper_y.png
+experiments/generated_outputs/direct_om/direct_om_combitimetable_wrapper_demo/combitimetable_wrapper_y.png
 ```
 
 The local Phase 2C smoke passed with:
@@ -109,7 +109,7 @@ interval:   0 to 86400 s with 100 intervals
 Successful runs write a plot to:
 
 ```text
-experiments/sim_output/direct_om_bicmpk_dose_override_demo/central_MD_dose_override.png
+experiments/generated_outputs/direct_om/direct_om_bicmpk_dose_override_demo/central_MD_dose_override.png
 ```
 
 The output directory is ignored by Git. The demo prints `RESULT=PASSED` or a

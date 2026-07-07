@@ -157,7 +157,7 @@ The roadmap has been aligned with these repository anchors:
 |---|---|---|---|
 | Declarative experiment specs | `experiments/tutorial/*.experimentspec`, parser/IR/validator/lowering under `core/scenarios/experiment_specs/` | generated scaffold `.py` runners | Edit source specs or generator, not generated scaffolds, unless the phase explicitly regenerates them. |
 | External runtime helper layer | `core/models_mo/external_real_driver.py` after Phase 1 | runtime reports and local result files | Keep optional runtime imports lazy and runner injection explicit. |
-| User-owned real drivers | `experiments/tutorial/*_real_demo.py` | local runtime outputs under `experiments/sim_output/` | Generated once by template tooling; not overwritten by default. |
+| User-owned real drivers | `experiments/tutorial/*_real_demo.py` | local runtime outputs under `experiments/generated_outputs/` | Generated once by template tooling; not overwritten by default. |
 | Notebook generation tooling | `scripts/experimentspec_py_to_notebook.py` | `experiments/tutorial/*_real_demo.ipynb` | Generator must not import or execute drivers. Notebook edits must be notebook-aware if performed manually. |
 | Tutorial validation tooling | `tools/agent/run_external_tutorials.py` and focused tests | logs under `notes/agent-runs/YYYY-MM-DD/` | Keep fake-first and real-runtime evidence separate. |
 | Book/documentation | `DocSources/chapters/10_modelica_integration.tex`, `DocSources/chapters/11_experimentspec_dsl.tex` | `DocSources/main.pdf`, LaTeX auxiliaries | Update only after executable tutorial contracts stabilize; compile using the local LaTeX prompt route. |
@@ -1210,7 +1210,7 @@ tools/agent/run_external_tutorials.py
 - `external_*_single_run.py` files are generated scaffolds and must be reproducible from `scripts/experimentspec_generate.py`.
 - `external_*_real_demo.py` files are user-owned drivers; if overwritten from a template in this phase, the completion note must say so explicitly.
 - `external_*_real_demo.ipynb` files are generated notebook starting points and must not encode scientific semantics absent from the source spec/driver.
-- Local runtime outputs under `experiments/sim_output/` are derived artifacts and should not be required for static or sandbox validation.
+- Local runtime outputs under `experiments/generated_outputs/` are derived artifacts and should not be required for static or sandbox validation.
 
 ### Validation
 

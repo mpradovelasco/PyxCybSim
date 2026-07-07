@@ -410,7 +410,7 @@ script-based tutorial for the explicit external FMU path:
 `ExternalCaseSpec -> run_fmu_external_case -> ExternalSimulationOutcome ->
 long/wide DataFrames -> export -> reload -> consistency checks`. The script
 uses the stable Python APIs from Phases 7--10, writes generated artifacts under
-`experiments/sim_output/external_fmu_roundtrip_demo`, and skips gracefully when
+`experiments/generated_outputs/fmu/external_fmu_roundtrip_demo`, and skips gracefully when
 FMPy or a local FMU artifact is unavailable. It does not update notebooks,
 preserve legacy notebook APIs, or integrate with `core.scenarios.datasets`,
 study execution, `.experimentspec`, PyFMI, or PKNCA/NONMEM workflows.

@@ -66,7 +66,8 @@ RUNTIME_SMOKE_REL_TOL = 1e-6
 DEFAULT_OUTPUT_DIR = (
     project_root()
     / "experiments"
-    / "sim_output"
+    / "generated_outputs"
+    / "direct_om"
     / "external_expression_input_trajectory_wrapper_demo"
 )
 

@@ -60,7 +60,8 @@ RUNTIME_RELATIVE_TOLERANCE = 1e-8
 DEFAULT_OUTPUT_DIR = (
     project_root()
     / "experiments"
-    / "sim_output"
+    / "generated_outputs"
+    / "direct_om"
     / "direct_om_reviewed_expression_wrapper_binding_demo"
 )
 X9_REPORT_FILENAME = "x9_equivalence_report.json"

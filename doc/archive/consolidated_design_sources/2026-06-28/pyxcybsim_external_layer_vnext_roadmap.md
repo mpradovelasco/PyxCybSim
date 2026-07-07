@@ -304,7 +304,7 @@ Implemented scope:
   returns data, plots `central.c[lvchems.MD]` with an explicit diagnostic note;
 - simulates `0..86400 s` with 100 intervals;
 - plots both curves under
-  `experiments/sim_output/direct_om_bicmpk_dose_override_demo/`;
+  `experiments/generated_outputs/direct_om/direct_om_bicmpk_dose_override_demo/`;
 - returns documented skips when OMPython/OpenModelica, `CybSim/package.mo`, the
   target class, or requested names are unavailable.
 

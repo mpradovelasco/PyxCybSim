@@ -2032,7 +2032,7 @@ Generated/ignored validation artifacts:
 
 ```text
 notes/agent-runs/2026-06-26/
-experiments/sim_output/
+experiments/generated_outputs/
 ```
 
 These paths are ignored by `.gitignore` and are validation outputs, not source.

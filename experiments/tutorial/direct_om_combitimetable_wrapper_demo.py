@@ -49,7 +49,11 @@ CASE_VALUES: tuple[tuple[str, tuple[float, ...]], ...] = (
     ("table_high", (0.0, 2.0, 2.0, 1.0, 1.0)),
 )
 DEFAULT_OUTPUT_DIR = (
-    project_root() / "experiments" / "sim_output" / "direct_om_combitimetable_wrapper_demo"
+    project_root()
+    / "experiments"
+    / "generated_outputs"
+    / "direct_om"
+    / "direct_om_combitimetable_wrapper_demo"
 )
 DEMO_CLASSIFICATION = "real direct OM CombiTimeTable input trajectory smoke"
 TUTORIAL_PATH = "explicit wrapper/table dynamic input"

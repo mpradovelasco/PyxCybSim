@@ -17,7 +17,7 @@ The local operational route is documented in:
 Selected route:
 
 ```text
-Direct MiKTeX command-line compilation from DocSources/
+Direct MiKTeX command-line compilation from book/
 ```
 
 Tool paths used:
@@ -37,7 +37,7 @@ WinEdt.exe:   C:\Program Files\WinEdt Team\WinEdt 11\WinEdt.exe
 Commands were run from:
 
 ```text
-DocSources/
+book/
 ```
 
 Final command sequence:
@@ -65,7 +65,7 @@ Biber completed successfully. No package installation was requested.
 Generated artifact:
 
 ```text
-DocSources/main.pdf
+book/main.pdf
 ```
 
 Final PDF details:
@@ -76,14 +76,14 @@ Size:  2,410,091 bytes
        approximately 2.298 MiB
 ```
 
-`DocSources/` is ignored by Git, so the generated PDF and other build artifacts do not necessarily appear in ordinary `git status --short` output.
+`book/` is ignored by Git, so the generated PDF and other build artifacts do not necessarily appear in ordinary `git status --short` output.
 
 ## 5. Fixed warning classes verified absent
 
 The final log was searched for the fatal and fixed warning classes:
 
 ```powershell
-rg -n "LaTeX Error|Package .* Error|Emergency stop|Fatal error|undefined references|multiply-defined labels|Token not allowed in a PDF string|Package fvextra Warning|Package csquotes Warning|float specifier changed" DocSources/main.log
+rg -n "LaTeX Error|Package .* Error|Emergency stop|Fatal error|undefined references|multiply-defined labels|Token not allowed in a PDF string|Package fvextra Warning|Package csquotes Warning|float specifier changed" book/main.log
 ```
 
 Result:
@@ -129,7 +129,7 @@ The remaining overfull hbox is minor:
 It is associated with a filename/path table cell in:
 
 ```text
-DocSources/chapters/03_building_and_simulation_of_models.tex
+book/chapters/03_building_and_simulation_of_models.tex
 ```
 
 This is accepted for V1.0 because further improvement would require local table/path presentation tuning rather than correcting a book-source error.
@@ -153,35 +153,35 @@ Python eXperiments for CybSim
 Remaining `PKMetrics` / `PK Metrics` / `pkmetrics` hits were searched with:
 
 ```powershell
-rg -n "PKMetrics|PK Metrics|pkmetrics|PKMetric|pkmetric" DocSources README.md doc --glob "!doc/archive/**"
+rg -n "PKMetrics|PK Metrics|pkmetrics|PKMetric|pkmetric" book README.md doc --glob "!doc/archive/**"
 ```
 
 Remaining hits are classified as follows:
 
 ```text
-DocSources/chapters/08_pk_metrics.tex
+book/chapters/08_pk_metrics.tex
   Scientific "PK metrics" topic and internal labels/refs; intentionally retained.
 
-DocSources/chapters/00_introduction.tex
+book/chapters/00_introduction.tex
   Figure filenames/labels and visible PK metrics topic wording; intentionally retained.
 
-DocSources/chapters/02_software_architecture.tex
-DocSources/chapters/04_simulation_engines.tex
+book/chapters/02_software_architecture.tex
+book/chapters/04_simulation_engines.tex
   Internal figure filenames, labels, or references; intentionally retained to avoid label/file churn.
 
-DocSources/chapters/05_parametric_and_mc_studies.tex
+book/chapters/05_parametric_and_mc_studies.tex
   Code/API marker `_pkmetrics_preprocessed`; intentionally retained as technical content.
 
-DocSources/references.bib
+book/references.bib
   Citation key `PKMetricsRepo`; key retained for citation stability. Visible title text was already updated.
 
-DocSources/main.aux
-DocSources/main.log
+book/main.aux
+book/main.log
   Generated build artifacts.
 
-DocSources/PKMetricsDesign_User.prj
-DocSources/PKMetricsDesign_User.prj.bak
-DocSources/Estructura/ChatGPT-BookPKMetrics.md
+book/PKMetricsDesign_User.prj
+book/PKMetricsDesign_User.prj.bak
+book/Estructura/ChatGPT-BookPKMetrics.md
   Historical/project planning or provenance files.
 
 doc/guia_operativa_agentes_pyxcybsim.md
@@ -198,10 +198,10 @@ No active visible stale project-name string requiring a phase 5L.5 edit was foun
 Phase 5L.2 synchronized the rendered figure assets used by the book:
 
 ```text
-DocSources/figures/pkmetrics_workflow.svg
-DocSources/figures/pkmetrics_workflow.png
-DocSources/figures/pkmetrics_architecture.svg
-DocSources/figures/pkmetrics_architecture.png
+book/figures/pkmetrics_workflow.svg
+book/figures/pkmetrics_workflow.png
+book/figures/pkmetrics_architecture.svg
+book/figures/pkmetrics_architecture.png
 ```
 
 The book uses the rendered PNG assets. The SVG sources and PNG outputs were aligned so visible stale `PKMetrics` text in those figures is no longer present where the public project name should be shown.
@@ -213,7 +213,7 @@ The historical `pkmetrics_*` filenames remain unchanged intentionally.
 The `.experimentspec` chapter is:
 
 ```text
-DocSources/chapters/11_experimentspec_dsl.tex
+book/chapters/11_experimentspec_dsl.tex
 ```
 
 Phase 5L.1 normalized repeated explicit text `minted` blocks by using the book's listing conventions, including the generic text-listing wrapper introduced for non-Python `.experimentspec`, CLI, grammar, and text snippets. Python snippets continue to use Python-highlighted listing environments.
@@ -244,7 +244,7 @@ doc/archive/experimentspec_dev_notes/
 The stale path/version search was:
 
 ```powershell
-rg -n "experiments[/\\]experiment_specs|doc[/\\]pyxcybsim_experimentspec_|ExperimentSpec_Architecture_doc|EXPERIMENTSPEC_V0_1_IMPLEMENTATION_PLAN|VERSION:\s*0\.|V0\.1|V0\.2|V0\.3|V0\.4" DocSources README.md doc --glob "!doc/archive/**"
+rg -n "experiments[/\\]experiment_specs|doc[/\\]pyxcybsim_experimentspec_|ExperimentSpec_Architecture_doc|EXPERIMENTSPEC_V0_1_IMPLEMENTATION_PLAN|VERSION:\s*0\.|V0\.1|V0\.2|V0\.3|V0\.4" book README.md doc --glob "!doc/archive/**"
 ```
 
 Remaining hits are audit/provenance records, generated build artifacts, or `.modelspec VERSION: 0.1` examples outside this `.experimentspec` stabilization scope. No active public `.experimentspec` V0.x source reference requiring a phase 5L.5 edit was found.
@@ -254,8 +254,8 @@ Remaining hits are audit/provenance records, generated build artifacts, or `.mod
 This closure phase did not modify:
 
 ```text
-DocSources/**/*.tex
-DocSources/figures/**
+book/**/*.tex
+book/figures/**
 README.md
 core/**
 scripts/**
@@ -309,7 +309,7 @@ That warning is external to the repository and was not modified.
 Final compile:
 
 ```powershell
-cd DocSources
+cd book
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
@@ -325,7 +325,7 @@ Results:
 Post-compile warning check:
 
 ```powershell
-rg -n "LaTeX Error|Package .* Error|Emergency stop|Fatal error|undefined references|multiply-defined labels|Token not allowed in a PDF string|Package fvextra Warning|Package csquotes Warning|float specifier changed" DocSources/main.log
+rg -n "LaTeX Error|Package .* Error|Emergency stop|Fatal error|undefined references|multiply-defined labels|Token not allowed in a PDF string|Package fvextra Warning|Package csquotes Warning|float specifier changed" book/main.log
 ```
 
 Result:

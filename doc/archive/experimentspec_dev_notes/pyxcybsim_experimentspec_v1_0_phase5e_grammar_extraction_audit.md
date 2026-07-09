@@ -863,11 +863,11 @@ Recommended presentation:
 
 ## 12. Recommended next phase
 
-The next phase should write Appendix B into `DocSources/chapters/11_experimentspec_dsl.tex` using this audit as the source. No parser, validator, lowering, execution, model, test, tutorial, or notebook changes are required.
+The next phase should write Appendix B into `book/chapters/11_experimentspec_dsl.tex` using this audit as the source. No parser, validator, lowering, execution, model, test, tutorial, or notebook changes are required.
 
 Recommended scope for that writing phase:
 
 - Add the chapter-local Appendix B only.
 - Keep Appendix A unchanged except for cross-references if necessary.
-- Do not compile the full book until integration into `DocSources/main.tex`.
+- Do not compile the full book until integration into `book/main.tex`.
 - If compilation is later performed, use the local LaTeX operational prompt and remember that the book uses `biblatex`/`biber` and `minted`.

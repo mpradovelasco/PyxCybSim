@@ -31,7 +31,7 @@ The active tutorial workflow is:
 The authoritative V1.0 sources for future maintenance are the implementation
 under `core/scenarios/experiment_specs/`, the active examples under
 `experiments/tutorial/`, the book chapter
-`DocSources/chapters/11_experimentspec_dsl.tex`, and this handoff report.
+`book/chapters/11_experimentspec_dsl.tex`, and this handoff report.
 
 ## 2. Final scope
 
@@ -313,7 +313,7 @@ Generator contract:
 ## 7. Final supported contracts
 
 This section summarizes the final V1.0 contracts. The book chapter
-`DocSources/chapters/11_experimentspec_dsl.tex` is the detailed user-facing
+`book/chapters/11_experimentspec_dsl.tex` is the detailed user-facing
 reference and should be preferred over duplicating syntax details here.
 
 ### Population
@@ -466,7 +466,7 @@ The V1.0 `.experimentspec` chapter has been written, integrated, compiled, and
 polished:
 
 ```text
-DocSources/chapters/11_experimentspec_dsl.tex
+book/chapters/11_experimentspec_dsl.tex
 ```
 
 The chapter includes:
@@ -492,10 +492,10 @@ doc/pyxcybsim_book_v1_0_phase5l5_final_compile_report.md
 Final book status from that report:
 
 ```text
-DocSources/main.pdf
+book/main.pdf
 Pages: 292
 Size:  2,410,091 bytes
-Compile route: direct MiKTeX CLI from DocSources/
+Compile route: direct MiKTeX CLI from book/
 pdflatex/biber/pdflatex/pdflatex exit codes: 0, 0, 0, 0
 ```
 
@@ -513,7 +513,7 @@ Accepted limitations at closure:
 - `latexmk` is not selected on this machine because MiKTeX cannot find Perl;
 - `.github/prompts/latex-operational-local.prompt.md` is machine-specific and
   ignored by Git;
-- `DocSources/` is ignored by Git, so generated book artifacts may not appear in
+- `book/` is ignored by Git, so generated book artifacts may not appear in
   ordinary `git status --short`;
 - some internal filenames, test filenames, labels, and archived notes retain
   historical names for provenance.
@@ -582,7 +582,7 @@ Tutorial examples:
   experiments/tutorial/
 
 Book chapter:
-  DocSources/chapters/11_experimentspec_dsl.tex
+  book/chapters/11_experimentspec_dsl.tex
 
 Handoff report:
   doc/pyxcybsim_experimentspec_v1_0_handoff_report.md

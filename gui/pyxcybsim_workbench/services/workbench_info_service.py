@@ -88,10 +88,10 @@ def build_environment_info(project_root: str | Path | None = None) -> tuple[str,
 
 
 def build_help_sections(project_root: str | Path | None = None) -> tuple[HelpSection, ...]:
-    """Build a help skeleton from the LaTeX book structure in `DocSources`."""
+    """Build a help skeleton from the LaTeX book structure in `book`."""
 
     root = Path(project_root or Path.cwd()).resolve()
-    main_path = root / "DocSources" / "main.tex"
+    main_path = root / "book" / "main.tex"
     try:
         main_text = main_path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
@@ -100,7 +100,7 @@ def build_help_sections(project_root: str | Path | None = None) -> tuple[HelpSec
     for include in re.findall(r"\\input\{([^}]+)\}", main_text):
         if not include.startswith("chapters/"):
             continue
-        chapter_path = (root / "DocSources" / f"{include}.tex").resolve()
+        chapter_path = (root / "book" / f"{include}.tex").resolve()
         try:
             text = chapter_path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
@@ -123,7 +123,7 @@ def format_help_skeleton(sections: tuple[HelpSection, ...]) -> str:
     if not sections:
         return (
             "PyxCybSim Workbench Help\n\n"
-            "The book source structure was not found under DocSources."
+            "The book source structure was not found under book."
         )
     lines = [
         "PyxCybSim Workbench Help",

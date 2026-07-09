@@ -124,12 +124,12 @@ DEFAULT_EXCLUDES = (
     "normalize_notebooks.py",
     # Book/documentation sources and historical archives are intentionally not
     # part of the active implementation/test/tooling source bundles.
-    "DocSources/**",
-    "**/DocSources/**",
+    "book/**",
+    "**/book/**",
     "doc/**",
     "**/doc/**",
-    "DocSources/_minted*/**",
-    "**/DocSources/_minted*/**",
+    "book/_minted*/**",
+    "**/book/_minted*/**",
     "doc/archive/**",
     "**/doc/archive/**",
     "experiments/archive/**",

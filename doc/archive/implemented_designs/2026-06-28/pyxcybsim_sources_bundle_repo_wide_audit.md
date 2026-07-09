@@ -10,7 +10,7 @@ preserving PyxCybSim runtime behavior and scientific semantics.
 Active source bundles are now intended for implementation, tests, examples,
 tooling, and agent workflows. They intentionally do not include:
 
-- `DocSources/**`
+- `book/**`
 - `doc/**`
 - `doc/archive/**`
 
@@ -107,7 +107,7 @@ Fresh default generation no longer emits `99_unassigned`.
 The default exclusion policy was expanded before adding broader per-bundle
 suffix coverage. New or reinforced exclusions include:
 
-- `DocSources/**`
+- `book/**`
 - `doc/**`
 - `doc/archive/**`
 - `experiments/archive/**`
@@ -127,7 +127,7 @@ suffix coverage. New or reinforced exclusions include:
 - `*.svg`
 - `*.xlsx`
 - `*.fmu`
-- `DocSources/_minted*/**`
+- `book/_minted*/**`
 
 Existing cache/build exclusions remain in place, including `__pycache__/`,
 `.pytest_cache/`, `.ruff_cache/`, `.mypy_cache/`, `.ipynb_checkpoints/`,
@@ -143,7 +143,7 @@ Temporary default generation:
 - Bundle count: 16
 - `99_unassigned`: not emitted
 - `doc/**`: absent
-- `DocSources/**`: absent
+- `book/**`: absent
 - archives/caches/notebooks/FMUs/binaries/results: absent
 
 Temporary generation with `--include-modelica --include-llm`:

@@ -3668,7 +3668,7 @@ Manual validation follow-up on 2026-07-03:
 - Implemented About / Environment / Help:
   - `Help > About PyxCybSim Workbench` is enabled and shows a branded dialog with the Workbench icon, software name, `pyproject.toml` description/version/date, author `Manuel Prado-Velasco`, contact `mpradov@us.es`, and professional free-software release-preparation wording;
   - `Help > Environment Info` is enabled and reports project root, Python executable/version, platform, Conda/virtual-env hints, PyxCybSim version, Workbench config paths, and PySide6 version;
-  - `Help > Workbench Help` is enabled and shows a professional initial skeleton derived from `DocSources/main.tex` and chapter/section headings under `DocSources/chapters`.
+  - `Help > Workbench Help` is enabled and shows a professional initial skeleton derived from `book/main.tex` and chapter/section headings under `book/chapters`.
 - Implemented standard file classification:
   - added `r_source`, `spreadsheet`, `data_file`, `document`, `image`, and `text_file` artifact kinds;
   - `.R` / `.Rmd` are classified as editable standard source files;
@@ -3682,8 +3682,8 @@ Manual validation follow-up on 2026-07-03:
   - `.github/prompts/action-execute-roadmap-phases.prompt.md`;
   - this backlog;
   - `pyproject.toml`;
-  - `DocSources/main.tex`;
-  - `DocSources/chapters/12_pyxcybsim_workbench.tex`;
+  - `book/main.tex`;
+  - `book/chapters/12_pyxcybsim_workbench.tex`;
   - `gui/pyxcybsim_workbench/resources/styles/light.qss`;
   - `gui/pyxcybsim_workbench/resources/styles/dark.qss`;
   - `gui/pyxcybsim_workbench/services/workbench_config_service.py`;

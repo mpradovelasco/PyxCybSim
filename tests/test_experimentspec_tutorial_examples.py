@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TUTORIAL_DIR = ROOT / "experiments" / "tutorial"
 SPECCHAP_DIR = TUTORIAL_DIR / "specchap"
 LATEX_CHAPTERS = (
-    ROOT / "DocSources" / "chapters" / "10_modelica_integration.tex",
-    ROOT / "DocSources" / "chapters" / "11_experimentspec_dsl.tex",
+    ROOT / "book" / "chapters" / "10_modelica_integration.tex",
+    ROOT / "book" / "chapters" / "11_experimentspec_dsl.tex",
 )
 
 EXAMPLES = (

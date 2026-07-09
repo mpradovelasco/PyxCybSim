@@ -148,7 +148,7 @@ The roadmap has been aligned with these repository anchors:
 - current FMU real driver: `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.py`;
 - current external tutorial specs/scaffolds under `experiments/tutorial/`;
 - current test anchors under `tests/test_external_*`, `tests/test_experiment_spec_external_*`, `tests/test_experimentspec_*`, and `tests/test_external_tutorial_validation_tool.py`;
-- book source root: `DocSources/`, with `DocSources/chapters/10_modelica_integration.tex` and `DocSources/chapters/11_experimentspec_dsl.tex`;
+- book source root: `book/`, with `book/chapters/10_modelica_integration.tex` and `book/chapters/11_experimentspec_dsl.tex`;
 - local LaTeX route, if a book phase is executed: `.github/prompts/latex-operational-local.prompt.md`.
 
 ### 2.6 Affected layers and source-of-truth map
@@ -160,7 +160,7 @@ The roadmap has been aligned with these repository anchors:
 | User-owned real drivers | `experiments/tutorial/*_real_demo.py` | local runtime outputs under `experiments/generated_outputs/` | Generated once by template tooling; not overwritten by default. |
 | Notebook generation tooling | `scripts/experimentspec_py_to_notebook.py` | `experiments/tutorial/*_real_demo.ipynb` | Generator must not import or execute drivers. Notebook edits must be notebook-aware if performed manually. |
 | Tutorial validation tooling | `tools/agent/run_external_tutorials.py` and focused tests | logs under `notes/agent-runs/YYYY-MM-DD/` | Keep fake-first and real-runtime evidence separate. |
-| Book/documentation | `DocSources/chapters/10_modelica_integration.tex`, `DocSources/chapters/11_experimentspec_dsl.tex` | `DocSources/main.pdf`, LaTeX auxiliaries | Update only after executable tutorial contracts stabilize; compile using the local LaTeX prompt route. |
+| Book/documentation | `book/chapters/10_modelica_integration.tex`, `book/chapters/11_experimentspec_dsl.tex` | `book/main.pdf`, LaTeX auxiliaries | Update only after executable tutorial contracts stabilize; compile using the local LaTeX prompt route. |
 
 ### 2.7 Global phase gates
 
@@ -258,7 +258,7 @@ Fake-first tutorials prove parser/lowering/binding/dataset/export contracts with
 | 5 | Completed | Regenerate/validate external tutorial drivers and notebooks | `experiments/tutorial` |
 | 6 | Completed | Update external tutorial validation tooling and tutorial inventory | `tools/agent` + tests |
 | 7 | Completed | Update book tutorial artifacts and external examples | `experiments/tutorial` + notebooks |
-| 8 | Ready to implement | Update LaTeX book chapters and compile book | `DocSources` / `Docsources` |
+| 8 | Ready to implement | Update LaTeX book chapters and compile book | `book` / `book` |
 | 9 | Planned | Final full-scope validation and handoff report | tests/docs/release |
 
 ---
@@ -1622,7 +1622,7 @@ external_expression_input_trajectory_wrapper_demo.py
 
 In scope:
 
-- audit tutorial paths referenced by `DocSources/chapters/10_modelica_integration.tex` and `DocSources/chapters/11_experimentspec_dsl.tex`;
+- audit tutorial paths referenced by `book/chapters/10_modelica_integration.tex` and `book/chapters/11_experimentspec_dsl.tex`;
 - ensure checked-in tutorial files match the source-to-generated-artifact workflow;
 - update tutorial notebooks only via the generator or notebook-aware tooling;
 - remove or document stale references in tests and tutorial inventory.
@@ -1652,8 +1652,8 @@ Only edit a tutorial `.experimentspec` if it is the true source of an artifact m
 ### Read-only context files
 
 ```text
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 scripts/experimentspec_generate.py
 scripts/experimentspec_generate_real_driver.py
 scripts/experimentspec_py_to_notebook.py
@@ -1734,7 +1734,7 @@ doc/pyxcybsim_external_driver_notebook_roadmap.md
 
 Implementation evidence:
 
-- Added sandbox tests that audit `\filepath{experiments/tutorial/...}` references in `DocSources/chapters/10_modelica_integration.tex` and `DocSources/chapters/11_experimentspec_dsl.tex` as read-only inputs.
+- Added sandbox tests that audit `\filepath{experiments/tutorial/...}` references in `book/chapters/10_modelica_integration.tex` and `book/chapters/11_experimentspec_dsl.tex` as read-only inputs.
 - Added an explicit book-facing tutorial inventory test for external FMU notebooks/scripts, Direct OpenModelica demos, fake-first demos, generated `.experimentspec` scaffolds, user-owned real drivers, and generated external-real notebooks.
 - Added traceability checks for the two real declarative workflows:
   - `external_fmu_ryu2022_single_run.experimentspec` -> `external_fmu_ryu2022_single_run.py` -> `external_fmu_ryu2022_real_demo.py` -> `external_fmu_ryu2022_real_demo.ipynb`;
@@ -1831,9 +1831,9 @@ Skipped checks and risks:
 The repository path discovered for this checkout is:
 
 ```text
-DocSources/main.tex
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/main.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 ```
 
 Before editing or compiling, the agent must still verify these paths from disk and read `.github/prompts/latex-operational-local.prompt.md` if it exists. If that local prompt is missing, follow `.github/prompts/latex-operational-bootstrap-windows.prompt.md` before substantive LaTeX work.
@@ -1842,8 +1842,8 @@ Before editing or compiling, the agent must still verify these paths from disk a
 
 In scope:
 
-- update `DocSources/chapters/10_modelica_integration.tex` for runtime APIs, helper boundaries, fake-first versus real-runtime evidence, wrapper/table binding, and real-driver helper architecture;
-- update `DocSources/chapters/11_experimentspec_dsl.tex` for generated scaffold versus runtime driver, user-owned generated driver templates, `.py -> .ipynb` external-real mode, and tutorial workflow;
+- update `book/chapters/10_modelica_integration.tex` for runtime APIs, helper boundaries, fake-first versus real-runtime evidence, wrapper/table binding, and real-driver helper architecture;
+- update `book/chapters/11_experimentspec_dsl.tex` for generated scaffold versus runtime driver, user-owned generated driver templates, `.py -> .ipynb` external-real mode, and tutorial workflow;
 - ensure every cited tutorial path exists;
 - compile the book using the local LaTeX route and report logs.
 
@@ -1857,16 +1857,16 @@ Out of scope:
 ### Editable files
 
 ```text
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 doc/pyxcybsim_external_driver_notebook_roadmap.md
 ```
 
 Optional only if citations or shared macros must be updated:
 
 ```text
-DocSources/references.bib
-DocSources/macros.tex
+book/references.bib
+book/macros.tex
 ```
 
 ### Read-only context files
@@ -1874,8 +1874,8 @@ DocSources/macros.tex
 ```text
 .github/prompts/latex-operational-local.prompt.md
 .github/prompts/latex-operational-bootstrap-windows.prompt.md
-DocSources/main.tex
-DocSources/preamble.tex
+book/main.tex
+book/preamble.tex
 experiments/tutorial/*
 scripts/experimentspec_generate.py
 scripts/experimentspec_generate_real_driver.py
@@ -1909,10 +1909,10 @@ Get-ChildItem -Recurse -Include Makefile,*.mk,build*.ps1,build*.py,latexmkrc .
 Get-Content -Raw -LiteralPath .github/prompts/latex-operational-local.prompt.md
 ```
 
-For this checkout, the local prompt currently records that `latexmk` is installed but not usable because Perl is missing. Unless that prompt is updated by a new probe, do not use `latexmk` as the primary route. Use direct MiKTeX CLI from `DocSources/`:
+For this checkout, the local prompt currently records that `latexmk` is installed but not usable because Perl is missing. Unless that prompt is updated by a new probe, do not use `latexmk` as the primary route. Use direct MiKTeX CLI from `book/`:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
@@ -1952,7 +1952,7 @@ Acceptance requires:
 
 - Risk: LaTeX tooling may require user-local MiKTeX package installation. Mitigation: use `--disable-installer`; stop and ask if packages are requested.
 - Risk: chapter prose may drift from actual APIs. Mitigation: read implemented source and tests before editing text.
-- Risk: duplicate `DocSources`/`Docsources` casing could confuse commands on Windows. Mitigation: verify `DocSources/main.tex` and use that spelling consistently.
+- Risk: duplicate `book`/`book` casing could confuse commands on Windows. Mitigation: verify `book/main.tex` and use that spelling consistently.
 
 ### Dependencies
 
@@ -1964,8 +1964,8 @@ Phase 8 synchronized the book-facing documentation with the implemented external
 
 Files changed:
 
-- `DocSources/chapters/10_modelica_integration.tex`: documents the source-first external real-runtime chain, the user-owned FMU and Direct OpenModelica drivers, the external-real notebooks, and the shared `core.models_mo.external_real_driver` helper boundary.
-- `DocSources/chapters/11_experimentspec_dsl.tex`: documents generated scaffold versus user-owned runtime driver ownership, `scripts/experimentspec_generate_real_driver.py`, `scripts/experimentspec_py_to_notebook.py --mode external-real`, the two real tutorial notebook paths, and the dry-run regeneration commands.
+- `book/chapters/10_modelica_integration.tex`: documents the source-first external real-runtime chain, the user-owned FMU and Direct OpenModelica drivers, the external-real notebooks, and the shared `core.models_mo.external_real_driver` helper boundary.
+- `book/chapters/11_experimentspec_dsl.tex`: documents generated scaffold versus user-owned runtime driver ownership, `scripts/experimentspec_generate_real_driver.py`, `scripts/experimentspec_py_to_notebook.py --mode external-real`, the two real tutorial notebook paths, and the dry-run regeneration commands.
 - `doc/pyxcybsim_external_driver_notebook_roadmap.md`: closes Phase 8 and installs the Phase 9 prompt.
 
 Validation and evidence:
@@ -1979,9 +1979,9 @@ Validation and evidence:
 - Focused sandbox tests:
   `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_tutorial_validation_tool.py tests/test_experimentspec_tutorial_examples.py`
   Exit code: `0`. Log path: `notes/agent-runs/2026-06-27/pytest_sandbox_tests_test_external_tutorial_validation_tool.py_tests_test_experimentspec_tutorial_examples.py_195115.log`. Evidence type: sandbox tests/static path and tutorial contract validation.
-- Book compilation, local MiKTeX route from `DocSources/`:
-  first `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` attempt exited `1` with `DocSources/main.log`; root cause was a `minted` inline macro expanded inside a `tabularx` cell in chapter 11. The source was fixed by using non-`minted` inline forms in that table.
-  Final route exited successfully: `pdflatex` exit `0`, `biber main` exit `0`, `pdflatex` exit `0`, `pdflatex` exit `0`. Log paths: `DocSources/main.log` and `DocSources/main.blg`. Output: `DocSources/main.pdf`, 329 pages, 2,579,858 bytes. Evidence type: book compilation.
+- Book compilation, local MiKTeX route from `book/`:
+  first `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` attempt exited `1` with `book/main.log`; root cause was a `minted` inline macro expanded inside a `tabularx` cell in chapter 11. The source was fixed by using non-`minted` inline forms in that table.
+  Final route exited successfully: `pdflatex` exit `0`, `biber main` exit `0`, `pdflatex` exit `0`, `pdflatex` exit `0`. Log paths: `book/main.log` and `book/main.blg`. Output: `book/main.pdf`, 329 pages, 2,579,858 bytes. Evidence type: book compilation.
 - Final LaTeX log inspection after the successful route: errors `0`, fatal errors `0`, LaTeX warnings `0`, biblatex warnings `0`, undefined references `0`, unresolved citations `0`. Layout diagnostics remain non-blocking: `Overfull \hbox` count `10`, `Underfull \hbox` count `140`.
 - Final whitespace check:
   `git diff --check`
@@ -2045,7 +2045,7 @@ tools/agent/run_tests.py
 tools/agent/run_external_tutorials.py
 tools/agent/check_notebook_portability.py
 tools/agent/preflight_runtime.py
-DocSources/main.tex
+book/main.tex
 doc/pyxcybsim_external_driver_notebook_roadmap.md
 ```
 
@@ -2085,7 +2085,7 @@ conda run --no-capture-output -n om_env python tools/agent/check_notebook_portab
 Book compile:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
@@ -2159,9 +2159,9 @@ Validation and evidence:
 - External real-runtime tutorials:
   `conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime`
   Exit code: `0`. Preflight log: `notes/agent-runs/2026-06-27/external_tutorials_preflight_modelica_fmu_201110.log`. Summary: `notes/agent-runs/2026-06-27/external_tutorials_real-runtime_summary_201156.json`. Evidence type: real-runtime. Result: `5 passed, 0 skipped, 0 failed`. Tutorial logs: `notes/agent-runs/2026-06-27/external_tutorial_external_fmu_ryu2022_real_demo_201111.log`, `notes/agent-runs/2026-06-27/external_tutorial_external_om_bicmpk_real_demo_201114.log`, `notes/agent-runs/2026-06-27/external_tutorial_external_expression_input_trajectory_runtime_smoke_201125.log`, `notes/agent-runs/2026-06-27/external_tutorial_direct_om_combitimetable_wrapper_demo_201134.log`, `notes/agent-runs/2026-06-27/external_tutorial_external_fmu_roundtrip_demo_201152.log`.
-- Book compilation from `DocSources/`:
+- Book compilation from `book/`:
   `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`, `biber main`, `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`, `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`
-  Exit codes: `0`, `0`, `0`, `0`. Log paths: `DocSources/main.log`, `DocSources/main.blg`. Evidence type: book compilation. Output: `DocSources/main.pdf`, `329` pages, `2,579,858` bytes.
+  Exit codes: `0`, `0`, `0`, `0`. Log paths: `book/main.log`, `book/main.blg`. Evidence type: book compilation. Output: `book/main.pdf`, `329` pages, `2,579,858` bytes.
 - Final LaTeX log inspection: errors `0`, fatal errors `0`, LaTeX warnings `0`, biblatex warnings `0`, undefined references `0`, unresolved citation warnings `0`, package-install prompts `0`. Non-blocking layout diagnostics: `Overfull \hbox` count `10`, `Underfull \hbox` count `140`.
 - Final whitespace check:
   `git diff --check`

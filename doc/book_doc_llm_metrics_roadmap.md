@@ -86,7 +86,7 @@ Source-of-truth artifacts:
 - `.experimentspec` files for experiment declarations.
 - Generator scripts under `scripts/` and shared runtime helpers under `core/models_mo/`.
 - Metrics implementation and tests under `core/metrics/` and `tests/`.
-- Book sources under `DocSources/`.
+- Book sources under `book/`.
 - Prompt files under `.github/prompts/`.
 - Human/agent guides under `doc/`.
 
@@ -168,8 +168,8 @@ doc/design/pyxcybsim_active_design_notes.md
 The agent must verify exact book paths from disk before editing. Expected paths are:
 
 ```text
-DocSources/main.tex
-DocSources/chapters/
+book/main.tex
+book/chapters/
 ```
 
 Do not assume chapter numbering. Detect the metrics, external-model, `.experimentspec`, and final chapters by searching labels, titles, included file names, or `main.tex` inclusions.
@@ -271,7 +271,7 @@ PowerShell examples:
 
 ```powershell
 Get-ChildItem -Recurse -LiteralPath experiments/tutorial | Select-Object FullName
-Get-ChildItem -Recurse -LiteralPath DocSources | Select-Object FullName
+Get-ChildItem -Recurse -LiteralPath book | Select-Object FullName
 Get-ChildItem -Recurse -LiteralPath doc -Filter 'pyxcybsim_*.md' | Select-Object FullName
 Get-ChildItem -Recurse -LiteralPath .github/prompts | Select-Object FullName
 ```
@@ -280,7 +280,7 @@ Search stale references:
 
 ```powershell
 rg "external_om_bicmpk|external_fmu_ryu2022|external_experimentspec|01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe|experiments/tutorial/" .
-rg "pyxcybsim_.*\.md|moments|VCLz|AUC|AUMC|tail|bolus|LLM|prompt" DocSources doc .github core tests
+rg "pyxcybsim_.*\.md|moments|VCLz|AUC|AUMC|tail|bolus|LLM|prompt" book doc .github core tests
 ```
 
 Environment check:
@@ -311,9 +311,9 @@ Evidence class: static filesystem/search audit plus environment check.
 | External fake-first paths | The fake-first tutorial now has a subfolder, but the source `.experimentspec` remains in the tutorial root. | `experiments/tutorial/external_experimentspec_single_run_example.experimentspec` remains at root; generated fake-first driver/notebook are under `experiments/tutorial/fake_first/`. |
 | `specchap` paths | The six experiment-declaration chapter examples exist under `experiments/tutorial/specchap/`, each with `.experimentspec`, `.py`, and `.ipynb`. | `01_lti_fixed_dose_datasets`, `02_lti_population_iov_summary`, `03_dynamic_nonlinear_baseline`, `04_dynamic_population_residual_summary`, `05_dynamic_exports_pknca_nonmem`, `06_safe_population_expressions`. |
 | Stale external tutorial references | Several active files still reference old root-level `external_fmu_ryu2022_*` and `external_om_bicmpk_*` paths. | Active candidates were resolved in Phases 1-2. The completed source roadmap is now archived at `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`. |
-| Stale `specchap` references | Phase 3 resolved active tests/book/docs that still referenced the pre-relocation chapter-example folder layout. | Resolved active candidates included `tests/test_experimentspec_tutorial_examples.py`, `DocSources/chapters/11_experimentspec_dsl.tex`, and now-archived audits/source roadmap under `doc/archive/implemented_designs/2026-06-28/`. Archive references under `doc/archive/` can remain historical. |
+| Stale `specchap` references | Phase 3 resolved active tests/book/docs that still referenced the pre-relocation chapter-example folder layout. | Resolved active candidates included `tests/test_experimentspec_tutorial_examples.py`, `book/chapters/11_experimentspec_dsl.tex`, and now-archived audits/source roadmap under `doc/archive/implemented_designs/2026-06-28/`. Archive references under `doc/archive/` can remain historical. |
 | Notebook-internal stale candidates | Moved real-driver notebooks still include fallback candidates pointing to old root-level driver paths. | `experiments/tutorial/ryu2022/external_fmu_ryu2022_real_demo.ipynb` and `experiments/tutorial/bicmpk/external_om_bicmpk_real_demo.ipynb` include `Path("experiments/tutorial/<driver>.py")` candidates; update in Phase 2 with notebook-aware tooling if notebooks are edited. |
-| Book source and chapter order | `DocSources/main.tex` includes chapters `00` through `12`; current final chapter is `DocSources/chapters/12_pyxcybsim_workbench.tex`. | Metrics chapter: `DocSources/chapters/08_pk_metrics.tex`. External chapter: `DocSources/chapters/10_modelica_integration.tex`. `.experimentspec` chapter: `DocSources/chapters/11_experimentspec_dsl.tex`. Likely LLM chapter insertion point is after current chapter 12 or as a new final chapter replacing/renumbering the final slot, to be decided in Phase 5. |
+| Book source and chapter order | `book/main.tex` includes chapters `00` through `12`; current final chapter is `book/chapters/12_pyxcybsim_workbench.tex`. | Metrics chapter: `book/chapters/08_pk_metrics.tex`. External chapter: `book/chapters/10_modelica_integration.tex`. `.experimentspec` chapter: `book/chapters/11_experimentspec_dsl.tex`. Likely LLM chapter insertion point is after current chapter 12 or as a new final chapter replacing/renumbering the final slot, to be decided in Phase 5. |
 | LaTeX operational prompt | Local LaTeX prompt exists. | `.github/prompts/latex-operational-local.prompt.md` must be read before substantive book editing or compilation. |
 | Metrics implementation/tests | Current metrics code and relevant tests exist. | Implementation: `core/metrics/moments.py`. Tests: `tests/test_moments_adaptive_tail.py`, `tests/test_moments_iv_bolus.py`, `tests/test_moments_extended.py`. These cover adaptive tail selection, IV bolus `t=0` handling, and semi-NCA `VCLz_moments`. |
 | LLM package | `core/llm/` is present as a seed LLM package with providers and local smoke tests. | Key files: `core/llm/config.py`, `client.py`, `cache.py`, `rag.py`, `ai_helper.py`, `providers/*.py`, `core/llm/tests/test_local_provider_smoke.py`. |
@@ -403,8 +403,8 @@ Documentation must explain:
 Actual paths must be confirmed in Phase 0. Likely candidates:
 
 ```text
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md
 ```
 
@@ -416,7 +416,7 @@ Static/reference validation:
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/env_check.py
-rg "experimentspec_generate_real_driver|real-runtime driver|Generated by|user-owned|--driver-name|--output" DocSources doc experiments/tutorial
+rg "experimentspec_generate_real_driver|real-runtime driver|Generated by|user-owned|--driver-name|--output" book doc experiments/tutorial
 ```
 
 If only documentation is changed, focused tests may be optional. If generator or tests are changed:
@@ -466,14 +466,14 @@ Files inspected:
 - `tests/test_external_fmu_ryu2022_real_demo.py`
 - `tests/test_external_om_bicmpk_real_demo.py`
 - `tests/test_external_real_driver.py`
-- `DocSources/chapters/10_modelica_integration.tex`
-- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `book/chapters/10_modelica_integration.tex`
+- `book/chapters/11_experimentspec_dsl.tex`
 - `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`
 
 Files changed:
 
-- `DocSources/chapters/10_modelica_integration.tex`: updated the external declarative tutorial references touched by Phase 1 to `experiments/tutorial/ryu2022/` and `experiments/tutorial/bicmpk/`.
-- `DocSources/chapters/11_experimentspec_dsl.tex`: documented the real-driver generator's automatic responsibilities, manual/user-owned responsibilities, output naming rules, current driver classification, and current tutorial paths.
+- `book/chapters/10_modelica_integration.tex`: updated the external declarative tutorial references touched by Phase 1 to `experiments/tutorial/ryu2022/` and `experiments/tutorial/bicmpk/`.
+- `book/chapters/11_experimentspec_dsl.tex`: documented the real-driver generator's automatic responsibilities, manual/user-owned responsibilities, output naming rules, current driver classification, and current tutorial paths.
 - `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`: added a current path note, updated visible current workflow paths, and added the implemented generator/manual-customization contract to ADR-2 before Phase 4 archived it.
 - `doc/book_doc_llm_metrics_roadmap.md`: recorded Phase 1 completion, moved Phase 2 to ready, and replaced the current implementation prompt.
 
@@ -488,8 +488,8 @@ Validation:
 |---|---:|---|
 | `conda run --no-capture-output -n om_env python notes\agent-runs\2026-06-28\compare_phase1_real_drivers.py` with managed escalation | `0` | Temporary comparison script reported `DIFF` for both checked-in drivers from line 1, classifying them as manually maintained but template-compatible; the temporary script was deleted afterwards. |
 | `conda run --no-capture-output -n om_env python tools\agent\env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
-| `rg "experimentspec_generate_real_driver|real-runtime driver|user-owned|--driver-name|--output|ryu2022|bicmpk" DocSources doc experiments\tutorial\ryu2022 experiments\tutorial\bicmpk scripts tests` | `0` | Static contract/path evidence found. The output also confirms remaining stale root-level references in tests/notebook internals, which are Phase 2 scope. |
-| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `biber main`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0`, `0`, `0`, `0` | Book compilation succeeded. Output: `DocSources/main.pdf`, `330` pages, `2,583,180` bytes. Logs: `DocSources/main.log`, `DocSources/main.blg`. Log inspection: LaTeX warnings `0`, biblatex warnings `0`, overfull hbox `10`, underfull hbox `145`. |
+| `rg "experimentspec_generate_real_driver|real-runtime driver|user-owned|--driver-name|--output|ryu2022|bicmpk" book doc experiments\tutorial\ryu2022 experiments\tutorial\bicmpk scripts tests` | `0` | Static contract/path evidence found. The output also confirms remaining stale root-level references in tests/notebook internals, which are Phase 2 scope. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `biber main`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `book/` with managed escalation | `0`, `0`, `0`, `0` | Book compilation succeeded. Output: `book/main.pdf`, `330` pages, `2,583,180` bytes. Logs: `book/main.log`, `book/main.blg`. Log inspection: LaTeX warnings `0`, biblatex warnings `0`, overfull hbox `10`, underfull hbox `145`. |
 | `git diff --check` | `0` | Diff hygiene OK for tracked files. |
 
 Deferred to Phase 2:
@@ -547,8 +547,8 @@ tests/test_external_*real_demo*.py
 tests/test_experimentspec_tutorial_examples.py
 tests/test_experimentspec_tooling_external.py
 scripts documentation examples, if paths are embedded
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 ```
 
 ### Implementation rules
@@ -621,8 +621,8 @@ Files inspected:
 - `tests/test_external_fmu_ryu2022_real_demo.py`
 - `tests/test_external_om_bicmpk_real_demo.py`
 - `tests/test_external_real_driver.py`
-- `DocSources/chapters/10_modelica_integration.tex`
-- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `book/chapters/10_modelica_integration.tex`
+- `book/chapters/11_experimentspec_dsl.tex`
 - `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`
 
 Files changed:
@@ -644,7 +644,7 @@ Validation:
 
 | Command | Exit code | Result |
 |---|---:|---|
-| `rg "experiments/tutorial/external_fmu_ryu2022|experiments/tutorial/external_om_bicmpk|experiments\.tutorial\.external_fmu_ryu2022|experiments\.tutorial\.external_om_bicmpk|Path\(\"experiments/tutorial/external_fmu_ryu2022|Path\(\"experiments/tutorial/external_om_bicmpk" tools tests scripts DocSources doc experiments\tutorial\ryu2022 experiments\tutorial\bicmpk` | `1` | No stale active references found; exit `1` is ripgrep's no-match status. |
+| `rg "experiments/tutorial/external_fmu_ryu2022|experiments/tutorial/external_om_bicmpk|experiments\.tutorial\.external_fmu_ryu2022|experiments\.tutorial\.external_om_bicmpk|Path\(\"experiments/tutorial/external_fmu_ryu2022|Path\(\"experiments/tutorial/external_om_bicmpk" tools tests scripts book doc experiments\tutorial\ryu2022 experiments\tutorial\bicmpk` | `1` | No stale active references found; exit `1` is ripgrep's no-match status. |
 | `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
 | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tutorial_examples.py tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py tests/test_experimentspec_py_to_notebook_script.py tests/test_external_tutorial_validation_tool.py tests/test_external_fmu_ryu2022_real_demo.py tests/test_external_om_bicmpk_real_demo.py` with managed escalation | `1` inside wrapper log | Failed at `tests/test_experimentspec_tutorial_examples.py::test_book_prefixed_tutorial_paths_resolve_to_existing_artifacts` because the chapter-example files had already been relocated to `experiments/tutorial/specchap/`; classified as known Phase 3 `specchap/` relocation work, not a Phase 2 external-real regression. Log: `notes/agent-runs/2026-06-28/pytest_sandbox_tests_test_experimentspec_tutorial_examples.py_tests_test_experimentspec_tooling_external.py_te_120618.log`. |
 | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py tests/test_experimentspec_py_to_notebook_script.py tests/test_external_tutorial_validation_tool.py tests/test_external_fmu_ryu2022_real_demo.py tests/test_external_om_bicmpk_real_demo.py` with managed escalation | `0` | Phase 2 focused external-real tests passed. Log: `notes/agent-runs/2026-06-28/pytest_sandbox_tests_test_experimentspec_tooling_external.py_tests_test_experimentspec_generate_real_driver_sc_120716.log`. |
@@ -659,7 +659,7 @@ Notebook edit note:
 Deferred to Phase 3:
 
 - The six chapter-example references still needed Phase 3 normalization because those artifacts now live under `experiments/tutorial/specchap/`.
-- Book compilation was not rerun in Phase 2 because no `DocSources/` files were changed in this phase; Phase 1 already compiled the book after its book-source edits.
+- Book compilation was not rerun in Phase 2 because no `book/` files were changed in this phase; Phase 1 already compiled the book after its book-source edits.
 
 ---
 
@@ -710,8 +710,8 @@ Likely candidates:
 tests/test_experimentspec_tutorial_examples.py
 tests/test_experimentspec_generate_script.py
 tests/test_experimentspec_py_to_notebook_script.py
-DocSources/chapters/11_experimentspec_dsl.tex
-DocSources/chapters/<any chapter referencing tutorial examples>
+book/chapters/11_experimentspec_dsl.tex
+book/chapters/<any chapter referencing tutorial examples>
 tools/agent/run_external_tutorials.py only if it references these examples
 README/tutorial indexes if present
 ```
@@ -755,7 +755,7 @@ Files inspected:
 - `tests/test_experimentspec_tutorial_examples.py`
 - `tests/test_experimentspec_generate_script.py`
 - `tests/test_experimentspec_py_to_notebook_script.py`
-- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `book/chapters/11_experimentspec_dsl.tex`
 - `doc/archive/implemented_designs/2026-06-28/pyxcybsim_book_v1_0_phase5l0_nomenclature_latex_audit.md`
 - `doc/archive/implemented_designs/2026-06-28/pyxcybsim_experimentspec_v1_0_phase5i_strict_version_doc_cleanup_audit.md`
 - `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`
@@ -766,7 +766,7 @@ Files inspected:
 Files changed:
 
 - `tests/test_experimentspec_tutorial_examples.py`: added `SPECCHAP_DIR`, moved the six internal tutorial examples to `experiments/tutorial/specchap/` in inventory, import, notebook-shape, and execution tests, and preserved the Phase 2 external-real subfolder handling.
-- `DocSources/chapters/11_experimentspec_dsl.tex`: updated the worked example paths and golden-example tables/narrative to show `experiments/tutorial/specchap/` or `specchap/<stem>` for the six V1.0 chapter examples.
+- `book/chapters/11_experimentspec_dsl.tex`: updated the worked example paths and golden-example tables/narrative to show `experiments/tutorial/specchap/` or `specchap/<stem>` for the six V1.0 chapter examples.
 - `doc/archive/implemented_designs/2026-06-28/pyxcybsim_book_v1_0_phase5l0_nomenclature_latex_audit.md`: updated the active `.experimentspec` chapter-path audit to `experiments/tutorial/specchap/` before Phase 4 archived it.
 - `doc/archive/implemented_designs/2026-06-28/pyxcybsim_experimentspec_v1_0_phase5i_strict_version_doc_cleanup_audit.md`: updated the six active V1.0 tutorial paths to `experiments/tutorial/specchap/` before Phase 4 archived it.
 - `doc/archive/implemented_designs/2026-06-28/pyxcybsim_external_driver_notebook_roadmap.md`: updated the active tutorial artifact inventory for the fixed-dose chapter example to `experiments/tutorial/specchap/` before Phase 4 archived it.
@@ -784,9 +784,9 @@ Validation:
 | `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
 | `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experimentspec_tutorial_examples.py tests/test_experimentspec_generate_script.py tests/test_experimentspec_py_to_notebook_script.py` with managed escalation | `0` | Focused sandbox tests passed. Log: `notes/agent-runs/2026-06-28/pytest_sandbox_tests_test_experimentspec_tutorial_examples.py_tests_test_experimentspec_generate_script.py_tes_122137.log`. |
 | `conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial/specchap` with managed escalation | `0` | Scanned 6 notebooks; found 0 portability findings. |
-| `rg "experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)|Path\(\"experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)" tools tests scripts DocSources doc experiments/tutorial/specchap --glob "!doc/archive/**" --glob "!doc/book_doc_llm_metrics_roadmap.md"` | `1` | No stale active non-archive references found; exit `1` is ripgrep's no-match status. The original prompt command was narrowed to avoid historical archive hits and roadmap self-matches. |
-| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `biber main`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0`, `0`, `0`, `0` | Book compilation succeeded. Output: `DocSources/main.pdf`, `330` pages, `2,583,238` bytes. Logs: `DocSources/main.log`, `DocSources/main.blg`. Log inspection: LaTeX warnings `0`, biblatex warnings `0`, overfull hbox `10`, underfull hbox `147`. |
-| `git diff --check -- tests doc DocSources` | `0` | Diff hygiene OK for changed text/test/book files. |
+| `rg "experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)|Path\(\"experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)" tools tests scripts book doc experiments/tutorial/specchap --glob "!doc/archive/**" --glob "!doc/book_doc_llm_metrics_roadmap.md"` | `1` | No stale active non-archive references found; exit `1` is ripgrep's no-match status. The original prompt command was narrowed to avoid historical archive hits and roadmap self-matches. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `biber main`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex`; `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `book/` with managed escalation | `0`, `0`, `0`, `0` | Book compilation succeeded. Output: `book/main.pdf`, `330` pages, `2,583,238` bytes. Logs: `book/main.log`, `book/main.blg`. Log inspection: LaTeX warnings `0`, biblatex warnings `0`, overfull hbox `10`, underfull hbox `147`. |
+| `git diff --check -- tests doc book` | `0` | Diff hygiene OK for changed text/test/book files. |
 
 Deferred to Phase 4:
 
@@ -935,9 +935,9 @@ Files inspected:
 - `doc/guia_operativa_agentes_pyxcybsim.md`
 - `doc/guia_prompt_files_copilot_codex.md`
 - all root `doc/pyxcybsim_*.md` files
-- `DocSources/chapters/10_modelica_integration.tex`
-- `DocSources/chapters/11_experimentspec_dsl.tex`
-- `DocSources/chapters/12_pyxcybsim_workbench.tex`
+- `book/chapters/10_modelica_integration.tex`
+- `book/chapters/11_experimentspec_dsl.tex`
+- `book/chapters/12_pyxcybsim_workbench.tex`
 - external-layer code/test/prompt anchors discovered with `rg`
 
 Files changed:
@@ -952,9 +952,9 @@ Validation:
 |---|---:|---|
 | `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
 | `Get-ChildItem -LiteralPath doc -Filter 'pyxcybsim_*.md' \| Sort-Object Name \| Select-Object Name, FullName` | `0` | At the Phase 4 stop point, root `doc/` contained 27 active `pyxcybsim_*.md` reference/design documents after archiving 8 closed reports/source roadmaps. Phase 4B later consolidated those 27 files. |
-| `rg -n "doc/pyxcybsim_\|pyxcybsim_.*\\.md" .github DocSources doc tests tools --glob "!doc/archive/**"` | `0` | Active references were inspected. Remaining non-archive references point to active root docs, the new design note, or archived paths where appropriate. |
-| `rg -n "pyxcybsim_active_design_notes\|implemented_designs/2026-06-28" doc .github DocSources tests tools` | `0` | New design summary and archive paths are discoverable from active documentation. |
-| `rg -n "<moved pyxcybsim document paths>" doc .github DocSources tests tools --glob "!doc/archive/**"` | `1` | No active non-archive references remain to the old root paths for the 8 archived documents. |
+| `rg -n "doc/pyxcybsim_\|pyxcybsim_.*\\.md" .github book doc tests tools --glob "!doc/archive/**"` | `0` | Active references were inspected. Remaining non-archive references point to active root docs, the new design note, or archived paths where appropriate. |
+| `rg -n "pyxcybsim_active_design_notes\|implemented_designs/2026-06-28" doc .github book tests tools` | `0` | New design summary and archive paths are discoverable from active documentation. |
+| `rg -n "<moved pyxcybsim document paths>" doc .github book tests tools --glob "!doc/archive/**"` | `1` | No active non-archive references remain to the old root paths for the 8 archived documents. |
 | `git diff --check -- doc` | `0` | Documentation diff has no whitespace errors. |
 
 Skipped validation:
@@ -962,7 +962,7 @@ Skipped validation:
 - Focused pytest was skipped because Phase 4 changed only documentation paths
   and markdown files under `doc/`; no code, tests, notebooks, prompts, or
   executable docs were edited.
-- Book compilation was skipped because no `DocSources/` files were edited in
+- Book compilation was skipped because no `book/` files were edited in
   Phase 4.
 
 ### Phase 4B intermediate consolidation note - 2026-06-28
@@ -1008,8 +1008,8 @@ Validation:
 | `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
 | `Get-ChildItem -LiteralPath doc -Filter 'pyxcybsim_*.md' \| Sort-Object Name \| Select-Object Name, FullName` | `0` | No remaining root-level `doc/pyxcybsim_*.md` files. |
 | `Get-ChildItem -LiteralPath doc/archive/consolidated_design_sources/2026-06-28 -Filter 'pyxcybsim_*.md' \| Measure-Object` | `0` | Confirms 27 archived consolidated source files. |
-| `rg -n "doc/pyxcybsim_[a-zA-Z0-9_-]+\\.md" .github DocSources doc tests tools --glob "!doc/archive/**" --glob "!doc/design/pyxcybsim_active_design_notes.md"` | `1` | No active non-archive references to former standalone root docs. |
-| `rg -n "doc/design/pyxcybsim_active_design_notes.md\|consolidated_design_sources/2026-06-28" doc .github DocSources tests tools` | `0` | Active design document and archive path are discoverable from active documentation. |
+| `rg -n "doc/pyxcybsim_[a-zA-Z0-9_-]+\\.md" .github book doc tests tools --glob "!doc/archive/**" --glob "!doc/design/pyxcybsim_active_design_notes.md"` | `1` | No active non-archive references to former standalone root docs. |
+| `rg -n "doc/design/pyxcybsim_active_design_notes.md\|consolidated_design_sources/2026-06-28" doc .github book tests tools` | `0` | Active design document and archive path are discoverable from active documentation. |
 | `git diff --check -- doc` | `0` | Documentation diff has no whitespace errors. |
 
 Skipped validation:
@@ -1017,7 +1017,7 @@ Skipped validation:
 - Focused pytest was skipped because Phase 4B changed only markdown
   documentation and moved documentation files; no runtime code, tests,
   notebooks, `.modelspec`, `.experimentspec`, or executable docs were edited.
-- Book compilation was skipped because no `DocSources/` files were edited in
+- Book compilation was skipped because no `book/` files were edited in
   Phase 4B.
 
 ---
@@ -1080,9 +1080,9 @@ Describe creation and validation of an `.experimentspec` source file and its gen
 The agent must detect exact chapter numbering. Candidate paths:
 
 ```text
-DocSources/chapters/12_llm_support.tex
-DocSources/main.tex
-DocSources/chapters/<previous final chapter>.tex
+book/chapters/12_llm_support.tex
+book/main.tex
+book/chapters/<previous final chapter>.tex
 ```
 
 Also likely:
@@ -1100,14 +1100,14 @@ Static checks:
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/env_check.py
-rg "LLM|core/llm|guia_prompt_files_copilot_codex|guia_operativa_agentes_pyxcybsim|prompt" DocSources doc .github/prompts core/llm
+rg "LLM|core/llm|guia_prompt_files_copilot_codex|guia_operativa_agentes_pyxcybsim|prompt" book doc .github/prompts core/llm
 ```
 
 Book compilation is required after adding a chapter:
 
 ```powershell
 # Use the route documented in .github/prompts/latex-operational-local.prompt.md.
-# If unavailable, verify DocSources/main.tex and use the project-local MiKTeX route.
+# If unavailable, verify book/main.tex and use the project-local MiKTeX route.
 ```
 
 ### Acceptance criteria
@@ -1128,9 +1128,9 @@ and full local book compilation.
 Implementation summary:
 
 - Added final book chapter
-  `DocSources/chapters/13_llm_support.tex`.
-- Included the new chapter after `DocSources/chapters/12_pyxcybsim_workbench.tex`
-  in `DocSources/main.tex`.
+  `book/chapters/13_llm_support.tex`.
+- Included the new chapter after `book/chapters/12_pyxcybsim_workbench.tex`
+  in `book/main.tex`.
 - Described current LLM-assisted workflows for model specs, experiment specs,
   notebooks, documentation, prompt maintenance, and validation wrappers.
 - Described `core/llm/` as a seed/helper package with provider clients, cache,
@@ -1153,13 +1153,13 @@ Files inspected:
 - `doc/guia_operativa_agentes_pyxcybsim.md`
 - `doc/guia_prompt_files_copilot_codex.md`
 - `doc/design/pyxcybsim_active_design_notes.md`
-- `DocSources/main.tex`
-- `DocSources/preamble.tex`
-- `DocSources/macros.tex`
-- `DocSources/chapters/02_software_architecture.tex`
-- `DocSources/chapters/10_modelica_integration.tex`
-- `DocSources/chapters/11_experimentspec_dsl.tex`
-- `DocSources/chapters/12_pyxcybsim_workbench.tex`
+- `book/main.tex`
+- `book/preamble.tex`
+- `book/macros.tex`
+- `book/chapters/02_software_architecture.tex`
+- `book/chapters/10_modelica_integration.tex`
+- `book/chapters/11_experimentspec_dsl.tex`
+- `book/chapters/12_pyxcybsim_workbench.tex`
 - `core/llm/__init__.py`
 - `core/llm/config.py`
 - `core/llm/client.py`
@@ -1171,8 +1171,8 @@ Files inspected:
 
 Files changed:
 
-- `DocSources/main.tex`
-- `DocSources/chapters/13_llm_support.tex`
+- `book/main.tex`
+- `book/chapters/13_llm_support.tex`
 - `doc/book_doc_llm_metrics_roadmap.md`
 
 Contracts preserved:
@@ -1191,14 +1191,14 @@ Validation:
 | Command | Exit code | Result |
 |---|---:|---|
 | `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
-| `rg -n "LLM\|llm\|core/llm\|guia_prompt_files_copilot_codex\|guia_operativa_agentes_pyxcybsim\|prompt" DocSources doc .github/prompts core/llm` | `0` | Static references to LLM, prompt guides, prompt files, and `core/llm` were discoverable; output included the new chapter and existing guides/prompts. |
+| `rg -n "LLM\|llm\|core/llm\|guia_prompt_files_copilot_codex\|guia_operativa_agentes_pyxcybsim\|prompt" book doc .github/prompts core/llm` | `0` | Static references to LLM, prompt guides, prompt files, and `core/llm` were discoverable; output included the new chapter and existing guides/prompts. |
 | `git diff --check -- doc` | `0` | Documentation diff has no whitespace errors. |
-| `git diff --check -- DocSources` | `0` | Book-source diff has no whitespace errors. |
-| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | First book pass completed; generated `DocSources/main.pdf`; requested normal rerun after new labels/page breaks. Log: `DocSources/main.log`. |
-| `biber main` from `DocSources/` with managed escalation | `0` | Bibliography pass completed. Log: `DocSources/main.blg`. |
-| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | Second book pass completed. Log: `DocSources/main.log`. |
-| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | Final book pass completed; `DocSources/main.pdf` generated with 334 pages. Log: `DocSources/main.log`. |
-| `rg -n "undefined\|Undefined\|Rerun\|Please rerun\|Citation.*undefined\|Reference.*undefined\|Package biblatex Warning" DocSources/main.log DocSources/main.blg` | `0` | No unresolved reference/citation/rerun warnings found; the only match was the loaded `rerunfilecheck` package line. |
+| `git diff --check -- book` | `0` | Book-source diff has no whitespace errors. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `book/` with managed escalation | `0` | First book pass completed; generated `book/main.pdf`; requested normal rerun after new labels/page breaks. Log: `book/main.log`. |
+| `biber main` from `book/` with managed escalation | `0` | Bibliography pass completed. Log: `book/main.blg`. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `book/` with managed escalation | `0` | Second book pass completed. Log: `book/main.log`. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `book/` with managed escalation | `0` | Final book pass completed; `book/main.pdf` generated with 334 pages. Log: `book/main.log`. |
+| `rg -n "undefined\|Undefined\|Rerun\|Please rerun\|Citation.*undefined\|Reference.*undefined\|Package biblatex Warning" book/main.log book/main.blg` | `0` | No unresolved reference/citation/rerun warnings found; the only match was the loaded `rerunfilecheck` package line. |
 
 Skipped validation:
 
@@ -1263,14 +1263,14 @@ The agent may also add a prompt for growing a notebook from an `.experimentspec`
 .github/prompts/<new-prompt>.prompt.md
 doc/guia_prompt_files_copilot_codex.md
 doc/guia_operativa_agentes_pyxcybsim.md
-DocSources/chapters/<LLM chapter>.tex
+book/chapters/<LLM chapter>.tex
 ```
 
 ### Validation
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/env_check.py
-rg "experimentspec-baseline|create-experiment-spec|notebook.*experimentspec|prompt" .github/prompts doc DocSources
+rg "experimentspec-baseline|create-experiment-spec|notebook.*experimentspec|prompt" .github/prompts doc book
 ```
 
 If there are tests validating prompt inventory or docs links, run them. Otherwise static validation plus book compilation after chapter updates is acceptable.
@@ -1308,8 +1308,8 @@ Files inspected:
 - prompt inventory under `.github/prompts/`
 - `doc/guia_prompt_files_copilot_codex.md`
 - `doc/guia_operativa_agentes_pyxcybsim.md`
-- `DocSources/chapters/13_llm_support.tex`
-- `DocSources/main.tex`
+- `book/chapters/13_llm_support.tex`
+- `book/main.tex`
 - `doc/book_doc_llm_metrics_roadmap.md`
 
 Files changed:
@@ -1317,7 +1317,7 @@ Files changed:
 - `.github/prompts/create-experiment-spec-baseline-from-module.prompt.md`
 - `doc/guia_prompt_files_copilot_codex.md`
 - `doc/guia_operativa_agentes_pyxcybsim.md`
-- `DocSources/chapters/13_llm_support.tex`
+- `book/chapters/13_llm_support.tex`
 - `doc/book_doc_llm_metrics_roadmap.md`
 
 Validation:
@@ -1325,18 +1325,18 @@ Validation:
 | Command | Exit code | Result |
 |---|---:|---|
 | `conda run --no-capture-output -n om_env python tools/agent/env_check.py` with managed escalation | `0` | Environment OK; `REQUIRED_FAILURES=0`; `core` importable from repo root; Python `C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe`. |
-| `rg -n "experimentspec-baseline\|create-experiment-spec\|notebook.*experimentspec\|generated notebook\|prompt" .github/prompts doc DocSources` | `0` | Static references found across prompts, guides, roadmap, active docs, archive docs, and book sources; output included the new baseline prompt and updated guide references. |
+| `rg -n "experimentspec-baseline\|create-experiment-spec\|notebook.*experimentspec\|generated notebook\|prompt" .github/prompts doc book` | `0` | Static references found across prompts, guides, roadmap, active docs, archive docs, and book sources; output included the new baseline prompt and updated guide references. |
 | `rg -n "prompt inventory\|guia_prompt\|docs links\|markdown links\|create-experiment-spec\|experimentspec-baseline" tests tools` | `1` | No tests or tools validating prompt inventory or documentation links were found; static validation was used. |
 | `git diff --check -- .github/prompts` | `0` | No whitespace errors in tracked prompt diffs. The new untracked prompt was also checked separately for trailing whitespace. |
 | `Select-String -Path .github/prompts/create-experiment-spec-baseline-from-module.prompt.md -Pattern '[ \t]+$'` | `0` | No trailing whitespace matches in the new prompt file. |
 | `git diff --check -- doc` | `0` | Documentation diff has no whitespace errors. |
-| `git diff --check -- DocSources` | `0` | Git diff check completed; `DocSources/` is ignored in this checkout, so the edited chapter was also checked directly. |
-| `Select-String -Path DocSources/chapters/13_llm_support.tex -Pattern '[ \t]+$'` | `0` | No trailing whitespace matches in the edited LLM chapter. |
-| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | First book pass completed after the final chapter wording adjustment. Log: `DocSources/main.log`. |
-| `biber main` from `DocSources/` with managed escalation | `0` | Bibliography pass completed. Log: `DocSources/main.blg`. |
-| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | Second book pass completed. Log: `DocSources/main.log`. |
-| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `DocSources/` with managed escalation | `0` | Final book pass completed; `DocSources/main.pdf` generated with 334 pages. Log: `DocSources/main.log`. |
-| `rg -n "undefined\|Undefined\|Citation.*undefined\|Reference.*undefined\|There were undefined\|Rerun\|Please rerun\|Package biblatex Warning\|LaTeX Warning" main.log main.blg` from `DocSources/` | `0` | No unresolved reference/citation/rerun warnings found; the only match was the loaded `rerunfilecheck` package line in `main.log`. |
+| `git diff --check -- book` | `0` | Git diff check completed; `book/` is ignored in this checkout, so the edited chapter was also checked directly. |
+| `Select-String -Path book/chapters/13_llm_support.tex -Pattern '[ \t]+$'` | `0` | No trailing whitespace matches in the edited LLM chapter. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `book/` with managed escalation | `0` | First book pass completed after the final chapter wording adjustment. Log: `book/main.log`. |
+| `biber main` from `book/` with managed escalation | `0` | Bibliography pass completed. Log: `book/main.blg`. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `book/` with managed escalation | `0` | Second book pass completed. Log: `book/main.log`. |
+| `pdflatex --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex` from `book/` with managed escalation | `0` | Final book pass completed; `book/main.pdf` generated with 334 pages. Log: `book/main.log`. |
+| `rg -n "undefined\|Undefined\|Citation.*undefined\|Reference.*undefined\|There were undefined\|Rerun\|Please rerun\|Package biblatex Warning\|LaTeX Warning" main.log main.blg` from `book/` | `0` | No unresolved reference/citation/rerun warnings found; the only match was the loaded `rerunfilecheck` package line in `main.log`. |
 
 Skipped validation:
 
@@ -1360,7 +1360,7 @@ In scope:
   - `tests/test_moments_iv_bolus.py`;
   - `tests/test_moments_extended.py`;
   - any `VCLz` or moment-profile tests;
-- locate the metrics chapter in `DocSources/chapters/`;
+- locate the metrics chapter in `book/chapters/`;
 - update the book to describe:
   - sampled moment definitions;
   - finite interval integration rule;
@@ -1390,14 +1390,14 @@ The chapter must explain why an IV bolus profile may require special handling at
 The agent must locate exact metrics chapter. Likely candidates:
 
 ```text
-DocSources/chapters/<metrics chapter>.tex
-DocSources/main.tex only if chapter structure changes
+book/chapters/<metrics chapter>.tex
+book/main.tex only if chapter structure changes
 ```
 
 Optional if tests reveal missing documentation examples:
 
 ```text
-DocSources/chapters/<appendix or tutorial chapter>.tex
+book/chapters/<appendix or tutorial chapter>.tex
 ```
 
 ### Validation
@@ -1439,8 +1439,8 @@ Files inspected:
 - `doc/guia_operativa_agentes_pyxcybsim.md`;
 - `doc/guia_prompt_files_copilot_codex.md`;
 - `doc/book_doc_llm_metrics_roadmap.md`;
-- `DocSources/main.tex`;
-- `DocSources/chapters/08_pk_metrics.tex`;
+- `book/main.tex`;
+- `book/chapters/08_pk_metrics.tex`;
 - `core/metrics/moments.py`;
 - `tests/test_moments_adaptive_tail.py`;
 - `tests/test_moments_iv_bolus.py`;
@@ -1449,7 +1449,7 @@ Files inspected:
 
 Files changed:
 
-- `DocSources/chapters/08_pk_metrics.tex`:
+- `book/chapters/08_pk_metrics.tex`:
   - described sampled moment definitions and finite-window LULD integration;
   - documented fixed-fraction versus adaptive terminal-tail behavior;
   - documented explicit IV bolus origin handling with `iv_bolus=True`;
@@ -1461,7 +1461,7 @@ Files changed:
   - moved Phase 8 to ready;
   - replaced the current implementation prompt with Phase 8.
 
-Note: `DocSources/` is ignored by `.gitignore` (`/DocSources`), so the book-source
+Note: `book/` is ignored by `.gitignore` (`/book`), so the book-source
 edit and compiled artifacts do not appear in `git status --short`, even though
 they were edited in the workspace and compiled successfully.
 
@@ -1482,7 +1482,7 @@ conda run --no-capture-output -n om_env python tools/agent/env_check.py
 - Evidence class: environment.
 
 ```powershell
-rg -n "adaptive|tail|AUC|AUMC|VCLz|bolus|origin|moment|trapezoid" core/metrics tests DocSources/chapters
+rg -n "adaptive|tail|AUC|AUMC|VCLz|bolus|origin|moment|trapezoid" core/metrics tests book/chapters
 ```
 
 - Exit code: 0.
@@ -1497,8 +1497,8 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 - Log: `notes/agent-runs/2026-06-28/pytest_sandbox_tests_test_moments_adaptive_tail.py_tests_test_moments_iv_bolus.py_tests_test_moments_extended._134037.log`.
 
 ```powershell
-git diff --check -- DocSources
-Select-String -Path DocSources/chapters/08_pk_metrics.tex -Pattern '[ \t]+$'
+git diff --check -- book
+Select-String -Path book/chapters/08_pk_metrics.tex -Pattern '[ \t]+$'
 ```
 
 - Exit code: 0 for both commands.
@@ -1513,11 +1513,11 @@ Book compilation:
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
-- Working directory: `DocSources/`.
+- Working directory: `book/`.
 - Exit codes: 0, 0, 0, 0.
 - Evidence class: book compilation.
-- Output PDF: `DocSources/main.pdf`.
-- Logs: `DocSources/main.log`, `DocSources/main.blg`.
+- Output PDF: `book/main.pdf`.
+- Logs: `book/main.log`, `book/main.blg`.
 
 Post-compilation log inspection:
 
@@ -1589,14 +1589,14 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 Book compilation:
 
 1. Read `.github/prompts/latex-operational-local.prompt.md` if present.
-2. Verify `DocSources/main.tex`.
+2. Verify `book/main.tex`.
 3. Use the documented local route.
 4. Stop if MiKTeX requests package installation and user approval is required.
 
 Expected direct MiKTeX route from prior roadmap, to be verified before use:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
@@ -1643,11 +1643,11 @@ Files inspected:
 - `tests/test_moments_adaptive_tail.py`;
 - `tests/test_moments_iv_bolus.py`;
 - `tests/test_moments_extended.py`;
-- `DocSources/main.tex`;
-- `DocSources/chapters/08_pk_metrics.tex`;
-- `DocSources/chapters/10_modelica_integration.tex`;
-- `DocSources/chapters/11_experimentspec_dsl.tex`;
-- `DocSources/chapters/13_llm_support.tex`;
+- `book/main.tex`;
+- `book/chapters/08_pk_metrics.tex`;
+- `book/chapters/10_modelica_integration.tex`;
+- `book/chapters/11_experimentspec_dsl.tex`;
+- `book/chapters/13_llm_support.tex`;
 - `experiments/tutorial/`.
 
 Files changed in Phase 8:
@@ -1657,7 +1657,7 @@ Files changed in Phase 8:
 
 No runtime code, tests, notebooks, `.experimentspec`, `.modelspec`, datasets,
 generated scaffolds, user-owned drivers, prompt files, guides, or book source
-were changed during Phase 8. `DocSources/` remains ignored by `.gitignore`; the
+were changed during Phase 8. `book/` remains ignored by `.gitignore`; the
 book compilation refreshed ignored build artifacts such as `main.pdf`,
 `main.log`, `main.blg`, and auxiliary files.
 
@@ -1764,7 +1764,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 Static reference checks:
 
 ```powershell
-rg -n "experiments/tutorial/external_fmu_ryu2022|experiments/tutorial/external_om_bicmpk|experiments\.tutorial\.external_fmu_ryu2022|experiments\.tutorial\.external_om_bicmpk|Path\(\"experiments/tutorial/external_fmu_ryu2022|Path\(\"experiments/tutorial/external_om_bicmpk" tools tests scripts DocSources doc experiments/tutorial/ryu2022 experiments/tutorial/bicmpk --glob "!doc/archive/**" --glob "!doc/book_doc_llm_metrics_roadmap.md"
+rg -n "experiments/tutorial/external_fmu_ryu2022|experiments/tutorial/external_om_bicmpk|experiments\.tutorial\.external_fmu_ryu2022|experiments\.tutorial\.external_om_bicmpk|Path\(\"experiments/tutorial/external_fmu_ryu2022|Path\(\"experiments/tutorial/external_om_bicmpk" tools tests scripts book doc experiments/tutorial/ryu2022 experiments/tutorial/bicmpk --glob "!doc/archive/**" --glob "!doc/book_doc_llm_metrics_roadmap.md"
 ```
 
 - Exit code: 1.
@@ -1772,7 +1772,7 @@ rg -n "experiments/tutorial/external_fmu_ryu2022|experiments/tutorial/external_o
 - Result: no stale active references to old external tutorial root paths.
 
 ```powershell
-rg -n "experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)|Path\(\"experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)" tools tests scripts DocSources doc experiments/tutorial/specchap --glob "!doc/archive/**" --glob "!doc/book_doc_llm_metrics_roadmap.md"
+rg -n "experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)|Path\(\"experiments/tutorial/(01_lti|02_lti|03_dynamic|04_dynamic|05_dynamic|06_safe)" tools tests scripts book doc experiments/tutorial/specchap --glob "!doc/archive/**" --glob "!doc/book_doc_llm_metrics_roadmap.md"
 ```
 
 - Exit code: 1.
@@ -1788,7 +1788,7 @@ Get-ChildItem -LiteralPath doc -Filter 'pyxcybsim_*.md' | Sort-Object Name | Sel
 - Result: no root-level `doc/pyxcybsim_*.md` files remain.
 
 ```powershell
-rg -n "doc/pyxcybsim_[a-zA-Z0-9_-]+\.md" .github DocSources doc tests tools --glob "!doc/archive/**" --glob "!doc/design/pyxcybsim_active_design_notes.md" --glob "!doc/book_doc_llm_metrics_roadmap.md"
+rg -n "doc/pyxcybsim_[a-zA-Z0-9_-]+\.md" .github book doc tests tools --glob "!doc/archive/**" --glob "!doc/design/pyxcybsim_active_design_notes.md" --glob "!doc/book_doc_llm_metrics_roadmap.md"
 ```
 
 - Exit code: 1.
@@ -1796,7 +1796,7 @@ rg -n "doc/pyxcybsim_[a-zA-Z0-9_-]+\.md" .github DocSources doc tests tools --gl
 - Result: no active non-archive references to root-level `doc/pyxcybsim_*.md` files.
 
 ```powershell
-rg -n "create-experiment-spec-baseline-from-module|notebook-edit|action-extend|flow-study|flow-sim-modelica|flow-metrics-lti" .github/prompts doc/guia_operativa_agentes_pyxcybsim.md doc/guia_prompt_files_copilot_codex.md DocSources/chapters/13_llm_support.tex
+rg -n "create-experiment-spec-baseline-from-module|notebook-edit|action-extend|flow-study|flow-sim-modelica|flow-metrics-lti" .github/prompts doc/guia_operativa_agentes_pyxcybsim.md doc/guia_prompt_files_copilot_codex.md book/chapters/13_llm_support.tex
 ```
 
 - Exit code: 0.
@@ -1804,7 +1804,7 @@ rg -n "create-experiment-spec-baseline-from-module|notebook-edit|action-extend|f
 - Result: expected prompt references are present.
 
 ```powershell
-rg -n "CL_moments|Vss_moments|VCLz_moments|tail_method|iv_bolus|semi-NCA|adaptive terminal|adaptive selector" DocSources/chapters/08_pk_metrics.tex core/metrics/moments.py tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py tests/test_moments_extended.py
+rg -n "CL_moments|Vss_moments|VCLz_moments|tail_method|iv_bolus|semi-NCA|adaptive terminal|adaptive selector" book/chapters/08_pk_metrics.tex core/metrics/moments.py tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py tests/test_moments_extended.py
 ```
 
 - Exit code: 0.
@@ -1827,11 +1827,11 @@ Book compilation:
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
-- Working directory: `DocSources/`.
+- Working directory: `book/`.
 - Exit codes: 0, 0, 0, 0.
 - Evidence class: book compilation.
-- Output PDF: `DocSources/main.pdf`, 337 pages.
-- Logs: `DocSources/main.log`, `DocSources/main.blg`.
+- Output PDF: `book/main.pdf`, 337 pages.
+- Logs: `book/main.log`, `book/main.blg`.
 
 Post-compilation log inspection:
 
@@ -1856,8 +1856,8 @@ Open state carried into Phase 9:
   `doc/guia_operativa_agentes_pyxcybsim.md`,
   `doc/guia_prompt_files_copilot_codex.md`, and
   `.github/prompts/create-experiment-spec-baseline-from-module.prompt.md`.
-- `DocSources/` source/build changes remain invisible to `git status --short`
-  because `/DocSources` is ignored.
+- `book/` source/build changes remain invisible to `git status --short`
+  because `/book` is ignored.
 
 ---
 
@@ -1920,9 +1920,9 @@ Files inspected:
 - `doc/design/pyxcybsim_active_design_notes.md`;
 - `doc/archive/implemented_designs/2026-06-28/`;
 - `doc/book_doc_llm_metrics_roadmap.md`;
-- `DocSources/main.tex`;
-- `DocSources/chapters/08_pk_metrics.tex`;
-- `DocSources/chapters/13_llm_support.tex`;
+- `book/main.tex`;
+- `book/chapters/08_pk_metrics.tex`;
+- `book/chapters/13_llm_support.tex`;
 - `notes/agent-runs/2026-06-28/`;
 - `notes/session-compress/`.
 
@@ -1947,7 +1947,7 @@ Preserved contracts:
 - Phase 9 did not rerun tests, notebooks, external tutorials, or book
   compilation because it was a documentation/session-transfer phase and no
   factual closure mismatch required executable validation.
-- `DocSources/` remains ignored by `.gitignore`; future agents must inspect it
+- `book/` remains ignored by `.gitignore`; future agents must inspect it
   directly when book-source state matters.
 
 Validation:

@@ -20,19 +20,19 @@ therefore not validated by this audit, and no book compilation was attempted.
 
 The detected LaTeX source folder spelling on disk is:
 
-- `DocSources/`
+- `book/`
 
 Inspected:
 
-- `DocSources/main.tex`
-- `DocSources/preamble.tex`
-- `DocSources/macros.tex`
-- `DocSources/chapters/`
-- `DocSources/chapters/06_dosing_events_and_datasets.tex`
-- `DocSources/chapters/07_study_api_standard_studies.tex`
-- `DocSources/chapters/08_pk_metrics.tex`
-- `DocSources/chapters/09_r_integration.tex`
-- `DocSources/chapters/10_modelica_integration.tex`
+- `book/main.tex`
+- `book/preamble.tex`
+- `book/macros.tex`
+- `book/chapters/`
+- `book/chapters/06_dosing_events_and_datasets.tex`
+- `book/chapters/07_study_api_standard_studies.tex`
+- `book/chapters/08_pk_metrics.tex`
+- `book/chapters/09_r_integration.tex`
+- `book/chapters/10_modelica_integration.tex`
 
 ### Technical documentation
 
@@ -73,13 +73,13 @@ Used only to resolve contract and grammar details not explicit in the docs:
 
 ## 2. LaTeX structure and style conventions
 
-The book is a `book` document with chapters included from `DocSources/main.tex`.
+The book is a `book` document with chapters included from `book/main.tex`.
 Current chapter inputs run from `chapters/00_introduction` through
 `chapters/10_modelica_integration`.
 
 Recommended future chapter file:
 
-- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `book/chapters/11_experimentspec_dsl.tex`
 
 Recommended future title:
 
@@ -134,7 +134,7 @@ Recommended approach:
 
 Future file:
 
-- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `book/chapters/11_experimentspec_dsl.tex`
 
 Future title:
 
@@ -611,7 +611,7 @@ Specific ambiguities:
   should consistently present `VERSION: 1.0` as the V1.0 source style.
 - The current LaTeX preamble has no dedicated DSL environment; listing style
   should be chosen conservatively from the existing minted setup.
-- `DocSources/` is inside the repository but not necessarily versioned, so the
+- `book/` is inside the repository but not necessarily versioned, so the
   future author must not assume chapter sources are tracked by Git.
 - The local LaTeX operational prompt is missing, so compilation behavior on this
   machine is not yet validated.
@@ -641,8 +641,8 @@ Recommended V1.0 phase 5C sequence:
    substantive book writing or compilation.
 2. Perform a focused grammar extraction pass for Appendix B if the appendix is
    expected to be exact.
-3. Create `DocSources/chapters/11_experimentspec_dsl.tex`.
-4. Add the chapter to `DocSources/main.tex`.
+3. Create `book/chapters/11_experimentspec_dsl.tex`.
+4. Add the chapter to `book/main.tex`.
 5. Use the existing chapter style, minted environments, labels, chapter-local
    appendices, and table conventions.
 6. Compile only through the validated local LaTeX route and report LaTeX logs

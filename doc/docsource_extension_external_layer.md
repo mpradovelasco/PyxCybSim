@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document records the planned roadmap for extending the PyxCybSim LaTeX book under `DocSources/`.
+This document records the planned roadmap for extending the PyxCybSim LaTeX book under `book/`.
 
 The main documentation target is the new external model layer: OpenModelica direct execution, FMU execution, explicit wrappers for CybSim/OpenModelica models, external datasets, metrics, exports, and the current external `.experimentspec` route.
 
@@ -18,36 +18,36 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-The LaTeX book lives in `DocSources/`. The main entry point is:
+The LaTeX book lives in `book/`. The main entry point is:
 
 ```text
-DocSources/main.tex
+book/main.tex
 ```
 
 The book currently includes chapters `00` through `11`:
 
 ```text
-DocSources/chapters/00_introduction.tex
-DocSources/chapters/01_mathematical_foundations.tex
-DocSources/chapters/02_software_architecture.tex
-DocSources/chapters/03_building_and_simulation_of_models.tex
-DocSources/chapters/04_simulation_engines.tex
-DocSources/chapters/05_parametric_and_mc_studies.tex
-DocSources/chapters/06_dosing_events_and_datasets.tex
-DocSources/chapters/07_study_api_standard_studies.tex
-DocSources/chapters/08_pk_metrics.tex
-DocSources/chapters/09_r_integration.tex
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/chapters/00_introduction.tex
+book/chapters/01_mathematical_foundations.tex
+book/chapters/02_software_architecture.tex
+book/chapters/03_building_and_simulation_of_models.tex
+book/chapters/04_simulation_engines.tex
+book/chapters/05_parametric_and_mc_studies.tex
+book/chapters/06_dosing_events_and_datasets.tex
+book/chapters/07_study_api_standard_studies.tex
+book/chapters/08_pk_metrics.tex
+book/chapters/09_r_integration.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 ```
 
-The current `DocSources/chapters/10_modelica_integration.tex` is essentially empty and only contains:
+The current `book/chapters/10_modelica_integration.tex` is essentially empty and only contains:
 
 ```tex
 \chapter{Connection with OpenModelica}
 ```
 
-The current `DocSources/chapters/11_experimentspec_dsl.tex` is already substantial. It documents the declarative experiment specification layer, has a golden examples appendix, and has a grammar/reference appendix. However, it mainly documents the internal `VERSION: 1.0` contract and still describes some external integrations as deferred. The current codebase already supports external `.experimentspec` declarations through `VERSION: 1.1` and `VERSION: 1.2`, so chapter 11 must be updated.
+The current `book/chapters/11_experimentspec_dsl.tex` is already substantial. It documents the declarative experiment specification layer, has a golden examples appendix, and has a grammar/reference appendix. However, it mainly documents the internal `VERSION: 1.0` contract and still describes some external integrations as deferred. The current codebase already supports external `.experimentspec` declarations through `VERSION: 1.1` and `VERSION: 1.2`, so chapter 11 must be updated.
 
 The LaTeX preamble already defines appropriate minted environments:
 
@@ -101,7 +101,7 @@ It does not plan to edit generated artifacts, `_minted/`, LaTeX logs, PDFs, cach
 Documentation/book layer:
 
 ```text
-DocSources/
+book/
 ```
 
 ### Secondary Context Layers
@@ -138,15 +138,15 @@ tools/agent/
 Likely documentation files:
 
 ```text
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 ```
 
 Optional cross-reference updates:
 
 ```text
-DocSources/chapters/00_introduction.tex
-DocSources/chapters/02_software_architecture.tex
+book/chapters/00_introduction.tex
+book/chapters/02_software_architecture.tex
 ```
 
 Likely tutorial/golden example files:
@@ -180,10 +180,10 @@ tests/test_external_tutorial_validation_tool.py
 Core LaTeX structure:
 
 ```text
-DocSources/main.tex
-DocSources/preamble.tex
-DocSources/macros.tex
-DocSources/references.bib
+book/main.tex
+book/preamble.tex
+book/macros.tex
+book/references.bib
 ```
 
 External model implementation:
@@ -537,11 +537,11 @@ None by default. If the user explicitly requests a persisted audit update, this 
 Read-only context files:
 
 ```text
-DocSources/main.tex
-DocSources/preamble.tex
-DocSources/macros.tex
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/main.tex
+book/preamble.tex
+book/macros.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 experiments/tutorial/direct_om_*
 experiments/tutorial/external_*
 core/models_mo/*.py
@@ -610,11 +610,11 @@ Files inspected:
 .github/prompts/action-execute-roadmap-phases.prompt.md
 .github/prompts/latex-operational-local.prompt.md
 doc/docsource_extension_external_layer.md
-DocSources/main.tex
-DocSources/preamble.tex
-DocSources/macros.tex
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/main.tex
+book/preamble.tex
+book/macros.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb
 experiments/tutorial/external_openmodelica_fmu_control_tutorial.ipynb
 experiments/tutorial/external_fmu_roundtrip_demo.py
@@ -679,7 +679,7 @@ Representative inspection commands:
 
 ```powershell
 git -C "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim" status --short
-rg -n "\\input|\\chapter|addbibresource|minted|newenvironment|chapterappendix|chaptersubappendix" DocSources/main.tex DocSources/preamble.tex DocSources/macros.tex
+rg -n "\\input|\\chapter|addbibresource|minted|newenvironment|chapterappendix|chaptersubappendix" book/main.tex book/preamble.tex book/macros.tex
 rg --files experiments/tutorial | rg "(direct_om|external_|FMU)"
 rg -n "FMU|fmu|export|ME|CS|buildModelFMU" .vscode/tasks.json core/models_mo/export_fmu.py core/models_mo/om_session.py
 ```
@@ -925,20 +925,20 @@ The book needs a coherent user-facing and architecture-facing chapter for the im
 
 Scope:
 
-Mainly documentation in `DocSources/chapters/10_modelica_integration.tex`.
+Mainly documentation in `book/chapters/10_modelica_integration.tex`.
 
 Editable files:
 
 ```text
-DocSources/chapters/10_modelica_integration.tex
+book/chapters/10_modelica_integration.tex
 ```
 
 Read-only context files:
 
 ```text
-DocSources/preamble.tex
-DocSources/chapters/09_r_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/preamble.tex
+book/chapters/09_r_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 core/models_mo/
 experiments/tutorial/<selected-golden-examples>
 ```
@@ -966,14 +966,14 @@ Validation commands:
 No-install single LaTeX check:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
 Full book validation when citations/cross-references are ready:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" -interaction=nonstopmode -halt-on-error -shell-escape main.tex
@@ -1024,11 +1024,11 @@ doc/guia_operativa_agentes_pyxcybsim.md
 .github/prompts/flow-sim-modelica.prompt.md
 .github/prompts/latex-operational-local.prompt.md
 doc/docsource_extension_external_layer.md
-DocSources/preamble.tex
-DocSources/macros.tex
-DocSources/chapters/09_r_integration.tex
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/preamble.tex
+book/macros.tex
+book/chapters/09_r_integration.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 .vscode/tasks.json
 core/models_mo/config.py
 core/models_mo/export_fmu.py
@@ -1051,7 +1051,7 @@ experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
 Files modified:
 
 ```text
-DocSources/chapters/10_modelica_integration.tex
+book/chapters/10_modelica_integration.tex
 doc/docsource_extension_external_layer.md
 ```
 
@@ -1085,7 +1085,7 @@ Explicit exclusions:
 Validation commands and outcomes:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
@@ -1103,14 +1103,14 @@ Second attempt with a longer timeout:
 ```text
 Exit status: 0
 Outcome: no-install LaTeX check passed; main.pdf written successfully.
-Log: DocSources/main.log
+Log: book/main.log
 Notes: single-pass warnings remained for undefined references / rerun required, which is expected after adding a chapter and cross-references. No package installation request occurred.
 ```
 
 Repository-state note:
 
 ```text
-DocSources/ is ignored by .gitignore, so DocSources/chapters/10_modelica_integration.tex exists on disk and was validated, but it is not reported by git status unless ignore rules are changed. The roadmap file is tracked and records this phase result.
+book/ is ignored by .gitignore, so book/chapters/10_modelica_integration.tex exists on disk and was validated, but it is not reported by git status unless ignore rules are changed. The roadmap file is tracked and records this phase result.
 ```
 
 Remaining risks:
@@ -1143,7 +1143,7 @@ Documentation update only unless a gap in examples requires a tutorial adjustmen
 Editable files:
 
 ```text
-DocSources/chapters/11_experimentspec_dsl.tex
+book/chapters/11_experimentspec_dsl.tex
 ```
 
 Possible related tutorial files:
@@ -1193,7 +1193,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 LaTeX validation:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
@@ -1240,11 +1240,11 @@ AGENTS.md
 .github/prompts/create-experiment-spec.prompt.md
 .github/prompts/latex-operational-local.prompt.md
 doc/docsource_extension_external_layer.md
-DocSources/main.tex
-DocSources/preamble.tex
-DocSources/macros.tex
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/main.tex
+book/preamble.tex
+book/macros.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 core/scenarios/experiment_specs/ir.py
 core/scenarios/experiment_specs/parser.py
 core/scenarios/experiment_specs/validator.py
@@ -1268,7 +1268,7 @@ experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
 Files modified:
 
 ```text
-DocSources/chapters/11_experimentspec_dsl.tex
+book/chapters/11_experimentspec_dsl.tex
 doc/docsource_extension_external_layer.md
 ```
 
@@ -1325,21 +1325,21 @@ Log: notes/agent-runs/2026-06-26/pytest_sandbox_tests_test_experiment_spec_exter
 No-install LaTeX validation:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
 ```text
 Exit status: 0
 Outcome: passed; main.pdf written successfully.
-Log: DocSources/main.log
+Log: book/main.log
 Notes: a second no-install pass was run after a small table layout correction; no package installation request occurred.
 ```
 
 Repository-state note:
 
 ```text
-DocSources/ is ignored by .gitignore, so DocSources/chapters/11_experimentspec_dsl.tex exists on disk and was validated, but it is not reported by git status unless ignore rules are changed. The roadmap file is tracked and records this phase result.
+book/ is ignored by .gitignore, so book/chapters/11_experimentspec_dsl.tex exists on disk and was validated, but it is not reported by git status unless ignore rules are changed. The roadmap file is tracked and records this phase result.
 ```
 
 Remaining risks:
@@ -1375,7 +1375,7 @@ dataset-bridge explanation, and a practical explicit-wrapper authoring section.
 Editable files:
 
 ```text
-DocSources/chapters/10_modelica_integration.tex
+book/chapters/10_modelica_integration.tex
 ```
 
 Optional editable files, only if strictly needed for clarity and validation:
@@ -1394,10 +1394,10 @@ low-risk markdown clarification.
 Read-only context files:
 
 ```text
-DocSources/main.tex
-DocSources/preamble.tex
-DocSources/macros.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/main.tex
+book/preamble.tex
+book/macros.tex
+book/chapters/11_experimentspec_dsl.tex
 doc/design/pyxcybsim_active_design_notes.md
 core/models_mo/external_adapter.py
 core/models_mo/fmu_runtime.py
@@ -1491,7 +1491,7 @@ Validation commands:
 No-install LaTeX validation:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
@@ -1559,11 +1559,11 @@ AGENTS.md
 .github/prompts/latex-operational-local.prompt.md
 doc/guia_operativa_agentes_pyxcybsim.md
 doc/docsource_extension_external_layer.md
-DocSources/main.tex
-DocSources/preamble.tex
-DocSources/macros.tex
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/main.tex
+book/preamble.tex
+book/macros.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 doc/design/pyxcybsim_active_design_notes.md
 core/models_mo/external_adapter.py
 core/models_mo/fmu_runtime.py
@@ -1588,7 +1588,7 @@ experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb
 Files modified:
 
 ```text
-DocSources/chapters/10_modelica_integration.tex
+book/chapters/10_modelica_integration.tex
 doc/docsource_extension_external_layer.md
 ```
 
@@ -1638,7 +1638,7 @@ conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py e
 Exit status: `0`.
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
@@ -1696,20 +1696,20 @@ entry point, without premature implementation details.
 Editable files:
 
 ```text
-DocSources/chapters/00_introduction.tex
-DocSources/chapters/00a_pyxcybsim_user_guide.tex
-DocSources/chapters/02_software_architecture.tex
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
-DocSources/chapters/12_pyxcybsim_workbench.tex
+book/chapters/00_introduction.tex
+book/chapters/00a_pyxcybsim_user_guide.tex
+book/chapters/02_software_architecture.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
+book/chapters/12_pyxcybsim_workbench.tex
 ```
 
 Read-only context files:
 
 ```text
-DocSources/main.tex
-DocSources/preamble.tex
-DocSources/macros.tex
+book/main.tex
+book/preamble.tex
+book/macros.tex
 ```
 
 Implementation tasks:
@@ -1733,7 +1733,7 @@ Validation commands:
 Full LaTeX validation:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" -interaction=nonstopmode -halt-on-error -shell-escape main.tex
@@ -1778,17 +1778,17 @@ AGENTS.md
 .github/prompts/latex-operational-local.prompt.md
 doc/guia_operativa_agentes_pyxcybsim.md
 doc/docsource_extension_external_layer.md
-DocSources/main.tex
-DocSources/preamble.tex
-DocSources/macros.tex
-DocSources/references.bib
-DocSources/chapters/00_introduction.tex
-DocSources/chapters/00a_pyxcybsim_user_guide.tex
-DocSources/chapters/02_software_architecture.tex
-DocSources/chapters/09_r_integration.tex
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
-DocSources/chapters/12_pyxcybsim_workbench.tex
+book/main.tex
+book/preamble.tex
+book/macros.tex
+book/references.bib
+book/chapters/00_introduction.tex
+book/chapters/00a_pyxcybsim_user_guide.tex
+book/chapters/02_software_architecture.tex
+book/chapters/09_r_integration.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
+book/chapters/12_pyxcybsim_workbench.tex
 core/models_mo/external_adapter.py
 core/models_mo/fmu_runtime.py
 core/models_mo/om_runtime.py
@@ -1800,11 +1800,11 @@ core/scenarios/experiment_specs/external_input_trajectories.py
 Files modified:
 
 ```text
-DocSources/chapters/00_introduction.tex
-DocSources/chapters/00a_pyxcybsim_user_guide.tex
-DocSources/chapters/02_software_architecture.tex
-DocSources/chapters/11_experimentspec_dsl.tex
-DocSources/chapters/12_pyxcybsim_workbench.tex
+book/chapters/00_introduction.tex
+book/chapters/00a_pyxcybsim_user_guide.tex
+book/chapters/02_software_architecture.tex
+book/chapters/11_experimentspec_dsl.tex
+book/chapters/12_pyxcybsim_workbench.tex
 doc/docsource_extension_external_layer.md
 ```
 
@@ -1838,11 +1838,11 @@ Main changes:
 Validation commands and exit status:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 # exit status: 0
 
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 # exit status: 0
 ```
@@ -1860,7 +1860,7 @@ Remaining risks and notes:
 - The LaTeX run still reports pre-existing underfull hbox warnings in dense
   tables and long monospaced identifiers.  These are layout-quality warnings, not
   compilation failures.
-- `DocSources/` is ignored by Git in this repository, so Git status does not
+- `book/` is ignored by Git in this repository, so Git status does not
   show the chapter edits even though they are present in the workspace.
 - Phase 6 is optional.  It should be executed only if a canonical helper for
   external tutorial validation is still desired before closing the current
@@ -2079,35 +2079,35 @@ artifact/provenance behavior after implementation evidence exists.
 Current structural files:
 
 ```text
-DocSources/chapters/00a_pyxcybsim_user_guide.tex
-DocSources/chapters/12_pyxcybsim_workbench.tex
+book/chapters/00a_pyxcybsim_user_guide.tex
+book/chapters/12_pyxcybsim_workbench.tex
 ```
 
 Current include points:
 
 ```text
-DocSources/main.tex
+book/main.tex
 ```
 
-The user guide is inserted after `DocSources/chapters/00_introduction.tex`.
+The user guide is inserted after `book/chapters/00_introduction.tex`.
 The workbench chapter is inserted after
-`DocSources/chapters/11_experimentspec_dsl.tex`.
+`book/chapters/11_experimentspec_dsl.tex`.
 
 Editable files when this phase is executed:
 
 ```text
-DocSources/chapters/00a_pyxcybsim_user_guide.tex
-DocSources/chapters/12_pyxcybsim_workbench.tex
-DocSources/chapters/00_introduction.tex
-DocSources/chapters/02_software_architecture.tex
-DocSources/main.tex
+book/chapters/00a_pyxcybsim_user_guide.tex
+book/chapters/12_pyxcybsim_workbench.tex
+book/chapters/00_introduction.tex
+book/chapters/02_software_architecture.tex
+book/main.tex
 ```
 
 Likely future assets:
 
 ```text
-DocSources/figures/workbench_*.png
-DocSources/figures/user_guide_*.png
+book/figures/workbench_*.png
+book/figures/user_guide_*.png
 ```
 
 Implementation tasks:
@@ -2127,7 +2127,7 @@ Implementation tasks:
 Validation commands:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
@@ -2178,10 +2178,10 @@ Changes made:
 - Added Phase 7 for writing the user-guide and workbench chapters after the GUI
   layer exists.
 - Created the reserved user-guide chapter skeleton after the introduction:
-  `DocSources/chapters/00a_pyxcybsim_user_guide.tex`.
+  `book/chapters/00a_pyxcybsim_user_guide.tex`.
 - Created the reserved workbench chapter skeleton after the current final
-  chapter: `DocSources/chapters/12_pyxcybsim_workbench.tex`.
-- Updated `DocSources/main.tex` to include both new chapter skeletons.
+  chapter: `book/chapters/12_pyxcybsim_workbench.tex`.
+- Updated `book/main.tex` to include both new chapter skeletons.
 
 Validation:
 
@@ -2228,11 +2228,11 @@ Do not modify files unless explicitly asked after the audit.
 
 Read-only context files:
 - doc/docsource_extension_external_layer.md
-- DocSources/main.tex
-- DocSources/preamble.tex
-- DocSources/macros.tex
-- DocSources/chapters/10_modelica_integration.tex
-- DocSources/chapters/11_experimentspec_dsl.tex
+- book/main.tex
+- book/preamble.tex
+- book/macros.tex
+- book/chapters/10_modelica_integration.tex
+- book/chapters/11_experimentspec_dsl.tex
 - experiments/tutorial/direct_om_*
 - experiments/tutorial/external_*
 - core/models_mo/*.py
@@ -2322,14 +2322,14 @@ Execute Phase 3 only from doc/docsource_extension_external_layer.md:
 Write Chapter 10.
 
 Primary editable file:
-- DocSources/chapters/10_modelica_integration.tex
+- book/chapters/10_modelica_integration.tex
 
 Read-only context:
-- DocSources/main.tex
-- DocSources/preamble.tex
-- DocSources/macros.tex
-- DocSources/chapters/09_r_integration.tex
-- DocSources/chapters/11_experimentspec_dsl.tex
+- book/main.tex
+- book/preamble.tex
+- book/macros.tex
+- book/chapters/09_r_integration.tex
+- book/chapters/11_experimentspec_dsl.tex
 - core/models_mo/config.py
 - core/models_mo/export_fmu.py
 - core/models_mo/external_adapter.py
@@ -2374,7 +2374,7 @@ Content requirements:
 - Use existing minted environments only: `pkmPython`, `pkmPythonLines`, `pkmModelica`, `pkmModelicaLines`, and `pkmTextListing`.
 
 Validation:
-- Run a no-install LaTeX check from `DocSources/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`.
+- Run a no-install LaTeX check from `book/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`.
 - If the no-install check fails due a missing package request, stop and ask the user before package installation.
 - Report commands, exit codes, logs, modified files, and remaining risks.
 
@@ -2407,13 +2407,13 @@ Execute Phase 4 only from doc/docsource_extension_external_layer.md:
 Update Chapter 11 for External `.experimentspec`.
 
 Primary editable file:
-- DocSources/chapters/11_experimentspec_dsl.tex
+- book/chapters/11_experimentspec_dsl.tex
 
 Read-only context:
-- DocSources/main.tex
-- DocSources/preamble.tex
-- DocSources/macros.tex
-- DocSources/chapters/10_modelica_integration.tex
+- book/main.tex
+- book/preamble.tex
+- book/macros.tex
+- book/chapters/10_modelica_integration.tex
 - core/scenarios/experiment_specs/parser.py
 - core/scenarios/experiment_specs/validator.py
 - core/scenarios/experiment_specs/external_execution.py
@@ -2462,10 +2462,10 @@ Validation:
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_parser.py tests/test_experiment_spec_external_validator.py tests/test_experiment_spec_external_execution.py tests/test_experiment_spec_external_input_trajectories.py tests/test_experimentspec_tooling_external.py tests/test_external_experimentspec_tutorial_example.py
 ```
 
-- Run a no-install LaTeX check from `DocSources/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`:
+- Run a no-install LaTeX check from `book/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
@@ -2500,7 +2500,7 @@ Execute Phase 4b only from doc/docsource_extension_external_layer.md:
 Chapter 10 Editorial Deepening and Wrapper Guidance.
 
 Primary editable file:
-- DocSources/chapters/10_modelica_integration.tex
+- book/chapters/10_modelica_integration.tex
 
 Optional editable files, only if a small markdown/commentary clarification is clearly necessary:
 - experiments/tutorial/external_fmu_workflow_dataset_metrics_tutorial.ipynb
@@ -2508,10 +2508,10 @@ Optional editable files, only if a small markdown/commentary clarification is cl
 - experiments/tutorial/direct_om_combitimetable_wrapper_demo.ipynb
 
 Read-only context:
-- DocSources/main.tex
-- DocSources/preamble.tex
-- DocSources/macros.tex
-- DocSources/chapters/11_experimentspec_dsl.tex
+- book/main.tex
+- book/preamble.tex
+- book/macros.tex
+- book/chapters/11_experimentspec_dsl.tex
 - doc/design/pyxcybsim_active_design_notes.md
 - core/models_mo/external_adapter.py
 - core/models_mo/fmu_runtime.py
@@ -2570,10 +2570,10 @@ Explicit exclusions:
 - Do not install LaTeX packages.
 
 Validation:
-- Run a no-install LaTeX check from `DocSources/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`:
+- Run a no-install LaTeX check from `book/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
@@ -2617,19 +2617,19 @@ Execute Phase 5 only from doc/docsource_extension_external_layer.md:
 Cross-Chapter Polish and Future GUI Hook.
 
 Primary editable files:
-- DocSources/chapters/00_introduction.tex
-- DocSources/chapters/00a_pyxcybsim_user_guide.tex
-- DocSources/chapters/02_software_architecture.tex
-- DocSources/chapters/10_modelica_integration.tex
-- DocSources/chapters/11_experimentspec_dsl.tex
-- DocSources/chapters/12_pyxcybsim_workbench.tex
+- book/chapters/00_introduction.tex
+- book/chapters/00a_pyxcybsim_user_guide.tex
+- book/chapters/02_software_architecture.tex
+- book/chapters/10_modelica_integration.tex
+- book/chapters/11_experimentspec_dsl.tex
+- book/chapters/12_pyxcybsim_workbench.tex
 
 Read-only context:
-- DocSources/main.tex
-- DocSources/preamble.tex
-- DocSources/macros.tex
-- DocSources/references.bib
-- DocSources/chapters/09_r_integration.tex
+- book/main.tex
+- book/preamble.tex
+- book/macros.tex
+- book/references.bib
+- book/chapters/09_r_integration.tex
 - doc/docsource_extension_external_layer.md
 - core/models_mo/external_adapter.py
 - core/models_mo/fmu_runtime.py
@@ -2675,17 +2675,17 @@ Explicit exclusions:
 - Do not install LaTeX packages.
 
 Validation:
-- Run a no-install LaTeX check from `DocSources/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`:
+- Run a no-install LaTeX check from `book/` using direct MiKTeX CLI with `--disable-installer` and `-shell-escape`:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
 - If cross-reference polish requires bibliography/reference stabilization and the first no-install pass succeeds, optionally run the local full sequence without package installation:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\biber.exe" main
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
@@ -2743,9 +2743,9 @@ Read-only context:
 - experiments/tutorial/external_fmu_roundtrip_demo.py
 - experiments/tutorial/external_expression_input_trajectory_wrapper_demo.py
 - experiments/tutorial/direct_om_combitimetable_wrapper_demo.py
-- DocSources/chapters/10_modelica_integration.tex
-- DocSources/chapters/11_experimentspec_dsl.tex
-- DocSources/chapters/12_pyxcybsim_workbench.tex
+- book/chapters/10_modelica_integration.tex
+- book/chapters/11_experimentspec_dsl.tex
+- book/chapters/12_pyxcybsim_workbench.tex
 - core/models_mo/
 - core/scenarios/experiment_specs/
 
@@ -2828,20 +2828,20 @@ report that all pre-GUI phases are complete, and leave the roadmap in
 waiting-for-GUI state.
 
 Primary editable files after the GUI exists:
-- DocSources/chapters/00a_pyxcybsim_user_guide.tex
-- DocSources/chapters/12_pyxcybsim_workbench.tex
-- DocSources/chapters/00_introduction.tex
-- DocSources/chapters/02_software_architecture.tex
-- DocSources/main.tex
-- DocSources/figures/workbench_*.png
-- DocSources/figures/user_guide_*.png
+- book/chapters/00a_pyxcybsim_user_guide.tex
+- book/chapters/12_pyxcybsim_workbench.tex
+- book/chapters/00_introduction.tex
+- book/chapters/02_software_architecture.tex
+- book/main.tex
+- book/figures/workbench_*.png
+- book/figures/user_guide_*.png
 - doc/docsource_extension_external_layer.md
 
 Read-only context after the GUI exists:
-- DocSources/preamble.tex
-- DocSources/macros.tex
-- DocSources/chapters/10_modelica_integration.tex
-- DocSources/chapters/11_experimentspec_dsl.tex
+- book/preamble.tex
+- book/macros.tex
+- book/chapters/10_modelica_integration.tex
+- book/chapters/11_experimentspec_dsl.tex
 - tools/agent/run_external_tutorials.py
 - tools/agent/run_tests.py
 - tools/agent/run_notebook.py
@@ -2880,11 +2880,11 @@ Explicit exclusions:
 - Do not use placeholder screenshots as if they were final behavior.
 
 Validation:
-- Run a no-install LaTeX check from `DocSources/` using direct MiKTeX CLI with
+- Run a no-install LaTeX check from `book/` using direct MiKTeX CLI with
   `--disable-installer` and `-shell-escape`:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\DocSources"
+Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
 & "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
 ```
 
@@ -2938,7 +2938,7 @@ Because this document is a planning artifact, static inspection is sufficient wh
 
 When implementation begins, use the validation commands listed under each phase.
 
-For LaTeX validation, use the direct MiKTeX CLI route from `DocSources/` and include `-shell-escape` because the book uses `minted`.
+For LaTeX validation, use the direct MiKTeX CLI route from `book/` and include `-shell-escape` because the book uses `minted`.
 
 For no-install LaTeX checks, add:
 
@@ -2987,12 +2987,12 @@ Files modified to create this roadmap:
 
 ```text
 doc/docsource_extension_external_layer.md
-DocSources/main.tex
-DocSources/chapters/00a_pyxcybsim_user_guide.tex
-DocSources/chapters/02_software_architecture.tex
-DocSources/chapters/12_pyxcybsim_workbench.tex
-DocSources/chapters/10_modelica_integration.tex
-DocSources/chapters/11_experimentspec_dsl.tex
+book/main.tex
+book/chapters/00a_pyxcybsim_user_guide.tex
+book/chapters/02_software_architecture.tex
+book/chapters/12_pyxcybsim_workbench.tex
+book/chapters/10_modelica_integration.tex
+book/chapters/11_experimentspec_dsl.tex
 tools/agent/run_external_tutorials.py
 tests/test_external_tutorial_validation_tool.py
 ```

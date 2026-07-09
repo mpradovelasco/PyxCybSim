@@ -737,7 +737,7 @@ Generado: 2026-06-29 12:26:41
 │   ├── PyxCybsim_book.pdf
 │   ├── pyxcybsim_gui_workbench_meta_roadmap.md
 │   └── winedt-agent-brief.md
-├── DocSources/
+├── book/
 │   ├── chapters/
 │   │   ├── 00_introduction.tex
 │   │   ├── 00a_pyxcybsim_user_guide.tex

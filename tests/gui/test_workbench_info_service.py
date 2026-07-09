@@ -44,10 +44,10 @@ def test_environment_info_reports_project_and_python(tmp_path: Path) -> None:
     assert any(line.startswith("PySide6 version:") for line in lines)
 
 
-def test_help_skeleton_is_derived_from_docsources(tmp_path: Path) -> None:
-    chapters = tmp_path / "DocSources" / "chapters"
+def test_help_skeleton_is_derived_from_book(tmp_path: Path) -> None:
+    chapters = tmp_path / "book" / "chapters"
     chapters.mkdir(parents=True)
-    (tmp_path / "DocSources" / "main.tex").write_text(
+    (tmp_path / "book" / "main.tex").write_text(
         "\\input{chapters/00_intro}\n\\input{chapters/01_workbench}\n",
         encoding="utf-8",
     )

@@ -279,7 +279,7 @@ all tests and public documentation reference only `experiments/tutorial/`.
 
 ### Book chapter
 
-`DocSources/chapters/11_experimentspec_dsl.tex` still presents old source
+`book/chapters/11_experimentspec_dsl.tex` still presents old source
 versions as accepted active compatibility literals.
 
 Required phase 5J book edits:
@@ -302,9 +302,9 @@ milestone contracts and are not part of the stable source language.
 The chapter can still mention V0.5 through V0.9.1 as internal development
 milestones only if that wording is explicitly non-contractual.
 
-### `DocSources/main.tex`
+### `book/main.tex`
 
-No old-version source-contract wording was identified in `DocSources/main.tex`.
+No old-version source-contract wording was identified in `book/main.tex`.
 
 ### `doc/`
 
@@ -388,7 +388,7 @@ Likely test changes:
 
 Likely book changes:
 
-- `DocSources/chapters/11_experimentspec_dsl.tex`
+- `book/chapters/11_experimentspec_dsl.tex`
   - Present only `VERSION: 1.0` as accepted.
   - Reword old version references as historical, or remove them.
   - Keep Appendix B grammar/reference otherwise unchanged unless the strict

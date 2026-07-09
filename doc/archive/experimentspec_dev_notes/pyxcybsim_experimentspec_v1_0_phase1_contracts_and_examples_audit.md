@@ -62,8 +62,8 @@ Related tooling and book structure inspected:
 
 - `scripts/modelspec_generate.py`
 - `tools/agent/generate_model_from_spec.py`
-- `Docsources/main.tex`
-- `Docsources/chapters/`
+- `book/main.tex`
+- `book/chapters/`
 
 ## 2. Final DSL contract overview
 
@@ -586,7 +586,7 @@ scripts/tutorial_notebook_from_experiment.py
 
 ## 11. Book chapter integration plan
 
-Current book chapters in `Docsources/chapters/` end at:
+Current book chapters in `book/chapters/` end at:
 
 ```text
 09_r_integration.tex
@@ -596,7 +596,7 @@ Current book chapters in `Docsources/chapters/` end at:
 Recommended new chapter:
 
 ```text
-Docsources/chapters/11_experimentspec_dsl.tex
+book/chapters/11_experimentspec_dsl.tex
 ```
 
 Recommended title:
@@ -605,7 +605,7 @@ Recommended title:
 Declarative Experiment Specifications
 ```
 
-Recommended placement: after `10_modelica_integration` in `Docsources/main.tex`, because the chapter ties together models, simulation engines, studies, dosing/datasets, metrics, and exports.
+Recommended placement: after `10_modelica_integration` in `book/main.tex`, because the chapter ties together models, simulation engines, studies, dosing/datasets, metrics, and exports.
 
 Major sections:
 

@@ -18,13 +18,13 @@ Inspected areas:
 - `.github/prompts/latex-operational-bootstrap-windows.prompt.md`
 - `doc/guia_operativa_agentes_pyxcybsim.md`
 - `doc/winedt-agent-brief.md`
-- `DocSources/main.tex`
-- `DocSources/preamble.tex`
-- `DocSources/macros.tex`
-- `DocSources/chapters/*.tex`
-- `DocSources/references.bib`
-- `DocSources/figures/`
-- `DocSources/tables/`
+- `book/main.tex`
+- `book/preamble.tex`
+- `book/macros.tex`
+- `book/chapters/*.tex`
+- `book/references.bib`
+- `book/figures/`
+- `book/tables/`
 - `README.md`
 - `doc/`
 - focused non-book scans in `scripts/`, `core/`, `tests/`, and `experiments/`
@@ -74,14 +74,14 @@ C:\Program Files\WinEdt Team\WinEdt 11\WinEdt.exe
 
 Source-folder and book-tooling evidence:
 
-- Actual source folder spelling: `DocSources/`.
-- Main file: `DocSources/main.tex`.
+- Actual source folder spelling: `book/`.
+- Main file: `book/main.tex`.
 - Bibliography: `biblatex` with `backend=biber` and
-  `\addbibresource{references.bib}` in `DocSources/preamble.tex`.
+  `\addbibresource{references.bib}` in `book/preamble.tex`.
 - Minted is used through `\usepackage[cache=true]{minted}`; the full book route
   therefore likely requires `-shell-escape` unless the existing minted cache is
   deliberately relied upon.
-- Prior build artifacts exist under `DocSources/`, including `main.pdf`,
+- Prior build artifacts exist under `book/`, including `main.pdf`,
   `main.bcf`, `main.bbl`, `main.blg`, `main.log`, `main.run.xml`, and
   `_minted/`.
 - `.gitignore` already ignores
@@ -103,28 +103,28 @@ Recommended local LaTeX status decision:
 
 Active book source scan for
 `PKMetrics|PK Metrics|pkmetrics|PKMetric|pkmetric` found 125 matches in
-`DocSources/main.tex`, `preamble.tex`, `macros.tex`, `references.bib`, and
-`DocSources/chapters/`.
+`book/main.tex`, `preamble.tex`, `macros.tex`, `references.bib`, and
+`book/chapters/`.
 
 Distribution in active book sources:
 
 | File | Matches | Main classification |
 |---|---:|---|
-| `DocSources/chapters/00_introduction.tex` | 4 | figure file/label names and visible "PK Metrics" chapter node |
-| `DocSources/chapters/02_software_architecture.tex` | 3 | figure file/label names |
-| `DocSources/chapters/04_simulation_engines.tex` | 2 | figure label references |
-| `DocSources/chapters/05_parametric_and_mc_studies.tex` | 2 | internal marker `_pkmetrics_preprocessed` |
-| `DocSources/chapters/08_pk_metrics.tex` | 111 | mostly LaTeX labels and references with `pkmetrics` prefixes |
-| `DocSources/references.bib` | 3 | bibliography entry still named/titled `PKMetrics` |
+| `book/chapters/00_introduction.tex` | 4 | figure file/label names and visible "PK Metrics" chapter node |
+| `book/chapters/02_software_architecture.tex` | 3 | figure file/label names |
+| `book/chapters/04_simulation_engines.tex` | 2 | figure label references |
+| `book/chapters/05_parametric_and_mc_studies.tex` | 2 | internal marker `_pkmetrics_preprocessed` |
+| `book/chapters/08_pk_metrics.tex` | 111 | mostly LaTeX labels and references with `pkmetrics` prefixes |
+| `book/references.bib` | 3 | bibliography entry still named/titled `PKMetrics` |
 
 Additional non-chapter/book-adjacent matches:
 
 | Area | Matches | Main classification |
 |---|---:|---|
 | `doc/guia_operativa_agentes_pyxcybsim.md` | 2 | historical document filename `Ayuda_IA_PKMetrics.md` |
-| `DocSources/figures/*.svg` | 2 | visible SVG text in source assets |
-| `DocSources/PKMetricsDesign_User.prj*` | 4 | WinEdt/project provenance paths |
-| `DocSources/Estructura/ChatGPT-BookPKMetrics.md` | 2 | planning/provenance note |
+| `book/figures/*.svg` | 2 | visible SVG text in source assets |
+| `book/PKMetricsDesign_User.prj*` | 4 | WinEdt/project provenance paths |
+| `book/Estructura/ChatGPT-BookPKMetrics.md` | 2 | planning/provenance note |
 | `core/metrics/*.py` | 4 | code/API provenance references to `CybSimPKMetrics` |
 
 Important interpretation:
@@ -140,32 +140,32 @@ Important interpretation:
 
 | Chapter path | Approx. stale/PKMetrics hits | Mechanical vs conceptual | Old examples/paths? | Polish level |
 |---|---:|---|---|---|
-| `DocSources/chapters/00_introduction.tex` | 4 | Mostly mechanical for figure asset/label names; visible "PK Metrics" is a chapter/topic label, not old project name | Uses `pkmetrics_workflow.png`; SVG source still says `PKMetrics` | Moderate because introduction/title/figures are public-facing |
-| `DocSources/chapters/01_mathematical_foundations.tex` | 0 | No nomenclature action identified | No | Minor |
-| `DocSources/chapters/02_software_architecture.tex` | 3 | Mechanical for figure file/label names; figure source needs visual asset review | Uses `pkmetrics_architecture.png`; SVG source title says `PKMetrics software architecture` | Moderate |
-| `DocSources/chapters/03_building_and_simulation_of_models.tex` | 0 PKMetrics hits; 2 true `VERSION: 0.1` examples | Conceptual classification needed because these are `.modelspec`, not `.experimentspec`, source versions | No `.experimentspec` archive references found | Moderate; keep model-spec semantics unless model-spec version policy changes |
-| `DocSources/chapters/04_simulation_engines.tex` | 2 | Label/reference-only; likely mechanical if labels are renamed | No stale paths found | Minor |
-| `DocSources/chapters/05_parametric_and_mc_studies.tex` | 2 | Code/API reference to `_pkmetrics_preprocessed`; requires technical decision before renaming | No stale paths found | Moderate because it names an internal marker |
-| `DocSources/chapters/06_dosing_events_and_datasets.tex` | 0 | No nomenclature action identified | No | Minor |
-| `DocSources/chapters/07_study_api_standard_studies.tex` | 0 | No nomenclature action identified | No | Minor |
-| `DocSources/chapters/08_pk_metrics.tex` | 111 | Mostly LaTeX label namespace, not public-facing project name | No stale archive path found | Moderate if label namespace cleanup is desired; minor if labels may remain |
-| `DocSources/chapters/09_r_integration.tex` | 0 PKMetrics hits in active search | No project-name replacement needed; PKNCA wording should be handled in a later PKMetrics-specific phase | No stale archive path found | Minor for nomenclature, separate PK/NCA review deferred |
-| `DocSources/chapters/10_modelica_integration.tex` | 0 | No nomenclature action identified | No | Minor |
-| `DocSources/chapters/11_experimentspec_dsl.tex` | 0 PKMetrics hits; `VERSION: 1.0` only for `.experimentspec` examples | Already aligned with strict V1.0 policy | Active tutorial paths use `experiments/tutorial/` | Minor |
+| `book/chapters/00_introduction.tex` | 4 | Mostly mechanical for figure asset/label names; visible "PK Metrics" is a chapter/topic label, not old project name | Uses `pkmetrics_workflow.png`; SVG source still says `PKMetrics` | Moderate because introduction/title/figures are public-facing |
+| `book/chapters/01_mathematical_foundations.tex` | 0 | No nomenclature action identified | No | Minor |
+| `book/chapters/02_software_architecture.tex` | 3 | Mechanical for figure file/label names; figure source needs visual asset review | Uses `pkmetrics_architecture.png`; SVG source title says `PKMetrics software architecture` | Moderate |
+| `book/chapters/03_building_and_simulation_of_models.tex` | 0 PKMetrics hits; 2 true `VERSION: 0.1` examples | Conceptual classification needed because these are `.modelspec`, not `.experimentspec`, source versions | No `.experimentspec` archive references found | Moderate; keep model-spec semantics unless model-spec version policy changes |
+| `book/chapters/04_simulation_engines.tex` | 2 | Label/reference-only; likely mechanical if labels are renamed | No stale paths found | Minor |
+| `book/chapters/05_parametric_and_mc_studies.tex` | 2 | Code/API reference to `_pkmetrics_preprocessed`; requires technical decision before renaming | No stale paths found | Moderate because it names an internal marker |
+| `book/chapters/06_dosing_events_and_datasets.tex` | 0 | No nomenclature action identified | No | Minor |
+| `book/chapters/07_study_api_standard_studies.tex` | 0 | No nomenclature action identified | No | Minor |
+| `book/chapters/08_pk_metrics.tex` | 111 | Mostly LaTeX label namespace, not public-facing project name | No stale archive path found | Moderate if label namespace cleanup is desired; minor if labels may remain |
+| `book/chapters/09_r_integration.tex` | 0 PKMetrics hits in active search | No project-name replacement needed; PKNCA wording should be handled in a later PKMetrics-specific phase | No stale archive path found | Minor for nomenclature, separate PK/NCA review deferred |
+| `book/chapters/10_modelica_integration.tex` | 0 | No nomenclature action identified | No | Minor |
+| `book/chapters/11_experimentspec_dsl.tex` | 0 PKMetrics hits; `VERSION: 1.0` only for `.experimentspec` examples | Already aligned with strict V1.0 policy | Active tutorial paths use `experiments/tutorial/` | Minor |
 
 Book front matter:
 
-- `DocSources/main.tex` title uses `PyxCybSim`, but the expansion currently says
+- `book/main.tex` title uses `PyxCybSim`, but the expansion currently says
   `Python eXperiments for Cyborgs modeling and Simulation`.  The requested
   expanded form is `Python eXperiments for CybSim`; this is a public-facing
   replacement candidate.
-- `DocSources/preamble.tex` PDF title uses `PyxCybSim` and appears current.
+- `book/preamble.tex` PDF title uses `PyxCybSim` and appears current.
 
 ## 5. Stale Path/Reference Audit After `.experimentspec` Archiving
 
 Current active `.experimentspec` book chapter paths appear correct:
 
-- `DocSources/chapters/11_experimentspec_dsl.tex` references
+- `book/chapters/11_experimentspec_dsl.tex` references
   `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`,
   the matching generated `.py`, and the matching `.ipynb`.
 - The same chapter describes the V1.0 tutorial set under
@@ -202,7 +202,7 @@ audit phase.
 
 The active `.experimentspec` chapter is aligned with strict V1.0:
 
-- `DocSources/chapters/11_experimentspec_dsl.tex` contains `VERSION: 1.0`
+- `book/chapters/11_experimentspec_dsl.tex` contains `VERSION: 1.0`
   references and explicitly says earlier development literals should not be
   used in new examples.
 - No `VERSION: 0.x` `.experimentspec` example was found in that chapter.
@@ -211,10 +211,10 @@ The active `.experimentspec` chapter is aligned with strict V1.0:
 Old-version hits in active book sources are not `.experimentspec` source
 versions:
 
-- `DocSources/chapters/03_building_and_simulation_of_models.tex` contains
+- `book/chapters/03_building_and_simulation_of_models.tex` contains
   `VERSION: 0.1` in two `.modelspec` examples.
-- `DocSources/chapters/02_software_architecture.tex` and
-  `DocSources/chapters/03_building_and_simulation_of_models.tex` discuss the
+- `book/chapters/02_software_architecture.tex` and
+  `book/chapters/03_building_and_simulation_of_models.tex` discuss the
   `v0.1` declarative model-spec layer.
 
 Classification: code/API/source-family reference.  Do not change during this
@@ -236,9 +236,9 @@ These should not be blindly replaced:
   mathematical provenance.
 - `core/metrics/ltimetrics.py` references the `CybSimPKMetrics` matrix
   convention.  This is provenance for the `K[j,i] = k_{i->j}` convention.
-- `DocSources/PKMetricsDesign_User.prj` and `.bak` appear to be WinEdt/project
+- `book/PKMetricsDesign_User.prj` and `.bak` appear to be WinEdt/project
   provenance files with old external paths.
-- `DocSources/Estructura/ChatGPT-BookPKMetrics.md` appears to be a planning note
+- `book/Estructura/ChatGPT-BookPKMetrics.md` appears to be a planning note
   rather than active book narrative.
 - Prior audit documents under `doc/` and `doc/archive/` that discuss old
   `.experimentspec` versions and folders should remain historical unless they
@@ -269,7 +269,7 @@ Recommend multiple small phases rather than one broad rewrite:
 
 1. **5L.1 nomenclature replacement only**
    - Update public-facing project name and expansion.
-   - Fix `DocSources/main.tex` expanded subtitle.
+   - Fix `book/main.tex` expanded subtitle.
    - Update visible figure SVG text and rendered assets only if the phase allows
      asset regeneration.
    - Update bibliography current-repository metadata.
@@ -340,11 +340,11 @@ Get-Command biber -ErrorAction SilentlyContinue | Select-Object -ExpandProperty 
 biber --version
 bibtex --version
 git -C '...\PyxCybSim' check-ignore -v .github/prompts/latex-operational-local.prompt.md
-rg -n "PKMetrics|PK Metrics|pkmetrics|PKMetric|pkmetric" DocSources README.md doc
-rg -n "PyxCybSim|Python eXperiments for CybSim|CybSim" DocSources README.md doc
-rg -n "experiments[/\\]experiment_specs|doc[/\\]pyxcybsim_experimentspec_|ExperimentSpec_Architecture_doc|EXPERIMENTSPEC_V0_1_IMPLEMENTATION_PLAN" DocSources README.md doc --glob "!doc/archive/**"
-rg -n "VERSION:\s*0\.|V0\.1|V0\.2|V0\.3|V0\.4|0\.1\.1|0\.2|0\.3|0\.4" DocSources README.md doc --glob "!doc/archive/**"
-rg -n "from pkmetrics|import pkmetrics|pkmetrics\.|/pkmetrics|\\pkmetrics|PKMetrics" DocSources README.md doc scripts core tests --glob "!doc/archive/**" --glob "!experiments/archive/**"
+rg -n "PKMetrics|PK Metrics|pkmetrics|PKMetric|pkmetric" book README.md doc
+rg -n "PyxCybSim|Python eXperiments for CybSim|CybSim" book README.md doc
+rg -n "experiments[/\\]experiment_specs|doc[/\\]pyxcybsim_experimentspec_|ExperimentSpec_Architecture_doc|EXPERIMENTSPEC_V0_1_IMPLEMENTATION_PLAN" book README.md doc --glob "!doc/archive/**"
+rg -n "VERSION:\s*0\.|V0\.1|V0\.2|V0\.3|V0\.4|0\.1\.1|0\.2|0\.3|0\.4" book README.md doc --glob "!doc/archive/**"
+rg -n "from pkmetrics|import pkmetrics|pkmetrics\.|/pkmetrics|\\pkmetrics|PKMetrics" book README.md doc scripts core tests --glob "!doc/archive/**" --glob "!experiments/archive/**"
 ```
 
 Final validation commands to run after creating this report:

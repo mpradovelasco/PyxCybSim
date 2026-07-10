@@ -18,6 +18,8 @@ Default source policy
   instead.
 - Exclude backup ``*.bak-mo`` files unless ``--include-backups`` is requested.
 """
+# Basic Use:
+#   python .\scripts\build_cybsim_sources_bundles.py
 
 from __future__ import annotations
 

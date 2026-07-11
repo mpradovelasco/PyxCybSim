@@ -205,9 +205,9 @@ This track begins only after `cybsim_book/` contains a useful first draft. It di
 | C0. Repository topology and roadmap contract | `DONE_IN_THIS_REVISION` | Save this artifact at the canonical path |
 | C1. Operational audit and design freeze | `DONE 2026-07-11` | C0 |
 | C2. CybSim environment and runtime preflight | `DONE 2026-07-11` | C1 |
-| C3. Focused class validation wrapper | `READY` | C2 design/test contract |
-| C4. Validation matrix and numerical fingerprints | `BLOCKED` | C3 |
-| C5. Package/subtree validation | `BLOCKED` | C3 |
+| C3. Focused class validation wrapper | `DONE 2026-07-11` | C2 design/test contract |
+| C4. Validation matrix and numerical fingerprints | `DONE 2026-07-11` | C3 |
+| C5. Package/subtree validation | `READY` | C3-C4 |
 | C6. Source-bundle freshness/context checks | `BLOCKED` | C1 |
 | C7. Prompt and guide integration | `BLOCKED` | C2-C6 |
 | C8. Real-runtime pilot and OM-1 readiness report | `BLOCKED` | C2-C7 and book-roadmap validation matrix |
@@ -217,7 +217,7 @@ This track begins only after `cybsim_book/` contains a useful first draft. It di
 | C12. Read-only prompt pilot | `DEFERRED` | C7, C10, C11 |
 | C13. Controlled source-task pilot | `DEFERRED` | C8 and C12 |
 
-Only **Phase C3** is authorized as the next implementation phase.
+Only **Phase C5** is authorized as the next implementation phase.
 
 ---
 
@@ -558,6 +558,50 @@ conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_class
 - All runtime outputs are outside CybSim.
 - The wrapper is sufficient for OM-1 condition 2.
 
+### C3 execution result, 2026-07-11
+
+Implemented contracts:
+
+- canonical wrapper `tools/agent/cybsim_validate_class.py`;
+- fake-first coverage in `tests/test_cybsim_validate_class.py`;
+- lazy OMPython import and real session creation through `core.models_mo.om_session.OMSessionController`;
+- independent PyxCybSim/CybSim root and Git identity reporting;
+- `CybSim/package.mo` verification;
+- safe output placement below `notes/agent-runs/YYYY-MM-DD/<run-id>/`;
+- explicit stages `load`, `exists`, `restriction`, `check`, and `instantiate`;
+- opt-in `--simulate` guarded by explicit time grid and variables;
+- simulation refusal for partial or non-simulable class restrictions;
+- structured command, diagnostic, artifact, status, and exit-code reporting.
+
+Validation evidence:
+
+```text
+conda run --no-capture-output -n om_env python -c "import pathlib, core.models_mo.om_session as om; print(pathlib.Path(om.__file__).resolve())"
+PASS
+Origin: C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\core\models_mo\om_session.py
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_validate_class.py
+PASS
+Log: notes/agent-runs/2026-07-11/pytest_sandbox_tests_test_cybsim_validate_class.py_131137.log
+
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_class.py CybSim.UseCases.Papers.PBPK.frmRyu2022.biCmpPK --cybsim-root CybSim --stages 'load,exists,restriction,check,instantiate'
+SOURCE_ERROR
+JSON: notes/agent-runs/2026-07-11/cybsim_validate_class_131259/cybsim_validate_class_report.json
+Log: notes/agent-runs/2026-07-11/cybsim_validate_class_131259/cybsim_validate_class.log
+Diagnostic: CLASS_NOT_FOUND after loadFile PASS; source inspection found biCmpPK under CybSim.Test.PKmetricsOne, not under CybSim.UseCases.Papers.PBPK.frmRyu2022.
+
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_class.py CybSim.Test.PKmetricsOne.biCmpPK --cybsim-root CybSim --stages 'load,exists,restriction,check,instantiate'
+PASS
+JSON: notes/agent-runs/2026-07-11/cybsim_validate_class_131426/cybsim_validate_class_report.json
+Log: notes/agent-runs/2026-07-11/cybsim_validate_class_131426/cybsim_validate_class.log
+OpenModelica: OpenModelica v1.28.0-dev-125-g80b997969f (64-bit)
+
+git -C . diff --check
+PASS
+```
+
+Real simulation was intentionally skipped in C3 because no explicit variables, grid, solver policy, or tolerances were authorized. That remains a C4 responsibility. The existing OM-1 book baseline was treated as read-only evidence and was not regenerated or overwritten.
+
 ---
 
 ## Phase C4 — Implement validation matrices and numerical fingerprints
@@ -653,6 +697,34 @@ Real execution is performed only after C2 and C3 pass.
 - It can capture a real pre-migration baseline.
 - It can compare a later run against that baseline.
 - It supplies the capabilities needed for OM-1 conditions 4 and 5.
+
+### C4 execution result, 2026-07-11
+
+Implemented contracts:
+
+- matrix schema documentation in `doc/cybsim_validation_matrix_schema.md`;
+- canonical matrix wrapper `tools/agent/cybsim_validate_matrix.py`;
+- fake-first coverage in `tests/test_cybsim_validate_matrix.py`;
+- structured JSON matrix parsing with required field validation;
+- explicit simulation grid, solver-policy, variable, tolerance, required/optional, and rationale checks;
+- C3 class-validation reuse for structural stages;
+- opt-in simulation/fingerprint capture only for explicit matrix entries;
+- deterministic baseline capture JSON with overwrite protection;
+- compare mode with missing-variable, incompatible-grid, non-finite-value, and tolerance-exceeded diagnostics;
+- output path safety for reports and baselines outside the independent CybSim repository.
+
+Validation evidence:
+
+```text
+conda run --no-capture-output -n om_env python -m py_compile tools/agent/cybsim_validate_matrix.py tests/test_cybsim_validate_matrix.py
+PASS
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_validate_matrix.py
+PASS
+Log: notes/agent-runs/2026-07-11/pytest_sandbox_tests_test_cybsim_validate_matrix.py_133040.log
+```
+
+Real matrix capture was not executed in C4 because no approved PyxCybSim-side matrix such as `doc/cybsim_om_validation_matrix.json` exists yet. The book-local OM-1 baseline was read only as context and was not converted, regenerated, overwritten, or promoted to an approved matrix. OM-1 remains incomplete until a later phase supplies or selects the explicit matrix and C8 produces the readiness report.
 
 ---
 
@@ -935,7 +1007,7 @@ Use the matured prompt and operational layer for one small, explicitly authorize
 
 ---
 
-## 8. Next executable task: Phase C3
+## 8. Next executable task: Phase C5
 
 Use:
 
@@ -956,56 +1028,65 @@ Read and follow:
 - doc/guia_prompt_files_copilot_codex.md
 
 Task:
-Execute Phase C3 of doc/cysim_prompts_roadmap.md only.
+Execute Phase C5 of doc/cysim_prompts_roadmap.md only.
 
 Important repository topology:
 - The PyxCybSim repository is the outer repository and owns doc/, tools/agent/, tests/, prompts, and notes/agent-runs/.
 - CybSim/ is physically nested inside PyxCybSim but is an independent Git repository with its own branch, HEAD, status, and source authority.
-- cybsim_book/ and book/ are separate non-versioned book trees; neither is required for Phase C3.
+- cybsim_book/ and book/ are separate non-versioned book trees. They may be read for OM-1 context, but Phase C5 must not overwrite book-local baseline evidence.
 
 Resolve and record both Git roots independently. Do not stage, commit, reset, clean, revert, or discard changes in either repository.
 
-Implement the focused CybSim class-validation wrapper approved by Phase C3. Reuse the C2 helper and preflight contracts; do not create a second OpenModelica runtime.
+Implement the bounded package/subtree validation wrapper approved by Phase C5. Reuse the C2 helper, the C3 class-validation contracts, and C4 matrix/fingerprint contracts where relevant; do not create a second OpenModelica runtime.
+
+State from C3/C4:
+- `tools/agent/cybsim_validate_class.py` exists and passed fake-first validation.
+- Real structural validation of `CybSim.Test.PKmetricsOne.biCmpPK` passed with OpenModelica `v1.28.0-dev-125-g80b997969f`.
+- The C3 prompt's literal class `CybSim.UseCases.Papers.PBPK.frmRyu2022.biCmpPK` produced `CLASS_NOT_FOUND`; source inspection found `biCmpPK` under `CybSim.Test.PKmetricsOne`.
+- `tools/agent/cybsim_validate_matrix.py`, `tests/test_cybsim_validate_matrix.py`, and `doc/cybsim_validation_matrix_schema.md` exist and passed fake-first validation.
+- Real matrix simulation capture remains blocked until an approved PyxCybSim-side matrix is selected.
 
 Allowed editable files:
-- tools/agent/cybsim_validate_class.py
-- tests/test_cybsim_validate_class.py
-- doc/cysim_prompts_roadmap.md, only for C3 status and C4 handoff
+- tools/agent/cybsim_validate_package.py
+- tests/test_cybsim_validate_package.py
+- doc/cysim_prompts_roadmap.md, only for C5 status and C6 handoff
+- CybSim_book/plan_libro_cybsim.md, only as needed to preserve synchronized gate state
 
 Required implementation:
-- create tools/agent/cybsim_validate_class.py with this CLI:
-  python tools/agent/cybsim_validate_class.py CLASS [--cybsim-root PATH] [--run-id TEXT] [--stages load,exists,restriction,check,instantiate] [--simulate] [--start-time FLOAT] [--stop-time FLOAT] [--number-of-intervals INT] [--method TEXT] [--variable NAME=RESULT_NAME] [--json-out PATH]
-- import OMPython only during real execution and create the session through core.models_mo.om_session.OMSessionController;
-- resolve PyxCybSim and CybSim roots independently using the C2 helper;
+- create `tools/agent/cybsim_validate_package.py` with a reviewed CLI equivalent to:
+  `python tools/agent/cybsim_validate_package.py PACKAGE [--cybsim-root PATH] [--run-id TEXT] [--stages load,exists,restriction,check,instantiate] [--include-partials] [--max-classes INT] [--roots PACKAGE[,PACKAGE...]] [--json-out PATH]`;
+- resolve and report the PyxCybSim and CybSim Git repositories independently;
 - verify that the resolved CybSim root is a different Git root from PyxCybSim;
-- verify CybSim/package.mo;
-- report branch, HEAD, and status for both repositories without modifying either;
-- create all logs, working directories, JSON reports, and any result files below notes/agent-runs/YYYY-MM-DD/<run-id>/;
+- verify `CybSim/package.mo`;
+- create all logs, working directories, JSON reports, and any artifacts below `notes/agent-runs/YYYY-MM-DD/<run-id>/`;
 - reject any output path inside the independent CybSim repository;
-- support explicit stages: load, exists, restriction, check, instantiate;
-- load Modelica/CybSim through package.mo before class operations;
-- verify class existence conservatively;
-- inspect or report class restriction/type before check/instantiate/simulate decisions;
-- run checkModel when requested;
-- run instantiateModel, or the inspected equivalent flattening command, when requested;
-- support --simulate only when explicit time grid and variables are supplied;
-- refuse simulation for partial, package, function, connector, record, or ambiguous/non-simulable classes;
-- capture commands, parsed/raw responses, diagnostics, OpenModelica version, MSL version or unavailable warning, working directory, status, exit code, and artifacts in JSON;
-- distinguish PASS, SKIP_UNAVAILABLE, ENVIRONMENT_ERROR, SOURCE_ERROR, TOOL_ERROR, and INTERNAL_ERROR;
-- return non-zero on required stage failure.
+- import OMPython only during real execution and use `core.models_mo.om_session.OMSessionController` or existing helpers, not a second runtime;
+- load the actual CybSim package;
+- discover classes below the requested package/subtree using inspected OpenModelica APIs or existing project helpers;
+- classify class restriction/type and partial status when supported;
+- select only eligible classes for the requested validation stages;
+- apply configurable class-count and time limits, with deterministic ordering;
+- call or reuse the C3 class-validation wrapper for per-class load/exists/restriction/check/instantiate reports;
+- report every validated, skipped, and failed class, including partial and non-simulable classes;
+- do not treat partial or non-simulable classes as failures merely for being non-simulable;
+- avoid simulation unless an explicit C4 matrix/request selects classes for it;
+- distinguish `PASS`, `SKIP_UNAVAILABLE`, `ENVIRONMENT_ERROR`, `SOURCE_ERROR`, `TOOL_ERROR`, and `INTERNAL_ERROR`;
+- return non-zero on required validation failure.
 
 Do not modify CybSim .mo files or package.order.
 Do not modify core/models_mo external behavior.
 Do not export an FMU.
-Do not implement C4, C5, C6, C7, or C8 in this run.
-Do not use cybsim_book/ as a prerequisite or overwrite existing OM-1 baseline artifacts.
-Do not invent simulation variables, grids, tolerances, or scientific expectations. If real simulation validation lacks explicit variables, skip the real simulation smoke and report it as intentionally deferred to C4.
+Do not implement C6, C7, or C8 in this run.
+Do not overwrite existing OM-1 baseline artifacts.
+Do not invent simulation variables, grids, tolerances, or scientific expectations. Package validation is structural unless a C4 matrix explicitly selects simulations.
 
 Fake-first validation:
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_validate_class.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_validate_package.py
 
-Real structural validation:
-conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_class.py CybSim.UseCases.Papers.PBPK.frmRyu2022.biCmpPK --cybsim-root CybSim --stages load,exists,restriction,check,instantiate
+Real validation:
+- Run a bounded structural package validation against a small package root only if C2/C3 runtime remains available and the package class exists.
+- Do not simulate during C5.
+- If package discovery requires an unsupported OpenModelica command, report real package validation as blocked and keep fake-first/static evidence explicit.
 
 Static validation:
 git -C <PYXCYBSIM_ROOT> diff --check
@@ -1016,11 +1097,12 @@ At the end:
 - report PyxCybSim branch, HEAD, and relevant status;
 - report CybSim branch, HEAD, and relevant status separately;
 - list inspected and changed files;
-- report fake-first, static, and real structural validation with exact commands, working directories, exit codes, and report/log paths;
+- report fake-first, static, and any bounded real package validation with exact commands, working directories, exit codes, and report/log paths;
 - state whether real OpenModelica evidence is real-runtime, fake-first, static, skipped, or blocked;
 - provide exact commands, exit codes, and log paths if any;
-- update the roadmap with C3 status and the complete executable prompt for Phase C4;
-- stop after Phase C3.
+- update the roadmap with C5 status and the complete executable prompt for Phase C6;
+- keep book-roadmap Phase 2 BLOCKED;
+- stop after Phase C5.
 ```
 
 ---

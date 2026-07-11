@@ -204,8 +204,8 @@ This track begins only after `cybsim_book/` contains a useful first draft. It di
 |---|---|---|
 | C0. Repository topology and roadmap contract | `DONE_IN_THIS_REVISION` | Save this artifact at the canonical path |
 | C1. Operational audit and design freeze | `DONE 2026-07-11` | C0 |
-| C2. CybSim environment and runtime preflight | `READY` | C1 |
-| C3. Focused class validation wrapper | `BLOCKED` | C2 design/test contract |
+| C2. CybSim environment and runtime preflight | `DONE 2026-07-11` | C1 |
+| C3. Focused class validation wrapper | `READY` | C2 design/test contract |
 | C4. Validation matrix and numerical fingerprints | `BLOCKED` | C3 |
 | C5. Package/subtree validation | `BLOCKED` | C3 |
 | C6. Source-bundle freshness/context checks | `BLOCKED` | C1 |
@@ -217,7 +217,7 @@ This track begins only after `cybsim_book/` contains a useful first draft. It di
 | C12. Read-only prompt pilot | `DEFERRED` | C7, C10, C11 |
 | C13. Controlled source-task pilot | `DEFERRED` | C8 and C12 |
 
-Only **Phase C2** is authorized as the next implementation phase.
+Only **Phase C3** is authorized as the next implementation phase.
 
 ---
 
@@ -417,6 +417,50 @@ conda run --no-capture-output -n om_env python tools/agent/cybsim_env_check.py -
 - A real run records the actual OpenModelica version and runtime status.
 - No output is created inside the CybSim repository.
 - The result is sufficient to satisfy OM-1 condition 1 when it passes in the validation environment.
+
+### C2 execution result
+
+C2 implemented the canonical CybSim environment preflight:
+
+```text
+tools/agent/_cybsim_common.py
+tools/agent/cybsim_env_check.py
+tests/test_cybsim_env_check.py
+```
+
+Implemented contracts:
+
+- independent PyxCybSim and CybSim root resolution;
+- separate Git branch, HEAD, and `status --short --untracked-files=all` reporting for both repositories;
+- `CybSim/package.mo` verification;
+- output/run/work/log/report placement below `notes/agent-runs/YYYY-MM-DD/<run-id>/`;
+- path-safety rejection for logs/reports inside the independent CybSim repository;
+- lazy OMPython/OpenModelica session creation through `core.models_mo.om_session.OMSessionController`;
+- OpenModelica `getVersion()` capture;
+- best-effort MSL version capture, reported as unavailable instead of invented when `getVersion(Modelica)` returns no value;
+- optional `--load-package` probe executing `loadModel(Modelica)` and `loadFile(CybSim/package.mo)`;
+- structured JSON and human-readable log output.
+
+Validation evidence:
+
+```text
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+PASS
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_env_check.py
+PASS
+Log: notes/agent-runs/2026-07-11/pytest_sandbox_tests_test_cybsim_env_check.py_125348.log
+
+conda run --no-capture-output -n om_env python tools/agent/cybsim_env_check.py --cybsim-root CybSim --load-package
+PASS
+JSON: notes/agent-runs/2026-07-11/cybsim_env_check_125456/cybsim_env_check_report.json
+Log: notes/agent-runs/2026-07-11/cybsim_env_check_125456/cybsim_env_check.log
+OpenModelica: OpenModelica v1.28.0-dev-125-g80b997969f (64-bit)
+MSL version: unavailable through getVersion(Modelica); loadModel(Modelica) PASS
+loadFile(CybSim/package.mo): PASS
+```
+
+C2 does not complete OM-1 by itself. OM-1 remains incomplete until C8 issues a real-runtime readiness report.
 
 ---
 
@@ -891,7 +935,7 @@ Use the matured prompt and operational layer for one small, explicitly authorize
 
 ---
 
-## 8. Next executable task: Phase C2
+## 8. Next executable task: Phase C3
 
 Use:
 
@@ -912,51 +956,56 @@ Read and follow:
 - doc/guia_prompt_files_copilot_codex.md
 
 Task:
-Execute Phase C2 of doc/cysim_prompts_roadmap.md only.
+Execute Phase C3 of doc/cysim_prompts_roadmap.md only.
 
 Important repository topology:
 - The PyxCybSim repository is the outer repository and owns doc/, tools/agent/, tests/, prompts, and notes/agent-runs/.
 - CybSim/ is physically nested inside PyxCybSim but is an independent Git repository with its own branch, HEAD, status, and source authority.
-- cybsim_book/ and book/ are separate non-versioned book trees; neither is required for Phase C2.
+- cybsim_book/ and book/ are separate non-versioned book trees; neither is required for Phase C3.
 
 Resolve and record both Git roots independently. Do not stage, commit, reset, clean, revert, or discard changes in either repository.
 
-Implement the canonical CybSim environment and real-runtime preflight approved by Phase C1.
+Implement the focused CybSim class-validation wrapper approved by Phase C3. Reuse the C2 helper and preflight contracts; do not create a second OpenModelica runtime.
 
 Allowed editable files:
-- tools/agent/_cybsim_common.py
-- tools/agent/cybsim_env_check.py
-- tests/test_cybsim_env_check.py
-- doc/cysim_prompts_roadmap.md, only for C2 status and C3 handoff
+- tools/agent/cybsim_validate_class.py
+- tests/test_cybsim_validate_class.py
+- doc/cysim_prompts_roadmap.md, only for C3 status and C4 handoff
 
 Required implementation:
-- create tools/agent/_cybsim_common.py for CybSim-specific root resolution, Git identity reporting, output path safety, report writing, diagnostics, and shared status/exit-code vocabulary;
-- create tools/agent/cybsim_env_check.py with this CLI:
-  python tools/agent/cybsim_env_check.py [--cybsim-root PATH] [--run-id TEXT] [--log-root PATH] [--json-out PATH] [--load-package] [--no-load-msl]
-- resolve PyxCybSim and CybSim Git roots independently and reject equal roots;
-- accept explicit --cybsim-root and support CYBSIM_LIB/default path conventions where appropriate;
+- create tools/agent/cybsim_validate_class.py with this CLI:
+  python tools/agent/cybsim_validate_class.py CLASS [--cybsim-root PATH] [--run-id TEXT] [--stages load,exists,restriction,check,instantiate] [--simulate] [--start-time FLOAT] [--stop-time FLOAT] [--number-of-intervals INT] [--method TEXT] [--variable NAME=RESULT_NAME] [--json-out PATH]
+- import OMPython only during real execution and create the session through core.models_mo.om_session.OMSessionController;
+- resolve PyxCybSim and CybSim roots independently using the C2 helper;
+- verify that the resolved CybSim root is a different Git root from PyxCybSim;
 - verify CybSim/package.mo;
 - report branch, HEAD, and status for both repositories without modifying either;
-- import OMPython only during real execution and create a real session through core.models_mo.om_session;
-- report OpenModelica version;
-- report MSL version only when available through an inspected supported API;
-- with --load-package, run loadModel(Modelica) unless --no-load-msl is set, then loadFile(CybSim/package.mo);
-- create all logs, working directories, and JSON reports below notes/agent-runs/YYYY-MM-DD/<run-id>/ unless an explicit safe output path is supplied;
+- create all logs, working directories, JSON reports, and any result files below notes/agent-runs/YYYY-MM-DD/<run-id>/;
+- reject any output path inside the independent CybSim repository;
+- support explicit stages: load, exists, restriction, check, instantiate;
+- load Modelica/CybSim through package.mo before class operations;
+- verify class existence conservatively;
+- inspect or report class restriction/type before check/instantiate/simulate decisions;
+- run checkModel when requested;
+- run instantiateModel, or the inspected equivalent flattening command, when requested;
+- support --simulate only when explicit time grid and variables are supplied;
+- refuse simulation for partial, package, function, connector, record, or ambiguous/non-simulable classes;
+- capture commands, parsed/raw responses, diagnostics, OpenModelica version, MSL version or unavailable warning, working directory, status, exit code, and artifacts in JSON;
 - distinguish PASS, SKIP_UNAVAILABLE, ENVIRONMENT_ERROR, SOURCE_ERROR, TOOL_ERROR, and INTERNAL_ERROR;
-- return non-zero on required preflight failure.
+- return non-zero on required stage failure.
 
 Do not modify CybSim .mo files or package.order.
 Do not modify core/models_mo external behavior.
-Do not simulate a model.
 Do not export an FMU.
-Do not implement C3, C4, C5, C6, C7, or C8 in this run.
+Do not implement C4, C5, C6, C7, or C8 in this run.
 Do not use cybsim_book/ as a prerequisite or overwrite existing OM-1 baseline artifacts.
+Do not invent simulation variables, grids, tolerances, or scientific expectations. If real simulation validation lacks explicit variables, skip the real simulation smoke and report it as intentionally deferred to C4.
 
 Fake-first validation:
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_validate_class.py
 
-Real preflight validation:
-conda run --no-capture-output -n om_env python tools/agent/cybsim_env_check.py --cybsim-root <CYBSIM_ROOT> --load-package
+Real structural validation:
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_class.py CybSim.UseCases.Papers.PBPK.frmRyu2022.biCmpPK --cybsim-root CybSim --stages load,exists,restriction,check,instantiate
 
 Static validation:
 git -C <PYXCYBSIM_ROOT> diff --check
@@ -967,11 +1016,11 @@ At the end:
 - report PyxCybSim branch, HEAD, and relevant status;
 - report CybSim branch, HEAD, and relevant status separately;
 - list inspected and changed files;
-- report fake-first, static, and real preflight validation with exact commands, working directories, exit codes, and report/log paths;
+- report fake-first, static, and real structural validation with exact commands, working directories, exit codes, and report/log paths;
 - state whether real OpenModelica evidence is real-runtime, fake-first, static, skipped, or blocked;
 - provide exact commands, exit codes, and log paths if any;
-- update the roadmap with C2 status and the complete executable prompt for Phase C3;
-- stop after Phase C2.
+- update the roadmap with C3 status and the complete executable prompt for Phase C4;
+- stop after Phase C3.
 ```
 
 ---

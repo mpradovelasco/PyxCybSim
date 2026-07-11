@@ -19,6 +19,18 @@ Use CybSim source bundles when available, especially `artifacts/cybsim_sources_b
 
 Do not edit by default. If the user explicitly asks for fixes, propose the smallest source-level Modelica change and preserve public class paths unless the task explicitly allows a class-path migration.
 
+# Repository and source context
+
+Treat `CybSim/` as an independent Git repository even when reached through the PyxCybSim checkout. For current-source review or edit recommendations, resolve and report PyxCybSim and CybSim roots, branches, HEADs, and relevant `status --short` separately. Do not use the outer repository status as evidence for the nested CybSim repository.
+
+Before relying on `artifacts/cybsim_sources_bundles/` as current context, use the canonical static provenance wrapper:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_sources_context_check.py --cybsim-root CybSim --bundle-dir artifacts/cybsim_sources_bundles
+```
+
+If freshness is `STALE`, `MISSING`, or `UNVERIFIABLE`, treat the bundle as a snapshot only. Inspect live CybSim source when exact current semantics matter, or stop if live source is unavailable and the requested review depends on freshness. Do not invent source provenance or silently promote a bundle to current.
+
 # Review workflow
 
 Identify and report:
@@ -67,6 +79,22 @@ Do not patch PyxCybSim runtime code to compensate for invalid CybSim Modelica so
 # Validation discipline
 
 Static source review is valid evidence for source structure only. Never claim real OpenModelica validation unless a real command was run and reported with command, exit code, runtime availability, and log/output location. Never infer FMU variable names or result variables unless they are present in source, generated artifacts, FMU metadata, or explicit user context.
+
+Use the canonical CybSim wrappers instead of opaque ad hoc OpenModelica command chains:
+
+- environment/package preflight:
+  `conda run --no-capture-output -n om_env python tools/agent/cybsim_env_check.py --cybsim-root CybSim --load-package`;
+- focused class validation:
+  `conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_class.py <CLASS> --cybsim-root CybSim --stages load,exists,restriction,check,instantiate`;
+- optional class simulation only with explicit grid, solver, variables, and tolerances supplied by the task or an approved matrix;
+- package/subtree validation:
+  `conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_package.py <PACKAGE> --cybsim-root CybSim --roots <ROOTS> --max-classes <N>`;
+- validation matrix and fingerprints:
+  `conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_matrix.py --matrix <APPROVED_JSON> --mode capture|compare`.
+
+The matrix wrapper requires an approved structured matrix. Do not invent classes, variables, grids, solver options, tolerances, or baseline paths to make a review look validated. All wrapper logs, reports, working directories, result files, and fingerprints must remain outside CybSim, normally under `notes/agent-runs/YYYY-MM-DD/`.
+
+Stop rather than proceeding as validated when a required runtime is missing, a source bundle is stale or unverifiable and live source is required, target CybSim files are dirty or concurrent edits are unclear, package roots/classes are missing, or no approved validation matrix exists for requested simulation/fingerprint evidence.
 
 # Required output
 

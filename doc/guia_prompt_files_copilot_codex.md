@@ -82,6 +82,8 @@ Estos prompts abren una línea separada para revisar o crear fuentes Modelica de
 | `cybsim-model-frmgen-review.prompt.md` | Revisar un modelo CybSim Modelica existente con estructura frame-like, usando `.mo`, `package.mo` y `package.order` como fuente. |
 | `cybsim-model-frmgen-create.prompt.md` | Crear un nuevo modelo CybSim Modelica frame-based solo tras extraer el patrón real desde `UseCases.Papers.PBPK.frmRyu2022` y recibir la definición científica del nuevo modelo. |
 
+Los prompts `cybsim-*` deben apoyarse en la capa operativa canónica: `cybsim_sources_context_check.py` para frescura de bundles, `cybsim_env_check.py` para preflight real, `cybsim_validate_class.py` para una clase, `cybsim_validate_package.py` para subárboles acotados y `cybsim_validate_matrix.py` para fingerprints solo cuando exista una matriz estructurada aprobada. No deben sustituir esos wrappers por cadenas OpenModelica opacas ni mezclar validación de fuentes CybSim con fixes del runtime externo PyxCybSim.
+
 Ejemplo: `flow-sim-lti.prompt.md` no significa “crea un notebook”. Significa “razona desde la capa de simulación LTI”. Para un módulo se combina con `module-*`; para un notebook se combina con `notebook-*` o `review-*-nb`.
 
 ### 2.4 Prompts de acción
@@ -193,6 +195,7 @@ Antes de llamar a un agente, decide en este orden:
 | Notebook fallido | `inspect_notebook.py` para localizar fallo + `run_notebook.py`. |
 | PKNCA/R | `preflight_runtime.py` para R/PKNCA + tests o notebook. |
 | OpenModelica/FMU | `preflight_runtime.py modelica fmu`, tests marcados `modelica`/`integration`, y para tutoriales/golden externos seleccionados `run_external_tutorials.py --mode fake-first` o `--mode real-runtime` tras preflight. |
+| Fuentes CybSim Modelica | `cybsim_sources_context_check.py` para bundles; `cybsim_env_check.py --load-package`; `cybsim_validate_class.py` o `cybsim_validate_package.py`; `cybsim_validate_matrix.py` solo con matriz aprobada. |
 | Cambios de entorno | `env_check.py`. |
 
 ---

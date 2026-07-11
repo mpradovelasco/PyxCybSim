@@ -183,7 +183,7 @@ OM-1 is not passed merely because unit tests for the wrappers pass. It requires 
 ### Track O — Operational bootstrap, executable now
 
 ```text
-C0 -> C1 -> C2 -> C3 -> C4 -> C5 -> C6 -> C7 -> C8
+C0 -> C1 -> C2 -> C3 -> C4 -> C5 -> C6 -> C7 -> C7.5 -> C7.5R1 -> C7.5R2 -> C8
 ```
 
 This track is independent of `cybsim_book/` and should be executed before any CybSim API migration that requires OM-1.
@@ -208,16 +208,19 @@ This track begins only after `cybsim_book/` contains a useful first draft. It di
 | C3. Focused class validation wrapper | `DONE 2026-07-11` | C2 design/test contract |
 | C4. Validation matrix and numerical fingerprints | `DONE 2026-07-11` | C3 |
 | C5. Package/subtree validation | `DONE 2026-07-11` | C3-C4 |
-| C6. Source-bundle freshness/context checks | `READY` | C1, C5 |
-| C7. Prompt and guide integration | `BLOCKED` | C2-C6 |
-| C8. Real-runtime pilot and OM-1 readiness report | `BLOCKED` | C2-C7 and book-roadmap validation matrix |
+| C6. Source-bundle freshness/context checks | `DONE 2026-07-11` | C1, C5 |
+| C7. Prompt and guide integration | `DONE 2026-07-11` | C2-C6 |
+| C7.5. Materialize and approve the OM-1 validation matrix | `BLOCKED 2026-07-11 — split into C7.5R1/C7.5R2 recovery` | C7, matrix schema, and baseline compatibility |
+| C7.5R1. Recover canonical matrix and baseline contracts | `DONE 2026-07-11` | C7.5 blockers |
+| C7.5R2. Materialize canonical matrix and imported baseline | `DONE 2026-07-11` | C7.5R1 |
+| C8. Real-runtime pilot and OM-1 readiness report | `READY` | C7.5R2 approved structured matrix and canonical baseline |
 | C9. Book/source knowledge extraction | `DEFERRED` | useful `cybsim_book/` draft |
 | C10. Refine create prompt | `DEFERRED` | C9 |
 | C11. Refine review prompt | `DEFERRED` | C9 |
 | C12. Read-only prompt pilot | `DEFERRED` | C7, C10, C11 |
 | C13. Controlled source-task pilot | `DEFERRED` | C8 and C12 |
 
-Only **Phase C6** is authorized as the next implementation phase.
+The next Track O implementation phase is C8. Book Phase 2 remains blocked until C8 produces a real OM-1 readiness report with status `PASS`.
 
 ---
 
@@ -844,6 +847,43 @@ The tool should:
 - Bundle output remains a derived PyxCybSim artifact.
 - The tool reports rather than hides uncertainty.
 
+### C6 execution result, 2026-07-11
+
+Implemented contracts:
+
+- canonical source-context freshness wrapper `tools/agent/cybsim_sources_context_check.py`;
+- fake-first coverage in `tests/test_cybsim_sources_context_check.py`;
+- independent PyxCybSim/CybSim Git identity reporting through `_cybsim_common`;
+- safe output placement under `notes/agent-runs/YYYY-MM-DD/<run-id>/`;
+- safe manifest and bundle-dir path rejection inside the independent CybSim repository;
+- manifest inspection for `CURRENT`, `STALE`, `MISSING`, and `UNVERIFIABLE`;
+- support for current and future manifest provenance shapes with CybSim Git HEAD;
+- optional `--build-if-missing` using the existing `scripts/build_cybsim_sources_bundles.py` CLI;
+- no OpenModelica, OMPython, FMU export, simulation, matrix capture, or source edit path.
+
+Validation evidence:
+
+```text
+conda run --no-capture-output -n om_env python -m py_compile tools/agent/cybsim_sources_context_check.py tests/test_cybsim_sources_context_check.py
+PASS
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_sources_context_check.py
+PASS
+Log: notes/agent-runs/2026-07-11/pytest_sandbox_tests_test_cybsim_sources_context_check.py_171337.log
+
+conda run --no-capture-output -n om_env python tools/agent/cybsim_sources_context_check.py --cybsim-root CybSim --bundle-dir artifacts/cybsim_sources_bundles --run-id c6_cybsim_sources_context
+SKIP_UNAVAILABLE
+Freshness: UNVERIFIABLE
+Reason: SOURCE_PROVENANCE_UNVERIFIABLE; manifest records the CybSim root but not the CybSim Git HEAD.
+JSON: notes/agent-runs/2026-07-11/c6_cybsim_sources_context/cybsim_sources_context_check_report.json
+Log: notes/agent-runs/2026-07-11/c6_cybsim_sources_context/cybsim_sources_context_check.log
+
+git diff --check
+PASS
+```
+
+The existing bundle in `artifacts/cybsim_sources_bundles/` was not regenerated in C6. The wrapper reported the current manifest as `UNVERIFIABLE`, not `CURRENT`, because the manifest has path-only provenance and lacks the CybSim commit `46a75c80c6cd3b866834606c5aa05f99eaaa005e`. This is intentional C6 evidence: prompt tasks must not silently rely on that bundle as current without stronger provenance or regeneration.
+
 ---
 
 ## Phase C7 — Connect the operational layer to prompts and guides
@@ -882,6 +922,276 @@ Document:
 - No prompt suggests opaque ad hoc OpenModelica command chains.
 - The PyxCybSim external runtime boundary remains explicit.
 - Prompt assembly tests pass when relevant.
+
+### C7 execution result, 2026-07-11
+
+C7 connected the completed C2-C6 operational wrappers to the CybSim prompt and guide layer.
+
+Updated prompt/guide artifacts:
+
+- `.github/prompts/cybsim-model-frmgen-review.prompt.md`;
+- `.github/prompts/cybsim-model-frmgen-create.prompt.md`;
+- `doc/guia_operativa_agentes_pyxcybsim.md`;
+- `doc/guia_prompt_files_copilot_codex.md`;
+- `doc/cysim_prompts_roadmap.md`;
+- `CybSim_book/plan_libro_cybsim.md`.
+
+Implemented C7 content:
+
+- references to `cybsim_env_check.py`, `cybsim_validate_class.py`, `cybsim_validate_matrix.py`, `cybsim_validate_package.py`, and `cybsim_sources_context_check.py`;
+- explicit PyxCybSim/CybSim independent-repository provenance requirements;
+- static source review and source-context freshness mode before using bundles;
+- real preflight, focused class validation, package/subtree validation, and matrix/fingerprint modes;
+- output/log placement outside CybSim under `notes/agent-runs/YYYY-MM-DD/`;
+- stop conditions for missing runtime, stale or unverifiable bundles, dirty target files, missing roots/classes, and absent approved matrix;
+- preserved boundary between `flow-sim-modelica.prompt.md` and `cybsim-*` prompts.
+
+Validation:
+
+```powershell
+git diff --check
+```
+
+Result: PASS, exit code 0.
+
+```powershell
+rg -n "cybsim_env_check\.py|cybsim_validate_class\.py|cybsim_validate_matrix\.py|cybsim_validate_package\.py|cybsim_sources_context_check\.py" .github/prompts/cybsim-model-frmgen-review.prompt.md .github/prompts/cybsim-model-frmgen-create.prompt.md doc/guia_operativa_agentes_pyxcybsim.md doc/guia_prompt_files_copilot_codex.md
+```
+
+Result: PASS, exit code 0; all wrapper names are present in the updated prompt/guide set.
+
+```powershell
+rg -n "^Prompt listo para usar:$" CybSim_book/plan_libro_cybsim.md doc/cysim_prompts_roadmap.md
+rg -n "Todavía no existe un wrapper|Hasta que esa capa exista|wrapper canónico dedicado bajo `tools/agent/`" doc/guia_operativa_agentes_pyxcybsim.md doc/guia_prompt_files_copilot_codex.md .github/prompts/cybsim-model-frmgen-review.prompt.md .github/prompts/cybsim-model-frmgen-create.prompt.md
+```
+
+Result: PASS as negative checks, exit code 1/no matches for both searches.
+
+No prompt-assembly tests were run because C7 changed prompt/guide prose only and did not change prompt selection, GUI prompt-bundle behavior, or executable code.
+
+C8 remains blocked. The book-local Markdown matrix and OM-1 baseline are valid read-only context, but no approved PyxCybSim-side structured matrix consumable by `tools/agent/cybsim_validate_matrix.py` exists yet.
+
+---
+
+## Phase C7.5 — Materialize and approve the OM-1 validation matrix
+
+### Objective
+
+Create `doc/cybsim_om_validation_matrix.json` as the canonical structured OM-1 matrix consumed by `tools/agent/cybsim_validate_matrix.py`, preserving the approved scientific coverage from the book-local matrix and the accepted pre-migration baseline evidence. This phase must stop before C8; it must not execute the real-runtime pilot or the terminology migration.
+
+### Preconditions
+
+- C2-C7 are complete.
+- `CybSim_book/source_audit/modeling_approach_validation_matrix.md` exists and is the normative source for approved classes, grids, solver settings, variables, tolerances, and heavy-model policy.
+- `tools/agent/cybsim_validate_matrix.py`, its schema documentation, and focused tests exist.
+- The pre-migration OM-1 baseline evidence under `CybSim_book/source_audit/` is preserved and must not be overwritten.
+- Both Git repositories are resolved and reported independently.
+
+### Source Authority
+
+1. `CybSim_book/source_audit/modeling_approach_validation_matrix.md`.
+2. The actual schema and CLI implemented by `tools/agent/cybsim_validate_matrix.py`, `doc/cybsim_validation_matrix_schema.md`, and `tests/test_cybsim_validate_matrix.py`.
+3. Preserved OM-1 evidence: `modeling_approach_om1_baseline.md`, `om1_logs/om1_probe_report.json`, and `om1_logs/result_vars_*.json`.
+4. Live CybSim source, read-only, only to confirm class existence and fully qualified paths.
+
+`om1_probe.py` is optional historical/prototype evidence only and is not part of the canonical runtime.
+
+### Editable and Read-only Files
+
+Editable files:
+
+- `doc/cybsim_om_validation_matrix.json`, only if the actual schema can represent the approved matrix without loss;
+- `doc/cysim_prompts_roadmap.md`, for C7.5 status and C8 handoff;
+- `CybSim_book/plan_libro_cybsim.md`, only for OM-1/Track O status and handoff;
+- focused matrix-schema documentation or focused tests only if the approved matrix exposes a concrete schema/tooling defect that can be safely fixed in this phase.
+
+Read-only files:
+
+- all CybSim `.mo`, `package.mo`, and `package.order` files;
+- existing OM-1 baseline evidence;
+- `core/models_mo/**`;
+- prompts and guides unless a correction is strictly required to describe the materialized matrix path.
+
+### Class-selection Rationale
+
+C7.5 must represent the role of every selected class using the supported schema or metadata, without broadening the matrix into a full CybSim qualification suite:
+
+- `DIRECT_API`: declarations or consumers directly affected by the rename.
+- `DIRECT_DEPENDENT`: immediate dependents of the affected interfaces or compositions.
+- `REQUIRED_CARRIER`: executable or instantiable models that exercise every affected propagation path.
+- `REGRESSION_SENTINEL`: broader architectural and published-model sentinels.
+- `NUMERIC_FINGERPRINT`: models selected for numerical before/after comparison.
+
+Carrier coverage is blocking for `pbpkSingle`, `pbpkMcrchem`, `drugForm`, `extFlowSource`, and `chemCapture`.
+
+### Structured Matrix Contract
+
+The JSON must use exactly the schema accepted by `tools/agent/cybsim_validate_matrix.py`, currently `cybsim-validation-matrix-v1`. It must not invent fields, modes, statuses, or CLI options. Any approved requirement that cannot be represented as executable schema, rather than opaque notes, is a real C7.5 blocker.
+
+The matrix must include, where supported by the schema:
+
+- fully qualified class, stages, required/optional status, expected restriction/failure, rationale, simulation grid, solver method, overrides, selected variables, resolved result names, per-variable tolerances, and provenance metadata;
+- explicit heavy-model policy for `CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod`;
+- explicit stochastic policy for `stochX.so`;
+- baseline provenance that remains tied to the accepted pre-migration evidence.
+
+### Variable-resolution Policy
+
+Fingerprint variables must use exact result names from preserved `readSimulationResultVars` evidence or accepted baseline evidence. The structured matrix must not encode fuzzy matching, wildcard first-match behavior, arbitrary enumeration-index selection, or silent replacement of requested variables.
+
+Known C7.5 decisions from inspected evidence:
+
+- `central.so_c[...]` in `minRecirculatory` is absent from preserved result-variable evidence and must not be replaced by an arbitrary concentration variable.
+- `stochX.so` has preserved exact result-variable evidence, but no reproducible random seed or deterministic event policy was found in the accepted baseline evidence; it must not be a blocking strict before/after fingerprint unless such seed provenance is established.
+
+### Validation
+
+C7.5 validation must inspect:
+
+- `tools/agent/cybsim_validate_matrix.py`;
+- the schema documentation;
+- focused tests;
+- CLI help output;
+- the preserved OM-1 baseline report and `result_vars_*.json`.
+
+Required checks when a JSON matrix is created:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_validate_matrix.py
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_matrix.py --help
+<supported schema-validation or non-runtime preparation command for doc/cybsim_om_validation_matrix.json>
+git diff --check
+```
+
+C7.5 must not execute C8, must not perform a full real-runtime matrix run, and must not overwrite the accepted baseline.
+
+### Acceptance Criteria
+
+C7.5 can mark the structured matrix `APPROVED` and C8 `READY` only if all of the following are true:
+
+- `doc/cybsim_om_validation_matrix.json` exists and passes the actual tool/schema validation;
+- all required class roles are represented;
+- all five affected paths have required carrier coverage;
+- exact fingerprint variables are resolved or explicitly optional according to the approved Markdown policy;
+- stochastic policy is explicit and does not treat uncontrolled stochastic variation as a terminology-migration regression;
+- the baseline reference is valid for the canonical comparison tool;
+- no unresolved schema, tooling, class-path, variable, baseline, or repository-state blocker remains.
+
+### Stop Conditions
+
+Stop C7.5 and keep C8 blocked if:
+
+- `tools/agent/cybsim_validate_matrix.py` is missing;
+- the actual schema cannot represent an approved matrix requirement;
+- a required class path is unresolved;
+- a required affected path lacks carrier coverage;
+- a blocking fingerprint variable remains ambiguous;
+- the baseline reference is missing or incompatible with the canonical tool;
+- `stochX.so` would be treated as blocking without reproducible seed evidence;
+- validation of the concrete JSON fails;
+- unrelated changes affect editable or authoritative files;
+- implementation would require modifying CybSim source or `core/models_mo`.
+
+### Handoff to C8
+
+When C7.5 succeeds, add a complete C8 prompt requiring C8 to consume `doc/cybsim_om_validation_matrix.json`, use canonical `tools/agent/` wrappers, compare fingerprints against the preserved pre-migration baseline, preserve the heavy-model skip policy, fail on exact-variable mismatches, write logs outside CybSim, report both Git repositories independently, leave the terminology migration unexecuted, and stop after C8. Only a C8 readiness `PASS` may unlock Phase 2.
+
+### Execution Result 2026-07-11
+
+Result: `BLOCKED`.
+
+C7.5 inspected the actual matrix schema/CLI and the preserved OM-1 evidence before writing a JSON matrix. Two blocking incompatibilities prevent approval without weakening the matrix silently:
+
+1. `SCHEMA_SIMULATION_TOLERANCE_UNSUPPORTED`: the approved Markdown matrix records OpenModelica solver tolerances for numeric fingerprints, but `cybsim-validation-matrix-v1` has no executable simulation-level solver-tolerance field and the CLI does not pass such tolerance into the generated simulation command. Recording it only in metadata would not enforce C8 runtime behavior.
+2. `BASELINE_FORMAT_INCOMPATIBLE`: compare mode requires a canonical `cybsim-validation-fingerprint-v1` baseline with top-level `fingerprints`, while the accepted preserved evidence is the book-local `om1_probe_report.json` plus result-variable files and Markdown provenance. No approved lossless import/normalization artifact exists yet, and the original evidence must not be overwritten.
+
+Additional inspected decisions:
+
+- `doc/cybsim_om_validation_matrix.json` was not created.
+- `stochX.so` must remain non-gating or excluded from strict equivalence until a reproducible seed and deterministic policy are established.
+- `minRecirculatory` has no preserved exact `central.so_c[...]` result variable and must not use arbitrary first-match selection.
+- `CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod` remains heavy: `checkModel` and `instantiateModel` required, simulation optional/heavy unless separately authorized.
+
+Recovery required before rerunning C7.5:
+
+1. Extend or formally revise `cybsim_validate_matrix.py`, its schema documentation, and tests so approved simulation solver tolerance can be represented and enforced; or explicitly approve a supported alternative that preserves the scientific contract.
+2. Define and approve a lossless import/normalization operation that converts the accepted OM-1 baseline evidence into the canonical fingerprint baseline format without overwriting or replacing the original book-local evidence.
+
+Until both recovery items are complete, C8 remains blocked and no complete executable C8 prompt is authorized.
+
+---
+
+## Phase C7.5R1 — Recover canonical matrix and baseline contracts
+
+### Objective
+
+Resolve the C7.5 tooling-contract blockers without materializing the final project-specific matrix, without executing C8, and without modifying the independent CybSim repository.
+
+### Scope and Source Authority
+
+Editable files were limited to the PyxCybSim operational tooling, focused tests, schema documentation, this roadmap, and the book-roadmap status/handoff section.
+
+Source authority:
+
+1. `CybSim_book/source_audit/modeling_approach_validation_matrix.md` for approved solver tolerance and baseline requirements.
+2. `tools/agent/cybsim_validate_matrix.py`, `doc/cybsim_validation_matrix_schema.md`, and `tests/test_cybsim_validate_matrix.py` for the executable contract.
+3. `CybSim_book/source_audit/modeling_approach_om1_baseline.md`, `om1_probe_report.json`, and `result_vars_*.json` for preserved accepted evidence.
+
+### Execution Result 2026-07-11
+
+Result: `DONE`.
+
+Implemented contract recovery:
+
+- `C7.5R1: DONE`
+- `Solver-tolerance contract: SUPPORTED`
+- `Legacy OM-1 baseline import: SUPPORTED`
+- `C7.5R2: READY`
+- `C8: BLOCKED BY C7.5R2`
+
+Schema-version strategy:
+
+- `cybsim-validation-matrix-v1` remains the current matrix schema.
+- `simulation.tolerance` is a backward-compatible optional v1 extension.
+- Existing v1 matrices that omit `tolerance` remain valid.
+- When present, `tolerance` is parsed as finite and strictly positive, serialized deterministically through `SimulationSpec.to_dict()`, included in fingerprint provenance through `simulation_request`, and propagated to OpenModelica as `simulate(..., tolerance=<value>, ...)`.
+- A new schema version was not used because the extension is optional, unambiguous, and preserves existing v1 behavior when absent.
+
+Legacy baseline import:
+
+- `tools/agent/cybsim_validate_matrix.py --mode import-legacy-om1` is the explicit import/normalization operation.
+- The importer consumes accepted book-local evidence through `--legacy-report`, optional `--legacy-baseline-md`, and one or more `--legacy-result-vars` paths/globs.
+- It writes canonical `cybsim-validation-fingerprint-v1` JSON to `--baseline-out`, refuses overwrite unless `--overwrite-baseline` is supplied, records source paths and SHA-256 checksums, preserves accepted PyxCybSim/CybSim commits, preserves available OpenModelica/MSL provenance, transfers grid/method/tolerance/time samples/result-variable names/values/comparison tolerances, and does not run OpenModelica.
+- Import is distinguished from new capture by `capture_kind: legacy-om1-import` and `import.mode: legacy-om1`.
+
+Policy decisions:
+
+- `stochX.so` is preserved as non-gating informational provenance unless future accepted evidence establishes a reproducible seed and deterministic event policy.
+- Ambiguous legacy resolution statuses are not reused to choose variables. They may be preserved only as provenance when an exact accepted `resolved_variable` exists and that exact name is present in `readSimulationResultVars` evidence.
+- Required unresolved variables, required non-finite fingerprints, and missing result-variable evidence remain blockers.
+- The heavy-model policy for `CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod` remains: `checkModel` and `instantiateModel` required; simulation optional/heavy unless separately authorized.
+
+Validation evidence:
+
+```powershell
+conda run --no-capture-output -n om_env python -m py_compile tools/agent/cybsim_validate_matrix.py tests/test_cybsim_validate_matrix.py
+```
+
+Exit code: `0`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_validate_matrix.py
+```
+
+Exit code: `0`. Log:
+
+```text
+notes/agent-runs/2026-07-11/pytest_sandbox_tests_test_cybsim_validate_matrix.py_202245.log
+```
+
+### Handoff to C7.5R2
+
+C7.5R2 must import the accepted legacy baseline into a canonical baseline artifact, materialize `doc/cybsim_om_validation_matrix.json`, validate the concrete matrix with the recovered schema/tooling, validate matrix/baseline compatibility, and keep C8 blocked unless every C7.5 acceptance criterion is satisfied.
 
 ---
 
@@ -1051,115 +1361,161 @@ Use the matured prompt and operational layer for one small, explicitly authorize
 
 ---
 
-## 8. Next executable task: Phase C6
+## 8. Next executable task: Track O Phase C8
 
-Use:
+Phase C7.5R2 materialized and approved the concrete OM-1 matrix, imported the accepted legacy baseline into the canonical fingerprint format, and validated matrix/baseline compatibility without running the real C8 OpenModelica pilot.
+
+Current status:
+
+```text
+C7.5R1: DONE
+Solver-tolerance contract: SUPPORTED
+Legacy OM-1 baseline import: SUPPORTED
+C7.5R2: DONE
+Structured validation matrix: APPROVED
+Canonical imported baseline: APPROVED
+Structured matrix path: doc/cybsim_om_validation_matrix.json
+Canonical baseline path: notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json
+C8: READY
+Book roadmap Phase 2: BLOCKED
+```
+
+### Complete executable prompt for C8
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 MAX_PHASES_PER_RUN = 1
-```
 
-Recommended agent prompt:
+Read and follow from the PyxCybSim repository root:
 
-```text
-Read and follow:
-- .github/copilot-instructions.md
-- .github/prompts/action-execute-roadmap-phases.prompt.md
-- doc/cysim_prompts_roadmap.md
-- doc/cysim_operational_layer_design.md
-- doc/guia_operativa_agentes_pyxcybsim.md
-- doc/guia_prompt_files_copilot_codex.md
+* AGENTS.md, if present
+* .github/copilot-instructions.md
+* .github/prompts/action-execute-roadmap-phases.prompt.md
+* doc/cysim_prompts_roadmap.md
+* doc/cysim_operational_layer_design.md, if present
+* doc/guia_operativa_agentes_pyxcybsim.md
+* doc/cybsim_validation_matrix_schema.md
+* CybSim_book/plan_libro_cybsim.md
+* CybSim_book/source_audit/modeling_approach_validation_matrix.md
+* CybSim_book/source_audit/modeling_approach_om1_baseline.md
+* CybSim_book/source_audit/om1_logs/om1_probe_report.json
+* CybSim_book/source_audit/om1_logs/result_vars_*.json
+* tools/agent/cybsim_validate_matrix.py
+* tests/test_cybsim_validate_matrix.py
+* doc/cybsim_om_validation_matrix.json
+* notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json
 
-Task:
-Execute Phase C6 of doc/cysim_prompts_roadmap.md only.
+Requested phase:
 
-Important repository topology:
-- The PyxCybSim repository is the outer repository and owns doc/, tools/agent/, tests/, prompts, and notes/agent-runs/.
-- CybSim/ is physically nested inside PyxCybSim but is an independent Git repository with its own branch, HEAD, status, and source authority.
-- cybsim_book/ and book/ are separate non-versioned book trees. They may be read for OM-1 context, but Phase C6 must not overwrite book-local baseline evidence.
+Track O Phase C8 — Real-runtime pilot and OM-1 readiness report
 
-Resolve and record both Git roots independently. Do not stage, commit, reset, clean, revert, or discard changes in either repository.
+Execute only C8. Do not execute the CybSim terminology migration. Do not modify any file in the independent CybSim repository. Do not modify CybSim .mo, package.mo, or package.order files. Do not modify core/models_mo. Stop after C8.
 
-Implement the CybSim source-bundle freshness and context-check wrapper approved by Phase C6. This phase is about prompt/source context provenance, not Modelica execution. Do not create a second OpenModelica runtime and do not import OMPython.
+Repository boundary:
 
-State from C3-C5:
-- `tools/agent/cybsim_validate_class.py` exists and passed fake-first validation.
-- Real structural validation of `CybSim.Test.PKmetricsOne.biCmpPK` passed with OpenModelica `v1.28.0-dev-125-g80b997969f`.
-- The C3 prompt's literal class `CybSim.UseCases.Papers.PBPK.frmRyu2022.biCmpPK` produced `CLASS_NOT_FOUND`; source inspection found `biCmpPK` under `CybSim.Test.PKmetricsOne`.
-- `tools/agent/cybsim_validate_matrix.py`, `tests/test_cybsim_validate_matrix.py`, and `doc/cybsim_validation_matrix_schema.md` exist and passed fake-first validation.
-- Real matrix simulation capture remains blocked until an approved PyxCybSim-side matrix is selected.
-- `tools/agent/cybsim_validate_package.py` and `tests/test_cybsim_validate_package.py` exist and passed fake-first validation.
-- Real C5 package validation of `CybSim.Test.PKmetricsOne` passed with report `notes/agent-runs/2026-07-11/c5_pkmetricsone_structural_max3/cybsim_validate_package_report.json`, validating `CybSim.Test.PKmetricsOne.analyticBiCmp` and `CybSim.Test.PKmetricsOne.biCmpPK` structurally and skipping non-selected/non-model classes explicitly.
+Treat PyxCybSim and CybSim as independent Git repositories. Before and after the phase, report independently:
 
-Allowed editable files:
-- tools/agent/cybsim_sources_context_check.py
-- tests/test_cybsim_sources_context_check.py
-- scripts/build_cybsim_sources_bundles.py, only if inspection proves a minimal extension is safer than a new wrapper, and only using its real supported CLI/contract
-- doc/cysim_prompts_roadmap.md, only for C6 status and C7 handoff
-- CybSim_book/plan_libro_cybsim.md, only as needed to preserve synchronized gate state
+* Git root
+* branch
+* HEAD
+* status --short
 
-Read-only context to inspect before editing:
-- scripts/build_cybsim_sources_bundles.py
-- any existing source-bundle manifest or bundle output discovered with `rg`/`rg --files`
-- doc/cysim_operational_layer_design.md
-- tools/agent/_cybsim_common.py
-- current prompt files only as needed to understand where CybSim source bundles are referenced
+Do not run git add, git commit, git checkout, git switch, git reset, git restore, git clean, or branch creation.
 
-Required implementation:
-- create `tools/agent/cybsim_sources_context_check.py` or a carefully justified minimal extension to `scripts/build_cybsim_sources_bundles.py`;
-- provide a reviewed CLI equivalent to:
-  `python tools/agent/cybsim_sources_context_check.py [--cybsim-root PATH] [--bundle-dir PATH] [--manifest PATH] [--build-if-missing] [--run-id TEXT] [--json-out PATH]`;
-- resolve and report the PyxCybSim and CybSim Git repositories independently;
-- verify that the resolved CybSim root is a different Git root from PyxCybSim;
-- create all logs, working directories, JSON reports, and any artifacts below `notes/agent-runs/YYYY-MM-DD/<run-id>/`;
-- reject any output path inside the independent CybSim repository;
-- resolve the independent CybSim Git HEAD and status;
-- inspect the bundle manifest and recorded source provenance when a manifest exists;
-- report freshness as `CURRENT`, `STALE`, `MISSING`, or `UNVERIFIABLE`;
-- identify whether prompt context came from live source, a current bundle, a stale bundle, a missing bundle, or an unverifiable snapshot;
-- optionally call the existing bundle builder only through its inspected and supported CLI;
-- never invent `--check` or other unsupported options for the bundle builder;
-- never modify CybSim source;
-- keep bundle output as a derived PyxCybSim artifact;
-- avoid OpenModelica, FMU export, simulation, matrix capture, or numerical fingerprints in C6;
-- distinguish `PASS`, `SKIP_UNAVAILABLE`, `ENVIRONMENT_ERROR`, `SOURCE_ERROR`, `TOOL_ERROR`, and `INTERNAL_ERROR`;
-- return non-zero on stale required context, invalid provenance, unsafe paths, or builder failure.
+Objective:
 
-Do not modify CybSim .mo files or package.order.
-Do not modify core/models_mo external behavior.
-Do not export an FMU.
-Do not implement C7, C8, or any later Track O phase in this run.
-Do not overwrite existing OM-1 baseline artifacts.
-Do not invent simulation variables, grids, tolerances, scientific expectations, source provenance, bundle manifests, or unsupported builder behavior.
+Run the real OpenModelica OM-1 pilot against the approved structured matrix and the preserved canonical pre-migration baseline. Produce an OM-1 readiness report that determines whether the terminology migration gate can proceed.
 
-Fake-first validation:
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_sources_context_check.py
+Required deliverables:
 
-Real/static context validation:
-- Run the context-check wrapper against the current independent CybSim repository and any existing bundle directory/manifest discovered by inspection.
-- If no bundle manifest exists, report `MISSING` or `UNVERIFIABLE` explicitly rather than fabricating provenance.
-- If `--build-if-missing` is implemented, exercise it only if the existing builder CLI supports the needed behavior and the output remains in PyxCybSim.
+* notes/agent-runs/YYYY-MM-DD/<run-id>/cybsim_validate_matrix_report.json
+* notes/agent-runs/YYYY-MM-DD/<run-id>/cybsim_validate_matrix.log
+* notes/agent-runs/YYYY-MM-DD/<run-id>/cybsim_om1_readiness_report.md
+* roadmap updates in doc/cysim_prompts_roadmap.md recording C8 status and either OM-1 PASS or the exact blocker
+* CybSim_book/plan_libro_cybsim.md status/handoff update only
 
-Static validation:
-git -C <PYXCYBSIM_ROOT> diff --check
+Source authority:
 
-If a validation command fails due Windows sandbox or permission restrictions, retry the same command with Codex managed escalation before treating it as a project-code failure.
+1. CybSim_book/source_audit/modeling_approach_validation_matrix.md for approved scientific coverage, classes, grids, solver settings, variables, tolerances, and heavy-model policy.
+2. doc/cybsim_om_validation_matrix.json for the approved executable matrix.
+3. notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json for the canonical pre-migration baseline.
+4. tools/agent/cybsim_validate_matrix.py and doc/cybsim_validation_matrix_schema.md for the executable schema and CLI.
+5. Live CybSim source, read-only.
 
-At the end:
-- report PyxCybSim branch, HEAD, and relevant status;
-- report CybSim branch, HEAD, and relevant status separately;
-- list inspected and changed files;
-- report fake-first, static, and any real/static context-check validation with exact commands, working directories, exit codes, and report/log paths;
-- state whether evidence is fake-first, static, real repository-provenance evidence, skipped, or blocked;
-- provide exact commands, exit codes, and log paths if any;
-- update the roadmap with C6 status and the complete executable prompt for Phase C7;
-- keep book-roadmap Phase 2 BLOCKED;
-- do not mark OM-1 PASS merely because C6 completes;
-- stop after Phase C6 and request explicit user confirmation before C7;
-- finish with these exact status lines:
-  `Next executable phase: Track O Phase C7`
-  `Book roadmap Phase 2: BLOCKED`
+Execution requirements:
+
+* Use the canonical tools/agent wrappers.
+* Run real OpenModelica validation; fake-first evidence is insufficient for C8 readiness.
+* Consume doc/cybsim_om_validation_matrix.json exactly; do not broaden the matrix to the full CybSim library.
+* Use the preserved pre-migration baseline at notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json.
+* Execute load, existence/restriction, checkModel, and instantiateModel according to the approved stages for every matrix entry.
+* Simulate only the models with an approved simulate stage in the matrix.
+* Compare fingerprints against the canonical baseline; do not substitute finiteness-only checks for numerical before/after comparison.
+* Preserve the heavy-model skip policy: CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod requires checkModel and instantiateModel, but simulation remains optional/heavy unless separately authorized.
+* Fail on unresolved exact-variable mismatches, missing required variables, incompatible grids, non-finite required values, or tolerance exceedances.
+* Keep stochX.so non-gating unless a reproducible seed and deterministic event policy is already proven by preserved evidence. Do not invent a seed.
+* Write all logs, result files, flattened models, fingerprints, and readiness artifacts outside the independent CybSim repository.
+* Report PyxCybSim and CybSim Git roots, branches, HEADs, and status --short independently.
+* Leave the terminology migration unexecuted.
+
+Required validation:
+
+Run:
+
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_validate_matrix.py
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_matrix.py --mode validate --matrix doc/cybsim_om_validation_matrix.json --baseline notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json --run-id <stable C8 precheck id>
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_matrix.py --mode compare --matrix doc/cybsim_om_validation_matrix.json --baseline notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json --run-id <stable C8 real-runtime id>
+git diff --check
+
+Do not run capture mode unless the user explicitly authorizes a new post-change artifact. Do not overwrite the preserved pre-migration baseline.
+
+Stop conditions:
+
+Stop C8 and keep OM-1 blocked if:
+
+* environment preflight fails;
+* the matrix or canonical baseline cannot be loaded;
+* static matrix/baseline compatibility fails;
+* any required class path is unresolved;
+* any required load/check/instantiate stage fails;
+* a required simulation fails;
+* fingerprints are missing, non-finite, grid-incompatible, or outside tolerance;
+* a blocking fingerprint variable remains ambiguous or mismapped;
+* stochX.so would be treated as blocking without seed/event evidence;
+* logs or result artifacts would be written inside the independent CybSim repository;
+* unrelated repository changes affect editable or authoritative files needed by C8;
+* implementation would require modifying CybSim source or core/models_mo.
+
+Roadmap update on success:
+
+doc/cysim_prompts_roadmap.md must record:
+
+C8: DONE
+OM-1 readiness report: PASS
+Track O: COMPLETE
+Next executable phase: Book Phase 2
+
+CybSim_book/plan_libro_cybsim.md must record only status/handoff:
+
+Baseline real premigración: PASS
+Canonical tooling recovery C7.5R1: DONE
+Structured matrix materialization C7.5R2: DONE
+Track O: COMPLETE
+Puerta OM-1: PASS
+Fase 2: READY
+
+Roadmap update when blocked:
+
+Keep OM-1 blocked, keep Fase 2 blocked, and record the concrete blocker and recovery prompt. A partial C8 run, fake-first run, finite-only run, or skipped comparison must not unlock Phase 2.
+
+Only a real C8 readiness report with status PASS may unlock Book Phase 2, mark Track O complete, or mark OM-1 PASS.
+
+Final closeout:
+
+Report files inspected, files changed, Git status for both repositories, matrix path, canonical baseline path, schema versions, real-runtime commands and exit codes, OpenModelica/MSL provenance, class-stage results, simulation/fingerprint comparisons, heavy-model policy, stochX.so policy, readiness report path, warnings/blockers, and the next executable phase.
+
+Stop after C8 and request explicit user confirmation before Book Phase 2.
 ```
 
 ---

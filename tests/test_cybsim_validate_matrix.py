@@ -16,6 +16,8 @@ from tools.agent._common import AgentToolError
 
 pytestmark = pytest.mark.sandbox
 
+_MISSING = object()
+
 
 def _write_minimal_roots(tmp_path: Path) -> tuple[Path, Path]:
     repo_root = tmp_path / "PyxCybSim"
@@ -44,7 +46,7 @@ def _fake_git_collector(repo_root: Path, cybsim_root: Path):
     return collect
 
 
-def _matrix_payload(*, simulate: bool = True) -> dict:
+def _matrix_payload(*, simulate: bool = True, tolerance: object = _MISSING) -> dict:
     entry = {
         "id": "biCmpPK",
         "class": "CybSim.Test.PKmetricsOne.biCmpPK",
@@ -72,6 +74,8 @@ def _matrix_payload(*, simulate: bool = True) -> dict:
                 }
             ],
         }
+        if tolerance is not _MISSING:
+            entry["simulation"]["tolerance"] = tolerance
     return {
         "schema_version": tool.MATRIX_SCHEMA_VERSION,
         "matrix_id": "unit-matrix",
@@ -148,6 +152,141 @@ def _fake_simulation_runner(values_by_entry: dict[str, list[float]] | None = Non
     return runner
 
 
+def _legacy_git_block(repo_root: Path, cybsim_root: Path) -> dict:
+    return {
+        "pyxcybsim": {
+            "root": {"stdout": str(repo_root)},
+            "branch": {"stdout": "main"},
+            "head": {"stdout": "legacy-pyx-head"},
+            "status_short": {"stdout": ""},
+        },
+        "cybsim": {
+            "root": {"stdout": str(cybsim_root)},
+            "branch": {"stdout": "workingMPV"},
+            "head": {"stdout": "legacy-cybsim-head"},
+            "status_short": {"stdout": ""},
+        },
+    }
+
+
+def _legacy_fingerprint(
+    source: str,
+    result: str | None,
+    values: list[float],
+    *,
+    required: bool = True,
+    optional_missing: bool = False,
+    resolution_status: str = "exact",
+    candidates: list[str] | None = None,
+) -> dict:
+    return {
+        "source_variable": source,
+        "resolved_variable": result,
+        "required": required,
+        "optional_missing": optional_missing,
+        "finite": bool(values),
+        "resolution": {
+            "status": resolution_status,
+            "candidates": candidates if candidates is not None else ([] if result is None else [result]),
+        },
+        "sample_times": [0.0, 0.5, 1.0],
+        "values": values,
+        "unit_source": "test fixture",
+        "units": None,
+        "note": None,
+    }
+
+
+def _legacy_matrix_entry(class_name: str, *, status: str = "PASS") -> dict:
+    return {
+        "class": class_name,
+        "coverage": "test structural coverage",
+        "matrix": True,
+        "status": status,
+        "commands": {
+            f"existClass({class_name})": {"ok": True, "parsed": True, "raw": True, "diagnostics": []},
+            f"getClassRestriction({class_name})": {"ok": True, "parsed": True, "raw": "model", "diagnostics": []},
+            f"checkModel({class_name})": {"ok": True, "parsed": True, "raw": "Check completed", "diagnostics": []},
+            f"instantiateModel({class_name})": {"ok": True, "parsed": True, "raw": "class result", "diagnostics": []},
+        },
+    }
+
+
+def _write_legacy_om1_fixture(
+    tmp_path: Path,
+    repo_root: Path,
+    cybsim_root: Path,
+    *,
+    fingerprints: list[dict] | None = None,
+    result_vars: list[str] | None = None,
+) -> tuple[Path, Path, Path]:
+    result_vars_path = tmp_path / "result_vars_demo.json"
+    result_vars_path.write_text(
+        json.dumps(result_vars if result_vars is not None else ["x", "stochX.so"], indent=2),
+        encoding="utf-8",
+    )
+    baseline_md = tmp_path / "modeling_approach_om1_baseline.md"
+    baseline_md.write_text("# Legacy baseline\n", encoding="utf-8")
+    report_path = tmp_path / "om1_probe_report.json"
+    report = {
+        "schema": "cybsim_book.om1_probe.v1",
+        "started_utc": "viernes, 10 de julio de 2026 20:48:16",
+        "finished_utc": "viernes, 10 de julio de 2026 20:49:47",
+        "repo_root": str(repo_root),
+        "cybsim_lib": str(cybsim_root),
+        "package_mo": str(cybsim_root / "package.mo"),
+        "logs_dir": str(tmp_path),
+        "git": _legacy_git_block(repo_root, cybsim_root),
+        "environment": {
+            "getVersion()": {"raw": "OpenModelica fixture"},
+            "getVersion(Modelica)": {"raw": "MSL fixture"},
+            "getInstallationDirectoryPath()": {"raw": "C:/om"},
+        },
+        "affected_path_coverage": {"pbpkSingle": "PASS"},
+        "summary": {"status": "PASS"},
+        "matrix": [
+            _legacy_matrix_entry("CybSim.Test.Structural"),
+            _legacy_matrix_entry("CybSim.Test.Demo"),
+        ],
+        "simulations": [
+            {
+                "slug": "demo",
+                "model": "CybSim.Test.Demo",
+                "status": "PASS",
+                "grid": {
+                    "start": 0.0,
+                    "stop": 1.0,
+                    "number_of_intervals": 2,
+                    "method": "dassl",
+                    "tolerance": "1e-6",
+                },
+                "comparison": {"atol": "1e-9", "rtol": "1e-6"},
+                "result_file": str(tmp_path / "demo_res.mat"),
+                "result_vars_path": str(result_vars_path),
+                "result_vars_count": 2,
+                "commands": {},
+                "fingerprints": fingerprints
+                if fingerprints is not None
+                else [
+                    _legacy_fingerprint("source_x", "x", [1.0, 2.0, 3.0]),
+                    _legacy_fingerprint("stochX.so", "stochX.so", [0.1, 0.2, 0.3]),
+                    _legacy_fingerprint(
+                        "optional_missing",
+                        None,
+                        [],
+                        required=False,
+                        optional_missing=True,
+                        resolution_status="not_found",
+                        candidates=[],
+                    ),
+                ],
+            }
+        ],
+    }
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return report_path, baseline_md, result_vars_path
+
+
 def test_matrix_validator_module_imports_without_ompython(monkeypatch: pytest.MonkeyPatch) -> None:
     sys.modules.pop("tools.agent.cybsim_validate_matrix", None)
     real_import = builtins.__import__
@@ -181,6 +320,43 @@ def test_load_matrix_validates_required_fields(tmp_path: Path) -> None:
     bad_path = _write_matrix(tmp_path, missing_solver_policy)
     with pytest.raises(ValueError, match="method or use_recorded_defaults"):
         tool.load_matrix(bad_path)
+
+
+def test_load_matrix_supports_optional_solver_tolerance(tmp_path: Path) -> None:
+    legacy_v1_path = _write_matrix(tmp_path, _matrix_payload())
+    legacy_v1 = tool.load_matrix(legacy_v1_path)
+    assert legacy_v1.entries[0].simulation is not None
+    assert legacy_v1.entries[0].simulation.tolerance is None
+    assert "tolerance" not in legacy_v1.entries[0].simulation.to_dict()
+
+    payload = _matrix_payload(tolerance=1e-6)
+    matrix = tool.load_matrix(_write_matrix(tmp_path, payload))
+    simulation = matrix.entries[0].simulation
+    assert simulation is not None
+    assert simulation.tolerance == 1e-6
+    serialized = json.dumps(matrix.to_dict(), sort_keys=True)
+    assert '"tolerance": 1e-06' in serialized
+
+
+@pytest.mark.parametrize("bad_tolerance", [0.0, -1e-6, "1e-6", float("inf"), float("nan")])
+def test_load_matrix_rejects_invalid_solver_tolerance(tmp_path: Path, bad_tolerance: object) -> None:
+    payload = _matrix_payload(tolerance=bad_tolerance)
+    with pytest.raises(ValueError, match="tolerance"):
+        tool.load_matrix(_write_matrix(tmp_path, payload))
+
+
+def test_simulation_command_propagates_solver_tolerance(tmp_path: Path) -> None:
+    matrix = tool.load_matrix(_write_matrix(tmp_path, _matrix_payload(tolerance=1e-6)))
+    entry = matrix.entries[0]
+    assert entry.simulation is not None
+
+    command = tool._simulation_command(
+        entry=entry,
+        simulation=entry.simulation,
+        result_file=tmp_path / "result.mat",
+    )
+
+    assert "tolerance=1e-06" in command
 
 
 def test_capture_aggregates_class_reports_and_writes_baseline(
@@ -348,6 +524,261 @@ def test_compare_detects_missing_variable_and_incompatible_grid(tmp_path: Path) 
     codes = {item["code"] for item in comparison["diagnostics"]}
     assert "INCOMPATIBLE_GRID" in codes
     assert "MISSING_VARIABLE" in codes
+
+
+def test_legacy_om1_import_writes_deterministic_canonical_fingerprint(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root, cybsim_root = _write_minimal_roots(tmp_path)
+    legacy_report, legacy_md, result_vars = _write_legacy_om1_fixture(tmp_path, repo_root, cybsim_root)
+    baseline_a = tmp_path / "baseline_a.json"
+    baseline_b = tmp_path / "baseline_b.json"
+    monkeypatch.setattr(tool, "collect_git_identity", _fake_git_collector(repo_root, cybsim_root))
+    monkeypatch.setattr(
+        tool.class_tool,
+        "create_controller",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("OpenModelica must not run")),
+    )
+
+    for baseline_out in (baseline_a, baseline_b):
+        exit_code, report = tool.run_legacy_om1_baseline_import(
+            repo_root=repo_root,
+            cybsim_root=cybsim_root,
+            legacy_report=str(legacy_report),
+            legacy_baseline_md=str(legacy_md),
+            legacy_result_vars=[str(result_vars)],
+            baseline_out=str(baseline_out),
+            overwrite_baseline=False,
+            matrix_id="om1-validation-matrix",
+            run_id=f"import_{baseline_out.stem}",
+            json_out=None,
+            now=dt.datetime(2026, 1, 2, 3, 4, 5),
+        )
+        assert exit_code == 0
+        assert report["status"] == "PASS"
+
+    assert baseline_a.read_text(encoding="utf-8") == baseline_b.read_text(encoding="utf-8")
+    payload = json.loads(baseline_a.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == tool.FINGERPRINT_SCHEMA_VERSION
+    assert payload["capture_kind"] == "legacy-om1-import"
+    assert payload["git"]["pyxcybsim"]["head"] == "legacy-pyx-head"
+    assert payload["git"]["cybsim"]["head"] == "legacy-cybsim-head"
+    assert payload["environment"]["openmodelica_version"] == "OpenModelica fixture"
+    assert {item["role"] for item in payload["import"]["source_artifacts"]} == {
+        "legacy_report",
+        "legacy_baseline_markdown",
+        "legacy_result_vars",
+    }
+    assert all(len(item["sha256"]) == 64 for item in payload["import"]["source_artifacts"])
+
+    assert {fingerprint["entry_id"] for fingerprint in payload["fingerprints"]} == {"Structural", "demo"}
+    structural = next(fingerprint for fingerprint in payload["fingerprints"] if fingerprint["entry_id"] == "Structural")
+    assert structural["simulation_request"] is None
+    assert structural["class_report"]["stage_results"][2]["stage"] == "check"
+
+    fingerprint = next(fingerprint for fingerprint in payload["fingerprints"] if fingerprint["entry_id"] == "demo")
+    assert fingerprint["simulation_request"]["tolerance"] == 1e-6
+    assert fingerprint["simulation_request"]["method"] == "dassl"
+    variables = {variable["result"]: variable for variable in fingerprint["variables"]}
+    assert variables["x"]["values"] == [1.0, 2.0, 3.0]
+    assert variables["x"]["required"] is True
+    assert variables["stochX.so"]["required"] is False
+    assert variables["stochX.so"]["metadata"]["legacy_required"] is True
+    assert variables["stochX.so"]["metadata"]["stochastic_policy"] == "non_gating_no_reproducible_seed_evidence"
+    assert fingerprint["omitted_variables"][0]["reason"] == "optional_unresolved"
+
+
+def test_legacy_om1_import_protects_existing_baseline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root, cybsim_root = _write_minimal_roots(tmp_path)
+    legacy_report, legacy_md, result_vars = _write_legacy_om1_fixture(tmp_path, repo_root, cybsim_root)
+    baseline_out = tmp_path / "baseline.json"
+    baseline_out.write_text('{"keep": true}\n', encoding="utf-8")
+    monkeypatch.setattr(tool, "collect_git_identity", _fake_git_collector(repo_root, cybsim_root))
+
+    exit_code, report = tool.run_legacy_om1_baseline_import(
+        repo_root=repo_root,
+        cybsim_root=cybsim_root,
+        legacy_report=str(legacy_report),
+        legacy_baseline_md=str(legacy_md),
+        legacy_result_vars=[str(result_vars)],
+        baseline_out=str(baseline_out),
+        overwrite_baseline=False,
+        matrix_id="om1-validation-matrix",
+        run_id="protected_import",
+        json_out=None,
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+
+    assert exit_code == 3
+    assert report["status"] == "TOOL_ERROR"
+    assert report["diagnostics"][0]["code"] == "BASELINE_OVERWRITE_PROTECTED"
+    assert baseline_out.read_text(encoding="utf-8") == '{"keep": true}\n'
+
+
+def test_legacy_om1_import_rejects_unresolved_ambiguous_required_variable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root, cybsim_root = _write_minimal_roots(tmp_path)
+    legacy_report, legacy_md, result_vars = _write_legacy_om1_fixture(
+        tmp_path,
+        repo_root,
+        cybsim_root,
+        fingerprints=[
+            _legacy_fingerprint(
+                "ambiguous_source",
+                None,
+                [],
+                required=True,
+                resolution_status="component_array_ambiguous_first",
+                candidates=["x", "y"],
+            )
+        ],
+        result_vars=["x", "y"],
+    )
+    baseline_out = tmp_path / "baseline.json"
+    monkeypatch.setattr(tool, "collect_git_identity", _fake_git_collector(repo_root, cybsim_root))
+
+    exit_code, report = tool.run_legacy_om1_baseline_import(
+        repo_root=repo_root,
+        cybsim_root=cybsim_root,
+        legacy_report=str(legacy_report),
+        legacy_baseline_md=str(legacy_md),
+        legacy_result_vars=[str(result_vars)],
+        baseline_out=str(baseline_out),
+        overwrite_baseline=False,
+        matrix_id="om1-validation-matrix",
+        run_id="ambiguous_import",
+        json_out=None,
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+
+    assert exit_code == 3
+    assert report["status"] == "TOOL_ERROR"
+    assert not baseline_out.exists()
+    assert report["diagnostics"][0]["code"] == "LEGACY_BASELINE_IMPORT_FAILED"
+    assert "no exact resolved result variable" in report["diagnostics"][0]["exception_message"]
+
+
+def test_legacy_om1_import_rejects_nonfinite_required_fingerprint(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root, cybsim_root = _write_minimal_roots(tmp_path)
+    legacy_report, legacy_md, result_vars = _write_legacy_om1_fixture(
+        tmp_path,
+        repo_root,
+        cybsim_root,
+        fingerprints=[_legacy_fingerprint("source_x", "x", [1.0, float("nan"), 3.0])],
+        result_vars=["x"],
+    )
+    baseline_out = tmp_path / "baseline.json"
+    monkeypatch.setattr(tool, "collect_git_identity", _fake_git_collector(repo_root, cybsim_root))
+
+    exit_code, report = tool.run_legacy_om1_baseline_import(
+        repo_root=repo_root,
+        cybsim_root=cybsim_root,
+        legacy_report=str(legacy_report),
+        legacy_baseline_md=str(legacy_md),
+        legacy_result_vars=[str(result_vars)],
+        baseline_out=str(baseline_out),
+        overwrite_baseline=False,
+        matrix_id="om1-validation-matrix",
+        run_id="nonfinite_import",
+        json_out=None,
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+
+    assert exit_code == 3
+    assert report["status"] == "TOOL_ERROR"
+    assert not baseline_out.exists()
+    assert "must be finite" in report["diagnostics"][0]["exception_message"]
+
+
+def test_static_validate_checks_matrix_and_imported_baseline_compatibility(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root, cybsim_root = _write_minimal_roots(tmp_path)
+    legacy_report, legacy_md, result_vars = _write_legacy_om1_fixture(tmp_path, repo_root, cybsim_root)
+    baseline_out = tmp_path / "baseline.json"
+    monkeypatch.setattr(tool, "collect_git_identity", _fake_git_collector(repo_root, cybsim_root))
+    exit_code, _ = tool.run_legacy_om1_baseline_import(
+        repo_root=repo_root,
+        cybsim_root=cybsim_root,
+        legacy_report=str(legacy_report),
+        legacy_baseline_md=str(legacy_md),
+        legacy_result_vars=[str(result_vars)],
+        baseline_out=str(baseline_out),
+        overwrite_baseline=False,
+        matrix_id="om1-validation-matrix",
+        run_id="compat_import",
+        json_out=None,
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+    assert exit_code == 0
+
+    matrix_path = _write_matrix(
+        tmp_path,
+        {
+            "schema_version": tool.MATRIX_SCHEMA_VERSION,
+            "matrix_id": "om1-validation-matrix",
+            "entries": [
+                {
+                    "id": "Structural",
+                    "class": "CybSim.Test.Structural",
+                    "stages": ["load", "exists", "restriction", "check"],
+                    "required": True,
+                    "rationale": "Structural fixture.",
+                },
+                {
+                    "id": "demo",
+                    "class": "CybSim.Test.Demo",
+                    "stages": ["load", "exists", "restriction", "check", "instantiate", "simulate"],
+                    "required": True,
+                    "rationale": "Numeric fixture.",
+                    "simulation": {
+                        "start_time": 0.0,
+                        "stop_time": 1.0,
+                        "number_of_intervals": 2,
+                        "time_samples": [0.0, 0.5, 1.0],
+                        "method": "dassl",
+                        "tolerance": 1e-6,
+                        "variables": [
+                            {
+                                "source": "source_x",
+                                "result": "x",
+                                "required": True,
+                                "abs_tol": 1e-9,
+                                "rel_tol": 1e-6,
+                            }
+                        ],
+                    },
+                },
+            ],
+        },
+    )
+
+    exit_code, report = tool.run_matrix_static_validation(
+        repo_root=repo_root,
+        cybsim_root=cybsim_root,
+        matrix_path=matrix_path,
+        baseline=str(baseline_out),
+        run_id="compat_validate",
+        json_out=None,
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+
+    assert exit_code == 0
+    assert report["status"] == "PASS"
+    compatibility = report["matrix_validation"]["baseline_compatibility"]
+    assert compatibility["status"] == "PASS"
+    assert compatibility["checked_entries"] == 2
+    assert compatibility["checked_variables"] == 1
 
 
 def test_main_emits_paths_and_status(

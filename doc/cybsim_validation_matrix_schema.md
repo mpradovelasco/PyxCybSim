@@ -6,6 +6,8 @@
 
 This schema declares CybSim Modelica validation requests. It does not encode a terminology-migration policy and it must not be treated as a source-edit authorization for `CybSim/**/*.mo` or `package.order`.
 
+Track O Phase C7.5R1 keeps the schema version at `cybsim-validation-matrix-v1` and adds one backward-compatible optional field: `simulation.tolerance`. Older v1 matrices that omit the field remain valid. When present, the value is validated as finite and strictly positive, serialized into reports/fingerprints, and propagated to the generated OpenModelica `simulate(..., tolerance=...)` request.
+
 ## Matrix Document
 
 A matrix file is UTF-8 JSON:
@@ -71,6 +73,7 @@ Simulation entries must include `simulate` in `stages`, plus `load`, `exists`, a
   "number_of_intervals": 20,
   "time_samples": [0.0, 0.5, 1.0],
   "method": "dassl",
+  "tolerance": 1e-6,
   "use_recorded_defaults": false,
   "parameter_overrides": {},
   "start_value_overrides": {},
@@ -96,6 +99,7 @@ Required simulation fields:
 Optional simulation fields:
 
 - `time_samples`: explicit sample times for fingerprints. If absent, the wrapper records the full uniform grid implied by `start_time`, `stop_time`, and `number_of_intervals`.
+- `tolerance`: finite, strictly positive OpenModelica solver tolerance. If present, it is passed to `simulate(...)` as `tolerance=<value>`. If absent, the wrapper preserves the previous v1 behavior and does not send an explicit tolerance.
 - `parameter_overrides`: JSON object of OpenModelica parameter overrides.
 - `start_value_overrides`: JSON object of start-value overrides.
 
@@ -154,3 +158,27 @@ Compare mode requires an approved baseline path. It fails when:
 - `abs(current - baseline)` exceeds `abs_tol + rel_tol * abs(baseline)`.
 
 Baseline files are never replaced silently. Capture mode refuses to overwrite an existing `--baseline-out` unless `--overwrite-baseline` is supplied.
+
+## Static Validation And Compatibility
+
+`tools/agent/cybsim_validate_matrix.py --mode validate` performs schema and non-runtime compatibility validation. It loads the concrete matrix, verifies the independent CybSim root contains `package.mo`, and writes a deterministic report without starting OpenModelica class validation or simulation.
+
+When `--baseline` is supplied, validate mode also checks the matrix against a `cybsim-validation-fingerprint-v1` baseline. The compatibility check verifies required entries, class names, simulation grid, solver method/default policy, solver tolerance, exact sample times, exact result-variable names, required/optional variable status, sample counts, and finite baseline values for the variables declared by the matrix.
+
+Validate mode is preparation only. It does not replace capture or compare mode, and it is not evidence that the real OpenModelica C8 pilot passed.
+
+## Legacy OM-1 Baseline Import
+
+`tools/agent/cybsim_validate_matrix.py --mode import-legacy-om1` is an explicit normalization path from accepted book-local OM-1 evidence into `cybsim-validation-fingerprint-v1`.
+
+The import mode:
+
+- reads `--legacy-report`, optional `--legacy-baseline-md`, and one or more `--legacy-result-vars` paths or globs;
+- writes a canonical baseline to `--baseline-out`, refusing overwrite unless `--overwrite-baseline` is supplied;
+- records source paths, SHA-256 checksums, accepted PyxCybSim/CybSim commits, OpenModelica/MSL provenance when available, grids, solver method/default policy, solver tolerance, time samples, exact result-variable names, values, and comparison tolerances;
+- imports non-simulated structural matrix entries from the accepted legacy report so the canonical baseline can cover load/check/instantiate-only entries as well as simulated fingerprints;
+- does not run OpenModelica and is not a new baseline capture;
+- rejects required fingerprints without an exact resolved result variable, required non-finite fingerprints, missing result-variable evidence, and unresolved ambiguous mappings;
+- preserves `stochX.so` only as non-gating informational provenance unless accepted evidence records a reproducible seed and deterministic event policy.
+
+Legacy resolution statuses such as `*_ambiguous_first` are not reused to select variables. They may be preserved only as provenance when the accepted evidence already records an exact `resolved_variable` and that exact name is present in `readSimulationResultVars` evidence.

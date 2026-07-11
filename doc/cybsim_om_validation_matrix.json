@@ -1,0 +1,698 @@
+{
+  "schema_version": "cybsim-validation-matrix-v1",
+  "matrix_id": "om1-validation-matrix",
+  "description": "Canonical OM-1 validation matrix for CybSim biosystem modeling approach terminology migration readiness.",
+  "metadata": {
+    "phase": "Track O Phase C7.5R2",
+    "source_authority": [
+      "CybSim_book/source_audit/modeling_approach_validation_matrix.md",
+      "tools/agent/cybsim_validate_matrix.py",
+      "doc/cybsim_validation_matrix_schema.md",
+      "CybSim_book/source_audit/modeling_approach_om1_baseline.md",
+      "CybSim_book/source_audit/om1_logs/om1_probe_report.json",
+      "CybSim_book/source_audit/om1_logs/result_vars_*.json",
+      "live CybSim source, read-only"
+    ],
+    "canonical_baseline": "notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json",
+    "baseline_schema_version": "cybsim-validation-fingerprint-v1",
+    "class_count": 20,
+    "class_count_by_role": {
+      "DIRECT_API": 6,
+      "DIRECT_DEPENDENT": 3,
+      "REQUIRED_CARRIER": 5,
+      "REGRESSION_SENTINEL": 6,
+      "NUMERIC_FINGERPRINT": 4
+    },
+    "affected_path_coverage": {
+      "pbpkSingle": [
+        "drF2cmp",
+        "biCmpPK"
+      ],
+      "pbpkMcrchem": [
+        "drBischofSimMcr"
+      ],
+      "drugForm": [
+        "drF2cmp",
+        "biCmpPK"
+      ],
+      "extFlowSource": [
+        "InertialSource4FLT"
+      ],
+      "chemCapture": [
+        "InertialSource4FLT",
+        "minRecirculatory"
+      ]
+    },
+    "simulation_entry_count": 4,
+    "blocking_fingerprint_variable_count": 11,
+    "stochastic_policy": "stochX.so is retained only in imported baseline provenance and is excluded from strict equivalence because the accepted OM-1 evidence does not establish a reproducible seed and deterministic event policy.",
+    "ambiguous_variable_policy": "No ambiguous-first variable resolution is encoded. Each blocking fingerprint uses an exact result name from accepted result-variable evidence.",
+    "heavy_model_policy": "CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod requires checkModel and instantiateModel; simulation is approved as optional/heavy and is not part of the strict C8 simulation set unless separately authorized.",
+    "baseline_preservation_policy": "Original OM-1 evidence remains unchanged; the canonical baseline is a non-destructive import produced by --mode import-legacy-om1."
+  },
+  "entries": [
+    {
+      "id": "Properties",
+      "class": "CybSim.Properties",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check"
+      ],
+      "required": true,
+      "rationale": "Direct API declaration containing the BioScopeType terminology affected by the migration.",
+      "expected_restriction": "package",
+      "metadata": {
+        "roles": [
+          "DIRECT_API"
+        ],
+        "affected_symbols": [
+          "BioScopeType"
+        ],
+        "baseline_entry_id": "Properties",
+        "expected_baseline_status": "PARTIAL_BASELINE",
+        "partial_non_simulable_policy": "Package-level instantiateModel is diagnostic only; load/existence/restriction/check are gating."
+      }
+    },
+    {
+      "id": "pbpkSingle",
+      "class": "CybSim.ModelBuilding.Interfaces.pbpkSingle",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check"
+      ],
+      "required": true,
+      "rationale": "Direct API interface using the affected single-chemical PBPK biosystem modeling approach declaration.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "DIRECT_API"
+        ],
+        "affected_path": "pbpkSingle",
+        "baseline_entry_id": "pbpkSingle",
+        "expected_baseline_status": "PARTIAL_BASELINE",
+        "partial_non_simulable_policy": "Standalone instantiateModel is diagnostic for this interface; carrier models provide blocking execution coverage."
+      }
+    },
+    {
+      "id": "pbpkMcrchem",
+      "class": "CybSim.ModelBuilding.Interfaces.pbpkMcrchem",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check"
+      ],
+      "required": true,
+      "rationale": "Direct API interface using the affected multiroute/multichemical PBPK biosystem modeling approach declaration.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "DIRECT_API"
+        ],
+        "affected_path": "pbpkMcrchem",
+        "baseline_entry_id": "pbpkMcrchem",
+        "expected_baseline_status": "PARTIAL_BASELINE",
+        "partial_non_simulable_policy": "Standalone instantiateModel is diagnostic for this interface; drBischofSimMcr provides blocking carrier coverage."
+      }
+    },
+    {
+      "id": "drugForm",
+      "class": "CybSim.Artsystems.DrugSystems.Ideal.drugForm",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check"
+      ],
+      "required": true,
+      "rationale": "Direct API consumer of the affected biosystem modeling approach declarations in ideal drug-form systems.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "DIRECT_API"
+        ],
+        "affected_path": "drugForm",
+        "baseline_entry_id": "drugForm",
+        "expected_baseline_status": "PARTIAL_BASELINE",
+        "partial_non_simulable_policy": "Standalone instantiateModel is diagnostic; drF2cmp and biCmpPK provide blocking carrier coverage."
+      }
+    },
+    {
+      "id": "extFlowSource",
+      "class": "CybSim.Artsystems.Pumps.Ideal.extFlowSource",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check"
+      ],
+      "required": true,
+      "rationale": "Direct API consumer of the affected biosystem modeling approach declarations in ideal pump/source systems.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "DIRECT_API"
+        ],
+        "affected_path": "extFlowSource",
+        "baseline_entry_id": "extFlowSource",
+        "expected_baseline_status": "PARTIAL_BASELINE",
+        "partial_non_simulable_policy": "Standalone instantiateModel is diagnostic; InertialSource4FLT provides blocking carrier coverage."
+      }
+    },
+    {
+      "id": "chemCapture",
+      "class": "CybSim.Artsystems.Virtual.Recirculatory.chemCapture",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check"
+      ],
+      "required": true,
+      "rationale": "Direct API consumer of the affected biosystem modeling approach declarations in virtual recirculatory capture systems.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "DIRECT_API"
+        ],
+        "affected_path": "chemCapture",
+        "baseline_entry_id": "chemCapture",
+        "expected_baseline_status": "PARTIAL_BASELINE",
+        "partial_non_simulable_policy": "Standalone instantiateModel is diagnostic; InertialSource4FLT and minRecirculatory provide blocking carrier coverage."
+      }
+    },
+    {
+      "id": "flt",
+      "class": "CybSim.Biosystems.PBPK.Basic.flt",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate"
+      ],
+      "required": false,
+      "rationale": "Immediate dependent component that exercises affected interface composition but may require outer context when validated standalone.",
+      "expected_restriction": "model",
+      "expected_failure": "standalone_outer_or_partial_context_diagnostic",
+      "metadata": {
+        "roles": [
+          "DIRECT_DEPENDENT"
+        ],
+        "baseline_entry_id": "flt",
+        "expected_baseline_status": "PARTIAL_BASELINE",
+        "partial_non_simulable_policy": "Standalone instantiateModel failure is non-gating when required carrier coverage passes."
+      }
+    },
+    {
+      "id": "cmp",
+      "class": "CybSim.Biosystems.PBPK.Basic.cmp",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate"
+      ],
+      "required": false,
+      "rationale": "Immediate dependent component that exercises affected PBPK composition but may require outer context when validated standalone.",
+      "expected_restriction": "model",
+      "expected_failure": "standalone_outer_or_partial_context_diagnostic",
+      "metadata": {
+        "roles": [
+          "DIRECT_DEPENDENT"
+        ],
+        "baseline_entry_id": "cmp",
+        "expected_baseline_status": "PARTIAL_BASELINE",
+        "partial_non_simulable_policy": "Standalone instantiateModel failure is non-gating when required carrier coverage passes."
+      }
+    },
+    {
+      "id": "liberLocus",
+      "class": "CybSim.Biosystems.PBPK.Basic.liberLocus",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate"
+      ],
+      "required": false,
+      "rationale": "Immediate dependent component for liberation locus behavior adjacent to affected PBPK interface composition.",
+      "expected_restriction": "model",
+      "expected_failure": "standalone_outer_or_partial_context_diagnostic",
+      "metadata": {
+        "roles": [
+          "DIRECT_DEPENDENT"
+        ],
+        "baseline_entry_id": "liberLocus",
+        "expected_baseline_status": "PARTIAL_BASELINE",
+        "partial_non_simulable_policy": "Standalone instantiateModel failure is non-gating when required carrier coverage passes."
+      }
+    },
+    {
+      "id": "drF2cmp",
+      "class": "CybSim.Test.frmdrF2cmp.drF2cmp",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate",
+        "simulate"
+      ],
+      "required": true,
+      "rationale": "Executable carrier for pbpkSingle and drugForm plus approved deterministic numerical fingerprint.",
+      "expected_restriction": "model",
+      "simulation": {
+        "start_time": 0.0,
+        "stop_time": 172800.0,
+        "number_of_intervals": 144,
+        "time_samples": [
+          0.0,
+          43200.0,
+          86400.0,
+          129600.0,
+          172800.0
+        ],
+        "method": "dassl",
+        "tolerance": 1e-06,
+        "use_recorded_defaults": false,
+        "parameter_overrides": {},
+        "start_value_overrides": {},
+        "variables": [
+          {
+            "source": "central.so_c[chemicals.DZP]",
+            "result": "central.so_c[lvchems.DZP]",
+            "required": true,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-08
+          },
+          {
+            "source": "drF.m[chemicals.DZP]",
+            "result": "drF.so_m[lvchems.DZP]",
+            "required": true,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-08
+          },
+          {
+            "source": "PDind.so",
+            "result": "PDind.so",
+            "required": true,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-08
+          },
+          {
+            "source": "stimulus1.so",
+            "result": "stimulus1.so[1]",
+            "required": true,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-08
+          }
+        ]
+      },
+      "metadata": {
+        "roles": [
+          "REQUIRED_CARRIER",
+          "NUMERIC_FINGERPRINT"
+        ],
+        "required_carrier_paths": [
+          "pbpkSingle",
+          "drugForm"
+        ],
+        "baseline_entry_id": "drF2cmp",
+        "expected_baseline_status": "PASS",
+        "baseline_reference": "accepted legacy OM-1 simulation drF2cmp"
+      }
+    },
+    {
+      "id": "drBischofSimMcr",
+      "class": "CybSim.Test.frmdrBischofSimMcr.drBischofSimMcr",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate"
+      ],
+      "required": true,
+      "rationale": "Required carrier proving the pbpkMcrchem affected path through an instantiable multiroute/multichemical model.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "REQUIRED_CARRIER"
+        ],
+        "required_carrier_paths": [
+          "pbpkMcrchem"
+        ],
+        "baseline_entry_id": "drBischofSimMcr",
+        "expected_baseline_status": "PASS"
+      }
+    },
+    {
+      "id": "biCmpPK",
+      "class": "CybSim.Test.PKmetricsOne.biCmpPK",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate",
+        "simulate"
+      ],
+      "required": true,
+      "rationale": "Executable carrier for pbpkSingle and drugForm with compact deterministic PK fingerprints.",
+      "expected_restriction": "model",
+      "simulation": {
+        "start_time": 0.0,
+        "stop_time": 86400.0,
+        "number_of_intervals": 144,
+        "time_samples": [
+          0.0,
+          21600.0,
+          43200.0,
+          64800.0,
+          86400.0
+        ],
+        "method": "dassl",
+        "tolerance": 1e-08,
+        "use_recorded_defaults": false,
+        "parameter_overrides": {},
+        "start_value_overrides": {},
+        "variables": [
+          {
+            "source": "central.so_c[chemicals.MD]",
+            "result": "central.so_c[lvchems.MD]",
+            "required": true,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-08
+          },
+          {
+            "source": "thalf.soch[chemicals.MD]",
+            "result": "thalf.soch[lvchems.MD]",
+            "required": true,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-08
+          },
+          {
+            "source": "IVadm.bo[1]",
+            "result": "IVadm.bo[1]",
+            "required": true,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-08
+          }
+        ]
+      },
+      "metadata": {
+        "roles": [
+          "REQUIRED_CARRIER",
+          "NUMERIC_FINGERPRINT"
+        ],
+        "required_carrier_paths": [
+          "pbpkSingle",
+          "drugForm"
+        ],
+        "baseline_entry_id": "biCmpPK",
+        "expected_baseline_status": "PASS",
+        "baseline_reference": "accepted legacy OM-1 simulation biCmpPK"
+      }
+    },
+    {
+      "id": "InertialSource4FLT",
+      "class": "CybSim.Test.frmInertialSource4FLT.InertialSource4FLT",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate",
+        "simulate"
+      ],
+      "required": true,
+      "rationale": "Executable carrier for extFlowSource and chemCapture with deterministic flow/concentration fingerprints.",
+      "expected_restriction": "model",
+      "simulation": {
+        "start_time": 0.0,
+        "stop_time": 7300.0,
+        "number_of_intervals": 359,
+        "time_samples": [
+          0.0,
+          1809.7493036211697,
+          3639.83286908078,
+          5469.91643454039,
+          7299.999999999999
+        ],
+        "method": null,
+        "tolerance": 1e-06,
+        "use_recorded_defaults": true,
+        "parameter_overrides": {},
+        "start_value_overrides": {},
+        "variables": [
+          {
+            "source": "flt3.so_c[chemicals.MTX]",
+            "result": "flt3.so_c[lvchems.MTX]",
+            "required": true,
+            "abs_tol": 1e-09,
+            "rel_tol": 1e-07
+          },
+          {
+            "source": "MirrSource.pBlood.bvf",
+            "result": "MirrSource.pBlood.bvf",
+            "required": true,
+            "abs_tol": 1e-09,
+            "rel_tol": 1e-07
+          },
+          {
+            "source": "Washout.OutBlood[1].bvf",
+            "result": "Washout.OutBlood[1].bvf",
+            "required": true,
+            "abs_tol": 1e-09,
+            "rel_tol": 1e-07
+          }
+        ]
+      },
+      "metadata": {
+        "roles": [
+          "REQUIRED_CARRIER",
+          "NUMERIC_FINGERPRINT"
+        ],
+        "required_carrier_paths": [
+          "extFlowSource",
+          "chemCapture"
+        ],
+        "baseline_entry_id": "InertialSource4FLT",
+        "expected_baseline_status": "PASS",
+        "baseline_reference": "accepted legacy OM-1 simulation InertialSource4FLT",
+        "non_gating_variables": [
+          {
+            "source": "stochX.so",
+            "result": "stochX.so",
+            "policy": "excluded_from_strict_equivalence_no_reproducible_seed_or_event_policy"
+          }
+        ]
+      }
+    },
+    {
+      "id": "minRecirculatory",
+      "class": "CybSim.UseCases.Papers.PBPK.frmMinRecUpton2004.minRecirculatory",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate",
+        "simulate"
+      ],
+      "required": true,
+      "rationale": "Executable published-model carrier for chemCapture with accepted deterministic washout fingerprint.",
+      "expected_restriction": "model",
+      "simulation": {
+        "start_time": 0.0,
+        "stop_time": 1800.0,
+        "number_of_intervals": 360,
+        "time_samples": [
+          0.0,
+          450.0,
+          900.0,
+          1350.0,
+          1800.0
+        ],
+        "method": null,
+        "tolerance": 1e-08,
+        "use_recorded_defaults": true,
+        "parameter_overrides": {},
+        "start_value_overrides": {},
+        "variables": [
+          {
+            "source": "Washout.OutBlood[1].bvf",
+            "result": "Washout.OutBlood[1].bvf",
+            "required": true,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-08
+          }
+        ]
+      },
+      "metadata": {
+        "roles": [
+          "REQUIRED_CARRIER",
+          "NUMERIC_FINGERPRINT"
+        ],
+        "required_carrier_paths": [
+          "chemCapture"
+        ],
+        "baseline_entry_id": "minRecirculatory",
+        "expected_baseline_status": "PASS",
+        "baseline_reference": "accepted legacy OM-1 simulation minRecirculatory",
+        "optional_unresolved_variables": [
+          {
+            "source": "central.so_c[...]",
+            "policy": "omitted_from_strict_equivalence_because_no_unambiguous_exact_result_name_is_preserved"
+          }
+        ]
+      }
+    },
+    {
+      "id": "drF2cmpLivGut",
+      "class": "CybSim.Test.frmdrF2cmpLivGut.drF2cmpLivGut",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate"
+      ],
+      "required": true,
+      "rationale": "Broader PBPK architecture regression sentinel adjacent to the affected single-chemical carrier family.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "REGRESSION_SENTINEL"
+        ],
+        "baseline_entry_id": "drF2cmpLivGut",
+        "expected_baseline_status": "PASS"
+      }
+    },
+    {
+      "id": "RyuPK",
+      "class": "CybSim.Test.RyuPBPKframe.RyuPK",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate"
+      ],
+      "required": true,
+      "rationale": "Regression sentinel for Ryu PBPK frame construction and published-model style instantiation.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "REGRESSION_SENTINEL"
+        ],
+        "baseline_entry_id": "RyuPK",
+        "expected_baseline_status": "PASS"
+      }
+    },
+    {
+      "id": "RyuLumpPBPK",
+      "class": "CybSim.Test.RyuPBPKframe.RyuLumpPBPK",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate"
+      ],
+      "required": true,
+      "rationale": "Regression sentinel for lumped Ryu PBPK frame construction.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "REGRESSION_SENTINEL"
+        ],
+        "baseline_entry_id": "RyuLumpPBPK",
+        "expected_baseline_status": "PASS"
+      }
+    },
+    {
+      "id": "Ryu2022_fullMod",
+      "class": "CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate"
+      ],
+      "required": true,
+      "rationale": "Published full PBPK regression sentinel; heavy simulation remains explicitly optional and is not part of the strict C8 simulation set.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "REGRESSION_SENTINEL"
+        ],
+        "baseline_entry_id": "Ryu2022_fullMod",
+        "expected_baseline_status": "SKIPPED_HEAVY",
+        "heavy_model_policy": {
+          "checkModel": "required",
+          "instantiateModel": "required",
+          "simulation": "optional_heavy_unless_separately_authorized",
+          "approved_heavy_request": {
+            "start_time": 0.0,
+            "stop_time": 86400.0,
+            "number_of_intervals": 360,
+            "method": null,
+            "tolerance": 1e-12,
+            "use_recorded_defaults": true
+          }
+        }
+      }
+    },
+    {
+      "id": "Ryu2022_lumpedMod",
+      "class": "CybSim.UseCases.Papers.PBPK.frmRyu2022.lumpedMod",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate"
+      ],
+      "required": true,
+      "rationale": "Published lumped PBPK regression sentinel for the Ryu2022 frame family.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "REGRESSION_SENTINEL"
+        ],
+        "baseline_entry_id": "Ryu2022_lumpedMod",
+        "expected_baseline_status": "PASS"
+      }
+    },
+    {
+      "id": "pigADPpbpkpd",
+      "class": "CybSim.UseCases.Papers.PBPK.frmADPStrepMi2024.pigADPpbpkpd",
+      "stages": [
+        "load",
+        "exists",
+        "restriction",
+        "check",
+        "instantiate"
+      ],
+      "required": true,
+      "rationale": "Published PBPK/PD regression sentinel outside the Ryu frame family.",
+      "expected_restriction": "model",
+      "metadata": {
+        "roles": [
+          "REGRESSION_SENTINEL"
+        ],
+        "baseline_entry_id": "pigADPpbpkpd",
+        "expected_baseline_status": "PASS"
+      }
+    }
+  ]
+}

@@ -269,20 +269,42 @@ Reglas:
 - `real-runtime` debe ir precedido por `preflight_runtime.py modelica fmu` o reportar skips de runtime explícitos;
 - los resúmenes de ejecución se guardan bajo `notes/agent-runs/YYYY-MM-DD/`.
 
-### 5.10 Scripts de contexto CybSim Modelica
+### 5.10 Wrappers canónicos de fuentes CybSim Modelica
 
-Existen scripts útiles para contexto de fuentes CybSim fuera de `tools/agent/`:
+Para revisar, validar o preparar cambios en fuentes Modelica de la librería externa CybSim, usar los wrappers canónicos bajo `tools/agent/`:
 
 ```text
-scripts/build_cybsim_sources_bundles.py
-scripts/cybsim_list_models.py
+tools/agent/cybsim_sources_context_check.py
+tools/agent/cybsim_env_check.py
+tools/agent/cybsim_validate_class.py
+tools/agent/cybsim_validate_package.py
+tools/agent/cybsim_validate_matrix.py
 ```
 
-`build_cybsim_sources_bundles.py` genera bundles de fuentes `.mo`, `package.mo` y `package.order` bajo `artifacts/cybsim_sources_bundles/`, con bloques `FILE:` reconstruibles y diagnósticos estáticos conservadores. Es relevante para revisar o crear prompts `cybsim-*`.
+Comandos típicos:
 
-`cybsim_list_models.py` carga CybSim mediante OpenModelica/OMPython y lista modelos candidatos bajo raíces seleccionadas. No simula, no exporta FMUs y no valida edición de fuentes CybSim.
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_sources_context_check.py --cybsim-root CybSim --bundle-dir artifacts/cybsim_sources_bundles
+conda run --no-capture-output -n om_env python tools/agent/cybsim_env_check.py --cybsim-root CybSim --load-package
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_class.py <CLASS> --cybsim-root CybSim --stages load,exists,restriction,check,instantiate
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_package.py <PACKAGE> --cybsim-root CybSim --roots <ROOTS> --max-classes <N>
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_matrix.py --matrix <APPROVED_JSON> --mode capture
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_matrix.py --matrix <APPROVED_JSON> --mode compare --baseline <BASELINE_JSON>
+```
 
-Todavía no existe un wrapper canónico dedicado bajo `tools/agent/` para edición de fuentes CybSim `.mo`. Hasta que exista, no declarar validación completa de Modelica/OpenModelica para cambios de fuente CybSim; reportar evidencia estática, disponibilidad de runtime y comandos reales si se ejecutan por petición explícita.
+Reglas:
+
+- resolver y reportar por separado los repositorios PyxCybSim y CybSim;
+- guardar logs, reports, workdirs, resultados y fingerprints fuera de CybSim, normalmente en `notes/agent-runs/YYYY-MM-DD/`;
+- usar `cybsim_sources_context_check.py` antes de tratar bundles como contexto fresco; si el resultado es `STALE`, `MISSING` o `UNVERIFIABLE`, usar fuente viva o reportar el bloqueo;
+- usar `cybsim_env_check.py` para preflight real de entorno y carga de paquete;
+- usar `cybsim_validate_class.py` para `loadFile`, existencia, tipo, `checkModel`, `instantiateModel` y simulación explícita de una clase;
+- usar `cybsim_validate_package.py` para paquetes o subárboles acotados;
+- usar `cybsim_validate_matrix.py` solo con una matriz estructurada aprobada que declare clases, stages, variables, grids, solver, tolerancias y baseline;
+- no componer cadenas OpenModelica opacas cuando un wrapper cubre la operación;
+- detenerse ante runtime requerido ausente, bundle stale/unverifiable cuando se necesita contexto fresco, archivos CybSim objetivo sucios, raíces/clases inexistentes o matriz aprobada ausente.
+
+Los scripts `scripts/build_cybsim_sources_bundles.py` y `scripts/cybsim_list_models.py` siguen siendo útiles como soporte inspeccionado, pero no sustituyen a los wrappers canónicos de validación. `build_cybsim_sources_bundles.py` genera bundles derivados bajo `artifacts/cybsim_sources_bundles/`; `cybsim_list_models.py` lista modelos candidatos mediante OpenModelica/OMPython, pero no simula ni valida una edición de fuente CybSim.
 
 ## 6. Matriz de validación recomendada
 
@@ -297,7 +319,7 @@ Todavía no existe un wrapper canónico dedicado bajo `tools/agent/` para edici�
 | Notebook sin runtime externo | `inspect_notebook.py` si procede + `run_notebook.py --clear-first --inplace`. |
 | Notebook con R/PKNCA | `run_notebook.py --preflight r --preflight pknca --clear-first --inplace`. |
 | FMU/OpenModelica | `preflight_runtime.py modelica fmu` + test/notebook focal. |
-| Fuentes CybSim `.mo` futuras | Revisión estática de `.mo`, `package.mo` y `package.order`; refresco/check de bundles si se usan como contexto; cuando exista wrapper dedicado, `loadFile` + `checkModel` + `instantiateModel` del class path objetivo. |
+| Fuentes CybSim `.mo` | Revisión estática de `.mo`, `package.mo` y `package.order`; `cybsim_sources_context_check.py` si se usan bundles; `cybsim_env_check.py --load-package` para preflight real; `cybsim_validate_class.py` o `cybsim_validate_package.py` para validación estructural; `cybsim_validate_matrix.py` solo con matriz aprobada para fingerprints. |
 | Tutoriales externos OpenModelica/FMU | `run_external_tutorials.py --mode fake-first`; para evidencia real, `preflight_runtime.py modelica fmu` + `run_external_tutorials.py --mode real-runtime`. |
 | LLM local/remoto | `preflight_runtime.py llm` + tests `--scope llm` solo si procede. |
 | Configuración de agente | Revisión estática + comando de comprobación mínimo si existe. |
@@ -679,9 +701,21 @@ Usar prompts `cybsim-*` cuando la tarea pida revisar, crear, editar o refactoriz
 artifacts/cybsim_sources_bundles/
 ```
 
-Si esos bundles están obsoletos o ausentes, `scripts/build_cybsim_sources_bundles.py` es el script relevante para regenerarlos desde la librería externa. Para trabajo futuro con fuentes CybSim, se recomienda añadir wrappers dedicados bajo `tools/agent/` que ejecuten preflight, `loadFile`, `checkModel`, `instantiateModel` y validación por class path o subárbol de paquete con logs en `notes/agent-runs/YYYY-MM-DD/`.
+Antes de usarlos como contexto fresco:
 
-Hasta que esa capa exista, la validación de fuentes CybSim debe declararse como estática salvo que se hayan ejecutado comandos reales de OpenModelica y se reporten comando, exit code, runtime disponible y log/salida. No reparar fallos de fuente CybSim cambiando wrappers PyxCybSim, ni reparar fallos de wrappers/runtime PyxCybSim cambiando fuentes CybSim.
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_sources_context_check.py --cybsim-root CybSim --bundle-dir artifacts/cybsim_sources_bundles
+```
+
+Si el bundle está obsoleto, ausente o no verificable, usar el árbol CybSim vivo o detenerse si la tarea exige contexto fresco. Si se requiere evidencia real OpenModelica, usar los wrappers canónicos:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_env_check.py --cybsim-root CybSim --load-package
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_class.py <CLASS> --cybsim-root CybSim --stages load,exists,restriction,check,instantiate
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_package.py <PACKAGE> --cybsim-root CybSim --roots <ROOTS> --max-classes <N>
+```
+
+Para fingerprints numéricos o comparación antes/después, usar `cybsim_validate_matrix.py` solo con una matriz estructurada aprobada. No reparar fallos de fuente CybSim cambiando wrappers PyxCybSim, ni reparar fallos de wrappers/runtime PyxCybSim cambiando fuentes CybSim.
 
 ### 16.5 Cierre de sesión larga
 

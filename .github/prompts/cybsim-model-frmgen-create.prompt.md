@@ -11,6 +11,18 @@ description: "Create a new CybSim frame-based Modelica model only after extracti
 - This is a CybSim Modelica source-coding prompt. It is not a PyxCybSim Python model prompt, not a `.modelspec` prompt, not a `.experimentspec` prompt, and not the PyxCybSim external Modelica/FMU read/execution flow.
 - Read `.github/copilot-instructions.md` first. If guidance conflicts, the global instruction layer remains the base authority.
 
+# Repository and source context
+
+Treat `CybSim/` as an independent Git repository even when it is reached through the PyxCybSim checkout. Before designing or editing current CybSim source, resolve and report PyxCybSim and CybSim roots, branches, HEADs, and relevant `status --short` separately. Do not use the outer Git status as CybSim provenance.
+
+Before relying on source bundles, check their provenance with:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_sources_context_check.py --cybsim-root CybSim --bundle-dir artifacts/cybsim_sources_bundles
+```
+
+If freshness is `STALE`, `MISSING`, or `UNVERIFIABLE`, treat the bundle only as a snapshot. Inspect the live CybSim source for current semantics, or stop if live source is unavailable and the design depends on freshness. Do not invent source provenance, package entries, frame details, result variables, or scientific assumptions.
+
 # Required source analysis
 
 Before designing or editing a new model, inspect the actual `frmRyu2022` source from `artifacts/cybsim_sources_bundles/04_usecases_and_tests.txt` or the live CybSim source if the bundle is unavailable. Reconstruct file boundaries from `FILE:` blocks. Also inspect related `package.mo`, `package.order`, and the generic frame template `ModelBuilding/Templates/emptyPBPKframe.mo` when available.
@@ -76,14 +88,19 @@ Preserve the user-provided scientific model definition. Keep physiological hiera
 
 # Validation plan
 
-Recommend exact source-level validation appropriate to available tooling:
+Recommend exact source-level validation using the canonical CybSim wrappers:
 
 - static inspection of changed `.mo`, `package.mo`, and `package.order` files;
-- static source-bundle refresh or stale-bundle check when bundle artifacts are used as context;
-- OpenModelica `loadFile`, `checkModel`, and `instantiateModel` for the target class when runtime support is available;
-- optional FMU export only after source-level validation passes.
+- static source-bundle freshness check with `tools/agent/cybsim_sources_context_check.py` when bundle artifacts are used as context;
+- real environment/package preflight with `tools/agent/cybsim_env_check.py --cybsim-root CybSim --load-package` when OpenModelica evidence is required;
+- focused target validation with `tools/agent/cybsim_validate_class.py <CLASS> --cybsim-root CybSim --stages load,exists,restriction,check,instantiate`;
+- bounded package/subtree validation with `tools/agent/cybsim_validate_package.py <PACKAGE> --cybsim-root CybSim --roots <ROOTS> --max-classes <N>`;
+- matrix/fingerprint capture or comparison with `tools/agent/cybsim_validate_matrix.py --matrix <APPROVED_JSON> --mode capture|compare` only when an approved structured matrix supplies classes, variables, grids, solver options, tolerances, and baseline paths;
+- optional FMU export only after source-level validation passes and only when explicitly requested.
 
-Clearly distinguish static or fake-first evidence from real OpenModelica evidence. Real runtime evidence requires command, exit code, runtime availability, and log/output location.
+Do not compose opaque ad hoc OpenModelica command chains when a canonical wrapper covers the operation. Clearly distinguish static, fake-first, skipped, and real OpenModelica evidence. Real runtime evidence requires command, exit code, runtime availability, and log/output location. All logs, reports, working directories, result files, and fingerprints must remain outside CybSim, normally under `notes/agent-runs/YYYY-MM-DD/`.
+
+Stop instead of designing or editing when required scientific inputs are missing, the source context is stale or unverifiable and live source is unavailable, target CybSim files are dirty or concurrent edits are unclear, the runtime is required but unavailable, package roots/classes are missing, or a requested simulation/fingerprint baseline lacks an approved validation matrix.
 
 # Required output
 

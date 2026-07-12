@@ -6,9 +6,11 @@ import importlib
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from core.models_mo.om_session import OMCommandResult
 from tools.agent import _cybsim_common as common
 from tools.agent import cybsim_validate_matrix as tool
 from tools.agent._common import AgentToolError
@@ -150,6 +152,59 @@ def _fake_simulation_runner(values_by_entry: dict[str, list[float]] | None = Non
         )
 
     return runner
+
+
+class FakeMatrixSimulationController:
+    def __init__(self, *, result_file: object = "returned_res.mat") -> None:
+        self.result_file = result_file
+        self.calls: list[str] = []
+        self.closed = False
+
+    def send(self, expression: str, **kwargs):
+        self.calls.append(expression)
+        if expression.startswith("OpenModelica.Scripting.cd"):
+            return _om_result(expression, "C:/fake/work")
+        if expression == "getVersion()":
+            return _om_result(expression, "OpenModelica fake")
+        if expression == "getVersion(Modelica)":
+            return _om_result(expression, "4.0.0")
+        if expression.startswith("simulate("):
+            if isinstance(self.result_file, dict):
+                return _om_result(expression, self.result_file)
+            return _om_result(expression, {"resultFile": self.result_file})
+        if expression.startswith("readSimulationResultVars("):
+            return _om_result(expression, ["x"])
+        if expression == "val(x, 0)":
+            return _om_result(expression, 1.0)
+        if expression == "val(x, 0.5)":
+            return _om_result(expression, 2.0)
+        if expression == "val(x, 1)":
+            return _om_result(expression, 3.0)
+        return _om_result(expression, True)
+
+    def load_modelica_standard_library(self):
+        self.calls.append("loadModel(Modelica)")
+        return _om_result("loadModel(Modelica)", True)
+
+    def load_file(self, package_mo: Path):
+        self.calls.append(f"loadFile({package_mo})")
+        return _om_result(f"loadFile({package_mo})", True)
+
+    def class_exists(self, class_name: str):
+        self.calls.append(f"existClass({class_name})")
+        return _om_result(f"existClass({class_name})", True)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _om_result(expression: str, value: object) -> OMCommandResult:
+    return OMCommandResult(
+        expression=expression,
+        raw_response=value,
+        success=value if isinstance(value, bool) else None,
+        parsed_value=value,
+    )
 
 
 def _legacy_git_block(repo_root: Path, cybsim_root: Path) -> dict:
@@ -353,10 +408,133 @@ def test_simulation_command_propagates_solver_tolerance(tmp_path: Path) -> None:
     command = tool._simulation_command(
         entry=entry,
         simulation=entry.simulation,
-        result_file=tmp_path / "result.mat",
+        result_prefix="result",
     )
 
     assert "tolerance=1e-06" in command
+    assert 'fileNamePrefix="result"' in command
+    assert "fileNamePrefix=" in command
+    assert "resultFile=" not in command
+
+
+def test_simulation_command_preserves_variable_filter_regex_escaping(tmp_path: Path) -> None:
+    payload = _matrix_payload(tolerance=1e-6)
+    variables = payload["entries"][0]["simulation"]["variables"]
+    variables[:] = [
+        {
+            "source": "central.so_c[chemicals.DZP]",
+            "result": "central.so_c[lvchems.DZP]",
+            "required": True,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-8,
+        },
+        {
+            "source": "stimulus1.so",
+            "result": "stimulus1.so[1]",
+            "required": True,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-8,
+        },
+        {
+            "source": "Washout.OutBlood[1].bvf",
+            "result": "Washout.OutBlood[1].bvf",
+            "required": True,
+            "abs_tol": 1e-10,
+            "rel_tol": 1e-8,
+        },
+    ]
+    matrix = tool.load_matrix(_write_matrix(tmp_path, payload))
+    entry = matrix.entries[0]
+    assert entry.simulation is not None
+
+    command = tool._simulation_command(
+        entry=entry,
+        simulation=entry.simulation,
+        result_prefix="result",
+    )
+
+    assert "variableFilter=" in command
+    assert r"central\\.so_c\\[lvchems\\.DZP\\]" in command
+    assert r"stimulus1\\.so\\[1\\]" in command
+    assert r"Washout\\.OutBlood\\[1\\]\\.bvf" in command
+    assert "|" in command
+    assert "central/.so_c" not in command
+    assert "stimulus1/.so/[1/]" not in command
+    assert "Washout/.OutBlood/[1/]/.bvf" not in command
+
+
+def test_default_simulation_runner_reads_openmodelica_returned_result_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    matrix = tool.load_matrix(_write_matrix(tmp_path, _matrix_payload(tolerance=1e-6)))
+    entry = matrix.entries[0]
+    assert entry.simulation is not None
+    controller = FakeMatrixSimulationController(result_file="returned_res.mat")
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+    package_mo = tmp_path / "package.mo"
+    package_mo.write_text("within;\npackage CybSim end CybSim;\n", encoding="utf-8")
+    monkeypatch.setattr(tool.class_tool, "create_controller", lambda **kwargs: controller)
+
+    fingerprint = tool.default_simulation_runner(
+        repo_root=tmp_path,
+        cybsim_root=tmp_path / "cybsim",
+        package_mo=package_mo,
+        paths=SimpleNamespace(work_dir=work_dir),
+        matrix=matrix,
+        entry=entry,
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+
+    simulate_call = next(call for call in controller.calls if call.startswith("simulate("))
+    read_call = next(call for call in controller.calls if call.startswith("readSimulationResultVars("))
+    assert "fileNamePrefix=" in simulate_call
+    assert 'fileNamePrefix="biCmpPK"' in simulate_call
+    assert str(work_dir).replace("\\", "/") not in simulate_call
+    assert "resultFile=" not in simulate_call
+    assert "tolerance=1e-06" in simulate_call
+    assert r"variableFilter=\"x\"" not in simulate_call
+    assert 'variableFilter="x"' in simulate_call
+    assert "returned_res.mat" in read_call
+    assert fingerprint["status"] == "PASS"
+    assert fingerprint["result_file"] == str(work_dir / "returned_res.mat")
+    assert fingerprint["variables"][0]["values"] == [1.0, 2.0, 3.0]
+    assert controller.closed
+
+
+def test_default_simulation_runner_detects_empty_openmodelica_result_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    matrix = tool.load_matrix(_write_matrix(tmp_path, _matrix_payload(tolerance=1e-6)))
+    entry = matrix.entries[0]
+    assert entry.simulation is not None
+    controller = FakeMatrixSimulationController(
+        result_file={
+            "resultFile": "",
+            "messages": "Simulation execution failed for model: CybSim.Test.PKmetricsOne.biCmpPK",
+        }
+    )
+    work_dir = tmp_path / "work"
+    work_dir.mkdir()
+    package_mo = tmp_path / "package.mo"
+    package_mo.write_text("within;\npackage CybSim end CybSim;\n", encoding="utf-8")
+    monkeypatch.setattr(tool.class_tool, "create_controller", lambda **kwargs: controller)
+
+    fingerprint = tool.default_simulation_runner(
+        repo_root=tmp_path,
+        cybsim_root=tmp_path / "cybsim",
+        package_mo=package_mo,
+        paths=SimpleNamespace(work_dir=work_dir),
+        matrix=matrix,
+        entry=entry,
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+
+    assert fingerprint["status"] == "FAIL"
+    assert any(item["code"] == "SIMULATE_FAILED" for item in fingerprint["diagnostics"])
+    assert not any(call.startswith("readSimulationResultVars(") for call in controller.calls)
 
 
 def test_capture_aggregates_class_reports_and_writes_baseline(

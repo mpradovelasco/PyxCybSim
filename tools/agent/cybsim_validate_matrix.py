@@ -594,28 +594,67 @@ def _om_number(value: float) -> str:
     return format(float(value), ".15g")
 
 
+def _quote_om_literal(value: str) -> str:
+    """Quote a non-path OpenModelica string literal without path normalization."""
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _simulation_result_file_from_prefix(work_dir: Path, result_prefix: str) -> Path:
+    return work_dir / f"{result_prefix}_res.mat"
+
+
+def _simulation_response_failed(response: Any) -> bool:
+    if not isinstance(response, Mapping):
+        return False
+    messages = str(response.get("messages") or "").lower()
+    has_empty_result_file = "resultFile" in response and not response.get("resultFile")
+    return has_empty_result_file and "failed" in messages
+
+
+def _simulation_result_file_from_response(
+    response: Any,
+    *,
+    work_dir: Path,
+    expected_result_file: Path,
+) -> Path:
+    value: str | None = None
+    if isinstance(response, Mapping):
+        for key in ("resultFile", "result_file"):
+            if response.get(key):
+                value = str(response[key])
+                break
+    elif isinstance(response, str) and response.strip():
+        text = response.strip().strip('"')
+        match = re.search(r'resultFile\s*=\s*"([^"]+)"', text)
+        value = match.group(1) if match else text
+    if not value:
+        return expected_result_file
+    path = Path(value)
+    return path if path.is_absolute() else work_dir / path
+
+
 def _simulation_command(
     *,
     entry: MatrixEntry,
     simulation: SimulationSpec,
-    result_file: Path,
+    result_prefix: str,
 ) -> str:
-    from core.models_mo.om_session import quote_om_string
-
     variable_filter = "|".join(re.escape(variable.result) for variable in simulation.variables)
     parts = [
         entry.class_name,
         f"startTime={_om_number(simulation.start_time)}",
         f"stopTime={_om_number(simulation.stop_time)}",
         f"numberOfIntervals={simulation.number_of_intervals}",
-        f"resultFile={quote_om_string(result_file)}",
+        f"fileNamePrefix={_quote_om_literal(result_prefix)}",
     ]
     if simulation.method:
+        from core.models_mo.om_session import quote_om_string
+
         parts.append(f"method={quote_om_string(simulation.method)}")
     if simulation.tolerance is not None:
         parts.append(f"tolerance={_om_number(simulation.tolerance)}")
     if variable_filter:
-        parts.append(f"variableFilter={quote_om_string(variable_filter)}")
+        parts.append(f"variableFilter={_quote_om_literal(variable_filter)}")
     return "simulate(" + ", ".join(parts) + ")"
 
 
@@ -639,7 +678,8 @@ def default_simulation_runner(
     from core.models_mo.om_session import quote_om_string
 
     simulation = entry.simulation
-    result_file = paths.work_dir / f"{sanitize_label(entry.id)}_res.mat"
+    result_prefix = sanitize_label(entry.id)
+    result_file = _simulation_result_file_from_prefix(paths.work_dir, result_prefix)
     commands: list[dict[str, Any]] = []
     diagnostics: list[dict[str, Any]] = []
     controller = None
@@ -700,9 +740,14 @@ def default_simulation_runner(
                 diagnostics=diagnostics,
             )
 
-        command = _simulation_command(entry=entry, simulation=simulation, result_file=result_file)
+        command = _simulation_command(entry=entry, simulation=simulation, result_prefix=result_prefix)
         simulate_result = record(controller.send(command, false_is_error=False))
-        if om_result_has_error(simulate_result) or getattr(simulate_result, "parsed_value", None) in (None, False, ""):
+        simulate_response = getattr(simulate_result, "parsed_value", None)
+        if (
+            om_result_has_error(simulate_result)
+            or simulate_response in (None, False, "")
+            or _simulation_response_failed(simulate_response)
+        ):
             diagnostics.append(
                 _diagnostic_to_dict(
                     CybSimDiagnostic(
@@ -724,6 +769,11 @@ def default_simulation_runner(
                 diagnostics=diagnostics,
             )
 
+        result_file = _simulation_result_file_from_response(
+            getattr(simulate_result, "parsed_value", None),
+            work_dir=paths.work_dir,
+            expected_result_file=result_file,
+        )
         vars_result = record(
             controller.send(
                 f"readSimulationResultVars({quote_om_string(result_file)})",

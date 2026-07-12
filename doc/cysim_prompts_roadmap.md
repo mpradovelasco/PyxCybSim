@@ -183,7 +183,7 @@ OM-1 is not passed merely because unit tests for the wrappers pass. It requires 
 ### Track O — Operational bootstrap, executable now
 
 ```text
-C0 -> C1 -> C2 -> C3 -> C4 -> C5 -> C6 -> C7 -> C7.5 -> C7.5R1 -> C7.5R2 -> C8
+C0 -> C1 -> C2 -> C3 -> C4 -> C5 -> C6 -> C7 -> C7.5 -> C7.5R1 -> C7.5R2 -> C8 -> C8R1
 ```
 
 This track is independent of `cybsim_book/` and should be executed before any CybSim API migration that requires OM-1.
@@ -213,14 +213,15 @@ This track begins only after `cybsim_book/` contains a useful first draft. It di
 | C7.5. Materialize and approve the OM-1 validation matrix | `BLOCKED 2026-07-11 — split into C7.5R1/C7.5R2 recovery` | C7, matrix schema, and baseline compatibility |
 | C7.5R1. Recover canonical matrix and baseline contracts | `DONE 2026-07-11` | C7.5 blockers |
 | C7.5R2. Materialize canonical matrix and imported baseline | `DONE 2026-07-11` | C7.5R1 |
-| C8. Real-runtime pilot and OM-1 readiness report | `READY` | C7.5R2 approved structured matrix and canonical baseline |
+| C8. Real-runtime pilot and OM-1 readiness report | `BLOCKED 2026-07-12 - simulation variableFilter quoting defect` | C7.5R2 approved structured matrix and canonical baseline |
+| C8R1. Recover matrix simulation variableFilter quoting and rerun C8 | `READY` | C8 blocker |
 | C9. Book/source knowledge extraction | `DEFERRED` | useful `cybsim_book/` draft |
 | C10. Refine create prompt | `DEFERRED` | C9 |
 | C11. Refine review prompt | `DEFERRED` | C9 |
 | C12. Read-only prompt pilot | `DEFERRED` | C7, C10, C11 |
 | C13. Controlled source-task pilot | `DEFERRED` | C8 and C12 |
 
-The next Track O implementation phase is C8. Book Phase 2 remains blocked until C8 produces a real OM-1 readiness report with status `PASS`.
+The next Track O implementation phase is C8R1. Book Phase 2 remains blocked until a recovered C8 run produces a real OM-1 readiness report with status `PASS`.
 
 ---
 
@@ -1361,9 +1362,9 @@ Use the matured prompt and operational layer for one small, explicitly authorize
 
 ---
 
-## 8. Next executable task: Track O Phase C8
+## 8. Next executable task: Track O Phase C8R1
 
-Phase C7.5R2 materialized and approved the concrete OM-1 matrix, imported the accepted legacy baseline into the canonical fingerprint format, and validated matrix/baseline compatibility without running the real C8 OpenModelica pilot.
+Phase C8 executed the real OpenModelica matrix through the canonical wrapper, but OM-1 remains blocked. The structural matrix ran, but the four required simulations failed before producing result variables because the generated `variableFilter` string was path-normalized by the wrapper and therefore malformed for OpenModelica regex use.
 
 Current status:
 
@@ -1376,11 +1377,15 @@ Structured validation matrix: APPROVED
 Canonical imported baseline: APPROVED
 Structured matrix path: doc/cybsim_om_validation_matrix.json
 Canonical baseline path: notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json
-C8: READY
+C8: BLOCKED
+OM-1 readiness report: BLOCKED
+Blocking report path: notes/agent-runs/2026-07-12/c8_real_runtime_20260712/cybsim_om1_readiness_report.md
+C8 blocker: SIMULATE_FAILED for all four simulated entries because variableFilter regex escapes were converted to slash sequences such as central/.so_c/[lvchems/.DZP/]
+C8R1: READY
 Book roadmap Phase 2: BLOCKED
 ```
 
-### Complete executable prompt for C8
+### Complete executable prompt for C8R1
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -1404,12 +1409,14 @@ Read and follow from the PyxCybSim repository root:
 * tests/test_cybsim_validate_matrix.py
 * doc/cybsim_om_validation_matrix.json
 * notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json
+* notes/agent-runs/2026-07-12/c8_real_runtime_20260712/cybsim_validate_matrix_report.json
+* notes/agent-runs/2026-07-12/c8_real_runtime_20260712/cybsim_om1_readiness_report.md
 
 Requested phase:
 
-Track O Phase C8 — Real-runtime pilot and OM-1 readiness report
+Track O Phase C8R1 - Recover matrix simulation variableFilter quoting and rerun C8
 
-Execute only C8. Do not execute the CybSim terminology migration. Do not modify any file in the independent CybSim repository. Do not modify CybSim .mo, package.mo, or package.order files. Do not modify core/models_mo. Stop after C8.
+Execute only C8R1. Do not execute Book Phase 2. Do not execute the CybSim terminology migration. Do not modify any file in the independent CybSim repository. Do not modify CybSim .mo, package.mo, or package.order files. Do not modify core/models_mo unless the phase stops first to request explicit separate authorization. Stop after C8R1.
 
 Repository boundary:
 
@@ -1424,14 +1431,16 @@ Do not run git add, git commit, git checkout, git switch, git reset, git restore
 
 Objective:
 
-Run the real OpenModelica OM-1 pilot against the approved structured matrix and the preserved canonical pre-migration baseline. Produce an OM-1 readiness report that determines whether the terminology migration gate can proceed.
+Recover the canonical matrix wrapper defect found by C8 and rerun the real OpenModelica C8 matrix comparison. The defect is that `tools/agent/cybsim_validate_matrix.py` builds `variableFilter` with regex escapes and then quotes it through a path-normalizing helper, converting backslash regex escapes into slash sequences that OpenModelica rejects.
 
 Required deliverables:
 
+* focused fix in tools/agent/cybsim_validate_matrix.py or a local helper used by that tool only
+* focused tests in tests/test_cybsim_validate_matrix.py proving `variableFilter` preserves regex escaping and does not path-normalize non-path OpenModelica string literals
 * notes/agent-runs/YYYY-MM-DD/<run-id>/cybsim_validate_matrix_report.json
 * notes/agent-runs/YYYY-MM-DD/<run-id>/cybsim_validate_matrix.log
 * notes/agent-runs/YYYY-MM-DD/<run-id>/cybsim_om1_readiness_report.md
-* roadmap updates in doc/cysim_prompts_roadmap.md recording C8 status and either OM-1 PASS or the exact blocker
+* roadmap updates in doc/cysim_prompts_roadmap.md recording C8R1 status and either OM-1 PASS or the exact remaining blocker
 * CybSim_book/plan_libro_cybsim.md status/handoff update only
 
 Source authority:
@@ -1441,10 +1450,16 @@ Source authority:
 3. notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json for the canonical pre-migration baseline.
 4. tools/agent/cybsim_validate_matrix.py and doc/cybsim_validation_matrix_schema.md for the executable schema and CLI.
 5. Live CybSim source, read-only.
+6. notes/agent-runs/2026-07-12/c8_real_runtime_20260712/cybsim_validate_matrix_report.json for the observed C8 blocker.
 
 Execution requirements:
 
 * Use the canonical tools/agent wrappers.
+* Preserve the existing matrix schema and baseline schema.
+* Do not change the approved matrix content merely to hide the blocker.
+* Do not overwrite, regenerate, or mutate the canonical baseline.
+* Fix only the non-path OpenModelica string quoting needed by matrix simulation commands. Result-file paths and `cd(...)` paths must continue to be normalized as paths.
+* Add tests that fail on the observed malformed slash-normalized filter, including exact variables with dots and array brackets.
 * Run real OpenModelica validation; fake-first evidence is insufficient for C8 readiness.
 * Consume doc/cybsim_om_validation_matrix.json exactly; do not broaden the matrix to the full CybSim library.
 * Use the preserved pre-migration baseline at notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json.
@@ -1465,16 +1480,17 @@ Run:
 conda run --no-capture-output -n om_env python tools/agent/env_check.py
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_validate_matrix.py
 conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_matrix.py --mode validate --matrix doc/cybsim_om_validation_matrix.json --baseline notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json --run-id <stable C8 precheck id>
-conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_matrix.py --mode compare --matrix doc/cybsim_om_validation_matrix.json --baseline notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json --run-id <stable C8 real-runtime id>
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_matrix.py --mode compare --matrix doc/cybsim_om_validation_matrix.json --baseline notes/agent-runs/2026-07-11/c75r2_legacy_import/cybsim_om1_legacy_baseline.json --run-id <stable C8R1 real-runtime id>
 git diff --check
 
 Do not run capture mode unless the user explicitly authorizes a new post-change artifact. Do not overwrite the preserved pre-migration baseline.
 
 Stop conditions:
 
-Stop C8 and keep OM-1 blocked if:
+Stop C8R1 and keep OM-1 blocked if:
 
 * environment preflight fails;
+* the quoting fix would require modifying CybSim source or core/models_mo;
 * the matrix or canonical baseline cannot be loaded;
 * static matrix/baseline compatibility fails;
 * any required class path is unresolved;
@@ -1491,7 +1507,8 @@ Roadmap update on success:
 
 doc/cysim_prompts_roadmap.md must record:
 
-C8: DONE
+C8R1: DONE
+Recovered C8 compare: PASS
 OM-1 readiness report: PASS
 Track O: COMPLETE
 Next executable phase: Book Phase 2
@@ -1515,7 +1532,7 @@ Final closeout:
 
 Report files inspected, files changed, Git status for both repositories, matrix path, canonical baseline path, schema versions, real-runtime commands and exit codes, OpenModelica/MSL provenance, class-stage results, simulation/fingerprint comparisons, heavy-model policy, stochX.so policy, readiness report path, warnings/blockers, and the next executable phase.
 
-Stop after C8 and request explicit user confirmation before Book Phase 2.
+Stop after C8R1 and request explicit user confirmation before Book Phase 2 if the recovered C8 run passes.
 ```
 
 ---

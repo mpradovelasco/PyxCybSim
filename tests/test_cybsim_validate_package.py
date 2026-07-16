@@ -393,6 +393,53 @@ def test_failed_class_validation_sets_source_error(
     assert report["package_validation"]["classes"][0]["status"] == "FAILED"
 
 
+def test_failed_class_validation_continues_with_later_class(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root, cybsim_root = _write_minimal_roots(tmp_path)
+    calls: list[str] = []
+    monkeypatch.setattr(tool, "collect_git_identity", _fake_git_collector(repo_root, cybsim_root))
+
+    def class_runner(**kwargs):
+        class_name = kwargs["class_name"]
+        calls.append(class_name)
+        status = common.STATUS_SOURCE_ERROR if class_name.endswith("FirstFails") else common.STATUS_PASS
+        return common.EXIT_CODES[status], _class_report(class_name, status=status)
+
+    exit_code, report = tool.run_package_validation(
+        repo_root=repo_root,
+        cybsim_root=cybsim_root,
+        package_name="CybSim.Test",
+        stages=tool.parse_stages("load,exists,restriction"),
+        include_partials=False,
+        max_classes=5,
+        roots=("CybSim.Test",),
+        time_limit_seconds=30.0,
+        run_id="continue-after-failure",
+        json_out=None,
+        import_checker=lambda _name: (True, "importable"),
+        discovery_runner=lambda **_kwargs: _discovered(
+            _model("CybSim.Test.FirstFails"),
+            _model("CybSim.Test.SecondPasses"),
+        ),
+        class_runner=class_runner,
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+
+    assert exit_code == common.EXIT_CODES[common.STATUS_SOURCE_ERROR]
+    assert report["status"] == common.STATUS_SOURCE_ERROR
+    assert calls == ["CybSim.Test.FirstFails", "CybSim.Test.SecondPasses"]
+    statuses = {
+        item["class"]: item["status"]
+        for item in report["package_validation"]["classes"]
+    }
+    assert statuses == {
+        "CybSim.Test.FirstFails": "FAILED",
+        "CybSim.Test.SecondPasses": "VALIDATED",
+    }
+
+
 def test_main_emits_paths_status_and_summary(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -106,6 +106,42 @@ conda run -n om_env python tools/agent/inspect_notebook.py path/to/notebook.ipyn
 
 The inspection script never modifies the notebook. It returns exit code 1 if error outputs are present.
 
+## 6. CybSim frame manifests and validation campaigns
+
+Phase 8R2I introduces two CybSim operational commands. Inspect their installed CLI
+contracts before preparing a concrete manifest or campaign:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_frame_manifest.py --manifest CybSim_book/source_audit/frame_inventory.json --cybsim-root path/to/CybSim --run-id phase8r2i
+conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_campaign.py --campaign path/to/campaign.json --cybsim-root path/to/CybSim --run-id phase8r2i
+```
+
+`cybsim_validate_frame_manifest.py` validates the versioned frame graph and its
+live-source or historical provenance. It covers nested classes, visibility,
+inheritance/redeclarations, instance relationships, frame-local ontology, desk
+chains, executable models, and GUI/manual-review evidence without modifying the
+independent CybSim repository. It accepts the Phase 8R1
+`cybsim-frame-inventory-v1` document and reports its normalized
+`cybsim-frame-manifest-v1` representation. Use `--json-out` only for an
+explicitly safe report path outside the CybSim root.
+
+`cybsim_validate_campaign.py` consumes a
+`cybsim-validation-campaign-v1` document and coordinates independent source,
+structural, runtime, fingerprint, documentary, and GUI/manual-review gates. Use
+`--json-out` only for an explicitly safe report path outside the CybSim root.
+Its policy is:
+
+```text
+continue_independent_validation = true
+phase_success_requires_all_required_gates = true
+```
+
+A failed gate therefore does not suppress later independent evidence, while any
+required gate that does not pass prevents aggregate campaign success. Reports,
+logs, and generated validation artifacts must remain under
+`notes/agent-runs/YYYY-MM-DD/` or another explicitly safe path outside
+`CYBSIM_ROOT`.
+
 ## Agent reporting contract
 
 When an agent uses these tools, its final report should include:

@@ -575,6 +575,79 @@ def test_capture_aggregates_class_reports_and_writes_baseline(
     assert baseline["fingerprints"][0]["variables"][0]["values"] == [1.0, 2.0, 3.0]
 
 
+def test_capture_continues_with_later_entry_after_required_class_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root, cybsim_root = _write_minimal_roots(tmp_path)
+    matrix_path = _write_matrix(
+        tmp_path,
+        {
+            "schema_version": tool.MATRIX_SCHEMA_VERSION,
+            "matrix_id": "continue-after-failure",
+            "entries": [
+                {
+                    "id": "first_fails",
+                    "class": "CybSim.Test.FirstFails",
+                    "stages": ["load", "exists", "restriction"],
+                    "required": True,
+                    "rationale": "Required failure must not suppress later independent evidence.",
+                    "expected_restriction": "model",
+                },
+                {
+                    "id": "second_passes",
+                    "class": "CybSim.Test.SecondPasses",
+                    "stages": ["load", "exists", "restriction"],
+                    "required": True,
+                    "rationale": "Later entry must still execute after the first required failure.",
+                    "expected_restriction": "model",
+                },
+            ],
+        },
+    )
+    calls: list[str] = []
+    monkeypatch.setattr(tool, "collect_git_identity", _fake_git_collector(repo_root, cybsim_root))
+
+    def class_runner(**kwargs):
+        entry = kwargs["entry"]
+        calls.append(entry.id)
+        status = common.STATUS_SOURCE_ERROR if entry.id == "first_fails" else common.STATUS_PASS
+        return common.EXIT_CODES[status], _class_report(entry, status=status)
+
+    exit_code, report = tool.run_matrix_validation(
+        repo_root=repo_root,
+        cybsim_root=cybsim_root,
+        matrix_path=matrix_path,
+        mode="capture",
+        baseline=None,
+        baseline_out=str(tmp_path / "unused-baseline.json"),
+        overwrite_baseline=False,
+        run_id="continue-after-failure",
+        json_out=None,
+        class_runner=class_runner,
+        simulation_runner=_fake_simulation_runner(),
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+
+    assert exit_code == common.EXIT_CODES[common.STATUS_SOURCE_ERROR]
+    assert report["status"] == common.STATUS_SOURCE_ERROR
+    assert calls == ["first_fails", "second_passes"]
+    assert [
+        (entry["id"], entry["status"])
+        for entry in report["matrix_validation"]["entries"]
+    ] == [
+        ("first_fails", "FAIL"),
+        ("second_passes", "PASS"),
+    ]
+    assert [
+        (fingerprint["entry_id"], fingerprint["status"])
+        for fingerprint in report["matrix_validation"]["fingerprints"]
+    ] == [
+        ("first_fails", "FAIL"),
+        ("second_passes", "PASS"),
+    ]
+
+
 def test_capture_rejects_outputs_inside_cybsim(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -3,8 +3,8 @@
 **Canonical PyxCybSim path:** `doc/cysim_prompts_roadmap.md`  
 **Artifact filename:** `cysim_prompts_roadmap.md`  
 **Status:** executable planning document; it does not authorize implementation beyond the phase selected by the roadmap executor.  
-**Revision purpose:** make the operational bootstrap executable before the CybSim book is mature and make the independent PyxCybSim/CybSim repository boundary explicit.  
-**Date:** 2026-07-11
+**Revision purpose:** preserve the completed operational bootstrap and define the post-book lifecycle tooling, expanded CybSim prompt system, and developer guide required to keep source, declared architecture, validation campaigns, tutorials, and documentation synchronized.  
+**Date:** 2026-07-16
 
 > Naming note: the filename retains the requested spelling `cysim_prompts_roadmap.md`. The project and content use the canonical spelling **CybSim**.
 
@@ -16,7 +16,9 @@ This roadmap defines a controlled plan for:
 
 1. creating the operational validation layer required for safe CybSim Modelica source work;
 2. satisfying the operational prerequisites of the CybSim book roadmap gate **OM-1**;
-3. maturing the CybSim prompt files after a useful first draft of the CybSim book exists.
+3. maturing the CybSim prompt files after the completed CybSim book exists;
+4. implementing a permanent post-book maintenance methodology that synchronizes CybSim source, the frame manifest, validation campaigns, tutorials, and documentation;
+5. creating a CybSim developer guide grounded in the final architecture, operational contracts, and prompt system.
 
 The current prompt-system split has already introduced:
 
@@ -26,6 +28,14 @@ The current prompt-system split has already introduced:
 Those prompts correctly separate **CybSim Modelica source work** from the existing **PyxCybSim external Modelica/FMU read, execution, and binding flow**. The current creation prompt is intentionally conservative and still asks the agent to inspect `UseCases.Papers.PBPK.frmRyu2022` at use time. A later track will replace repeated rediscovery with compact, source-derived prompt knowledge.
 
 The operational bootstrap is no longer blocked by the book draft. It may and should be executed first when another roadmap requires reproducible OpenModelica evidence.
+
+The post-book maintenance invariant is:
+
+```text
+CybSim source ↔ frame manifest ↔ validation campaigns ↔ tutorials and documentation
+```
+
+The frame manifest and campaign contracts introduced during the book recovery are permanent lifecycle infrastructure, not one-off book artifacts.
 
 ---
 
@@ -188,13 +198,13 @@ C0 -> C1 -> C2 -> C3 -> C4 -> C5 -> C6 -> C7 -> C7.5 -> C7.5R1 -> C7.5R2 -> C8 -
 
 This track is independent of `cybsim_book/` and should be executed before any CybSim API migration that requires OM-1.
 
-### Track K — Prompt knowledge maturation, deferred
+### Track K — Post-book prompt knowledge and lifecycle synchronization, deferred until book completion
 
 ```text
-C9 -> C10 -> C11 -> C12 -> C13
+C9 -> C10 -> C11 -> C12 -> C13 -> C14 -> C15 -> C16 -> C17 -> C18 -> C19 -> C20
 ```
 
-This track begins only after `cybsim_book/` contains a useful first draft. It distills knowledge into prompts and performs prompt-guided pilots.
+This track begins only after the CybSim book roadmap completes Phase 12 and the reconstructed tutorials, final frame manifest, validation campaigns, and chapter-evidence matrix are available. It implements the three post-book lifecycle utilities, extends the CybSim prompt system, creates the developer guide, and qualifies the full maintenance workflow.
 
 ---
 
@@ -216,11 +226,18 @@ This track begins only after `cybsim_book/` contains a useful first draft. It di
 | C8. Real-runtime pilot and OM-1 readiness report | `DONE 2026-07-12 - PASS via C8R2` | C7.5R2 approved structured matrix and canonical baseline |
 | C8R1. Recover matrix simulation variableFilter quoting and rerun C8 | `DONE 2026-07-12 - variableFilter fixed; rerun exposed resultFile blocker` | C8 blocker |
 | C8R2. Recover matrix simulation result-file contract and rerun C8 | `DONE 2026-07-12 - result-file contract fixed; recovered C8 compare PASS` | C8R1 blocker |
-| C9. Book/source knowledge extraction | `DEFERRED` | useful `cybsim_book/` draft |
-| C10. Refine create prompt | `DEFERRED` | C9 |
-| C11. Refine review prompt | `DEFERRED` | C9 |
-| C12. Read-only prompt pilot | `DEFERRED` | C7, C10, C11 |
-| C13. Controlled source-task pilot | `DEFERRED` | C8 and C12 |
+| C9. Post-book maintenance baseline | `DEFERRED_POST_BOOK` | Book Phase 12 + 8P + final tutorials/manifest |
+| C10. Maintenance methodology and change taxonomy | `BLOCKED BY C9` | C9 |
+| C11. Impact resolver | `BLOCKED BY C10` | C10 + frame manifest/tutorial/chapter contracts |
+| C12. Campaign-template generator | `BLOCKED BY C11` | C10-C11 + validation campaign contract |
+| C13. Documentation consistency checker | `BLOCKED BY C12` | C9-C12 + final book/tutorial evidence |
+| C14. Integrated maintenance qualification | `BLOCKED BY C13` | C11-C13 |
+| C15. Expanded prompt-system design | `BLOCKED BY C14` | C9-C14 + final book |
+| C16. Expanded prompt-system implementation | `BLOCKED BY C15` | C15 |
+| C17. PyxCybSim-hosted CybSim developer guide | `BLOCKED BY C16` | C9-C16 |
+| C18. Read-only maintenance pilot | `BLOCKED BY C17` | C11-C17 |
+| C19. Controlled source-change pilot | `BLOCKED BY C18` | C18 + explicit user authorization |
+| C20. Release synchronization pilot and Track K closeout | `BLOCKED BY C19` | C19 |
 
 Track O is complete. The next executable phase is Book roadmap Phase 2, pending explicit user confirmation.
 
@@ -1239,127 +1256,1317 @@ A concise versioned summary may be added to `doc/` only if the user explicitly w
 
 ---
 
-# Track K — Deferred prompt knowledge maturation
+# Track K — Post-book prompt knowledge and lifecycle synchronization
 
-## Phase C9 — Extract frame-generation knowledge after the book draft exists
+## Track status and governing invariant
 
-### Objective
+The original deferred C9-C13 plan is superseded by this expanded Track K. Track K starts only after the CybSim book roadmap has completed Phase 12 and the following post-book authorities exist:
 
-Use the first coherent `cybsim_book/` draft plus current CybSim source to produce a maintainable, source-derived frame-pattern report.
+- a final or release-candidate CybSim source HEAD;
+- a validated `cybsim-frame-manifest-v1` artifact for that HEAD;
+- approved tutorial specifications and reconstructed `UseCases.Tutorial`;
+- completed tutorial validation campaigns;
+- the chapter-evidence/tutorial-dependency matrix;
+- a book edition or release-candidate documentary baseline;
+- the implemented `cybsim-validation-campaign-v1` coordinator.
 
-### Preconditions
-
-- `cybsim_book/` exists and contains a useful explanation of architecture, frame models, PBPK composition, and `frmRyu2022`.
-- C6 can establish the freshness of any source bundle used.
-- Live CybSim source is available.
-
-### Deliverable
+The permanent lifecycle invariant is:
 
 ```text
-doc/cybsim_prompt_knowledge_frmgen.md
+CybSim source
+    ↕
+declared architecture in the frame manifest
+    ↕
+validation campaigns and evidence
+    ↕
+tutorials, developer guidance, and book documentation
 ```
 
-### Required content
+No side of this relation may silently advance while the others remain represented as current. A change may be accepted only when its impact has been classified, the frame manifest has been refreshed or explicitly reconciled, the required campaign has been reviewed and executed, and affected tutorials/documentation have been revalidated or updated.
 
-- `frmRyu2022` package organization;
-- frame-level declarations;
-- `livingStructures`;
-- `fullMod`, `lumpedMod`, `singlePK`, and application models;
-- protected desk/helper classes;
-- inheritance and interface patterns;
-- `package.order`;
-- mandatory versus optional elements;
-- Ryu2022-specific elements that must not be generalized;
-- source/book discrepancies.
+Track K does not turn the tooling into an autonomous scientific authority. It automates provenance, graph traversal, gate preparation, and machine-checkable consistency. Scientific equations, invariants, pedagogical decisions, GUI quality, and author approvals remain explicit human or phase-owned gates.
 
-### Acceptance criteria
+The expanded sequence is:
 
-- Stable architecture is separated from paper-specific science.
-- Live source remains authoritative.
-- No CybSim source is edited.
+```text
+C9  Post-book authority freeze
+ -> C10 Maintenance methodology and change taxonomy
+ -> C11 Impact resolver
+ -> C12 Campaign-template generator
+ -> C13 Documentation-consistency checker
+ -> C14 Integrated maintenance qualification
+ -> C15 Prompt-system architecture and knowledge design
+ -> C16 Prompt-system implementation
+ -> C17 PyxCybSim-hosted CybSim developer guide
+ -> C18 Read-only maintenance pilot
+ -> C19 Controlled source-change pilot
+ -> C20 Release synchronization pilot and Track K closeout
+```
 
 ---
 
-## Phase C10 — Refine the creation prompt
+## Phase C9 — Freeze the post-book maintenance baseline
 
 ### Objective
 
-Replace the dominant “reanalyze `frmRyu2022` every time” instruction with a distilled, source-derived default pattern while retaining source verification.
+Create a reproducible authority baseline for future CybSim development after the book and tutorial reconstruction are complete. C9 does not implement utilities or modify CybSim source.
+
+### Preconditions
+
+All of the following must be true:
+
+```text
+Book roadmap Phase 12: DONE
+Book roadmap Phase 8P: DONE
+CybSim tutorial reconstruction: CREATED_AND_VALIDATED
+Frame-manifest operational contract: IMPLEMENTED_AND_VALIDATED
+Non-abortive validation campaign: IMPLEMENTED_AND_VALIDATED
+```
+
+The PyxCybSim operational changes introduced by 8R2I and later book phases must be committed or otherwise tied to an exact, understood working-tree state. The CybSim working tree must be clean or its deviations must be explicitly included in the baseline.
 
 ### Editable files
 
-- `.github/prompts/cybsim-model-frmgen-create.prompt.md`;
-- optionally the prompt-selection guide.
-
-### Acceptance criteria
-
-- The prompt contains compact usable frame knowledge.
-- Source verification is required for live edits, uncovered details, stale-context risk, or source/book disagreement.
-- No scientific constants, equations, or class contracts are invented.
-- The prompt remains a CybSim source prompt, not an external PyxCybSim runtime prompt.
-
----
-
-## Phase C11 — Refine the review prompt
-
-### Objective
-
-Add a general frame-review checklist derived from C9 without forcing all CybSim models to match Ryu2022.
-
-### Acceptance criteria
-
-- The prompt can detect package/frame inconsistencies with less rediscovery.
-- It remains applicable to other frame-like models.
-- It uses the canonical operational wrappers from C7.
-
----
-
-## Phase C12 — Read-only prompt pilot
-
-### Objective
-
-Review a selected frame-based package with the matured prompts and operational tools without editing source.
-
-### Candidate
+PyxCybSim repository:
 
 ```text
-CybSim.UseCases.Papers.PBPK.frmRyu2022
+doc/cybsim_maintenance_baseline.md
+doc/cybsim_maintenance_baseline.json
+doc/cysim_prompts_roadmap.md
+```
+
+Book/documentation tree, status links only when necessary:
+
+```text
+CybSim_book/plan_libro_cybsim.md
+CybSim_book/sources/current_code_version.md
+```
+
+No CybSim `.mo`, `package.mo`, or `package.order` file is editable.
+
+### Required tasks
+
+1. Resolve and record PyxCybSim and CybSim Git roots, branches, HEADs, and working-tree states independently.
+2. Locate the final accepted:
+   - frame manifest and validation report;
+   - tutorial specification and author decision;
+   - tutorial validation campaign reports;
+   - chapter-evidence/tutorial-dependency matrix;
+   - final book edition identifier;
+   - OpenModelica/MSL/runtime provenance used for release validation.
+3. Record SHA-256 hashes for every baseline authority artifact.
+4. Record the exact tutorial tree and `package.order` provenance.
+5. Define the post-book baseline identity:
+
+```text
+cybsim-maintenance-baseline-v1
+```
+
+6. Distinguish:
+   - current-source evidence;
+   - imported historical evidence;
+   - manual GUI evidence;
+   - book/documentary evidence;
+   - future or pending claims.
+7. Detect and report any inconsistent HEAD, stale manifest, stale tutorial specification, missing campaign report, unresolved required GUI gate, or book/source mismatch.
+8. Update this roadmap with C9 closeout and the exact executable prompt for C10.
+
+### Deliverables
+
+`doc/cybsim_maintenance_baseline.json` must contain at least:
+
+```text
+schema
+baseline_id
+created_at
+pyxcybsim_repository
+cybsim_repository
+frame_manifest
+frame_manifest_report
+tutorial_specification
+tutorial_author_decision
+tutorial_tree
+validation_campaigns[]
+chapter_evidence_matrix
+book_edition
+openmodelica_provenance
+manual_gui_evidence[]
+known_limitations[]
+```
+
+### Validation
+
+- Parse every JSON authority artifact.
+- Recalculate and compare all recorded hashes.
+- Validate the frame manifest against the current CybSim HEAD.
+- Run a read-only documentation consistency precheck using existing checks only; C13 does not exist yet.
+- Confirm that no output resolves inside CybSim except the already-authoritative documentation and source files being referenced.
+- Run `git diff --check` independently in both repositories.
+
+### Acceptance criteria
+
+- A single exact post-book authority baseline exists.
+- Current and historical evidence cannot be confused.
+- The final book, tutorials, manifest, campaigns, and source HEAD are mutually attributable.
+- No source or tutorial file has been modified.
+- C10 has an unambiguous input baseline.
+
+### Stop conditions
+
+Stop if:
+
+- Book Phase 12 or tutorial reconstruction is incomplete;
+- the current CybSim HEAD cannot be reconciled with the accepted manifest;
+- required tutorial or book evidence is missing;
+- manual GUI review required by the release remains unresolved;
+- unrelated changes affect authoritative files;
+- a baseline would need to invent missing hashes, paths, versions, or decisions.
+
+### Success status
+
+```text
+Track K Phase C9: DONE
+Post-book maintenance baseline: FROZEN
+Next executable phase: Track K Phase C10
+```
+
+---
+
+## Phase C10 — Define the maintenance methodology, change taxonomy, and synchronization contract
+
+### Objective
+
+Formalize the permanent development workflow that keeps CybSim source, the frame manifest, validation campaigns, tutorials, and documentation synchronized.
+
+C10 is documentary and schema-design work. It does not implement the three utilities.
+
+### Editable files
+
+```text
+doc/cybsim_maintenance_workflow.md
+doc/cybsim_change_taxonomy.md
+doc/cybsim_validation_profile_catalog.md
+doc/cybsim_sync_contract.md
+doc/cybsim_sync_contract_schema.md
+doc/cysim_prompts_roadmap.md
+```
+
+Focused JSON examples or fixtures may be added below:
+
+```text
+doc/examples/cybsim_maintenance/
+```
+
+### Required methodology
+
+The workflow must define these ordered stages:
+
+```text
+1. change request and scope declaration
+2. repository and authority preflight
+3. change classification
+4. before-change manifest/source baseline
+5. impact resolution
+6. frame-manifest refresh or bounded reconciliation
+7. campaign-template generation
+8. campaign review and approval
+9. source implementation
+10. non-abortive validation campaign
+11. tutorial revalidation or redesign
+12. documentation consistency check
+13. manual GUI/scientific review where required
+14. release or merge decision
+15. archived evidence and maintenance-baseline update
+```
+
+### Required change taxonomy
+
+At minimum:
+
+```text
+BUG_FIX
+ANNOTATION_OR_GUI_ONLY
+DOCUMENTATION_ONLY
+NEW_MECHANISM
+MECHANISM_CHANGE
+NEW_BIOSYSTEM_COMPONENT
+BIOSYSTEM_CHANGE
+NEW_ARTSYSTEM
+ARTSYSTEM_CHANGE
+NEW_ALGSYSTEM
+ALGSYSTEM_CHANGE
+BIODATA_CHANGE
+NEW_BIODATA_PROVIDER
+MODELBUILDING_CHANGE
+NEW_FRAME
+FRAME_CHANGE
+NEW_TUTORIAL
+TUTORIAL_CHANGE
+PUBLIC_API_CHANGE
+PACKAGE_REORGANIZATION
+NEW_BIOSYSTEM_APPROACH
+RELEASE_QUALIFICATION
+```
+
+For each change type, define:
+
+- expected source owners;
+- likely manifest nodes/edges;
+- minimum validation profile;
+- tutorial impact policy;
+- documentation impact policy;
+- required human gates;
+- conditions requiring a separate roadmap.
+
+### Synchronization states
+
+At minimum:
+
+```text
+CURRENT
+RECONCILED_NO_CONTROLLED_CHANGE
+MANIFEST_REFRESH_REQUIRED
+CAMPAIGN_REVIEW_REQUIRED
+STATIC_REVALIDATION_REQUIRED
+RUNTIME_REVALIDATION_REQUIRED
+FINGERPRINT_REVIEW_REQUIRED
+SCIENTIFIC_REVIEW_REQUIRED
+GUI_REVIEW_REQUIRED
+TUTORIAL_UPDATE_REQUIRED
+DOCUMENTATION_UPDATE_REQUIRED
+RELEASE_BLOCKED
+HISTORICAL_ONLY
+UNRESOLVED
+```
+
+### Validation-profile catalog
+
+Define reusable profiles without encoding scientific variables or values:
+
+```text
+docs_only
+gui_annotation
+mechanism_focused
+biosystem_component
+artsystem_approach_adaptation
+algsystem_component
+biodata_or_provider
+modelbuilding_or_desk
+frame_or_application
+tutorial_reconstruction
+public_api
+biosystem_approach
+incremental_default
+release_full
+```
+
+Each profile must list gate categories, not arbitrary commands.
+
+### Contract rules
+
+- Live CybSim source remains authoritative for implementation.
+- The frame manifest must be refreshed or reconciled before it can support current-source claims after a HEAD change.
+- Campaign templates are proposals until reviewed.
+- Required gates cannot be weakened by prompt wording or optional flags.
+- A failed local gate must not suppress unrelated gates.
+- Every required failure, pending author decision, unavailable runtime, or unresolved provenance blocks aggregate success.
+- Tutorial and documentation updates are first-class gates, not afterthoughts.
+- GUI and scientific review remain distinct manual gates.
+- Historical manifests and campaigns remain immutable evidence.
+
+### Deliverables and acceptance
+
+C10 is accepted when the methodology can be followed without inventing a workflow decision during later implementation phases and when C11-C13 can consume versioned, testable contracts.
+
+### Success status
+
+```text
+Track K Phase C10: DONE
+CybSim lifecycle synchronization methodology: DEFINED
+Next executable phase: Track K Phase C11
+```
+
+---
+
+## Phase C11 — Implement the CybSim impact resolver
+
+### Objective
+
+Implement the first post-book utility: a conservative resolver that maps a bounded CybSim change to affected manifest nodes, frames, validation gates, tutorials, chapters, annexes, and manual-review obligations.
+
+### Candidate files
+
+```text
+tools/agent/cybsim_resolve_impact.py
+tests/test_cybsim_resolve_impact.py
+doc/cybsim_impact_report_schema.md
+tools/agent/README.md
+```
+
+Optional focused fixtures:
+
+```text
+tests/fixtures/cybsim/impact/
+```
+
+### Versioned contracts
+
+Input request:
+
+```text
+cybsim-impact-request-v1
+```
+
+Output report:
+
+```text
+cybsim-impact-report-v1
+```
+
+### Required inputs
+
+- independent CybSim root;
+- before and after Git identities or an explicitly bounded working-tree diff;
+- accepted maintenance baseline;
+- current frame manifest and validation report;
+- tutorial specification;
+- chapter-evidence/tutorial-dependency matrix;
+- change taxonomy value;
+- optional explicitly supplied changed paths.
+
+### Required behavior
+
+1. Use Git diff/name-status and source hashes to identify changed files.
+2. Map changed files and anchors to manifest nodes.
+3. Traverse only declared, typed graph edges.
+4. Propagate impact through:
+   - mechanisms to full mechanisms and consumers;
+   - entities/components to frames;
+   - frames to applications/metamodels;
+   - source frames to tutorials;
+   - tutorials/evidence to chapters and annexes.
+5. Preserve `UNRESOLVED` relations and escalate them; never infer missing edges from naming conventions.
+6. Distinguish direct, transitive, documentary, GUI, and uncertain impact.
+7. Produce recommended synchronization states and candidate validation profiles.
+8. Detect changes outside controlled paths and classify them rather than silently ignoring them.
+9. Record current versus historical manifest provenance.
+10. Write deterministic JSON and human-readable Markdown reports outside CybSim.
+
+### Minimum impact categories
+
+```text
+UNAFFECTED
+DIRECT_SOURCE_IMPACT
+TRANSITIVE_ARCHITECTURE_IMPACT
+MANIFEST_REFRESH_REQUIRED
+STATIC_REVALIDATION_REQUIRED
+RUNTIME_REVALIDATION_REQUIRED
+FINGERPRINT_REVIEW_REQUIRED
+TUTORIAL_REVALIDATION_REQUIRED
+TUTORIAL_REDESIGN_REQUIRED
+CHAPTER_REVIEW_REQUIRED
+ANNEX_REGENERATION_REQUIRED
+GUI_REVIEW_REQUIRED
+SCIENTIFIC_REVIEW_REQUIRED
+UNRESOLVED_IMPACT
+```
+
+### Required tests
+
+- no-op commit range;
+- documentation-only change;
+- GUI annotation change;
+- mechanism change propagating to a carrier and tutorial;
+- frame-local ontology change;
+- `inner/outer` contract change;
+- tutorial-only change;
+- public API rename;
+- unknown changed file;
+- unresolved edge escalation;
+- historical manifest mismatch;
+- output-path rejection inside CybSim;
+- deterministic ordering and serialization.
+
+### Prohibitions
+
+The resolver must not:
+
+- edit source, manifest, tutorial, book, or campaign files;
+- invent graph edges;
+- claim a simulation is required because a filename “looks scientific” without a typed policy;
+- execute OpenModelica;
+- generate or approve a campaign;
+- replace author review.
+
+### Acceptance criteria
+
+- The resolver is conservative and traceable.
+- Every impact conclusion points to a changed path/hash and one or more declared graph/policy relations.
+- Uncertainty blocks automatic “unaffected” classification.
+- Existing frame-manifest and campaign schemas remain backward compatible.
+
+### Success status
+
+```text
+Track K Phase C11: DONE
+Impact resolver: IMPLEMENTED_AND_VALIDATED
+Next executable phase: Track K Phase C12
+```
+
+---
+
+## Phase C12 — Implement the validation-campaign template generator
+
+### Objective
+
+Implement the second post-book utility: generate a reviewable `cybsim-validation-campaign-v1` candidate from an accepted impact report and a versioned validation profile.
+
+### Candidate files
+
+```text
+tools/agent/cybsim_generate_campaign.py
+tests/test_cybsim_generate_campaign.py
+doc/cybsim_campaign_generation_schema.md
+tools/agent/README.md
+```
+
+### Versioned contracts
+
+Generation request:
+
+```text
+cybsim-campaign-generation-request-v1
+```
+
+Output remains the existing executable contract:
+
+```text
+cybsim-validation-campaign-v1
+```
+
+The generated campaign must include provenance linking it to the impact report and maintenance baseline.
+
+### Required behavior
+
+1. Accept only an impact report that matches the live CybSim identity or is explicitly historical.
+2. Select a named validation profile from the C10 catalog.
+3. Generate typed gates using the existing whitelisted worker kinds.
+4. Include all required gates implied by direct and transitive impacts.
+5. Preserve independent/dependent relationships explicitly.
+6. Continue independent gates after local failure through the existing campaign coordinator.
+7. Generate manual gates for GUI, scientific, tutorial, or documentation review when required.
+8. Mark unresolved impact as a required blocking gate.
+9. Keep stochastic fingerprints non-gating unless complete seed/event provenance is supplied.
+10. Generate deterministic JSON but do not execute it.
+11. Include a review summary explaining why every gate was added.
+12. Reject attempts to weaken required gates through CLI flags.
+
+### Profile examples
+
+- `docs_only`: source/document path checks and documentation consistency.
+- `gui_annotation`: source anchors, package/class structural checks, manual GUI review.
+- `mechanism_focused`: manifest, relevant class/package, carriers, runtime/invariants, tutorials, docs.
+- `frame_or_application`: manifest, all nested executables, provider/consumer context, runtime, GUI, chapters.
+- `release_full`: complete current manifest, public API, tutorials, canonical fingerprints, GUI/manual gates, documentation consistency.
+
+### Required tests
+
+- same impact report generates identical campaign;
+- direct mechanism change generates carrier/tutorial/document gates;
+- docs-only change does not invent runtime simulation;
+- GUI-only change requires manual GUI review;
+- unresolved impact prevents a pass-capable campaign;
+- dependent gate skip logic is represented;
+- arbitrary commands are impossible;
+- unsupported worker kinds fail;
+- current/historical provenance is enforced;
+- required gate weakening is rejected;
+- output inside CybSim is rejected.
+
+### Acceptance criteria
+
+- Generated campaigns are complete proposals, not opaque command lists.
+- Every gate is attributable to an impact item and validation profile rule.
+- Campaign execution remains the responsibility of `cybsim_validate_campaign.py`.
+- Human review is required before a generated campaign becomes authoritative.
+
+### Success status
+
+```text
+Track K Phase C12: DONE
+Campaign-template generator: IMPLEMENTED_AND_VALIDATED
+Next executable phase: Track K Phase C13
+```
+
+---
+
+## Phase C13 — Implement the CybSim documentation consistency checker
+
+### Objective
+
+Implement the third post-book utility: verify machine-checkable consistency between current CybSim source, the frame manifest, tutorials, developer guide, book chapters, annexes, prompt knowledge, and release provenance.
+
+### Candidate files
+
+```text
+tools/agent/cybsim_check_documentation.py
+tests/test_cybsim_check_documentation.py
+doc/cybsim_documentation_consistency_schema.md
+tools/agent/README.md
+```
+
+### Versioned report
+
+```text
+cybsim-documentation-consistency-v1
+```
+
+### Required checks
+
+1. Exact cited Modelica paths exist.
+2. Recorded class restrictions and partial/public/protected status match the accepted manifest.
+3. Source anchors and hashes used for current claims are valid.
+4. Tutorial paths, strategies, source frames, and author decisions match the tutorial specification.
+5. Chapter-evidence and tutorial dependencies resolve.
+6. State labels such as `CURRENT_IMPLEMENTATION`, `PARTIAL_SCAFFOLDING`, `FUTURE`, and `HISTORICAL` are used consistently with machine-readable authorities where available.
+7. Book edition records the correct CybSim HEAD, manifest hash, tutorial-spec hash, validation campaign, OpenModelica provenance, and manual-review evidence.
+8. Package/class tables and annex mappings are not stale.
+9. Prompts and developer guide reference existing tools, schemas, paths, and supported CLI options.
+10. Repository-relative Markdown links resolve.
+11. Historical evidence is not used to satisfy current-source requirements.
+12. Required placeholders, unresolved claims, or missing author figures are reported and cannot be silently accepted as complete.
+
+### Scope limits
+
+The checker must not claim to prove:
+
+- scientific truth of prose;
+- validity of equations from natural-language text;
+- pedagogical quality;
+- GUI layout quality;
+- correctness of a result plot merely from its filename;
+- publication interpretation.
+
+Those remain explicit review gates.
+
+### Required tests
+
+- stale class path;
+- changed restriction;
+- stale source anchor/hash;
+- tutorial-spec mismatch;
+- missing chapter dependency;
+- incorrect book HEAD;
+- historical/current provenance confusion;
+- unsupported prompt command;
+- broken relative link;
+- unresolved required claim;
+- future capability described as current through a machine-readable fixture;
+- output boundary rejection;
+- deterministic report.
+
+### Acceptance criteria
+
+- The checker is conservative and machine-checkable.
+- It complements, rather than replaces, scientific/editorial review.
+- It can be used incrementally and in a release campaign.
+- It does not modify any documentation automatically.
+
+### Success status
+
+```text
+Track K Phase C13: DONE
+Documentation consistency checker: IMPLEMENTED_AND_VALIDATED
+Next executable phase: Track K Phase C14
+```
+
+---
+
+## Phase C14 — Qualify the integrated maintenance workflow
+
+### Objective
+
+Prove that the three utilities and the existing frame-manifest/campaign tools implement the C10 synchronization methodology end to end without adding an unreviewed general-purpose orchestrator.
+
+### Editable files
+
+```text
+doc/examples/cybsim_maintenance/**
+tests/test_cybsim_maintenance_workflow.py
+doc/cybsim_maintenance_workflow.md
+doc/cysim_prompts_roadmap.md
+```
+
+Focused fixes to C11-C13 tools/tests are allowed only for concrete defects exposed by the qualification campaign.
+
+### Required scenarios
+
+At minimum:
+
+1. documentation-only change;
+2. GUI annotation change;
+3. focused mechanism change;
+4. frame-local ontology or `livingStructures` change;
+5. tutorial change;
+6. new BioData/provider change;
+7. public API change;
+8. full release qualification.
+
+For each scenario:
+
+```text
+bounded diff
+ -> impact report
+ -> generated campaign
+ -> campaign review fixture
+ -> non-abortive execution with fake-first workers
+ -> documentation consistency result
+ -> final synchronization state
+```
+
+At least one scenario must prove a fail-first independent gate followed by later independent `PASS` gates while the aggregate result remains non-PASS.
+
+### Incremental and release contracts
+
+C14 must freeze two canonical patterns:
+
+```text
+incremental-maintenance-v1
+release-maintenance-v1
+```
+
+The release pattern must include:
+
+- current frame manifest;
+- all public classes/package surfaces selected by policy;
+- all tutorial executables;
+- canonical deterministic fingerprints;
+- required manual GUI/scientific gates;
+- documentation consistency;
+- book/developer-guide provenance.
+
+### Acceptance criteria
+
+- The utilities compose through versioned artifacts.
+- No utility edits another authority automatically.
+- No false `PASS` path remains when a required synchronization item is pending.
+- The methodology can be followed manually or by prompts without hidden interpretation.
+- C15 can design prompts around stable commands and schemas.
+
+### Success status
+
+```text
+Track K Phase C14: DONE
+Integrated CybSim maintenance workflow: QUALIFIED
+Next executable phase: Track K Phase C15
+```
+
+---
+
+## Phase C15 — Design the expanded CybSim prompt system and knowledge package
+
+### Objective
+
+Design the post-book prompt architecture that applies the maintenance methodology to future CybSim development without embedding a stale copy of the entire library in every prompt.
+
+C15 is read-only with respect to prompt files and tools.
+
+### Required audit
+
+Inspect:
+
+```text
+.github/prompts/cybsim-model-frmgen-create.prompt.md
+.github/prompts/cybsim-model-frmgen-review.prompt.md
+.github/prompts/action-execute-roadmap-phases.prompt.md
+.github/copilot-instructions.md
+doc/guia_prompt_files_copilot_codex.md
+doc/guia_operativa_agentes_pyxcybsim.md
+```
+
+and all C9-C14 contracts.
+
+### Proposed prompt architecture
+
+The design must evaluate and normally provide:
+
+```text
+.github/prompts/cybsim-change-plan.prompt.md
+.github/prompts/cybsim-change-implement.prompt.md
+.github/prompts/cybsim-change-review.prompt.md
+.github/prompts/cybsim-maintenance-sync.prompt.md
+.github/prompts/cybsim-release-qualification.prompt.md
+```
+
+The existing frame create/review prompts remain supported entry points, but should compose the general change flow and frame-specific knowledge instead of acting as isolated workflows.
+
+### Knowledge package
+
+Design a compact, source-derived package such as:
+
+```text
+doc/cybsim_prompt_knowledge/
+├── authority_and_repository_contract.md
+├── architecture_and_layers.md
+├── frame_and_living_structures_patterns.md
+├── mechanisms_and_component_extension_patterns.md
+├── biodata_modelbuilding_and_experiment_patterns.md
+├── change_taxonomy_and_validation_profiles.md
+├── tutorial_documentation_sync.md
+├── known_limitations_and_future_capabilities.md
+└── manifest.json
+```
+
+The manifest must record source/book/manifest hashes and mark each knowledge unit as current, historical, or design rationale.
+
+### Prompt composition rules
+
+Every implementation or review prompt must:
+
+1. resolve both repositories;
+2. classify the change;
+3. establish the before-change maintenance baseline;
+4. invoke or consume impact resolution;
+5. require manifest refresh/reconciliation;
+6. generate and review a campaign;
+7. preserve required gates;
+8. execute source work only in an explicit editable scope;
+9. run the campaign non-abortively;
+10. synchronize tutorials and documentation;
+11. run the documentation checker;
+12. stop on unresolved manual/scientific/GUI gates;
+13. archive evidence outside CybSim.
+
+### Deliverables
+
+```text
+doc/cybsim_prompt_system_design.md
+doc/cybsim_prompt_registry.md
+doc/cybsim_prompt_knowledge_manifest_schema.md
+doc/cysim_prompts_roadmap.md
 ```
 
 ### Acceptance criteria
 
-- Source, prompt knowledge, bundle context, and runtime evidence are distinguished.
-- Repository provenance is reported separately.
-- No source is edited.
+- The design covers mechanisms, Biosystems, Artsystems, Algsystems, BioData, ModelBuilding, frames, tutorials, public API, bug fixes, and releases.
+- It does not force every model to copy Ryu or any single frame.
+- It uses compact knowledge plus live-source verification.
+- The boundary with `flow-sim-modelica.prompt.md` remains explicit.
+- C16 has an exact editable file list and acceptance contract.
+
+### Success status
+
+```text
+Track K Phase C15: DONE
+Expanded CybSim prompt-system design: APPROVED
+Next executable phase: Track K Phase C16
+```
 
 ---
 
-## Phase C13 — Controlled CybSim source-task pilot
+## Phase C16 — Implement the expanded prompt system
 
 ### Objective
 
-Use the matured prompt and operational layer for one small, explicitly authorized CybSim source task.
+Implement the prompt architecture approved in C15 and connect it to the current maintenance utilities, frame manifest, campaign coordinator, tutorial specification, and documentation checker.
 
-### Preconditions
+### Editable files
 
-- C8 has established the required real-runtime capability.
-- The user provides all scientific content required by the task.
-- Editable CybSim files are explicitly listed.
-- The independent CybSim repository status is understood.
-- Before/after validation is defined.
+Subject to the C15 design:
 
-### Candidate tasks
+```text
+.github/prompts/cybsim-change-plan.prompt.md
+.github/prompts/cybsim-change-implement.prompt.md
+.github/prompts/cybsim-change-review.prompt.md
+.github/prompts/cybsim-maintenance-sync.prompt.md
+.github/prompts/cybsim-release-qualification.prompt.md
+.github/prompts/cybsim-model-frmgen-create.prompt.md
+.github/prompts/cybsim-model-frmgen-review.prompt.md
+doc/cybsim_prompt_knowledge/**
+doc/cybsim_prompt_registry.md
+doc/guia_prompt_files_copilot_codex.md
+doc/guia_operativa_agentes_pyxcybsim.md
+focused prompt-selection or assembly tests
+```
 
-- annotation/documentation-only correction;
-- minimal frame skeleton with no invented scientific constants;
-- small user-specified variant with explicit equations, parameters, and units.
+### Required behavior
+
+- Prompt selection is explicit by task type.
+- Planning does not authorize implementation.
+- Implementation does not authorize release or documentation completion.
+- Review does not modify source unless separately requested.
+- Manifest reconciliation, impact resolution, campaign review, tutorial sync, and documentation consistency are explicit steps.
+- Current/historical evidence is separated.
+- No prompt uses unsupported CLI options or arbitrary OpenModelica command chains.
+- Existing frame prompts remain backward-compatible or are explicitly deprecated with a supported replacement.
+- Prompt knowledge records the final book/manifest/source provenance but still requires live-source verification.
+
+### Validation
+
+- Static prompt assembly and link checks.
+- Every referenced tool and CLI option exists.
+- Scenario tests for at least mechanism, frame, BioData, bug-fix, docs-only, and release tasks.
+- Negative tests ensure prompts cannot silently skip required gates or modify the wrong repository.
+- `git diff --check`.
 
 ### Acceptance criteria
 
-- Only the CybSim repository files authorized by the task are edited.
-- PyxCybSim tools and runtime code are not patched to hide source failures.
-- Package and `package.order` changes are correct.
-- Real before/after evidence is produced outside CybSim.
+- The prompt system operationalizes the C10 methodology.
+- The two original frame prompts are no longer the only CybSim source-development entry points.
+- No scientific content is invented.
+- No prompt duplicates the complete book or source tree.
+- C17 can document a stable developer workflow.
+
+### Success status
+
+```text
+Track K Phase C16: DONE
+Expanded CybSim prompt system: IMPLEMENTED_AND_VALIDATED
+Next executable phase: Track K Phase C17
+```
+
+---
+
+## Phase C17 — Create the PyxCybSim-hosted CybSim developer guide
+
+### Objective
+
+Create the canonical developer guide for extending and maintaining CybSim from the PyxCybSim support environment. The guide must integrate CybSim architecture and Modelica/OpenModelica practice with the prompt-file system, operational tooling, impact analysis, validation campaigns, tutorial synchronization, documentation maintenance, and release qualification.
+
+The guide must describe a **hybrid workflow**:
+
+- scientific modeling, interactive construction, diagram editing, component placement, and final GUI inspection remain manual activities in OpenModelica/OMEdit;
+- planning, source analysis, code generation or review when explicitly authorized, impact resolution, validation orchestration, evidence capture, tutorial/documentation synchronization, and release checks are initiated and maintained from PyxCybSim.
+
+It must not claim that the PyxCybSim tooling automates OMEdit diagram authoring, graphical layout, interactive model construction, or scientific approval.
+
+### Canonical ownership and path
+
+The guide is a PyxCybSim-owned operational document:
+
+```text
+<PYXCYBSIM_ROOT>/doc/cybsim_developer_guide.md
+```
+
+Rationale:
+
+- the CybSim prompt-file system, schemas, operational wrappers, campaign tooling, reports, and evidence tree are maintained in PyxCybSim;
+- the user requests CybSim creation or review support from the PyxCybSim environment;
+- OpenModelica/OMEdit development remains manual and is not governed by an automated source-editing subsystem inside the CybSim repository;
+- keeping the guide beside the prompts and tooling prevents divergence between the documented workflow and the executable support system.
+
+C17 must not create a second canonical copy under `CYBSIM_ROOT`. The independent CybSim repository is read-only during C17. A short link from CybSim documentation may be proposed in a later separately authorized phase, but is not required and must not duplicate the guide.
+
+### Required workflow boundary
+
+The guide must distinguish four working modes.
+
+1. **Manual OpenModelica/OMEdit development**
+   - create or edit models and components interactively;
+   - place and route graphical components;
+   - inspect inherited and specialized diagrams;
+   - make scientific modeling decisions;
+   - perform exploratory translation and simulation;
+   - retain human responsibility for GUI quality and scientific correctness.
+
+2. **Prompt-assisted planning and creation from PyxCybSim**
+   - select the appropriate CybSim prompt;
+   - inspect current source, manifest, notes, and documentation;
+   - classify the requested change;
+   - resolve affected frames, tutorials, and chapters;
+   - generate proposed Modelica changes only within an explicitly authorized CybSim scope;
+   - return changes for manual OMEdit inspection where graphical layout or interactive behavior matters.
+
+3. **Prompt-assisted review and validation from PyxCybSim**
+   - review Modelica semantics, balance, connectors, units, `inner/outer`, `replaceable/redeclare`, events, initialization, package organization, and OpenModelica compatibility;
+   - refresh or justify the frame manifest;
+   - generate and execute typed validation campaigns;
+   - preserve all independent gate results;
+   - import manual GUI/scientific decisions as typed evidence rather than claiming automated approval.
+
+4. **Maintenance and release synchronization**
+   - synchronize CybSim source, declared frame architecture, validation evidence, tutorials, prompt knowledge, developer guide, and book documentation;
+   - run incremental checks for ordinary changes;
+   - run the full release profile before a public version.
+
+### Required guide structure
+
+1. Purpose, audience, and source authority.
+2. Division of responsibility between manual OpenModelica/OMEdit work and PyxCybSim-assisted work.
+3. Repository topology and ownership:
+   - PyxCybSim prompts/tooling/evidence;
+   - independent CybSim source repository;
+   - book and documentation trees.
+4. CybSim architecture:
+   - four layers;
+   - biosystem modeling approaches;
+   - regions and mechanisms;
+   - ModelBuilding/BioData/User surfaces.
+5. Model frames and `livingStructures`.
+6. `chemicals`, `mcrChemicals`, genes, tissues, proteins, mappings, and chemical-volume modes.
+7. `inner/outer`, `replaceable/redeclare`, connectors, conditional declarations, units, initialization, events, and GUI annotations.
+8. Desks, applications, metamodels, `GlobalRun`, population simulation, and rerun.
+9. Manual OMEdit workflow:
+   - class view versus instance/specialized view;
+   - inherited diagrams and `showElement`-style navigation;
+   - placement, routing, icon/diagram review, and limitations of automation;
+   - what evidence must be captured manually.
+10. Selecting and using the PyxCybSim CybSim prompts.
+11. Change classification and impact resolution.
+12. Frame-manifest refresh or bounded compatibility justification.
+13. Campaign generation, review, execution, and evidence interpretation.
+14. Source implementation workflow by change type.
+15. Tutorial and documentation synchronization.
+16. Manual GUI and scientific author gates.
+17. Incremental validation and release qualification.
+18. Common OpenModelica failure patterns and recovery boundaries.
+19. Examples:
+    - new mechanism;
+    - new Biosystem component;
+    - new Artsystem;
+    - BioData extension/provider;
+    - new frame/model family;
+    - application or metamodel extension;
+    - future LBio/DBio work.
+20. Checklists and troubleshooting.
+21. Versioning, provenance, evidence retention, and archival policy.
+
+### Required qualities
+
+- Scientific and technical English unless the user chooses Spanish.
+- Live CybSim source and versioned operational contracts are authoritative.
+- The guide distinguishes current implementation, partial scaffolding, design rationale, pending work, and future work.
+- It does not present the book as an API substitute or the prompt system as a substitute for scientific judgment.
+- It clearly identifies which steps are manual, prompt-assisted, automatically checked, or author-gated.
+- Commands and CLI options are supported and tested.
+- The guide links to prompt files, schemas, tools, the final book, and evidence artifacts without copying their full contents.
+- It explains that source edits may occur in the independent CybSim repository only when a prompt/task explicitly authorizes exact files; the automation and evidence remain PyxCybSim-owned.
+
+### Validation
+
+- Run the documentation consistency checker against the current PyxCybSim prompt system, schemas, tools, final book references, and guide.
+- Verify every referenced prompt, tool, schema, command, and supported CLI option.
+- Verify that no command or passage implies automated OMEdit diagram construction or automated scientific/GUI approval.
+- Review terminology and chapter-evidence consistency against the final book.
+- Execute a manual developer-usability review covering at least one creation scenario and one review scenario initiated from PyxCybSim.
+- Run independent Git status/diff checks for both repositories and prove that C17 changed only authorized PyxCybSim documentation files.
+
+### Acceptance criteria
+
+- A developer can decide what must be done manually in OpenModelica/OMEdit and what support can be requested from PyxCybSim.
+- A developer can classify, plan, request creation/review support, validate, synchronize, and qualify a CybSim extension using the guide.
+- The prompt selection and repository boundaries are unambiguous.
+- Manual GUI and scientific review are explicit required gates where applicable.
+- The guide is synchronized with the prompt system, operational schemas, tooling versions, tutorials, and final book.
+- No canonical developer-guide file or duplicate is created in the CybSim repository.
+
+### Success status
+
+```text
+Track K Phase C17: DONE
+PyxCybSim-hosted CybSim developer guide: CREATED_AND_VALIDATED
+Manual OMEdit / PyxCybSim assistance boundary: DOCUMENTED
+Next executable phase: Track K Phase C18
+```
+
+---
+
+## Phase C18 — Execute a read-only maintenance pilot
+
+### Objective
+
+Exercise the completed utilities, prompts, and developer guide on representative historical or synthetic changes without editing CybSim source.
+
+### Required scenarios
+
+At minimum:
+
+- a prior mechanism change;
+- a prior frame/`livingStructures` change;
+- a prior GUI-only correction;
+- a documentation-only drift;
+- a simulated new BioData provider;
+- a release-profile dry run.
+
+### Required execution
+
+For each scenario:
+
+1. select the correct prompt;
+2. classify the change;
+3. resolve impact;
+4. generate and review the campaign;
+5. execute fake-first/read-only gates;
+6. run documentation consistency;
+7. compare results with known historical outcomes;
+8. record gaps in prompts, guide, or tooling.
+
+### Acceptance criteria
+
+- No source edit occurs.
+- The prompt system chooses the correct workflow.
+- The utilities preserve uncertainty and required human gates.
+- False-negative and false-positive impact classifications are reviewed.
+- Any defect is fixed in the owning phase scope and retested before C19.
+
+### Success status
+
+```text
+Track K Phase C18: DONE
+Read-only maintenance pilot: PASS
+Next executable phase: Track K Phase C19
+```
+
+---
+
+## Phase C19 — Execute a controlled CybSim source-change pilot
+
+### Objective
+
+Use the post-book maintenance system for one small, explicitly authorized real CybSim change.
+
+### Preconditions
+
+- C18 passes.
+- The user supplies or approves the scientific intent.
+- Editable files are listed exactly.
+- A before-change maintenance baseline exists.
+- The generated campaign has been reviewed.
+- Required tutorial/documentation/GUI gates are known.
+
+### Suitable pilot tasks
+
+- annotation/GUI-only correction;
+- small mechanism addition with explicit equations and units;
+- small user-specified component variant;
+- focused BioData extension;
+- minimal frame addition with no invented scientific constants.
+
+### Required workflow
+
+```text
+preflight
+-> impact resolution
+-> manifest before-state
+-> campaign generation and approval
+-> source edit
+-> manifest refresh
+-> non-abortive campaign
+-> tutorial impact resolution
+-> documentation consistency
+-> manual GUI/scientific gate
+-> final maintenance-baseline update
+```
+
+### Acceptance criteria
+
+- Only authorized CybSim files are edited.
+- All affected manifest nodes and edges are current.
+- Every required campaign gate passes.
+- Tutorial and documentation impacts are resolved.
+- Manual gates are recorded.
+- Evidence is archived outside CybSim.
+- PyxCybSim runtime is not patched to hide a source defect.
+
+### Success status
+
+```text
+Track K Phase C19: DONE
+Controlled CybSim maintenance pilot: PASS
+Next executable phase: Track K Phase C20
+```
+
+---
+
+## Phase C20 — Execute a release synchronization pilot and close Track K
+
+### Objective
+
+Run the complete release-maintenance profile against a release candidate and prove that source, architecture, validation evidence, tutorials, prompts, developer guide, and book documentation are synchronized.
+
+### Required gates
+
+- repository identity and clean/understood state;
+- current frame manifest for live HEAD;
+- complete required public/package structural validation;
+- all tutorial executable gates;
+- canonical deterministic fingerprints;
+- stochastic provenance policy;
+- required manual GUI/scientific decisions;
+- documentation consistency;
+- prompt and developer-guide command consistency;
+- book edition and chapter-evidence provenance;
+- bundle synchronization;
+- release evidence archival.
+
+### Deliverables
+
+```text
+notes/agent-runs/YYYY-MM-DD/cybsim-release-maintenance-<id>/
+doc/cybsim_release_maintenance_report.md
+doc/cybsim_maintenance_baseline.json
+doc/cysim_prompts_roadmap.md
+```
+
+### Acceptance criteria
+
+- The release campaign processes all independent gates.
+- Any required unresolved or pending item prevents release `PASS`.
+- All current artifacts point to the same accepted CybSim HEAD and maintenance baseline.
+- The developer guide and prompt system describe the executed workflow accurately.
+- Track K can be marked complete without claiming that future scientific changes are automatically validated.
+
+### Success status
+
+```text
+Track K Phase C20: DONE
+Post-book CybSim lifecycle tooling: QUALIFIED
+Expanded prompt system: QUALIFIED
+CybSim developer guide: QUALIFIED
+Track K: COMPLETE
+```
+
+---
+
+## Permanent post-Track-K workflow
+
+After C20, future CybSim work should use this recurring pattern:
+
+```text
+1. classify the requested change
+2. establish before-change source and maintenance baseline
+3. run cybsim_resolve_impact.py
+4. refresh or justify the frame manifest
+5. run cybsim_generate_campaign.py
+6. review and approve the generated campaign
+7. implement only the authorized source scope
+8. execute cybsim_validate_campaign.py
+9. update or revalidate affected tutorials
+10. run cybsim_check_documentation.py
+11. complete scientific and GUI review
+12. update the maintenance baseline and archive evidence
+13. run release_full before a public release
+```
+
+The three post-book utilities support this workflow but do not replace the existing specialized workers:
+
+```text
+cybsim_validate_class.py
+cybsim_validate_package.py
+cybsim_validate_matrix.py
+cybsim_validate_frame_manifest.py
+cybsim_validate_campaign.py
+```
+
+The relationship is:
+
+```text
+impact resolver
+    -> determines what may be affected
+
+campaign-template generator
+    -> proposes how to validate the accepted impact
+
+existing workers + campaign coordinator
+    -> execute and preserve the evidence
+
+documentation consistency checker
+    -> verifies machine-checkable synchronization after the change
+```
+
+---
+
+## Complete executable prompt for Phase C9
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+REASONING_EFFORT = maximum
+CONTINUE_INDEPENDENT_ANALYSIS_AFTER_LOCAL_BLOCKER = true
+
+Run from the PyxCybSim repository root.
+
+Read and follow:
+
+* AGENTS.md, if present;
+* .github/copilot-instructions.md;
+* .github/prompts/action-execute-roadmap-phases.prompt.md;
+* doc/guia_operativa_agentes_pyxcybsim.md;
+* doc/cysim_prompts_roadmap.md;
+* the final CybSim book roadmap and Phase 12 closeout;
+* the final frame manifest, frame-manifest validation report, tutorial specification, author decision, tutorial validation campaigns, chapter-evidence/tutorial-dependency matrix, and book provenance;
+* the current live CybSim source and repository metadata, read-only;
+* the current PyxCybSim operational tools and schemas, read-only.
+
+Requested phase:
+
+Track K Phase C9 — freeze the post-book CybSim maintenance baseline.
+
+Execute only C9. Do not implement the impact resolver, campaign generator, documentation checker, prompt extensions, developer guide, or any CybSim source change. Stop after C9.
+
+Treat PyxCybSim and CybSim as independent Git repositories. Report root, branch, HEAD, and status --short separately before and after. Do not run git add, commit, checkout, switch, reset, restore, clean, branch creation, or destructive commands.
+
+Preconditions:
+
+* Book roadmap Phase 12 is DONE.
+* Book roadmap Phase 8P is DONE.
+* Tutorial reconstruction is created and validated.
+* cybsim-frame-manifest-v1 is implemented, current, and validated.
+* cybsim-validation-campaign-v1 is implemented and validated.
+* Required manual GUI/scientific release gates are complete.
+
+Editable:
+
+* doc/cybsim_maintenance_baseline.md
+* doc/cybsim_maintenance_baseline.json
+* doc/cysim_prompts_roadmap.md, C9 closeout and C10 handoff only
+* final book current-code-version/status links only when required and authorized
+* durable logs under notes/agent-runs/, outside CYBSIM_ROOT
+
+Read-only:
+
+* all CybSim .mo, package.mo, package.order and Tutorial files;
+* all current operational tools, tests and schemas;
+* bundles, FMUs, notebooks and scientific results;
+* final book chapters and annexes except the explicit status-link allowance.
+
+Required work:
+
+1. Resolve both repository identities and working-tree states.
+2. Verify Phase 12 and 8P closeouts.
+3. Locate the accepted current frame manifest/report, tutorial specification/decision, tutorial campaigns, chapter-evidence matrix, book edition, OpenModelica provenance and manual GUI evidence.
+4. Recalculate hashes and verify every authority against the live CybSim HEAD.
+5. Create cybsim-maintenance-baseline-v1 Markdown and JSON artifacts.
+6. Distinguish current, historical, manual and future evidence.
+7. Report every stale, missing, mismatched or unresolved authority.
+8. Do not reconcile a mismatch by inventing evidence or changing source.
+9. Update the roadmap with C9 result and a complete executable C10 prompt.
+
+Validation:
+
+* parse all JSON authorities;
+* validate the frame manifest against live CybSim;
+* verify hashes and repository-relative links;
+* perform direct Markdown/JSON consistency checks;
+* ensure outputs are outside CYBSIM_ROOT;
+* run git diff --check independently in both tracked repositories.
+
+Success requires one exact, reproducible post-book authority baseline with no unresolved required gate.
+
+On success:
+
+Track K Phase C9: DONE
+Post-book maintenance baseline: FROZEN
+Next executable phase: Track K Phase C10
+
+On blocker:
+
+Track K Phase C9: BLOCKED
+Next executable phase: BLOCKED — recovery required
+
+Stop after C9 and request explicit confirmation before C10.
+```
+
 
 ---
 
@@ -1735,7 +2942,7 @@ A phase is not accepted when:
 
 This roadmap does not authorize the agent to:
 
-- edit CybSim `.mo` source during C0-C12;
+- edit CybSim `.mo` source during C0-C18; C19 permits only the exact source scope explicitly authorized by the user;
 - commit either repository;
 - treat `CybSim/` as part of the outer Git repository;
 - change PyxCybSim external runtime behavior;
@@ -1743,8 +2950,8 @@ This roadmap does not authorize the agent to:
 - create or update FMUs as part of OM-1 bootstrap;
 - modify notebooks;
 - use `book/` for the CybSim book;
-- require `cybsim_book/` before implementing the operational layer;
-- invent scientific validation variables, grids, or tolerances before the book roadmap defines them.
+- require `cybsim_book/` before implementing Track O; Track K explicitly requires the completed post-book authority baseline;
+- invent scientific validation variables, grids, tolerances, graph edges, tutorial dependencies, or documentation claims that are not supplied by current source, accepted manifests/specifications, or explicit user decisions.
 
 ---
 
@@ -1764,12 +2971,20 @@ C0 repository contract
 -> C7 prompt/guide integration
 -> C8 real pilot and OM-1 readiness
 
-Deferred knowledge track:
-C9 book/source extraction
--> C10/C11 prompt refinement
--> C12/C13 pilots
+Post-book lifecycle and prompt track:
+C9 maintenance baseline
+-> C10 synchronization methodology
+-> C11 impact resolver
+-> C12 campaign-template generator
+-> C13 documentation consistency checker
+-> C14 integrated workflow qualification
+-> C15/C16 prompt-system design and implementation
+-> C17 PyxCybSim-hosted developer guide
+-> C18 read-only pilot
+-> C19 controlled source-change pilot
+-> C20 release synchronization and closeout
 ```
 
 The key invariant is:
 
-> PyxCybSim and CybSim are separate Git repositories even though `CybSim/` is physically nested under the PyxCybSim directory. Operational wrappers and evidence belong to PyxCybSim; authoritative Modelica sources belong to the independent CybSim repository; non-versioned book trees belong to neither Git history unless the user later changes that policy.
+> PyxCybSim and CybSim are separate Git repositories even though `CybSim/` is physically nested under the PyxCybSim directory. Operational wrappers, prompt infrastructure, and evidence belong to PyxCybSim; authoritative Modelica sources and the canonical developer-facing CybSim documentation belong to the independent CybSim repository when explicitly authorized; book trees retain their separately declared ownership. Future changes must keep source, manifest, campaigns, tutorials, and documentation synchronized through versioned evidence.

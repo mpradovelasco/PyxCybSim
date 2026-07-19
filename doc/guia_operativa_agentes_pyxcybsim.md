@@ -717,6 +717,10 @@ conda run --no-capture-output -n om_env python tools/agent/cybsim_validate_packa
 
 Para fingerprints numéricos o comparación antes/después, usar `cybsim_validate_matrix.py` solo con una matriz estructurada aprobada. No reparar fallos de fuente CybSim cambiando wrappers PyxCybSim, ni reparar fallos de wrappers/runtime PyxCybSim cambiando fuentes CybSim.
 
+#### Regla GUI para conectores Modelica
+
+Al crear o modificar un icono o diagrama Modelica, inventariar todos los conectores visibles y condicionales antes de aceptar la geometría. Reservar posiciones no solapadas también para los conectores que puedan habilitarse después; separarlos con claridad y distribuirlos regularmente o según su significado, sin imponer una plantilla universal de coordenadas. Comprobar tanto la extensión ordinaria como una instancia ampliada y distinguir la geometría de clase (`Icon`, `Diagram`, `iconTransformation`) de la escala y orientación de una instancia (`Placement(transformation(extent=...))`). Revisar etiquetas, extremos de las líneas y posibles solapamientos bajo todas las configuraciones condicionales relevantes. La mera existencia estática de un conector o de una `Line(...)` no demuestra legibilidad: cuando la puerta lo exija, la aceptación visual sigue requiriendo revisión manual en OMEdit.
+
 ### 16.5 Cierre de sesión larga
 
 Usar un prompt `session-*` y guardar un resumen bajo:

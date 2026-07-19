@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from scripts.build_cybsim_sources_bundles import (
     DEFAULT_SOURCE_SUFFIXES,
+    PROVENANCE_SCHEMA_VERSION,
     build_cybsim_bundles,
     main,
     make_cybsim_bundle_specs,
     package_order_diagnostics,
 )
+from tools.agent import cybsim_sources_context_check
 
 pytestmark = pytest.mark.sandbox
 
@@ -19,6 +22,33 @@ pytestmark = pytest.mark.sandbox
 def _write(path: Path, text: str = "") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+def _git(root: Path, *args: str) -> str:
+    proc = subprocess.run(
+        ["git", "-c", f"safe.directory={root}", "-C", str(root), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+    )
+    return proc.stdout.strip()
+
+
+def _commit_all(root: Path, message: str) -> str:
+    _git(root, "add", ".")
+    _git(
+        root,
+        "-c",
+        "user.name=Bundle Test",
+        "-c",
+        "user.email=bundle-test@example.invalid",
+        "commit",
+        "-m",
+        message,
+    )
+    return _git(root, "rev-parse", "HEAD")
 
 
 def _minimal_repo(tmp_path: Path) -> Path:
@@ -72,6 +102,11 @@ def _minimal_repo(tmp_path: Path) -> Path:
     _write(cybsim / "User" / "Methods.mo", "within CybSim.User;\npackage Methods\nend Methods;\n")
     (cybsim / "Resources" / "Images").mkdir(parents=True, exist_ok=True)
     (cybsim / "Resources" / "Images" / "icon.png").write_bytes(b"fake-png")
+    _git(cybsim, "init", "-b", "workingMPV")
+    _commit_all(cybsim, "CybSim fixture")
+    _write(repo / ".gitignore", "CybSim/\nartifacts/\n")
+    _git(repo, "init", "-b", "main")
+    _commit_all(repo, "PyxCybSim fixture")
     return repo
 
 
@@ -109,6 +144,12 @@ def test_build_cybsim_bundles_groups_modelica_sources_and_manifest_resources(tmp
     assert "fake-png" not in usecases_bundle
 
     written_manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert written_manifest["provenance_schema"] == PROVENANCE_SCHEMA_VERSION
+    assert written_manifest["git"]["cybsim"]["head"] == _git(repo / "CybSim", "rev-parse", "HEAD")
+    assert written_manifest["git"]["cybsim"]["branch"] == "workingMPV"
+    assert written_manifest["git"]["cybsim"]["clean"] is True
+    assert written_manifest["git"]["cybsim"]["status_short"] == []
+    assert written_manifest["git"]["pyxcybsim"]["head"] == _git(repo, "rev-parse", "HEAD")
     assert written_manifest["resources"][0]["path"] == "Resources/Images/icon.png"
     assert written_manifest["resources"][0]["size_bytes"] == len(b"fake-png")
 
@@ -145,3 +186,63 @@ def test_cli_writes_index_and_manifest(tmp_path: Path) -> None:
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["cybsim_root"] == str((repo / "CybSim").resolve())
     assert len(manifest["bundles"]) == 5
+
+
+def test_manifest_records_dirty_cybsim_worktree(tmp_path: Path) -> None:
+    repo = _minimal_repo(tmp_path)
+    cybsim = repo / "CybSim"
+    _write(cybsim / "Test" / "Smoke.mo", "within CybSim.Test;\nmodel Smoke\n  Real x;\nend Smoke;\n")
+
+    manifest = build_cybsim_bundles(
+        repo_root=repo,
+        cybsim_root=cybsim,
+        out_dir=tmp_path / "dirty-out",
+        specs=make_cybsim_bundle_specs(include_docs=True),
+    )
+
+    assert manifest["git"]["cybsim"]["clean"] is False
+    assert manifest["git"]["cybsim"]["status_short"] == ["M Test/Smoke.mo"]
+
+
+def test_freshly_generated_manifest_is_accepted_and_head_mismatch_is_rejected(
+    tmp_path: Path,
+) -> None:
+    repo = _minimal_repo(tmp_path)
+    cybsim = repo / "CybSim"
+    bundle_dir = repo / "artifacts" / "cybsim_sources_bundles"
+    manifest = build_cybsim_bundles(
+        repo_root=repo,
+        cybsim_root=cybsim,
+        out_dir=bundle_dir,
+        specs=make_cybsim_bundle_specs(include_docs=True),
+    )
+
+    exit_code, report = cybsim_sources_context_check.run_context_check(
+        repo_root=repo,
+        cybsim_root=cybsim,
+        bundle_dir=bundle_dir,
+        manifest=None,
+        build_if_missing=False,
+        require_current=True,
+        run_id="generated-current",
+        json_out=None,
+    )
+    assert exit_code == 0
+    assert report["status"] == "PASS"
+    assert report["source_context_check"]["freshness"] == "CURRENT"
+
+    manifest["git"]["cybsim"]["head"] = "0" * 40
+    (bundle_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    exit_code, report = cybsim_sources_context_check.run_context_check(
+        repo_root=repo,
+        cybsim_root=cybsim,
+        bundle_dir=bundle_dir,
+        manifest=None,
+        build_if_missing=False,
+        require_current=True,
+        run_id="generated-stale",
+        json_out=None,
+    )
+    assert exit_code == 2
+    assert report["status"] == "SOURCE_ERROR"
+    assert report["source_context_check"]["freshness"] == "STALE"

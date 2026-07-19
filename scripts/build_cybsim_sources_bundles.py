@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import subprocess
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -47,6 +48,7 @@ class BundleSpec:
 DEFAULT_SOURCE_SUFFIXES = (".mo", ".order")
 DOC_SOURCE_SUFFIXES = (".md",)
 BACKUP_SOURCE_SUFFIXES = (".bak-mo",)
+PROVENANCE_SCHEMA_VERSION = "cybsim-source-bundles-git-v1"
 
 DEFAULT_EXCLUDES = (
     # VCS, CI metadata and local tool state inside the external library.
@@ -97,6 +99,42 @@ DEFAULT_EXCLUDES = (
 RESOURCE_GLOBS = (
     "Resources/**/*",
 )
+
+
+def collect_git_provenance(root: Path) -> dict[str, object]:
+    """Return machine-verifiable Git identity for one source repository."""
+    root = root.resolve()
+
+    def git(*args: str, required: bool = True) -> str:
+        command = ["git", "-c", f"safe.directory={root}", "-C", str(root), *args]
+        proc = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        if proc.returncode != 0 and required:
+            detail = proc.stderr.strip() or proc.stdout.strip() or f"exit code {proc.returncode}"
+            raise RuntimeError(f"{' '.join(command)} failed: {detail}")
+        return proc.stdout.strip()
+
+    git_root = Path(git("rev-parse", "--show-toplevel")).resolve()
+    branch = git("branch", "--show-current", required=False) or "HEAD"
+    head = git("rev-parse", "HEAD")
+    status_short = tuple(
+        line
+        for line in git("status", "--short", "--untracked-files=all", required=False).splitlines()
+        if line.strip()
+    )
+    return {
+        "root": str(git_root),
+        "branch": branch,
+        "head": head,
+        "clean": not status_short,
+        "status_short": list(status_short),
+    }
 
 
 def normalize_suffixes(suffixes: Iterable[str]) -> tuple[str, ...]:
@@ -515,10 +553,19 @@ def build_cybsim_bundles(
             stale_file.unlink()
 
     suffixes = normalize_suffixes(source_suffixes)
+    pyx_git = collect_git_provenance(repo_root)
+    cybsim_git = collect_git_provenance(cybsim_root)
+    if Path(str(pyx_git["root"])).resolve() == Path(str(cybsim_git["root"])).resolve():
+        raise RuntimeError("PyxCybSim and CybSim must resolve to independent Git repositories.")
     manifest: dict[str, object] = {
         "repo_root": str(repo_root),
         "cybsim_root": str(cybsim_root),
         "output_dir": str(out_dir),
+        "provenance_schema": PROVENANCE_SCHEMA_VERSION,
+        "git": {
+            "pyxcybsim": pyx_git,
+            "cybsim": cybsim_git,
+        },
         "source_suffixes": list(suffixes),
         "bundle_policy": (
             "Modelica source and package-order metadata are bundled as text. "

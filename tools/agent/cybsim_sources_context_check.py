@@ -244,6 +244,14 @@ def _first_string(data: Mapping[str, Any], keys: Sequence[str]) -> str | None:
     return None
 
 
+def _first_bool(data: Mapping[str, Any], keys: Sequence[str]) -> bool | None:
+    for key in keys:
+        value = data.get(key)
+        if isinstance(value, bool):
+            return value
+    return None
+
+
 def _extract_manifest_provenance(manifest: Mapping[str, Any]) -> dict[str, Any]:
     candidates: list[Mapping[str, Any]] = []
     for path in (
@@ -260,6 +268,8 @@ def _extract_manifest_provenance(manifest: Mapping[str, Any]) -> dict[str, Any]:
     head = None
     root = None
     branch = None
+    clean = None
+    status_short: list[str] | None = None
     for candidate in candidates:
         head = head or _first_string(
             candidate,
@@ -267,6 +277,10 @@ def _extract_manifest_provenance(manifest: Mapping[str, Any]) -> dict[str, Any]:
         )
         root = root or _first_string(candidate, ("root", "path", "source_root", "cybsim_root"))
         branch = branch or _first_string(candidate, ("branch", "source_branch"))
+        if clean is None:
+            clean = _first_bool(candidate, ("clean", "worktree_clean"))
+        if status_short is None and isinstance(candidate.get("status_short"), list):
+            status_short = [str(item) for item in candidate["status_short"]]
 
     top_root = _first_string(manifest, ("cybsim_root", "source_root"))
     top_head = _first_string(manifest, ("cybsim_head", "source_head", "commit", "commit_sha"))
@@ -274,6 +288,8 @@ def _extract_manifest_provenance(manifest: Mapping[str, Any]) -> dict[str, Any]:
         "manifest_cybsim_root": root or top_root,
         "manifest_cybsim_head": head or top_head,
         "manifest_cybsim_branch": branch,
+        "manifest_cybsim_clean": clean,
+        "manifest_cybsim_status_short": status_short,
         "provenance_level": "git-head" if (head or top_head) else ("path-only" if (root or top_root) else "missing"),
     }
 
@@ -314,6 +330,7 @@ def _evaluate_manifest(
     bundle_dir: Path,
     cybsim_git_head: str,
     cybsim_git_root: Path,
+    cybsim_status_short: Sequence[str],
 ) -> tuple[str, str, dict[str, Any], list[CybSimDiagnostic]]:
     diagnostics: list[CybSimDiagnostic] = []
     provenance = _extract_manifest_provenance(manifest)
@@ -332,6 +349,8 @@ def _evaluate_manifest(
     provenance["cybsim_head_matches"] = (
         manifest_head == cybsim_git_head if isinstance(manifest_head, str) else None
     )
+    provenance["current_cybsim_clean"] = not cybsim_status_short
+    provenance["current_cybsim_status_short"] = list(cybsim_status_short)
 
     if summary["missing_bundle_files"]:
         diagnostics.append(
@@ -386,6 +405,19 @@ def _evaluate_manifest(
             )
         )
         return FRESHNESS_STALE, "stale_bundle", provenance, diagnostics
+
+    if provenance["manifest_cybsim_clean"] is False or cybsim_status_short:
+        diagnostics.append(
+            CybSimDiagnostic(
+                code="SOURCE_WORKTREE_DIRTY_UNVERIFIABLE",
+                source=TOOL_NAME,
+                message=(
+                    "Git HEAD cannot verify bundle freshness while the bundled or current "
+                    "CybSim worktree contains uncommitted changes."
+                ),
+            )
+        )
+        return FRESHNESS_UNVERIFIABLE, "unverifiable_dirty_worktree", provenance, diagnostics
 
     return FRESHNESS_CURRENT, "current_bundle", provenance, diagnostics
 
@@ -578,6 +610,7 @@ def run_context_check(
         bundle_dir=bundle_path,
         cybsim_git_head=str(report["git"]["cybsim"]["head"]),
         cybsim_git_root=Path(str(report["git"]["cybsim"]["root"])),
+        cybsim_status_short=tuple(report["git"]["cybsim"].get("status_short", [])),
     )
     context["freshness"] = freshness
     context["context_source"] = context_source

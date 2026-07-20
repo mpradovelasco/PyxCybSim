@@ -25,10 +25,12 @@ class FakeController:
         exists: bool = True,
         restriction: str = "model",
         partial: bool = False,
+        simulation_result_file: str = "fake_res.mat",
     ) -> None:
         self.exists = exists
         self.restriction = restriction
         self.partial = partial
+        self.simulation_result_file = simulation_result_file
         self.calls: list[tuple[str, object]] = []
         self.closed = False
 
@@ -57,7 +59,7 @@ class FakeController:
         if expression.startswith("instantiateModel("):
             return _om_result(expression, "flat model\n" + ("x" * 4500))
         if expression.startswith("simulate("):
-            return _om_result(expression, {"resultFile": "fake_res.mat"})
+            return _om_result(expression, {"resultFile": self.simulation_result_file})
         return _om_result(expression, True)
 
     def load_modelica_standard_library(self):
@@ -146,6 +148,60 @@ def test_parse_variables_requires_explicit_result_mapping() -> None:
 
     with pytest.raises(ValueError, match="NAME=RESULT_NAME"):
         tool.parse_variables(["body.plasma.cp"])
+
+
+def test_simulate_command_preserves_regex_escapes_in_variable_filter(tmp_path: Path) -> None:
+    command = tool._simulate_command(
+        class_name="CybSim.FakeModel",
+        start_time=0.0,
+        stop_time=1.0,
+        number_of_intervals=10,
+        method="dassl",
+        variables=(
+            {
+                "source": "central_mass",
+                "result": "central.m[lvchems.Drug]",
+            },
+        ),
+        result_file=tmp_path / "fake_res.mat",
+    )
+
+    assert r'variableFilter="central\\.m\\[lvchems\\.Drug\\]"' in command
+    assert "central/.m/[lvchems/.Drug/]" not in command
+    assert 'fileNamePrefix="fake"' in command
+    assert "resultFile=" not in command
+
+
+def test_run_class_validation_rejects_empty_simulation_result_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root, cybsim_root = _write_minimal_roots(tmp_path)
+    controller = FakeController(simulation_result_file="")
+    monkeypatch.setattr(tool, "collect_git_identity", _fake_git_collector(repo_root, cybsim_root))
+
+    exit_code, report = tool.run_class_validation(
+        repo_root=repo_root,
+        cybsim_root=cybsim_root,
+        class_name="CybSim.FakeModel",
+        stages=tool.DEFAULT_STAGES,
+        simulate=True,
+        start_time=0.0,
+        stop_time=1.0,
+        number_of_intervals=10,
+        method="dassl",
+        variables=({"source": "x", "result": "x"},),
+        run_id="empty-result-file",
+        json_out=None,
+        import_checker=lambda _name: (True, "importable"),
+        controller_factory=lambda **_kwargs: controller,
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+
+    assert exit_code == 2
+    assert report["status"] == "SOURCE_ERROR"
+    assert report["diagnostics"][-1]["code"] == "SIMULATE_FAILED"
+    assert report["class_validation"]["stage_results"][-1]["status"] == "FAIL"
 
 
 def test_run_class_validation_default_stages_writes_report(

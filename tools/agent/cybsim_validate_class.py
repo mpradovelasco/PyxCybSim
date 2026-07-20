@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import re
 import sys
 from pathlib import Path
@@ -339,17 +340,27 @@ def _simulate_command(
     from core.models_mo.om_session import quote_om_string
 
     variable_filter = "|".join(re.escape(item["result"]) for item in variables)
+    result_suffix = "_res.mat"
+    result_name = result_file.name
+    result_prefix = (
+        result_name[: -len(result_suffix)]
+        if result_name.endswith(result_suffix)
+        else result_file.stem
+    )
     parts = [
         class_name,
         f"startTime={start_time}",
         f"stopTime={stop_time}",
         f"numberOfIntervals={number_of_intervals}",
-        f"resultFile={quote_om_string(result_file)}",
+        f"fileNamePrefix={quote_om_string(result_prefix)}",
     ]
     if method:
         parts.append(f"method={quote_om_string(method)}")
     if variable_filter:
-        parts.append(f"variableFilter={quote_om_string(variable_filter)}")
+        # ``quote_om_string`` is intentionally path-oriented and normalizes
+        # backslashes to forward slashes. A regex needs its backslashes
+        # preserved and escaped in the Modelica string literal.
+        parts.append(f"variableFilter={json.dumps(variable_filter, ensure_ascii=False)}")
     return "simulate(" + ", ".join(parts) + ")"
 
 
@@ -636,7 +647,13 @@ def run_class_validation(
             )
             simulate_result = controller.send(command, false_is_error=False)
             _record_command(report, simulate_result)
-            if not _result_passed(simulate_result):
+            simulation_payload = getattr(simulate_result, "parsed_value", None)
+            returned_result_file = (
+                simulation_payload.get("resultFile")
+                if isinstance(simulation_payload, Mapping)
+                else None
+            )
+            if not _result_passed(simulate_result) or not isinstance(returned_result_file, str) or not returned_result_file.strip():
                 _set_failure(
                     report,
                     STATUS_SOURCE_ERROR,
@@ -650,6 +667,10 @@ def run_class_validation(
                 _add_stage(report, "simulate", "FAIL", expression=command)
                 _finish_report(report, paths, finished_at=finished())
                 return int(report["exit_code"]), report
+            returned_path = Path(returned_result_file)
+            if not returned_path.is_absolute():
+                returned_path = paths.work_dir / returned_path
+            report["artifacts"]["simulation_result_file"] = str(returned_path.resolve(strict=False))
             _add_stage(report, "simulate", "PASS", expression=command)
 
     except ModuleNotFoundError as exc:

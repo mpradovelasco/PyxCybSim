@@ -203,6 +203,21 @@ def test_manifest_records_dirty_cybsim_worktree(tmp_path: Path) -> None:
     assert manifest["git"]["cybsim"]["clean"] is False
     assert manifest["git"]["cybsim"]["status_short"] == ["M Test/Smoke.mo"]
 
+    exit_code, report = cybsim_sources_context_check.run_context_check(
+        repo_root=repo,
+        cybsim_root=cybsim,
+        bundle_dir=tmp_path / "dirty-out",
+        manifest=None,
+        build_if_missing=False,
+        require_current=True,
+        run_id="generated-dirty",
+        json_out=None,
+    )
+    assert exit_code == 2
+    assert report["status"] == "SOURCE_ERROR"
+    assert report["source_context_check"]["freshness"] == "UNVERIFIABLE"
+    assert report["diagnostics"][-1]["code"] == "SOURCE_WORKTREE_DIRTY_UNVERIFIABLE"
+
 
 def test_freshly_generated_manifest_is_accepted_and_head_mismatch_is_rejected(
     tmp_path: Path,

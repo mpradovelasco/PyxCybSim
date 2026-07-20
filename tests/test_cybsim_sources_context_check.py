@@ -32,7 +32,12 @@ def _write_minimal_roots(tmp_path: Path) -> tuple[Path, Path]:
     return repo_root, cybsim_root
 
 
-def _fake_git_collector(repo_root: Path, cybsim_root: Path):
+def _fake_git_collector(
+    repo_root: Path,
+    cybsim_root: Path,
+    *,
+    cybsim_status_short: tuple[str, ...] = (),
+):
     repo_resolved = repo_root.resolve(strict=False)
     cybsim_resolved = cybsim_root.resolve(strict=False)
 
@@ -43,7 +48,7 @@ def _fake_git_collector(repo_root: Path, cybsim_root: Path):
             root=root,
             branch="main" if root == repo_resolved else "workingMPV",
             head="abc123" if root == repo_resolved else "def456",
-            status_short=(),
+            status_short=cybsim_status_short if root == cybsim_resolved else (),
         )
 
     return collect
@@ -77,6 +82,8 @@ def _write_current_manifest(
                 "root": str(cybsim_root.resolve(strict=False)),
                 "branch": "workingMPV",
                 "head": head,
+                "clean": True,
+                "status_short": [],
             }
         }
     _write(bundle_dir / "manifest.json", json.dumps(manifest, indent=2))
@@ -153,6 +160,46 @@ def test_stale_manifest_returns_source_error(
     assert report["status"] == "SOURCE_ERROR"
     assert report["source_context_check"]["freshness"] == "STALE"
     assert report["diagnostics"][-1]["code"] == "BUNDLE_SOURCE_HEAD_STALE"
+
+
+def test_matching_head_with_dirty_worktree_is_unverifiable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo_root, cybsim_root = _write_minimal_roots(tmp_path)
+    bundle_dir = repo_root / "artifacts" / "cybsim_sources_bundles"
+    manifest_path = _write_current_manifest(bundle_dir, cybsim_root=cybsim_root)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["git"]["cybsim"]["clean"] = False
+    manifest["git"]["cybsim"]["status_short"] = [" M Units.mo"]
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    monkeypatch.setattr(
+        tool,
+        "collect_git_identity",
+        _fake_git_collector(
+            repo_root,
+            cybsim_root,
+            cybsim_status_short=(" M Units.mo",),
+        ),
+    )
+
+    exit_code, report = tool.run_context_check(
+        repo_root=repo_root,
+        cybsim_root=cybsim_root,
+        bundle_dir=bundle_dir,
+        manifest=None,
+        build_if_missing=False,
+        require_current=True,
+        run_id="dirty",
+        json_out=None,
+        now=dt.datetime(2026, 1, 2, 3, 4, 5),
+    )
+
+    assert exit_code == 2
+    assert report["status"] == "SOURCE_ERROR"
+    assert report["source_context_check"]["freshness"] == "UNVERIFIABLE"
+    assert report["source_context_check"]["context_source"] == "unverifiable_dirty_worktree"
+    assert report["diagnostics"][-1]["code"] == "SOURCE_WORKTREE_DIRTY_UNVERIFIABLE"
 
 
 def test_legacy_manifest_without_head_is_unverifiable(

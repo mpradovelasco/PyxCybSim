@@ -8,6 +8,7 @@ tools/
   agent/
     __init__.py
     _common.py
+    run_monitored.py
     env_check.py
     preflight_runtime.py
     run_tests.py
@@ -27,6 +28,22 @@ They write command logs under:
 ```text
 notes/agent-runs/YYYY-MM-DD/
 ```
+
+The normative five-minute assessment and retry policy is defined only in
+`.github/copilot-instructions.md` under `Long-running command watchdog policy`.
+
+## 0. Monitored command fallback
+
+Use a specialized wrapper when one exists. For a command without one, the thin
+CLI over the shared monitored runner accepts an argument list without shell
+parsing:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --review-after 300 --hard-timeout 1800 -- <COMMAND> <ARGS>
+```
+
+It writes a durable log, closes stdin, emits periodic review records, preserves
+ordinary exit codes, and distinguishes inactivity from hard timeout.
 
 ## 1. Environment check
 

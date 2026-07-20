@@ -45,10 +45,48 @@ class BundleSpec:
     allow_duplicates: bool = False
 
 
+@dataclass(frozen=True)
+class ModelicaClassDeclaration:
+    """One class declaration found by the conservative package scanner."""
+
+    restriction: str
+    name: str
+    depth: int
+    line: int
+
+
+@dataclass(frozen=True)
+class PackageOrderAnalysis:
+    """Static package.order diagnostics and per-entry resolution inventory."""
+
+    diagnostics: tuple[dict[str, object], ...]
+    resolutions: tuple[dict[str, object], ...]
+
+
+@dataclass(frozen=True)
+class _ModelicaToken:
+    value: str
+    line: int
+
+
 DEFAULT_SOURCE_SUFFIXES = (".mo", ".order")
 DOC_SOURCE_SUFFIXES = (".md",)
 BACKUP_SOURCE_SUFFIXES = (".bak-mo",)
 PROVENANCE_SCHEMA_VERSION = "cybsim-source-bundles-git-v1"
+
+_MODELICA_CLASS_RESTRICTIONS = frozenset(
+    {
+        "package",
+        "model",
+        "block",
+        "record",
+        "connector",
+        "function",
+        "class",
+        "type",
+        "operator",
+    }
+)
 
 DEFAULT_EXCLUDES = (
     # VCS, CI metadata and local tool state inside the external library.
@@ -381,19 +419,270 @@ def _package_order_entries(package_order: Path) -> tuple[str, ...]:
     return tuple(entries)
 
 
-def package_order_diagnostics(cybsim_root: Path) -> list[dict[str, object]]:
-    """Return non-fatal diagnostics for Modelica package/order consistency.
+def _tokenize_modelica(source: str) -> tuple[_ModelicaToken, ...]:
+    """Tokenize only the Modelica structure needed for class containment.
 
-    The check is intentionally static and conservative. It does not parse
-    Modelica and does not invoke OpenModelica.
+    Comments and strings are discarded so declaration-like prose, HTML, and
+    annotation documentation cannot become package.order targets. This is not
+    intended to be a complete Modelica lexer.
     """
+    tokens: list[_ModelicaToken] = []
+    index = 0
+    line = 1
+    length = len(source)
+
+    while index < length:
+        char = source[index]
+        if char.isspace():
+            if char == "\n":
+                line += 1
+            index += 1
+            continue
+
+        if source.startswith("//", index):
+            newline = source.find("\n", index + 2)
+            if newline < 0:
+                break
+            index = newline
+            continue
+
+        if source.startswith("/*", index):
+            comment_depth = 1
+            index += 2
+            while index < length and comment_depth:
+                if source.startswith("/*", index):
+                    comment_depth += 1
+                    index += 2
+                elif source.startswith("*/", index):
+                    comment_depth -= 1
+                    index += 2
+                else:
+                    if source[index] == "\n":
+                        line += 1
+                    index += 1
+            if comment_depth:
+                raise ValueError("unterminated Modelica block comment")
+            continue
+
+        if char == '"':
+            index += 1
+            while index < length:
+                if source[index] == "\\":
+                    index += 2
+                    continue
+                if source[index] == '"':
+                    index += 1
+                    break
+                if source[index] == "\n":
+                    line += 1
+                index += 1
+            else:
+                raise ValueError("unterminated Modelica string")
+            continue
+
+        if char == "'":
+            token_line = line
+            index += 1
+            value: list[str] = []
+            while index < length:
+                if source[index] == "\\" and index + 1 < length:
+                    value.append(source[index + 1])
+                    index += 2
+                    continue
+                if source[index] == "'":
+                    index += 1
+                    break
+                if source[index] == "\n":
+                    line += 1
+                value.append(source[index])
+                index += 1
+            else:
+                raise ValueError("unterminated Modelica quoted identifier")
+            tokens.append(_ModelicaToken("".join(value), token_line))
+            continue
+
+        if char.isalpha() or char == "_":
+            token_line = line
+            start = index
+            index += 1
+            while index < length and (source[index].isalnum() or source[index] == "_"):
+                index += 1
+            tokens.append(_ModelicaToken(source[start:index], token_line))
+            continue
+
+        tokens.append(_ModelicaToken(char, line))
+        index += 1
+
+    return tuple(tokens)
+
+
+def _skip_annotation(tokens: Sequence[_ModelicaToken], start: int) -> int:
+    """Return the first token after an annotation expression."""
+    if start + 1 >= len(tokens) or tokens[start + 1].value != "(":
+        return start + 1
+    depth = 0
+    index = start + 1
+    while index < len(tokens):
+        value = tokens[index].value
+        if value == "(":
+            depth += 1
+        elif value == ")":
+            depth -= 1
+            if depth == 0:
+                index += 1
+                if index < len(tokens) and tokens[index].value == ";":
+                    index += 1
+                return index
+        index += 1
+    raise ValueError("unterminated Modelica annotation")
+
+
+def scan_modelica_class_declarations(package_mo: Path) -> tuple[ModelicaClassDeclaration, ...]:
+    """Return structural class declarations with their class-nesting depth.
+
+    Depth zero is the outer class in a normal ``package.mo``. Short class
+    definitions are recorded without opening a class body. Long definitions
+    are closed only by an exact ``end <Name>`` token pair, so ``end if`` and
+    similar equation syntax cannot affect containment.
+    """
+    tokens = _tokenize_modelica(_read_source_text(package_mo))
+    declarations: list[ModelicaClassDeclaration] = []
+    class_stack: list[str] = []
+    delimiter_depth = 0
+    index = 0
+
+    while index < len(tokens):
+        value = tokens[index].value
+        if delimiter_depth == 0 and value == "annotation":
+            index = _skip_annotation(tokens, index)
+            continue
+
+        if value in {"(", "[", "{"}:
+            delimiter_depth += 1
+            index += 1
+            continue
+        if value in {")", "]", "}"}:
+            delimiter_depth = max(0, delimiter_depth - 1)
+            index += 1
+            continue
+        if delimiter_depth:
+            index += 1
+            continue
+
+        if (
+            value == "end"
+            and class_stack
+            and index + 1 < len(tokens)
+            and tokens[index + 1].value == class_stack[-1]
+        ):
+            class_stack.pop()
+            index += 2
+            continue
+
+        restriction: str | None = None
+        name_index = index + 1
+        if value == "operator" and index + 1 < len(tokens):
+            compound = tokens[index + 1].value
+            if compound in {"record", "function"}:
+                restriction = f"operator {compound}"
+                name_index = index + 2
+            else:
+                restriction = "operator"
+        elif value in _MODELICA_CLASS_RESTRICTIONS:
+            if index > 0 and tokens[index - 1].value == "operator" and value in {"record", "function"}:
+                index += 1
+                continue
+            restriction = value
+
+        if restriction is None or name_index >= len(tokens):
+            index += 1
+            continue
+
+        name_token = tokens[name_index]
+        if not name_token.value or not (name_token.value[0].isalpha() or name_token.value[0] == "_"):
+            index += 1
+            continue
+
+        declaration = ModelicaClassDeclaration(
+            restriction=restriction,
+            name=name_token.value,
+            depth=len(class_stack),
+            line=tokens[index].line,
+        )
+        declarations.append(declaration)
+        is_short_class = (
+            name_index + 1 < len(tokens) and tokens[name_index + 1].value == "="
+        )
+        if not is_short_class:
+            class_stack.append(name_token.value)
+        index = name_index + 1
+
+    return tuple(declarations)
+
+
+def directly_contained_class_declarations(
+    package_mo: Path,
+) -> tuple[ModelicaClassDeclaration, ...]:
+    """Return classes declared directly inside the package.mo outer class."""
+    declarations = scan_modelica_class_declarations(package_mo)
+    outer = next(
+        (item for item in declarations if item.depth == 0 and item.restriction == "package"),
+        None,
+    )
+    if outer is None:
+        raise ValueError(f"no enclosing package declaration found in {package_mo}")
+    return tuple(item for item in declarations if item.depth == outer.depth + 1)
+
+
+def _resolution_target(
+    *,
+    resolution_kind: str,
+    class_restriction: str | None,
+    source_path: str,
+    declared_name: str,
+    line: int | None = None,
+) -> dict[str, object]:
+    target: dict[str, object] = {
+        "resolution_kind": resolution_kind,
+        "class_restriction": class_restriction,
+        "source_path": source_path,
+        "declared_name": declared_name,
+    }
+    if line is not None:
+        target["declaration_line"] = line
+    return target
+
+
+def analyze_package_orders(cybsim_root: Path) -> PackageOrderAnalysis:
+    """Resolve package.order entries and report conservative static diagnostics."""
     cybsim_root = cybsim_root.resolve()
     diagnostics: list[dict[str, object]] = []
-    package_dirs = sorted((p.parent for p in cybsim_root.rglob("package.mo")), key=lambda p: p.as_posix().lower())
+    resolutions: list[dict[str, object]] = []
+    package_dirs = sorted(
+        (path.parent for path in cybsim_root.rglob("package.mo")),
+        key=lambda path: path.as_posix().lower(),
+    )
 
     for package_dir in package_dirs:
+        package_mo = package_dir / "package.mo"
         order_path = package_dir / "package.order"
         rel_dir = package_dir.relative_to(cybsim_root).as_posix() or "."
+        package_mo_rel = package_mo.relative_to(cybsim_root).as_posix()
+        order_rel = order_path.relative_to(cybsim_root).as_posix()
+        try:
+            inline_declarations = directly_contained_class_declarations(package_mo)
+        except ValueError as exc:
+            inline_declarations = ()
+            diagnostics.append(
+                {
+                    "severity": "warning",
+                    "code": "CYBSIM_PACKAGE_MO_DECLARATION_SCAN_FAILED",
+                    "package_dir": rel_dir,
+                    "source_path": package_mo_rel,
+                    "message": f"Could not scan direct declarations in {package_mo_rel}: {exc}",
+                }
+            )
+
         if not order_path.is_file():
             diagnostics.append(
                 {
@@ -407,33 +696,160 @@ def package_order_diagnostics(cybsim_root: Path) -> list[dict[str, object]]:
 
         entries = _package_order_entries(order_path)
         entry_set = set(entries)
+        sibling_files = {
+            child.name: child
+            for child in package_dir.iterdir()
+            if child.is_file() and child.suffix == ".mo" and child.name != "package.mo"
+        }
+        child_packages = {
+            child.name: child / "package.mo"
+            for child in package_dir.iterdir()
+            if child.is_dir() and (child / "package.mo").is_file()
+        }
+        inline_by_name: dict[str, list[ModelicaClassDeclaration]] = {}
+        for declaration in inline_declarations:
+            inline_by_name.setdefault(declaration.name, []).append(declaration)
+
         for entry in entries:
-            class_file = package_dir / f"{entry}.mo"
-            package_child = package_dir / entry / "package.mo"
-            if not class_file.is_file() and not package_child.is_file():
+            targets: list[dict[str, object]] = []
+            sibling_name = f"{entry}.mo"
+            if sibling_name in sibling_files:
+                sibling = sibling_files[sibling_name]
+                targets.append(
+                    _resolution_target(
+                        resolution_kind="sibling_class_file",
+                        class_restriction=None,
+                        source_path=sibling.relative_to(cybsim_root).as_posix(),
+                        declared_name=entry,
+                    )
+                )
+            if entry in child_packages:
+                child_package = child_packages[entry]
+                targets.append(
+                    _resolution_target(
+                        resolution_kind="child_package",
+                        class_restriction="package",
+                        source_path=child_package.relative_to(cybsim_root).as_posix(),
+                        declared_name=entry,
+                    )
+                )
+            for declaration in inline_by_name.get(entry, []):
+                targets.append(
+                    _resolution_target(
+                        resolution_kind="inline_class",
+                        class_restriction=declaration.restriction,
+                        source_path=package_mo_rel,
+                        declared_name=declaration.name,
+                        line=declaration.line,
+                    )
+                )
+
+            resolution: dict[str, object] = {
+                "package_dir": rel_dir,
+                "package_order_path": order_rel,
+                "entry": entry,
+            }
+            if len(targets) == 1:
+                resolution.update(targets[0])
+            elif len(targets) > 1:
+                resolution.update(
+                    {
+                        "resolution_kind": "unresolved",
+                        "class_restriction": None,
+                        "source_path": None,
+                        "declared_name": None,
+                        "competing_targets": targets,
+                    }
+                )
                 diagnostics.append(
                     {
                         "severity": "warning",
-                        "code": "CYBSIM_PACKAGE_ORDER_ENTRY_MISSING_TARGET",
+                        "code": "CYBSIM_PACKAGE_ORDER_ENTRY_AMBIGUOUS_TARGET",
                         "package_dir": rel_dir,
                         "entry": entry,
+                        "competing_targets": targets,
                         "message": (
-                            f"package.order entry {entry!r} in {rel_dir} does not match "
-                            "a sibling .mo file or child package."
+                            f"package.order entry {entry!r} in {rel_dir} has "
+                            f"{len(targets)} directly contained targets."
                         ),
                     }
                 )
+            else:
+                case_candidates: list[dict[str, object]] = []
+                expected_casefold = sibling_name.casefold()
+                for name, path in sibling_files.items():
+                    if name.casefold() == expected_casefold:
+                        case_candidates.append(
+                            _resolution_target(
+                                resolution_kind="sibling_class_file",
+                                class_restriction=None,
+                                source_path=path.relative_to(cybsim_root).as_posix(),
+                                declared_name=path.stem,
+                            )
+                        )
+                for name, path in child_packages.items():
+                    if name.casefold() == entry.casefold():
+                        case_candidates.append(
+                            _resolution_target(
+                                resolution_kind="child_package",
+                                class_restriction="package",
+                                source_path=path.relative_to(cybsim_root).as_posix(),
+                                declared_name=name,
+                            )
+                        )
+                for name, declarations in inline_by_name.items():
+                    if name.casefold() == entry.casefold():
+                        for declaration in declarations:
+                            case_candidates.append(
+                                _resolution_target(
+                                    resolution_kind="inline_class",
+                                    class_restriction=declaration.restriction,
+                                    source_path=package_mo_rel,
+                                    declared_name=declaration.name,
+                                    line=declaration.line,
+                                )
+                            )
+                resolution.update(
+                    {
+                        "resolution_kind": "unresolved",
+                        "class_restriction": None,
+                        "source_path": None,
+                        "declared_name": None,
+                    }
+                )
+                if case_candidates:
+                    resolution["case_mismatch_targets"] = case_candidates
+                    diagnostics.append(
+                        {
+                            "severity": "warning",
+                            "code": "CYBSIM_PACKAGE_ORDER_ENTRY_CASE_MISMATCH",
+                            "package_dir": rel_dir,
+                            "entry": entry,
+                            "case_mismatch_targets": case_candidates,
+                            "message": (
+                                f"package.order entry {entry!r} in {rel_dir} differs in case "
+                                "from a directly contained target."
+                            ),
+                        }
+                    )
+                else:
+                    diagnostics.append(
+                        {
+                            "severity": "warning",
+                            "code": "CYBSIM_PACKAGE_ORDER_ENTRY_MISSING_TARGET",
+                            "package_dir": rel_dir,
+                            "entry": entry,
+                            "message": (
+                                f"package.order entry {entry!r} in {rel_dir} does not match "
+                                "a sibling .mo file, child package, or direct inline class."
+                            ),
+                        }
+                    )
+            resolutions.append(resolution)
 
-        child_names = {
-            child.stem
-            for child in package_dir.glob("*.mo")
-            if child.name != "package.mo"
-        }
-        child_names.update(
-            child.name
-            for child in package_dir.iterdir()
-            if child.is_dir() and (child / "package.mo").is_file()
-        )
+        child_names = {path.stem for path in sibling_files.values()}
+        child_names.update(child_packages)
+        child_names.update(inline_by_name)
         for child_name in sorted(child_names - entry_set):
             diagnostics.append(
                 {
@@ -448,7 +864,16 @@ def package_order_diagnostics(cybsim_root: Path) -> list[dict[str, object]]:
                 }
             )
 
-    return diagnostics
+    return PackageOrderAnalysis(tuple(diagnostics), tuple(resolutions))
+
+
+def package_order_diagnostics(cybsim_root: Path) -> list[dict[str, object]]:
+    """Return non-fatal diagnostics for Modelica package/order consistency.
+
+    The check uses a deliberately limited structural scanner and does not
+    invoke OpenModelica or attempt full Modelica semantic analysis.
+    """
+    return list(analyze_package_orders(cybsim_root).diagnostics)
 
 
 def build_index_markdown(
@@ -499,6 +924,23 @@ def build_index_markdown(
         lines.append("")
         for rel in files:
             lines.append(f"- `{rel}`")
+        lines.append("")
+
+    resolutions = manifest.get("package_order_resolutions", [])
+    if isinstance(resolutions, list) and resolutions:
+        lines.append("## package.order resolution inventory")
+        lines.append("")
+        for resolution in resolutions:
+            assert isinstance(resolution, dict)
+            package_dir = resolution.get("package_dir", ".")
+            entry = resolution.get("entry", "")
+            kind = resolution.get("resolution_kind", "unresolved")
+            source_path = resolution.get("source_path")
+            restriction = resolution.get("class_restriction")
+            detail = f" -> `{source_path}`" if source_path else ""
+            if restriction:
+                detail += f" ({restriction})"
+            lines.append(f"- `{package_dir}:{entry}` — **{kind}**{detail}")
         lines.append("")
 
     diagnostics = manifest.get("diagnostics", [])
@@ -557,6 +999,7 @@ def build_cybsim_bundles(
     cybsim_git = collect_git_provenance(cybsim_root)
     if Path(str(pyx_git["root"])).resolve() == Path(str(cybsim_git["root"])).resolve():
         raise RuntimeError("PyxCybSim and CybSim must resolve to independent Git repositories.")
+    package_order_analysis = analyze_package_orders(cybsim_root)
     manifest: dict[str, object] = {
         "repo_root": str(repo_root),
         "cybsim_root": str(cybsim_root),
@@ -573,7 +1016,8 @@ def build_cybsim_bundles(
         ),
         "bundles": [],
         "resources": collect_resource_manifest(cybsim_root) if include_resources_manifest else [],
-        "diagnostics": package_order_diagnostics(cybsim_root),
+        "diagnostics": list(package_order_analysis.diagnostics),
+        "package_order_resolutions": list(package_order_analysis.resolutions),
     }
 
     assigned: set[str] = set()

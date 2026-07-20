@@ -3,9 +3,14 @@ from __future__ import annotations
 import argparse
 import importlib
 import inspect
-import subprocess
 import sys
 from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from tools.agent._common import make_log_path, run_monitored
+else:  # pragma: no cover
+    from ._common import make_log_path, run_monitored
 """
 "C:\DESARROLLOYDATOS\Areas\Working\Python\om_env\python.exe" tools/agent/install_editable.py
 Equivale:
@@ -55,7 +60,17 @@ def main() -> int:
     print(f"[install_editable] root: {root}")
     print(f"[install_editable] command: {' '.join(cmd)}")
 
-    subprocess.run(cmd, cwd=root, check=True)
+    log_path = make_log_path(root, label="install_editable")
+    result = run_monitored(
+        cmd,
+        cwd=root,
+        log_path=log_path,
+        expected_max_duration=1800,
+        hard_timeout=3600,
+    )
+    print(f"[install_editable] log: {log_path}")
+    if result.returncode != 0:
+        return result.returncode
 
     mod = importlib.import_module(args.package)
     mod_file = Path(inspect.getfile(mod)).resolve()

@@ -9,6 +9,7 @@ import pytest
 from scripts.build_cybsim_sources_bundles import (
     DEFAULT_SOURCE_SUFFIXES,
     PROVENANCE_SCHEMA_VERSION,
+    analyze_package_orders,
     build_cybsim_bundles,
     main,
     make_cybsim_bundle_specs,
@@ -55,11 +56,15 @@ def _minimal_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     cybsim = repo / "CybSim"
     _write(repo / "pyproject.toml", "[project]\nname = 'demo'\n")
-    _write(cybsim / "package.mo", "package CybSim\nend CybSim;\n")
+    _write(
+        cybsim / "package.mo",
+        "package CybSim\n  package UsersGuide\n  end UsersGuide;\nend CybSim;\n",
+    )
     _write(
         cybsim / "package.order",
         "\n".join(
             [
+                "UsersGuide",
                 "Interfaces",
                 "Units",
                 "Algsystems",
@@ -152,6 +157,16 @@ def test_build_cybsim_bundles_groups_modelica_sources_and_manifest_resources(tmp
     assert written_manifest["git"]["pyxcybsim"]["head"] == _git(repo, "rev-parse", "HEAD")
     assert written_manifest["resources"][0]["path"] == "Resources/Images/icon.png"
     assert written_manifest["resources"][0]["size_bytes"] == len(b"fake-png")
+    users_guide = next(
+        item for item in written_manifest["package_order_resolutions"]
+        if item["package_dir"] == "." and item["entry"] == "UsersGuide"
+    )
+    assert users_guide["resolution_kind"] == "inline_class"
+    assert users_guide["class_restriction"] == "package"
+    assert users_guide["source_path"] == "package.mo"
+    index = (out_dir / "INDEX.md").read_text(encoding="utf-8")
+    assert "## package.order resolution inventory" in index
+    assert "`.:UsersGuide` — **inline_class** -> `package.mo` (package)" in index
 
 
 def test_package_order_diagnostics_report_missing_and_unlisted_targets(tmp_path: Path) -> None:
@@ -167,6 +182,197 @@ def test_package_order_diagnostics_report_missing_and_unlisted_targets(tmp_path:
     assert "CYBSIM_PACKAGE_ORDER_CHILD_NOT_LISTED" in codes
     assert any(item.get("entry") == "Missing" for item in diagnostics)
     assert any(item.get("entry") == "Extra" for item in diagnostics)
+
+
+def _single_package_fixture(
+    tmp_path: Path,
+    *,
+    package_body: str,
+    order: str,
+) -> Path:
+    cybsim = tmp_path / "CybSim"
+    _write(cybsim / "package.mo", f"within;\npackage CybSim\n{package_body}\nend CybSim;\n")
+    _write(cybsim / "package.order", order)
+    return cybsim
+
+
+def _resolution(cybsim: Path, entry: str) -> dict[str, object]:
+    return next(item for item in analyze_package_orders(cybsim).resolutions if item["entry"] == entry)
+
+
+def test_package_order_resolves_sibling_class_file_and_child_package(tmp_path: Path) -> None:
+    cybsim = _single_package_fixture(tmp_path, package_body="", order="Sibling\nChild\n")
+    _write(cybsim / "Sibling.mo", "within CybSim;\nmodel Sibling\nend Sibling;\n")
+    _write(cybsim / "Child" / "package.mo", "within CybSim;\npackage Child\nend Child;\n")
+    _write(cybsim / "Child" / "package.order", "")
+
+    analysis = analyze_package_orders(cybsim)
+
+    assert _resolution(cybsim, "Sibling")["resolution_kind"] == "sibling_class_file"
+    assert _resolution(cybsim, "Child")["resolution_kind"] == "child_package"
+    assert not any(item["code"] == "CYBSIM_PACKAGE_ORDER_ENTRY_MISSING_TARGET" for item in analysis.diagnostics)
+
+
+def test_package_order_resolves_direct_inline_package(tmp_path: Path) -> None:
+    cybsim = _single_package_fixture(
+        tmp_path,
+        package_body="  package UsersGuide\n  end UsersGuide;",
+        order="UsersGuide\n",
+    )
+
+    analysis = analyze_package_orders(cybsim)
+    resolution = _resolution(cybsim, "UsersGuide")
+
+    assert resolution["resolution_kind"] == "inline_class"
+    assert resolution["class_restriction"] == "package"
+    assert resolution["declared_name"] == "UsersGuide"
+    assert not analysis.diagnostics
+
+
+def test_package_order_resolves_direct_inline_non_package_and_short_class(tmp_path: Path) -> None:
+    cybsim = _single_package_fixture(
+        tmp_path,
+        package_body="  model DirectModel\n  end DirectModel;\n  type DirectType = Real;",
+        order="DirectModel\nDirectType\n",
+    )
+
+    model = _resolution(cybsim, "DirectModel")
+    short_type = _resolution(cybsim, "DirectType")
+
+    assert (model["resolution_kind"], model["class_restriction"]) == ("inline_class", "model")
+    assert (short_type["resolution_kind"], short_type["class_restriction"]) == ("inline_class", "type")
+
+
+def test_nested_inline_declaration_does_not_resolve_parent_order(tmp_path: Path) -> None:
+    cybsim = _single_package_fixture(
+        tmp_path,
+        package_body=(
+            "  package UsersGuide\n"
+            "    package Kernel\n"
+            "    end Kernel;\n"
+            "  end UsersGuide;"
+        ),
+        order="UsersGuide\nKernel\n",
+    )
+
+    analysis = analyze_package_orders(cybsim)
+
+    assert _resolution(cybsim, "UsersGuide")["resolution_kind"] == "inline_class"
+    assert _resolution(cybsim, "Kernel")["resolution_kind"] == "unresolved"
+    assert any(
+        item["code"] == "CYBSIM_PACKAGE_ORDER_ENTRY_MISSING_TARGET" and item.get("entry") == "Kernel"
+        for item in analysis.diagnostics
+    )
+
+
+def test_declaration_like_text_in_comments_is_ignored(tmp_path: Path) -> None:
+    cybsim = _single_package_fixture(
+        tmp_path,
+        package_body=(
+            "  // package LineComment end LineComment;\n"
+            "  /* model BlockComment\n"
+            "     end BlockComment; */"
+        ),
+        order="LineComment\nBlockComment\n",
+    )
+
+    analysis = analyze_package_orders(cybsim)
+
+    assert {item["entry"] for item in analysis.resolutions if item["resolution_kind"] == "unresolved"} == {
+        "LineComment",
+        "BlockComment",
+    }
+    assert sum(item["code"] == "CYBSIM_PACKAGE_ORDER_ENTRY_MISSING_TARGET" for item in analysis.diagnostics) == 2
+
+
+def test_declaration_like_text_in_strings_documentation_and_annotations_is_ignored(
+    tmp_path: Path,
+) -> None:
+    cybsim = _single_package_fixture(
+        tmp_path,
+        package_body=(
+            "  String prose = \"model StringFake end StringFake;\";\n"
+            "  annotation(Documentation(info=\"<html>package HtmlFake end HtmlFake;</html>\"),\n"
+            "             __Vendor(redeclare model AnnotationFake = Base));"
+        ),
+        order="StringFake\nHtmlFake\nAnnotationFake\n",
+    )
+
+    analysis = analyze_package_orders(cybsim)
+
+    assert all(item["resolution_kind"] == "unresolved" for item in analysis.resolutions)
+    assert sum(item["code"] == "CYBSIM_PACKAGE_ORDER_ENTRY_MISSING_TARGET" for item in analysis.diagnostics) == 3
+
+
+def test_package_order_matching_is_exact_case_sensitive(tmp_path: Path) -> None:
+    cybsim = _single_package_fixture(
+        tmp_path,
+        package_body="  package UsersGuide\n  end UsersGuide;",
+        order="usersguide\n",
+    )
+
+    analysis = analyze_package_orders(cybsim)
+    resolution = _resolution(cybsim, "usersguide")
+
+    assert resolution["resolution_kind"] == "unresolved"
+    assert resolution["case_mismatch_targets"][0]["declared_name"] == "UsersGuide"
+    assert any(item["code"] == "CYBSIM_PACKAGE_ORDER_ENTRY_CASE_MISMATCH" for item in analysis.diagnostics)
+
+
+def test_genuinely_missing_package_order_target_remains_warning(tmp_path: Path) -> None:
+    cybsim = _single_package_fixture(tmp_path, package_body="", order="Missing\n")
+
+    analysis = analyze_package_orders(cybsim)
+
+    assert _resolution(cybsim, "Missing")["resolution_kind"] == "unresolved"
+    assert any(
+        item["severity"] == "warning"
+        and item["code"] == "CYBSIM_PACKAGE_ORDER_ENTRY_MISSING_TARGET"
+        for item in analysis.diagnostics
+    )
+
+
+def test_duplicate_mapped_and_inline_target_is_diagnosed(tmp_path: Path) -> None:
+    cybsim = _single_package_fixture(
+        tmp_path,
+        package_body="  model Duplicate\n  end Duplicate;",
+        order="Duplicate\n",
+    )
+    _write(cybsim / "Duplicate.mo", "within CybSim;\nmodel Duplicate\nend Duplicate;\n")
+
+    analysis = analyze_package_orders(cybsim)
+    resolution = _resolution(cybsim, "Duplicate")
+
+    assert resolution["resolution_kind"] == "unresolved"
+    assert {item["resolution_kind"] for item in resolution["competing_targets"]} == {
+        "sibling_class_file",
+        "inline_class",
+    }
+    assert any(
+        item["code"] == "CYBSIM_PACKAGE_ORDER_ENTRY_AMBIGUOUS_TARGET"
+        for item in analysis.diagnostics
+    )
+
+
+def test_real_cybsim_root_usersguide_resolves_inline() -> None:
+    cybsim = Path(__file__).resolve().parents[1] / "CybSim"
+    if not (cybsim / "package.mo").is_file():
+        pytest.skip("live CybSim root is unavailable")
+
+    analysis = analyze_package_orders(cybsim)
+    users_guide = next(
+        item for item in analysis.resolutions
+        if item["package_dir"] == "." and item["entry"] == "UsersGuide"
+    )
+
+    assert users_guide["resolution_kind"] == "inline_class"
+    assert users_guide["class_restriction"] == "package"
+    assert users_guide["source_path"] == "package.mo"
+    assert not any(
+        item["code"] == "CYBSIM_PACKAGE_ORDER_ENTRY_MISSING_TARGET"
+        and item.get("entry") == "UsersGuide"
+        for item in analysis.diagnostics
+    )
 
 
 def test_cli_writes_index_and_manifest(tmp_path: Path) -> None:

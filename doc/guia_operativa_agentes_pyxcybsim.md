@@ -98,6 +98,25 @@ Los resúmenes de sesión se guardan, cuando proceda, bajo:
 notes/session-compress/
 ```
 
+### 4.4 Watchdog de comandos
+
+La definición normativa única del umbral de cinco minutos, las clasificaciones,
+las acciones y los límites por clase de comando está en
+`.github/copilot-instructions.md`, sección
+`Long-running command watchdog policy`
+(`pyxcybsim-command-watchdog-v1`). Esta guía no la duplica.
+
+Los wrappers que usan `tools/agent/_common.py::run_logged` heredan el runner
+monitorizado. Para una orden sin wrapper especializado se usa:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --review-after 300 --hard-timeout <SECONDS> -- <COMMAND> <ARGS>
+```
+
+El log se crea bajo `notes/agent-runs/YYYY-MM-DD/`; la orden se ejecuta sin
+shell intermedia y con stdin cerrado. Los timeouts de los tests operativos son
+configurables y no esperan cinco minutos reales.
+
 ## 5. Scripts canónicos bajo `tools/agent/`
 
 La carpeta esperada es:
@@ -105,6 +124,7 @@ La carpeta esperada es:
 ```text
 tools/
   agent/
+    run_monitored.py
     env_check.py
     preflight_runtime.py
     run_tests.py

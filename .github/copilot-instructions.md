@@ -105,6 +105,104 @@
   - whether the failure is environment, stale test/API mismatch, production-code regression, missing source, or permission-related
 - If `tools/agent/` is missing, report that the canonical tools are unavailable and fall back only to the equivalent explicit command. Do not silently ignore the missing tool layer.
 
+## Long-running command watchdog policy
+
+<!-- pyxcybsim-command-watchdog-v1 -->
+
+This section is the single normative project definition of command-stall
+handling. Other prompts and guides must reference it instead of copying a
+divergent policy.
+
+### Five-minute assessment threshold
+
+- No command may remain silently pending for more than five minutes.
+- At or before 300 seconds after launch, and at least every 300 seconds
+  thereafter, an incomplete command must be assessed as one of:
+
+  ```text
+  EXPECTED_LONG_RUNNING
+  PROGRESSING
+  STALLED
+  BLOCKED_ON_INPUT
+  BLOCKED_ON_LOCK
+  FAILED_WITHOUT_RETURN
+  UNKNOWN
+  ```
+
+- Five minutes is a mandatory review threshold, not a universal hard timeout.
+  Hard timeouts must be selected for the command class and current evidence.
+
+### Launch contract
+
+Before starting work reasonably expected to exceed five minutes, the agent
+must state why, name an observable progress source, use a monitored execution
+method, choose a bounded timeout or review interval, and place logs outside
+protected source directories. Expensive command categories are not exempt from
+five-minute progress inspection.
+
+Commands not expected to exceed five minutes require active diagnosis when they
+cross the threshold. Inspect, where available: the parent and child processes;
+CPU activity; stdout/stderr and durable-log growth; lock files; prompts or
+closed stdin; permission/token escalation; network/filesystem waits;
+OpenModelica child state; and the last durable artifact produced. Then record
+one action:
+
+```text
+CONTINUE_WITH_JUSTIFICATION
+TERMINATE_GRACEFULLY
+TERMINATE_AND_RETRY_WITH_TIMEOUT
+RETRY_WITH_CORRECTED_COMMAND
+SWITCH_TO_BOUNDED_ALTERNATIVE
+MARK_LOCAL_BLOCKER_AND_CONTINUE_INDEPENDENT_WORK
+STOP_PHASE_AS_BLOCKED
+```
+
+Interactive work must publish a concise status update when the threshold is
+crossed: command purpose, whether the duration is expected, observed progress
+or lack of progress, and the selected action. Do not wait for the user to ask.
+
+### Enforceable execution
+
+- Specialized canonical wrappers remain preferred. Their shared
+  `tools/agent/_common.py::run_logged` path delegates to the monitored runner.
+- For a command without a specialized wrapper, use
+  `tools/agent/run_monitored.py` with an argument list, review interval, durable
+  log, and any appropriate inactivity or hard timeout.
+- `run_monitored` combines stdout/stderr into a streaming durable log, emits
+  periodic assessments, closes stdin, preserves ordinary exit codes,
+  distinguishes inactivity (125) from hard timeout (124), and terminates the
+  process tree with Windows-compatible controls.
+- A command that cannot expose progress through a monitored method must receive
+  an explicit hard timeout before launch.
+- Prose instructions cannot interrupt a tool call that has already blocked the
+  agent runtime. Potentially blocking work must therefore be launched through
+  a mechanism that streams/yields periodic control or enforces a timeout.
+
+Suggested initial controls, adjusted when current evidence justifies it:
+
+| Command class | Review | Typical hard-timeout guidance | Progress source |
+|---|---:|---:|---|
+| simple repository reads | 300 s | 600 s | command output or filesystem response |
+| source generation | 300 s | 1,800 s | output/log and generated-file growth |
+| focused unit tests | 300 s | 1,800 s | pytest/log progress |
+| focused OpenModelica checks | 300 s | 3,600 s | wrapper log and OpenModelica child state |
+| broad OpenModelica campaigns | 300 s | phase-specific, commonly up to 14,400 s | campaign report/log/artifact growth |
+| document/PDF processing | 300 s | 3,600 s | page/batch output and log growth |
+
+Inactivity timeouts are useful only when the command is expected to emit or
+grow a durable artifact; do not infer a stall solely from silence when the
+selected tool legitimately buffers all output.
+
+### Retry and independent-progress rules
+
+- Never rerun the same suspected-stall command unchanged without evidence of a
+  transient failure. Every retry adds a control such as an explicit timeout,
+  corrected quoting or cwd, reduced scope, an isolated test, redirected log,
+  disabled interactive input, or stale-child termination.
+- Apply `continue_independent_analysis_after_local_blocker = true`: a local
+  stalled command does not halt unrelated safe analysis. A required unresolved
+  gate still prevents phase success.
+
 ## Windows-first tooling policy
 
 <!-- pyxcybsim-windows-tooling-v1 -->

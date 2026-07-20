@@ -86,7 +86,11 @@ def _run_preflight(repo_root: Path, targets: list[str]) -> int:
         return 1
     cmd = [sys.executable, str(script), *targets]
     print("PRECHECK_COMMAND=" + " ".join(cmd))
-    proc = subprocess.run(cmd, cwd=str(repo_root), text=True)
+    try:
+        proc = subprocess.run(cmd, cwd=str(repo_root), text=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        print("PRECHECK_TIMEOUT_SECONDS=300")
+        return 124
     print(f"PRECHECK_EXIT_CODE={proc.returncode}")
     return int(proc.returncode)
 

@@ -32,6 +32,19 @@ notes/agent-runs/YYYY-MM-DD/
 The normative five-minute assessment and retry policy is defined only in
 `.github/copilot-instructions.md` under `Long-running command watchdog policy`.
 
+## Notes lifecycle check
+
+Run the deterministic documentation-boundary check before documentation-focused
+changes are closed:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+```
+
+It checks only versionable notes and active canonical Markdown. Ignored raw logs
+remain outside its inventory. Policy and lifecycle metadata are defined in
+`doc/documentation_lifecycle.md` and `notes/README.md`.
+
 ## 0. Monitored command fallback
 
 Use a specialized wrapper when one exists. For a command without one, the thin

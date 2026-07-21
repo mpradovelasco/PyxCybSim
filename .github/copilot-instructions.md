@@ -501,6 +501,12 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - Do not insert temporary diagnostic cells, debug print blocks, or exploratory code into notebooks or production modules unless the user explicitly requests that they remain in the artifact.
 - Do not convert environment failures into project-code changes. First distinguish whether the failure is due to missing packages, shell activation, R/Modelica/FMUs, permissions, stale outputs, stale tests, or project logic.
 
+## Documentation lifecycle policy
+
+- Put durable design, architecture, scientific, validation, and maintained operational knowledge under `doc/`; use `notes/` for temporary work and execution evidence.
+- At phase or investigation closure, promote durable content, archive historical content, or explicitly retain it as operational evidence. Do not leave a canonical decision only in a session handoff.
+- Follow `doc/documentation_lifecycle.md` for authority, metadata, book-candidate, archive, and deletion rules.
+
 ## Prompt composition policy
 
 - Treat prompt composition as layered:

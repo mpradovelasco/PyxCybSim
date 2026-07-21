@@ -751,6 +751,21 @@ notes/session-compress/
 
 El resumen debe incluir objetivo, capas afectadas, archivos leídos/modificados, comandos, exit codes, logs, riesgos, supuestos y siguiente paso recomendado.
 
+El handoff es temporal: al cerrar la fase o investigación, promover su contenido
+duradero a `doc/`, archivar el contexto histórico o retenerlo explícitamente
+como evidencia operativa. Una decisión canónica no debe existir solo en un
+handoff. Aplicar `doc/documentation_lifecycle.md` y ejecutar, cuando corresponda,
+`tools/agent/check_notes_lifecycle.py`.
+
+Documentation closure:
+
+- [ ] durable decisions promoted to doc/
+- [ ] historical material archived or labeled
+- [ ] raw logs left under notes/
+- [ ] stale handoff references removed
+- [ ] book candidates recorded
+- [ ] canonical replacement linked
+
 ## 17. Migración de documentos
 
 Estado recomendado:

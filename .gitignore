@@ -34,7 +34,8 @@ venv/
 /artifacts/txt
 /artifacts/sources_bundles
 /artifacts/cybsim_sources_bundles
-/notes
+/notes/*
+!/notes/README.md
 
 # ========================================================
 # Local caches

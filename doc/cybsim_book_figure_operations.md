@@ -1,6 +1,6 @@
 # CybSim book figure operations
 
-Status: `PRODUCTION_V1_IMPLEMENTED_AND_VALIDATED_AWAITING_AUTHOR_COMMIT`
+Status: `PRODUCTION_V1_MULTI_RAW_ACQUISITION_IMPLEMENTED_AND_VALIDATED_AWAITING_AUTHOR_COMMIT`
 
 This document defines the reusable operational boundary learned from the
 six-artifact reproducible-figures vertical pilot. It does not execute Book
@@ -52,6 +52,21 @@ policy supplies simulation annotations; the author does not restate stop time,
 solver, tolerance, runtime paths, output paths, checksums, tool versions, DPI,
 or state fields.
 
+Production v1 accepts two backward-compatible OMEdit capture forms:
+
+- the original single-raw form, retained for the completed pilot and simple
+  figures;
+- a typed multi-raw form with `acquisitions` plus one declarative grid
+  `composition` for publication artifacts that need several native views.
+
+Each acquisition has a stable subview ID, typed target roles, one native view,
+navigation, and a Keep-visible contract. Every parameter, configuration, or
+structural dialog is classified explicitly as `CLASS_DEFAULT_DIALOG` or
+`SPECIALIZED_INSTANCE_DIALOG`. A specialized dialog must identify its generic
+declaration class, concrete carrier class, and exact instance path. Unresolved
+author input is represented explicitly and blocks only the affected raw; it
+cannot be silently defaulted.
+
 The pilot schema `cybsim-book-figure-campaign-pilot-v0` remains supported by
 `audit`, `build`, `verify`, and `report` as an explicit compatibility path. It
 is historical evidence, not the production author contract.
@@ -62,6 +77,7 @@ For campaign `<campaign>` and artifact `<id>`, tooling derives:
 
 ```text
 latex/figures/manual-input/<campaign>/<id>_raw.png
+latex/figures/manual-input/<campaign>/<id>__<subview>_raw.png
 latex/figures/generated/<campaign>/<id>.png
 latex/figures/generated/<campaign>/<id>.pdf
 latex/figures/generated/<campaign>/<id>_review.png
@@ -74,6 +90,9 @@ figures/capture-sheets/<campaign>.{json,md}
 Only paths applicable to an artifact are created. Every derived book output is
 resolved against the physical book root; escapes are rejected. Raw
 `manual-input` and generated publication trees are deliberately distinct.
+The legacy filename is retained for a legacy single-raw request. Typed
+acquisitions always use the subview filename, including a one-raw publication
+artifact, so the author never invents names.
 
 ## Capture preparation
 
@@ -87,20 +106,26 @@ conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.p
 ```
 
 It writes a deterministic JSON capture sheet and a matching Markdown sheet.
-For every manual capture the sheet gives:
+The sheet groups every individual raw acquisition under its final publication
+artifact and states the later deterministic composition separately. The author
+captures each native OMEdit view alone; unrelated windows are never arranged
+manually into a ShareX plate. For every raw the sheet gives:
 
 - artifact ID, exact class/instance target, view, and navigation;
 - context that must remain visible;
 - deterministic raw filename and canonical manual-input directory;
 - profile and intended LaTeX width;
-- calculated minimum native pixel width for at least 300 effective dpi;
+- calculated minimum native pixel width and height for at least 300 effective
+  dpi at that raw's eventual tile size, including its declared grid span and
+  aspect ratio;
 - native-resolution, no-upscale, context-preservation, and privacy guidance;
 - an explicit insufficiency warning when an already present raw PNG is too
   narrow.
 
 The current 6x9 layout uses the live `342.56021 pt` text width and TeX's
-`72.27 pt/in`. Pixel thresholds are calculated with `ceil(inclusion inches ×
-300)`; the author never calculates them.
+`72.27 pt/in`. Per-tile thresholds are calculated from the plate width, grid
+columns, column span, and aspect ratio with `ceil(tile inches × 300)`; the
+author never calculates them.
 
 Computer Use is optional. Author-assisted real OMEdit capture is a first-class
 path and requires no GUI automation backend.
@@ -108,10 +133,24 @@ path and requires no GUI automation backend.
 ## Manual capture contract
 
 Raw PNGs are author-supplied evidence and remain byte-for-byte unchanged.
-Production v1 currently publishes an exact-byte copy. A future deterministic
-crop may be added only with explicit source/derivative hashes, original and
-derived dimensions, and transformation metadata. It must not add, remove,
-redraw, replace, synthesize, or AI-generate semantic GUI content.
+For a legacy single raw, production v1 publishes an exact-byte copy. For a
+multi-raw artifact, it deterministically fits each complete native raw into its
+declared tile without cropping or upscaling, pads unused tile space, and writes
+one lossless PNG plate. Raw and publication hashes, original/resized
+dimensions, tile rectangles, and transformation metadata are recorded. Panel
+letters, family headings, and fully qualified class labels may be added later
+from validated request metadata; they need not appear artificially inside each
+OMEdit raw. No composition step may add, remove, redraw, replace, synthesize,
+or AI-generate semantic GUI content.
+
+The architecture is:
+
+```text
+individual real OMEdit raw captures
+  -> deterministic crop/normalization when explicitly declared
+  -> deterministic composed publication plate
+  -> LaTeX figure
+```
 
 Upscaling is prohibited. A raw capture below the profile's native-pixel
 threshold fails build rather than being enlarged. Capture date is recorded only

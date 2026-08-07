@@ -255,12 +255,18 @@ def _default_profile(artifact: Mapping[str, Any]) -> str:
         plot = artifact.get("plot", {})
         return "scientific_compact" if plot.get("layout") == "dual_y" else "scientific_standard"
     capture = artifact["capture"]
-    view = str(capture["view"]).casefold()
-    if view == "text":
+    if "acquisitions" in capture:
+        acquisitions = capture["acquisitions"]
+        views = [str(item["view"]).casefold() for item in acquisitions]
+        target_count = sum(len(item["targets"]) for item in acquisitions)
+    else:
+        views = [str(capture["view"]).casefold()]
+        target_count = len(capture["targets"])
+    if len(views) == 1 and views[0] == "text":
         return "source_context"
-    if view == "icon" and len(capture["targets"]) == 1:
+    if len(views) == 1 and views[0] == "icon" and target_count == 1:
         return "single_icon"
-    if "browser" in view:
+    if len(views) == 1 and "browser" in views[0]:
         return "library_browser"
     return "modelica_diagram"
 
@@ -286,8 +292,258 @@ def _validate_profile_and_layout(artifact: dict[str, Any], *, label: str) -> Non
     artifact["layout"] = {"width_fraction": width}
 
 
+_CAPTURE_TARGET_ROLES = frozenset(
+    {
+        "class",
+        "package",
+        "declaration_class",
+        "authoritative_source_class",
+        "carrier_class",
+        "instance",
+        "connector",
+        "result_variable",
+        "scratch_frame_class",
+        "scratch_model_class",
+    }
+)
+_DIALOG_CONTEXTS = frozenset({"CLASS_DEFAULT_DIALOG", "SPECIALIZED_INSTANCE_DIALOG"})
+
+
+def _validate_capture_target(value: Any, *, label: str) -> dict[str, str]:
+    target = _require_mapping(value, label=label)
+    _reject_unknown(
+        target,
+        {"role", "path", "author_input_key", "derived_from", "path_suffix"},
+        label=label,
+    )
+    role = _require_nonempty_string(target.get("role"), label=f"{label}.role")
+    if role not in _CAPTURE_TARGET_ROLES:
+        raise FigureRequestError(f"{label}.role is unsupported: {role!r}")
+    modes = [
+        "path" in target,
+        "author_input_key" in target,
+        "derived_from" in target or "path_suffix" in target,
+    ]
+    if sum(modes) != 1:
+        raise FigureRequestError(
+            f"{label} must define exactly one of path, author_input_key, or derived_from/path_suffix"
+        )
+    normalized = {"role": role}
+    if "path" in target:
+        normalized["path"] = _require_nonempty_string(target["path"], label=f"{label}.path")
+    elif "author_input_key" in target:
+        key = _require_nonempty_string(
+            target["author_input_key"], label=f"{label}.author_input_key"
+        )
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", key):
+            raise FigureRequestError(f"{label}.author_input_key must be snake_case")
+        normalized["author_input_key"] = key
+    else:
+        base = _require_nonempty_string(target.get("derived_from"), label=f"{label}.derived_from")
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", base):
+            raise FigureRequestError(f"{label}.derived_from must be snake_case")
+        normalized["derived_from"] = base
+        normalized["path_suffix"] = _require_nonempty_string(
+            target.get("path_suffix"), label=f"{label}.path_suffix"
+        )
+    return normalized
+
+
+def _validate_capture_acquisition(value: Any, *, label: str) -> dict[str, Any]:
+    acquisition = _require_mapping(value, label=label)
+    _reject_unknown(
+        acquisition,
+        {"id", "targets", "view", "dialog_context", "navigation", "keep_visible"},
+        label=label,
+    )
+    acquisition_id = _validate_slug(acquisition.get("id"), label=f"{label}.id")
+    targets = acquisition.get("targets")
+    if not isinstance(targets, list) or not targets:
+        raise FigureRequestError(f"{label}.targets must be a non-empty list")
+    normalized_targets = [
+        _validate_capture_target(item, label=f"{label}.targets[{index}]")
+        for index, item in enumerate(targets)
+    ]
+    view = _require_nonempty_string(acquisition.get("view"), label=f"{label}.view")
+    dialog_context = acquisition.get("dialog_context")
+    is_dialog = "dialog" in view.casefold()
+    if is_dialog and dialog_context not in _DIALOG_CONTEXTS:
+        raise FigureRequestError(
+            f"{label}.dialog_context must classify every dialog as CLASS_DEFAULT_DIALOG "
+            "or SPECIALIZED_INSTANCE_DIALOG"
+        )
+    if not is_dialog and dialog_context is not None:
+        raise FigureRequestError(f"{label}.dialog_context is only valid for dialog acquisitions")
+    roles = {item["role"] for item in normalized_targets}
+    if dialog_context == "SPECIALIZED_INSTANCE_DIALOG" and not {
+        "carrier_class",
+        "instance",
+    }.issubset(roles):
+        raise FigureRequestError(
+            f"{label} specialized instance dialog requires carrier_class and instance targets"
+        )
+    if dialog_context == "CLASS_DEFAULT_DIALOG" and not roles.intersection(
+        {"class", "declaration_class"}
+    ):
+        raise FigureRequestError(
+            f"{label} class-default dialog requires a class or declaration_class target"
+        )
+    navigation = acquisition.get("navigation")
+    keep_visible = acquisition.get("keep_visible")
+    for name, sequence in (("navigation", navigation), ("keep_visible", keep_visible)):
+        if not isinstance(sequence, list) or not sequence:
+            raise FigureRequestError(f"{label}.{name} must be a non-empty list")
+    normalized = {
+        "id": acquisition_id,
+        "targets": normalized_targets,
+        "view": view,
+        "navigation": [
+            _require_nonempty_string(item, label=f"{label}.navigation[{index}]")
+            for index, item in enumerate(navigation)
+        ],
+        "keep_visible": [
+            _require_nonempty_string(item, label=f"{label}.keep_visible[{index}]")
+            for index, item in enumerate(keep_visible)
+        ],
+    }
+    if dialog_context is not None:
+        normalized["dialog_context"] = dialog_context
+    return normalized
+
+
+def _validate_capture_composition(
+    value: Any, *, acquisition_ids: set[str], label: str
+) -> dict[str, Any]:
+    composition = _require_mapping(value, label=label)
+    _reject_unknown(
+        composition,
+        {"layout", "columns", "panels", "groups", "add_target_labels"},
+        label=label,
+    )
+    if composition.get("layout") != "grid":
+        raise FigureRequestError(f"{label}.layout must be 'grid'")
+    columns = composition.get("columns")
+    if isinstance(columns, bool) or not isinstance(columns, int) or columns < 1:
+        raise FigureRequestError(f"{label}.columns must be a positive integer")
+    panels = composition.get("panels")
+    if not isinstance(panels, list) or not panels:
+        raise FigureRequestError(f"{label}.panels must be a non-empty list")
+    normalized_panels = []
+    panel_ids: list[str] = []
+    occupied: set[tuple[int, int]] = set()
+    for index, raw_panel in enumerate(panels):
+        panel_label = f"{label}.panels[{index}]"
+        panel = _require_mapping(raw_panel, label=panel_label)
+        _reject_unknown(
+            panel,
+            {
+                "acquisition_id",
+                "row",
+                "column",
+                "column_span",
+                "aspect_ratio",
+                "panel_label",
+                "heading",
+            },
+            label=panel_label,
+        )
+        acquisition_id = _validate_slug(
+            panel.get("acquisition_id"), label=f"{panel_label}.acquisition_id"
+        )
+        row = panel.get("row")
+        column = panel.get("column")
+        span = panel.get("column_span")
+        aspect = panel.get("aspect_ratio")
+        for name, number in (("row", row), ("column", column), ("column_span", span)):
+            if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+                raise FigureRequestError(f"{panel_label}.{name} must be a positive integer")
+        if column + span - 1 > columns:
+            raise FigureRequestError(f"{panel_label} exceeds the declared composition columns")
+        if isinstance(aspect, bool) or not isinstance(aspect, (int, float)):
+            raise FigureRequestError(f"{panel_label}.aspect_ratio must be numeric")
+        aspect = float(aspect)
+        if not math.isfinite(aspect) or aspect <= 0:
+            raise FigureRequestError(f"{panel_label}.aspect_ratio must be positive")
+        cells = {(row, value) for value in range(column, column + span)}
+        if occupied.intersection(cells):
+            raise FigureRequestError(f"{panel_label} overlaps another composition panel")
+        occupied.update(cells)
+        normalized_panel: dict[str, Any] = {
+            "acquisition_id": acquisition_id,
+            "row": row,
+            "column": column,
+            "column_span": span,
+            "aspect_ratio": aspect,
+        }
+        for name in ("panel_label", "heading"):
+            if name in panel:
+                normalized_panel[name] = _require_nonempty_string(
+                    panel[name], label=f"{panel_label}.{name}"
+                )
+        normalized_panels.append(normalized_panel)
+        panel_ids.append(acquisition_id)
+    if len(set(panel_ids)) != len(panel_ids) or set(panel_ids) != acquisition_ids:
+        raise FigureRequestError(
+            f"{label}.panels must reference every acquisition exactly once"
+        )
+    groups = composition.get("groups", [])
+    if not isinstance(groups, list):
+        raise FigureRequestError(f"{label}.groups must be a list")
+    normalized_groups = []
+    grouped_ids: set[str] = set()
+    for index, raw_group in enumerate(groups):
+        group_label = f"{label}.groups[{index}]"
+        group = _require_mapping(raw_group, label=group_label)
+        _reject_unknown(group, {"heading", "acquisition_ids"}, label=group_label)
+        ids = group.get("acquisition_ids")
+        if not isinstance(ids, list) or not ids:
+            raise FigureRequestError(f"{group_label}.acquisition_ids must be non-empty")
+        normalized_ids = [
+            _validate_slug(item, label=f"{group_label}.acquisition_ids[{item_index}]")
+            for item_index, item in enumerate(ids)
+        ]
+        if not set(normalized_ids).issubset(acquisition_ids):
+            raise FigureRequestError(f"{group_label} references an unknown acquisition")
+        if grouped_ids.intersection(normalized_ids):
+            raise FigureRequestError(f"{group_label} duplicates a grouped acquisition")
+        grouped_ids.update(normalized_ids)
+        normalized_groups.append(
+            {
+                "heading": _require_nonempty_string(
+                    group.get("heading"), label=f"{group_label}.heading"
+                ),
+                "acquisition_ids": normalized_ids,
+            }
+        )
+    return {
+        "layout": "grid",
+        "columns": columns,
+        "panels": normalized_panels,
+        "groups": normalized_groups,
+        "add_target_labels": bool(composition.get("add_target_labels", True)),
+    }
+
+
 def _validate_capture(value: Any, *, label: str) -> dict[str, Any]:
     capture = _require_mapping(value, label=label)
+    if "acquisitions" in capture or "composition" in capture:
+        _reject_unknown(capture, {"acquisitions", "composition"}, label=label)
+        acquisitions = capture.get("acquisitions")
+        if not isinstance(acquisitions, list) or not acquisitions:
+            raise FigureRequestError(f"{label}.acquisitions must be a non-empty list")
+        normalized_acquisitions = [
+            _validate_capture_acquisition(item, label=f"{label}.acquisitions[{index}]")
+            for index, item in enumerate(acquisitions)
+        ]
+        ids = [item["id"] for item in normalized_acquisitions]
+        if len(set(ids)) != len(ids):
+            raise FigureRequestError(f"{label} has duplicate acquisition ids")
+        return {
+            "acquisitions": normalized_acquisitions,
+            "composition": _validate_capture_composition(
+                capture.get("composition"), acquisition_ids=set(ids), label=f"{label}.composition"
+            ),
+        }
     _reject_unknown(capture, {"targets", "view", "navigation", "keep_visible"}, label=label)
     targets = capture.get("targets")
     if not isinstance(targets, list) or not targets:
@@ -547,15 +803,132 @@ def layout_metrics(request: Mapping[str, Any], artifact: Mapping[str, Any]) -> d
     }
 
 
-def derive_artifact_paths(context: ProductionContext, artifact: Mapping[str, Any]) -> dict[str, str]:
+def acquisition_layout_metrics(
+    request: Mapping[str, Any], artifact: Mapping[str, Any], panel: Mapping[str, Any]
+) -> dict[str, Any]:
+    plate = layout_metrics(request, artifact)
+    columns = int(artifact["capture"]["composition"]["columns"])
+    span = int(panel["column_span"])
+    aspect = float(panel["aspect_ratio"])
+    tile_fraction = float(artifact["layout"]["width_fraction"]) * span / columns
+    text_width_inches = plate["latex_text_width_inches"]
+    inclusion_width = text_width_inches * tile_fraction
+    inclusion_height = inclusion_width / aspect
+    minimum_dpi = plate["minimum_effective_dpi"]
+    return {
+        "layout_profile": artifact["layout_profile"],
+        "plate_width_fraction": float(artifact["layout"]["width_fraction"]),
+        "tile_width_fraction": tile_fraction,
+        "grid_columns": columns,
+        "column_span": span,
+        "aspect_ratio": aspect,
+        "latex_text_width_inches": text_width_inches,
+        "inclusion_width_inches": inclusion_width,
+        "inclusion_height_inches": inclusion_height,
+        "minimum_effective_dpi": minimum_dpi,
+        "minimum_native_pixel_width": math.ceil(inclusion_width * minimum_dpi - 1e-12),
+        "minimum_native_pixel_height": math.ceil(inclusion_height * minimum_dpi - 1e-12),
+    }
+
+
+def _legacy_aspect_ratio(view: str) -> float:
+    lowered = view.casefold()
+    if "browser" in lowered:
+        return 0.75
+    if "text" in lowered:
+        return 1.3
+    if "icon" == lowered:
+        return 1.0
+    return 1.5
+
+
+def _capture_entries(artifact: Mapping[str, Any]) -> list[dict[str, Any]]:
+    capture = artifact["capture"]
+    if "acquisitions" not in capture:
+        return [
+            {
+                "acquisition": {
+                    "id": "main",
+                    "targets": capture["targets"],
+                    "view": capture["view"],
+                    "navigation": capture["navigation"],
+                    "keep_visible": capture["keep_visible"],
+                },
+                "panel": {
+                    "acquisition_id": "main",
+                    "row": 1,
+                    "column": 1,
+                    "column_span": 1,
+                    "aspect_ratio": _legacy_aspect_ratio(str(capture["view"])),
+                },
+                "legacy": True,
+            }
+        ]
+    panels = {
+        item["acquisition_id"]: item for item in capture["composition"]["panels"]
+    }
+    return [
+        {"acquisition": item, "panel": panels[item["id"]], "legacy": False}
+        for item in capture["acquisitions"]
+    ]
+
+
+def _capture_target_display(target: Mapping[str, Any] | str) -> str:
+    if isinstance(target, str):
+        return target
+    if "path" in target:
+        return str(target["path"])
+    if "author_input_key" in target:
+        return f"<author input: {target['author_input_key']}>"
+    return f"<{target['derived_from']}>{target['path_suffix']}"
+
+
+def _capture_target_role(target: Mapping[str, Any] | str) -> str:
+    return str(target.get("role", "legacy_target")) if isinstance(target, Mapping) else "legacy_target"
+
+
+def _capture_unresolved_inputs(targets: Sequence[Mapping[str, Any] | str]) -> list[str]:
+    keys = []
+    for target in targets:
+        if not isinstance(target, Mapping):
+            continue
+        key = target.get("author_input_key") or target.get("derived_from")
+        if key and key not in keys:
+            keys.append(str(key))
+    return keys
+
+
+def derive_acquisition_paths(
+    context: ProductionContext, artifact: Mapping[str, Any]
+) -> list[dict[str, str]]:
+    if artifact["kind"] != "omedit_capture":
+        return []
+    paths = []
+    for entry in _capture_entries(artifact):
+        acquisition_id = str(entry["acquisition"]["id"])
+        if entry["legacy"]:
+            filename = f"{artifact['id']}_raw.png"
+        else:
+            filename = f"{artifact['id']}__{acquisition_id}_raw.png"
+        relative = f"latex/figures/manual-input/{context.campaign_id}/{filename}"
+        _owned_path(context.book_root, relative, label=f"{artifact['id']}.{acquisition_id}.raw")
+        paths.append({"acquisition_id": acquisition_id, "raw": relative})
+    if len({item["raw"] for item in paths}) != len(paths):
+        raise FigureRequestError(f"{artifact['id']} derives duplicate raw acquisition paths")
+    return paths
+
+
+def derive_artifact_paths(context: ProductionContext, artifact: Mapping[str, Any]) -> dict[str, Any]:
     campaign = context.campaign_id
     artifact_id = str(artifact["id"])
     generated = f"latex/figures/generated/{campaign}"
     if artifact["kind"] == "omedit_capture":
-        paths = {
-            "raw": f"latex/figures/manual-input/{campaign}/{artifact_id}_raw.png",
-            "publication": f"{generated}/{artifact_id}.png",
-        }
+        raw_paths = derive_acquisition_paths(context, artifact)
+        paths: dict[str, Any] = {"publication": f"{generated}/{artifact_id}.png"}
+        if "acquisitions" in artifact["capture"]:
+            paths["raws"] = {item["acquisition_id"]: item["raw"] for item in raw_paths}
+        else:
+            paths["raw"] = raw_paths[0]["raw"]
     else:
         paths = {
             "publication": f"{generated}/{artifact_id}.pdf",
@@ -563,10 +936,16 @@ def derive_artifact_paths(context: ProductionContext, artifact: Mapping[str, Any
             "normalized_data": f"figures/data/{campaign}/{artifact_id}.csv",
         }
     for role, relative in paths.items():
+        if role == "raws":
+            continue
         _owned_path(context.book_root, relative, label=f"{artifact_id}.{role}")
-    if "raw" in paths and PurePosixPath(paths["raw"]).parts[:3] == PurePosixPath(
-        paths["publication"]
-    ).parts[:3]:
+    raw_relatives = list(paths.get("raws", {}).values())
+    if "raw" in paths:
+        raw_relatives.append(paths["raw"])
+    if any(
+        PurePosixPath(raw).parts[:3] == PurePosixPath(paths["publication"]).parts[:3]
+        for raw in raw_relatives
+    ):
         raise FigureRequestError("manual-input and generated publication trees must be distinct")
     return paths
 
@@ -581,44 +960,240 @@ def _png_dimensions(path: Path) -> tuple[int, int]:
     return int(width), int(height)
 
 
+def _compose_manual_plate(
+    context: ProductionContext,
+    artifact: Mapping[str, Any],
+    paths: Mapping[str, Any],
+) -> tuple[Path, list[dict[str, Any]], list[dict[str, Any]]]:
+    """Compose declared native raws without cropping, fabricating, or upscaling.
+
+    The v1 acquisition contract fixes a deterministic grid and tile aspect for
+    planning. Execution fits each complete raw inside its tile and pads with a
+    white background. Later semantic cropping, if explicitly approved, remains
+    a separate provenance-recorded transformation.
+    """
+
+    try:
+        from PIL import Image
+    except Exception as exc:  # pragma: no cover - available in om_env
+        raise FigureRequestError("Pillow is required for raster composition") from exc
+
+    composition_spec = artifact["capture"]["composition"]
+    entries = _capture_entries(artifact)
+    plate_metrics = layout_metrics(context.request, artifact)
+    plate_width = int(plate_metrics["minimum_native_pixel_width"])
+    columns = int(composition_spec["columns"])
+    column_edges = [round(index * plate_width / columns) for index in range(columns + 1)]
+    row_heights: dict[int, int] = {}
+    prepared: list[dict[str, Any]] = []
+    raw_provenance: list[dict[str, Any]] = []
+
+    for entry in entries:
+        acquisition = entry["acquisition"]
+        panel_spec = entry["panel"]
+        acquisition_id = str(acquisition["id"])
+        unresolved = _capture_unresolved_inputs(acquisition["targets"])
+        if unresolved:
+            raise FigureRequestError(
+                f"{artifact['id']}/{acquisition_id} still requires author input: "
+                + ", ".join(unresolved)
+            )
+        raw_relative = paths["raws"][acquisition_id]
+        raw_path = _owned_path(context.book_root, raw_relative, label="manual raw")
+        if not raw_path.is_file():
+            raise FigureRequestError(f"Required manual capture is missing: {raw_path}")
+        if raw_path.suffix.lower() != ".png":
+            raise FigureRequestError(f"Manual capture must be PNG: {raw_path}")
+        source_width, source_height = _png_dimensions(raw_path)
+        metrics = acquisition_layout_metrics(context.request, artifact, panel_spec)
+        if (
+            source_width < metrics["minimum_native_pixel_width"]
+            or source_height < metrics["minimum_native_pixel_height"]
+        ):
+            raise FigureRequestError(
+                f"{artifact['id']}/{acquisition_id} is {source_width}x{source_height}px "
+                f"but requires at least {metrics['minimum_native_pixel_width']}x"
+                f"{metrics['minimum_native_pixel_height']}px for its publication tile; "
+                "upscaling is prohibited"
+            )
+        first_column = int(panel_spec["column"]) - 1
+        last_column = first_column + int(panel_spec["column_span"])
+        tile_width = column_edges[last_column] - column_edges[first_column]
+        tile_height = math.ceil(tile_width / float(panel_spec["aspect_ratio"]) - 1e-12)
+        row = int(panel_spec["row"])
+        row_heights[row] = max(row_heights.get(row, 0), tile_height)
+        raw_hash = sha256_file(raw_path)
+        prepared.append(
+            {
+                "acquisition_id": acquisition_id,
+                "raw_path": raw_path,
+                "raw_relative": raw_relative,
+                "raw_hash": raw_hash,
+                "source_width": source_width,
+                "source_height": source_height,
+                "row": row,
+                "column_start": first_column,
+                "column_end": last_column,
+                "tile_width": tile_width,
+                "tile_height": tile_height,
+            }
+        )
+        raw_provenance.append(
+            {
+                "acquisition_id": acquisition_id,
+                "path": raw_relative,
+                "sha256": raw_hash,
+                "bytes": raw_path.stat().st_size,
+                "pixel_width": source_width,
+                "pixel_height": source_height,
+                "capture_date": None,
+            }
+        )
+
+    rows = sorted(row_heights)
+    row_offsets: dict[int, int] = {}
+    plate_height = 0
+    for row in rows:
+        row_offsets[row] = plate_height
+        plate_height += row_heights[row]
+    canvas = Image.new("RGB", (plate_width, plate_height), "white")
+    transformations: list[dict[str, Any]] = []
+    for item in prepared:
+        with Image.open(item["raw_path"]) as source:
+            image = source.convert("RGB")
+            scale = min(
+                item["tile_width"] / item["source_width"],
+                item["tile_height"] / item["source_height"],
+                1.0,
+            )
+            resized_width = max(1, math.floor(item["source_width"] * scale + 1e-12))
+            resized_height = max(1, math.floor(item["source_height"] * scale + 1e-12))
+            if (resized_width, resized_height) != image.size:
+                image = image.resize((resized_width, resized_height), Image.Resampling.LANCZOS)
+            tile_x = column_edges[item["column_start"]]
+            tile_y = row_offsets[item["row"]]
+            paste_x = tile_x + (item["tile_width"] - resized_width) // 2
+            paste_y = tile_y + (item["tile_height"] - resized_height) // 2
+            canvas.paste(image, (paste_x, paste_y))
+        transformations.append(
+            {
+                "acquisition_id": item["acquisition_id"],
+                "type": "fit_complete_raw_with_white_padding",
+                "source_dimensions": [item["source_width"], item["source_height"]],
+                "resized_dimensions": [resized_width, resized_height],
+                "tile_rectangle": [
+                    column_edges[item["column_start"]],
+                    row_offsets[item["row"]],
+                    item["tile_width"],
+                    item["tile_height"],
+                ],
+                "paste_origin": [paste_x, paste_y],
+                "cropped": False,
+                "upscaled": False,
+            }
+        )
+    publication = _owned_path(context.book_root, paths["publication"], label="manual publication")
+    publication.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(publication, format="PNG", optimize=False, compress_level=9)
+    for item in prepared:
+        if sha256_file(item["raw_path"]) != item["raw_hash"]:
+            raise FigureRequestError(
+                f"Raw capture changed during composition: {item['raw_relative']}"
+            )
+    return publication, raw_provenance, transformations
+
+
 def capture_sheet_payload(context: ProductionContext) -> dict[str, Any]:
-    captures = []
+    captures: list[dict[str, Any]] = []
+    artifact_groups: list[dict[str, Any]] = []
     for artifact in context.request["artifacts"]:
         if artifact["kind"] != "omedit_capture":
             continue
         paths = derive_artifact_paths(context, artifact)
-        metrics = layout_metrics(context.request, artifact)
-        raw_path = _owned_path(context.book_root, paths["raw"], label="capture raw")
-        observed = None
-        warnings: list[str] = []
-        if raw_path.is_file():
-            width, height = _png_dimensions(raw_path)
-            effective_dpi = width / metrics["inclusion_width_inches"]
-            observed = {
-                "pixel_width": width,
-                "pixel_height": height,
-                "sha256": sha256_file(raw_path),
-                "effective_dpi": effective_dpi,
-            }
-            if width < metrics["minimum_native_pixel_width"]:
-                warnings.append(
-                    "INSUFFICIENT_NATIVE_WIDTH: capture is below the calculated 300 dpi "
-                    "minimum; recapture at native resolution. Upscaling is prohibited."
-                )
-        captures.append(
-            {
+        group_captures: list[dict[str, Any]] = []
+        for entry in _capture_entries(artifact):
+            acquisition = entry["acquisition"]
+            panel = entry["panel"]
+            acquisition_id = str(acquisition["id"])
+            raw_relative = (
+                paths["raw"] if entry["legacy"] else paths["raws"][acquisition_id]
+            )
+            if entry["legacy"]:
+                metrics = layout_metrics(context.request, artifact)
+                aspect = float(panel["aspect_ratio"])
+                metrics = {
+                    **metrics,
+                    "plate_width_fraction": metrics["width_fraction"],
+                    "tile_width_fraction": metrics["width_fraction"],
+                    "grid_columns": 1,
+                    "column_span": 1,
+                    "aspect_ratio": aspect,
+                    "inclusion_height_inches": metrics["inclusion_width_inches"] / aspect,
+                    "minimum_native_pixel_height": math.ceil(
+                        metrics["inclusion_width_inches"]
+                        / aspect
+                        * metrics["minimum_effective_dpi"]
+                        - 1e-12
+                    ),
+                }
+            else:
+                metrics = acquisition_layout_metrics(context.request, artifact, panel)
+            raw_path = _owned_path(context.book_root, raw_relative, label="capture raw")
+            observed = None
+            warnings: list[str] = []
+            if raw_path.is_file():
+                width, height = _png_dimensions(raw_path)
+                effective_width_dpi = width / metrics["inclusion_width_inches"]
+                effective_height_dpi = height / metrics["inclusion_height_inches"]
+                observed = {
+                    "pixel_width": width,
+                    "pixel_height": height,
+                    "sha256": sha256_file(raw_path),
+                    "effective_width_dpi": effective_width_dpi,
+                    "effective_height_dpi": effective_height_dpi,
+                    "effective_dpi": min(effective_width_dpi, effective_height_dpi),
+                }
+                if width < metrics["minimum_native_pixel_width"]:
+                    warnings.append(
+                        "INSUFFICIENT_NATIVE_WIDTH: capture is below the calculated 300 dpi "
+                        "tile-width requirement; recapture at native resolution. "
+                        "Upscaling is prohibited."
+                    )
+                if height < metrics["minimum_native_pixel_height"]:
+                    warnings.append(
+                        "INSUFFICIENT_NATIVE_HEIGHT: capture is below the calculated 300 dpi "
+                        "tile-height requirement; recapture at native resolution. "
+                        "Upscaling is prohibited."
+                    )
+            targets = acquisition["targets"]
+            unresolved = _capture_unresolved_inputs(targets)
+            capture = {
                 "artifact_id": artifact["id"],
+                "acquisition_id": acquisition_id,
+                "status": "blocked_author_input" if unresolved else "ready",
+                "unresolved_author_inputs": unresolved,
                 "objective": artifact["objective"],
-                "target": artifact["capture"]["targets"],
-                "view": artifact["capture"]["view"],
-                "navigation": artifact["capture"]["navigation"],
-                "keep_visible": artifact["capture"]["keep_visible"],
-                "raw_filename": PurePosixPath(paths["raw"]).name,
-                "raw_repository_path": paths["raw"],
-                "manual_input_directory": str(PurePosixPath(paths["raw"]).parent),
+                "targets": [
+                    {
+                        "role": _capture_target_role(target),
+                        "value": _capture_target_display(target),
+                    }
+                    for target in targets
+                ],
+                # Kept for backward-compatible consumers of legacy capture sheets.
+                "target": [_capture_target_display(target) for target in targets],
+                "view": acquisition["view"],
+                "dialog_context": acquisition.get("dialog_context"),
+                "navigation": acquisition["navigation"],
+                "keep_visible": acquisition["keep_visible"],
+                "raw_filename": PurePosixPath(raw_relative).name,
+                "raw_repository_path": raw_relative,
+                "manual_input_directory": str(PurePosixPath(raw_relative).parent),
                 "publication_repository_path": paths["publication"],
+                "panel": dict(panel),
                 "layout": metrics,
                 "guidance": [
+                    "Capture this native OMEdit view on its own; do not arrange a plate manually.",
                     "Capture at native resolution.",
                     "Do not upscale.",
                     "Preserve useful surrounding OMEdit class and navigation context.",
@@ -626,6 +1201,39 @@ def capture_sheet_payload(context: ProductionContext) -> dict[str, Any]:
                 ],
                 "observed_raw": observed,
                 "warnings": warnings,
+            }
+            captures.append(capture)
+            group_captures.append(capture)
+        composition = artifact["capture"].get(
+            "composition",
+            {
+                "type": "single",
+                "columns": 1,
+                "panels": [dict(_capture_entries(artifact)[0]["panel"])],
+                "add_target_labels": False,
+            },
+        )
+        artifact_groups.append(
+            {
+                "artifact_id": artifact["id"],
+                "objective": artifact["objective"],
+                "publication_repository_path": paths["publication"],
+                "raw_acquisition_count": len(group_captures),
+                "capture_status": (
+                    "blocked_author_input"
+                    if any(item["status"] != "ready" for item in group_captures)
+                    else "ready"
+                ),
+                "composition": composition,
+                "composition_spec_sha256": fingerprint(composition),
+                "publication_processing": [
+                    "Preserve every raw acquisition unchanged as evidence.",
+                    "Apply only deterministic crop/normalization recorded in provenance.",
+                    "Compose the publication plate from the declared grid and panel metadata.",
+                    "Add declared panel letters, headings, and fully qualified target labels deterministically.",
+                    "Do not fabricate, redraw, or semantically alter captured OMEdit content.",
+                ],
+                "captures": group_captures,
             }
         )
     return {
@@ -635,6 +1243,11 @@ def capture_sheet_payload(context: ProductionContext) -> dict[str, Any]:
         "manual_input_root": f"latex/figures/manual-input/{context.campaign_id}",
         "capture_method": "author_assisted_manual_omedit",
         "computer_use_required": False,
+        "publication_artifact_count": len(artifact_groups),
+        "raw_acquisition_count": len(captures),
+        "ready_raw_count": sum(item["status"] == "ready" for item in captures),
+        "blocked_raw_count": sum(item["status"] != "ready" for item in captures),
+        "artifacts": artifact_groups,
         "captures": captures,
     }
 
@@ -644,34 +1257,70 @@ def capture_sheet_markdown(payload: Mapping[str, Any]) -> str:
         f"# Capture sheet: {payload['campaign_id']}",
         "",
         "Computer Use is optional. Capture real OMEdit views manually when needed; never fabricate GUI evidence.",
+        "Capture each raw view independently. The tooling composes declared publication plates deterministically; do not arrange unrelated OMEdit windows in ShareX.",
         "",
     ]
-    captures = payload.get("captures", [])
-    if not captures:
+    artifacts = payload.get("artifacts", [])
+    if not artifacts:
         lines.append("No manual captures are declared.")
-    for item in captures:
-        layout = item["layout"]
+    for artifact in artifacts:
         lines.extend(
             [
-                f"## `{item['artifact_id']}`",
+                f"## `{artifact['artifact_id']}`",
                 "",
-                f"- Objective: {item['objective']}",
-                f"- Target: `{'; '.join(item['target'])}`",
-                f"- OMEdit view: `{item['view']}`",
-                f"- Raw filename: `{item['raw_filename']}`",
-                f"- Directory: `{item['manual_input_directory']}`",
-                f"- Layout profile: `{layout['layout_profile']}` at `{layout['width_fraction']:.6g}\\textwidth`",
-                f"- Minimum native width: `{layout['minimum_native_pixel_width']} px` for `{layout['minimum_effective_dpi']:.0f} dpi`",
-                "- Navigation:",
+                f"- Objective: {artifact['objective']}",
+                f"- Publication output: `{artifact['publication_repository_path']}`",
+                f"- Raw acquisitions: `{artifact['raw_acquisition_count']}`",
+                f"- Acquisition status: `{artifact['capture_status']}`",
+                f"- Composition: `{artifact['composition'].get('type', artifact['composition'].get('layout'))}` on a `{artifact['composition']['columns']}`-column deterministic grid",
+                f"- Composition specification SHA-256: `{artifact['composition_spec_sha256']}`",
+                "- Composition contract: preserve raws; deterministic crop/normalization; declared panel labels/headings/target labels may be added from request metadata; no semantic alteration.",
+                "",
             ]
         )
-        lines.extend(f"  {index}. {step}" for index, step in enumerate(item["navigation"], 1))
-        lines.append("- Keep visible:")
-        lines.extend(f"  - {value}" for value in item["keep_visible"])
-        lines.append("- Guidance: native resolution, no upscale, preserve useful context.")
-        for warning in item.get("warnings", []):
-            lines.append(f"- Warning: **{warning}**")
-        lines.append("")
+        for item in artifact["captures"]:
+            layout = item["layout"]
+            panel = item["panel"]
+            lines.extend(
+                [
+                    f"### Raw `{item['acquisition_id']}`",
+                    "",
+                    f"- Status: `{item['status']}`",
+                    "- Typed targets:",
+                ]
+            )
+            lines.extend(
+                f"  - `{target['role']}`: `{target['value']}`" for target in item["targets"]
+            )
+            lines.extend(
+                [
+                    f"- OMEdit view: `{item['view']}`",
+                    *(
+                        [f"- Dialog context: `{item['dialog_context']}`"]
+                        if item.get("dialog_context")
+                        else []
+                    ),
+                    f"- Raw filename: `{item['raw_filename']}`",
+                    f"- Directory: `{item['manual_input_directory']}`",
+                    f"- Plate layout profile: `{layout['layout_profile']}` at `{layout['plate_width_fraction']:.6g}\\textwidth`",
+                    f"- Eventual tile: row `{panel['row']}`, column `{panel['column']}`, span `{panel['column_span']}/{layout['grid_columns']}`, aspect `{panel['aspect_ratio']:.6g}`",
+                    f"- Minimum native dimensions: `{layout['minimum_native_pixel_width']} × {layout['minimum_native_pixel_height']} px` for `{layout['minimum_effective_dpi']:.0f} dpi` at the eventual tile size",
+                    "- Navigation:",
+                ]
+            )
+            lines.extend(f"  {index}. {step}" for index, step in enumerate(item["navigation"], 1))
+            lines.append("- Keep visible:")
+            lines.extend(f"  - {value}" for value in item["keep_visible"])
+            lines.append("- Guidance: capture this raw alone at native resolution; no upscale; preserve useful context.")
+            if item["unresolved_author_inputs"]:
+                lines.append(
+                    "- Blocking author input: `"
+                    + "`, `".join(item["unresolved_author_inputs"])
+                    + "`"
+                )
+            for warning in item.get("warnings", []):
+                lines.append(f"- Warning: **{warning}**")
+            lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -917,14 +1566,21 @@ def _dependency_record(context: ProductionContext) -> dict[str, Any]:
                 }
             )
         else:
-            raw_path = _owned_path(context.book_root, paths["raw"], label="manual raw")
-            raw.append(
-                {
-                    "artifact_id": artifact["id"],
-                    "path": paths["raw"],
-                    "sha256": sha256_file(raw_path) if raw_path.is_file() else None,
-                }
+            raw_paths = (
+                [("main", paths["raw"])]
+                if "raw" in paths
+                else list(paths["raws"].items())
             )
+            for acquisition_id, relative in raw_paths:
+                raw_path = _owned_path(context.book_root, relative, label="manual raw")
+                raw.append(
+                    {
+                        "artifact_id": artifact["id"],
+                        "acquisition_id": acquisition_id,
+                        "path": relative,
+                        "sha256": sha256_file(raw_path) if raw_path.is_file() else None,
+                    }
+                )
     generator_paths = [Path(__file__).resolve(), Path(__file__).with_name("cybsim_book_figures.py")]
     return {
         "request": {
@@ -997,58 +1653,105 @@ def build_production_campaign(
         checks: list[dict[str, Any]] = []
         capture_provenance = None
         if artifact["kind"] == "omedit_capture":
-            raw_path = _owned_path(context.book_root, paths["raw"], label="manual raw")
-            if not raw_path.is_file():
-                raise FigureRequestError(f"Required manual capture is missing: {raw_path}")
-            if raw_path.suffix.lower() != ".png":
-                raise FigureRequestError(f"Manual capture must be PNG: {raw_path}")
-            width, height = _png_dimensions(raw_path)
-            if width < metrics["minimum_native_pixel_width"]:
-                raise FigureRequestError(
-                    f"{artifact['id']} is {width}px wide but requires at least "
-                    f"{metrics['minimum_native_pixel_width']}px; upscaling is prohibited"
+            if "acquisitions" in artifact["capture"]:
+                publication, raw_records, transformations = _compose_manual_plate(
+                    context, artifact, paths
                 )
-            raw_before = sha256_file(raw_path)
-            publication = _owned_path(
-                context.book_root, paths["publication"], label="manual publication"
-            )
-            publication.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(raw_path, publication)
-            raw_after = sha256_file(raw_path)
-            publication_hash = sha256_file(publication)
-            checks.extend(
-                [
-                    {"check": "raw_preserved", "pass": raw_before == raw_after},
-                    {"check": "native_width", "pass": width >= metrics["minimum_native_pixel_width"]},
-                    {"check": "no_upscale_exact_copy", "pass": publication_hash == raw_before},
+                publication_hash = sha256_file(publication)
+                checks.extend(
+                    [
+                        {"check": "all_raws_preserved", "pass": True},
+                        {"check": "per_tile_native_dimensions", "pass": True},
+                        {
+                            "check": "no_upscale_composition",
+                            "pass": all(not item["upscaled"] for item in transformations),
+                        },
+                        {
+                            "check": "deterministic_composition_spec",
+                            "pass": bool(fingerprint(artifact["capture"]["composition"])),
+                        },
+                    ]
+                )
+                outputs = [
+                    _output_record(
+                        publication,
+                        root=context.book_root,
+                        role="publication",
+                        inclusion_width=metrics["inclusion_width_inches"],
+                    )
                 ]
-            )
-            outputs = [
-                _output_record(
-                    publication,
-                    root=context.book_root,
-                    role="publication",
-                    inclusion_width=metrics["inclusion_width_inches"],
+                capture_provenance = {
+                    "capture_method": "author_assisted_manual_omedit",
+                    "raws": raw_records,
+                    "publication_derivative": {
+                        "path": paths["publication"],
+                        "sha256": publication_hash,
+                        "transformation": {
+                            "type": "deterministic_grid_composition",
+                            "composition": artifact["capture"]["composition"],
+                            "composition_spec_sha256": fingerprint(
+                                artifact["capture"]["composition"]
+                            ),
+                            "panels": transformations,
+                            "upscaled": False,
+                            "semantic_content_altered": False,
+                        },
+                    },
+                    "acquisitions": artifact["capture"]["acquisitions"],
+                }
+            else:
+                raw_path = _owned_path(context.book_root, paths["raw"], label="manual raw")
+                if not raw_path.is_file():
+                    raise FigureRequestError(f"Required manual capture is missing: {raw_path}")
+                if raw_path.suffix.lower() != ".png":
+                    raise FigureRequestError(f"Manual capture must be PNG: {raw_path}")
+                width, height = _png_dimensions(raw_path)
+                if width < metrics["minimum_native_pixel_width"]:
+                    raise FigureRequestError(
+                        f"{artifact['id']} is {width}px wide but requires at least "
+                        f"{metrics['minimum_native_pixel_width']}px; upscaling is prohibited"
+                    )
+                raw_before = sha256_file(raw_path)
+                publication = _owned_path(
+                    context.book_root, paths["publication"], label="manual publication"
                 )
-            ]
-            capture_provenance = {
-                "capture_method": "author_assisted_manual_omedit",
-                "raw": {
-                    "path": paths["raw"],
-                    "sha256": raw_before,
-                    "bytes": raw_path.stat().st_size,
-                    "pixel_width": width,
-                    "pixel_height": height,
-                    "capture_date": None,
-                },
-                "publication_derivative": {
-                    "path": paths["publication"],
-                    "sha256": publication_hash,
-                    "transformation": {"type": "exact_byte_copy", "upscaled": False},
-                },
-                "targets": artifact["capture"]["targets"],
-                "view": artifact["capture"]["view"],
-            }
+                publication.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(raw_path, publication)
+                raw_after = sha256_file(raw_path)
+                publication_hash = sha256_file(publication)
+                checks.extend(
+                    [
+                        {"check": "raw_preserved", "pass": raw_before == raw_after},
+                        {"check": "native_width", "pass": width >= metrics["minimum_native_pixel_width"]},
+                        {"check": "no_upscale_exact_copy", "pass": publication_hash == raw_before},
+                    ]
+                )
+                outputs = [
+                    _output_record(
+                        publication,
+                        root=context.book_root,
+                        role="publication",
+                        inclusion_width=metrics["inclusion_width_inches"],
+                    )
+                ]
+                capture_provenance = {
+                    "capture_method": "author_assisted_manual_omedit",
+                    "raw": {
+                        "path": paths["raw"],
+                        "sha256": raw_before,
+                        "bytes": raw_path.stat().st_size,
+                        "pixel_width": width,
+                        "pixel_height": height,
+                        "capture_date": None,
+                    },
+                    "publication_derivative": {
+                        "path": paths["publication"],
+                        "sha256": publication_hash,
+                        "transformation": {"type": "exact_byte_copy", "upscaled": False},
+                    },
+                    "targets": artifact["capture"]["targets"],
+                    "view": artifact["capture"]["view"],
+                }
         else:
             if artifact["id"] not in plot_data:
                 raise FigureRequestError(

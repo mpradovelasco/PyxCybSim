@@ -456,6 +456,254 @@ def test_prepare_capture_sheet_is_deterministic_and_calculates_exact_pixels(
     assert warning and warning[0].startswith("INSUFFICIENT_NATIVE_WIDTH")
 
 
+def test_multi_raw_capture_plan_is_deterministic_typed_and_tile_sized(
+    tmp_path: Path,
+) -> None:
+    payload = _production_payload()
+    payload["artifacts"] = [
+        {
+            "id": "region-icon-and-dialog",
+            "kind": "omedit_capture",
+            "objective": "Show native iconography and the effective specialized settings.",
+            "target": {
+                "chapter": "latex/chapters/chapter_03.tex",
+                "label": "fig:region-icon-and-dialog",
+            },
+            "capture": {
+                "acquisitions": [
+                    {
+                        "id": "icon",
+                        "targets": [{"role": "class", "path": "CybSim.Demo.Region"}],
+                        "view": "Icon",
+                        "navigation": ["Open CybSim.Demo.Region in Icon View."],
+                        "keep_visible": ["Complete native icon and connectors."],
+                    },
+                    {
+                        "id": "effective-dialog",
+                        "targets": [
+                            {"role": "declaration_class", "path": "CybSim.Demo.Region"},
+                            {"role": "carrier_class", "path": "CybSim.Demo.Model"},
+                            {"role": "instance", "path": "region"},
+                        ],
+                        "view": "Parameter Dialog",
+                        "dialog_context": "SPECIALIZED_INSTANCE_DIALOG",
+                        "navigation": ["Open CybSim.Demo.Model and edit instance region."],
+                        "keep_visible": ["Effective modifier values and class identity."],
+                    },
+                ],
+                "composition": {
+                    "layout": "grid",
+                    "columns": 2,
+                    "panels": [
+                        {
+                            "acquisition_id": "icon",
+                            "row": 1,
+                            "column": 1,
+                            "column_span": 1,
+                            "aspect_ratio": 1.0,
+                            "panel_label": "(a)",
+                        },
+                        {
+                            "acquisition_id": "effective-dialog",
+                            "row": 1,
+                            "column": 2,
+                            "column_span": 1,
+                            "aspect_ratio": 1.5,
+                            "panel_label": "(b)",
+                        },
+                    ],
+                    "add_target_labels": True,
+                },
+            },
+        }
+    ]
+    simulation_root = tmp_path / "Simulation"
+    book_root = simulation_root / "cybsim"
+    request_path = book_root / "figures" / "campaigns" / "multi-raw.json"
+    request_path.parent.mkdir(parents=True)
+    request_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    chapter = book_root / "latex" / "chapters" / "chapter_03.tex"
+    chapter.parent.mkdir(parents=True)
+    chapter.write_text("% fixture\n", encoding="utf-8")
+    context = production.create_production_context(
+        request_path,
+        pyx_root=Path(production.__file__).resolve().parents[2],
+        cybsim_root=tmp_path / "CybSim",
+        simulation_root=simulation_root,
+    )
+
+    first = production.prepare_capture_sheet(context)
+    first_bytes = context.capture_sheet_json_path.read_bytes()
+    second = production.prepare_capture_sheet(context)
+    assert context.capture_sheet_json_path.read_bytes() == first_bytes
+    assert second == first
+    assert first["publication_artifact_count"] == 1
+    assert first["raw_acquisition_count"] == 2
+    assert first["ready_raw_count"] == 2
+    by_id = {item["acquisition_id"]: item for item in first["captures"]}
+    assert by_id["icon"]["raw_filename"] == "region-icon-and-dialog__icon_raw.png"
+    assert (
+        by_id["effective-dialog"]["raw_filename"]
+        == "region-icon-and-dialog__effective-dialog_raw.png"
+    )
+    assert by_id["icon"]["layout"]["minimum_native_pixel_width"] == 626
+    assert by_id["icon"]["layout"]["minimum_native_pixel_height"] == 626
+    assert by_id["effective-dialog"]["layout"]["minimum_native_pixel_width"] == 626
+    assert by_id["effective-dialog"]["layout"]["minimum_native_pixel_height"] == 418
+    assert by_id["effective-dialog"]["dialog_context"] == "SPECIALIZED_INSTANCE_DIALOG"
+    paths = production.derive_artifact_paths(context, context.request["artifacts"][0])
+    assert set(paths["raws"]) == {"icon", "effective-dialog"}
+    assert all("/manual-input/" in f"/{value}" for value in paths["raws"].values())
+    assert "/generated/" in f"/{paths['publication']}"
+    assert len(set(paths["raws"].values())) == 2
+
+    icon_raw = context.book_root / paths["raws"]["icon"]
+    dialog_raw = context.book_root / paths["raws"]["effective-dialog"]
+    icon_raw.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (625, 700), "red").save(icon_raw)
+    Image.new("RGB", (900, 700), "blue").save(dialog_raw)
+    with pytest.raises(production.FigureRequestError, match="publication tile.*upscaling"):
+        production.build_production_campaign(context)
+    publication = context.book_root / paths["publication"]
+    assert not publication.exists()
+
+    Image.new("RGB", (900, 700), "red").save(icon_raw)
+    raw_hashes = {
+        "icon": production.sha256_file(icon_raw),
+        "effective-dialog": production.sha256_file(dialog_raw),
+    }
+    manifest = production.build_production_campaign(context)
+    composite = manifest["artifacts"][0]
+    assert composite["validation"] == "pass"
+    assert composite["capture_provenance"]["publication_derivative"]["transformation"][
+        "type"
+    ] == "deterministic_grid_composition"
+    assert all(
+        not item["upscaled"]
+        for item in composite["capture_provenance"]["publication_derivative"][
+            "transformation"
+        ]["panels"]
+    )
+    assert Image.open(publication).size == (1252, 626)
+    first_hash = production.sha256_file(publication)
+    assert production.sha256_file(icon_raw) == raw_hashes["icon"]
+    assert production.sha256_file(dialog_raw) == raw_hashes["effective-dialog"]
+    production.build_production_campaign(context)
+    assert production.sha256_file(publication) == first_hash
+
+
+def test_multi_raw_unresolved_author_input_blocks_only_its_acquisition(
+    tmp_path: Path,
+) -> None:
+    payload = _production_payload()
+    payload["artifacts"] = [
+        {
+            "id": "connection-creation",
+            "kind": "omedit_capture",
+            "objective": "Illustrate a connection in an author-owned copy.",
+            "target": {
+                "chapter": "latex/chapters/chapter_03.tex",
+                "label": "fig:connection-creation",
+            },
+            "capture": {
+                "acquisitions": [
+                    {
+                        "id": "connection-edit",
+                        "targets": [
+                            {
+                                "role": "authoritative_source_class",
+                                "path": "CybSim.Demo.MinimalFrame.MinimalModel",
+                            },
+                            {
+                                "role": "scratch_frame_class",
+                                "author_input_key": "scratch_frame_class",
+                            },
+                            {
+                                "role": "scratch_model_class",
+                                "derived_from": "scratch_frame_class",
+                                "path_suffix": ".MinimalModel",
+                            },
+                            {"role": "connector", "path": "source.outMDrug[1]"},
+                            {"role": "connector", "path": "region.inMDrug[1]"},
+                        ],
+                        "view": "Diagram — connection creation",
+                        "navigation": ["Duplicate the complete frame into the supplied scratch class."],
+                        "keep_visible": ["Connection operation and both endpoints."],
+                    }
+                ],
+                "composition": {
+                    "layout": "grid",
+                    "columns": 1,
+                    "panels": [
+                        {
+                            "acquisition_id": "connection-edit",
+                            "row": 1,
+                            "column": 1,
+                            "column_span": 1,
+                            "aspect_ratio": 1.5,
+                        }
+                    ],
+                },
+            },
+        }
+    ]
+    simulation_root = tmp_path / "Simulation"
+    request_path = (
+        simulation_root / "cybsim" / "figures" / "campaigns" / "connection.json"
+    )
+    request_path.parent.mkdir(parents=True)
+    request_path.write_text(json.dumps(payload), encoding="utf-8")
+    context = production.create_production_context(
+        request_path,
+        pyx_root=Path(production.__file__).resolve().parents[2],
+        cybsim_root=tmp_path / "CybSim",
+        simulation_root=simulation_root,
+    )
+    sheet = production.capture_sheet_payload(context)
+    assert sheet["ready_raw_count"] == 0
+    assert sheet["blocked_raw_count"] == 1
+    assert sheet["captures"][0]["status"] == "blocked_author_input"
+    assert sheet["captures"][0]["unresolved_author_inputs"] == ["scratch_frame_class"]
+
+
+def test_multi_raw_dialogs_require_explicit_context_and_typed_owner(tmp_path: Path) -> None:
+    payload = _production_payload()
+    artifact = payload["artifacts"][0]
+    artifact["capture"] = {
+        "acquisitions": [
+            {
+                "id": "dialog",
+                "targets": [{"role": "class", "path": "CybSim.Demo.Region"}],
+                "view": "Parameter Dialog",
+                "navigation": ["Open dialog."],
+                "keep_visible": ["Configuration."],
+            }
+        ],
+        "composition": {
+            "layout": "grid",
+            "columns": 1,
+            "panels": [
+                {
+                    "acquisition_id": "dialog",
+                    "row": 1,
+                    "column": 1,
+                    "column_span": 1,
+                    "aspect_ratio": 1.5,
+                }
+            ],
+        },
+    }
+    request = tmp_path / "request.json"
+    request.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="classify every dialog"):
+        production.load_figure_request(request)
+
+    artifact["capture"]["acquisitions"][0]["dialog_context"] = "SPECIALIZED_INSTANCE_DIALOG"
+    request.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="carrier_class and instance"):
+        production.load_figure_request(request)
+
+
 def test_production_build_preserves_raw_and_is_deterministic(tmp_path: Path) -> None:
     context, data = _write_production_fixture(tmp_path)
     raw_paths = {

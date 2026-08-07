@@ -33,6 +33,138 @@
         "width_fraction": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}
       }
     },
+    "captureTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role", "path"],
+          "properties": {
+            "role": {
+              "enum": [
+                "class",
+                "package",
+                "declaration_class",
+                "authoritative_source_class",
+                "carrier_class",
+                "instance",
+                "connector",
+                "result_variable",
+                "scratch_frame_class",
+                "scratch_model_class"
+              ]
+            },
+            "path": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role", "author_input_key"],
+          "properties": {
+            "role": {"enum": ["scratch_frame_class", "scratch_model_class", "instance"]},
+            "author_input_key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role", "derived_from", "path_suffix"],
+          "properties": {
+            "role": {"enum": ["scratch_model_class", "instance"]},
+            "derived_from": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+            "path_suffix": {"type": "string", "minLength": 1}
+          }
+        }
+      ]
+    },
+    "captureAcquisition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "targets", "view", "navigation", "keep_visible"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "targets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/captureTarget"}
+        },
+        "view": {"type": "string", "minLength": 1},
+        "dialog_context": {"enum": ["CLASS_DEFAULT_DIALOG", "SPECIALIZED_INSTANCE_DIALOG"]},
+        "navigation": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "keep_visible": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "compositionPanel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["acquisition_id", "row", "column", "column_span", "aspect_ratio"],
+      "properties": {
+        "acquisition_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "row": {"type": "integer", "minimum": 1},
+        "column": {"type": "integer", "minimum": 1},
+        "column_span": {"type": "integer", "minimum": 1},
+        "aspect_ratio": {"type": "number", "exclusiveMinimum": 0},
+        "panel_label": {"type": "string", "minLength": 1},
+        "heading": {"type": "string", "minLength": 1}
+      }
+    },
+    "compositionGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heading", "acquisition_ids"],
+      "properties": {
+        "heading": {"type": "string", "minLength": 1},
+        "acquisition_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}
+        }
+      }
+    },
+    "captureComposition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layout", "columns", "panels"],
+      "properties": {
+        "layout": {"const": "grid"},
+        "columns": {"type": "integer", "minimum": 1},
+        "panels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/compositionPanel"}
+        },
+        "groups": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/compositionGroup"}
+        },
+        "add_target_labels": {"type": "boolean", "default": true}
+      }
+    },
+    "legacyCapture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targets", "view", "navigation", "keep_visible"],
+      "properties": {
+        "targets": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "view": {"type": "string", "minLength": 1},
+        "navigation": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "keep_visible": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "multiRawCapture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["acquisitions", "composition"],
+      "properties": {
+        "acquisitions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/captureAcquisition"}
+        },
+        "composition": {"$ref": "#/$defs/captureComposition"}
+      }
+    },
     "common": {
       "type": "object",
       "required": ["id", "kind", "objective", "target"],
@@ -58,15 +190,10 @@
             "layout_profile": {"enum": ["source_context", "modelica_diagram", "library_browser", "single_icon"]},
             "layout": {"$ref": "#/$defs/layout"},
             "capture": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["targets", "view", "navigation", "keep_visible"],
-              "properties": {
-                "targets": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-                "view": {"type": "string", "minLength": 1},
-                "navigation": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-                "keep_visible": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
-              }
+              "oneOf": [
+                {"$ref": "#/$defs/legacyCapture"},
+                {"$ref": "#/$defs/multiRawCapture"}
+              ]
             }
           }
         }

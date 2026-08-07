@@ -203,6 +203,16 @@ values. Raw captures remain under
 no upscale is allowed. Technical validation and author review remain
 independent. Computer Use is optional and GUI content must never be fabricated.
 
+For a composite publication figure, production v1 declares several typed raw
+`acquisitions` and one deterministic grid `composition`. `prepare` groups the
+raws under the publication artifact, derives
+`<artifact>__<subview>_raw.png`, and calculates the 300-dpi minimum width and
+height for each eventual tile. Capture each OMEdit view independently; do not
+arrange a final plate manually. Dialog acquisitions must say
+`CLASS_DEFAULT_DIALOG` or `SPECIALIZED_INSTANCE_DIALOG`; the latter records the
+declaration class, carrier class, and instance path. The build preserves every
+raw, rejects upscaling, and composes a lossless plate deterministically.
+
 For scientific plots, a `flow-sim-modelica` runtime adapter supplies normalized
 display-unit data. The library writes deterministic CSV, vector PDF, and review
 PNG outputs; `--plot-data ARTIFACT_ID=CSV` is the CLI binding for existing

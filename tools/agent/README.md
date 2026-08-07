@@ -172,6 +172,31 @@ logs, and generated validation artifacts must remain under
 `notes/agent-runs/YYYY-MM-DD/` or another explicitly safe path outside
 `CYBSIM_ROOT`.
 
+## 7. Provisional CybSim book-figure pilot
+
+`cybsim_book_figures.py` is a bounded pilot CLI, not a frozen operational
+contract. It loads the book-owned
+`cybsim-book-figures-vertical-pilot` JSON specification and supports:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py audit --campaign cybsim-book-figures-vertical-pilot --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py build --campaign cybsim-book-figures-vertical-pilot --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --mat C:\path\to\MinimalModel_res.mat
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py verify --campaign cybsim-book-figures-vertical-pilot --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py report --campaign cybsim-book-figures-vertical-pilot --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
+```
+
+The scientific build uses a real MAT result or runs the live class through
+OpenModelica. The current development compiler requires
+`--evaluateStructuralParameters=all -d=evaluateAllParameters` to eliminate
+unused parameter-loader functions before C code generation; this changes no
+model parameter or simulation setting. The generated manifest keeps freshness,
+validation, and author-review state independent. Author-assisted manual OMEdit
+captures remain preserved under the book-owned manual-input tree; the build
+creates exact-byte publication derivatives and records raw/derivative hashes,
+dimensions, effective DPI, transformation metadata, and semantic-review input.
+Missing or invalid required GUI captures make the aggregate command
+non-successful even when the scientific plot passes.
+
 ## Agent reporting contract
 
 When an agent uses these tools, its final report should include:

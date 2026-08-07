@@ -1,0 +1,62 @@
+{
+  "schema_version": "cybsim-book-figure-request-v1",
+  "campaign_id": "chapter-example",
+  "description": "One manual OMEdit capture and one compact scientific plot.",
+  "artifacts": [
+    {
+      "id": "region-icon",
+      "kind": "omedit_capture",
+      "objective": "Show the reusable class that defines the placed region component.",
+      "target": {
+        "chapter": "latex/chapters/chapter_03_omedit_workflow.tex",
+        "label": "fig:ch03-region-class-icon"
+      },
+      "capture": {
+        "targets": ["CybSim.Biosystems.PBPK.Basic.cmp"],
+        "view": "Icon",
+        "navigation": [
+          "Open CybSim.UseCases.Tutorial.Foundations.MinimalFrame.MinimalModel in Diagram View.",
+          "Open the defining class of the instantiated component region."
+        ],
+        "keep_visible": ["complete icon", "class breadcrumb", "Icon View identity"]
+      }
+    },
+    {
+      "id": "minimalmodel-dynamics",
+      "kind": "scientific_plot",
+      "objective": "Compare regional concentration with the imposed administration rate.",
+      "target": {
+        "chapter": "latex/chapters/chapter_02_quick_start.tex",
+        "label": "fig:quick-results"
+      },
+      "source": {
+        "model_class": "CybSim.UseCases.Tutorial.Foundations.MinimalFrame.MinimalModel",
+        "source_paths": ["UseCases/Tutorial/Foundations/MinimalFrame.mo"]
+      },
+      "series": [
+        {
+          "id": "regional-concentration",
+          "result": "region.c[lvchems.Drug]",
+          "label": "region.c[lvchems.Drug]",
+          "display_unit": "ug/L",
+          "axis": "left",
+          "limits": [0, 1000]
+        },
+        {
+          "id": "administration-rate",
+          "result": "source.drugRate[1]",
+          "label": "source.drugRate[1]",
+          "display_unit": "ug/min",
+          "axis": "right",
+          "limits": [0, 220]
+        }
+      ],
+      "plot": {
+        "layout": "dual_y",
+        "time_label": "Time",
+        "time_unit": "min",
+        "time_scale": "linear"
+      }
+    }
+  ]
+}

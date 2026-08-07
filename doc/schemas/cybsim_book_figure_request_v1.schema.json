@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cybsim-book-figure-request-v1.schema.json",
+  "title": "CybSim book figure request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "campaign_id", "artifacts"],
+  "properties": {
+    "schema_version": {"const": "cybsim-book-figure-request-v1"},
+    "campaign_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "book_layout": {"const": "cybsim_6x9", "default": "cybsim_6x9"},
+    "description": {"type": "string", "minLength": 1},
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"oneOf": [{"$ref": "#/$defs/omeditCapture"}, {"$ref": "#/$defs/scientificPlot"}]}
+    }
+  },
+  "$defs": {
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chapter", "label"],
+      "properties": {
+        "chapter": {"type": "string", "minLength": 1, "pattern": "^(?![/\\\\]|[A-Za-z]:)(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)).+$"},
+        "label": {"type": "string", "pattern": "^fig:.+"}
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width_fraction": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}
+      }
+    },
+    "common": {
+      "type": "object",
+      "required": ["id", "kind", "objective", "target"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "objective": {"type": "string", "minLength": 1},
+        "target": {"$ref": "#/$defs/target"},
+        "layout": {"$ref": "#/$defs/layout"}
+      }
+    },
+    "omeditCapture": {
+      "allOf": [
+        {"$ref": "#/$defs/common"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "kind", "objective", "target", "capture"],
+          "properties": {
+            "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+            "kind": {"const": "omedit_capture"},
+            "objective": {"type": "string", "minLength": 1},
+            "target": {"$ref": "#/$defs/target"},
+            "layout_profile": {"enum": ["source_context", "modelica_diagram", "library_browser", "single_icon"]},
+            "layout": {"$ref": "#/$defs/layout"},
+            "capture": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["targets", "view", "navigation", "keep_visible"],
+              "properties": {
+                "targets": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+                "view": {"type": "string", "minLength": 1},
+                "navigation": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+                "keep_visible": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+              }
+            }
+          }
+        }
+      ]
+    },
+    "scientificPlot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "objective", "target", "source", "series"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "kind": {"const": "scientific_plot"},
+        "objective": {"type": "string", "minLength": 1},
+        "target": {"$ref": "#/$defs/target"},
+        "layout_profile": {"enum": ["scientific_standard", "scientific_compact"]},
+        "layout": {"$ref": "#/$defs/layout"},
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model_class"],
+          "properties": {
+            "model_class": {"type": "string", "pattern": "^[A-Za-z_]\\w*(?:\\.[A-Za-z_]\\w*)+$"},
+            "source_paths": {"type": "array", "items": {"type": "string", "minLength": 1}}
+          }
+        },
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "result", "label", "display_unit"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+              "result": {"type": "string", "minLength": 1},
+              "label": {"type": "string", "minLength": 1},
+              "display_unit": {"type": "string", "minLength": 1},
+              "axis": {"enum": ["left", "right"], "default": "left"},
+              "panel": {"type": "integer", "minimum": 1, "default": 1},
+              "scale": {"enum": ["linear", "log"], "default": "linear"},
+              "limits": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}
+            }
+          }
+        },
+        "plot": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "layout": {"enum": ["single_axis", "dual_y", "multi_panel"], "default": "single_axis"},
+            "time_result": {"type": "string", "minLength": 1},
+            "time_label": {"type": "string", "minLength": 1},
+            "time_unit": {"type": "string", "minLength": 1},
+            "time_scale": {"enum": ["linear", "log"], "default": "linear"},
+            "title": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    }
+  }
+}

@@ -10,6 +10,7 @@ from PIL import Image
 from scipy.io import savemat
 
 from tools.agent import _cybsim_book_figures as tool
+from tools.agent import _cybsim_book_figure_ops as production
 
 
 pytestmark = pytest.mark.sandbox
@@ -264,3 +265,412 @@ def test_audit_detects_stale_missing_invalid_and_restoration(tmp_path: Path) -> 
     restored = tool.verify_campaign(restored_context, update_manifest=False)
     assert restored["states"]["freshness"] == "current"
     assert restored["states"]["validation"] == "pass"
+
+
+def _production_payload() -> dict:
+    return {
+        "schema_version": production.REQUEST_SCHEMA_VERSION,
+        "campaign_id": "production-fixture",
+        "book_layout": "cybsim_6x9",
+        "description": "Minimal production request fixture.",
+        "artifacts": [
+            {
+                "id": "region-icon",
+                "kind": "omedit_capture",
+                "objective": "Show the defining reusable region class in OMEdit context.",
+                "target": {
+                    "chapter": "latex/chapters/chapter_03.tex",
+                    "label": "fig:region-icon",
+                },
+                "capture": {
+                    "targets": ["CybSim.Demo.Region"],
+                    "view": "Icon",
+                    "navigation": ["Open Demo.Model", "Open the class of instance region"],
+                    "keep_visible": ["class breadcrumb", "complete icon"],
+                },
+            },
+            {
+                "id": "base-source-context",
+                "kind": "omedit_capture",
+                "objective": "Show inherited class identity and source context.",
+                "target": {
+                    "chapter": "latex/chapters/chapter_03.tex",
+                    "label": "fig:base-source-context",
+                },
+                "capture": {
+                    "targets": ["CybSim.Demo.Base"],
+                    "view": "Text",
+                    "navigation": ["Open Demo.Model Text View", "Follow the extends reference"],
+                    "keep_visible": ["originating class identity", "inherited class identity"],
+                },
+            },
+            {
+                "id": "demo-dynamics",
+                "kind": "scientific_plot",
+                "objective": "Compare concentration and source rate on one compact time plot.",
+                "target": {
+                    "chapter": "latex/chapters/chapter_02.tex",
+                    "label": "fig:demo-dynamics",
+                },
+                "source": {
+                    "model_class": "CybSim.Demo.Model",
+                    "source_paths": ["Demo/package.mo"],
+                },
+                "series": [
+                    {
+                        "id": "concentration",
+                        "result": "region.c[1]",
+                        "label": "region.c[1]",
+                        "display_unit": "ug/L",
+                        "axis": "left",
+                        "limits": [0, 1000],
+                    },
+                    {
+                        "id": "source-rate",
+                        "result": "source.rate[1]",
+                        "label": "source.rate[1]",
+                        "display_unit": "ug/min",
+                        "axis": "right",
+                        "limits": [0, 220],
+                    },
+                ],
+                "plot": {
+                    "layout": "dual_y",
+                    "time_label": "Time",
+                    "time_unit": "min",
+                    "time_scale": "linear",
+                },
+            },
+        ],
+    }
+
+
+def _write_production_fixture(
+    tmp_path: Path,
+    *,
+    icon_width: int = 900,
+    icon_override: float | None = None,
+) -> tuple[production.ProductionContext, production.NormalizedPlotData]:
+    payload = _production_payload()
+    if icon_override is not None:
+        payload["artifacts"][0]["layout"] = {"width_fraction": icon_override}
+    simulation_root = tmp_path / "Simulation"
+    book_root = simulation_root / "cybsim"
+    request_path = book_root / "figures" / "campaigns" / "production-fixture.json"
+    request_path.parent.mkdir(parents=True)
+    request_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    for chapter in ("chapter_02.tex", "chapter_03.tex"):
+        target = book_root / "latex" / "chapters" / chapter
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("% fixture\n", encoding="utf-8")
+    cybsim_root = tmp_path / "CybSim"
+    source = cybsim_root / "Demo" / "package.mo"
+    source.parent.mkdir(parents=True)
+    source.write_text("within CybSim; package Demo end Demo;\n", encoding="utf-8")
+    pyx_root = Path(production.__file__).resolve().parents[2]
+    context = production.create_production_context(
+        request_path,
+        pyx_root=pyx_root,
+        cybsim_root=cybsim_root,
+        simulation_root=simulation_root,
+    )
+    sizes = {
+        "region-icon": (icon_width, 700),
+        "base-source-context": (1800, 900),
+    }
+    for artifact in context.request["artifacts"]:
+        if artifact["kind"] != "omedit_capture":
+            continue
+        raw = book_root / production.derive_artifact_paths(context, artifact)["raw"]
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", sizes[artifact["id"]], "white").save(raw)
+    data = production.normalize_plot_data(
+        [0.0, 5.0, 5.0, 60.0],
+        {
+            "concentration": [0.0, 959.0, 959.0, 383.0],
+            "source-rate": [200.0, 200.0, 0.0, 0.0],
+        },
+    )
+    return context, data
+
+
+def test_production_request_defaults_paths_and_self_certification_firewall(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    by_id = {item["id"]: item for item in context.request["artifacts"]}
+    assert by_id["region-icon"]["layout_profile"] == "single_icon"
+    assert by_id["region-icon"]["layout"]["width_fraction"] == pytest.approx(0.30)
+    assert by_id["base-source-context"]["layout_profile"] == "source_context"
+    assert by_id["base-source-context"]["layout"]["width_fraction"] == pytest.approx(1.0)
+    assert by_id["demo-dynamics"]["layout_profile"] == "scientific_compact"
+    icon_paths = production.derive_artifact_paths(context, by_id["region-icon"])
+    assert icon_paths == {
+        "raw": "latex/figures/manual-input/production-fixture/region-icon_raw.png",
+        "publication": "latex/figures/generated/production-fixture/region-icon.png",
+    }
+    assert "/manual-input/" in f"/{icon_paths['raw']}"
+    assert "/generated/" in f"/{icon_paths['publication']}"
+
+    payload = _production_payload()
+    payload["artifacts"][0]["capture"]["semantic_validation"] = {"state": "pass"}
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="tooling-owned"):
+        production.load_figure_request(context.request_path)
+
+    payload = _production_payload()
+    payload["artifacts"][0]["publication_path"] = "../../outside.png"
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="tooling-owned"):
+        production.load_figure_request(context.request_path)
+
+    payload = _production_payload()
+    payload["artifacts"][0]["target"]["chapter"] = "../../outside.tex"
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="normalized relative"):
+        production.load_figure_request(context.request_path)
+
+
+def test_prepare_capture_sheet_is_deterministic_and_calculates_exact_pixels(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    first = production.prepare_capture_sheet(context)
+    first_json = context.capture_sheet_json_path.read_bytes()
+    second = production.prepare_capture_sheet(context)
+    assert context.capture_sheet_json_path.read_bytes() == first_json
+    assert first == second
+    by_id = {item["artifact_id"]: item for item in first["captures"]}
+    assert by_id["region-icon"]["raw_filename"] == "region-icon_raw.png"
+    assert by_id["region-icon"]["layout"]["minimum_native_pixel_width"] == 427
+    assert by_id["base-source-context"]["layout"]["minimum_native_pixel_width"] == 1423
+    assert by_id["region-icon"]["warnings"] == []
+    assert first["computer_use_required"] is False
+
+    icon_path = context.book_root / by_id["region-icon"]["raw_repository_path"]
+    Image.new("RGB", (426, 700), "white").save(icon_path)
+    insufficient = production.capture_sheet_payload(context)
+    warning = next(
+        item for item in insufficient["captures"] if item["artifact_id"] == "region-icon"
+    )["warnings"]
+    assert warning and warning[0].startswith("INSUFFICIENT_NATIVE_WIDTH")
+
+
+def test_production_build_preserves_raw_and_is_deterministic(tmp_path: Path) -> None:
+    context, data = _write_production_fixture(tmp_path)
+    raw_paths = {
+        item["id"]: context.book_root / production.derive_artifact_paths(context, item)["raw"]
+        for item in context.request["artifacts"]
+        if item["kind"] == "omedit_capture"
+    }
+    raw_hashes = {key: production.sha256_file(value) for key, value in raw_paths.items()}
+    first = production.build_production_campaign(
+        context,
+        plot_data={"demo-dynamics": data},
+        runtime_provenance={"openmodelica_version": "OM 1", "omedit_version": "OMEdit 1"},
+    )
+    assert first["states"] == {
+        "freshness": "current",
+        "validation": "pass",
+        "review": "author_review_required",
+    }
+    assert {key: production.sha256_file(value) for key, value in raw_paths.items()} == raw_hashes
+    manual = next(item for item in first["artifacts"] if item["artifact_id"] == "region-icon")
+    assert manual["capture_provenance"]["capture_method"] == "author_assisted_manual_omedit"
+    assert manual["capture_provenance"]["publication_derivative"]["transformation"] == {
+        "type": "exact_byte_copy",
+        "upscaled": False,
+    }
+    assert manual["layout"]["layout_profile"] == "single_icon"
+    plot = next(item for item in first["artifacts"] if item["artifact_id"] == "demo-dynamics")
+    first_hashes = {item["role"]: item["sha256"] for item in plot["outputs"]}
+    normalized_path = context.book_root / plot["paths"]["normalized_data"]
+    rows = list(csv.DictReader(normalized_path.open(encoding="utf-8")))
+    assert np.all(np.diff([float(row["time"]) for row in rows]) > 0)
+
+    second = production.build_production_campaign(
+        context, plot_data={"demo-dynamics": data}
+    )
+    second_plot = next(
+        item for item in second["artifacts"] if item["artifact_id"] == "demo-dynamics"
+    )
+    assert {item["role"]: item["sha256"] for item in second_plot["outputs"]} == first_hashes
+
+
+def test_no_upscale_icon_override_and_native_threshold(tmp_path: Path) -> None:
+    context, data = _write_production_fixture(tmp_path, icon_width=511, icon_override=0.36)
+    icon = next(item for item in context.request["artifacts"] if item["id"] == "region-icon")
+    assert icon["layout_profile"] == "single_icon"
+    assert production.layout_metrics(context.request, icon)["minimum_native_pixel_width"] == 512
+    raw_path = context.book_root / production.derive_artifact_paths(context, icon)["raw"]
+    raw_hash = production.sha256_file(raw_path)
+    with pytest.raises(production.FigureRequestError, match="upscaling is prohibited"):
+        production.build_production_campaign(context, plot_data={"demo-dynamics": data})
+    assert production.sha256_file(raw_path) == raw_hash
+    publication = context.book_root / production.derive_artifact_paths(context, icon)["publication"]
+    assert not publication.exists()
+
+    Image.new("RGB", (512, 700), "white").save(raw_path)
+    manifest = production.build_production_campaign(
+        context, plot_data={"demo-dynamics": data}
+    )
+    assert manifest["states"]["validation"] == "pass"
+
+
+def test_production_audit_staleness_corruption_restoration_and_review(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    context, data = _write_production_fixture(tmp_path)
+    production.build_production_campaign(
+        context,
+        plot_data={"demo-dynamics": data},
+        runtime_provenance={"openmodelica_version": "OM 1", "omedit_version": "OMEdit 1"},
+    )
+    drift = production.audit_production_campaign(
+        context,
+        current_runtime={"openmodelica_version": "OM 2", "omedit_version": "OMEdit 2"},
+    )
+    assert drift["states"]["freshness"] == "current"
+    assert {item["code"] for item in drift["advisories"]} == {"tool_version_drift"}
+
+    context.review_evidence_path.parent.mkdir(parents=True)
+    context.review_evidence_path.write_text(
+        json.dumps(
+            {
+                "schema_version": production.REVIEW_SCHEMA_VERSION,
+                "campaign_id": context.campaign_id,
+                "decisions": [
+                    {"artifact_id": item["id"], "state": "approved"}
+                    for item in context.request["artifacts"]
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    reviewed = production.verify_production_campaign(context, update_manifest=False)
+    assert reviewed["states"] == {
+        "freshness": "current",
+        "validation": "pass",
+        "review": "approved",
+    }
+
+    original_request = context.request_path.read_bytes()
+    changed = json.loads(original_request)
+    changed["description"] = "Changed request dependency."
+    context.request_path.write_text(json.dumps(changed), encoding="utf-8")
+    changed_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    assert production.audit_production_campaign(changed_context)["states"]["freshness"] == "stale"
+    context.request_path.write_bytes(original_request)
+
+    source = context.cybsim_root / "Demo" / "package.mo"
+    original_source = source.read_bytes()
+    source.write_bytes(original_source + b"// changed\n")
+    assert production.audit_production_campaign(context)["states"]["freshness"] == "stale"
+    source.write_bytes(original_source)
+    assert production.audit_production_campaign(context)["states"]["freshness"] == "current"
+
+    original_sha256 = production.sha256_file
+
+    def generator_drift(path: Path) -> str:
+        if Path(path).name == "_cybsim_book_figure_ops.py":
+            return "0" * 64
+        return original_sha256(Path(path))
+
+    monkeypatch.setattr(production, "sha256_file", generator_drift)
+    assert production.audit_production_campaign(context)["states"]["freshness"] == "stale"
+    monkeypatch.setattr(production, "sha256_file", original_sha256)
+
+    icon = next(item for item in context.request["artifacts"] if item["id"] == "region-icon")
+    output = context.book_root / production.derive_artifact_paths(context, icon)["publication"]
+    original_output = output.read_bytes()
+    output.write_bytes(original_output + b"corrupt")
+    invalid = production.verify_production_campaign(context, update_manifest=False)
+    assert invalid["states"]["freshness"] == "stale"
+    assert invalid["states"]["validation"] == "invalid"
+    output.write_bytes(original_output)
+    assert production.verify_production_campaign(context, update_manifest=False)["states"]["validation"] == "pass"
+
+    output.unlink()
+    missing = production.audit_production_campaign(context)
+    assert missing["states"]["freshness"] == "missing"
+    assert missing["states"]["validation"] == "not_run"
+    output.write_bytes(original_output)
+    assert production.audit_production_campaign(context)["states"]["freshness"] == "current"
+
+
+def test_production_context_rejects_request_outside_book_root(tmp_path: Path) -> None:
+    request = tmp_path / "outside.json"
+    request.write_text(json.dumps(_production_payload()), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="book-owned"):
+        production.create_production_context(
+            request,
+            pyx_root=Path(production.__file__).resolve().parents[2],
+            cybsim_root=tmp_path / "CybSim",
+            simulation_root=tmp_path / "Simulation",
+        )
+
+
+def test_production_schema_and_author_example_parse() -> None:
+    pyx_root = Path(production.__file__).resolve().parents[2]
+    schema_path = pyx_root / "doc" / "schemas" / "cybsim_book_figure_request_v1.schema.json"
+    example_path = pyx_root / "doc" / "examples" / "cybsim_book_figure_request_v1.example.json"
+
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    example = production.load_figure_request(example_path)
+
+    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    assert schema["properties"]["schema_version"]["const"] == production.REQUEST_SCHEMA_VERSION
+    assert example["schema_version"] == production.REQUEST_SCHEMA_VERSION
+    assert {artifact["kind"] for artifact in example["artifacts"]} == {
+        "omedit_capture",
+        "scientific_plot",
+    }
+
+
+def test_backlog_prepopulation_emits_only_unresolved_author_fields(tmp_path: Path) -> None:
+    book_root = tmp_path / "cybsim"
+    chapter = book_root / "latex" / "chapters" / "chapter_03.tex"
+    chapter.parent.mkdir(parents=True)
+    chapter.write_text("\\label{fig:result-browser}\n\\label{fig:dynamics}\n", encoding="utf-8")
+    backlog = book_root / "source_audit" / "backlog.json"
+    backlog.parent.mkdir(parents=True)
+    backlog.write_text(
+        json.dumps(
+            {
+                "records": [
+                    {
+                        "requirement_id": "10G-FIG-013",
+                        "kind": "PLOT",
+                        "source_owner": "latex/chapters/chapter_03.tex",
+                        "label": "fig:result-browser",
+                        "caption": "Selecting variables in the result-variable browser.",
+                    },
+                    {
+                        "requirement_id": "10G-FIG-014",
+                        "kind": "PLOT",
+                        "source_owner": "latex/chapters/chapter_03.tex",
+                        "label": "fig:dynamics",
+                        "caption": "A concentration and rate time plot.",
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    package = production.prepopulate_author_decisions(backlog, book_root=book_root)
+    assert package["executable_request"] is False
+    assert package["decision_count"] == 2
+    browser, plot = package["decisions"]
+    assert browser["prepopulated"]["kind"] == "omedit_capture"
+    assert browser["live_latex"] == {"label_present": True, "line": 1}
+    assert "capture.targets" in browser["unresolved_author_fields"]
+    assert "layout_profile" not in browser["unresolved_author_fields"]
+    assert plot["prepopulated"]["kind"] == "scientific_plot"
+    assert "series" in plot["unresolved_author_fields"]
+    assert plot["unresolved_author_fields"] == ["source.model_class", "series"]
+    assert "validation" not in json.dumps(package)

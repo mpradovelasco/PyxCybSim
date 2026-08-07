@@ -65,6 +65,7 @@ Los `flow-*` no son prompts autosuficientes. Seleccionan la capa de PyxCybSim qu
 | `flow-model-*` | Capa de definición/instanciación de modelos. |
 | `flow-sim-*` | Capa de ejecución numérica. |
 | `flow-sim-modelica` | Flujo PyxCybSim de lectura/ejecución/binding con modelos externos Modelica/OpenModelica/FMU. No edita fuentes CybSim `.mo`. |
+| `flow-cybsim-book-figures` | Peticiones, hojas de captura, generación, validación e integración reproducible de figuras del libro CybSim. |
 | `flow-sweeps` | Barridos, Monte Carlo y runners. |
 | `flow-study` | API declarativa de estudios. |
 | `flow-datasets` | Exportación y construcción de datasets. |
@@ -147,6 +148,7 @@ Antes de llamar a un agente, decide en este orden:
 | Modelo declarativo `.modelspec` | `create-model-linear-spec.prompt.md` o `create-model-nonlinear-hybrid-spec.prompt.md` |
 | Modelo CybSim `.mo` existente | `cybsim-model-frmgen-review.prompt.md` |
 | Modelo CybSim `.mo` nuevo frame-based | `cybsim-model-frmgen-create.prompt.md` |
+| Figuras reproducibles del libro CybSim | `flow-cybsim-book-figures.prompt.md` + prompt Modelica, módulo o LaTeX que corresponda |
 | Baseline mínimo `.experimentspec` desde módulo | `create-experiment-spec-baseline-from-module.prompt.md` + `flow-study.prompt.md` |
 | Experimento declarativo `.experimentspec` | `create-experiment-spec.prompt.md` + flujo dominante (`flow-study`, `flow-sweeps`, `flow-datasets`, `flow-metrics-lti`, etc.) |
 | Notebook nuevo desde un módulo | `notebook-model-evaluation-from-module.prompt.md` |
@@ -166,6 +168,7 @@ Antes de llamar a un agente, decide en este orden:
 | Simulación NL | `flow-sim-nl.prompt.md` |
 | Simulación híbrida/split | `flow-sim-hybrid.prompt.md` |
 | Modelos externos Modelica/OpenModelica/FMU usados por PyxCybSim | `flow-sim-modelica.prompt.md` |
+| Figuras, capturas OMEdit y manifiestos del libro CybSim | `flow-cybsim-book-figures.prompt.md` |
 | Fuentes CybSim Modelica `.mo` | `cybsim-model-frmgen-review.prompt.md` o `cybsim-model-frmgen-create.prompt.md` |
 | Sweeps/runners | `flow-sweeps.prompt.md` |
 | Study API / `.experimentspec` | `flow-study.prompt.md`; para baseline mínimo usar además `create-experiment-spec-baseline-from-module.prompt.md`; para especificaciones más amplias usar `create-experiment-spec.prompt.md` |
@@ -290,6 +293,31 @@ Task:
 Implement <specific, already planned phase>. Only edit the files listed in the
 phase contract. Preserve external adapter boundaries and run focused tests.
 ```
+
+### 4.0.2 `flow-cybsim-book-figures.prompt.md`
+
+Úsalo cuando la tarea trate peticiones declarativas de figuras del libro
+CybSim, hojas previas de captura, ingestión de PNG reales de OMEdit, generación
+determinista de plots, manifiestos, DPI, integración LaTeX o revisión visual de
+las páginas afectadas.
+
+La petición del libro expresa intención y el manifiesto contiene evidencia
+observada. Las capturas raw se preservan, no se permite upscale ni GUI
+fabricada, Computer Use es opcional y revisión del autor no se infiere de la
+validación técnica.
+
+Composición recomendada:
+
+- con `flow-sim-modelica.prompt.md` para simulación real o adquisición de resultados;
+- con `cybsim-model-frmgen-review.prompt.md` para inspección read-only de clases, herencia o componentes;
+- con `module-extend-python.prompt.md` al ampliar el tooling;
+- con `latex-operational-local.prompt.md` para integración, build y QA visual del PDF.
+
+La guía operativa y el esquema estable están en
+`doc/cybsim_book_figure_operations.md` y
+`doc/schemas/cybsim_book_figure_request_v1.schema.json`. Un backlog Phase 10G
+es contexto de importación, no autorización para ejecutar la fase ni un prompt
+canónico efectivo.
 
 ### 4.1 `module-create-python.prompt.md`
 
@@ -1241,6 +1269,7 @@ Validation:
 | Crear baseline mínimo `.experimentspec` desde módulo | `create-experiment-spec-baseline-from-module` + `flow-study` |
 | Crear experimento declarativo | `create-experiment-spec` + flujo dominante (`flow-study`, `flow-datasets`, `flow-metrics-lti`, etc.) |
 | Planificar o implementar modelos externos Modelica/OpenModelica/FMU | `flow-sim-modelica` + `action-plan-roadmap` o `module-extend-python` si hay implementación explícita |
+| Preparar o producir figuras reproducibles del libro CybSim | `flow-cybsim-book-figures` + `flow-sim-modelica`, `cybsim-model-frmgen-review`, `module-extend-python` o `latex-operational-local` según la capa |
 | Revisar fuente CybSim Modelica frame-based | `cybsim-model-frmgen-review` |
 | Crear fuente CybSim Modelica frame-based | `cybsim-model-frmgen-create` |
 | Crear modelo LTI genérico | `module-create-python` + `flow-create-model-py` + `create-model-lti` |

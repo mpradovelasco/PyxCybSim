@@ -241,6 +241,14 @@ to audit the local Windows/MiKTeX/WinEdt tooling, validate a temporary probe, an
 
 LaTeX environment failures must not be converted into project-code changes.
 
+## CybSim book figure policy
+
+- A book-owned figure request is source intent; its generated manifest is observed execution evidence. Never hand-fill derived manifest state.
+- Preserve author-assisted manual captures unchanged and keep technical validation independent from author review.
+- Computer Use is optional. Never fabricate, reconstruct, redraw, or AI-generate GUI captures.
+- Generated figures and results must not modify CybSim Modelica source or scientific semantics.
+- Use `.github/prompts/flow-cybsim-book-figures.prompt.md` and `doc/cybsim_book_figure_operations.md` for the detailed workflow.
+
 
 ## Codex Windows sandbox and managed-escalation policy
 

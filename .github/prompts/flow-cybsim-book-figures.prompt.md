@@ -1,0 +1,94 @@
+---
+description: "Workflow guidance for preparing, generating, validating, and integrating reproducible CybSim book figures without changing CybSim scientific semantics."
+---
+
+<!-- pyxcybsim-prompt-resolution-v1 -->
+
+# Prompt resolution contract
+
+- Canonical prompt path: `.github/prompts/flow-cybsim-book-figures.prompt.md`.
+- Use this prompt for CybSim-book figure requests, capture sheets, manual OMEdit ingestion, deterministic scientific plots, figure manifests, and figure integration evidence.
+- This is a `flow-*` prompt. Combine it with an action/module prompt for tooling implementation and with the relevant Modelica or LaTeX prompt when execution crosses those boundaries.
+- Always read `.github/copilot-instructions.md` first.
+
+# Required authority
+
+Read the live files before acting:
+
+- `doc/cybsim_book_figure_operations.md`;
+- `doc/schemas/cybsim_book_figure_request_v1.schema.json`;
+- `tools/agent/cybsim_book_figures.py` and its reusable libraries;
+- the book-owned request, generated manifest, relevant chapter source, and current figure evidence;
+- `.github/prompts/latex-operational-local.prompt.md` before book build or visual PDF QA.
+
+Compose with:
+
+- `flow-sim-modelica.prompt.md` for real OpenModelica simulation or MAT/result acquisition;
+- `cybsim-model-frmgen-review.prompt.md` for read-only class, frame, inheritance, or component-source inspection;
+- `module-extend-python.prompt.md` or another normal action/module prompt when extending tooling;
+- the local LaTeX operational prompt for integration, canonical build, page rendering, and reference QA.
+
+# Operational boundary
+
+Preserve this direction:
+
+```text
+book request -> PyxCybSim tooling -> generated outputs/manifest -> LaTeX build -> author review
+```
+
+- The request is source intent; the manifest is generated evidence.
+- Do not hand-fill derived paths, hashes, DPI, provenance, freshness, validation, or review in a production request.
+- Keep `freshness`, `validation`, and `review` independent. Validation never implies approval.
+- Preserve raw manual captures unchanged under the book-owned `manual-input/<campaign>/` tree.
+- Never fabricate, redraw, reconstruct, or AI-generate OMEdit screenshots.
+- Computer Use is optional. Author-assisted real OMEdit capture is supported directly.
+- Do not change CybSim Modelica source or scientific semantics to make a figure match prose.
+- Do not write runtime outputs inside `CYBSIM_ROOT`.
+
+# Author and tooling responsibilities
+
+The author supplies only stable intent and scientifically/editorially meaningful
+choices: artifact ID, kind, objective, target label/chapter, model or class
+target, view/navigation context, intended series, and an optional profile or
+layout override.
+
+Tooling derives raw/publication/review/data/manifest paths, pixel requirements,
+effective DPI, checksums, fingerprints, and observed states. Run `prepare`
+before manual acquisition and follow its deterministic filename and native-pixel
+requirements. Never upscale a deficient capture.
+
+# Figure profiles
+
+- Use `single_icon` as a compact default near `0.30\textwidth`, with an explicit override when needed.
+- Use `source_context` to retain useful OMEdit context; do not enlarge it solely to make every source token listing-readable.
+- Prefer vector publication output for scientific plots.
+- Require raster captures to retain at least 300 effective dpi at actual LaTeX width.
+- Treat all profiles as defaults, not universal immutable rules.
+
+# Scientific plots
+
+Preserve exact normalized data, units, time semantics, event ordering, and
+result identifiers. Axis and panel intent must be explicit. Dual-y is supported
+for the validated compact two-unit case but is not the universal default.
+Regenerate twice when deterministic hashes are required.
+
+# Validation and reporting
+
+Use the canonical focused wrapper:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_cybsim_book_figures.py
+```
+
+For a concrete campaign, run applicable `prepare`, `audit`, `build`, `verify`,
+and `report` commands. Verify raw hashes, output hashes, DPI, path confinement,
+source/request/generator freshness, advisory-only tool drift, LaTeX references,
+canonical build output, and rendered affected pages. Report exact commands,
+exit codes, logs, files, states, and remaining author-review decisions.
+
+# Phase boundary
+
+A Phase 10G backlog or decision package is import context, not execution
+authorization and not a canonical Phase 10G prompt. Do not execute Phase 10G or
+prepare its effective canonical prompt unless the roadmap gate and explicit
+user request independently authorize that later task.

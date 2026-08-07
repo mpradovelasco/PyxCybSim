@@ -12,6 +12,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from tools.agent._common import find_repo_root
+from tools.agent import _cybsim_book_figure_ops as production
 from tools.agent._cybsim_book_figures import (
     CAMPAIGN_ID,
     BookFigureError,
@@ -49,14 +50,10 @@ def _resolve_campaign(value: str, *, simulation_root: Path) -> Path:
         if candidate.is_file():
             return candidate.resolve(strict=False)
         raise BookFigureError(f"Campaign JSON does not exist: {candidate.resolve(strict=False)}")
-    if value != CAMPAIGN_ID:
-        raise BookFigureError(
-            f"Campaign must be a JSON path or the pilot identifier {CAMPAIGN_ID!r}: {value!r}"
-        )
     candidates = (
-        simulation_root / "cybsim" / "figures" / "campaigns" / f"{CAMPAIGN_ID}.json",
-        simulation_root / "cybsim" / "source_audit" / f"{CAMPAIGN_ID}.json",
-        simulation_root / "cybsim" / "latex" / "figures" / "campaigns" / f"{CAMPAIGN_ID}.json",
+        simulation_root / "cybsim" / "figures" / "campaigns" / f"{value}.json",
+        simulation_root / "cybsim" / "source_audit" / f"{value}.json",
+        simulation_root / "cybsim" / "latex" / "figures" / "campaigns" / f"{value}.json",
     )
     existing = [path for path in candidates if path.is_file()]
     if len(existing) == 1:
@@ -67,19 +64,19 @@ def _resolve_campaign(value: str, *, simulation_root: Path) -> Path:
             + ", ".join(str(path) for path in existing)
         )
     raise BookFigureError(
-        "Campaign identifier was not found at a provisional pilot location; "
+        "Campaign identifier was not found at a supported book-owned location; "
         "pass --campaign with the JSON path. Checked: "
         + ", ".join(str(path) for path in candidates)
     )
 
 
-def _default_report_paths(pyx_root: Path) -> tuple[Path, Path]:
+def _default_report_paths(pyx_root: Path, campaign_id: str) -> tuple[Path, Path]:
     run_dir = (
         pyx_root
         / "notes"
         / "agent-runs"
         / dt.date.today().isoformat()
-        / CAMPAIGN_ID
+        / campaign_id
     )
     return run_dir / f"{TOOL_NAME}_summary.json", run_dir / f"{TOOL_NAME}_report.md"
 
@@ -103,16 +100,23 @@ def _status_code(summary: Mapping[str, Any]) -> int:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Provisional CybSim book reproducible-figure vertical-pilot tool. "
-            "This interface is intentionally not frozen."
+            "CybSim book figure request, capture preparation, build, and evidence tool. "
+            "The successful pilot schema remains available through its compatibility path."
         )
     )
-    parser.add_argument("command", choices=("audit", "build", "verify", "report"))
-    parser.add_argument("--campaign", required=True, help="Campaign JSON path or exact pilot identifier.")
+    parser.add_argument("command", choices=("prepare", "audit", "build", "verify", "report"))
+    parser.add_argument("--campaign", required=True, help="Book-owned request/campaign JSON path or identifier.")
     parser.add_argument("--simulation-root", required=True, help="Physical root of the Simulation books Git checkout.")
     parser.add_argument("--cybsim-root", help="Physical root of the independent CybSim library checkout.")
     parser.add_argument("--runtime-provenance", help="Transient JSON object with exact local runtime/GUI provenance.")
     parser.add_argument("--mat", help="Existing OpenModelica MAT result; build simulates when omitted.")
+    parser.add_argument(
+        "--plot-data",
+        action="append",
+        default=[],
+        metavar="ARTIFACT_ID=CSV",
+        help="Production build input: normalized display-unit CSV for one scientific artifact.",
+    )
     parser.add_argument("--work-dir", help="Transient live-simulation work directory.")
     parser.add_argument("--json-out", help="Transient machine-readable report path for the report command.")
     parser.add_argument("--markdown-out", help="Transient Markdown report path for the report command.")
@@ -124,6 +128,41 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _schema_of(path: Path) -> str | None:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BookFigureError(f"Could not inspect campaign schema {path}: {exc}") from exc
+    if not isinstance(payload, Mapping):
+        raise BookFigureError(f"Campaign JSON must be an object: {path}")
+    value = payload.get("schema_version", payload.get("schema"))
+    return str(value) if value is not None else None
+
+
+def _production_plot_data(
+    values: list[str], context: production.ProductionContext
+) -> dict[str, production.NormalizedPlotData]:
+    supplied: dict[str, Path] = {}
+    for value in values:
+        artifact_id, separator, csv_value = value.partition("=")
+        if not separator or not artifact_id or not csv_value:
+            raise BookFigureError("--plot-data must use ARTIFACT_ID=CSV")
+        if artifact_id in supplied:
+            raise BookFigureError(f"Duplicate --plot-data artifact: {artifact_id}")
+        supplied[artifact_id] = Path(csv_value).expanduser().resolve(strict=False)
+    result: dict[str, production.NormalizedPlotData] = {}
+    by_id = {item["id"]: item for item in context.request["artifacts"]}
+    for artifact_id, csv_path in supplied.items():
+        artifact = by_id.get(artifact_id)
+        if artifact is None or artifact["kind"] != "scientific_plot":
+            raise BookFigureError(f"--plot-data does not name a scientific artifact: {artifact_id}")
+        try:
+            result[artifact_id] = production.read_normalized_csv(csv_path, artifact)
+        except production.FigureRequestError as exc:
+            raise BookFigureError(str(exc)) from exc
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
@@ -132,6 +171,61 @@ def main(argv: list[str] | None = None) -> int:
         campaign_path = _resolve_campaign(args.campaign, simulation_root=simulation_root)
         cybsim_root = resolve_cybsim_root(pyx_root, explicit=args.cybsim_root)
         runtime = _load_json_object(args.runtime_provenance)
+        schema = _schema_of(campaign_path)
+        if schema == production.REQUEST_SCHEMA_VERSION:
+            try:
+                production_context = production.create_production_context(
+                    campaign_path,
+                    pyx_root=pyx_root,
+                    cybsim_root=cybsim_root,
+                    simulation_root=simulation_root,
+                )
+                if args.command == "prepare":
+                    sheet = production.prepare_capture_sheet(production_context)
+                    print(f"CAMPAIGN_ID={production_context.campaign_id}")
+                    print(f"CAPTURE_SHEET_JSON={production_context.capture_sheet_json_path}")
+                    print(f"CAPTURE_SHEET_MARKDOWN={production_context.capture_sheet_markdown_path}")
+                    print(f"MANUAL_CAPTURE_COUNT={len(sheet['captures'])}")
+                    return 0
+                if args.command == "build":
+                    summary = production.build_production_campaign(
+                        production_context,
+                        plot_data=_production_plot_data(args.plot_data, production_context),
+                        runtime_provenance=runtime,
+                    )
+                elif args.command == "audit":
+                    summary = production.audit_production_campaign(
+                        production_context, current_runtime=runtime
+                    )
+                elif args.command == "verify":
+                    summary = production.verify_production_campaign(
+                        production_context,
+                        current_runtime=runtime,
+                        update_manifest=not args.no_update_manifest,
+                    )
+                else:
+                    default_json, default_markdown = _default_report_paths(
+                        pyx_root, production_context.campaign_id
+                    )
+                    json_path = Path(args.json_out).expanduser().resolve(strict=False) if args.json_out else default_json
+                    markdown_path = Path(args.markdown_out).expanduser().resolve(strict=False) if args.markdown_out else default_markdown
+                    summary = production.write_production_report(
+                        production_context,
+                        json_path=json_path,
+                        markdown_path=markdown_path,
+                        current_runtime=runtime,
+                    )
+                    print(f"JSON_REPORT={json_path}")
+                    print(f"MARKDOWN_REPORT={markdown_path}")
+                _emit(summary, manifest_path=production_context.manifest_path)
+                return _status_code(summary)
+            except production.FigureRequestError as exc:
+                raise BookFigureError(str(exc)) from exc
+        if args.command == "prepare":
+            raise BookFigureError(
+                "prepare requires a production request with schema_version "
+                f"{production.REQUEST_SCHEMA_VERSION!r}; the pilot remains audit/build/verify/report compatible"
+            )
         context = create_context(
             campaign_path,
             pyx_root=pyx_root,
@@ -159,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
                 update_manifest=not args.no_update_manifest,
             )
         else:
-            default_json, default_markdown = _default_report_paths(pyx_root)
+            default_json, default_markdown = _default_report_paths(pyx_root, CAMPAIGN_ID)
             json_path = Path(args.json_out).expanduser().resolve(strict=False) if args.json_out else default_json
             markdown_path = Path(args.markdown_out).expanduser().resolve(strict=False) if args.markdown_out else default_markdown
             summary = write_report(

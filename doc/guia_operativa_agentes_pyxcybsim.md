@@ -741,6 +741,38 @@ Para fingerprints numéricos o comparación antes/después, usar `cybsim_validat
 
 Al crear o modificar un icono o diagrama Modelica, inventariar todos los conectores visibles y condicionales antes de aceptar la geometría. Reservar posiciones no solapadas también para los conectores que puedan habilitarse después; separarlos con claridad y distribuirlos regularmente o según su significado, sin imponer una plantilla universal de coordenadas. Comprobar tanto la extensión ordinaria como una instancia ampliada y distinguir la geometría de clase (`Icon`, `Diagram`, `iconTransformation`) de la escala y orientación de una instancia (`Placement(transformation(extent=...))`). Revisar etiquetas, extremos de las líneas y posibles solapamientos bajo todas las configuraciones condicionales relevantes. La mera existencia estática de un conector o de una `Line(...)` no demuestra legibilidad: cuando la puerta lo exija, la aceptación visual sigue requiriendo revisión manual en OMEdit.
 
+### 16.4.2 Preparar y producir figuras del libro CybSim
+
+Usar `.github/prompts/flow-cybsim-book-figures.prompt.md` y
+`doc/cybsim_book_figure_operations.md`. La petición declarativa pertenece al
+libro y expresa intención; el manifiesto es evidencia generada y no se rellena
+a mano.
+
+Antes de pedir capturas OMEdit, generar la hoja determinista:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py prepare `
+  --campaign <request-id-or-json> `
+  --simulation-root C:\path\to\Simulation `
+  --cybsim-root C:\path\to\CybSim
+```
+
+La hoja calcula nombre y directorio raw, perfil, ancho LaTeX y píxeles nativos
+mínimos para 300 dpi. Las capturas manuales reales se conservan sin modificar
+en `latex/figures/manual-input/<campaign>/`; no se permite upscale ni contenido
+GUI fabricado. Computer Use es opcional, no un requisito del flujo.
+
+Para ejecución y evidencia usar, según corresponda, `audit`, `build`, `verify`
+y `report`. Las gráficas con runtime real se componen con
+`flow-sim-modelica.prompt.md`; la integración y el build del libro se componen
+con `latex-operational-local.prompt.md`. Frescura, validación técnica y revisión
+del autor permanecen estados independientes.
+
+El backlog Phase 10G se importa para prepopular un paquete compacto de
+decisiones no resueltas. No se pide al autor rellenar 54 esquemas completos y
+no se considera ejecutable hasta aplicar decisiones, emitir una petición v1 y
+generar la hoja de captura.
+
 ### 16.5 Cierre de sesión larga
 
 Usar un prompt `session-*` y guardar un resumen bajo:

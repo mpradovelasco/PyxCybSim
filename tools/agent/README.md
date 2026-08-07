@@ -172,11 +172,43 @@ logs, and generated validation artifacts must remain under
 `notes/agent-runs/YYYY-MM-DD/` or another explicitly safe path outside
 `CYBSIM_ROOT`.
 
-## 7. Provisional CybSim book-figure pilot
+## 7. CybSim book figure operations
 
-`cybsim_book_figures.py` is a bounded pilot CLI, not a frozen operational
-contract. It loads the book-owned
-`cybsim-book-figures-vertical-pilot` JSON specification and supports:
+`cybsim_book_figures.py` provides the stable
+`cybsim-book-figure-request-v1` workflow and an explicit compatibility path for
+the successful `cybsim-book-figure-campaign-pilot-v0` campaign. Detailed
+contracts, profiles, derived paths, review separation, and the capture protocol
+are documented in `doc/cybsim_book_figure_operations.md`.
+
+Generate the deterministic pre-capture sheet before requesting manual OMEdit
+views:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py prepare --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
+```
+
+Production requests then use the same evidence verbs:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py audit --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py build --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --plot-data <artifact>=<normalized.csv>
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py verify --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py report --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
+```
+
+The request never supplies output paths, pixel thresholds, checksums,
+provenance versions, freshness, validation, or review. Tooling derives those
+values. Raw captures remain under
+`latex/figures/manual-input/<campaign>/`; publication outputs are separate and
+no upscale is allowed. Technical validation and author review remain
+independent. Computer Use is optional and GUI content must never be fabricated.
+
+For scientific plots, a `flow-sim-modelica` runtime adapter supplies normalized
+display-unit data. The library writes deterministic CSV, vector PDF, and review
+PNG outputs; `--plot-data ARTIFACT_ID=CSV` is the CLI binding for existing
+normalized runtime evidence.
+
+The original pilot remains runnable without migration:
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py audit --campaign cybsim-book-figures-vertical-pilot --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
@@ -185,8 +217,8 @@ conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.p
 conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py report --campaign cybsim-book-figures-vertical-pilot --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
 ```
 
-The scientific build uses a real MAT result or runs the live class through
-OpenModelica. The current development compiler requires
+The compatibility scientific build uses a real MAT result or runs the live
+class through OpenModelica. The current development compiler requires
 `--evaluateStructuralParameters=all -d=evaluateAllParameters` to eliminate
 unused parameter-loader functions before C code generation; this changes no
 model parameter or simulation setting. The generated manifest keeps freshness,

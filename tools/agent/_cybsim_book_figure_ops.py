@@ -80,6 +80,7 @@ LAYOUT_PROFILES: dict[str, dict[str, Any]] = {
 }
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+_ACQUISITION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 _MODEL_NAME_RE = re.compile(r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$")
 _BANNED_AUTHOR_KEYS = frozenset(
     {
@@ -220,6 +221,13 @@ def _validate_slug(value: Any, *, label: str) -> str:
     return result
 
 
+def _validate_acquisition_id(value: Any, *, label: str) -> str:
+    result = _require_nonempty_string(value, label=label)
+    if not _ACQUISITION_ID_RE.fullmatch(result):
+        raise FigureRequestError(f"{label} must match {_ACQUISITION_ID_RE.pattern!r}")
+    return result
+
+
 def _validate_relative_path(value: Any, *, label: str) -> str:
     result = _require_nonempty_string(value, label=label).replace("\\", "/")
     pure = PurePosixPath(result)
@@ -356,7 +364,9 @@ def _validate_capture_acquisition(value: Any, *, label: str) -> dict[str, Any]:
         {"id", "targets", "view", "dialog_context", "navigation", "keep_visible"},
         label=label,
     )
-    acquisition_id = _validate_slug(acquisition.get("id"), label=f"{label}.id")
+    acquisition_id = _validate_acquisition_id(
+        acquisition.get("id"), label=f"{label}.id"
+    )
     targets = acquisition.get("targets")
     if not isinstance(targets, list) or not targets:
         raise FigureRequestError(f"{label}.targets must be a non-empty list")
@@ -417,7 +427,20 @@ def _validate_capture_composition(
     composition = _require_mapping(value, label=label)
     _reject_unknown(
         composition,
-        {"layout", "columns", "panels", "groups", "add_target_labels"},
+        {
+            "layout",
+            "columns",
+            "panels",
+            "groups",
+            "add_target_labels",
+            "render_annotations",
+            "row_alignment",
+            "column_gap_fraction",
+            "panel_annotation_font_fraction",
+            "trim_top_fraction",
+            "grayscale_review",
+            "verify_modelica_identities",
+        },
         label=label,
     )
     if composition.get("layout") != "grid":
@@ -447,7 +470,7 @@ def _validate_capture_composition(
             },
             label=panel_label,
         )
-        acquisition_id = _validate_slug(
+        acquisition_id = _validate_acquisition_id(
             panel.get("acquisition_id"), label=f"{panel_label}.acquisition_id"
         )
         row = panel.get("row")
@@ -499,7 +522,9 @@ def _validate_capture_composition(
         if not isinstance(ids, list) or not ids:
             raise FigureRequestError(f"{group_label}.acquisition_ids must be non-empty")
         normalized_ids = [
-            _validate_slug(item, label=f"{group_label}.acquisition_ids[{item_index}]")
+            _validate_acquisition_id(
+                item, label=f"{group_label}.acquisition_ids[{item_index}]"
+            )
             for item_index, item in enumerate(ids)
         ]
         if not set(normalized_ids).issubset(acquisition_ids):
@@ -515,12 +540,58 @@ def _validate_capture_composition(
                 "acquisition_ids": normalized_ids,
             }
         )
+    row_alignment = composition.get("row_alignment", "declared")
+    if row_alignment not in {"declared", "left", "center", "right"}:
+        raise FigureRequestError(
+            f"{label}.row_alignment must be declared, left, center, or right"
+        )
+    column_gap_fraction = composition.get("column_gap_fraction", 0.0)
+    if (
+        isinstance(column_gap_fraction, bool)
+        or not isinstance(column_gap_fraction, (int, float))
+        or not math.isfinite(float(column_gap_fraction))
+        or not 0 <= float(column_gap_fraction) < 0.5
+    ):
+        raise FigureRequestError(
+            f"{label}.column_gap_fraction must be finite and in [0, 0.5)"
+        )
+    trim_top_fraction = composition.get("trim_top_fraction", 0.0)
+    if (
+        isinstance(trim_top_fraction, bool)
+        or not isinstance(trim_top_fraction, (int, float))
+        or not math.isfinite(float(trim_top_fraction))
+        or not 0 <= float(trim_top_fraction) < 0.2
+    ):
+        raise FigureRequestError(
+            f"{label}.trim_top_fraction must be finite and in [0, 0.2)"
+        )
+    panel_annotation_font_fraction = composition.get(
+        "panel_annotation_font_fraction", 0.085
+    )
+    if (
+        isinstance(panel_annotation_font_fraction, bool)
+        or not isinstance(panel_annotation_font_fraction, (int, float))
+        or not math.isfinite(float(panel_annotation_font_fraction))
+        or not 0.01 <= float(panel_annotation_font_fraction) <= 0.2
+    ):
+        raise FigureRequestError(
+            f"{label}.panel_annotation_font_fraction must be finite and in [0.01, 0.2]"
+        )
     return {
         "layout": "grid",
         "columns": columns,
         "panels": normalized_panels,
         "groups": normalized_groups,
         "add_target_labels": bool(composition.get("add_target_labels", True)),
+        "render_annotations": bool(composition.get("render_annotations", False)),
+        "row_alignment": str(row_alignment),
+        "column_gap_fraction": float(column_gap_fraction),
+        "panel_annotation_font_fraction": float(panel_annotation_font_fraction),
+        "trim_top_fraction": float(trim_top_fraction),
+        "grayscale_review": bool(composition.get("grayscale_review", False)),
+        "verify_modelica_identities": bool(
+            composition.get("verify_modelica_identities", False)
+        ),
     }
 
 
@@ -724,6 +795,7 @@ def load_figure_request(path: str | os.PathLike[str]) -> dict[str, Any]:
                 "source",
                 "series",
                 "plot",
+                "editorial_handoff",
             },
             label=label,
         )
@@ -749,8 +821,20 @@ def load_figure_request(path: str | os.PathLike[str]) -> dict[str, Any]:
             if any(key in artifact for key in ("source", "series", "plot")):
                 raise FigureRequestError(f"{label} mixes OMEdit and scientific fields")
             item["capture"] = _validate_capture(artifact.get("capture"), label=f"{label}.capture")
+            if "editorial_handoff" in artifact:
+                editorial_handoff = artifact["editorial_handoff"]
+                if not isinstance(editorial_handoff, list) or not editorial_handoff:
+                    raise FigureRequestError(
+                        f"{label}.editorial_handoff must be a non-empty list"
+                    )
+                item["editorial_handoff"] = [
+                    _require_nonempty_string(
+                        note, label=f"{label}.editorial_handoff[{note_index}]"
+                    )
+                    for note_index, note in enumerate(editorial_handoff)
+                ]
         else:
-            if "capture" in artifact:
+            if "capture" in artifact or "editorial_handoff" in artifact:
                 raise FigureRequestError(f"{label} mixes scientific and OMEdit fields")
             item.update({key: artifact.get(key) for key in ("source", "series", "plot")})
             _validate_scientific(item, label=label)
@@ -898,6 +982,223 @@ def _capture_unresolved_inputs(targets: Sequence[Mapping[str, Any] | str]) -> li
     return keys
 
 
+def _capture_modelica_identities(
+    context: ProductionContext, artifact: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """Verify requested CybSim declarations and nested instances against live source."""
+
+    records: list[dict[str, Any]] = []
+    declaration_kinds = (
+        "package|model|block|class|record|connector|function|type|operator"
+    )
+
+    def resolve_declaration(target_path: str) -> dict[str, Any]:
+        if not target_path.startswith("CybSim."):
+            raise FigureRequestError(
+                f"Modelica identity must be rooted at CybSim: {target_path}"
+            )
+        parts = target_path.split(".")[1:]
+        source_path = context.cybsim_root.joinpath(*parts, "package.mo")
+        if not source_path.is_file():
+            source_path = Path()
+            for count in range(len(parts), 0, -1):
+                candidate = context.cybsim_root.joinpath(*parts[:count]).with_suffix(
+                    ".mo"
+                )
+                if candidate.is_file():
+                    source_path = candidate
+                    break
+        if not source_path.is_file():
+            raise FigureRequestError(
+                f"Could not resolve live CybSim source for {target_path}"
+            )
+        source_path = source_path.resolve(strict=True)
+        try:
+            relative = source_path.relative_to(context.cybsim_root)
+        except ValueError as exc:
+            raise FigureRequestError(
+                f"Resolved CybSim source escapes the live root: {source_path}"
+            ) from exc
+        text = source_path.read_text(encoding="utf-8")
+        leaf = re.escape(parts[-1])
+        match = re.search(
+            rf"(?m)^[ \t]*(?:(?:encapsulated|partial|replaceable)[ \t]+)*"
+            rf"(?P<kind>{declaration_kinds})[ \t]+{leaf}\b",
+            text,
+        )
+        if match is None:
+            raise FigureRequestError(
+                f"Live CybSim source {relative} does not declare {target_path}"
+            )
+        return {
+            "target_path": target_path,
+            "source_path": source_path,
+            "relative_path": str(relative).replace("\\", "/"),
+            "source_sha256": sha256_file(source_path),
+            "text": text,
+            "match": match,
+            "declaration_line": text.count("\n", 0, match.start()) + 1,
+            "restriction": match.group("kind"),
+        }
+
+    def resolve_instance(
+        *, acquisition_id: str, target_path: str, carrier_path: str,
+        declaration_paths: set[str],
+    ) -> dict[str, Any]:
+        current_path = carrier_path
+        chain = []
+        for component in target_path.split("."):
+            current = resolve_declaration(current_path)
+            leaf = re.escape(current_path.rsplit(".", 1)[-1])
+            end_match = re.search(
+                rf"(?m)^[ \t]*end[ \t]+{leaf}[ \t]*;",
+                current["text"][current["match"].end() :],
+            )
+            if end_match is None:
+                raise FigureRequestError(
+                    f"Could not delimit live Modelica class body for {current_path}"
+                )
+            body_start = current["match"].end()
+            body_end = body_start + end_match.start()
+            body = current["text"][body_start:body_end]
+            component_match = re.search(
+                rf"(?m)^[ \t]*(?:(?:final|inner|outer|replaceable|redeclare|"
+                rf"parameter|constant|input|output|discrete|flow|stream)[ \t]+)*"
+                rf"(?P<type>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)[ \t]+"
+                rf"{re.escape(component)}\b",
+                body,
+            )
+            if component_match is None:
+                raise FigureRequestError(
+                    f"Live CybSim carrier {current_path} does not declare instance component "
+                    f"{component!r} from {target_path!r}"
+                )
+            declared_type = component_match.group("type")
+            if declared_type.startswith("CybSim."):
+                candidate_paths = [declared_type]
+            else:
+                local_path = f"{current_path.rsplit('.', 1)[0]}.{declared_type}"
+                root_path = f"CybSim.{declared_type}"
+                candidate_paths = (
+                    [root_path, local_path]
+                    if "." in declared_type
+                    else [local_path, root_path]
+                )
+            declared = None
+            for declared_path in dict.fromkeys(candidate_paths):
+                try:
+                    declared = resolve_declaration(declared_path)
+                    break
+                except FigureRequestError:
+                    continue
+            if declared is None:
+                raise FigureRequestError(
+                    f"Could not resolve declared Modelica type {declared_type!r} "
+                    f"for {current_path}.{component} against {candidate_paths}"
+                )
+            component_offset = body_start + component_match.start()
+            chain.append(
+                {
+                    "component": component,
+                    "carrier_path": current_path,
+                    "declared_type_path": declared_path,
+                    "source_path": current["relative_path"],
+                    "source_sha256": current["source_sha256"],
+                    "declaration_line": current["text"].count(
+                        "\n", 0, component_offset
+                    )
+                    + 1,
+                }
+            )
+            current_path = declared["target_path"]
+        if declaration_paths and current_path not in declaration_paths:
+            raise FigureRequestError(
+                f"Effective instance {carrier_path}.{target_path} resolves to "
+                f"{current_path}, not one of {sorted(declaration_paths)}"
+            )
+        final = chain[-1]
+        return {
+            "acquisition_id": acquisition_id,
+            "target_role": "instance",
+            "target_path": target_path,
+            "carrier_path": carrier_path,
+            "effective_instance_path": f"{carrier_path}.{target_path}",
+            "resolved_declaration_path": current_path,
+            "source_path": final["source_path"],
+            "source_sha256": final["source_sha256"],
+            "declaration_line": final["declaration_line"],
+            "restriction": "component",
+            "resolution_chain": chain,
+            "verification": "static_live_source_exact_instance_chain",
+        }
+
+    for entry in _capture_entries(artifact):
+        acquisition = entry["acquisition"]
+        declaration_paths = {
+            str(target["path"])
+            for target in acquisition["targets"]
+            if isinstance(target, Mapping)
+            and target.get("role") == "declaration_class"
+            and "path" in target
+        }
+        carrier_paths = [
+            str(target["path"])
+            for target in acquisition["targets"]
+            if isinstance(target, Mapping)
+            and target.get("role") == "carrier_class"
+            and "path" in target
+        ]
+        for target in acquisition["targets"]:
+            if not isinstance(target, Mapping) or "path" not in target:
+                continue
+            role = str(target.get("role", ""))
+            target_path = str(target["path"])
+            if role == "instance":
+                if len(carrier_paths) != 1:
+                    raise FigureRequestError(
+                        f"{artifact['id']}.{acquisition['id']} instance verification "
+                        "requires exactly one carrier_class target"
+                    )
+                records.append(
+                    resolve_instance(
+                        acquisition_id=str(acquisition["id"]),
+                        target_path=target_path,
+                        carrier_path=carrier_paths[0],
+                        declaration_paths=declaration_paths,
+                    )
+                )
+                continue
+            if role not in {
+                "class",
+                "package",
+                "declaration_class",
+                "authoritative_source_class",
+                "carrier_class",
+            }:
+                continue
+            if not target_path.startswith("CybSim."):
+                continue
+            resolved = resolve_declaration(target_path)
+            restriction = resolved["restriction"]
+            if role == "package" and restriction != "package":
+                raise FigureRequestError(
+                    f"{target_path} is requested as package but declares {restriction}"
+                )
+            records.append(
+                {
+                    "acquisition_id": acquisition["id"],
+                    "target_role": role,
+                    "target_path": target_path,
+                    "source_path": resolved["relative_path"],
+                    "source_sha256": resolved["source_sha256"],
+                    "declaration_line": resolved["declaration_line"],
+                    "restriction": restriction,
+                    "verification": "static_live_source_exact_declaration",
+                }
+            )
+    return records
+
+
 def derive_acquisition_paths(
     context: ProductionContext, artifact: Mapping[str, Any]
 ) -> list[dict[str, str]]:
@@ -927,6 +1228,8 @@ def derive_artifact_paths(context: ProductionContext, artifact: Mapping[str, Any
         paths: dict[str, Any] = {"publication": f"{generated}/{artifact_id}.png"}
         if "acquisitions" in artifact["capture"]:
             paths["raws"] = {item["acquisition_id"]: item["raw"] for item in raw_paths}
+            if artifact["capture"]["composition"].get("grayscale_review", False):
+                paths["review"] = f"{generated}/{artifact_id}_review.png"
         else:
             paths["raw"] = raw_paths[0]["raw"]
     else:
@@ -965,16 +1268,15 @@ def _compose_manual_plate(
     artifact: Mapping[str, Any],
     paths: Mapping[str, Any],
 ) -> tuple[Path, list[dict[str, Any]], list[dict[str, Any]]]:
-    """Compose declared native raws without cropping, fabricating, or upscaling.
+    """Compose declared native raws without fabricating or upscaling.
 
-    The v1 acquisition contract fixes a deterministic grid and tile aspect for
-    planning. Execution fits each complete raw inside its tile and pads with a
-    white background. Later semantic cropping, if explicitly approved, remains
-    a separate provenance-recorded transformation.
+    The optional top trim removes only explicitly declared OMEdit chrome.  Raw
+    evidence remains byte-identical and every derived crop, fit, row shift, gap,
+    and annotation is recorded in the returned provenance.
     """
 
     try:
-        from PIL import Image
+        from PIL import Image, ImageDraw, ImageFont
     except Exception as exc:  # pragma: no cover - available in om_env
         raise FigureRequestError("Pillow is required for raster composition") from exc
 
@@ -984,6 +1286,12 @@ def _compose_manual_plate(
     plate_width = int(plate_metrics["minimum_native_pixel_width"])
     columns = int(composition_spec["columns"])
     column_edges = [round(index * plate_width / columns) for index in range(columns + 1)]
+    nominal_column_width = plate_width / columns
+    column_gap = round(
+        nominal_column_width * float(composition_spec.get("column_gap_fraction", 0.0))
+    )
+    trim_top_fraction = float(composition_spec.get("trim_top_fraction", 0.0))
+    render_annotations = bool(composition_spec.get("render_annotations", False))
     row_heights: dict[int, int] = {}
     prepared: list[dict[str, Any]] = []
     raw_provenance: list[dict[str, Any]] = []
@@ -1005,20 +1313,32 @@ def _compose_manual_plate(
         if raw_path.suffix.lower() != ".png":
             raise FigureRequestError(f"Manual capture must be PNG: {raw_path}")
         source_width, source_height = _png_dimensions(raw_path)
+        crop_top = math.floor(source_height * trim_top_fraction + 1e-12)
+        content_height = source_height - crop_top
+        if content_height < 1:
+            raise FigureRequestError(
+                f"{artifact['id']}/{acquisition_id} top trim removes the complete raw"
+            )
         metrics = acquisition_layout_metrics(context.request, artifact, panel_spec)
         if (
             source_width < metrics["minimum_native_pixel_width"]
-            or source_height < metrics["minimum_native_pixel_height"]
+            or content_height < metrics["minimum_native_pixel_height"]
         ):
             raise FigureRequestError(
-                f"{artifact['id']}/{acquisition_id} is {source_width}x{source_height}px "
+                f"{artifact['id']}/{acquisition_id} has {source_width}x{content_height}px "
+                "of declared publication content "
                 f"but requires at least {metrics['minimum_native_pixel_width']}x"
                 f"{metrics['minimum_native_pixel_height']}px for its publication tile; "
                 "upscaling is prohibited"
             )
         first_column = int(panel_spec["column"]) - 1
         last_column = first_column + int(panel_spec["column_span"])
-        tile_width = column_edges[last_column] - column_edges[first_column]
+        nominal_tile_width = column_edges[last_column] - column_edges[first_column]
+        tile_width = nominal_tile_width - column_gap
+        if tile_width < 1:
+            raise FigureRequestError(
+                f"{artifact['id']}/{acquisition_id} column gap leaves no tile width"
+            )
         tile_height = math.ceil(tile_width / float(panel_spec["aspect_ratio"]) - 1e-12)
         row = int(panel_spec["row"])
         row_heights[row] = max(row_heights.get(row, 0), tile_height)
@@ -1031,11 +1351,16 @@ def _compose_manual_plate(
                 "raw_hash": raw_hash,
                 "source_width": source_width,
                 "source_height": source_height,
+                "crop_top": crop_top,
+                "content_height": content_height,
                 "row": row,
                 "column_start": first_column,
                 "column_end": last_column,
+                "declared_x": column_edges[first_column] + column_gap // 2,
                 "tile_width": tile_width,
                 "tile_height": tile_height,
+                "panel": panel_spec,
+                "targets": acquisition["targets"],
             }
         )
         raw_provenance.append(
@@ -1051,50 +1376,200 @@ def _compose_manual_plate(
         )
 
     rows = sorted(row_heights)
+    row_alignment = str(composition_spec.get("row_alignment", "declared"))
+    row_shifts: dict[int, int] = {}
+    row_bounds: dict[int, tuple[int, int]] = {}
+    for row in rows:
+        row_items = [item for item in prepared if item["row"] == row]
+        left = min(item["declared_x"] for item in row_items)
+        right = max(item["declared_x"] + item["tile_width"] for item in row_items)
+        width = right - left
+        if row_alignment == "left":
+            target_left = column_gap // 2
+        elif row_alignment == "center":
+            target_left = (plate_width - width) // 2
+        elif row_alignment == "right":
+            target_left = plate_width - width - (column_gap - column_gap // 2)
+        else:
+            target_left = left
+        row_shifts[row] = target_left - left
+        row_bounds[row] = (target_left, target_left + width)
+
+    group_by_id = {
+        acquisition_id: str(group["heading"])
+        for group in composition_spec.get("groups", [])
+        for acquisition_id in group["acquisition_ids"]
+    }
+    row_group_headings: dict[int, str] = {}
+    for row in rows:
+        headings = {
+            group_by_id[item["acquisition_id"]]
+            for item in prepared
+            if item["row"] == row and item["acquisition_id"] in group_by_id
+        }
+        if len(headings) > 1:
+            raise FigureRequestError(
+                f"{artifact['id']} row {row} has more than one composition group heading"
+            )
+        row_group_headings[row] = next(iter(headings), "")
+
+    def load_font(size: int, *, bold: bool = False) -> Any:
+        name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
+        try:
+            return ImageFont.truetype(name, size=size)
+        except OSError as exc:  # pragma: no cover - Pillow distributions include DejaVu
+            raise FigureRequestError(f"Deterministic composition font is unavailable: {name}") from exc
+
+    measurement = Image.new("RGB", (1, 1), "white")
+    measure_draw = ImageDraw.Draw(measurement)
+    group_font = load_font(max(16, round(nominal_column_width * 0.15)), bold=True)
+    label_size = max(
+        11,
+        round(
+            nominal_column_width
+            * float(composition_spec.get("panel_annotation_font_fraction", 0.085))
+        ),
+    )
+    target_label_size = max(7, round(nominal_column_width * 0.050))
+    row_label_heights: dict[int, int] = {}
+    labels: dict[str, list[dict[str, Any]]] = {}
+
+    def fitted_line(text: str, max_width: int, preferred_size: int) -> dict[str, Any]:
+        size = preferred_size
+        while size > 6:
+            font = load_font(size)
+            box = measure_draw.textbbox((0, 0), text, font=font)
+            if box[2] - box[0] <= max_width:
+                return {"text": text, "font": font, "box": box, "size": size}
+            size -= 1
+        raise FigureRequestError(
+            f"{artifact['id']} annotation cannot fit without microscopic text: {text!r}"
+        )
+
+    for item in prepared:
+        panel = item["panel"]
+        first_line = " ".join(
+            value
+            for value in (str(panel.get("panel_label", "")), str(panel.get("heading", "")))
+            if value
+        )
+        item_lines: list[dict[str, Any]] = []
+        if render_annotations and first_line:
+            item_lines.append(fitted_line(first_line, item["tile_width"], label_size))
+        if render_annotations and composition_spec.get("add_target_labels", True):
+            target_text = " · ".join(_capture_target_display(value) for value in item["targets"])
+            item_lines.append(
+                fitted_line(target_text, item["tile_width"], target_label_size)
+            )
+        labels[item["acquisition_id"]] = item_lines
+        line_height = sum(line["box"][3] - line["box"][1] for line in item_lines)
+        if item_lines:
+            line_height += 4 * (len(item_lines) - 1) + 8
+        row_label_heights[item["row"]] = max(
+            row_label_heights.get(item["row"], 0), line_height
+        )
+
+    group_heights: dict[int, int] = {}
+    for row, heading in row_group_headings.items():
+        if render_annotations and heading:
+            box = measure_draw.textbbox((0, 0), heading, font=group_font)
+            group_heights[row] = box[3] - box[1] + 10
+        else:
+            group_heights[row] = 0
+    row_gap = max(10, round(nominal_column_width * 0.12)) if render_annotations else 0
     row_offsets: dict[int, int] = {}
     plate_height = 0
-    for row in rows:
-        row_offsets[row] = plate_height
-        plate_height += row_heights[row]
+    for index, row in enumerate(rows):
+        row_offsets[row] = plate_height + group_heights[row]
+        plate_height += group_heights[row] + row_heights[row] + row_label_heights.get(row, 0)
+        if index < len(rows) - 1:
+            plate_height += row_gap
     canvas = Image.new("RGB", (plate_width, plate_height), "white")
+    draw = ImageDraw.Draw(canvas)
+    if render_annotations:
+        for row, heading in row_group_headings.items():
+            if not heading:
+                continue
+            box = draw.textbbox((0, 0), heading, font=group_font)
+            width = box[2] - box[0]
+            draw.text(
+                ((plate_width - width) // 2, row_offsets[row] - group_heights[row]),
+                heading,
+                fill="black",
+                font=group_font,
+            )
     transformations: list[dict[str, Any]] = []
     for item in prepared:
         with Image.open(item["raw_path"]) as source:
-            image = source.convert("RGB")
+            image = source.convert("RGB").crop(
+                (0, item["crop_top"], item["source_width"], item["source_height"])
+            )
             scale = min(
                 item["tile_width"] / item["source_width"],
-                item["tile_height"] / item["source_height"],
+                item["tile_height"] / item["content_height"],
                 1.0,
             )
             resized_width = max(1, math.floor(item["source_width"] * scale + 1e-12))
-            resized_height = max(1, math.floor(item["source_height"] * scale + 1e-12))
+            resized_height = max(1, math.floor(item["content_height"] * scale + 1e-12))
             if (resized_width, resized_height) != image.size:
                 image = image.resize((resized_width, resized_height), Image.Resampling.LANCZOS)
-            tile_x = column_edges[item["column_start"]]
+            tile_x = item["declared_x"] + row_shifts[item["row"]]
             tile_y = row_offsets[item["row"]]
             paste_x = tile_x + (item["tile_width"] - resized_width) // 2
             paste_y = tile_y + (item["tile_height"] - resized_height) // 2
             canvas.paste(image, (paste_x, paste_y))
+        label_rectangles = []
+        label_y = row_offsets[item["row"]] + row_heights[item["row"]] + 4
+        for line in labels[item["acquisition_id"]]:
+            box = draw.textbbox((0, 0), line["text"], font=line["font"])
+            width = box[2] - box[0]
+            height = box[3] - box[1]
+            label_x = tile_x + (item["tile_width"] - width) // 2
+            draw.text((label_x, label_y), line["text"], fill="black", font=line["font"])
+            label_rectangles.append([label_x, label_y, width, height])
+            label_y += height + 4
         transformations.append(
             {
                 "acquisition_id": item["acquisition_id"],
-                "type": "fit_complete_raw_with_white_padding",
+                "row": item["row"],
+                "type": "trim_declared_omedit_chrome_then_fit_with_white_padding",
                 "source_dimensions": [item["source_width"], item["source_height"]],
+                "crop_rectangle": [
+                    0,
+                    item["crop_top"],
+                    item["source_width"],
+                    item["content_height"],
+                ],
+                "trimmed_region_semantics": "omedit_top_header_chrome",
                 "resized_dimensions": [resized_width, resized_height],
                 "tile_rectangle": [
-                    column_edges[item["column_start"]],
+                    tile_x,
                     row_offsets[item["row"]],
                     item["tile_width"],
                     item["tile_height"],
                 ],
                 "paste_origin": [paste_x, paste_y],
-                "cropped": False,
+                "row_alignment": row_alignment,
+                "row_content_bounds": list(row_bounds[item["row"]]),
+                "column_gap_pixels": column_gap,
+                "annotation_lines": [line["text"] for line in labels[item["acquisition_id"]]],
+                "annotation_font_sizes": [
+                    line["size"] for line in labels[item["acquisition_id"]]
+                ],
+                "annotation_rectangles": label_rectangles,
+                "cropped": bool(item["crop_top"]),
                 "upscaled": False,
             }
         )
     publication = _owned_path(context.book_root, paths["publication"], label="manual publication")
     publication.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(publication, format="PNG", optimize=False, compress_level=9)
+    if "review" in paths:
+        review = _owned_path(context.book_root, paths["review"], label="manual review")
+        review.parent.mkdir(parents=True, exist_ok=True)
+        canvas.convert("L").convert("RGB").save(
+            review, format="PNG", optimize=False, compress_level=9
+        )
     for item in prepared:
         if sha256_file(item["raw_path"]) != item["raw_hash"]:
             raise FigureRequestError(
@@ -1230,7 +1705,7 @@ def capture_sheet_payload(context: ProductionContext) -> dict[str, Any]:
                     "Preserve every raw acquisition unchanged as evidence.",
                     "Apply only deterministic crop/normalization recorded in provenance.",
                     "Compose the publication plate from the declared grid and panel metadata.",
-                    "Add declared panel letters, headings, and fully qualified target labels deterministically.",
+                    "Add only enabled group headings, panel labels, short headings, and optional target labels deterministically.",
                     "Do not fabricate, redraw, or semantically alter captured OMEdit content.",
                 ],
                 "captures": group_captures,
@@ -1332,8 +1807,85 @@ def _write_json(path: Path, payload: Mapping[str, Any]) -> None:
     )
 
 
-def prepare_capture_sheet(context: ProductionContext) -> dict[str, Any]:
+def prepare_capture_sheet(
+    context: ProductionContext,
+    *,
+    artifact_ids: Sequence[str] | None = None,
+    baseline_payload: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     payload = capture_sheet_payload(context)
+    if artifact_ids is not None:
+        selected = set(artifact_ids)
+        available = {str(item["artifact_id"]) for item in payload["artifacts"]}
+        unknown = sorted(selected - available)
+        if not selected or unknown:
+            suffix = "" if not unknown else ": " + ", ".join(unknown)
+            raise FigureRequestError(
+                "Artifact-scoped prepare requires known OMEdit artifacts" + suffix
+            )
+        if baseline_payload is None:
+            raise FigureRequestError(
+                "Artifact-scoped prepare requires a committed capture-sheet baseline"
+            )
+        baseline = _require_mapping(baseline_payload, label="capture-sheet baseline")
+        if baseline.get("campaign_id") != context.campaign_id:
+            raise FigureRequestError(
+                "Capture-sheet baseline campaign_id does not match request"
+            )
+        new_artifacts = {
+            str(item["artifact_id"]): item for item in payload["artifacts"]
+        }
+        old_artifacts = {
+            str(item["artifact_id"]): item
+            for item in baseline.get("artifacts", [])
+            if isinstance(item, Mapping) and "artifact_id" in item
+        }
+        merged_artifacts = [
+            new_artifacts[artifact_id]
+            if artifact_id in selected
+            else old_artifacts[artifact_id]
+            for artifact_id in [str(item["artifact_id"]) for item in payload["artifacts"]]
+            if artifact_id in selected or artifact_id in old_artifacts
+        ]
+        new_captures = [
+            item for item in payload["captures"] if item["artifact_id"] in selected
+        ]
+        old_captures = [
+            item
+            for item in baseline.get("captures", [])
+            if isinstance(item, Mapping) and item.get("artifact_id") not in selected
+        ]
+        request_order = {
+            str(item["id"]): index
+            for index, item in enumerate(context.request["artifacts"])
+        }
+        merged_captures = sorted(
+            [*old_captures, *new_captures],
+            key=lambda item: (
+                request_order.get(str(item["artifact_id"]), len(request_order)),
+                next(
+                    (
+                        index
+                        for index, acquisition in enumerate(
+                            new_artifacts.get(str(item["artifact_id"]), {}).get(
+                                "captures", []
+                            )
+                        )
+                        if acquisition["acquisition_id"] == item["acquisition_id"]
+                    ),
+                    0,
+                ),
+            ),
+        )
+        payload = {
+            **dict(baseline),
+            "artifacts": merged_artifacts,
+            "captures": merged_captures,
+            "publication_artifact_count": len(merged_artifacts),
+            "raw_acquisition_count": len(merged_captures),
+            "ready_raw_count": sum(item["status"] == "ready" for item in merged_captures),
+            "blocked_raw_count": sum(item["status"] != "ready" for item in merged_captures),
+        }
     _write_json(context.capture_sheet_json_path, payload)
     context.capture_sheet_markdown_path.parent.mkdir(parents=True, exist_ok=True)
     context.capture_sheet_markdown_path.write_text(
@@ -1545,6 +2097,7 @@ def _review_states(context: ProductionContext) -> dict[str, str]:
 
 def _dependency_record(context: ProductionContext) -> dict[str, Any]:
     sources = []
+    capture_sources = []
     raw = []
     normalized_data = []
     for artifact in context.request["artifacts"]:
@@ -1566,6 +2119,19 @@ def _dependency_record(context: ProductionContext) -> dict[str, Any]:
                 }
             )
         else:
+            if (
+                "acquisitions" in artifact["capture"]
+                and artifact["capture"]["composition"].get(
+                    "verify_modelica_identities", False
+                )
+            ):
+                capture_sources.extend(
+                    {
+                        "artifact_id": artifact["id"],
+                        **record,
+                    }
+                    for record in _capture_modelica_identities(context, artifact)
+                )
             raw_paths = (
                 [("main", paths["raw"])]
                 if "raw" in paths
@@ -1596,6 +2162,10 @@ def _dependency_record(context: ProductionContext) -> dict[str, Any]:
             if path.is_file()
         ],
         "cybsim_sources": sorted(sources, key=lambda item: item["path"]),
+        "cybsim_capture_sources": sorted(
+            capture_sources,
+            key=lambda item: (item["artifact_id"], item["acquisition_id"]),
+        ),
         "manual_raw": raw,
         "normalized_data": normalized_data,
     }
@@ -1637,6 +2207,7 @@ def build_production_campaign(
     *,
     plot_data: Mapping[str, NormalizedPlotData] | None = None,
     runtime_provenance: Mapping[str, Any] | None = None,
+    artifact_ids: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Build outputs and a generated manifest from observed evidence.
 
@@ -1646,21 +2217,113 @@ def build_production_campaign(
 
     plot_data = dict(plot_data or {})
     review_states = _review_states(context)
+    requested_ids = None if artifact_ids is None else set(artifact_ids)
+    available_ids = {str(item["id"]) for item in context.request["artifacts"]}
+    if requested_ids is not None:
+        if not requested_ids:
+            raise FigureRequestError("artifact_ids must not be empty when supplied")
+        unknown = sorted(requested_ids - available_ids)
+        if unknown:
+            raise FigureRequestError(
+                "Artifact-scoped build names unknown artifacts: " + ", ".join(unknown)
+            )
+    selected_artifacts = [
+        artifact
+        for artifact in context.request["artifacts"]
+        if requested_ids is None or artifact["id"] in requested_ids
+    ]
     artifacts = []
-    for artifact in context.request["artifacts"]:
+    for artifact in selected_artifacts:
         paths = derive_artifact_paths(context, artifact)
         metrics = layout_metrics(context.request, artifact)
         checks: list[dict[str, Any]] = []
         capture_provenance = None
         if artifact["kind"] == "omedit_capture":
             if "acquisitions" in artifact["capture"]:
+                identity_records = (
+                    _capture_modelica_identities(context, artifact)
+                    if artifact["capture"]["composition"].get(
+                        "verify_modelica_identities", False
+                    )
+                    else []
+                )
                 publication, raw_records, transformations = _compose_manual_plate(
                     context, artifact, paths
                 )
                 publication_hash = sha256_file(publication)
+                publication_width, publication_height = _png_dimensions(publication)
+                composition = artifact["capture"]["composition"]
+                rectangles = [
+                    rectangle
+                    for item in transformations
+                    for rectangle in [item["tile_rectangle"], *item["annotation_rectangles"]]
+                ]
+                within_canvas = all(
+                    rectangle[0] >= 0
+                    and rectangle[1] >= 0
+                    and rectangle[0] + rectangle[2] <= publication_width
+                    and rectangle[1] + rectangle[3] <= publication_height
+                    for rectangle in rectangles
+                )
+                text_separated = all(
+                    rectangle[1] >= item["tile_rectangle"][1] + item["tile_rectangle"][3]
+                    for item in transformations
+                    for rectangle in item["annotation_rectangles"]
+                )
+                row_bounds = {
+                    item["row"]: item["row_content_bounds"] for item in transformations
+                }
+                rows_centered = composition["row_alignment"] != "center" or all(
+                    abs((bounds[0] + bounds[1]) - publication_width) <= 1
+                    for bounds in row_bounds.values()
+                )
+                qualified_targets = {
+                    _capture_target_display(target)
+                    for acquisition in artifact["capture"]["acquisitions"]
+                    for target in acquisition["targets"]
+                }
+                annotation_text = {
+                    line for item in transformations for line in item["annotation_lines"]
+                }
+                review_record = None
+                if "review" in paths:
+                    review_path = _owned_path(
+                        context.book_root, paths["review"], label="manual review"
+                    )
+                    review_record = _output_record(
+                        review_path,
+                        root=context.book_root,
+                        role="review",
+                        inclusion_width=metrics["inclusion_width_inches"],
+                    )
                 checks.extend(
                     [
                         {"check": "all_raws_preserved", "pass": True},
+                        {
+                            "check": "live_modelica_identities",
+                            "pass": not composition["verify_modelica_identities"]
+                            or len(identity_records)
+                            == sum(
+                                1
+                                for acquisition in artifact["capture"]["acquisitions"]
+                                for target in acquisition["targets"]
+                                    if target.get("role")
+                                    in {
+                                        "class",
+                                        "package",
+                                        "declaration_class",
+                                        "authoritative_source_class",
+                                        "carrier_class",
+                                        "instance",
+                                    }
+                                    and (
+                                        target.get("role") == "instance"
+                                        or str(target.get("path", "")).startswith(
+                                            "CybSim."
+                                        )
+                                    )
+                            ),
+                        },
                         {"check": "per_tile_native_dimensions", "pass": True},
                         {
                             "check": "no_upscale_composition",
@@ -1668,7 +2331,26 @@ def build_production_campaign(
                         },
                         {
                             "check": "deterministic_composition_spec",
-                            "pass": bool(fingerprint(artifact["capture"]["composition"])),
+                            "pass": bool(fingerprint(composition)),
+                        },
+                        {"check": "row_alignment", "pass": rows_centered},
+                        {"check": "no_clipping", "pass": within_canvas},
+                        {"check": "no_text_collision", "pass": text_separated},
+                        {
+                            "check": "qualified_target_labels_omitted_when_disabled",
+                            "pass": bool(composition["add_target_labels"])
+                            or qualified_targets.isdisjoint(annotation_text),
+                        },
+                        {
+                            "check": "grayscale_review",
+                            "pass": review_record is None
+                            or (
+                                review_record["exists"]
+                                and review_record["raster"]["pixel_width"]
+                                == publication_width
+                                and review_record["raster"]["pixel_height"]
+                                == publication_height
+                            ),
                         },
                     ]
                 )
@@ -1680,6 +2362,8 @@ def build_production_campaign(
                         inclusion_width=metrics["inclusion_width_inches"],
                     )
                 ]
+                if review_record is not None:
+                    outputs.append(review_record)
                 capture_provenance = {
                     "capture_method": "author_assisted_manual_omedit",
                     "raws": raw_records,
@@ -1690,14 +2374,24 @@ def build_production_campaign(
                             "type": "deterministic_grid_composition",
                             "composition": artifact["capture"]["composition"],
                             "composition_spec_sha256": fingerprint(
-                                artifact["capture"]["composition"]
+                                composition
                             ),
                             "panels": transformations,
                             "upscaled": False,
                             "semantic_content_altered": False,
                         },
                     },
+                    "review_derivative": (
+                        {
+                            "path": paths["review"],
+                            "sha256": review_record["sha256"],
+                            "transformation": "deterministic_grayscale_from_publication",
+                        }
+                        if review_record is not None
+                        else None
+                    ),
                     "acquisitions": artifact["capture"]["acquisitions"],
+                    "modelica_identity_verification": identity_records,
                 }
             else:
                 raw_path = _owned_path(context.book_root, paths["raw"], label="manual raw")
@@ -1791,6 +2485,8 @@ def build_production_campaign(
                     {"check": "review_effective_dpi", "pass": review_png["effective_dpi"] >= metrics["minimum_effective_dpi"]},
                 ]
             )
+        if capture_provenance is not None and "editorial_handoff" in artifact:
+            capture_provenance["editorial_handoff"] = artifact["editorial_handoff"]
         validation = "pass" if checks and all(bool(item["pass"]) for item in checks) else "invalid"
         artifacts.append(
             {
@@ -1808,6 +2504,20 @@ def build_production_campaign(
                 "capture_provenance": capture_provenance,
             }
         )
+    if requested_ids is not None:
+        existing = _load_manifest(context)
+        if existing is not None:
+            previous = {
+                str(item["artifact_id"]): item for item in existing.get("artifacts", [])
+            }
+            rebuilt = {str(item["artifact_id"]): item for item in artifacts}
+            artifacts = [
+                rebuilt[str(item["id"])]
+                if str(item["id"]) in rebuilt
+                else previous[str(item["id"])]
+                for item in context.request["artifacts"]
+                if str(item["id"]) in rebuilt or str(item["id"]) in previous
+            ]
     dependency = _dependency_record(context)
     runtime = _runtime_record(runtime_provenance)
     manifest = {
@@ -1822,6 +2532,8 @@ def build_production_campaign(
         "states": _aggregate_states(artifacts),
         "advisories": [],
     }
+    if requested_ids is not None:
+        manifest["scoped_build_artifacts"] = sorted(requested_ids)
     _write_json(context.manifest_path, manifest)
     return manifest
 
@@ -1874,7 +2586,12 @@ def audit_production_campaign(
     previous = {item["artifact_id"]: item for item in manifest.get("artifacts", [])}
     records = []
     for artifact in context.request["artifacts"]:
-        old = previous.get(artifact["id"], {})
+        old = previous.get(artifact["id"])
+        if old is None:
+            # Prepared requests may intentionally remain unbuilt after an
+            # artifact-scoped author-review revision. They have no generated
+            # state to audit and must stay outside the manifest summary.
+            continue
         audited_outputs = []
         missing = False
         mismatch = False
@@ -1894,7 +2611,7 @@ def audit_production_campaign(
                     "checksum_match": matches if exists else None,
                 }
             )
-        freshness = "missing" if missing or not old else "stale" if dependency_changed or mismatch else "current"
+        freshness = "missing" if missing else "stale" if dependency_changed or mismatch else "current"
         validation = "not_run" if freshness == "missing" else "invalid" if mismatch else str(old.get("validation", "not_run"))
         records.append(
             {

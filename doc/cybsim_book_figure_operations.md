@@ -134,14 +134,34 @@ path and requires no GUI automation backend.
 
 Raw PNGs are author-supplied evidence and remain byte-for-byte unchanged.
 For a legacy single raw, production v1 publishes an exact-byte copy. For a
-multi-raw artifact, it deterministically fits each complete native raw into its
-declared tile without cropping or upscaling, pads unused tile space, and writes
-one lossless PNG plate. Raw and publication hashes, original/resized
-dimensions, tile rectangles, and transformation metadata are recorded. Panel
-letters, family headings, and fully qualified class labels may be added later
-from validated request metadata; they need not appear artificially inside each
-OMEdit raw. No composition step may add, remove, redraw, replace, synthesize,
-or AI-generate semantic GUI content.
+multi-raw artifact, it deterministically fits each native raw into its declared
+tile without upscaling, pads unused tile space, and writes one lossless PNG
+plate. An explicitly declared fractional top trim may remove OMEdit header
+chrome while preserving the raw evidence byte-for-byte; the derived crop
+rectangle is recorded. Optional row alignment, fractional column gaps, group
+headings, panel labels, short headings, and target labels are deterministic and
+backward-compatible. The optional panel-annotation font fraction changes the
+first-line panel label/short heading without affecting the native tile or the
+default used by existing requests. A request may also emit a deterministic
+grayscale review PNG. Raw and publication hashes, original/cropped/resized dimensions, tile and
+annotation rectangles, and transformation metadata are recorded. No
+composition step may add, remove, redraw, replace, synthesize, or AI-generate
+semantic GUI content.
+
+An opt-in composition identity gate resolves fully qualified `CybSim.*`
+class/package/declaration/carrier targets against the live CybSim checkout,
+verifies the exact declaration and restriction statically, and records the
+source path, line, and SHA-256 in provenance and freshness dependencies. When
+the target role is `authoritative_source_class`, the same declaration check
+records the CybSim authority while leaving external scratch targets unverified
+as implementation authority. When
+an acquisition supplies one carrier plus an instance path, the same gate walks
+each component declaration, verifies its declared type, and records the exact
+carrier-to-effective-declaration chain.
+
+An OMEdit artifact may carry an `editorial_handoff` list. It is validated as
+request metadata and copied into manifest provenance for later book integration;
+it never edits reader-facing Chapter text or starts the integration phase.
 
 The architecture is:
 
@@ -204,6 +224,17 @@ the figure library or the CLI `--plot-data ARTIFACT_ID=CSV` option. Transient MA
 or work paths are execution inputs, not author-request fields. Modelica source,
 request, generator, normalized data, raw capture, and publication checksums are
 recorded as applicable.
+
+`build --artifact <id>` rebuilds only named production-v1 artifacts and merges
+their generated records with any existing manifest records. Prepared but
+unbuilt requests remain absent and unprocessed. This is the canonical path for
+a bounded author-review revision that must not execute the rest of a prepared
+campaign.
+
+`prepare --artifact <id>` likewise refreshes only the named artifact's capture
+sheet records. It uses the committed capture sheet as its baseline, preserving
+all unselected artifact and acquisition records byte-for-byte at the structured
+record level while recalculating the selected artifact and global counts.
 
 ## States and provenance
 

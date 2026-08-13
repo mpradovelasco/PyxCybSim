@@ -83,7 +83,7 @@
       "additionalProperties": false,
       "required": ["id", "targets", "view", "navigation", "keep_visible"],
       "properties": {
-        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"},
         "targets": {
           "type": "array",
           "minItems": 1,
@@ -100,7 +100,7 @@
       "additionalProperties": false,
       "required": ["acquisition_id", "row", "column", "column_span", "aspect_ratio"],
       "properties": {
-        "acquisition_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "acquisition_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"},
         "row": {"type": "integer", "minimum": 1},
         "column": {"type": "integer", "minimum": 1},
         "column_span": {"type": "integer", "minimum": 1},
@@ -118,7 +118,7 @@
         "acquisition_ids": {
           "type": "array",
           "minItems": 1,
-          "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}
+          "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"}
         }
       }
     },
@@ -138,7 +138,32 @@
           "type": "array",
           "items": {"$ref": "#/$defs/compositionGroup"}
         },
-        "add_target_labels": {"type": "boolean", "default": true}
+        "add_target_labels": {"type": "boolean", "default": true},
+        "render_annotations": {"type": "boolean", "default": false},
+        "row_alignment": {
+          "enum": ["declared", "left", "center", "right"],
+          "default": "declared"
+        },
+        "column_gap_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 0.5,
+          "default": 0
+        },
+        "panel_annotation_font_fraction": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 0.2,
+          "default": 0.085
+        },
+        "trim_top_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 0.2,
+          "default": 0
+        },
+        "grayscale_review": {"type": "boolean", "default": false},
+        "verify_modelica_identities": {"type": "boolean", "default": false}
       }
     },
     "legacyCapture": {
@@ -189,6 +214,11 @@
             "target": {"$ref": "#/$defs/target"},
             "layout_profile": {"enum": ["source_context", "modelica_diagram", "library_browser", "single_icon"]},
             "layout": {"$ref": "#/$defs/layout"},
+            "editorial_handoff": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"type": "string", "minLength": 1}
+            },
             "capture": {
               "oneOf": [
                 {"$ref": "#/$defs/legacyCapture"},

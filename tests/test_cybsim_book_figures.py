@@ -456,6 +456,49 @@ def test_prepare_capture_sheet_is_deterministic_and_calculates_exact_pixels(
     assert warning and warning[0].startswith("INSUFFICIENT_NATIVE_WIDTH")
 
 
+def test_artifact_scoped_prepare_preserves_unselected_baseline_records(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    baseline = production.capture_sheet_payload(context)
+    unselected_artifact = next(
+        item
+        for item in baseline["artifacts"]
+        if item["artifact_id"] == "base-source-context"
+    )
+    unselected_artifact["scope_sentinel"] = "preserve-exactly"
+    unselected_capture = next(
+        item
+        for item in baseline["captures"]
+        if item["artifact_id"] == "base-source-context"
+    )
+    unselected_capture["scope_sentinel"] = "preserve-exactly"
+    selected_artifact = next(
+        item for item in baseline["artifacts"] if item["artifact_id"] == "region-icon"
+    )
+    selected_artifact["objective"] = "stale selected record"
+
+    scoped = production.prepare_capture_sheet(
+        context,
+        artifact_ids=["region-icon"],
+        baseline_payload=baseline,
+    )
+
+    assert next(
+        item
+        for item in scoped["artifacts"]
+        if item["artifact_id"] == "base-source-context"
+    ) == unselected_artifact
+    assert next(
+        item
+        for item in scoped["captures"]
+        if item["artifact_id"] == "base-source-context"
+    ) == unselected_capture
+    assert next(
+        item for item in scoped["artifacts"] if item["artifact_id"] == "region-icon"
+    )["objective"] != "stale selected record"
+
+
 def test_multi_raw_capture_plan_is_deterministic_typed_and_tile_sized(
     tmp_path: Path,
 ) -> None:
@@ -590,6 +633,356 @@ def test_multi_raw_capture_plan_is_deterministic_typed_and_tile_sized(
     assert production.sha256_file(dialog_raw) == raw_hashes["effective-dialog"]
     production.build_production_campaign(context)
     assert production.sha256_file(publication) == first_hash
+
+
+def test_annotated_plate_centers_rows_trims_chrome_and_writes_grayscale_review(
+    tmp_path: Path,
+) -> None:
+    payload = _production_payload()
+    acquisitions = []
+    panels = []
+    definitions = [
+        ("alpha", 1, 1, "(a)", "Alpha"),
+        ("beta", 1, 2, "(b)", "Beta"),
+        ("gamma", 1, 3, "(c)", "Gamma"),
+        ("tab-Source", 2, 1, "(d)", "tabSource"),
+    ]
+    for acquisition_id, row, column, panel_label, heading in definitions:
+        acquisitions.append(
+            {
+                "id": acquisition_id,
+                "targets": [
+                    {"role": "class", "path": f"CybSim.Demo.{heading}"}
+                ],
+                "view": "Icon",
+                "navigation": [f"Open CybSim.Demo.{heading}."],
+                "keep_visible": ["Complete native icon."],
+            }
+        )
+        panels.append(
+            {
+                "acquisition_id": acquisition_id,
+                "row": row,
+                "column": column,
+                "column_span": 1,
+                "aspect_ratio": 1.0,
+                "panel_label": panel_label,
+                "heading": heading,
+            }
+        )
+    payload["artifacts"] = [
+        {
+            "id": "annotated-icons",
+            "kind": "omedit_capture",
+            "objective": "Show centered native icons with readable short labels.",
+            "target": {
+                "chapter": "latex/appendices/appendix_c.tex",
+                "label": "fig:annotated-icons",
+            },
+            "capture": {
+                "acquisitions": acquisitions,
+                "composition": {
+                    "layout": "grid",
+                    "columns": 3,
+                    "panels": panels,
+                    "groups": [
+                        {
+                            "heading": "First family",
+                            "acquisition_ids": ["alpha", "beta", "gamma"],
+                        },
+                        {
+                            "heading": "Second family",
+                            "acquisition_ids": ["tab-Source"],
+                        },
+                    ],
+                    "add_target_labels": False,
+                    "render_annotations": True,
+                    "row_alignment": "center",
+                    "column_gap_fraction": 0.1,
+                    "panel_annotation_font_fraction": 0.04,
+                    "trim_top_fraction": 0.1,
+                    "grayscale_review": True,
+                    "verify_modelica_identities": True,
+                },
+            },
+        }
+    ]
+    simulation_root = tmp_path / "Simulation"
+    book_root = simulation_root / "cybsim"
+    request_path = book_root / "figures" / "campaigns" / "annotated.json"
+    request_path.parent.mkdir(parents=True)
+    request_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    chapter = book_root / "latex" / "appendices" / "appendix_c.tex"
+    chapter.parent.mkdir(parents=True)
+    chapter.write_text("% fixture\n", encoding="utf-8")
+    cybsim_root = tmp_path / "CybSim"
+    cybsim_root.mkdir()
+    (cybsim_root / "Demo.mo").write_text(
+        "within CybSim;\npackage Demo\n"
+        "  block Alpha\n  end Alpha;\n"
+        "  block Beta\n  end Beta;\n"
+        "  block Gamma\n  end Gamma;\n"
+        "  block tabSource\n  end tabSource;\n"
+        "end Demo;\n",
+        encoding="utf-8",
+    )
+    context = production.create_production_context(
+        request_path,
+        pyx_root=Path(production.__file__).resolve().parents[2],
+        cybsim_root=cybsim_root,
+        simulation_root=simulation_root,
+    )
+    artifact = context.request["artifacts"][0]
+    paths = production.derive_artifact_paths(context, artifact)
+    assert paths["raws"]["tab-Source"].endswith("__tab-Source_raw.png")
+    raw_hashes = {}
+    for index, raw_relative in enumerate(paths["raws"].values()):
+        raw = book_root / raw_relative
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        image = Image.new("RGB", (800, 800), (240, 240, 240))
+        for y in range(80, 800):
+            image.putpixel((index + 10, y), (20 + index, 40, 60))
+        image.save(raw)
+        raw_hashes[raw_relative] = production.sha256_file(raw)
+
+    manifest = production.build_production_campaign(context)
+    record = manifest["artifacts"][0]
+    publication = book_root / paths["publication"]
+    review = book_root / paths["review"]
+    assert publication.is_file()
+    assert review.is_file()
+    assert Image.open(publication).size == Image.open(review).size
+    assert all(
+        production.sha256_file(book_root / relative) == digest
+        for relative, digest in raw_hashes.items()
+    )
+    transformation = record["capture_provenance"]["publication_derivative"][
+        "transformation"
+    ]
+    assert len(record["capture_provenance"]["modelica_identity_verification"]) == 4
+    assert all(panel["crop_rectangle"][1] == 80 for panel in transformation["panels"])
+    assert all(not panel["upscaled"] for panel in transformation["panels"])
+    assert all(
+        abs(sum(panel["row_content_bounds"]) - Image.open(publication).width) <= 1
+        for panel in transformation["panels"]
+    )
+    assert all(
+        not any("CybSim." in line for line in panel["annotation_lines"])
+        for panel in transformation["panels"]
+    )
+    assert all(
+        panel["annotation_font_sizes"] and max(panel["annotation_font_sizes"]) <= 20
+        for panel in transformation["panels"]
+    )
+    assert {item["check"] for item in record["validation_results"]}.issuperset(
+        {"row_alignment", "no_clipping", "no_text_collision", "grayscale_review"}
+    )
+    assert all(item["pass"] for item in record["validation_results"])
+    grayscale = np.asarray(Image.open(review))
+    assert np.array_equal(grayscale[..., 0], grayscale[..., 1])
+    assert np.array_equal(grayscale[..., 1], grayscale[..., 2])
+    first_hashes = (
+        production.sha256_file(publication),
+        production.sha256_file(review),
+    )
+    production.build_production_campaign(context)
+    assert first_hashes == (
+        production.sha256_file(publication),
+        production.sha256_file(review),
+    )
+
+
+def test_modelica_identity_verification_resolves_nested_specialized_instance(
+    tmp_path: Path,
+) -> None:
+    payload = _production_payload()
+    payload["artifacts"] = [
+        {
+            "id": "predictor-chain",
+            "kind": "omedit_capture",
+            "objective": "Show the effective nested predictor instance.",
+            "target": {
+                "chapter": "latex/appendices/appendix_e.tex",
+                "label": "fig:predictor-chain",
+            },
+            "editorial_handoff": [
+                "Keep the verified carrier-to-instance distinction in later reader-facing text."
+            ],
+            "capture": {
+                "acquisitions": [
+                    {
+                        "id": "desk-predictor",
+                        "targets": [
+                            {
+                                "role": "declaration_class",
+                                "path": "CybSim.Demo.Predictor",
+                            },
+                            {"role": "class", "path": "CybSim.Demo.Desk"},
+                            {
+                                "role": "carrier_class",
+                                "path": "CybSim.Demo.Model",
+                            },
+                            {"role": "instance", "path": "desk.partition"},
+                        ],
+                        "view": "Diagram",
+                        "navigation": ["Open Model, then the defining class of desk."],
+                        "keep_visible": ["The effective partition predictor."],
+                    }
+                ],
+                "composition": {
+                    "layout": "grid",
+                    "columns": 1,
+                    "panels": [
+                        {
+                            "acquisition_id": "desk-predictor",
+                            "row": 1,
+                            "column": 1,
+                            "column_span": 1,
+                            "aspect_ratio": 1.5,
+                            "heading": "partition predictor",
+                        }
+                    ],
+                    "add_target_labels": False,
+                    "render_annotations": True,
+                    "grayscale_review": True,
+                    "verify_modelica_identities": True,
+                },
+            },
+        }
+    ]
+    simulation_root = tmp_path / "Simulation"
+    book_root = simulation_root / "cybsim"
+    request_path = book_root / "figures" / "campaigns" / "predictor.json"
+    request_path.parent.mkdir(parents=True)
+    request_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    chapter = book_root / "latex" / "appendices" / "appendix_e.tex"
+    chapter.parent.mkdir(parents=True)
+    chapter.write_text("% fixture\n", encoding="utf-8")
+    cybsim_root = tmp_path / "CybSim"
+    cybsim_root.mkdir()
+    (cybsim_root / "Demo.mo").write_text(
+        "within CybSim;\npackage Demo\n"
+        "  block Predictor\n  end Predictor;\n"
+        "  model Desk\n    Predictor partition;\n  end Desk;\n"
+        "  model Model\n    Demo.Desk desk;\n  end Model;\n"
+        "end Demo;\n",
+        encoding="utf-8",
+    )
+    context = production.create_production_context(
+        request_path,
+        pyx_root=Path(production.__file__).resolve().parents[2],
+        cybsim_root=cybsim_root,
+        simulation_root=simulation_root,
+    )
+    artifact = context.request["artifacts"][0]
+    raw = book_root / production.derive_artifact_paths(context, artifact)["raws"][
+        "desk-predictor"
+    ]
+    raw.parent.mkdir(parents=True)
+    Image.new("RGB", (1400, 900), "white").save(raw)
+
+    manifest = production.build_production_campaign(context)
+    identities = manifest["artifacts"][0]["capture_provenance"][
+        "modelica_identity_verification"
+    ]
+    assert len(identities) == 4
+    instance = next(item for item in identities if item["target_role"] == "instance")
+    assert instance["carrier_path"] == "CybSim.Demo.Model"
+    assert instance["target_path"] == "desk.partition"
+    assert instance["effective_instance_path"] == "CybSim.Demo.Model.desk.partition"
+    assert instance["resolved_declaration_path"] == "CybSim.Demo.Predictor"
+    assert [item["declared_type_path"] for item in instance["resolution_chain"]] == [
+        "CybSim.Demo.Desk",
+        "CybSim.Demo.Predictor",
+    ]
+    assert manifest["artifacts"][0]["capture_provenance"]["editorial_handoff"] == [
+        "Keep the verified carrier-to-instance distinction in later reader-facing text."
+    ]
+    assert all(item["pass"] for item in manifest["artifacts"][0]["validation_results"])
+
+
+def test_modelica_identity_verification_includes_authoritative_source_class(
+    tmp_path: Path,
+) -> None:
+    payload = _production_payload()
+    payload["artifacts"] = [
+        {
+            "id": "scratch-edit",
+            "kind": "omedit_capture",
+            "objective": "Show a transient edit while preserving source authority.",
+            "target": {
+                "chapter": "latex/chapters/chapter_03.tex",
+                "label": "fig:scratch-edit",
+            },
+            "capture": {
+                "acquisitions": [
+                    {
+                        "id": "edit",
+                        "targets": [
+                            {
+                                "role": "authoritative_source_class",
+                                "path": "CybSim.Demo.Model",
+                            },
+                            {
+                                "role": "scratch_model_class",
+                                "path": "Scratch.Demo.Model",
+                            },
+                        ],
+                        "view": "Diagram",
+                        "navigation": ["Open the external scratch copy."],
+                        "keep_visible": ["The transient edit."],
+                    }
+                ],
+                "composition": {
+                    "layout": "grid",
+                    "columns": 1,
+                    "panels": [
+                        {
+                            "acquisition_id": "edit",
+                            "row": 1,
+                            "column": 1,
+                            "column_span": 1,
+                            "aspect_ratio": 1.5,
+                        }
+                    ],
+                    "verify_modelica_identities": True,
+                },
+            },
+        }
+    ]
+    simulation_root = tmp_path / "Simulation"
+    book_root = simulation_root / "cybsim"
+    request_path = book_root / "figures" / "campaigns" / "scratch.json"
+    request_path.parent.mkdir(parents=True)
+    request_path.write_text(json.dumps(payload), encoding="utf-8")
+    chapter = book_root / "latex" / "chapters" / "chapter_03.tex"
+    chapter.parent.mkdir(parents=True)
+    chapter.write_text("% fixture\n", encoding="utf-8")
+    cybsim_root = tmp_path / "CybSim"
+    cybsim_root.mkdir()
+    (cybsim_root / "Demo.mo").write_text(
+        "within CybSim;\npackage Demo\n  model Model\n  end Model;\nend Demo;\n",
+        encoding="utf-8",
+    )
+    context = production.create_production_context(
+        request_path,
+        pyx_root=Path(production.__file__).resolve().parents[2],
+        cybsim_root=cybsim_root,
+        simulation_root=simulation_root,
+    )
+    artifact = context.request["artifacts"][0]
+    raw = book_root / production.derive_artifact_paths(context, artifact)["raws"]["edit"]
+    raw.parent.mkdir(parents=True)
+    Image.new("RGB", (1400, 900), "white").save(raw)
+
+    manifest = production.build_production_campaign(context)
+    identities = manifest["artifacts"][0]["capture_provenance"][
+        "modelica_identity_verification"
+    ]
+    assert len(identities) == 1
+    assert identities[0]["target_role"] == "authoritative_source_class"
+    assert identities[0]["target_path"] == "CybSim.Demo.Model"
+    assert all(item["pass"] for item in manifest["artifacts"][0]["validation_results"])
 
 
 def test_multi_raw_unresolved_author_input_blocks_only_its_acquisition(
@@ -743,6 +1136,32 @@ def test_production_build_preserves_raw_and_is_deterministic(tmp_path: Path) -> 
         item for item in second["artifacts"] if item["artifact_id"] == "demo-dynamics"
     )
     assert {item["role"]: item["sha256"] for item in second_plot["outputs"]} == first_hashes
+
+    scoped = production.build_production_campaign(
+        context, artifact_ids=["region-icon"]
+    )
+    assert scoped["scoped_build_artifacts"] == ["region-icon"]
+    scoped_plot = next(
+        item for item in scoped["artifacts"] if item["artifact_id"] == "demo-dynamics"
+    )
+    assert {item["role"]: item["sha256"] for item in scoped_plot["outputs"]} == first_hashes
+
+    context.manifest_path.unlink()
+    partial = production.build_production_campaign(
+        context, artifact_ids=["region-icon"]
+    )
+    assert [item["artifact_id"] for item in partial["artifacts"]] == ["region-icon"]
+    verified_partial = production.verify_production_campaign(
+        context, update_manifest=False
+    )
+    assert [item["artifact_id"] for item in verified_partial["artifacts"]] == [
+        "region-icon"
+    ]
+    assert verified_partial["states"] == {
+        "freshness": "current",
+        "validation": "pass",
+        "review": "author_review_required",
+    }
 
 
 def test_no_upscale_icon_override_and_native_threshold(tmp_path: Path) -> None:

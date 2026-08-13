@@ -4,6 +4,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Mapping
@@ -117,6 +118,16 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="ARTIFACT_ID=CSV",
         help="Production build input: normalized display-unit CSV for one scientific artifact.",
     )
+    parser.add_argument(
+        "--artifact",
+        action="append",
+        default=[],
+        metavar="ARTIFACT_ID",
+        help=(
+            "Production prepare/build only: update or rebuild the named artifact while "
+            "preserving unselected capture-sheet or manifest records; may be repeated."
+        ),
+    )
     parser.add_argument("--work-dir", help="Transient live-simulation work directory.")
     parser.add_argument("--json-out", help="Transient machine-readable report path for the report command.")
     parser.add_argument("--markdown-out", help="Transient Markdown report path for the report command.")
@@ -163,6 +174,42 @@ def _production_plot_data(
     return result
 
 
+def _committed_capture_sheet(
+    context: production.ProductionContext,
+) -> dict[str, Any]:
+    try:
+        relative = context.capture_sheet_json_path.relative_to(
+            context.simulation_root
+        ).as_posix()
+    except ValueError as exc:
+        raise BookFigureError(
+            "Capture sheet is not owned by the Simulation repository"
+        ) from exc
+    completed = subprocess.run(
+        ["git", "-C", str(context.simulation_root), "show", f"HEAD:{relative}"],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or "git show failed"
+        raise BookFigureError(
+            f"Could not read committed capture-sheet baseline {relative}: {detail}"
+        )
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise BookFigureError(
+            f"Committed capture-sheet baseline is not valid JSON: {relative}"
+        ) from exc
+    if not isinstance(payload, Mapping):
+        raise BookFigureError(
+            f"Committed capture-sheet baseline must be an object: {relative}"
+        )
+    return dict(payload)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
@@ -180,8 +227,20 @@ def main(argv: list[str] | None = None) -> int:
                     cybsim_root=cybsim_root,
                     simulation_root=simulation_root,
                 )
+                if args.artifact and args.command not in {"prepare", "build"}:
+                    raise BookFigureError(
+                        "--artifact is supported only for production-v1 prepare/build"
+                    )
                 if args.command == "prepare":
-                    sheet = production.prepare_capture_sheet(production_context)
+                    sheet = production.prepare_capture_sheet(
+                        production_context,
+                        artifact_ids=args.artifact or None,
+                        baseline_payload=(
+                            _committed_capture_sheet(production_context)
+                            if args.artifact
+                            else None
+                        ),
+                    )
                     print(f"CAMPAIGN_ID={production_context.campaign_id}")
                     print(f"CAPTURE_SHEET_JSON={production_context.capture_sheet_json_path}")
                     print(f"CAPTURE_SHEET_MARKDOWN={production_context.capture_sheet_markdown_path}")
@@ -192,6 +251,7 @@ def main(argv: list[str] | None = None) -> int:
                         production_context,
                         plot_data=_production_plot_data(args.plot_data, production_context),
                         runtime_provenance=runtime,
+                        artifact_ids=args.artifact or None,
                     )
                 elif args.command == "audit":
                     summary = production.audit_production_campaign(
@@ -225,6 +285,10 @@ def main(argv: list[str] | None = None) -> int:
             raise BookFigureError(
                 "prepare requires a production request with schema_version "
                 f"{production.REQUEST_SCHEMA_VERSION!r}; the pilot remains audit/build/verify/report compatible"
+            )
+        if args.artifact:
+            raise BookFigureError(
+                "--artifact is supported only for production-v1 prepare/build"
             )
         context = create_context(
             campaign_path,

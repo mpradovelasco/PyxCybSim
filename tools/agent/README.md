@@ -196,6 +196,20 @@ conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.p
 conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py report --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
 ```
 
+Production-v1 `prepare` and `build` also accept a repeatable, unique
+`--artifact <artifact-id>` selector:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py prepare --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --artifact <artifact-id>
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py build --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --artifact <artifact-id>
+```
+
+Scoped `prepare` reads the committed book-owned capture sheet as its baseline
+and replaces only selected structured records. Scoped `build` rebuilds selected
+artifacts in request order and merges them with existing unselected manifest
+records. Unknown and duplicate IDs are rejected. `audit`, `verify`, `report`,
+and the pilot compatibility path remain whole-manifest operations.
+
 The request never supplies output paths, pixel thresholds, checksums,
 provenance versions, freshness, validation, or review. Tooling derives those
 values. Raw captures remain under
@@ -211,12 +225,26 @@ height for each eventual tile. Capture each OMEdit view independently; do not
 arrange a final plate manually. Dialog acquisitions must say
 `CLASS_DEFAULT_DIALOG` or `SPECIALIZED_INSTANCE_DIALOG`; the latter records the
 declaration class, carrier class, and instance path. The build preserves every
-raw, rejects upscaling, and composes a lossless plate deterministically.
+raw, rejects upscaling, and composes a lossless plate deterministically. Each
+typed raw's provenance records original and post-trim dimensions, exact tile
+dimensions and physical inclusion size, applicable native-pixel minima, and
+effective width, height, and limiting DPI using the current gap, span, aspect,
+and trim rules.
 
 For scientific plots, a `flow-sim-modelica` runtime adapter supplies normalized
 display-unit data. The library writes deterministic CSV, vector PDF, and review
 PNG outputs; `--plot-data ARTIFACT_ID=CSV` is the CLI binding for existing
 normalized runtime evidence.
+
+Each generated production artifact also stores its own dependency record and
+fingerprint. A scoped build updates only rebuilt artifact fingerprints. Changes
+to an unselected raw, normalized CSV, CybSim source, request, or generator
+mark its preserved record stale and remain stale under whole-manifest audit and
+verification until that artifact is rebuilt. The campaign fingerprint is
+retained as a compatibility baseline whenever preserved records still refer to
+older dependencies;
+pre-existing manifests without artifact fingerprints fall back to that baseline
+conservatively.
 
 The original pilot remains runnable without migration:
 

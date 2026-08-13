@@ -228,6 +228,36 @@ def _validate_acquisition_id(value: Any, *, label: str) -> str:
     return result
 
 
+def _validated_artifact_selection(
+    artifact_ids: Sequence[str] | None,
+    *,
+    available_ids: Sequence[str],
+    operation: str,
+) -> list[str] | None:
+    if artifact_ids is None:
+        return None
+    requested = [str(value) for value in artifact_ids]
+    if not requested:
+        raise FigureRequestError(f"{operation} requires at least one artifact ID")
+    duplicate_ids = sorted(
+        artifact_id
+        for artifact_id in set(requested)
+        if requested.count(artifact_id) > 1
+    )
+    if duplicate_ids:
+        raise FigureRequestError(
+            f"{operation} contains duplicate IDs: " + ", ".join(duplicate_ids)
+        )
+    available = list(available_ids)
+    unknown = sorted(set(requested) - set(available))
+    if unknown:
+        raise FigureRequestError(
+            f"{operation} names unknown artifacts: " + ", ".join(unknown)
+        )
+    selected = set(requested)
+    return [artifact_id for artifact_id in available if artifact_id in selected]
+
+
 def _validate_relative_path(value: Any, *, label: str) -> str:
     result = _require_nonempty_string(value, label=label).replace("\\", "/")
     pure = PurePosixPath(result)
@@ -891,14 +921,42 @@ def acquisition_layout_metrics(
     request: Mapping[str, Any], artifact: Mapping[str, Any], panel: Mapping[str, Any]
 ) -> dict[str, Any]:
     plate = layout_metrics(request, artifact)
-    columns = int(artifact["capture"]["composition"]["columns"])
+    composition = artifact["capture"]["composition"]
+    columns = int(composition["columns"])
     span = int(panel["column_span"])
     aspect = float(panel["aspect_ratio"])
-    tile_fraction = float(artifact["layout"]["width_fraction"]) * span / columns
+    plate_pixel_width = int(plate["minimum_native_pixel_width"])
+    column_edges = [
+        round(index * plate_pixel_width / columns) for index in range(columns + 1)
+    ]
+    nominal_column_width = plate_pixel_width / columns
+    column_gap = round(
+        nominal_column_width * float(composition.get("column_gap_fraction", 0.0))
+    )
+    first_column = int(panel["column"]) - 1
+    last_column = first_column + span
+    tile_pixel_width = column_edges[last_column] - column_edges[first_column] - column_gap
+    if tile_pixel_width < 1:
+        raise FigureRequestError(
+            f"{artifact['id']}/{panel['acquisition_id']} column gap leaves no tile width"
+        )
+    tile_pixel_height = math.ceil(tile_pixel_width / aspect - 1e-12)
     text_width_inches = plate["latex_text_width_inches"]
-    inclusion_width = text_width_inches * tile_fraction
-    inclusion_height = inclusion_width / aspect
+    inches_per_pixel = plate["inclusion_width_inches"] / plate_pixel_width
+    inclusion_width = tile_pixel_width * inches_per_pixel
+    inclusion_height = tile_pixel_height * inches_per_pixel
+    tile_fraction = inclusion_width / text_width_inches
     minimum_dpi = plate["minimum_effective_dpi"]
+    minimum_content_width = math.ceil(inclusion_width * minimum_dpi - 1e-12)
+    minimum_content_height = math.ceil(inclusion_height * minimum_dpi - 1e-12)
+    trim_top_fraction = float(composition.get("trim_top_fraction", 0.0))
+    minimum_native_height = minimum_content_height
+    while (
+        minimum_native_height
+        - math.floor(minimum_native_height * trim_top_fraction + 1e-12)
+        < minimum_content_height
+    ):
+        minimum_native_height += 1
     return {
         "layout_profile": artifact["layout_profile"],
         "plate_width_fraction": float(artifact["layout"]["width_fraction"]),
@@ -910,8 +968,14 @@ def acquisition_layout_metrics(
         "inclusion_width_inches": inclusion_width,
         "inclusion_height_inches": inclusion_height,
         "minimum_effective_dpi": minimum_dpi,
-        "minimum_native_pixel_width": math.ceil(inclusion_width * minimum_dpi - 1e-12),
-        "minimum_native_pixel_height": math.ceil(inclusion_height * minimum_dpi - 1e-12),
+        "minimum_native_pixel_width": minimum_content_width,
+        "minimum_native_pixel_height": minimum_native_height,
+        "minimum_content_pixel_width": minimum_content_width,
+        "minimum_content_pixel_height": minimum_content_height,
+        "tile_pixel_width": tile_pixel_width,
+        "tile_pixel_height": tile_pixel_height,
+        "column_gap_pixels": column_gap,
+        "trim_top_fraction": trim_top_fraction,
     }
 
 
@@ -1322,24 +1386,24 @@ def _compose_manual_plate(
         metrics = acquisition_layout_metrics(context.request, artifact, panel_spec)
         if (
             source_width < metrics["minimum_native_pixel_width"]
-            or content_height < metrics["minimum_native_pixel_height"]
+            or source_height < metrics["minimum_native_pixel_height"]
+            or source_width < metrics["minimum_content_pixel_width"]
+            or content_height < metrics["minimum_content_pixel_height"]
         ):
             raise FigureRequestError(
-                f"{artifact['id']}/{acquisition_id} has {source_width}x{content_height}px "
-                "of declared publication content "
-                f"but requires at least {metrics['minimum_native_pixel_width']}x"
-                f"{metrics['minimum_native_pixel_height']}px for its publication tile; "
+                f"{artifact['id']}/{acquisition_id} has a {source_width}x{source_height}px "
+                f"native raw and {source_width}x{content_height}px of declared publication "
+                f"content but requires at least {metrics['minimum_native_pixel_width']}x"
+                f"{metrics['minimum_native_pixel_height']}px native and "
+                f"{metrics['minimum_content_pixel_width']}x"
+                f"{metrics['minimum_content_pixel_height']}px after trim for its "
+                "publication tile; "
                 "upscaling is prohibited"
             )
         first_column = int(panel_spec["column"]) - 1
         last_column = first_column + int(panel_spec["column_span"])
-        nominal_tile_width = column_edges[last_column] - column_edges[first_column]
-        tile_width = nominal_tile_width - column_gap
-        if tile_width < 1:
-            raise FigureRequestError(
-                f"{artifact['id']}/{acquisition_id} column gap leaves no tile width"
-            )
-        tile_height = math.ceil(tile_width / float(panel_spec["aspect_ratio"]) - 1e-12)
+        tile_width = int(metrics["tile_pixel_width"])
+        tile_height = int(metrics["tile_pixel_height"])
         row = int(panel_spec["row"])
         row_heights[row] = max(row_heights.get(row, 0), tile_height)
         raw_hash = sha256_file(raw_path)
@@ -1371,6 +1435,28 @@ def _compose_manual_plate(
                 "bytes": raw_path.stat().st_size,
                 "pixel_width": source_width,
                 "pixel_height": source_height,
+                "content_pixel_width": source_width,
+                "content_pixel_height": content_height,
+                "trim_top_pixels": crop_top,
+                "tile_pixel_width": tile_width,
+                "tile_pixel_height": tile_height,
+                "tile_inclusion_width_inches": metrics["inclusion_width_inches"],
+                "tile_inclusion_height_inches": metrics["inclusion_height_inches"],
+                "minimum_native_pixel_width": metrics[
+                    "minimum_native_pixel_width"
+                ],
+                "minimum_native_pixel_height": metrics[
+                    "minimum_native_pixel_height"
+                ],
+                "minimum_effective_dpi": metrics["minimum_effective_dpi"],
+                "effective_width_dpi": source_width
+                / metrics["inclusion_width_inches"],
+                "effective_height_dpi": content_height
+                / metrics["inclusion_height_inches"],
+                "effective_dpi": min(
+                    source_width / metrics["inclusion_width_inches"],
+                    content_height / metrics["inclusion_height_inches"],
+                ),
                 "capture_date": None,
             }
         )
@@ -1618,11 +1704,20 @@ def capture_sheet_payload(context: ProductionContext) -> dict[str, Any]:
             warnings: list[str] = []
             if raw_path.is_file():
                 width, height = _png_dimensions(raw_path)
+                trim_top_pixels = math.floor(
+                    height * float(metrics.get("trim_top_fraction", 0.0)) + 1e-12
+                )
+                content_height = height - trim_top_pixels
                 effective_width_dpi = width / metrics["inclusion_width_inches"]
-                effective_height_dpi = height / metrics["inclusion_height_inches"]
+                effective_height_dpi = (
+                    content_height / metrics["inclusion_height_inches"]
+                )
                 observed = {
                     "pixel_width": width,
                     "pixel_height": height,
+                    "content_pixel_width": width,
+                    "content_pixel_height": content_height,
+                    "trim_top_pixels": trim_top_pixels,
                     "sha256": sha256_file(raw_path),
                     "effective_width_dpi": effective_width_dpi,
                     "effective_height_dpi": effective_height_dpi,
@@ -1637,7 +1732,7 @@ def capture_sheet_payload(context: ProductionContext) -> dict[str, Any]:
                 if height < metrics["minimum_native_pixel_height"]:
                     warnings.append(
                         "INSUFFICIENT_NATIVE_HEIGHT: capture is below the calculated 300 dpi "
-                        "tile-height requirement; recapture at native resolution. "
+                        "tile-height requirement after declared trim; recapture at native resolution. "
                         "Upscaling is prohibited."
                     )
             targets = acquisition["targets"]
@@ -1815,14 +1910,13 @@ def prepare_capture_sheet(
 ) -> dict[str, Any]:
     payload = capture_sheet_payload(context)
     if artifact_ids is not None:
-        selected = set(artifact_ids)
-        available = {str(item["artifact_id"]) for item in payload["artifacts"]}
-        unknown = sorted(selected - available)
-        if not selected or unknown:
-            suffix = "" if not unknown else ": " + ", ".join(unknown)
-            raise FigureRequestError(
-                "Artifact-scoped prepare requires known OMEdit artifacts" + suffix
-            )
+        selected_ids = _validated_artifact_selection(
+            artifact_ids,
+            available_ids=[str(item["artifact_id"]) for item in payload["artifacts"]],
+            operation="Artifact-scoped prepare",
+        )
+        assert selected_ids is not None
+        selected = set(selected_ids)
         if baseline_payload is None:
             raise FigureRequestError(
                 "Artifact-scoped prepare requires a committed capture-sheet baseline"
@@ -2095,18 +2189,29 @@ def _review_states(context: ProductionContext) -> dict[str, str]:
     return states
 
 
-def _dependency_record(context: ProductionContext) -> dict[str, Any]:
+def _dependency_record(
+    context: ProductionContext,
+    *,
+    artifacts: Sequence[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
     sources = []
     capture_sources = []
     raw = []
     normalized_data = []
-    for artifact in context.request["artifacts"]:
+    selected_artifacts = (
+        context.request["artifacts"] if artifacts is None else list(artifacts)
+    )
+    for artifact in selected_artifacts:
         paths = derive_artifact_paths(context, artifact)
         if artifact["kind"] == "scientific_plot":
             for relative in artifact["source"]["source_paths"]:
                 path = _owned_path(context.cybsim_root, relative, label="CybSim source")
                 sources.append(
-                    {"path": relative, "sha256": sha256_file(path) if path.is_file() else None}
+                    {
+                        "artifact_id": artifact["id"],
+                        "path": relative,
+                        "sha256": sha256_file(path) if path.is_file() else None,
+                    }
                 )
             data_path = _owned_path(
                 context.book_root, paths["normalized_data"], label="normalized data"
@@ -2161,14 +2266,27 @@ def _dependency_record(context: ProductionContext) -> dict[str, Any]:
             for path in generator_paths
             if path.is_file()
         ],
-        "cybsim_sources": sorted(sources, key=lambda item: item["path"]),
+        "cybsim_sources": sorted(
+            sources, key=lambda item: (item["artifact_id"], item["path"])
+        ),
         "cybsim_capture_sources": sorted(
             capture_sources,
             key=lambda item: (item["artifact_id"], item["acquisition_id"]),
         ),
-        "manual_raw": raw,
-        "normalized_data": normalized_data,
+        "manual_raw": sorted(
+            raw, key=lambda item: (item["artifact_id"], item["acquisition_id"])
+        ),
+        "normalized_data": sorted(
+            normalized_data, key=lambda item: (item["artifact_id"], item["path"])
+        ),
     }
+
+
+def _artifact_dependency_evidence(
+    context: ProductionContext, artifact: Mapping[str, Any]
+) -> tuple[dict[str, Any], str]:
+    record = _dependency_record(context, artifacts=[artifact])
+    return record, fingerprint(record)
 
 
 def _output_record(path: Path, *, root: Path, role: str, inclusion_width: float | None) -> dict[str, Any]:
@@ -2217,16 +2335,12 @@ def build_production_campaign(
 
     plot_data = dict(plot_data or {})
     review_states = _review_states(context)
-    requested_ids = None if artifact_ids is None else set(artifact_ids)
-    available_ids = {str(item["id"]) for item in context.request["artifacts"]}
-    if requested_ids is not None:
-        if not requested_ids:
-            raise FigureRequestError("artifact_ids must not be empty when supplied")
-        unknown = sorted(requested_ids - available_ids)
-        if unknown:
-            raise FigureRequestError(
-                "Artifact-scoped build names unknown artifacts: " + ", ".join(unknown)
-            )
+    selected_ids = _validated_artifact_selection(
+        artifact_ids,
+        available_ids=[str(item["id"]) for item in context.request["artifacts"]],
+        operation="Artifact-scoped build",
+    )
+    requested_ids = None if selected_ids is None else set(selected_ids)
     selected_artifacts = [
         artifact
         for artifact in context.request["artifacts"]
@@ -2488,6 +2602,9 @@ def build_production_campaign(
         if capture_provenance is not None and "editorial_handoff" in artifact:
             capture_provenance["editorial_handoff"] = artifact["editorial_handoff"]
         validation = "pass" if checks and all(bool(item["pass"]) for item in checks) else "invalid"
+        artifact_dependency, artifact_dependency_fingerprint = (
+            _artifact_dependency_evidence(context, artifact)
+        )
         artifacts.append(
             {
                 "artifact_id": artifact["id"],
@@ -2502,8 +2619,13 @@ def build_production_campaign(
                 "outputs": outputs,
                 "validation_results": checks,
                 "capture_provenance": capture_provenance,
+                "dependency_record": artifact_dependency,
+                "dependency_fingerprint": artifact_dependency_fingerprint,
             }
         )
+    existing = None
+    current_dependency = _dependency_record(context)
+    current_dependency_fingerprint = fingerprint(current_dependency)
     if requested_ids is not None:
         existing = _load_manifest(context)
         if existing is not None:
@@ -2511,14 +2633,63 @@ def build_production_campaign(
                 str(item["artifact_id"]): item for item in existing.get("artifacts", [])
             }
             rebuilt = {str(item["artifact_id"]): item for item in artifacts}
-            artifacts = [
-                rebuilt[str(item["id"])]
-                if str(item["id"]) in rebuilt
-                else previous[str(item["id"])]
-                for item in context.request["artifacts"]
-                if str(item["id"]) in rebuilt or str(item["id"]) in previous
-            ]
-    dependency = _dependency_record(context)
+            legacy_dependency_changed = (
+                current_dependency_fingerprint
+                != existing.get("dependency_fingerprint")
+            )
+            merged_artifacts = []
+            for request_artifact in context.request["artifacts"]:
+                artifact_id = str(request_artifact["id"])
+                if artifact_id in rebuilt:
+                    merged_artifacts.append(rebuilt[artifact_id])
+                    continue
+                if artifact_id not in previous:
+                    continue
+                preserved = dict(previous[artifact_id])
+                recorded_artifact_fingerprint = preserved.get(
+                    "dependency_fingerprint"
+                )
+                if isinstance(recorded_artifact_fingerprint, str):
+                    dependency_changed = (
+                        recorded_artifact_fingerprint
+                        != _artifact_dependency_evidence(
+                            context, request_artifact
+                        )[1]
+                    )
+                else:
+                    dependency_changed = legacy_dependency_changed
+                if dependency_changed:
+                    preserved["freshness"] = "stale"
+                merged_artifacts.append(preserved)
+            artifacts = merged_artifacts
+    dependency = current_dependency
+    dependency_fingerprint = current_dependency_fingerprint
+    if existing is not None:
+        request_artifacts = {
+            str(item["id"]): item for item in context.request["artifacts"]
+        }
+        all_recorded_dependencies_current = all(
+            isinstance(item.get("dependency_fingerprint"), str)
+            and item["dependency_fingerprint"]
+            == _artifact_dependency_evidence(
+                context, request_artifacts[str(item["artifact_id"])]
+            )[1]
+            for item in artifacts
+            if str(item.get("artifact_id")) in request_artifacts
+        )
+        recorded_dependency = existing.get("dependency_record")
+        recorded_fingerprint = existing.get("dependency_fingerprint")
+        if (
+            not all_recorded_dependencies_current
+            and isinstance(recorded_dependency, Mapping)
+            and isinstance(recorded_fingerprint, str)
+        ):
+            # Keep the last campaign-wide baseline while any preserved record
+            # still represents older dependencies. Per-artifact evidence is
+            # authoritative for newly generated manifests; this baseline also
+            # keeps pre-upgrade manifests conservatively auditable.
+            dependency = dict(recorded_dependency)
+            dependency_fingerprint = recorded_fingerprint
     runtime = _runtime_record(runtime_provenance)
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
@@ -2526,14 +2697,15 @@ def build_production_campaign(
         "specification_path": str(context.request_path.relative_to(context.book_root)).replace("\\", "/"),
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "dependency_record": dependency,
-        "dependency_fingerprint": fingerprint(dependency),
+        "dependency_fingerprint": dependency_fingerprint,
         "runtime": runtime,
         "artifacts": artifacts,
         "states": _aggregate_states(artifacts),
         "advisories": [],
     }
     if requested_ids is not None:
-        manifest["scoped_build_artifacts"] = sorted(requested_ids)
+        assert selected_ids is not None
+        manifest["scoped_build_artifacts"] = selected_ids
     _write_json(context.manifest_path, manifest)
     return manifest
 
@@ -2592,6 +2764,18 @@ def audit_production_campaign(
             # artifact-scoped author-review revision. They have no generated
             # state to audit and must stay outside the manifest summary.
             continue
+        _, current_artifact_fingerprint = _artifact_dependency_evidence(
+            context, artifact
+        )
+        recorded_artifact_fingerprint = old.get("dependency_fingerprint")
+        if isinstance(recorded_artifact_fingerprint, str):
+            artifact_dependency_changed = (
+                current_artifact_fingerprint != recorded_artifact_fingerprint
+            )
+            dependency_scope = "artifact"
+        else:
+            artifact_dependency_changed = dependency_changed
+            dependency_scope = "campaign_legacy_fallback"
         audited_outputs = []
         missing = False
         mismatch = False
@@ -2611,7 +2795,13 @@ def audit_production_campaign(
                     "checksum_match": matches if exists else None,
                 }
             )
-        freshness = "missing" if missing else "stale" if dependency_changed or mismatch else "current"
+        freshness = (
+            "missing"
+            if missing
+            else "stale"
+            if artifact_dependency_changed or mismatch
+            else "current"
+        )
         validation = "not_run" if freshness == "missing" else "invalid" if mismatch else str(old.get("validation", "not_run"))
         records.append(
             {
@@ -2620,7 +2810,10 @@ def audit_production_campaign(
                 "freshness": freshness,
                 "validation": validation,
                 "review": review_states[artifact["id"]],
-                "dependency_changed": dependency_changed,
+                "dependency_changed": artifact_dependency_changed,
+                "dependency_scope": dependency_scope,
+                "current_dependency_fingerprint": current_artifact_fingerprint,
+                "recorded_dependency_fingerprint": recorded_artifact_fingerprint,
                 "checksum_mismatch": mismatch,
                 "outputs": audited_outputs,
             }

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -499,6 +500,26 @@ def test_artifact_scoped_prepare_preserves_unselected_baseline_records(
     )["objective"] != "stale selected record"
 
 
+def test_artifact_scoped_prepare_and_build_reject_duplicate_ids(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    baseline = production.capture_sheet_payload(context)
+
+    with pytest.raises(production.FigureRequestError, match="duplicate IDs"):
+        production.prepare_capture_sheet(
+            context,
+            artifact_ids=["region-icon", "region-icon"],
+            baseline_payload=baseline,
+        )
+
+    with pytest.raises(production.FigureRequestError, match="duplicate IDs"):
+        production.build_production_campaign(
+            context,
+            artifact_ids=["region-icon", "region-icon"],
+        )
+
+
 def test_multi_raw_capture_plan_is_deterministic_typed_and_tile_sized(
     tmp_path: Path,
 ) -> None:
@@ -642,12 +663,20 @@ def test_annotated_plate_centers_rows_trims_chrome_and_writes_grayscale_review(
     acquisitions = []
     panels = []
     definitions = [
-        ("alpha", 1, 1, "(a)", "Alpha"),
-        ("beta", 1, 2, "(b)", "Beta"),
-        ("gamma", 1, 3, "(c)", "Gamma"),
-        ("tab-Source", 2, 1, "(d)", "tabSource"),
+        ("alpha", 1, 1, 1, 1.0, "(a)", "Alpha"),
+        ("beta", 1, 2, 1, 1.0, "(b)", "Beta"),
+        ("gamma", 1, 3, 1, 1.0, "(c)", "Gamma"),
+        ("tab-Source", 2, 1, 2, 2.0, "(d)", "tabSource"),
     ]
-    for acquisition_id, row, column, panel_label, heading in definitions:
+    for (
+        acquisition_id,
+        row,
+        column,
+        column_span,
+        aspect_ratio,
+        panel_label,
+        heading,
+    ) in definitions:
         acquisitions.append(
             {
                 "id": acquisition_id,
@@ -664,8 +693,8 @@ def test_annotated_plate_centers_rows_trims_chrome_and_writes_grayscale_review(
                 "acquisition_id": acquisition_id,
                 "row": row,
                 "column": column,
-                "column_span": 1,
-                "aspect_ratio": 1.0,
+                "column_span": column_span,
+                "aspect_ratio": aspect_ratio,
                 "panel_label": panel_label,
                 "heading": heading,
             }
@@ -759,6 +788,54 @@ def test_annotated_plate_centers_rows_trims_chrome_and_writes_grayscale_review(
     transformation = record["capture_provenance"]["publication_derivative"][
         "transformation"
     ]
+    provenance_by_id = {
+        item["acquisition_id"]: item
+        for item in record["capture_provenance"]["raws"]
+    }
+    panels_by_id = {
+        item["acquisition_id"]: item for item in transformation["panels"]
+    }
+    for acquisition_id, raw in provenance_by_id.items():
+        panel = panels_by_id[acquisition_id]
+        assert raw["pixel_width"] == 800
+        assert raw["pixel_height"] == 800
+        assert raw["content_pixel_width"] == 800
+        assert raw["content_pixel_height"] == 720
+        assert raw["trim_top_pixels"] == 80
+        assert raw["tile_pixel_width"] == panel["tile_rectangle"][2]
+        assert raw["tile_pixel_height"] == panel["tile_rectangle"][3]
+        assert raw["tile_inclusion_width_inches"] == pytest.approx(
+            raw["tile_pixel_width"]
+            * record["layout"]["inclusion_width_inches"]
+            / record["layout"]["minimum_native_pixel_width"]
+        )
+        assert raw["tile_inclusion_height_inches"] == pytest.approx(
+            raw["tile_pixel_height"]
+            * record["layout"]["inclusion_width_inches"]
+            / record["layout"]["minimum_native_pixel_width"]
+        )
+        assert raw["minimum_native_pixel_width"] == math.ceil(
+            raw["tile_inclusion_width_inches"] * raw["minimum_effective_dpi"]
+            - 1e-12
+        )
+        assert raw["effective_width_dpi"] == pytest.approx(
+            raw["content_pixel_width"] / raw["tile_inclusion_width_inches"]
+        )
+        assert raw["effective_height_dpi"] == pytest.approx(
+            raw["content_pixel_height"] / raw["tile_inclusion_height_inches"]
+        )
+        assert raw["effective_dpi"] == pytest.approx(
+            min(raw["effective_width_dpi"], raw["effective_height_dpi"])
+        )
+        assert raw["effective_dpi"] >= raw["minimum_effective_dpi"]
+    assert provenance_by_id["tab-Source"]["tile_pixel_width"] > provenance_by_id[
+        "alpha"
+    ]["tile_pixel_width"]
+    assert provenance_by_id["alpha"]["minimum_native_pixel_height"] > math.ceil(
+        provenance_by_id["alpha"]["tile_inclusion_height_inches"]
+        * provenance_by_id["alpha"]["minimum_effective_dpi"]
+        - 1e-12
+    )
     assert len(record["capture_provenance"]["modelica_identity_verification"]) == 4
     assert all(panel["crop_rectangle"][1] == 80 for panel in transformation["panels"])
     assert all(not panel["upscaled"] for panel in transformation["panels"])
@@ -1162,6 +1239,133 @@ def test_production_build_preserves_raw_and_is_deterministic(tmp_path: Path) -> 
         "validation": "pass",
         "review": "author_review_required",
     }
+
+
+@pytest.mark.parametrize(
+    ("dependency_kind", "affected_id"),
+    [
+        ("manual_raw", "base-source-context"),
+        ("cybsim_source", "demo-dynamics"),
+        ("normalized_data", "demo-dynamics"),
+    ],
+)
+def test_scoped_build_keeps_unselected_dependency_stale_until_rebuilt(
+    tmp_path: Path,
+    dependency_kind: str,
+    affected_id: str,
+) -> None:
+    context, data = _write_production_fixture(tmp_path)
+    initial = production.build_production_campaign(
+        context,
+        plot_data={"demo-dynamics": data},
+    )
+    initial_by_id = {item["artifact_id"]: item for item in initial["artifacts"]}
+    assert all("dependency_fingerprint" in item for item in initial_by_id.values())
+
+    if dependency_kind == "manual_raw":
+        artifact = next(
+            item
+            for item in context.request["artifacts"]
+            if item["id"] == affected_id
+        )
+        raw_path = context.book_root / production.derive_artifact_paths(
+            context, artifact
+        )["raw"]
+        Image.new("RGB", (1800, 900), "black").save(raw_path)
+    elif dependency_kind == "cybsim_source":
+        source_path = context.cybsim_root / "Demo" / "package.mo"
+        source_path.write_text(
+            "within CybSim; package Demo // changed\nend Demo;\n",
+            encoding="utf-8",
+        )
+    else:
+        plot_record = initial_by_id[affected_id]
+        normalized_path = context.book_root / plot_record["paths"]["normalized_data"]
+        normalized_path.write_text(
+            normalized_path.read_text(encoding="utf-8") + "\n",
+            encoding="utf-8",
+        )
+
+    scoped = production.build_production_campaign(
+        context,
+        artifact_ids=["region-icon"],
+    )
+    scoped_by_id = {item["artifact_id"]: item for item in scoped["artifacts"]}
+    assert scoped["scoped_build_artifacts"] == ["region-icon"]
+    assert scoped["states"]["freshness"] == "stale"
+    assert scoped_by_id[affected_id]["freshness"] == "stale"
+    assert (
+        scoped_by_id[affected_id]["dependency_fingerprint"]
+        == initial_by_id[affected_id]["dependency_fingerprint"]
+    )
+
+    audited = production.audit_production_campaign(context)
+    audited_by_id = {item["artifact_id"]: item for item in audited["artifacts"]}
+    assert audited_by_id["region-icon"]["freshness"] == "current"
+    assert audited_by_id[affected_id]["freshness"] == "stale"
+    assert audited_by_id[affected_id]["dependency_changed"] is True
+
+    production.verify_production_campaign(context, update_manifest=True)
+    still_stale = production.audit_production_campaign(context)
+    assert next(
+        item for item in still_stale["artifacts"] if item["artifact_id"] == affected_id
+    )["freshness"] == "stale"
+
+    build_args = (
+        {"plot_data": {"demo-dynamics": data}}
+        if affected_id == "demo-dynamics"
+        else {}
+    )
+    production.build_production_campaign(
+        context,
+        artifact_ids=[affected_id],
+        **build_args,
+    )
+    restored = production.audit_production_campaign(context)
+    restored_by_id = {item["artifact_id"]: item for item in restored["artifacts"]}
+    assert restored_by_id[affected_id]["freshness"] == "current"
+    assert restored_by_id["region-icon"]["freshness"] == "current"
+
+
+def test_scoped_build_preserves_legacy_campaign_dependency_fallback(
+    tmp_path: Path,
+) -> None:
+    context, data = _write_production_fixture(tmp_path)
+    legacy_manifest = production.build_production_campaign(
+        context,
+        plot_data={"demo-dynamics": data},
+    )
+    for item in legacy_manifest["artifacts"]:
+        item.pop("dependency_record")
+        item.pop("dependency_fingerprint")
+    context.manifest_path.write_text(
+        json.dumps(legacy_manifest, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+    artifact = next(
+        item
+        for item in context.request["artifacts"]
+        if item["id"] == "base-source-context"
+    )
+    raw_path = context.book_root / production.derive_artifact_paths(
+        context, artifact
+    )["raw"]
+    Image.new("RGB", (1800, 900), "black").save(raw_path)
+
+    production.build_production_campaign(
+        context,
+        artifact_ids=["region-icon"],
+    )
+    audited = production.audit_production_campaign(context)
+    audited_by_id = {item["artifact_id"]: item for item in audited["artifacts"]}
+    assert audited_by_id["region-icon"]["freshness"] == "current"
+    assert audited_by_id["region-icon"]["dependency_scope"] == "artifact"
+    assert audited_by_id["base-source-context"]["freshness"] == "stale"
+    assert (
+        audited_by_id["base-source-context"]["dependency_scope"]
+        == "campaign_legacy_fallback"
+    )
 
 
 def test_no_upscale_icon_override_and_native_threshold(tmp_path: Path) -> None:

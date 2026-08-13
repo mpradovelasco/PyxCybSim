@@ -116,8 +116,9 @@ manually into a ShareX plate. For every raw the sheet gives:
 - deterministic raw filename and canonical manual-input directory;
 - profile and intended LaTeX width;
 - calculated minimum native pixel width and height for at least 300 effective
-  dpi at that raw's eventual tile size, including its declared grid span and
-  aspect ratio;
+  dpi at that raw's eventual tile size, including its declared grid span,
+  configured column gap, aspect ratio, and any original height needed to retain
+  enough publication content after an explicit top trim;
 - native-resolution, no-upscale, context-preservation, and privacy guidance;
 - an explicit insufficiency warning when an already present raw PNG is too
   narrow.
@@ -147,6 +148,13 @@ grayscale review PNG. Raw and publication hashes, original/cropped/resized dimen
 annotation rectangles, and transformation metadata are recorded. No
 composition step may add, remove, redraw, replace, synthesize, or AI-generate
 semantic GUI content.
+
+For every typed raw, manifest provenance also records the original and
+post-trim content dimensions, exact publication-tile dimensions in pixels and
+inches, applicable minimum native dimensions, and effective width, height, and
+limiting DPI. These values use the same rounded grid edges, column gap, span,
+aspect, and trim rules as the actual composition. They are observed evidence,
+not author-supplied request fields.
 
 An opt-in composition identity gate resolves fully qualified `CybSim.*`
 class/package/declaration/carrier targets against the live CybSim checkout,
@@ -236,6 +244,11 @@ sheet records. It uses the committed capture sheet as its baseline, preserving
 all unselected artifact and acquisition records byte-for-byte at the structured
 record level while recalculating the selected artifact and global counts.
 
+The `--artifact` selector is repeatable only for production-v1 `prepare` and
+`build`. Unknown or duplicate IDs are rejected, and selected artifacts are
+processed in request order. `audit`, `verify`, and `report` always inspect the
+whole generated manifest; the pilot compatibility path remains whole-campaign.
+
 ## States and provenance
 
 Every artifact keeps three independent states:
@@ -250,6 +263,16 @@ Validation never implies review. Request, relevant Modelica source, generator,
 normalized data, raw evidence, and output changes participate in dependency or
 checksum freshness. OpenModelica- or OMEdit-version drift is advisory and does
 not by itself stale a source-current artifact.
+
+Generated production records carry per-artifact dependency evidence and a
+fingerprint. A scoped build replaces those fields only for rebuilt artifacts;
+preserved records retain their previous fingerprint and are marked stale when
+their current dependencies differ. A changed unselected raw, normalized
+dataset, Modelica source, request, or generator therefore remains stale until
+that artifact is rebuilt. The top-level campaign fingerprint remains a
+compatibility baseline while preserved records still describe older
+dependencies. Manifests created before per-artifact fingerprints use that
+campaign baseline conservatively until their artifacts are rebuilt.
 
 ## Phase 10G author workflow
 

@@ -46,6 +46,12 @@ Este archivo se da por supuesto en Copilot cuando está bien configurado como in
 
 Estos definen **qué tipo de objeto se va a tocar**.
 
+Para los prompts de modelos, la frontera de propiedad es estable:
+`models/models_py/` contiene las declaraciones `.modelspec` y los artefactos
+Python de modelos propiedad del proyecto; `core/models_py/` contiene la
+infraestructura reutilizable de modelos y runtime, incluida la implementación
+del DSL bajo `core/models_py/specs/`.
+
 | Familia | Uso correcto | No usar para |
 |---|---|---|
 | `module-*` | Módulos Python reutilizables: crear, extender, revisar. | Crear o arreglar notebooks completos. |

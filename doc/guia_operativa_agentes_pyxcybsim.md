@@ -619,6 +619,13 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## 15. Flujos declarativos de modelos y experimentos
 
+Regla de propiedad: `models/models_py/` contiene las declaraciones `.modelspec`
+y los módulos, plantillas y demás artefactos Python de modelos propiedad del
+proyecto. `core/models_py/` contiene infraestructura reutilizable de modelos y
+runtime, incluida la implementación declarativa bajo `core/models_py/specs/`.
+No se deben trasladar modelos concretos a `core/` ni implementar el DSL bajo
+`models/`.
+
 ### 15.1 Crear o actualizar un `.modelspec`
 
 Usar:

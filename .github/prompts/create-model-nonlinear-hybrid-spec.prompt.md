@@ -117,7 +117,7 @@ Do not place scenario, notebook, dataset, metrics, PKNCA, FMU, or population log
 Unless the user gives a different repository convention, use:
 
 ```text
-pyxcybsim/models/models_py/
+models/models_py/
 ```
 
 for declarative model specification files.
@@ -137,18 +137,18 @@ Recommended filename pattern:
 Example:
 
 ```text
-pyxcybsim/models/models_py/simple_tmdd_hybrid.modelspec
+models/models_py/simple_tmdd_hybrid.modelspec
 ```
 
 Generated Python modules, when explicitly requested and supported, should be written to:
 
 ```text
-pyxcybsim/models/models_py/
+models/models_py/
 ```
 
 using the implemented nonlinear/hybrid codegen layer.
 
-Do not modify `pyxcybsim/models/models_py/__init__.py` unless the user explicitly requests package-level registration.
+Do not modify `models/models_py/__init__.py` unless the user explicitly requests package-level registration.
 
 ## Required process
 
@@ -627,7 +627,7 @@ Generated code must be parameterized:
 - changing parameters with `dataclasses.replace(...)` must change RHS/K/B/g behavior;
 - preserve state order, input order, units, observables metadata, and state constraints.
 
-Do not update `pyxcybsim/models/models_py/__init__.py` unless the user requests registration.
+Do not update `models/models_py/__init__.py` unless the user requests registration.
 
 ## Validation selection
 
@@ -646,7 +646,7 @@ If the implementation has been consolidated, adapt the imports to the actual cod
 When a declarative model specification is created or modified under:
 
 ```text
-pyxcybsim/models/models_py/
+models/models_py/
 ```
 
 validate that specific `.modelspec` file before finishing the task if the nonlinear tooling exists.

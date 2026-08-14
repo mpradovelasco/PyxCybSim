@@ -87,7 +87,7 @@ Do not bypass this layer by hand-writing a model module unless the user explicit
 Unless the user gives a different repository convention, use:
 
 ```text
-pyxcybsim/models/models_py/
+models/models_py/
 ```
 
 for declarative model specification files.
@@ -109,18 +109,18 @@ Recommended filename pattern:
 Example:
 
 ```text
-pyxcybsim/models/models_py/two_comp_depot.modelspec
+models/models_py/two_comp_depot.modelspec
 ```
 
 Generated Python modules, when explicitly requested, should be written to:
 
 ```text
-pyxcybsim/models/models_py/
+models/models_py/
 ```
 
 using the existing codegen layer.
 
-Do not modify `pyxcybsim/models/models_py/__init__.py` unless the user explicitly requests package-level registration.
+Do not modify `models/models_py/__init__.py` unless the user explicitly requests package-level registration.
 
 ## Required process
 
@@ -388,7 +388,7 @@ Generated modules should expose:
 - `build_matrices(params) -> LinMatrices`;
 - `make_model(params=None) -> LinModel`.
 
-Do not update `pyxcybsim/models/models_py/__init__.py` unless the user requests registration.
+Do not update `models/models_py/__init__.py` unless the user requests registration.
 
 ## Validation selection
 
@@ -404,7 +404,7 @@ conda run --no-capture-output -n om_env python -c "from pathlib import Path; fro
 
 When a declarative model specification is created or modified under:
 
-    pyxcybsim/models/models_py/
+    models/models_py/
 
 validate that specific `.modelspec` file before finishing the task.
 

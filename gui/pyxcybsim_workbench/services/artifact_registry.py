@@ -208,17 +208,17 @@ def classify_artifact(path: Path, *, project_root: Path | None = None) -> Artifa
 
 
 SOURCE_RELEVANT_ROOTS = frozenset(
-    {"core", "doc", "experiments", "gui", "pyxcybsim", "scripts", "tests", "tools"}
+    {"core", "doc", "experiments", "gui", "models", "scripts", "tests", "tools"}
 )
 STANDARD_WORKFLOW_ROOTS = (
     ("experiments",),
-    ("pyxcybsim", "models", "models_py"),
+    ("models", "models_py"),
     (".pyxcybsim",),
 )
 ADVANCED_WORKFLOW_ROOTS = (
     ("core",),
     ("experiments",),
-    ("pyxcybsim",),
+    ("models",),
     ("scripts",),
     ("tools",),
     (".pyxcybsim",),
@@ -483,7 +483,7 @@ def _is_relative_path_in_scope(relative: Path, *, scan_scope: str) -> bool:
 def _has_model_spec(path: Path, *, project_root: Path | None) -> bool:
     if project_root is None:
         return False
-    spec = Path(project_root) / "pyxcybsim" / "models" / "models_py" / f"{path.stem}.modelspec"
+    spec = Path(project_root) / "models" / "models_py" / f"{path.stem}.modelspec"
     return spec.exists()
 
 

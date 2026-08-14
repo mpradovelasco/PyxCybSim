@@ -106,10 +106,9 @@ def _model_spec_for_module(path: Path, *, project_root: Path | None) -> Path | N
         except ValueError:
             relative = path
         parts = tuple(part.lower() for part in relative.parts)
-        if len(parts) >= 4 and parts[:3] == ("pyxcybsim", "models", "models_py"):
+        if len(parts) >= 3 and parts[:2] == ("models", "models_py"):
             return (
                 Path(project_root)
-                / "pyxcybsim"
                 / "models"
                 / "models_py"
                 / f"{path.stem}.modelspec"
@@ -117,20 +116,20 @@ def _model_spec_for_module(path: Path, *, project_root: Path | None) -> Path | N
         return None
 
     parts = tuple(part.lower() for part in path.parts)
-    if len(parts) < 4:
+    if len(parts) < 3:
         return None
 
-    try:
-        pyxcybsim_index = parts.index("pyxcybsim")
-    except ValueError:
+    model_root_index = next(
+        (
+            index
+            for index in range(len(parts) - 1)
+            if parts[index : index + 2] == ("models", "models_py")
+        ),
+        None,
+    )
+    if model_root_index is None:
         return None
-    if tuple(parts[pyxcybsim_index : pyxcybsim_index + 3]) != (
-        "pyxcybsim",
-        "models",
-        "models_py",
-    ):
-        return None
-    prefix = Path(*path.parts[: pyxcybsim_index + 3])
+    prefix = Path(*path.parts[: model_root_index + 2])
     if path.is_absolute() and not str(prefix):
         return None
     return prefix / f"{path.stem}.modelspec"

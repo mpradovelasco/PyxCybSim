@@ -166,6 +166,11 @@ def _read_notebook(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _cell_source(cell: dict[str, Any]) -> str:
+    source = cell.get("source", "")
+    return "".join(source) if isinstance(source, list) else str(source)
+
+
 def _runner_has_didactic_lowering_helpers(path: Path) -> bool:
     source = path.read_text(encoding="utf-8")
     return all(
@@ -285,14 +290,14 @@ def test_generated_tutorial_notebooks_are_clean_scaffolds(name: str) -> None:
         DIDACTIC_NOTEBOOK_CELL_TYPES if has_didactic_lowering else GENERIC_NOTEBOOK_CELL_TYPES
     )
     if has_didactic_lowering:
-        assert "Pre-execution lowering" in cells[4]["source"]
-        assert "runner.prepare()" in cells[5]["source"]
-        assert "runner.print_lowering_summary(lowered)" in cells[5]["source"]
-        assert "Materialized cases" in cells[6]["source"]
-        assert "runner.materialize_cases_preview(lowered, limit=5)" in cells[7]["source"]
-        assert "result = runner.run()" in cells[8]["source"]
+        assert "Pre-execution lowering" in _cell_source(cells[4])
+        assert "runner.prepare()" in _cell_source(cells[5])
+        assert "runner.print_lowering_summary(lowered)" in _cell_source(cells[5])
+        assert "Materialized cases" in _cell_source(cells[6])
+        assert "runner.materialize_cases_preview(lowered, limit=5)" in _cell_source(cells[7])
+        assert "result = runner.run()" in _cell_source(cells[8])
     else:
-        assert "result = runner.run()" in cells[4]["source"]
+        assert "result = runner.run()" in _cell_source(cells[4])
     for cell in cells:
         if cell["cell_type"] == "code":
             assert cell["execution_count"] is None

@@ -10,9 +10,9 @@ import pytest
 from PIL import Image
 from scipy.io import savemat
 
-from tools.agent import _cybsim_book_figures as tool
 from tools.agent import _cybsim_book_figure_ops as production
-
+from tools.agent import _cybsim_book_figures as tool
+from tools.agent import cybsim_book_figures as cli
 
 pytestmark = pytest.mark.sandbox
 
@@ -393,6 +393,145 @@ def _write_production_fixture(
         },
     )
     return context, data
+
+
+def _production_cli_args(
+    context: production.ProductionContext, command: str
+) -> list[str]:
+    return [
+        command,
+        "--campaign",
+        str(context.request_path),
+        "--simulation-root",
+        str(context.simulation_root),
+        "--cybsim-root",
+        str(context.cybsim_root),
+    ]
+
+
+def test_cli_repeatable_artifact_selection_preserves_request_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+
+    assert cli.main(_production_cli_args(context, "prepare")) == 0
+    baseline = json.loads(
+        context.capture_sheet_json_path.read_text(encoding="utf-8")
+    )
+    monkeypatch.setattr(cli, "_committed_capture_sheet", lambda _context: baseline)
+
+    reverse_selection = [
+        "--artifact",
+        "base-source-context",
+        "--artifact",
+        "region-icon",
+    ]
+    assert (
+        cli.main(
+            [*_production_cli_args(context, "prepare"), *reverse_selection]
+        )
+        == 0
+    )
+    prepared = json.loads(
+        context.capture_sheet_json_path.read_text(encoding="utf-8")
+    )
+    assert [item["artifact_id"] for item in prepared["artifacts"]] == [
+        "region-icon",
+        "base-source-context",
+    ]
+
+    assert (
+        cli.main([*_production_cli_args(context, "build"), *reverse_selection])
+        == 0
+    )
+    manifest = json.loads(context.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["scoped_build_artifacts"] == [
+        "region-icon",
+        "base-source-context",
+    ]
+    assert [item["artifact_id"] for item in manifest["artifacts"]] == [
+        "region-icon",
+        "base-source-context",
+    ]
+
+
+@pytest.mark.parametrize("command", ["prepare", "build"])
+@pytest.mark.parametrize(
+    ("selectors", "message"),
+    [
+        (["region-icon", "region-icon"], "duplicate IDs"),
+        (["unknown-artifact"], "unknown artifacts"),
+        ([""], "unknown artifacts"),
+    ],
+)
+def test_cli_rejects_invalid_repeatable_artifact_selection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    selectors: list[str],
+    message: str,
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    monkeypatch.setattr(cli, "_committed_capture_sheet", lambda _context: {})
+    selector_args = [
+        value
+        for artifact_id in selectors
+        for value in ("--artifact", artifact_id)
+    ]
+
+    exit_code = cli.main(
+        [*_production_cli_args(context, command), *selector_args]
+    )
+
+    assert exit_code == 2
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["audit", "verify", "report"])
+def test_cli_rejects_artifact_for_unscoped_production_commands(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+
+    exit_code = cli.main(
+        [
+            *_production_cli_args(context, command),
+            "--artifact",
+            "region-icon",
+        ]
+    )
+
+    assert exit_code == 2
+    assert "supported only for production-v1 prepare/build" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["audit", "build", "verify", "report"])
+def test_cli_rejects_artifact_for_pilot_compatibility_path(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+) -> None:
+    context, _ = _write_fixture(tmp_path)
+
+    exit_code = cli.main(
+        [
+            command,
+            "--campaign",
+            str(context.campaign_path),
+            "--simulation-root",
+            str(context.simulation_root),
+            "--cybsim-root",
+            str(context.cybsim_root),
+            "--artifact",
+            "diagram",
+        ]
+    )
+
+    assert exit_code == 2
+    assert "supported only for production-v1 prepare/build" in capsys.readouterr().err
 
 
 def test_production_request_defaults_paths_and_self_certification_firewall(

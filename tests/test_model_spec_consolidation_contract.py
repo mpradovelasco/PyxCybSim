@@ -43,7 +43,7 @@ def test_import_specs_remains_lightweight_after_consolidation():
 
 
 def test_common_modules_process_persisted_linear_and_hybrid_specs():
-    specs_dir = Path(__file__).resolve().parents[1] / "pyxcybsim" / "models" / "models_py"
+    specs_dir = Path(__file__).resolve().parents[1] / "models" / "models_py"
     linear = parse_model_spec_file(specs_dir / "two_comp_depot.modelspec")
     hybrid = parse_model_spec_file(specs_dir / "simple_tmdd_hybrid.modelspec")
 

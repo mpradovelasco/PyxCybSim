@@ -148,7 +148,6 @@ def test_generated_hybrid_source_compiles_is_deterministic_and_length_controlled
 def test_persisted_simple_tmdd_hybrid_source_is_length_controlled(tmp_path):
     spec_path = (
         Path(__file__).resolve().parents[1]
-        / "pyxcybsim"
         / "models"
         / "models_py"
         / "simple_tmdd_hybrid.modelspec"

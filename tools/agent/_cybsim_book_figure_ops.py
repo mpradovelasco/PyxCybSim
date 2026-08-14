@@ -17,12 +17,12 @@ import os
 import platform
 import re
 import shutil
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 import numpy as np
-
 
 REQUEST_SCHEMA_VERSION = "cybsim-book-figure-request-v1"
 CAPTURE_SHEET_SCHEMA_VERSION = "cybsim-book-capture-sheet-v1"
@@ -109,7 +109,7 @@ _BANNED_AUTHOR_KEYS = frozenset(
         "runtime_path",
     }
 )
-_FIXED_PLOT_DATE = dt.datetime(2000, 1, 1, tzinfo=dt.timezone.utc)
+_FIXED_PLOT_DATE = dt.datetime(2000, 1, 1, tzinfo=dt.UTC)
 
 
 class FigureRequestError(ValueError):
@@ -985,7 +985,7 @@ def _legacy_aspect_ratio(view: str) -> float:
         return 0.75
     if "text" in lowered:
         return 1.3
-    if "icon" == lowered:
+    if lowered == "icon":
         return 1.0
     return 1.5
 
@@ -2695,7 +2695,7 @@ def build_production_campaign(
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "campaign_id": context.campaign_id,
         "specification_path": str(context.request_path.relative_to(context.book_root)).replace("\\", "/"),
-        "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "generated_at": dt.datetime.now(dt.UTC).isoformat(),
         "dependency_record": dependency,
         "dependency_fingerprint": dependency_fingerprint,
         "runtime": runtime,
@@ -2879,7 +2879,7 @@ def verify_production_campaign(
     if update_manifest:
         manifest["states"] = summary["states"]
         manifest["advisories"] = summary["advisories"]
-        manifest["verified_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
+        manifest["verified_at"] = dt.datetime.now(dt.UTC).isoformat()
         _write_json(context.manifest_path, manifest)
     return summary
 

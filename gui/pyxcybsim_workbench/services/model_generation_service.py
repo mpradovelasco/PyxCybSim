@@ -366,7 +366,7 @@ def _generated_model_path(model_name: str, *, output_dir: Path | None) -> Path:
 
 
 def _default_model_output_dir() -> Path:
-    return Path(__file__).resolve().parents[3] / "pyxcybsim" / "models" / "models_py"
+    return Path(__file__).resolve().parents[3] / "models" / "models_py"
 
 
 def _to_snake_case(name: str) -> str:

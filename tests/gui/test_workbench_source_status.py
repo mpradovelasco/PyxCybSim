@@ -111,8 +111,8 @@ def test_classifies_outputs_and_external_artifacts(tmp_path: Path) -> None:
 
 
 def test_classifies_generated_model_module_from_project_root(tmp_path: Path) -> None:
-    models = tmp_path / "pyxcybsim" / "models" / "models_py"
-    specs = tmp_path / "pyxcybsim" / "models" / "models_py"
+    models = tmp_path / "models" / "models_py"
+    specs = tmp_path / "models" / "models_py"
     models.mkdir(parents=True)
     specs.mkdir(parents=True, exist_ok=True)
     module = models / "two_comp.py"
@@ -199,8 +199,8 @@ def test_workspace_routing_sends_authoritative_specs_to_primary_workspaces(
 
 def test_workspace_routing_uses_generated_python_provenance(tmp_path: Path) -> None:
     experiments = tmp_path / "experiments" / "tutorial"
-    models = tmp_path / "pyxcybsim" / "models" / "models_py"
-    specs = tmp_path / "pyxcybsim" / "models" / "models_py"
+    models = tmp_path / "models" / "models_py"
+    specs = tmp_path / "models" / "models_py"
     experiments.mkdir(parents=True)
     models.mkdir(parents=True)
     specs.mkdir(parents=True, exist_ok=True)
@@ -270,7 +270,7 @@ def test_info_panel_selection_does_not_claim_document_opened(tmp_path: Path) -> 
 def test_workspace_routing_sends_model_python_modules_to_model(
     tmp_path: Path,
 ) -> None:
-    module = tmp_path / "pyxcybsim" / "models" / "models_py" / "custom_model.py"
+    module = tmp_path / "models" / "models_py" / "custom_model.py"
     module.parent.mkdir(parents=True)
     module.write_text("# user model module\n", encoding="utf-8")
 
@@ -385,8 +385,8 @@ def test_source_opening_plan_protects_generated_artifacts(tmp_path: Path) -> Non
 
 
 def test_source_editor_plan_marks_generated_model_origin(tmp_path: Path) -> None:
-    models = tmp_path / "pyxcybsim" / "models" / "models_py"
-    specs = tmp_path / "pyxcybsim" / "models" / "models_py"
+    models = tmp_path / "models" / "models_py"
+    specs = tmp_path / "models" / "models_py"
     models.mkdir(parents=True)
     specs.mkdir(parents=True, exist_ok=True)
     module = models / "two_comp.py"
@@ -406,8 +406,8 @@ def test_source_editor_plan_marks_generated_model_origin(tmp_path: Path) -> None
 def test_model_python_with_matching_spec_is_not_generated_without_provenance(
     tmp_path: Path,
 ) -> None:
-    models = tmp_path / "pyxcybsim" / "models" / "models_py"
-    specs = tmp_path / "pyxcybsim" / "models" / "models_py"
+    models = tmp_path / "models" / "models_py"
+    specs = tmp_path / "models" / "models_py"
     models.mkdir(parents=True)
     specs.mkdir(parents=True, exist_ok=True)
     module = models / "custom_model.py"
@@ -588,7 +588,7 @@ def test_project_tree_rows_preserve_artifact_status_labels(tmp_path: Path) -> No
 
 def test_project_tree_plan_groups_artifacts_by_folder(tmp_path: Path) -> None:
     experiments = tmp_path / "experiments" / "tutorial" / "demo"
-    models = tmp_path / "pyxcybsim" / "models" / "models_py"
+    models = tmp_path / "models" / "models_py"
     outputs = tmp_path / "experiments" / "tutorial" / "demo" / "outputs"
     experiments.mkdir(parents=True)
     models.mkdir(parents=True)
@@ -603,7 +603,7 @@ def test_project_tree_plan_groups_artifacts_by_folder(tmp_path: Path) -> None:
     assert root.node_kind == NODE_KIND_PROJECT
     assert root.label == tmp_path.name
     top_level = {child.label: child for child in root.children}
-    assert set(top_level) == {"experiments", "pyxcybsim"}
+    assert set(top_level) == {"experiments", "models"}
     assert all(child.node_kind == NODE_KIND_FOLDER for child in root.children)
 
     tutorial = top_level["experiments"].children[0]

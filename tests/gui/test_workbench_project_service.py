@@ -141,7 +141,7 @@ def test_artifact_registry_fast_scan_keeps_default_scope_source_relevant(tmp_pat
 def test_artifact_registry_standard_scope_focuses_workflow_artifacts(tmp_path: Path) -> None:
     _make_project(tmp_path)
     experiment_dir = tmp_path / "experiments" / "custom"
-    model_specs = tmp_path / "pyxcybsim" / "models" / "models_py"
+    model_specs = tmp_path / "models" / "models_py"
     gui_dir = tmp_path / "gui"
     tests_dir = tmp_path / "tests"
     experiment_dir.mkdir(parents=True)
@@ -341,7 +341,7 @@ def test_action_policy_limits_root_and_folder_nodes_to_tree_actions() -> None:
 
 
 def test_action_policy_enables_model_source_workflow_without_generation(tmp_path: Path) -> None:
-    path = tmp_path / "pyxcybsim" / "models" / "models_py" / "demo.modelspec"
+    path = tmp_path / "models" / "models_py" / "demo.modelspec"
     path.parent.mkdir(parents=True)
     path.write_text("MODEL demo\n", encoding="utf-8")
 

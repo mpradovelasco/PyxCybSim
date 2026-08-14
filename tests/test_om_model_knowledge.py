@@ -35,6 +35,11 @@ from core.models_mo.om_wrapper_registry import (
 pytestmark = pytest.mark.sandbox
 
 
+def _canonical_repository_text_sha256(path: Path) -> str:
+    source = path.read_text(encoding="utf-8")
+    return hashlib.sha256(source.encode("utf-8")).hexdigest()
+
+
 def test_om_model_knowledge_imports_without_optional_runtime_backends(monkeypatch):
     module_name = "core.models_mo.om_model_knowledge"
     sys.modules.pop(module_name, None)
@@ -77,9 +82,9 @@ def test_source_hashes_match_checked_in_fixtures_when_sources_are_present():
         assert digest == BICMPK_SOURCE_SHA256
 
     if COMBITIMETABLE_SMOKE_WRAPPER_SOURCE.exists():
-        digest = hashlib.sha256(
-            COMBITIMETABLE_SMOKE_WRAPPER_SOURCE.read_bytes()
-        ).hexdigest()
+        digest = _canonical_repository_text_sha256(
+            COMBITIMETABLE_SMOKE_WRAPPER_SOURCE
+        )
         assert digest == COMBITIMETABLE_SMOKE_SOURCE_SHA256
 
 

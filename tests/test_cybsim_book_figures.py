@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from jsonschema import Draft202012Validator
 from PIL import Image
 from scipy.io import savemat
 
@@ -367,7 +368,14 @@ def _write_production_fixture(
     cybsim_root = tmp_path / "CybSim"
     source = cybsim_root / "Demo" / "package.mo"
     source.parent.mkdir(parents=True)
-    source.write_text("within CybSim; package Demo end Demo;\n", encoding="utf-8")
+    source.write_text(
+        "within CybSim;\npackage Demo\n"
+        "  model Model\n  end Model;\n"
+        "  model Region\n  end Region;\n"
+        "  model Base\n  end Base;\n"
+        "end Demo;\n",
+        encoding="utf-8",
+    )
     pyx_root = Path(production.__file__).resolve().parents[2]
     context = production.create_production_context(
         request_path,
@@ -393,6 +401,60 @@ def _write_production_fixture(
         },
     )
     return context, data
+
+
+def _deferred_execution(*, phase: str = "phase10g", unresolved: list[str] | None = None) -> dict:
+    return {
+        "timing": "deferred",
+        "phase": phase,
+        "runtime_source": {"kind": "live_model"},
+        "simulation_authority": "model_annotations",
+        "result_resolution": {"mode": "declared_series_results"},
+        "scientific_validation": {
+            "invariants": ["Time remains strictly increasing after normalization."],
+            "comparison_policy": "Compare every requested series in its declared display unit.",
+        },
+        "unresolved_author_decisions": list(unresolved or []),
+    }
+
+
+def _write_bound_review(
+    context: production.ProductionContext,
+    manifest: dict,
+    *,
+    artifact_ids: set[str] | None = None,
+) -> None:
+    by_request = {item["id"]: item for item in context.request["artifacts"]}
+    decisions = []
+    for record in manifest["artifacts"]:
+        artifact_id = record["artifact_id"]
+        if artifact_ids is not None and artifact_id not in artifact_ids:
+            continue
+        artifact = by_request[artifact_id]
+        binding = production._approval_binding_evidence(
+            context,
+            artifact,
+            record,
+            record["dependency_record"],
+            record["dependency_fingerprint"],
+        )
+        assert binding is not None
+        decisions.append(
+            {"artifact_id": artifact_id, "state": "approved", "binding": binding}
+        )
+    context.review_evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    context.review_evidence_path.write_text(
+        json.dumps(
+            {
+                "schema_version": production.REVIEW_SCHEMA_VERSION,
+                "campaign_id": context.campaign_id,
+                "decisions": decisions,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
 
 def _production_cli_args(
@@ -1116,6 +1178,17 @@ def test_modelica_identity_verification_resolves_nested_specialized_instance(
     ]
     assert all(item["pass"] for item in manifest["artifacts"][0]["validation_results"])
 
+    source = cybsim_root / "Demo.mo"
+    source.write_text(
+        source.read_text(encoding="utf-8").replace("block Predictor", "block Removed"),
+        encoding="utf-8",
+    )
+    audited = production.audit_production_campaign(context)
+    record = audited["artifacts"][0]
+    assert record["disposition"] == "GENUINELY_STALE"
+    assert record["dependency_errors"]
+    assert record["source_identity_removed"] is True
+
 
 def test_modelica_identity_verification_includes_authoritative_source_class(
     tmp_path: Path,
@@ -1274,6 +1347,19 @@ def test_multi_raw_unresolved_author_input_blocks_only_its_acquisition(
     assert sheet["captures"][0]["status"] == "blocked_author_input"
     assert sheet["captures"][0]["unresolved_author_inputs"] == ["scratch_frame_class"]
 
+    artifact = context.request["artifacts"][0]
+    raw = context.book_root / production.derive_artifact_paths(context, artifact)[
+        "raws"
+    ]["connection-edit"]
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (1400, 900), "white").save(raw)
+    audited = production.audit_production_campaign(context)
+    record = audited["artifacts"][0]
+    assert record["specification_ready"] is False
+    assert record["missing_physical_input"] is False
+    assert record["disposition"] == "MISSING_REQUIRED_INPUT"
+    assert audited["campaign_summary"]["manual_specification_not_ready"] == 1
+
 
 def test_multi_raw_dialogs_require_explicit_context_and_typed_owner(tmp_path: Path) -> None:
     payload = _production_payload()
@@ -1371,13 +1457,18 @@ def test_production_build_preserves_raw_and_is_deterministic(tmp_path: Path) -> 
         context, update_manifest=False
     )
     assert [item["artifact_id"] for item in verified_partial["artifacts"]] == [
-        "region-icon"
+        "region-icon",
+        "base-source-context",
+        "demo-dynamics",
     ]
-    assert verified_partial["states"] == {
-        "freshness": "current",
-        "validation": "pass",
-        "review": "author_review_required",
+    partial_by_id = {
+        item["artifact_id"]: item for item in verified_partial["artifacts"]
     }
+    assert partial_by_id["region-icon"]["disposition"] == "AUTHOR_REVIEW_REQUIRED"
+    assert partial_by_id["base-source-context"]["disposition"] == "MISSING_REQUIRED_OUTPUT"
+    assert partial_by_id["demo-dynamics"]["disposition"] == "MISSING_REQUIRED_OUTPUT"
+    assert verified_partial["campaign_verdict"] == "fail"
+    assert verified_partial["campaign_summary"]["total_requests"] == 3
 
 
 @pytest.mark.parametrize(
@@ -1414,7 +1505,7 @@ def test_scoped_build_keeps_unselected_dependency_stale_until_rebuilt(
     elif dependency_kind == "cybsim_source":
         source_path = context.cybsim_root / "Demo" / "package.mo"
         source_path.write_text(
-            "within CybSim; package Demo // changed\nend Demo;\n",
+            source_path.read_text(encoding="utf-8") + "// changed\n",
             encoding="utf-8",
         )
     else:
@@ -1503,8 +1594,685 @@ def test_scoped_build_preserves_legacy_campaign_dependency_fallback(
     assert audited_by_id["base-source-context"]["freshness"] == "stale"
     assert (
         audited_by_id["base-source-context"]["dependency_scope"]
-        == "campaign_legacy_fallback"
+        == "legacy_campaign_fallback"
     )
+
+
+def test_request_complete_audit_reports_manifest_absent_manual_and_missing_raw(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    artifact = next(
+        item for item in context.request["artifacts"] if item["id"] == "region-icon"
+    )
+    raw = context.book_root / production.derive_artifact_paths(context, artifact)["raw"]
+    raw.unlink()
+
+    sheet = production.capture_sheet_payload(context)
+    capture = next(
+        item for item in sheet["captures"] if item["artifact_id"] == "region-icon"
+    )
+    assert capture["specification_ready"] is True
+    assert capture["raw_present"] is False
+    assert capture["raw_hash_valid"] is False
+    assert capture["generation_ready"] is False
+    assert sheet["raw_acquisition_count"] == 2
+    assert sheet["raw_present_count"] == 1
+
+    audited = production.audit_production_campaign(context)
+    by_id = {item["artifact_id"]: item for item in audited["artifacts"]}
+    assert list(by_id) == ["region-icon", "base-source-context", "demo-dynamics"]
+    assert by_id["region-icon"]["disposition"] == "MISSING_REQUIRED_INPUT"
+    assert by_id["base-source-context"]["disposition"] == "MISSING_REQUIRED_OUTPUT"
+    assert audited["campaign_summary"]["raws_required"] == 2
+    assert audited["campaign_summary"]["raws_present"] == 1
+    assert audited["campaign_summary"]["raws_hash_valid"] == 1
+    assert audited["campaign_summary"]["raws_evidence_bound"] == 0
+    assert audited["campaign_verdict"] == "fail"
+    assert cli._status_code(audited) == 2
+    report = production.production_markdown_report(audited, context)
+    assert all(artifact_id in report for artifact_id in by_id)
+    assert "Campaign verdict: `fail`" in report
+
+    verified = production.verify_production_campaign(context, update_manifest=False)
+    assert len(verified["artifacts"]) == 3
+    assert verified["campaign_verdict"] == "fail"
+
+
+def test_capture_sheet_reports_present_but_corrupt_raw_without_aborting(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    artifact = next(
+        item for item in context.request["artifacts"] if item["id"] == "region-icon"
+    )
+    raw = context.book_root / production.derive_artifact_paths(context, artifact)["raw"]
+    raw.write_bytes(b"present but not a PNG")
+
+    sheet = production.capture_sheet_payload(context)
+    capture = next(
+        item for item in sheet["captures"] if item["artifact_id"] == "region-icon"
+    )
+    assert capture["specification_ready"] is True
+    assert capture["raw_present"] is True
+    assert capture["raw_hash_computed"] is True
+    assert capture["raw_integrity_valid"] is False
+    assert capture["raw_hash_valid"] is False
+    assert capture["generation_ready"] is False
+    assert capture["observed_raw"]["readable_png"] is False
+    assert any("INVALID_RAW_IMAGE" in item for item in capture["warnings"])
+    assert sheet["legacy_field_semantics"]["status"].startswith("deprecated_")
+
+
+def test_deferred_scientific_readiness_and_expected_future_output(tmp_path: Path) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    scientific = next(item for item in payload["artifacts"] if item["id"] == "demo-dynamics")
+    scientific["execution"] = _deferred_execution()
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    ready_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    ready = production.audit_production_campaign(ready_context)
+    ready_plot = next(
+        item for item in ready["artifacts"] if item["artifact_id"] == "demo-dynamics"
+    )
+    assert ready_plot["disposition"] == "PHASE10G_EXECUTION_READY"
+    assert ready_plot["freshness"] == "missing"
+    assert ready_plot["validation"] == "not_run"
+
+    ready_context.review_evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    ready_context.review_evidence_path.write_text(
+        json.dumps(
+            {
+                "schema_version": production.REVIEW_SCHEMA_VERSION,
+                "campaign_id": ready_context.campaign_id,
+                "decisions": [
+                    {"artifact_id": "demo-dynamics", "state": "rejected"}
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    rejected = production.audit_production_campaign(ready_context)
+    rejected_plot = next(
+        item for item in rejected["artifacts"] if item["artifact_id"] == "demo-dynamics"
+    )
+    assert rejected_plot["disposition"] == "INVALID"
+    ready_context.review_evidence_path.unlink()
+
+    scientific["execution"] = _deferred_execution()
+    scientific["execution"]["simulation_authority"] = {
+        "kind": "explicit_runtime_contract"
+    }
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="simulation_authority.contract"):
+        production.load_figure_request(context.request_path)
+
+    scientific["execution"] = _deferred_execution()
+    scientific["execution"]["simulation_authority"] = {
+        "kind": "explicit_runtime_contract",
+        "contract": "Use the versioned runtime contract attached to this request.",
+    }
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    explicit_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    explicit_plot = next(
+        item
+        for item in production.audit_production_campaign(explicit_context)["artifacts"]
+        if item["artifact_id"] == "demo-dynamics"
+    )
+    assert explicit_plot["disposition"] == "PHASE10G_EXECUTION_READY"
+
+    scientific["execution"] = _deferred_execution(unresolved=["Choose comparison cohort"])
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    unresolved_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    unresolved = production.audit_production_campaign(unresolved_context)
+    unresolved_plot = next(
+        item for item in unresolved["artifacts"] if item["artifact_id"] == "demo-dynamics"
+    )
+    assert unresolved_plot["disposition"] == "INVALID"
+    assert "unresolved_author_decisions" in unresolved_plot["scientific_execution"]["reasons"]
+
+    scientific["execution"] = _deferred_execution(phase="phase11")
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    future_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    future = production.audit_production_campaign(future_context)
+    future_plot = next(
+        item for item in future["artifacts"] if item["artifact_id"] == "demo-dynamics"
+    )
+    assert future_plot["disposition"] == "EXPECTED_FUTURE_OUTPUT"
+
+    scientific["source"]["model_class"] = "CybSim.Does.Not.Exist"
+    scientific["execution"] = _deferred_execution()
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    unresolved_model_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    unresolved_model = next(
+        item
+        for item in production.audit_production_campaign(unresolved_model_context)[
+            "artifacts"
+        ]
+        if item["artifact_id"] == "demo-dynamics"
+    )
+    assert unresolved_model["disposition"] == "INVALID"
+    assert "unresolved_model_class" in unresolved_model["scientific_execution"]["reasons"]
+
+    scientific["source"]["model_class"] = "CybSim.Demo.Model"
+    scientific["source"]["source_paths"] = []
+    scientific["execution"] = _deferred_execution()
+    scientific["execution"]["runtime_source"] = {
+        "kind": "validated_normalized_data",
+        "authority": "versioned-study-dataset-v1",
+    }
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    data_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    data_audit = production.audit_production_campaign(data_context)
+    data_plot = next(
+        item for item in data_audit["artifacts"] if item["artifact_id"] == "demo-dynamics"
+    )
+    assert data_plot["disposition"] == "PHASE10G_EXECUTION_READY"
+    assert data_plot["source_provenance_complete"] is True
+    assert data_plot["dependency_errors"] == []
+
+
+def test_deferred_scientific_with_prior_manifest_is_not_completed_evidence(
+    tmp_path: Path,
+) -> None:
+    context, data = _write_production_fixture(tmp_path)
+    production.build_production_campaign(context, plot_data={"demo-dynamics": data})
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    scientific = next(item for item in payload["artifacts"] if item["id"] == "demo-dynamics")
+    scientific["execution"] = _deferred_execution()
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    deferred_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    audited = production.audit_production_campaign(deferred_context)
+    plot = next(
+        item for item in audited["artifacts"] if item["artifact_id"] == "demo-dynamics"
+    )
+    assert plot["disposition"] == "PHASE10G_EXECUTION_READY"
+    assert plot["freshness"] == "missing"
+    assert plot["validation"] == "not_run"
+    assert plot["review"] == "author_review_required"
+    assert plot["unexpected_future_evidence"] is True
+    assert audited["campaign_verdict"] == "fail"
+    assert any(
+        item["code"] == "unexpected_deferred_manifest_evidence"
+        for item in audited["manifest_diagnostics"]
+    )
+    verified = production.verify_production_campaign(
+        deferred_context, update_manifest=False
+    )
+    assert verified["campaign_verdict"] == "fail"
+    assert any(
+        item["code"] == "unexpected_deferred_manifest_evidence"
+        for item in verified["manifest_diagnostics"]
+    )
+
+
+def test_artifact_local_request_freshness_ignores_unrelated_campaign_edits(
+    tmp_path: Path,
+) -> None:
+    context, data = _write_production_fixture(tmp_path)
+    production.build_production_campaign(context, plot_data={"demo-dynamics": data})
+    original = json.loads(context.request_path.read_text(encoding="utf-8"))
+
+    changed = json.loads(json.dumps(original))
+    next(item for item in changed["artifacts"] if item["id"] == "base-source-context")[
+        "objective"
+    ] = "Changed only artifact B."
+    context.request_path.write_text(json.dumps(changed), encoding="utf-8")
+    changed_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    by_id = {
+        item["artifact_id"]: item
+        for item in production.audit_production_campaign(changed_context)["artifacts"]
+    }
+    assert by_id["region-icon"]["freshness"] == "current"
+    assert by_id["base-source-context"]["freshness"] == "stale"
+    assert by_id["demo-dynamics"]["freshness"] == "current"
+
+    campaign_only = json.loads(json.dumps(original))
+    campaign_only["description"] = "Campaign identity changed; artifact inputs did not."
+    context.request_path.write_text(json.dumps(campaign_only), encoding="utf-8")
+    campaign_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    campaign_audit = production.audit_production_campaign(campaign_context)
+    assert campaign_audit["recorded_dependency_fingerprint"] != campaign_audit[
+        "current_dependency_fingerprint"
+    ]
+    assert all(item["freshness"] == "current" for item in campaign_audit["artifacts"])
+
+    explicit_build_now = json.loads(json.dumps(original))
+    next(
+        item
+        for item in explicit_build_now["artifacts"]
+        if item["id"] == "demo-dynamics"
+    )["execution"] = {"timing": "build_now"}
+    context.request_path.write_text(json.dumps(explicit_build_now), encoding="utf-8")
+    explicit_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    assert all(
+        item["freshness"] == "current"
+        for item in production.audit_production_campaign(explicit_context)["artifacts"]
+    )
+
+    changed_a = json.loads(json.dumps(original))
+    next(item for item in changed_a["artifacts"] if item["id"] == "region-icon")[
+        "objective"
+    ] = "Changed artifact A."
+    context.request_path.write_text(json.dumps(changed_a), encoding="utf-8")
+    changed_a_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    changed_a_audit = {
+        item["artifact_id"]: item
+        for item in production.audit_production_campaign(changed_a_context)["artifacts"]
+    }
+    assert changed_a_audit["region-icon"]["disposition"] == "GENUINELY_STALE"
+    assert changed_a_audit["base-source-context"]["freshness"] == "current"
+
+
+def test_structured_approval_binding_is_exact_and_artifact_local(tmp_path: Path) -> None:
+    context, data = _write_production_fixture(tmp_path)
+    manifest = production.build_production_campaign(
+        context, plot_data={"demo-dynamics": data}
+    )
+    context.review_evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    context.review_evidence_path.write_text(
+        json.dumps(
+            {
+                "schema_version": production.REVIEW_SCHEMA_VERSION,
+                "campaign_id": context.campaign_id,
+                "decisions": [
+                    {"artifact_id": item["id"], "state": "approved", "note": "Legacy approval."}
+                    for item in context.request["artifacts"]
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    legacy = production.audit_production_campaign(context)
+    assert all(
+        item["review_binding_status"] == "legacy_unbound"
+        and item["disposition"] == "AUTHOR_REVIEW_REQUIRED"
+        for item in legacy["artifacts"]
+    )
+
+    _write_bound_review(context, manifest)
+    approved = production.audit_production_campaign(context)
+    assert approved["campaign_verdict"] == "pass"
+    assert all(
+        item["disposition"] == "PRE10G_CURRENT_APPROVED"
+        for item in approved["artifacts"]
+    )
+
+    uppercase_ledger = json.loads(
+        context.review_evidence_path.read_text(encoding="utf-8")
+    )
+    uppercase_ledger["decisions"][0]["binding"]["publication_sha256"] = (
+        uppercase_ledger["decisions"][0]["binding"]["publication_sha256"].upper()
+    )
+    context.review_evidence_path.write_text(
+        json.dumps(uppercase_ledger), encoding="utf-8"
+    )
+    with pytest.raises(production.FigureRequestError, match="lowercase SHA-256"):
+        production.audit_production_campaign(context)
+    _write_bound_review(context, manifest)
+
+    artifact = next(
+        item for item in context.request["artifacts"] if item["id"] == "region-icon"
+    )
+    publication = context.book_root / production.derive_artifact_paths(context, artifact)[
+        "publication"
+    ]
+    original_publication = publication.read_bytes()
+    publication.write_bytes(original_publication + b"mutated")
+    mutated = {
+        item["artifact_id"]: item
+        for item in production.audit_production_campaign(context)["artifacts"]
+    }
+    assert mutated["region-icon"]["review_binding_status"] == "mismatch"
+    assert mutated["region-icon"]["disposition"] == "GENUINELY_STALE"
+    publication.write_bytes(original_publication)
+
+    scientific_artifact = next(
+        item for item in context.request["artifacts"] if item["id"] == "demo-dynamics"
+    )
+    review = context.book_root / production.derive_artifact_paths(
+        context, scientific_artifact
+    )["review"]
+    original_review = review.read_bytes()
+    review.write_bytes(original_review + b"mutated")
+    review_mutation = {
+        item["artifact_id"]: item
+        for item in production.audit_production_campaign(context)["artifacts"]
+    }
+    assert review_mutation["demo-dynamics"]["review_binding_status"] == "mismatch"
+    assert review_mutation["demo-dynamics"]["disposition"] == "GENUINELY_STALE"
+    review.write_bytes(original_review)
+
+    source = context.cybsim_root / "Demo" / "package.mo"
+    original_source = source.read_bytes()
+    source.write_bytes(original_source + b"\n// provenance mutation\n")
+    source_mutation = {
+        item["artifact_id"]: item
+        for item in production.audit_production_campaign(context)["artifacts"]
+    }
+    assert source_mutation["demo-dynamics"]["review_binding_status"] == "mismatch"
+    assert source_mutation["demo-dynamics"]["disposition"] == "GENUINELY_STALE"
+    source.write_bytes(original_source)
+
+    raw = context.book_root / production.derive_artifact_paths(context, artifact)["raw"]
+    original_raw = raw.read_bytes()
+    Image.new("RGB", (900, 700), "black").save(raw)
+    raw_mutation = production.audit_production_campaign(context)
+    raw_mutation_by_id = {
+        item["artifact_id"]: item for item in raw_mutation["artifacts"]
+    }
+    assert raw_mutation_by_id["region-icon"]["review_binding_status"] == "mismatch"
+    assert raw_mutation["campaign_summary"]["raws_hash_valid"] == 1
+    raw.write_bytes(original_raw)
+
+    original_request = json.loads(context.request_path.read_text(encoding="utf-8"))
+    unrelated = json.loads(json.dumps(original_request))
+    next(item for item in unrelated["artifacts"] if item["id"] == "base-source-context")[
+        "objective"
+    ] = "Only B changed."
+    context.request_path.write_text(json.dumps(unrelated), encoding="utf-8")
+    unrelated_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    unrelated_audit = {
+        item["artifact_id"]: item
+        for item in production.audit_production_campaign(unrelated_context)["artifacts"]
+    }
+    assert unrelated_audit["region-icon"]["review_binding_status"] == "matching"
+    assert unrelated_audit["region-icon"]["disposition"] == "PRE10G_CURRENT_APPROVED"
+    assert unrelated_audit["base-source-context"]["review_binding_status"] == "mismatch"
+
+    changed_a = json.loads(json.dumps(original_request))
+    next(item for item in changed_a["artifacts"] if item["id"] == "region-icon")[
+        "objective"
+    ] = "Artifact A request identity changed."
+    context.request_path.write_text(json.dumps(changed_a), encoding="utf-8")
+    changed_a_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    changed_a_audit = {
+        item["artifact_id"]: item
+        for item in production.audit_production_campaign(changed_a_context)["artifacts"]
+    }
+    assert changed_a_audit["region-icon"]["review_binding_status"] == "mismatch"
+    assert changed_a_audit["region-icon"]["disposition"] == "GENUINELY_STALE"
+
+
+def test_structured_handoff_validation_and_legacy_completeness_audit(tmp_path: Path) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    artifact = payload["artifacts"][0]
+    artifact["editorial_handoff"] = ["Legacy prose handoff remains readable."]
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    legacy_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    legacy = production.audit_production_campaign(legacy_context)
+    assert legacy["campaign_summary"]["incomplete_handoffs"] == 1
+
+    handoff = {
+        "artifact_id": "region-icon",
+        "owner": {"chapter": "chapter_03", "section": "Region icon"},
+        "evidence": [
+            {
+                "authority": "live_cybsim_source",
+                "anchor": "Demo/package.mo::CybSim.Demo.Region",
+            }
+        ],
+        "statement": "Explain the reusable region icon.",
+        "qualification": "Limit the statement to the current class.",
+        "placement": "around_figure",
+        "temporal_classification": "current",
+    }
+    artifact["editorial_handoff"] = [handoff]
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    complete_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    complete = production.audit_production_campaign(complete_context)
+    assert complete["campaign_summary"]["incomplete_handoffs"] == 0
+
+    del handoff["qualification"]
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="missing required fields"):
+        production.load_figure_request(context.request_path)
+
+
+def test_audit_and_verify_gate_inconsistent_manifest_evidence(tmp_path: Path) -> None:
+    context, data = _write_production_fixture(tmp_path)
+    manifest = production.build_production_campaign(
+        context, plot_data={"demo-dynamics": data}
+    )
+    _write_bound_review(context, manifest)
+    baseline = json.loads(context.manifest_path.read_text(encoding="utf-8"))
+
+    def write_manifest(payload: dict) -> None:
+        context.manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    failed_check = json.loads(json.dumps(baseline))
+    failed_check["artifacts"][0]["validation"] = "pass"
+    failed_check["artifacts"][0]["validation_results"][0]["pass"] = False
+    write_manifest(failed_check)
+    failed = production.audit_production_campaign(context)
+    failed_record = next(
+        item for item in failed["artifacts"] if item["artifact_id"] == "region-icon"
+    )
+    assert failed_record["validation"] == "invalid"
+    assert failed_record["disposition"] == "INVALID"
+
+    incomplete_checks = json.loads(json.dumps(baseline))
+    incomplete_checks["artifacts"][0]["validation_results"] = [
+        {"check": "dummy", "pass": True}
+    ]
+    write_manifest(incomplete_checks)
+    incomplete = production.audit_production_campaign(context)
+    incomplete_record = next(
+        item for item in incomplete["artifacts"] if item["artifact_id"] == "region-icon"
+    )
+    assert incomplete_record["validation"] == "invalid"
+    assert incomplete_record["disposition"] == "INVALID"
+
+    malformed_checks = json.loads(json.dumps(baseline))
+    malformed_checks["artifacts"][0]["validation_results"] = None
+    write_manifest(malformed_checks)
+    malformed = production.verify_production_campaign(context, update_manifest=False)
+    malformed_record = next(
+        item for item in malformed["artifacts"] if item["artifact_id"] == "region-icon"
+    )
+    assert malformed_record["validation"] == "invalid"
+    assert malformed_record["disposition"] == "INVALID"
+
+    wrong_path = json.loads(json.dumps(baseline))
+    wrong_path["artifacts"][0]["outputs"][0]["path"] = "elsewhere/figure.png"
+    write_manifest(wrong_path)
+    wrong_path_audit = production.audit_production_campaign(context)
+    wrong_path_record = next(
+        item
+        for item in wrong_path_audit["artifacts"]
+        if item["artifact_id"] == "region-icon"
+    )
+    assert wrong_path_record["disposition"] == "INVALID"
+    assert wrong_path_record["output_evidence_errors"][0]["code"] == "output_path_mismatch"
+
+    malformed_outputs = json.loads(json.dumps(baseline))
+    malformed_outputs["artifacts"][0]["outputs"] = None
+    write_manifest(malformed_outputs)
+    malformed_outputs_audit = production.verify_production_campaign(
+        context, update_manifest=False
+    )
+    assert malformed_outputs_audit["campaign_verdict"] == "fail"
+    assert any(
+        item["output_evidence_errors"]
+        for item in malformed_outputs_audit["artifacts"]
+        if item["artifact_id"] == "region-icon"
+    )
+
+    malformed_raws = json.loads(json.dumps(baseline))
+    malformed_raws["artifacts"][0]["dependency_record"]["manual_raw"] = None
+    write_manifest(malformed_raws)
+    malformed_raw_audit = production.verify_production_campaign(
+        context, update_manifest=False
+    )
+    malformed_raw_record = next(
+        item
+        for item in malformed_raw_audit["artifacts"]
+        if item["artifact_id"] == "region-icon"
+    )
+    assert malformed_raw_record["disposition"] == "INVALID"
+    assert malformed_raw_record["raw_evidence_errors"]
+
+    corrupt_dependency = json.loads(json.dumps(baseline))
+    corrupt_dependency["artifacts"][0]["dependency_record"][
+        "cybsim_sources"
+    ].append({"artifact_id": "region-icon", "path": "fake.mo", "sha256": "0" * 64})
+    write_manifest(corrupt_dependency)
+    corrupt_dependency_audit = production.audit_production_campaign(context)
+    corrupt_dependency_record = next(
+        item
+        for item in corrupt_dependency_audit["artifacts"]
+        if item["artifact_id"] == "region-icon"
+    )
+    assert corrupt_dependency_record["disposition"] == "INVALID"
+    assert corrupt_dependency_record["dependency_evidence_errors"] == [
+        {"code": "recorded_dependency_fingerprint_mismatch"}
+    ]
+
+    malformed_runtime = json.loads(json.dumps(baseline))
+    malformed_runtime["runtime"] = []
+    write_manifest(malformed_runtime)
+    runtime_audit = production.verify_production_campaign(
+        context, update_manifest=False
+    )
+    assert runtime_audit["campaign_verdict"] == "fail"
+    assert any(
+        item["code"] == "malformed_manifest_runtime"
+        for item in runtime_audit["manifest_diagnostics"]
+    )
+
+    duplicate = json.loads(json.dumps(baseline))
+    duplicate["artifacts"].append(json.loads(json.dumps(duplicate["artifacts"][0])))
+    write_manifest(duplicate)
+    duplicate_audit = production.verify_production_campaign(
+        context, update_manifest=False
+    )
+    assert duplicate_audit["campaign_verdict"] == "fail"
+    assert any(
+        item["code"] == "duplicate_manifest_record"
+        for item in duplicate_audit["manifest_diagnostics"]
+    )
+
+    orphan = json.loads(json.dumps(baseline))
+    orphan_record = json.loads(json.dumps(orphan["artifacts"][0]))
+    orphan_record["artifact_id"] = "orphan-artifact"
+    orphan["artifacts"].append(orphan_record)
+    write_manifest(orphan)
+    orphan_audit = production.audit_production_campaign(context)
+    assert orphan_audit["campaign_verdict"] == "fail"
+    assert any(
+        item["code"] == "orphan_manifest_record"
+        for item in orphan_audit["manifest_diagnostics"]
+    )
+
+
+def test_campaign_can_pass_with_bound_manuals_and_ready_deferred_plot(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    scientific = next(item for item in payload["artifacts"] if item["id"] == "demo-dynamics")
+    scientific["execution"] = _deferred_execution()
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    ready_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    manifest = production.build_production_campaign(
+        ready_context,
+        artifact_ids=["region-icon", "base-source-context"],
+    )
+    _write_bound_review(
+        ready_context,
+        manifest,
+        artifact_ids={"region-icon", "base-source-context"},
+    )
+    audited = production.audit_production_campaign(ready_context)
+    by_id = {item["artifact_id"]: item for item in audited["artifacts"]}
+    assert by_id["region-icon"]["disposition"] == "PRE10G_CURRENT_APPROVED"
+    assert by_id["base-source-context"]["disposition"] == "PRE10G_CURRENT_APPROVED"
+    assert by_id["demo-dynamics"]["disposition"] == "PHASE10G_EXECUTION_READY"
+    assert audited["campaign_summary"]["manual_current_approved"] == 2
+    assert audited["campaign_summary"]["phase10g_execution_ready"] == 1
+    assert audited["campaign_verdict"] == "pass"
+    assert cli._status_code(audited) == 0
 
 
 def test_no_upscale_icon_override_and_native_threshold(tmp_path: Path) -> None:
@@ -1531,7 +2299,7 @@ def test_production_audit_staleness_corruption_restoration_and_review(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     context, data = _write_production_fixture(tmp_path)
-    production.build_production_campaign(
+    manifest = production.build_production_campaign(
         context,
         plot_data={"demo-dynamics": data},
         runtime_provenance={"openmodelica_version": "OM 1", "omedit_version": "OMEdit 1"},
@@ -1543,20 +2311,7 @@ def test_production_audit_staleness_corruption_restoration_and_review(
     assert drift["states"]["freshness"] == "current"
     assert {item["code"] for item in drift["advisories"]} == {"tool_version_drift"}
 
-    context.review_evidence_path.parent.mkdir(parents=True)
-    context.review_evidence_path.write_text(
-        json.dumps(
-            {
-                "schema_version": production.REVIEW_SCHEMA_VERSION,
-                "campaign_id": context.campaign_id,
-                "decisions": [
-                    {"artifact_id": item["id"], "state": "approved"}
-                    for item in context.request["artifacts"]
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
+    _write_bound_review(context, manifest)
     reviewed = production.verify_production_campaign(context, update_manifest=False)
     assert reviewed["states"] == {
         "freshness": "current",
@@ -1574,7 +2329,9 @@ def test_production_audit_staleness_corruption_restoration_and_review(
         cybsim_root=context.cybsim_root,
         simulation_root=context.simulation_root,
     )
-    assert production.audit_production_campaign(changed_context)["states"]["freshness"] == "stale"
+    description_only = production.audit_production_campaign(changed_context)
+    assert description_only["states"]["freshness"] == "current"
+    assert description_only["campaign_verdict"] == "pass"
     context.request_path.write_bytes(original_request)
 
     source = context.cybsim_root / "Demo" / "package.mo"
@@ -1584,16 +2341,23 @@ def test_production_audit_staleness_corruption_restoration_and_review(
     source.write_bytes(original_source)
     assert production.audit_production_campaign(context)["states"]["freshness"] == "current"
 
-    original_sha256 = production.sha256_file
-
-    def generator_drift(path: Path) -> str:
-        if Path(path).name == "_cybsim_book_figure_ops.py":
-            return "0" * 64
-        return original_sha256(Path(path))
-
-    monkeypatch.setattr(production, "sha256_file", generator_drift)
-    assert production.audit_production_campaign(context)["states"]["freshness"] == "stale"
-    monkeypatch.setattr(production, "sha256_file", original_sha256)
+    monkeypatch.setattr(
+        production,
+        "PRODUCTION_RENDERER_CONTRACT_VERSION",
+        "cybsim-book-figure-renderer-v2-test-drift",
+    )
+    renderer_drift = production.audit_production_campaign(context)
+    assert renderer_drift["states"]["freshness"] == "stale"
+    assert all(
+        item["dependency_contract_status"] == "artifact_local"
+        and item["disposition"] == "GENUINELY_STALE"
+        for item in renderer_drift["artifacts"]
+    )
+    monkeypatch.setattr(
+        production,
+        "PRODUCTION_RENDERER_CONTRACT_VERSION",
+        "cybsim-book-figure-renderer-v1",
+    )
 
     icon = next(item for item in context.request["artifacts"] if item["id"] == "region-icon")
     output = context.book_root / production.derive_artifact_paths(context, icon)["publication"]
@@ -1629,9 +2393,19 @@ def test_production_schema_and_author_example_parse() -> None:
     pyx_root = Path(production.__file__).resolve().parents[2]
     schema_path = pyx_root / "doc" / "schemas" / "cybsim_book_figure_request_v1.schema.json"
     example_path = pyx_root / "doc" / "examples" / "cybsim_book_figure_request_v1.example.json"
+    review_schema_path = pyx_root / "doc" / "schemas" / "cybsim_book_figure_review_v1.schema.json"
+    review_example_path = pyx_root / "doc" / "examples" / "cybsim_book_figure_review_v1.example.json"
 
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    example_payload = json.loads(example_path.read_text(encoding="utf-8"))
     example = production.load_figure_request(example_path)
+    review_schema = json.loads(review_schema_path.read_text(encoding="utf-8"))
+    review_example = json.loads(review_example_path.read_text(encoding="utf-8"))
+
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema).validate(example_payload)
+    Draft202012Validator.check_schema(review_schema)
+    Draft202012Validator(review_schema).validate(review_example)
 
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
     assert schema["properties"]["schema_version"]["const"] == production.REQUEST_SCHEMA_VERSION
@@ -1640,6 +2414,10 @@ def test_production_schema_and_author_example_parse() -> None:
         "omedit_capture",
         "scientific_plot",
     }
+    assert review_schema["properties"]["schema_version"]["const"] == production.REVIEW_SCHEMA_VERSION
+    assert production._validate_review_binding(
+        review_example["decisions"][0]["binding"], label="review example binding"
+    ) == review_example["decisions"][0]["binding"]
 
 
 def test_backlog_prepopulation_emits_only_unresolved_author_fields(tmp_path: Path) -> None:

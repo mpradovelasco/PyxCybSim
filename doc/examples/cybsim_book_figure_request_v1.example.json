@@ -11,6 +11,25 @@
         "chapter": "latex/chapters/chapter_03_omedit_workflow.tex",
         "label": "fig:ch03-region-class-icon"
       },
+      "editorial_handoff": [
+        {
+          "artifact_id": "region-icon",
+          "owner": {
+            "chapter": "latex/chapters/chapter_03_omedit_workflow.tex",
+            "section": "Reusable region components"
+          },
+          "evidence": [
+            {
+              "authority": "live_cybsim_source",
+              "anchor": "Biosystems/PBPK/Basic.mo::CybSim.Biosystems.PBPK.Basic.cmp"
+            }
+          ],
+          "statement": "Explain the reusable class surface represented by the icon.",
+          "qualification": "Keep implementation evidence distinct from the captured GUI view.",
+          "placement": "around_figure",
+          "temporal_classification": "current"
+        }
+      ],
       "capture": {
         "targets": ["CybSim.Biosystems.PBPK.Basic.cmp"],
         "view": "Icon",
@@ -32,6 +51,18 @@
       "source": {
         "model_class": "CybSim.UseCases.Tutorial.Foundations.MinimalFrame.MinimalModel",
         "source_paths": ["UseCases/Tutorial/Foundations/MinimalFrame.mo"]
+      },
+      "execution": {
+        "timing": "deferred",
+        "phase": "phase10g",
+        "runtime_source": {"kind": "live_model"},
+        "simulation_authority": "model_annotations",
+        "result_resolution": {"mode": "declared_series_results"},
+        "scientific_validation": {
+          "invariants": ["Time is strictly increasing after event-time normalization."],
+          "comparison_policy": "Preserve declared display units and compare all requested series."
+        },
+        "unresolved_author_decisions": []
       },
       "series": [
         {

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cybsim_book_figure_review_v1.schema.json",
+  "title": "CybSim book figure review evidence v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "campaign_id", "decisions"],
+  "properties": {
+    "schema_version": {"const": "cybsim-book-figure-review-v1"},
+    "campaign_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["artifact_id", "state"],
+        "properties": {
+          "artifact_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "state": {"enum": ["approved", "rejected"]},
+          "note": {"type": "string", "minLength": 1},
+          "binding": {"$ref": "#/$defs/binding"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "raw": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["acquisition_id", "sha256"],
+      "properties": {
+        "acquisition_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$"},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publication_sha256",
+        "raws",
+        "artifact_request_fingerprint",
+        "artifact_dependency_fingerprint",
+        "source_provenance_fingerprint"
+      ],
+      "properties": {
+        "publication_sha256": {"$ref": "#/$defs/sha256"},
+        "review_sha256": {"$ref": "#/$defs/sha256"},
+        "raws": {"type": "array", "items": {"$ref": "#/$defs/raw"}},
+        "artifact_request_fingerprint": {"$ref": "#/$defs/sha256"},
+        "artifact_dependency_fingerprint": {"$ref": "#/$defs/sha256"},
+        "source_provenance_fingerprint": {"$ref": "#/$defs/sha256"}
+      }
+    }
+  }
+}

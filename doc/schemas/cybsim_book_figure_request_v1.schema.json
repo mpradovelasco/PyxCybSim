@@ -200,6 +200,139 @@
         "layout": {"$ref": "#/$defs/layout"}
       }
     },
+    "editorialHandoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "owner",
+        "evidence",
+        "statement",
+        "qualification",
+        "placement",
+        "temporal_classification"
+      ],
+      "properties": {
+        "artifact_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "owner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["chapter", "section"],
+          "properties": {
+            "chapter": {"type": "string", "minLength": 1},
+            "section": {"type": "string", "minLength": 1}
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["authority", "anchor"],
+            "properties": {
+              "authority": {
+                "enum": ["live_cybsim_source", "cybsim_md", "raw_capture", "book_source", "other_versioned"]
+              },
+              "anchor": {"type": "string", "minLength": 1}
+            }
+          }
+        },
+        "statement": {"type": "string", "minLength": 1},
+        "qualification": {"type": "string", "minLength": 1},
+        "placement": {
+          "enum": ["around_figure", "same_chapter", "broader_architecture", "other_chapter"]
+        },
+        "temporal_classification": {"enum": ["current", "historical", "future", "mixed"]}
+      }
+    },
+    "scientificExecution": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["timing"],
+          "properties": {"timing": {"const": "build_now"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "timing",
+            "phase",
+            "runtime_source",
+            "simulation_authority",
+            "result_resolution",
+            "scientific_validation",
+            "unresolved_author_decisions"
+          ],
+          "properties": {
+            "timing": {"const": "deferred"},
+            "phase": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+            "runtime_source": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": {
+                "kind": {"enum": ["live_model", "validated_normalized_data"]},
+                "authority": {"type": "string", "minLength": 1}
+              },
+              "allOf": [
+                {
+                  "if": {"properties": {"kind": {"const": "validated_normalized_data"}}},
+                  "then": {"required": ["authority"]}
+                }
+              ]
+            },
+            "simulation_authority": {
+              "oneOf": [
+                {"const": "model_annotations"},
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "contract"],
+                  "properties": {
+                    "kind": {"const": "explicit_runtime_contract"},
+                    "contract": {"type": "string", "minLength": 1}
+                  }
+                }
+              ]
+            },
+            "result_resolution": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["mode"],
+              "properties": {
+                "mode": {"enum": ["declared_series_results", "runtime_resolution_required"]},
+                "contract": {"type": "string", "minLength": 1}
+              },
+              "allOf": [
+                {
+                  "if": {"properties": {"mode": {"const": "runtime_resolution_required"}}},
+                  "then": {"required": ["contract"]}
+                }
+              ]
+            },
+            "scientific_validation": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "invariants": {"type": "array", "items": {"type": "string", "minLength": 1}},
+                "comparison_policy": {"type": "string", "minLength": 1}
+              },
+              "anyOf": [
+                {"required": ["comparison_policy"]},
+                {"required": ["invariants"], "properties": {"invariants": {"minItems": 1}}}
+              ]
+            },
+            "unresolved_author_decisions": {
+              "type": "array",
+              "items": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      ]
+    },
     "omeditCapture": {
       "allOf": [
         {"$ref": "#/$defs/common"},
@@ -217,7 +350,12 @@
             "editorial_handoff": {
               "type": "array",
               "minItems": 1,
-              "items": {"type": "string", "minLength": 1}
+              "items": {
+                "oneOf": [
+                  {"type": "string", "minLength": 1},
+                  {"$ref": "#/$defs/editorialHandoff"}
+                ]
+              }
             },
             "capture": {
               "oneOf": [
@@ -240,6 +378,17 @@
         "target": {"$ref": "#/$defs/target"},
         "layout_profile": {"enum": ["scientific_standard", "scientific_compact"]},
         "layout": {"$ref": "#/$defs/layout"},
+        "editorial_handoff": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {"type": "string", "minLength": 1},
+              {"$ref": "#/$defs/editorialHandoff"}
+            ]
+          }
+        },
+        "execution": {"$ref": "#/$defs/scientificExecution"},
         "source": {
           "type": "object",
           "additionalProperties": false,

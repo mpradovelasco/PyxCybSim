@@ -36,9 +36,14 @@ Preserve this direction:
 book request -> PyxCybSim tooling -> generated outputs/manifest -> LaTeX build -> author review
 ```
 
-- The request is source intent; the manifest is generated evidence.
+- The complete request set is campaign authority; the manifest is optional observed/generated evidence. Global audit must report manifest-absent requests.
 - Do not hand-fill derived paths, hashes, DPI, provenance, freshness, validation, or review in a production request.
 - Keep `freshness`, `validation`, and `review` independent. Validation never implies approval.
+- Use artifact-local request/evidence fingerprints for freshness. Keep the consolidated request hash only for campaign/package identity.
+- Treat specification readiness, physical raw presence/hash validity, and generation readiness as separate facts.
+- Keep byte-hash computation, decodable PNG integrity, manifest evidence binding, and checksum match separately reportable.
+- Treat author approval as effective only when its structured evidence binding matches the exact artifact, outputs, raws, and source provenance; never parse approval notes as bindings.
+- Validate durable editorial handoffs as structured audit inputs. Legacy prose remains readable but incomplete until normalized from authority.
 - Preserve raw manual captures unchanged under the book-owned `manual-input/<campaign>/` tree.
 - Never fabricate, redraw, reconstruct, or AI-generate OMEdit screenshots.
 - Computer Use is optional. Author-assisted real OMEdit capture is supported directly.
@@ -72,6 +77,14 @@ result identifiers. Axis and panel intent must be explicit. Dual-y is supported
 for the validated compact two-unit case but is not the universal default.
 Regenerate twice when deterministic hashes are required.
 
+A scientific output intentionally deferred to Phase 10G needs an explicit,
+complete future-execution block. Audit may classify it
+`PHASE10G_EXECUTION_READY` without publication bytes; it must not call that
+future output `current`, `pass`, or `approved`. Missing future authority remains
+a real gate rather than being inferred from campaign prose. A live-model route
+must resolve the exact declared model class to one of the request's current
+source paths; source-file existence alone is insufficient.
+
 # Validation and reporting
 
 Use the canonical focused wrapper:
@@ -81,10 +94,14 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 ```
 
 For a concrete campaign, run applicable `prepare`, `audit`, `build`, `verify`,
-and `report` commands. Verify raw hashes, output hashes, DPI, path confinement,
+and `report` commands. Audit the complete request set, not only manifest records.
+Verify raw hashes, output hashes, DPI, path confinement,
 source/request/generator freshness, advisory-only tool drift, LaTeX references,
 canonical build output, and rendered affected pages. Report exact commands,
 exit codes, logs, files, states, and remaining author-review decisions.
+Treat duplicate, orphan, malformed, or internally inconsistent manifest
+evidence as a global gate while continuing to report every independently
+auditable request.
 
 # Phase boundary
 

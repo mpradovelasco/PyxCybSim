@@ -1,6 +1,6 @@
 # CybSim book figure operations
 
-Status: `PRODUCTION_V1_MULTI_RAW_ACQUISITION_IMPLEMENTED_AND_VALIDATED_AWAITING_AUTHOR_COMMIT`
+Status: `PRE10G_RECOVERY_R1_IMPLEMENTED_AND_TECHNICALLY_VALIDATED_AWAITING_AUTHOR_REVIEW_AND_COMMIT`
 
 This document defines the reusable operational boundary learned from the
 six-artifact reproducible-figures vertical pilot. It does not execute Book
@@ -23,6 +23,13 @@ manifest records observed execution, hashes, dimensions, effective DPI,
 provenance, and states. A request cannot declare its own `freshness`,
 `validation`, or `review`, and cannot contain `semantic_validation=pass`.
 Derived manifest fields must never be hand-filled.
+
+The complete request set is campaign authority. The manifest is observed
+evidence and is never the authority for whether a request exists. Global
+`audit`, `verify`, and `report` therefore perform a request-complete left join:
+every request is reported even when no manifest record or generated output
+exists. A passing subset of manifest records cannot make an incomplete
+campaign pass.
 
 PyxCybSim may execute a live CybSim model or consume normalized runtime data,
 but generated figures and results must not modify CybSim Modelica semantics.
@@ -51,6 +58,16 @@ and scientifically meaningful axis or panel intent. The established live-model
 policy supplies simulation annotations; the author does not restate stop time,
 solver, tolerance, runtime paths, output paths, checksums, tool versions, DPI,
 or state fields.
+
+A scientific plot with no `execution` block retains the backward-compatible
+`build_now` meaning. A plot intentionally deferred to a later phase declares
+`execution.timing=deferred`, the phase, runtime source, simulation authority,
+result-resolution contract, scientific invariants/comparison policy, and an
+empty unresolved-decision list. Only a complete deferred `phase10g` contract
+can become `PHASE10G_EXECUTION_READY`; it requires neither a publication file
+nor a review derivative before that phase. Tooling-derived output paths,
+normalized-data serialization, units, and renderer policy are not duplicated
+in author JSON.
 
 Production v1 accepts two backward-compatible OMEdit capture forms:
 
@@ -123,6 +140,28 @@ manually into a ShareX plate. For every raw the sheet gives:
 - an explicit insufficiency warning when an already present raw PNG is too
   narrow.
 
+The capture sheet separates five facts for every acquisition:
+
+```text
+specification_ready
+raw_required
+raw_present
+raw_hash_computed
+raw_integrity_valid
+raw_hash_valid
+generation_ready
+```
+
+`specification_ready` means only that acquisition metadata contain no
+unresolved author input. A raw may be specification-ready and still absent.
+`raw_hash_computed` records byte-level hashing, while `raw_integrity_valid`
+records successful PNG decoding. `raw_hash_valid` requires both; campaign audit
+also reports whether that hash is bound to and matches existing manifest
+evidence. `generation_ready` additionally requires a present, readable, hashable PNG that
+meets the native-size/DPI contract. Legacy `status=ready` and
+`ready_raw_count` remain for readers of older sheets, but they are explicitly
+specification-only fields and never evidence of acquisition completion.
+
 The current 6x9 layout uses the live `342.56021 pt` text width and TeX's
 `72.27 pt/in`. Per-tile thresholds are calculated from the plate width, grid
 columns, column span, and aspect ratio with `ceil(tile inches × 300)`; the
@@ -167,9 +206,14 @@ an acquisition supplies one carrier plus an instance path, the same gate walks
 each component declaration, verifies its declared type, and records the exact
 carrier-to-effective-declaration chain.
 
-An OMEdit artifact may carry an `editorial_handoff` list. It is validated as
-request metadata and copied into manifest provenance for later book integration;
-it never edits reader-facing Chapter text or starts the integration phase.
+An artifact may carry an `editorial_handoff` list. The durable structured form
+binds each handoff to the artifact ID, chapter/section owner, exact versioned
+evidence anchors, confirmed statement, qualification, intended placement, and
+current/historical/future classification. It is copied into manifest
+provenance for later book integration; it never edits reader-facing Chapter
+text or starts the integration phase. Legacy handoff strings remain parseable
+but are counted as incomplete audit inputs and cannot satisfy final PRE-10G
+handoff gates until normalized from authoritative evidence.
 
 The architecture is:
 
@@ -189,8 +233,15 @@ raw preservation, exact-copy ingestion, output hashes, and path confinement.
 Semantic/content acceptance and author approval are independent review acts.
 Production review evidence, when present, is book-owned at
 `figures/reviews/<campaign>.json` with schema
-`cybsim-book-figure-review-v1`; it can approve or reject an artifact but cannot
-change technical validation.
+[`cybsim-book-figure-review-v1`](schemas/cybsim_book_figure_review_v1.schema.json)
+([example](examples/cybsim_book_figure_review_v1.example.json)); it can approve or reject an artifact but cannot
+change technical validation. An effective approval is structurally bound to
+the exact publication SHA-256, applicable review SHA-256, sorted raw SHA-256
+set, artifact-local request and dependency fingerprints, and relevant source-
+provenance fingerprint. Prose notes are never parsed as bindings. A legacy
+note-only approval remains readable but is `legacy_unbound` and cannot produce
+`PRE10G_CURRENT_APPROVED`. Changing any bound evidence invalidates the
+effective approval without conflating review with technical validation.
 
 ## Layout profiles
 
@@ -235,7 +286,8 @@ recorded as applicable.
 
 `build --artifact <id>` rebuilds only named production-v1 artifacts and merges
 their generated records with any existing manifest records. Prepared but
-unbuilt requests remain absent and unprocessed. This is the canonical path for
+unbuilt requests remain absent from manifest evidence, but request-complete
+audit still reports and classifies them. This is the canonical path for
 a bounded author-review revision that must not execute the rest of a prepared
 campaign.
 
@@ -247,7 +299,8 @@ record level while recalculating the selected artifact and global counts.
 The `--artifact` selector is repeatable only for production-v1 `prepare` and
 `build`. Unknown or duplicate IDs are rejected, and selected artifacts are
 processed in request order. `audit`, `verify`, and `report` always inspect the
-whole generated manifest; the pilot compatibility path remains whole-campaign.
+whole request set and join any available manifest/review evidence; the pilot
+compatibility path remains whole-campaign.
 
 ## States and provenance
 
@@ -259,20 +312,59 @@ validation = pass | invalid | not_run
 review = author_review_required | approved | rejected
 ```
 
-Validation never implies review. Request, relevant Modelica source, generator,
+Global production audit also derives exactly one campaign disposition per
+request:
+
+```text
+PRE10G_CURRENT_APPROVED
+PHASE10G_EXECUTION_READY
+GENUINELY_STALE
+EXPECTED_FUTURE_OUTPUT
+MISSING_REQUIRED_INPUT
+MISSING_REQUIRED_OUTPUT
+AUTHOR_REVIEW_REQUIRED
+INVALID
+```
+
+Its structured summary reports request/manual/scientific counts, dispositions,
+required/present/hash-valid raws, incomplete handoffs, source-provenance gaps,
+manifest duplicate/orphan/malformed evidence, and a gating campaign verdict.
+Audit recomputes technical state from the complete required check set for each
+artifact kind; it does not trust a stored aggregate `validation=pass`. A local
+source-identity or manifest-evidence error invalidates only the affected request
+while the rest of the request set remains reportable. Final PRE-10G can pass with complete approved
+manual artifacts plus fully specified future Phase-10G plots, without falsely
+calling those not-yet-generated plots `current/pass/approved`.
+
+Validation never implies review. Artifact request, relevant Modelica source, renderer contract,
 normalized data, raw evidence, and output changes participate in dependency or
 checksum freshness. OpenModelica- or OMEdit-version drift is advisory and does
 not by itself stale a source-current artifact.
 
 Generated production records carry per-artifact dependency evidence and a
-fingerprint. A scoped build replaces those fields only for rebuilt artifacts;
+fingerprint. The local request identity hashes campaign/output namespace,
+material book-layout authority, and the normalized artifact, never the complete
+consolidated request file.
+Resolved layout/profile settings and exact live Modelica declaration evidence
+are part of the artifact authority. Deferred live-model readiness resolves the
+declared model class to one of its declared current source paths; file existence
+alone is insufficient.
+Its generator identity is an explicit output-affecting renderer contract,
+rather than hashes of mixed audit/report code. The complete request SHA and
+full tool hashes remain top-level campaign/package provenance. Thus an edit to
+artifact B or campaign prose does not stale artifact A; an A request/raw/source/
+data/renderer change still does. A scoped build replaces those fields only for rebuilt artifacts;
+every output-affecting renderer/composer change must deliberately bump the
+renderer contract version. Audit/report-only edits do not.
 preserved records retain their previous fingerprint and are marked stale when
 their current dependencies differ. A changed unselected raw, normalized
 dataset, Modelica source, request, or generator therefore remains stale until
 that artifact is rebuilt. The top-level campaign fingerprint remains a
 compatibility baseline while preserved records still describe older
-dependencies. Manifests created before per-artifact fingerprints use that
-campaign baseline conservatively until their artifacts are rebuilt.
+dependencies. Manifests created under the older campaign-bound artifact
+fingerprint remain readable but are reported as a contract-migration gap until
+their artifacts are rebuilt; they are not mislabeled as a proven material
+source change.
 
 ## Phase 10G author workflow
 

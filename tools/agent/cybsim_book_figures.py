@@ -6,14 +6,15 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tools.agent._common import find_repo_root
 from tools.agent import _cybsim_book_figure_ops as production
+from tools.agent._common import find_repo_root
 from tools.agent._cybsim_book_figures import (
     CAMPAIGN_ID,
     BookFigureError,
@@ -24,7 +25,6 @@ from tools.agent._cybsim_book_figures import (
     write_report,
 )
 from tools.agent._cybsim_common import resolve_cybsim_root
-
 
 TOOL_NAME = "cybsim_book_figures"
 
@@ -89,11 +89,18 @@ def _emit(summary: Mapping[str, Any], *, manifest_path: Path) -> None:
     print(f"FRESHNESS={states.get('freshness')}")
     print(f"VALIDATION={states.get('validation')}")
     print(f"REVIEW={states.get('review')}")
+    if summary.get("campaign_verdict") is not None:
+        print(f"CAMPAIGN_VERDICT={summary['campaign_verdict']}")
+        campaign = summary.get("campaign_summary", {})
+        print(f"REQUEST_COUNT={campaign.get('total_requests')}")
+        print(f"DISPOSITIONS={json.dumps(campaign.get('dispositions', {}), sort_keys=True)}")
     advisories = summary.get("advisories", [])
     print(f"ADVISORY_COUNT={len(advisories) if isinstance(advisories, list) else 0}")
 
 
-def _status_code(summary: Mapping[str, Any]) -> int:
+def _status_code(summary: Mapping[str, Any], *, require_campaign_verdict: bool = True) -> int:
+    if require_campaign_verdict and summary.get("campaign_verdict") is not None:
+        return 0 if summary.get("campaign_verdict") == "pass" else 2
     states = summary.get("states", {})
     return 0 if states.get("freshness") == "current" and states.get("validation") == "pass" else 2
 
@@ -274,11 +281,15 @@ def main(argv: list[str] | None = None) -> int:
                         json_path=json_path,
                         markdown_path=markdown_path,
                         current_runtime=runtime,
+                        update_manifest=not args.no_update_manifest,
                     )
                     print(f"JSON_REPORT={json_path}")
                     print(f"MARKDOWN_REPORT={markdown_path}")
                 _emit(summary, manifest_path=production_context.manifest_path)
-                return _status_code(summary)
+                return _status_code(
+                    summary,
+                    require_campaign_verdict=args.command in {"audit", "verify", "report"},
+                )
             except production.FigureRequestError as exc:
                 raise BookFigureError(str(exc)) from exc
         if args.command == "prepare":

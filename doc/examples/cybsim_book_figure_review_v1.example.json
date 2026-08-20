@@ -1,0 +1,23 @@
+{
+  "schema_version": "cybsim-book-figure-review-v1",
+  "campaign_id": "chapter-example",
+  "decisions": [
+    {
+      "artifact_id": "region-icon",
+      "state": "approved",
+      "binding": {
+        "publication_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "raws": [
+          {
+            "acquisition_id": "main",
+            "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        ],
+        "artifact_request_fingerprint": "4444444444444444444444444444444444444444444444444444444444444444",
+        "artifact_dependency_fingerprint": "5555555555555555555555555555555555555555555555555555555555555555",
+        "source_provenance_fingerprint": "6666666666666666666666666666666666666666666666666666666666666666"
+      },
+      "note": "Optional human review note; never parsed as evidence binding."
+    }
+  ]
+}

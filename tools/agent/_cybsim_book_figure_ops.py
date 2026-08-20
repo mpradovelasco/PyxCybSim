@@ -29,11 +29,24 @@ CAPTURE_SHEET_SCHEMA_VERSION = "cybsim-book-capture-sheet-v1"
 MANIFEST_SCHEMA_VERSION = "cybsim-book-figure-manifest-v1"
 SUMMARY_SCHEMA_VERSION = "cybsim-book-figure-verification-v1"
 REVIEW_SCHEMA_VERSION = "cybsim-book-figure-review-v1"
+PRODUCTION_RENDERER_CONTRACT_VERSION = "cybsim-book-figure-renderer-v1"
 
 REQUEST_KINDS = frozenset({"scientific_plot", "omedit_capture"})
 REVIEW_VALUES = frozenset({"author_review_required", "approved", "rejected"})
 FRESHNESS_VALUES = frozenset({"current", "stale", "missing"})
 VALIDATION_VALUES = frozenset({"pass", "invalid", "not_run"})
+CAMPAIGN_DISPOSITIONS = frozenset(
+    {
+        "PRE10G_CURRENT_APPROVED",
+        "PHASE10G_EXECUTION_READY",
+        "GENUINELY_STALE",
+        "EXPECTED_FUTURE_OUTPUT",
+        "MISSING_REQUIRED_INPUT",
+        "MISSING_REQUIRED_OUTPUT",
+        "AUTHOR_REVIEW_REQUIRED",
+        "INVALID",
+    }
+)
 
 BOOK_LAYOUTS: dict[str, dict[str, float]] = {
     "cybsim_6x9": {
@@ -82,6 +95,10 @@ LAYOUT_PROFILES: dict[str, dict[str, Any]] = {
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _ACQUISITION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 _MODEL_NAME_RE = re.compile(r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_MODELICA_DECLARATION_KINDS = (
+    "package|model|block|class|record|connector|function|type|operator"
+)
 _BANNED_AUTHOR_KEYS = frozenset(
     {
         "publication_path",
@@ -772,6 +789,223 @@ def _validate_scientific(artifact: dict[str, Any], *, label: str) -> None:
         "time_scale": time_scale,
         "title": plot.get("title"),
     }
+    # Normalize the omitted legacy spelling and explicit build_now to one
+    # artifact-local request identity.
+    artifact["execution"] = _validate_scientific_execution(
+        artifact.get("execution", {"timing": "build_now"}),
+        label=f"{label}.execution",
+    )
+
+
+def _validate_scientific_execution(value: Any, *, label: str) -> dict[str, Any]:
+    execution = _require_mapping(value, label=label)
+    _reject_unknown(
+        execution,
+        {
+            "timing",
+            "phase",
+            "runtime_source",
+            "simulation_authority",
+            "result_resolution",
+            "scientific_validation",
+            "unresolved_author_decisions",
+        },
+        label=label,
+    )
+    timing = execution.get("timing", "build_now")
+    if timing not in {"build_now", "deferred"}:
+        raise FigureRequestError(f"{label}.timing must be 'build_now' or 'deferred'")
+    normalized: dict[str, Any] = {"timing": timing}
+    if timing == "build_now":
+        if set(execution) != {"timing"}:
+            raise FigureRequestError(
+                f"{label} build_now may contain only timing; deferred authority is not applicable"
+            )
+        return normalized
+
+    phase = _validate_slug(execution.get("phase"), label=f"{label}.phase")
+    runtime_source = _require_mapping(
+        execution.get("runtime_source"), label=f"{label}.runtime_source"
+    )
+    _reject_unknown(runtime_source, {"kind", "authority"}, label=f"{label}.runtime_source")
+    runtime_kind = runtime_source.get("kind")
+    if runtime_kind not in {"live_model", "validated_normalized_data"}:
+        raise FigureRequestError(
+            f"{label}.runtime_source.kind must be 'live_model' or 'validated_normalized_data'"
+        )
+    normalized_runtime: dict[str, str] = {"kind": str(runtime_kind)}
+    if runtime_kind == "validated_normalized_data":
+        normalized_runtime["authority"] = _require_nonempty_string(
+            runtime_source.get("authority"), label=f"{label}.runtime_source.authority"
+        )
+    elif "authority" in runtime_source:
+        normalized_runtime["authority"] = _require_nonempty_string(
+            runtime_source["authority"], label=f"{label}.runtime_source.authority"
+        )
+
+    simulation_authority = execution.get("simulation_authority")
+    if simulation_authority == "model_annotations":
+        normalized_simulation_authority: str | dict[str, str] = "model_annotations"
+    else:
+        authority = _require_mapping(
+            simulation_authority, label=f"{label}.simulation_authority"
+        )
+        _reject_unknown(
+            authority, {"kind", "contract"}, label=f"{label}.simulation_authority"
+        )
+        if authority.get("kind") != "explicit_runtime_contract":
+            raise FigureRequestError(
+                f"{label}.simulation_authority.kind must be 'explicit_runtime_contract'"
+            )
+        normalized_simulation_authority = {
+            "kind": "explicit_runtime_contract",
+            "contract": _require_nonempty_string(
+                authority.get("contract"), label=f"{label}.simulation_authority.contract"
+            ),
+        }
+    resolution = _require_mapping(
+        execution.get("result_resolution"), label=f"{label}.result_resolution"
+    )
+    _reject_unknown(resolution, {"mode", "contract"}, label=f"{label}.result_resolution")
+    resolution_mode = resolution.get("mode")
+    if resolution_mode not in {"declared_series_results", "runtime_resolution_required"}:
+        raise FigureRequestError(
+            f"{label}.result_resolution.mode must be 'declared_series_results' or "
+            "'runtime_resolution_required'"
+        )
+    normalized_resolution: dict[str, str] = {"mode": str(resolution_mode)}
+    if resolution_mode == "runtime_resolution_required":
+        normalized_resolution["contract"] = _require_nonempty_string(
+            resolution.get("contract"), label=f"{label}.result_resolution.contract"
+        )
+    elif "contract" in resolution:
+        normalized_resolution["contract"] = _require_nonempty_string(
+            resolution["contract"], label=f"{label}.result_resolution.contract"
+        )
+
+    validation = _require_mapping(
+        execution.get("scientific_validation"), label=f"{label}.scientific_validation"
+    )
+    _reject_unknown(
+        validation, {"invariants", "comparison_policy"}, label=f"{label}.scientific_validation"
+    )
+    invariants = validation.get("invariants", [])
+    if not isinstance(invariants, list):
+        raise FigureRequestError(f"{label}.scientific_validation.invariants must be a list")
+    normalized_invariants = [
+        _require_nonempty_string(item, label=f"{label}.scientific_validation.invariants[{index}]")
+        for index, item in enumerate(invariants)
+    ]
+    comparison_policy = validation.get("comparison_policy")
+    if comparison_policy is not None:
+        comparison_policy = _require_nonempty_string(
+            comparison_policy, label=f"{label}.scientific_validation.comparison_policy"
+        )
+    if not normalized_invariants and comparison_policy is None:
+        raise FigureRequestError(
+            f"{label}.scientific_validation requires an invariant or comparison_policy"
+        )
+
+    unresolved = execution.get("unresolved_author_decisions")
+    if not isinstance(unresolved, list):
+        raise FigureRequestError(f"{label}.unresolved_author_decisions must be a list")
+    normalized_unresolved = [
+        _require_nonempty_string(item, label=f"{label}.unresolved_author_decisions[{index}]")
+        for index, item in enumerate(unresolved)
+    ]
+    return {
+        "timing": timing,
+        "phase": phase,
+        "runtime_source": normalized_runtime,
+        "simulation_authority": normalized_simulation_authority,
+        "result_resolution": normalized_resolution,
+        "scientific_validation": {
+            "invariants": normalized_invariants,
+            "comparison_policy": comparison_policy,
+        },
+        "unresolved_author_decisions": normalized_unresolved,
+    }
+
+
+def _validate_editorial_handoff(value: Any, *, artifact_id: str, label: str) -> str | dict[str, Any]:
+    if isinstance(value, str):
+        return _require_nonempty_string(value, label=label)
+    handoff = _require_mapping(value, label=label)
+    _reject_unknown(
+        handoff,
+        {
+            "artifact_id",
+            "owner",
+            "evidence",
+            "statement",
+            "qualification",
+            "placement",
+            "temporal_classification",
+        },
+        label=label,
+    )
+    required = {
+        "artifact_id",
+        "owner",
+        "evidence",
+        "statement",
+        "qualification",
+        "placement",
+        "temporal_classification",
+    }
+    missing = sorted(required - set(handoff))
+    if missing:
+        raise FigureRequestError(f"{label} is missing required fields: {', '.join(missing)}")
+    handoff_artifact_id = _validate_slug(handoff.get("artifact_id"), label=f"{label}.artifact_id")
+    if handoff_artifact_id != artifact_id:
+        raise FigureRequestError(f"{label}.artifact_id must equal enclosing artifact {artifact_id!r}")
+    owner = _require_mapping(handoff.get("owner"), label=f"{label}.owner")
+    _reject_unknown(owner, {"chapter", "section"}, label=f"{label}.owner")
+    normalized_owner = {
+        "chapter": _require_nonempty_string(owner.get("chapter"), label=f"{label}.owner.chapter"),
+        "section": _require_nonempty_string(owner.get("section"), label=f"{label}.owner.section"),
+    }
+    evidence = handoff.get("evidence")
+    if not isinstance(evidence, list) or not evidence:
+        raise FigureRequestError(f"{label}.evidence must be a non-empty list")
+    normalized_evidence = []
+    allowed_authorities = {
+        "live_cybsim_source",
+        "cybsim_md",
+        "raw_capture",
+        "book_source",
+        "other_versioned",
+    }
+    for index, raw_evidence in enumerate(evidence):
+        evidence_label = f"{label}.evidence[{index}]"
+        item = _require_mapping(raw_evidence, label=evidence_label)
+        _reject_unknown(item, {"authority", "anchor"}, label=evidence_label)
+        authority = item.get("authority")
+        if authority not in allowed_authorities:
+            raise FigureRequestError(f"{evidence_label}.authority is unsupported: {authority!r}")
+        normalized_evidence.append(
+            {
+                "authority": str(authority),
+                "anchor": _require_nonempty_string(item.get("anchor"), label=f"{evidence_label}.anchor"),
+            }
+        )
+    placement = handoff.get("placement")
+    if placement not in {"around_figure", "same_chapter", "broader_architecture", "other_chapter"}:
+        raise FigureRequestError(f"{label}.placement is unsupported: {placement!r}")
+    temporal = handoff.get("temporal_classification")
+    if temporal not in {"current", "historical", "future", "mixed"}:
+        raise FigureRequestError(f"{label}.temporal_classification is unsupported: {temporal!r}")
+    return {
+        "artifact_id": handoff_artifact_id,
+        "owner": normalized_owner,
+        "evidence": normalized_evidence,
+        "statement": _require_nonempty_string(handoff.get("statement"), label=f"{label}.statement"),
+        "qualification": _require_nonempty_string(
+            handoff.get("qualification"), label=f"{label}.qualification"
+        ),
+        "placement": str(placement),
+        "temporal_classification": str(temporal),
+    }
 
 
 def load_figure_request(path: str | os.PathLike[str]) -> dict[str, Any]:
@@ -825,6 +1059,7 @@ def load_figure_request(path: str | os.PathLike[str]) -> dict[str, Any]:
                 "source",
                 "series",
                 "plot",
+                "execution",
                 "editorial_handoff",
             },
             label=label,
@@ -848,26 +1083,28 @@ def load_figure_request(path: str | os.PathLike[str]) -> dict[str, Any]:
         if "layout" in artifact:
             item["layout"] = artifact["layout"]
         if kind == "omedit_capture":
-            if any(key in artifact for key in ("source", "series", "plot")):
+            if any(key in artifact for key in ("source", "series", "plot", "execution")):
                 raise FigureRequestError(f"{label} mixes OMEdit and scientific fields")
             item["capture"] = _validate_capture(artifact.get("capture"), label=f"{label}.capture")
-            if "editorial_handoff" in artifact:
-                editorial_handoff = artifact["editorial_handoff"]
-                if not isinstance(editorial_handoff, list) or not editorial_handoff:
-                    raise FigureRequestError(
-                        f"{label}.editorial_handoff must be a non-empty list"
-                    )
-                item["editorial_handoff"] = [
-                    _require_nonempty_string(
-                        note, label=f"{label}.editorial_handoff[{note_index}]"
-                    )
-                    for note_index, note in enumerate(editorial_handoff)
-                ]
         else:
-            if "capture" in artifact or "editorial_handoff" in artifact:
+            if "capture" in artifact:
                 raise FigureRequestError(f"{label} mixes scientific and OMEdit fields")
             item.update({key: artifact.get(key) for key in ("source", "series", "plot")})
+            if "execution" in artifact:
+                item["execution"] = artifact["execution"]
             _validate_scientific(item, label=label)
+        if "editorial_handoff" in artifact:
+            editorial_handoff = artifact["editorial_handoff"]
+            if not isinstance(editorial_handoff, list) or not editorial_handoff:
+                raise FigureRequestError(f"{label}.editorial_handoff must be a non-empty list")
+            item["editorial_handoff"] = [
+                _validate_editorial_handoff(
+                    note,
+                    artifact_id=artifact_id,
+                    label=f"{label}.editorial_handoff[{note_index}]",
+                )
+                for note_index, note in enumerate(editorial_handoff)
+            ]
         _validate_profile_and_layout(item, label=label)
         normalized.append(item)
         seen.add(artifact_id)
@@ -1046,64 +1283,71 @@ def _capture_unresolved_inputs(targets: Sequence[Mapping[str, Any] | str]) -> li
     return keys
 
 
+def _resolve_modelica_declaration(
+    context: ProductionContext, target_path: str
+) -> dict[str, Any]:
+    """Resolve one exact CybSim declaration against the live source tree."""
+
+    if not target_path.startswith("CybSim."):
+        raise FigureRequestError(
+            f"Modelica identity must be rooted at CybSim: {target_path}"
+        )
+    parts = target_path.split(".")[1:]
+    source_path = context.cybsim_root.joinpath(*parts, "package.mo")
+    if not source_path.is_file():
+        source_path = Path()
+        for count in range(len(parts), 0, -1):
+            candidates = (
+                context.cybsim_root.joinpath(*parts[:count]).with_suffix(".mo"),
+                context.cybsim_root.joinpath(*parts[:count], "package.mo"),
+            )
+            source_path = next(
+                (candidate for candidate in candidates if candidate.is_file()), Path()
+            )
+            if source_path.is_file():
+                break
+    if not source_path.is_file():
+        raise FigureRequestError(
+            f"Could not resolve live CybSim source for {target_path}"
+        )
+    source_path = source_path.resolve(strict=True)
+    try:
+        relative = source_path.relative_to(context.cybsim_root)
+    except ValueError as exc:
+        raise FigureRequestError(
+            f"Resolved CybSim source escapes the live root: {source_path}"
+        ) from exc
+    text = source_path.read_text(encoding="utf-8")
+    leaf = re.escape(parts[-1])
+    match = re.search(
+        rf"(?m)^[ \t]*(?:(?:encapsulated|partial|replaceable)[ \t]+)*"
+        rf"(?P<kind>{_MODELICA_DECLARATION_KINDS})[ \t]+{leaf}\b",
+        text,
+    )
+    if match is None:
+        raise FigureRequestError(
+            f"Live CybSim source {relative} does not declare {target_path}"
+        )
+    return {
+        "target_path": target_path,
+        "source_path": source_path,
+        "relative_path": str(relative).replace("\\", "/"),
+        "source_sha256": sha256_file(source_path),
+        "text": text,
+        "match": match,
+        "declaration_line": text.count("\n", 0, match.start()) + 1,
+        "restriction": match.group("kind"),
+    }
+
+
 def _capture_modelica_identities(
     context: ProductionContext, artifact: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """Verify requested CybSim declarations and nested instances against live source."""
 
     records: list[dict[str, Any]] = []
-    declaration_kinds = (
-        "package|model|block|class|record|connector|function|type|operator"
-    )
-
     def resolve_declaration(target_path: str) -> dict[str, Any]:
-        if not target_path.startswith("CybSim."):
-            raise FigureRequestError(
-                f"Modelica identity must be rooted at CybSim: {target_path}"
-            )
-        parts = target_path.split(".")[1:]
-        source_path = context.cybsim_root.joinpath(*parts, "package.mo")
-        if not source_path.is_file():
-            source_path = Path()
-            for count in range(len(parts), 0, -1):
-                candidate = context.cybsim_root.joinpath(*parts[:count]).with_suffix(
-                    ".mo"
-                )
-                if candidate.is_file():
-                    source_path = candidate
-                    break
-        if not source_path.is_file():
-            raise FigureRequestError(
-                f"Could not resolve live CybSim source for {target_path}"
-            )
-        source_path = source_path.resolve(strict=True)
-        try:
-            relative = source_path.relative_to(context.cybsim_root)
-        except ValueError as exc:
-            raise FigureRequestError(
-                f"Resolved CybSim source escapes the live root: {source_path}"
-            ) from exc
-        text = source_path.read_text(encoding="utf-8")
-        leaf = re.escape(parts[-1])
-        match = re.search(
-            rf"(?m)^[ \t]*(?:(?:encapsulated|partial|replaceable)[ \t]+)*"
-            rf"(?P<kind>{declaration_kinds})[ \t]+{leaf}\b",
-            text,
-        )
-        if match is None:
-            raise FigureRequestError(
-                f"Live CybSim source {relative} does not declare {target_path}"
-            )
-        return {
-            "target_path": target_path,
-            "source_path": source_path,
-            "relative_path": str(relative).replace("\\", "/"),
-            "source_sha256": sha256_file(source_path),
-            "text": text,
-            "match": match,
-            "declaration_line": text.count("\n", 0, match.start()) + 1,
-            "restriction": match.group("kind"),
-        }
+        return _resolve_modelica_declaration(context, target_path)
 
     def resolve_instance(
         *, acquisition_id: str, target_path: str, carrier_path: str,
@@ -1703,44 +1947,83 @@ def capture_sheet_payload(context: ProductionContext) -> dict[str, Any]:
             observed = None
             warnings: list[str] = []
             if raw_path.is_file():
-                width, height = _png_dimensions(raw_path)
-                trim_top_pixels = math.floor(
-                    height * float(metrics.get("trim_top_fraction", 0.0)) + 1e-12
-                )
-                content_height = height - trim_top_pixels
-                effective_width_dpi = width / metrics["inclusion_width_inches"]
-                effective_height_dpi = (
-                    content_height / metrics["inclusion_height_inches"]
-                )
                 observed = {
-                    "pixel_width": width,
-                    "pixel_height": height,
-                    "content_pixel_width": width,
-                    "content_pixel_height": content_height,
-                    "trim_top_pixels": trim_top_pixels,
                     "sha256": sha256_file(raw_path),
-                    "effective_width_dpi": effective_width_dpi,
-                    "effective_height_dpi": effective_height_dpi,
-                    "effective_dpi": min(effective_width_dpi, effective_height_dpi),
+                    "readable_png": False,
                 }
-                if width < metrics["minimum_native_pixel_width"]:
+                try:
+                    width, height = _png_dimensions(raw_path)
+                except (OSError, ValueError):
                     warnings.append(
-                        "INSUFFICIENT_NATIVE_WIDTH: capture is below the calculated 300 dpi "
-                        "tile-width requirement; recapture at native resolution. "
-                        "Upscaling is prohibited."
+                        "INVALID_RAW_IMAGE: file is present and hashable but is not a "
+                        "readable PNG capture."
                     )
-                if height < metrics["minimum_native_pixel_height"]:
-                    warnings.append(
-                        "INSUFFICIENT_NATIVE_HEIGHT: capture is below the calculated 300 dpi "
-                        "tile-height requirement after declared trim; recapture at native resolution. "
-                        "Upscaling is prohibited."
+                else:
+                    trim_top_pixels = math.floor(
+                        height * float(metrics.get("trim_top_fraction", 0.0)) + 1e-12
                     )
+                    content_height = height - trim_top_pixels
+                    effective_width_dpi = width / metrics["inclusion_width_inches"]
+                    effective_height_dpi = (
+                        content_height / metrics["inclusion_height_inches"]
+                    )
+                    observed.update(
+                        {
+                            "readable_png": True,
+                            "pixel_width": width,
+                            "pixel_height": height,
+                            "content_pixel_width": width,
+                            "content_pixel_height": content_height,
+                            "trim_top_pixels": trim_top_pixels,
+                            "effective_width_dpi": effective_width_dpi,
+                            "effective_height_dpi": effective_height_dpi,
+                            "effective_dpi": min(
+                                effective_width_dpi, effective_height_dpi
+                            ),
+                        }
+                    )
+                    if width < metrics["minimum_native_pixel_width"]:
+                        warnings.append(
+                            "INSUFFICIENT_NATIVE_WIDTH: capture is below the calculated 300 dpi "
+                            "tile-width requirement; recapture at native resolution. "
+                            "Upscaling is prohibited."
+                        )
+                    if height < metrics["minimum_native_pixel_height"]:
+                        warnings.append(
+                            "INSUFFICIENT_NATIVE_HEIGHT: capture is below the calculated 300 dpi "
+                            "tile-height requirement after declared trim; recapture at native resolution. "
+                            "Upscaling is prohibited."
+                        )
             targets = acquisition["targets"]
             unresolved = _capture_unresolved_inputs(targets)
+            specification_ready = not unresolved
+            raw_present = raw_path.is_file()
+            raw_hash_computed = observed is not None and isinstance(
+                observed.get("sha256"), str
+            )
+            raw_integrity_valid = bool(
+                observed is not None and observed.get("readable_png") is True
+            )
+            raw_hash_valid = raw_hash_computed and raw_integrity_valid
+            generation_ready = (
+                specification_ready and raw_present and raw_hash_valid and not warnings
+            )
             capture = {
                 "artifact_id": artifact["id"],
                 "acquisition_id": acquisition_id,
+                # Deprecated compatibility field: this is specification readiness,
+                # not evidence that the raw exists on disk.
                 "status": "blocked_author_input" if unresolved else "ready",
+                "specification_status": (
+                    "blocked_author_input" if unresolved else "ready_to_capture"
+                ),
+                "specification_ready": specification_ready,
+                "raw_required": True,
+                "raw_present": raw_present,
+                "raw_hash_computed": raw_hash_computed,
+                "raw_integrity_valid": raw_integrity_valid,
+                "raw_hash_valid": raw_hash_valid,
+                "generation_ready": generation_ready,
                 "unresolved_author_inputs": unresolved,
                 "objective": artifact["objective"],
                 "targets": [
@@ -1794,6 +2077,21 @@ def capture_sheet_payload(context: ProductionContext) -> dict[str, Any]:
                     if any(item["status"] != "ready" for item in group_captures)
                     else "ready"
                 ),
+                "specification_status": (
+                    "blocked_author_input"
+                    if any(not item["specification_ready"] for item in group_captures)
+                    else "ready_to_capture"
+                ),
+                "raw_presence_status": (
+                    "complete"
+                    if all(item["raw_present"] for item in group_captures)
+                    else "incomplete"
+                ),
+                "generation_status": (
+                    "ready"
+                    if all(item["generation_ready"] for item in group_captures)
+                    else "blocked"
+                ),
                 "composition": composition,
                 "composition_spec_sha256": fingerprint(composition),
                 "publication_processing": [
@@ -1815,8 +2113,26 @@ def capture_sheet_payload(context: ProductionContext) -> dict[str, Any]:
         "computer_use_required": False,
         "publication_artifact_count": len(artifact_groups),
         "raw_acquisition_count": len(captures),
+        # Deprecated compatibility counters: these describe specification
+        # readiness only.  Explicit physical-evidence counters follow.
+        "legacy_field_semantics": {
+            "status": "deprecated_specification_readiness_only",
+            "ready_raw_count": "deprecated_specification_readiness_count_only",
+            "blocked_raw_count": "deprecated_specification_blocked_count_only",
+        },
         "ready_raw_count": sum(item["status"] == "ready" for item in captures),
         "blocked_raw_count": sum(item["status"] != "ready" for item in captures),
+        "specification_ready_raw_count": sum(item["specification_ready"] for item in captures),
+        "specification_blocked_raw_count": sum(
+            not item["specification_ready"] for item in captures
+        ),
+        "raw_present_count": sum(item["raw_present"] for item in captures),
+        "raw_hash_computed_count": sum(item["raw_hash_computed"] for item in captures),
+        "raw_integrity_valid_count": sum(
+            item["raw_integrity_valid"] for item in captures
+        ),
+        "raw_hash_valid_count": sum(item["raw_hash_valid"] for item in captures),
+        "generation_ready_raw_count": sum(item["generation_ready"] for item in captures),
         "artifacts": artifact_groups,
         "captures": captures,
     }
@@ -1828,6 +2144,15 @@ def capture_sheet_markdown(payload: Mapping[str, Any]) -> str:
         "",
         "Computer Use is optional. Capture real OMEdit views manually when needed; never fabricate GUI evidence.",
         "Capture each raw view independently. The tooling composes declared publication plates deterministically; do not arrange unrelated OMEdit windows in ShareX.",
+        "Specification readiness means that acquisition instructions are resolved; it does not mean that a raw is already present on disk.",
+        "",
+        f"- Planned manual raws: `{payload.get('raw_acquisition_count', 0)}`",
+        f"- Specification-ready raws: `{payload.get('specification_ready_raw_count', payload.get('ready_raw_count', 0))}`",
+        f"- Raws present on disk: `{payload.get('raw_present_count', 0)}`",
+        f"- Raws with a computed SHA-256: `{payload.get('raw_hash_computed_count', 0)}`",
+        f"- Readable PNG raws: `{payload.get('raw_integrity_valid_count', 0)}`",
+        f"- Hash-valid PNG raws: `{payload.get('raw_hash_valid_count', 0)}`",
+        f"- Generation-ready raws: `{payload.get('generation_ready_raw_count', 0)}`",
         "",
     ]
     artifacts = payload.get("artifacts", [])
@@ -1841,7 +2166,9 @@ def capture_sheet_markdown(payload: Mapping[str, Any]) -> str:
                 f"- Objective: {artifact['objective']}",
                 f"- Publication output: `{artifact['publication_repository_path']}`",
                 f"- Raw acquisitions: `{artifact['raw_acquisition_count']}`",
-                f"- Acquisition status: `{artifact['capture_status']}`",
+                f"- Specification status: `{artifact.get('specification_status', artifact['capture_status'])}`",
+                f"- Raw presence: `{artifact.get('raw_presence_status', 'not_recorded')}`",
+                f"- Generation status: `{artifact.get('generation_status', 'not_recorded')}`",
                 f"- Composition: `{artifact['composition'].get('type', artifact['composition'].get('layout'))}` on a `{artifact['composition']['columns']}`-column deterministic grid",
                 f"- Composition specification SHA-256: `{artifact['composition_spec_sha256']}`",
                 "- Composition contract: preserve raws; deterministic crop/normalization; declared panel labels/headings/target labels may be added from request metadata; no semantic alteration.",
@@ -1855,7 +2182,10 @@ def capture_sheet_markdown(payload: Mapping[str, Any]) -> str:
                 [
                     f"### Raw `{item['acquisition_id']}`",
                     "",
-                    f"- Status: `{item['status']}`",
+                    f"- Specification: `{'ready to acquire' if item.get('specification_ready', item['status'] == 'ready') else 'blocked by author input'}`",
+                    f"- Raw on disk: `{'present' if item.get('raw_present', item.get('observed_raw') is not None) else 'absent'}`",
+                    f"- Raw hash/integrity: `{'valid' if item.get('raw_hash_valid', item.get('observed_raw') is not None) else 'not validated'}`",
+                    f"- Generation readiness: `{'ready' if item.get('generation_ready', False) else 'blocked'}`",
                     "- Typed targets:",
                 ]
             )
@@ -1973,12 +2303,62 @@ def prepare_capture_sheet(
         )
         payload = {
             **dict(baseline),
+            "legacy_field_semantics": {
+                "status": "deprecated_specification_readiness_only",
+                "ready_raw_count": "deprecated_specification_readiness_count_only",
+                "blocked_raw_count": "deprecated_specification_blocked_count_only",
+            },
             "artifacts": merged_artifacts,
             "captures": merged_captures,
             "publication_artifact_count": len(merged_artifacts),
             "raw_acquisition_count": len(merged_captures),
             "ready_raw_count": sum(item["status"] == "ready" for item in merged_captures),
             "blocked_raw_count": sum(item["status"] != "ready" for item in merged_captures),
+            "specification_ready_raw_count": sum(
+                bool(item.get("specification_ready", item.get("status") == "ready"))
+                for item in merged_captures
+            ),
+            "specification_blocked_raw_count": sum(
+                not bool(item.get("specification_ready", item.get("status") == "ready"))
+                for item in merged_captures
+            ),
+            "raw_present_count": sum(
+                bool(item.get("raw_present", item.get("observed_raw") is not None))
+                for item in merged_captures
+            ),
+            "raw_hash_computed_count": sum(
+                bool(
+                    item.get(
+                        "raw_hash_computed",
+                        isinstance((item.get("observed_raw") or {}).get("sha256"), str),
+                    )
+                )
+                for item in merged_captures
+            ),
+            "raw_integrity_valid_count": sum(
+                bool(
+                    item.get(
+                        "raw_integrity_valid",
+                        item.get("raw_hash_valid", item.get("observed_raw") is not None),
+                    )
+                )
+                for item in merged_captures
+            ),
+            "raw_hash_valid_count": sum(
+                bool(item.get("raw_hash_valid", item.get("observed_raw") is not None))
+                for item in merged_captures
+            ),
+            "generation_ready_raw_count": sum(
+                bool(
+                    item.get(
+                        "generation_ready",
+                        item.get("status") == "ready"
+                        and item.get("observed_raw") is not None
+                        and not item.get("warnings", []),
+                    )
+                )
+                for item in merged_captures
+            ),
         }
     _write_json(context.capture_sheet_json_path, payload)
     context.capture_sheet_markdown_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2158,11 +2538,97 @@ def _runtime_record(overrides: Mapping[str, Any] | None = None) -> dict[str, Any
     return result
 
 
-def _review_states(context: ProductionContext) -> dict[str, str]:
-    states = {item["id"]: "author_review_required" for item in context.request["artifacts"]}
+def _validate_sha256(value: Any, *, label: str) -> str:
+    sha256 = _require_nonempty_string(value, label=label)
+    if not _SHA256_RE.fullmatch(sha256):
+        raise FigureRequestError(f"{label} must be a lowercase SHA-256 value")
+    return sha256
+
+
+def _validate_review_binding(value: Any, *, label: str) -> dict[str, Any]:
+    binding = _require_mapping(value, label=label)
+    _reject_unknown(
+        binding,
+        {
+            "publication_sha256",
+            "review_sha256",
+            "raws",
+            "artifact_request_fingerprint",
+            "artifact_dependency_fingerprint",
+            "source_provenance_fingerprint",
+        },
+        label=label,
+    )
+    required = {
+        "publication_sha256",
+        "raws",
+        "artifact_request_fingerprint",
+        "artifact_dependency_fingerprint",
+        "source_provenance_fingerprint",
+    }
+    missing = sorted(required - set(binding))
+    if missing:
+        raise FigureRequestError(f"{label} is missing required fields: {', '.join(missing)}")
+    raws = binding.get("raws")
+    if not isinstance(raws, list):
+        raise FigureRequestError(f"{label}.raws must be a list")
+    normalized_raws = []
+    seen: set[str] = set()
+    for index, raw in enumerate(raws):
+        raw_label = f"{label}.raws[{index}]"
+        item = _require_mapping(raw, label=raw_label)
+        _reject_unknown(item, {"acquisition_id", "sha256"}, label=raw_label)
+        acquisition_id = _validate_acquisition_id(
+            item.get("acquisition_id"), label=f"{raw_label}.acquisition_id"
+        )
+        if acquisition_id in seen:
+            raise FigureRequestError(f"{label}.raws contains duplicate acquisition_id {acquisition_id!r}")
+        normalized_raws.append(
+            {
+                "acquisition_id": acquisition_id,
+                "sha256": _validate_sha256(item.get("sha256"), label=f"{raw_label}.sha256"),
+            }
+        )
+        seen.add(acquisition_id)
+    normalized_raws.sort(key=lambda item: item["acquisition_id"])
+    normalized: dict[str, Any] = {
+        "publication_sha256": _validate_sha256(
+            binding.get("publication_sha256"), label=f"{label}.publication_sha256"
+        ),
+        "raws": normalized_raws,
+        "artifact_request_fingerprint": _validate_sha256(
+            binding.get("artifact_request_fingerprint"),
+            label=f"{label}.artifact_request_fingerprint",
+        ),
+        "artifact_dependency_fingerprint": _validate_sha256(
+            binding.get("artifact_dependency_fingerprint"),
+            label=f"{label}.artifact_dependency_fingerprint",
+        ),
+        "source_provenance_fingerprint": _validate_sha256(
+            binding.get("source_provenance_fingerprint"),
+            label=f"{label}.source_provenance_fingerprint",
+        ),
+    }
+    if "review_sha256" in binding:
+        normalized["review_sha256"] = _validate_sha256(
+            binding["review_sha256"], label=f"{label}.review_sha256"
+        )
+    return normalized
+
+
+def _review_decisions(context: ProductionContext) -> dict[str, dict[str, Any]]:
+    decisions = {
+        item["id"]: {
+            "state": "author_review_required",
+            "binding": None,
+            "binding_status": "missing",
+            "note": None,
+        }
+        for item in context.request["artifacts"]
+    }
     path = context.review_evidence_path
     if not path.is_file():
-        return states
+        return decisions
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
@@ -2173,29 +2639,68 @@ def _review_states(context: ProductionContext) -> dict[str, str]:
         raise FigureRequestError(f"Review evidence schema must be {REVIEW_SCHEMA_VERSION!r}")
     if review.get("campaign_id") != context.campaign_id:
         raise FigureRequestError("Review evidence campaign_id does not match request")
-    decisions = review.get("decisions")
-    if not isinstance(decisions, list):
+    raw_decisions = review.get("decisions")
+    if not isinstance(raw_decisions, list):
         raise FigureRequestError("Review evidence decisions must be a list")
-    for index, value in enumerate(decisions):
+    seen: set[str] = set()
+    for index, value in enumerate(raw_decisions):
         item = _require_mapping(value, label=f"review decisions[{index}]")
-        _reject_unknown(item, {"artifact_id", "state", "note"}, label=f"review decisions[{index}]")
+        _reject_unknown(
+            item, {"artifact_id", "state", "note", "binding"}, label=f"review decisions[{index}]"
+        )
         artifact_id = _require_nonempty_string(
             item.get("artifact_id"), label=f"review decisions[{index}].artifact_id"
         )
         state = item.get("state")
-        if artifact_id not in states or state not in {"approved", "rejected"}:
+        if artifact_id not in decisions or state not in {"approved", "rejected"}:
             raise FigureRequestError(f"Invalid review decision for {artifact_id!r}: {state!r}")
-        states[artifact_id] = str(state)
-    return states
+        if artifact_id in seen:
+            raise FigureRequestError(f"Duplicate review decision for {artifact_id!r}")
+        binding = None
+        binding_status = "missing"
+        if "binding" in item:
+            binding = _validate_review_binding(
+                item["binding"], label=f"review decisions[{index}].binding"
+            )
+            binding_status = "unverified"
+        elif state == "approved":
+            binding_status = "legacy_unbound"
+        note = item.get("note")
+        if note is not None:
+            note = _require_nonempty_string(note, label=f"review decisions[{index}].note")
+        decisions[artifact_id] = {
+            "state": str(state),
+            "binding": binding,
+            "binding_status": binding_status,
+            "note": note,
+        }
+        seen.add(artifact_id)
+    return decisions
+
+
+def _review_states(context: ProductionContext) -> dict[str, str]:
+    """Return conservative effective states for legacy build consumers."""
+
+    return {
+        artifact_id: (
+            "rejected"
+            if decision["state"] == "rejected"
+            else "author_review_required"
+        )
+        for artifact_id, decision in _review_decisions(context).items()
+    }
 
 
 def _dependency_record(
     context: ProductionContext,
     *,
     artifacts: Sequence[Mapping[str, Any]] | None = None,
+    tolerate_identity_errors: bool = False,
 ) -> dict[str, Any]:
     sources = []
+    model_sources = []
     capture_sources = []
+    dependency_errors = []
     raw = []
     normalized_data = []
     selected_artifacts = (
@@ -2213,6 +2718,42 @@ def _dependency_record(
                         "sha256": sha256_file(path) if path.is_file() else None,
                     }
                 )
+            execution = artifact.get("execution", {})
+            runtime_source = execution.get("runtime_source", {})
+            uses_validated_data = (
+                execution.get("timing") == "deferred"
+                and runtime_source.get("kind") == "validated_normalized_data"
+            )
+            if not uses_validated_data:
+                try:
+                    declaration = _resolve_modelica_declaration(
+                        context, str(artifact["source"]["model_class"])
+                    )
+                    if declaration["relative_path"] not in artifact["source"]["source_paths"]:
+                        raise FigureRequestError(
+                            f"Scientific model {artifact['source']['model_class']} resolves to "
+                            f"{declaration['relative_path']}, which is not declared in source_paths"
+                        )
+                    model_sources.append(
+                        {
+                            "artifact_id": artifact["id"],
+                            "model_class": artifact["source"]["model_class"],
+                            "path": declaration["relative_path"],
+                            "sha256": declaration["source_sha256"],
+                            "restriction": declaration["restriction"],
+                            "declaration_line": declaration["declaration_line"],
+                        }
+                    )
+                except (FigureRequestError, OSError, UnicodeError) as exc:
+                    if not tolerate_identity_errors:
+                        raise
+                    dependency_errors.append(
+                        {
+                            "artifact_id": artifact["id"],
+                            "scope": "scientific_model_source",
+                            "error": str(exc),
+                        }
+                    )
             data_path = _owned_path(
                 context.book_root, paths["normalized_data"], label="normalized data"
             )
@@ -2230,13 +2771,24 @@ def _dependency_record(
                     "verify_modelica_identities", False
                 )
             ):
-                capture_sources.extend(
-                    {
-                        "artifact_id": artifact["id"],
-                        **record,
-                    }
-                    for record in _capture_modelica_identities(context, artifact)
-                )
+                try:
+                    capture_sources.extend(
+                        {
+                            "artifact_id": artifact["id"],
+                            **record,
+                        }
+                        for record in _capture_modelica_identities(context, artifact)
+                    )
+                except (FigureRequestError, OSError, UnicodeError) as exc:
+                    if not tolerate_identity_errors:
+                        raise
+                    dependency_errors.append(
+                        {
+                            "artifact_id": artifact["id"],
+                            "scope": "cybsim_capture_sources",
+                            "error": str(exc),
+                        }
+                    )
             raw_paths = (
                 [("main", paths["raw"])]
                 if "raw" in paths
@@ -2253,21 +2805,47 @@ def _dependency_record(
                     }
                 )
     generator_paths = [Path(__file__).resolve(), Path(__file__).with_name("cybsim_book_figures.py")]
-    return {
-        "request": {
-            "path": str(context.request_path.relative_to(context.book_root)).replace("\\", "/"),
+    request_relative = str(context.request_path.relative_to(context.book_root)).replace("\\", "/")
+    if artifacts is None:
+        request_record: dict[str, Any] = {
+            "path": request_relative,
             "sha256": sha256_file(context.request_path),
-        },
-        "generator": [
+            "artifact_fingerprints": [
+                {
+                    "artifact_id": artifact["id"],
+                    "sha256": fingerprint(_artifact_request_authority(context, artifact)),
+                }
+                for artifact in selected_artifacts
+            ],
+        }
+        generator: Any = [
             {
                 "path": str(path.relative_to(context.pyx_root)).replace("\\", "/"),
                 "sha256": sha256_file(path),
             }
             for path in generator_paths
             if path.is_file()
-        ],
+        ]
+    else:
+        request_record = {
+            "path": request_relative,
+            "artifacts": [
+                {
+                    "artifact_id": artifact["id"],
+                    "sha256": fingerprint(_artifact_request_authority(context, artifact)),
+                }
+                for artifact in selected_artifacts
+            ],
+        }
+        generator = {"renderer_contract": PRODUCTION_RENDERER_CONTRACT_VERSION}
+    result = {
+        "request": request_record,
+        "generator": generator,
         "cybsim_sources": sorted(
             sources, key=lambda item: (item["artifact_id"], item["path"])
+        ),
+        "cybsim_model_sources": sorted(
+            model_sources, key=lambda item: (item["artifact_id"], item["model_class"])
         ),
         "cybsim_capture_sources": sorted(
             capture_sources,
@@ -2280,13 +2858,113 @@ def _dependency_record(
             normalized_data, key=lambda item: (item["artifact_id"], item["path"])
         ),
     }
+    if dependency_errors:
+        result["errors"] = dependency_errors
+    return result
+
+
+def _artifact_request_authority(
+    context: ProductionContext, artifact: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Return only request data that can materially affect one artifact."""
+
+    return {
+        "schema_version": context.request["schema_version"],
+        "campaign_id": context.request["campaign_id"],
+        "book_layout": {
+            "id": context.request["book_layout"],
+            "settings": BOOK_LAYOUTS[context.request["book_layout"]],
+        },
+        "layout_profile": {
+            "id": artifact["layout_profile"],
+            "settings": LAYOUT_PROFILES[artifact["layout_profile"]],
+        },
+        "artifact": artifact,
+    }
 
 
 def _artifact_dependency_evidence(
-    context: ProductionContext, artifact: Mapping[str, Any]
+    context: ProductionContext,
+    artifact: Mapping[str, Any],
+    *,
+    tolerate_identity_errors: bool = False,
 ) -> tuple[dict[str, Any], str]:
-    record = _dependency_record(context, artifacts=[artifact])
+    record = _dependency_record(
+        context,
+        artifacts=[artifact],
+        tolerate_identity_errors=tolerate_identity_errors,
+    )
     return record, fingerprint(record)
+
+
+def _source_provenance_fingerprint(
+    dependency_record: Mapping[str, Any], artifact: Mapping[str, Any]
+) -> str:
+    return fingerprint(
+        {
+            "cybsim_sources": dependency_record.get("cybsim_sources", []),
+            "cybsim_model_sources": dependency_record.get("cybsim_model_sources", []),
+            "cybsim_capture_sources": dependency_record.get("cybsim_capture_sources", []),
+            "normalized_data": dependency_record.get("normalized_data", []),
+            "runtime_source": artifact.get("execution", {}).get("runtime_source"),
+        }
+    )
+
+
+def _approval_binding_evidence(
+    context: ProductionContext,
+    artifact: Mapping[str, Any],
+    artifact_record: Mapping[str, Any],
+    dependency_record: Mapping[str, Any],
+    dependency_fingerprint: str,
+) -> dict[str, Any] | None:
+    outputs = {
+        str(output.get("role")): output
+        for output in artifact_record.get("outputs", [])
+        if isinstance(output, Mapping)
+    }
+    publication = outputs.get("publication")
+    if not publication or not isinstance(publication.get("sha256"), str):
+        return None
+    binding: dict[str, Any] = {
+        "publication_sha256": publication["sha256"],
+        "raws": sorted(
+            [
+                {
+                    "acquisition_id": str(item["acquisition_id"]),
+                    "sha256": str(item["sha256"]),
+                }
+                for item in dependency_record.get("manual_raw", [])
+                if item.get("artifact_id") == artifact["id"]
+                and isinstance(item.get("sha256"), str)
+            ],
+            key=lambda item: item["acquisition_id"],
+        ),
+        "artifact_request_fingerprint": fingerprint(
+            _artifact_request_authority(context, artifact)
+        ),
+        "artifact_dependency_fingerprint": dependency_fingerprint,
+        "source_provenance_fingerprint": _source_provenance_fingerprint(
+            dependency_record, artifact
+        ),
+    }
+    review = outputs.get("review")
+    if review and isinstance(review.get("sha256"), str):
+        binding["review_sha256"] = review["sha256"]
+    return binding
+
+
+def _review_binding_status(
+    decision: Mapping[str, Any], expected: Mapping[str, Any] | None
+) -> str:
+    if decision.get("state") != "approved":
+        return "not_approved"
+    binding = decision.get("binding")
+    if not isinstance(binding, Mapping):
+        return str(decision.get("binding_status", "missing"))
+    if expected is None:
+        return "mismatch"
+    return "matching" if dict(binding) == dict(expected) else "mismatch"
 
 
 def _output_record(path: Path, *, root: Path, role: str, inclusion_width: float | None) -> dict[str, Any]:
@@ -2334,7 +3012,7 @@ def build_production_campaign(
     """
 
     plot_data = dict(plot_data or {})
-    review_states = _review_states(context)
+    review_decisions = _review_decisions(context)
     selected_ids = _validated_artifact_selection(
         artifact_ids,
         available_ids=[str(item["id"]) for item in context.request["artifacts"]],
@@ -2605,8 +3283,7 @@ def build_production_campaign(
         artifact_dependency, artifact_dependency_fingerprint = (
             _artifact_dependency_evidence(context, artifact)
         )
-        artifacts.append(
-            {
+        artifact_record = {
                 "artifact_id": artifact["id"],
                 "kind": artifact["kind"],
                 "objective": artifact["objective"],
@@ -2615,23 +3292,49 @@ def build_production_campaign(
                 "paths": paths,
                 "freshness": "current",
                 "validation": validation,
-                "review": review_states[artifact["id"]],
+                "review": "author_review_required",
                 "outputs": outputs,
                 "validation_results": checks,
                 "capture_provenance": capture_provenance,
                 "dependency_record": artifact_dependency,
                 "dependency_fingerprint": artifact_dependency_fingerprint,
             }
+        decision = review_decisions[artifact["id"]]
+        expected_binding = _approval_binding_evidence(
+            context,
+            artifact,
+            artifact_record,
+            artifact_dependency,
+            artifact_dependency_fingerprint,
         )
+        binding_status = _review_binding_status(decision, expected_binding)
+        artifact_record["review_binding_status"] = binding_status
+        artifact_record["review"] = (
+            "rejected"
+            if decision["state"] == "rejected"
+            else "approved"
+            if binding_status == "matching"
+            else "author_review_required"
+        )
+        artifacts.append(artifact_record)
     existing = None
-    current_dependency = _dependency_record(context)
+    current_dependency = _dependency_record(
+        context, tolerate_identity_errors=requested_ids is not None
+    )
     current_dependency_fingerprint = fingerprint(current_dependency)
     if requested_ids is not None:
         existing = _load_manifest(context)
         if existing is not None:
-            previous = {
-                str(item["artifact_id"]): item for item in existing.get("artifacts", [])
-            }
+            previous, manifest_diagnostics = _manifest_artifact_index(
+                context, existing
+            )
+            if manifest_diagnostics:
+                raise FigureRequestError(
+                    "Scoped build cannot preserve inconsistent manifest evidence: "
+                    + ", ".join(
+                        str(item["code"]) for item in manifest_diagnostics
+                    )
+                )
             rebuilt = {str(item["artifact_id"]): item for item in artifacts}
             legacy_dependency_changed = (
                 current_dependency_fingerprint
@@ -2653,13 +3356,22 @@ def build_production_campaign(
                     dependency_changed = (
                         recorded_artifact_fingerprint
                         != _artifact_dependency_evidence(
-                            context, request_artifact
+                            context,
+                            request_artifact,
+                            tolerate_identity_errors=True,
                         )[1]
                     )
                 else:
                     dependency_changed = legacy_dependency_changed
                 if dependency_changed:
                     preserved["freshness"] = "stale"
+                decision = review_decisions[artifact_id]
+                preserved["review"] = (
+                    "rejected"
+                    if decision["state"] == "rejected"
+                    else "author_review_required"
+                )
+                preserved["review_binding_status"] = "not_revalidated_scoped_build"
                 merged_artifacts.append(preserved)
             artifacts = merged_artifacts
     dependency = current_dependency
@@ -2672,7 +3384,9 @@ def build_production_campaign(
             isinstance(item.get("dependency_fingerprint"), str)
             and item["dependency_fingerprint"]
             == _artifact_dependency_evidence(
-                context, request_artifacts[str(item["artifact_id"])]
+                context,
+                request_artifacts[str(item["artifact_id"])],
+                tolerate_identity_errors=requested_ids is not None,
             )[1]
             for item in artifacts
             if str(item.get("artifact_id")) in request_artifacts
@@ -2725,102 +3439,778 @@ def _load_manifest(context: ProductionContext) -> dict[str, Any] | None:
     return manifest
 
 
+def _manifest_artifact_index(
+    context: ProductionContext, manifest: Mapping[str, Any] | None
+) -> tuple[dict[str, Mapping[str, Any]], list[dict[str, Any]]]:
+    """Index observed evidence without turning it into request authority."""
+
+    if manifest is None:
+        return {}, []
+    request_ids = {str(item["id"]) for item in context.request["artifacts"]}
+    diagnostics: list[dict[str, Any]] = []
+    runtime = manifest.get("runtime", {})
+    if not isinstance(runtime, Mapping):
+        diagnostics.append(
+            {
+                "code": "malformed_manifest_runtime",
+                "message": "manifest.runtime must be an object",
+            }
+        )
+    dependency_record = manifest.get("dependency_record")
+    dependency_fingerprint = manifest.get("dependency_fingerprint")
+    if not isinstance(dependency_record, Mapping) or not isinstance(
+        dependency_fingerprint, str
+    ):
+        diagnostics.append(
+            {
+                "code": "malformed_campaign_dependency_evidence",
+                "message": "campaign dependency record and fingerprint are required",
+            }
+        )
+    elif fingerprint(dependency_record) != dependency_fingerprint:
+        diagnostics.append(
+            {
+                "code": "campaign_dependency_fingerprint_mismatch",
+            }
+        )
+    raw_records = manifest.get("artifacts")
+    if not isinstance(raw_records, list):
+        diagnostics.append(
+            {
+                "code": "malformed_manifest_artifacts",
+                "message": "manifest.artifacts must be a list",
+            }
+        )
+        return {}, diagnostics
+    index: dict[str, Mapping[str, Any]] = {}
+    for position, value in enumerate(raw_records):
+        if not isinstance(value, Mapping):
+            diagnostics.append(
+                {
+                    "code": "malformed_manifest_record",
+                    "position": position,
+                    "message": "manifest artifact record must be an object",
+                }
+            )
+            continue
+        artifact_id = value.get("artifact_id")
+        if not isinstance(artifact_id, str) or not artifact_id:
+            diagnostics.append(
+                {
+                    "code": "malformed_manifest_record",
+                    "position": position,
+                    "message": "manifest artifact record requires artifact_id",
+                }
+            )
+            continue
+        if artifact_id not in request_ids:
+            diagnostics.append(
+                {
+                    "code": "orphan_manifest_record",
+                    "artifact_id": artifact_id,
+                    "position": position,
+                }
+            )
+            continue
+        if artifact_id in index:
+            diagnostics.append(
+                {
+                    "code": "duplicate_manifest_record",
+                    "artifact_id": artifact_id,
+                    "position": position,
+                }
+            )
+            continue
+        index[artifact_id] = value
+    return index, diagnostics
+
+
+def _handoff_audit(artifact: Mapping[str, Any]) -> dict[str, Any]:
+    handoffs = artifact.get("editorial_handoff", [])
+    complete = sum(isinstance(item, Mapping) for item in handoffs)
+    incomplete = len(handoffs) - complete
+    return {
+        "total": len(handoffs),
+        "complete": complete,
+        "incomplete": incomplete,
+        "incomplete_entries": [
+            {"index": index, "reason": "legacy_unstructured"}
+            for index, item in enumerate(handoffs)
+            if not isinstance(item, Mapping)
+        ],
+    }
+
+
+def _artifact_dependency_contract_status(record: Any) -> str:
+    if not isinstance(record, Mapping):
+        return "missing"
+    request = record.get("request")
+    generator = record.get("generator")
+    if (
+        isinstance(request, Mapping)
+        and isinstance(request.get("artifacts"), list)
+        and isinstance(generator, Mapping)
+        and isinstance(generator.get("renderer_contract"), str)
+    ):
+        return "artifact_local"
+    return "legacy_campaign_bound"
+
+
+def _source_provenance_complete(
+    artifact: Mapping[str, Any], dependency_record: Mapping[str, Any]
+) -> bool:
+    if artifact["kind"] == "scientific_plot":
+        execution = artifact.get("execution", {})
+        runtime_source = execution.get("runtime_source", {}) if isinstance(execution, Mapping) else {}
+        if runtime_source.get("kind") == "validated_normalized_data":
+            return isinstance(runtime_source.get("authority"), str)
+        sources = dependency_record.get("cybsim_sources", [])
+        model_sources = dependency_record.get("cybsim_model_sources", [])
+        return bool(artifact["source"]["source_paths"]) and len(sources) == len(
+            artifact["source"]["source_paths"]
+        ) and all(isinstance(item.get("sha256"), str) for item in sources) and bool(
+            model_sources
+        )
+    capture = artifact["capture"]
+    if "acquisitions" not in capture:
+        # Legacy single-raw requests have no source-identity switch.  Preserve
+        # their valid workflow; their typed target remains in request identity.
+        return True
+    composition = capture["composition"]
+    if not composition.get("verify_modelica_identities", False):
+        return False
+    identities = dependency_record.get("cybsim_capture_sources", [])
+    return bool(identities) and all(
+        isinstance(item.get("source_sha256"), str) for item in identities
+    )
+
+
+def _manual_raw_audit(
+    context: ProductionContext,
+    artifact: Mapping[str, Any],
+    old: Mapping[str, Any] | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    expected_by_id: dict[str, str | None] = {}
+    evidence_errors: list[dict[str, Any]] = []
+    if old is not None:
+        old_dependency = old.get("dependency_record")
+        if isinstance(old_dependency, Mapping):
+            raw_evidence = old_dependency.get("manual_raw", [])
+            if not isinstance(raw_evidence, list):
+                evidence_errors.append(
+                    {
+                        "code": "malformed_manual_raw_evidence",
+                        "message": "dependency_record.manual_raw must be a list",
+                    }
+                )
+                raw_evidence = []
+            for position, item in enumerate(raw_evidence):
+                if not isinstance(item, Mapping):
+                    evidence_errors.append(
+                        {
+                            "code": "malformed_manual_raw_record",
+                            "position": position,
+                        }
+                    )
+                    continue
+                if item.get("artifact_id") != artifact["id"]:
+                    continue
+                acquisition_id = item.get("acquisition_id")
+                if not isinstance(acquisition_id, str) or acquisition_id in expected_by_id:
+                    evidence_errors.append(
+                        {
+                            "code": "invalid_manual_raw_acquisition",
+                            "position": position,
+                            "acquisition_id": acquisition_id,
+                        }
+                    )
+                    continue
+                expected_by_id[acquisition_id] = item.get("sha256")
+    records = []
+    for item in derive_acquisition_paths(context, artifact):
+        path = _owned_path(context.book_root, item["raw"], label="manual raw audit")
+        exists = path.is_file()
+        actual = sha256_file(path) if exists else None
+        readable_png = False
+        if exists:
+            try:
+                _png_dimensions(path)
+                readable_png = path.suffix.lower() == ".png"
+            except (OSError, ValueError):
+                readable_png = False
+        recorded = expected_by_id.get(item["acquisition_id"])
+        if old is not None and item["acquisition_id"] not in expected_by_id:
+            evidence_errors.append(
+                {
+                    "code": "missing_manual_raw_evidence",
+                    "acquisition_id": item["acquisition_id"],
+                }
+            )
+        records.append(
+            {
+                "acquisition_id": item["acquisition_id"],
+                "path": item["raw"],
+                "exists": exists,
+                "readable_png": readable_png,
+                "actual_sha256": actual,
+                "recorded_sha256": recorded,
+                "hash_computed": isinstance(actual, str),
+                "integrity_valid": readable_png and isinstance(actual, str),
+                "evidence_bound": isinstance(recorded, str),
+                "checksum_match": (
+                    None if recorded is None or actual is None else recorded == actual
+                ),
+            }
+        )
+    return records, evidence_errors
+
+
+def _scientific_execution_readiness(
+    context: ProductionContext, artifact: Mapping[str, Any]
+) -> dict[str, Any]:
+    execution = artifact.get("execution")
+    if not isinstance(execution, Mapping):
+        return {
+            "timing": "build_now",
+            "phase": None,
+            "ready": False,
+            "reasons": ["no_deferred_execution_contract"],
+        }
+    if execution.get("timing") != "deferred":
+        return {
+            "timing": "build_now",
+            "phase": None,
+            "ready": False,
+            "reasons": ["output_expected_in_current_build"],
+        }
+    reasons = []
+    runtime_source = execution.get("runtime_source", {})
+    if runtime_source.get("kind") == "live_model":
+        source_paths = artifact["source"].get("source_paths", [])
+        if not source_paths:
+            reasons.append("missing_source_paths")
+        else:
+            for relative in source_paths:
+                source = _owned_path(context.cybsim_root, relative, label="scientific readiness source")
+                if not source.is_file():
+                    reasons.append(f"missing_source:{relative}")
+        try:
+            declaration = _resolve_modelica_declaration(
+                context, str(artifact["source"]["model_class"])
+            )
+        except (FigureRequestError, OSError, UnicodeError):
+            reasons.append("unresolved_model_class")
+        else:
+            if declaration["relative_path"] not in source_paths:
+                reasons.append("model_class_source_not_declared")
+    elif not runtime_source.get("authority"):
+        reasons.append("missing_validated_data_authority")
+    if execution.get("unresolved_author_decisions"):
+        reasons.append("unresolved_author_decisions")
+    validation = execution.get("scientific_validation", {})
+    if not validation.get("invariants") and not validation.get("comparison_policy"):
+        reasons.append("missing_scientific_validation_policy")
+    return {
+        "timing": "deferred",
+        "phase": execution.get("phase"),
+        "ready": not reasons,
+        "reasons": reasons,
+        "runtime_source": execution.get("runtime_source"),
+        "simulation_authority": execution.get("simulation_authority"),
+        "result_resolution": execution.get("result_resolution"),
+        "scientific_validation": validation,
+    }
+
+
+def _required_validation_checks(artifact: Mapping[str, Any]) -> set[str]:
+    if artifact["kind"] == "scientific_plot":
+        return {
+            "strict_time_grid",
+            "finite_normalized_data",
+            "vector_publication",
+            "review_effective_dpi",
+        }
+    if "acquisitions" in artifact["capture"]:
+        return {
+            "all_raws_preserved",
+            "live_modelica_identities",
+            "per_tile_native_dimensions",
+            "no_upscale_composition",
+            "deterministic_composition_spec",
+            "row_alignment",
+            "no_clipping",
+            "no_text_collision",
+            "qualified_target_labels_omitted_when_disabled",
+            "grayscale_review",
+        }
+    return {"raw_preserved", "native_width", "no_upscale_exact_copy"}
+
+
+def _manifest_validation_status(
+    old: Mapping[str, Any] | None,
+    *,
+    artifact: Mapping[str, Any],
+    missing_required_evidence: bool,
+    checksum_mismatch: bool,
+) -> tuple[str, list[dict[str, Any]]]:
+    raw_checks = old.get("validation_results", []) if old is not None else []
+    if not isinstance(raw_checks, list):
+        return "invalid", [
+            {
+                "check": "manifest_validation_results_shape",
+                "pass": False,
+            }
+        ]
+    checks = list(raw_checks)
+    if old is None or missing_required_evidence:
+        return "not_run", checks
+    if checksum_mismatch:
+        return "invalid", checks
+    if not checks or any(
+        not isinstance(item, Mapping)
+        or not isinstance(item.get("check"), str)
+        or item.get("pass") is not True
+        for item in checks
+    ):
+        return "invalid", checks
+    names = [str(item["check"]) for item in checks]
+    if len(names) != len(set(names)) or not _required_validation_checks(
+        artifact
+    ).issubset(names):
+        return "invalid", checks
+    return "pass", checks
+
+
+def _classify_audited_record(record: Mapping[str, Any]) -> str:
+    if record.get("review") == "rejected":
+        return "INVALID"
+    if record.get("kind") == "scientific_plot" and record.get(
+        "scientific_execution", {}
+    ).get("timing") == "deferred":
+        readiness = record.get("scientific_execution", {})
+        if not readiness.get("ready"):
+            return "INVALID"
+        return (
+            "PHASE10G_EXECUTION_READY"
+            if readiness.get("phase") == "phase10g"
+            else "EXPECTED_FUTURE_OUTPUT"
+        )
+    if record.get("kind") == "scientific_plot" and not record.get(
+        "manifest_record_exists"
+    ):
+        return "MISSING_REQUIRED_OUTPUT"
+    if record.get("missing_required_input"):
+        return "MISSING_REQUIRED_INPUT"
+    if record.get("missing_required_output"):
+        return "MISSING_REQUIRED_OUTPUT"
+    if (
+        record.get("dependency_changed")
+        or record.get("checksum_mismatch")
+        or record.get("source_identity_removed")
+    ):
+        return "GENUINELY_STALE"
+    if record.get("dependency_contract_status") not in {None, "artifact_local"}:
+        return "INVALID"
+    if (
+        record.get("dependency_errors")
+        or record.get("dependency_evidence_errors")
+        or record.get("output_evidence_errors")
+        or record.get("raw_evidence_errors")
+    ):
+        return "INVALID"
+    if record.get("validation") != "pass":
+        return "INVALID"
+    if not record.get("source_provenance_complete", True):
+        return "INVALID"
+    if int(record.get("handoffs", {}).get("incomplete", 0)):
+        return "INVALID"
+    if record.get("review_binding_status") != "matching":
+        return "AUTHOR_REVIEW_REQUIRED"
+    return "PRE10G_CURRENT_APPROVED"
+
+
+def _campaign_summary(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    manifest_diagnostics: Sequence[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    dispositions = {
+        disposition: sum(item.get("disposition") == disposition for item in records)
+        for disposition in sorted(CAMPAIGN_DISPOSITIONS)
+    }
+    manual = [item for item in records if item.get("kind") == "omedit_capture"]
+    scientific = [item for item in records if item.get("kind") == "scientific_plot"]
+    raw_records = [raw for item in manual for raw in item.get("raws", [])]
+    incomplete_handoffs = sum(
+        int(item.get("handoffs", {}).get("incomplete", 0)) for item in records
+    )
+    source_incomplete = sum(
+        not bool(item.get("source_provenance_complete", True)) for item in records
+    )
+    allowed = {
+        "PRE10G_CURRENT_APPROVED",
+        "PHASE10G_EXECUTION_READY",
+        "EXPECTED_FUTURE_OUTPUT",
+    }
+    verdict = (
+        "pass"
+        if records
+        and all(item.get("disposition") in allowed for item in records)
+        and incomplete_handoffs == 0
+        and source_incomplete == 0
+        and not manifest_diagnostics
+        else "fail"
+    )
+    return {
+        "verdict": verdict,
+        "total_requests": len(records),
+        "manual_requests": len(manual),
+        "scientific_requests": len(scientific),
+        "scientific_future_requests": sum(
+            item.get("scientific_execution", {}).get("timing") == "deferred"
+            for item in scientific
+        ),
+        "manual_current_approved": sum(
+            item.get("disposition") == "PRE10G_CURRENT_APPROVED" for item in manual
+        ),
+        "manual_author_review_required": sum(
+            item.get("review") == "author_review_required" for item in manual
+        ),
+        "manual_missing_input": sum(
+            bool(item.get("missing_required_input")) for item in manual
+        ),
+        "manual_missing_output": sum(
+            bool(item.get("missing_required_output")) for item in manual
+        ),
+        "manual_specification_not_ready": sum(
+            not bool(item.get("specification_ready", True)) for item in manual
+        ),
+        "genuinely_stale": dispositions["GENUINELY_STALE"],
+        "phase10g_execution_ready": dispositions["PHASE10G_EXECUTION_READY"],
+        "expected_future_output": dispositions["EXPECTED_FUTURE_OUTPUT"],
+        "author_review_required": dispositions["AUTHOR_REVIEW_REQUIRED"],
+        "effective_review_pending_records": sum(
+            item.get("review") == "author_review_required" for item in records
+        ),
+        "review_bindings_matching": sum(
+            item.get("review_binding_status") == "matching" for item in records
+        ),
+        "review_bindings_legacy_unbound": sum(
+            item.get("review_binding_status") == "legacy_unbound" for item in records
+        ),
+        "review_bindings_mismatch": sum(
+            item.get("review_binding_status") == "mismatch" for item in records
+        ),
+        "review_decisions_missing": sum(
+            item.get("review_decision_state") == "author_review_required" for item in records
+        ),
+        "invalid": dispositions["INVALID"],
+        "raws_required": len(raw_records),
+        "raws_present": sum(bool(item.get("exists")) for item in raw_records),
+        "raws_hash_computed": sum(
+            bool(item.get("hash_computed")) for item in raw_records
+        ),
+        "raws_integrity_valid": sum(
+            bool(item.get("integrity_valid")) for item in raw_records
+        ),
+        "raws_evidence_bound": sum(
+            bool(item.get("evidence_bound")) for item in raw_records
+        ),
+        "raws_checksum_match": sum(
+            item.get("checksum_match") is True for item in raw_records
+        ),
+        "raws_hash_valid": sum(
+            bool(item.get("readable_png")) and isinstance(item.get("actual_sha256"), str)
+            and item.get("checksum_match") is not False
+            for item in raw_records
+        ),
+        "incomplete_handoffs": incomplete_handoffs,
+        "source_provenance_incomplete": source_incomplete,
+        "dependency_error_records": sum(
+            bool(item.get("dependency_errors")) for item in records
+        ),
+        "dependency_evidence_error_records": sum(
+            bool(item.get("dependency_evidence_errors")) for item in records
+        ),
+        "output_evidence_error_records": sum(
+            bool(item.get("output_evidence_errors")) for item in records
+        ),
+        "raw_evidence_error_records": sum(
+            bool(item.get("raw_evidence_errors")) for item in records
+        ),
+        "manifest_diagnostic_count": len(manifest_diagnostics),
+        "dispositions": dispositions,
+    }
+
+
 def audit_production_campaign(
     context: ProductionContext,
     *,
     current_runtime: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     manifest = _load_manifest(context)
-    review_states = _review_states(context)
-    if manifest is None:
-        records = [
-            {
-                "artifact_id": item["id"],
-                "kind": item["kind"],
-                "freshness": "missing",
-                "validation": "not_run",
-                "review": review_states[item["id"]],
-                "outputs": [],
-            }
-            for item in context.request["artifacts"]
-        ]
-        return {
-            "schema_version": SUMMARY_SCHEMA_VERSION,
-            "campaign_id": context.campaign_id,
-            "manifest_exists": False,
-            "states": _aggregate_states(records),
-            "artifacts": records,
-            "advisories": [],
-        }
-    current_dependency = _dependency_record(context)
+    review_decisions = _review_decisions(context)
+    current_dependency = _dependency_record(context, tolerate_identity_errors=True)
     current_fingerprint = fingerprint(current_dependency)
-    dependency_changed = current_fingerprint != manifest.get("dependency_fingerprint")
-    previous = {item["artifact_id"]: item for item in manifest.get("artifacts", [])}
+    dependency_changed = bool(
+        manifest is not None
+        and current_fingerprint != manifest.get("dependency_fingerprint")
+    )
+    previous, manifest_diagnostics = _manifest_artifact_index(context, manifest)
     records = []
     for artifact in context.request["artifacts"]:
         old = previous.get(artifact["id"])
-        if old is None:
-            # Prepared requests may intentionally remain unbuilt after an
-            # artifact-scoped author-review revision. They have no generated
-            # state to audit and must stay outside the manifest summary.
-            continue
-        _, current_artifact_fingerprint = _artifact_dependency_evidence(
-            context, artifact
+        current_artifact_dependency, current_artifact_fingerprint = (
+            _artifact_dependency_evidence(
+                context, artifact, tolerate_identity_errors=True
+            )
         )
-        recorded_artifact_fingerprint = old.get("dependency_fingerprint")
-        if isinstance(recorded_artifact_fingerprint, str):
+        dependency_errors = list(current_artifact_dependency.get("errors", []))
+        recorded_artifact_fingerprint = (
+            old.get("dependency_fingerprint") if old is not None else None
+        )
+        dependency_contract_status = _artifact_dependency_contract_status(
+            old.get("dependency_record") if old is not None else None
+        )
+        if old is not None and dependency_contract_status == "artifact_local":
             artifact_dependency_changed = (
                 current_artifact_fingerprint != recorded_artifact_fingerprint
             )
             dependency_scope = "artifact"
+        elif old is not None:
+            artifact_dependency_changed = False
+            dependency_scope = "legacy_campaign_fallback"
         else:
-            artifact_dependency_changed = dependency_changed
-            dependency_scope = "campaign_legacy_fallback"
+            artifact_dependency_changed = False
+            dependency_scope = "request_without_manifest_evidence"
+        recorded_dependency = old.get("dependency_record") if old is not None else None
+        dependency_evidence_errors: list[dict[str, Any]] = []
+        if old is not None:
+            if not isinstance(recorded_dependency, Mapping) or not isinstance(
+                recorded_artifact_fingerprint, str
+            ):
+                dependency_evidence_errors.append(
+                    {"code": "malformed_artifact_dependency_evidence"}
+                )
+            elif fingerprint(recorded_dependency) != recorded_artifact_fingerprint:
+                dependency_evidence_errors.append(
+                    {"code": "recorded_dependency_fingerprint_mismatch"}
+                )
+        recorded_capture_sources = (
+            recorded_dependency.get("cybsim_capture_sources", [])
+            if isinstance(recorded_dependency, Mapping)
+            else []
+        )
+        source_identity_removed = bool(dependency_errors and recorded_capture_sources)
         audited_outputs = []
-        missing = False
+        missing_output = False
         mismatch = False
-        for output in old.get("outputs", []):
-            path = _owned_path(context.book_root, output["path"], label="manifest output")
-            exists = path.is_file()
-            actual = sha256_file(path) if exists else None
-            matches = bool(exists and output.get("sha256") == actual)
-            missing = missing or not exists
-            mismatch = mismatch or bool(exists and not matches)
-            audited_outputs.append(
+        output_evidence_errors: list[dict[str, Any]] = []
+        expected_paths = derive_artifact_paths(context, artifact)
+        expected_outputs = {
+            role: relative
+            for role, relative in expected_paths.items()
+            if role in {"publication", "review", "normalized_data"}
+        }
+        old_outputs: dict[str, Mapping[str, Any]] = {}
+        raw_old_outputs = (old or {}).get("outputs", [])
+        if not isinstance(raw_old_outputs, list):
+            output_evidence_errors.append(
                 {
-                    "path": output["path"],
-                    "exists": exists,
-                    "recorded_sha256": output.get("sha256"),
-                    "actual_sha256": actual,
-                    "checksum_match": matches if exists else None,
+                    "code": "malformed_outputs_collection",
+                    "message": "manifest artifact outputs must be a list",
                 }
             )
+            raw_old_outputs = []
+        for position, output in enumerate(raw_old_outputs):
+            if not isinstance(output, Mapping) or not isinstance(output.get("role"), str):
+                output_evidence_errors.append(
+                    {
+                        "code": "malformed_output_record",
+                        "position": position,
+                    }
+                )
+                continue
+            role = str(output["role"])
+            if role in old_outputs:
+                output_evidence_errors.append(
+                    {"code": "duplicate_output_role", "role": role}
+                )
+                continue
+            if role not in expected_outputs:
+                output_evidence_errors.append(
+                    {"code": "unexpected_output_role", "role": role}
+                )
+                continue
+            old_outputs[role] = output
+        for role, relative in expected_outputs.items():
+            output = old_outputs.get(role)
+            path = _owned_path(context.book_root, relative, label="manifest output")
+            exists = path.is_file()
+            actual = sha256_file(path) if exists else None
+            recorded = output.get("sha256") if output is not None else None
+            recorded_path = output.get("path") if output is not None else None
+            path_matches = output is not None and recorded_path == relative
+            if output is not None and not path_matches:
+                output_evidence_errors.append(
+                    {
+                        "code": "output_path_mismatch",
+                        "role": role,
+                        "recorded_path": recorded_path,
+                        "expected_path": relative,
+                    }
+                )
+            checksum_matches = (
+                bool(exists and recorded == actual)
+                if output is not None
+                else False
+            )
+            missing_output = missing_output or output is None or not exists
+            mismatch = mismatch or bool(
+                output is not None and exists and recorded != actual
+            )
+            audited_outputs.append(
+                {
+                    "role": role,
+                    "path": relative,
+                    "exists": exists,
+                    "recorded_sha256": recorded,
+                    "actual_sha256": actual,
+                    "recorded_path": recorded_path,
+                    "path_match": path_matches if output is not None else None,
+                    "checksum_match": (
+                        checksum_matches if exists and output is not None else None
+                    ),
+                }
+            )
+        if artifact["kind"] == "omedit_capture":
+            raws, raw_evidence_errors = _manual_raw_audit(context, artifact, old)
+        else:
+            raws, raw_evidence_errors = [], []
+        unresolved_inputs = sorted(
+            {
+                key
+                for entry in _capture_entries(artifact)
+                for key in _capture_unresolved_inputs(entry["acquisition"]["targets"])
+            }
+        ) if artifact["kind"] == "omedit_capture" else []
+        specification_ready = not unresolved_inputs
+        missing_physical_input = any(
+            not item["exists"] or not item["readable_png"] for item in raws
+        )
+        missing_input = missing_physical_input or not specification_ready
+        raw_mismatch = any(item["checksum_match"] is False for item in raws)
+        mismatch = mismatch or raw_mismatch
+        scientific_execution = (
+            _scientific_execution_readiness(context, artifact)
+            if artifact["kind"] == "scientific_plot"
+            else None
+        )
+        source_provenance_complete = _source_provenance_complete(
+            artifact, current_artifact_dependency
+        )
         freshness = (
             "missing"
-            if missing
+            if old is None or missing_input or missing_output
             else "stale"
-            if artifact_dependency_changed or mismatch
+            if artifact_dependency_changed or mismatch or dependency_contract_status != "artifact_local"
             else "current"
         )
-        validation = "not_run" if freshness == "missing" else "invalid" if mismatch else str(old.get("validation", "not_run"))
-        records.append(
-            {
+        validation, validation_results = _manifest_validation_status(
+            old,
+            artifact=artifact,
+            missing_required_evidence=missing_input or missing_output,
+            checksum_mismatch=mismatch,
+        )
+        decision = review_decisions[artifact["id"]]
+        binding_artifact_record = {
+            "outputs": [
+                {"role": output["role"], "sha256": output["actual_sha256"]}
+                for output in audited_outputs
+                if isinstance(output.get("actual_sha256"), str)
+            ]
+        }
+        expected_binding = (
+            _approval_binding_evidence(
+                context,
+                artifact,
+                binding_artifact_record,
+                current_artifact_dependency,
+                current_artifact_fingerprint,
+            )
+            if old is not None
+            else None
+        )
+        binding_status = _review_binding_status(decision, expected_binding)
+        review = (
+            "rejected"
+            if decision["state"] == "rejected"
+            else "approved"
+            if binding_status == "matching"
+            else "author_review_required"
+        )
+        if scientific_execution is not None and scientific_execution.get(
+            "timing"
+        ) == "deferred":
+            # Deferred outputs are readiness claims, never completed publication
+            # evidence, even if an older or accidental manifest record exists.
+            freshness = "missing"
+            validation = "not_run"
+            if review != "rejected":
+                review = "author_review_required"
+            binding_status = "not_applicable_future"
+        record = {
                 "artifact_id": artifact["id"],
                 "kind": artifact["kind"],
+                "manifest_record_exists": old is not None,
+                "unexpected_future_evidence": bool(
+                    old is not None
+                    and scientific_execution is not None
+                    and scientific_execution.get("timing") == "deferred"
+                ),
                 "freshness": freshness,
                 "validation": validation,
-                "review": review_states[artifact["id"]],
+                "review": review,
+                "review_binding_status": binding_status,
+                "review_decision_state": decision["state"],
+                "specification_ready": specification_ready,
+                "unresolved_author_inputs": unresolved_inputs,
                 "dependency_changed": artifact_dependency_changed,
                 "dependency_scope": dependency_scope,
+                "dependency_contract_status": dependency_contract_status,
+                "campaign_dependency_changed": dependency_changed,
                 "current_dependency_fingerprint": current_artifact_fingerprint,
                 "recorded_dependency_fingerprint": recorded_artifact_fingerprint,
                 "checksum_mismatch": mismatch,
+                "dependency_errors": dependency_errors,
+                "dependency_evidence_errors": dependency_evidence_errors,
+                "source_identity_removed": source_identity_removed,
+                "output_evidence_errors": output_evidence_errors,
+                "raw_evidence_errors": raw_evidence_errors,
+                "missing_required_input": missing_input,
+                "missing_physical_input": missing_physical_input,
+                "missing_required_output": missing_output,
+                "source_provenance_complete": source_provenance_complete,
+                "handoffs": _handoff_audit(artifact),
+                "raws": raws,
+                "scientific_execution": scientific_execution,
                 "outputs": audited_outputs,
+                "validation_results": validation_results,
             }
-        )
+        record["disposition"] = _classify_audited_record(record)
+        records.append(record)
+        if record["unexpected_future_evidence"]:
+            manifest_diagnostics.append(
+                {
+                    "code": "unexpected_deferred_manifest_evidence",
+                    "artifact_id": artifact["id"],
+                }
+            )
     advisories = []
     current = _runtime_record(current_runtime)
-    generated = manifest.get("runtime", {})
+    generated = manifest.get("runtime", {}) if manifest is not None else {}
+    if not isinstance(generated, Mapping):
+        generated = {}
     for key in ("openmodelica_version", "omedit_version"):
         if generated.get(key) and current.get(key) and generated[key] != current[key]:
             advisories.append(
@@ -2832,14 +4222,22 @@ def audit_production_campaign(
                     "freshness_invalidation": False,
                 }
             )
+    campaign_summary = _campaign_summary(
+        records, manifest_diagnostics=manifest_diagnostics
+    )
     return {
         "schema_version": SUMMARY_SCHEMA_VERSION,
         "campaign_id": context.campaign_id,
-        "manifest_exists": True,
+        "manifest_exists": manifest is not None,
         "current_dependency_fingerprint": current_fingerprint,
-        "recorded_dependency_fingerprint": manifest.get("dependency_fingerprint"),
+        "recorded_dependency_fingerprint": (
+            manifest.get("dependency_fingerprint") if manifest is not None else None
+        ),
         "states": _aggregate_states(records),
+        "campaign_summary": campaign_summary,
+        "campaign_verdict": campaign_summary["verdict"],
         "artifacts": records,
+        "manifest_diagnostics": manifest_diagnostics,
         "advisories": advisories,
     }
 
@@ -2854,30 +4252,30 @@ def verify_production_campaign(
     manifest = _load_manifest(context)
     if manifest is None:
         return summary
-    previous = {item["artifact_id"]: item for item in manifest["artifacts"]}
+    previous, _ = _manifest_artifact_index(context, manifest)
+    manifest_diagnostics = list(summary.get("manifest_diagnostics", []))
     verified = []
     for audited in summary["artifacts"]:
-        old = previous[audited["artifact_id"]]
-        checks = list(old.get("validation_results", []))
-        no_missing = audited["freshness"] != "missing"
-        validation = (
-            "not_run"
-            if not no_missing
-            else "pass"
-            if not audited["checksum_mismatch"] and checks and all(bool(item.get("pass")) for item in checks)
-            else "invalid"
-        )
+        old = previous.get(audited["artifact_id"])
+        if old is None:
+            verified.append(dict(audited))
+            continue
         item = dict(audited)
-        item["validation"] = validation
-        item["validation_results"] = checks
+        item["disposition"] = _classify_audited_record(item)
         verified.append(item)
         old["freshness"] = audited["freshness"]
-        old["validation"] = validation
+        old["validation"] = audited["validation"]
         old["review"] = audited["review"]
+        old["review_binding_status"] = audited["review_binding_status"]
     summary["artifacts"] = verified
     summary["states"] = _aggregate_states(verified)
-    if update_manifest:
-        manifest["states"] = summary["states"]
+    summary["campaign_summary"] = _campaign_summary(
+        verified, manifest_diagnostics=manifest_diagnostics
+    )
+    summary["campaign_verdict"] = summary["campaign_summary"]["verdict"]
+    if update_manifest and not manifest_diagnostics:
+        manifest["states"] = _aggregate_states(manifest["artifacts"])
+        manifest["campaign_summary"] = summary["campaign_summary"]
         manifest["advisories"] = summary["advisories"]
         manifest["verified_at"] = dt.datetime.now(dt.UTC).isoformat()
         _write_json(context.manifest_path, manifest)
@@ -2886,6 +4284,7 @@ def verify_production_campaign(
 
 def production_markdown_report(summary: Mapping[str, Any], context: ProductionContext) -> str:
     states = summary["states"]
+    campaign = summary.get("campaign_summary", {})
     lines = [
         f"# CybSim book figure report: {context.campaign_id}",
         "",
@@ -2894,6 +4293,11 @@ def production_markdown_report(summary: Mapping[str, Any], context: ProductionCo
         f"- Freshness: `{states['freshness']}`",
         f"- Validation: `{states['validation']}`",
         f"- Review: `{states['review']}`",
+        f"- Campaign verdict: `{summary.get('campaign_verdict', campaign.get('verdict', 'not_computed'))}`",
+        f"- Requests audited: `{campaign.get('total_requests', len(summary.get('artifacts', [])))}`",
+        f"- Manual raws: `{campaign.get('raws_present', 0)}/{campaign.get('raws_required', 0)}` present; `{campaign.get('raws_hash_valid', 0)}` hash-valid",
+        f"- Incomplete editorial handoffs: `{campaign.get('incomplete_handoffs', 0)}`",
+        f"- Manifest evidence diagnostics: `{campaign.get('manifest_diagnostic_count', 0)}`",
         "",
         "Technical validation and author review are independent.",
         "",
@@ -2903,7 +4307,8 @@ def production_markdown_report(summary: Mapping[str, Any], context: ProductionCo
     for item in summary["artifacts"]:
         lines.append(
             f"- `{item['artifact_id']}`: freshness `{item['freshness']}`, "
-            f"validation `{item['validation']}`, review `{item['review']}`."
+            f"validation `{item['validation']}`, review `{item['review']}`, "
+            f"disposition `{item.get('disposition', 'not_computed')}`."
         )
     return "\n".join(lines) + "\n"
 
@@ -2914,9 +4319,10 @@ def write_production_report(
     json_path: Path,
     markdown_path: Path,
     current_runtime: Mapping[str, Any] | None = None,
+    update_manifest: bool = True,
 ) -> dict[str, Any]:
     summary = verify_production_campaign(
-        context, current_runtime=current_runtime, update_manifest=True
+        context, current_runtime=current_runtime, update_manifest=update_manifest
     )
     _write_json(json_path, summary)
     markdown_path.parent.mkdir(parents=True, exist_ok=True)

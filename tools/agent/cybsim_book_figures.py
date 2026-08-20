@@ -94,11 +94,20 @@ def _emit(summary: Mapping[str, Any], *, manifest_path: Path) -> None:
         campaign = summary.get("campaign_summary", {})
         print(f"REQUEST_COUNT={campaign.get('total_requests')}")
         print(f"DISPOSITIONS={json.dumps(campaign.get('dispositions', {}), sort_keys=True)}")
+    phase_outcome = summary.get("phase_outcome")
+    if isinstance(phase_outcome, Mapping):
+        print(f"ACTIVE_PHASE={phase_outcome.get('phase')}")
+        print(f"PHASE_VERDICT={phase_outcome.get('verdict')}")
+        print(f"PHASE_STATE={phase_outcome.get('state')}")
+        print(f"PHASE_REVIEW_GATE={phase_outcome.get('review_gate')}")
     advisories = summary.get("advisories", [])
     print(f"ADVISORY_COUNT={len(advisories) if isinstance(advisories, list) else 0}")
 
 
 def _status_code(summary: Mapping[str, Any], *, require_campaign_verdict: bool = True) -> int:
+    phase_outcome = summary.get("phase_outcome")
+    if isinstance(phase_outcome, Mapping):
+        return 0 if phase_outcome.get("verdict") == "pass" else 2
     if require_campaign_verdict and summary.get("campaign_verdict") is not None:
         return 0 if summary.get("campaign_verdict") == "pass" else 2
     states = summary.get("states", {})
@@ -117,6 +126,13 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--simulation-root", required=True, help="Physical root of the Simulation books Git checkout.")
     parser.add_argument("--cybsim-root", help="Physical root of the independent CybSim library checkout.")
     parser.add_argument("--runtime-provenance", help="Transient JSON object with exact local runtime/GUI provenance.")
+    parser.add_argument(
+        "--execution-phase",
+        help=(
+            "Explicit production-v1 execution/audit phase. Required to build a "
+            "deferred scientific artifact and to accept its bound execution evidence."
+        ),
+    )
     parser.add_argument("--mat", help="Existing OpenModelica MAT result; build simulates when omitted.")
     parser.add_argument(
         "--plot-data",
@@ -238,6 +254,10 @@ def main(argv: list[str] | None = None) -> int:
                     raise BookFigureError(
                         "--artifact is supported only for production-v1 prepare/build"
                     )
+                if args.execution_phase and args.command == "prepare":
+                    raise BookFigureError(
+                        "--execution-phase is not applicable to production-v1 prepare"
+                    )
                 if args.command == "prepare":
                     sheet = production.prepare_capture_sheet(
                         production_context,
@@ -259,16 +279,20 @@ def main(argv: list[str] | None = None) -> int:
                         plot_data=_production_plot_data(args.plot_data, production_context),
                         runtime_provenance=runtime,
                         artifact_ids=args.artifact or None,
+                        execution_phase=args.execution_phase,
                     )
                 elif args.command == "audit":
                     summary = production.audit_production_campaign(
-                        production_context, current_runtime=runtime
+                        production_context,
+                        current_runtime=runtime,
+                        execution_phase=args.execution_phase,
                     )
                 elif args.command == "verify":
                     summary = production.verify_production_campaign(
                         production_context,
                         current_runtime=runtime,
                         update_manifest=not args.no_update_manifest,
+                        execution_phase=args.execution_phase,
                     )
                 else:
                     default_json, default_markdown = _default_report_paths(
@@ -282,6 +306,7 @@ def main(argv: list[str] | None = None) -> int:
                         markdown_path=markdown_path,
                         current_runtime=runtime,
                         update_manifest=not args.no_update_manifest,
+                        execution_phase=args.execution_phase,
                     )
                     print(f"JSON_REPORT={json_path}")
                     print(f"MARKDOWN_REPORT={markdown_path}")
@@ -300,6 +325,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.artifact:
             raise BookFigureError(
                 "--artifact is supported only for production-v1 prepare/build"
+            )
+        if args.execution_phase:
+            raise BookFigureError(
+                "--execution-phase is supported only for production-v1 campaigns"
             )
         context = create_context(
             campaign_path,

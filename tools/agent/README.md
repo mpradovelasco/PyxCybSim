@@ -196,6 +196,20 @@ conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.p
 conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py report --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
 ```
 
+An explicitly authorized deferred scientific execution uses the request's
+phase on build and on the subsequent whole-campaign evidence operations:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py build --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --artifact <scientific-artifact> --execution-phase phase10g --plot-data <scientific-artifact>=<normalized.csv>
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py audit --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --execution-phase phase10g
+```
+
+The explicit phase is external execution authorization; generated evidence
+cannot self-authorize. It is bound to the immutable deferred request,
+artifact-local dependencies, runtime/source identities, output hashes,
+normalized dataset, and scientific checks. Technical completion retains
+`author_review_required` until a separate structured approval matches.
+
 Production-v1 `prepare` and `build` also accept a repeatable, unique
 `--artifact <artifact-id>` selector:
 
@@ -209,6 +223,8 @@ and replaces only selected structured records. Scoped `build` rebuilds selected
 artifacts in request order and merges them with existing unselected manifest
 records. Unknown and duplicate IDs are rejected. `audit`, `verify`, `report`,
 and the pilot compatibility path remain whole-manifest operations.
+Unselected artifacts retain matching artifact-local approval bindings; a
+campaign-wide package fingerprint change alone does not demote them.
 
 The request never supplies output paths, pixel thresholds, checksums,
 provenance versions, freshness, validation, or review. Tooling derives those

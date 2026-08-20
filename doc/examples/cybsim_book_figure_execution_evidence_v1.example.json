@@ -1,0 +1,96 @@
+{
+  "schema_version": "cybsim-book-figure-execution-evidence-v1",
+  "artifact_id": "chapter-example-dynamics",
+  "authorized_phase": "phase10g",
+  "execution_status": "complete",
+  "request_fingerprint": "1111111111111111111111111111111111111111111111111111111111111111",
+  "dependency_fingerprint": "2222222222222222222222222222222222222222222222222222222222222222",
+  "runtime": {
+    "runtime_source": {
+      "kind": "live_model"
+    },
+    "simulation_authority": "model_annotations",
+    "observed": {
+      "python_version": "3.13.5",
+      "openmodelica_version": "1.25.0",
+      "omedit_version": null,
+      "backend": "OpenModelica"
+    }
+  },
+  "source_identity": {
+    "model_class": "CybSim.Demo.Model",
+    "cybsim_sources": [
+      {
+        "artifact_id": "chapter-example-dynamics",
+        "path": "Demo/package.mo",
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+      }
+    ],
+    "cybsim_model_sources": [
+      {
+        "artifact_id": "chapter-example-dynamics",
+        "model_class": "CybSim.Demo.Model",
+        "path": "Demo/package.mo",
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "restriction": "model",
+        "declaration_line": 2
+      }
+    ]
+  },
+  "outputs": [
+    {
+      "role": "normalized_data",
+      "path": "figures/data/chapter-example/chapter-example-dynamics.csv",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    {
+      "role": "publication",
+      "path": "latex/figures/generated/chapter-example/chapter-example-dynamics.pdf",
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    {
+      "role": "review",
+      "path": "latex/figures/review/chapter-example/chapter-example-dynamics.png",
+      "sha256": "6666666666666666666666666666666666666666666666666666666666666666"
+    }
+  ],
+  "dataset_provenance": {
+    "runtime_source": {
+      "kind": "live_model"
+    },
+    "result_resolution": {
+      "mode": "declared_series_results"
+    },
+    "normalized_data": [
+      {
+        "artifact_id": "chapter-example-dynamics",
+        "path": "figures/data/chapter-example/chapter-example-dynamics.csv",
+        "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+      }
+    ]
+  },
+  "scientific_validation": {
+    "status": "pass",
+    "results": [
+      {
+        "check": "strict_time_grid",
+        "pass": true
+      },
+      {
+        "check": "finite_normalized_data",
+        "pass": true
+      },
+      {
+        "check": "vector_publication",
+        "pass": true
+      },
+      {
+        "check": "review_effective_dpi",
+        "pass": true
+      }
+    ],
+    "declared_contract_fingerprint": "7777777777777777777777777777777777777777777777777777777777777777"
+  },
+  "recorded_at": "2026-08-21T00:00:00+00:00",
+  "review_state": "author_review_required"
+}

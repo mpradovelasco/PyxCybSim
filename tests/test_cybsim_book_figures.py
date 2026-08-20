@@ -418,6 +418,54 @@ def _deferred_execution(*, phase: str = "phase10g", unresolved: list[str] | None
     }
 
 
+def _write_phase10g_fixture(
+    tmp_path: Path,
+) -> tuple[production.ProductionContext, production.NormalizedPlotData]:
+    context, data = _write_production_fixture(tmp_path)
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    scientific_template = next(
+        item for item in payload["artifacts"] if item["kind"] == "scientific_plot"
+    )
+    scientific = []
+    for index in range(1, 5):
+        artifact = json.loads(json.dumps(scientific_template))
+        artifact["id"] = f"phase10g-plot-{index}"
+        artifact["target"]["label"] = f"fig:phase10g-plot-{index}"
+        artifact["execution"] = _deferred_execution()
+        scientific.append(artifact)
+    payload["artifacts"] = [
+        item for item in payload["artifacts"] if item["kind"] == "omedit_capture"
+    ] + scientific
+    context.request_path.write_text(
+        json.dumps(payload, indent=2) + "\n", encoding="utf-8"
+    )
+    return (
+        production.create_production_context(
+            context.request_path,
+            pyx_root=context.pyx_root,
+            cybsim_root=context.cybsim_root,
+            simulation_root=context.simulation_root,
+        ),
+        data,
+    )
+
+
+def _phase10g_fixture_with_approved_manuals(
+    tmp_path: Path,
+) -> tuple[production.ProductionContext, production.NormalizedPlotData]:
+    context, data = _write_phase10g_fixture(tmp_path)
+    manual_ids = {
+        item["id"]
+        for item in context.request["artifacts"]
+        if item["kind"] == "omedit_capture"
+    }
+    manifest = production.build_production_campaign(
+        context, artifact_ids=sorted(manual_ids)
+    )
+    _write_bound_review(context, manifest, artifact_ids=manual_ids)
+    return context, data
+
+
 def _write_bound_review(
     context: production.ProductionContext,
     manifest: dict,
@@ -2035,6 +2083,64 @@ def test_production_build_preserves_raw_and_is_deterministic(tmp_path: Path) -> 
     assert verified_partial["campaign_summary"]["total_requests"] == 3
 
 
+@pytest.mark.parametrize("panel_count", [3, 4, 6])
+def test_multi_panel_renderer_uses_a_deterministic_compact_6x9_grid(
+    tmp_path: Path, panel_count: int
+) -> None:
+    context, _ = _write_production_fixture(tmp_path)
+    artifact = json.loads(
+        json.dumps(
+            next(
+                item
+                for item in context.request["artifacts"]
+                if item["kind"] == "scientific_plot"
+            )
+        )
+    )
+    artifact["plot"]["layout"] = "multi_panel"
+    artifact["series"] = [
+        {
+            "id": f"series-{index}",
+            "result": f"result[{index}]",
+            "label": f"Series {index}",
+            "display_unit": "1",
+            "axis": "left",
+            "panel": index,
+            "scale": "linear",
+            "limits": None,
+        }
+        for index in range(1, panel_count + 1)
+    ]
+    data = production.normalize_plot_data(
+        [0.0, 1.0, 2.0],
+        {
+            f"series-{index}": [0.0, float(index), float(index) / 2.0]
+            for index in range(1, panel_count + 1)
+        },
+    )
+    pdf_path = tmp_path / "multi-panel.pdf"
+    png_path = tmp_path / "multi-panel.png"
+    production.render_scientific_plot(
+        data, artifact, pdf_path=pdf_path, png_path=png_path
+    )
+    first_hashes = (
+        production.sha256_file(pdf_path),
+        production.sha256_file(png_path),
+    )
+    width, height = Image.open(png_path).size
+    assert width == 1800
+    assert height == round(max(3.2, 2.35 * math.ceil(panel_count / 2)) * 300)
+    assert height <= 2700
+
+    production.render_scientific_plot(
+        data, artifact, pdf_path=pdf_path, png_path=png_path
+    )
+    assert (
+        production.sha256_file(pdf_path),
+        production.sha256_file(png_path),
+    ) == first_hashes
+
+
 @pytest.mark.parametrize(
     ("dependency_kind", "affected_id"),
     [
@@ -2366,7 +2472,7 @@ def test_deferred_scientific_readiness_and_expected_future_output(tmp_path: Path
     assert data_plot["dependency_errors"] == []
 
 
-def test_deferred_scientific_with_prior_manifest_is_not_completed_evidence(
+def test_deferred_scientific_with_unbound_prior_manifest_remains_invalid(
     tmp_path: Path,
 ) -> None:
     context, data = _write_production_fixture(tmp_path)
@@ -2385,11 +2491,16 @@ def test_deferred_scientific_with_prior_manifest_is_not_completed_evidence(
     plot = next(
         item for item in audited["artifacts"] if item["artifact_id"] == "demo-dynamics"
     )
-    assert plot["disposition"] == "PHASE10G_EXECUTION_READY"
-    assert plot["freshness"] == "missing"
-    assert plot["validation"] == "not_run"
+    assert plot["disposition"] == "INVALID"
+    assert plot["freshness"] == "stale"
+    assert plot["validation"] == "invalid"
     assert plot["review"] == "author_review_required"
     assert plot["unexpected_future_evidence"] is True
+    assert plot["execution_state"] == "INVALID_EXECUTION_EVIDENCE"
+    assert {item["code"] for item in plot["execution_evidence_errors"]} == {
+        "missing_active_execution_phase",
+        "missing_execution_evidence",
+    }
     assert audited["campaign_verdict"] == "fail"
     assert any(
         item["code"] == "unexpected_deferred_manifest_evidence"
@@ -2403,6 +2514,291 @@ def test_deferred_scientific_with_prior_manifest_is_not_completed_evidence(
         item["code"] == "unexpected_deferred_manifest_evidence"
         for item in verified["manifest_diagnostics"]
     )
+
+
+def test_authorized_phase10g_execution_is_progressive_and_preserves_manual_approvals(
+    tmp_path: Path,
+) -> None:
+    context, data = _phase10g_fixture_with_approved_manuals(tmp_path)
+    request_before = context.request_path.read_bytes()
+    scientific_ids = [
+        item["id"]
+        for item in context.request["artifacts"]
+        if item["kind"] == "scientific_plot"
+    ]
+
+    pre10g = production.audit_production_campaign(context)
+    assert pre10g["campaign_verdict"] == "pass"
+    assert pre10g["campaign_summary"]["manual_current_approved"] == 2
+    assert pre10g["campaign_summary"]["phase10g_execution_ready"] == 4
+
+    first = production.build_production_campaign(
+        context,
+        plot_data={scientific_ids[0]: data},
+        artifact_ids=[scientific_ids[0]],
+        execution_phase="phase10g",
+        runtime_provenance={"backend": "synthetic-test-fixture"},
+    )
+    assert context.request_path.read_bytes() == request_before
+    assert all(
+        item["review"] == "approved"
+        and item["review_binding_status"] == "matching"
+        for item in first["artifacts"]
+        if item["kind"] == "omedit_capture"
+    )
+    first_record = next(
+        item for item in first["artifacts"] if item["artifact_id"] == scientific_ids[0]
+    )
+    assert first_record["execution_evidence"]["authorized_phase"] == "phase10g"
+    assert first_record["execution_evidence"]["request_fingerprint"]
+    evidence_schema = json.loads(
+        (
+            context.pyx_root
+            / "doc"
+            / "schemas"
+            / "cybsim_book_figure_execution_evidence_v1.schema.json"
+        ).read_text(encoding="utf-8")
+    )
+    Draft202012Validator(evidence_schema).validate(
+        first_record["execution_evidence"]
+    )
+
+    first_audit = production.audit_production_campaign(
+        context, execution_phase="phase10g"
+    )
+    first_by_id = {item["artifact_id"]: item for item in first_audit["artifacts"]}
+    assert all(
+        first_by_id[item_id]["disposition"] == "PRE10G_CURRENT_APPROVED"
+        for item_id in {"region-icon", "base-source-context"}
+    )
+    assert (
+        first_by_id[scientific_ids[0]]["disposition"]
+        == "PHASE10G_EXECUTED_AND_VALIDATED"
+    )
+    assert first_by_id[scientific_ids[0]]["execution_state"] == "EXECUTED_AND_VALIDATED"
+    assert all(
+        first_by_id[item_id]["disposition"] == "PHASE10G_EXECUTION_READY"
+        for item_id in scientific_ids[1:]
+    )
+    assert first_audit["campaign_verdict"] == "fail"
+    assert first_audit["phase_outcome"]["verdict"] == "in_progress"
+    assert first_audit["phase_outcome"]["scientific_executed_and_validated"] == 1
+    assert first_audit["phase_outcome"]["scientific_execution_ready"] == 3
+    assert cli._status_code(first_audit) == 2
+    assert (
+        cli.main(
+            [
+                *_production_cli_args(context, "audit"),
+                "--execution-phase",
+                "phase10g",
+            ]
+        )
+        == 2
+    )
+
+    production.build_production_campaign(
+        context,
+        plot_data={scientific_ids[1]: data},
+        artifact_ids=[scientific_ids[1]],
+        execution_phase="phase10g",
+    )
+    second_audit = production.audit_production_campaign(
+        context, execution_phase="phase10g"
+    )
+    second_by_id = {item["artifact_id"]: item for item in second_audit["artifacts"]}
+    assert second_by_id[scientific_ids[0]]["execution_state"] == "EXECUTED_AND_VALIDATED"
+    assert second_by_id[scientific_ids[0]]["freshness"] == "current"
+    assert second_audit["phase_outcome"]["scientific_executed_and_validated"] == 2
+
+    final_manifest = production.build_production_campaign(
+        context,
+        plot_data={item_id: data for item_id in scientific_ids[2:]},
+        artifact_ids=scientific_ids[2:],
+        execution_phase="phase10g",
+    )
+    final_audit = production.verify_production_campaign(
+        context,
+        execution_phase="phase10g",
+        update_manifest=False,
+    )
+    assert final_audit["phase_outcome"] == {
+        "phase": "phase10g",
+        "verdict": "pass",
+        "state": "IMPLEMENTATION_AND_VALIDATION_COMPLETE",
+        "review_gate": "AWAITING_AUTHOR_REVIEW",
+        "scientific_total": 4,
+        "scientific_execution_ready": 0,
+        "scientific_executed_and_validated": 4,
+        "scientific_author_approved": 0,
+        "manual_current_approved": 2,
+    }
+    assert final_audit["campaign_verdict"] == "fail"
+    assert "DONE" not in json.dumps(final_audit)
+    assert cli._status_code(final_audit) == 0
+    assert (
+        cli.main(
+            [
+                *_production_cli_args(context, "audit"),
+                "--execution-phase",
+                "phase10g",
+            ]
+        )
+        == 0
+    )
+    report = production.production_markdown_report(final_audit, context)
+    assert "Phase state: `IMPLEMENTATION_AND_VALIDATION_COMPLETE`" in report
+    assert "Review gate: `AWAITING_AUTHOR_REVIEW`" in report
+    written_report = production.write_production_report(
+        context,
+        json_path=tmp_path / "phase10g-summary.json",
+        markdown_path=tmp_path / "phase10g-summary.md",
+        update_manifest=False,
+        execution_phase="phase10g",
+    )
+    assert written_report["phase_outcome"]["review_gate"] == "AWAITING_AUTHOR_REVIEW"
+
+    _write_bound_review(context, final_manifest)
+    approved = production.audit_production_campaign(
+        context, execution_phase="phase10g"
+    )
+    assert (
+        approved["phase_outcome"]["state"]
+        == "IMPLEMENTATION_AND_VALIDATION_COMPLETE"
+    )
+    assert approved["phase_outcome"]["review_gate"] == "AUTHOR_APPROVAL_RECORDED"
+    assert approved["phase_outcome"]["scientific_author_approved"] == 4
+    assert "DONE" not in json.dumps(approved)
+    assert all(
+        item["disposition"] == "PHASE10G_CURRENT_APPROVED"
+        for item in approved["artifacts"]
+        if item["kind"] == "scientific_plot"
+    )
+    assert context.request_path.read_bytes() == request_before
+
+
+def test_deferred_build_requires_the_request_authorized_phase(tmp_path: Path) -> None:
+    context, data = _write_phase10g_fixture(tmp_path)
+    artifact = next(
+        item for item in context.request["artifacts"] if item["kind"] == "scientific_plot"
+    )
+    with pytest.raises(production.FigureRequestError, match="explicit execution phase"):
+        production.build_production_campaign(
+            context,
+            plot_data={artifact["id"]: data},
+            artifact_ids=[artifact["id"]],
+        )
+    with pytest.raises(production.FigureRequestError, match="authorizes 'phase10g'"):
+        production.build_production_campaign(
+            context,
+            plot_data={artifact["id"]: data},
+            artifact_ids=[artifact["id"]],
+            execution_phase="phase11",
+        )
+    paths = production.derive_artifact_paths(context, artifact)
+    assert all(
+        not (context.book_root / paths[key]).exists()
+        for key in ("publication", "review", "normalized_data")
+    )
+
+
+def test_phase10g_audit_rejects_wrong_stale_or_mismatched_execution_evidence(
+    tmp_path: Path,
+) -> None:
+    context, data = _phase10g_fixture_with_approved_manuals(tmp_path)
+    artifact_id = next(
+        item["id"]
+        for item in context.request["artifacts"]
+        if item["kind"] == "scientific_plot"
+    )
+    production.build_production_campaign(
+        context,
+        plot_data={artifact_id: data},
+        artifact_ids=[artifact_id],
+        execution_phase="phase10g",
+    )
+    baseline = json.loads(context.manifest_path.read_text(encoding="utf-8"))
+
+    wrong_active = production.audit_production_campaign(
+        context, execution_phase="phase11"
+    )
+    wrong_active_record = next(
+        item for item in wrong_active["artifacts"] if item["artifact_id"] == artifact_id
+    )
+    assert wrong_active_record["disposition"] == "INVALID"
+    assert "wrong_active_execution_phase" in {
+        item["code"] for item in wrong_active_record["execution_evidence_errors"]
+    }
+
+    mutations = [
+        ("missing_execution_evidence_phase", lambda evidence: evidence.pop("authorized_phase")),
+        (
+            "wrong_execution_evidence_phase",
+            lambda evidence: evidence.__setitem__("authorized_phase", "phase11"),
+        ),
+        (
+            "stale_execution_request_fingerprint",
+            lambda evidence: evidence.__setitem__("request_fingerprint", "0" * 64),
+        ),
+        (
+            "execution_output_binding_mismatch",
+            lambda evidence: evidence["outputs"][0].__setitem__("sha256", "0" * 64),
+        ),
+        (
+            "execution_evidence_artifact_mismatch",
+            lambda evidence: evidence.__setitem__("artifact_id", "other-artifact"),
+        ),
+        (
+            "execution_runtime_identity_mismatch",
+            lambda evidence: evidence["runtime"].__setitem__(
+                "runtime_source",
+                {"kind": "validated_normalized_data", "authority": "other"},
+            ),
+        ),
+        (
+            "invalid_execution_timestamp",
+            lambda evidence: evidence.__setitem__("recorded_at", "not-a-timestamp"),
+        ),
+    ]
+    for expected_code, mutate in mutations:
+        candidate = json.loads(json.dumps(baseline))
+        record = next(
+            item for item in candidate["artifacts"] if item["artifact_id"] == artifact_id
+        )
+        mutate(record["execution_evidence"])
+        context.manifest_path.write_text(json.dumps(candidate), encoding="utf-8")
+        audited = production.audit_production_campaign(
+            context, execution_phase="phase10g"
+        )
+        audited_record = next(
+            item for item in audited["artifacts"] if item["artifact_id"] == artifact_id
+        )
+        assert audited_record["disposition"] == "INVALID"
+        assert expected_code in {
+            item["code"] for item in audited_record["execution_evidence_errors"]
+        }
+    context.manifest_path.write_text(json.dumps(baseline), encoding="utf-8")
+
+
+def test_phase10g_audit_rejects_manually_dropped_unbound_output(tmp_path: Path) -> None:
+    context, _ = _write_phase10g_fixture(tmp_path)
+    artifact = next(
+        item for item in context.request["artifacts"] if item["kind"] == "scientific_plot"
+    )
+    publication = context.book_root / production.derive_artifact_paths(context, artifact)[
+        "publication"
+    ]
+    publication.parent.mkdir(parents=True, exist_ok=True)
+    publication.write_bytes(b"manually dropped output")
+    audited = production.audit_production_campaign(
+        context, execution_phase="phase10g"
+    )
+    record = next(
+        item for item in audited["artifacts"] if item["artifact_id"] == artifact["id"]
+    )
+    assert record["disposition"] == "INVALID"
+    assert {item["code"] for item in record["execution_evidence_errors"]} == {
+        "unbound_generated_output"
+    }
 
 
 def test_artifact_local_request_freshness_ignores_unrelated_campaign_edits(
@@ -2907,8 +3303,40 @@ def test_production_audit_staleness_corruption_restoration_and_review(
 
     monkeypatch.setattr(
         production,
+        "SCIENTIFIC_RENDERER_CONTRACT_VERSION",
+        "cybsim-book-scientific-renderer-v3-test-drift",
+    )
+    scientific_renderer_drift = production.audit_production_campaign(context)
+    science_record = next(
+        item
+        for item in scientific_renderer_drift["artifacts"]
+        if item["kind"] == "scientific_plot"
+    )
+    manual_records = [
+        item
+        for item in scientific_renderer_drift["artifacts"]
+        if item["kind"] == "omedit_capture"
+    ]
+    assert science_record["disposition"] == "GENUINELY_STALE"
+    assert all(
+        item["disposition"] == "PRE10G_CURRENT_APPROVED"
+        for item in manual_records
+    )
+    monkeypatch.setattr(
+        production,
+        "SCIENTIFIC_RENDERER_CONTRACT_VERSION",
+        "cybsim-book-scientific-renderer-v2",
+    )
+
+    monkeypatch.setattr(
+        production,
         "PRODUCTION_RENDERER_CONTRACT_VERSION",
         "cybsim-book-figure-renderer-v2-test-drift",
+    )
+    monkeypatch.setattr(
+        production,
+        "SCIENTIFIC_RENDERER_CONTRACT_VERSION",
+        "cybsim-book-scientific-renderer-v3-test-drift",
     )
     renderer_drift = production.audit_production_campaign(context)
     assert renderer_drift["states"]["freshness"] == "stale"
@@ -2921,6 +3349,11 @@ def test_production_audit_staleness_corruption_restoration_and_review(
         production,
         "PRODUCTION_RENDERER_CONTRACT_VERSION",
         "cybsim-book-figure-renderer-v1",
+    )
+    monkeypatch.setattr(
+        production,
+        "SCIENTIFIC_RENDERER_CONTRACT_VERSION",
+        "cybsim-book-scientific-renderer-v2",
     )
 
     icon = next(item for item in context.request["artifacts"] if item["id"] == "region-icon")
@@ -2959,17 +3392,33 @@ def test_production_schema_and_author_example_parse() -> None:
     example_path = pyx_root / "doc" / "examples" / "cybsim_book_figure_request_v1.example.json"
     review_schema_path = pyx_root / "doc" / "schemas" / "cybsim_book_figure_review_v1.schema.json"
     review_example_path = pyx_root / "doc" / "examples" / "cybsim_book_figure_review_v1.example.json"
+    execution_schema_path = (
+        pyx_root
+        / "doc"
+        / "schemas"
+        / "cybsim_book_figure_execution_evidence_v1.schema.json"
+    )
+    execution_example_path = (
+        pyx_root
+        / "doc"
+        / "examples"
+        / "cybsim_book_figure_execution_evidence_v1.example.json"
+    )
 
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     example_payload = json.loads(example_path.read_text(encoding="utf-8"))
     example = production.load_figure_request(example_path)
     review_schema = json.loads(review_schema_path.read_text(encoding="utf-8"))
     review_example = json.loads(review_example_path.read_text(encoding="utf-8"))
+    execution_schema = json.loads(execution_schema_path.read_text(encoding="utf-8"))
+    execution_example = json.loads(execution_example_path.read_text(encoding="utf-8"))
 
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema).validate(example_payload)
     Draft202012Validator.check_schema(review_schema)
     Draft202012Validator(review_schema).validate(review_example)
+    Draft202012Validator.check_schema(execution_schema)
+    Draft202012Validator(execution_schema).validate(execution_example)
 
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
     assert schema["properties"]["schema_version"]["const"] == production.REQUEST_SCHEMA_VERSION
@@ -2982,6 +3431,14 @@ def test_production_schema_and_author_example_parse() -> None:
     assert production._validate_review_binding(
         review_example["decisions"][0]["binding"], label="review example binding"
     ) == review_example["decisions"][0]["binding"]
+    assert (
+        execution_schema["properties"]["schema_version"]["const"]
+        == production.EXECUTION_EVIDENCE_SCHEMA_VERSION
+    )
+    assert (
+        execution_example["schema_version"]
+        == production.EXECUTION_EVIDENCE_SCHEMA_VERSION
+    )
 
 
 def test_backlog_prepopulation_emits_only_unresolved_author_fields(tmp_path: Path) -> None:

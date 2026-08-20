@@ -1,6 +1,6 @@
 # CybSim book figure operations
 
-Status: `BOUNDED_POST_R1_PROVENANCE_AND_ICON_DIALOG_RECOVERY_IMPLEMENTED_AND_VALIDATED_AWAITING_AUTHOR_REVIEW_AND_COMMIT`
+Status: `AUTHORIZED_DEFERRED_EXECUTION_AND_ARTIFACT_LOCAL_PRESERVATION_IMPLEMENTED_AND_VALIDATED`
 
 This document defines the reusable operational boundary learned from the
 six-artifact reproducible-figures vertical pilot. It does not execute Book
@@ -23,6 +23,20 @@ manifest records observed execution, hashes, dimensions, effective DPI,
 provenance, and states. A request cannot declare its own `freshness`,
 `validation`, or `review`, and cannot contain `semantic_validation=pass`.
 Derived manifest fields must never be hand-filled.
+
+Authorized deferred execution is represented by an additive manifest record
+conforming to
+[`cybsim_book_figure_execution_evidence_v1.schema.json`](schemas/cybsim_book_figure_execution_evidence_v1.schema.json).
+The corresponding
+[`example`](examples/cybsim_book_figure_execution_evidence_v1.example.json)
+shows the phase, request/dependency fingerprints, runtime and source identity,
+output hashes, dataset provenance, scientific checks, timestamp, and pending
+review state. Existing v1 requests and manifests remain readable; no request
+field is repurposed.
+For a deferred request, absent execution evidence defaults only to the original
+pre-execution state when no generated output exists. Once output evidence is
+present, the new binding is required; legacy or hand-dropped output remains
+invalid rather than being migrated implicitly.
 
 The complete request set is campaign authority. The manifest is observed
 evidence and is never the authority for whether a request exists. Global
@@ -68,6 +82,13 @@ can become `PHASE10G_EXECUTION_READY`; it requires neither a publication file
 nor a review derivative before that phase. Tooling-derived output paths,
 normalized-data serialization, units, and renderer policy are not duplicated
 in author JSON.
+
+`execution.timing=deferred` is immutable request intent, not runtime state.
+Building such an artifact requires the caller to activate the exact authorized
+phase with `--execution-phase`. Audit accepts the resulting output only when
+the active phase, request phase, evidence phase, artifact-local request
+fingerprint, dependency fingerprint, outputs, provenance, and scientific
+validation all match. An unbound file or old manifest record remains invalid.
 
 Production v1 accepts two backward-compatible OMEdit capture forms:
 
@@ -317,6 +338,11 @@ administration rate on the right, and one combined legend. Publication output
 is vector PDF and review output is PNG. Fixed metadata and style make repeated
 generation hash-stable for identical normalized input.
 
+For more than one declared panel, `multi_panel` uses a deterministic grid with
+at most two columns and a shared time label. This keeps the four frozen Phase
+10G plot contracts representable at the 6-by-9-inch publication scale without
+heuristic layout or raster upscaling.
+
 Real OpenModelica acquisition composes with
 `flow-sim-modelica.prompt.md`. The runtime adapter supplies normalized data to
 the figure library or the CLI `--plot-data ARTIFACT_ID=CSV` option. Transient MAT
@@ -330,6 +356,11 @@ unbuilt requests remain absent from manifest evidence, but request-complete
 audit still reports and classifies them. This is the canonical path for
 a bounded author-review revision that must not execute the rest of a prepared
 campaign.
+
+An unselected record is re-evaluated against its artifact-local dependencies
+and structured review binding during that merge. If neither changed, its
+`current/pass/approved` state and approval remain valid; a changing campaign
+package hash alone cannot demote it.
 
 `prepare --artifact <id>` likewise refreshes only the named artifact's capture
 sheet records. It uses the committed capture sheet as its baseline, preserving
@@ -358,6 +389,8 @@ request:
 ```text
 PRE10G_CURRENT_APPROVED
 PHASE10G_EXECUTION_READY
+PHASE10G_EXECUTED_AND_VALIDATED
+PHASE10G_CURRENT_APPROVED
 GENUINELY_STALE
 EXPECTED_FUTURE_OUTPUT
 MISSING_REQUIRED_INPUT
@@ -372,9 +405,22 @@ manifest duplicate/orphan/malformed evidence, and a gating campaign verdict.
 Audit recomputes technical state from the complete required check set for each
 artifact kind; it does not trust a stored aggregate `validation=pass`. A local
 source-identity or manifest-evidence error invalidates only the affected request
-while the rest of the request set remains reportable. Final PRE-10G can pass with complete approved
-manual artifacts plus fully specified future Phase-10G plots, without falsely
-calling those not-yet-generated plots `current/pass/approved`.
+while the rest of the request set remains reportable. Final PRE-10G can pass
+with complete approved manual artifacts plus fully specified future Phase-10G
+plots, without falsely calling those not-yet-generated plots
+`current/pass/approved`.
+
+When audit/verify is explicitly activated with `--execution-phase phase10g`, it
+also emits an additive `phase_outcome`. A valid mixture of approved manual
+artifacts, executed-and-validated scientific artifacts awaiting author review,
+and untouched execution-ready scientific artifacts is
+`PHASE10G_EXECUTION_IN_PROGRESS`; it is truthful but not a passing phase gate.
+Once all deferred scientific artifacts have
+valid execution evidence, the technical state is
+`IMPLEMENTATION_AND_VALIDATION_COMPLETE` with `AWAITING_AUTHOR_REVIEW`. This
+phase verdict does not change the PRE-10G campaign verdict and never means
+`DONE — AUTHOR APPROVED`; only a matching structured review binding can
+establish the separate approved state.
 
 Validation never implies review. Artifact request, relevant Modelica source, renderer contract,
 normalized data, raw evidence, and output changes participate in dependency or
@@ -389,7 +435,8 @@ Resolved layout/profile settings and exact live Modelica declaration evidence
 are part of the artifact authority. Deferred live-model readiness resolves the
 declared model class to one of its declared current source paths; file existence
 alone is insufficient.
-Its generator identity is an explicit output-affecting renderer contract,
+Its generator identity is an explicit artifact-kind-specific output-affecting
+renderer contract,
 rather than hashes of mixed audit/report code. The complete request SHA and
 full tool hashes remain top-level campaign/package provenance. Thus an edit to
 artifact B or campaign prose does not stale artifact A; an A request/raw/source/
@@ -423,6 +470,12 @@ author to fill as 54 complete schemas.
 5. The author places required real PNGs under the sheet's canonical
    `manual-input/<campaign>/` directory.
 6. Only then is the request ready for a later Phase 10G execution binding.
+
+During that separately authorized phase, each deferred scientific artifact is
+built through its individual contract with `--artifact <id>` and
+`--execution-phase phase10g`. Whole-campaign `audit`, `verify`, and `report` use
+the same explicit phase activation. The manifest records observed evidence;
+the frozen request continues to say `execution.timing=deferred` throughout.
 
 The post-pilot reconciliation is documentary readiness evidence; it does not start Phase 10G.
 It must not be used as an effective canonical Phase 10G prompt.

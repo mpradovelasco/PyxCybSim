@@ -29,7 +29,9 @@ CAPTURE_SHEET_SCHEMA_VERSION = "cybsim-book-capture-sheet-v1"
 MANIFEST_SCHEMA_VERSION = "cybsim-book-figure-manifest-v1"
 SUMMARY_SCHEMA_VERSION = "cybsim-book-figure-verification-v1"
 REVIEW_SCHEMA_VERSION = "cybsim-book-figure-review-v1"
+EXECUTION_EVIDENCE_SCHEMA_VERSION = "cybsim-book-figure-execution-evidence-v1"
 PRODUCTION_RENDERER_CONTRACT_VERSION = "cybsim-book-figure-renderer-v1"
+SCIENTIFIC_RENDERER_CONTRACT_VERSION = "cybsim-book-scientific-renderer-v2"
 
 REQUEST_KINDS = frozenset({"scientific_plot", "omedit_capture"})
 REVIEW_VALUES = frozenset({"author_review_required", "approved", "rejected"})
@@ -39,6 +41,8 @@ CAMPAIGN_DISPOSITIONS = frozenset(
     {
         "PRE10G_CURRENT_APPROVED",
         "PHASE10G_EXECUTION_READY",
+        "PHASE10G_EXECUTED_AND_VALIDATED",
+        "PHASE10G_CURRENT_APPROVED",
         "GENUINELY_STALE",
         "EXPECTED_FUTURE_OUTPUT",
         "MISSING_REQUIRED_INPUT",
@@ -236,6 +240,12 @@ def _validate_slug(value: Any, *, label: str) -> str:
     if not _SLUG_RE.fullmatch(result):
         raise FigureRequestError(f"{label} must match {_SLUG_RE.pattern!r}")
     return result
+
+
+def _validate_optional_execution_phase(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return _validate_slug(value, label="execution phase")
 
 
 def _validate_acquisition_id(value: Any, *, label: str) -> str:
@@ -2687,7 +2697,14 @@ def render_scientific_plot(
     profile = LAYOUT_PROFILES[str(artifact["layout_profile"])]
     panel_count = max(item["panel"] for item in artifact["series"])
     base_size = profile.get("figure_size_inches", [6.0, 4.0])
-    figure_size = [float(base_size[0]), float(base_size[1]) * panel_count]
+    multi_panel_grid = artifact["plot"]["layout"] == "multi_panel" and panel_count > 1
+    grid_columns = 2 if multi_panel_grid else 1
+    grid_rows = math.ceil(panel_count / grid_columns)
+    figure_size = (
+        [float(base_size[0]), max(3.2, 2.35 * grid_rows)]
+        if multi_panel_grid
+        else [float(base_size[0]), float(base_size[1]) * panel_count]
+    )
     colors = ["#285f9e", "#b1402c", "#3a7d44", "#7b4d9e", "#8a6d1d", "#333333"]
     with plt.rc_context(
         {
@@ -2701,13 +2718,17 @@ def render_scientific_plot(
         }
     ):
         figure, axes_value = plt.subplots(
-            panel_count,
-            1,
+            grid_rows,
+            grid_columns,
             figsize=figure_size,
             sharex=True,
             constrained_layout=True,
+            squeeze=False,
         )
-        axes = [axes_value] if panel_count == 1 else list(np.ravel(axes_value))
+        all_axes = list(np.ravel(axes_value))
+        axes = all_axes[:panel_count]
+        for unused_axis in all_axes[panel_count:]:
+            unused_axis.remove()
         for panel_index, left_axis in enumerate(axes, 1):
             panel_series = [item for item in artifact["series"] if item["panel"] == panel_index]
             right_items = [item for item in panel_series if item["axis"] == "right"]
@@ -2744,10 +2765,18 @@ def render_scientific_plot(
                 )
             left_axis.grid(True, alpha=0.28)
             left_axis.legend(handles, labels, loc="best", frameon=False)
-        axes[-1].set_xscale(artifact["plot"]["time_scale"])
-        axes[-1].set_xlabel(
-            f"{artifact['plot']['time_label']} ({artifact['plot']['time_unit']})"
-        )
+        for axis in axes:
+            axis.set_xscale(artifact["plot"]["time_scale"])
+        time_label = f"{artifact['plot']['time_label']} ({artifact['plot']['time_unit']})"
+        if multi_panel_grid:
+            for column in range(grid_columns):
+                bottom_index = max(
+                    range(column, panel_count, grid_columns), default=column
+                )
+                axes[bottom_index].tick_params(labelbottom=True)
+            figure.supxlabel(time_label)
+        else:
+            axes[-1].set_xlabel(time_label)
         if artifact["plot"].get("title"):
             figure.suptitle(str(artifact["plot"]["title"]))
         pdf_path.parent.mkdir(parents=True, exist_ok=True)
@@ -3078,7 +3107,14 @@ def _dependency_record(
                 for artifact in selected_artifacts
             ],
         }
-        generator = {"renderer_contract": PRODUCTION_RENDERER_CONTRACT_VERSION}
+        renderer_contracts = {
+            _artifact_renderer_contract(artifact) for artifact in selected_artifacts
+        }
+        if len(renderer_contracts) != 1:
+            raise FigureRequestError(
+                "Artifact-local dependency evidence requires one renderer contract"
+            )
+        generator = {"renderer_contract": renderer_contracts.pop()}
     result = {
         "request": request_record,
         "generator": generator,
@@ -3102,6 +3138,12 @@ def _dependency_record(
     if dependency_errors:
         result["errors"] = dependency_errors
     return result
+
+
+def _artifact_renderer_contract(artifact: Mapping[str, Any]) -> str:
+    if artifact["kind"] == "scientific_plot":
+        return SCIENTIFIC_RENDERER_CONTRACT_VERSION
+    return PRODUCTION_RENDERER_CONTRACT_VERSION
 
 
 def _artifact_request_authority(
@@ -3239,12 +3281,115 @@ def _aggregate_states(artifacts: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     return {"freshness": freshness, "validation": validation, "review": review}
 
 
+def _artifact_dependency_items(
+    dependency_record: Mapping[str, Any],
+    key: str,
+    artifact_id: str,
+) -> list[dict[str, Any]]:
+    values = dependency_record.get(key, [])
+    if not isinstance(values, list):
+        return []
+    return sorted(
+        [
+            dict(item)
+            for item in values
+            if isinstance(item, Mapping) and item.get("artifact_id") == artifact_id
+        ],
+        key=lambda item: json.dumps(item, sort_keys=True, separators=(",", ":")),
+    )
+
+
+def _execution_output_bindings(
+    outputs: Sequence[Mapping[str, Any]],
+    *,
+    sha256_key: str = "sha256",
+) -> list[dict[str, str]]:
+    bindings = []
+    for output in outputs:
+        role = output.get("role")
+        path = output.get("path")
+        sha256 = output.get(sha256_key)
+        if isinstance(role, str) and isinstance(path, str) and isinstance(sha256, str):
+            bindings.append({"role": role, "path": path, "sha256": sha256})
+    return sorted(bindings, key=lambda item: (item["role"], item["path"]))
+
+
+def _execution_source_identity(
+    artifact: Mapping[str, Any], dependency_record: Mapping[str, Any]
+) -> dict[str, Any]:
+    artifact_id = str(artifact["id"])
+    return {
+        "model_class": artifact["source"]["model_class"],
+        "cybsim_sources": _artifact_dependency_items(
+            dependency_record, "cybsim_sources", artifact_id
+        ),
+        "cybsim_model_sources": _artifact_dependency_items(
+            dependency_record, "cybsim_model_sources", artifact_id
+        ),
+    }
+
+
+def _execution_dataset_provenance(
+    artifact: Mapping[str, Any], dependency_record: Mapping[str, Any]
+) -> dict[str, Any]:
+    return {
+        "runtime_source": artifact["execution"]["runtime_source"],
+        "result_resolution": artifact["execution"]["result_resolution"],
+        "normalized_data": _artifact_dependency_items(
+            dependency_record, "normalized_data", str(artifact["id"])
+        ),
+    }
+
+
+def _execution_evidence_record(
+    context: ProductionContext,
+    artifact: Mapping[str, Any],
+    artifact_record: Mapping[str, Any],
+    dependency_record: Mapping[str, Any],
+    dependency_fingerprint: str,
+    *,
+    execution_phase: str,
+    runtime: Mapping[str, Any],
+    recorded_at: str,
+) -> dict[str, Any]:
+    return {
+        "schema_version": EXECUTION_EVIDENCE_SCHEMA_VERSION,
+        "artifact_id": artifact["id"],
+        "authorized_phase": execution_phase,
+        "execution_status": "complete",
+        "request_fingerprint": fingerprint(
+            _artifact_request_authority(context, artifact)
+        ),
+        "dependency_fingerprint": dependency_fingerprint,
+        "runtime": {
+            "runtime_source": artifact["execution"]["runtime_source"],
+            "simulation_authority": artifact["execution"]["simulation_authority"],
+            "observed": dict(runtime),
+        },
+        "source_identity": _execution_source_identity(artifact, dependency_record),
+        "outputs": _execution_output_bindings(artifact_record.get("outputs", [])),
+        "dataset_provenance": _execution_dataset_provenance(
+            artifact, dependency_record
+        ),
+        "scientific_validation": {
+            "status": artifact_record["validation"],
+            "results": list(artifact_record.get("validation_results", [])),
+            "declared_contract_fingerprint": fingerprint(
+                artifact["execution"]["scientific_validation"]
+            ),
+        },
+        "recorded_at": recorded_at,
+        "review_state": "author_review_required",
+    }
+
+
 def build_production_campaign(
     context: ProductionContext,
     *,
     plot_data: Mapping[str, NormalizedPlotData] | None = None,
     runtime_provenance: Mapping[str, Any] | None = None,
     artifact_ids: Sequence[str] | None = None,
+    execution_phase: str | None = None,
 ) -> dict[str, Any]:
     """Build outputs and a generated manifest from observed evidence.
 
@@ -3253,6 +3398,9 @@ def build_production_campaign(
     """
 
     plot_data = dict(plot_data or {})
+    active_execution_phase = _validate_optional_execution_phase(execution_phase)
+    runtime = _runtime_record(runtime_provenance)
+    generated_at = dt.datetime.now(dt.UTC).isoformat()
     review_decisions = _review_decisions(context)
     selected_ids = _validated_artifact_selection(
         artifact_ids,
@@ -3517,6 +3665,19 @@ def build_production_campaign(
                     "view": artifact["capture"]["view"],
                 }
         else:
+            deferred_execution = artifact.get("execution", {}).get("timing") == "deferred"
+            if deferred_execution:
+                authorized_phase = str(artifact["execution"]["phase"])
+                if active_execution_phase is None:
+                    raise FigureRequestError(
+                        f"Deferred scientific plot {artifact['id']} requires an explicit "
+                        f"execution phase"
+                    )
+                if active_execution_phase != authorized_phase:
+                    raise FigureRequestError(
+                        f"Deferred scientific plot {artifact['id']} authorizes "
+                        f"{authorized_phase!r}, not {active_execution_phase!r}"
+                    )
             if artifact["id"] not in plot_data:
                 raise FigureRequestError(
                     f"Normalized runtime data were not supplied for scientific plot {artifact['id']}"
@@ -3577,6 +3738,21 @@ def build_production_campaign(
                 "dependency_record": artifact_dependency,
                 "dependency_fingerprint": artifact_dependency_fingerprint,
             }
+        if (
+            artifact["kind"] == "scientific_plot"
+            and artifact.get("execution", {}).get("timing") == "deferred"
+        ):
+            assert active_execution_phase is not None
+            artifact_record["execution_evidence"] = _execution_evidence_record(
+                context,
+                artifact,
+                artifact_record,
+                artifact_dependency,
+                artifact_dependency_fingerprint,
+                execution_phase=active_execution_phase,
+                runtime=runtime,
+                recorded_at=generated_at,
+            )
         decision = review_decisions[artifact["id"]]
         expected_binding = _approval_binding_evidence(
             context,
@@ -3630,26 +3806,39 @@ def build_production_campaign(
                 recorded_artifact_fingerprint = preserved.get(
                     "dependency_fingerprint"
                 )
+                current_artifact_dependency, current_artifact_fingerprint = (
+                    _artifact_dependency_evidence(
+                        context,
+                        request_artifact,
+                        tolerate_identity_errors=True,
+                    )
+                )
                 if isinstance(recorded_artifact_fingerprint, str):
                     dependency_changed = (
                         recorded_artifact_fingerprint
-                        != _artifact_dependency_evidence(
-                            context,
-                            request_artifact,
-                            tolerate_identity_errors=True,
-                        )[1]
+                        != current_artifact_fingerprint
                     )
                 else:
                     dependency_changed = legacy_dependency_changed
                 if dependency_changed:
                     preserved["freshness"] = "stale"
                 decision = review_decisions[artifact_id]
+                expected_binding = _approval_binding_evidence(
+                    context,
+                    request_artifact,
+                    preserved,
+                    current_artifact_dependency,
+                    current_artifact_fingerprint,
+                )
+                binding_status = _review_binding_status(decision, expected_binding)
                 preserved["review"] = (
                     "rejected"
                     if decision["state"] == "rejected"
+                    else "approved"
+                    if not dependency_changed and binding_status == "matching"
                     else "author_review_required"
                 )
-                preserved["review_binding_status"] = "not_revalidated_scoped_build"
+                preserved["review_binding_status"] = binding_status
                 merged_artifacts.append(preserved)
             artifacts = merged_artifacts
     dependency = current_dependency
@@ -3682,12 +3871,11 @@ def build_production_campaign(
             # keeps pre-upgrade manifests conservatively auditable.
             dependency = dict(recorded_dependency)
             dependency_fingerprint = recorded_fingerprint
-    runtime = _runtime_record(runtime_provenance)
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "campaign_id": context.campaign_id,
         "specification_path": str(context.request_path.relative_to(context.book_root)).replace("\\", "/"),
-        "generated_at": dt.datetime.now(dt.UTC).isoformat(),
+        "generated_at": generated_at,
         "dependency_record": dependency,
         "dependency_fingerprint": dependency_fingerprint,
         "runtime": runtime,
@@ -4000,6 +4188,134 @@ def _scientific_execution_readiness(
     }
 
 
+def _execution_evidence_validation_errors(
+    context: ProductionContext,
+    artifact: Mapping[str, Any],
+    old: Mapping[str, Any] | None,
+    *,
+    active_execution_phase: str | None,
+    current_dependency: Mapping[str, Any],
+    current_dependency_fingerprint: str,
+    audited_outputs: Sequence[Mapping[str, Any]],
+    validation: str,
+    validation_results: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    errors: list[dict[str, Any]] = []
+    authorized_phase = str(artifact["execution"]["phase"])
+    if active_execution_phase is None:
+        errors.append({"code": "missing_active_execution_phase"})
+    elif active_execution_phase != authorized_phase:
+        errors.append(
+            {
+                "code": "wrong_active_execution_phase",
+                "expected": authorized_phase,
+                "actual": active_execution_phase,
+            }
+        )
+    if old is None:
+        errors.append({"code": "unbound_generated_output"})
+        return errors
+    evidence = old.get("execution_evidence")
+    if not isinstance(evidence, Mapping):
+        errors.append({"code": "missing_execution_evidence"})
+        return errors
+
+    allowed_fields = {
+        "schema_version",
+        "artifact_id",
+        "authorized_phase",
+        "execution_status",
+        "request_fingerprint",
+        "dependency_fingerprint",
+        "runtime",
+        "source_identity",
+        "outputs",
+        "dataset_provenance",
+        "scientific_validation",
+        "recorded_at",
+        "review_state",
+    }
+    if set(evidence) != allowed_fields:
+        errors.append({"code": "execution_evidence_shape_mismatch"})
+    if evidence.get("schema_version") != EXECUTION_EVIDENCE_SCHEMA_VERSION:
+        errors.append({"code": "unsupported_execution_evidence_schema"})
+    if evidence.get("artifact_id") != artifact["id"]:
+        errors.append({"code": "execution_evidence_artifact_mismatch"})
+    evidence_phase = evidence.get("authorized_phase")
+    if not isinstance(evidence_phase, str):
+        errors.append({"code": "missing_execution_evidence_phase"})
+    elif evidence_phase != authorized_phase:
+        errors.append(
+            {
+                "code": "wrong_execution_evidence_phase",
+                "expected": authorized_phase,
+                "actual": evidence_phase,
+            }
+        )
+    if evidence.get("execution_status") != "complete":
+        errors.append({"code": "execution_not_complete"})
+    expected_request_fingerprint = fingerprint(
+        _artifact_request_authority(context, artifact)
+    )
+    if evidence.get("request_fingerprint") != expected_request_fingerprint:
+        errors.append({"code": "stale_execution_request_fingerprint"})
+    if evidence.get("dependency_fingerprint") != current_dependency_fingerprint:
+        errors.append({"code": "execution_dependency_fingerprint_mismatch"})
+
+    runtime = evidence.get("runtime")
+    expected_runtime_source = artifact["execution"]["runtime_source"]
+    expected_simulation_authority = artifact["execution"]["simulation_authority"]
+    if (
+        not isinstance(runtime, Mapping)
+        or set(runtime) != {"runtime_source", "simulation_authority", "observed"}
+        or runtime.get("runtime_source") != expected_runtime_source
+        or runtime.get("simulation_authority") != expected_simulation_authority
+        or not isinstance(runtime.get("observed"), Mapping)
+        or not isinstance(runtime["observed"].get("python_version"), str)
+    ):
+        errors.append({"code": "execution_runtime_identity_mismatch"})
+    if evidence.get("source_identity") != _execution_source_identity(
+        artifact, current_dependency
+    ):
+        errors.append({"code": "execution_source_identity_mismatch"})
+    expected_outputs = _execution_output_bindings(
+        audited_outputs, sha256_key="actual_sha256"
+    )
+    if evidence.get("outputs") != expected_outputs:
+        errors.append({"code": "execution_output_binding_mismatch"})
+    if evidence.get("dataset_provenance") != _execution_dataset_provenance(
+        artifact, current_dependency
+    ):
+        errors.append({"code": "execution_dataset_provenance_mismatch"})
+
+    scientific_validation = evidence.get("scientific_validation")
+    if (
+        not isinstance(scientific_validation, Mapping)
+        or set(scientific_validation)
+        != {"status", "results", "declared_contract_fingerprint"}
+        or scientific_validation.get("status") != "pass"
+        or validation != "pass"
+        or scientific_validation.get("results") != list(validation_results)
+        or scientific_validation.get("declared_contract_fingerprint")
+        != fingerprint(artifact["execution"]["scientific_validation"])
+    ):
+        errors.append({"code": "execution_scientific_validation_mismatch"})
+    recorded_at = evidence.get("recorded_at")
+    if not isinstance(recorded_at, str) or not recorded_at:
+        errors.append({"code": "missing_execution_timestamp"})
+    else:
+        try:
+            parsed_timestamp = dt.datetime.fromisoformat(recorded_at)
+        except ValueError:
+            errors.append({"code": "invalid_execution_timestamp"})
+        else:
+            if parsed_timestamp.tzinfo is None:
+                errors.append({"code": "invalid_execution_timestamp"})
+    if evidence.get("review_state") != "author_review_required":
+        errors.append({"code": "execution_review_state_mismatch"})
+    return errors
+
+
 def _required_validation_checks(artifact: Mapping[str, Any]) -> set[str]:
     if artifact["kind"] == "scientific_plot":
         return {
@@ -4073,11 +4389,15 @@ def _classify_audited_record(record: Mapping[str, Any]) -> str:
         readiness = record.get("scientific_execution", {})
         if not readiness.get("ready"):
             return "INVALID"
-        return (
-            "PHASE10G_EXECUTION_READY"
-            if readiness.get("phase") == "phase10g"
-            else "EXPECTED_FUTURE_OUTPUT"
-        )
+        execution_state = record.get("execution_state")
+        if execution_state == "PRE_EXECUTION":
+            return (
+                "PHASE10G_EXECUTION_READY"
+                if readiness.get("phase") == "phase10g"
+                else "EXPECTED_FUTURE_OUTPUT"
+            )
+        if execution_state != "EXECUTED_AND_VALIDATED":
+            return "INVALID"
     if record.get("kind") == "scientific_plot" and not record.get(
         "manifest_record_exists"
     ):
@@ -4107,15 +4427,93 @@ def _classify_audited_record(record: Mapping[str, Any]) -> str:
         return "INVALID"
     if int(record.get("handoffs", {}).get("incomplete", 0)):
         return "INVALID"
+    if record.get("execution_state") == "EXECUTED_AND_VALIDATED":
+        return (
+            "PHASE10G_CURRENT_APPROVED"
+            if record.get("review_binding_status") == "matching"
+            else "PHASE10G_EXECUTED_AND_VALIDATED"
+        )
     if record.get("review_binding_status") != "matching":
         return "AUTHOR_REVIEW_REQUIRED"
     return "PRE10G_CURRENT_APPROVED"
+
+
+def _phase10g_campaign_summary(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    manifest_diagnostics: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    manual = [item for item in records if item.get("kind") == "omedit_capture"]
+    scientific = [item for item in records if item.get("kind") == "scientific_plot"]
+    ready = sum(
+        item.get("disposition") == "PHASE10G_EXECUTION_READY" for item in scientific
+    )
+    executed = sum(
+        item.get("disposition") == "PHASE10G_EXECUTED_AND_VALIDATED"
+        for item in scientific
+    )
+    approved = sum(
+        item.get("disposition") == "PHASE10G_CURRENT_APPROVED"
+        for item in scientific
+    )
+    valid_manual = all(
+        item.get("disposition") == "PRE10G_CURRENT_APPROVED" for item in manual
+    )
+    valid_scientific = all(
+        item.get("disposition")
+        in {
+            "PHASE10G_EXECUTION_READY",
+            "PHASE10G_EXECUTED_AND_VALIDATED",
+            "PHASE10G_CURRENT_APPROVED",
+        }
+        for item in scientific
+    )
+    structurally_valid = (
+        bool(records)
+        and bool(scientific)
+        and valid_manual
+        and valid_scientific
+        and not manifest_diagnostics
+        and all(
+            int(item.get("handoffs", {}).get("incomplete", 0)) == 0
+            and bool(item.get("source_provenance_complete", True))
+            for item in records
+        )
+    )
+    if not structurally_valid:
+        verdict = "fail"
+        state = "PHASE10G_TECHNICAL_VALIDATION_FAILED"
+        review_gate = "NOT_REACHED"
+    elif ready:
+        verdict = "in_progress"
+        state = "PHASE10G_EXECUTION_IN_PROGRESS"
+        review_gate = "NOT_REACHED"
+    else:
+        verdict = "pass"
+        state = "IMPLEMENTATION_AND_VALIDATION_COMPLETE"
+        review_gate = (
+            "AWAITING_AUTHOR_REVIEW" if executed else "AUTHOR_APPROVAL_RECORDED"
+        )
+    return {
+        "phase": "phase10g",
+        "verdict": verdict,
+        "state": state,
+        "review_gate": review_gate,
+        "scientific_total": len(scientific),
+        "scientific_execution_ready": ready,
+        "scientific_executed_and_validated": executed,
+        "scientific_author_approved": approved,
+        "manual_current_approved": sum(
+            item.get("disposition") == "PRE10G_CURRENT_APPROVED" for item in manual
+        ),
+    }
 
 
 def _campaign_summary(
     records: Sequence[Mapping[str, Any]],
     *,
     manifest_diagnostics: Sequence[Mapping[str, Any]] = (),
+    active_execution_phase: str | None = None,
 ) -> dict[str, Any]:
     dispositions = {
         disposition: sum(item.get("disposition") == disposition for item in records)
@@ -4144,7 +4542,7 @@ def _campaign_summary(
         and not manifest_diagnostics
         else "fail"
     )
-    return {
+    result = {
         "verdict": verdict,
         "total_requests": len(records),
         "manual_requests": len(manual),
@@ -4224,13 +4622,20 @@ def _campaign_summary(
         "manifest_diagnostic_count": len(manifest_diagnostics),
         "dispositions": dispositions,
     }
+    if active_execution_phase == "phase10g":
+        result["phase10g"] = _phase10g_campaign_summary(
+            records, manifest_diagnostics=manifest_diagnostics
+        )
+    return result
 
 
 def audit_production_campaign(
     context: ProductionContext,
     *,
     current_runtime: Mapping[str, Any] | None = None,
+    execution_phase: str | None = None,
 ) -> dict[str, Any]:
+    active_execution_phase = _validate_optional_execution_phase(execution_phase)
     manifest = _load_manifest(context)
     review_decisions = _review_decisions(context)
     current_dependency = _dependency_record(context, tolerate_identity_errors=True)
@@ -4432,25 +4837,53 @@ def audit_production_campaign(
             if binding_status == "matching"
             else "author_review_required"
         )
-        if scientific_execution is not None and scientific_execution.get(
-            "timing"
-        ) == "deferred":
-            # Deferred outputs are readiness claims, never completed publication
-            # evidence, even if an older or accidental manifest record exists.
-            freshness = "missing"
-            validation = "not_run"
-            if review != "rejected":
-                review = "author_review_required"
-            binding_status = "not_applicable_future"
+        execution_state = None
+        execution_evidence_errors: list[dict[str, Any]] = []
+        deferred_execution = bool(
+            scientific_execution is not None
+            and scientific_execution.get("timing") == "deferred"
+        )
+        observed_output_exists = any(
+            bool(item.get("exists")) for item in audited_outputs
+        )
+        if deferred_execution:
+            if old is None and not observed_output_exists:
+                execution_state = "PRE_EXECUTION"
+                freshness = "missing"
+                validation = "not_run"
+                if review != "rejected":
+                    review = "author_review_required"
+                binding_status = "not_applicable_future"
+            else:
+                execution_evidence_errors = _execution_evidence_validation_errors(
+                    context,
+                    artifact,
+                    old,
+                    active_execution_phase=active_execution_phase,
+                    current_dependency=current_artifact_dependency,
+                    current_dependency_fingerprint=current_artifact_fingerprint,
+                    audited_outputs=audited_outputs,
+                    validation=validation,
+                    validation_results=validation_results,
+                )
+                if execution_evidence_errors:
+                    execution_state = "INVALID_EXECUTION_EVIDENCE"
+                    validation = "invalid"
+                    if review != "rejected":
+                        review = "author_review_required"
+                    binding_status = "not_applicable_invalid_execution"
+                else:
+                    execution_state = "EXECUTED_AND_VALIDATED"
         record = {
                 "artifact_id": artifact["id"],
                 "kind": artifact["kind"],
                 "manifest_record_exists": old is not None,
                 "unexpected_future_evidence": bool(
-                    old is not None
-                    and scientific_execution is not None
-                    and scientific_execution.get("timing") == "deferred"
+                    deferred_execution
+                    and execution_state == "INVALID_EXECUTION_EVIDENCE"
                 ),
+                "execution_state": execution_state,
+                "execution_evidence_errors": execution_evidence_errors,
                 "freshness": freshness,
                 "validation": validation,
                 "review": review,
@@ -4485,8 +4918,13 @@ def audit_production_campaign(
         if record["unexpected_future_evidence"]:
             manifest_diagnostics.append(
                 {
-                    "code": "unexpected_deferred_manifest_evidence",
+                    "code": (
+                        "unexpected_deferred_manifest_evidence"
+                        if active_execution_phase is None
+                        else "invalid_deferred_execution_evidence"
+                    ),
                     "artifact_id": artifact["id"],
+                    "errors": execution_evidence_errors,
                 }
             )
     advisories = []
@@ -4506,9 +4944,11 @@ def audit_production_campaign(
                 }
             )
     campaign_summary = _campaign_summary(
-        records, manifest_diagnostics=manifest_diagnostics
+        records,
+        manifest_diagnostics=manifest_diagnostics,
+        active_execution_phase=active_execution_phase,
     )
-    return {
+    result = {
         "schema_version": SUMMARY_SCHEMA_VERSION,
         "campaign_id": context.campaign_id,
         "manifest_exists": manifest is not None,
@@ -4523,6 +4963,12 @@ def audit_production_campaign(
         "manifest_diagnostics": manifest_diagnostics,
         "advisories": advisories,
     }
+    if active_execution_phase is not None:
+        result["active_execution_phase"] = active_execution_phase
+    if "phase10g" in campaign_summary:
+        result["phase_verdict"] = campaign_summary["phase10g"]["verdict"]
+        result["phase_outcome"] = campaign_summary["phase10g"]
+    return result
 
 
 def verify_production_campaign(
@@ -4530,8 +4976,14 @@ def verify_production_campaign(
     *,
     current_runtime: Mapping[str, Any] | None = None,
     update_manifest: bool = True,
+    execution_phase: str | None = None,
 ) -> dict[str, Any]:
-    summary = audit_production_campaign(context, current_runtime=current_runtime)
+    active_execution_phase = _validate_optional_execution_phase(execution_phase)
+    summary = audit_production_campaign(
+        context,
+        current_runtime=current_runtime,
+        execution_phase=active_execution_phase,
+    )
     manifest = _load_manifest(context)
     if manifest is None:
         return summary
@@ -4553,9 +5005,16 @@ def verify_production_campaign(
     summary["artifacts"] = verified
     summary["states"] = _aggregate_states(verified)
     summary["campaign_summary"] = _campaign_summary(
-        verified, manifest_diagnostics=manifest_diagnostics
+        verified,
+        manifest_diagnostics=manifest_diagnostics,
+        active_execution_phase=active_execution_phase,
     )
     summary["campaign_verdict"] = summary["campaign_summary"]["verdict"]
+    if "phase10g" in summary["campaign_summary"]:
+        summary["phase_verdict"] = summary["campaign_summary"]["phase10g"][
+            "verdict"
+        ]
+        summary["phase_outcome"] = summary["campaign_summary"]["phase10g"]
     if update_manifest and not manifest_diagnostics:
         manifest["states"] = _aggregate_states(manifest["artifacts"])
         manifest["campaign_summary"] = summary["campaign_summary"]
@@ -4587,6 +5046,14 @@ def production_markdown_report(summary: Mapping[str, Any], context: ProductionCo
         "## Artifacts",
         "",
     ]
+    phase_outcome = summary.get("phase_outcome")
+    if isinstance(phase_outcome, Mapping):
+        lines[9:9] = [
+            f"- Active phase: `{phase_outcome['phase']}`",
+            f"- Phase verdict: `{phase_outcome['verdict']}`",
+            f"- Phase state: `{phase_outcome['state']}`",
+            f"- Review gate: `{phase_outcome['review_gate']}`",
+        ]
     for item in summary["artifacts"]:
         lines.append(
             f"- `{item['artifact_id']}`: freshness `{item['freshness']}`, "
@@ -4603,9 +5070,13 @@ def write_production_report(
     markdown_path: Path,
     current_runtime: Mapping[str, Any] | None = None,
     update_manifest: bool = True,
+    execution_phase: str | None = None,
 ) -> dict[str, Any]:
     summary = verify_production_campaign(
-        context, current_runtime=current_runtime, update_manifest=update_manifest
+        context,
+        current_runtime=current_runtime,
+        update_manifest=update_manifest,
+        execution_phase=execution_phase,
     )
     _write_json(json_path, summary)
     markdown_path.parent.mkdir(parents=True, exist_ok=True)
@@ -4750,6 +5221,7 @@ def prepopulate_author_decisions(
 __all__ = [
     "BOOK_LAYOUTS",
     "CAPTURE_SHEET_SCHEMA_VERSION",
+    "EXECUTION_EVIDENCE_SCHEMA_VERSION",
     "FigureRequestError",
     "LAYOUT_PROFILES",
     "MANIFEST_SCHEMA_VERSION",

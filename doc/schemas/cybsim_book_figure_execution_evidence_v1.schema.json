@@ -1,0 +1,344 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cybsim_book_figure_execution_evidence_v1.schema.json",
+  "title": "CybSim book scientific execution evidence v1",
+  "description": "Observed, generated evidence for one explicitly authorized deferred scientific-plot execution. It never replaces or mutates the request authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "artifact_id",
+    "authorized_phase",
+    "execution_status",
+    "request_fingerprint",
+    "dependency_fingerprint",
+    "runtime",
+    "source_identity",
+    "outputs",
+    "dataset_provenance",
+    "scientific_validation",
+    "recorded_at",
+    "review_state"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "cybsim-book-figure-execution-evidence-v1"
+    },
+    "artifact_id": {
+      "$ref": "#/$defs/slug"
+    },
+    "authorized_phase": {
+      "$ref": "#/$defs/slug"
+    },
+    "execution_status": {
+      "const": "complete"
+    },
+    "request_fingerprint": {
+      "$ref": "#/$defs/sha256"
+    },
+    "dependency_fingerprint": {
+      "$ref": "#/$defs/sha256"
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtime_source",
+        "simulation_authority",
+        "observed"
+      ],
+      "properties": {
+        "runtime_source": {
+          "$ref": "#/$defs/runtimeSource"
+        },
+        "simulation_authority": {
+          "$ref": "#/$defs/simulationAuthority"
+        },
+        "observed": {
+          "type": "object",
+          "required": ["python_version"],
+          "properties": {
+            "python_version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "openmodelica_version": {
+              "type": ["string", "null"]
+            },
+            "omedit_version": {
+              "type": ["string", "null"]
+            }
+          },
+          "additionalProperties": true
+        }
+      }
+    },
+    "source_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model_class",
+        "cybsim_sources",
+        "cybsim_model_sources"
+      ],
+      "properties": {
+        "model_class": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cybsim_sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceFile"
+          }
+        },
+        "cybsim_model_sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/modelSource"
+          }
+        }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "$ref": "#/$defs/output"
+      }
+    },
+    "dataset_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtime_source",
+        "result_resolution",
+        "normalized_data"
+      ],
+      "properties": {
+        "runtime_source": {
+          "$ref": "#/$defs/runtimeSource"
+        },
+        "result_resolution": {
+          "$ref": "#/$defs/resultResolution"
+        },
+        "normalized_data": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/sourceFile"
+          }
+        }
+      }
+    },
+    "scientific_validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "results",
+        "declared_contract_fingerprint"
+      ],
+      "properties": {
+        "status": {
+          "enum": ["pass", "invalid"]
+        },
+        "results": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["check", "pass"],
+            "properties": {
+              "check": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pass": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "declared_contract_fingerprint": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "review_state": {
+      "const": "author_review_required"
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "runtimeSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "enum": ["live_model", "validated_normalized_data"]
+        },
+        "authority": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "validated_normalized_data"
+              }
+            }
+          },
+          "then": {
+            "required": ["authority"]
+          }
+        }
+      ]
+    },
+    "simulationAuthority": {
+      "oneOf": [
+        {
+          "const": "model_annotations"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "contract"],
+          "properties": {
+            "kind": {
+              "const": "explicit_runtime_contract"
+            },
+            "contract": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "resultResolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "enum": [
+            "declared_series_results",
+            "runtime_resolution_required"
+          ]
+        },
+        "contract": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "runtime_resolution_required"
+              }
+            }
+          },
+          "then": {
+            "required": ["contract"]
+          }
+        }
+      ]
+    },
+    "sourceFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact_id", "path", "sha256"],
+      "properties": {
+        "artifact_id": {
+          "$ref": "#/$defs/slug"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "modelSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "model_class",
+        "path",
+        "sha256",
+        "restriction",
+        "declaration_line"
+      ],
+      "properties": {
+        "artifact_id": {
+          "$ref": "#/$defs/slug"
+        },
+        "model_class": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "restriction": {
+          "type": "string",
+          "minLength": 1
+        },
+        "declaration_line": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "path", "sha256"],
+      "properties": {
+        "role": {
+          "enum": ["publication", "review", "normalized_data"]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    }
+  }
+}

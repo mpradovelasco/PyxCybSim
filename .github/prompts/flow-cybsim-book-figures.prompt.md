@@ -103,6 +103,21 @@ a real gate rather than being inferred from campaign prose. A live-model route
 must resolve the exact declared model class to one of the request's current
 source paths; source-file existence alone is insufficient.
 
+Never mutate `execution.timing=deferred` after execution. An authorized build
+must receive the explicit active phase and emit bound execution evidence in the
+manifest. Audit accepts it only when request phase, active phase, evidence
+phase, request/dependency fingerprints, outputs, provenance, and scientific
+validation match. Premature, wrong-phase, stale, missing, or manually dropped
+evidence remains invalid. Valid execution plus validation may reach
+`PHASE10G_EXECUTED_AND_VALIDATED` while review remains
+`author_review_required`; this is a technical terminus, not author approval.
+
+Scoped builds preserve an unrelated artifact's matching artifact-local
+dependency and review bindings. Campaign-wide provenance must not demote an
+unchanged manual approval. Phase-aware audit reports a mixed progressive run
+truthfully and distinguishes `IMPLEMENTATION_AND_VALIDATION_COMPLETE` with
+`AWAITING_AUTHOR_REVIEW` from later structured author approval.
+
 # Validation and reporting
 
 Use the canonical focused wrapper:

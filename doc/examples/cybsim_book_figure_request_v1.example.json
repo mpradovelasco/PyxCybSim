@@ -1,7 +1,7 @@
 {
   "schema_version": "cybsim-book-figure-request-v1",
   "campaign_id": "chapter-example",
-  "description": "One manual OMEdit capture and one compact scientific plot.",
+  "description": "Manual OMEdit captures, including typed temporary-carrier provenance and role-based icon/dialog layout, plus one compact scientific plot.",
   "artifacts": [
     {
       "id": "region-icon",
@@ -38,6 +38,68 @@
           "Open the defining class of the instantiated component region."
         ],
         "keep_visible": ["complete icon", "class breadcrumb", "Icon View identity"]
+      }
+    },
+    {
+      "id": "vesicle-icon-dialog",
+      "kind": "omedit_capture",
+      "objective": "Pair a reusable class icon with a preserved dialog acquired from an explicitly temporary carrier.",
+      "target": {
+        "chapter": "latex/chapters/chapter_17_extension_patterns.tex",
+        "label": "fig:ch17-vesicle-icon-dialog"
+      },
+      "capture": {
+        "acquisitions": [
+          {
+            "id": "icon",
+            "targets": [
+              {"role": "class", "path": "CybSim.Biosystems.PBPK.Basic.vesicle"}
+            ],
+            "view": "Icon",
+            "navigation": ["Open the generic class in Icon View."],
+            "keep_visible": ["Complete native icon and class breadcrumb."]
+          },
+          {
+            "id": "temporary-dialog",
+            "targets": [
+              {"role": "declaration_class", "path": "CybSim.Biosystems.PBPK.Basic.vesicle"},
+              {"role": "instance", "path": "ves"}
+            ],
+            "view": "Parameter Dialog",
+            "dialog_context": "SPECIALIZED_INSTANCE_DIALOG",
+            "carrier_provenance": {
+              "kind": "TEMPORARY_UNVERSIONED_CARRIER",
+              "retained": false,
+              "instance_name": "ves",
+              "implementation_authority": "GENERIC_CLASS",
+              "qualification": "CARRIER_IDENTITY_CANNOT_BE_RECONSTRUCTED"
+            },
+            "navigation": ["Open the preserved temporary-instance dialog evidence."],
+            "keep_visible": ["Instance name, generic class identity, and relevant effective fields."]
+          }
+        ],
+        "composition": {
+          "layout": "grid",
+          "columns": 3,
+          "panels": [
+            {
+              "acquisition_id": "icon",
+              "row": 1,
+              "column": 1,
+              "column_span": 1,
+              "aspect_ratio": 1.0
+            },
+            {
+              "acquisition_id": "temporary-dialog",
+              "row": 1,
+              "column": 2,
+              "column_span": 2,
+              "aspect_ratio": 1.5
+            }
+          ],
+          "role_layout": {"kind": "ICON_DIALOG_DOMINANT"},
+          "verify_modelica_identities": true
+        }
       }
     },
     {

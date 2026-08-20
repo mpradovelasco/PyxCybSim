@@ -362,6 +362,10 @@ _CAPTURE_TARGET_ROLES = frozenset(
     }
 )
 _DIALOG_CONTEXTS = frozenset({"CLASS_DEFAULT_DIALOG", "SPECIALIZED_INSTANCE_DIALOG"})
+_CARRIER_PROVENANCE_KINDS = frozenset(
+    {"VERSIONED_MODELICA_CARRIER", "TEMPORARY_UNVERSIONED_CARRIER"}
+)
+_ROLE_LAYOUT_KINDS = frozenset({"ICON_DIALOG_DOMINANT", "EXPLICIT_OVERRIDE"})
 
 
 def _validate_capture_target(value: Any, *, label: str) -> dict[str, str]:
@@ -404,11 +408,66 @@ def _validate_capture_target(value: Any, *, label: str) -> dict[str, str]:
     return normalized
 
 
+def _validate_carrier_provenance(value: Any, *, label: str) -> dict[str, Any]:
+    provenance = _require_mapping(value, label=label)
+    kind = _require_nonempty_string(provenance.get("kind"), label=f"{label}.kind")
+    if kind not in _CARRIER_PROVENANCE_KINDS:
+        raise FigureRequestError(f"{label}.kind is unsupported: {kind!r}")
+    if kind == "VERSIONED_MODELICA_CARRIER":
+        _reject_unknown(provenance, {"kind", "retained"}, label=label)
+        if provenance.get("retained") is not True:
+            raise FigureRequestError(f"{label}.retained must be true for a versioned carrier")
+        return {"kind": kind, "retained": True}
+    _reject_unknown(
+        provenance,
+        {
+            "kind",
+            "retained",
+            "instance_name",
+            "implementation_authority",
+            "qualification",
+        },
+        label=label,
+    )
+    if provenance.get("retained") is not False:
+        raise FigureRequestError(
+            f"{label}.retained must be false for a temporary unversioned carrier"
+        )
+    instance_name = _require_nonempty_string(
+        provenance.get("instance_name"), label=f"{label}.instance_name"
+    )
+    if not re.fullmatch(r"[A-Za-z_]\w*", instance_name):
+        raise FigureRequestError(f"{label}.instance_name must be a Modelica identifier")
+    if provenance.get("implementation_authority") != "GENERIC_CLASS":
+        raise FigureRequestError(
+            f"{label}.implementation_authority must be GENERIC_CLASS"
+        )
+    if provenance.get("qualification") != "CARRIER_IDENTITY_CANNOT_BE_RECONSTRUCTED":
+        raise FigureRequestError(
+            f"{label}.qualification must be CARRIER_IDENTITY_CANNOT_BE_RECONSTRUCTED"
+        )
+    return {
+        "kind": kind,
+        "retained": False,
+        "instance_name": instance_name,
+        "implementation_authority": "GENERIC_CLASS",
+        "qualification": "CARRIER_IDENTITY_CANNOT_BE_RECONSTRUCTED",
+    }
+
+
 def _validate_capture_acquisition(value: Any, *, label: str) -> dict[str, Any]:
     acquisition = _require_mapping(value, label=label)
     _reject_unknown(
         acquisition,
-        {"id", "targets", "view", "dialog_context", "navigation", "keep_visible"},
+        {
+            "id",
+            "targets",
+            "view",
+            "dialog_context",
+            "carrier_provenance",
+            "navigation",
+            "keep_visible",
+        },
         label=label,
     )
     acquisition_id = _validate_acquisition_id(
@@ -432,13 +491,50 @@ def _validate_capture_acquisition(value: Any, *, label: str) -> dict[str, Any]:
     if not is_dialog and dialog_context is not None:
         raise FigureRequestError(f"{label}.dialog_context is only valid for dialog acquisitions")
     roles = {item["role"] for item in normalized_targets}
-    if dialog_context == "SPECIALIZED_INSTANCE_DIALOG" and not {
-        "carrier_class",
-        "instance",
-    }.issubset(roles):
-        raise FigureRequestError(
-            f"{label} specialized instance dialog requires carrier_class and instance targets"
+    carrier_provenance = (
+        _validate_carrier_provenance(
+            acquisition["carrier_provenance"], label=f"{label}.carrier_provenance"
         )
+        if "carrier_provenance" in acquisition
+        else None
+    )
+    if carrier_provenance is not None and dialog_context != "SPECIALIZED_INSTANCE_DIALOG":
+        raise FigureRequestError(
+            f"{label}.carrier_provenance is only valid for SPECIALIZED_INSTANCE_DIALOG"
+        )
+    if dialog_context == "SPECIALIZED_INSTANCE_DIALOG":
+        if carrier_provenance is None or carrier_provenance["kind"] == "VERSIONED_MODELICA_CARRIER":
+            if not {"carrier_class", "instance"}.issubset(roles):
+                raise FigureRequestError(
+                    f"{label} specialized instance dialog requires carrier_class and instance "
+                    "targets unless typed temporary carrier provenance is declared"
+                )
+        else:
+            if "carrier_class" in roles:
+                raise FigureRequestError(
+                    f"{label} temporary unversioned carrier must not declare carrier_class"
+                )
+            declaration_targets = [
+                item for item in normalized_targets if item["role"] == "declaration_class"
+            ]
+            instance_targets = [
+                item for item in normalized_targets if item["role"] == "instance"
+            ]
+            if len(declaration_targets) != 1 or len(instance_targets) != 1:
+                raise FigureRequestError(
+                    f"{label} temporary unversioned carrier requires exactly one "
+                    "declaration_class and one instance target"
+                )
+            declaration_path = declaration_targets[0].get("path", "")
+            if not declaration_path.startswith("CybSim."):
+                raise FigureRequestError(
+                    f"{label} temporary unversioned carrier requires an exact CybSim generic class"
+                )
+            if instance_targets[0].get("path") != carrier_provenance["instance_name"]:
+                raise FigureRequestError(
+                    f"{label} temporary carrier instance target must match "
+                    "carrier_provenance.instance_name"
+                )
     if dialog_context == "CLASS_DEFAULT_DIALOG" and not roles.intersection(
         {"class", "declaration_class"}
     ):
@@ -465,12 +561,102 @@ def _validate_capture_acquisition(value: Any, *, label: str) -> dict[str, Any]:
     }
     if dialog_context is not None:
         normalized["dialog_context"] = dialog_context
+    if carrier_provenance is not None:
+        normalized["carrier_provenance"] = carrier_provenance
     return normalized
 
 
-def _validate_capture_composition(
-    value: Any, *, acquisition_ids: set[str], label: str
+def _capture_publication_role(acquisition: Mapping[str, Any]) -> str:
+    view = str(acquisition.get("view", "")).casefold()
+    if "dialog" in view:
+        return "parameter_dialog"
+    if view.strip() == "icon" or "icon view" in view:
+        return "icon"
+    return "other"
+
+
+def _validate_role_layout(
+    value: Any,
+    *,
+    acquisitions_by_id: Mapping[str, Mapping[str, Any]],
+    panels: Sequence[Mapping[str, Any]],
+    columns: int,
+    label: str,
 ) -> dict[str, Any]:
+    policy = _require_mapping(value, label=label)
+    kind = _require_nonempty_string(policy.get("kind"), label=f"{label}.kind")
+    if kind not in _ROLE_LAYOUT_KINDS:
+        raise FigureRequestError(f"{label}.kind is unsupported: {kind!r}")
+    if kind == "EXPLICIT_OVERRIDE":
+        _reject_unknown(policy, {"kind", "reason"}, label=label)
+        return {
+            "kind": kind,
+            "reason": _require_nonempty_string(
+                policy.get("reason"), label=f"{label}.reason"
+            ),
+        }
+    _reject_unknown(policy, {"kind"}, label=label)
+    by_id = {str(panel["acquisition_id"]): panel for panel in panels}
+    icon_ids = [
+        acquisition_id
+        for acquisition_id, acquisition in acquisitions_by_id.items()
+        if _capture_publication_role(acquisition) == "icon"
+    ]
+    dialog_ids = [
+        acquisition_id
+        for acquisition_id, acquisition in acquisitions_by_id.items()
+        if _capture_publication_role(acquisition) == "parameter_dialog"
+    ]
+    if not icon_ids or not dialog_ids:
+        raise FigureRequestError(
+            f"{label} ICON_DIALOG_DOMINANT requires at least one Icon view and one dialog view"
+        )
+    icon_panels = [by_id[item] for item in icon_ids]
+    dialog_panels = [by_id[item] for item in dialog_ids]
+    icon_cells = {
+        (int(panel["column_span"]), float(panel["aspect_ratio"]))
+        for panel in icon_panels
+    }
+    if len(icon_cells) != 1:
+        raise FigureRequestError(
+            f"{label} ICON_DIALOG_DOMINANT requires equal visual cells for peer icons"
+        )
+    largest_icon_span = max(int(panel["column_span"]) for panel in icon_panels)
+    smallest_dialog_span = min(int(panel["column_span"]) for panel in dialog_panels)
+    if smallest_dialog_span <= largest_icon_span:
+        raise FigureRequestError(
+            f"{label} ICON_DIALOG_DOMINANT requires every dialog to be wider than each icon"
+        )
+    for icon in icon_panels:
+        for dialog in dialog_panels:
+            icon_area = int(icon["column_span"]) ** 2 / float(icon["aspect_ratio"])
+            dialog_area = int(dialog["column_span"]) ** 2 / float(dialog["aspect_ratio"])
+            if dialog_area <= icon_area:
+                raise FigureRequestError(
+                    f"{label} ICON_DIALOG_DOMINANT requires every dialog area to exceed each icon area"
+                )
+    if len(icon_panels) == len(dialog_panels) == 1 and (
+        int(icon_panels[0]["row"]) == int(dialog_panels[0]["row"])
+    ):
+        occupied = int(icon_panels[0]["column_span"]) + int(
+            dialog_panels[0]["column_span"]
+        )
+        icon_fraction = int(icon_panels[0]["column_span"]) / occupied
+        if not 0.25 <= icon_fraction <= 0.35:
+            raise FigureRequestError(
+                f"{label} ICON_DIALOG_DOMINANT requires a same-row icon share in [0.25, 0.35]; "
+                f"got {icon_fraction:.6g} on the {columns}-column grid"
+            )
+    return {"kind": kind}
+
+
+def _validate_capture_composition(
+    value: Any,
+    *,
+    acquisitions_by_id: Mapping[str, Mapping[str, Any]],
+    label: str,
+) -> dict[str, Any]:
+    acquisition_ids = set(acquisitions_by_id)
     composition = _require_mapping(value, label=label)
     _reject_unknown(
         composition,
@@ -479,6 +665,7 @@ def _validate_capture_composition(
             "columns",
             "panels",
             "groups",
+            "role_layout",
             "add_target_labels",
             "render_annotations",
             "row_alignment",
@@ -624,7 +811,7 @@ def _validate_capture_composition(
         raise FigureRequestError(
             f"{label}.panel_annotation_font_fraction must be finite and in [0.01, 0.2]"
         )
-    return {
+    normalized = {
         "layout": "grid",
         "columns": columns,
         "panels": normalized_panels,
@@ -640,6 +827,15 @@ def _validate_capture_composition(
             composition.get("verify_modelica_identities", False)
         ),
     }
+    if "role_layout" in composition:
+        normalized["role_layout"] = _validate_role_layout(
+            composition["role_layout"],
+            acquisitions_by_id=acquisitions_by_id,
+            panels=normalized_panels,
+            columns=columns,
+            label=f"{label}.role_layout",
+        )
+    return normalized
 
 
 def _validate_capture(value: Any, *, label: str) -> dict[str, Any]:
@@ -656,12 +852,24 @@ def _validate_capture(value: Any, *, label: str) -> dict[str, Any]:
         ids = [item["id"] for item in normalized_acquisitions]
         if len(set(ids)) != len(ids):
             raise FigureRequestError(f"{label} has duplicate acquisition ids")
-        return {
+        normalized = {
             "acquisitions": normalized_acquisitions,
             "composition": _validate_capture_composition(
-                capture.get("composition"), acquisition_ids=set(ids), label=f"{label}.composition"
+                capture.get("composition"),
+                acquisitions_by_id={item["id"]: item for item in normalized_acquisitions},
+                label=f"{label}.composition",
             ),
         }
+        if any(
+            item.get("carrier_provenance", {}).get("kind")
+            == "TEMPORARY_UNVERSIONED_CARRIER"
+            for item in normalized_acquisitions
+        ) and not normalized["composition"]["verify_modelica_identities"]:
+            raise FigureRequestError(
+                f"{label}.composition.verify_modelica_identities must be true for a "
+                "temporary unversioned carrier"
+            )
+        return normalized
     _reject_unknown(capture, {"targets", "view", "navigation", "keep_visible"}, label=label)
     targets = capture.get("targets")
     if not isinstance(targets, list) or not targets:
@@ -1442,6 +1650,11 @@ def _capture_modelica_identities(
 
     for entry in _capture_entries(artifact):
         acquisition = entry["acquisition"]
+        carrier_provenance = acquisition.get("carrier_provenance", {})
+        temporary_carrier = (
+            isinstance(carrier_provenance, Mapping)
+            and carrier_provenance.get("kind") == "TEMPORARY_UNVERSIONED_CARRIER"
+        )
         declaration_paths = {
             str(target["path"])
             for target in acquisition["targets"]
@@ -1462,6 +1675,26 @@ def _capture_modelica_identities(
             role = str(target.get("role", ""))
             target_path = str(target["path"])
             if role == "instance":
+                if temporary_carrier:
+                    generic_path = next(iter(declaration_paths))
+                    resolved = resolve_declaration(generic_path)
+                    records.append(
+                        {
+                            "acquisition_id": acquisition["id"],
+                            "target_role": "instance",
+                            "target_path": target_path,
+                            "carrier_provenance": dict(carrier_provenance),
+                            "implementation_authority_path": generic_path,
+                            "source_path": resolved["relative_path"],
+                            "source_sha256": resolved["source_sha256"],
+                            "declaration_line": resolved["declaration_line"],
+                            "restriction": "temporary_acquisition_instance",
+                            "verification": (
+                                "typed_temporary_unversioned_carrier_bound_to_live_generic_class"
+                            ),
+                        }
+                    )
+                    continue
                 if len(carrier_paths) != 1:
                     raise FigureRequestError(
                         f"{artifact['id']}.{acquisition['id']} instance verification "
@@ -1600,6 +1833,7 @@ def _compose_manual_plate(
     )
     trim_top_fraction = float(composition_spec.get("trim_top_fraction", 0.0))
     render_annotations = bool(composition_spec.get("render_annotations", False))
+    role_layout_kind = str(composition_spec.get("role_layout", {}).get("kind", ""))
     row_heights: dict[int, int] = {}
     prepared: list[dict[str, Any]] = []
     raw_provenance: list[dict[str, Any]] = []
@@ -1845,6 +2079,8 @@ def _compose_manual_plate(
                 image = image.resize((resized_width, resized_height), Image.Resampling.LANCZOS)
             tile_x = item["declared_x"] + row_shifts[item["row"]]
             tile_y = row_offsets[item["row"]]
+            if role_layout_kind == "ICON_DIALOG_DOMINANT":
+                tile_y += (row_heights[item["row"]] - item["tile_height"]) // 2
             paste_x = tile_x + (item["tile_width"] - resized_width) // 2
             paste_y = tile_y + (item["tile_height"] - resized_height) // 2
             canvas.paste(image, (paste_x, paste_y))
@@ -1874,12 +2110,17 @@ def _compose_manual_plate(
                 "resized_dimensions": [resized_width, resized_height],
                 "tile_rectangle": [
                     tile_x,
-                    row_offsets[item["row"]],
+                    tile_y,
                     item["tile_width"],
                     item["tile_height"],
                 ],
                 "paste_origin": [paste_x, paste_y],
                 "row_alignment": row_alignment,
+                "vertical_alignment": (
+                    "center_in_row"
+                    if role_layout_kind == "ICON_DIALOG_DOMINANT"
+                    else "declared"
+                ),
                 "row_content_bounds": list(row_bounds[item["row"]]),
                 "column_gap_pixels": column_gap,
                 "annotation_lines": [line["text"] for line in labels[item["acquisition_id"]]],
@@ -3077,6 +3318,36 @@ def build_production_campaign(
                 annotation_text = {
                     line for item in transformations for line in item["annotation_lines"]
                 }
+                role_layout_kind = str(
+                    composition.get("role_layout", {}).get("kind", "")
+                )
+                role_hierarchy_pass = True
+                if role_layout_kind == "ICON_DIALOG_DOMINANT":
+                    acquisition_roles = {
+                        str(acquisition["id"]): _capture_publication_role(acquisition)
+                        for acquisition in artifact["capture"]["acquisitions"]
+                    }
+                    icon_tiles = [
+                        item
+                        for item in transformations
+                        if acquisition_roles[item["acquisition_id"]] == "icon"
+                    ]
+                    dialog_tiles = [
+                        item
+                        for item in transformations
+                        if acquisition_roles[item["acquisition_id"]]
+                        == "parameter_dialog"
+                    ]
+                    role_hierarchy_pass = (
+                        bool(icon_tiles)
+                        and bool(dialog_tiles)
+                        and max(item["tile_rectangle"][2] for item in icon_tiles)
+                        < min(item["tile_rectangle"][2] for item in dialog_tiles)
+                        and all(
+                            item["vertical_alignment"] == "center_in_row"
+                            for item in icon_tiles
+                        )
+                    )
                 review_record = None
                 if "review" in paths:
                     review_path = _owned_path(
@@ -3146,6 +3417,13 @@ def build_production_campaign(
                         },
                     ]
                 )
+                if role_layout_kind == "ICON_DIALOG_DOMINANT":
+                    checks.append(
+                        {
+                            "check": "icon_dialog_visual_hierarchy",
+                            "pass": role_hierarchy_pass,
+                        }
+                    )
                 outputs = [
                     _output_record(
                         publication,
@@ -3731,7 +4009,7 @@ def _required_validation_checks(artifact: Mapping[str, Any]) -> set[str]:
             "review_effective_dpi",
         }
     if "acquisitions" in artifact["capture"]:
-        return {
+        checks = {
             "all_raws_preserved",
             "live_modelica_identities",
             "per_tile_native_dimensions",
@@ -3743,6 +4021,11 @@ def _required_validation_checks(artifact: Mapping[str, Any]) -> set[str]:
             "qualified_target_labels_omitted_when_disabled",
             "grayscale_review",
         }
+        if artifact["capture"]["composition"].get("role_layout", {}).get(
+            "kind"
+        ) == "ICON_DIALOG_DOMINANT":
+            checks.add("icon_dialog_visual_hierarchy")
+        return checks
     return {"raw_preserved", "native_width", "no_upscale_exact_copy"}
 
 

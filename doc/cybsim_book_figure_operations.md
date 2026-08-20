@@ -1,6 +1,6 @@
 # CybSim book figure operations
 
-Status: `PRE10G_RECOVERY_R1_IMPLEMENTED_AND_TECHNICALLY_VALIDATED_AWAITING_AUTHOR_REVIEW_AND_COMMIT`
+Status: `BOUNDED_POST_R1_PROVENANCE_AND_ICON_DIALOG_RECOVERY_IMPLEMENTED_AND_VALIDATED_AWAITING_AUTHOR_REVIEW_AND_COMMIT`
 
 This document defines the reusable operational boundary learned from the
 six-artifact reproducible-figures vertical pilot. It does not execute Book
@@ -79,10 +79,19 @@ Production v1 accepts two backward-compatible OMEdit capture forms:
 Each acquisition has a stable subview ID, typed target roles, one native view,
 navigation, and a Keep-visible contract. Every parameter, configuration, or
 structural dialog is classified explicitly as `CLASS_DEFAULT_DIALOG` or
-`SPECIALIZED_INSTANCE_DIALOG`. A specialized dialog must identify its generic
-declaration class, concrete carrier class, and exact instance path. Unresolved
-author input is represented explicitly and blocks only the affected raw; it
-cannot be silently defaulted.
+`SPECIALIZED_INSTANCE_DIALOG`. An ordinary specialized dialog identifies its
+generic declaration class, concrete versioned carrier class, and exact instance
+path. A historical manual capture may instead declare typed
+`TEMPORARY_UNVERSIONED_CARRIER` provenance when its acquisition carrier was
+temporary, non-versioned, not retained, and cannot be reconstructed. That form
+requires `retained=false`, the known instance name,
+`implementation_authority=GENERIC_CLASS`, the fixed non-reconstruction
+qualification, an exact `CybSim.*` declaration class, and enabled Modelica
+identity verification. It never fabricates a carrier class: the generic live
+class remains implementation authority and its declaration, source path, line,
+and SHA-256 remain mandatory. This narrow exception does not relax ordinary
+carrier or instance-chain verification. Unresolved author input is represented
+explicitly and blocks only the affected raw; it cannot be silently defaulted.
 
 The pilot schema `cybsim-book-figure-campaign-pilot-v0` remains supported by
 `audit`, `build`, `verify`, and `report` as an explicit compatibility path. It
@@ -188,6 +197,28 @@ annotation rectangles, and transformation metadata are recorded. No
 composition step may add, remove, redraw, replace, synthesize, or AI-generate
 semantic GUI content.
 
+Typed compositions may declare `role_layout.kind=ICON_DIALOG_DOMINANT`. This is
+the canonical authoring rule for an Icon view paired with one or more parameter
+dialogs: each icon occupies a compact equal peer cell, every dialog is wider
+and larger than each icon, and same-row one-icon/one-dialog layouts allocate
+approximately 25--35 percent of occupied width to the icon. The renderer
+centers reduced icon tiles vertically within the row and centers every raw
+inside its tile; it never upscales. Unless explicitly overridden, an icon in an
+icon+parameter-dialog publication composite is a compact identifying view and
+should be rendered substantially smaller than the parameter dialog. The dialog
+should dominate the usable area, while the icon remains centered and readable.
+Final-book readability and apparent internal typography/detail scale matter
+more than equal panel dimensions.
+
+`role_layout.kind=EXPLICIT_OVERRIDE` requires a non-empty editorial reason and
+permits another declared grid hierarchy. Existing v1 requests without
+`role_layout` retain their byte-compatible declared-grid behavior. New or
+normalized icon+dialog requests must use `ICON_DIALOG_DOMINANT` unless a
+request-level `EXPLICIT_OVERRIDE` documents the exception. For multiple icons
+plus a dialog, peer icon cells remain equal and compact while the dialog
+occupies a larger row or wider region; the policy does not encode individual
+historical plates as special cases.
+
 For every typed raw, manifest provenance also records the original and
 post-trim content dimensions, exact publication-tile dimensions in pixels and
 inches, applicable minimum native dimensions, and effective width, height, and
@@ -205,6 +236,15 @@ as implementation authority. When
 an acquisition supplies one carrier plus an instance path, the same gate walks
 each component declaration, verifies its declared type, and records the exact
 carrier-to-effective-declaration chain.
+
+For `TEMPORARY_UNVERSIONED_CARRIER`, exact carrier-class and instance-chain
+resolution are intentionally not applicable. The identity gate instead emits
+a typed temporary-instance record bound to the verified generic declaration
+and its current source SHA-256. That record participates in artifact-local
+freshness, source-provenance fingerprints, and structured approval bindings.
+Changes to the typed provenance, generic class/source, raw, request, or outputs
+therefore invalidate the approval normally; the explicitly unavailable carrier
+path does not itself make current preserved evidence stale.
 
 An artifact may carry an `editorial_handoff` list. The durable structured form
 binds each handoff to the artifact ID, chapter/section owner, exact versioned

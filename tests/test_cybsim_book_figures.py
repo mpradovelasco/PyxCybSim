@@ -457,6 +457,46 @@ def _write_bound_review(
     )
 
 
+def _write_typed_capture_context(
+    tmp_path: Path,
+    artifact: dict,
+    *,
+    raw_sizes: dict[str, tuple[int, int]],
+) -> production.ProductionContext:
+    payload = _production_payload()
+    payload["artifacts"] = [artifact]
+    simulation_root = tmp_path / "Simulation"
+    book_root = simulation_root / "cybsim"
+    request_path = book_root / "figures" / "campaigns" / "typed-capture.json"
+    request_path.parent.mkdir(parents=True)
+    request_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    chapter = book_root / "latex" / "chapters" / "chapter_17.tex"
+    chapter.parent.mkdir(parents=True)
+    chapter.write_text("% fixture\n", encoding="utf-8")
+    cybsim_root = tmp_path / "CybSim"
+    source = cybsim_root / "Demo" / "package.mo"
+    source.parent.mkdir(parents=True)
+    source.write_text(
+        "within CybSim;\npackage Demo\n"
+        "  model Carrier\n    Region region;\n  end Carrier;\n"
+        "  model Region\n  end Region;\n"
+        "end Demo;\n",
+        encoding="utf-8",
+    )
+    context = production.create_production_context(
+        request_path,
+        pyx_root=Path(production.__file__).resolve().parents[2],
+        cybsim_root=cybsim_root,
+        simulation_root=simulation_root,
+    )
+    paths = production.derive_artifact_paths(context, context.request["artifacts"][0])
+    for acquisition_id, size in raw_sizes.items():
+        raw = book_root / paths["raws"][acquisition_id]
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", size, "white").save(raw)
+    return context
+
+
 def _production_cli_args(
     context: production.ProductionContext, command: str
 ) -> list[str]:
@@ -855,6 +895,287 @@ def test_multi_raw_capture_plan_is_deterministic_typed_and_tile_sized(
     assert production.sha256_file(dialog_raw) == raw_hashes["effective-dialog"]
     production.build_production_campaign(context)
     assert production.sha256_file(publication) == first_hash
+
+
+def test_icon_dialog_role_layout_is_dominant_centered_and_overridable(
+    tmp_path: Path,
+) -> None:
+    artifact = {
+        "id": "icon-dialog",
+        "kind": "omedit_capture",
+        "objective": "Render a compact icon beside a dominant parameter dialog.",
+        "target": {
+            "chapter": "latex/chapters/chapter_17.tex",
+            "label": "fig:icon-dialog",
+        },
+        "capture": {
+            "acquisitions": [
+                {
+                    "id": "icon",
+                    "targets": [{"role": "class", "path": "CybSim.Demo.Region"}],
+                    "view": "Icon",
+                    "navigation": ["Open Region icon."],
+                    "keep_visible": ["Complete icon."],
+                },
+                {
+                    "id": "dialog",
+                    "targets": [
+                        {"role": "declaration_class", "path": "CybSim.Demo.Region"},
+                        {"role": "carrier_class", "path": "CybSim.Demo.Carrier"},
+                        {"role": "instance", "path": "region"},
+                    ],
+                    "view": "Parameter Dialog",
+                    "dialog_context": "SPECIALIZED_INSTANCE_DIALOG",
+                    "navigation": ["Open Carrier.region parameters."],
+                    "keep_visible": ["Effective parameter surface."],
+                },
+            ],
+            "composition": {
+                "layout": "grid",
+                "columns": 3,
+                "panels": [
+                    {
+                        "acquisition_id": "icon",
+                        "row": 1,
+                        "column": 1,
+                        "column_span": 1,
+                        "aspect_ratio": 1.0,
+                    },
+                    {
+                        "acquisition_id": "dialog",
+                        "row": 1,
+                        "column": 2,
+                        "column_span": 2,
+                        "aspect_ratio": 1.5,
+                    },
+                ],
+                "role_layout": {"kind": "ICON_DIALOG_DOMINANT"},
+                "verify_modelica_identities": True,
+            },
+        },
+    }
+    context = _write_typed_capture_context(
+        tmp_path,
+        artifact,
+        raw_sizes={"icon": (900, 900), "dialog": (1800, 1200)},
+    )
+    first = production.build_production_campaign(context)
+    record = first["artifacts"][0]
+    panels = {
+        item["acquisition_id"]: item
+        for item in record["capture_provenance"]["publication_derivative"][
+            "transformation"
+        ]["panels"]
+    }
+    icon = panels["icon"]
+    dialog = panels["dialog"]
+    assert dialog["tile_rectangle"][2] > icon["tile_rectangle"][2]
+    assert icon["vertical_alignment"] == "center_in_row"
+    assert dialog["vertical_alignment"] == "center_in_row"
+    assert (
+        2 * icon["tile_rectangle"][1] + icon["tile_rectangle"][3]
+        == 2 * dialog["tile_rectangle"][1] + dialog["tile_rectangle"][3]
+    )
+    assert all(not item["upscaled"] for item in panels.values())
+    dialog_raw = next(
+        item
+        for item in record["capture_provenance"]["raws"]
+        if item["acquisition_id"] == "dialog"
+    )
+    assert dialog_raw["effective_dpi"] >= dialog_raw["minimum_effective_dpi"]
+    assert next(
+        item
+        for item in record["validation_results"]
+        if item["check"] == "icon_dialog_visual_hierarchy"
+    )["pass"]
+    publication = context.book_root / record["paths"]["publication"]
+    first_hash = production.sha256_file(publication)
+    production.build_production_campaign(context)
+    assert production.sha256_file(publication) == first_hash
+
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    composition = payload["artifacts"][0]["capture"]["composition"]
+    composition["columns"] = 2
+    composition["panels"][1]["column"] = 2
+    composition["panels"][1]["column_span"] = 1
+    composition["role_layout"] = {
+        "kind": "EXPLICIT_OVERRIDE",
+        "reason": "The icon is intentionally information-dense in this editorial use.",
+    }
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    overridden = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    assert overridden.request["artifacts"][0]["capture"]["composition"][
+        "role_layout"
+    ]["kind"] == "EXPLICIT_OVERRIDE"
+    overridden_record = production.build_production_campaign(overridden)["artifacts"][0]
+    overridden_panels = {
+        item["acquisition_id"]: item
+        for item in overridden_record["capture_provenance"]["publication_derivative"][
+            "transformation"
+        ]["panels"]
+    }
+    assert overridden_panels["icon"]["tile_rectangle"][2] == overridden_panels[
+        "dialog"
+    ]["tile_rectangle"][2]
+    assert overridden_panels["icon"]["vertical_alignment"] == "declared"
+
+
+def test_icon_dialog_dominant_policy_rejects_equal_weight_but_supports_peer_icons(
+    tmp_path: Path,
+) -> None:
+    payload = _production_payload()
+    artifact = {
+        "id": "multi-icon-dialog",
+        "kind": "omedit_capture",
+        "objective": "Group peer icons above a dominant dialog.",
+        "target": {
+            "chapter": "latex/chapters/chapter_17.tex",
+            "label": "fig:multi-icon-dialog",
+        },
+        "capture": {
+            "acquisitions": [
+                {
+                    "id": "icon-a",
+                    "targets": [{"role": "class", "path": "CybSim.Demo.Region"}],
+                    "view": "Icon",
+                    "navigation": ["Open icon A."],
+                    "keep_visible": ["Icon A."],
+                },
+                {
+                    "id": "icon-b",
+                    "targets": [{"role": "class", "path": "CybSim.Demo.Region"}],
+                    "view": "Icon View",
+                    "navigation": ["Open icon B."],
+                    "keep_visible": ["Icon B."],
+                },
+                {
+                    "id": "dialog",
+                    "targets": [
+                        {"role": "declaration_class", "path": "CybSim.Demo.Region"},
+                        {"role": "carrier_class", "path": "CybSim.Demo.Carrier"},
+                        {"role": "instance", "path": "region"},
+                    ],
+                    "view": "Parameter Dialog",
+                    "dialog_context": "SPECIALIZED_INSTANCE_DIALOG",
+                    "navigation": ["Open dialog."],
+                    "keep_visible": ["Dialog."],
+                },
+            ],
+            "composition": {
+                "layout": "grid",
+                "columns": 4,
+                "panels": [
+                    {
+                        "acquisition_id": "icon-a",
+                        "row": 1,
+                        "column": 1,
+                        "column_span": 1,
+                        "aspect_ratio": 1.0,
+                    },
+                    {
+                        "acquisition_id": "icon-b",
+                        "row": 1,
+                        "column": 2,
+                        "column_span": 1,
+                        "aspect_ratio": 1.0,
+                    },
+                    {
+                        "acquisition_id": "dialog",
+                        "row": 2,
+                        "column": 1,
+                        "column_span": 4,
+                        "aspect_ratio": 1.5,
+                    },
+                ],
+                "role_layout": {"kind": "ICON_DIALOG_DOMINANT"},
+            },
+        },
+    }
+    payload["artifacts"] = [artifact]
+    request = tmp_path / "request.json"
+    request.write_text(json.dumps(payload), encoding="utf-8")
+    normalized = production.load_figure_request(request)
+    assert normalized["artifacts"][0]["capture"]["composition"]["role_layout"] == {
+        "kind": "ICON_DIALOG_DOMINANT"
+    }
+
+    artifact["capture"]["composition"]["columns"] = 2
+    artifact["capture"]["composition"]["panels"] = [
+        {
+            "acquisition_id": "icon-a",
+            "row": 1,
+            "column": 1,
+            "column_span": 1,
+            "aspect_ratio": 1.0,
+        },
+        {
+            "acquisition_id": "icon-b",
+            "row": 2,
+            "column": 1,
+            "column_span": 1,
+            "aspect_ratio": 1.0,
+        },
+        {
+            "acquisition_id": "dialog",
+            "row": 3,
+            "column": 1,
+            "column_span": 1,
+            "aspect_ratio": 1.5,
+        },
+    ]
+    request.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="dialog to be wider"):
+        production.load_figure_request(request)
+
+
+def test_icon_only_composition_keeps_declared_vertical_geometry(tmp_path: Path) -> None:
+    artifact = {
+        "id": "icon-only",
+        "kind": "omedit_capture",
+        "objective": "Preserve an unrelated icon-only composition.",
+        "target": {
+            "chapter": "latex/chapters/chapter_17.tex",
+            "label": "fig:icon-only",
+        },
+        "capture": {
+            "acquisitions": [
+                {
+                    "id": "icon",
+                    "targets": [{"role": "class", "path": "CybSim.Demo.Region"}],
+                    "view": "Icon",
+                    "navigation": ["Open icon."],
+                    "keep_visible": ["Complete icon."],
+                }
+            ],
+            "composition": {
+                "layout": "grid",
+                "columns": 1,
+                "panels": [
+                    {
+                        "acquisition_id": "icon",
+                        "row": 1,
+                        "column": 1,
+                        "column_span": 1,
+                        "aspect_ratio": 1.0,
+                    }
+                ],
+            },
+        },
+    }
+    context = _write_typed_capture_context(
+        tmp_path, artifact, raw_sizes={"icon": (900, 900)}
+    )
+    record = production.build_production_campaign(context)["artifacts"][0]
+    panel = record["capture_provenance"]["publication_derivative"]["transformation"][
+        "panels"
+    ][0]
+    assert panel["vertical_alignment"] == "declared"
+    assert panel["tile_rectangle"][1] == 0
 
 
 def test_annotated_plate_centers_rows_trims_chrome_and_writes_grayscale_review(
@@ -1397,6 +1718,249 @@ def test_multi_raw_dialogs_require_explicit_context_and_typed_owner(tmp_path: Pa
     request.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(production.FigureRequestError, match="carrier_class and instance"):
         production.load_figure_request(request)
+
+
+def test_temporary_unversioned_carrier_is_source_bound_and_approvable(
+    tmp_path: Path,
+) -> None:
+    artifact = {
+        "id": "temporary-dialog",
+        "kind": "omedit_capture",
+        "objective": "Preserve a dialog acquired through a non-retained temporary carrier.",
+        "target": {
+            "chapter": "latex/chapters/chapter_17.tex",
+            "label": "fig:temporary-dialog",
+        },
+        "capture": {
+            "acquisitions": [
+                {
+                    "id": "dialog",
+                    "targets": [
+                        {"role": "declaration_class", "path": "CybSim.Demo.Region"},
+                        {"role": "instance", "path": "ves"},
+                    ],
+                    "view": "Parameter Dialog",
+                    "dialog_context": "SPECIALIZED_INSTANCE_DIALOG",
+                    "carrier_provenance": {
+                        "kind": "TEMPORARY_UNVERSIONED_CARRIER",
+                        "retained": False,
+                        "instance_name": "ves",
+                        "implementation_authority": "GENERIC_CLASS",
+                        "qualification": "CARRIER_IDENTITY_CANNOT_BE_RECONSTRUCTED",
+                    },
+                    "navigation": ["Open the preserved temporary-instance dialog."],
+                    "keep_visible": ["Generic class and instance name."],
+                }
+            ],
+            "composition": {
+                "layout": "grid",
+                "columns": 1,
+                "panels": [
+                    {
+                        "acquisition_id": "dialog",
+                        "row": 1,
+                        "column": 1,
+                        "column_span": 1,
+                        "aspect_ratio": 1.5,
+                    }
+                ],
+                "grayscale_review": True,
+                "verify_modelica_identities": True,
+            },
+        },
+    }
+    context = _write_typed_capture_context(
+        tmp_path, artifact, raw_sizes={"dialog": (1800, 1200)}
+    )
+    manifest = production.build_production_campaign(context)
+    record = manifest["artifacts"][0]
+    identities = record["capture_provenance"]["modelica_identity_verification"]
+    assert record["validation"] == "pass"
+    assert len(identities) == 2
+    temporary = next(item for item in identities if item["target_role"] == "instance")
+    assert temporary["carrier_provenance"] == {
+        "kind": "TEMPORARY_UNVERSIONED_CARRIER",
+        "retained": False,
+        "instance_name": "ves",
+        "implementation_authority": "GENERIC_CLASS",
+        "qualification": "CARRIER_IDENTITY_CANNOT_BE_RECONSTRUCTED",
+    }
+    assert temporary["implementation_authority_path"] == "CybSim.Demo.Region"
+    assert temporary["source_sha256"] == production.sha256_file(
+        context.cybsim_root / "Demo" / "package.mo"
+    )
+    _write_bound_review(context, manifest)
+    approved = production.audit_production_campaign(context)
+    approved_record = approved["artifacts"][0]
+    assert approved_record["source_provenance_complete"] is True
+    assert approved_record["review_binding_status"] == "matching"
+    assert approved_record["disposition"] == "PRE10G_CURRENT_APPROVED"
+
+    source = context.cybsim_root / "Demo" / "package.mo"
+    source.write_text(source.read_text(encoding="utf-8") + "// changed\n", encoding="utf-8")
+    changed = production.audit_production_campaign(context)["artifacts"][0]
+    assert changed["review_binding_status"] == "mismatch"
+    assert changed["disposition"] == "GENUINELY_STALE"
+
+
+def test_temporary_carrier_contract_rejects_untyped_or_evasive_inputs(
+    tmp_path: Path,
+) -> None:
+    payload = _production_payload()
+    acquisition = {
+        "id": "dialog",
+        "targets": [
+            {"role": "declaration_class", "path": "CybSim.Demo.Region"},
+            {"role": "instance", "path": "ves"},
+        ],
+        "view": "Parameter Dialog",
+        "dialog_context": "SPECIALIZED_INSTANCE_DIALOG",
+        "navigation": ["Open dialog."],
+        "keep_visible": ["Configuration."],
+    }
+    payload["artifacts"] = [
+        {
+            "id": "dialog",
+            "kind": "omedit_capture",
+            "objective": "Validate provenance failures.",
+            "target": {
+                "chapter": "latex/chapters/chapter_17.tex",
+                "label": "fig:dialog",
+            },
+            "capture": {
+                "acquisitions": [acquisition],
+                "composition": {
+                    "layout": "grid",
+                    "columns": 1,
+                    "panels": [
+                        {
+                            "acquisition_id": "dialog",
+                            "row": 1,
+                            "column": 1,
+                            "column_span": 1,
+                            "aspect_ratio": 1.5,
+                        }
+                    ],
+                    "verify_modelica_identities": True,
+                },
+            },
+        }
+    ]
+    request = tmp_path / "request.json"
+    request.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="carrier_class and instance"):
+        production.load_figure_request(request)
+
+    acquisition["carrier_provenance"] = "temporary"
+    request.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="must be an object"):
+        production.load_figure_request(request)
+
+    acquisition["carrier_provenance"] = {
+        "kind": "TEMPORARY_UNVERSIONED_CARRIER",
+        "retained": False,
+        "instance_name": "ves",
+        "implementation_authority": "GENERIC_CLASS",
+        "qualification": "CARRIER_IDENTITY_CANNOT_BE_RECONSTRUCTED",
+    }
+    acquisition["targets"] = [{"role": "instance", "path": "ves"}]
+    request.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="declaration_class"):
+        production.load_figure_request(request)
+
+    acquisition["targets"] = [
+        {"role": "declaration_class", "path": "CybSim.Demo.Region"},
+        {"role": "instance", "path": "ves"},
+    ]
+    acquisition["carrier_provenance"]["retained"] = True
+    request.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="retained must be false"):
+        production.load_figure_request(request)
+
+    acquisition["carrier_provenance"]["retained"] = False
+    payload["artifacts"][0]["capture"]["composition"][
+        "verify_modelica_identities"
+    ] = False
+    request.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="must be true"):
+        production.load_figure_request(request)
+
+    payload["artifacts"][0]["capture"]["composition"][
+        "verify_modelica_identities"
+    ] = True
+    acquisition["targets"].insert(
+        1, {"role": "carrier_class", "path": "CybSim.Does.Not.Exist"}
+    )
+    request.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="must not declare carrier_class"):
+        production.load_figure_request(request)
+
+
+def test_versioned_carrier_still_requires_exact_live_identity(tmp_path: Path) -> None:
+    artifact = {
+        "id": "versioned-dialog",
+        "kind": "omedit_capture",
+        "objective": "Verify an ordinary versioned carrier.",
+        "target": {
+            "chapter": "latex/chapters/chapter_17.tex",
+            "label": "fig:versioned-dialog",
+        },
+        "capture": {
+            "acquisitions": [
+                {
+                    "id": "dialog",
+                    "targets": [
+                        {"role": "declaration_class", "path": "CybSim.Demo.Region"},
+                        {"role": "carrier_class", "path": "CybSim.Demo.Carrier"},
+                        {"role": "instance", "path": "region"},
+                    ],
+                    "view": "Parameter Dialog",
+                    "dialog_context": "SPECIALIZED_INSTANCE_DIALOG",
+                    "carrier_provenance": {
+                        "kind": "VERSIONED_MODELICA_CARRIER",
+                        "retained": True,
+                    },
+                    "navigation": ["Open Carrier.region."],
+                    "keep_visible": ["Effective instance."],
+                }
+            ],
+            "composition": {
+                "layout": "grid",
+                "columns": 1,
+                "panels": [
+                    {
+                        "acquisition_id": "dialog",
+                        "row": 1,
+                        "column": 1,
+                        "column_span": 1,
+                        "aspect_ratio": 1.5,
+                    }
+                ],
+                "verify_modelica_identities": True,
+            },
+        },
+    }
+    context = _write_typed_capture_context(
+        tmp_path, artifact, raw_sizes={"dialog": (1800, 1200)}
+    )
+    assert production.build_production_campaign(context)["artifacts"][0][
+        "validation"
+    ] == "pass"
+
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    targets = payload["artifacts"][0]["capture"]["acquisitions"][0]["targets"]
+    next(item for item in targets if item["role"] == "carrier_class")["path"] = (
+        "CybSim.Does.Not.Exist"
+    )
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    invalid_context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    with pytest.raises(production.FigureRequestError, match="Could not resolve live CybSim source"):
+        production.build_production_campaign(invalid_context)
 
 
 def test_production_build_preserves_raw_and_is_deterministic(tmp_path: Path) -> None:

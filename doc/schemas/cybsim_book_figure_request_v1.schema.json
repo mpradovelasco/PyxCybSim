@@ -78,6 +78,37 @@
         }
       ]
     },
+    "carrierProvenance": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "retained"],
+          "properties": {
+            "kind": {"const": "VERSIONED_MODELICA_CARRIER"},
+            "retained": {"const": true}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "retained",
+            "instance_name",
+            "implementation_authority",
+            "qualification"
+          ],
+          "properties": {
+            "kind": {"const": "TEMPORARY_UNVERSIONED_CARRIER"},
+            "retained": {"const": false},
+            "instance_name": {"type": "string", "pattern": "^[A-Za-z_]\\w*$"},
+            "implementation_authority": {"const": "GENERIC_CLASS"},
+            "qualification": {"const": "CARRIER_IDENTITY_CANNOT_BE_RECONSTRUCTED"}
+          }
+        }
+      ]
+    },
     "captureAcquisition": {
       "type": "object",
       "additionalProperties": false,
@@ -91,6 +122,7 @@
         },
         "view": {"type": "string", "minLength": 1},
         "dialog_context": {"enum": ["CLASS_DEFAULT_DIALOG", "SPECIALIZED_INSTANCE_DIALOG"]},
+        "carrier_provenance": {"$ref": "#/$defs/carrierProvenance"},
         "navigation": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
         "keep_visible": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
       }
@@ -122,6 +154,27 @@
         }
       }
     },
+    "roleLayout": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {"const": "ICON_DIALOG_DOMINANT"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "reason"],
+          "properties": {
+            "kind": {"const": "EXPLICIT_OVERRIDE"},
+            "reason": {"type": "string", "minLength": 1}
+          }
+        }
+      ]
+    },
     "captureComposition": {
       "type": "object",
       "additionalProperties": false,
@@ -138,6 +191,7 @@
           "type": "array",
           "items": {"$ref": "#/$defs/compositionGroup"}
         },
+        "role_layout": {"$ref": "#/$defs/roleLayout"},
         "add_target_labels": {"type": "boolean", "default": true},
         "render_annotations": {"type": "boolean", "default": false},
         "row_alignment": {

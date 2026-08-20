@@ -69,6 +69,24 @@ requirements. Never upscale a deficient capture.
 - Prefer vector publication output for scientific plots.
 - Require raster captures to retain at least 300 effective dpi at actual LaTeX width.
 - Treat all profiles as defaults, not universal immutable rules.
+- For new or normalized Icon-view plus parameter-dialog composites, declare the
+  canonical `ICON_DIALOG_DOMINANT` role layout unless the request carries an
+  explicit justified override. The dialog must dominate usable area; icons are
+  compact identifying views, centered horizontally and vertically, and are not
+  enlarged to fill whitespace. Balance apparent internal typography/detail,
+  not raw pixel dimensions. Group peer icons in equal compact cells beside or
+  above the larger dialog.
+
+# Manual acquisition provenance
+
+An ordinary specialized-instance dialog must retain exact generic declaration,
+versioned carrier, and effective instance identities. A preserved historical
+capture may use typed `TEMPORARY_UNVERSIONED_CARRIER` provenance only when the
+carrier was non-versioned, is not retained, and cannot be reconstructed. Never
+invent a carrier path. Keep the exact live generic class as implementation
+authority, verify and hash its source, record the known instance name and fixed
+non-reconstruction qualification, and leave ordinary Modelica identity checks
+unchanged.
 
 # Scientific plots
 

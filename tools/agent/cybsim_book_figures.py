@@ -129,8 +129,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--execution-phase",
         help=(
-            "Explicit production-v1 execution/audit phase. Required to build a "
-            "deferred scientific artifact and to accept its bound execution evidence."
+            "Explicit production-v1 execution/audit phase. Required by phase-aware "
+            "manual, scientific, and book-native artifacts and by deferred scientific "
+            "execution evidence."
         ),
     )
     parser.add_argument("--mat", help="Existing OpenModelica MAT result; build simulates when omitted.")

@@ -775,6 +775,15 @@ y `report`. Las gráficas con runtime real se componen con
 con `latex-operational-local.prompt.md`. Frescura, validación técnica y revisión
 del autor permanecen estados independientes.
 
+Una campaña genérica declara `phase_order` y, por artefacto, fase y lane. La
+lane manual exige raws OMEdit pero no evidencia científica; la científica
+exige runtime/datos pero no raws; la `book_native` enlaza una fuente versionada
+con una derivación determinista sin fingir ninguno de los otros dos tipos.
+`--execution-phase` autoriza la fase activa, conserva aprobaciones exactas de
+fases anteriores y mantiene como propuestas las posteriores. Las campañas
+históricas Phase 10G conservan sin migración sus etiquetas y resúmenes
+`PRE10G_*`/`PHASE10G_*`.
+
 El backlog Phase 10G se importa para prepopular un paquete compacto de
 decisiones no resueltas. No se pide al autor rellenar 54 esquemas completos y
 no se considera ejecutable hasta aplicar decisiones, emitir una petición v1 y

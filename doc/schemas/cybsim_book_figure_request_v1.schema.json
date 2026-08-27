@@ -10,13 +10,46 @@
     "campaign_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
     "book_layout": {"const": "cybsim_6x9", "default": "cybsim_6x9"},
     "description": {"type": "string", "minLength": 1},
+    "phase_order": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}
+    },
     "artifacts": {
       "type": "array",
       "minItems": 1,
-      "items": {"oneOf": [{"$ref": "#/$defs/omeditCapture"}, {"$ref": "#/$defs/scientificPlot"}]}
+      "items": {
+        "oneOf": [
+          {"$ref": "#/$defs/omeditCapture"},
+          {"$ref": "#/$defs/scientificPlot"},
+          {"$ref": "#/$defs/bookNative"}
+        ]
+      }
     }
   },
+  "allOf": [
+    {
+      "if": {"required": ["phase_order"]},
+      "then": {
+        "properties": {
+          "artifacts": {
+            "items": {"required": ["roadmap"]}
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
+    "roadmap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase", "lane"],
+      "properties": {
+        "phase": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "lane": {"enum": ["manual", "scientific", "book_native"]}
+      }
+    },
     "target": {
       "type": "object",
       "additionalProperties": false,
@@ -401,6 +434,12 @@
             "target": {"$ref": "#/$defs/target"},
             "layout_profile": {"enum": ["source_context", "modelica_diagram", "library_browser", "single_icon"]},
             "layout": {"$ref": "#/$defs/layout"},
+            "roadmap": {
+              "allOf": [
+                {"$ref": "#/$defs/roadmap"},
+                {"properties": {"lane": {"const": "manual"}}}
+              ]
+            },
             "editorial_handoff": {
               "type": "array",
               "minItems": 1,
@@ -432,6 +471,12 @@
         "target": {"$ref": "#/$defs/target"},
         "layout_profile": {"enum": ["scientific_standard", "scientific_compact"]},
         "layout": {"$ref": "#/$defs/layout"},
+        "roadmap": {
+          "allOf": [
+            {"$ref": "#/$defs/roadmap"},
+            {"properties": {"lane": {"const": "scientific"}}}
+          ]
+        },
         "editorial_handoff": {
           "type": "array",
           "minItems": 1,
@@ -481,6 +526,62 @@
             "time_unit": {"type": "string", "minLength": 1},
             "time_scale": {"enum": ["linear", "log"], "default": "linear"},
             "title": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    },
+    "bookNative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "objective", "target", "roadmap", "production"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "kind": {"const": "book_native"},
+        "objective": {"type": "string", "minLength": 1},
+        "target": {"$ref": "#/$defs/target"},
+        "layout_profile": {"const": "book_native_standard"},
+        "layout": {"$ref": "#/$defs/layout"},
+        "roadmap": {
+          "allOf": [
+            {"$ref": "#/$defs/roadmap"},
+            {"properties": {"lane": {"const": "book_native"}}}
+          ]
+        },
+        "editorial_handoff": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "oneOf": [
+              {"type": "string", "minLength": 1},
+              {"$ref": "#/$defs/editorialHandoff"}
+            ]
+          }
+        },
+        "production": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "source", "publication_format", "checks"],
+          "properties": {
+            "method": {"const": "exact_copy"},
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["repository", "path"],
+              "properties": {
+                "repository": {"enum": ["simulation", "cybsim", "pyxcybsim"]},
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^(?![/\\\\]|[A-Za-z]:)(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)).+$"
+                }
+              }
+            },
+            "publication_format": {"enum": ["pdf", "png", "svg"]},
+            "checks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"type": "string", "minLength": 1}
+            }
           }
         }
       }

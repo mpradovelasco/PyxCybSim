@@ -1,0 +1,85 @@
+{
+  "schema_version": "cybsim-book-figure-request-v1",
+  "campaign_id": "phase-aware-example",
+  "book_layout": "cybsim_6x9",
+  "description": "Generic preparation, manual, scientific and book-native figure campaign.",
+  "phase_order": ["campaign-p", "campaign-m", "campaign-s", "campaign-i"],
+  "artifacts": [
+    {
+      "id": "architecture-capture",
+      "kind": "omedit_capture",
+      "objective": "Preserve a manual OMEdit architecture view without requiring scientific runtime evidence.",
+      "target": {
+        "chapter": "latex/chapters/chapter_example.tex",
+        "label": "fig:architecture-capture"
+      },
+      "roadmap": {"phase": "campaign-m", "lane": "manual"},
+      "capture": {
+        "targets": ["CybSim.Demo.Model"],
+        "view": "Diagram",
+        "navigation": ["Open the declared model in Diagram View."],
+        "keep_visible": ["Model identity, complete topology and connector paths."]
+      }
+    },
+    {
+      "id": "dynamic-response",
+      "kind": "scientific_plot",
+      "objective": "Render a runtime-bound response without requiring a manual raw.",
+      "target": {
+        "chapter": "latex/chapters/chapter_example.tex",
+        "label": "fig:dynamic-response"
+      },
+      "roadmap": {"phase": "campaign-s", "lane": "scientific"},
+      "source": {
+        "model_class": "CybSim.Demo.Model",
+        "source_paths": ["Demo/package.mo"]
+      },
+      "execution": {
+        "timing": "deferred",
+        "phase": "campaign-s",
+        "runtime_source": {"kind": "live_model"},
+        "simulation_authority": "model_annotations",
+        "result_resolution": {"mode": "declared_series_results"},
+        "scientific_validation": {
+          "invariants": ["Time is strictly increasing after normalization."]
+        },
+        "unresolved_author_decisions": []
+      },
+      "series": [
+        {
+          "id": "concentration",
+          "result": "region.c[1]",
+          "label": "Regional concentration",
+          "display_unit": "ug/L"
+        }
+      ],
+      "plot": {
+        "layout": "single_axis",
+        "time_label": "Time",
+        "time_unit": "min"
+      }
+    },
+    {
+      "id": "source-derived-context",
+      "kind": "book_native",
+      "objective": "Reuse one versioned source-derived raster with exact-copy provenance.",
+      "target": {
+        "chapter": "latex/chapters/chapter_example.tex",
+        "label": "fig:source-derived-context"
+      },
+      "roadmap": {"phase": "campaign-i", "lane": "book_native"},
+      "production": {
+        "method": "exact_copy",
+        "source": {
+          "repository": "pyxcybsim",
+          "path": "experiments/VdStudy/images/Figure2Straube.png"
+        },
+        "publication_format": "png",
+        "checks": [
+          "The versioned source remains byte-identical.",
+          "The publication derivative is an exact byte copy."
+        ]
+      }
+    }
+  ]
+}

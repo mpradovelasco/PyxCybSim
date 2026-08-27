@@ -32,12 +32,13 @@ REVIEW_SCHEMA_VERSION = "cybsim-book-figure-review-v1"
 EXECUTION_EVIDENCE_SCHEMA_VERSION = "cybsim-book-figure-execution-evidence-v1"
 PRODUCTION_RENDERER_CONTRACT_VERSION = "cybsim-book-figure-renderer-v1"
 SCIENTIFIC_RENDERER_CONTRACT_VERSION = "cybsim-book-scientific-renderer-v2"
+BOOK_NATIVE_RENDERER_CONTRACT_VERSION = "cybsim-book-source-derived-renderer-v1"
 
-REQUEST_KINDS = frozenset({"scientific_plot", "omedit_capture"})
+REQUEST_KINDS = frozenset({"scientific_plot", "omedit_capture", "book_native"})
 REVIEW_VALUES = frozenset({"author_review_required", "approved", "rejected"})
 FRESHNESS_VALUES = frozenset({"current", "stale", "missing"})
 VALIDATION_VALUES = frozenset({"pass", "invalid", "not_run"})
-CAMPAIGN_DISPOSITIONS = frozenset(
+LEGACY_CAMPAIGN_DISPOSITIONS = frozenset(
     {
         "PRE10G_CURRENT_APPROVED",
         "PHASE10G_EXECUTION_READY",
@@ -51,7 +52,18 @@ CAMPAIGN_DISPOSITIONS = frozenset(
         "INVALID",
     }
 )
-
+GENERIC_CAMPAIGN_DISPOSITIONS = frozenset(
+    {
+        "DECLARED_OR_PROPOSED",
+        "READY_FOR_AUTHORIZED_PHASE",
+        "EXECUTED_OR_PRODUCED_AND_VALIDATED",
+        "CURRENT_APPROVED",
+        "GENUINELY_STALE",
+        "MISSING_REQUIRED_INPUT",
+        "MISSING_REQUIRED_OUTPUT",
+        "INVALID",
+    }
+)
 BOOK_LAYOUTS: dict[str, dict[str, float]] = {
     "cybsim_6x9": {
         "latex_text_width_pt": 342.56021,
@@ -93,6 +105,14 @@ LAYOUT_PROFILES: dict[str, dict[str, Any]] = {
         "kind": "omedit_capture",
         "width_fraction": 0.30,
         "editorial_rule": "Compact individual icon; override when context requires it.",
+    },
+    "book_native_standard": {
+        "kind": "book_native",
+        "width_fraction": 1.0,
+        "editorial_rule": (
+            "Use an exact, versioned source-derived artifact; do not represent it "
+            "as an OMEdit raw or scientific runtime result."
+        ),
     },
 }
 
@@ -315,10 +335,112 @@ def _validate_target(value: Any, *, label: str) -> dict[str, str]:
     return {"chapter": chapter, "label": figure_label}
 
 
+def _validate_phase_order(value: Any, *, label: str = "phase_order") -> list[str]:
+    if not isinstance(value, list) or len(value) < 2:
+        raise FigureRequestError(f"{label} must contain at least two roadmap phases")
+    phases = [
+        _validate_slug(item, label=f"{label}[{index}]")
+        for index, item in enumerate(value)
+    ]
+    if len(phases) != len(set(phases)):
+        raise FigureRequestError(f"{label} must not contain duplicate phases")
+    return phases
+
+
+def _validate_roadmap(
+    value: Any,
+    *,
+    artifact_kind: str,
+    phase_order: Sequence[str],
+    label: str,
+) -> dict[str, str]:
+    roadmap = _require_mapping(value, label=label)
+    _reject_unknown(roadmap, {"phase", "lane"}, label=label)
+    phase = _validate_slug(roadmap.get("phase"), label=f"{label}.phase")
+    if phase not in phase_order:
+        raise FigureRequestError(f"{label}.phase {phase!r} is absent from phase_order")
+    lane = _require_nonempty_string(roadmap.get("lane"), label=f"{label}.lane")
+    expected_lane = {
+        "omedit_capture": "manual",
+        "scientific_plot": "scientific",
+        "book_native": "book_native",
+    }[artifact_kind]
+    if lane != expected_lane:
+        raise FigureRequestError(
+            f"{label}.lane must be {expected_lane!r} for {artifact_kind!r}"
+        )
+    return {"phase": phase, "lane": lane}
+
+
+def _phase_relation(
+    phase_order: Sequence[str], *, active_phase: str, artifact_phase: str
+) -> str:
+    try:
+        active_index = phase_order.index(active_phase)
+        artifact_index = phase_order.index(artifact_phase)
+    except ValueError as exc:
+        raise FigureRequestError(
+            "active and artifact phases must both be declared in phase_order"
+        ) from exc
+    if active_index < artifact_index:
+        return "future"
+    if active_index > artifact_index:
+        return "prior"
+    return "active"
+
+
+def _validate_book_native(value: Any, *, label: str) -> dict[str, Any]:
+    production = _require_mapping(value, label=label)
+    _reject_unknown(
+        production,
+        {"method", "source", "publication_format", "checks"},
+        label=label,
+    )
+    if production.get("method") != "exact_copy":
+        raise FigureRequestError(f"{label}.method must be 'exact_copy'")
+    source = _require_mapping(production.get("source"), label=f"{label}.source")
+    _reject_unknown(source, {"repository", "path"}, label=f"{label}.source")
+    repository = source.get("repository")
+    if repository not in {"simulation", "cybsim", "pyxcybsim"}:
+        raise FigureRequestError(
+            f"{label}.source.repository must be simulation, cybsim or pyxcybsim"
+        )
+    source_path = _validate_relative_path(
+        source.get("path"), label=f"{label}.source.path"
+    )
+    publication_format = _require_nonempty_string(
+        production.get("publication_format"),
+        label=f"{label}.publication_format",
+    ).lower()
+    if publication_format not in {"pdf", "png", "svg"}:
+        raise FigureRequestError(
+            f"{label}.publication_format must be pdf, png or svg"
+        )
+    if PurePosixPath(source_path).suffix.lower() != f".{publication_format}":
+        raise FigureRequestError(
+            f"{label}.source.path extension must match publication_format"
+        )
+    checks = production.get("checks")
+    if not isinstance(checks, list) or not checks:
+        raise FigureRequestError(f"{label}.checks must be a non-empty list")
+    normalized_checks = [
+        _require_nonempty_string(item, label=f"{label}.checks[{index}]")
+        for index, item in enumerate(checks)
+    ]
+    return {
+        "method": "exact_copy",
+        "source": {"repository": str(repository), "path": source_path},
+        "publication_format": publication_format,
+        "checks": normalized_checks,
+    }
+
+
 def _default_profile(artifact: Mapping[str, Any]) -> str:
     if artifact["kind"] == "scientific_plot":
         plot = artifact.get("plot", {})
         return "scientific_compact" if plot.get("layout") == "dual_y" else "scientific_standard"
+    if artifact["kind"] == "book_native":
+        return "book_native_standard"
     capture = artifact["capture"]
     if "acquisitions" in capture:
         acquisitions = capture["acquisitions"]
@@ -1240,7 +1362,14 @@ def load_figure_request(path: str | os.PathLike[str]) -> dict[str, Any]:
     _walk_for_banned_keys(request)
     _reject_unknown(
         request,
-        {"schema_version", "campaign_id", "book_layout", "description", "artifacts"},
+        {
+            "schema_version",
+            "campaign_id",
+            "book_layout",
+            "description",
+            "phase_order",
+            "artifacts",
+        },
         label="request",
     )
     if request.get("schema_version") != REQUEST_SCHEMA_VERSION:
@@ -1256,6 +1385,13 @@ def load_figure_request(path: str | os.PathLike[str]) -> dict[str, Any]:
         request["description"] = _require_nonempty_string(
             request["description"], label="description"
         )
+    phase_order = (
+        _validate_phase_order(request["phase_order"])
+        if "phase_order" in request
+        else None
+    )
+    if phase_order is not None:
+        request["phase_order"] = phase_order
     artifacts = request.get("artifacts")
     if not isinstance(artifacts, list) or not artifacts:
         raise FigureRequestError("artifacts must be a non-empty list")
@@ -1278,6 +1414,8 @@ def load_figure_request(path: str | os.PathLike[str]) -> dict[str, Any]:
                 "series",
                 "plot",
                 "execution",
+                "roadmap",
+                "production",
                 "editorial_handoff",
             },
             label=label,
@@ -1296,21 +1434,62 @@ def load_figure_request(path: str | os.PathLike[str]) -> dict[str, Any]:
             ),
             "target": _validate_target(artifact.get("target"), label=f"{label}.target"),
         }
+        if phase_order is None and "roadmap" in artifact:
+            raise FigureRequestError(
+                f"{label}.roadmap requires a request-level phase_order"
+            )
+        if phase_order is not None:
+            if "roadmap" not in artifact:
+                raise FigureRequestError(
+                    f"{label}.roadmap is required when phase_order is declared"
+                )
+            item["roadmap"] = _validate_roadmap(
+                artifact["roadmap"],
+                artifact_kind=str(kind),
+                phase_order=phase_order,
+                label=f"{label}.roadmap",
+            )
         if "layout_profile" in artifact:
             item["layout_profile"] = artifact["layout_profile"]
         if "layout" in artifact:
             item["layout"] = artifact["layout"]
         if kind == "omedit_capture":
-            if any(key in artifact for key in ("source", "series", "plot", "execution")):
+            if any(
+                key in artifact
+                for key in ("source", "series", "plot", "execution", "production")
+            ):
                 raise FigureRequestError(f"{label} mixes OMEdit and scientific fields")
             item["capture"] = _validate_capture(artifact.get("capture"), label=f"{label}.capture")
-        else:
-            if "capture" in artifact:
+        elif kind == "scientific_plot":
+            if "capture" in artifact or "production" in artifact:
                 raise FigureRequestError(f"{label} mixes scientific and OMEdit fields")
             item.update({key: artifact.get(key) for key in ("source", "series", "plot")})
             if "execution" in artifact:
                 item["execution"] = artifact["execution"]
             _validate_scientific(item, label=label)
+            if (
+                phase_order is not None
+                and item["execution"].get("timing") == "deferred"
+                and item["execution"].get("phase") != item["roadmap"]["phase"]
+            ):
+                raise FigureRequestError(
+                    f"{label}.execution.phase must equal {label}.roadmap.phase"
+                )
+        else:
+            if any(
+                key in artifact
+                for key in ("capture", "source", "series", "plot", "execution")
+            ):
+                raise FigureRequestError(
+                    f"{label} mixes book-native and manual/scientific fields"
+                )
+            if phase_order is None:
+                raise FigureRequestError(
+                    f"{label} book_native artifacts require phase_order and roadmap"
+                )
+            item["production"] = _validate_book_native(
+                artifact.get("production"), label=f"{label}.production"
+            )
         if "editorial_handoff" in artifact:
             editorial_handoff = artifact["editorial_handoff"]
             if not isinstance(editorial_handoff, list) or not editorial_handoff:
@@ -1770,6 +1949,22 @@ def derive_acquisition_paths(
     return paths
 
 
+def _book_native_source_path(
+    context: ProductionContext, artifact: Mapping[str, Any]
+) -> Path:
+    source = artifact["production"]["source"]
+    roots = {
+        "simulation": context.simulation_root,
+        "cybsim": context.cybsim_root,
+        "pyxcybsim": context.pyx_root,
+    }
+    return _owned_path(
+        roots[str(source["repository"])],
+        str(source["path"]),
+        label=f"{artifact['id']}.book_native_source",
+    )
+
+
 def derive_artifact_paths(context: ProductionContext, artifact: Mapping[str, Any]) -> dict[str, Any]:
     campaign = context.campaign_id
     artifact_id = str(artifact["id"])
@@ -1783,12 +1978,15 @@ def derive_artifact_paths(context: ProductionContext, artifact: Mapping[str, Any
                 paths["review"] = f"{generated}/{artifact_id}_review.png"
         else:
             paths["raw"] = raw_paths[0]["raw"]
-    else:
+    elif artifact["kind"] == "scientific_plot":
         paths = {
             "publication": f"{generated}/{artifact_id}.pdf",
             "review": f"{generated}/{artifact_id}_review.png",
             "normalized_data": f"figures/data/{campaign}/{artifact_id}.csv",
         }
+    else:
+        publication_format = str(artifact["production"]["publication_format"])
+        paths = {"publication": f"{generated}/{artifact_id}.{publication_format}"}
     for role, relative in paths.items():
         if role == "raws":
             continue
@@ -1801,6 +1999,14 @@ def derive_artifact_paths(context: ProductionContext, artifact: Mapping[str, Any
         for raw in raw_relatives
     ):
         raise FigureRequestError("manual-input and generated publication trees must be distinct")
+    if artifact["kind"] == "book_native":
+        publication = _owned_path(
+            context.book_root, paths["publication"], label=f"{artifact_id}.publication"
+        )
+        if _book_native_source_path(context, artifact) == publication:
+            raise FigureRequestError(
+                f"{artifact_id} book-native source and generated publication must differ"
+            )
     return paths
 
 
@@ -2970,6 +3176,7 @@ def _dependency_record(
     sources = []
     model_sources = []
     capture_sources = []
+    book_native_sources = []
     dependency_errors = []
     raw = []
     normalized_data = []
@@ -3034,7 +3241,7 @@ def _dependency_record(
                     "sha256": sha256_file(data_path) if data_path.is_file() else None,
                 }
             )
-        else:
+        elif artifact["kind"] == "omedit_capture":
             if (
                 "acquisitions" in artifact["capture"]
                 and artifact["capture"]["composition"].get(
@@ -3074,6 +3281,17 @@ def _dependency_record(
                         "sha256": sha256_file(raw_path) if raw_path.is_file() else None,
                     }
                 )
+        else:
+            source_path = _book_native_source_path(context, artifact)
+            declared = artifact["production"]["source"]
+            book_native_sources.append(
+                {
+                    "artifact_id": artifact["id"],
+                    "repository": declared["repository"],
+                    "path": declared["path"],
+                    "sha256": sha256_file(source_path) if source_path.is_file() else None,
+                }
+            )
     generator_paths = [Path(__file__).resolve(), Path(__file__).with_name("cybsim_book_figures.py")]
     request_relative = str(context.request_path.relative_to(context.book_root)).replace("\\", "/")
     if artifacts is None:
@@ -3135,6 +3353,15 @@ def _dependency_record(
             normalized_data, key=lambda item: (item["artifact_id"], item["path"])
         ),
     }
+    if book_native_sources:
+        result["book_native_sources"] = sorted(
+            book_native_sources,
+            key=lambda item: (
+                item["artifact_id"],
+                item["repository"],
+                item["path"],
+            ),
+        )
     if dependency_errors:
         result["errors"] = dependency_errors
     return result
@@ -3143,6 +3370,8 @@ def _dependency_record(
 def _artifact_renderer_contract(artifact: Mapping[str, Any]) -> str:
     if artifact["kind"] == "scientific_plot":
         return SCIENTIFIC_RENDERER_CONTRACT_VERSION
+    if artifact["kind"] == "book_native":
+        return BOOK_NATIVE_RENDERER_CONTRACT_VERSION
     return PRODUCTION_RENDERER_CONTRACT_VERSION
 
 
@@ -3151,7 +3380,7 @@ def _artifact_request_authority(
 ) -> dict[str, Any]:
     """Return only request data that can materially affect one artifact."""
 
-    return {
+    authority = {
         "schema_version": context.request["schema_version"],
         "campaign_id": context.request["campaign_id"],
         "book_layout": {
@@ -3164,6 +3393,9 @@ def _artifact_request_authority(
         },
         "artifact": artifact,
     }
+    if "phase_order" in context.request:
+        authority["phase_order"] = context.request["phase_order"]
+    return authority
 
 
 def _artifact_dependency_evidence(
@@ -3183,15 +3415,16 @@ def _artifact_dependency_evidence(
 def _source_provenance_fingerprint(
     dependency_record: Mapping[str, Any], artifact: Mapping[str, Any]
 ) -> str:
-    return fingerprint(
-        {
-            "cybsim_sources": dependency_record.get("cybsim_sources", []),
-            "cybsim_model_sources": dependency_record.get("cybsim_model_sources", []),
-            "cybsim_capture_sources": dependency_record.get("cybsim_capture_sources", []),
-            "normalized_data": dependency_record.get("normalized_data", []),
-            "runtime_source": artifact.get("execution", {}).get("runtime_source"),
-        }
-    )
+    evidence = {
+        "cybsim_sources": dependency_record.get("cybsim_sources", []),
+        "cybsim_model_sources": dependency_record.get("cybsim_model_sources", []),
+        "cybsim_capture_sources": dependency_record.get("cybsim_capture_sources", []),
+        "normalized_data": dependency_record.get("normalized_data", []),
+        "runtime_source": artifact.get("execution", {}).get("runtime_source"),
+    }
+    if "book_native_sources" in dependency_record:
+        evidence["book_native_sources"] = dependency_record["book_native_sources"]
+    return fingerprint(evidence)
 
 
 def _approval_binding_evidence(
@@ -3415,10 +3648,23 @@ def build_production_campaign(
     ]
     artifacts = []
     for artifact in selected_artifacts:
+        if "roadmap" in artifact:
+            authorized_phase = str(artifact["roadmap"]["phase"])
+            if active_execution_phase is None:
+                raise FigureRequestError(
+                    f"Phase-aware artifact {artifact['id']} requires an explicit "
+                    "execution phase"
+                )
+            if active_execution_phase != authorized_phase:
+                raise FigureRequestError(
+                    f"Phase-aware artifact {artifact['id']} authorizes "
+                    f"{authorized_phase!r}, not {active_execution_phase!r}"
+                )
         paths = derive_artifact_paths(context, artifact)
         metrics = layout_metrics(context.request, artifact)
         checks: list[dict[str, Any]] = []
         capture_provenance = None
+        production_provenance = None
         if artifact["kind"] == "omedit_capture":
             if "acquisitions" in artifact["capture"]:
                 identity_records = (
@@ -3664,7 +3910,7 @@ def build_production_campaign(
                     "targets": artifact["capture"]["targets"],
                     "view": artifact["capture"]["view"],
                 }
-        else:
+        elif artifact["kind"] == "scientific_plot":
             deferred_execution = artifact.get("execution", {}).get("timing") == "deferred"
             if deferred_execution:
                 authorized_phase = str(artifact["execution"]["phase"])
@@ -3716,6 +3962,63 @@ def build_production_campaign(
                     {"check": "review_effective_dpi", "pass": review_png["effective_dpi"] >= metrics["minimum_effective_dpi"]},
                 ]
             )
+        else:
+            source_path = _book_native_source_path(context, artifact)
+            if not source_path.is_file():
+                raise FigureRequestError(
+                    f"Required book-native source is missing: {source_path}"
+                )
+            publication = _owned_path(
+                context.book_root,
+                paths["publication"],
+                label="book-native publication",
+            )
+            publication.parent.mkdir(parents=True, exist_ok=True)
+            source_before = sha256_file(source_path)
+            shutil.copyfile(source_path, publication)
+            source_after = sha256_file(source_path)
+            publication_hash = sha256_file(publication)
+            checks.extend(
+                [
+                    {
+                        "check": "versioned_source_preserved",
+                        "pass": source_before == source_after,
+                    },
+                    {
+                        "check": "deterministic_exact_copy",
+                        "pass": publication_hash == source_before,
+                    },
+                    {
+                        "check": "declared_publication_format",
+                        "pass": publication.suffix.lower()
+                        == f".{artifact['production']['publication_format']}",
+                    },
+                ]
+            )
+            outputs = [
+                _output_record(
+                    publication,
+                    root=context.book_root,
+                    role="publication",
+                    inclusion_width=metrics["inclusion_width_inches"],
+                )
+            ]
+            production_provenance = {
+                "method": "deterministic_exact_copy_from_versioned_source",
+                "source": {
+                    **artifact["production"]["source"],
+                    "sha256": source_before,
+                    "bytes": source_path.stat().st_size,
+                },
+                "publication": {
+                    "path": paths["publication"],
+                    "sha256": publication_hash,
+                    "format": artifact["production"]["publication_format"],
+                },
+                "declared_checks": artifact["production"]["checks"],
+                "manual_raw_required": False,
+                "scientific_execution_required": False,
+            }
         if capture_provenance is not None and "editorial_handoff" in artifact:
             capture_provenance["editorial_handoff"] = artifact["editorial_handoff"]
         validation = "pass" if checks and all(bool(item["pass"]) for item in checks) else "invalid"
@@ -3738,6 +4041,11 @@ def build_production_campaign(
                 "dependency_record": artifact_dependency,
                 "dependency_fingerprint": artifact_dependency_fingerprint,
             }
+        if production_provenance is not None:
+            artifact_record["production_provenance"] = production_provenance
+        if "roadmap" in artifact:
+            artifact_record["roadmap"] = artifact["roadmap"]
+            artifact_record["production_phase"] = active_execution_phase
         if (
             artifact["kind"] == "scientific_plot"
             and artifact.get("execution", {}).get("timing") == "deferred"
@@ -4037,6 +4345,11 @@ def _source_provenance_complete(
         ) and all(isinstance(item.get("sha256"), str) for item in sources) and bool(
             model_sources
         )
+    if artifact["kind"] == "book_native":
+        sources = dependency_record.get("book_native_sources", [])
+        return len(sources) == 1 and all(
+            isinstance(item.get("sha256"), str) for item in sources
+        )
     capture = artifact["capture"]
     if "acquisitions" not in capture:
         # Legacy single-raw requests have no source-identity switch.  Preserve
@@ -4204,6 +4517,20 @@ def _execution_evidence_validation_errors(
     authorized_phase = str(artifact["execution"]["phase"])
     if active_execution_phase is None:
         errors.append({"code": "missing_active_execution_phase"})
+    elif "phase_order" in context.request:
+        relation = _phase_relation(
+            context.request["phase_order"],
+            active_phase=active_execution_phase,
+            artifact_phase=authorized_phase,
+        )
+        if relation == "future":
+            errors.append(
+                {
+                    "code": "wrong_active_execution_phase",
+                    "expected": authorized_phase,
+                    "actual": active_execution_phase,
+                }
+            )
     elif active_execution_phase != authorized_phase:
         errors.append(
             {
@@ -4324,6 +4651,12 @@ def _required_validation_checks(artifact: Mapping[str, Any]) -> set[str]:
             "vector_publication",
             "review_effective_dpi",
         }
+    if artifact["kind"] == "book_native":
+        return {
+            "versioned_source_preserved",
+            "deterministic_exact_copy",
+            "declared_publication_format",
+        }
     if "acquisitions" in artifact["capture"]:
         checks = {
             "all_raws_preserved",
@@ -4380,7 +4713,129 @@ def _manifest_validation_status(
     return "pass", checks
 
 
+def _generic_phase_evidence_errors(
+    artifact: Mapping[str, Any],
+    old: Mapping[str, Any] | None,
+    *,
+    active_execution_phase: str | None,
+    phase_order: Sequence[str],
+) -> tuple[str | None, list[dict[str, Any]]]:
+    roadmap = artifact.get("roadmap")
+    if not isinstance(roadmap, Mapping):
+        return None, []
+    artifact_phase = str(roadmap["phase"])
+    if active_execution_phase is None:
+        return None, (
+            [{"code": "missing_active_execution_phase"}] if old is not None else []
+        )
+    relation = _phase_relation(
+        phase_order,
+        active_phase=active_execution_phase,
+        artifact_phase=artifact_phase,
+    )
+    errors: list[dict[str, Any]] = []
+    if old is not None:
+        recorded_phase = old.get("production_phase")
+        if recorded_phase != artifact_phase:
+            errors.append(
+                {
+                    "code": "production_phase_mismatch",
+                    "expected": artifact_phase,
+                    "actual": recorded_phase,
+                }
+            )
+        recorded_roadmap = old.get("roadmap")
+        if recorded_roadmap != roadmap:
+            errors.append({"code": "production_roadmap_binding_mismatch"})
+        if relation == "future":
+            errors.append(
+                {
+                    "code": "output_produced_before_authorized_phase",
+                    "authorized_phase": artifact_phase,
+                    "active_phase": active_execution_phase,
+                }
+            )
+    return relation, errors
+
+
+def _generic_phase_disposition(record: Mapping[str, Any]) -> str:
+    if record.get("review") == "rejected":
+        return "INVALID"
+    if record.get("phase_evidence_errors"):
+        return "INVALID"
+    if (
+        record.get("dependency_errors")
+        or record.get("dependency_evidence_errors")
+        or record.get("output_evidence_errors")
+        or record.get("raw_evidence_errors")
+    ):
+        return "INVALID"
+    if not record.get("source_provenance_complete", True):
+        return "INVALID"
+    if int(record.get("handoffs", {}).get("incomplete", 0)):
+        return "INVALID"
+    if not record.get("specification_ready", True):
+        return "INVALID"
+
+    relation = record.get("phase_relation")
+    if relation == "future":
+        if record.get("manifest_record_exists") or record.get(
+            "observed_output_exists"
+        ):
+            return "INVALID"
+        return "DECLARED_OR_PROPOSED"
+    if relation is None:
+        return (
+            "INVALID"
+            if record.get("manifest_record_exists")
+            else "DECLARED_OR_PROPOSED"
+        )
+
+    if not record.get("manifest_record_exists"):
+        if relation == "prior":
+            return "MISSING_REQUIRED_OUTPUT"
+        raws = record.get("raws", [])
+        if any(item.get("exists") and not item.get("readable_png") for item in raws):
+            return "INVALID"
+        scientific = record.get("scientific_execution")
+        if (
+            isinstance(scientific, Mapping)
+            and scientific.get("timing") == "deferred"
+            and not scientific.get("ready")
+        ):
+            return "INVALID"
+        return "READY_FOR_AUTHORIZED_PHASE"
+
+    if (
+        record.get("kind") == "scientific_plot"
+        and record.get("scientific_execution", {}).get("timing") == "deferred"
+        and record.get("execution_state") != "EXECUTED_AND_VALIDATED"
+    ):
+        return "INVALID"
+    if record.get("missing_required_input"):
+        return "MISSING_REQUIRED_INPUT"
+    if record.get("missing_required_output"):
+        return "MISSING_REQUIRED_OUTPUT"
+    if (
+        record.get("dependency_changed")
+        or record.get("checksum_mismatch")
+        or record.get("source_identity_removed")
+    ):
+        return "GENUINELY_STALE"
+    if record.get("dependency_contract_status") not in {None, "artifact_local"}:
+        return "INVALID"
+    if record.get("validation") != "pass":
+        return "INVALID"
+    return (
+        "CURRENT_APPROVED"
+        if record.get("review_binding_status") == "matching"
+        else "EXECUTED_OR_PRODUCED_AND_VALIDATED"
+    )
+
+
 def _classify_audited_record(record: Mapping[str, Any]) -> str:
+    if record.get("generic_phase_contract"):
+        return _generic_phase_disposition(record)
     if record.get("review") == "rejected":
         return "INVALID"
     if record.get("kind") == "scientific_plot" and record.get(
@@ -4509,18 +4964,124 @@ def _phase10g_campaign_summary(
     }
 
 
+def _generic_phase_summary(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    phase_order: Sequence[str],
+    active_execution_phase: str,
+    manifest_diagnostics: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    if active_execution_phase not in phase_order:
+        raise FigureRequestError(
+            f"Active execution phase {active_execution_phase!r} is absent from phase_order"
+        )
+    active = [item for item in records if item.get("phase_relation") == "active"]
+    prior = [item for item in records if item.get("phase_relation") == "prior"]
+    future = [item for item in records if item.get("phase_relation") == "future"]
+    ready = sum(
+        item.get("disposition") == "READY_FOR_AUTHORIZED_PHASE" for item in active
+    )
+    produced = sum(
+        item.get("disposition") == "EXECUTED_OR_PRODUCED_AND_VALIDATED"
+        for item in active
+    )
+    approved = sum(
+        item.get("disposition") == "CURRENT_APPROVED" for item in active
+    )
+    prior_approved = all(
+        item.get("disposition") == "CURRENT_APPROVED" for item in prior
+    )
+    future_declared = all(
+        item.get("disposition") == "DECLARED_OR_PROPOSED" for item in future
+    )
+    active_valid = all(
+        item.get("disposition")
+        in {
+            "READY_FOR_AUTHORIZED_PHASE",
+            "EXECUTED_OR_PRODUCED_AND_VALIDATED",
+            "CURRENT_APPROVED",
+        }
+        for item in active
+    )
+    structurally_valid = (
+        bool(records)
+        and prior_approved
+        and future_declared
+        and active_valid
+        and not manifest_diagnostics
+        and all(
+            int(item.get("handoffs", {}).get("incomplete", 0)) == 0
+            and bool(item.get("source_provenance_complete", True))
+            for item in records
+        )
+    )
+    if not structurally_valid:
+        verdict = "fail"
+        state = "TECHNICAL_VALIDATION_FAILED"
+        review_gate = "NOT_REACHED"
+    elif not active:
+        verdict = "pass"
+        state = (
+            "CONTRACTS_PREPARED_AND_FROZEN"
+            if not prior
+            else "NO_PRODUCTION_REQUIRED_FOR_PHASE"
+        )
+        review_gate = "AWAITING_AUTHOR_REVIEW"
+    elif ready:
+        verdict = "in_progress"
+        state = "AUTHORIZED_PHASE_EXECUTION_IN_PROGRESS"
+        review_gate = "NOT_REACHED"
+    else:
+        verdict = "pass"
+        state = "IMPLEMENTATION_AND_VALIDATION_COMPLETE"
+        review_gate = (
+            "AWAITING_AUTHOR_REVIEW" if produced else "AUTHOR_APPROVAL_RECORDED"
+        )
+    lane_counts = {
+        lane: sum(item.get("roadmap_lane") == lane for item in active)
+        for lane in ("manual", "scientific", "book_native")
+    }
+    return {
+        "phase": active_execution_phase,
+        "verdict": verdict,
+        "state": state,
+        "review_gate": review_gate,
+        "active_total": len(active),
+        "active_ready": ready,
+        "active_executed_or_produced_and_validated": produced,
+        "active_current_approved": approved,
+        "prior_total": len(prior),
+        "prior_current_approved": sum(
+            item.get("disposition") == "CURRENT_APPROVED" for item in prior
+        ),
+        "future_total": len(future),
+        "future_declared_or_proposed": sum(
+            item.get("disposition") == "DECLARED_OR_PROPOSED" for item in future
+        ),
+        "active_lane_counts": lane_counts,
+    }
+
+
 def _campaign_summary(
     records: Sequence[Mapping[str, Any]],
     *,
     manifest_diagnostics: Sequence[Mapping[str, Any]] = (),
     active_execution_phase: str | None = None,
+    phase_order: Sequence[str] | None = None,
 ) -> dict[str, Any]:
+    generic_contract = bool(phase_order and active_execution_phase != "phase10g")
+    disposition_names = (
+        GENERIC_CAMPAIGN_DISPOSITIONS
+        if generic_contract
+        else LEGACY_CAMPAIGN_DISPOSITIONS
+    )
     dispositions = {
         disposition: sum(item.get("disposition") == disposition for item in records)
-        for disposition in sorted(CAMPAIGN_DISPOSITIONS)
+        for disposition in sorted(disposition_names)
     }
     manual = [item for item in records if item.get("kind") == "omedit_capture"]
     scientific = [item for item in records if item.get("kind") == "scientific_plot"]
+    book_native = [item for item in records if item.get("kind") == "book_native"]
     raw_records = [raw for item in manual for raw in item.get("raws", [])]
     incomplete_handoffs = sum(
         int(item.get("handoffs", {}).get("incomplete", 0)) for item in records
@@ -4528,11 +5089,20 @@ def _campaign_summary(
     source_incomplete = sum(
         not bool(item.get("source_provenance_complete", True)) for item in records
     )
-    allowed = {
-        "PRE10G_CURRENT_APPROVED",
-        "PHASE10G_EXECUTION_READY",
-        "EXPECTED_FUTURE_OUTPUT",
-    }
+    allowed = (
+        {
+            "DECLARED_OR_PROPOSED",
+            "READY_FOR_AUTHORIZED_PHASE",
+            "EXECUTED_OR_PRODUCED_AND_VALIDATED",
+            "CURRENT_APPROVED",
+        }
+        if generic_contract
+        else {
+            "PRE10G_CURRENT_APPROVED",
+            "PHASE10G_EXECUTION_READY",
+            "EXPECTED_FUTURE_OUTPUT",
+        }
+    )
     verdict = (
         "pass"
         if records
@@ -4551,9 +5121,6 @@ def _campaign_summary(
             item.get("scientific_execution", {}).get("timing") == "deferred"
             for item in scientific
         ),
-        "manual_current_approved": sum(
-            item.get("disposition") == "PRE10G_CURRENT_APPROVED" for item in manual
-        ),
         "manual_author_review_required": sum(
             item.get("review") == "author_review_required" for item in manual
         ),
@@ -4567,9 +5134,6 @@ def _campaign_summary(
             not bool(item.get("specification_ready", True)) for item in manual
         ),
         "genuinely_stale": dispositions["GENUINELY_STALE"],
-        "phase10g_execution_ready": dispositions["PHASE10G_EXECUTION_READY"],
-        "expected_future_output": dispositions["EXPECTED_FUTURE_OUTPUT"],
-        "author_review_required": dispositions["AUTHOR_REVIEW_REQUIRED"],
         "effective_review_pending_records": sum(
             item.get("review") == "author_review_required" for item in records
         ),
@@ -4622,9 +5186,47 @@ def _campaign_summary(
         "manifest_diagnostic_count": len(manifest_diagnostics),
         "dispositions": dispositions,
     }
+    if generic_contract:
+        result.update(
+            {
+                "book_native_requests": len(book_native),
+                "declared_or_proposed": dispositions["DECLARED_OR_PROPOSED"],
+                "ready_for_authorized_phase": dispositions[
+                    "READY_FOR_AUTHORIZED_PHASE"
+                ],
+                "executed_or_produced_and_validated": dispositions[
+                    "EXECUTED_OR_PRODUCED_AND_VALIDATED"
+                ],
+                "current_approved": dispositions["CURRENT_APPROVED"],
+                "manual_current_approved": sum(
+                    item.get("disposition") == "CURRENT_APPROVED" for item in manual
+                ),
+            }
+        )
+    else:
+        result.update(
+            {
+                "manual_current_approved": sum(
+                    item.get("disposition") == "PRE10G_CURRENT_APPROVED"
+                    for item in manual
+                ),
+                "phase10g_execution_ready": dispositions[
+                    "PHASE10G_EXECUTION_READY"
+                ],
+                "expected_future_output": dispositions["EXPECTED_FUTURE_OUTPUT"],
+                "author_review_required": dispositions["AUTHOR_REVIEW_REQUIRED"],
+            }
+        )
     if active_execution_phase == "phase10g":
         result["phase10g"] = _phase10g_campaign_summary(
             records, manifest_diagnostics=manifest_diagnostics
+        )
+    elif phase_order is not None and active_execution_phase is not None:
+        result["active_phase"] = _generic_phase_summary(
+            records,
+            phase_order=phase_order,
+            active_execution_phase=active_execution_phase,
+            manifest_diagnostics=manifest_diagnostics,
         )
     return result
 
@@ -4636,6 +5238,18 @@ def audit_production_campaign(
     execution_phase: str | None = None,
 ) -> dict[str, Any]:
     active_execution_phase = _validate_optional_execution_phase(execution_phase)
+    phase_order = context.request.get("phase_order")
+    if (
+        phase_order is not None
+        and active_execution_phase is not None
+        and active_execution_phase not in phase_order
+    ):
+        raise FigureRequestError(
+            f"Active execution phase {active_execution_phase!r} is absent from phase_order"
+        )
+    generic_phase_contract = bool(
+        phase_order is not None and active_execution_phase != "phase10g"
+    )
     manifest = _load_manifest(context)
     review_decisions = _review_decisions(context)
     current_dependency = _dependency_record(context, tolerate_identity_errors=True)
@@ -4648,6 +5262,16 @@ def audit_production_campaign(
     records = []
     for artifact in context.request["artifacts"]:
         old = previous.get(artifact["id"])
+        phase_relation, phase_evidence_errors = (
+            _generic_phase_evidence_errors(
+                artifact,
+                old,
+                active_execution_phase=active_execution_phase,
+                phase_order=phase_order,
+            )
+            if phase_order is not None
+            else (None, [])
+        )
         current_artifact_dependency, current_artifact_fingerprint = (
             _artifact_dependency_evidence(
                 context, artifact, tolerate_identity_errors=True
@@ -4913,9 +5537,35 @@ def audit_production_campaign(
                 "outputs": audited_outputs,
                 "validation_results": validation_results,
             }
+        if phase_order is not None:
+            record.update(
+                {
+                    "roadmap_phase": artifact.get("roadmap", {}).get("phase"),
+                    "roadmap_lane": artifact.get("roadmap", {}).get("lane"),
+                    "phase_relation": phase_relation,
+                    "phase_evidence_errors": phase_evidence_errors,
+                    "generic_phase_contract": generic_phase_contract,
+                    "observed_output_exists": observed_output_exists,
+                    "unexpected_future_evidence": bool(
+                        record["unexpected_future_evidence"]
+                        or (
+                            phase_relation == "future"
+                            and phase_evidence_errors
+                        )
+                    ),
+                }
+            )
         record["disposition"] = _classify_audited_record(record)
         records.append(record)
-        if record["unexpected_future_evidence"]:
+        if phase_evidence_errors:
+            manifest_diagnostics.append(
+                {
+                    "code": "invalid_phase_bound_production_evidence",
+                    "artifact_id": artifact["id"],
+                    "errors": phase_evidence_errors,
+                }
+            )
+        elif record["unexpected_future_evidence"]:
             manifest_diagnostics.append(
                 {
                     "code": (
@@ -4947,6 +5597,7 @@ def audit_production_campaign(
         records,
         manifest_diagnostics=manifest_diagnostics,
         active_execution_phase=active_execution_phase,
+        phase_order=phase_order,
     )
     result = {
         "schema_version": SUMMARY_SCHEMA_VERSION,
@@ -4968,6 +5619,9 @@ def audit_production_campaign(
     if "phase10g" in campaign_summary:
         result["phase_verdict"] = campaign_summary["phase10g"]["verdict"]
         result["phase_outcome"] = campaign_summary["phase10g"]
+    elif "active_phase" in campaign_summary:
+        result["phase_verdict"] = campaign_summary["active_phase"]["verdict"]
+        result["phase_outcome"] = campaign_summary["active_phase"]
     return result
 
 
@@ -5008,6 +5662,7 @@ def verify_production_campaign(
         verified,
         manifest_diagnostics=manifest_diagnostics,
         active_execution_phase=active_execution_phase,
+        phase_order=context.request.get("phase_order"),
     )
     summary["campaign_verdict"] = summary["campaign_summary"]["verdict"]
     if "phase10g" in summary["campaign_summary"]:
@@ -5015,6 +5670,11 @@ def verify_production_campaign(
             "verdict"
         ]
         summary["phase_outcome"] = summary["campaign_summary"]["phase10g"]
+    elif "active_phase" in summary["campaign_summary"]:
+        summary["phase_verdict"] = summary["campaign_summary"]["active_phase"][
+            "verdict"
+        ]
+        summary["phase_outcome"] = summary["campaign_summary"]["active_phase"]
     if update_manifest and not manifest_diagnostics:
         manifest["states"] = _aggregate_states(manifest["artifacts"])
         manifest["campaign_summary"] = summary["campaign_summary"]

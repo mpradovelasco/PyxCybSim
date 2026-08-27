@@ -95,22 +95,40 @@ result identifiers. Axis and panel intent must be explicit. Dual-y is supported
 for the validated compact two-unit case but is not the universal default.
 Regenerate twice when deterministic hashes are required.
 
-A scientific output intentionally deferred to Phase 10G needs an explicit,
-complete future-execution block. Audit may classify it
-`PHASE10G_EXECUTION_READY` without publication bytes; it must not call that
-future output `current`, `pass`, or `approved`. Missing future authority remains
-a real gate rather than being inferred from campaign prose. A live-model route
-must resolve the exact declared model class to one of the request's current
-source paths; source-file existence alone is insufficient.
+A scientific output intentionally deferred to a roadmap phase needs an
+explicit, complete execution block. A generic request also declares
+`phase_order` and a kind-compatible per-artifact `roadmap` binding. Audit may
+classify the artifact `DECLARED_OR_PROPOSED` before its phase and
+`READY_FOR_AUTHORIZED_PHASE` in that phase without publication bytes; it must
+not call either state current or approved. Missing authority remains a real
+gate rather than being inferred from campaign prose. A live-model route must
+resolve the exact declared model class to one of the request's current source
+paths; source-file existence alone is insufficient.
 
 Never mutate `execution.timing=deferred` after execution. An authorized build
 must receive the explicit active phase and emit bound execution evidence in the
 manifest. Audit accepts it only when request phase, active phase, evidence
 phase, request/dependency fingerprints, outputs, provenance, and scientific
 validation match. Premature, wrong-phase, stale, missing, or manually dropped
-evidence remains invalid. Valid execution plus validation may reach
-`PHASE10G_EXECUTED_AND_VALIDATED` while review remains
+evidence remains invalid. Valid generic execution plus validation may reach
+`EXECUTED_OR_PRODUCED_AND_VALIDATED` while review remains
 `author_review_required`; this is a technical terminus, not author approval.
+An exact structured approval produces `CURRENT_APPROVED`. Historical Phase
+10G requests retain the exact `PRE10G_*` and `PHASE10G_*` dispositions,
+fields, and phase outcome without migration.
+
+# Lane separation
+
+- Manual artifacts require real preserved OMEdit raws and never require
+  scientific execution evidence.
+- Scientific plots require bound runtime/data evidence and never require
+  fabricated manual raws.
+- `book_native` exact-copy artifacts bind one versioned Simulation, CybSim, or
+  PyxCybSim source to a deterministic publication derivative. They require
+  neither OMEdit raws nor scientific runtime evidence.
+- Generic phase summaries require prior lanes to be `CURRENT_APPROVED`, report
+  the active lane progressively, and leave later lanes
+  `DECLARED_OR_PROPOSED`.
 
 Scoped builds preserve an unrelated artifact's matching artifact-local
 dependency and review bindings. Campaign-wide provenance must not demote an

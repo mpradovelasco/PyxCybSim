@@ -1,6 +1,6 @@
 # CybSim book figure operations
 
-Status: `AUTHORIZED_DEFERRED_EXECUTION_AND_ARTIFACT_LOCAL_PRESERVATION_IMPLEMENTED_AND_VALIDATED`
+Status: `GENERIC_PHASE_AWARE_CAMPAIGNS_IMPLEMENTED_WITH_PHASE10G_COMPATIBILITY`
 
 This document defines the reusable operational boundary learned from the
 six-artifact reproducible-figures vertical pilot. It does not execute Book
@@ -56,14 +56,27 @@ The schema is
 [`cybsim_book_figure_request_v1.schema.json`](schemas/cybsim_book_figure_request_v1.schema.json).
 A minimal example is
 [`cybsim_book_figure_request_v1.example.json`](examples/cybsim_book_figure_request_v1.example.json).
+The additive generic phase contract, including all three production lanes, is
+shown by
+[`cybsim_book_figure_phase_campaign_v1.example.json`](examples/cybsim_book_figure_phase_campaign_v1.example.json).
 
 The only common author fields are:
 
 - stable artifact `id`;
-- `kind`: `scientific_plot` or `omedit_capture`;
+- `kind`: `scientific_plot`, `omedit_capture`, or `book_native`;
 - reader-facing `objective`;
 - target chapter source and semantic figure label;
 - an optional layout profile or width override.
+
+Existing requests without `phase_order` remain on the exact historical
+compatibility path. A generic campaign declares an ordered list of roadmap
+phases and gives every artifact a `roadmap.phase` plus a kind-compatible lane:
+`manual`, `scientific`, or `book_native`. That order lets audit distinguish a
+future declaration, the currently authorized production lane, and evidence
+that a later phase must preserve. `build` requires the exact artifact phase;
+later audit phases may accept earlier evidence only when its recorded phase,
+request fingerprint, dependencies, outputs, validation, and review binding
+remain exact.
 
 An OMEdit request adds only the target class or instance list, required view,
 navigation instructions, and context that must remain visible. A scientific
@@ -77,11 +90,13 @@ A scientific plot with no `execution` block retains the backward-compatible
 `build_now` meaning. A plot intentionally deferred to a later phase declares
 `execution.timing=deferred`, the phase, runtime source, simulation authority,
 result-resolution contract, scientific invariants/comparison policy, and an
-empty unresolved-decision list. Only a complete deferred `phase10g` contract
-can become `PHASE10G_EXECUTION_READY`; it requires neither a publication file
-nor a review derivative before that phase. Tooling-derived output paths,
-normalized-data serialization, units, and renderer policy are not duplicated
-in author JSON.
+empty unresolved-decision list. A complete generic deferred contract becomes
+`READY_FOR_AUTHORIZED_PHASE` in its declared phase and
+`DECLARED_OR_PROPOSED` beforehand; it requires neither a publication file nor
+a review derivative before execution. Historical requests without the generic
+phase contract retain the exact Phase 10G labels, including
+`PHASE10G_EXECUTION_READY`. Tooling-derived output paths, normalized-data
+serialization, units, and renderer policy are not duplicated in author JSON.
 
 `execution.timing=deferred` is immutable request intent, not runtime state.
 Building such an artifact requires the caller to activate the exact authorized
@@ -114,6 +129,19 @@ and SHA-256 remain mandatory. This narrow exception does not relax ordinary
 carrier or instance-chain verification. Unresolved author input is represented
 explicitly and blocks only the affected raw; it cannot be silently defaulted.
 
+## Book-native/source-derived lane
+
+`book_native` is a third, explicit production kind. It is neither an OMEdit
+capture nor a scientific plot: it has no manual raw and no runtime execution
+evidence. The current bounded method is `exact_copy` from one versioned path in
+the Simulation, CybSim, or PyxCybSim repository. The request declares the
+repository, relative source path, publication format, and meaningful checks;
+tooling derives the generated path, preserves and hashes the source, copies it
+byte-for-byte, and records source/output provenance. Source changes stale the
+artifact and invalidate an approval normally. More elaborate book-native
+composition remains a separately declared deterministic contract until a
+renderer exists; it must never be mislabeled as a GUI raw or simulation.
+
 The pilot schema `cybsim-book-figure-campaign-pilot-v0` remains supported by
 `audit`, `build`, `verify`, and `report` as an explicit compatibility path. It
 is historical evidence, not the production author contract.
@@ -127,6 +155,7 @@ latex/figures/manual-input/<campaign>/<id>_raw.png
 latex/figures/manual-input/<campaign>/<id>__<subview>_raw.png
 latex/figures/generated/<campaign>/<id>.png
 latex/figures/generated/<campaign>/<id>.pdf
+latex/figures/generated/<campaign>/<id>.svg
 latex/figures/generated/<campaign>/<id>_review.png
 figures/data/<campaign>/<id>.csv
 figures/manifests/<campaign>.json
@@ -316,6 +345,7 @@ Profiles are defaults, never immutable rules.
 | `modelica_diagram` | `0.88\textwidth` | Retain meaningful components and connections. |
 | `library_browser` | `0.45\textwidth` | Keep the hierarchy needed to locate the target. |
 | `single_icon` | `0.30\textwidth` | Compact individual icon; allow an explicit per-figure override. |
+| `book_native_standard` | `1.00\textwidth` | Exact versioned source-derived publication; no manual raw or scientific runtime. |
 
 Raster captures must remain at least 300 effective dpi at the actual inclusion
 width. LaTeX width may be reduced to meet the threshold while retaining visual
@@ -383,8 +413,27 @@ validation = pass | invalid | not_run
 review = author_review_required | approved | rejected
 ```
 
-Global production audit also derives exactly one campaign disposition per
-request:
+Global production audit derives exactly one campaign disposition per request.
+Generic phase-aware campaigns use:
+
+```text
+DECLARED_OR_PROPOSED
+READY_FOR_AUTHORIZED_PHASE
+EXECUTED_OR_PRODUCED_AND_VALIDATED
+CURRENT_APPROVED
+```
+
+Safety dispositions remain shared:
+
+```text
+GENUINELY_STALE
+MISSING_REQUIRED_INPUT
+MISSING_REQUIRED_OUTPUT
+INVALID
+```
+
+Historical requests retain the exact established labels and fields without
+migration:
 
 ```text
 PRE10G_CURRENT_APPROVED
@@ -410,8 +459,21 @@ with complete approved manual artifacts plus fully specified future Phase-10G
 plots, without falsely calling those not-yet-generated plots
 `current/pass/approved`.
 
-When audit/verify is explicitly activated with `--execution-phase phase10g`, it
-also emits an additive `phase_outcome`. A valid mixture of approved manual
+For a request with `phase_order`, `--execution-phase` emits a generic
+`phase_outcome`. A preparation phase with only later declared artifacts can
+reach `CONTRACTS_PREPARED_AND_FROZEN`. In a productive phase, ready artifacts
+make the phase `AUTHORIZED_PHASE_EXECUTION_IN_PROGRESS`; once all active
+artifacts are executed or produced and technically valid, it reaches
+`IMPLEMENTATION_AND_VALIDATION_COMPLETE` with `AWAITING_AUTHOR_REVIEW`.
+Earlier lanes must be `CURRENT_APPROVED`; later lanes must remain declared.
+After exact structured approvals, the review gate becomes
+`AUTHOR_APPROVAL_RECORDED`. Manual artifacts never require scientific
+evidence, scientific artifacts never require GUI raws, and source-derived
+artifacts require neither.
+
+When a historical request is explicitly activated with
+`--execution-phase phase10g`, audit/verify instead emits the unchanged legacy
+Phase 10G outcome. A valid mixture of approved manual
 artifacts, executed-and-validated scientific artifacts awaiting author review,
 and untouched execution-ready scientific artifacts is
 `PHASE10G_EXECUTION_IN_PROGRESS`; it is truthful but not a passing phase gate.

@@ -450,6 +450,78 @@ def _write_phase10g_fixture(
     )
 
 
+def _write_generic_phase_fixture(
+    tmp_path: Path,
+) -> tuple[production.ProductionContext, production.NormalizedPlotData]:
+    context, data = _write_production_fixture(tmp_path)
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    payload["phase_order"] = [
+        "campaign-p",
+        "campaign-m",
+        "campaign-s",
+        "campaign-i",
+    ]
+    for artifact in payload["artifacts"]:
+        if artifact["kind"] == "omedit_capture":
+            artifact["roadmap"] = {"phase": "campaign-m", "lane": "manual"}
+        else:
+            artifact["roadmap"] = {
+                "phase": "campaign-s",
+                "lane": "scientific",
+            }
+            artifact["execution"] = _deferred_execution(phase="campaign-s")
+    payload["artifacts"].append(
+        {
+            "id": "source-derived-context",
+            "kind": "book_native",
+            "objective": "Preserve one versioned source-derived figure by exact copy.",
+            "target": {
+                "chapter": "latex/chapters/chapter_03.tex",
+                "label": "fig:source-derived-context",
+            },
+            "roadmap": {"phase": "campaign-i", "lane": "book_native"},
+            "production": {
+                "method": "exact_copy",
+                "source": {
+                    "repository": "simulation",
+                    "path": "cybsim/figures/source/source-derived-context.svg",
+                },
+                "publication_format": "svg",
+                "checks": [
+                    "The versioned source remains byte-identical.",
+                    "The generated publication is an exact byte copy.",
+                ],
+            },
+        }
+    )
+    source = (
+        context.simulation_root
+        / "cybsim"
+        / "figures"
+        / "source"
+        / "source-derived-context.svg"
+    )
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300">'
+        '<rect width="600" height="300" fill="white"/>'
+        '<path d="M50 150 H550" stroke="black"/></svg>\n',
+        encoding="utf-8",
+    )
+    context.request_path.write_text(
+        json.dumps(payload, indent=2) + "\n", encoding="utf-8"
+    )
+    return (
+        production.create_production_context(
+            context.request_path,
+            pyx_root=context.pyx_root,
+            cybsim_root=context.cybsim_root,
+            simulation_root=context.simulation_root,
+        ),
+        data,
+    )
+
+
 def _phase10g_fixture_with_approved_manuals(
     tmp_path: Path,
 ) -> tuple[production.ProductionContext, production.NormalizedPlotData]:
@@ -2531,6 +2603,25 @@ def test_authorized_phase10g_execution_is_progressive_and_preserves_manual_appro
     assert pre10g["campaign_verdict"] == "pass"
     assert pre10g["campaign_summary"]["manual_current_approved"] == 2
     assert pre10g["campaign_summary"]["phase10g_execution_ready"] == 4
+    assert set(pre10g["campaign_summary"]["dispositions"]) == {
+        "PRE10G_CURRENT_APPROVED",
+        "PHASE10G_EXECUTION_READY",
+        "PHASE10G_EXECUTED_AND_VALIDATED",
+        "PHASE10G_CURRENT_APPROVED",
+        "GENUINELY_STALE",
+        "EXPECTED_FUTURE_OUTPUT",
+        "MISSING_REQUIRED_INPUT",
+        "MISSING_REQUIRED_OUTPUT",
+        "AUTHOR_REVIEW_REQUIRED",
+        "INVALID",
+    }
+    assert "book_native_requests" not in pre10g["campaign_summary"]
+    assert all(
+        "generic_phase_contract" not in item
+        and "roadmap_phase" not in item
+        and "phase_evidence_errors" not in item
+        for item in pre10g["artifacts"]
+    )
 
     first = production.build_production_campaign(
         context,
@@ -2540,6 +2631,9 @@ def test_authorized_phase10g_execution_is_progressive_and_preserves_manual_appro
         runtime_provenance={"backend": "synthetic-test-fixture"},
     )
     assert context.request_path.read_bytes() == request_before
+    assert all(
+        "production_provenance" not in item for item in first["artifacts"]
+    )
     assert all(
         item["review"] == "approved"
         and item["review_binding_status"] == "matching"
@@ -2698,7 +2792,330 @@ def test_deferred_build_requires_the_request_authorized_phase(tmp_path: Path) ->
     assert all(
         not (context.book_root / paths[key]).exists()
         for key in ("publication", "review", "normalized_data")
+        )
+
+
+def test_generic_manual_only_phase_is_progressive_and_review_gated(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_generic_phase_fixture(tmp_path)
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    payload["phase_order"] = ["campaign-p", "campaign-m"]
+    payload["artifacts"] = [
+        item for item in payload["artifacts"] if item["kind"] == "omedit_capture"
+    ]
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
     )
+
+    preparation = production.audit_production_campaign(
+        context, execution_phase="campaign-p"
+    )
+    assert preparation["phase_outcome"] == {
+        "phase": "campaign-p",
+        "verdict": "pass",
+        "state": "CONTRACTS_PREPARED_AND_FROZEN",
+        "review_gate": "AWAITING_AUTHOR_REVIEW",
+        "active_total": 0,
+        "active_ready": 0,
+        "active_executed_or_produced_and_validated": 0,
+        "active_current_approved": 0,
+        "prior_total": 0,
+        "prior_current_approved": 0,
+        "future_total": 2,
+        "future_declared_or_proposed": 2,
+        "active_lane_counts": {"manual": 0, "scientific": 0, "book_native": 0},
+    }
+
+    manual_ids = [item["id"] for item in context.request["artifacts"]]
+    missing_artifact = context.request["artifacts"][1]
+    missing_raw = (
+        context.book_root
+        / production.derive_artifact_paths(context, missing_artifact)["raw"]
+    )
+    missing_raw.unlink()
+    ready = production.audit_production_campaign(
+        context, execution_phase="campaign-m"
+    )
+    assert {
+        item["disposition"] for item in ready["artifacts"]
+    } == {"READY_FOR_AUTHORIZED_PHASE"}
+    ready_by_id = {item["artifact_id"]: item for item in ready["artifacts"]}
+    assert ready_by_id[manual_ids[1]]["raws"][0]["exists"] is False
+    assert ready["phase_outcome"]["verdict"] == "in_progress"
+    Image.new("RGB", (1800, 900), "white").save(missing_raw)
+
+    partial_manifest = production.build_production_campaign(
+        context,
+        artifact_ids=[manual_ids[0]],
+        execution_phase="campaign-m",
+    )
+    partial = production.audit_production_campaign(
+        context, execution_phase="campaign-m"
+    )
+    partial_by_id = {item["artifact_id"]: item for item in partial["artifacts"]}
+    assert (
+        partial_by_id[manual_ids[0]]["disposition"]
+        == "EXECUTED_OR_PRODUCED_AND_VALIDATED"
+    )
+    assert (
+        partial_by_id[manual_ids[1]]["disposition"]
+        == "READY_FOR_AUTHORIZED_PHASE"
+    )
+    assert partial["phase_outcome"]["verdict"] == "in_progress"
+    assert len(partial_manifest["artifacts"]) == 1
+
+    manifest = production.build_production_campaign(
+        context,
+        artifact_ids=[manual_ids[1]],
+        execution_phase="campaign-m",
+    )
+    completed = production.audit_production_campaign(
+        context, execution_phase="campaign-m"
+    )
+    assert completed["phase_outcome"]["verdict"] == "pass"
+    assert completed["phase_outcome"]["review_gate"] == "AWAITING_AUTHOR_REVIEW"
+    _write_bound_review(context, manifest)
+    approved = production.audit_production_campaign(
+        context, execution_phase="campaign-m"
+    )
+    assert {
+        item["disposition"] for item in approved["artifacts"]
+    } == {"CURRENT_APPROVED"}
+    assert approved["phase_outcome"]["review_gate"] == "AUTHOR_APPROVAL_RECORDED"
+
+
+def test_generic_scientific_only_phase_rejects_wrong_or_malformed_evidence(
+    tmp_path: Path,
+) -> None:
+    context, data = _write_generic_phase_fixture(tmp_path)
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    payload["phase_order"] = ["campaign-p", "campaign-s"]
+    payload["artifacts"] = [
+        item for item in payload["artifacts"] if item["kind"] == "scientific_plot"
+    ]
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    artifact_id = context.request["artifacts"][0]["id"]
+    ready = production.audit_production_campaign(
+        context, execution_phase="campaign-s"
+    )
+    assert ready["artifacts"][0]["disposition"] == "READY_FOR_AUTHORIZED_PHASE"
+    with pytest.raises(production.FigureRequestError, match="authorizes 'campaign-s'"):
+        production.build_production_campaign(
+            context,
+            plot_data={artifact_id: data},
+            execution_phase="campaign-p",
+        )
+
+    manifest = production.build_production_campaign(
+        context,
+        plot_data={artifact_id: data},
+        execution_phase="campaign-s",
+    )
+    executed = production.audit_production_campaign(
+        context, execution_phase="campaign-s"
+    )
+    assert (
+        executed["artifacts"][0]["disposition"]
+        == "EXECUTED_OR_PRODUCED_AND_VALIDATED"
+    )
+    assert executed["phase_outcome"]["verdict"] == "pass"
+    assert executed["phase_outcome"]["review_gate"] == "AWAITING_AUTHOR_REVIEW"
+
+    malformed = json.loads(context.manifest_path.read_text(encoding="utf-8"))
+    del malformed["artifacts"][0]["production_phase"]
+    context.manifest_path.write_text(json.dumps(malformed), encoding="utf-8")
+    invalid = production.audit_production_campaign(
+        context, execution_phase="campaign-s"
+    )
+    assert invalid["artifacts"][0]["disposition"] == "INVALID"
+    assert invalid["phase_outcome"]["verdict"] == "fail"
+    context.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    early = production.audit_production_campaign(
+        context, execution_phase="campaign-p"
+    )
+    assert early["artifacts"][0]["disposition"] == "INVALID"
+    assert early["phase_outcome"]["verdict"] == "fail"
+
+    _write_bound_review(context, manifest)
+    approved = production.verify_production_campaign(
+        context,
+        execution_phase="campaign-s",
+        update_manifest=False,
+    )
+    assert approved["artifacts"][0]["disposition"] == "CURRENT_APPROVED"
+    assert approved["phase_outcome"]["review_gate"] == "AUTHOR_APPROVAL_RECORDED"
+    mismatched_review = json.loads(
+        context.review_evidence_path.read_text(encoding="utf-8")
+    )
+    mismatched_review["decisions"][0]["binding"]["publication_sha256"] = "0" * 64
+    context.review_evidence_path.write_text(
+        json.dumps(mismatched_review), encoding="utf-8"
+    )
+    mismatch = production.audit_production_campaign(
+        context, execution_phase="campaign-s"
+    )
+    assert mismatch["artifacts"][0]["review_binding_status"] == "mismatch"
+    assert mismatch["artifacts"][0]["review"] == "author_review_required"
+    assert (
+        mismatch["artifacts"][0]["disposition"]
+        == "EXECUTED_OR_PRODUCED_AND_VALIDATED"
+    )
+    _write_bound_review(context, manifest)
+    report = production.write_production_report(
+        context,
+        json_path=tmp_path / "generic-scientific.json",
+        markdown_path=tmp_path / "generic-scientific.md",
+        execution_phase="campaign-s",
+        update_manifest=False,
+    )
+    assert report["phase_outcome"]["phase"] == "campaign-s"
+    model_source = context.cybsim_root / "Demo" / "package.mo"
+    source_before = model_source.read_bytes()
+    model_source.write_bytes(source_before + b"// changed\n")
+    stale = production.audit_production_campaign(
+        context, execution_phase="campaign-s"
+    )
+    assert stale["artifacts"][0]["disposition"] == "INVALID"
+    assert {
+        item["code"]
+        for item in stale["artifacts"][0]["execution_evidence_errors"]
+    } >= {"execution_dependency_fingerprint_mismatch"}
+    assert stale["phase_outcome"]["verdict"] == "fail"
+    model_source.write_bytes(source_before)
+
+
+def test_generic_book_native_lane_uses_source_provenance_without_raw_or_runtime(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_generic_phase_fixture(tmp_path)
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    payload["phase_order"] = ["campaign-p", "campaign-i"]
+    payload["artifacts"] = [
+        item for item in payload["artifacts"] if item["kind"] == "book_native"
+    ]
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    context = production.create_production_context(
+        context.request_path,
+        pyx_root=context.pyx_root,
+        cybsim_root=context.cybsim_root,
+        simulation_root=context.simulation_root,
+    )
+    artifact = context.request["artifacts"][0]
+    sheet = production.capture_sheet_payload(context)
+    assert sheet["captures"] == []
+    assert production.audit_production_campaign(
+        context, execution_phase="campaign-p"
+    )["phase_outcome"]["state"] == "CONTRACTS_PREPARED_AND_FROZEN"
+    ready = production.audit_production_campaign(
+        context, execution_phase="campaign-i"
+    )
+    assert ready["artifacts"][0]["disposition"] == "READY_FOR_AUTHORIZED_PHASE"
+
+    manifest = production.build_production_campaign(
+        context, execution_phase="campaign-i"
+    )
+    record = manifest["artifacts"][0]
+    assert record["capture_provenance"] is None
+    assert record.get("execution_evidence") is None
+    assert record["production_provenance"]["manual_raw_required"] is False
+    assert record["production_provenance"]["scientific_execution_required"] is False
+    paths = production.derive_artifact_paths(context, artifact)
+    publication = context.book_root / paths["publication"]
+    source = context.simulation_root / artifact["production"]["source"]["path"]
+    assert publication.read_bytes() == source.read_bytes()
+
+    produced = production.audit_production_campaign(
+        context, execution_phase="campaign-i"
+    )
+    assert (
+        produced["artifacts"][0]["disposition"]
+        == "EXECUTED_OR_PRODUCED_AND_VALIDATED"
+    )
+    _write_bound_review(context, manifest)
+    approved = production.audit_production_campaign(
+        context, execution_phase="campaign-i"
+    )
+    assert approved["artifacts"][0]["disposition"] == "CURRENT_APPROVED"
+
+    source.write_text(source.read_text(encoding="utf-8") + "<!-- changed -->\n", encoding="utf-8")
+    stale = production.audit_production_campaign(
+        context, execution_phase="campaign-i"
+    )
+    assert stale["artifacts"][0]["disposition"] == "GENUINELY_STALE"
+    assert stale["phase_outcome"]["verdict"] == "fail"
+
+
+def test_generic_mixed_campaign_keeps_lane_boundaries_and_future_declarations(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_generic_phase_fixture(tmp_path)
+    first_sheet = production.prepare_capture_sheet(context)
+    first_json = context.capture_sheet_json_path.read_bytes()
+    first_markdown = context.capture_sheet_markdown_path.read_bytes()
+    second_sheet = production.prepare_capture_sheet(context)
+    assert second_sheet == first_sheet
+    assert context.capture_sheet_json_path.read_bytes() == first_json
+    assert context.capture_sheet_markdown_path.read_bytes() == first_markdown
+    assert len(first_sheet["captures"]) == 2
+    assert not context.manifest_path.exists()
+    assert not (
+        context.book_root
+        / "latex"
+        / "figures"
+        / "generated"
+        / context.campaign_id
+    ).exists()
+    frozen = production.audit_production_campaign(
+        context, execution_phase="campaign-p"
+    )
+    assert frozen["campaign_summary"]["manual_requests"] == 2
+    assert frozen["campaign_summary"]["scientific_requests"] == 1
+    assert frozen["campaign_summary"]["book_native_requests"] == 1
+    assert frozen["phase_outcome"]["future_declared_or_proposed"] == 4
+    assert {item["disposition"] for item in frozen["artifacts"]} == {
+        "DECLARED_OR_PROPOSED"
+    }
+    manual = production.audit_production_campaign(
+        context, execution_phase="campaign-m"
+    )
+    assert manual["phase_outcome"]["active_lane_counts"] == {
+        "manual": 2,
+        "scientific": 0,
+        "book_native": 0,
+    }
+    assert manual["phase_outcome"]["future_declared_or_proposed"] == 2
+
+
+def test_generic_request_rejects_lane_and_scientific_phase_mismatch(
+    tmp_path: Path,
+) -> None:
+    context, _ = _write_generic_phase_fixture(tmp_path)
+    payload = json.loads(context.request_path.read_text(encoding="utf-8"))
+    payload["artifacts"][0]["roadmap"]["lane"] = "scientific"
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="must be 'manual'"):
+        production.load_figure_request(context.request_path)
+
+    payload["artifacts"][0]["roadmap"]["lane"] = "manual"
+    scientific = next(
+        item for item in payload["artifacts"] if item["kind"] == "scientific_plot"
+    )
+    scientific["execution"]["phase"] = "campaign-i"
+    context.request_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(production.FigureRequestError, match="execution.phase must equal"):
+        production.load_figure_request(context.request_path)
 
 
 def test_phase10g_audit_rejects_wrong_stale_or_mismatched_execution_evidence(
@@ -3390,6 +3807,12 @@ def test_production_schema_and_author_example_parse() -> None:
     pyx_root = Path(production.__file__).resolve().parents[2]
     schema_path = pyx_root / "doc" / "schemas" / "cybsim_book_figure_request_v1.schema.json"
     example_path = pyx_root / "doc" / "examples" / "cybsim_book_figure_request_v1.example.json"
+    phase_example_path = (
+        pyx_root
+        / "doc"
+        / "examples"
+        / "cybsim_book_figure_phase_campaign_v1.example.json"
+    )
     review_schema_path = pyx_root / "doc" / "schemas" / "cybsim_book_figure_review_v1.schema.json"
     review_example_path = pyx_root / "doc" / "examples" / "cybsim_book_figure_review_v1.example.json"
     execution_schema_path = (
@@ -3408,6 +3831,8 @@ def test_production_schema_and_author_example_parse() -> None:
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     example_payload = json.loads(example_path.read_text(encoding="utf-8"))
     example = production.load_figure_request(example_path)
+    phase_example_payload = json.loads(phase_example_path.read_text(encoding="utf-8"))
+    phase_example = production.load_figure_request(phase_example_path)
     review_schema = json.loads(review_schema_path.read_text(encoding="utf-8"))
     review_example = json.loads(review_example_path.read_text(encoding="utf-8"))
     execution_schema = json.loads(execution_schema_path.read_text(encoding="utf-8"))
@@ -3415,6 +3840,7 @@ def test_production_schema_and_author_example_parse() -> None:
 
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema).validate(example_payload)
+    Draft202012Validator(schema).validate(phase_example_payload)
     Draft202012Validator.check_schema(review_schema)
     Draft202012Validator(review_schema).validate(review_example)
     Draft202012Validator.check_schema(execution_schema)
@@ -3426,6 +3852,17 @@ def test_production_schema_and_author_example_parse() -> None:
     assert {artifact["kind"] for artifact in example["artifacts"]} == {
         "omedit_capture",
         "scientific_plot",
+    }
+    assert phase_example["phase_order"] == [
+        "campaign-p",
+        "campaign-m",
+        "campaign-s",
+        "campaign-i",
+    ]
+    assert {artifact["kind"] for artifact in phase_example["artifacts"]} == {
+        "omedit_capture",
+        "scientific_plot",
+        "book_native",
     }
     assert review_schema["properties"]["schema_version"]["const"] == production.REVIEW_SCHEMA_VERSION
     assert production._validate_review_binding(

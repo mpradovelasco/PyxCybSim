@@ -196,12 +196,14 @@ conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.p
 conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py report --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim
 ```
 
-An explicitly authorized deferred scientific execution uses the request's
-phase on build and on the subsequent whole-campaign evidence operations:
+An explicitly authorized phase-aware artifact uses the request's exact phase
+on build and the current roadmap phase on subsequent whole-campaign evidence
+operations. Manual, scientific, and source-derived lanes remain distinct:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py build --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --artifact <scientific-artifact> --execution-phase phase10g --plot-data <scientific-artifact>=<normalized.csv>
-conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py audit --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --execution-phase phase10g
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py build --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --artifact <manual-artifact> --execution-phase <manual-phase>
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py build --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --artifact <scientific-artifact> --execution-phase <scientific-phase> --plot-data <scientific-artifact>=<normalized.csv>
+conda run --no-capture-output -n om_env python tools/agent/cybsim_book_figures.py audit --campaign <request> --simulation-root C:\path\to\Simulation --cybsim-root C:\path\to\CybSim --execution-phase <current-roadmap-phase>
 ```
 
 The explicit phase is external execution authorization; generated evidence
@@ -209,6 +211,15 @@ cannot self-authorize. It is bound to the immutable deferred request,
 artifact-local dependencies, runtime/source identities, output hashes,
 normalized dataset, and scientific checks. Technical completion retains
 `author_review_required` until a separate structured approval matches.
+The generic outcome distinguishes declared future work, ready current work,
+technically completed work awaiting review, and exact current approval.
+Historical requests activated with `phase10g` retain their original
+`PRE10G_*` and `PHASE10G_*` labels and summary fields.
+
+A `book_native` request uses a versioned Simulation, CybSim, or PyxCybSim
+source and deterministic exact-copy production. It requires neither an OMEdit
+raw nor scientific execution evidence; source and publication hashes form its
+provenance and review binding.
 
 Production-v1 `prepare` and `build` also accept a repeatable, unique
 `--artifact <artifact-id>` selector:

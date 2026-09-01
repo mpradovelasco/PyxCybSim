@@ -171,7 +171,21 @@
         "column_span": {"type": "integer", "minimum": 1},
         "aspect_ratio": {"type": "number", "exclusiveMinimum": 0},
         "panel_label": {"type": "string", "minLength": 1},
-        "heading": {"type": "string", "minLength": 1}
+        "heading": {"type": "string", "minLength": 1},
+        "crop_fractions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": {"type": "number", "minimum": 0, "exclusiveMaximum": 0.45},
+            "top": {"type": "number", "minimum": 0, "exclusiveMaximum": 0.45},
+            "right": {"type": "number", "minimum": 0, "exclusiveMaximum": 0.45},
+            "bottom": {"type": "number", "minimum": 0, "exclusiveMaximum": 0.45}
+          }
+        },
+        "row_vertical_alignment": {
+          "enum": ["declared", "top", "center", "bottom"],
+          "default": "declared"
+        }
       }
     },
     "compositionGroup": {

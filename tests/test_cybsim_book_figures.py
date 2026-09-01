@@ -1298,6 +1298,93 @@ def test_icon_only_composition_keeps_declared_vertical_geometry(tmp_path: Path) 
     assert panel["tile_rectangle"][1] == 0
 
 
+def test_panel_crop_and_vertical_alignment_are_opt_in_and_provenanced(
+    tmp_path: Path,
+) -> None:
+    artifact = {
+        "id": "cropped-panels",
+        "kind": "omedit_capture",
+        "objective": "Crop native whitespace and align unequal icon panels.",
+        "target": {
+            "chapter": "latex/chapters/chapter_17.tex",
+            "label": "fig:cropped-panels",
+        },
+        "capture": {
+            "acquisitions": [
+                {
+                    "id": "tall",
+                    "targets": [{"role": "class", "path": "CybSim.Demo.Tall"}],
+                    "view": "Icon",
+                    "navigation": ["Open tall icon."],
+                    "keep_visible": ["Complete icon."],
+                },
+                {
+                    "id": "wide",
+                    "targets": [{"role": "class", "path": "CybSim.Demo.Wide"}],
+                    "view": "Icon",
+                    "navigation": ["Open wide icon."],
+                    "keep_visible": ["Complete icon."],
+                },
+            ],
+            "composition": {
+                "layout": "grid",
+                "columns": 2,
+                "panels": [
+                    {
+                        "acquisition_id": "tall",
+                        "row": 1,
+                        "column": 1,
+                        "column_span": 1,
+                        "aspect_ratio": 1.0,
+                        "crop_fractions": {
+                            "left": 0.1,
+                            "top": 0.05,
+                            "right": 0.1,
+                            "bottom": 0.05,
+                        },
+                        "row_vertical_alignment": "top",
+                    },
+                    {
+                        "acquisition_id": "wide",
+                        "row": 1,
+                        "column": 2,
+                        "column_span": 1,
+                        "aspect_ratio": 2.0,
+                        "row_vertical_alignment": "bottom",
+                    },
+                ],
+            },
+        },
+    }
+    context = _write_typed_capture_context(
+        tmp_path,
+        artifact,
+        raw_sizes={"tall": (1200, 1200), "wide": (1200, 600)},
+    )
+    record = production.build_production_campaign(context)["artifacts"][0]
+    panels = {
+        item["acquisition_id"]: item
+        for item in record["capture_provenance"]["publication_derivative"][
+            "transformation"
+        ]["panels"]
+    }
+    assert panels["tall"]["crop_rectangle"] == [120, 60, 960, 1080]
+    assert panels["tall"]["vertical_alignment"] == "top_in_row"
+    assert panels["wide"]["crop_rectangle"] == [0, 0, 1200, 600]
+    assert panels["wide"]["vertical_alignment"] == "bottom_in_row"
+    assert panels["wide"]["tile_rectangle"][1] > panels["tall"]["tile_rectangle"][1]
+    assert all(not item["upscaled"] for item in panels.values())
+
+    normalized = context.request["artifacts"][0]["capture"]["composition"]["panels"]
+    assert normalized[0]["crop_fractions"] == {
+        "left": 0.1,
+        "top": 0.05,
+        "right": 0.1,
+        "bottom": 0.05,
+    }
+    assert "crop_fractions" not in normalized[1]
+
+
 def test_annotated_plate_centers_rows_trims_chrome_and_writes_grayscale_review(
     tmp_path: Path,
 ) -> None:

@@ -247,6 +247,14 @@ annotation rectangles, and transformation metadata are recorded. No
 composition step may add, remove, redraw, replace, synthesize, or AI-generate
 semantic GUI content.
 
+An individual panel may opt in to bounded `crop_fractions` (`left`, `top`,
+`right`, and `bottom`) and a `row_vertical_alignment` (`top`, `center`, or
+`bottom`). These controls operate only on the deterministic publication
+derivative: they never modify the raw, never upscale, and record the exact crop
+rectangle and effective alignment in provenance. Omitted fields retain the
+historical byte-compatible grid behavior; `ICON_DIALOG_DOMINANT` continues to
+center its panels unless a panel declares an explicit row alignment.
+
 Typed compositions may declare `role_layout.kind=ICON_DIALOG_DOMINANT`. This is
 the canonical authoring rule for an Icon view paired with one or more parameter
 dialogs: each icon occupies a compact equal peer cell, every dialog is wider

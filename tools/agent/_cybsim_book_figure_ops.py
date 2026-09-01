@@ -498,6 +498,31 @@ _CARRIER_PROVENANCE_KINDS = frozenset(
     {"VERSIONED_MODELICA_CARRIER", "TEMPORARY_UNVERSIONED_CARRIER"}
 )
 _ROLE_LAYOUT_KINDS = frozenset({"ICON_DIALOG_DOMINANT", "EXPLICIT_OVERRIDE"})
+_PANEL_VERTICAL_ALIGNMENTS = frozenset({"declared", "top", "center", "bottom"})
+
+
+def _validate_panel_crop(value: Any, *, label: str) -> dict[str, float]:
+    crop = _require_mapping(value, label=label)
+    sides = ("left", "top", "right", "bottom")
+    _reject_unknown(crop, set(sides), label=label)
+    normalized: dict[str, float] = {}
+    for side in sides:
+        fraction = crop.get(side, 0.0)
+        if (
+            isinstance(fraction, bool)
+            or not isinstance(fraction, (int, float))
+            or not math.isfinite(float(fraction))
+            or not 0 <= float(fraction) < 0.45
+        ):
+            raise FigureRequestError(
+                f"{label}.{side} must be finite and in [0, 0.45)"
+            )
+        normalized[side] = float(fraction)
+    if normalized["left"] + normalized["right"] >= 0.9:
+        raise FigureRequestError(f"{label} horizontal crop must preserve content")
+    if normalized["top"] + normalized["bottom"] >= 0.9:
+        raise FigureRequestError(f"{label} vertical crop must preserve content")
+    return normalized
 
 
 def _validate_capture_target(value: Any, *, label: str) -> dict[str, str]:
@@ -833,6 +858,8 @@ def _validate_capture_composition(
                 "aspect_ratio",
                 "panel_label",
                 "heading",
+                "crop_fractions",
+                "row_vertical_alignment",
             },
             label=panel_label,
         )
@@ -869,6 +896,17 @@ def _validate_capture_composition(
                 normalized_panel[name] = _require_nonempty_string(
                     panel[name], label=f"{panel_label}.{name}"
                 )
+        if "crop_fractions" in panel:
+            normalized_panel["crop_fractions"] = _validate_panel_crop(
+                panel["crop_fractions"], label=f"{panel_label}.crop_fractions"
+            )
+        vertical_alignment = panel.get("row_vertical_alignment", "declared")
+        if vertical_alignment not in _PANEL_VERTICAL_ALIGNMENTS:
+            raise FigureRequestError(
+                f"{panel_label}.row_vertical_alignment must be declared, top, center, or bottom"
+            )
+        if vertical_alignment != "declared":
+            normalized_panel["row_vertical_alignment"] = str(vertical_alignment)
         normalized_panels.append(normalized_panel)
         panel_ids.append(acquisition_id)
     if len(set(panel_ids)) != len(panel_ids) or set(panel_ids) != acquisition_ids:
@@ -1584,13 +1622,35 @@ def acquisition_layout_metrics(
     minimum_content_width = math.ceil(inclusion_width * minimum_dpi - 1e-12)
     minimum_content_height = math.ceil(inclusion_height * minimum_dpi - 1e-12)
     trim_top_fraction = float(composition.get("trim_top_fraction", 0.0))
-    minimum_native_height = minimum_content_height
-    while (
-        minimum_native_height
-        - math.floor(minimum_native_height * trim_top_fraction + 1e-12)
-        < minimum_content_height
-    ):
-        minimum_native_height += 1
+    crop = panel.get("crop_fractions", {})
+    crop_left_fraction = float(crop.get("left", 0.0))
+    crop_top_fraction = float(crop.get("top", 0.0))
+    crop_right_fraction = float(crop.get("right", 0.0))
+    crop_bottom_fraction = float(crop.get("bottom", 0.0))
+
+    def minimum_native_extent(
+        required_content: int, *, leading: Sequence[float], trailing: float
+    ) -> int:
+        native = required_content
+        while (
+            native
+            - sum(math.floor(native * fraction + 1e-12) for fraction in leading)
+            - math.floor(native * trailing + 1e-12)
+            < required_content
+        ):
+            native += 1
+        return native
+
+    minimum_native_width = minimum_native_extent(
+        minimum_content_width,
+        leading=(crop_left_fraction,),
+        trailing=crop_right_fraction,
+    )
+    minimum_native_height = minimum_native_extent(
+        minimum_content_height,
+        leading=(trim_top_fraction, crop_top_fraction),
+        trailing=crop_bottom_fraction,
+    )
     return {
         "layout_profile": artifact["layout_profile"],
         "plate_width_fraction": float(artifact["layout"]["width_fraction"]),
@@ -1602,7 +1662,7 @@ def acquisition_layout_metrics(
         "inclusion_width_inches": inclusion_width,
         "inclusion_height_inches": inclusion_height,
         "minimum_effective_dpi": minimum_dpi,
-        "minimum_native_pixel_width": minimum_content_width,
+        "minimum_native_pixel_width": minimum_native_width,
         "minimum_native_pixel_height": minimum_native_height,
         "minimum_content_pixel_width": minimum_content_width,
         "minimum_content_pixel_height": minimum_content_height,
@@ -1610,6 +1670,12 @@ def acquisition_layout_metrics(
         "tile_pixel_height": tile_pixel_height,
         "column_gap_pixels": column_gap,
         "trim_top_fraction": trim_top_fraction,
+        "crop_fractions": {
+            "left": crop_left_fraction,
+            "top": crop_top_fraction,
+            "right": crop_right_fraction,
+            "bottom": crop_bottom_fraction,
+        },
     }
 
 
@@ -2071,22 +2137,33 @@ def _compose_manual_plate(
         if raw_path.suffix.lower() != ".png":
             raise FigureRequestError(f"Manual capture must be PNG: {raw_path}")
         source_width, source_height = _png_dimensions(raw_path)
-        crop_top = math.floor(source_height * trim_top_fraction + 1e-12)
-        content_height = source_height - crop_top
-        if content_height < 1:
+        crop = panel_spec.get("crop_fractions", {})
+        crop_left = math.floor(source_width * float(crop.get("left", 0.0)) + 1e-12)
+        global_trim_top = math.floor(source_height * trim_top_fraction + 1e-12)
+        panel_crop_top = math.floor(
+            source_height * float(crop.get("top", 0.0)) + 1e-12
+        )
+        crop_top = global_trim_top + panel_crop_top
+        crop_right = math.floor(source_width * float(crop.get("right", 0.0)) + 1e-12)
+        crop_bottom = math.floor(
+            source_height * float(crop.get("bottom", 0.0)) + 1e-12
+        )
+        content_width = source_width - crop_left - crop_right
+        content_height = source_height - crop_top - crop_bottom
+        if content_width < 1 or content_height < 1:
             raise FigureRequestError(
-                f"{artifact['id']}/{acquisition_id} top trim removes the complete raw"
+                f"{artifact['id']}/{acquisition_id} crop removes the complete raw"
             )
         metrics = acquisition_layout_metrics(context.request, artifact, panel_spec)
         if (
             source_width < metrics["minimum_native_pixel_width"]
             or source_height < metrics["minimum_native_pixel_height"]
-            or source_width < metrics["minimum_content_pixel_width"]
+            or content_width < metrics["minimum_content_pixel_width"]
             or content_height < metrics["minimum_content_pixel_height"]
         ):
             raise FigureRequestError(
                 f"{artifact['id']}/{acquisition_id} has a {source_width}x{source_height}px "
-                f"native raw and {source_width}x{content_height}px of declared publication "
+                f"native raw and {content_width}x{content_height}px of declared publication "
                 f"content but requires at least {metrics['minimum_native_pixel_width']}x"
                 f"{metrics['minimum_native_pixel_height']}px native and "
                 f"{metrics['minimum_content_pixel_width']}x"
@@ -2109,7 +2186,13 @@ def _compose_manual_plate(
                 "raw_hash": raw_hash,
                 "source_width": source_width,
                 "source_height": source_height,
+                "crop_left": crop_left,
                 "crop_top": crop_top,
+                "crop_right": crop_right,
+                "crop_bottom": crop_bottom,
+                "global_trim_top": global_trim_top,
+                "panel_crop_top": panel_crop_top,
+                "content_width": content_width,
                 "content_height": content_height,
                 "row": row,
                 "column_start": first_column,
@@ -2129,9 +2212,19 @@ def _compose_manual_plate(
                 "bytes": raw_path.stat().st_size,
                 "pixel_width": source_width,
                 "pixel_height": source_height,
-                "content_pixel_width": source_width,
+                "content_pixel_width": content_width,
                 "content_pixel_height": content_height,
-                "trim_top_pixels": crop_top,
+                "crop_left_pixels": crop_left,
+                "trim_top_pixels": global_trim_top,
+                "crop_top_pixels": crop_top,
+                "crop_right_pixels": crop_right,
+                "crop_bottom_pixels": crop_bottom,
+                "panel_crop_pixels": {
+                    "left": crop_left,
+                    "top": panel_crop_top,
+                    "right": crop_right,
+                    "bottom": crop_bottom,
+                },
                 "tile_pixel_width": tile_width,
                 "tile_pixel_height": tile_height,
                 "tile_inclusion_width_inches": metrics["inclusion_width_inches"],
@@ -2143,12 +2236,12 @@ def _compose_manual_plate(
                     "minimum_native_pixel_height"
                 ],
                 "minimum_effective_dpi": metrics["minimum_effective_dpi"],
-                "effective_width_dpi": source_width
+                "effective_width_dpi": content_width
                 / metrics["inclusion_width_inches"],
                 "effective_height_dpi": content_height
                 / metrics["inclusion_height_inches"],
                 "effective_dpi": min(
-                    source_width / metrics["inclusion_width_inches"],
+                    content_width / metrics["inclusion_width_inches"],
                     content_height / metrics["inclusion_height_inches"],
                 ),
                 "capture_date": None,
@@ -2282,21 +2375,40 @@ def _compose_manual_plate(
     for item in prepared:
         with Image.open(item["raw_path"]) as source:
             image = source.convert("RGB").crop(
-                (0, item["crop_top"], item["source_width"], item["source_height"])
+                (
+                    item["crop_left"],
+                    item["crop_top"],
+                    item["source_width"] - item["crop_right"],
+                    item["source_height"] - item["crop_bottom"],
+                )
             )
             scale = min(
-                item["tile_width"] / item["source_width"],
+                item["tile_width"] / item["content_width"],
                 item["tile_height"] / item["content_height"],
                 1.0,
             )
-            resized_width = max(1, math.floor(item["source_width"] * scale + 1e-12))
+            resized_width = max(1, math.floor(item["content_width"] * scale + 1e-12))
             resized_height = max(1, math.floor(item["content_height"] * scale + 1e-12))
             if (resized_width, resized_height) != image.size:
                 image = image.resize((resized_width, resized_height), Image.Resampling.LANCZOS)
             tile_x = item["declared_x"] + row_shifts[item["row"]]
             tile_y = row_offsets[item["row"]]
-            if role_layout_kind == "ICON_DIALOG_DOMINANT":
+            requested_vertical_alignment = str(
+                item["panel"].get("row_vertical_alignment", "declared")
+            )
+            if requested_vertical_alignment == "center" or (
+                requested_vertical_alignment == "declared"
+                and role_layout_kind == "ICON_DIALOG_DOMINANT"
+            ):
                 tile_y += (row_heights[item["row"]] - item["tile_height"]) // 2
+                effective_vertical_alignment = "center_in_row"
+            elif requested_vertical_alignment == "bottom":
+                tile_y += row_heights[item["row"]] - item["tile_height"]
+                effective_vertical_alignment = "bottom_in_row"
+            elif requested_vertical_alignment == "top":
+                effective_vertical_alignment = "top_in_row"
+            else:
+                effective_vertical_alignment = "declared"
             paste_x = tile_x + (item["tile_width"] - resized_width) // 2
             paste_y = tile_y + (item["tile_height"] - resized_height) // 2
             canvas.paste(image, (paste_x, paste_y))
@@ -2317,12 +2429,19 @@ def _compose_manual_plate(
                 "type": "trim_declared_omedit_chrome_then_fit_with_white_padding",
                 "source_dimensions": [item["source_width"], item["source_height"]],
                 "crop_rectangle": [
-                    0,
+                    item["crop_left"],
                     item["crop_top"],
-                    item["source_width"],
+                    item["content_width"],
                     item["content_height"],
                 ],
-                "trimmed_region_semantics": "omedit_top_header_chrome",
+                "trimmed_region_semantics": (
+                    "omedit_top_header_chrome_and_declared_panel_whitespace"
+                    if item["crop_left"]
+                    or item["panel_crop_top"]
+                    or item["crop_right"]
+                    or item["crop_bottom"]
+                    else "omedit_top_header_chrome"
+                ),
                 "resized_dimensions": [resized_width, resized_height],
                 "tile_rectangle": [
                     tile_x,
@@ -2332,11 +2451,7 @@ def _compose_manual_plate(
                 ],
                 "paste_origin": [paste_x, paste_y],
                 "row_alignment": row_alignment,
-                "vertical_alignment": (
-                    "center_in_row"
-                    if role_layout_kind == "ICON_DIALOG_DOMINANT"
-                    else "declared"
-                ),
+                "vertical_alignment": effective_vertical_alignment,
                 "row_content_bounds": list(row_bounds[item["row"]]),
                 "column_gap_pixels": column_gap,
                 "annotation_lines": [line["text"] for line in labels[item["acquisition_id"]]],
@@ -2344,7 +2459,12 @@ def _compose_manual_plate(
                     line["size"] for line in labels[item["acquisition_id"]]
                 ],
                 "annotation_rectangles": label_rectangles,
-                "cropped": bool(item["crop_top"]),
+                "cropped": bool(
+                    item["crop_left"]
+                    or item["crop_top"]
+                    or item["crop_right"]
+                    or item["crop_bottom"]
+                ),
                 "upscaled": False,
             }
         )

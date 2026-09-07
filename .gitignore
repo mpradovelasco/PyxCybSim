@@ -75,6 +75,9 @@ ai-shell/**
 
 /ai-shell-deploy/user.local.ps1
 
+.claude/settings.local.json
+CLAUDE.local.md
+
 # ========================================================
 # External or local-only dependencies
 # ========================================================

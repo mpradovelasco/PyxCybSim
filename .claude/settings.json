@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "defaultMode": "plan",
+    "deny": [
+      "Edit(/.codex/**)",
+      "Bash(rm:*)",
+      "Bash(git clean:*)"
+    ],
+    "ask": [
+      "Edit(/AGENTS.md)",
+      "Edit(/.github/copilot-instructions.md)",
+      "Edit(/.github/prompts/**)",
+      "Edit(/doc/guia_operativa_agentes_pyxcybsim.md)",
+      "Edit(/doc/guia_prompt_files_copilot_codex.md)",
+      "Edit(/tools/agent/**)"
+    ]
+  }
+}

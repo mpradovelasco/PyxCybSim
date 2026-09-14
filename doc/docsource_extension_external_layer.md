@@ -2191,6 +2191,72 @@ new chapter skeleton insertion.  `main.pdf` was generated successfully; no
 MiKTeX package installation request occurred.
 ```
 
+## Roadmap Maintenance Update: GUI/Workbench Existence and Phase 7 Gate Reassessment
+
+Date:
+
+```text
+2026-09-14
+```
+
+Status:
+
+```text
+completed (documentation-only status correction)
+```
+
+Changes made:
+
+- Corrected the stale "waiting for GUI/workbench implementation" status.
+  Verified against the repository:
+  - `doc/pyxcybsim_gui_workbench_meta_roadmap.md` reports Workbench
+    implementation Phases 1 through 17 completed, with Phase 18 as the next
+    phase.
+  - `doc/pyxcybsim_workbench_ux_stabilization_backlog.md` is marked completed
+    on 2026-07-03, with all recorded stabilization phases through its Phase 7
+    implemented, validated, and manually accepted.
+  - `gui/pyxcybsim_workbench/` contains an implemented PySide6 shell
+    (`app.py`, `main_window.py`, `docking.py`, `actions.py`, `modes.py`,
+    `settings.py`, plus `services/`, `viewmodels/`, and `widgets/`), and
+    focused tests exist under `tests/gui/`.
+  - `pyproject.toml` declares the console script
+    `pyxcybsim-workbench = "gui.pyxcybsim_workbench.app:main"` and the
+    optional `gui = ["PySide6>=6.6"]` extra.
+- Did not set Phase 7 to ready-to-implement. The Phase 7 execution gate in
+  this roadmap requires stable behavior, screenshots, commands, validation
+  flows, and example outputs for this book. Only the behavioral part is
+  satisfied; the operational and evidential part is not, for three reasons
+  confirmed in the repository:
+  - No documented launch route beyond the console script exists yet. Step 5
+    of section 3, "Launch-Without-Python Plan for Windows / `om_env`", in
+    `doc/pyxcybsim_workbench_ux_stabilization_backlog.md` proposed
+    repository-local launchers under `scripts/` or `tools/launchers/`, and
+    neither path exists in the repository.
+  - No screenshot production contract is confirmed for this book.
+    `doc/cybsim_book_figure_operations.md` defines a capture and provenance
+    contract, but it is written for the CybSim book; its applicability to
+    the PyxCybSim book has not been confirmed.
+  - Validation-route divergence: the Ready-to-Use Prompt for Phase 7 in this
+    roadmap validates with a direct MiKTeX `pdflatex` invocation from
+    `book/`, while `book/build.ps1` now provides a release guard that blocks
+    on reader-facing `\pendingfigure`/`\placeholderbox` placeholders and on
+    unresolved citations or cross-references. These two validation routes
+    must be reconciled before Phase 7 is executed.
+- Recorded that a separate operational-readiness roadmap (not created,
+  referenced by filename, or pre-empted here) will deliver the
+  configuration, launcher, and functional-help work, and that its final
+  phase will update this roadmap again once that evidence exists.
+- No phase definition, acceptance criterion, or ready-to-use prompt already
+  recorded in this roadmap was changed. Phase 7 was not marked started, in
+  progress, or complete.
+
+Validation:
+
+```text
+Static inspection only, per this roadmap's own validation policy: only this
+planning document changed.
+```
+
 ## Requested / Next Phase
 
 Requested next execution phase:
@@ -2961,7 +3027,15 @@ If OpenModelica, OMPython, FMPy, or FMU tooling is unavailable, report the skip 
 Status:
 
 ```text
-waiting for GUI/workbench implementation
+GUI/Workbench layer now exists (Workbench implementation Phases 1-17 completed
+per doc/pyxcybsim_gui_workbench_meta_roadmap.md, Phase 18 next there; UX
+stabilization backlog in doc/pyxcybsim_workbench_ux_stabilization_backlog.md
+completed on 2026-07-03 with all recorded phases through its Phase 7
+implemented, validated, and manually accepted). The Phase 7 execution gate
+defined in this roadmap is only partially satisfied: the required stable
+behavior is met, but the required screenshots, commands, validation flows,
+and example outputs for this book are not yet in place. Phase 7 remains
+not ready to implement.
 ```
 
 Completed phases:

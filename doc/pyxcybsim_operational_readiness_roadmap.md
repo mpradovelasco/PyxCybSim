@@ -964,6 +964,7 @@ gui/pyxcybsim_workbench/services/workbench_ui_config_service.py
 gui/pyxcybsim_workbench/services/workbench_info_service.py
 gui/pyxcybsim_workbench/services/external_runtime_service.py
 gui/pyxcybsim_workbench/services/action_policy.py
+gui/pyxcybsim_workbench/widgets/source_editor.py    # ensure_workbench_config call site only
 tools/agent/README.md, install_editable.py, env_check.py, preflight_runtime.py, run_tests.py
 doc/guia_operativa_agentes_pyxcybsim.md
 doc/cysim_operational_layer_design.md               # disambiguation only
@@ -971,6 +972,10 @@ doc/pyxcybsim_workbench_ux_stabilization_backlog.md # section 3 + closure only
 .vscode/tasks.json
 tests/gui/
 ```
+
+`widgets/source_editor.py` is required by task 5: it holds one of the two existing indirect
+configuration-creation paths, and its root resolution differs from the window's, so the
+consolidation decision cannot be frozen without reading that call site.
 
 **Implementation tasks.**
 
@@ -1060,6 +1065,118 @@ licence change. No wheel build. No lock regeneration. No installer prototype. No
 authored. No `.tex` file touched.
 
 **Dependencies.** None.
+
+#### Phase 1 Execution Results
+
+**Status:** `completed`
+**Date:** `2026-09-15`
+**Execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`
+
+**Files inspected.**
+
+```text
+doc/pyxcybsim_operational_readiness_roadmap.md      # §0, §5.1, §5.2, §5.4, §5.6, §6 Phase 1, §8
+pyproject.toml
+.gitignore
+.pyxcybsim/config.json
+om_env.yml, om_run.yml, om_ml.yml, spyder_env.yml, requirements.txt
+gui/pyxcybsim_workbench/app.py
+gui/pyxcybsim_workbench/settings.py
+gui/pyxcybsim_workbench/modes.py
+gui/pyxcybsim_workbench/services/workbench_config_service.py
+gui/pyxcybsim_workbench/services/workbench_ui_config_service.py
+gui/pyxcybsim_workbench/services/workbench_info_service.py
+gui/pyxcybsim_workbench/services/external_runtime_service.py
+gui/pyxcybsim_workbench/services/action_policy.py
+gui/pyxcybsim_workbench/widgets/source_editor.py    # :660-672, :742-762 only
+core/models_r/core.py, pknca_wrapper.py, utils_r_system.py   # bounded, rpy2 boundary
+tools/agent/preflight_runtime.py                    # check semantics only
+tools/agent/README.md, _common.py, env_check.py, check_notes_lifecycle.py
+doc/cysim_operational_layer_design.md               # disambiguation only
+doc/guia_operativa_agentes_pyxcybsim.md
+doc/documentation_lifecycle.md
+.vscode/tasks.json
+tests/gui/                                          # listing only
+```
+
+**Files modified.**
+
+```text
+doc/pyxcybsim_workbench_operational_layer.md        # new; the Phase 1 deliverable
+doc/pyxcybsim_operational_readiness_roadmap.md      # §8 D3 correction, §6 context addition, this record
+```
+
+**Execution summary.**
+
+- Wrote `doc/pyxcybsim_workbench_operational_layer.md` covering all eleven deliverables: scope
+  boundary and dual disambiguation, the §5.4 ownership table, the startup contract with the D3
+  lazy-probe amendment, the optional-GUI boundary, the output/log placement map, the environment
+  matrix, the two classified inconsistencies, the frozen configuration decisions, the three
+  route forms, the launcher decision, the §5.6 content boundary with the detection finding,
+  install-instruction ownership, and the frozen help decisions.
+- **Resolved the §8 versus §5.6 discrepancy.** §8 had not been corrected: at the time of
+  execution its binding-decisions block still read "the Python bridges (OMPython, fmpy, pyfmi,
+  rpy2) are included", contradicting §5.6, which marks rpy2 **NOT shipped** under D4a. §5.6
+  governed, and §8 has now been corrected to match and to state that §0 and §5.6 are
+  authoritative.
+- **Classified the `requirements.txt` divergence as a stale lock**, settled by commit dates
+  rather than inference: `requirements.txt` last changed 2026-04-18 (`a1d79c1`), `pyproject.toml`
+  2026-07-07 (`46f66d3`), and the `gui` extra was added in late June 2026 — so the lock predates
+  the extra by over two months. Not a defect; remedy assigned to Phase 4.
+- **Found a new hazard not previously recorded:** `om_ml.yml` declares `name: om_env`, colliding
+  with `om_env.yml`, and contains no PySide6 — so creating the environment from it would yield an
+  `om_env` in which the GUI cannot start. Recorded; remedy assigned to Phase 4.
+- **Consolidated the configuration-creation paths** after reading the call site added to the
+  Phase 1 context by this pass. `source_editor.py:751-752` resolves its root from the notebook's
+  own path, not the window's, so opening a notebook outside the project could create
+  `.pyxcybsim/` in an unrelated ancestor. Frozen decision: exactly one creation trigger at
+  startup, guarded by project-root identifiability; the per-document path becomes read-only.
+- **Decided against the optional launcher wrappers.** D1 and D2 now serve the need that the
+  terminated backlog's step 5 conditioned them on.
+- Recorded no tool selection: freeze and installer candidates are listed for Phase 3 to
+  licence-clear, per obstacle O8 / unresolved item U5.
+
+**Validation commands and exit codes.**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+# exit 0; PASS: notes lifecycle policy satisfied
+
+git status --short
+# only the two editable documentation files
+```
+
+Static inspection otherwise, per the phase's validation contract. No code, test, packaging,
+licence, or ignore-rule change was made.
+
+**Assumptions recorded rather than resolved.**
+
+- Freeze-tool, installer-tool, and Python-runtime **candidates** are recorded without licence
+  claims; establishing their terms is Phase 3 (U5, U6).
+- Whether GUI resources reach a built wheel remains **unverified**; no wheel was built.
+- The `om_ml.yml` collision is recorded from file contents; no environment was created to
+  confirm the practical effect.
+
+**Documentation lifecycle closure.**
+
+- Promoted to canonical `doc/`: `pyxcybsim_workbench_operational_layer.md`.
+- Retained as operational evidence: `notes/agent-runs/2026-09-15/` logs and licence report.
+- Archived: nothing; no document was superseded.
+- `BOOK_CANDIDATE`: the user-facing install-and-launch narrative, whose destination is
+  `book/chapters/00a_pyxcybsim_user_guide.tex` (Phase 7 of
+  `docsource_extension_external_layer.md`). Not written here; no `.tex` file touched.
+
+**Recommended next phase.**
+
+```text
+Phase 2: Configuration ownership: local, non-versioned Workbench config
+```
+
+Phase 2 may begin. It carries one new precondition created by this phase: it must implement the
+**two-part** consolidation frozen in §9.6 of the operational-layer document — switching startup
+to guarded `ensure_workbench_config` **and** switching `source_editor.py:752` to
+`load_workbench_config` — and must revisit the `workbench_config_created_or_available` property
+that call site publishes at `:756`.
 
 ---
 
@@ -1987,12 +2104,19 @@ Operational layer audit and design freeze.
 This is a documentation phase. Do not change code, tests, pyproject.toml,
 .gitignore, .pyxcybsim/, notebooks, specs, LICENSE, or any .tex file.
 
-Binding author decisions, already taken; do not re-litigate them:
+Binding author decisions, already taken; do not re-litigate them. Section 0 and
+section 5.6 are authoritative; where this prompt and section 5.6 disagree,
+section 5.6 governs:
 - D1: the portable distribution must run with NO Conda dependency at all.
 - D2: the Windows installer is in scope for implementation as a deliverable.
 - D3: external toolchains (OpenModelica, R runtime and R packages) are excluded
-  from every distributed artifact; the Python bridges (OMPython, fmpy, pyfmi,
-  rpy2) are included. Their inclusion is the author's default position.
+  from every distributed artifact; the Python bridges are included.
+- D4a: rpy2 is NARROWED OUT of D3. It is NOT shipped. It becomes an optional
+  post-installation component the user adds when they want the in-process R
+  bridge. OMPython, fmpy and pyfmi still ship.
+- D4b: the FMU binary payloads ship by default. On-demand generation via
+  export_fmu.py is a conditional fallback, triggered only if the O5 licence
+  obligations cannot be satisfied within the distribution.
 
 Editable files (exactly these two):
 - doc/pyxcybsim_workbench_operational_layer.md   (new)

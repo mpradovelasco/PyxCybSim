@@ -1,0 +1,583 @@
+# PyxCybSim Workbench Operational Layer
+
+**Status:** canonical. Design frozen by Phase 1 of
+[`pyxcybsim_operational_readiness_roadmap.md`](pyxcybsim_operational_readiness_roadmap.md);
+Phases 2-5 implement it.
+**Date:** 2026-09-15.
+**Scope:** the user-facing product operational surface — environment, install, launch,
+distribution, local configuration, project-root resolution, output and log placement, runtime
+detection, and in-product help.
+
+This document records what exists and freezes what Phases 2-5 will build. It is a design
+freeze, not an implementation record. Where it states a decision, that decision is binding on
+later phases unless the author revises it.
+
+---
+
+## 1. Scope boundary
+
+### 1.1 What this document owns
+
+The **PyxCybSim Workbench operational layer**: how a user obtains, installs, launches,
+configures, and gets help with the Workbench, and how the product tells them what external
+tooling they still need.
+
+### 1.2 Disambiguation from the CybSim operational layer
+
+[`cysim_operational_layer_design.md`](cysim_operational_layer_design.md) already uses the term
+"operational layer" for a **different subject**: the CybSim Modelica *source-validation* layer
+(Track O — OpenModelica session handling, class and package validation wrappers, source
+fingerprints). That document governs `tools/agent/cybsim_*.py` and the independent CybSim
+repository.
+
+The two do not overlap and must not be merged:
+
+| | CybSim operational layer | Workbench operational layer (this document) |
+|---|---|---|
+| Subject | Validating CybSim Modelica **source** | Distributing and running the **Workbench product** |
+| Governs | `tools/agent/cybsim_*.py`, CybSim repo access | Packaging, launch, config, help, runtime detection |
+| Audience | Agents validating `.mo` sources | End users installing and running PyxCybSim |
+| Document | `doc/cysim_operational_layer_design.md` | this file |
+
+### 1.3 Disambiguation from the agent operational guide
+
+[`guia_operativa_agentes_pyxcybsim.md`](guia_operativa_agentes_pyxcybsim.md) owns **agent and
+validation operation**: which canonical wrapper an agent invokes, which marker scope to use,
+how logs are written. This document owns the **product** surface. Where both mention the same
+artifact — `tools/agent/env_check.py`, for instance — the guide says how an agent uses it and
+this document says what it owns in the product's operational contract.
+
+---
+
+## 2. Operation ownership
+
+Each operation has exactly one owner. This table is the authority; a later phase that needs a
+new operation adds a row rather than overloading an existing owner.
+
+| Operation | Owner |
+|---|---|
+| Environment creation (developer route) | `om_env.yml` (dev), `om_run.yml` (minimal runtime) |
+| Environment verification | `tools/agent/env_check.py` |
+| Editable install / import-origin repair | `tools/agent/install_editable.py` |
+| External runtime availability (developer route) | `tools/agent/preflight_runtime.py` |
+| External runtime availability (distributed routes) | packaged check semantics reused from the same contract — Phase 4 |
+| Licence enumeration and third-party audit | `tools/agent/license_audit.py` |
+| Test execution | `tools/agent/run_tests.py` |
+| Notebook execution / inspection | `tools/agent/run_notebook.py`, `inspect_notebook.py` |
+| Workbench launch (developer) | `pyproject.toml` console script → `gui/pyxcybsim_workbench/app.py:main` |
+| Workbench launch (portable, D1) | self-contained directory with its own Python runtime |
+| Workbench launch (installed, D2) | Windows installer + Start Menu shortcut |
+| Launch convenience wrappers | **not retained** — see §8 |
+| Workbench UI configuration | `.pyxcybsim/config.json` + `workbench_config_service.py` |
+| Workbench tree/style configuration | `.pyxcybsim/workbench_ui.json` + `workbench_ui_config_service.py` |
+| Project-root resolution | `app.py --project-root` (default cwd) + `find_project_root_for_config()` |
+| Agent/validation logs | `notes/agent-runs/YYYY-MM-DD/` |
+| Workbench exports | `.pyxcybsim/workbench_exports/` |
+| Functional usage help | `gui/pyxcybsim_workbench/resources/help/` (after Phase 5) |
+| Project licence and third-party notices | `LICENSE`, `THIRD_PARTY_NOTICES.md` (after Phase 4) |
+| Toolchain install instructions | distribution docs (primary, Phase 4); help references them (Phase 5) |
+| Theory, contracts, derivations | the book — referenced, never duplicated |
+
+---
+
+## 3. Startup contract
+
+```text
+console script -> app.main() -> argparse -> run() -> QApplication -> splash -> main window
+```
+
+At no point may the Workbench execute a simulation, a notebook, an external runtime
+(OpenModelica, FMU/FMPy, R/PKNCA), an LLM call, model generation, experiment generation, or
+dataset/metric computation. Startup performs filesystem reads, JSON parsing, Qt widget
+construction, and — after Phase 2 — at most one small JSON write of UI defaults.
+
+**Verified as currently true.** `create_main_window` constructs widgets, splitters, docks,
+actions and connections only. A search for `subprocess`, `Popen`, `QProcess`, `start_kernel`,
+`requests.`, and `llm` in `main_window.py` returns no hits on the startup path.
+
+**Lazy-probe amendment (D3).** The runtime detection Phase 4 adds must not violate this.
+Detecting `omc` on PATH and querying `Rscript` for its version are *capability probes*, not
+simulations, but they are subprocess calls. They must run **lazily and off the startup path** —
+on demand, or asynchronously after the window is shown — never synchronously inside
+`create_main_window`. Probe results are cached for the session and refreshed only on explicit
+user request.
+
+---
+
+## 4. Optional-GUI boundary
+
+The base package and every non-Qt service must remain importable without PySide6.
+`pyxcybsim-workbench --help` and `--version` must work with no Qt installed and must not
+import GUI or generation packages. Pinned by `tests/gui/test_workbench_import_smoke.py:203`,
+`:217`, `:244`, `:281`, `:309`.
+
+`app.py` already owns the user-facing failure: `MissingGuiRuntimeError` is raised at
+`app.py:30-34` and converted to **exit code 2** at `app.py:109-111`.
+
+**Licensing amendment.** Qt/PySide6 is LGPL-3.0-only in the audited build. In any distributed
+artifact it must remain **separately replaceable**: shipped as discrete shared libraries the
+end user can substitute, never fused into a single-file binary. This is a constraint on
+packaging *form*, and it is why licensing (Phase 3) precedes packaging (Phase 4).
+
+---
+
+## 5. Output and log placement
+
+| Artifact class | Location | Tracked? |
+|---|---|---|
+| Canonical wrapper logs | `notes/agent-runs/YYYY-MM-DD/` | no — `.gitignore:37` ignores `/notes/*` except `README.md` |
+| Session handoffs | `notes/session-compress/` | no |
+| Workbench UI configuration | `.pyxcybsim/config.json` | **currently yes — Phase 2 untracks it** |
+| Workbench tree/style configuration | `.pyxcybsim/workbench_ui.json` | no (untracked, currently unignored) |
+| Workbench exports | `.pyxcybsim/workbench_exports/` | no (untracked, currently unignored) |
+| Generated experiment outputs | `experiments/generated_outputs` | no — `.gitignore:33` |
+| Source bundles | `artifacts/txt`, `artifacts/sources_bundles`, `artifacts/cybsim_sources_bundles` | no — `.gitignore:34-36` |
+| FMU payloads | `models/models_mo/fmu/` | **yes** — shipped as package data; see §7.3 |
+| LaTeX book | `book/` | no — `.gitignore:87`; absent from every clone and distribution |
+
+The three `.pyxcybsim/` entries are all local user state. That `config.json` alone is tracked
+while its two siblings are not is the inconsistency Phase 2 resolves (§9).
+
+---
+
+## 6. Environment matrix
+
+| File | Declared name | Purpose | PySide6 |
+|---|---|---|---|
+| `om_env.yml` | `om_env` | Canonical **developer** environment: scientific stack, JupyterLab, R/rpy2, ruff/pytest, GUI | **yes** |
+| `om_run.yml` | `om_run` | Minimal **production runtime**: numpy/scipy/pandas/pint/joblib/pydantic/rich, OMPython, fmpy | no |
+| `om_ml.yml` | **`om_env`** | ML/LLM variant: adds scikit-learn, pytorch, torchvision, torchaudio, and LLM pip deps | no |
+| `spyder_env.yml` | `spyder_env` | Spyder IDE environment | no |
+
+**Per D1, none of these is required by the portable artifact.** They describe the developer
+route only. The portable artifact carries its own Python runtime and its own site-packages.
+
+> **Hazard — name collision.** `om_ml.yml` declares `name: om_env`, the same name as
+> `om_env.yml`. Creating an environment from `om_ml.yml` therefore targets the canonical
+> `om_env`, and because `om_ml.yml` contains **no PySide6**, doing so would produce an `om_env`
+> in which the Workbench GUI cannot start — failing at `app.py:30-34` with exit code 2. This is
+> recorded as an observed hazard, not fixed here: editing environment files is outside Phase 1's
+> scope. **Phase 4 owns the remedy** (rename to `om_ml`, or document the collision explicitly),
+> as an explicit task with its own acceptance criterion.
+
+---
+
+## 7. Observed inconsistencies and risks
+
+### 7.1 `requirements.txt` versus the `all` extra — classified: **stale lock**
+
+`pyproject.toml:62` lists `PySide6>=6.6` inside the aggregate `all` extra, but
+`requirements.txt` contains **zero** Qt-related lines across its 210 pinned entries, despite
+its header recording that it was generated by
+`uv pip compile pyproject.toml --extra all -o requirements.txt`.
+
+Classification is settled by dates, not inference:
+
+| File | Last commit | Date |
+|---|---|---|
+| `requirements.txt` | `a1d79c1` "Rename PKMetrics -> PyxCybSim and refactor package to core" | **2026-04-18** |
+| `pyproject.toml` | `46f66d3` "Near completed refactoring for models organization." | 2026-07-07 |
+
+The `gui` extra was introduced during the Workbench work in late June 2026, more than two
+months **after** `requirements.txt` was last regenerated. The lock therefore predates the
+extra it is supposed to cover.
+
+**Verdict: stale lock.** Not a deliberate exclusion, and not a defect in `pyproject.toml`.
+**Remedy, owned by Phase 4:** regenerate the lock, or demote it to a documented developer-route
+snapshot with its generation date recorded. Not regenerated here — Phase 1 changes no
+packaging artifact.
+
+### 7.2 GUI resources may not reach a built wheel — **UNVERIFIED**
+
+`gui/pyxcybsim_workbench/resources/` is tracked and holds `pyxcybsim.ico`,
+`splash/CybManwithComputerSystems.png`, `splash/README.md`, `styles/dark.qss`,
+`styles/light.qss`. But:
+
+- `pyproject.toml:82-83` sets `include-package-data = true`;
+- `pyproject.toml:89-98` declares `[tool.setuptools.package-data]` for **only**
+  `models.models_py` and `models.models_mo` — there is **no `gui*` entry**;
+- there is **no `MANIFEST.in`**;
+- `setuptools_scm` is neither configured nor required.
+
+Without a `MANIFEST.in` or an SCM plugin, `include-package-data` alone does not reliably carry
+arbitrary data files into a wheel. Exclusion is therefore **likely but unproven**: no wheel was
+built in this phase.
+
+**Recorded as UNVERIFIED. Empirical verification is assigned to Phase 4**, which builds a wheel
+and lists its contents before and after adding an explicit `gui*` package-data entry. This
+matters beyond the icon: the Phase 5 help tree ships by the same mechanism.
+
+### 7.3 FMU payloads ship with no declared licence
+
+`[tool.setuptools.package-data]` ships `models.models_mo` payloads including `fmu/**/*.fmu`.
+The tracked `Ryu2022` payload is a 2.7 MB archive of 280 entries containing compiled
+`binaries/win64/*.dll`, a bundled `libwinpthread-1.dll`, and OpenModelica-generated `sources/*.c`
+that include OSMC runtime headers — and **no licence, copying, or notice file anywhere inside**.
+
+Per **D4b** these payloads **ship by default**; on-demand generation via
+`core/models_mo/export_fmu.py` is a conditional fallback triggered only if Phase 3 cannot
+satisfy the obligations. Phase 3 owns the determination (obstacle O5, unresolved item U3).
+
+---
+
+## 8. Route forms
+
+D1 and D2 settle *whether* each route exists. This section settles *how*.
+
+### 8.1 Developer route — exists today
+
+`om_env` + editable install + console script:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/install_editable.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench
+```
+
+`app.py` already provides `--project-root`, `--no-splash`, `--version`, and exit code 2 when
+PySide6 is missing. No change is needed for this route.
+
+### 8.2 Portable route (D1) — no Conda dependency
+
+**Frozen layout.** A directory the user copies and runs:
+
+```text
+PyxCybSim-Workbench-<version>-win64/
+  python/                       embedded CPython runtime
+  app/                          PyxCybSim packages + site-packages
+    PySide6/  shiboken6/        discrete, replaceable Qt libraries
+  PyxCybSim-Workbench.cmd       entry point -> python\python.exe -m gui.pyxcybsim_workbench.app
+  LICENSE
+  THIRD_PARTY_NOTICES.md
+  INSTALL-TOOLCHAINS.md         OpenModelica and R instructions (D3)
+  REPLACING-QT.md               LGPL replaceability instructions (O2)
+```
+
+**Python runtime source — candidates, not selected.** Licence and build provenance are
+unresolved item U6 / obstacle O9, cleared by Phase 3 before Phase 4 selects:
+
+1. the official CPython **Windows embeddable package**;
+2. `python-build-standalone` redistributable builds;
+3. a copied full CPython installation.
+
+**How the `gui` extra is satisfied without Conda.** PySide6 is installed **from its PyPI wheel
+into the artifact's own runtime**, not from the Conda channel:
+
+```text
+python\python.exe -m pip install --target app PySide6>=6.6
+```
+
+This is a material change of evidence base, not a packaging detail. The completed licence audit
+covered the **Conda** build and could resolve it only through `conda-meta`, because
+`PySide6-6.11.2.dist-info` carries no licence metadata at all. The wheel is a different artifact
+with potentially different terms. **Unresolved item U7 requires Phase 3 to re-audit PySide6 as
+the wheel actually vendored**, by running `tools/agent/license_audit.py --set gui` inside the D1
+runtime, where the `conda-meta` fallback does not apply.
+
+**LGPL replaceability shapes the layout (O2).** Qt and PySide6 remain **discrete files** the
+user can substitute. Consequences, binding on Phase 4:
+
+- directory-based distribution only; **no single-file fused binary**;
+- if a freeze tool is used at all, `--onedir` semantics only, never `--onefile`;
+- `REPLACING-QT.md` ships with the artifact and documents how to substitute the libraries.
+
+**Freeze tooling — candidates, not selected** (licence cleared by Phase 3, obstacle O8 / U5):
+
+1. **no freeze tool at all** — embedded runtime + `pip --target` + a `.cmd` launcher;
+2. PyInstaller, `--onedir` only;
+3. cx_Freeze;
+4. Briefcase.
+
+Candidate 1 is noted as **licence-minimising**: it introduces no additional tool whose terms
+must be cleared, and it satisfies the LGPL replaceability constraint by construction. Phase 3
+establishes the terms; Phase 4 selects. No selection is made here.
+
+### 8.3 Installed route (D2) — Windows installer
+
+**Frozen behavior.**
+
+| Aspect | Decision | Rationale |
+|---|---|---|
+| Install scope | **Per-user by default**, to `%LOCALAPPDATA%\Programs\PyxCybSim Workbench`; per-machine optional | Avoids requiring admin rights for the common case |
+| Payload | The D1 portable layout, unchanged | One artifact to build, test, and licence-clear |
+| Start Menu | Shortcut to the same `.cmd`/executable entry point | Same launch path as D1, so one code path is tested |
+| Upgrade | Install over the previous version; the install directory holds **no user state** | User state lives in the project's `.pyxcybsim/`, so upgrades cannot destroy it — this depends on the Phase 2 decision in §9 |
+| Uninstall | Removes the install directory only | **Never** touches user projects or any `.pyxcybsim/` directory |
+| External toolchains | Installs **neither** OpenModelica **nor** R (D3) | Toolchains are excluded from every distributed artifact |
+| rpy2 | **Never auto-installed** (D4a) | It is GPL-2.0-or-later and not part of the shipped product |
+
+**Installer tooling — candidates, not selected** (licence cleared by Phase 3, O8 / U5): Inno
+Setup; NSIS; WiX Toolset; MSIX packaging. Phase 3 must establish, for each, whether it permits
+distributing the **resulting artifact** under the project's own terms — not merely whether the
+tool itself is open source.
+
+### 8.4 Launcher convenience wrappers — **decision: not retained**
+
+The terminated stabilization backlog proposed `scripts/pyxcybsim-workbench.{ps1,bat}` at its
+section 3 step 5, explicitly conditioned: *"Add optional repository-local launchers only if
+useful after the installed command works."*
+
+**They are not created.** Rationale:
+
+- the need they addressed — launching without typing Python — is now fully served by D1 and D2,
+  which are real distributed artifacts rather than developer conveniences;
+- for the developer route the console script already exists, so a wrapper would add a second
+  launch path that must be maintained and tested for no new capability;
+- fewer launch paths means the one that ships is the one that gets exercised.
+
+Should the author later want them, the backlog's binding constraint stands unchanged and is
+restated here: they are **convenience only**, and must **not bypass `om_env`, must not mutate
+environment state, and must not live under `tools/agent/`**. Under D1 they would belong to the
+developer route only — the portable artifact has its own entry point and no Conda.
+
+---
+
+## 9. Frozen configuration decisions (Phase 2 implements)
+
+### 9.1 Untracking strategy and its effect on existing clones
+
+**Decision.** `git rm --cached .pyxcybsim/config.json`, leaving the working-tree file intact
+and its content unchanged.
+
+**Effect on existing clones, accepted and to be announced.** Removing a tracked file from the
+index deletes it from other working trees on their next pull. The loss is bounded: it is UI
+preference only, and the file is recreated with documented defaults at the next launch. **No
+automatic migration** is attempted — a migration would be more machinery than the loss
+justifies. Phase 2 announces this in the commit message and in this document's revision.
+
+Evidence that the current state is machine-specific: the tracked file sets
+`workbench.theme.name = "dark"` (`.pyxcybsim/config.json:7`), overriding the built-in default
+`"light"` (`workbench_config_service.py:21`). One developer's preference currently ships to
+every clone.
+
+### 9.2 Wholesale versus per-file ignore — **wholesale**
+
+**Decision.** A root-anchored `/.pyxcybsim/`.
+
+**Rationale.** The directory already holds three distinct local artifacts — `config.json`,
+`workbench_ui.json`, `workbench_exports/` — of which only one is tracked. Per-file rules would
+silently fail to cover the fourth. If a future file must be tracked, it gets a deliberate
+negation pattern at that time.
+
+### 9.3 Template strategy — **no template file**
+
+**Decision.** `DEFAULT_CONFIG_DATA` (`workbench_config_service.py:53-68`) remains the single
+source of default truth. No `.pyxcybsim/config.template.json` and no packaged template.
+
+**Rationale.** The project already carries two expressions of the defaults — `DEFAULT_CONFIG_DATA`
+and the dataclass field defaults. A template would be a third, able to drift from both, and JSON
+cannot carry the explanatory comments that would be its only advantage. The schema is documented
+in the Phase 5 help instead.
+
+**Constrained alternative if the author requires a shipped template:** generate
+`gui/pyxcybsim_workbench/resources/config/default_config.json` **from** `DEFAULT_CONFIG_DATA` as
+package data, plus a test asserting equality, so the third source cannot drift.
+
+### 9.4 Precedence — two levels
+
+```text
+built-in defaults  <  user file (.pyxcybsim/config.json)
+```
+
+Every key is independently optional. A missing key takes its default; an invalid key takes its
+default and appends a `diagnostics` entry.
+
+### 9.5 Malformed or partial configuration — contract preserved unchanged
+
+The existing diagnostics-and-fallback behavior is preserved exactly
+(`workbench_config_service.py:142-166`): missing file, `OSError`, `JSONDecodeError`, and
+non-object JSON each yield built-in defaults plus a `diagnostics` string. **The Workbench never
+fails startup because of configuration content.** Phase 2 adds no new failure mode; it adds a
+focused test for the write-refused case (`workbench_config_service.py:207-211`) if not already
+covered.
+
+### 9.6 First-run creation trigger — startup, guarded, and consolidated to one path
+
+This is the decision the audit's evidence most changes, so it is stated in full.
+
+**Current state — two indirect creation paths already exist:**
+
+1. **Per-document.** `gui/pyxcybsim_workbench/widgets/source_editor.py:752` calls
+   `ensure_workbench_config(project_root_for_config)` when a notebook editor is built, where
+   `project_root_for_config = find_project_root_for_config(plan.path)` (`:751`) — resolved from
+   **the notebook's own path**, not from the window's project root. It consumes only
+   `workbench_config.notebook.cell_width_chars` (`:753`) and publishes
+   `workbench_config_created_or_available` (`:756`).
+2. **On save.** `save_workbench_theme_name()` and `save_workbench_appearance()` create the file
+   implicitly, because `_read_json_object_for_update()` seeds a deep copy of
+   `DEFAULT_CONFIG_DATA` when the path does not exist (`workbench_config_service.py:521-523`).
+
+Startup itself calls only `load_workbench_config` (`main_window.py:29`, `:73-74`, `:84`).
+
+**Two problems follow.** First, creation is a side effect of opening a notebook or changing a
+theme rather than a deliberate first-run step. Second, and more seriously, path 1 resolves a
+**different root** than the window uses: opening a notebook located outside the current project
+can create a `.pyxcybsim/` directory in an unrelated ancestor of that notebook.
+
+**Frozen decision.**
+
+- **Exactly one creation trigger: startup.** `main_window.py:73-74` switches from
+  `load_workbench_config` to `ensure_workbench_config`, using the window's resolved project root.
+- **The creation is guarded.** Because `--project-root` defaults to `Path.cwd()`
+  (`app.py:122`) — and under D2 a Start Menu shortcut supplies an arbitrary working directory —
+  the file is created **only** when the resolved root is positively identifiable as a project
+  root, reusing the existing criterion in `find_project_root_for_config()`
+  (`workbench_config_service.py:346-354`): an existing `.pyxcybsim/config.json` or a
+  `pyproject.toml`. When it is not identifiable, the Workbench falls back to
+  `load_workbench_config`, starts normally on built-in defaults, and surfaces a diagnostic.
+- **The per-document path becomes read-only.** `source_editor.py:752` switches to
+  `load_workbench_config`. It needs only `notebook.cell_width_chars`, which built-in defaults
+  supply, so it has no reason to create anything — and this removes the divergent-root
+  scattering risk entirely. Phase 2 must also revisit the semantics of the
+  `workbench_config_created_or_available` property it publishes at `:756`, which no longer
+  describes a creation this path performs.
+- **The implicit save-path creation is left alone.** Saving a preference is an explicit user
+  act, and seeding defaults at that moment is correct behavior.
+
+**Rationale.** One deliberate creation trigger, guarded by an existing and already-tested root
+criterion, is easier to reason about than three incidental ones — and it is the only version of
+the behavior that stays correct when the Workbench is launched from a shortcut rather than from
+a project directory.
+
+---
+
+## 10. Distribution content boundary (frozen input to Phases 3 and 4)
+
+This is the boundary defined in §5.6 of the roadmap, which is authoritative. It reflects
+**D4a** (rpy2 narrowed out of D3) and **D4b** (FMU payloads ship by default).
+
+| Component | Portable (D1) | Installer (D2) | Detected at runtime |
+|---|---|---|---|
+| PyxCybSim code | ships | ships | — |
+| Base dependencies (32, permissive) | ships | ships | — |
+| PySide6 / Qt (LGPL-3.0-only) | ships **as replaceable shared libraries** (O2) | ships as discrete replaceable files | — |
+| Python runtime | ships (embedded CPython; U6/O9) | ships | — |
+| **OMPython** (BSD-3-Clause elected) | ships | ships | — |
+| **fmpy** (BSD-2-Clause) | ships | ships | — |
+| **pyfmi** (LGPL, version TBD) | ships (O4 risk negligible: zero import sites) | ships | — |
+| **rpy2** (GPL-2.0-or-later) | **NOT shipped — optional post-installation component (D4a)** | **NOT shipped — optional post-installation component (D4a)** | **yes** — `check_rpy2()` import probe |
+| **OpenModelica toolchain (`omc`)** | **not shipped** | **not installed** | **yes** — `omc` on PATH, `omc --version` exit 0 |
+| **R runtime + R packages (PKNCA)** | **not shipped** | **not installed** | **yes** — Rscript resolved, `R.version` query, PKNCA presence |
+| **FMU binary payloads** | **ships (D4b default)**; fallback to on-demand generation only if O5 obligations cannot be satisfied | same | — |
+| LLM providers, JupyterLab | not shipped | not shipped | out of scope |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md`, toolchain install instructions | ships | ships | — |
+
+### 10.1 The three R states the GUI must not collapse
+
+Because rpy2 is **not** shipped, its import probe becomes genuinely informative in a distributed
+artifact: it distinguishes "the user has added the optional component" from "they have not".
+The GUI must render three distinct states:
+
+| State | Probe result | What the GUI shows |
+|---|---|---|
+| No R runtime | `check_r()` fails | R workflows unavailable; point to the R install instructions |
+| **R present, rpy2 absent** | `check_r()` passes, `check_rpy2()` fails | R detected; PKNCA computation needs the optional rpy2 component; show the documented install command |
+| R present, rpy2 present | both pass | R bridge fully available |
+
+The middle state is the **normal out-of-the-box condition** for a user who has R, and must read
+as an available optional capability, not as an error.
+
+### 10.2 Verified scope of what rpy2 actually gates
+
+| Capability | Mechanism | Works without rpy2? |
+|---|---|---|
+| R detection: Rscript discovery, `R_HOME`, version, library paths | `core/models_r/utils_r_system.py` — `subprocess` (`:120`), `Rscript -e` (`:185-209`) | **yes** |
+| R preflight probe | `preflight_runtime.check_r()` (`:120-133`) | **yes** |
+| PKNCA availability probe | `preflight_runtime.check_pknca()` (`:140-149`) — Rscript subprocess | **yes** |
+| Importing `core.models_r` | rpy2 imported inside `RSession.__post_init__`, not at module import | **yes** |
+| `RSession` construction | `core/models_r/core.py:61-70`, raises `RPy2UnavailableError` | **no** |
+| **PKNCA computation** | `pknca_wrapper.py` imports `RSession` (`:14`), calls `session.rpy2py` (`:1497`, `:1579`) | **no** |
+
+**Detection works without rpy2; PKNCA computation does not.** There is no existing Rscript-based
+PKNCA *computation* path — only an Rscript-based *availability* probe. Help and distribution
+docs must say exactly this and must not imply PKNCA keeps working.
+
+### 10.3 Runtime detection finding
+
+**The GUI performs no runtime detection today.**
+`gui/pyxcybsim_workbench/services/external_runtime_service.py` only *plans* a command:
+`ExternalRuntimeEvidenceStatus.PREFLIGHT_PLANNED` with the message
+*"Preflight command planned; no external runtime was executed."* (`:16-19`).
+
+Worse for D1 and D2, it **hardcodes** `conda run --no-capture-output -n om_env python
+tools/agent/preflight_runtime.py <runtimes>` (`:42-51`). In a distributed artifact there is no
+`conda`, no `om_env`, and no `tools/agent/` — so that command cannot run.
+
+Consequences, frozen as input to Phase 4:
+
+- D3 detection is a **new capability**, not a modification;
+- the check **semantics** (`RuntimeCheck` and `check_modelica` / `check_fmu` / `check_r` /
+  `check_pknca`) must become importable from a distributed artifact, with the existing CLI a
+  thin wrapper, so exactly one definition of each check exists;
+- `tools/agent/**` is protected, so that refactor is an **explicit authorization precondition of
+  Phase 4**. Re-implementing the checks inside the GUI is forbidden — it is the parallel path
+  this design rejects;
+- the GUI reports the **toolchain** half of each check, not the bridge half, because the shipped
+  bridges always import. rpy2 is the sole exception, per §10.1.
+
+---
+
+## 11. Toolchain installation instructions — ownership
+
+D3 excludes the OpenModelica toolchain and the R runtime from every distributed artifact, so the
+distribution must tell the user how to obtain them.
+
+| Owner | Content | Phase |
+|---|---|---|
+| **Distribution documentation (primary)** | `INSTALL-TOOLCHAINS.md`, shipped in both artifacts: how to install OpenModelica and R, what each unlocks, and how to add the optional rpy2 component | **Phase 4** |
+| **Functional help (reference only)** | At the point of use, states that the toolchain is not shipped, how availability is reported, and **links to** the shipped instructions | **Phase 5** |
+
+Primary authorship is Phase 4 because the artifact ships the instructions and a user needs them
+**before first launch** — help is only reachable after the product is already running. Phase 5
+must reference, never duplicate: two copies would drift.
+
+---
+
+## 12. Frozen help decisions (Phase 5 implements)
+
+| Decision | Choice | Rationale |
+|---|---|---|
+| **Format** | Markdown files plus one ordered index manifest | Readable as source, diffable, already the repository's documentation format, and `QTextBrowser` renders it natively with no new dependency |
+| **Location** | `gui/pyxcybsim_workbench/resources/help/` | Inside the GUI package, so it ships by the same package-data mechanism as the existing resources |
+| **Packaging** | Explicit `[tool.setuptools.package-data]` pattern for `gui*`; loaded via `importlib.resources` | A path relative to the project root cannot work in D1 or D2, where no repository exists. Depends on the §7.2 verification |
+| **Book-derived skeleton** | **Demoted to an optional appendix**, shown only when a local `book/` checkout is present and labelled as a book outline | It costs nothing for repository users who have the book and is already tested, but it must never again be the primary source: `/book` is gitignored, so today the help degrades to one line for every clone and every distribution |
+| **Rendering** | Switch `main_window.py:531` from `setPlainText` to the Markdown-aware setter on the same `QTextBrowser` | Markdown would otherwise display as raw source |
+| **Truthfulness check** | A `sandbox` test asserting every action identifier declared in the help index exists in the real action surface — `ArtifactActionPolicy` capability fields (`action_policy.py:56-70`) and the menu action object names in `actions.py` | The action surface is already declarative and machine-readable, so no new registry is needed. Help naming a removed action fails the test |
+
+**Known contract break, deliberate and assigned.**
+`tests/gui/test_workbench_info_service.py:47-71` currently pins the book-derived behavior and
+the literal string `"initial help skeleton"`. It **will fail** once help is repository-owned.
+Phase 5 rewrites it to pin the new contract; it must not weaken the About and Environment
+assertions at `:15-36` and `:39-44`.
+
+---
+
+## 13. Documentation lifecycle closure
+
+Per [`documentation_lifecycle.md`](documentation_lifecycle.md):
+
+- **Promoted to canonical `doc/`:** this document. It records stable boundaries, ownership
+  rules, and frozen decisions that outlive the session that produced them.
+- **Retained as operational evidence under `notes/`:** the licence-audit report and the pytest
+  logs under `notes/agent-runs/2026-09-15/`. They demonstrate particular executions and are not
+  authoritative for contracts.
+- **Archived:** nothing. No document was superseded by this phase.
+- **`BOOK_CANDIDATE`:** the *user-facing narrative* of obtaining, installing, and launching
+  PyxCybSim — the prose a reader would want in a user guide, as distinct from the ownership and
+  decision record kept here. Its natural destination is the PyxCybSim book's user-guide chapter
+  (`book/chapters/00a_pyxcybsim_user_guide.tex`), which is Phase 7 of
+  `docsource_extension_external_layer.md`. Repository documentation would misplace it: this
+  document exists to fix decisions for implementers, not to teach a reader. **Not written here,
+  and no `.tex` file is touched.**
+
+---
+
+## 14. Open items this phase deliberately did not close
+
+| Item | Owner |
+|---|---|
+| All licence determinations, obstacles O1-O9, unresolved items U1-U7 | **Phase 3** |
+| Selection of the freeze tool and the installer tool | **Phase 4**, gated on Phase 3 clearing their licences (U5) |
+| Whether GUI resources reach a built wheel (§7.2) | **Phase 4**, empirically |
+| Regenerating or demoting `requirements.txt` (§7.1) | **Phase 4** |
+| The `om_ml.yml` / `om_env` name collision (§6) | **Phase 4** |
+| `tools/agent/**` authorization for the detection refactor (§10.3) | **Phase 4** precondition |

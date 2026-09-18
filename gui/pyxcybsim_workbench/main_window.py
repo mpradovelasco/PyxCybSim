@@ -26,6 +26,7 @@ from .services.file_operation_service import (
 from .services.theme_service import build_theme_application_plan
 from .services.workbench_config_service import (
     WorkbenchConfig,
+    ensure_workbench_config,
     load_workbench_config,
     save_workbench_appearance,
     save_workbench_theme_name,
@@ -71,7 +72,7 @@ def create_main_window(
             super().closeEvent(event)
 
     resolved_project_root = Path(project_root or Path.cwd()).resolve()
-    workbench_config = load_workbench_config(resolved_project_root)
+    workbench_config = ensure_workbench_config(resolved_project_root)
 
     window = WorkbenchMainWindow()
     window.setObjectName("pyxcybsim_workbench_main_window")

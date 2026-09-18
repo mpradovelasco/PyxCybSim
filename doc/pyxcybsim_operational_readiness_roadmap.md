@@ -1,11 +1,13 @@
 # Roadmap: PyxCybSim Operational Readiness
 
-**Status:** planning complete; **implementation-ready**. Every phase is decided, every
-unresolved audit item is owned, and no open question blocks Phase 1.
+**Status:** **execution in progress.** Phases 1 and 2 completed and validated; Phase 3 is
+ready to implement.
 **Created:** 2026-09-14. **Amended:** 2026-09-15 (author decisions D1-D3; open-source
 distribution and licensing goal; phase re-sequencing). **Amended:** 2026-09-15 (author
 decisions D4a and D4b; unresolved items U1-U7 assigned and closed; licence enumeration
-promoted to `tools/agent/license_audit.py`).
+promoted to `tools/agent/license_audit.py`). **Amended:** 2026-09-19 (Phase 1 executed and
+closed; Phase 2 definition reconciled with the Phase 1 freeze and executed; §7/§8/§9
+advanced to Phase 3).
 **Planning prompt:** `.github/prompts/action-plan-roadmap.prompt.md`.
 **Execution authority:** `.github/copilot-instructions.md`.
 
@@ -1203,10 +1205,29 @@ updates. No configuration-schema change, no default-value change.
 .pyxcybsim/config.json                                          # untrack only; content unchanged
 gui/pyxcybsim_workbench/main_window.py                          # startup call site only
 gui/pyxcybsim_workbench/services/workbench_config_service.py    # only if a guard is required
+gui/pyxcybsim_workbench/widgets/source_editor.py                # ensure_workbench_config call
+                                                                  # site (:752) and the
+                                                                  # workbench_config_created_or_available
+                                                                  # property (:756) only
 tests/gui/test_workbench_theme_service.py
+tests/gui/test_workbench_import_smoke.py                        # pins the per-document creation
+                                                                  # behavior this phase reverses;
+                                                                  # see task 9
 doc/pyxcybsim_workbench_operational_layer.md                    # record the settled behavior
 doc/pyxcybsim_operational_readiness_roadmap.md                  # Phase 2 execution record
 ```
+
+**Reconciliation note (2026-09-19).** This definition originally listed
+`gui/pyxcybsim_workbench/widgets/source_editor.py` as read-only and stated in its contracts
+section that "the lazy call from `widgets/source_editor.py:752` keeps working unchanged." Both
+statements predate Phase 1's execution and contradict its closure precondition (§6, Phase 1
+Execution Results): the **two-part** consolidation frozen at §9.6 of the operational-layer
+document requires switching startup to guarded `ensure_workbench_config` **and** switching
+`source_editor.py:752` to `load_workbench_config`. The file is moved to editable files, scoped
+to that one call site and the property it publishes; the contracts section below is corrected;
+and implementation task 9 and acceptance criteria are added for it. No other part of this
+definition changed: its objective, rationale, scope, default values, schema, exclusions, and
+original acceptance criteria stand as written.
 
 **Read-only context files.**
 
@@ -1214,9 +1235,7 @@ doc/pyxcybsim_operational_readiness_roadmap.md                  # Phase 2 execut
 gui/pyxcybsim_workbench/app.py
 gui/pyxcybsim_workbench/services/workbench_ui_config_service.py
 gui/pyxcybsim_workbench/services/theme_service.py
-gui/pyxcybsim_workbench/widgets/source_editor.py     # existing ensure_workbench_config call site
 gui/pyxcybsim_workbench/services/workbench_info_service.py
-tests/gui/test_workbench_import_smoke.py
 doc/pyxcybsim_workbench_operational_layer.md
 ```
 
@@ -1237,10 +1256,15 @@ doc/pyxcybsim_workbench_operational_layer.md
    unguarded write would create the directory wherever the user launches — a concern that D1
    and D2 sharpen, since a distributed artifact is launched from a shortcut whose working
    directory is arbitrary. Create the file only when the resolved root is positively
-   identifiable as a project root, reusing `find_project_root_for_config()`
-   (`workbench_config_service.py:346-354`). Otherwise fall back to `load_workbench_config()`
-   and surface a diagnostic. Implement the guard in `workbench_config_service.py` if that
-   keeps `main_window.py` to the single call swap.
+   identifiable as a project root, reusing the exact criterion `find_project_root_for_config()`
+   already applies per candidate (`workbench_config_service.py:346-354`): an existing
+   `.pyxcybsim/config.json` or a `pyproject.toml`. Extract that check into a single named
+   predicate shared by both functions, rather than duplicating the boolean expression — this
+   is "reuse," not "a second root-resolution path." The guard checks the given root itself; it
+   does not walk ancestors, so `--project-root` never creates configuration somewhere other
+   than the directory the user named. Otherwise fall back to `load_workbench_config()` and
+   surface a diagnostic. Implement the guard in `workbench_config_service.py` if that keeps
+   `main_window.py` to the single call swap.
 5. Do **not** introduce a template file; keep `DEFAULT_CONFIG_DATA` as the single default
    source (§5.3). If the author explicitly requires a shipped template, the only sanctioned
    alternative is a generated `gui/pyxcybsim_workbench/resources/config/default_config.json`
@@ -1248,20 +1272,76 @@ doc/pyxcybsim_workbench_operational_layer.md
 6. Preserve the diagnostics-and-fallback contract unchanged: missing, partial, malformed,
    non-object, and unreadable configurations continue to yield defaults plus a `diagnostics`
    entry, never a startup failure. Add a focused test for "creation attempted but the
-   filesystem refuses the write" if the existing `OSError` branch
-   (`workbench_config_service.py:207-211`) does not already cover it.
+   filesystem refuses the write" — the existing `OSError` branch
+   (`workbench_config_service.py:207-211`) has no test coverage today.
 7. Update `tests/gui/test_workbench_theme_service.py` for guarded creation without weakening
-   the pinned assertions at `:18-31`, `:34-42`, `:112-123`, `:126+`.
+   the pinned assertions at `:18-31`, `:34-42`, `:112-123`, `:126+`. The fixture for `:34-42`
+   (`test_workbench_config_creates_backward_compatible_default_file`, which calls
+   `ensure_workbench_config` directly on a bare `tmp_path`) must seed an identifiable root —
+   e.g. an empty `pyproject.toml` — so the guard added by task 4 does not turn a previously
+   passing assertion into a false failure. The assertions themselves are not weakened, only
+   the fixture is adapted to the function's new precondition.
 8. Document the migration effect for existing clones in
    `doc/pyxcybsim_workbench_operational_layer.md`.
+9. **Switch the per-document path to read-only and correct its property.**
+   `source_editor.py:752` currently calls `ensure_workbench_config(project_root_for_config)`,
+   where `project_root_for_config = find_project_root_for_config(plan.path)` (`:751`) resolves
+   from **the notebook's own path**, not the window's project root — opening a notebook
+   located outside the current project can create `.pyxcybsim/` in an unrelated ancestor.
+   Switch the call to `load_workbench_config(project_root_for_config)`; it needs only
+   `notebook.cell_width_chars` (`:753`), which built-in defaults already supply, so it has no
+   reason to create anything. Update the import at `:667-670` accordingly (drop
+   `ensure_workbench_config`, add `load_workbench_config`; keep
+   `find_project_root_for_config` — this is still a read, not a second creation path).
+   Then correct the property at `:756`: `workbench_config_created_or_available` currently
+   reports `not workbench_config.diagnostics`, described by its own name as whether the config
+   was "created or available." Once this call site never creates anything, that name is a
+   silent contract change waiting to happen — the value would still flip correctly, but a
+   reader would keep believing "created" is one of the two things it can mean. Rename the
+   property to `workbench_config_available`, keeping the same value expression
+   (`not workbench_config.diagnostics`): true when the load produced no diagnostics, whether
+   that is because a valid file was found or because built-in defaults applied cleanly. No
+   other code or test reads the old property name (verified by repository-wide search), so the
+   rename is safe.
+10. **Update `tests/gui/test_workbench_import_smoke.py`, which pins the per-document creation
+    behavior task 9 reverses.**
+    `test_source_editor_edits_user_notebook_cells_without_execution` opens a notebook under a
+    bare `tmp_path` (no `pyproject.toml`, no pre-existing `.pyxcybsim/config.json`) and asserts
+    `Path(str(widget.property("workbench_config_path"))).exists()`. Under the current
+    behavior this passes because `ensure_workbench_config` creates the file on the spot. After
+    task 9, `load_workbench_config` never creates it, so the same assertion would fail — not
+    because a regression was introduced, but because the test still pins the reverted
+    behavior. Correct the assertion to state the new contract directly: the property is still
+    populated with the resolved would-be path (`assert widget.property("workbench_config_path")`),
+    but the file is **not** created by opening a notebook outside an identifiable project root
+    (`assert not Path(str(widget.property("workbench_config_path"))).exists()`). The
+    `notebook_cell_width_chars == 88` assertion is unaffected — built-in defaults yield the
+    same value under both `load_workbench_config` and `ensure_workbench_config` when no file
+    exists — and stays as written.
+    Also add integration coverage for the startup-level guard task 4 introduces, at the
+    `create_main_window` / `create_workbench_window` level rather than only at the
+    `workbench_config_service` unit level, following the existing convention at
+    `test_main_window_uses_stable_splitter_layout_and_floating_tools`
+    (seeding `tmp_path / "pyproject.toml"` before constructing the window): one test asserting
+    that an identifiable root gets `.pyxcybsim/config.json` created with `DEFAULT_CONFIG_DATA`
+    and `workbench_config_loaded` true, and one test asserting that a bare `tmp_path` gets
+    **no** file created, the window still constructs successfully, and
+    `workbench_config_loaded` is false.
 
 **Public/internal contracts.**
 
 - `CONFIG_RELATIVE_PATH`, `DEFAULT_CONFIG_DATA`, the `WorkbenchConfig` dataclass shape, and
   every default **value** preserved unchanged.
 - `load_workbench_config()` keeps its signature and fallback semantics.
-- `ensure_workbench_config()` keeps its signature; only call sites and an internal guard change.
-- The lazy call from `widgets/source_editor.py:752` keeps working unchanged.
+- `ensure_workbench_config()` keeps its signature; its call sites and an internal guard change.
+- **Corrected.** The lazy call from `widgets/source_editor.py:752` does **not** keep working
+  unchanged: per the Phase 1 freeze it switches from `ensure_workbench_config` to
+  `load_workbench_config`, becoming read-only. It no longer creates `.pyxcybsim/config.json`,
+  and the divergent-root scattering risk that call site carried is removed as a result. The
+  property it publishes at `:756` is renamed from `workbench_config_created_or_available` to
+  `workbench_config_available`, with its value expression unchanged
+  (`not workbench_config.diagnostics`), so its name no longer claims a creation this call site
+  does not perform.
 - Startup gains exactly one small JSON write and no other new I/O.
 
 **Validation commands.**
@@ -1299,6 +1379,8 @@ git check-ignore -v .pyxcybsim/config.json
 |---|---|
 | **Existing clones lose their local config on pull.** Removing a tracked file from the index deletes it from other working trees | Accepted and documented. Loss is limited to UI preferences and the file is recreated with defaults at the next launch. Announce in the commit message and in the operational-layer document. No automatic migration |
 | First-run creation scatters `.pyxcybsim/` into arbitrary directories — sharpened by D1/D2 shortcut launches | The project-root guard of task 4 |
+| The per-document path resolves a different root than the window (`source_editor.py:751`, the notebook's own path, not the window's project root), so opening a notebook outside the current project could create `.pyxcybsim/` in an unrelated ancestor | Task 9: that call site switches to read-only `load_workbench_config`, which never creates anything, removing the scattering mechanism entirely rather than merely guarding it |
+| Renaming `workbench_config_created_or_available` breaks a consumer | Verified by repository-wide search before renaming: no test or production code reads that property key |
 | Startup write fails on a read-only root | Existing `OSError` branch returns defaults plus a diagnostic; covered by a focused test |
 | A template file silently drifts from `DEFAULT_CONFIG_DATA` | No template by default; if required, generated and pinned by an equality test |
 | Wholesale ignore hides a file that should later be tracked | Deliberate negation pattern at that time |
@@ -1309,9 +1391,349 @@ No deletion of the working-tree config file.
 
 **Dependencies.** Phase 1 (decisions frozen).
 
+#### Phase 2 Execution Results
+
+**Status:** `completed`
+**Date:** `2026-09-19`
+**Execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`
+
+**Reconciliation carried out before execution, and how the contradiction was verified.**
+
+Before any implementation, §9.6 of `doc/pyxcybsim_workbench_operational_layer.md` and the
+Phase 1 closure precondition (§6, Phase 1 Execution Results) were read directly. §9.6 states
+plainly: *"The per-document path becomes read-only. `source_editor.py:752` switches to
+`load_workbench_config`."* The Phase 2 definition as originally written contradicted this in
+exactly the two places the task named: its read-only context listed
+`gui/pyxcybsim_workbench/widgets/source_editor.py` (so the phase was not authorized to edit a
+file it had to edit), and its Public/internal contracts section asserted "the lazy call from
+`widgets/source_editor.py:752` keeps working unchanged" (which the freeze explicitly reverses).
+Both were confirmed present in the document before any edit, then corrected: the file was
+moved to editable files scoped to the one call site and the property it publishes, the
+contracts statement was rewritten to describe the actual frozen behavior, and implementation
+tasks 9-10 plus a Risks row were added. No other part of the definition — objective,
+rationale, scope, default values, schema, explicit exclusions, or the original acceptance
+criteria — was changed, per the task's own instruction that those stand.
+
+A test-pinning check was run as required: a repository-wide search for
+`workbench_config_created_or_available` (the property task 9 renames) and for `source_editor`
+across `tests/` found that `tests/gui/test_workbench_import_smoke.py`
+(`test_source_editor_edits_user_notebook_cells_without_execution`) asserted
+`Path(str(widget.property("workbench_config_path"))).exists()` after opening a notebook under
+a bare `tmp_path` — a direct pin of the per-document auto-creation behavior this phase
+reverses. That file was not in the original editable list; it was added, and the assertion was
+corrected to state the new contract rather than weakened to merely stop failing (see task 10
+below). The property rename itself was verified safe by a separate repository-wide search
+before renaming: no test or production code outside `source_editor.py:756` and this roadmap's
+and the operational-layer document's own prose referenced the old name.
+
+**Phase 2 prompt as executed** (§8 of this roadmap at the time; preserved here verbatim per
+closure requirements, before §8 was advanced to Phase 3 below):
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/documentation_lifecycle.md
+- doc/pyxcybsim_operational_readiness_roadmap.md
+- doc/pyxcybsim_workbench_operational_layer.md (section 9.6 governs this phase)
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Task:
+Execute Phase 2 only from doc/pyxcybsim_operational_readiness_roadmap.md:
+Configuration ownership: local, non-versioned Workbench config.
+
+Phase 1 is completed. Section 9.6 of doc/pyxcybsim_workbench_operational_layer.md
+froze a two-part consolidation this phase must implement in full: switch
+startup to a guarded ensure_workbench_config, AND switch the per-document call
+at gui/pyxcybsim_workbench/widgets/source_editor.py:752 to load_workbench_config,
+making that path read-only. Implementing only the startup half leaves the
+divergent-root scattering risk source_editor.py:751 carries unresolved.
+
+Editable files:
+- .gitignore
+- .pyxcybsim/config.json                                        (untrack only;
+  content unchanged)
+- gui/pyxcybsim_workbench/main_window.py                        (startup call
+  site only)
+- gui/pyxcybsim_workbench/services/workbench_config_service.py  (guard)
+- gui/pyxcybsim_workbench/widgets/source_editor.py               (the
+  ensure_workbench_config call site at :752 and the
+  workbench_config_created_or_available property at :756 only)
+- tests/gui/test_workbench_theme_service.py
+- tests/gui/test_workbench_import_smoke.py                      (pins the
+  per-document creation behavior this phase reverses)
+- doc/pyxcybsim_workbench_operational_layer.md                  (record the
+  settled behavior)
+- doc/pyxcybsim_operational_readiness_roadmap.md                (Phase 2
+  execution record)
+
+Read-only context files:
+- gui/pyxcybsim_workbench/app.py
+- gui/pyxcybsim_workbench/services/workbench_ui_config_service.py
+- gui/pyxcybsim_workbench/services/theme_service.py
+- gui/pyxcybsim_workbench/services/workbench_info_service.py
+- doc/pyxcybsim_workbench_operational_layer.md
+
+Implementation tasks:
+1. Add a root-anchored wholesale ignore rule /.pyxcybsim/ under a labelled
+   .gitignore section.
+2. Untrack with git rm --cached .pyxcybsim/config.json. Verify AFTER the
+   command, not before, that the working-tree file survives with unchanged
+   content.
+3. Wire first-run creation at startup: replace load_workbench_config(...) at
+   main_window.py:73-74 with ensure_workbench_config(...), importing it
+   alongside the existing load_workbench_config import (keep that import; it
+   is still used elsewhere in the file).
+4. Guard creation in workbench_config_service.py so an unguarded write cannot
+   scatter .pyxcybsim/ into arbitrary working directories -- sharpened by D1/D2,
+   where a distributed artifact starts from a shortcut whose working directory
+   is arbitrary. Extract the exact per-candidate criterion
+   find_project_root_for_config() already applies (an existing
+   .pyxcybsim/config.json or a pyproject.toml) into one named predicate shared
+   by both functions -- do not duplicate the boolean expression, and do not
+   walk ancestors from the guard: check the given root itself only, so
+   --project-root never creates configuration somewhere other than the
+   directory named. When the root is not identifiable, fall back to
+   load_workbench_config() and surface a diagnostic.
+5. Introduce no template file. DEFAULT_CONFIG_DATA remains the single default
+   source.
+6. Preserve the diagnostics-and-fallback contract exactly: missing, partial,
+   malformed, non-object, and unwritable configurations all still start with
+   defaults plus a diagnostic, never a failure. Add a focused test for the
+   write-refused OSError branch (workbench_config_service.py:207-211), which
+   has no existing coverage.
+7. Update test_workbench_theme_service.py for guarded creation without
+   weakening the pinned assertions at :18-31, :34-42, :112-123, :126+. The
+   :34-42 fixture calls ensure_workbench_config directly on a bare tmp_path and
+   must seed an identifiable root (e.g. an empty pyproject.toml) so the new
+   guard does not turn that passing assertion into a false failure -- the
+   assertions themselves stay as written.
+8. Document the migration effect for existing clones in
+   doc/pyxcybsim_workbench_operational_layer.md: other clones lose the tracked
+   file on pull, the loss is limited to a UI preference, the file is recreated
+   with defaults at next launch, and no automatic migration is attempted.
+   Announce the same effect in the Phase 2 commit message.
+9. Switch source_editor.py:752 from ensure_workbench_config to
+   load_workbench_config (update the import at :667-670 accordingly; keep
+   find_project_root_for_config, which is a read, not a second creation path).
+   Then rename the property it publishes at :756 from
+   workbench_config_created_or_available to workbench_config_available,
+   keeping the same value expression (not workbench_config.diagnostics).
+   Verify by repository-wide search that no test or production code reads the
+   old property name before renaming it.
+10. Update test_workbench_import_smoke.py: correct
+    test_source_editor_edits_user_notebook_cells_without_execution, which
+    currently asserts the config file exists after opening a notebook under a
+    bare tmp_path -- true today because ensure_workbench_config creates it on
+    the spot, false after task 9. Replace that assertion with one stating the
+    corrected contract: the property is populated but the file is not created.
+    The notebook_cell_width_chars == 88 assertion is unaffected and stays.
+    Add two integration tests for the startup guard at the create_main_window /
+    create_workbench_window level, following the existing convention at
+    test_main_window_uses_stable_splitter_layout_and_floating_tools (seeding
+    tmp_path / "pyproject.toml" before constructing the window): one for the
+    identifiable-root creation case, one for the unidentifiable-root no-creation
+    case.
+
+Do not reverse D1, D2, D3, D4a, or D4b. Do not change scientific semantics,
+public APIs, execution policy, the configuration schema, or any default value.
+Do not edit any .tex file. Do not begin Phase 3 or Phase 4, and do not apply the
+requirements.txt or om_ml.yml remedies Phase 1 assigned to Phase 4.
+
+If a validation command fails with Access denied, Set-Location denied,
+conda.exe denied, or CreateProcessWithLogonW failed: 5, retry with managed
+escalation and keep the command otherwise unchanged. conda run rejects
+multi-line python -c.
+
+Validation:
+  conda run --no-capture-output -n om_env python tools/agent/env_check.py
+  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_settings.py
+  conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+  git status --short
+  git ls-files .pyxcybsim/
+  git check-ignore -v .pyxcybsim/config.json
+
+Apply doc/documentation_lifecycle.md at closure: promote, archive, or
+explicitly retain each durable note, and mark book-destined material as
+BOOK_CANDIDATE rather than writing it into repository documentation.
+
+Stop after Phase 2 and update doc/pyxcybsim_operational_readiness_roadmap.md
+with:
+- files inspected;
+- files modified;
+- validation commands and exit status;
+- validation outcome;
+- the reconciliation this phase carried out and how the contradiction was
+  verified;
+- any evidence claim that could not be confirmed;
+- remaining risks;
+- recommended next phase;
+- set Phase 3 to ready to implement and advance sections 7, 8, and 9 to Phase 3.
+```
+
+**Files inspected.**
+
+```text
+doc/pyxcybsim_operational_readiness_roadmap.md              # §6 Phase 1 record, §5.3, §5.6
+doc/pyxcybsim_workbench_operational_layer.md                # §9.6 in full
+gui/pyxcybsim_workbench/main_window.py                      # :27-39 imports, :73-84 startup
+gui/pyxcybsim_workbench/services/workbench_config_service.py  # full: load/ensure/find, 142-354
+gui/pyxcybsim_workbench/widgets/source_editor.py             # :660-672, :742-762 call site
+tests/gui/test_workbench_theme_service.py                    # full file
+tests/gui/test_workbench_import_smoke.py                     # structure, fixture conventions,
+                                                               # :343-390 (pyproject.toml seed
+                                                               # convention), :931-1022 (the
+                                                               # pinned per-document test)
+.gitignore                                                    # full file
+.pyxcybsim/config.json                                        # content, before and after
+                                                               # git rm --cached
+```
+
+**Files modified.**
+
+```text
+.gitignore                                                   # new /.pyxcybsim/ section
+.pyxcybsim/config.json                                        # untracked (git rm --cached);
+                                                               # working-tree content unchanged
+gui/pyxcybsim_workbench/main_window.py                        # startup call swap + import
+gui/pyxcybsim_workbench/services/workbench_config_service.py  # guard predicate + creation guard
+gui/pyxcybsim_workbench/widgets/source_editor.py              # call swap + import + property
+                                                               # rename
+tests/gui/test_workbench_theme_service.py                     # fixture fix + two new tests
+tests/gui/test_workbench_import_smoke.py                      # corrected assertion + isolation
+                                                               # fix + two new integration tests
+doc/pyxcybsim_workbench_operational_layer.md                  # §9.6.1 implementation record,
+                                                               # status line
+doc/pyxcybsim_operational_readiness_roadmap.md                # §7, §8, §9 advanced to Phase 2
+                                                               # then reconciled §6, then this
+                                                               # record; §7/§8/§9 advanced again
+                                                               # to Phase 3 below
+```
+
+**Execution summary.**
+
+- Extracted `_is_project_root_candidate(candidate)` in `workbench_config_service.py` as the
+  single named implementation of the project-root criterion, used by both
+  `find_project_root_for_config` (which walks ancestors, unchanged behavior, still the correct
+  choice for resolving a document's owning project) and the new guard inside
+  `ensure_workbench_config` (which checks the given root only, no walk). This satisfies "reuse
+  the criterion, do not write a second root-resolution path" without giving the two callers the
+  same walking semantics, which would have been wrong for the guard — confirmed during test
+  execution (below).
+- Switched `main_window.py:74` from `load_workbench_config` to `ensure_workbench_config`,
+  keeping the `load_workbench_config` import for its other use at `:404`.
+- Switched `source_editor.py:752` from `ensure_workbench_config` to `load_workbench_config`,
+  updated the local import accordingly, and renamed the property at `:756` from
+  `workbench_config_created_or_available` to `workbench_config_available` with its value
+  expression unchanged.
+- `git rm --cached .pyxcybsim/config.json`: verified immediately afterward that the
+  working-tree file still exists with identical content (125 bytes, unchanged timestamp,
+  `cell_width_chars: 88`, `theme.name: "dark"`).
+- Added `/.pyxcybsim/` as a wholesale, root-anchored, labelled `.gitignore` section.
+- **A genuine discovery during test execution, not anticipated by the reconciliation.** The
+  first validation run failed
+  `test_source_editor_edits_user_notebook_cells_without_execution` with the resolved config
+  path pointing at **this repository's own real** `.pyxcybsim/config.json` rather than at an
+  isolated `tmp_path`. Cause: `tools/agent/run_tests.py` invokes pytest with
+  `--basetemp .pytest_tmp` (a path relative to the repository root), so pytest's `tmp_path`
+  fixture creates test directories **inside this checkout**. `find_project_root_for_config`
+  walking ancestors from a notebook under such a `tmp_path` reaches this repository's real
+  `pyproject.toml` (and, before it, this repository's real, never-deleted
+  `.pyxcybsim/config.json`) — so the test was inadvertently reading the real project's config
+  rather than exercising an isolated "unidentifiable root," both before and after this phase's
+  change. This is a pre-existing property of the test harness's `--basetemp` configuration, not
+  a defect introduced by this phase, and not a production concern — `find_project_root_for_config`
+  is supposed to walk ancestors for its own purpose. Fixed by pinning
+  `find_project_root_for_config` to `tmp_path` via `monkeypatch` inside that one test, restoring
+  its original isolation intent. This finding is additional confirmation that the **guard**
+  (task 4) was correctly designed as a single-directory check rather than an ancestor walk: had
+  the guard walked ancestors the same way, the two new `main_window`-level integration tests
+  added by task 10 would have been vulnerable to the identical escape — they were not, because
+  `ensure_workbench_config`'s guard never walks.
+- Documented the migration effect and the implementation clarifications in §9.6.1 of the
+  operational-layer document.
+
+**Validation commands and exit codes.**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+# exit 0; REQUIRED_FAILURES=0
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_settings.py
+# exit 0; 40 passed
+# log: notes/agent-runs/2026-09-19/pytest_sandbox_tests_gui_test_workbench_theme_service.py_tests_gui_test_workbench_import_smoke.py_tests_gui_te_012315.log
+
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+# exit 0; PASS: notes lifecycle policy satisfied
+
+git status --short
+# M .gitignore
+# D  .pyxcybsim/config.json
+# M doc/pyxcybsim_operational_readiness_roadmap.md
+# M doc/pyxcybsim_workbench_operational_layer.md
+# M gui/pyxcybsim_workbench/main_window.py
+# M gui/pyxcybsim_workbench/services/workbench_config_service.py
+# M gui/pyxcybsim_workbench/widgets/source_editor.py
+# M tests/gui/test_workbench_import_smoke.py
+# M tests/gui/test_workbench_theme_service.py
+# -- exactly the reconciled editable-files list; nothing else touched.
+
+git ls-files .pyxcybsim/
+# (empty)
+
+git check-ignore -v .pyxcybsim/config.json
+# .gitignore:44:/.pyxcybsim/	.pyxcybsim/config.json
+```
+
+**Validation outcome:** `passed`. All four validation-class checks — environment sanity,
+focused sandbox tests, documentation-lifecycle check, and repository-state checks — completed
+with the expected result. No `Access denied`/`Set-Location denied`/`conda.exe` denied /
+`CreateProcessWithLogonW failed: 5` conditions were encountered; managed escalation was not
+needed.
+
+**Assumptions recorded rather than resolved.**
+
+- The `--basetemp`-inside-repository interaction described above is specific to this local
+  `run_tests.py` invocation style; it was not checked against the project's CI configuration
+  (this repository has no CI workflow file to check against). If a future CI runner uses a
+  `--basetemp` outside the checkout, the isolation fix in
+  `test_source_editor_edits_user_notebook_cells_without_execution` remains correct regardless
+  (it pins the resolved root explicitly rather than relying on `tmp_path`'s location), so no
+  further action is needed there.
+- No production code path other than the two named call sites was audited for a similar
+  divergent-root pattern; the freeze and this phase were scoped to exactly those two.
+
+**Documentation lifecycle closure.**
+
+- Promoted to canonical `doc/`: the §9.6.1 implementation record and migration-effect note in
+  `doc/pyxcybsim_workbench_operational_layer.md` — durable design/decision record, not session
+  evidence.
+- Retained as operational evidence under `notes/agent-runs/2026-09-19/`: the pytest log
+  referenced above.
+- Archived: nothing; no document was superseded.
+- `BOOK_CANDIDATE`: none newly identified by this phase. The existing `BOOK_CANDIDATE` recorded
+  by Phase 1 (the install-and-launch narrative, destined for
+  `book/chapters/00a_pyxcybsim_user_guide.tex`) is unaffected and not duplicated here.
+
+**Recommended next phase.**
+
+```text
+Phase 3: Licensing and open-source distribution analysis
+```
+
+Phase 3 may begin; it has no dependency on this phase's implementation details (§9,
+*Roadmap execution handoff*: Phases 2 and 3 are independent). It carries no new precondition
+from Phase 2. The precondition Phase 1 created for Phase 2 — the two-part consolidation — is
+now fully discharged.
+
 ---
 
 ### Phase 3 — Licensing and open-source distribution analysis
+
+**Status:** ready to implement.
 
 **Objective.** Establish that the Workbench can be distributed as open source with commercial
 use permitted by third parties; determine the licence of every component that reaches a
@@ -2074,17 +2496,23 @@ entire content is a claim about delivered evidence.
 
 ## 7. Recommended first implementation phase
 
-**Phase 1 — Operational layer audit and design freeze.**
+**Phase 1 is completed** (§6, Phase 1 Execution Results, 2026-09-15).
+**Phase 2 is completed** (§6, Phase 2 Execution Results, 2026-09-19).
 
-It is documentation-only, therefore zero runtime risk; it resolves the interacting decisions
-that Phases 2-5 would otherwise each re-derive; it produces the operation→owner document that
-the operational-layer goal requires as a deliverable in its own right; and it fixes the *form*
-of the two routes D1 and D2 decided, which Phase 3 needs in order to establish the licence of
-the freeze and installer tooling (obstacle O8) before Phase 4 selects one.
+**Phase 3 — Licensing and open-source distribution analysis** is next.
+
+Licensing constrains packaging **form**, not merely packaging metadata. The LGPL-3.0-only
+status of Qt/PySide6 dictates that the D1 portable artifact must keep the toolkit as
+replaceable shared libraries rather than a fused binary, and the (now narrowed, per D4a)
+GPL-2.0-or-later status of rpy2 as an optional post-installation component still constrains
+what the *distributed* artifact itself may inherit. Both must be settled before an artifact
+exists, because discovering them afterwards invalidates the artifact rather than adjusting it.
+Phase 3 has no dependency on Phase 2's implementation (§9, Phase order and dependencies:
+Phases 2 and 3 are independent) and may begin immediately.
 
 ---
 
-## 8. Ready-to-use prompt for Phase 1
+## 8. Ready-to-use prompt for Phase 3
 
 ```text
 Read and follow:
@@ -2094,143 +2522,112 @@ Read and follow:
 - doc/guia_operativa_agentes_pyxcybsim.md
 - doc/documentation_lifecycle.md
 - doc/pyxcybsim_operational_readiness_roadmap.md
+- doc/pyxcybsim_workbench_operational_layer.md (frozen route forms and tool
+  candidates)
 
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Task:
-Execute Phase 1 only from doc/pyxcybsim_operational_readiness_roadmap.md:
-Operational layer audit and design freeze.
+Execute Phase 3 only from doc/pyxcybsim_operational_readiness_roadmap.md:
+Licensing and open-source distribution analysis.
 
-This is a documentation phase. Do not change code, tests, pyproject.toml,
-.gitignore, .pyxcybsim/, notebooks, specs, LICENSE, or any .tex file.
+Phases 1 and 2 are completed. Phase 3 is independent of Phase 2's
+implementation and analyses and recommends only -- no dependency, packaging,
+or code change.
 
-Binding author decisions, already taken; do not re-litigate them. Section 0 and
-section 5.6 are authoritative; where this prompt and section 5.6 disagree,
-section 5.6 governs:
-- D1: the portable distribution must run with NO Conda dependency at all.
-- D2: the Windows installer is in scope for implementation as a deliverable.
-- D3: external toolchains (OpenModelica, R runtime and R packages) are excluded
-  from every distributed artifact; the Python bridges are included.
-- D4a: rpy2 is NARROWED OUT of D3. It is NOT shipped. It becomes an optional
-  post-installation component the user adds when they want the in-process R
-  bridge. OMPython, fmpy and pyfmi still ship.
-- D4b: the FMU binary payloads ship by default. On-demand generation via
-  export_fmu.py is a conditional fallback, triggered only if the O5 licence
-  obligations cannot be satisfied within the distribution.
-
-Editable files (exactly these two):
-- doc/pyxcybsim_workbench_operational_layer.md   (new)
-- doc/pyxcybsim_operational_readiness_roadmap.md (Phase 1 execution record)
+Editable files:
+- doc/pyxcybsim_licensing_and_distribution.md   (new)
+- doc/pyxcybsim_operational_readiness_roadmap.md (Phase 3 execution record)
 
 Read-only context files:
 - pyproject.toml
-- .gitignore
-- .pyxcybsim/config.json
-- om_env.yml, om_run.yml, om_ml.yml, spyder_env.yml, requirements.txt
-- gui/pyxcybsim_workbench/app.py
-- gui/pyxcybsim_workbench/settings.py
-- gui/pyxcybsim_workbench/modes.py
-- gui/pyxcybsim_workbench/services/workbench_config_service.py
-- gui/pyxcybsim_workbench/services/workbench_ui_config_service.py
-- gui/pyxcybsim_workbench/services/workbench_info_service.py
-- gui/pyxcybsim_workbench/services/external_runtime_service.py
-- gui/pyxcybsim_workbench/services/action_policy.py
-- tools/agent/README.md, install_editable.py, env_check.py, preflight_runtime.py, run_tests.py
-- doc/guia_operativa_agentes_pyxcybsim.md
-- doc/cysim_operational_layer_design.md               (disambiguation only)
-- doc/pyxcybsim_workbench_ux_stabilization_backlog.md (section 3 and the closure section only)
-- .vscode/tasks.json
-- tests/gui/
+- requirements.txt, om_env.yml, om_run.yml
+- gui/pyxcybsim_workbench/resources/**                 (asset provenance)
+- models/models_mo/fmu/**                              (shipped FMU payloads)
+- core/models_r/utils_r_system.py                      (O3 process-boundary evidence)
+- core/models_mo/export_fmu.py                          (O5 on-demand generation evidence)
+- tools/agent/preflight_runtime.py                      (O3: check_pknca already uses Rscript)
+- <om_env>/Lib/site-packages/*.dist-info/**             (distribution metadata)
+- <om_env>/conda-meta/*.json                            (conda-side licence metadata)
+- doc/pyxcybsim_workbench_operational_layer.md          (frozen route forms and tool candidates)
 
-Deliverables in doc/pyxcybsim_workbench_operational_layer.md:
-1. Scope boundary, including an explicit disambiguation from
-   doc/cysim_operational_layer_design.md, which covers the CybSim Modelica
-   source-validation layer and is a different subject.
-2. An operation-to-owner table covering: environment creation, environment
-   verification, editable install, external runtime availability in both the
-   developer and the distributed routes, test execution, notebook execution,
-   Workbench launch in all three routes, launch convenience wrappers, Workbench
-   UI configuration, tree/style configuration, project root resolution,
-   agent/validation logs, Workbench exports, functional help, project licence
-   and third-party notices, toolchain install instructions, and
-   theory/contracts.
-3. The environment matrix: what om_env.yml, om_run.yml, om_ml.yml and
-   spyder_env.yml are each for, which contain PySide6, and — per D1 — that none
-   of them is required by the portable artifact.
-4. A classification of the observed divergence between pyproject.toml line 62
-   (PySide6 inside the aggregate `all` extra) and requirements.txt (no PySide6
-   entry) as stale lock, deliberate exclusion, or defect. Do not regenerate the
-   lock in this phase.
-5. The packaging risk, recorded as UNVERIFIED with verification assigned to
-   Phase 4: include-package-data = true with no MANIFEST.in, no setuptools_scm,
-   and no gui* entry in [tool.setuptools.package-data], against a tracked
-   gui/pyxcybsim_workbench/resources/ tree.
-6. Frozen configuration decisions for Phase 2: untracking strategy and its
-   effect on existing clones; wholesale versus per-file ignore of .pyxcybsim/;
-   template strategy; precedence between built-in defaults and the user file;
-   behavior on malformed or partial config, preserving the existing
-   diagnostics-and-fallback contract; how first-run creation is triggered
-   without executing simulations, notebooks, external runtimes, LLM calls, or
-   generation at startup.
-7. The FORM of the three routes (D1 and D2 already settled WHETHER):
-   - developer: om_env + editable install + console script;
-   - portable (D1): directory layout, the Python runtime source, and how
-     PySide6 is vendored without Conda;
-   - installed (D2): installer tooling candidates, Start Menu shortcut,
-     per-user versus per-machine, upgrade and uninstall behavior.
-   Record each candidate freeze/installer tool so Phase 3 can establish its
-   licence (obstacle O8). Do NOT select a tool whose licence is unestablished.
-   Note that the Qt/PySide6 LGPL replaceability constraint recorded in the
-   roadmap requires a directory-based layout, never a fused single-file binary.
-8. A decision on whether optional launcher wrappers are retained, their
-   location (scripts/), and a restatement of the binding constraint that they
-   are convenience only and must not bypass om_env, mutate environment state,
-   or live under tools/agent/. Note that under D1 they belong to the developer
-   route only.
-9. The D3 distribution content boundary as the frozen input to Phases 3 and 4:
-   what ships, what the user installs independently, and what is detected at
-   runtime. Record the detection finding: the GUI performs no runtime detection
-   today, and gui/pyxcybsim_workbench/services/external_runtime_service.py
-   lines 42-51 hardcode a `conda run ... tools/agent/preflight_runtime.py`
-   command that cannot exist in a distributed artifact.
-10. Ownership of the OpenModelica and R installation instructions: distribution
-    documentation is the primary owner (Phase 4); functional help references
-    them at the point of use (Phase 5) and must not duplicate them.
-11. Frozen Phase 5 help decisions: content format, location, packaging
-    mechanism, whether the book-derived skeleton is removed, kept as an optional
-    extra, or replaced, and the shape of the check that detects help referring
-    to actions that no longer exist.
+Implementation tasks (see the full Phase 3 definition for complete wording;
+summarized here):
+1. Run tools/agent/license_audit.py and attach its report. Do not repeat an
+   ad-hoc enumeration. Confirm or correct every determination in section 1.3,
+   accounting for the tool's conservative multi-option handling (U2).
+2. Produce a compatibility statement per dependency set: base, gui, the four
+   D3 bridges, every remaining optional extra -- which may be redistributed,
+   which must remain user-installed.
+3. Confirm the project-licence recommendation (permissive MIT or
+   BSD-3-Clause), tied to commercial use and inherited obligations.
+4. Confirm O2 against the artifact D1 will actually ship (a PyPI wheel, not
+   the audited Conda build); state precisely what "replaceable" requires of
+   the Phase 4 layout.
+5. Record O3 as resolved by D4a; verify RPy2UnavailableError and
+   check_rpy2() still hold as described; confirm the detection-without-rpy2 /
+   no-computation-without-rpy2 boundary; state the licence consequence of the
+   post-installation mechanism.
+6. Settle U1/O4: PyFMI's exact LGPL version and the zero-import-sites /
+   eight-import-sites evidence that it is not load-bearing. Do not reverse D3.
+7. Settle O5 under D4b: determine the bundled runtime library's terms and the
+   generated-sources/CybSim terms SEPARATELY (only one may be the obstacle),
+   evaluate the four inclusion-preserving remedies in order, recommend the
+   fallback only if all four fail, with its user-facing consequence stated if
+   so.
+8. Establish provenance and licence for every non-code asset (O6/U4).
+9. Clear at least one freeze tool and one installer tool's licence (O8/U5) --
+   this is the selection gate Phase 4 depends on; do not select for Phase 4.
+10. Establish the embedded Python runtime's licence and build provenance
+    (O9/U6).
+11. Settle U7: re-audit PySide6 as the PyPI wheel D1 vendors, via
+    license_audit.py --set gui run against that wheel's own environment, where
+    the conda-meta fallback does not apply.
+12. Specify the distribution-compliance artifacts Phase 4 must produce:
+    LICENSE, THIRD_PARTY_NOTICES.md, O2's replacement/relink instructions, any
+    written offer a dependency's terms require.
+13. Close every item in the roadmap's section 1.3.1 table (U1-U7); state what
+    remains for qualified legal review.
+14. Write doc/pyxcybsim_licensing_and_distribution.md containing the above,
+    opening with the not-legal-advice statement and attaching the
+    license_audit.py report.
 
-Constraints:
-- Do not change scientific semantics, units, dimensions, matrix orientation,
-  state/input ordering, observables, dose/event semantics, time grids, solver
-  behavior, dataset columns, metric definitions, public APIs, or execution policy.
-- Do not edit protected paths: AGENTS.md, .github/copilot-instructions.md,
-  .github/prompts/**, doc/guia_operativa_agentes_pyxcybsim.md,
-  doc/guia_prompt_files_copilot_codex.md, tools/agent/**.
-- Do not edit book/** or any .tex file.
-- Do not reopen or edit doc/pyxcybsim_workbench_ux_stabilization_backlog.md.
-- Do not edit doc/pyxcybsim_gui_workbench_meta_roadmap.md or claim any of its
-  phase numbers.
-- Do not edit doc/docsource_extension_external_layer.md; that is Phase 6 only.
-- Do not perform the licence analysis here; that is Phase 3.
-- Do not build a wheel, regenerate a lock, or prototype an installer.
+No dependency is added, removed, pinned, or relicensed in this phase. Do not
+select a freeze or installer tool for Phase 4 -- only clear licences. Do not
+reverse D1, D2, D3, D4a, or D4b. Do not build a LICENSE file -- that is Phase 4,
+after the author approves the recommendation. Do not edit any .tex file. Do not
+begin Phase 4.
+
+If a validation command fails with Access denied, Set-Location denied,
+conda.exe denied, or CreateProcessWithLogonW failed: 5, retry with managed
+escalation and keep the command otherwise unchanged. conda run rejects
+multi-line python -c.
 
 Validation:
+  conda run --no-capture-output -n om_env python tools/agent/license_audit.py --report notes/agent-runs/YYYY-MM-DD/license_audit_report.md
+  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_license_audit_tool.py
   conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
 
-Static inspection otherwise. git status --short must show only the two editable
-documentation files.
+Static inspection otherwise. git status --short must show only the two
+editable documents.
 
-Stop after Phase 1 and update doc/pyxcybsim_operational_readiness_roadmap.md with:
+Apply doc/documentation_lifecycle.md at closure: promote, archive, or
+explicitly retain each durable note, and mark book-destined material as
+BOOK_CANDIDATE rather than writing it into repository documentation.
+
+Stop after Phase 3 and update doc/pyxcybsim_operational_readiness_roadmap.md
+with:
 - files inspected;
 - files modified;
 - validation commands and exit status;
 - validation outcome;
-- frozen decisions with their justification;
+- every U1-U7 determination or the missing evidence for it;
 - any evidence claim that could not be confirmed;
 - remaining risks;
-- recommended next phase.
+- recommended next phase;
+- advance sections 7, 8, and 9 toward Phase 4, noting its preconditions
+  (author approval of the licence recommendation and the O3 resolution; the
+  tools/agent/** authorization for the D3 detection refactor).
 ```
 
 ---
@@ -2249,7 +2646,7 @@ Default execution mode:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-First implementation phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 1*.
+First implementation phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 3*.
 
 Phase order and dependencies:
 

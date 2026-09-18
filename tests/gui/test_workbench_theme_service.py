@@ -32,6 +32,7 @@ def test_workbench_config_uses_phase7_defaults_when_missing(tmp_path: Path) -> N
 
 
 def test_workbench_config_creates_backward_compatible_default_file(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
     config = ensure_workbench_config(tmp_path)
     data = json.loads((tmp_path / CONFIG_RELATIVE_PATH).read_text(encoding="utf-8"))
 
@@ -40,6 +41,40 @@ def test_workbench_config_creates_backward_compatible_default_file(tmp_path: Pat
     assert data["workbench"]["theme"]["name"] == "light"
     assert data["workbench"]["fonts"]["editor_point_size"] == 10
     assert data["workbench"]["feedback"]["auto_open_lower_panel"] is True
+
+
+def test_workbench_config_creation_is_guarded_for_unidentifiable_root(tmp_path: Path) -> None:
+    """ensure_workbench_config must not scatter .pyxcybsim/ into an arbitrary directory."""
+
+    config = ensure_workbench_config(tmp_path)
+
+    assert not (tmp_path / CONFIG_RELATIVE_PATH).exists()
+    assert not config.loaded
+    assert config.diagnostics
+    assert "not identifiable as a project root" in config.diagnostics[0]
+    assert config.theme.name == "light"
+
+
+def test_workbench_config_creation_reports_diagnostic_when_write_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A refused write must yield defaults plus a diagnostic, never a startup failure."""
+
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+
+    def _raise(*_args: object, **_kwargs: object) -> None:
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(Path, "write_text", _raise)
+
+    config = ensure_workbench_config(tmp_path)
+
+    assert not (tmp_path / CONFIG_RELATIVE_PATH).exists()
+    assert not config.loaded
+    assert config.diagnostics
+    assert "Unable to create Workbench config" in config.diagnostics[0]
+    assert config.theme.name == "light"
 
 
 def test_workbench_config_loads_project_local_theme_fonts_and_feedback(

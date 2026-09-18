@@ -2,8 +2,9 @@
 
 **Status:** canonical. Design frozen by Phase 1 of
 [`pyxcybsim_operational_readiness_roadmap.md`](pyxcybsim_operational_readiness_roadmap.md);
-Phases 2-5 implement it.
-**Date:** 2026-09-15.
+Phases 2-5 implement it. §9.6 is implemented (Phase 2, 2026-09-19, see §9.6.1); §10-§12 remain
+design only, pending Phases 3-5.
+**Date:** 2026-09-15. **Amended:** 2026-09-19 (Phase 2 implementation record, §9.6.1).
 **Scope:** the user-facing product operational surface — environment, install, launch,
 distribution, local configuration, project-root resolution, output and log placement, runtime
 detection, and in-product help.
@@ -437,6 +438,42 @@ can create a `.pyxcybsim/` directory in an unrelated ancestor of that notebook.
 criterion, is easier to reason about than three incidental ones — and it is the only version of
 the behavior that stays correct when the Workbench is launched from a shortcut rather than from
 a project directory.
+
+### 9.6.1 Implementation record (Phase 2, 2026-09-19)
+
+The freeze above is now implemented as designed, with two clarifications worth recording for
+later phases.
+
+**The guard is a single-directory check, not an ancestor walk.** `ensure_workbench_config`
+gained a new predicate, `_is_project_root_candidate(candidate)`, which is the exact per-directory
+test `find_project_root_for_config` already applied while walking ancestors — extracted into
+one named function so both use the identical criterion rather than a duplicated boolean
+expression. The guard checks only the resolved root itself; it does not walk that root's
+ancestors. This was a deliberate choice, confirmed correct during implementation: the test
+suite's own `pytest --basetemp .pytest_tmp` places temporary test directories **inside this
+repository's own checkout**, so a walking guard would have found this repository's real
+`pyproject.toml` from almost any test fixture and "identified" directories that were never
+meant to be identifiable. `find_project_root_for_config` itself keeps its walking behavior
+unchanged — that is correct for its own purpose, locating the project that owns a given
+document — but the startup guard answers a narrower question (is *this exact* directory a
+project root) and must not conflate the two.
+
+**`workbench_config_created_or_available` is renamed to `workbench_config_available`.**
+Per the frozen decision, `source_editor.py:752` now calls `load_workbench_config` instead of
+`ensure_workbench_config`, so that call site never creates anything. Keeping the old property
+name while its meaning changed would have been a silent contract change: the property would
+still report the same boolean, but its name would keep claiming a creation this path no longer
+performs. The value expression is unchanged (`not workbench_config.diagnostics`); only the name
+changed. Verified before renaming that no other production code or test reads the old name.
+
+**Migration effect, as announced to users.** `.pyxcybsim/config.json` is untracked
+(`git rm --cached`) with its working-tree content unchanged. On the next `git pull`, every
+other existing clone loses its own tracked copy of this file — that copy carried only a UI
+preference (`workbench.theme.name`), and the Workbench recreates it with built-in defaults the
+next time it starts from an identifiable project root. No automatic migration is attempted; a
+migration would be more machinery than a UI-preference reset justifies. This is announced in
+the Phase 2 commit message and recorded here as the durable explanation for why the file
+reappears with different content after an upgrade.
 
 ---
 

@@ -637,6 +637,42 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         window.close()
 
 
+def test_main_window_creates_workbench_config_when_project_root_is_identifiable(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+    settings = WorkbenchSettings.create()
+    window = app.create_workbench_window(settings=settings, project_root=tmp_path)
+
+    try:
+        config_path = tmp_path / ".pyxcybsim" / "config.json"
+        assert config_path.exists()
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+        assert data["notebook"]["cell_width_chars"] == 88
+        assert window.property("workbench_config_loaded") is True
+    finally:
+        window.close()
+
+
+def test_main_window_does_not_create_workbench_config_for_unidentifiable_root(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+
+    settings = WorkbenchSettings.create()
+    window = app.create_workbench_window(settings=settings, project_root=tmp_path)
+
+    try:
+        assert not (tmp_path / ".pyxcybsim" / "config.json").exists()
+        assert window.property("workbench_config_loaded") is False
+    finally:
+        window.close()
+
+
 def test_main_window_refresh_and_inspector_read_only_policy(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -945,9 +981,24 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
         QTabWidget,
     )
 
+    from gui.pyxcybsim_workbench.services import workbench_config_service
     from gui.pyxcybsim_workbench.widgets.source_editor import (
         create_source_editor_widget,
         plan_source_editor,
+    )
+
+    # find_project_root_for_config walks ancestors by design (source_editor.py
+    # deliberately keeps that behavior -- it is a read, not a creation path).
+    # The test suite's own pytest --basetemp lives inside this repository
+    # checkout, so an un-pinned tmp_path would walk up to this repository's
+    # real pyproject.toml and read this repository's real .pyxcybsim/config.json.
+    # Pin the resolved root to tmp_path so this test exercises an isolated,
+    # unidentifiable root as intended, independent of where pytest's tmp
+    # directory happens to sit on this machine.
+    monkeypatch.setattr(
+        workbench_config_service,
+        "find_project_root_for_config",
+        lambda _path: tmp_path,
     )
 
     notebook = tmp_path / "analysis.ipynb"
@@ -969,7 +1020,11 @@ def test_source_editor_edits_user_notebook_cells_without_execution(
     save = widget.findChild(QPushButton, "source_editor_save")
 
     assert widget.property("notebook_editable")
-    assert Path(str(widget.property("workbench_config_path"))).exists()
+    # Opening a notebook is a read: it must resolve where the config would live,
+    # but must not create it when the notebook sits under an unidentifiable root
+    # (bare tmp_path, no pyproject.toml or existing .pyxcybsim/config.json).
+    assert widget.property("workbench_config_path")
+    assert not Path(str(widget.property("workbench_config_path"))).exists()
     assert widget.property("notebook_cell_width_chars") == 88
     assert int(widget.property("notebook_shortcut_count")) >= 6
     assert widget.property("notebook_command_mode") is True

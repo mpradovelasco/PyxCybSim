@@ -665,8 +665,8 @@ def _add_notebook_editor(
     from ..services.notebook_kernel_service import check_notebook_kernel_dependencies
     from ..services.notebook_session_service import get_notebook_session_registry
     from ..services.workbench_config_service import (
-        ensure_workbench_config,
         find_project_root_for_config,
+        load_workbench_config,
     )
 
     splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -749,11 +749,11 @@ def _add_notebook_editor(
     layout.addWidget(toolbar_frame)
     dependency_status = check_notebook_kernel_dependencies()
     project_root_for_config = find_project_root_for_config(plan.path)
-    workbench_config = ensure_workbench_config(project_root_for_config)
+    workbench_config = load_workbench_config(project_root_for_config)
     notebook_cell_width_chars = workbench_config.notebook.cell_width_chars
     parent.setProperty("workbench_config_path", str(workbench_config.config_path or ""))
     parent.setProperty("workbench_config_loaded", workbench_config.loaded)
-    parent.setProperty("workbench_config_created_or_available", not workbench_config.diagnostics)
+    parent.setProperty("workbench_config_available", not workbench_config.diagnostics)
     parent.setProperty("notebook_cell_width_chars", notebook_cell_width_chars)
     parent.setProperty("notebook_kernel_available", dependency_status.available)
     parent.setProperty("notebook_kernel_message", dependency_status.message)

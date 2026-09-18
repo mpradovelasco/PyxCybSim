@@ -191,13 +191,44 @@ def load_workbench_config(project_root: str | Path | None) -> WorkbenchConfig:
     )
 
 
+def _is_project_root_candidate(candidate: Path) -> bool:
+    """Return whether `candidate` itself satisfies the project-root criterion.
+
+    This is the exact per-candidate test `find_project_root_for_config` applies
+    while walking ancestors, exposed standalone so a caller can check one
+    resolved directory without walking and without duplicating the criterion.
+    """
+
+    return (candidate / CONFIG_RELATIVE_PATH).exists() or (candidate / "pyproject.toml").exists()
+
+
 def ensure_workbench_config(project_root: str | Path | None) -> WorkbenchConfig:
-    """Create the project-local default config when it is missing, then load it."""
+    """Create the project-local default config when the root is identifiable.
+
+    Creation is guarded: the file is written only when `project_root` itself
+    satisfies the project-root criterion (an existing `.pyxcybsim/config.json`
+    or `pyproject.toml` at that exact directory). This prevents scattering
+    `.pyxcybsim/` into an arbitrary directory when the Workbench is launched
+    from a shortcut or an unrelated working directory. The check is not an
+    ancestor walk: it applies to the given root only, so `--project-root`
+    never creates configuration somewhere other than the directory named. When
+    the root is not identifiable, this falls back to `load_workbench_config`
+    and starts on built-in defaults with a diagnostic.
+    """
 
     if project_root is None:
         return WorkbenchConfig()
-    path = Path(project_root) / CONFIG_RELATIVE_PATH
+    root = Path(project_root)
+    path = root / CONFIG_RELATIVE_PATH
     if not path.exists():
+        if not _is_project_root_candidate(root):
+            return WorkbenchConfig(
+                config_path=path,
+                diagnostics=(
+                    f"Workbench config not created: {root} is not identifiable as a "
+                    "project root (no .pyxcybsim/config.json or pyproject.toml there).",
+                ),
+            )
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
@@ -349,7 +380,7 @@ def find_project_root_for_config(path: str | Path) -> Path:
     start = Path(path).resolve()
     current = start if start.is_dir() else start.parent
     for candidate in (current, *current.parents):
-        if (candidate / CONFIG_RELATIVE_PATH).exists() or (candidate / "pyproject.toml").exists():
+        if _is_project_root_candidate(candidate):
             return candidate
     return current
 

@@ -1,13 +1,15 @@
 # Roadmap: PyxCybSim Operational Readiness
 
-**Status:** **execution in progress.** Phases 1 and 2 completed and validated; Phase 3 is
-ready to implement.
+**Status:** **execution in progress.** Phases 1, 2 and 3 completed and validated. Phase 4 is
+**blocked on four author decisions** recorded in §7 and in §10 of
+`doc/pyxcybsim_licensing_and_distribution.md`.
 **Created:** 2026-09-14. **Amended:** 2026-09-15 (author decisions D1-D3; open-source
 distribution and licensing goal; phase re-sequencing). **Amended:** 2026-09-15 (author
 decisions D4a and D4b; unresolved items U1-U7 assigned and closed; licence enumeration
 promoted to `tools/agent/license_audit.py`). **Amended:** 2026-09-19 (Phase 1 executed and
 closed; Phase 2 definition reconciled with the Phase 1 freeze and executed; §7/§8/§9
-advanced to Phase 3).
+advanced to Phase 3). **Amended:** 2026-09-19 (Phase 3 executed and closed; U1-U7 determined
+or their missing evidence named; §7/§8/§9 advanced to Phase 4 and Phase 4 marked blocked).
 **Planning prompt:** `.github/prompts/action-plan-roadmap.prompt.md`.
 **Execution authority:** `.github/copilot-instructions.md`.
 
@@ -1733,7 +1735,8 @@ now fully discharged.
 
 ### Phase 3 — Licensing and open-source distribution analysis
 
-**Status:** ready to implement.
+**Status:** `completed` — see Phase 3 Execution Results below. Deliverable:
+`doc/pyxcybsim_licensing_and_distribution.md`.
 
 **Objective.** Establish that the Workbench can be distributed as open source with commercial
 use permitted by third parties; determine the licence of every component that reaches a
@@ -1832,14 +1835,14 @@ doc/pyxcybsim_workbench_operational_layer.md         # frozen route forms and to
     `license_audit.py --set gui` against that environment, where the `conda-meta` fallback
     does not apply, so the wheel's own metadata is what is read. If the wheel also declares
     nothing, record it as unresolved and escalate; do not silently allow-list it.
-11. Specify the **distribution-compliance artifacts** Phase 4 must produce: the `LICENSE` file,
+12. Specify the **distribution-compliance artifacts** Phase 4 must produce: the `LICENSE` file,
     an aggregated `THIRD_PARTY_NOTICES.md` with per-component attribution, the LGPL
     replacement or relink instructions required by O2, and any written offer a dependency's
     terms require.
-12. Close **every item in the §1.3.1 table (U1-U7)**, each with its recorded determination or
+13. Close **every item in the §1.3.1 table (U1-U7)**, each with its recorded determination or
     the specific evidence still missing. State what remains for qualified legal review,
     carrying forward the three judgement items listed there and any added here.
-13. Write `doc/pyxcybsim_licensing_and_distribution.md` containing tasks 2-12, opening with
+14. Write `doc/pyxcybsim_licensing_and_distribution.md` containing tasks 2-13, opening with
     the not-legal-advice statement and attaching the `license_audit.py` report.
 
 **Public/internal contracts.** None changed. **No dependency is added, removed, pinned, or
@@ -1904,9 +1907,172 @@ packaging change. No `.tex` file. No legal advice.
 
 **Dependencies.** Phase 1 (route forms and tool candidates frozen). Independent of Phase 2.
 
+#### Phase 3 Execution Results
+
+**Status:** `completed`
+**Date:** `2026-09-19`
+**Execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`
+
+**Deliverable.** `doc/pyxcybsim_licensing_and_distribution.md` — canonical, containing the
+compatibility statement per dependency set, the project-licence recommendation, every obstacle
+with its alternatives, the distribution-compliance artifact list for Phase 4, the U1-U7
+closure table, and the legal-review reservations. Every determination is tagged with its
+evidence class: repository, installed-package metadata, upstream, engineering interpretation,
+or reserved for legal review.
+
+**Editorial normalization.** The Phase 3 implementation-task list carried a duplicated `11.`
+(U7 and the distribution-compliance artifacts both numbered 11). Renumbered to 1-14 with task
+meaning, order, and scope unchanged; task 14's internal reference updated from "tasks 2-12" to
+"tasks 2-13" to preserve the same span. Pre-authorized as editorial.
+
+**Files inspected.**
+
+```text
+doc/pyxcybsim_operational_readiness_roadmap.md       # §1.3, §1.3.1, §6 Phase 3 definition, §7-§9
+doc/pyxcybsim_workbench_operational_layer.md         # §8.2, §8.3 route forms and tool candidates
+.github/prompts/action-execute-roadmap-phases.prompt.md
+pyproject.toml, requirements.txt                     # licence-metadata surface
+core/models_r/core.py                                # :59-71 RPy2UnavailableError
+core/models_r/pknca_wrapper.py                       # RSession dependency
+tools/agent/preflight_runtime.py                     # :136-150 check_rpy2 / check_pknca
+tools/agent/license_audit.py                         # :181-182 bridges-set docstring
+gui/pyxcybsim_workbench/resources/**                 # asset inventory and Git provenance
+<om_env>/Lib/site-packages/pyfmi/LICENSE             # PyFMI upstream licence text
+<om_env>/Lib/site-packages/ompython-4.0.1.dist-info/licenses/{LICENSE,COPYING}
+<om_env>/conda-meta/*.json                           # pyfmi, fmpy, pyside6, qt6-main, python
+<om_env>/LICENSE_PYTHON.txt                          # CPython PSF licence
+OpenModelica1.28.0-dev-64bit/include/omc/c/simulation/solver/events.h
+OpenModelica1.28.0-dev-64bit/include/omc/c/util/real_array.h
+OpenModelica1.28.0-dev-64bit/tools/msys/ucrt64/share/licenses/winpthreads/COPYING
+CybSim/lib/CybSim/                                   # git ls-files licence scan, package.mo
+CybSim/GNULicense/GNUsoftwareFreeSoftwareFoundation.html
+```
+
+Upstream sources read over the network (read-only; nothing installed): PyPI release metadata
+and PEP 658 wheel `dist-info` METADATA for `PySide6`, `PySide6-Essentials`, `PySide6-Addons`,
+`shiboken6` 6.11.2; GitHub repository licence metadata and licence documents for
+`jrsoftware/issrc`, `wixtoolset/wix`, `pyinstaller/pyinstaller`, `beeware/briefcase`,
+`marcelotduarte/cx_Freeze`, `kichik/nsis`, `astral-sh/python-build-standalone`,
+`python/cpython`.
+
+**Files modified.**
+
+```text
+doc/pyxcybsim_licensing_and_distribution.md          # new; the Phase 3 deliverable
+doc/pyxcybsim_operational_readiness_roadmap.md       # numbering normalization, this record,
+                                                       # §7/§8/§9 advanced to Phase 4
+```
+
+**Execution summary.**
+
+- Ran the canonical `tools/agent/license_audit.py` with `--report`; exit 0, `BLOCKING_UNRESOLVED
+  = 0`, and **no drift** from the §1.3 determinations. No ad-hoc enumeration was substituted.
+- **U7 resolved with the strongest available evidence.** The concern was well founded: the
+  installed Conda `PySide6-6.11.2.dist-info` declares no licence at all. The PyPI wheel does:
+  `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`, read from the wheel's own `dist-info`
+  METADATA via its PEP 658 sidecar rather than from a project page. Extended beyond the task's
+  wording to the distributions that actually carry the Qt binaries —
+  `PySide6-Essentials` (76.9 MB) and `PySide6-Addons` (168.2 MB) — because O2's replaceability
+  obligation attaches to those, not to the 0.6 MB meta-wheel. All four agree. Project elects
+  **LGPL-3.0-only**.
+- **U1/O4 resolved.** PyFMI is **LGPL-3.0-only**, from its own upstream licence text
+  (`site-packages/pyfmi/LICENSE`, "Version 3, 29 June 2007") corroborated by `conda-meta`. Zero
+  import sites versus fmpy's eight confirms it is not load-bearing. D3 not reversed.
+- **O5 answered as three separate questions, as D4b required — and exactly one is the
+  obstacle.** (i) The bundled `libwinpthread-1.dll` is MIT plus BSD-3-Clause: notice only, not
+  an obstacle. (ii) The OpenModelica runtime headers the generated FMU sources include are
+  tri-licensed **BSD New OR AGPL-3 OR OSMC-PL 1.8, at the recipient's choice**; electing BSD
+  New removes any copyleft: not an obstacle. (iii) **The CybSim Modelica sources carry no
+  express licence grant** — zero licence files in the `lib/CybSim` Git repo, no SPDX or licence
+  annotation in sources, and `CybSim/GNULicense/` turns out to be an FSF *informational* HTML
+  page sitting outside the repository, containing none of the GPL's operative clauses. This is
+  the live obstacle, and it is very likely the author's own to resolve.
+- **U5 resolved.** Freeze side: "no freeze tool" is cleared by construction, and **Briefcase is
+  BSD-3-Clause**. Installer side: **Inno Setup** is cleared — its licence expressly permits use
+  "for any purpose, including commercial applications" and redistribution. WiX is MS-RL
+  (usable, reciprocal); PyInstaller is GPL-2.0-or-later with the bootloader exception
+  documented; cx_Freeze, NSIS and MSIX are **not established** and are recorded as such rather
+  than assumed.
+- **U6 resolved for the licence**, with two residuals recorded: CPython is PSF/`Python-2.0`;
+  python-build-standalone is MPL-2.0. Outstanding are the MSVC CRT redistribution terms and,
+  if python-build-standalone is chosen, its bundled-component notices.
+- **U2 resolved for the project's purposes** and the **BSD-3-Clause election recorded in
+  writing**, with the reading itself reserved for legal review.
+- **Licence recommendation confirmed and now unconditional with respect to rpy2**: permissive
+  BSD-3-Clause (MIT equally acceptable). It remains **conditional on U3** for the FMU payload,
+  because a permissive project licence cannot grant rights over CybSim-derived content.
+- Recorded a protected-path follow-up found while reading the tool: the
+  `dependency_sets_from_pyproject` docstring at `tools/agent/license_audit.py:181-182` claims a
+  synthetic `bridges` set that the function does not produce. It affected no determination —
+  the bridge set was composed manually from `om`/`fmi`/`r` — and was **not fixed**, because
+  `tools/agent/**` is protected and this phase forbids code changes.
+
+**Validation commands and exit codes.**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/license_audit.py --report notes/agent-runs/2026-09-19/license_audit_report.md
+# exit 0; PASS: every enumerated component declares a readable licence; BLOCKING_UNRESOLVED=0
+# report: notes/agent-runs/2026-09-19/license_audit_report.md
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_license_audit_tool.py
+# exit 0; 61 passed
+# log: notes/agent-runs/2026-09-19/pytest_sandbox_tests_test_license_audit_tool.py_095158.log
+
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+# exit 0; PASS: notes lifecycle policy satisfied
+```
+
+**Validation outcome:** `passed`. Validation class: canonical-wrapper execution plus static
+inspection. No `Access denied` / `Set-Location denied` / `conda.exe` denied /
+`CreateProcessWithLogonW failed: 5` condition arose; managed escalation was not needed.
+No external-runtime scope was run, and none was required.
+
+**Evidence claims that could not be confirmed.**
+
+- **U3** — the CybSim Modelica source licence. No express grant exists in the working copy;
+  the missing evidence is a declaration from the copyright holder.
+- **U4** — asset origin and licence. Git shows the author committed all five assets but records
+  no origin; commit authorship is not a licence statement. The repository has no more to say.
+- **U5 remainder** — cx_Freeze, NSIS and MSIX licence texts were not read; one freeze tool and
+  one installer tool were cleared, which satisfies the criterion, so the remainder was left
+  explicitly unestablished rather than guessed.
+- **U6 residuals** — MSVC CRT redistribution terms; python-build-standalone bundled-component
+  notices.
+
+**Remaining risks.**
+
+- Shipping the FMU payload before U3 is resolved would redistribute content under undeclared
+  terms. The payload is not distributable on current evidence.
+- The Qt replaceability obligation is a constraint on packaging *form*; a Phase 4 shortcut to a
+  fused single-file artifact would breach it. §4 of the deliverable states the requirement.
+- ~247 MB of Qt binaries (Essentials + Addons) is a size and obligation surface Phase 4 should
+  test against; whether `PySide6-Essentials` alone suffices was not determined.
+
+**Documentation lifecycle closure.**
+
+- Promoted to canonical `doc/`: `pyxcybsim_licensing_and_distribution.md`.
+- Retained as operational evidence under `notes/agent-runs/2026-09-19/`: the
+  `license_audit_report.md` and the pytest log. Regenerate rather than cite indefinitely.
+- Archived: nothing; no document was superseded.
+- `BOOK_CANDIDATE`: none newly identified. Licensing and distribution-compliance material is
+  repository documentation, not book material; the Phase 1 `BOOK_CANDIDATE` (the
+  install-and-launch narrative) is unaffected.
+
+**Recommended next phase.**
+
+```text
+Phase 4: Distribution: packaging, portable artifact, installer, and D3 runtime detection
+```
+
+Phase 4 is **blocked on author decisions** — see §7 and the Phase 4 status line below.
+
 ---
 
 ### Phase 4 — Distribution: packaging, portable artifact, installer, and D3 runtime detection
+
+**Status:** blocked — awaiting author decisions recorded in §10 of
+`doc/pyxcybsim_licensing_and_distribution.md`. Its analysis preconditions are otherwise
+discharged by Phase 3.
 
 **Objective.** Ship the project under its adopted licence with the required notices; verify
 and repair what the package actually contains; build the D1 portable artifact and the D2
@@ -2498,21 +2664,163 @@ entire content is a claim about delivered evidence.
 
 **Phase 1 is completed** (§6, Phase 1 Execution Results, 2026-09-15).
 **Phase 2 is completed** (§6, Phase 2 Execution Results, 2026-09-19).
+**Phase 3 is completed** (§6, Phase 3 Execution Results, 2026-09-19).
 
-**Phase 3 — Licensing and open-source distribution analysis** is next.
+**Phase 4 — Distribution: packaging, portable artifact, installer, and D3 runtime detection**
+is next, but it is **blocked on author decisions**, not merely sequenced after Phase 3.
 
-Licensing constrains packaging **form**, not merely packaging metadata. The LGPL-3.0-only
-status of Qt/PySide6 dictates that the D1 portable artifact must keep the toolkit as
-replaceable shared libraries rather than a fused binary, and the (now narrowed, per D4a)
-GPL-2.0-or-later status of rpy2 as an optional post-installation component still constrains
-what the *distributed* artifact itself may inherit. Both must be settled before an artifact
-exists, because discovering them afterwards invalidates the artifact rather than adjusting it.
-Phase 3 has no dependency on Phase 2's implementation (§9, Phase order and dependencies:
-Phases 2 and 3 are independent) and may begin immediately.
+Phase 3 discharged the analysis preconditions: the licence recommendation is made, O2's
+replaceability requirement is stated as a binding constraint on packaging form, and at least
+one freeze tool and one installer tool are licence-cleared. Four decisions remain that only the
+author can take, recorded in §10 of `doc/pyxcybsim_licensing_and_distribution.md`:
+
+1. **Adopt a project licence** — BSD-3-Clause recommended, MIT equally acceptable (O1).
+2. **Declare a licence on the CybSim Modelica sources**, or accept the D4b fallback
+   (U3 / O5(iii)). This determines whether the FMU payload can ship at all. Phase 3 found that
+   the OpenModelica runtime and the bundled `libwinpthread-1.dll` are **not** obstacles — the
+   CybSim sources alone are.
+3. **State the origin and licence of each asset** under `gui/pyxcybsim_workbench/resources/`
+   (U4), or approve replacing or omitting the unestablished ones.
+4. **Optionally reconsider shipping PyFMI** (U1) — an unused LGPL-3.0 component that adds
+   obligation surface for no functionality. D3 currently ships it.
+
+Phase 4 additionally carries the pre-existing `tools/agent/**` authorization precondition for
+the D3 runtime-detection refactor, which is unrelated to licensing.
 
 ---
 
-## 8. Ready-to-use prompt for Phase 3
+## 8. Ready-to-use prompt for Phase 4
+
+> **Phase 4 is blocked.** Do not run this prompt until the four author decisions in §7 are
+> recorded. A run that starts without them will either stall at the first task or invent a
+> licence position the author has not taken.
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/documentation_lifecycle.md
+- doc/pyxcybsim_operational_readiness_roadmap.md
+- doc/pyxcybsim_workbench_operational_layer.md   (frozen route forms, sections 8.2/8.3)
+- doc/pyxcybsim_licensing_and_distribution.md    (Phase 3 determinations; section 10 lists
+  the author decisions this phase depends on)
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Task:
+Execute Phase 4 only from doc/pyxcybsim_operational_readiness_roadmap.md:
+Distribution: packaging, portable artifact, installer, and D3 runtime detection.
+
+BLOCKING PRECONDITIONS -- confirm all four are recorded before any edit, and
+stop and ask if any is missing:
+1. The adopted project licence (BSD-3-Clause recommended; MIT equally
+   acceptable). Phase 4 writes LICENSE; it does not choose it.
+2. The CybSim Modelica source licence, OR an explicit acceptance of the D4b
+   fallback. Phase 3 established that the OpenModelica runtime (BSD New option)
+   and the bundled libwinpthread-1.dll (MIT + BSD-3-Clause) are NOT obstacles;
+   the CybSim sources alone are. Without this, the FMU payload cannot ship.
+3. The origin and licence of each asset under
+   gui/pyxcybsim_workbench/resources/, or approval to replace or omit the
+   unestablished ones.
+4. Whether PyFMI continues to ship. It has zero import sites and is LGPL-3.0;
+   D3 currently ships it, and changing that needs approval.
+
+A fifth, non-licensing precondition also applies: tools/agent/** is protected,
+and D3 detection requires the preflight_runtime check semantics to be
+importable from a distributed artifact. Obtain explicit authorization either to
+refactor tools/agent/preflight_runtime.py into a thin CLI over an importable
+module, or to ship it as package data. Do NOT re-implement the checks inside
+the GUI -- that parallel path is forbidden.
+
+Tool selection: Phase 4 may only select a tool Phase 3 cleared. Cleared are:
+"no freeze tool" (embedded runtime + pip --target + a .cmd launcher) and
+Briefcase (BSD-3-Clause) on the freeze side; Inno Setup (custom permissive,
+commercial use express) on the installer side. cx_Freeze, NSIS and MSIX are
+NOT established and may not be selected without first establishing their terms.
+
+Binding constraint on packaging FORM, from Phase 3 section 4: PySide6/Qt is
+elected under LGPL-3.0-only across PySide6, PySide6-Essentials (76.9 MB),
+PySide6-Addons (168.2 MB) and shiboken6. They must ship as discrete,
+user-replaceable files; directory-based only; --onedir semantics if a freeze
+tool is used at all; never a fused single-file binary. Ship REPLACING-QT.md.
+Consider whether PySide6-Essentials alone suffices, which would shrink both the
+artifact and the obligation surface.
+
+Editable files:
+- LICENSE                                            (new, adopted licence text)
+- THIRD_PARTY_NOTICES.md                             (new, aggregated notices)
+- pyproject.toml                    (licence metadata + package-data + approved extras)
+- packaging/                        (new: freeze spec, installer script, layout)
+- gui/pyxcybsim_workbench/services/external_runtime_service.py   (D3 detection)
+- gui/pyxcybsim_workbench/main_window.py             (surface detection; lazy probe only)
+- tests/gui/test_workbench_import_smoke.py           (packaging assertions)
+- tests/gui/test_workbench_external_runtime_service.py (detection contract)
+- doc/pyxcybsim_workbench_operational_layer.md       (record verified routes)
+- doc/pyxcybsim_licensing_and_distribution.md        (record as-shipped determinations)
+- doc/pyxcybsim_operational_readiness_roadmap.md     (Phase 4 execution record)
+- requirements.txt, om_env.yml       (ONLY if an approved dependency change requires it;
+                                      also the home of the Phase 1 remedies: the stale
+                                      requirements.txt lock and the om_ml.yml name collision)
+
+Read-only context files:
+- gui/pyxcybsim_workbench/app.py
+- gui/pyxcybsim_workbench/resources/                 (inventory only)
+- tools/agent/preflight_runtime.py                   (check semantics to reuse)
+- core/models_r/utils_r_system.py
+- om_env.yml, om_run.yml
+- doc/pyxcybsim_workbench_operational_layer.md
+- doc/pyxcybsim_licensing_and_distribution.md
+
+Follow the full Phase 4 implementation-task list in section 6 of the roadmap.
+Do not reinterpret or summarize it. It covers licence and notices, empirical
+package-content verification (build a wheel and list its contents BEFORE and
+AFTER adding an explicit gui* package-data entry), the D1 portable route with
+no Conda dependency, the D2 installer, the D3 detection refactor and its three
+R states, and the test updates.
+
+Do not reverse D1, D2, D3, D4a, or D4b. Do not change scientific semantics,
+public APIs, execution policy, the configuration schema, or any default value.
+Do not edit any .tex file. Do not begin Phase 5.
+
+For a command with no specialized canonical wrapper -- notably the wheel and
+artifact builds -- use tools/agent/run_monitored.py with an explicit review
+interval and hard timeout. conda run rejects multi-line python -c.
+
+Validation:
+  conda run --no-capture-output -n om_env python tools/agent/env_check.py
+  conda run --no-capture-output -n om_env python tools/agent/install_editable.py
+  conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+  conda run --no-capture-output -n om_env pyxcybsim-workbench --version
+  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_external_runtime_service.py tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_settings.py
+  conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+  conda run --no-capture-output -n om_env python tools/agent/license_audit.py --report notes/agent-runs/YYYY-MM-DD/license_audit_report.md
+  conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+
+The full install_editable.py (not --no-deps) is required because this phase
+changes packaging metadata. The preflight_runtime.py call is a regression check
+on the refactored CLI, not an external-runtime campaign. Re-run license_audit.py
+so the shipped artifact's notices are generated from current evidence.
+
+Apply doc/documentation_lifecycle.md at closure: promote, archive, or
+explicitly retain each durable note, and mark book-destined material as
+BOOK_CANDIDATE rather than writing it into repository documentation.
+
+Stop after Phase 4 and update doc/pyxcybsim_operational_readiness_roadmap.md
+with: files inspected; files modified; validation commands and exit status;
+validation outcome; the author decisions relied on and their date; any evidence
+claim that could not be confirmed; remaining risks; recommended next phase; and
+advance sections 7, 8 and 9 to Phase 5.
+```
+
+---
+
+## 8b. Superseded — ready-to-use prompt for Phase 3 (executed 2026-09-19)
+
+Retained verbatim below for provenance: this is the prompt Phase 3 actually executed on
+2026-09-19. Its outcome is recorded in the Phase 3 Execution Results in §6. It is superseded as
+the *next* phase prompt by §8 above and must not be re-run.
 
 ```text
 Read and follow:
@@ -2646,7 +2954,9 @@ Default execution mode:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-First implementation phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 3*.
+First implementation phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 4* —
+**blocked** until the four author decisions in §7 are recorded. §8b retains the executed
+Phase 3 prompt for provenance only; it must not be re-run.
 
 Phase order and dependencies:
 
@@ -2744,10 +3054,19 @@ vendor (§1.4.7).
 
 ### 11.3 Open questions
 
-**There are none. The roadmap is implementation-ready.**
+**Planning questions: none. Author decisions now pending: four.**
+
+No *planning* question is open — every phase remains decided, and the table below records how
+each was closed. But Phase 3 (2026-09-19) discharged its analysis and thereby surfaced four
+**author decisions** that block Phase 4. They are not open questions about what the roadmap
+should say; they are choices only the author can make, and they are listed in §7 and in §10 of
+`doc/pyxcybsim_licensing_and_distribution.md`: adopt a project licence (O1); license the CybSim
+Modelica sources or accept the D4b fallback (U3 / O5(iii)); state asset origin and licence
+(U4); and optionally reconsider shipping PyFMI (U1). The pre-existing `tools/agent/**`
+authorization for the D3 detection refactor also still applies.
 
 Every question that previously stood open has been closed by an author decision or by
-evidence gathered in this pass:
+evidence gathered in a planning pass:
 
 | Former question | Closed by |
 |---|---|
@@ -2759,18 +3078,19 @@ evidence gathered in this pass:
 | The seven unresolved audit items | **§1.3.1** — each assigned an owning phase, method, and acceptance criterion (U1-U7) |
 | Is the licence enumeration reproducible? | **`tools/agent/license_audit.py`** with `tests/test_license_audit_tool.py`; Phase 3 must run it and attach its output |
 
-**Phase 1 can begin immediately.** Nothing blocks it.
+**Phases 1-3 are completed.** Phase 4 is blocked as described above.
 
-Three items are **decision points inside phases**, not open questions, recorded here only so
-they are not lost:
+Three items were recorded as **decision points inside phases**. Their status after Phase 3:
 
-1. **The O5 outcome under D4b** is decided inside Phase 3 task 7, after evaluating the four
-   inclusion-preserving remedies in order. Inclusion is the default; the fallback is a last
-   resort with a documented user-facing cost.
-2. **Whether to keep shipping PyFMI** (U1 / O4). The evidence says it has zero import sites
-   and is not load-bearing, so the LGPL-version question carries negligible risk either way.
-   **D3 is not reversed here**; any change is an explicit Phase 4 task requiring author
-   approval.
+1. **The O5 outcome under D4b** — *decided in part*. Phase 3 established that of the payload's
+   three components only one is an obstacle: the bundled `libwinpthread-1.dll` (MIT +
+   BSD-3-Clause) and the OpenModelica runtime (BSD New option elected) are clear; the **CybSim
+   Modelica sources carry no express licence grant**. Remedy 2 — regenerate from CybSim sources
+   under declared terms — is live and awaits the author. The fallback is **not** triggered.
+2. **Whether to keep shipping PyFMI** (U1 / O4) — *still an author decision*. Phase 3 resolved
+   the licence question (**LGPL-3.0-only**, from the package's own licence text) and confirmed
+   zero import sites against fmpy's eight. **D3 is not reversed here**; any change is an
+   explicit Phase 4 task requiring author approval.
 3. **The `tools/agent/**` authorization** for the D3 detection refactor, recorded as a Phase 4
    precondition with a package-data fallback. If neither is granted, Phase 4 stops as blocked
    rather than duplicating the runtime checks inside the GUI. Note that this authorization was

@@ -1,8 +1,11 @@
 # Roadmap: PyxCybSim Operational Readiness
 
 **Status:** **execution in progress.** Phases 1, 2 and 3 completed and validated. Phase 4 is
-**blocked on four author decisions** recorded in §7 and in §10 of
-`doc/pyxcybsim_licensing_and_distribution.md`.
+**partially implemented and blocked**: author decisions A1-A5 (2026-09-19) discharged its
+original preconditions, and the licence, notices, packaging metadata and D3 detection refactor
+are done, but the wheel verification, the FMU payload and the two distributed artifacts are
+blocked on environment and external-toolchain gaps. See §7 and the Phase 4 Execution Results
+in §6.
 **Created:** 2026-09-14. **Amended:** 2026-09-15 (author decisions D1-D3; open-source
 distribution and licensing goal; phase re-sequencing). **Amended:** 2026-09-15 (author
 decisions D4a and D4b; unresolved items U1-U7 assigned and closed; licence enumeration
@@ -2070,9 +2073,15 @@ Phase 4 is **blocked on author decisions** — see §7 and the Phase 4 status li
 
 ### Phase 4 — Distribution: packaging, portable artifact, installer, and D3 runtime detection
 
-**Status:** blocked — awaiting author decisions recorded in §10 of
-`doc/pyxcybsim_licensing_and_distribution.md`. Its analysis preconditions are otherwise
-discharged by Phase 3.
+**Status:** `partially implemented — blocked` (2026-09-20). See the Phase 4 Execution Results
+below for what is done, what is blocked, and the four unblocking decisions.
+Its original preconditions were discharged by author decisions
+A1-A5 on 2026-09-19, recorded in §0 and §10 of
+`doc/pyxcybsim_licensing_and_distribution.md`: BSD-3-Clause for PyxCybSim; BSD-3-Clause for
+CybSim at `mpradovelasco/CybSim` `workingMPV` **`4955da5`** (FMUs must be regenerated from
+that revision — the grant is not retroactive); assets confirmed original and project-licensed;
+PyFMI retained as a discrete replaceable LGPL-3.0 component; and narrowly scoped
+`tools/agent/**` authorization for the `preflight_runtime` importability refactor.
 
 **Objective.** Ship the project under its adopted licence with the required notices; verify
 and repair what the package actually contains; build the D1 portable artifact and the D2
@@ -2373,6 +2382,157 @@ bundling or installing of the OpenModelica toolchain or the R runtime. No `.tex`
 (`.pyxcybsim/` established as runtime-created user state), Phase 3 (licence recommendation
 approved, O2/O3/O4/O5/O8/O9 resolved).
 
+#### Phase 4 Execution Results — partial
+
+**Status:** `partially implemented — blocked`
+**Date:** `2026-09-19` / `2026-09-20`
+**Execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`
+
+Phase 4 is **not complete.** The licence, notices, packaging metadata, distribution
+documentation and the whole D3 detection refactor are implemented and validated. Three task
+groups are blocked, each on an **external toolchain or environment gap, not on project code**.
+§7/§8/§9 therefore remain on Phase 4 rather than advancing to Phase 5.
+
+**Pre-step: author decisions recorded, preconditions discharged.**
+A1-A5 (2026-09-19) are recorded in §0 and §10 of
+`doc/pyxcybsim_licensing_and_distribution.md` and summarized in §7. Phase 4's status moved
+from blocked to ready. D1, D2, D3, D4a and D4b are preserved unchanged.
+
+**CybSim licensing revision used for FMU provenance:**
+
+```text
+repository  mpradovelasco/CybSim
+branch      workingMPV
+commit      4955da55448b6703d80d4014e7b0afa7ff4ee936  (4955da5)
+date        2026-09-19
+author      mpradov
+change      add LICENSE (BSD 3-Clause, Copyright (c) 2022-2026 Manuel Prado-Velasco)
+basis       199 tracked files, 2022-09-22..2026-09-15, single author mpradov
+state       committed locally on workingMPV; NOT pushed (no push was authorized this run)
+```
+
+**Completed tasks.**
+
+| Task | Outcome |
+|---|---|
+| 1 | `LICENSE` (BSD-3-Clause) added; `license`, `license-files`, `authors`, `classifiers` declared in `pyproject.toml` |
+| 2 | `THIRD_PARTY_NOTICES.md` added, covering Qt/PySide6 LGPL-3.0-only election, PyFMI LGPL-3.0, the OMPython BSD-3-Clause election, FMPy, the base set, the embedded CPython, the FMU payload's three embedded components, project-owned assets, and the explicit statement that rpy2 is **not** shipped |
+| 3, 3a | rpy2 documented as an optional post-installation component in `INSTALL-TOOLCHAINS.md`, with the install command, the R prerequisite, and why it is excluded. No dependency was added or removed |
+| 5 | Explicit `[tool.setuptools.package-data]` entry added for `gui.pyxcybsim_workbench` (`resources/*.ico`, `resources/splash/*`, `resources/styles/*.qss`, `resources/help/**`) |
+| 8 | FMU package-data patterns retained per D4b and extended with `fmu/**/PROVENANCE.md`; the payload itself is blocked, see below |
+| 9 | Developer route verified end to end: full `install_editable.py`, then `pyxcybsim-workbench --version` → `1.2.0` and `--help` |
+| 12 | `INSTALL-TOOLCHAINS.md` written — OpenModelica, R/PKNCA, and the three R states |
+| 13 | No launchers created. Phase 1 decided "not retained"; D1/D2 supersede the need |
+| 14 | **`core/runtime_detection.py`** created as the single implementation of `RuntimeCheck`, `check_r`/`check_rpy2`/`check_pknca`/`check_fmu`/`check_omc`/`check_ompython`/`check_modelica`/`check_llm`, `CHECKS`, `expand_targets`. It lives under `core` because a distributed artifact ships `core*` but neither `tools/` nor a checkout, and it depends on nothing under `tools/`. `tools/agent/preflight_runtime.py` is now a thin CLI re-exporting it, keeping only `check_import_origin` (a developer-route concern) |
+| 15 | `external_runtime_service.py` performs **real detection**. The hardcoded `conda run ... -n om_env python tools/agent/...` command is no longer the only behavior; it is retained explicitly as a developer-route planning affordance |
+| 16 | Reports the **toolchain** half, plus the three distinct R states. `R_STATE_RUNTIME_WITHOUT_BRIDGE` is modelled as an available optional capability — `needs_attention` is `False` for it |
+| 17 | Probes are lazy: `ExternalRuntimeReport()` probes nothing; `probe_external_runtimes()` is explicit. A test fails loudly if any probe is wired into `create_main_window` |
+| 18 | Every unavailable toolchain carries its `remediation` string plus a pointer to `INSTALL-TOOLCHAINS.md` |
+| 19 | `test_workbench_import_smoke.py` extended with licence-metadata, package-data, notices and startup-probe assertions. No pinned assertion weakened |
+| 20 | `test_workbench_external_runtime_service.py` rewritten: 16 fixture-driven contract tests needing no real toolchain |
+| 21 | Regeneration attempted and **failed upstream** (below); the Phase 1 alternative applied instead — `requirements.txt` annotated as a dated developer-route snapshot that is not the authoritative dependency set |
+
+**Blocked tasks, with classification.**
+
+1. **Tasks 4, 6, 7 — empirical wheel verification. Blocked: `build` is not installed in
+   `om_env`.** The roadmap's own risk row prescribes exactly this handling: *"if `build` is
+   absent, report the environment gap and do not install packages without approval."* No
+   before/after wheel listing was produced, so the package-data declaration added by task 5 is
+   **declared but not empirically verified**, and `.pyxcybsim/`'s absence from built artifacts
+   is **unverified**. Substituting `pip wheel` was rejected: the run instruction forbids ad-hoc
+   equivalents.
+2. **Task 3b — FMU regeneration. Blocked: OpenModelica development-compiler codegen defect.**
+   Ran through the monitored runner as prescribed; `EXIT_CODE=1` after 22.8 s. `buildModelFMU`
+   generated sources but no binaries. `992.fmutmp/resources/static.log` shows invalid C emitted
+   by the compiler, not a project fault:
+   `error: lvalue required as left operand of assignment` on
+   `..._myTissProtRec_array_get(tmp336, 1, N) = tmpNNN;`, and
+   `error: incompatible type for argument 4 of 'omc_..._myloadTissProt'` where an `int` is
+   passed for a record-array struct. OMC version `v1.28.0-dev.752+g997b1dbf27`.
+   `tools/agent/README.md` §7 records a related known workaround for this development compiler
+   (`--evaluateStructuralParameters=all -d=evaluateAllParameters`, aimed at *parameter-loader
+   functions* — and `myloadTissProt` is exactly that), but `core/models_mo/export_fmu.py`
+   exposes no hook for OMC command-line options and is **not** in Phase 4's editable files.
+   Adding one would convert an external-toolchain failure into a project-code change, which the
+   execution authority forbids. **Consequence: no licensed FMU exists.** Because A2's grant is
+   not retroactive, the FMU currently in the tree must **not** ship, yet the package-data
+   patterns still declare it — see the decision required below.
+   The `--clean` flag had already deleted the previous FMU before the failure; all tracked
+   artifacts under `models/models_mo/fmu/Ryu2022/` were restored with `git restore`.
+3. **Tasks 10, 11 — D1 portable artifact and D2 installer. Blocked.** D2 requires Inno Setup,
+   the only licence-cleared installer, and `iscc` is not on PATH. D1 requires downloading an
+   embedded CPython plus ~247 MB of Qt wheels. Both are tool/artifact acquisitions needing
+   approval, in the same class as the `build` gap.
+
+**Validation commands and exit codes.**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/install_editable.py
+# exit 0; editable install verified; core resolves to this checkout
+
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+# exit 0; REQUIRED_FAILURES=0
+
+conda run --no-capture-output -n om_env pyxcybsim-workbench --version   # exit 0; 1.2.0
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help      # exit 0
+
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+# exit 0; FAILURES=0 -- regression check on the refactored thin CLI (task 14)
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/ tests/test_license_audit_tool.py
+# exit 0; 291 passed, 9 deselected
+
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+# exit 0; PASS
+
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --review-after 300 --hard-timeout 3600 -- python core/models_mo/export_fmu.py --model CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod --out models/models_mo/fmu/Ryu2022 --type me --version 2.0 --clean
+# exit 1 -- FAILED, external compiler defect; log notes/agent-runs/2026-09-19/monitored_command_235315.log
+
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --review-after 300 --hard-timeout 900 -- uv pip compile pyproject.toml --extra all -o requirements.txt
+# exit 1 -- FAILED upstream: pyfmi omits numpy from build-system.requires
+# log notes/agent-runs/2026-09-20/monitored_command_000150.log
+```
+
+**Validation outcome:** `passed for the implemented scope`; two prescribed commands failed for
+external reasons and are reported as failures, not absorbed as success.
+
+**Final shipped dependency set (declared; not yet verified against a built artifact).**
+
+| Ships | Not shipped |
+|---|---|
+| PyxCybSim (`core*`, `gui*`, `models*`), BSD-3-Clause | OpenModelica toolchain (user-installed) |
+| Base set, 32 permissive components | R runtime + R packages (user-installed) |
+| PySide6 / Qt, LGPL-3.0-only, discrete and replaceable | **rpy2** — optional post-installation component (D4a) |
+| **OMPython** (BSD-3-Clause elected) | `jupyter` and `llm` extras |
+| **FMPy** (BSD-2-Clause) — primary FMI backend | |
+| **PyFMI** (LGPL-3.0-only) — retained per A4, discrete and replaceable, alternative backend | |
+| Embedded CPython (PSF / `Python-2.0`) | |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md`, `INSTALL-TOOLCHAINS.md`, `REPLACING-QT.md` | |
+| FMU payloads — **declared, but no licensed payload exists yet** | |
+
+**Remaining legal-review items.** Unchanged from §8 of
+`doc/pyxcybsim_licensing_and_distribution.md`. Item 3 (whether the FMU payload's three
+embedded components are fully discharged by the shipped notices) cannot be exercised until a
+licensed payload is actually built.
+
+**Documentation lifecycle closure.**
+
+- Promoted to canonical: `LICENSE`, `THIRD_PARTY_NOTICES.md`, `INSTALL-TOOLCHAINS.md`,
+  `REPLACING-QT.md` are shipped product documents, not session evidence.
+- Retained as operational evidence under `notes/agent-runs/2026-09-19/` and
+  `.../2026-09-20/`: the failed FMU build log, the failed lock-regeneration log, the pytest
+  and install logs.
+- Archived: nothing superseded.
+- `BOOK_CANDIDATE`: none newly identified.
+
+**Known untidiness.** Two untracked build artifacts remain under
+`models/models_mo/fmu/Ryu2022/` (`992.fmutmp/`, `..._external_functions.json`) from the failed
+export. Removal was attempted and declined by the environment's permission policy; they are
+untracked debris and safe to delete.
+
+**Recommended next step.** Phase 4 remains the current phase. It needs four unblocking
+decisions, listed in §7.
+
 ---
 
 ### Phase 5 — Functional in-product help owned by the PyxCybSim repository
@@ -2667,33 +2827,38 @@ entire content is a claim about delivered evidence.
 **Phase 3 is completed** (§6, Phase 3 Execution Results, 2026-09-19).
 
 **Phase 4 — Distribution: packaging, portable artifact, installer, and D3 runtime detection**
-is next, but it is **blocked on author decisions**, not merely sequenced after Phase 3.
+is **in progress: partially implemented and blocked**. See its Execution Results in §6.
 
-Phase 3 discharged the analysis preconditions: the licence recommendation is made, O2's
-replaceability requirement is stated as a binding constraint on packaging form, and at least
-one freeze tool and one installer tool are licence-cleared. Four decisions remain that only the
-author can take, recorded in §10 of `doc/pyxcybsim_licensing_and_distribution.md`:
+Implemented and validated: the licence and notices, packaging metadata, distribution
+documentation, and the whole D3 detection refactor (291 sandbox tests pass). Blocked on
+environment and external-toolchain gaps, not on project code:
 
-1. **Adopt a project licence** — BSD-3-Clause recommended, MIT equally acceptable (O1).
-2. **Declare a licence on the CybSim Modelica sources**, or accept the D4b fallback
-   (U3 / O5(iii)). This determines whether the FMU payload can ship at all. Phase 3 found that
-   the OpenModelica runtime and the bundled `libwinpthread-1.dll` are **not** obstacles — the
-   CybSim sources alone are.
-3. **State the origin and licence of each asset** under `gui/pyxcybsim_workbench/resources/`
-   (U4), or approve replacing or omitting the unestablished ones.
-4. **Optionally reconsider shipping PyFMI** (U1) — an unused LGPL-3.0 component that adds
-   obligation surface for no functionality. D3 currently ships it.
+| # | Blocked | Unblocking decision needed |
+|---|---|---|
+| 1 | Empirical wheel verification (tasks 4, 6, 7) | Approve installing `build` into `om_env`, so the before/after wheel listings can be produced and the new package-data declaration verified |
+| 2 | **FMU payload** (task 3b) | The OpenModelica dev compiler emits invalid C for this model. Choose: (a) build with a stable OMC release instead of `v1.28.0-dev.752`; (b) authorize a scoped hook in `core/models_mo/export_fmu.py` to pass `--evaluateStructuralParameters=all -d=evaluateAllParameters`, the workaround `tools/agent/README.md` §7 records for this dev compiler; or (c) temporarily drop FMU payloads from the distribution. **Until one is chosen no licensed FMU exists, and the unlicensed one in the tree must not ship** |
+| 3 | D1 portable artifact and D2 installer (tasks 10, 11) | Approve installing Inno Setup (the only licence-cleared installer) and downloading the embedded CPython plus ~247 MB of Qt wheels |
+| 4 | `requirements.txt` regeneration (task 21) | Optional. Regeneration fails because upstream `pyfmi` omits `numpy` from `build-system.requires`. The file is annotated as a dated snapshot instead; a real fix needs an upstream change or a `[tool.uv.extra-build-dependencies]` override |
 
-Phase 4 additionally carries the pre-existing `tools/agent/**` authorization precondition for
-the D3 runtime-detection refactor, which is unrelated to licensing.
+Author decisions A1-A5 (2026-09-19) discharged Phase 4's original blocking preconditions and
+are recorded in §0 and §10 of `doc/pyxcybsim_licensing_and_distribution.md`.
+
+| | Decision | Consequence for Phase 4 |
+|---|---|---|
+| **A1** | PyxCybSim licensed **BSD-3-Clause** | Write `LICENSE`; declare licence metadata in `pyproject.toml` |
+| **A2** | CybSim licensed **BSD-3-Clause** at `mpradovelasco/CybSim` `workingMPV` **`4955da5`** | FMU payloads ship (D4b default), but **must be regenerated from `4955da5` or later** — the grant is not retroactive |
+| **A3** | Assets are **original, author-owned, BSD-3-Clause with the project** | Keep them and record provenance; do **not** replace |
+| **A4** | **PyFMI retained** under LGPL-3.0 | Ship as a discrete, identifiable, replaceable component with licence and attribution in the compliance material. FMPy remains the primary FMI backend |
+| **A5** | `tools/agent/**` authorization **granted**, narrowly scoped | The `preflight_runtime` importability refactor may proceed; unrelated cleanup may not, including the `license_audit.py` `bridges`-docstring defect |
 
 ---
 
 ## 8. Ready-to-use prompt for Phase 4
 
-> **Phase 4 is blocked.** Do not run this prompt until the four author decisions in §7 are
-> recorded. A run that starts without them will either stall at the first task or invent a
-> licence position the author has not taken.
+> **Unblocked 2026-09-19.** The four author decisions and the tooling authorization are
+> recorded in §7 and in §0/§10 of `doc/pyxcybsim_licensing_and_distribution.md`. The
+> BLOCKING PRECONDITIONS block below is retained as the confirmation checklist a run must
+> still tick off against those records before editing.
 
 ```text
 Read and follow:

@@ -8,6 +8,19 @@ version = "1.2.0"
 description = "PyxCybSim: Python eXperiments for CybSim"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "BSD-3-Clause"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [
+  { name = "Manuel Prado-Velasco", email = "mpradov@us.es" },
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering",
+]
 dependencies = [
   "numpy",
   "scipy",
@@ -88,6 +101,8 @@ include = ["core*", "gui*", "models*"]
 
 [tool.setuptools.package-data]
 "models.models_py" = ["*.modelspec"]
+# FMU payloads ship by default (D4b). They may only be built from a CybSim
+# revision carrying the BSD-3-Clause grant; see doc/pyxcybsim_licensing_and_distribution.md.
 "models.models_mo" = [
   "fmu/**/*.fmu",
   "fmu/**/*.html",
@@ -95,6 +110,15 @@ include = ["core*", "gui*", "models*"]
   "fmu/**/*.libs",
   "fmu/**/*.log",
   "fmu/**/*.makefile",
+  "fmu/**/PROVENANCE.md",
+]
+# Explicit declaration rather than relying on include-package-data, which is not a
+# durable guarantee without a MANIFEST.in or setuptools_scm.
+"gui.pyxcybsim_workbench" = [
+  "resources/*.ico",
+  "resources/splash/*",
+  "resources/styles/*.qss",
+  "resources/help/**",
 ]
 
 [tool.ruff]

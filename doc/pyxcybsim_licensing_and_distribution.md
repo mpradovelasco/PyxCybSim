@@ -17,6 +17,45 @@ artifact; the recommended project licence; and every obstacle with its alternati
 
 ---
 
+## 0. Author decisions (2026-09-19)
+
+Phase 3 surfaced four decisions only the author could take, plus one authorization. All are
+now taken and recorded here. They discharge the blocking preconditions that held Phase 4.
+
+| # | Decision | Effect |
+|---|---|---|
+| **A1** | **PyxCybSim is licensed BSD-3-Clause** | Discharges O1. §6's recommendation is adopted |
+| **A2** | **CybSim is licensed BSD-3-Clause.** The author confirms sole authorship and copyright ownership of CybSim and authority to license it | Resolves U3 / O5(iii). D4b's default stands: FMU payloads remain in scope |
+| **A3** | **The splash image, application icon and the `dark`/`light` themes are original project assets** owned by the author and licensed with the project under BSD-3-Clause | Resolves U4 / O6. The assets are **not** replaced |
+| **A4** | **PyFMI is retained** in the distributed bridge set under LGPL-3.0, as a discrete, identifiable and replaceable third-party component | Closes the U1 decision point. D3 unchanged |
+| **A5** | **Authorization granted** for narrowly scoped `tools/agent/**` changes needed to make the `preflight_runtime` detection semantics importable, leaving the CLI a thin wrapper | Discharges Phase 4's authorization precondition |
+
+**A2 carries a non-retroactivity condition set by the author.** Licensing CybSim today does
+not retroactively clear the FMU that was generated before the grant existed. **Any FMU
+distributed by Phase 4 must be regenerated from a CybSim revision that carries the express
+BSD-3-Clause grant.** The licensing revision is:
+
+```text
+repository  mpradovelasco/CybSim
+branch      workingMPV
+commit      4955da55448b6703d80d4014e7b0afa7ff4ee936  (4955da5)
+date        2026-09-19
+author      mpradov
+change      add LICENSE (BSD 3-Clause, Copyright (c) 2022-2026 Manuel Prado-Velasco)
+```
+
+**A4's scope limit.** Retaining PyFMI does not change PyxCybSim's own BSD-3-Clause licence.
+PyFMI remains a third-party LGPL-3.0 component whose licence and attribution must be carried
+into the distribution-compliance material, and to which the same replaceability handling as
+Qt applies. FMPy remains the **primary FMI backend currently used**; PyFMI is retained
+deliberately as an alternative/future backend, not as an oversight.
+
+**A5's scope limit.** The authorization covers only the `preflight_runtime` importability
+refactor. It does **not** extend to unrelated cleanup, and specifically **not** to the
+`license_audit.py` `bridges`-docstring defect recorded in §2, which remains outstanding.
+
+---
+
 ## 1. Evidence classes used in this document
 
 Every determination below is tagged with the class of evidence supporting it. This matters:
@@ -157,8 +196,13 @@ for packaging form, and the reason licensing had to precede packaging **[ENG]**:
 
 `git ls-files` matches zero `LICENSE`/`COPYING`/`NOTICE` files; `pyproject.toml` declares no
 `license`, `license-files`, `classifiers`, `authors`, or `maintainers` **[REPO]**. Absent an
-express grant the work is "all rights reserved" by default **[ENG]**. **This is the first and
-most basic obstacle: today PyxCybSim cannot be distributed as open source at all.**
+express grant the work is "all rights reserved" by default **[ENG]**. As Phase 3 found it,
+this was the first and most basic obstacle: PyxCybSim could not be distributed as open source
+at all.
+
+**RESOLVED by author decision A1 (2026-09-19): PyxCybSim is licensed BSD-3-Clause.** Phase 4
+materializes this by adding the `LICENSE` file and declaring `license`, `license-files`,
+`classifiers` and `authors` in `pyproject.toml`.
 
 ### 5.2 O3 / D4a — rpy2, verified still resolved
 
@@ -195,9 +239,12 @@ replaceability handling of §4 applies to it if it ships.
 FMU backend. fmpy itself is BSD-2-Clause (`License: 'Standard 2-clause BSD'` **[PKG]**,
 corroborated by `conda-meta` `"license": "BSD-2-Clause"` **[PKG]**).
 
-**D3 is not reversed here.** PyFMI still ships. But the author may wish to reconsider shipping
-an unused LGPL component that adds an obligation surface for no functionality — that is an
-explicit Phase 4 task requiring approval, not a Phase 3 decision.
+**D3 is not reversed. RESOLVED by author decision A4 (2026-09-19): PyFMI is retained**, and
+deliberately so — it is kept as an alternative/future FMI backend, not left in by oversight.
+FMPy remains the primary backend currently used. Retention obliges Phase 4 to ship PyFMI as a
+**discrete, identifiable and replaceable** component with its LGPL-3.0 licence and attribution
+carried into the distribution-compliance material, under the same replaceability handling as
+Qt (§4). It does not affect PyxCybSim's own BSD-3-Clause licence.
 
 ### 5.4 O5 / U3 / D4b — the FMU payload, answered as three separate questions
 
@@ -248,17 +295,24 @@ CybSim working copy was examined **[REPO]**:
   "TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION" or "You may copy and
   distribute verbatim copies").
 
-**Determination: there is no express licence grant on the CybSim Modelica sources.**
-**[REPO]** Therefore any artifact derived from them — including the shipped
-`CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu` — carries undeclared terms and cannot be
-redistributed on the strength of available evidence. **[ENG]**
+**Determination as Phase 3 found it: there was no express licence grant on the CybSim Modelica
+sources.** **[REPO]** Any artifact derived from them — including the previously shipped
+`CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu` — therefore carried undeclared terms and
+could not be redistributed. **[ENG]**
 
-**This is highly likely to be author-resolvable rather than a third-party negotiation.** The
-CybSim working copy is on a personal branch (`workingMPV`) and the roadmap records CybSim as
-the author's own separate repository. If the author is the copyright holder, declaring a
-licence on CybSim resolves (iii) outright and clears the whole payload. That is the single
-most consequential decision this phase surfaces, and it is recorded in §9 as requiring author
-action.
+**RESOLVED by author decision A2 (2026-09-19).** The author confirmed sole authorship and
+copyright ownership of CybSim and licensed it **BSD-3-Clause**. The grant is materialized at
+`mpradovelasco/CybSim`, branch `workingMPV`, commit **`4955da5`**
+(`4955da55448b6703d80d4014e7b0afa7ff4ee936`), which adds a root `LICENSE` file carrying
+`Copyright (c) 2022-2026, Manuel Prado-Velasco`. Repository evidence supports the sole-
+authorship basis: all 199 tracked files, across commits from 2022-09-22 to 2026-09-15, carry
+the single author `mpradov <mpradov@cambriangap.com>` **[REPO]**.
+
+**The grant is not retroactive, by the author's own condition.** A previously generated FMU is
+not cleared by a licence that did not exist when it was built. **Any FMU Phase 4 distributes
+must be regenerated from commit `4955da5` or a later revision carrying the grant** (§0 A2).
+This is D4b's **remedy 2** — regenerate from CybSim sources under declared terms — which
+Phase 3 identified as the recommended route. The D4b fallback is **not** triggered.
 
 **Against D4b's four inclusion-preserving remedies**, evaluated in order **[ENG]**:
 
@@ -288,13 +342,23 @@ Five tracked assets under `gui/pyxcybsim_workbench/resources/` **[REPO]**:
 | `styles/light.qss` | tracked | **not recorded** |
 | `splash/README.md` | tracked | documents a *mechanism* and the filename `splash.png` — not the file actually shipped |
 
-All were committed by the project author. **Commit authorship is not a licence statement and
-not proof of original authorship** — an image may have been sourced, generated, or licensed
-from elsewhere and committed unchanged. **[ENG]** The `.qss` files and the `.ico` are plausibly
-project-authored, but nothing records it.
+All were committed by the project author. Phase 3 correctly declined to treat that as a
+licence statement: **commit authorship is not proof of original authorship** — an image may
+have been sourced, generated, or licensed from elsewhere and committed unchanged. **[ENG]**
+The repository had no more to say, so the question was referred to the author.
 
-**Determination: asset provenance is UNRESOLVED and requires an author statement**, not
-further repository search — the repository has no more to say. No font files are shipped.
+**RESOLVED by author decision A3 (2026-09-19).** The author states that the splash image, the
+application icon, and both `dark` and `light` themes are **original project assets** that he
+owns, **licensed with the project under BSD-3-Clause**. They are therefore covered by the
+project's own `LICENSE` and need no separate third-party notice. They are **not** replaced:
+Phase 3's lack of evidence was an absence of recorded provenance, not evidence of a problem,
+and replacing sound assets on that basis would have been the wrong remedy.
+
+The general rule this establishes, recorded so the question does not reopen: **ordinary
+project-authored resource files follow the project licence unless repository evidence
+establishes otherwise.** `splash/README.md` should be corrected in passing to name the file
+actually shipped, but that is documentation hygiene, not a licence matter. No font files are
+shipped.
 
 ### 5.6 O7 — MPL components, latent
 
@@ -399,10 +463,13 @@ difference is small and the choice is the author's; nothing in this analysis dep
 on resolving O3; D4a resolved it. The alternative position — shipping rpy2 and licensing the
 whole distribution GPL-2.0-or-later — is withdrawn.
 
-**It is not unconditional with respect to the FMU payload.** §5.4(iii) is unresolved, and a
-permissive project licence cannot grant rights over CybSim-derived content the project does not
-hold. Until CybSim is licensed, the project licence and the FMU payload must be reasoned about
-separately.
+**The FMU-payload condition is now also discharged.** Phase 3 recorded that a permissive
+project licence could not grant rights over CybSim-derived content the project did not hold.
+Author decision **A2** licensed CybSim BSD-3-Clause at `4955da5`, so the project licence and
+the FMU payload now rest on the same permissive basis — provided the payload is regenerated
+from that revision, which the grant's non-retroactivity requires.
+
+**Adopted: BSD-3-Clause** (author decision A1, §0).
 
 ---
 
@@ -428,9 +495,11 @@ upstream evidence closes them. **[LEGAL]**
    for both the D1 portable artifact and the D2 installer.
 2. Whether the D4a post-installation mechanism is sufficient to keep rpy2's GPL-2.0-or-later
    terms off the distributed work — the determination the permissive recommendation depends on.
-3. Whether shipping the FMU payload satisfies every embedded component's terms **once
-   §5.4(iii) is resolved**; until then the question is moot because the payload is not
-   distributable at all.
+3. Whether shipping the FMU payload satisfies every embedded component's terms now that
+   §5.4(iii) is resolved by A2 — that is, whether the combination of CybSim BSD-3-Clause, the
+   OpenModelica runtime's elected BSD New option, and winpthreads MIT + BSD-3-Clause is fully
+   discharged by the notices Phase 4 ships. The three components are individually clear; the
+   combination in one binary artifact is the reviewable question.
 4. Whether OMPython's three-way `LICENSE` choice governs over `COPYING`'s two-way internal
    header (§5.9), and whether the BSD-3-Clause election is correctly documented.
 5. Whether the selected freeze and installer tools assert any term over the **artifact they
@@ -446,8 +515,8 @@ upstream evidence closes them. **[LEGAL]**
 |---|---|---|---|
 | **U1** | PyFMI exact LGPL version; whether FMPy moots it | **RESOLVED** | **LGPL-3.0-only**, from `site-packages/pyfmi/LICENSE` ("Version 3, 29 June 2007") and `conda-meta` **[PKG/UP]**. Not load-bearing: 0 import sites vs fmpy's 8 **[REPO]**. D3 not reversed |
 | **U2** | OMPython `LICENSE` (3 options) vs `COPYING` (2) | **RESOLVED for the project's purposes** | Both texts read **[PKG]**; three-way reading adopted and **BSD-3-Clause elected in writing** (§5.9). Confirmation of the reading is **[LEGAL]** item 4 |
-| **U3** | CybSim Modelica source licence | **UNRESOLVED — and it is the live obstacle** | Zero licence files in the `lib/CybSim` Git repo; no SPDX/licence annotation in sources; `CybSim/GNULicense/` is an FSF informational HTML page outside the repo, not a grant **[REPO]**. **Missing: an express licence declaration from the CybSim copyright holder** |
-| **U4** | Splash-image and asset provenance | **UNRESOLVED** | All five assets committed by the author, 2026-06/07 **[REPO]**; no origin or licence recorded anywhere; `splash/README.md` documents a different filename. **Missing: an author statement of origin and licence per asset** |
+| **U3** | CybSim Modelica source licence | **RESOLVED by author decision A2** | CybSim licensed **BSD-3-Clause** at `mpradovelasco/CybSim` `workingMPV` **`4955da5`**. Sole-authorship basis corroborated: 199 tracked files, 2022-09-22 to 2026-09-15, single author **[REPO]**. **Condition: FMUs must be regenerated from `4955da5` or later; the grant is not retroactive** |
+| **U4** | Splash-image and asset provenance | **RESOLVED by author decision A3** | Splash image, icon and both themes are original project assets owned by the author, licensed with the project under **BSD-3-Clause**. Not replaced. Rule recorded: project-authored resources follow the project licence unless repository evidence says otherwise |
 | **U5** | Freeze and installer tooling licences | **RESOLVED (criterion met)** | Freeze: "no freeze tool" cleared structurally; **Briefcase BSD-3-Clause** **[UP]**. Installer: **Inno Setup**, custom permissive, commercial use express **[UP]**. Not established: cx_Freeze, NSIS, MSIX. PyInstaller documented (GPL-2.0+ with bootloader exception) |
 | **U6** | Embedded Python runtime licence and provenance | **RESOLVED for the licence; two residuals recorded** | CPython **PSF/`Python-2.0`** **[PKG]**; python-build-standalone **MPL-2.0** **[UP]**. Residuals: MSVC CRT redistribution terms; bundled-component notices if python-build-standalone is chosen (§5.8) |
 | **U7** | PySide6 re-audit as the PyPI wheel | **RESOLVED** | Wheel `dist-info` METADATA via PEP 658: `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`, identical across `PySide6`, `PySide6-Essentials`, `PySide6-Addons`, `shiboken6` 6.11.2 **[UP]**. The wheel **does** declare a licence, so the "declares nothing" escalation branch did not arise |
@@ -464,17 +533,19 @@ was composed manually — but it is a protected-path code defect that should be 
 
 ---
 
-## 10. What requires author approval before Phase 4
+## 10. Author approvals required before Phase 4 — all discharged
 
-1. **Adopt a project licence** (O1) — BSD-3-Clause recommended, MIT equally acceptable.
-2. **Declare a licence on the CybSim Modelica sources**, or accept the D4b fallback (U3 /
-   O5(iii)). This is the single decision that determines whether the FMU payload can ship at
-   all, and it is very likely the author's own to make.
-3. **State the origin and licence of each asset** under `gui/pyxcybsim_workbench/resources/`
-   (U4), or approve replacing or omitting the unestablished ones.
-4. **Optionally reconsider shipping PyFMI** (U1) — an unused LGPL component adding obligation
-   surface for no functionality. D3 currently ships it; changing that is a Phase 4 task
-   requiring approval.
+All four decisions Phase 3 referred to the author, plus the tooling authorization, were taken
+on **2026-09-19** and are recorded in §0.
 
-Phase 4 additionally carries the `tools/agent/**` authorization precondition already recorded
-in the roadmap for the D3 runtime-detection refactor, which is unrelated to licensing.
+| Was pending | Now |
+|---|---|
+| Adopt a project licence (O1) | **A1 — BSD-3-Clause** |
+| Licence the CybSim sources, or accept the D4b fallback (U3 / O5(iii)) | **A2 — BSD-3-Clause at `4955da5`**, FMUs regenerated from that revision; fallback not triggered |
+| State asset origin and licence (U4) | **A3 — original project assets, BSD-3-Clause with the project**, not replaced |
+| Reconsider shipping PyFMI (U1) | **A4 — retained** under LGPL-3.0 as a discrete, replaceable component |
+| `tools/agent/**` authorization for the D3 detection refactor | **A5 — granted**, narrowly scoped |
+
+**Phase 4's blocking preconditions are therefore discharged.** What remains open is not a
+decision but the standing legal-review list in §8, which is unaffected by these approvals and
+should be read before public release.

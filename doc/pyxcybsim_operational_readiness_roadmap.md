@@ -1,11 +1,12 @@
 # Roadmap: PyxCybSim Operational Readiness
 
 **Status:** **execution in progress.** Phases 1, 2 and 3 completed and validated. Phase 4 is
-**partially implemented and blocked**: author decisions A1-A5 (2026-09-19) discharged its
-original preconditions, and the licence, notices, packaging metadata and D3 detection refactor
-are done, but the wheel verification, the FMU payload and the two distributed artifacts are
-blocked on environment and external-toolchain gaps. See §7 and the Phase 4 Execution Results
-in §6.
+**in progress, not complete**: author decisions A1-A5 (2026-09-19) discharged its original
+preconditions; the licence, notices, packaging metadata and D3 detection refactor are done;
+the FMU payload was regenerated licence-clean from CybSim `4955da5`; the PyFMI/conda-forge
+portability spike passed; the D1 portable candidate was built, frozen and **D1 ACCEPTED** via
+a Windows Sandbox clean-host run (2026-09-20). What remains is **D2** (the Windows installer),
+not yet started. See §7 and the Phase 4 Execution Results in §6.
 **Created:** 2026-09-14. **Amended:** 2026-09-15 (author decisions D1-D3; open-source
 distribution and licensing goal; phase re-sequencing). **Amended:** 2026-09-15 (author
 decisions D4a and D4b; unresolved items U1-U7 assigned and closed; licence enumeration
@@ -13,6 +14,9 @@ promoted to `tools/agent/license_audit.py`). **Amended:** 2026-09-19 (Phase 1 ex
 closed; Phase 2 definition reconciled with the Phase 1 freeze and executed; §7/§8/§9
 advanced to Phase 3). **Amended:** 2026-09-19 (Phase 3 executed and closed; U1-U7 determined
 or their missing evidence named; §7/§8/§9 advanced to Phase 4 and Phase 4 marked blocked).
+**Amended:** 2026-09-20 (Phase 4 continuation: PyFMI/conda-forge portability spike passed; D1
+portable candidate built, corrected and frozen; **D1 ACCEPTED** via Windows Sandbox clean-host
+acceptance; Phase 4's remaining blocker is D2, not yet started).
 **Planning prompt:** `.github/prompts/action-plan-roadmap.prompt.md`.
 **Execution authority:** `.github/copilot-instructions.md`.
 
@@ -2073,8 +2077,8 @@ Phase 4 is **blocked on author decisions** — see §7 and the Phase 4 status li
 
 ### Phase 4 — Distribution: packaging, portable artifact, installer, and D3 runtime detection
 
-**Status:** `partially implemented — blocked` (2026-09-20). See the Phase 4 Execution Results
-below for what is done, what is blocked, and the four unblocking decisions.
+**Status:** `in progress — D1 accepted, D2 not started` (2026-09-20). See the Phase 4 Execution
+Results below and the D1 continuation entries for what is done and what remains.
 Its original preconditions were discharged by author decisions
 A1-A5 on 2026-09-19, recorded in §0 and §10 of
 `doc/pyxcybsim_licensing_and_distribution.md`: BSD-3-Clause for PyxCybSim; BSD-3-Clause for
@@ -2384,7 +2388,8 @@ approved, O2/O3/O4/O5/O8/O9 resolved).
 
 #### Phase 4 Execution Results — partial
 
-**Status:** `partially implemented — blocked`
+**Status:** `in progress — D1 accepted, D2 not started` (updated 2026-09-20; see the D1
+continuation entries below for the acceptance evidence)
 **Date:** `2026-09-19` / `2026-09-20`
 **Execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`
 
@@ -2941,6 +2946,120 @@ clean. `run_tests.py --scope sandbox`: **2211 passed, 1 skipped, 35 deselected**
 GLIMDA "Could not find" messages appear identically in `om_env`; both `assimulo/lib` directories
 have the same contents. The only real difference is `pylab`, absent from the scratch layout
 because it ships no matplotlib.
+#### Phase 4 continuation — D1 ACCEPTED via Windows Sandbox (2026-09-20)
+
+Windows Sandbox was available on this host and the author explicitly authorized enabling and
+using it for this gate. **No product rebuild was needed or performed** — the exact frozen
+candidate from checkpoint `a73e18b` was transferred and tested unchanged. **D1 ACCEPTED.**
+Phase 4 remains open; D2 has not started.
+
+**Host and feature state.** `OS Version 10.0.26200` (`systeminfo` reports "Microsoft Windows 11
+Pro"; the legacy registry `ProductName` key still reads "Windows 10 Pro", `DisplayVersion`
+`25H2` — a known cosmetic mismatch on this build, not a functional one). `WindowsSandbox.exe`
+and `WindowsSandboxClient.exe` were **already present** in `System32`, `vmcompute` (the Host
+Compute Service) was already `Running`, and `systeminfo` reported "A hypervisor has been
+detected." **The `Containers-DisposableClientVM` feature was already enabled — nothing had to
+be enabled, and no reboot was required.** Launching `WindowsSandbox.exe` with the prepared
+`.wsb` confirmed this empirically: the VM booted and the logon command ran to completion without
+any elevation prompt or feature-installation step.
+
+**Staging.** A dedicated host directory outside the repository, `C:\D1SandboxStaging`, held
+exactly three files: the frozen ZIP, `clean_host_acceptance.py`, and the bootstrap
+`run_d1_acceptance.cmd`. Nothing from the PyxCybSim checkout, `om_env`, or any Conda
+installation was exposed. Verified before launch:
+
+| File | SHA-256 |
+|---|---|
+| `…-d1-candidate-a73e18bb3627.zip` | `6BD0AAC8AE72529729D9BD24407EDCF4781B1089CC9279B9B5ABBFB710DA759D` — **matches the required value exactly** |
+| `packaging/clean_host_acceptance.py` | `73D3C0BBA6244E4431B3BD5B624B2D784668C1C94E979F0E1FC27B16730B6ABA` |
+
+**`.wsb` configuration.** Networking disabled; audio input, video input and printer redirection
+disabled; clipboard redirection disabled (the automation depends on neither clipboard nor
+network); `ProtectedClient` enabled; vGPU disabled. `C:\D1SandboxStaging` was mapped
+**read-only** to `C:\D1StageRO`. **One deliberate, documented deviation from "no writable host
+folder mappings":** a second, freshly created, otherwise-empty directory,
+`C:\D1SandboxResults`, was mapped read-write to `C:\D1Results`, solely so the guest could hand
+back the evidence log and exit code — with no network and no clipboard available, there is no
+other channel to retrieve stdout/stderr/exit code from a disposable VM. This folder never
+contained, and at no point exposed, any repository, `om_env`, or Conda content; it is not part
+of the artifact's runtime search path and the artifact was never run from it. The staging
+folder was not used to run PyxCybSim directly — the guest-side bootstrap copies the ZIP out and
+extracts it to a normal local path before anything executes.
+
+**Establishing the Sandbox as a genuine clean host (before extraction).** From inside the
+guest, before the candidate was ever extracted:
+`where.exe conda`, `where.exe python`, and `where.exe pip` all returned **"no files found for
+the given patterns"** (exit 1). No `CONDA_*` variable was set. None of the usual Conda install
+directories (`~\anaconda3`, `~\miniconda3`, `~\miniforge3`, `~\.conda`,
+`%ProgramData%\Anaconda3`, `%ProgramData%\Miniconda3`) or Python install directories
+(`%LOCALAPPDATA%\Programs\Python`, `C:\Python3`, `C:\Python312`, `C:\Python313`,
+`%ProgramFiles%\Python3*`) existed. Direct invocation of `python --version` returned
+**`9009`** — cmd's own "not recognized as an internal or external command" — which rules out
+a Windows Store App Execution Alias stub as well as a real interpreter: a stub would still be
+found by `where.exe` and invoked (producing a different, Store-specific message), not this.
+OpenModelica and R were checked and found absent — **informational only under D3**, not a
+cleanliness requirement.
+
+**Extraction.** The ZIP's SHA-256 was re-verified **inside the guest** against the required
+value before extraction (matched). `Expand-Archive` unpacked it to `C:\D1Test\PyxCybSim-1.2.0-portable`,
+a normal local path — nothing was installed, nothing was downloaded. `dir` confirmed the
+expected top-level layout: `app/`, `native/`, `python/`, `LICENSE`, `THIRD_PARTY_NOTICES.md`,
+`INSTALL-TOOLCHAINS.md`, `REPLACING-QT.md`, `BUILD-PROVENANCE.json`,
+`PyxCybSim-Workbench.cmd`.
+
+**Canonical acceptance run.** `.\python\python.exe .\clean_host_acceptance.py --auto-close 5`,
+executed from that local extracted directory, **`QT_QPA_PLATFORM` not set**. **Exit code `0`.
+Printed `D1 ACCEPTED`.**
+
+| Step | Result |
+|---|---|
+| 1 Candidate directory extracted, nothing installed | PASS — 15 509 files |
+| 2 No Conda / no user Python are prerequisites | **PASS** — absent from PATH, `CONDA_*`, and every usual install location |
+| 3 Launcher `--version` / `--help` | PASS — both exit 0 |
+| 4 Workbench opens on the real Windows Qt platform, and closes | **PASS — `platform='windows'`**, window shown and auto-closed after 5 s |
+| 6 PyFMI smoke | PASS — 2.22.0, 15 points, `t_end=1.000` |
+| 7 FMPy smoke | PASS — 0.3.20, 15 rows |
+| 8 OpenModelica state | PASS — **absent**, correctly reported `available=False` with remediation |
+| 9 R state | PASS — **absent** (`Rscript` not found), correctly reported `no_r_runtime` with remediation |
+| 10 No path resolves outside the artifact | PASS — all 1566 imported modules inside |
+
+This exercises the *other* branch of steps 8/9 than the active-Conda run recorded above (there,
+OpenModelica and R were present and correctly reported available; here, both are absent and
+correctly reported unavailable). Both branches of the corrected gate are now empirically
+covered.
+
+**Independent isolation evidence (step 7 of the task, beyond trusting the script's own
+verdict).** Collected separately from the guest:
+
+```
+sys.executable = C:\D1Test\PyxCybSim-1.2.0-portable\python\python.exe
+sys.prefix     = C:\D1Test\PyxCybSim-1.2.0-portable\python
+core   -> C:\D1Test\PyxCybSim-1.2.0-portable\app\core\__init__.py
+gui    -> C:\D1Test\PyxCybSim-1.2.0-portable\app\gui\pyxcybsim_workbench\__init__.py
+numpy   2.5.3  C:\D1Test\PyxCybSim-1.2.0-portable\app\numpy\__init__.py
+scipy   1.18.0 C:\D1Test\PyxCybSim-1.2.0-portable\app\scipy\__init__.py
+pyfmi   2.22.0 C:\D1Test\PyxCybSim-1.2.0-portable\app\pyfmi\__init__.py
+fmpy    0.3.20 C:\D1Test\PyxCybSim-1.2.0-portable\app\fmpy\__init__.py
+PySide6 6.11.2 C:\D1Test\PyxCybSim-1.2.0-portable\app\PySide6\__init__.py
+```
+
+No Conda path appears anywhere in this evidence, consistent with there being no Conda
+installation on this host to leak from.
+
+**Classification: `PORTABLE-P0 — PASS`. `D1 ACCEPTED`.** A Windows Sandbox PASS is accepted as
+sufficient to close the D1 clean-host acceptance gate: the Sandbox is a fresh Windows
+environment in which no host-installed application — including this machine's own Conda and
+OpenModelica installations — is available, which the pre-extraction evidence above confirms
+directly rather than by assumption. No Hyper-V VM was created merely to repeat the same
+criterion.
+
+**Sandbox disposal.** The session was closed after evidence capture (`WindowsSandbox.exe` →
+`WindowsSandboxServer.exe` → `WindowsSandboxRemoteSession.exe`, each terminated). Windows
+Sandbox is disposable by design: closing the session discards all VM state, so no persistent
+VM was left registered. `Get-VM` is not even available on this host as a command, confirming
+the full Hyper-V VM-management stack was not engaged — only the lightweight Sandbox mechanism
+was, exactly as scoped for this task.
+
 
 ---
 
@@ -3236,18 +3355,23 @@ entire content is a claim about delivered evidence.
 **Phase 3 is completed** (§6, Phase 3 Execution Results, 2026-09-19).
 
 **Phase 4 — Distribution: packaging, portable artifact, installer, and D3 runtime detection**
-is **in progress: partially implemented and blocked**. See its Execution Results in §6.
+is **in progress**: the D1 portable candidate is built, frozen and **D1 ACCEPTED**
+(2026-09-20, Windows Sandbox clean-host acceptance). **D2 (the Windows installer) has not
+started.** See its Execution Results in §6.
 
 Implemented and validated: the licence and notices, packaging metadata, distribution
-documentation, and the whole D3 detection refactor (291 sandbox tests pass). Blocked on
-environment and external-toolchain gaps, not on project code:
+documentation, and the whole D3 detection refactor (291 sandbox tests pass). The table below
+records the original blockers as of 2026-09-20; **items 1-3 are now resolved** by the
+subsequent Phase 4 continuations recorded above (empirical wheel verification, the
+licence-clean FMU payload, and D1 built/frozen/**ACCEPTED**). Only item 4 remains, and it is
+deliberately deferred rather than blocking:
 
-| # | Blocked | Unblocking decision needed |
+| # | Was blocked on | Resolution |
 |---|---|---|
-| 1 | Empirical wheel verification (tasks 4, 6, 7) | Approve installing `build` into `om_env`, so the before/after wheel listings can be produced and the new package-data declaration verified |
-| 2 | **FMU payload** (task 3b) | The OpenModelica dev compiler emits invalid C for this model. Choose: (a) build with a stable OMC release instead of `v1.28.0-dev.752`; (b) authorize a scoped hook in `core/models_mo/export_fmu.py` to pass `--evaluateStructuralParameters=all -d=evaluateAllParameters`, the workaround `tools/agent/README.md` §7 records for this dev compiler; or (c) temporarily drop FMU payloads from the distribution. **Until one is chosen no licensed FMU exists, and the unlicensed one in the tree must not ship** |
-| 3 | D1 portable artifact and D2 installer (tasks 10, 11) | Approve installing Inno Setup (the only licence-cleared installer) and downloading the embedded CPython plus ~247 MB of Qt wheels |
-| 4 | `requirements.txt` regeneration (task 21) | Optional. Regeneration fails because upstream `pyfmi` omits `numpy` from `build-system.requires`. The file is annotated as a dated snapshot instead; a real fix needs an upstream change or a `[tool.uv.extra-build-dependencies]` override |
+| 1 | Empirical wheel verification (tasks 4, 6, 7) | **Resolved.** Wheel built and inspected; package-data narrowed and verified against the built artifact |
+| 2 | **FMU payload** (task 3b) — the OpenModelica dev compiler emitted invalid C for this model | **Resolved.** Controlled A/B isolated the true fix (`-d=evaluateAllParameters` alone; the historical paired flag was inert); the licence-clean FMU was regenerated from CybSim `4955da5` |
+| 3 | D1 portable artifact and D2 installer (tasks 10, 11) | **D1 resolved and ACCEPTED** (2026-09-20, Windows Sandbox clean-host acceptance; conda-forge approved as the PyFMI build-time source). **D2/Inno Setup remains unstarted** — not attempted in any continuation to date |
+| 4 | `requirements.txt` regeneration (task 21) | **Still deferred, by design.** Regeneration fails because upstream `pyfmi` omits `numpy` from `build-system.requires`. The file stays a dated non-authoritative snapshot; a real fix needs an upstream change or a `[tool.uv.extra-build-dependencies]` override |
 
 Author decisions A1-A5 (2026-09-19) discharged Phase 4's original blocking preconditions and
 are recorded in §0 and §10 of `doc/pyxcybsim_licensing_and_distribution.md`.
@@ -3528,9 +3652,11 @@ Default execution mode:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-First implementation phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 4* —
-**blocked** until the four author decisions in §7 are recorded. §8b retains the executed
-Phase 3 prompt for provenance only; it must not be re-run.
+First implementation phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 4*, was
+unblocked by author decisions A1-A5 (2026-09-19, §7) and Phase 4 has been executing since —
+see §6's Phase 4 Execution Results and the dated continuation entries for the current state
+(D1 **ACCEPTED**, D2 not started). §8b retains the executed Phase 3 prompt for provenance
+only; it must not be re-run.
 
 Phase order and dependencies:
 

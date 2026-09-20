@@ -11,6 +11,14 @@ or, from anywhere:
 
     C:\\PyxCybSim-1.2.0-portable\\python\\python.exe clean_host_acceptance.py
 
+Host cleanliness means exactly three things: no Conda installation is required,
+no external or user Python installation is required, and execution uses only
+the artifact's embedded interpreter. It does **not** mean a bare machine.
+OpenModelica and R are deliberately external optional toolchains (D3), so a
+qualifying host may have either, both or neither installed; steps 8 and 9 check
+that PyxCybSim reports the host's actual state, not that the host lacks them.
+Nothing here installs, removes or hides a toolchain to shape the result.
+
 Nothing is installed, downloaded or rebuilt. Step 4 opens a real window on the
 Windows platform plugin rather than `offscreen`, so by default it waits for the
 operator to close it; pass `--auto-close SECONDS` for an unattended run.
@@ -186,24 +194,73 @@ def s7_fmpy() -> str:
             f"{len(res)} rows")
 
 
-def s8_openmodelica_absent() -> str:
+def s8_openmodelica_state() -> str:
+    """The OpenModelica state must be reported correctly -- either state is fine.
+
+    OpenModelica is a deliberately external, optional toolchain (D3). A clean
+    host may have it installed or not; what D1 requires is that PyxCybSim
+    reports the actual state rather than crashing or guessing. So this checks
+    the report against the host, instead of requiring the host to lack the tool.
+    """
     from core.runtime_detection import detect_modelica_toolchain
+
+    omc = shutil.which("omc")
     status = detect_modelica_toolchain()
-    if status.available:
-        raise AssertionError("OpenModelica reported available; this host was meant to lack it")
-    if not status.remediation:
-        raise AssertionError("reported unavailable but offered no remediation")
-    return f"unavailable, detail={status.detail!r}, remediation={status.remediation!r}"
+
+    if omc is None:
+        if status.available:
+            raise AssertionError("omc is not on PATH, but the toolchain was reported available")
+        if not status.remediation:
+            raise AssertionError("reported unavailable but offered no remediation")
+        return (f"OpenModelica absent and correctly reported unavailable: "
+                f"detail={status.detail!r}, remediation={status.remediation!r}")
+
+    if not status.available:
+        raise AssertionError(
+            f"omc is installed at {omc}, but the toolchain was reported unavailable: "
+            f"{status.detail!r}"
+        )
+    # "Available" must mean the installed omc was actually exercised, not merely
+    # found: check_omc runs `omc --version` and reports its output as the detail.
+    if not status.detail or status.detail.strip() in {"", "available"}:
+        raise AssertionError("reported available without validating the installed omc")
+    return f"OpenModelica present at {omc} and correctly validated: detail={status.detail!r}"
 
 
-def s9_r_absent() -> str:
-    from core.runtime_detection import detect_r_state
+def s9_r_state() -> str:
+    """rpy2 must not ship (D4a); the host's own R may be present or absent.
+
+    R is an external optional toolchain like OpenModelica, so its presence is
+    not a gate failure. What must hold is that the artifact ships no rpy2, and
+    that whichever of the three canonical states applies is the one reported.
+    """
+    from core.runtime_detection import (
+        R_STATE_FULL,
+        R_STATE_NO_RUNTIME,
+        R_STATE_RUNTIME_WITHOUT_BRIDGE,
+        detect_r_state,
+    )
+
     if importlib.util.find_spec("rpy2") is not None:
         raise AssertionError("rpy2 is present in the artifact; it must not ship (D4a)")
+
     state, status = detect_r_state()
-    if status.available:
-        raise AssertionError("R reported fully available; this host was meant to lack the bridge")
-    return f"state={state}, remediation={status.remediation!r}"
+
+    if state == R_STATE_FULL:
+        # Only reachable if rpy2 were importable, which the check above excludes.
+        raise AssertionError(
+            "R reported as fully bridged, but the artifact ships no rpy2 -- "
+            "an rpy2 outside the artifact is being picked up"
+        )
+    if state == R_STATE_NO_RUNTIME:
+        if not status.remediation:
+            raise AssertionError("no R runtime reported, but no remediation offered")
+        return (f"no R runtime on this host, correctly reported: "
+                f"detail={status.detail!r}, remediation={status.remediation!r}")
+    if state == R_STATE_RUNTIME_WITHOUT_BRIDGE:
+        return (f"R runtime present without the unshipped rpy2 bridge -- the expected "
+                f"out-of-the-box state: remediation={status.remediation!r}")
+    raise AssertionError(f"unrecognised R state: {state!r}")
 
 
 #: Matches a path *segment* that names a Conda installation or the project's
@@ -255,8 +312,8 @@ def main() -> int:
          lambda: s4_s5_interactive_window(args.auto_close))
     step(6, "PyFMI smoke on the shipped FMU", s6_pyfmi)
     step(7, "FMPy smoke on the shipped FMU", s7_fmpy)
-    step(8, "Missing OpenModelica reported with remediation", s8_openmodelica_absent)
-    step(9, "Missing R reported appropriately", s9_r_absent)
+    step(8, "OpenModelica external-toolchain state detected correctly", s8_openmodelica_state)
+    step(9, "R external-toolchain state detected correctly, rpy2 not shipped", s9_r_state)
     step(10, "No runtime path resolves outside the artifact", s10_runtime_paths)
 
     print()

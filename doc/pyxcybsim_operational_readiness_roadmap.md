@@ -2855,6 +2855,88 @@ READY — clean-Windows acceptance pending.**
 
 Optionally also run `.\PyxCybSim-Workbench.cmd` by itself to use the Workbench interactively.
 
+#### Phase 4 continuation — acceptance semantics corrected, active-Conda coexistence PASS (2026-09-20)
+
+Script-and-test work only. **The product was not rebuilt and the frozen candidate is unchanged**
+— `PyxCybSim-1.2.0-portable-win64-d1-candidate-a73e18bb3627.zip`, still
+`sha256 6bd0aac8ae72529729d9bd24407edcf4781b1089cc9279b9b5abbfb710da759d`, 389 832 641 bytes.
+**D1 candidate READY — only external clean-Windows acceptance pending.** Phase 4 stays open;
+D2 has not started.
+
+**The gate was testing the wrong thing about external toolchains.** It required the clean host
+to *lack* OpenModelica and R. Under D3 those are deliberately external optional toolchains, so a
+qualifying host may have either, both or neither; what D1 requires is that PyxCybSim reports the
+host's *actual* state. Host cleanliness now means exactly three things: no Conda installation is
+required, no external or user Python installation is required, and execution uses only the
+artifact's embedded interpreter.
+
+- **Step 8** is now *"OpenModelica external-toolchain state detected correctly"*. It compares
+  `detect_modelica_toolchain()` against whether `omc` is actually on PATH. Absent → must report
+  `available=False` **with** remediation. Present → must report `available=True` **and** have
+  validated the installed `omc` rather than merely found it, since `check_omc` runs
+  `omc --version` and reports its output.
+- **Step 9** is now *"R external-toolchain state detected correctly, rpy2 not shipped"*. rpy2
+  absence from the artifact stays a hard D4a requirement. Of the three canonical states,
+  `R_STATE_NO_RUNTIME` and `R_STATE_RUNTIME_WITHOUT_BRIDGE` are both valid; `R_STATE_FULL`
+  cannot arise from the untouched artifact and is treated as an rpy2 leaking in from outside.
+- Nothing installs, removes, renames or hides a toolchain to shape a result, and the wording no
+  longer says the host "was meant to lack" anything.
+
+**The hard Conda/Python gate was not weakened.** Step 2 still checks `CONDA_*`, Conda
+executables, the usual Conda install directories, external Python on PATH, the usual Python
+install directories and the `py.exe` launcher. It was verified not to be bypassable: run under
+the sanitized-`PATH` harness it **still refuses**, on `Conda installed at
+C:\Users\usuario\anaconda3`. A deactivated shell or a stripped `PATH` is not evidence.
+
+**Corrected gate on this development host — 9 of 10 pass, refused for the right reason.**
+Steps 1, 3, 4, 6, 7, 8, 9, 10 pass, including the real windowed Qt launch (`platform='windows'`)
+and all 1565 imported modules resolving inside the artifact. Step 8 reports OpenModelica present
+at `C:\Program Files\OpenModelica1.28.0-dev-64bit\bin\omc.EXE`, validated as
+`v1.28.0-dev.752+g997b1dbf27.cmake`; under the sanitized harness the same step correctly reports
+it *absent* instead, so both branches are exercised. Step 9 reports
+`r_runtime_without_rpy2` — R present, the unshipped bridge absent, the expected out-of-the-box
+state. The only failure is step 2, because Conda is physically installed here. That is the gate
+working.
+
+**D1 active-Conda coexistence PASS.** `packaging/active_conda_compatibility.py` (13 checks) runs
+the portable interpreter from a shell where `om_env` is deliberately active — `CONDA_PREFIX` set
+and **10 Conda directories first on PATH** — and every isolation check holds:
+`sys.executable`, `sys.prefix` and `sys.base_prefix` are the portable ones; all three `sys.path`
+entries are inside the artifact; `core`, `gui`, NumPy **2.5.3**, SciPy **1.18.0**, PyFMI
+**2.22.0**, Assimulo 3.8.0, FMPy **0.3.20**, OMPython and PySide6 6.11.2 all resolve from the
+artifact; both backends simulate the shipped FMU and the coexistence matrix passes in this
+Conda-parented process; the Workbench opens on the real Windows platform; launcher `--version`
+and `--help` exit 0. Of **279** loaded native modules: 197 artifact, 80 Windows, 2 injected,
+**0 unexpected and 0 from Conda**.
+
+The instructive case is R: `Rscript` was discovered at
+`om_env\Scripts\Rscript.EXE`, i.e. inside the active Conda environment. That is an external
+*executable* found through D3 discovery and is explicitly allowed — no Python package, Qt
+library, FMI library or NumPy/SciPy came from Conda, which is the distinction that matters.
+
+**A gap in the harness, not the product.** The provenance check first failed on
+`C:\Program Files\Lingoes\Translator2\OpenText64.dll` — a translator application that injects a
+DLL into every GUI process, like Windows Defender's AMSI provider. It appears only because the
+check opens a real window. Rather than widening the rule to admit anything outside the artifact,
+unknown external modules still fail and the operator acknowledges a known desktop injector
+explicitly with `--allow-external`, which is echoed into the run output. Both injectors are then
+listed by name in the result.
+
+**Artifacts and checksums.**
+
+| File | SHA-256 |
+|---|---|
+| `…-d1-candidate-a73e18bb3627.zip` (unchanged) | `6bd0aac8ae72529729d9bd24407edcf4781b1089cc9279b9b5abbfb710da759d` |
+| `packaging/clean_host_acceptance.py` | `73d3c0bba6244e4431b3bd5b624b2d784668c1c94e979f0e1fc27b16730b6aba` |
+| `packaging/active_conda_compatibility.py` | `7e9ac0de6bb33ef9cabc669b543ef62cf56da118797f00807672caf48234873e` |
+
+Copies of both scripts sit beside the archive in `dist/candidates/` for transfer.
+
+**Clean-Windows acceptance — still PENDING.** Rechecked this session: `WindowsSandbox.exe`
+absent, no Hyper-V client, no VirtualBox. The development machine is **not** reinterpreted as
+clean. `run_tests.py --scope sandbox`: **2211 passed, 1 skipped, 35 deselected**, exit 0;
+`check_notes_lifecycle.py`: exit 0. No local D1 validation task remains.
+
 **Assimulo warnings are upstream, not a vendoring gap.** The `dopri5`/`rodas`/`odassl`/ODEPACK/
 GLIMDA "Could not find" messages appear identically in `om_env`; both `assimulo/lib` directories
 have the same contents. The only real difference is `pylab`, absent from the scratch layout

@@ -48,7 +48,18 @@ SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "R
 #: (decision D4a): it is GPL-2.0-or-later and is offered as an optional
 #: post-installation component. PyFMI is absent for a different reason -- see
 #: CONDA_VENDOR_ROOTS.
-BRIDGES = ("OMPython", "fmpy>=0.3")
+#
+# fmpy is pinned, not floated, because the two FMI backends share a process.
+# Both bundle SUNDIALS; the artifact therefore has to keep fmpy's copy and the
+# conda-forge copy that PyFMI/Assimulo use from being confused for each other.
+# With fmpy 0.3.32 they are: whichever backend runs second in one process gets
+# the other's SUNDIALS, measured here as an access violation (PyFMI then FMPy)
+# and "The solver: CVode is unknown" (FMPy then PyFMI). 0.3.32 adds a
+# `sundials_core.dll` and the SUNDIALS 7 layout that conda also uses; 0.3.20 --
+# the version the project validates in om_env -- does not, and all four orders
+# (each alone, and both sequences) pass. Raising this pin requires re-running
+# that same four-way check, not just an import test.
+BRIDGES = ("OMPython", "fmpy==0.3.20")
 
 #: PyFMI has no Python 3.12 wheel on PyPI, and its sdist does not build (its
 #: `build-system.requires` omits numpy). conda-forge is therefore the only
@@ -62,10 +73,12 @@ CONDA_VENDOR_ROOTS = ("pyfmi",)
 #: the same source; the pip-installed copies are replaced.
 CONDA_PYTHON_PACKAGES = ("pyfmi", "assimulo", "numpy", "scipy")
 
-#: Excluded from the artifact on licence grounds: each carries a strictly GPL
-#: component, which would conflict with PyxCybSim's BSD-3-Clause position.
-#: Verified empirically to be unnecessary -- PyFMI loads and simulates on both
-#: the dense and sparse CVode linear-solver paths without them.
+#: Excluded from the artifact on licence-policy grounds: each carries a strictly
+#: GPL component. They are excluded to preserve PyxCybSim's intended permissive
+#: distribution boundary and avoid introducing strong-copyleft obligations into
+#: the shipped artifact. The exclusion has also been empirically validated as
+#: functionally safe for the tested PyFMI execution paths -- PyFMI loads and
+#: simulates on both the dense and sparse CVode linear-solver paths without them.
 GPL_EXCLUDED_PACKAGES = frozenset({
     "libumfpack",   # GPL-2.0-or-later
     "libspqr",      # GPL-2.0-or-later
@@ -161,9 +174,20 @@ def vendor_conda_closure(prefix: Path, out_dir: Path, app_dir: Path) -> list[dic
         if name in CONDA_PYTHON_PACKAGES:
             # Replace anything pip put there: PyFMI's binaries are built against
             # the conda-forge numpy/scipy ABI and the two must not be mixed.
-            for stale in app_dir.glob(f"{name}*"):
-                if stale.is_dir():
-                    shutil.rmtree(stale)
+            # Three shapes must go, not just the package directory:
+            #   <name>/            the package tree itself
+            #   <name>-<ver>.*     dist-info, and pip's zero-byte `.whl` marker
+            #   <name>.libs/       the PyPI wheel's bundled native libraries,
+            #                      orphaned once conda's build replaces the
+            #                      extensions that preloaded them
+            # A directory-only or tree-only sweep strands the other two in the
+            # artifact as dead pip-origin weight.
+            for pattern in (name, f"{name}-*", f"{name}.libs"):
+                for stale in app_dir.glob(pattern):
+                    if stale.is_dir():
+                        shutil.rmtree(stale)
+                    else:
+                        stale.unlink()
 
         for rel in record.get("files", []):
             source = prefix / rel
@@ -230,19 +254,68 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
     with zipfile.ZipFile(archive) as zf:
         zf.extractall(out_dir / "python")
 
-    # The embeddable runtime disables site-packages by default; enable import of
-    # the vendored app/ tree without editing any user-facing config.
+    # The embeddable runtime ships a `._pth` that pins sys.path and leaves
+    # `import site` commented out. Two edits are needed: put the vendored app/
+    # tree on the path, and enable site so the generated sitecustomize.py runs
+    # and registers native/ as a DLL directory. Rewrite the file line by line --
+    # a substring test for "import site" matches the commented line too, and
+    # silently does nothing.
     for pth in (out_dir / "python").glob("python*._pth"):
-        text = pth.read_text(encoding="utf-8")
-        if "import site" not in text:
-            pth.write_text(text.replace("#import site", "import site") + "\n..\\app\n", encoding="utf-8")
+        lines = [line.rstrip() for line in pth.read_text(encoding="utf-8").splitlines()]
+        lines = ["import site" if line.strip() == "#import site" else line for line in lines]
+        if "import site" not in lines:
+            lines.append("import site")
+        if "..\\app" not in lines:
+            lines.append("..\\app")
+        pth.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"[portable] configured {pth.name}: app/ on sys.path, site enabled")
 
-    print("[portable] installing PyxCybSim and its runtime dependencies into app/")
+    # Two pieces of setuptools state outlive a package-data change and quietly
+    # undo it. `build/lib` is the staging tree, reused as-is. `*.egg-info` holds
+    # SOURCES.txt, the file list setuptools keeps serving: with a stale one, the
+    # OpenModelica by-products kept reaching the artifact no matter how the
+    # patterns in pyproject.toml were narrowed -- measured, not assumed. Both
+    # are regenerated from the current declaration, so purging them is safe.
+    for stale in (repo_root / "build", *repo_root.glob("*.egg-info")):
+        if stale.is_dir():
+            print(f"[portable] purging stale setuptools state: {stale.name}")
+            shutil.rmtree(stale)
+
+    # Two phases on purpose. Third-party wheels come from PyPI and may use the
+    # cache freely. The project itself must not: pip caches the wheel it builds
+    # from a local directory and keys it on the version, so an unchanged 1.2.0
+    # silently reinstalls a wheel built before a package-data change -- which is
+    # how OpenModelica by-products survived a narrowed pattern once already.
+    print("[portable] installing third-party runtime dependencies into app/")
     subprocess.run(
         [sys.executable, "-m", "pip", "install", "--target", str(app_dir),
-         "--no-compile", str(repo_root), "PySide6>=6.6", *BRIDGES],
+         "--no-compile", "PySide6>=6.6", *BRIDGES],
         check=True,
     )
+
+    print("[portable] installing PyxCybSim into app/ (cache bypassed)")
+    subprocess.run(
+        [sys.executable, "-m", "pip", "install", "--target", str(app_dir),
+         "--no-compile", "--no-cache-dir", "--upgrade", str(repo_root)],
+        check=True,
+    )
+
+    # PEP 610 metadata recording the local build directory. It is meaningful
+    # only on the machine that built the artifact, and it bakes a developer
+    # checkout path into a distributed file.
+    for direct_url in app_dir.glob("*.dist-info/direct_url.json"):
+        direct_url.unlink()
+
+    # `pip --target` still writes console-script wrappers, and each one embeds
+    # the absolute path of the interpreter that ran pip -- here, om_env's. They
+    # cannot work on a machine without that path, and they would be the only
+    # thing in the artifact naming a Conda location. The launcher does not use
+    # them; the artifact is better off without them.
+    script_dir = app_dir / "bin"
+    if script_dir.is_dir():
+        print(f"[portable] removing {len(list(script_dir.glob('*')))} pip console-script "
+              f"wrappers (they hardcode the build interpreter)")
+        shutil.rmtree(script_dir)
 
     print(f"[portable] vendoring the PyFMI closure from {conda_prefix}")
     vendored = vendor_conda_closure(conda_prefix, out_dir, app_dir)
@@ -252,13 +325,19 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
         if source.is_file():
             shutil.copy2(source, out_dir / name)
 
+    # Call main() explicitly. `-m gui.pyxcybsim_workbench.app` does not work:
+    # the module exposes main() for the console-script entry point and has no
+    # `__main__` guard, so `-m` imports it and exits 0 having done nothing.
+    # pip's own `app/bin/*.exe` wrappers are no use either -- they embed the
+    # path of the interpreter that built the artifact. PYTHONPATH is not set
+    # because the embeddable runtime's `._pth` pins sys.path and ignores it.
     launcher = out_dir / "PyxCybSim-Workbench.cmd"
     launcher.write_text(
         "@echo off\r\n"
         "rem PyxCybSim Workbench portable launcher. No Conda, no system Python.\r\n"
         'set "HERE=%~dp0"\r\n'
-        'set "PYTHONPATH=%HERE%app"\r\n'
-        '"%HERE%python\\python.exe" -m gui.pyxcybsim_workbench.app %*\r\n',
+        '"%HERE%python\\python.exe" -c '
+        '"from gui.pyxcybsim_workbench.app import main; raise SystemExit(main())" %*\r\n',
         encoding="utf-8",
     )
 
@@ -281,7 +360,8 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
         },
         "not_shipped": [
             "rpy2 (GPL-2.0-or-later, optional post-installation component)",
-            *(f"{name} (strictly GPL; excluded on licence grounds)"
+            *(f"{name} (strictly GPL; excluded to preserve the intended permissive "
+              f"distribution boundary and avoid strong-copyleft obligations)"
               for name in sorted(GPL_EXCLUDED_PACKAGES)),
         ],
         "qt_replaceable": True,

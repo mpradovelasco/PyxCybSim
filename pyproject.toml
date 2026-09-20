@@ -108,13 +108,18 @@ include = ["core*", "gui*", "models*"]
 # OpenModelica's `<pid>.fmutmp/` build intermediates, which a failed or
 # interrupted export leaves behind -- verified empirically: those files reached a
 # built wheel before this was narrowed.
+#
+# Only the payload and its provenance ship. OpenModelica's export by-products --
+# `*.log`, `*.makefile`, `*.libs`, the multi-megabyte `*_info.json` dump and the
+# generated `index.html` -- are build intermediates: no runtime code reads any of
+# them (verified across core/, gui/, tools/, models/, scripts/), and shipping them
+# put OMC intermediates inside the distributed product.
+#
+# Narrowing this is necessary but not sufficient: a stale `PyxCybSim.egg-info`
+# keeps serving the old file list and the by-products come back regardless of
+# what is written here. packaging/build_portable.py purges it before building.
 "models.models_mo" = [
   "fmu/*/*.fmu",
-  "fmu/*/*.html",
-  "fmu/*/*.json",
-  "fmu/*/*.libs",
-  "fmu/*/*.log",
-  "fmu/*/*.makefile",
   "fmu/*/PROVENANCE.md",
 ]
 # Explicit declaration rather than relying on include-package-data, which is not a

@@ -2658,9 +2658,11 @@ still a shipped bridge, and the artifact still requires no Conda.
   `om_env`.
 
 **A licensing defect found and fixed by the spike.** PyFMI's conda closure pulls in strictly
-GPL SuiteSparse libraries (`libumfpack`, `libspqr`, `librbio`, `libparu`, `libcholmod`) that
-would conflict with BSD-3-Clause. They are excluded, and the exclusion is verified rather than
-assumed: the full acceptance test still passes on both solver paths with them removed. Naive
+GPL SuiteSparse libraries (`libumfpack`, `libspqr`, `librbio`, `libparu`, `libcholmod`). They
+are excluded to preserve PyxCybSim's intended permissive distribution boundary and avoid
+introducing strong-copyleft obligations into the shipped artifact; the exclusion has also been
+empirically validated as functionally safe for the tested PyFMI execution paths, rather than
+assumed — the full acceptance test still passes on both solver paths with them removed. Naive
 vendoring would have shipped them silently.
 
 **Follow-through.** `packaging/build_portable.py` now vendors the PyFMI closure from a conda
@@ -2673,6 +2675,85 @@ build, and the pip/conda numpy ABI boundary is the part to watch.
 
 **Still open in Phase 4.** Execute the combined builder and re-run the acceptance test against
 its output; then D2. **D2/Inno Setup was not started**, by instruction.
+
+#### Phase 4 continuation — the D1 portable artifact, built and validated (2026-09-20)
+
+The combined builder now runs end to end and the artifact is validated as the product.
+**D1 implementation PASS; clean-Windows acceptance pending.** Phase 4 remains open: D2 has not
+started.
+
+**Artifact.** `dist/portable/`, 15 463 files, 1 016.8 MB — embedded CPython 3.12.7
+(`sha256 0d57bb6c…bf44`) 21.3 MB, `app/` 940.7 MB, `native/` 121 libraries 54.4 MB. No freeze
+tool, no single-file executable: Qt and PyFMI stay discrete replaceable files.
+
+**Components.** PySide6/Qt 6.11.2 · PyFMI 2.22.0 · Assimulo 3.8.0 · FMI Library 3.0.4 ·
+SUNDIALS 7.8.0 · NumPy 2.5.3 · SciPy 1.18.0 · OMPython 4.1.0 · FMPy 0.3.20 · the licence-clean
+Ryu2022 FMU with its `PROVENANCE.md` · `LICENSE`, `THIRD_PARTY_NOTICES.md`,
+`INSTALL-TOOLCHAINS.md`, `REPLACING-QT.md`, `BUILD-PROVENANCE.json`.
+
+**Validation, in a fully cleared child environment** (no `CONDA_PREFIX`, `CONDA_DEFAULT_ENV`,
+`CONDA_SHLVL` or `PYTHONPATH`; `PATH` reduced to the three Windows system directories):
+32 checks pass. Launcher `--version` and `--help` exit 0; every import resolves inside the
+artifact; the Qt Workbench builds and shows its main window; PyFMI simulates the shipped FMU on
+the dense and sparse CVode paths; FMPy reads the model description and simulates it; OMPython
+imports and the absent OpenModelica toolchain is reported with its remediation; rpy2 is absent,
+no R runtime is bundled, and the R state is reported without crashing.
+
+**Native dependencies.** 250 loaded modules after exercising Qt, FMPy and PyFMI: 196 inside the
+artifact, 51 Windows system, 2 from the FMU's own unpacked binaries, 1 injected by Windows
+Defender, **0 unexpected and 0 from Conda, `om_env` or the checkout** — identical in the
+repository location and in a copy relocated to `C:\PyxCybSim-Portable-Test`.
+
+**Five defects the build and validation exposed, each fixed and re-verified.**
+
+1. **The launcher never ran the application.** `python -m gui.pyxcybsim_workbench.app` imported
+   the module and exited 0 — `app.py` exposes `main()` for its console-script entry point and
+   has no `__main__` guard. The launcher now calls `main()` explicitly. pip's own
+   `app/bin/*.exe` wrappers were no alternative: every one hardcodes
+   `…\om_env\python.exe`, so they are removed from the artifact.
+2. **The embeddable runtime was never configured.** The `._pth` patch was guarded by
+   `if "import site" not in text`, which is always false because the stock file contains
+   `#import site`. `app/` never reached `sys.path` and `site` stayed off, so the generated
+   `sitecustomize.py` never registered `native/`. Rewritten line by line.
+3. **The two FMI backends could not share a process.** With FMPy 0.3.32, whichever ran second
+   got the other's SUNDIALS: an access violation (PyFMI→FMPy) and "The solver: CVode is
+   unknown" (FMPy→PyFMI). 0.3.32 adds a `sundials_core.dll` and the SUNDIALS 7 layout conda
+   also uses; 0.3.20, the version `om_env` validates, does not. FMPy is now pinned, and all
+   four orders — each backend alone and both sequences — pass.
+4. **OpenModelica by-products reached the product.** Narrowing the `package-data` patterns was
+   necessary but not sufficient: a stale `PyxCybSim.egg-info` keeps serving the old
+   `SOURCES.txt`, so `*.log`, `*.makefile`, `*.libs`, the 5.5 MB `*_info.json` and the
+   generated `index.html` came back regardless. The builder now purges `build/` and
+   `*.egg-info` before installing, and bypasses pip's wheel cache for the project.
+   `exclude-package-data` was tried and proved unnecessary once the stale state was gone.
+5. **The Workbench could not start outside the checkout.** `core/config/paths.py` resolved
+   `PROJECT_ROOT` at import time by walking up for a `pyproject.toml` and raising if none
+   existed. Inside `dist/portable` an ancestor supplied one; copied to `C:\…`, importing any
+   module that touches it failed. It now degrades to the installed layout. **Only the
+   relocation test exposed this** — it is exactly what the clean-Windows gate would have hit.
+
+**pip/conda ABI boundary — coherent.** The builder replaces pip's NumPy/SciPy with the
+conda-forge builds PyFMI links against. The finished artifact has exactly one `numpy` and one
+`scipy` tree with one metadata directory each, versions agreeing between metadata and runtime
+(2.5.3 / 1.18.0), and no duplicated extension modules among 19 and 99 `.pyd` files. Two files
+under `scipy/` are absent from its RECORD: conda-forge's own `test_conda_forge_packaging.py`
+and its `.pyc`, added by the recipe after the wheel's RECORD was written — cosmetic, not an
+ambiguity. Removing only directories left a zero-byte `scipy-1.18.1-*.whl` marker and the
+orphaned `numpy.libs`/`scipy.libs` from the pip wheels; the sweep now covers all three shapes.
+
+**Clean-Windows acceptance — PENDING.** The roadmap's defining D1 criterion is a Windows
+machine with no Conda and no user Python. This machine has no Windows Sandbox
+(`WindowsSandbox.exe` absent), no Hyper-V client and no VirtualBox, and enabling the feature
+needs elevation and a reboot. The criterion is **not** redefined as met. The strongest
+available substitute was run instead — the artifact copied as a directory to
+`C:\PyxCybSim-Portable-Test`, outside the repository, with no installation step, and validated
+there in the cleared environment: 32/32 checks, all four backend orders, and the same native
+dependency profile. That retires relocatability, and found defect 5, but it does not retire
+"no Conda installed" or "no user Python present".
+
+**Validation after this continuation.** `run_tests.py --scope sandbox`: **2205 passed,
+1 skipped, 35 deselected**, exit 0. `check_notes_lifecycle.py`: exit 0. `env_check.py`: exit 0.
+Artifact build under `run_monitored.py`: exit 0, no watchdog reviews.
 
 **Assimulo warnings are upstream, not a vendoring gap.** The `dopri5`/`rodas`/`odassl`/ODEPACK/
 GLIMDA "Could not find" messages appear identically in `om_env`; both `assimulo/lib` directories

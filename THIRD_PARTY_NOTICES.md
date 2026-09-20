@@ -77,9 +77,11 @@ replaceable dynamic libraries.
 **Strictly GPL components are excluded from the artifact.** The SuiteSparse libraries
 `libumfpack`, `libspqr`, `librbio` (GPL-2.0-or-later), `libparu` (GPL-3.0-or-later) and
 `libcholmod` (a conjunction including GPL-2.0-or-later) are present in the conda-forge
-environment but are **not** vendored. Their exclusion was verified empirically: with those
-libraries absent, PyFMI loads, and an FMU simulates on both the dense and the sparse
-CVode linear-solver paths.
+environment but are **not** vendored. GPL components are excluded to preserve PyxCybSim's
+intended permissive distribution boundary and avoid introducing strong-copyleft obligations
+into the shipped artifact. Their exclusion has also been empirically validated as functionally
+safe for the tested PyFMI execution paths: with those libraries absent, PyFMI loads, and an FMU
+simulates on both the dense and the sparse CVode linear-solver paths.
 
 ## 3. Components under permissive terms
 
@@ -101,6 +103,10 @@ The base install comprises components under MIT, BSD, Apache-2.0 and PSF-family 
 NumPy, SciPy, pandas, Matplotlib, Pint, SymPy, joblib, threadpoolctl, Rich, Pydantic and their
 transitive dependencies. Each retains its own copyright notice and licence text within its
 installed distribution metadata, which ships with the artifact.
+
+Among these, **pywin32** is called out because it is a sizeable native component rather than a
+pure-Python one: it is a declared Windows dependency of FMPy and is distributed under the
+**Python Software Foundation License**. Copyright © Mark Hammond and contributors.
 
 ### Embedded Python runtime
 

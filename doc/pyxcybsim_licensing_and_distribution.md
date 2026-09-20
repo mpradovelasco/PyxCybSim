@@ -275,13 +275,24 @@ source** while leaving Conda absent at run time.
   `om_env` path.** **[RUN]**
 
 **Licence exclusions established by the spike.** PyFMI's conda closure drags in SuiteSparse
-components under strictly GPL terms, which would conflict with PyxCybSim's BSD-3-Clause
-position: `libumfpack`, `libspqr`, `librbio` (GPL-2.0-or-later), `libparu` (GPL-3.0-or-later)
-and `libcholmod` (a conjunction including GPL-2.0-or-later) **[PKG]**. They are **excluded from
-the artifact**, and the exclusion was verified empirically rather than assumed: with those five
-libraries removed, the full acceptance test still passes on both solver paths. The retained
+components under strictly GPL terms: `libumfpack`, `libspqr`, `librbio` (GPL-2.0-or-later),
+`libparu` (GPL-3.0-or-later) and `libcholmod` (a conjunction including GPL-2.0-or-later)
+**[PKG]**. They are **excluded from the artifact** to preserve PyxCybSim's intended permissive
+distribution boundary and avoid introducing strong-copyleft obligations into the shipped
+artifact. The exclusion has also been empirically validated as functionally safe for the tested
+PyFMI execution paths, rather than assumed: with those five libraries removed, the full
+acceptance test still passes on both solver paths. The retained
 copyleft pieces are LGPL (SUNDIALS' KLU/BTF/CXSparse/LDL/SPEX support, MPFR), GMP under its
 **LGPL-3.0-or-later** option, and the GCC runtime under its **GCC-exception-3.1**.
+
+**Confirmed against the built artifact (2026-09-20).** The D1 portable artifact was built and
+audited on disk: the five GPL libraries are absent, `conda.exe`, `condabin`, `conda-meta` and
+activation scripts are absent, rpy2 is absent and no R runtime is bundled **[BUILD]**. Running
+it in a cleared environment loaded 250 native modules, of which 196 came from the artifact,
+51 from Windows, 2 from the FMU's own unpacked binaries and 1 from Windows Defender — none from
+Conda or `om_env` **[RUN]**. One further permissive component is now shipped and recorded in
+`THIRD_PARTY_NOTICES.md`: **pywin32** (Python Software Foundation License), a declared Windows
+dependency of FMPy.
 
 Two consequences for Phase 4: conda-forge is **approved as the build-time binary source** for
 the PyFMI closure, and `packaging/build_portable.py` carries the exclusion list so a build

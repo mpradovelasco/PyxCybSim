@@ -2793,8 +2793,67 @@ content audit PASS; 250 loaded native modules with **0 unexpected** and none fro
 35 deselected**, exit 0. `check_notes_lifecycle.py` and `env_check.py`: exit 0.
 
 **Frozen candidate.** The validated directory is archived unchanged so the clean host extracts
-and runs it without rebuilding anything. Archive identity, checksum and the exact clean-host
-procedure are recorded in the entry below.
+and runs it without rebuilding anything.
+
+| | |
+|---|---|
+| Archive | `dist/candidates/PyxCybSim-1.2.0-portable-win64-d1-candidate-a73e18bb3627.zip` |
+| Size | 371.8 MB (389 832 641 bytes) |
+| SHA-256 | `6bd0aac8ae72529729d9bd24407edcf4781b1089cc9279b9b5abbfb710da759d` |
+| Extracts to | `PyxCybSim-1.2.0-portable/` (15 508 files) |
+| Source commit | `a73e18bb3627ac994e779c8a1c7ac387d78c8d56`, `phase4-checkpoint-incomplete`, tree clean |
+| CybSim source | `4955da55448b6703d80d4014e7b0afa7ff4ee936` |
+| Manifest | `…-d1-candidate-a73e18bb3627.manifest.json`, carrying the embedded `BUILD-PROVENANCE.json` |
+
+Neither the archive nor the manifest is committed: `dist/` is ignored, and the artifact is a
+370 MB binary. **The archive round-trips:** checksum verified, extracted to `C:\D1-Extract-Test`,
+15 508 files out of 15 508 with none missing and none extra, the shipped FMU byte-identical, and
+the extracted copy passes the full validation — 32/32 checks, launcher `--version`/`--help`
+exit 0, both coexistence orders, 250 loaded native modules with 0 unexpected and none from
+Conda, `om_env` or the checkout.
+
+**Clean-host gate — the procedure is executable, not prose.**
+`packaging/clean_host_acceptance.py` performs the ten required checks and is meant to be run by
+the artifact's *own* embedded interpreter, since that is the only Python a clean host may have.
+Step 4 deliberately clears `QT_QPA_PLATFORM` so the Workbench opens on the real Windows
+platform plugin and fails if Qt falls back to `offscreen`.
+
+Two properties make the gate hard to fake. Step 2 does not merely check `PATH`: clearing `PATH`
+is trivial and would let the development machine pass, so it also inspects `CONDA_*`, the usual
+Conda install directories and the usual Python install directories. And the script was run here
+deliberately: it **correctly refuses** this machine, failing exactly on "Conda installed at
+`C:\Users\usuario\anaconda3`" and on OpenModelica being present — while steps 1, 3, 4, 6, 7, 9
+and 10 pass, including the real windowed Qt launch. That is the evidence the remaining gate is
+genuinely about the host, not about the artifact.
+
+**A defect found in the check script itself.** Step 10 first reported
+`matplotlib.axes._secondary_axes` as resolving outside the artifact. The cause was an
+unanchored substring test — `"conda" in path.lower()` matches "\_se**conda**ry\_axes.py" — the
+same class of defect found earlier in `license_audit.py`. It now matches path *segments* against
+an anchored pattern, and the step passes with all 1565 imported modules inside the artifact.
+
+**Clean-Windows acceptance — PENDING.** No qualifying host is available in this session:
+`WindowsSandbox.exe` is absent, there is no Hyper-V client and no VirtualBox, and enabling the
+feature requires elevation and a reboot. The criterion is **not** reinterpreted. **D1 candidate
+READY — clean-Windows acceptance pending.**
+
+**Procedure for the author, on a Windows machine with no Conda and no Python installed.**
+
+1. Copy two files to the clean machine: the archive above and
+   `dist/candidates/clean_host_acceptance.py`
+   (`sha256 e30bb02047ffc05217dae71e0588850a3c1ab160b8697e35bcb006bdb5b0839c`).
+2. Verify the transfer, in PowerShell:
+   `Get-FileHash .\PyxCybSim-1.2.0-portable-win64-d1-candidate-a73e18bb3627.zip -Algorithm SHA256`
+   — it must equal `6bd0aac8…da759d`.
+3. Extract it, for example to `C:\PyxCybSim-1.2.0-portable`. Install nothing.
+4. Put `clean_host_acceptance.py` inside that extracted directory.
+5. Run, from that directory:
+   `.\python\python.exe clean_host_acceptance.py`
+   The Workbench window opens on the real Windows platform; **close it** to let the run finish.
+   `--auto-close 5` makes the run unattended instead.
+6. The script prints `D1 ACCEPTED` and exits 0, or names each failed step and exits 1.
+
+Optionally also run `.\PyxCybSim-Workbench.cmd` by itself to use the Workbench interactively.
 
 **Assimulo warnings are upstream, not a vendoring gap.** The `dopri5`/`rodas`/`odassl`/ODEPACK/
 GLIMDA "Could not find" messages appear identically in `om_env`; both `assimulo/lib` directories

@@ -6,11 +6,17 @@ single-file executable and no freeze tool is used at all -- the artifact is an
 embedded CPython plus `pip --target` installs plus a launcher. That also keeps
 the licence surface minimal: no additional build tool's terms to clear.
 
+Most of the tree comes from PyPI through `pip --target`. PyFMI cannot: PyPI has
+no Python 3.12 wheel for it and its sdist does not build, so its closure is
+vendored out of a conda prefix instead. conda-forge is a *build-time binary
+source* only -- package contents are copied in, and Conda is neither shipped
+nor required to run the result.
+
 Build input provenance (version, source URL, local path, checksum) is recorded
 into the artifact so a distributed build can be audited after the fact.
 
 Run from the repository root:
-    python packaging/build_portable.py --out dist/portable
+    python packaging/build_portable.py --out dist/portable --conda-prefix <prefix>
 """
 
 from __future__ import annotations
@@ -18,11 +24,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import urllib.request
 import zipfile
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -36,9 +44,40 @@ CPYTHON_URL = (
 
 SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "REPLACING-QT.md")
 
-#: Shipped Python bridges. rpy2 is deliberately absent (decision D4a): it is
-#: GPL-2.0-or-later and is offered as an optional post-installation component.
-BRIDGES = ("OMPython", "fmpy>=0.3", "pyfmi")
+#: Shipped Python bridges installable from PyPI. rpy2 is deliberately absent
+#: (decision D4a): it is GPL-2.0-or-later and is offered as an optional
+#: post-installation component. PyFMI is absent for a different reason -- see
+#: CONDA_VENDOR_ROOTS.
+BRIDGES = ("OMPython", "fmpy>=0.3")
+
+#: PyFMI has no Python 3.12 wheel on PyPI, and its sdist does not build (its
+#: `build-system.requires` omits numpy). conda-forge is therefore the only
+#: source of a working Windows/3.12 binary, and is used here purely as a
+#: build-time binary source: package *contents* are copied into the layout, and
+#: nothing that makes Conda a runtime prerequisite is carried over.
+CONDA_VENDOR_ROOTS = ("pyfmi",)
+
+#: Python distributions taken from conda rather than pip. PyFMI's binaries are
+#: built against the conda-forge numpy/scipy ABI, so those two must come from
+#: the same source; the pip-installed copies are replaced.
+CONDA_PYTHON_PACKAGES = ("pyfmi", "assimulo", "numpy", "scipy")
+
+#: Excluded from the artifact on licence grounds: each carries a strictly GPL
+#: component, which would conflict with PyxCybSim's BSD-3-Clause position.
+#: Verified empirically to be unnecessary -- PyFMI loads and simulates on both
+#: the dense and sparse CVode linear-solver paths without them.
+GPL_EXCLUDED_PACKAGES = frozenset({
+    "libumfpack",   # GPL-2.0-or-later
+    "libspqr",      # GPL-2.0-or-later
+    "librbio",      # GPL-2.0-or-later
+    "libparu",      # GPL-3.0-or-later
+    "libcholmod",   # LGPL-2.1-or-later AND GPL-2.0-or-later AND Apache-2.0
+})
+
+#: Supplied by the embedded CPython instead, so never taken from conda.
+CONDA_SKIP_PACKAGES = frozenset({
+    "python", "pip", "setuptools", "wheel", "tk", "tzdata", "ca-certificates",
+})
 
 
 def sha256(path: Path) -> str:
@@ -60,7 +99,127 @@ def fetch_runtime(cache: Path) -> tuple[Path, str]:
     return archive, checksum
 
 
-def build(out_dir: Path, repo_root: Path, cache: Path) -> dict:
+def read_conda_records(prefix: Path) -> dict[str, dict]:
+    """Load the environment's ``conda-meta`` records.
+
+    These are the manifests conda wrote from the packages it downloaded, so each
+    gives the exact version, build, channel, URL, checksums, licence, declared
+    dependencies and installed file list. They are the authoritative provenance
+    for anything vendored out of the environment.
+    """
+    records: dict[str, dict] = {}
+    meta = prefix / "conda-meta"
+    if not meta.is_dir():
+        raise SystemExit(f"[portable] not a conda prefix (no conda-meta): {prefix}")
+    for path in meta.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if data.get("name"):
+            records[data["name"]] = data
+    return records
+
+
+def conda_closure(records: dict[str, dict], roots: Sequence[str]) -> list[str]:
+    """Resolve the transitive runtime closure of ``roots``, minus the exclusions."""
+    seen: set[str] = set()
+    stack = list(roots)
+    order: list[str] = []
+    while stack:
+        name = stack.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        record = records.get(name)
+        if record is None:
+            continue
+        if name not in GPL_EXCLUDED_PACKAGES:
+            order.append(name)
+        for spec in record.get("depends", []):
+            stack.append(spec.split()[0].strip().lower())
+    return sorted(order)
+
+
+def vendor_conda_closure(prefix: Path, out_dir: Path, app_dir: Path) -> list[dict]:
+    """Copy PyFMI's closure out of a conda prefix into the portable layout.
+
+    Python packages land in ``app/``; native libraries land in ``native/``,
+    flattened, because the layout registers exactly one DLL directory. Nothing
+    that would make Conda a runtime prerequisite is copied: no ``conda.exe``, no
+    ``condabin``, no activation scripts and no environment metadata.
+    """
+    records = read_conda_records(prefix)
+    native_dir = out_dir / "native"
+    native_dir.mkdir(parents=True, exist_ok=True)
+
+    vendored: list[dict] = []
+    for name in conda_closure(records, CONDA_VENDOR_ROOTS):
+        record = records[name]
+        took_py = took_dll = 0
+
+        if name in CONDA_PYTHON_PACKAGES:
+            # Replace anything pip put there: PyFMI's binaries are built against
+            # the conda-forge numpy/scipy ABI and the two must not be mixed.
+            for stale in app_dir.glob(f"{name}*"):
+                if stale.is_dir():
+                    shutil.rmtree(stale)
+
+        for rel in record.get("files", []):
+            source = prefix / rel
+            if not source.is_file():
+                continue
+            rel_norm = rel.replace("\\", "/")
+            if name in CONDA_PYTHON_PACKAGES and "site-packages/" in rel_norm:
+                target = app_dir / rel_norm.split("site-packages/", 1)[1]
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+                took_py += 1
+            elif (
+                name not in CONDA_SKIP_PACKAGES
+                and rel_norm.lower().endswith(".dll")
+                and "/DLLs/" not in rel_norm
+            ):
+                target = native_dir / Path(rel_norm).name
+                if not target.exists():
+                    shutil.copy2(source, target)
+                    took_dll += 1
+
+        if took_py or took_dll:
+            vendored.append({
+                "package": name,
+                "version": record.get("version"),
+                "build": record.get("build"),
+                "channel": record.get("channel"),
+                "url": record.get("url"),
+                "sha256": record.get("sha256"),
+                "md5": record.get("md5"),
+                "license": record.get("license"),
+                "python_files": took_py,
+                "native_dlls": took_dll,
+            })
+
+    # Windows does not search PATH for an extension module's dependencies, so
+    # the layout must register its own native directory. Doing it from inside
+    # app/ keeps the resolution relative to the artifact: no Conda, no om_env,
+    # no dependence on the machine's PATH.
+    (app_dir / "sitecustomize.py").write_text(
+        '"""Portable-layout DLL search configuration (generated by '
+        'packaging/build_portable.py)."""\n\n'
+        "import os\n"
+        "from pathlib import Path\n\n"
+        "_native = Path(__file__).resolve().parent.parent / \"native\"\n"
+        "if _native.is_dir() and hasattr(os, \"add_dll_directory\"):\n"
+        "    try:\n"
+        "        os.add_dll_directory(str(_native))\n"
+        "    except OSError:  # pragma: no cover - defensive\n"
+        "        pass\n",
+        encoding="utf-8",
+    )
+    return vendored
+
+
+def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> dict:
     if out_dir.exists():
         shutil.rmtree(out_dir)
     (out_dir / "python").mkdir(parents=True)
@@ -84,6 +243,9 @@ def build(out_dir: Path, repo_root: Path, cache: Path) -> dict:
          "--no-compile", str(repo_root), "PySide6>=6.6", *BRIDGES],
         check=True,
     )
+
+    print(f"[portable] vendoring the PyFMI closure from {conda_prefix}")
+    vendored = vendor_conda_closure(conda_prefix, out_dir, app_dir)
 
     for name in SHIPPED_DOCS:
         source = repo_root / name
@@ -112,7 +274,16 @@ def build(out_dir: Path, repo_root: Path, cache: Path) -> dict:
             "sha256": runtime_sha,
         },
         "shipped_bridges": list(BRIDGES),
-        "not_shipped": ["rpy2 (GPL-2.0-or-later, optional post-installation component)"],
+        "conda_forge_vendored": {
+            "role": "build-time binary source only; Conda is not a runtime prerequisite",
+            "source_prefix": str(conda_prefix),
+            "packages": vendored,
+        },
+        "not_shipped": [
+            "rpy2 (GPL-2.0-or-later, optional post-installation component)",
+            *(f"{name} (strictly GPL; excluded on licence grounds)"
+              for name in sorted(GPL_EXCLUDED_PACKAGES)),
+        ],
         "qt_replaceable": True,
     }
     (out_dir / "BUILD-PROVENANCE.json").write_text(
@@ -125,12 +296,25 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Build the D1 portable Workbench artifact.")
     parser.add_argument("--out", type=Path, default=Path("dist/portable"))
     parser.add_argument("--cache", type=Path, default=Path("dist/_build_cache"))
+    parser.add_argument(
+        "--conda-prefix",
+        type=Path,
+        default=Path(os.environ["CONDA_PREFIX"]) if os.environ.get("CONDA_PREFIX") else None,
+        help="Conda prefix used as a build-time binary source for the PyFMI closure. "
+             "Defaults to CONDA_PREFIX. Conda is not required to run the artifact.",
+    )
     args = parser.parse_args()
 
+    if args.conda_prefix is None:
+        parser.error("--conda-prefix is required (no CONDA_PREFIX in the environment)")
+
     repo_root = Path(__file__).resolve().parents[1]
-    provenance = build(args.out.resolve(), repo_root, args.cache.resolve())
+    provenance = build(args.out.resolve(), repo_root, args.cache.resolve(),
+                       args.conda_prefix.resolve())
     print(f"[portable] built: {args.out}")
     print(f"[portable] runtime: CPython {provenance['python_runtime']['version']}")
+    print(f"[portable] vendored from conda-forge: "
+          f"{len(provenance['conda_forge_vendored']['packages'])} packages")
     return 0
 
 

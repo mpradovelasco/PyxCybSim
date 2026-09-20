@@ -2627,6 +2627,58 @@ upstream PyFMI).
 environment's permission policy declines `rm -rf` and `git clean`. No process held the files.
 No debris entered the checkpoint commit or any wheel.
 
+#### Phase 4 continuation — checkpoint 2 and the PyFMI portability spike (2026-09-20)
+
+Bounded continuation on `phase4-checkpoint-incomplete`. `main` untouched at `33b84db`.
+**Phase 4 remains open.**
+
+**Checkpoint 2.** `30e21fdd42c56fd37b70b77c0d60a26b42a6d4e3`, 12 files, pushed. It carries the
+legitimate post-`40bed01` work — the generic OMC `compiler_options` API with its A/B evidence
+and provenance, the regenerated licence-clean FMU from CybSim `4955da5`, the corrected
+package-data patterns, the verified wheel, the new tests and the documentation updates — and
+excludes every temporary build and scratch artifact.
+
+**The A4/D1 contradiction is resolved. PASS.** The blocker recorded above assumed pip was the
+only vendoring route. A bounded spike tested conda-forge as a **build-time binary source** with
+Conda absent at run time, and it works. Neither A4 nor D1 had to be weakened: PyFMI 2.22.0 is
+still a shipped bridge, and the artifact still requires no Conda.
+
+- **Source.** `pyfmi 2.22.0 np2py312hb91199c_0`, conda-forge `win-64`,
+  `sha256 d0912e77807a50d137a2074fd9389904ea0d7c9e8da1a65805c815790d2f2596`. Closure resolved
+  from `conda-meta`: **55 packages**, **50** after licence exclusions.
+- **Scratch layout** `C:/omspike`: embeddable CPython 3.12 + 3035 vendored app files + 121
+  native libraries, 179 MB. No `conda.exe`, no `condabin`, no `conda-meta`, no activation
+  scripts.
+- **Acceptance, in a fully cleared child environment** (no `CONDA_PREFIX`, `PATH` reduced to
+  the Windows system directories): `import pyfmi` → 2.22.0; principal modules imported; the
+  Ryu2022 FMU loaded (33 states) and simulated on the **dense** and **sparse** CVode paths.
+  Exit code 0.
+- **Self-containment.** 151 loaded modules: 116 inside the layout, 32 Windows system, 2 from
+  the FMU's own unpacked binaries, 1 injected by Windows Defender. **Zero** from Conda or
+  `om_env`.
+
+**A licensing defect found and fixed by the spike.** PyFMI's conda closure pulls in strictly
+GPL SuiteSparse libraries (`libumfpack`, `libspqr`, `librbio`, `libparu`, `libcholmod`) that
+would conflict with BSD-3-Clause. They are excluded, and the exclusion is verified rather than
+assumed: the full acceptance test still passes on both solver paths with them removed. Naive
+vendoring would have shipped them silently.
+
+**Follow-through.** `packaging/build_portable.py` now vendors the PyFMI closure from a conda
+prefix (`--conda-prefix`) instead of pip, carries the GPL exclusion list so a build cannot
+reintroduce one, generates the layout's own `sitecustomize.py` for DLL search, and records
+per-package version/build/channel/URL/sha256/licence into `BUILD-PROVENANCE.json`. Its closure
+logic was checked against the live prefix: 50 packages, no GPL leakage. **The full builder has
+not yet been run end to end** — the spike validated the PyFMI half, not the combined pip + conda
+build, and the pip/conda numpy ABI boundary is the part to watch.
+
+**Still open in Phase 4.** Execute the combined builder and re-run the acceptance test against
+its output; then D2. **D2/Inno Setup was not started**, by instruction.
+
+**Assimulo warnings are upstream, not a vendoring gap.** The `dopri5`/`rodas`/`odassl`/ODEPACK/
+GLIMDA "Could not find" messages appear identically in `om_env`; both `assimulo/lib` directories
+have the same contents. The only real difference is `pylab`, absent from the scratch layout
+because it ships no matplotlib.
+
 ---
 
 ### Phase 5 — Functional in-product help owned by the PyxCybSim repository

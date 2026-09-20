@@ -67,6 +67,8 @@ distinction is what separates a settled question from an open one.
 | **[REPO]** | Read from this repository's own contents or Git history |
 | **[PKG]** | Read from installed distribution metadata in `om_env` (`dist-info`, `conda-meta`, bundled licence files) |
 | **[UP]** | Read from the upstream project's own published metadata or licence document |
+| **[BUILD]** | Measured from a build artifact produced for this assessment (file counts, sizes, presence or absence of a component) |
+| **[RUN]** | Observed by executing the artifact and recording the result (imports, simulations, loaded native modules) |
 | **[ENG]** | Engineering interpretation by the author of this document, not a quoted source |
 | **[LEGAL]** | Explicitly reserved for qualified legal review; not decided here |
 
@@ -245,6 +247,45 @@ FMPy remains the primary backend currently used. Retention obliges Phase 4 to sh
 **discrete, identifiable and replaceable** component with its LGPL-3.0 licence and attribution
 carried into the distribution-compliance material, under the same replaceability handling as
 Qt (§4). It does not affect PyxCybSim's own BSD-3-Clause licence.
+
+#### 5.3.1 A4 against D1 — the portable-runtime feasibility spike (2026-09-20)
+
+A4 (retain PyFMI) and D1 (portable artifact with no Conda dependency) appeared to conflict.
+PyPI has **no Python 3.12 wheel** for PyFMI, and the `PyFMI-2.5.tar.gz` sdist does not build
+because its `build-system.requires` omits numpy, so `pip` cannot supply the version the project
+actually uses. A bounded spike tested whether conda-forge could serve as a **build-time binary
+source** while leaving Conda absent at run time.
+
+**Result: PASS.** Both decisions stand unchanged; neither had to be weakened.
+
+- **Closure.** PyFMI's transitive runtime closure resolved from `conda-meta` to **55 packages /
+  8961 files**; after the licence exclusions below, **50 packages**. **[PKG]**
+- **Layout.** A scratch runtime was built at `C:/omspike` from the python.org embeddable
+  CPython 3.12 plus vendored conda-forge *contents*: **3035 app files, 121 native libraries,
+  179 MB**. It contains **no `conda.exe`, no `condabin`, no `conda-meta`, no activation
+  scripts** (all verified absent). **[BUILD]**
+- **Acceptance.** Run with a **fully cleared child environment** — no `CONDA_PREFIX`, no
+  `CONDA_DEFAULT_ENV`, `PATH` reduced to the three Windows system directories — `import pyfmi`
+  succeeded at **2.22.0**, the principal runtime modules imported, the licence-clean Ryu2022
+  FMU loaded (33 continuous states), and it simulated on both the **dense** and **sparse**
+  CVode linear-solver paths. Exit code 0. **[RUN]**
+- **Self-containment.** Enumerating the process's loaded modules gave **151**: 116 inside the
+  portable layout, 32 Windows system DLLs, 2 from the FMU's own unpacked `binaries/win64`, and
+  1 injected by Windows Defender's AMSI provider. **Zero modules resolved from any Conda or
+  `om_env` path.** **[RUN]**
+
+**Licence exclusions established by the spike.** PyFMI's conda closure drags in SuiteSparse
+components under strictly GPL terms, which would conflict with PyxCybSim's BSD-3-Clause
+position: `libumfpack`, `libspqr`, `librbio` (GPL-2.0-or-later), `libparu` (GPL-3.0-or-later)
+and `libcholmod` (a conjunction including GPL-2.0-or-later) **[PKG]**. They are **excluded from
+the artifact**, and the exclusion was verified empirically rather than assumed: with those five
+libraries removed, the full acceptance test still passes on both solver paths. The retained
+copyleft pieces are LGPL (SUNDIALS' KLU/BTF/CXSparse/LDL/SPEX support, MPFR), GMP under its
+**LGPL-3.0-or-later** option, and the GCC runtime under its **GCC-exception-3.1**.
+
+Two consequences for Phase 4: conda-forge is **approved as the build-time binary source** for
+the PyFMI closure, and `packaging/build_portable.py` carries the exclusion list so a build
+cannot silently reintroduce a GPL library.
 
 ### 5.4 O5 / U3 / D4b — the FMU payload, answered as three separate questions
 

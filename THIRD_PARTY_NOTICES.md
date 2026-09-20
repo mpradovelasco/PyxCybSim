@@ -48,6 +48,39 @@ substituted or removed without rebuilding PyxCybSim.
 
 Copyright © Modelon AB and the PyFMI contributors.
 
+PyFMI is vendored as **PyFMI 2.22.0**, build `np2py312hb91199c_0`, obtained from the
+**conda-forge** channel (`win-64`) as a build-time binary source. PyPI carries no Python 3.12
+wheel for PyFMI, so conda-forge is the only source of a working Windows/3.12 binary. Conda
+itself is **not** part of the artifact and is **not** required to run it: the packages'
+contents are extracted into the portable layout, and no `conda.exe`, `condabin`, activation
+script or environment metadata is shipped. Exact package, build, channel URL and SHA-256 for
+every vendored component are recorded in the artifact's `VENDOR-PROVENANCE.json`.
+
+### Assimulo — LGPL-3.0-only
+
+Assimulo is PyFMI's ODE/DAE solver layer and is shipped with it, as **Assimulo 3.8.0** from
+conda-forge. It is subject to the same discrete, identifiable and replaceable handling as
+PyFMI and Qt.
+
+Copyright © the Assimulo contributors.
+
+### SUNDIALS, FMI Library and the retained SuiteSparse components
+
+PyFMI's native closure carries **SUNDIALS 7.8.0** and **FMI Library 3.0.4**, both
+BSD-3-Clause, together with SuiteSparse components under **LGPL-2.1-or-later**
+(`libbtf`, `libklu`, `libcxsparse`, `libldl`) and **LGPL-2.0-or-later** (`libspex`), plus
+**MPFR** (LGPL-3.0-only) and **GMP** (offered as GPL-2.0-or-later *or* LGPL-3.0-or-later —
+**PyxCybSim elects LGPL-3.0-or-later**). The GCC runtime libraries are GPL-3.0-only **WITH
+GCC-exception-3.1**, whose exception permits their use here. All of these ship as separate,
+replaceable dynamic libraries.
+
+**Strictly GPL components are excluded from the artifact.** The SuiteSparse libraries
+`libumfpack`, `libspqr`, `librbio` (GPL-2.0-or-later), `libparu` (GPL-3.0-or-later) and
+`libcholmod` (a conjunction including GPL-2.0-or-later) are present in the conda-forge
+environment but are **not** vendored. Their exclusion was verified empirically: with those
+libraries absent, PyFMI loads, and an FMU simulates on both the dense and the sparse
+CVode linear-solver paths.
+
 ## 3. Components under permissive terms
 
 ### OMPython

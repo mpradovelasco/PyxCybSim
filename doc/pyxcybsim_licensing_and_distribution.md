@@ -314,6 +314,12 @@ must be regenerated from commit `4955da5` or a later revision carrying the grant
 This is D4b's **remedy 2** — regenerate from CybSim sources under declared terms — which
 Phase 3 identified as the recommended route. The D4b fallback is **not** triggered.
 
+**Condition satisfied (2026-09-20).** The shipped payload was regenerated from `4955da5` and
+its provenance recorded in `models/models_mo/fmu/Ryu2022/PROVENANCE.md`: CybSim revision,
+compiler build (`v1.28.0-dev.752+g997b1dbf27.cmake`), the single compiler option required
+(`-d=evaluateAllParameters`, with its A/B justification), and the terms of all three embedded
+components. The pre-licence payload was replaced, not reused.
+
 **Against D4b's four inclusion-preserving remedies**, evaluated in order **[ENG]**:
 
 | # | Remedy | Verdict |

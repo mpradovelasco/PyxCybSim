@@ -69,11 +69,27 @@ class OMFMUExportRequest:
     suffix: str | None = None
     clean: bool = False
     require_output_exists: bool = True
+    #: OpenModelica command-line options applied via `setCommandLineOptions`
+    #: immediately before `buildModelFMU`, in order. Empty by default, so the
+    #: compiler's own defaults are used and behavior is unchanged unless a
+    #: caller asks for something specific.
+    #:
+    #: This exists because some models need a compiler option to generate valid
+    #: C. It is deliberately generic: no option is hardcoded here, and the
+    #: options actually applied are reported back in the result so they can be
+    #: recorded as provenance alongside the artifact.
+    compiler_options: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.fmu_type not in {"me", "cs", "me_cs"}:
             raise ValueError("fmu_type must be 'me', 'cs', or 'me_cs'")
         OMModelRef(self.model)
+        object.__setattr__(
+            self, "compiler_options", tuple(str(o).strip() for o in self.compiler_options if str(o).strip())
+        )
+        for option in self.compiler_options:
+            if '"' in option:
+                raise ValueError(f"compiler option must not contain a quote: {option!r}")
 
 
 @dataclass(frozen=True)
@@ -87,6 +103,10 @@ class OMFMUExportResult:
     produced_path: Path | None
     command_result: OMCommandResult
     diagnostics: tuple[OMDiagnostic, ...] = ()
+    #: Compiler options actually accepted by `setCommandLineOptions`, in the
+    #: order applied. Reported so the artifact's provenance can state the exact
+    #: toolchain configuration it was built under.
+    applied_compiler_options: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -327,6 +347,21 @@ class OMSessionController:
             f'fileNamePrefix="{fmu_name}")'
         )
 
+        applied_options: list[str] = []
+        option_diagnostics: list[OMDiagnostic] = []
+        for option in request.compiler_options:
+            expression = f'OpenModelica.Scripting.setCommandLineOptions("{option}")'
+            option_result = self.send(expression)
+            if option_result.parsed_value:
+                applied_options.append(option)
+            else:
+                option_diagnostics.append(
+                    OMDiagnostic(
+                        message=f"OpenModelica rejected compiler option {option!r}",
+                        expression=expression,
+                    )
+                )
+
         old_cwd_result = self.send('OpenModelica.Scripting.cd("")')
         self.send(f"OpenModelica.Scripting.cd({quote_om_string(out_dir)})")
         command_result = self.send(command)
@@ -356,7 +391,8 @@ class OMSessionController:
             returned_path=returned_path,
             produced_path=produced_path if produced_path.exists() or not request.require_output_exists else None,
             command_result=command_result,
-            diagnostics=tuple([*command_result.diagnostics, *diagnostics]),
+            diagnostics=tuple([*option_diagnostics, *command_result.diagnostics, *diagnostics]),
+            applied_compiler_options=tuple(applied_options),
         )
 
     def _diagnostics_after_false(self, expression: str, raw: Any) -> tuple[OMDiagnostic, ...]:

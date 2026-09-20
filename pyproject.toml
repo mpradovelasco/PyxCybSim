@@ -103,14 +103,19 @@ include = ["core*", "gui*", "models*"]
 "models.models_py" = ["*.modelspec"]
 # FMU payloads ship by default (D4b). They may only be built from a CybSim
 # revision carrying the BSD-3-Clause grant; see doc/pyxcybsim_licensing_and_distribution.md.
+#
+# Patterns are one level deep on purpose. A recursive `fmu/**/*.log` also matches
+# OpenModelica's `<pid>.fmutmp/` build intermediates, which a failed or
+# interrupted export leaves behind -- verified empirically: those files reached a
+# built wheel before this was narrowed.
 "models.models_mo" = [
-  "fmu/**/*.fmu",
-  "fmu/**/*.html",
-  "fmu/**/*.json",
-  "fmu/**/*.libs",
-  "fmu/**/*.log",
-  "fmu/**/*.makefile",
-  "fmu/**/PROVENANCE.md",
+  "fmu/*/*.fmu",
+  "fmu/*/*.html",
+  "fmu/*/*.json",
+  "fmu/*/*.libs",
+  "fmu/*/*.log",
+  "fmu/*/*.makefile",
+  "fmu/*/PROVENANCE.md",
 ]
 # Explicit declaration rather than relying on include-package-data, which is not a
 # durable guarantee without a MANIFEST.in or setuptools_scm.

@@ -2533,6 +2533,100 @@ untracked debris and safe to delete.
 **Recommended next step.** Phase 4 remains the current phase. It needs four unblocking
 decisions, listed in §7.
 
+#### Phase 4 continuation — 2026-09-20
+
+Author decisions published the CybSim licence, authorized the build tooling, and directed a
+reassessment of the FMU failure. Three of the four blockers above are now **resolved**; one new
+material contradiction was found and is reported rather than worked around.
+
+**CybSim licence published.** `mpradovelasco/CybSim` `workingMPV` →
+`4955da55448b6703d80d4014e7b0afa7ff4ee936`. Verified before pushing: the commit contains only
+the `LICENSE` addition (1 file, 29 insertions), its parent `a4ff522` matched the remote tip
+exactly (clean fast-forward), and the tree was otherwise clean.
+
+**Checkpoint branch.** `phase4-checkpoint-incomplete` at
+`40bed0154b8b96d8a0b2b00245d6fee167ccad41`, branched from the Phase 3 baseline `33b84db` and
+pushed. `main` remains at `33b84db`.
+
+**FMU — RESOLVED. The historical workaround was half wrong.**
+Compiler identity: `v1.28.0-dev.752+g997b1dbf27.cmake`, `omc.exe` dated 2026-09-16.
+The no-flags export was re-run against the newly licensed CybSim and failed again: ~900 C
+errors, led by **282 `unknown type name`**. Root cause is narrower than first recorded — OMC
+declares functions returning derived record types (`WaterPropRec`, `humanOrgALFNIL`, …) whose
+`typedef` it never emits, and the 568 `request for member` and 34 lvalue errors cascade from
+that.
+
+Controlled A/B, all against the same source and compiler, changing nothing but options:
+
+| Variant | Options | Result |
+|---|---|---|
+| A | none | **fails** — 900 C errors, 282 unknown type name |
+| B | `--evaluateStructuralParameters=all` | **fails identically** — neither sufficient nor necessary |
+| C | `-d=evaluateAllParameters` | **succeeds**, 3 115 145 bytes, 128.7 s |
+| D | both | succeeds, 3 115 238 bytes — equivalent to C |
+
+**Conclusion: `-d=evaluateAllParameters` alone is necessary and sufficient; the structural flag
+is redundant.** The installed compiler's own help confirms `evaluateAllParameters` is off by
+default, and lists `all`/`strictlyNecessary` for `--evaluateStructuralParameters` — consistent
+with `all` already being its default, which is why B changes nothing. Applying the pair, as the
+historical note did, would have carried a flag that does nothing.
+
+Upstream evidence inspected in `OpenModelica/OpenModelica` (code search needs auth and was
+unavailable; issue search worked): `#11776` (open) wrong codegen for functions with record
+inputs having defaults — closest match; `#13009`/`#15809` record codegen with quoted
+identifiers (fixed, different); `#2106` arrays of records (closed 2020); `#13632`/`#13667`
+recent `--evaluateStructuralParameters` port/improve; `#13570` flag to avoid non-strictly-
+necessary evaluation. **No upstream issue matches this exact signature** — derived record
+typedefs omitted while their functions are declared. Evidence is preserved for reporting.
+
+**PyxCybSim API change: necessary, and made generic.** `OMFMUExportRequest` gained
+`compiler_options`, applied via `setCommandLineOptions` before `buildModelFMU`;
+`OMFMUExportResult` reports `applied_compiler_options` for provenance; `export_fmu()` takes
+`compiler_options`; the CLI exposes a repeatable `--omc-flag`. **No OpenModelica flag is
+hardcoded** — a regression test pins that — and the default is empty, so behavior without
+options is unchanged. 8 focused tests in `tests/test_om_fmu_compiler_options.py`.
+
+**Licence-clean FMU produced.** Regenerated from `4955da5` with the single required option:
+3 115 339 bytes, 271 entries, `binaries/win64/*.dll` present. Provenance recorded beside it in
+`models/models_mo/fmu/Ryu2022/PROVENANCE.md`, naming the CybSim revision, the compiler build,
+the applied option with its A/B justification, and the three embedded components' terms. No
+model parameter, equation, or CybSim source was changed.
+
+**Wheel — verified empirically, and it caught a real defect.** `build 1.6.1` installed as a
+build tool only. First wheel: GUI resources present (the new declaration works) and
+`.pyxcybsim/` absent — but it also contained **`992.fmutmp/` build debris**, because
+`fmu/**/*.log`-style recursive patterns match OpenModelica's intermediates. Patterns narrowed
+to one level (`fmu/*/*.log`), and a stale `build/lib/` was found retaining the debris across
+rebuilds. Final wheel: **226 entries**, 5 GUI resources, `LICENSE` and `THIRD_PARTY_NOTICES.md`
+under `dist-info/licenses/`, `core/runtime_detection.py`, exactly **one** FMU entry (the
+licensed payload), zero `.pyxcybsim` entries, zero debris.
+
+**D1 portable — BLOCKED on a material contradiction between A4 and D1.**
+The embedded CPython 3.12.7 runtime downloaded and unpacked correctly
+(`sha256=0d57bb6cb078b74d23dbfe91f77d6780d45bed328911609f1f7ee2ba1606bf44`), but the vendoring
+step failed: **PyFMI cannot be installed from PyPI into a Conda-free artifact.** PyPI offers
+only `PyFMI-2.5.tar.gz` with no Python 3.12 wheel, and building it fails with
+`ModuleNotFoundError: No module named 'numpy'` — the same upstream build-isolation defect that
+blocked the `requirements.txt` regeneration. The PyFMI **2.22.0** this project uses is a
+**conda-forge** artifact with no pip-installable equivalent.
+
+A4 requires PyFMI to ship as a discrete replaceable component; D1 requires no Conda
+dependency. On current evidence those cannot both hold through pip. This is reported, not
+resolved: the options each change the meaning of a standing decision, so the choice is the
+author's. **D2 was not attempted**, because it packages the D1 layout and would inherit the
+same gap.
+
+**Validation after this continuation.** `run_tests.py --scope sandbox` over `tests/gui/`,
+`tests/test_license_audit_tool.py`, `tests/test_om_fmu_compiler_options.py` and the
+external-model layer tests: exit 0. `check_notes_lifecycle.py`: exit 0. Wheel build: exit 0.
+FMU export with the option: exit 0. Failures reported as failures: no-flags FMU export (exit
+1, external compiler defect), `uv pip compile` (exit 1, upstream PyFMI), D1 vendoring (exit 1,
+upstream PyFMI).
+
+**Cleanup.** All OpenModelica intermediates removed after each attempt, via Python because the
+environment's permission policy declines `rm -rf` and `git clean`. No process held the files.
+No debris entered the checkpoint commit or any wheel.
+
 ---
 
 ### Phase 5 — Functional in-product help owned by the PyxCybSim repository

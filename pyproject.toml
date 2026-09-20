@@ -53,8 +53,15 @@ llm = ["openai", "google-genai", "groq", "jupyter-ai==3.0.0b9"]
 # Not in om_env.yml, but commonly needed for OpenModelica integration.
 om = ["OMPython", "pyzmq"]
 
-# FMU integration
-fmi = ["fmpy>=0.3","pyfmi"]
+# FMU integration.
+#
+# FMPy 0.3.20 is the currently supported shipped version because it has passed
+# the PyFMI/FMPy same-process coexistence matrix. Raising this pin requires
+# repeating that matrix, not merely an import test: PyFMI and FMPy each carry a
+# SUNDIALS build, and with FMPy 0.3.32 whichever backend is used second in a
+# process picks up the other's, which was measured as an access violation in one
+# order and "The solver: CVode is unknown" in the other.
+fmi = ["fmpy==0.3.20", "pyfmi"]
 
 # R 
 r = ["rpy2"]
@@ -81,8 +88,8 @@ all = [
   # om
   "OMPython",
   "pyzmq",
-  # fmi
-  "fmpy>=0.3",
+  # fmi -- pinned; see the `fmi` extra for why
+  "fmpy==0.3.20",
   "pyfmi",
   # r
   "rpy2",

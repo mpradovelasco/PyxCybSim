@@ -97,6 +97,12 @@ Department of Computer and Information Science, SE-58183 Linköping, Sweden.
 
 Copyright © Dassault Systèmes and the FMPy contributors.
 
+FMPy ships as **exactly 0.3.20**, which is a compatibility constraint rather than a licensing
+one: **FMPy 0.3.20 is the currently supported shipped version because it has passed the
+PyFMI/FMPy same-process coexistence matrix. Raising this pin requires repeating that matrix,
+not merely an import test.** FMPy and PyFMI each carry their own SUNDIALS build, and from
+FMPy 0.3.32 the two are confused for each other inside one process.
+
 ### Scientific and runtime base dependencies
 
 The base install comprises components under MIT, BSD, Apache-2.0 and PSF-family terms:

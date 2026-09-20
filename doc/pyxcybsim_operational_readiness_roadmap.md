@@ -2755,6 +2755,47 @@ dependency profile. That retires relocatability, and found defect 5, but it does
 1 skipped, 35 deselected**, exit 0. `check_notes_lifecycle.py`: exit 0. `env_check.py`: exit 0.
 Artifact build under `run_monitored.py`: exit 0, no watchdog reviews.
 
+#### Phase 4 continuation — D1 candidate finalized (2026-09-20)
+
+The FMPy compatibility finding is now part of the dependency contract rather than a note in an
+execution record, and the artifact rebuilt from that metadata is frozen as the candidate for
+the clean-host gate. **D1 candidate READY — clean-Windows acceptance pending.** Phase 4 remains
+open; D2 has not started.
+
+**The compatibility rule, stated where it binds.** *FMPy 0.3.20 is the currently supported
+shipped version because it has passed the PyFMI/FMPy same-process coexistence matrix. Raising
+this pin requires repeating that matrix, not merely an import test.* Recorded in the `fmi`
+extra, in `all`, in `packaging/build_portable.py`, in `THIRD_PARTY_NOTICES.md`, and enforced by
+`tests/test_d1_dependency_contract.py`.
+
+**Authoritative metadata.** `fmi` and `all` now declare `fmpy==0.3.20` instead of `fmpy>=0.3`.
+`requirements.txt` is deliberately untouched: it remains a dated non-authoritative snapshot.
+`tests/test_license_audit_tool.py` also contains the string `fmpy>=0.3`, but inside a synthetic
+in-memory dictionary that exercises the audit tool's parser; it does not declare this project's
+dependencies and was left alone rather than normalized. The regenerated
+`PyxCybSim.egg-info/requires.txt` follows `pyproject.toml` automatically.
+
+**New test — `tests/test_d1_dependency_contract.py` (6 tests).** Two declarations decide what
+ships, in different files and for different reasons: the `fmi` extra and the builder's
+`BRIDGES`. The tests assert both name exactly `fmpy==0.3.20`, that `all` agrees with `fmi`,
+that **no** dependency set floats FMPy, that the builder does not try to take PyFMI from PyPI
+(no py3.12 wheel, sdist does not build), and that it never ships rpy2 (D4a). `BRIDGES` is read
+with `ast`, so the test does not import the build tooling.
+
+**Rebuild and revalidation.** Build under `run_monitored.py`: exit 0, no watchdog reviews. The
+pin did not alter the product — every previously passing check still passes on the rebuilt
+candidate: launcher `--version`/`--help` exit 0; 32/32 checks in the cleared environment;
+Workbench main window created offscreen; PyFMI 2.22.0 and FMPy 0.3.20 each load and simulate
+the shipped FMU; the coexistence matrix passes in **all four** orders; NumPy 2.5.3 / SciPy
+1.18.0 coherent with one tree and one metadata directory each and no duplicated extensions;
+content audit PASS; 250 loaded native modules with **0 unexpected** and none from Conda,
+`om_env` or the checkout. `run_tests.py --scope sandbox`: **2211 passed, 1 skipped,
+35 deselected**, exit 0. `check_notes_lifecycle.py` and `env_check.py`: exit 0.
+
+**Frozen candidate.** The validated directory is archived unchanged so the clean host extracts
+and runs it without rebuilding anything. Archive identity, checksum and the exact clean-host
+procedure are recorded in the entry below.
+
 **Assimulo warnings are upstream, not a vendoring gap.** The `dopri5`/`rodas`/`odassl`/ODEPACK/
 GLIMDA "Could not find" messages appear identically in `om_env`; both `assimulo/lib` directories
 have the same contents. The only real difference is `pylab`, absent from the scratch layout

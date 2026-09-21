@@ -49,12 +49,21 @@ To install PKNCA, from an R session:
 install.packages("PKNCA")
 ```
 
-**3. R and rpy2 both present — full bridge.** To add rpy2, install it into **this
-installation's own Python runtime**:
+**3. R and rpy2 both present — full bridge.** Adding rpy2 is an **optional step you take
+yourself**, after installing R. PyxCybSim never downloads or installs it for you.
+
+From a command prompt, with `<installation>` replaced by your installation directory —
+by default `%LOCALAPPDATA%\Programs\PyxCybSim Workbench`:
 
 ```
-<installation>\python\python.exe -m pip install rpy2
+"<installation>\python\python.exe" -m pip install --target "<installation>\app" rpy2
 ```
+
+You do **not** need to install Python: PyxCybSim carries its own runtime, and `pip` ships with
+it for exactly this purpose. `--target` is required, and it is what keeps the bridge local:
+rpy2 is placed in this installation's own `app` folder and nowhere else on your machine. It
+affects no other Python you may have, and **uninstalling PyxCybSim removes it along with the
+installation directory**.
 
 > **Why rpy2 is not shipped.** rpy2 is licensed **GPL-2.0-or-later**. PyxCybSim is
 > BSD-3-Clause, and shipping rpy2 inside the product would extend GPL terms to the distributed

@@ -21,7 +21,9 @@ Two categories are deliberately excluded, so nothing below grants rights over th
   product**. It is offered as an optional post-installation component the user may add to this
   installation's own Python runtime. Installing it creates a combined work on the user's
   machine, outside this distribution, and is not covered by PyxCybSim's licence grant. The
-  installer never installs it automatically.
+  installer never installs it automatically, and neither artifact downloads it. The product
+  ships `pip` (§3) so that a user *can* run that installation themselves; shipping the tool is
+  not shipping rpy2, and the distinction is the whole point of the boundary.
 
 ## 2. Components under copyleft or reciprocal terms
 
@@ -113,6 +115,17 @@ installed distribution metadata, which ships with the artifact.
 Among these, **pywin32** is called out because it is a sizeable native component rather than a
 pure-Python one: it is a declared Windows dependency of FMPy and is distributed under the
 **Python Software Foundation License**. Copyright © Mark Hammond and contributors.
+
+### pip — MIT
+
+The distributed artifacts carry **pip 26.2.1**, shipped as a *distribution utility* rather than
+as something PyxCybSim imports. The embedded CPython provides neither `pip` nor `ensurepip`, so
+without it the optional-component instruction in `INSTALL-TOOLCHAINS.md` could not be carried
+out at all. Copyright © 2008-present, The pip developers.
+
+Its presence changes no licence position: pip is MIT, and it is a tool the user may choose to
+run. In particular **it is not a route by which this product ships rpy2** — see §1. Nothing in
+the product invokes pip, and neither artifact downloads or installs anything at install time.
 
 ### Embedded Python runtime
 

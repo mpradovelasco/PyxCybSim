@@ -1,0 +1,223 @@
+"""pip ships; rpy2 does not; and the shipped instruction matches reality.
+
+The D4a route failed once already, and it failed in the worst way: the product
+was correct, the licensing boundary was correct, and the *documentation* told
+the user to run a command the artifact could not run. The embedded CPython has
+no `pip` and no `ensurepip`, so `python.exe -m pip install rpy2` could only ever
+print "No module named pip".
+
+These are the statically decidable halves of the fix. The behavioural half --
+actually installing rpy2 into a real installation and watching the R state go
+from `r_runtime_without_rpy2` to `r_runtime_full` -- needs a disposable Windows
+guest with R on it, so it lives in the Sandbox acceptance run instead.
+
+What is checked here is what would regress silently: the builder quietly losing
+the pip pin, rpy2 creeping into the shipped set, or the documented command
+drifting away from the form the artifact actually supports.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.sandbox
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILDER = ROOT / "packaging" / "build_portable.py"
+INSTALL_DOC = ROOT / "INSTALL-TOOLCHAINS.md"
+NOTICES = ROOT / "THIRD_PARTY_NOTICES.md"
+ISS = ROOT / "packaging" / "pyxcybsim_workbench.iss"
+
+
+def _builder_constants() -> dict[str, object]:
+    """Resolve the builder's top-level constants without importing it.
+
+    Importing would pull in the build tooling; `literal_eval` alone is not
+    enough because these constants are composed -- an f-string and a string
+    concatenation referring to earlier names. So this walks the assignments in
+    order and evaluates the small subset of expressions they actually use,
+    resolving names against what has already been resolved.
+    """
+    resolved: dict[str, object] = {}
+
+    def evaluate(node: ast.AST):
+        if isinstance(node, ast.Constant):
+            return node.value
+        if isinstance(node, ast.Name):
+            if node.id in resolved:
+                return resolved[node.id]
+            raise ValueError(node.id)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return evaluate(node.left) + evaluate(node.right)
+        if isinstance(node, ast.JoinedStr):
+            return "".join(str(evaluate(v)) for v in node.values)
+        if isinstance(node, ast.FormattedValue):
+            return evaluate(node.value)
+        if isinstance(node, (ast.Tuple, ast.List)):
+            return tuple(evaluate(e) for e in node.elts)
+        raise ValueError(type(node).__name__)
+
+    module = ast.parse(BUILDER.read_text(encoding="utf-8"))
+    for node in module.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if not isinstance(target, ast.Name):
+                continue
+            try:
+                resolved[target.id] = evaluate(node.value)
+            except ValueError:
+                pass          # not a simple constant; nothing here needs it
+    return resolved
+
+
+def builder_constant(name: str):
+    constants = _builder_constants()
+    assert name in constants, f"{name} not found as a constant in {BUILDER.name}"
+    return constants[name]
+
+
+# --------------------------------------------------------------- shipped pip
+
+
+def test_builder_pins_an_exact_pip_version() -> None:
+    version = builder_constant("PIP_VERSION")
+    assert re.fullmatch(r"\d+(\.\d+)+", version), version
+
+
+def test_builder_records_an_authoritative_pip_source_and_checksum() -> None:
+    url = builder_constant("PIP_WHEEL_URL")
+    digest = builder_constant("PIP_WHEEL_SHA256")
+    assert url.startswith("https://files.pythonhosted.org/"), url
+    assert url.endswith(f"pip-{builder_constant('PIP_VERSION')}-py3-none-any.whl"), url
+    assert re.fullmatch(r"[0-9a-f]{64}", digest), digest
+
+
+def test_builder_verifies_the_pip_checksum_before_shipping_it() -> None:
+    """A pin with no verification is a comment, not a control."""
+    source = BUILDER.read_text(encoding="utf-8")
+    assert "PIP_WHEEL_SHA256" in source
+    assert re.search(r"if\s+digest\s*!=\s*PIP_WHEEL_SHA256", source), (
+        "the builder must refuse to ship a pip wheel whose hash does not match"
+    )
+
+
+def test_builder_ships_pip_into_the_existing_app_import_tree() -> None:
+    """No second site-packages mechanism: app/ is already on the artifact path."""
+    source = BUILDER.read_text(encoding="utf-8")
+    assert "def vendor_pip(" in source
+    assert 'app_dir / "pip" / "__main__.py"' in source, (
+        "the builder must confirm pip is runnable as `python -m pip` after unpacking"
+    )
+
+
+def test_builder_does_not_ship_pip_console_script_wrappers() -> None:
+    """Those wrappers embed the building interpreter's path -- om_env's."""
+    source = BUILDER.read_text(encoding="utf-8")
+    assert "skipped_wrappers" in source, (
+        "the builder must skip the wheel's .data/scripts entries explicitly"
+    )
+
+
+def test_pip_is_recorded_in_the_third_party_notices() -> None:
+    notices = NOTICES.read_text(encoding="utf-8")
+    version = builder_constant("PIP_VERSION")
+    assert re.search(r"###\s+pip\b", notices), "pip needs its own notice entry"
+    assert version in notices, f"the notices must name the shipped pip version {version}"
+    assert re.search(r"pip\b.*MIT|MIT.*\bpip\b", notices, re.IGNORECASE | re.DOTALL)
+
+
+# ------------------------------------------------------------- rpy2 excluded
+
+
+def test_rpy2_is_not_in_the_shipped_bridge_set() -> None:
+    bridges = builder_constant("BRIDGES")
+    assert not [b for b in bridges if b.lower().startswith("rpy2")], bridges
+
+
+def test_builder_never_installs_rpy2() -> None:
+    """rpy2 may be *described* by the builder, never *installed* by it.
+
+    Checked against the parsed source rather than by grepping lines: every
+    string literal in the module is examined, and any that mentions rpy2 must
+    be the provenance entry that records it as deliberately not shipped. A
+    literal naming rpy2 anywhere else -- a requirement, a pip argument -- fails.
+    """
+    module = ast.parse(BUILDER.read_text(encoding="utf-8"))
+
+    # 1. No subprocess invocation may mention rpy2 in any of its arguments.
+    for node in ast.walk(module):
+        if not isinstance(node, ast.Call):
+            continue
+        target = ast.unparse(node.func)
+        if "subprocess" not in target and "run" not in target:
+            continue
+        for literal in ast.walk(node):
+            if isinstance(literal, ast.Constant) and isinstance(literal.value, str):
+                assert "rpy2" not in literal.value.lower(), (
+                    f"{target} would pass rpy2 to a command: {literal.value!r}"
+                )
+
+    # 2. No literal may be a requirement specifier for rpy2. Prose that merely
+    #    names the component is fine and is in fact required of the provenance.
+    for node in ast.walk(module):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            token = node.value.strip().strip('"\'')
+            # A requirement is the whole string: "rpy2", "rpy2==3.6.8", "rpy2>=3".
+            # Prose that happens to begin with the name is not.
+            assert not re.fullmatch(r"rpy2\s*(?:[=<>!~]=?\s*[\w.*+!-]+)?", token), (
+                f"rpy2 appears as a requirement specifier: {node.value!r}"
+            )
+
+
+def test_installer_neither_bundles_nor_downloads_rpy2() -> None:
+    iss = ISS.read_text(encoding="utf-8")
+    assert "rpy2" not in iss.lower()
+    # Nothing may be fetched at install time at all.
+    for token in ("http://", "https://", "DownloadTemporaryFile", "idpAddFile"):
+        assert token not in iss or token in ("https://",) and "AppPublisherURL" in iss, token
+
+
+# ----------------------------------------------- the documented command works
+
+
+def documented_rpy2_command(text: str) -> str:
+    block = re.search(r"```\s*\n([^`]*?-m pip install[^`]*?)\n```", text)
+    assert block, "INSTALL-TOOLCHAINS.md must document a concrete rpy2 command"
+    return block.group(1).strip()
+
+
+def test_documented_command_uses_the_artifacts_own_interpreter() -> None:
+    command = documented_rpy2_command(INSTALL_DOC.read_text(encoding="utf-8"))
+    assert r"\python\python.exe" in command, command
+    assert "-m pip install" in command, command
+    assert command.rstrip().endswith("rpy2"), command
+
+
+def test_documented_command_targets_the_installations_own_app_tree() -> None:
+    """Without --target, pip has nowhere valid to put it in this layout.
+
+    The artifact's sys.path comes from the embeddable runtime's `._pth`, which
+    lists `app`. Installing anywhere else would leave rpy2 unimportable, and
+    would also break the promise that uninstalling removes the bridge.
+    """
+    command = documented_rpy2_command(INSTALL_DOC.read_text(encoding="utf-8"))
+    assert "--target" in command, command
+    assert re.search(r"--target\s+\"?<installation>\\app\"?", command), command
+
+
+def test_documented_route_states_its_boundaries() -> None:
+    text = INSTALL_DOC.read_text(encoding="utf-8")
+    lowered = text.lower()
+    assert "gpl-2.0-or-later" in lowered, "the licence of the optional component must be stated"
+    assert "never downloads or installs it" in lowered or "never installs it" in lowered
+    assert "uninstalling pyxcybsim removes it" in lowered, (
+        "the user must be told the bridge goes away with the installation"
+    )
+    assert "you do **not** need to install python" in lowered, (
+        "the route must not imply a separate system Python is needed"
+    )

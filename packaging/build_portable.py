@@ -44,6 +44,23 @@ CPYTHON_URL = (
 
 SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "REPLACING-QT.md")
 
+# pip ships as a distribution utility, pinned and checksummed. The Windows
+# embeddable CPython provides neither `pip` nor `ensurepip`, so without this the
+# optional-component instruction in INSTALL-TOOLCHAINS.md -- the documented way
+# a user adds the rpy2 bridge to their own installation -- cannot run at all.
+# That was measured: the documented command failed with "No module named pip".
+#
+# pip is MIT-licensed, so shipping it moves no licensing boundary. It is a tool
+# the user may invoke; it is emphatically not a route by which the product
+# ships rpy2, which remains absent and GPL-2.0-or-later.
+PIP_VERSION = "26.2.1"
+PIP_WHEEL = f"pip-{PIP_VERSION}-py3-none-any.whl"
+PIP_WHEEL_URL = (
+    "https://files.pythonhosted.org/packages/f3/6e/"
+    "1736e5b4ae2b778ef2f81c47d797de9f891d4d8acb047a24ca37a60294dd/" + PIP_WHEEL
+)
+PIP_WHEEL_SHA256 = "71138adf1f4ca900cdb7d289c21b7494329f2332b6d85f0e1c42108c0384ed3e"
+
 #: Shipped Python bridges installable from PyPI. rpy2 is deliberately absent
 #: (decision D4a): it is GPL-2.0-or-later and is offered as an optional
 #: post-installation component. PyFMI is absent for a different reason -- see
@@ -243,6 +260,75 @@ def vendor_conda_closure(prefix: Path, out_dir: Path, app_dir: Path) -> list[dic
     return vendored
 
 
+def vendor_pip(cache: Path, app_dir: Path) -> dict:
+    """Place a pinned pip into the artifact's own import tree.
+
+    The wheel is taken from PyPI's file host, checked against a recorded
+    SHA-256, and unpacked by hand rather than installed. Unpacking by hand is
+    the point: a wheel's `.data/scripts` entries are console-script wrappers
+    that bake in the path of whichever interpreter installed them, and that
+    path would be this build machine's `om_env`. Only `pip/` and its
+    `.dist-info` are taken, so `python.exe -m pip` works and no wrapper
+    carrying a foreign path ever ships.
+
+    `app/` is already on the artifact's `sys.path` via the runtime's `._pth`,
+    so this needs no second site-packages mechanism.
+    """
+    cache.mkdir(parents=True, exist_ok=True)
+    archive = cache / PIP_WHEEL
+    if not archive.exists():
+        print(f"[portable] downloading {PIP_WHEEL_URL}")
+        urllib.request.urlretrieve(PIP_WHEEL_URL, archive)
+
+    digest = sha256(archive)
+    if digest != PIP_WHEEL_SHA256:
+        raise SystemExit(
+            f"[portable] REFUSING: {PIP_WHEEL} sha256 {digest} does not match the "
+            f"recorded {PIP_WHEEL_SHA256}"
+        )
+    print(f"[portable] pip wheel {PIP_WHEEL} sha256={digest} (verified)")
+
+    dist_info = f"pip-{PIP_VERSION}.dist-info"
+    extracted = 0
+    skipped_wrappers = 0
+    licence_files: list[str] = []
+    with zipfile.ZipFile(archive) as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            top = info.filename.split("/", 1)[0]
+            if top not in {"pip", dist_info}:
+                skipped_wrappers += 1
+                continue
+            target = app_dir / info.filename
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info) as source, target.open("wb") as handle:
+                shutil.copyfileobj(source, handle)
+            extracted += 1
+            name = Path(info.filename).name
+            if top == dist_info and name.upper().startswith(("LICENSE", "AUTHORS")):
+                licence_files.append(name)
+
+    if not (app_dir / "pip" / "__main__.py").is_file():
+        raise SystemExit("[portable] pip did not unpack correctly: no pip/__main__.py")
+
+    print(f"[portable] pip {PIP_VERSION}: {extracted} files into app/, "
+          f"{skipped_wrappers} wrapper/data entries deliberately skipped")
+    return {
+        "component": "pip",
+        "version": PIP_VERSION,
+        "role": "distribution utility, so the user can add optional components "
+                "such as the rpy2 bridge to this installation",
+        "source": PIP_WHEEL_URL,
+        "artifact": PIP_WHEEL,
+        "sha256": PIP_WHEEL_SHA256,
+        "license": "MIT",
+        "license_files_shipped": sorted(licence_files),
+        "installed_into": "app/",
+        "console_script_wrappers_shipped": False,
+    }
+
+
 def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> dict:
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -320,6 +406,10 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
     print(f"[portable] vendoring the PyFMI closure from {conda_prefix}")
     vendored = vendor_conda_closure(conda_prefix, out_dir, app_dir)
 
+    # After the conda closure, so nothing later sweeps it away.
+    print("[portable] vendoring pip as a shipped distribution utility")
+    pip_provenance = vendor_pip(cache, app_dir)
+
     for name in SHIPPED_DOCS:
         source = repo_root / name
         if source.is_file():
@@ -353,13 +443,16 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
             "sha256": runtime_sha,
         },
         "shipped_bridges": list(BRIDGES),
+        "shipped_pip": pip_provenance,
         "conda_forge_vendored": {
             "role": "build-time binary source only; Conda is not a runtime prerequisite",
             "source_prefix": str(conda_prefix),
             "packages": vendored,
         },
         "not_shipped": [
-            "rpy2 (GPL-2.0-or-later, optional post-installation component)",
+            "rpy2 (GPL-2.0-or-later, optional post-installation component -- the shipped "
+            "pip is how a user may add it to their own installation; the product never "
+            "downloads or installs it)",
             *(f"{name} (strictly GPL; excluded to preserve the intended permissive "
               f"distribution boundary and avoid strong-copyleft obligations)"
               for name in sorted(GPL_EXCLUDED_PACKAGES)),

@@ -8,7 +8,9 @@ portability spike passed; the D1 portable candidate was built, frozen and **D1 A
 a Windows Sandbox clean-host run (2026-09-20); the **D2 installer** is built and passes a
 Windows Sandbox install/upgrade/reinstall/uninstall acceptance (2026-09-21). The D4a rpy2
 instruction defect was resolved by shipping **pip 26.2.1** as a distribution utility (rpy2 is
-still not shipped); D1 and D2 were rebuilt and **re-accepted**, and **D4a now passes on both**.
+still not shipped); a further, narrower doc gap — R detection vs. the in-process bridge's
+native-DLL requirement — was found and corrected the same day. D1 and D2 were rebuilt and
+**re-accepted** against the final documentation, and **D4a passes on both, including PKNCA**.
 The only remaining Phase 4 gate is **D2-P1 persistent Hyper-V acceptance**. See §7 and the
 Phase 4 Execution Results in §6.
 **Created:** 2026-09-14. **Amended:** 2026-09-15 (author decisions D1-D3; open-source
@@ -27,6 +29,10 @@ rpy2 route defect found and reported; D2-P1 Hyper-V acceptance not performed).
 **Amended:** 2026-09-21 (Phase 4 continuation: pip 26.2.1 shipped to resolve the D4a route;
 D1 rebuilt and re-accepted, D2 rebuilt and D2-P0 re-passed, **D4a PASS on both D1 and D2**;
 only D2-P1 Hyper-V remains).
+**Amended:** 2026-09-21 (Phase 4 continuation: `INSTALL-TOOLCHAINS.md` corrected to
+distinguish R detection from the in-process rpy2/PKNCA bridge's native-DLL requirement;
+D1 and D2 rebuilt and **re-accepted** on the final documentation, **D4a PASS on both
+including PKNCA through the bridge**; only D2-P1 Hyper-V remains).
 **Planning prompt:** `.github/prompts/action-plan-roadmap.prompt.md`.
 **Execution authority:** `.github/copilot-instructions.md`.
 
@@ -3365,6 +3371,101 @@ would misreport their build, so it is recorded rather than edited.
 both D1 and D2. **The only remaining Phase 4 gate is D2-P1 persistent Hyper-V acceptance**, not
 started in this run by instruction. Phase 4 is **not** marked complete.
 
+
+#### Phase 4 continuation — R detection vs. in-process bridge documented; D1/D2 re-accepted (2026-09-21)
+
+The previous continuation's D4a run surfaced a narrow but real gap: `RSCRIPT` alone reaches
+`r_runtime_with_rpy2`, yet loading **PKNCA** through the embedded bridge failed with a native
+`stats.dll` loader error, because rpy2 embeds R in-process and the OS loader needs R's own DLL
+directory, not merely the executable path `RSCRIPT` supplies. This continuation's only task was
+to document that distinction, and to re-run the full acceptance chain because
+`INSTALL-TOOLCHAINS.md` is part of the distributed payload. **No runtime code changed** —
+`core/models_r/**` and runtime detection are untouched; this was entirely a documentation gap,
+confirmed rather than assumed.
+
+**The wording change.** `INSTALL-TOOLCHAINS.md`'s state-3 section (R and rpy2 both present) now
+states plainly that *detection* and the *in-process bridge* are separate requirements on
+Windows: detection still needs only `Rscript` on `PATH` or `RSCRIPT` set (unchanged, states 1-2
+untouched); the bridge additionally needs the selected R installation's own
+
+```
+<R_HOME>\bin\x64
+```
+
+on `PATH`, so the Windows loader can find R's native DLLs — `RSCRIPT` alone does not provide
+this. The text names the actual observed failure (a `stats` DLL under `library\stats\libs\x64`)
+rather than asserting the requirement abstractly. The three-state model, the D4a licensing
+boundary, and the accepted `--target "<installation>\app"` command are **byte-for-byte
+unchanged**.
+
+**Tests.** `tests/test_d4a_shipped_pip_contract.py` gains 5 tests (12 → 17): that the doc
+distinguishes detection from the bridge, names `bin\x64` anchored to the user's own R
+installation, describes the actual PKNCA/`stats.dll` failure, keeps rpy2
+optional/GPL-2.0-or-later/not-shipped alongside the new wording, and that the accepted command
+is unchanged by the fix. No existing D1/D2/D4a test was weakened.
+
+**New D1 candidate — ACCEPTED.**
+
+| | |
+|---|---|
+| Archive | `dist/candidates/PyxCybSim-1.2.0-portable-win64-d1-candidate-7624e6447849.zip` |
+| Size | 392 461 846 bytes (374.3 MB), 16 109 files |
+| SHA-256 | `f58868b51638b2f8b720002706717c4324398debf21dbf14645dbb481c78d3be` |
+| Source commit | `7624e644784918baaa615e63726f4038d028491b`, tree clean |
+| Supersedes | `…-b0957a9d31c1.zip` (`fdb39338…`) |
+
+Regression on the rebuilt payload matched the prior acceptance exactly — same 35/35 checks, same
+coexistence-matrix result in all four orders, same NumPy/SciPy coherence, same content-audit
+totals, same 250-module native sweep with 0 unexpected — confirming no product behavior moved,
+only the shipped documentation. Clean-host Sandbox run: archive hash re-verified in-guest,
+`findstr` confirmed the corrected wording shipped inside the extracted payload, pip 26.2.1
+usable, rpy2 absent, and the canonical script printed **`D1 ACCEPTED`**, exit 0.
+**PORTABLE-P0 — PASS.**
+
+**D4a D1 — PASS, including PKNCA.** Networked Sandbox, R **4.6.1** from CRAN (Authenticode
+Valid, CN=Martyn Plummer — the same authoritative source as before).
+`no_r_runtime` → R's `bin\x64` placed on `PATH` per the now-documented route →
+`r_runtime_without_rpy2` → the exact documented command, **exit 0**, installing rpy2 3.6.8 →
+`r_runtime_with_rpy2`, bridge smoke **`1+1` in R = 2.0**, and — the actual fix under test —
+**PKNCA 0.12.1 loaded and reported through the bridge**, exit 0. A machine-wide search found no
+rpy2 outside the artifact.
+
+**New D2 candidate.**
+
+| | |
+|---|---|
+| Installer | `dist/candidates/PyxCybSim-1.2.0-installer-win64.exe` |
+| Size | 270 778 230 bytes |
+| SHA-256 | `D741C9CE428214A42B321D8AF2163F5292F11429EC5F8502CF52B7E00A103B58` |
+| D1 payload | `f58868b5…c78d3be`, hash-verified before staging |
+| Built with | Inno Setup 6.7.3, same stable AppId `{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}` |
+| Supersedes | the `CAA316D2…` installer |
+
+Static payload equivalence before building: **16 109/16 109 byte-identical, 0 extra**.
+
+**D2-P0 — PASS.** Fixture 1.1.99 → upgrade → reinstall, **exactly one installation under the
+stable AppId throughout**. Installed product: pip 26.2.1 from its own `app/pip`, rpy2 absent,
+and `findstr` confirmed the corrected wording present inside the installed
+`INSTALL-TOOLCHAINS.md`. Full product acceptance `D1 ACCEPTED`; installed payload equivalence 0
+real differences. Uninstall removed directory, Start Menu shortcut and group, and registration;
+no environment mutation; **user project and `.pyxcybsim/` intact**.
+
+**D4a D2 — PASS, including PKNCA and the uninstall consequence.** Installer shipped no rpy2; R
+4.6.1 installed with `bin\x64` on `PATH` per the corrected route; `r_runtime_without_rpy2` →
+documented command exit 0 → no rpy2 outside the installation → `r_runtime_with_rpy2` → bridge
+`1+1 = 2.0` → **PKNCA 0.12.1 through the bridge**, exit 0. Uninstalling PyxCybSim then
+**removed rpy2 with the installation directory**, while **R remained installed and its version
+string still answered** afterward — exactly what the shipped text promises, and now the route
+that actually gets there.
+
+**Final canonical regression.** `run_tests.py --scope sandbox`: **2238 passed, 1 skipped,
+35 deselected**, exit 0. `check_notes_lifecycle.py`: exit 0.
+
+**Final Phase 4 candidates.** The prior `b0957a9`-sourced D1/D2 pair is superseded evidence.
+`PyxCybSim-1.2.0-portable-win64-d1-candidate-7624e6447849.zip` and
+`PyxCybSim-1.2.0-installer-win64.exe` (`D741C9CE…`) are the candidates carried forward to
+**D2-P1 persistent Hyper-V acceptance**, which remains the only outstanding Phase 4 gate.
+Hyper-V was not enabled in this continuation. Phase 4 is **not** marked complete.
 
 
 ---

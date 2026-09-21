@@ -3551,6 +3551,86 @@ including PKNCA through the bridge. **D2-P1 persistent Hyper-V acceptance remain
 outstanding gate**, and it is now blocked on host elevation plus Windows 11 media rather than on
 anything about the product.
 
+#### Phase 4 continuation — Hyper-V operational, media obtained, D2-P1 kit staged (2026-09-21)
+
+The host was rebooted and Hyper-V is now fully operational. Official Windows 11 media was
+obtained and verified, and the whole D2-P1 campaign is staged and ready to run. It has **not**
+been executed: Hyper-V management needs an elevated token, and this session's UAC consent
+requests went unanswered. Phase 4 is **not** marked complete; nothing about the accepted
+artifacts changed.
+
+**Verified after the reboot.** Repository clean at `7e5c491`, matching `origin`; `main`
+untouched at `33b84db`. Hyper-V now present and working: `vmms` **Running/Automatic**,
+`Get-VM` available, `vmconnect.exe` and the Hyper-V PowerShell module both installed, 0 existing
+VMs, no virtual switches. The accepted candidates were re-hashed and are unchanged —
+D1 `F58868B5…C78D3BE`, D2 `D741C9CE…0A103B58`.
+
+**Official Windows 11 media, obtained and checked.**
+
+| | |
+|---|---|
+| Source | `https://software.download.prss.microsoft.com/dbazure/…` — Microsoft's own download host, reached through the official ISO page at `microsoft.com/software-download/windows11` |
+| Selection | "Windows 11 (multi-edition ISO for x64 devices)", English (United States) |
+| File | `E:\D2P1\Win11_25H2_English_x64_v2.iso` |
+| Size | 8 471 603 200 bytes (7.89 GB), downloaded in 12.4 min |
+| SHA-256 | `768984706B909479417B2368438909440F2967FF05C6A9195ED2667254E465E3` |
+
+Microsoft publishes **no** verification hash for the consumer ISO on that page, so there was
+nothing to compare against; the recorded SHA-256 is this copy's own. Authenticity was instead
+established from the media itself: mounted, `setup.exe` carries a **Valid** Authenticode
+signature from `CN=Microsoft Corporation`, and `sources\install.wim` is present. No third-party
+mirror, download helper or modified image was used at any point.
+
+**The campaign kit, staged at `E:\D2P1`.**
+
+- `autounattend.xml` and `unattend.iso` (59 392 bytes, `CB2C61B6…`) — an unattended answer file
+  built from documented Microsoft unattend settings only. The VM gets a **real** vTPM and Secure
+  Boot, so nothing bypasses the Windows 11 requirements, and no product key or activation step
+  is supplied: the guest runs unactivated, which is correct for a throwaway test VM. The ISO was
+  built with the IMAPI2 COM objects that ship with Windows — no ADK, no third-party tooling.
+- `d2p1_stage1.ps1` — creates `PyxCybSim-D2-P1`: Generation 2, 4 vCPU, dynamic memory
+  2/4/8 GB, 80 GB dynamically expanding VHDX on `E:`, Secure Boot on with the
+  `MicrosoftWindows` template, vTPM enabled via a local key protector, and **no network
+  adapter** so the clean-host claim cannot be quietly undermined mid-install. It verifies the
+  media actually contains an image named "Windows 11 Pro" before booting, installs Windows
+  unattended, records the clean baseline (no PyxCybSim, Conda, Python, OpenModelica, R or rpy2),
+  and takes the `D2-clean-windows` production checkpoint.
+- `d2p1_stage2.ps1` — the acceptance lifecycle, driven over Hyper-V PowerShell Direct, which
+  needs no guest network. It verifies the D2 hash **inside the guest**, then covers fresh
+  install, install path and single-AppId registration, Start Menu target, absence of any
+  Conda/Python/OpenModelica/R/rpy2 the installer might have brought, absence of PATH mutation,
+  `--version`/`--help`, shipped `pip`, PyFMI and FMPy simulations of the shipped FMU, D3
+  detection, **VM reboot and re-verification**, reinstall, upgrade from the labelled
+  lower-version fixture, uninstall after a second reboot, and byte-identical survival of a user
+  project and its `.pyxcybsim/` throughout. The Qt GUI check runs through a scheduled task
+  registered to run **interactively**, because PowerShell Direct sessions are not attached to a
+  desktop and a Qt window would have nowhere to appear; `QT_QPA_PLATFORM` is deliberately left
+  unset so the real `windows` platform plugin is exercised.
+- `RUN-D2P1.ps1` — runs both stages in order. All three scripts parse cleanly.
+
+The labelled `PyxCybSim-1.1.99-TEST-FIXTURE-DO-NOT-DISTRIBUTE.exe` was rebuilt from the accepted
+payload (same stable AppId, only version metadata differs) and is at `C:\d2fixture`.
+
+**The remaining boundary is elevation.** Every Hyper-V management cmdlet requires an
+administrator token; `Get-VMHost` from this session fails with *"You do not have the required
+permission"*. Consent was requested twice through `Start-Process -Verb RunAs` and both times
+Windows returned *"The operation was canceled by the user"* with no human input reaching the
+session — recorded as unanswered rather than refused. Diagnostics: `EnableLUA=1`,
+`ConsentPromptBehaviorAdmin=5`, `PromptOnSecureDesktop=1`, and the session **is** the interactive
+console session (session 1, console user `usuario`), so the prompt is being displayed and simply
+not answered. No further prompts were raised, because repeating them only repeats the dialog.
+
+Worth recording for future runs: the Hyper-V group **does** exist under its localized name
+**`BUILTIN\Administradores de Hyper-V`** (SID `S-1-5-32-578`); an earlier query missed it only
+because it used the English name. Membership in that group grants Hyper-V management **without**
+an elevated token, so adding the account to it once — and logging off and on so a new token
+carries the membership — would let this and every future acceptance run proceed unelevated.
+
+**Phase 4 status unchanged.** D1 ACCEPTED, D2-P0 PASS, D3 validated, D4a PASS on both D1 and D2
+including PKNCA. **D2-P1 remains the only outstanding gate**, now fully prepared and waiting
+only on an elevated run of `E:\D2P1\RUN-D2P1.ps1`.
+
+
 
 
 ---

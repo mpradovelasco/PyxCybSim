@@ -5,8 +5,11 @@
 preconditions; the licence, notices, packaging metadata and D3 detection refactor are done;
 the FMU payload was regenerated licence-clean from CybSim `4955da5`; the PyFMI/conda-forge
 portability spike passed; the D1 portable candidate was built, frozen and **D1 ACCEPTED** via
-a Windows Sandbox clean-host run (2026-09-20). What remains is **D2** (the Windows installer),
-not yet started. See §7 and the Phase 4 Execution Results in §6.
+a Windows Sandbox clean-host run (2026-09-20); the **D2 installer** is built and passes a
+Windows Sandbox install/upgrade/reinstall/uninstall acceptance (2026-09-21). Phase 4 remains
+open on two items: a **defect in the shipped D4a rpy2 instruction** (the embedded runtime has
+no `pip`, so the documented command cannot work), and the **Hyper-V D2-P1** acceptance. See §7
+and the Phase 4 Execution Results in §6.
 **Created:** 2026-09-14. **Amended:** 2026-09-15 (author decisions D1-D3; open-source
 distribution and licensing goal; phase re-sequencing). **Amended:** 2026-09-15 (author
 decisions D4a and D4b; unresolved items U1-U7 assigned and closed; licence enumeration
@@ -17,6 +20,9 @@ or their missing evidence named; §7/§8/§9 advanced to Phase 4 and Phase 4 mar
 **Amended:** 2026-09-20 (Phase 4 continuation: PyFMI/conda-forge portability spike passed; D1
 portable candidate built, corrected and frozen; **D1 ACCEPTED** via Windows Sandbox clean-host
 acceptance; Phase 4's remaining blocker is D2, not yet started).
+**Amended:** 2026-09-21 (Phase 4 continuation: D2 installer built with Inno Setup 6.7.3,
+payload-equivalent to the accepted D1, **D2-P0 Windows Sandbox acceptance PASS**; D4a
+rpy2 route defect found and reported; D2-P1 Hyper-V acceptance not performed).
 **Planning prompt:** `.github/prompts/action-plan-roadmap.prompt.md`.
 **Execution authority:** `.github/copilot-instructions.md`.
 
@@ -2077,8 +2083,9 @@ Phase 4 is **blocked on author decisions** — see §7 and the Phase 4 status li
 
 ### Phase 4 — Distribution: packaging, portable artifact, installer, and D3 runtime detection
 
-**Status:** `in progress — D1 accepted, D2 not started` (2026-09-20). See the Phase 4 Execution
-Results below and the D1 continuation entries for what is done and what remains.
+**Status:** `in progress — D1 accepted, D2 built and Sandbox-accepted, closure blocked`
+(2026-09-21). Blocked on the D4a rpy2 instruction defect and the Hyper-V D2-P1 acceptance.
+See the Phase 4 Execution Results below and the dated continuation entries.
 Its original preconditions were discharged by author decisions
 A1-A5 on 2026-09-19, recorded in §0 and §10 of
 `doc/pyxcybsim_licensing_and_distribution.md`: BSD-3-Clause for PyxCybSim; BSD-3-Clause for
@@ -2388,8 +2395,8 @@ approved, O2/O3/O4/O5/O8/O9 resolved).
 
 #### Phase 4 Execution Results — partial
 
-**Status:** `in progress — D1 accepted, D2 not started` (updated 2026-09-20; see the D1
-continuation entries below for the acceptance evidence)
+**Status:** `in progress — D1 accepted, D2 built and Sandbox-accepted, closure blocked`
+(updated 2026-09-21; see the dated continuation entries below for the evidence)
 **Date:** `2026-09-19` / `2026-09-20`
 **Execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`
 
@@ -3060,6 +3067,160 @@ VM was left registered. `Get-VM` is not even available on this host as a command
 the full Hyper-V VM-management stack was not engaged — only the lightweight Sandbox mechanism
 was, exactly as scoped for this task.
 
+#### Phase 4 continuation — D2 installer built and Sandbox-accepted; D4a defect blocks closure (2026-09-21)
+
+D2 is built, statically proven equivalent to the accepted D1 payload, and passes a full
+install/upgrade/reinstall/uninstall acceptance in Windows Sandbox. **Phase 4 is nevertheless
+NOT complete**, on two independent counts recorded below: a defect in the shipped D4a
+instructions, and the Hyper-V D2-P1 acceptance, which is not attempted here. `main` untouched.
+
+**Installer tool.** **Inno Setup 6.7.3**, the Phase-3-cleared choice (O8/U5), obtained from the
+official download page at `jrsoftware.org` and its signed GitHub release
+`is-6_7_3/innosetup-6.7.3.exe`: 10 592 232 bytes,
+`sha256 9C73C3BAE7ED48D44112A0F48E66742C00090BDB5BEF71D9D3C056C66E97B732`, Authenticode
+signature **Valid**, publisher **Pyrsys B.V.**, matching what the official page states.
+Installed per-user to `%LOCALAPPDATA%\Programs\Inno Setup 6`; the compiler reports
+`Inno Setup 6.7.3`. WiX, NSIS, MSIX and PyInstaller were not considered.
+
+**Licence re-verified, because the download page now reads differently.** That page says
+*"Using Inno Setup commercially? Please purchase a license."*, which appears to contradict
+Phase 3's finding of "custom permissive, commercial use express". The binding text was fetched
+for both current lines (`is-6_7_3` and `is-7_1_0`, byte-identical) and is **unchanged**:
+*"Permission is granted to anyone to use this software for any purpose, including commercial
+applications, and to alter and redistribute it"*, subject to four
+attribution/non-misrepresentation conditions that bind redistribution **of Inno Setup itself**,
+which PyxCybSim does not do. The page line is an appeal for support, not a licence condition;
+**Phase 3's determination stands**. The compiler additionally prints `Non-commercial use only`,
+its free-mode banner, which is accurate for this unfunded academic project.
+
+**D2 source.** `packaging/pyxcybsim_workbench.iss`. Stable `AppId`
+`{{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}` — frozen, and the single thing that makes a later
+installer replace this installation instead of creating a parallel one.
+`PrivilegesRequired=lowest` with `DefaultDirName={localappdata}\Programs\PyxCybSim Workbench`;
+`ChangesEnvironment=no`; no `[Registry]` section; payload copied with
+`ignoreversion recursesubdirs createallsubdirs`, so an upgrade cannot silently keep an older
+versioned DLL; `[UninstallDelete]` scoped to `{app}` and nothing else.
+
+**D2 candidate.**
+
+| | |
+|---|---|
+| Installer | `dist/candidates/PyxCybSim-1.2.0-installer-win64.exe` |
+| Size | 269 181 007 bytes (256.7 MB) |
+| SHA-256 | `F36FE8869A816DC64AF7FC369595BB5CD61D27A49D0236ED0524A60E2C0ED98C` |
+| Payload | the accepted D1 archive, `sha256 6bd0aac8…da759d`, verified before every use |
+| Source checkpoint | `04d4d99`, with this work committed on top |
+| Built with | Inno Setup 6.7.3, under `run_monitored.py`, exit 0 |
+
+Neither installer binary is committed; `dist/` is ignored.
+
+**The payload is never rebuilt.** The staging step verifies the accepted archive's SHA-256 and
+refuses to proceed on mismatch, then extracts it; no pip, Conda or `build_portable.py` runs. One
+practical constraint surfaced: staging under the repository path exceeded Windows' 260-character
+limit on a deeply nested PySide6 qml path and aborted the compile. Staging at `C:\d2s` brings the
+longest path to 187 characters and the per-user install target to about 226 — **worth knowing
+that a user with a very long profile name could still approach the limit.**
+
+**Static payload equivalence — PASS.** `packaging/verify_payload_equivalence.py` compares a tree
+against the accepted archive itself, checking the archive's own hash first so a tampered archive
+cannot redefine "accepted". Installer input tree: **15 508 of 15 508 files present and
+byte-identical, 0 extra**.
+
+**D2-P0 — Windows Sandbox acceptance: PASS.** Strict `.wsb`: networking, clipboard, audio, video
+and printer redirection disabled, `ProtectedClient` enabled, staging mapped **read-only**, and
+nothing from the checkout, `om_env` or Conda exposed. One empty writable folder is mapped purely
+so the disposable guest can hand back its evidence, as in the D1 gate. Verified clean first:
+`conda`, `python`, `pip`, `omc` and `Rscript` all absent, no `CONDA_*`.
+
+| Phase | Result |
+|---|---|
+| Install the test fixture 1.1.99 | exit 0; one installation, stable AppId, `DisplayVersion=1.1.99`, 15 510 files |
+| **Upgrade** to the real 1.2.0 over it | exit 0; still **exactly one** installation and one directory, `DisplayVersion=1.2.0`; user state intact |
+| **Reinstall** 1.2.0 over itself | exit 0; still exactly one installation; product still launches |
+| Installed-product acceptance | **PASS** — the same script D1 was accepted with: launcher `--version`/`--help` exit 0, Workbench on the real `platform='windows'`, PyFMI 2.22.0 and FMPy 0.3.20 each simulating the shipped FMU, OpenModelica and R correctly reported absent with remediation, every module inside the installation |
+| Installed payload equivalence | **PASS** — 0 real byte differences; the 971 differing files are all `__pycache__`, regenerated by CPython from sources that are themselves identical; extras exactly `unins000.exe` and `unins000.dat` |
+| Uninstall | exit 0; install directory removed, Start Menu shortcut **and group** removed, uninstall registration removed, no environment mutation |
+| **User state** | `C:\MyProjects\pbpk-study\.pyxcybsim\config.json` and `my_experiment.txt` **untouched, contents intact** |
+
+**The upgrade test is mechanics, not history.** No earlier D2 release exists, so a clearly
+labelled `PyxCybSim-1.1.99-TEST-FIXTURE-DO-NOT-DISTRIBUTE.exe` was built from the *same* accepted
+payload, differing only in version metadata and sharing the AppId. It validates that the
+installer replaces rather than duplicates an installation; it does **not** demonstrate migration
+from a real older PyxCybSim release, and it is not a release artifact.
+
+**D4a — the capability works; the shipped instruction does not. This blocks Phase 4.**
+Run in a networked Sandbox, with networking enabled only for this test, which is defined as
+installing R and then running the shipped command. R **4.6.1** installed from CRAN,
+91 749 976 bytes, Authenticode **Valid** (CN=Martyn Plummer).
+
+1. The installer shipped **no rpy2** — confirmed inside the installation directory.
+2. Before R: reported `no_r_runtime`. **PASS**
+3. After R, before the bridge: reported `r_runtime_without_rpy2`. **PASS** — the documented
+   normal state.
+4. The shipped command, run verbatim from `INSTALL-TOOLCHAINS.md`:
+   `"<installation>\python\python.exe" -m pip install rpy2`
+   → **`No module named pip`, exit 1. DEFECT.**
+5. With pip bootstrapped and rpy2 then installed into `app/`: reported `r_runtime_with_rpy2`,
+   and the bridge smoke **worked** — `rpy2 evaluated 1+1 in R = 2.0; R version 4.6.1`. **PASS**
+
+So the three D3 states, the detection contract and the bridge itself are all correct, and the
+licensing boundary holds: rpy2 arrives only by the user's own explicit action. What fails is the
+instruction. The artifact's embedded CPython ships **no `pip` and no `ensurepip`** — confirmed
+directly, and `python312.zip` contains neither — so the documented command cannot work as
+written. `app/` *is* on `sys.path`, so a package installed there is importable; the fix is small,
+and it is one of:
+
+- ship `pip` in the D1 payload (MIT, no licensing consequence), or
+- correct `INSTALL-TOOLCHAINS.md` to a bootstrap route that works without pip.
+
+**Either fix changes a file inside the accepted D1 payload**, so it changes D1's identity and
+requires re-accepting D1 and rebuilding D2. That is the author's call, and out of scope for a
+continuation instructed not to rebuild the accepted artifact. The canonical Phase 4 criterion —
+*"The documented post-installation command installs rpy2 into the artifact's own runtime and the
+R bridge then reports available"* — is therefore **not met**.
+
+**D2-P1 — persistent Hyper-V acceptance: NOT PERFORMED.** The Hyper-V platform is not installed
+on this host (`vmms.exe`, `vmconnect.exe` and the Hyper-V PowerShell module are all absent; only
+the shared components Windows Sandbox uses are present), and this session is not elevated.
+Enabling `Microsoft-Hyper-V-All` needs UAC consent **and a mandatory host reboot**, which this
+session cannot resume through. It was **deliberately not enabled**, for a reason beyond the
+reboot: the D4a defect above will change the D1 payload and therefore produce a new D2 candidate,
+so a Hyper-V acceptance run now would certify an artifact that is already superseded. Enabling
+Hyper-V costs a host reboot, and that reboot should be spent on the corrected candidate.
+
+**New installer-specific regression test.** `tests/test_d2_installer_contract.py` (10 tests)
+checks statically what the Sandbox run cannot check cheaply and what would otherwise regress
+silently: the frozen AppId, per-user defaults, the Start Menu target being the D1 launcher, no
+environment or registry mutation, every `[Files]` source coming from the verified payload
+directory, `ignoreversion` on the payload, no freeze tool or fused executable, no
+OpenModelica/R/rpy2, and an uninstall scope that never leaves `{app}`.
+
+**Two harness defects found and fixed while doing this** — neither in the product:
+
+- `clean_host_acceptance.py` step 10 reported `signature_bootstrap` as resolving outside the
+  artifact. shiboken6 executes that module **from memory** under a bare relative pseudo-filename,
+  which Python resolves against the current directory; the file never exists. The check now tests
+  containment first and existence only as a tiebreaker, and reports such in-memory modules
+  explicitly instead of failing on them. It had passed the D1 gate only because the working
+  directory happened to be inside the artifact. The substance of D1's isolation claim is
+  unaffected: that rests on the 250-module native-DLL sweep, which uses real loaded-module paths.
+- The acceptance run was writing PyFMI/FMPy result files into the installation, because it ran
+  with the install directory as its working directory, which then showed up as payload
+  divergence. It now runs from a scratch directory.
+
+**Final canonical Phase 4 regression.** `run_tests.py --scope sandbox`: **2221 passed, 1 skipped,
+35 deselected**, exit 0. `env_check.py`: exit 0. `check_notes_lifecycle.py`: exit 0.
+`install_editable.py --no-deps`: exit 0, with `core` resolving to the checkout.
+`pyxcybsim-workbench --version` and `--help`: exit 0. `preflight_runtime.py modelica fmu`:
+`FAILURES=0`. The full `install_editable.py` was **not** run: its `.[all]` target includes
+`pyfmi`, which has no installable PyPI distribution for Python 3.12 — the upstream gap already
+recorded in this phase — so the full form fails for a reason unrelated to project code.
+
+**Phase 4 status: still open.** D1 accepted; D2 built, statically equivalent and Sandbox-accepted
+through install, upgrade, reinstall and uninstall with user state preserved. Remaining before
+closure: **(1)** fix the D4a post-installation instruction or ship pip, then re-accept D1 and
+rebuild D2; **(2)** run D2-P1 on a clean Hyper-V Windows 11 VM against that corrected candidate.
+
 
 ---
 
@@ -3356,8 +3517,9 @@ entire content is a claim about delivered evidence.
 
 **Phase 4 — Distribution: packaging, portable artifact, installer, and D3 runtime detection**
 is **in progress**: the D1 portable candidate is built, frozen and **D1 ACCEPTED**
-(2026-09-20, Windows Sandbox clean-host acceptance). **D2 (the Windows installer) has not
-started.** See its Execution Results in §6.
+(2026-09-20, Windows Sandbox clean-host acceptance), and the **D2 installer** is built and
+**D2-P0 Sandbox-accepted** (2026-09-21). Closure is blocked on the D4a rpy2 instruction defect
+and the Hyper-V D2-P1 acceptance. See its Execution Results in §6.
 
 Implemented and validated: the licence and notices, packaging metadata, distribution
 documentation, and the whole D3 detection refactor (291 sandbox tests pass). The table below
@@ -3370,7 +3532,7 @@ deliberately deferred rather than blocking:
 |---|---|---|
 | 1 | Empirical wheel verification (tasks 4, 6, 7) | **Resolved.** Wheel built and inspected; package-data narrowed and verified against the built artifact |
 | 2 | **FMU payload** (task 3b) — the OpenModelica dev compiler emitted invalid C for this model | **Resolved.** Controlled A/B isolated the true fix (`-d=evaluateAllParameters` alone; the historical paired flag was inert); the licence-clean FMU was regenerated from CybSim `4955da5` |
-| 3 | D1 portable artifact and D2 installer (tasks 10, 11) | **D1 resolved and ACCEPTED** (2026-09-20, Windows Sandbox clean-host acceptance; conda-forge approved as the PyFMI build-time source). **D2/Inno Setup remains unstarted** — not attempted in any continuation to date |
+| 3 | D1 portable artifact and D2 installer (tasks 10, 11) | **D1 resolved and ACCEPTED** (2026-09-20). **D2 built with Inno Setup 6.7.3 and D2-P0 Sandbox-accepted** (2026-09-21): install, upgrade, reinstall and uninstall all pass with user state preserved. Closure still blocked on the D4a rpy2 instruction defect and the Hyper-V D2-P1 run |
 | 4 | `requirements.txt` regeneration (task 21) | **Still deferred, by design.** Regeneration fails because upstream `pyfmi` omits `numpy` from `build-system.requires`. The file stays a dated non-authoritative snapshot; a real fix needs an upstream change or a `[tool.uv.extra-build-dependencies]` override |
 
 Author decisions A1-A5 (2026-09-19) discharged Phase 4's original blocking preconditions and

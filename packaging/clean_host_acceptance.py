@@ -277,6 +277,7 @@ def _is_environment_path(path: Path) -> bool:
 
 def s10_runtime_paths() -> str:
     suspect = []
+    synthetic = []
     # Snapshot first: touching a lazily-imported module can add entries.
     for name, module in sorted(sys.modules.copy().items()):
         origin = getattr(getattr(module, "__spec__", None), "origin", None)
@@ -285,11 +286,30 @@ def s10_runtime_paths() -> str:
         path = Path(origin)
         if _is_environment_path(path):
             suspect.append(f"{name} -> {path} (environment path)")
-        elif not path.is_relative_to(ROOT) and not path.is_relative_to(Path(sys.prefix)):
-            suspect.append(f"{name} -> {path} (outside the artifact)")
+            continue
+        # Containment first, existence only as the tiebreaker. A stdlib module
+        # loaded out of python312.zip has an origin like
+        # "...\python\python312.zip\argparse.pyc", which is inside the artifact
+        # but is not a filesystem path, so an existence test alone would
+        # misreport all of them.
+        if path.is_relative_to(ROOT) or path.is_relative_to(Path(sys.prefix)):
+            continue
+        if not path.exists():
+            # Outside the artifact AND naming no actual file: nothing was read
+            # from that path, so it cannot be an external dependency. These are
+            # modules an extension executes from memory under a bare relative
+            # pseudo-filename, which Python resolves against the current
+            # directory. shiboken6 does exactly this for `signature_bootstrap`.
+            # Recorded rather than silently dropped.
+            synthetic.append(f"{name} -> {origin} (no such file; executed from memory)")
+            continue
+        suspect.append(f"{name} -> {path} (outside the artifact)")
     if suspect:
         raise AssertionError(f"{len(suspect)} modules resolved outside the artifact: {suspect[:8]}")
-    return f"all {len(sys.modules)} imported modules resolve inside {ROOT}"
+    detail = f"all {len(sys.modules)} imported modules resolve inside {ROOT}"
+    if synthetic:
+        detail += f"; {len(synthetic)} in-memory module(s) loaded from no file: {synthetic}"
+    return detail
 
 
 def main() -> int:

@@ -221,3 +221,69 @@ def test_documented_route_states_its_boundaries() -> None:
     assert "you do **not** need to install python" in lowered, (
         "the route must not imply a separate system Python is needed"
     )
+
+
+# ------------------------------------- detection vs. the in-process bridge
+
+
+def test_doc_distinguishes_detection_from_the_in_process_bridge() -> None:
+    """Detection and full rpy2/PKNCA execution have different requirements.
+
+    This is the defect the D4a Sandbox run actually found: `RSCRIPT` alone
+    reaches `r_runtime_with_rpy2` (a subprocess-based state check), but rpy2
+    embeds R in-process, and PKNCA -- a package with a compiled component --
+    then failed to load because the Windows loader could not find R's own
+    DLLs. The fix was documentation, not code, so a test has to hold the
+    wording in place or the same false equivalence can drift back in.
+    """
+    text = INSTALL_DOC.read_text(encoding="utf-8")
+    lowered = text.lower()
+    assert "different requirements on windows" in lowered or "differ" in lowered, (
+        "the doc must say detection and the in-process bridge are not the same requirement"
+    )
+    assert "rscript` alone does not provide this" in lowered or (
+        "rscript" in lowered and "does not provide this" in lowered
+    ), "the doc must say RSCRIPT is not sufficient for the in-process bridge"
+
+
+def test_doc_names_the_r_native_dll_directory_requirement() -> None:
+    text = INSTALL_DOC.read_text(encoding="utf-8")
+    assert r"bin\x64" in text, (
+        "the doc must name R's bin\\x64 directory as what the Windows loader needs on PATH"
+    )
+    assert "R_HOME" in text or "R installation" in text, (
+        "the doc must anchor bin\\x64 to the user's own R installation, not a fixed path"
+    )
+
+
+def test_doc_explains_the_observed_pkc_failure_mode() -> None:
+    """Ties the requirement to the actual symptom, not an abstract warning."""
+    text = INSTALL_DOC.read_text(encoding="utf-8")
+    lowered = text.lower()
+    assert "pknca" in lowered and "compiled" in lowered, (
+        "the doc must name PKNCA as the kind of package that needs the native DLLs visible"
+    )
+    assert "stats" in lowered and ("libs" in lowered or "dll" in lowered), (
+        "the doc must describe the observed failure (a stats DLL the loader could not find), "
+        "not just assert the requirement"
+    )
+
+
+def test_doc_keeps_rpy2_optional_and_not_shipped_alongside_the_new_wording() -> None:
+    """The DLL-visibility addition must not blur the D4a licensing boundary."""
+    text = INSTALL_DOC.read_text(encoding="utf-8")
+    lowered = text.lower()
+    assert "optional" in lowered
+    assert "gpl-2.0-or-later" in lowered
+    # Restates test_rpy2_is_not_in_the_shipped_bridge_set's guarantee in this
+    # test's own context, so a reader of the doc-fix tests sees it holds here too.
+    bridges = builder_constant("BRIDGES")
+    assert not [b for b in bridges if b.lower().startswith("rpy2")], bridges
+
+
+def test_accepted_rpy2_command_is_unchanged_by_the_doc_fix() -> None:
+    """The command itself was already correct; only the surrounding text changed."""
+    command = documented_rpy2_command(INSTALL_DOC.read_text(encoding="utf-8"))
+    assert command == (
+        '"<installation>\\python\\python.exe" -m pip install --target "<installation>\\app" rpy2'
+    ), command

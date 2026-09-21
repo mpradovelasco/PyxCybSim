@@ -52,6 +52,30 @@ install.packages("PKNCA")
 **3. R and rpy2 both present — full bridge.** Adding rpy2 is an **optional step you take
 yourself**, after installing R. PyxCybSim never downloads or installs it for you.
 
+Detection and the full in-process bridge have **different requirements on Windows**, and it is
+worth keeping the two separate:
+
+- **Detection** — whether PyxCybSim can *find* R and report it — needs only what state 1 above
+  already asked for: `Rscript` on your `PATH`, or `RSCRIPT` pointing at it. That is enough for
+  D3 availability reporting and for any subprocess-based probe.
+- **The in-process bridge (rpy2)** additionally needs R's **native DLLs** to be discoverable by
+  the Windows loader, because rpy2 embeds R inside PyxCybSim's own process rather than starting
+  a separate `Rscript`. `RSCRIPT` alone does not provide this: it tells PyxCybSim which
+  executable to run, not where R's shared libraries live. For that, put your R installation's
+  own `bin\x64` directory on `PATH` — normally
+
+  ```
+  <R_HOME>\bin\x64
+  ```
+
+  where `<R_HOME>` is wherever you installed R, for example `C:\Program Files\R\R-4.6.1`. A
+  standard R installation already has this directory; the requirement is that it be on `PATH`,
+  not merely that R be installed.
+
+  Without it, simple expressions can still evaluate correctly, because base R is already loaded
+  — but a package with a compiled component, such as **PKNCA**, fails to load with an error
+  naming a `.dll` under `library\stats\libs\x64` that the loader could not find.
+
 From a command prompt, with `<installation>` replaced by your installation directory —
 by default `%LOCALAPPDATA%\Programs\PyxCybSim Workbench`:
 

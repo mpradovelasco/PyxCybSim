@@ -33,6 +33,10 @@ only D2-P1 Hyper-V remains).
 distinguish R detection from the in-process rpy2/PKNCA bridge's native-DLL requirement;
 D1 and D2 rebuilt and **re-accepted** on the final documentation, **D4a PASS on both
 including PKNCA through the bridge**; only D2-P1 Hyper-V remains).
+**Amended:** 2026-09-21 (Phase 4 continuation: D2-P1 attempted; the Hyper-V platform is not
+installed on the host and enabling it needs UAC consent this unelevated session could not
+obtain, so D2-P1 is blocked on host elevation and Windows 11 media — no product change,
+candidates re-verified intact).
 **Planning prompt:** `.github/prompts/action-plan-roadmap.prompt.md`.
 **Execution authority:** `.github/copilot-instructions.md`.
 
@@ -3466,6 +3470,87 @@ that actually gets there.
 `PyxCybSim-1.2.0-installer-win64.exe` (`D741C9CE…`) are the candidates carried forward to
 **D2-P1 persistent Hyper-V acceptance**, which remains the only outstanding Phase 4 gate.
 Hyper-V was not enabled in this continuation. Phase 4 is **not** marked complete.
+
+#### Phase 4 continuation — D2-P1 blocked at an elevation boundary (2026-09-21)
+
+D2-P1 was attempted and stopped before it began, at a boundary one step earlier than the
+roadmap anticipated. Phase 4 is **not** marked complete, and nothing about the accepted
+artifacts changed. `main` untouched.
+
+**Host inspection.** Windows 11 Pro, build **10.0.26200**, `25H2`, x64. A hypervisor is already
+running (virtualization-based security active), so the hardware and firmware support is present.
+31.8 GB RAM (20.2 free), 24 logical CPUs, and 377.6 GB free on `C:` with 2.19 TB free on `E:` —
+comfortably enough for the bounded 4-vCPU / 8 GB / 80 GB VM the campaign calls for.
+
+**Hyper-V is not installed.** `vmms.exe` and `vmconnect.exe` are absent, the Hyper-V PowerShell
+module is absent, `Get-VM` does not exist, and the `vmms` service is not registered. Only the
+shared virtualization components that Windows Sandbox and WSL use (`vmwp.exe`, `vmcompute.exe`)
+are present, which is why the D1 and D2-P0 Sandbox campaigns worked without it. There are
+therefore no existing VMs or virtual switches to inventory.
+
+**The boundary is elevation, not the reboot.** Enabling `Microsoft-Hyper-V-All` requires an
+elevated process; this session runs unelevated, and the account is a member of Administrators,
+so the only route is a UAC consent prompt. One attempt was made, under the author's explicit
+authorization, running
+
+```
+Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-All -All -NoRestart
+```
+
+through `Start-Process -Verb RunAs`. Windows returned *"The operation was canceled by the
+user."* No human input reached this session, so the most likely explanation is simply that
+nobody was at the console to answer the prompt; it is **not** recorded as a refusal. The attempt
+was made once and not repeated, because retrying would only raise the same dialog again.
+
+**Nothing was left half-done.** Verified after the attempt: the elevated helper never ran and
+wrote no log; `vmms.exe` and `vmconnect.exe` are still absent; `Get-VM` is still unavailable; and
+the CBS `RebootPending` key is **absent**, so no restart is staged. The host is in exactly the
+state it was before.
+
+**The accepted candidates are intact**, re-hashed at this boundary:
+
+| | SHA-256 |
+|---|---|
+| `…-d1-candidate-7624e6447849.zip` | `F58868B51638B2F8B720002706717C4324398DEBF21DBF14645DBB481C78D3BE` |
+| `PyxCybSim-1.2.0-installer-win64.exe` | `D741C9CE428214A42B321D8AF2163F5292F11429EC5F8502CF52B7E00A103B58` |
+
+Both match the accepted values exactly. No rebuild was performed or needed.
+
+**Two things the next run needs, in order.**
+
+1. **Hyper-V, enabled and rebooted.** From an elevated PowerShell:
+
+   ```
+   Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V-All -All
+   ```
+
+   then restart the host. `-NoRestart` can be added to control when the restart happens. After
+   the restart, `Get-VM` should exist and the `vmms` service should be present.
+
+2. **Official Windows 11 installation media, which this host does not have.** A scan of the
+   local drives found no Windows ISO. This is the more awkward of the two: Microsoft's ISO
+   download links are generated per session and expire, and the Media Creation Tool is
+   interactive, so fetching media non-interactively is unreliable. Third-party download helpers
+   are excluded by this campaign's own constraints, as are third-party Windows images. The
+   practical route is for the author to download the ISO once from
+   <https://www.microsoft.com/software-download/windows11> and leave it on disk, at which point
+   the rest of D2-P1 is mechanical.
+
+**The upgrade fixture** used in D2-P0 step 8 was cleaned up with the other scratch directories.
+It is reproducible in about two minutes from the accepted payload, with the same stable AppId
+and only its version metadata changed:
+
+```
+ISCC.exe /DPayloadDir=<extracted D1> /DOutDir=<dir> /DAppVersion=1.1.99 ^
+         /DOutputBase=PyxCybSim-1.1.99-TEST-FIXTURE-DO-NOT-DISTRIBUTE ^
+         packaging\pyxcybsim_workbench.iss
+```
+
+**Phase 4 status unchanged.** D1 ACCEPTED, D2-P0 PASS, D3 validated, D4a PASS on both D1 and D2
+including PKNCA through the bridge. **D2-P1 persistent Hyper-V acceptance remains the only
+outstanding gate**, and it is now blocked on host elevation plus Windows 11 media rather than on
+anything about the product.
+
 
 
 ---

@@ -1,6 +1,0 @@
-mingw32-make: Entering directory 'C:/DESARR~1/Areas/PROYEC~2/SCISIM~1/PYXCYB~1/models/MODELS~1/fmu/Ryu2022'
-rm -f 992.fmutmp/sources/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod_init.xml
-cp -a "C:/Program Files/OpenModelica1.28.0-dev-64bit/share/omc/runtime/c/fmi/buildproject/"* 992.fmutmp/sources
-cp -a CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod_FMU.libs 992.fmutmp/sources/
-mingw32-make: Leaving directory 'C:/DESARR~1/Areas/PROYEC~2/SCISIM~1/PYXCYB~1/models/MODELS~1/fmu/Ryu2022'
-RESULT: 0 

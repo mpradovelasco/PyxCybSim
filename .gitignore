@@ -98,3 +98,10 @@ CLAUDE.local.md
 
 *_checkpoints/
 /experiments/VdStudy/.Rhistory
+
+# ========================================================
+# OpenModelica FMU build by-products (machine-specific, regenerated)
+# ========================================================
+
+models/models_mo/fmu/**/*.makefile
+models/models_mo/fmu/**/*.log

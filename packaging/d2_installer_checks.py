@@ -8,7 +8,9 @@ uninstall registration, and -- the part that matters most -- that it neither
 mutated the environment nor installed a Conda, Python, OpenModelica, R or rpy2
 runtime of its own.
 
-Run with any Python; it does not import the product. Two phases:
+Requires Python 3.9 or later (uses ``pathlib.Path.is_relative_to``); it does
+not import the product, so any such interpreter on the acceptance host will
+do. Two phases:
 
     python d2_installer_checks.py pre-uninstall  --install-dir <dir> --user-project <dir>
     python d2_installer_checks.py post-uninstall --install-dir <dir> --user-project <dir>

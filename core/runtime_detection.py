@@ -382,5 +382,17 @@ def detect_r_state() -> tuple[str, ToolchainStatus]:
 
     bridge = _summarize("rpy2", check_rpy2())
     if not bridge.available:
-        return R_STATE_RUNTIME_WITHOUT_BRIDGE, bridge
+        # `bridge` alone would report `available=False` with no trace of the R
+        # detection that just succeeded above -- internally inconsistent with a
+        # state whose name and docstring say "R present, rpy2 absent". Merge in
+        # the R evidence so `available` and `detail` both confirm R, while
+        # `remediation` still points at installing the optional bridge.
+        combined = ToolchainStatus(
+            name=R_TOOLCHAIN,
+            available=True,
+            detail=f"{r_status.detail}; rpy2: {bridge.detail}",
+            remediation=bridge.remediation,
+            checks=r_status.checks + bridge.checks,
+        )
+        return R_STATE_RUNTIME_WITHOUT_BRIDGE, combined
     return R_STATE_FULL, bridge

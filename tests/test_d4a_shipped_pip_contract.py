@@ -177,9 +177,26 @@ def test_builder_never_installs_rpy2() -> None:
 def test_installer_neither_bundles_nor_downloads_rpy2() -> None:
     iss = ISS.read_text(encoding="utf-8")
     assert "rpy2" not in iss.lower()
-    # Nothing may be fetched at install time at all.
-    for token in ("http://", "https://", "DownloadTemporaryFile", "idpAddFile"):
-        assert token not in iss or token in ("https://",) and "AppPublisherURL" in iss, token
+
+    # No known install-time download mechanism may appear anywhere in the
+    # script: nothing may be fetched at install time at all.
+    for token in ("http://", "DownloadTemporaryFile", "idpAddFile"):
+        assert token not in iss, f"prohibited download mechanism present: {token!r}"
+
+    # The only `https://` allowed is the single preprocessor constant that
+    # declares the static publisher URL. Every URL-bearing setting must
+    # reference that constant by macro rather than carry its own literal URL,
+    # so a second, unreviewed `https://` cannot slip in as a download source.
+    https_lines = [line for line in iss.splitlines() if "https://" in line]
+    assert len(https_lines) == 1 and re.match(r'\s*#define\s+AppURL\s+"https://', https_lines[0]), (
+        f"unexpected https:// occurrence(s), expected only the AppURL definition: {https_lines!r}"
+    )
+    for setting in ("AppPublisherURL", "AppSupportURL", "AppUpdatesURL"):
+        match = re.search(rf"^{setting}=(.+)$", iss, re.MULTILINE)
+        assert match, f"{setting} is not set"
+        assert match.group(1).strip() == "{#AppURL}", (
+            f"{setting} does not reference the AppURL macro: {match.group(1)!r}"
+        )
 
 
 # ----------------------------------------------- the documented command works

@@ -3915,6 +3915,159 @@ merged to `main`, no release was published, and Phase 5 was not started.
 
 ---
 
+#### Post-Phase 4 artifact reconciliation (2026-09-22)
+
+**Not a reopening of Phase 4.** The status above is unchanged: Phase 4 is complete, and Phase 5
+is next. This entry records a narrower, later event -- PR review on the integration pull request
+(`phase4-checkpoint-incomplete` -> `main`) found and fixed four genuine defects in code the D1/D2
+candidates above were built from, so those two candidates predate the final reviewed source and
+are superseded as distribution evidence by the reissue below. The historical acceptance record
+above is untouched; nothing here contradicts it.
+
+**Why reissue was required.** Six rounds of Copilot review on the integration PR, after the PR's
+own three requested fixes, surfaced four further defects, all now on `main` at `89f2e8a1`:
+
+- `packaging/build_portable.py` computed the embedded CPython runtime's SHA-256 but never checked
+  it against a pinned value -- an unverified download could have been vendored silently. Now
+  enforced, the same way the pip wheel already was.
+- `packaging/build_portable.py`'s `._pth` rewrite could place `import site` before `app/` was
+  added to `sys.path`, which risks `site`'s own `import sitecustomize` running too early to find
+  the generated `sitecustomize.py` -- and, with it, the native DLL directory registration the
+  comment beside that code says it exists to guarantee. The `._pth` produced by both D1 builds
+  below was checked by hand: `app/` precedes `import site` in each.
+- `core/runtime_detection.py`'s `detect_r_state()` returned the bridge-only `ToolchainStatus` for
+  both `R_STATE_RUNTIME_WITHOUT_BRIDGE` and `R_STATE_FULL`, losing the evidence that R itself was
+  detected and reporting `available=False` for a state whose own docstring calls it "the normal
+  out-of-the-box condition", not an error.
+- `core/models_mo/om_session.py`'s `export_fmu()` applied OMC compiler options via
+  `setCommandLineOptions` but never called `clearCommandLineOptions()` afterward, so flags from
+  one export could leak into whatever the same `OMSession` did next.
+
+None of these touch a model, an equation, a unit, or a scientific result; all four are
+packaging/detection plumbing. Confirmed via `git diff main..phase4-checkpoint-incomplete` at
+closure that no Phase 5 work, and nothing outside these four fixes, is present.
+
+**Source.** `post-phase4-artifact-reconciliation`, branched from `main` at
+`89f2e8a12949ca76847b9d12f15e0ab6c439ae93` (verified against `origin/main` before branching;
+working tree clean). The separate, unrelated `models/models_mo/fmu/Ryu2022/*_FMU.makefile`
+build-by-product cleanup flagged during PR review was still pending in its own session and is
+deliberately **not** mixed into this branch.
+
+**New D1 candidate — ACCEPTED.**
+
+| | |
+|---|---|
+| Archive | `dist/candidates/PyxCybSim-1.2.0-portable-win64-d1-candidate-89f2e8a12949.zip` |
+| Size | 383 577 686 bytes, 15 307 files |
+| SHA-256 | `1e5a3b6c7550268ee3e714c7252f396876f5f878e36b3f21f3addcc48af44d1b` |
+| Source commit | `89f2e8a12949ca76847b9d12f15e0ab6c439ae93`, tree clean |
+| Supersedes | `…-7624e6447849.zip` (`f58868b5…`), which predates the four fixes above |
+
+Built with the same canonical `packaging/build_portable.py`, from the same cached
+`python-3.12.7-embed-amd64.zip` (`sha256=0d57bb6c…bf44`, now checksum-enforced rather than merely
+recorded) and the same `pip-26.2.1` wheel. `python312._pth` verified by hand: `..\app` precedes
+`import site`.
+
+**Clean-host Windows Sandbox re-acceptance — PASS.** Same strict `.wsb` as the original D1 gate
+(networking, clipboard, audio, video, printer disabled; `ProtectedClient` enabled; staging
+read-only, one empty results folder read-write). Guest re-verified the archive hash, confirmed no
+conda/python/pip/omc/Rscript on the clean host (`errorlevel=9009`), then all ten canonical checks
+passed: launcher `--version`/`--help`, the Workbench opening on the real `platform='windows'` and
+closing, PyFMI 2.22.0 and FMPy 0.3.20 each simulating the shipped FMU, D3 correctly reporting
+OpenModelica and R absent, and every one of 1566 imported modules resolving inside the artifact.
+**`PORTABLE-P0 — PASS`. `D1 ACCEPTED`.**
+
+**New D2 candidate.**
+
+| | |
+|---|---|
+| Installer | `dist/candidates/PyxCybSim-1.2.0-installer-win64.exe` |
+| Size | 265 282 260 bytes |
+| SHA-256 | `5408c1758565f2ce29606b920fcfc47d5c1dfde698e36e44fee3c857e63619ea` |
+| D1 payload | `1e5a3b6c…44d1b`, hash-verified before staging |
+| Built with | Inno Setup 6.7.3, same stable AppId `{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}` |
+| Supersedes | the installer built from `7624e644…` (`D741C9CE…0A103B58`, recorded above) |
+
+Static payload equivalence before building: 15 307 of 15 307 files byte-identical, 0 extra.
+
+**D2-P0 — Windows Sandbox acceptance: PASS.** Same strict `.wsb` as before, plus the synthetic
+`PyxCybSim-1.1.99-TEST-FIXTURE-DO-NOT-DISTRIBUTE.exe` built from the same payload for upgrade
+mechanics. Install the 1.1.99 fixture, upgrade to the real 1.2.0, reinstall 1.2.0 over itself --
+each step exactly one registration, one directory, correct `DisplayVersion`. Installed-product
+acceptance PASS (same ten checks as D1). Installed payload equivalence PASS: 15 306 of 15 307
+files byte-identical, the remaining one a regenerable bytecode cache, extras limited to
+`unins000.exe`/`unins000.dat` and CPython's own runtime `__pycache__` (explicitly enumerated, not
+tolerated silently). Uninstall exit 0, full removal (the self-deleting uninstaller needed up to
+~110 s to remove its own `unins000.exe`, which is normal Inno behaviour, not a defect). User
+project and `.pyxcybsim/` untouched throughout.
+
+**D4a against the reissued D1 — PASS, in a networked Sandbox for this test only.** R **4.6.1**
+from CRAN (Authenticode Valid, CN=Martyn Plummer, same signer as before), installed to its
+default location; no PATH or `RSCRIPT` manipulation needed. `packaging/d4a_rpy2_route_check.py`
+at each stage:
+
+| Stage | State | `available` | Detail confirms |
+|---|---|---|---|
+| before R | `no_r_runtime` | `False` | -- |
+| after R | `r_runtime_without_rpy2` | **`True`** | `rscript=...R-4.6.1...`, `R_HOME`, `R_VERSION=4.6`, plus `rpy2: ModuleNotFoundError` |
+| after `pip install --target app rpy2` | `r_runtime_with_rpy2` | **`True`** | the same R evidence, plus `rpy2: importable` |
+
+Both `available=True` rows are the fix under test: before it, `detect_r_state()` returned the
+rpy2-only status for these two states, so `available` read `False` even with R fully detected.
+Bridge smoke: **`rpy2 evaluated 1+1 in R = 2.0; R version 4.6.1`**. No rpy2 found anywhere outside
+the artifact afterward.
+
+**D2-P1 — persistent Hyper-V acceptance: PASS.** The existing `PyxCybSim-D2-P1` VM and its
+`D2-clean-windows` checkpoint (created during Phase 4 closure) were reused: stage 1 restored the
+checkpoint in under a minute rather than reinstalling Windows, confirmed the clean baseline (no
+conda/python/pip/omc/Rscript, PyxCybSim absent), and preserved the checkpoint unchanged. Stage 2,
+against the new D2 SHA-256, verified inside the guest first:
+
+- fresh install, real reboot, and **persistence confirmed** across it (`cfgMatch=True
+  expMatch=True`);
+- reinstall -- exactly one registration, one directory, no duplicate Start Menu entries;
+- product checks after reinstall -- `--version`/`--help` exit 0, shipped pip 26.2.1, rpy2 absent,
+  PyFMI 15 points, FMPy 15 rows, D3 correctly reporting both toolchains absent;
+- upgrade from the refreshed 1.1.99 fixture to 1.2.0 -- same checks, all PASS, explicitly labelled
+  as synthetic upgrade mechanics, not historical migration;
+- uninstall, then a **second reboot** to expose delayed cleanup -- install directory, registration,
+  shortcut, group, processes and services all gone; no PATH/environment mutation; no Conda,
+  external Python, R or OpenModelica left behind; rpy2 count zero;
+- user project and `.pyxcybsim/` byte-identical through the entire lifecycle:
+  `cfg=BC17383E32F688524270380ECD4FCC879B75A3DD95264CC1C3748C3437BAAD74`,
+  `exp=FFEB8D6D7057B0341EBB44EFD8FEAEF245285FDF616CCD2F6239A2488BCD2E23` -- **the exact hashes
+  recorded for the original D2-P1 PASS above**, confirming the sentinel content and comparison
+  methodology are unchanged and the result is reproducible, not a fluke of a fresh fixture.
+
+**`D2-P1 — PASS`.**
+
+**Provenance chain.**
+
+```
+main @ 89f2e8a12949ca76847b9d12f15e0ab6c439ae93   (final PR-reviewed source)
+  -> D1 sha256 1e5a3b6c7550268ee3e714c7252f396876f5f878e36b3f21f3addcc48af44d1b   D1 ACCEPTED
+  -> D2 sha256 5408c1758565f2ce29606b920fcfc47d5c1dfde698e36e44fee3c857e63619ea   D2-P0 PASS
+  -> D4a PASS (both post-bridge states now report available=True, R evidence included)
+  -> D2-P1 PASS (persistent Hyper-V, full lifecycle, byte-identical user state)
+```
+
+**Superseded identities**, retained as historical evidence, not deleted:
+
+| | D1 (source `7624e644…`) | D2 (built from it) |
+|---|---|---|
+| SHA-256 | `f58868b51638b2f8b720002706717c4324398debf21dbf14645dbb481c78d3be` | `D741C9CE428214A42B321D8AF2163F5292F11429EC5F8502CF52B7E00A103B58` |
+
+**Final canonical regression on the reconciliation branch.** `run_tests.py --scope sandbox`:
+2247 passed, 1 skipped, 35 deselected, 0 failed. `env_check.py`: `REQUIRED_FAILURES=0`.
+`check_notes_lifecycle.py`: PASS.
+
+**Phase 4's completed status is unchanged by this entry.** The distribution candidates are
+reissued from the final PR-reviewed `main` and supersede the pre-review candidates recorded
+above; the acceptance methodology, the evidence schema and the conclusions are identical. **Phase
+5 remains next and was not started by this reconciliation.**
+
+---
+
 ### Phase 5 — Functional in-product help owned by the PyxCybSim repository
 
 **Objective.** Replace the book-derived help skeleton with functional, operational help that

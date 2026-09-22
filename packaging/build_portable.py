@@ -122,6 +122,25 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def rewrite_pth_lines(lines: list[str]) -> list[str]:
+    """Return the embeddable runtime's `._pth` lines with app/ on sys.path and
+    site enabled, `import site` placed strictly last.
+
+    A `._pth` file is executed line by line, so `import site` must come after
+    every sys.path entry it is meant to see -- otherwise site's own
+    `import sitecustomize` runs before app/ is on the path, fails to find it,
+    and native/ never gets registered as a DLL directory. Any existing site
+    directive is dropped and re-appended last, regardless of where the stock
+    file put it.
+    """
+
+    lines = [line for line in lines if line.strip() not in ("import site", "#import site")]
+    if "..\\app" not in lines:
+        lines.append("..\\app")
+    lines.append("import site")
+    return lines
+
+
 def fetch_runtime(cache: Path) -> tuple[Path, str]:
     cache.mkdir(parents=True, exist_ok=True)
     archive = cache / CPYTHON_URL.rsplit("/", 1)[-1]
@@ -353,18 +372,13 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
     # The embeddable runtime ships a `._pth` that pins sys.path and leaves
     # `import site` commented out. Two edits are needed: put the vendored app/
     # tree on the path, and enable site so the generated sitecustomize.py runs
-    # and registers native/ as a DLL directory. Rewrite the file line by line --
-    # a substring test for "import site" matches the commented line too, and
-    # silently does nothing.
+    # and registers native/ as a DLL directory. See rewrite_pth_lines() for why
+    # the ordering matters.
     for pth in (out_dir / "python").glob("python*._pth"):
         lines = [line.rstrip() for line in pth.read_text(encoding="utf-8").splitlines()]
-        lines = ["import site" if line.strip() == "#import site" else line for line in lines]
-        if "import site" not in lines:
-            lines.append("import site")
-        if "..\\app" not in lines:
-            lines.append("..\\app")
+        lines = rewrite_pth_lines(lines)
         pth.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        print(f"[portable] configured {pth.name}: app/ on sys.path, site enabled")
+        print(f"[portable] configured {pth.name}: app/ on sys.path, site enabled last")
 
     # Two pieces of setuptools state outlive a package-data change and quietly
     # undo it. `build/lib` is the staging tree, reused as-is. `*.egg-info` holds

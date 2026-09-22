@@ -3756,6 +3756,76 @@ including PKNCA. **D2-P1 remains the only outstanding gate**, now with a clean i
 standing ready and only the acceptance lifecycle left to run.
 
 
+
+#### Phase 4 continuation — D2-P1 lifecycle ran end to end; 7 assertion failures, all harness-side (2026-09-22)
+
+Stage 1 returned **ok** and **stage 2 ran the entire acceptance lifecycle for the first time**.
+It reported `D2-P1 -- FAIL (7)`. All seven failures trace to **two harness defects**, and **no
+product defect is evidenced**; both accepted candidates are untouched. D2-P1 is **not** classified
+as PASS, and Phase 4 is **not** complete.
+
+**Stage 1 is now sound.** The resume path detected the installed guest in **4 seconds**
+(`existing guest answered: READY`), skipped the 30-minute reinstall, and the checkpoint fallback
+behaved exactly as designed: production failed twice at 0x80042318, and `D2-clean-windows` was
+taken as a **Standard** checkpoint at 08:45:28.
+
+**What stage 2 proved (37 PASS).** The D2 installer's SHA-256 was recomputed **inside the guest**
+as `D741C9CE…0A103B58` — matching. Then, on a genuinely clean Windows 11 Pro 25H2: install exit 0;
+16 111 files at `%LOCALAPPDATA%\Programs\PyxCybSim Workbench`; exactly one registration
+(`PyxCybSim Workbench 1.2.0`); correct Start Menu target; no rpy2 shipped; no machine PATH
+mutation; no `.pyxcybsim` inside the installation. `--version` → `pyxcybsim-workbench 1.2.0`,
+`--help`, shipped `pip 26.2.1 (python 3.12)`, rpy2 absent, **PyFMI 15 points**, **FMPy 15 rows**,
+D3 detection correctly reporting absent toolchains, and the **Qt Workbench opening on the real
+`windows` platform** (`platform=windows visible=True closed=True`). Every one of those repeated
+identically after reboot, after reinstall, and after upgrade. Reinstall left exactly one
+installation and no duplicate shortcuts; the labelled 1.1.99 fixture installed and upgraded to
+1.2.0 leaving one registration; uninstall removed the directory, shortcuts, group, processes,
+services and all PATH entries, with no rpy2 anywhere.
+
+**Failure cause 1 — the Windows Store `python.exe` alias (2 failures).** The assertions
+`no Conda/Python/OpenModelica/R on PATH` and `D2 installed no Conda/Python/R/OpenModelica` both
+failed on `python=C:\Users\d2p1\AppData\Local\Microsoft\WindowsApps\python.exe`. That is the stock
+Windows 11 **app execution alias** — a zero-byte reparse point that opens the Microsoft Store —
+and `%LOCALAPPDATA%\Microsoft\WindowsApps` is on the default user PATH
+(`UserPathVar : C:\Users\d2p1\AppData\Local\Microsoft\WindowsApps;`). Decisively, **it is present
+in this guest's own clean baseline, recorded at 08:43:23, before the installer ever ran**. It is
+not something D2 installed. The check was simply wrong. It now classifies such a path as
+`<store-alias>` only after positively confirming zero length and the reparse-point attribute, and
+logs that evidence, so a real Python living in that folder would still fail the assertion.
+
+**Failure cause 2 — the harness reset the VM instead of rebooting it (5 failures).** Both reboots
+used `Restart-VM -Force`, which resets the VM rather than shutting the guest down. The persistence
+reboot was issued **about six seconds after** the sentinel files were written
+(`.pyxcybsim/config.json` and `my_experiment.txt` hashed successfully at 08:49:13; guest
+`LastBootUpTime 08:49:19`). Those files never appear again — and at the end the final sweep
+reports `ProjCfg`/`ProjExp` **empty**, i.e. the paths do not exist rather than differing. The same
+mechanism explains `uninstall registration removed: gone=False`: the uninstaller's deletion of its
+`HKCU` key lives in `NTUSER.DAT`, which is flushed lazily, and the second `Restart-VM -Force`
+followed the uninstall closely. The installed product survived both resets because its 16 111
+files had been written minutes earlier and long since flushed.
+
+This is testing whether the product survives having the power cut mid-write, which is not the
+D2-P1 criterion. A real user reboots from the Start menu. Both reboots are now a genuine clean
+shutdown — an explicit `Write-VolumeCache C`, then `Stop-VM -Force` (graceful through integration
+services; **`-TurnOff` is deliberately not used**), then `Start-VM` and `Wait-VM -For Heartbeat`.
+A cold clean boot is also a stronger persistence test than the warm restart it replaces.
+
+Instrumentation was thin enough that a missing file and a changed file looked identical, so the
+user-state assertion now logs `cfgExists`/`expExists` separately from the hash comparison, and the
+project tree is listed on disk immediately after creation, before any reboot.
+
+**Stage 1 made repeatable.** Stage 2 runs a whole install/reinstall/upgrade/uninstall lifecycle,
+so a second stage 2 must not start from the wreckage of the first. Stage 1 now **restores**
+`D2-clean-windows` when it exists and preserves it, instead of re-checkpointing whatever is
+currently on the disk. Without this the next run would have checkpointed the post-uninstall guest
+as the "clean baseline". Backups kept: `d2p1_stage1_v3.ps1.bak`, `d2p1_stage2_v1_failed.ps1.bak`,
+`stage1_v3_ok.log`, `stage2_v1_failed.log`. All three scripts parse clean.
+
+**Phase 4 status unchanged.** D1 ACCEPTED, D2-P0 PASS, D3 validated, D4a PASS on both D1 and D2
+including PKNCA. **D2-P1 remains the only outstanding gate.** The lifecycle now needs one clean
+re-run from the restored baseline before D2-P1 can be classified either way.
+
+
 ---
 
 ### Phase 5 — Functional in-product help owned by the PyxCybSim repository

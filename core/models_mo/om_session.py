@@ -368,6 +368,13 @@ class OMSessionController:
         if old_cwd_result.parsed_value:
             old_cwd = str(old_cwd_result.parsed_value).strip().strip('"')
             self.send(f"OpenModelica.Scripting.cd({quote_om_string(old_cwd)})")
+        if applied_options:
+            # setCommandLineOptions is cumulative and has no per-call scope, so
+            # anything applied above would otherwise leak into whatever this
+            # OMSession does next -- another export, a simulation, a later
+            # request with no compiler_options of its own. Reset to defaults
+            # the same way the working directory is restored above.
+            self.send("OpenModelica.Scripting.clearCommandLineOptions()")
 
         returned_path = self._returned_fmu_path(command_result.raw_response, out_dir)
         produced_path = returned_path or expected_path

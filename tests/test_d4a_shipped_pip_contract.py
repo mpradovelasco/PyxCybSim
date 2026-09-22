@@ -288,7 +288,7 @@ def test_doc_names_the_r_native_dll_directory_requirement() -> None:
     )
 
 
-def test_doc_explains_the_observed_pkc_failure_mode() -> None:
+def test_doc_explains_the_observed_pknca_failure_mode() -> None:
     """Ties the requirement to the actual symptom, not an abstract warning."""
     text = INSTALL_DOC.read_text(encoding="utf-8")
     lowered = text.lower()

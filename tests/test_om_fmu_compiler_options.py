@@ -118,6 +118,40 @@ def test_multiple_options_are_applied_in_order(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------
+# Options must not leak into whatever this OMSession does next
+# --------------------------------------------------------------------------
+
+
+def test_applied_options_are_cleared_after_the_build(tmp_path: Path) -> None:
+    """setCommandLineOptions is cumulative and session-scoped, not per-call.
+
+    Left set, a compiler option from one export would silently apply to
+    the next operation on the same OMSession -- another export, a
+    simulation, or a later request that asked for no options at all.
+    """
+
+    omc = FakeOMC(produce=tmp_path / "A_B_C.fmu")
+
+    OMSessionController(omc).export_fmu(
+        _request(tmp_path, compiler_options=("-d=evaluateAllParameters",))
+    )
+
+    build_index = next(i for i, e in enumerate(omc.sent) if "buildModelFMU" in e)
+    clear_index = next(i for i, e in enumerate(omc.sent) if "clearCommandLineOptions" in e)
+    assert build_index < clear_index
+
+
+def test_nothing_is_cleared_when_no_options_were_requested(tmp_path: Path) -> None:
+    """Default behavior must stay inert: no extra round trip when unused."""
+
+    omc = FakeOMC(produce=tmp_path / "A_B_C.fmu")
+
+    OMSessionController(omc).export_fmu(_request(tmp_path))
+
+    assert not any("clearCommandLineOptions" in e for e in omc.sent)
+
+
+# --------------------------------------------------------------------------
 # Applied options are reported for provenance
 # --------------------------------------------------------------------------
 

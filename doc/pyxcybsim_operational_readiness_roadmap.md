@@ -3691,6 +3691,71 @@ including PKNCA. **D2-P1 remains the only outstanding gate**, now diagnosed, fix
 only on an elevated run of `E:\D2P1\RUN-D2P1.ps1`.
 
 
+
+#### Phase 4 continuation — D2-P1 guest installed and clean; stage 1 now blocked only on the checkpoint (2026-09-22)
+
+The v2 fix worked. **A clean Windows 11 Pro 25H2 guest now exists, is reachable, and its baseline
+is verified clean.** Stage 1 nonetheless reported `failed`, for one narrow reason at the very last
+step, so stage 2 has still not run and D2-P1 remains open. **No product defect is implicated.**
+
+**The v1 diagnosis is confirmed visually, not just inferred.** Before rebuilding, v2 captured the
+screen of the still-running v1 VM — 8 h 20 m of uptime — at
+`E:\D2P1\screens\20260922-073834-previous-run.png`. It shows **Microsoft Hyper-V UEFI, "Virtual
+Machine Boot Summary": `SCSI DVD (0,1) The boot loader failed`, `SCSI Disk (0,0) The boot loader
+did not load an operating system`, "No operating system was loaded."** Exactly the fall-through
+predicted from the 4 MB VHDX.
+
+**The keypress fix worked immediately.** Keyboard device `Msvm_Keyboard`; 58 keypresses sent, 0
+failed; the VHDX passed 68 MB **24 seconds** after the VM started, so keypresses stopped on their
+own growth check. 1 284 MB by the end of the boot window, 3 076 MB at the first probe, 13 380 MB
+at ten minutes, 16 548 MB at eighteen. `20260922-075826-setup-probe21.png` shows genuine
+unattended Windows Setup at **"Installing 42%"**. The DISM fallback was never needed.
+
+**The guest is genuinely clean** — collected over PowerShell Direct at 08:12:
+
+| | |
+|---|---|
+| OS | Microsoft Windows 11 Pro, 10.0.26200, build 26200, **DisplayVersion 25H2**, 64-bit |
+| `conda` / `python` / `pip` / `omc` / `Rscript` | all `<absent>` |
+| PyxCybSim installed | False |
+| Conda dirs / Python dirs / R dir / OpenModelica dirs / rpy2 | none, none, False, 0, 0 |
+
+**The one failure: the production checkpoint.** `Checkpoint-VM` failed with the guest VSS
+integration component returning **`0x80042318`**. Hyper-V's own text in that error says to use a
+standard checkpoint instead. A guest that has only just finished its first boot is still settling,
+and VSS is frequently not yet serviceable. This is a harness problem, not a product one.
+
+**Fixes applied** (`d2p1_stage1.ps1` v3; v2 kept as `d2p1_stage1_v2.ps1.bak`, its log as
+`stage1_v2_checkpoint_failed.log`; parses clean):
+
+1. **Checkpoint fallback.** Production is attempted twice with a 120 s pause for guest VSS to come
+   up, then a **standard** checkpoint is taken as the fallback, exactly as Hyper-V advises. Which
+   kind was taken is recorded in the log. Stage 2 does not consume the checkpoint — it is
+   evidence preservation only — so a standard checkpoint fully satisfies the requirement.
+2. **Resume instead of reinstall.** Installing Windows costs ~30 minutes of an elevated run.
+   Stage 1 now probes an existing VM first and, if the guest answers `READY` over PowerShell
+   Direct, **skips the whole create-and-install block** and goes straight to baseline and
+   checkpoint. Anything less than `READY` is still rebuilt from scratch. The guest is confirmed
+   live — its VHDX was being written seconds before this entry was made — so the next elevated run
+   reaches stage 2 in about three minutes rather than forty.
+
+**Stage 2 prerequisites re-verified on the host.** The D2 installer is unchanged at
+`D741C9CE428214A42B321D8AF2163F5292F11429EC5F8502CF52B7E00A103B58`, and the labelled fixture
+`PyxCybSim-1.1.99-TEST-FIXTURE-DO-NOT-DISTRIBUTE.exe` is present
+(`FF7118E3E03997C53C1FF60E96DF1FC13F3C57484869B7DA19922B9F943E25B7`).
+
+**Noted, not blocking.** The guest's computer name came out as `PYXCYBS-KJEDJTN` rather than the
+`D2P1-TEST` in the answer file — Windows 11 25H2 appears to ignore `<ComputerName>` in the
+`oobeSystem` pass. Nothing in the D2-P1 criteria depends on the machine name. Also, the baseline's
+`where_R` row logged empty rather than `<absent>`; every other R signal (`Rscript` absent,
+`C:\Program Files\R` absent) says R is not installed, and stage 2 re-checks foreign runtimes
+independently.
+
+**Phase 4 status unchanged.** D1 ACCEPTED, D2-P0 PASS, D3 validated, D4a PASS on both D1 and D2
+including PKNCA. **D2-P1 remains the only outstanding gate**, now with a clean installed guest
+standing ready and only the acceptance lifecycle left to run.
+
+
 ---
 
 ### Phase 5 — Functional in-product help owned by the PyxCybSim repository

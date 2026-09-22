@@ -1,0 +1,170 @@
+# Third-party notices
+
+PyxCybSim itself is licensed BSD-3-Clause; see [`LICENSE`](LICENSE). This file records the
+third-party components distributed **with** PyxCybSim and the notices their terms require.
+
+The determinations behind it, with their evidence, are in
+[`doc/pyxcybsim_licensing_and_distribution.md`](doc/pyxcybsim_licensing_and_distribution.md).
+That document is an engineering assessment, not legal advice.
+
+---
+
+## 1. What is *not* shipped
+
+Two categories are deliberately excluded, so nothing below grants rights over them:
+
+- **External toolchains.** The **OpenModelica toolchain** and the **R runtime with its R-side
+  packages** are not bundled, not vendored, and not installed by the installer. The user
+  installs them independently; see `INSTALL-TOOLCHAINS.md`. PyxCybSim detects them at runtime
+  and degrades clearly when they are absent.
+- **rpy2.** The in-process R bridge is **GPL-2.0-or-later** and is **not part of this
+  product**. It is offered as an optional post-installation component the user may add to this
+  installation's own Python runtime. Installing it creates a combined work on the user's
+  machine, outside this distribution, and is not covered by PyxCybSim's licence grant. The
+  installer never installs it automatically, and neither artifact downloads it. The product
+  ships `pip` (§3) so that a user *can* run that installation themselves; shipping the tool is
+  not shipping rpy2, and the distinction is the whole point of the boundary.
+
+## 2. Components under copyleft or reciprocal terms
+
+These require more than attribution and are called out individually.
+
+### Qt for Python — PySide6, PySide6-Essentials, PySide6-Addons, shiboken6
+
+Upstream offers these under `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`, at the
+recipient's choice, plus a separate commercial Qt option. **PyxCybSim elects LGPL-3.0-only.**
+
+To honour that election, the distribution ships Qt and PySide6 as **discrete, user-replaceable
+files** — never fused into a single-file binary. Instructions for substituting your own build
+are in `REPLACING-QT.md`.
+
+Copyright © The Qt Company Ltd and the Qt for Python contributors.
+
+### PyFMI — LGPL-3.0-only
+
+PyFMI is retained as an alternative/future FMI backend. It ships as a **discrete, identifiable
+and replaceable** component under the same replaceability handling as Qt, and may be
+substituted or removed without rebuilding PyxCybSim.
+
+**FMPy is the primary FMI backend currently used by PyxCybSim.**
+
+Copyright © Modelon AB and the PyFMI contributors.
+
+PyFMI is vendored as **PyFMI 2.22.0**, build `np2py312hb91199c_0`, obtained from the
+**conda-forge** channel (`win-64`) as a build-time binary source. PyPI carries no Python 3.12
+wheel for PyFMI, so conda-forge is the only source of a working Windows/3.12 binary. Conda
+itself is **not** part of the artifact and is **not** required to run it: the packages'
+contents are extracted into the portable layout, and no `conda.exe`, `condabin`, activation
+script or environment metadata is shipped. Exact package, build, channel URL and SHA-256 for
+every vendored component are recorded in the artifact's `VENDOR-PROVENANCE.json`.
+
+### Assimulo — LGPL-3.0-only
+
+Assimulo is PyFMI's ODE/DAE solver layer and is shipped with it, as **Assimulo 3.8.0** from
+conda-forge. It is subject to the same discrete, identifiable and replaceable handling as
+PyFMI and Qt.
+
+Copyright © the Assimulo contributors.
+
+### SUNDIALS, FMI Library and the retained SuiteSparse components
+
+PyFMI's native closure carries **SUNDIALS 7.8.0** and **FMI Library 3.0.4**, both
+BSD-3-Clause, together with SuiteSparse components under **LGPL-2.1-or-later**
+(`libbtf`, `libklu`, `libcxsparse`, `libldl`) and **LGPL-2.0-or-later** (`libspex`), plus
+**MPFR** (LGPL-3.0-only) and **GMP** (offered as GPL-2.0-or-later *or* LGPL-3.0-or-later —
+**PyxCybSim elects LGPL-3.0-or-later**). The GCC runtime libraries are GPL-3.0-only **WITH
+GCC-exception-3.1**, whose exception permits their use here. All of these ship as separate,
+replaceable dynamic libraries.
+
+**Strictly GPL components are excluded from the artifact.** The SuiteSparse libraries
+`libumfpack`, `libspqr`, `librbio` (GPL-2.0-or-later), `libparu` (GPL-3.0-or-later) and
+`libcholmod` (a conjunction including GPL-2.0-or-later) are present in the conda-forge
+environment but are **not** vendored. GPL components are excluded to preserve PyxCybSim's
+intended permissive distribution boundary and avoid introducing strong-copyleft obligations
+into the shipped artifact. Their exclusion has also been empirically validated as functionally
+safe for the tested PyFMI execution paths: with those libraries absent, PyFMI loads, and an FMU
+simulates on both the dense and the sparse CVode linear-solver paths.
+
+## 3. Components under permissive terms
+
+### OMPython
+
+OMPython is offered under the recipient's choice of **BSD New (BSD-3-Clause)**, GPL v3, or the
+OSMC Public License (OSMC-PL) 1.2. **PyxCybSim elects BSD-3-Clause.**
+
+Copyright © 1998-present, Open Source Modelica Consortium (OSMC), c/o Linköpings universitet,
+Department of Computer and Information Science, SE-58183 Linköping, Sweden.
+
+### FMPy — BSD-2-Clause
+
+Copyright © Dassault Systèmes and the FMPy contributors.
+
+FMPy ships as **exactly 0.3.20**, which is a compatibility constraint rather than a licensing
+one: **FMPy 0.3.20 is the currently supported shipped version because it has passed the
+PyFMI/FMPy same-process coexistence matrix. Raising this pin requires repeating that matrix,
+not merely an import test.** FMPy and PyFMI each carry their own SUNDIALS build, and from
+FMPy 0.3.32 the two are confused for each other inside one process.
+
+### Scientific and runtime base dependencies
+
+The base install comprises components under MIT, BSD, Apache-2.0 and PSF-family terms:
+NumPy, SciPy, pandas, Matplotlib, Pint, SymPy, joblib, threadpoolctl, Rich, Pydantic and their
+transitive dependencies. Each retains its own copyright notice and licence text within its
+installed distribution metadata, which ships with the artifact.
+
+Among these, **pywin32** is called out because it is a sizeable native component rather than a
+pure-Python one: it is a declared Windows dependency of FMPy and is distributed under the
+**Python Software Foundation License**. Copyright © Mark Hammond and contributors.
+
+### pip — MIT
+
+The distributed artifacts carry **pip 26.2.1**, shipped as a *distribution utility* rather than
+as something PyxCybSim imports. The embedded CPython provides neither `pip` nor `ensurepip`, so
+without it the optional-component instruction in `INSTALL-TOOLCHAINS.md` could not be carried
+out at all. Copyright © 2008-present, The pip developers.
+
+Its presence changes no licence position: pip is MIT, and it is a tool the user may choose to
+run. In particular **it is not a route by which this product ships rpy2** — see §1. Nothing in
+the product invokes pip, and neither artifact downloads or installs anything at install time.
+
+### Embedded Python runtime
+
+The portable and installed artifacts carry a CPython runtime under the **Python Software
+Foundation License (`Python-2.0`)**. Copyright © Python Software Foundation.
+
+---
+
+## 4. FMU payloads
+
+FMU payloads distributed with PyxCybSim are compiled artifacts that embed code from three
+sources. All three are permissively licensed, and each is represented here.
+
+| Embedded component | Terms | Notice |
+|---|---|---|
+| **CybSim Modelica model sources** | **BSD-3-Clause** | Copyright © 2022-2026, Manuel Prado-Velasco |
+| **OpenModelica Run-Time System** (generated C and linked runtime) | Offered as **BSD New** / AGPL-3 / OSMC-PL 1.8, at the recipient's choice. **PyxCybSim elects BSD New (BSD-3-Clause).** | Copyright © 1998-present, Open Source Modelica Consortium (OSMC) |
+| **`libwinpthread-1.dll`** (MinGW-w64 winpthreads) | **MIT** for the mingw-w64 portion; **BSD-3-Clause** for the Lockless Inc. derived portion | Copyright © 2011 mingw-w64 project; Copyright © 2010 Lockless Inc. |
+
+> **Provenance requirement.** A distributed FMU must be built from a CybSim revision that
+> carries the express BSD-3-Clause grant — that is, `mpradovelasco/CybSim` `workingMPV`
+> commit `4955da5` or later. The grant is **not retroactive**: an FMU built before it existed
+> is not cleared by it. Each shipped payload records its source revision in a `PROVENANCE.md`
+> beside it.
+
+---
+
+## 5. Project-owned assets
+
+The splash image, the application icon, and the `dark` and `light` themes under
+`gui/pyxcybsim_workbench/resources/` are original assets of this project, owned by the author
+and licensed with PyxCybSim under BSD-3-Clause. They are not third-party material and require
+no separate notice; they are listed here so their status is not left ambiguous.
+
+---
+
+## 6. Components not shipped, listed for completeness
+
+The `jupyter` and `llm` optional extras are not bundled in any distributed artifact. Were they
+ever bundled, `certifi`, `orjson` and `tqdm` carry MPL-2.0 terms requiring notice retention and
+source availability for modified MPL files, and `filelock` is an Unlicense public-domain
+dedication. They are recorded here so a future packaging change does not miss them.

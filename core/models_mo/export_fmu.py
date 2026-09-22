@@ -57,7 +57,7 @@ import argparse
 import os
 import re
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Optional, Sequence
 
 from core.models_mo.config import cybsim_root, fmu_output_root
 from core.models_mo.om_session import (
@@ -132,8 +132,17 @@ def export_fmu(
     version: str = "2.0",
     suffix: Optional[str] = None,
     clean: bool = False,
+    compiler_options: Sequence[str] = (),
 ) -> Path:
-    """Export `model` to an FMU file and return the resulting path."""
+    """Export `model` to an FMU file and return the resulting path.
+
+    `compiler_options` are OpenModelica command-line options applied through
+    `setCommandLineOptions` immediately before the build, in order. The default
+    is empty, so the compiler's own defaults apply and behavior is unchanged
+    unless a caller asks for something specific. No option is hardcoded: which
+    options a given model needs is a property of that model and the installed
+    compiler, not of this function.
+    """
     request = OMFMUExportRequest(
         model=model,
         out_dir=out_dir,
@@ -142,6 +151,7 @@ def export_fmu(
         suffix=suffix,
         clean=clean,
         require_output_exists=True,
+        compiler_options=tuple(compiler_options),
     )
     result = OMSessionController(omc).export_fmu(request)
     if not result.ok or result.produced_path is None:
@@ -193,6 +203,18 @@ def main() -> int:
     parser.add_argument("--version", default=os.environ.get("FMU_VERSION", "2.0"))
     parser.add_argument("--suffix", default=os.environ.get("FMU_SUFFIX", ""))
     parser.add_argument("--clean", action="store_true", help="Delete existing FMU before export.")
+    parser.add_argument(
+        "--omc-flag",
+        action="append",
+        default=[],
+        metavar="OPTION",
+        help=(
+            "OpenModelica command-line option applied via setCommandLineOptions before the "
+            "build, e.g. --omc-flag=-d=evaluateAllParameters. Repeatable. Omitted by default, "
+            "so the compiler's own defaults apply. Record any option used in the artifact's "
+            "provenance."
+        ),
+    )
 
     args = parser.parse_args()
 
@@ -234,8 +256,11 @@ def main() -> int:
         version=args.version,
         suffix=suffix,
         clean=args.clean,
+        compiler_options=tuple(args.omc_flag or ()),
     )
     print(f"FMU exported: {fmu_path}")
+    if args.omc_flag:
+        print(f"OMC compiler options applied: {' '.join(args.omc_flag)}")
     return 0
 
 

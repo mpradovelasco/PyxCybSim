@@ -11,6 +11,25 @@ def find_project_root(start: Path | None = None) -> Path:
             return parent
     raise RuntimeError("pyproject.toml not found; cannot determine project root.")
 
-PROJECT_ROOT = find_project_root()
+
+def _installed_root() -> Path:
+    """Where the package sits when there is no source checkout above it.
+
+    `core/config/paths.py` -> the directory holding `core/`. In a checkout that
+    is the repository root, the same answer `find_project_root` gives; in a
+    deployed artifact it is the directory the packages were installed into.
+    """
+    return Path(__file__).resolve().parents[2]
+
+
+try:
+    PROJECT_ROOT = find_project_root()
+except RuntimeError:
+    # A distributed artifact ships no pyproject.toml, so the ancestor walk finds
+    # nothing. Raising here would be an import-time failure of every module that
+    # touches this one, which is how the portable Workbench failed to start once
+    # it was copied outside the checkout. Degrade to the installed layout
+    # instead: callers that need a real project use the explicit --project-root.
+    PROJECT_ROOT = _installed_root()
 DATA_DIR = PROJECT_ROOT / "data"
 CYBSIM_DIR = PROJECT_ROOT / "CybSim"

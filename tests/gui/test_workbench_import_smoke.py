@@ -637,6 +637,75 @@ def test_main_window_uses_stable_splitter_layout_and_floating_tools(
         window.close()
 
 
+def test_project_declares_bsd_3_clause_licence_metadata() -> None:
+    """Phase 4 / author decision A1: the project carries an express licence."""
+
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    project = data["project"]
+
+    assert project["license"] == "BSD-3-Clause"
+    assert "LICENSE" in project["license-files"]
+    assert (ROOT / "LICENSE").is_file()
+    assert "BSD 3-Clause" in (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert project["authors"]
+
+
+def test_gui_resources_are_declared_as_package_data() -> None:
+    """include-package-data alone is not a durable guarantee without MANIFEST.in."""
+
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    package_data = data["tool"]["setuptools"]["package-data"]
+
+    gui_patterns = package_data["gui.pyxcybsim_workbench"]
+    assert any("resources/styles" in p for p in gui_patterns)
+    assert any("resources/splash" in p for p in gui_patterns)
+    assert any(p.endswith(".ico") for p in gui_patterns)
+
+
+def test_third_party_notices_cover_the_shipped_non_permissive_components() -> None:
+    """Qt, PyFMI and the OMPython election must each be represented."""
+
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+
+    assert "PySide6" in notices
+    assert "LGPL-3.0-only" in notices
+    assert "PyFMI" in notices
+    assert "OMPython" in notices
+    assert "BSD-3-Clause" in notices
+    # rpy2 is NOT shipped (D4a); the notice must say so rather than omit it.
+    assert "rpy2" in notices
+
+
+def test_main_window_startup_runs_no_external_runtime_probe(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The startup contract forbids subprocess probes inside create_main_window.
+
+    Detection probes shell out (`omc --version`, `Rscript`), so they must be
+    lazy. This fails loudly if any of them is ever wired into startup.
+    """
+
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from core import runtime_detection
+
+    def _fail(*_args: object, **_kwargs: object):  # pragma: no cover
+        raise AssertionError("an external-runtime probe ran during startup")
+
+    monkeypatch.setattr(runtime_detection, "check_omc", _fail)
+    monkeypatch.setattr(runtime_detection, "check_r", _fail)
+    monkeypatch.setattr(runtime_detection, "_run_capture", _fail)
+
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+    settings = WorkbenchSettings.create()
+    window = app.create_workbench_window(settings=settings, project_root=tmp_path)
+
+    try:
+        assert window is not None
+    finally:
+        window.close()
+
+
 def test_main_window_creates_workbench_config_when_project_root_is_identifiable(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

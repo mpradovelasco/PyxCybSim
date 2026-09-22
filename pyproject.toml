@@ -8,6 +8,19 @@ version = "1.2.0"
 description = "PyxCybSim: Python eXperiments for CybSim"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "BSD-3-Clause"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [
+  { name = "Manuel Prado-Velasco", email = "mpradov@us.es" },
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering",
+]
 dependencies = [
   "numpy",
   "scipy",
@@ -40,8 +53,15 @@ llm = ["openai", "google-genai", "groq", "jupyter-ai==3.0.0b9"]
 # Not in om_env.yml, but commonly needed for OpenModelica integration.
 om = ["OMPython", "pyzmq"]
 
-# FMU integration
-fmi = ["fmpy>=0.3","pyfmi"]
+# FMU integration.
+#
+# FMPy 0.3.20 is the currently supported shipped version because it has passed
+# the PyFMI/FMPy same-process coexistence matrix. Raising this pin requires
+# repeating that matrix, not merely an import test: PyFMI and FMPy each carry a
+# SUNDIALS build, and with FMPy 0.3.32 whichever backend is used second in a
+# process picks up the other's, which was measured as an access violation in one
+# order and "The solver: CVode is unknown" in the other.
+fmi = ["fmpy==0.3.20", "pyfmi"]
 
 # R 
 r = ["rpy2"]
@@ -68,8 +88,8 @@ all = [
   # om
   "OMPython",
   "pyzmq",
-  # fmi
-  "fmpy>=0.3",
+  # fmi -- pinned; see the `fmi` extra for why
+  "fmpy==0.3.20",
   "pyfmi",
   # r
   "rpy2",
@@ -88,13 +108,34 @@ include = ["core*", "gui*", "models*"]
 
 [tool.setuptools.package-data]
 "models.models_py" = ["*.modelspec"]
+# FMU payloads ship by default (D4b). They may only be built from a CybSim
+# revision carrying the BSD-3-Clause grant; see doc/pyxcybsim_licensing_and_distribution.md.
+#
+# Patterns are one level deep on purpose. A recursive `fmu/**/*.log` also matches
+# OpenModelica's `<pid>.fmutmp/` build intermediates, which a failed or
+# interrupted export leaves behind -- verified empirically: those files reached a
+# built wheel before this was narrowed.
+#
+# Only the payload and its provenance ship. OpenModelica's export by-products --
+# `*.log`, `*.makefile`, `*.libs`, the multi-megabyte `*_info.json` dump and the
+# generated `index.html` -- are build intermediates: no runtime code reads any of
+# them (verified across core/, gui/, tools/, models/, scripts/), and shipping them
+# put OMC intermediates inside the distributed product.
+#
+# Narrowing this is necessary but not sufficient: a stale `PyxCybSim.egg-info`
+# keeps serving the old file list and the by-products come back regardless of
+# what is written here. packaging/build_portable.py purges it before building.
 "models.models_mo" = [
-  "fmu/**/*.fmu",
-  "fmu/**/*.html",
-  "fmu/**/*.json",
-  "fmu/**/*.libs",
-  "fmu/**/*.log",
-  "fmu/**/*.makefile",
+  "fmu/*/*.fmu",
+  "fmu/*/PROVENANCE.md",
+]
+# Explicit declaration rather than relying on include-package-data, which is not a
+# durable guarantee without a MANIFEST.in or setuptools_scm.
+"gui.pyxcybsim_workbench" = [
+  "resources/*.ico",
+  "resources/splash/*",
+  "resources/styles/*.qss",
+  "resources/help/**",
 ]
 
 [tool.ruff]

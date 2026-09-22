@@ -34,6 +34,7 @@ def test_runtime_without_bridge_status_confirms_r_was_detected(monkeypatch: pyte
     # The state name/docstring say "R present, rpy2 absent" -- the returned
     # status must agree, not read as an unavailable toolchain.
     assert status.available is True
+    assert status.name == rd.R_TOOLCHAIN
     assert "Rscript at C:/R/Rscript.exe" in status.detail
     assert "rpy2" in status.detail.lower()
     assert status.remediation == "Install rpy2 into this installation's Python runtime."
@@ -51,7 +52,7 @@ def test_no_runtime_state_unaffected(monkeypatch: pytest.MonkeyPatch) -> None:
     assert status.available is False
 
 
-def test_full_state_unaffected(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_full_state_also_confirms_r_was_detected(monkeypatch: pytest.MonkeyPatch) -> None:
     r_checks = [rd.RuntimeCheck(name="r:rscript", ok=True, detail="Rscript at C:/R/Rscript.exe")]
     rpy2_checks = [rd.RuntimeCheck(name="rpy2", ok=True, detail="rpy2 3.5.16")]
     monkeypatch.setattr(rd, "check_r", lambda: r_checks)
@@ -61,3 +62,8 @@ def test_full_state_unaffected(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert state == rd.R_STATE_FULL
     assert status.available is True
+    # The returned status must not collapse to the rpy2-only status: it must
+    # still name the R toolchain and carry the R evidence, not just rpy2's.
+    assert status.name == rd.R_TOOLCHAIN
+    assert "Rscript at C:/R/Rscript.exe" in status.detail
+    assert "rpy2 3.5.16" in status.detail

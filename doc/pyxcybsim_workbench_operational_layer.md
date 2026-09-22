@@ -2,9 +2,11 @@
 
 **Status:** canonical. Design frozen by Phase 1 of
 [`pyxcybsim_operational_readiness_roadmap.md`](pyxcybsim_operational_readiness_roadmap.md);
-Phases 2-5 implement it. §9.6 is implemented (Phase 2, 2026-09-19, see §9.6.1); §10-§12 remain
-design only, pending Phases 3-5.
-**Date:** 2026-09-15. **Amended:** 2026-09-19 (Phase 2 implementation record, §9.6.1).
+Phases 2-5 implement it. §9.6 is implemented (Phase 2, 2026-09-19, see §9.6.1); §10-§11 were
+implemented by Phases 3-4 (see the roadmap's execution records); §12 is implemented (Phase 5,
+2026-09-23, see §12.1).
+**Date:** 2026-09-15. **Amended:** 2026-09-19 (Phase 2 implementation record, §9.6.1);
+2026-09-23 (Phase 5 implementation record, §12.1).
 **Scope:** the user-facing product operational surface — environment, install, launch,
 distribution, local configuration, project-root resolution, output and log placement, runtime
 detection, and in-product help.
@@ -585,6 +587,34 @@ must reference, never duplicate: two copies would drift.
 the literal string `"initial help skeleton"`. It **will fail** once help is repository-owned.
 Phase 5 rewrites it to pin the new contract; it must not weaken the About and Environment
 assertions at `:15-36` and `:39-44`.
+
+### 12.1 Implementation record (Phase 5, 2026-09-23)
+
+Every frozen decision above was implemented as frozen; none was revised.
+
+| Decision | As implemented |
+|---|---|
+| Format | 14 Markdown topics plus `index.json` (schema `pyxcybsim-help-index-v1`): ordered groups *Getting started*, *Standard workflow*, *Advanced workflow*, *External runtimes*, *Reference*; each topic declares its `modes` and the `actions` it documents; a `commands` block maps each declared action to its reproducible command |
+| Location / packaging | `gui/pyxcybsim_workbench/resources/help/`, shipped by the existing `resources/help/**` pattern; loaded by `workbench_info_service.help_resource_root()` through `importlib.resources`. No `pyproject.toml` change was needed |
+| Book-derived skeleton | Demoted: `build_help_sections()` and `format_help_skeleton()` now feed only an *Appendix: book outline* topic, appended last and only when a local `book/` checkout exists, labelled "not usage help" |
+| Rendering | `_create_help_dialog()` — a topic index (`QTreeWidget`), a `QTextBrowser` using `setMarkdown`, Previous/Next buttons, in-help links resolved to topics; external links never opened. Object name, `exec()` modality and 760×520 size preserved |
+| Truthfulness check | `tests/gui/test_workbench_info_service.py`: every declared action must be an `ArtifactActionPolicy` `can_*` field or a menu key registered by `install_default_actions`, read statically from `actions.py`; a Qt cross-check proves the static scan equals the installed action map |
+| Degradation | A missing or malformed index yields one explanatory *Help unavailable* page plus diagnostics, never an exception |
+
+Three observations recorded while grounding the help in the code. Each is a pre-existing
+behaviour outside Phase 5's scope; the help describes it truthfully instead of changing it:
+
+- **Detach is not mode-gated.** `WorkbenchMode.can_detach_generated_artifacts` exists but no
+  caller consults it; **Detach Copy** is enabled from `ArtifactActionPolicy.can_detach` in both
+  modes. The help documents detaching as the Advanced workflow the mode policy defines and
+  states that Standard mode does not yet hide it.
+- **The window does not surface D3 detection.** `probe_external_runtimes()` has no GUI caller,
+  so no panel shows toolchain availability (`INSTALL-TOOLCHAINS.md` says the Workbench reports
+  it on demand). The help gives a verified command for each route instead.
+- **Generation needs `scripts/`.** Model, runner and notebook generation import or load
+  `scripts/*.py`, which is not a package and is absent from the wheel and both artifacts —
+  measured in the accepted D1 artifact (`ModuleNotFoundError: No module named 'scripts'`). The
+  help says these three actions need a repository checkout.
 
 ---
 

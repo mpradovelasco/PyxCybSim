@@ -1,0 +1,212 @@
+{
+  "schema": "pyxcybsim-help-index-v1",
+  "title": "PyxCybSim Workbench Help",
+  "groups": [
+    {
+      "title": "Getting started",
+      "topics": [
+        {"id": "start-here", "title": "Start here", "file": "start-here.md"},
+        {"id": "launch", "title": "Installing and launching", "file": "launch.md"},
+        {"id": "project-layout", "title": "Projects and files", "file": "project-layout.md"}
+      ]
+    },
+    {
+      "title": "Standard workflow",
+      "topics": [
+        {
+          "id": "standard-workflow",
+          "title": "Standard overview",
+          "file": "standard-workflow.md",
+          "modes": ["standard"],
+          "actions": ["policy:can_rename", "policy:can_delete"]
+        },
+        {
+          "id": "modelspec",
+          "title": "Model specifications",
+          "file": "modelspec.md",
+          "modes": ["standard", "advanced"],
+          "actions": [
+            "menu:new_model_spec",
+            "menu:validate_model_spec",
+            "menu:lower_model_spec",
+            "menu:generate_python_model",
+            "menu:open_generated_model_module"
+          ]
+        },
+        {
+          "id": "experimentspec",
+          "title": "Experiment specifications",
+          "file": "experimentspec.md",
+          "modes": ["standard", "advanced"],
+          "actions": [
+            "menu:new_experiment_spec",
+            "menu:validate_experiment_spec",
+            "menu:bind_lower_experiment",
+            "menu:generate_runner",
+            "menu:generate_notebook"
+          ]
+        },
+        {
+          "id": "internal-simulation",
+          "title": "Internal simulations",
+          "file": "internal-simulation.md",
+          "modes": ["standard", "advanced"],
+          "actions": ["menu:execute_experiment"]
+        },
+        {
+          "id": "monitor",
+          "title": "Results in the Monitor",
+          "file": "monitor.md",
+          "modes": ["standard", "advanced"]
+        }
+      ]
+    },
+    {
+      "title": "Advanced workflow",
+      "topics": [
+        {
+          "id": "advanced-workflow",
+          "title": "Advanced overview",
+          "file": "advanced-workflow.md",
+          "modes": ["advanced"],
+          "actions": ["policy:can_detach"]
+        },
+        {
+          "id": "notebooks-scripts",
+          "title": "Notebooks and scripts",
+          "file": "notebooks-scripts.md",
+          "modes": ["advanced"],
+          "actions": ["menu:notebook_menu_run_all", "menu:open_external"]
+        }
+      ]
+    },
+    {
+      "title": "External runtimes",
+      "topics": [
+        {
+          "id": "external-modelica-fmu",
+          "title": "OpenModelica and FMUs",
+          "file": "external-modelica-fmu.md",
+          "actions": ["menu:preflight_modelica_fmu"]
+        },
+        {"id": "r-pknca", "title": "R and PKNCA", "file": "r-pknca.md"}
+      ]
+    },
+    {
+      "title": "Reference",
+      "topics": [
+        {"id": "diagnostics-logs", "title": "Diagnostics and logs", "file": "diagnostics-logs.md"},
+        {
+          "id": "command-reference",
+          "title": "GUI actions as commands",
+          "file": "command-reference.md",
+          "append": "command_table"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "action": "menu:new_model_spec",
+      "label": "New Model Spec",
+      "where": "Model menu",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.declarative_creation_service import draft_model_spec, write_declarative_source; print(write_declarative_source(draft_model_spec(), r'<name>.modelspec'))\""
+    },
+    {
+      "action": "menu:validate_model_spec",
+      "label": "Validate Model Spec",
+      "where": "Model workspace, Model menu, tree menu",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.modelspec_service import analyze_model_spec_file as f; r = f(r'<spec>.modelspec', lower=False); print(r.ok, *r.diagnostics, sep='\\n')\""
+    },
+    {
+      "action": "menu:lower_model_spec",
+      "label": "Lower Model Spec",
+      "where": "Model workspace, Model menu, tree menu",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.modelspec_service import analyze_model_spec_file as f; r = f(r'<spec>.modelspec', lower=True); print(r.ok, *r.diagnostics, sep='\\n')\""
+    },
+    {
+      "action": "menu:generate_python_model",
+      "label": "Generate Python Model",
+      "where": "Model workspace, Model menu, tree menu (repository checkout only)",
+      "command": "python scripts/modelspec_generate.py <spec>.modelspec"
+    },
+    {
+      "action": "menu:open_generated_model_module",
+      "label": "Open Generated Module",
+      "where": "Model workspace, Model menu, tree menu (repository checkout only)",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.model_generation_service import plan_model_generation as p; from gui.pyxcybsim_workbench.viewmodels.model_generation import ModelGenerationRequest as R; print(p(R(r'<spec>.modelspec')).plan.generated_path)\""
+    },
+    {
+      "action": "menu:new_experiment_spec",
+      "label": "New Experiment Spec",
+      "where": "Experiment menu",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.declarative_creation_service import draft_experiment_spec, write_declarative_source; print(write_declarative_source(draft_experiment_spec(), r'<name>.experimentspec'))\""
+    },
+    {
+      "action": "menu:validate_experiment_spec",
+      "label": "Validate Experiment Spec",
+      "where": "Experiment workspace, Experiment menu, tree menu",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.experimentspec_service import analyze_experiment_spec_file as f; r = f(r'<spec>.experimentspec', model_bound=False, lower=False); print(r.ok, *r.diagnostics, sep='\\n')\""
+    },
+    {
+      "action": "menu:bind_lower_experiment",
+      "label": "Bind/Lower Experiment",
+      "where": "Experiment workspace, Experiment menu, tree menu",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.experimentspec_service import analyze_experiment_spec_file as f; r = f(r'<spec>.experimentspec', model_bound=True, lower=True); print(r.ok, *r.diagnostics, sep='\\n')\""
+    },
+    {
+      "action": "menu:execute_experiment",
+      "label": "Execute Experiment, then Monitor Save Artifacts",
+      "where": "Experiment workspace, Experiment menu, tree menu",
+      "command": "python -c \"from core.scenarios.experiment_specs import run_experiment_spec_file as run; from gui.pyxcybsim_workbench.services.result_artifact_service import write_experiment_result_artifacts as save; print(save(run(r'<spec>.experimentspec'), output_dir=r'.pyxcybsim/workbench_exports/<name>'))\""
+    },
+    {
+      "action": "menu:generate_runner",
+      "label": "Generate Runner",
+      "where": "Experiment workspace, Experiment menu, tree menu (repository checkout only)",
+      "command": "python scripts/experimentspec_generate.py <spec>.experimentspec"
+    },
+    {
+      "action": "menu:generate_notebook",
+      "label": "Generate Notebook",
+      "where": "Experiment workspace, Experiment menu, tree menu on a runner (repository checkout only)",
+      "command": "python scripts/experimentspec_py_to_notebook.py <runner>.py"
+    },
+    {
+      "action": "menu:notebook_menu_run_all",
+      "label": "Run All (notebook)",
+      "where": "Notebook toolbar, Experiment menu > Notebook (repository checkout only; the notebook must be inside the checkout)",
+      "command": "python tools/agent/run_notebook.py <notebook>.ipynb --clear-first --inplace"
+    },
+    {
+      "action": "menu:open_external",
+      "label": "Open Externally",
+      "where": "File menu, tree menu",
+      "command": "code \"<file>\""
+    },
+    {
+      "action": "policy:can_detach",
+      "label": "Detach Copy",
+      "where": "Tree menu on a generated file; Detach button on a generated notebook",
+      "command": "copy \"<folder>\\<stem><suffix>\" \"<folder>\\<stem>__detached<suffix>\""
+    },
+    {
+      "action": "policy:can_rename",
+      "label": "Rename File",
+      "where": "Tree menu",
+      "command": "ren \"<file>\" \"<new name>\""
+    },
+    {
+      "action": "policy:can_delete",
+      "label": "Delete File",
+      "where": "Tree menu, Del key",
+      "command": "del \"<file>\""
+    },
+    {
+      "action": "menu:preflight_modelica_fmu",
+      "label": "Preflight Modelica/FMU (not yet active in the menu)",
+      "where": "External menu, Advanced mode (repository checkout only)",
+      "command": "python tools/agent/preflight_runtime.py modelica fmu"
+    }
+  ]
+}

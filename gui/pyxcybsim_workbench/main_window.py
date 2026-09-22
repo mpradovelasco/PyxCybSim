@@ -34,8 +34,7 @@ from .services.workbench_config_service import (
 from .services.workbench_info_service import (
     build_about_info,
     build_environment_info,
-    build_help_sections,
-    format_help_skeleton,
+    build_help_document,
 )
 from .settings import WorkbenchSettings
 
@@ -520,22 +519,121 @@ def _show_environment_dialog(window: Any, project_root: Path) -> None:
 
 
 def _show_help_dialog(window: Any, project_root: Path) -> None:
-    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QTextBrowser, QVBoxLayout
+    dialog = _create_help_dialog(window, project_root)
+    dialog.exec()
 
-    sections = build_help_sections(project_root)
+
+def _create_help_dialog(window: Any, project_root: Path) -> Any:
+    """Build the help browser: an ordered topic index beside a Markdown page view.
+
+    Rendering only. Links move between help pages; nothing is opened or executed.
+    """
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import (
+        QDialog,
+        QDialogButtonBox,
+        QPushButton,
+        QSplitter,
+        QTextBrowser,
+        QTreeWidget,
+        QTreeWidgetItem,
+        QVBoxLayout,
+    )
+
+    document = build_help_document(project_root)
     dialog = QDialog(window)
     dialog.setObjectName("workbench_help_dialog")
-    dialog.setWindowTitle("PyxCybSim Workbench Help")
+    dialog.setWindowTitle(document.title)
     layout = QVBoxLayout(dialog)
+    splitter = QSplitter(Qt.Orientation.Horizontal)
+    splitter.setObjectName("workbench_help_splitter")
+    splitter.setChildrenCollapsible(False)
+
+    index = QTreeWidget()
+    index.setObjectName("workbench_help_index")
+    index.setAccessibleName("Help topics")
+    index.setHeaderHidden(True)
+    index.setRootIsDecorated(False)
+    items: dict[str, Any] = {}
+    for group_title, topics in document.groups:
+        group_item = QTreeWidgetItem([group_title])
+        group_item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+        font = group_item.font(0)
+        font.setBold(True)
+        group_item.setFont(0, font)
+        index.addTopLevelItem(group_item)
+        for topic in topics:
+            item = QTreeWidgetItem([topic.title])
+            item.setData(0, Qt.ItemDataRole.UserRole, topic.topic_id)
+            item.setToolTip(0, topic.title)
+            group_item.addChild(item)
+            items[topic.topic_id] = item
+    index.expandAll()
+    splitter.addWidget(index)
+
     text = QTextBrowser()
     text.setObjectName("workbench_help_text")
-    text.setPlainText(format_help_skeleton(sections))
-    layout.addWidget(text)
+    text.setAccessibleName("Help page")
+    text.setOpenLinks(False)
+    text.setOpenExternalLinks(False)
+    splitter.addWidget(text)
+    splitter.setStretchFactor(0, 0)
+    splitter.setStretchFactor(1, 1)
+    splitter.setSizes([220, 540])
+    layout.addWidget(splitter, 1)
+
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
+    previous_button = QPushButton("Previous")
+    previous_button.setObjectName("workbench_help_previous")
+    next_button = QPushButton("Next")
+    next_button.setObjectName("workbench_help_next")
+    buttons.addButton(previous_button, QDialogButtonBox.ButtonRole.ActionRole)
+    buttons.addButton(next_button, QDialogButtonBox.ButtonRole.ActionRole)
     buttons.accepted.connect(dialog.accept)
     layout.addWidget(buttons)
+
+    def show_topic(topic_id: str) -> None:
+        topic = document.topic(topic_id)
+        if topic is None:
+            return
+        text.setMarkdown(topic.markdown)
+        dialog.setProperty("help_current_topic", topic.topic_id)
+        previous, following = document.neighbours(topic.topic_id)
+        previous_button.setEnabled(previous is not None)
+        next_button.setEnabled(following is not None)
+        item = items.get(topic.topic_id)
+        if item is not None and index.currentItem() is not item:
+            index.setCurrentItem(item)
+
+    def on_index_changed(current: Any, _previous: Any) -> None:
+        topic_id = None if current is None else current.data(0, Qt.ItemDataRole.UserRole)
+        if topic_id:
+            show_topic(str(topic_id))
+
+    def on_link(url: Any) -> None:
+        topic = document.topic_for_link(url.toString())
+        if topic is not None:
+            show_topic(topic.topic_id)
+
+    def step(offset: int) -> None:
+        current = str(dialog.property("help_current_topic") or "")
+        previous, following = document.neighbours(current)
+        target = previous if offset < 0 else following
+        if target is not None:
+            show_topic(target.topic_id)
+
+    index.currentItemChanged.connect(on_index_changed)
+    text.anchorClicked.connect(on_link)
+    previous_button.clicked.connect(lambda _checked=False: step(-1))
+    next_button.clicked.connect(lambda _checked=False: step(1))
+    dialog.setProperty("help_topic_count", len(document.topics))
+    dialog.setProperty("help_diagnostics", "; ".join(document.diagnostics))
+    dialog._help_document = document
+    dialog._help_show_topic = show_topic
+    show_topic(document.topics[0].topic_id)
     dialog.resize(760, 520)
-    dialog.exec()
+    return dialog
 
 
 def _create_panel_visibility_controls() -> Any:

@@ -1,15 +1,48 @@
+import ast
+import dataclasses
+import re
 from pathlib import Path
 
 import pytest
 
+from gui.pyxcybsim_workbench import app
+from gui.pyxcybsim_workbench.modes import WorkbenchMode
+from gui.pyxcybsim_workbench.services.action_policy import ArtifactActionPolicy
 from gui.pyxcybsim_workbench.services.workbench_info_service import (
+    BOOK_APPENDIX_TOPIC_ID,
+    HELP_INDEX_FILE,
     build_about_info,
     build_environment_info,
+    build_help_document,
     build_help_sections,
     format_help_skeleton,
+    help_resource_root,
+    help_topic_links,
+    load_help_index,
 )
 
 pytestmark = pytest.mark.sandbox
+
+ROOT = Path(__file__).resolve().parents[2]
+ACTIONS_SOURCE = ROOT / "gui" / "pyxcybsim_workbench" / "actions.py"
+
+#: Every topic the Phase 5 help outline requires, by topic id.
+REQUIRED_TOPICS = (
+    "start-here",
+    "launch",
+    "project-layout",
+    "standard-workflow",
+    "modelspec",
+    "experimentspec",
+    "internal-simulation",
+    "monitor",
+    "advanced-workflow",
+    "notebooks-scripts",
+    "external-modelica-fmu",
+    "r-pknca",
+    "diagnostics-logs",
+    "command-reference",
+)
 
 
 def test_about_info_uses_pyproject_metadata(tmp_path: Path) -> None:
@@ -44,7 +77,262 @@ def test_environment_info_reports_project_and_python(tmp_path: Path) -> None:
     assert any(line.startswith("PySide6 version:") for line in lines)
 
 
-def test_help_skeleton_is_derived_from_book(tmp_path: Path) -> None:
+# --- Packaged functional help -------------------------------------------------
+
+
+def test_packaged_help_loads_without_project_root_or_book(tmp_path: Path) -> None:
+    """Help is complete from package data alone: no project root, no book/ checkout."""
+
+    assert not (tmp_path / "book").exists()
+
+    for root in (None, tmp_path):
+        document = build_help_document(root)
+
+        assert document.diagnostics == ()
+        assert [topic.topic_id for topic in document.topics] == list(REQUIRED_TOPICS)
+        assert document.topic(BOOK_APPENDIX_TOPIC_ID) is None
+        assert all(topic.markdown.strip() for topic in document.topics)
+
+
+def test_help_is_read_through_importlib_resources_not_the_project_root() -> None:
+    root = help_resource_root()
+
+    assert root.joinpath(HELP_INDEX_FILE).is_file()
+    assert Path(str(root)).parts[-3:] == ("pyxcybsim_workbench", "resources", "help")
+
+
+def test_help_index_lists_every_topic_file_and_nothing_is_orphaned() -> None:
+    index = load_help_index()
+    listed = [topic["file"] for group in index["groups"] for topic in group["topics"]]
+    on_disk = sorted(
+        item.name for item in help_resource_root().iterdir() if item.name.endswith(".md")
+    )
+
+    assert len(listed) == len(set(listed))
+    assert sorted(listed) == on_disk
+
+
+def test_help_cross_links_resolve_and_every_page_is_linked() -> None:
+    document = build_help_document(None)
+    incoming = {topic.topic_id: 0 for topic in document.topics}
+
+    for topic in document.topics:
+        links = help_topic_links(topic.markdown)
+        assert links, f"{topic.file_name} links to no other help page"
+        for href in links:
+            target = document.topic_for_link(href)
+            assert target is not None, f"{topic.file_name}: link {href!r} is not a help page"
+            assert target.topic_id != topic.topic_id, f"{topic.file_name} links to itself"
+            incoming[target.topic_id] += 1
+
+    unlinked = [topic_id for topic_id, count in incoming.items() if count == 0]
+    assert unlinked == ["start-here"] or unlinked == []
+
+
+def test_help_covers_standard_and_advanced_workflows_including_advanced_only_detach() -> None:
+    document = build_help_document(None)
+    standard = document.topic("standard-workflow")
+    advanced = document.topic("advanced-workflow")
+
+    assert standard is not None and advanced is not None
+    assert standard.modes == (WorkbenchMode.STANDARD.value,)
+    assert advanced.modes == (WorkbenchMode.ADVANCED.value,)
+    assert "policy:can_detach" in advanced.actions
+    assert "policy:can_detach" not in standard.actions
+    assert "Detach" in advanced.markdown and "Advanced" in advanced.markdown
+    assert WorkbenchMode.ADVANCED.can_detach_generated_artifacts
+    assert not WorkbenchMode.STANDARD.can_detach_generated_artifacts
+
+
+def test_help_modes_name_real_workbench_modes() -> None:
+    valid = {mode.value for mode in WorkbenchMode}
+    for topic in build_help_document(None).topics:
+        assert set(topic.modes) <= valid, topic.topic_id
+
+
+def test_external_toolchain_topics_reference_the_shipped_instructions() -> None:
+    """D3: not shipped, availability reported on demand, instructions referenced."""
+
+    document = build_help_document(None)
+    install_doc = (ROOT / "INSTALL-TOOLCHAINS.md").read_text(encoding="utf-8")
+
+    for topic_id in ("external-modelica-fmu", "r-pknca"):
+        text = document.topic(topic_id).markdown
+        assert "INSTALL-TOOLCHAINS.md" in text
+        assert "not shipped" in text
+        # How availability is reported: never at startup, not in the window, by command.
+        assert "does not currently display" in text
+        assert "core.runtime_detection" in text
+        assert "preflight_runtime.py" in text or "command-reference.md" in text
+        # Reference, never duplicate: no install command or download URL is copied.
+        assert "https://" not in text
+        assert "install.packages" not in text
+        assert "pip install --target" not in text
+    r_text = document.topic("r-pknca").markdown
+    assert "rpy2" in r_text
+    for state in ("No R runtime", "R present, rpy2 absent", "R and rpy2 present"):
+        assert state in r_text
+    assert "Detection" in r_text and "computation" in r_text
+    assert "pip install --target" in install_doc  # the owner still carries the command
+
+
+def test_help_scope_excludes_theory_and_local_book_paths() -> None:
+    """Section 5.5: no mathematics, no local book path; every page points outward."""
+
+    for topic in build_help_document(None).topics:
+        text = topic.markdown
+        assert "$" not in text, topic.file_name
+        assert "\\frac" not in text and "\\(" not in text, topic.file_name
+        assert "book/" not in text and ".tex" not in text, topic.file_name
+        headings = re.findall(r"^## (.+)$", text, flags=re.MULTILINE)
+        assert headings and headings[-1] == "Further reading", topic.file_name
+        tail = text.split("## Further reading", 1)[1]
+        assert "book" in tail.lower(), topic.file_name
+
+
+def test_every_documented_action_maps_to_a_reproducible_command() -> None:
+    document = build_help_document(None)
+    commands = {item.action: item for item in document.commands}
+    documented = {action for topic in document.topics for action in topic.actions}
+
+    assert documented, "help declares no GUI actions"
+    assert documented <= set(commands), sorted(documented - set(commands))
+    assert set(commands) <= documented, sorted(set(commands) - documented)
+    for item in document.commands:
+        assert item.command.strip() and item.label.strip() and item.where.strip()
+    reference = document.topic("command-reference").markdown
+    for item in document.commands:
+        assert item.command in reference
+
+
+# --- Truthfulness: help may only name actions that exist ---------------------
+
+
+def _policy_capabilities() -> set[str]:
+    return {
+        field.name
+        for field in dataclasses.fields(ArtifactActionPolicy)
+        if field.name.startswith("can_")
+    }
+
+
+def _menu_action_keys(source: str) -> set[str]:
+    """Statically collect the action keys `install_default_actions` registers."""
+
+    tree = ast.parse(source)
+    named_tuples = {
+        node.targets[0].id: node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and isinstance(node.value, ast.Tuple)
+    }
+    keys: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            for keyword in node.keywords:
+                if keyword.arg == "key" and isinstance(keyword.value, ast.Constant):
+                    keys.add(str(keyword.value.value))
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if (
+                    isinstance(target, ast.Subscript)
+                    and isinstance(target.value, ast.Name)
+                    and target.value.id == "actions"
+                    and isinstance(target.slice, ast.Constant)
+                ):
+                    keys.add(str(target.slice.value))
+        elif isinstance(node, ast.For):
+            first = node.target.elts[0] if isinstance(node.target, ast.Tuple) else node.target
+            iterable = node.iter
+            if isinstance(iterable, ast.Name):
+                iterable = named_tuples.get(iterable.id, iterable)
+            if isinstance(first, ast.Name) and first.id == "key" and isinstance(
+                iterable, ast.Tuple
+            ):
+                for element in iterable.elts:
+                    head = element.elts[0] if isinstance(element, ast.Tuple) else element
+                    if isinstance(head, ast.Constant):
+                        keys.add(str(head.value))
+    return keys
+
+
+def _action_surface() -> set[str]:
+    menu = {f"menu:{key}" for key in _menu_action_keys(ACTIONS_SOURCE.read_text("utf-8"))}
+    policy = {f"policy:{name}" for name in _policy_capabilities()}
+    return menu | policy
+
+
+def _unknown_help_actions(index: dict) -> list[str]:
+    surface = _action_surface()
+    declared = [
+        action
+        for group in index["groups"]
+        for topic in group["topics"]
+        for action in topic.get("actions", ())
+    ]
+    declared += [item["action"] for item in index.get("commands", ())]
+    return sorted({action for action in declared if action not in surface})
+
+
+def test_help_names_only_actions_that_exist_in_the_real_action_surface() -> None:
+    assert _unknown_help_actions(load_help_index()) == []
+
+
+def test_truthfulness_check_rejects_a_non_existent_action() -> None:
+    index = load_help_index()
+    index["groups"][0]["topics"][0]["actions"] = ["menu:open_time_machine"]
+
+    assert _unknown_help_actions(index) == ["menu:open_time_machine"]
+
+
+def test_static_menu_action_scan_matches_the_installed_qt_actions(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Guards the static scan itself: it must see exactly what Qt installs."""
+
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtWidgets import QMainWindow
+
+    from gui.pyxcybsim_workbench.actions import install_default_actions
+
+    window = QMainWindow()
+    try:
+        installed = set(install_default_actions(window))
+    finally:
+        window.close()
+
+    assert _menu_action_keys(ACTIONS_SOURCE.read_text("utf-8")) == installed
+
+
+# --- Degradation and the optional book appendix ------------------------------
+
+
+def test_help_degrades_to_one_explanatory_page_when_package_data_is_missing(
+    tmp_path: Path,
+) -> None:
+    document = build_help_document(tmp_path, resource_root=tmp_path / "missing-help")
+
+    assert len(document.topics) == 1
+    assert document.topics[0].topic_id == "help-unavailable"
+    assert "could not load its packaged help" in document.topics[0].markdown
+    assert document.diagnostics
+
+
+def test_help_degrades_when_the_index_is_malformed(tmp_path: Path) -> None:
+    (tmp_path / HELP_INDEX_FILE).write_text('{"schema": "something-else"}', encoding="utf-8")
+
+    document = build_help_document(None, resource_root=tmp_path)
+
+    assert [topic.topic_id for topic in document.topics] == ["help-unavailable"]
+    assert "schema" in document.diagnostics[0]
+
+
+def test_book_outline_is_an_optional_labelled_appendix_after_the_usage_help(
+    tmp_path: Path,
+) -> None:
     chapters = tmp_path / "book" / "chapters"
     chapters.mkdir(parents=True)
     (tmp_path / "book" / "main.tex").write_text(
@@ -61,11 +349,95 @@ def test_help_skeleton_is_derived_from_book(tmp_path: Path) -> None:
     )
 
     sections = build_help_sections(tmp_path)
-    text = format_help_skeleton(sections)
+    document = build_help_document(tmp_path)
+    appendix = document.topics[-1]
 
     assert [section.title for section in sections] == [
         "Introduction",
         "PyxCybSim Workbench",
     ]
-    assert "Project Tree" in text
-    assert "initial help skeleton" in text
+    assert [topic.topic_id for topic in document.topics[:-1]] == list(REQUIRED_TOPICS)
+    assert appendix.topic_id == BOOK_APPENDIX_TOPIC_ID
+    assert appendix.group == "Appendix"
+    assert "Project Tree" in appendix.markdown
+    assert "not usage help" in appendix.markdown
+    assert appendix.markdown == format_help_skeleton(sections)
+    assert "initial help skeleton" not in appendix.markdown
+
+
+def test_book_outline_formatter_handles_no_book() -> None:
+    text = format_help_skeleton(())
+
+    assert text.startswith("# Appendix: book outline")
+    assert "No local book checkout was found" in text
+
+
+# --- Rendering in the Workbench ----------------------------------------------
+
+
+def _prepare_qt_offscreen(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    if not app.is_qt_available():
+        pytest.skip("PySide6 is not available in this environment")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+
+    settings_root = tmp_path / "qt-settings"
+    settings_root.mkdir()
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(settings_root))
+    app.create_application(["test"])
+
+
+def test_help_dialog_renders_markdown_and_navigates(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _prepare_qt_offscreen(monkeypatch, tmp_path)
+    from PySide6.QtCore import QUrl
+    from PySide6.QtWidgets import QMainWindow, QPushButton, QTextBrowser, QTreeWidget
+
+    from gui.pyxcybsim_workbench.main_window import _create_help_dialog
+
+    parent = QMainWindow()
+    dialog = _create_help_dialog(parent, tmp_path)
+    try:
+        text = dialog.findChild(QTextBrowser, "workbench_help_text")
+        index = dialog.findChild(QTreeWidget, "workbench_help_index")
+        previous = dialog.findChild(QPushButton, "workbench_help_previous")
+        following = dialog.findChild(QPushButton, "workbench_help_next")
+
+        assert dialog.objectName() == "workbench_help_dialog"
+        assert (dialog.width(), dialog.height()) == (760, 520)
+        assert text is not None and index is not None
+        assert not text.openLinks() and not text.openExternalLinks()
+        assert dialog.property("help_topic_count") == len(REQUIRED_TOPICS)
+        assert dialog.property("help_current_topic") == "start-here"
+        assert not previous.isEnabled() and following.isEnabled()
+
+        # Formatted, not raw source: headings become blocks, markers disappear.
+        rendered = text.toPlainText()
+        assert rendered.strip()
+        assert not rendered.lstrip().startswith("#")
+        assert "](" not in rendered
+        assert text.document().toMarkdown().strip()
+
+        group_titles = [index.topLevelItem(i).text(0) for i in range(index.topLevelItemCount())]
+        assert "Standard workflow" in group_titles and "Advanced workflow" in group_titles
+
+        following.click()
+        assert dialog.property("help_current_topic") == REQUIRED_TOPICS[1]
+        previous.click()
+        assert dialog.property("help_current_topic") == "start-here"
+
+        text.anchorClicked.emit(QUrl("advanced-workflow.md"))
+        assert dialog.property("help_current_topic") == "advanced-workflow"
+        assert index.currentItem().text(0) == dialog._help_document.topic(
+            "advanced-workflow"
+        ).title
+
+        dialog._help_show_topic("command-reference")
+        assert "Reproducible command" in text.toPlainText()
+        assert "|---|" not in text.toPlainText()
+    finally:
+        dialog.close()
+        parent.close()

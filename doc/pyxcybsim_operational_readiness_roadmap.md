@@ -4244,6 +4244,209 @@ package-data pattern.
 behavior to document, shipped install instructions to reference). Phase 1 (help format,
 location, and book-skeleton disposition frozen).
 
+#### Phase 5 Execution Results
+
+**Status:** `completed`
+**Date:** `2026-09-23`
+**Execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`
+**Source:** `main` at `50abd61345a436a4a972de0b01af6b270ae295c5` (verified equal to
+`origin/main`, working tree clean, before editing).
+
+**Required decision — `build_help_sections()` disposition: retained as an optional, clearly
+labelled book appendix.** Phase 1 froze exactly this (operational-layer §12, row *Book-derived
+skeleton*), and current evidence shows no conflict with it: the function has one production
+caller (`main_window.py`), its parser is small and already tested, and a local `book/` checkout
+still exists in development workspaces (`book/main.tex` with 15 chapter inputs), so the outline
+still has a reader. It is demoted, not dead: it now feeds only an *Appendix: book outline*
+topic appended last, and only when `build_help_sections(project_root)` finds a book;
+`format_help_skeleton()` renders that appendix as Markdown labelled "not usage help". The
+literal `"initial help skeleton"` is gone. With no book the appendix is absent and the usage
+help is complete.
+
+**Files inspected.**
+
+```text
+doc/pyxcybsim_operational_readiness_roadmap.md        # §5.4-§5.6, §6 Phases 1, 4, 5, §7-§9
+doc/pyxcybsim_workbench_operational_layer.md          # §2, §8, §10-§12
+.github/copilot-instructions.md, AGENTS.md, .github/prompts/action-execute-roadmap-phases.prompt.md
+gui/pyxcybsim_workbench/{app,actions,modes,settings,main_window}.py
+gui/pyxcybsim_workbench/services/{action_policy,external_runtime_service,workbench_config_service,
+  workbench_info_service,modelspec_service,experimentspec_service,experiment_execution_service,
+  model_generation_service,experiment_generation_service,notebook_generation_service,
+  notebook_document_service,result_artifact_service,declarative_creation_service}.py
+gui/pyxcybsim_workbench/widgets/*, viewmodels/*            # action inventory, read-only subagent
+core/runtime_detection.py, core/scenarios/experiment_specs/execution.py
+scripts/{modelspec_generate,experimentspec_generate,experimentspec_py_to_notebook}.py
+packaging/build_portable.py, packaging/pyxcybsim_workbench.iss, INSTALL-TOOLCHAINS.md
+tools/agent/README.md, pyproject.toml, tests/gui/test_workbench_import_smoke.py
+book/main.tex, book/chapters/*.tex                    # chapter titles only, read-only
+dist/portable/                                        # accepted D1 artifact, executed read-only with -B
+```
+
+**Files changed.**
+
+```text
+gui/pyxcybsim_workbench/resources/help/index.json            # new: ordered manifest + command map
+gui/pyxcybsim_workbench/resources/help/*.md                  # new: 14 topics
+gui/pyxcybsim_workbench/services/workbench_info_service.py   # packaged-help loader; appendix demotion
+gui/pyxcybsim_workbench/main_window.py                       # help dialog rendering only
+tests/gui/test_workbench_info_service.py                     # pinned contract rewritten, not weakened
+doc/pyxcybsim_workbench_operational_layer.md                 # §12.1 implementation record
+doc/pyxcybsim_operational_readiness_roadmap.md               # this record, §7-§9
+```
+
+`pyproject.toml` was **not** changed: the Phase 4 pattern `resources/help/**` already ships the
+tree, so the optional `install_editable.py` run was not required.
+
+**Help architecture delivered.** Five ordered groups, 14 topics:
+
+| Group | Topics |
+|---|---|
+| Getting started | Start here · Installing and launching · Projects and files |
+| Standard workflow | Standard overview · Model specifications · Experiment specifications · Internal simulations · Results in the Monitor |
+| Advanced workflow | Advanced overview · Notebooks and scripts |
+| External runtimes | OpenModelica and FMUs · R and PKNCA |
+| Reference | Diagnostics and logs · GUI actions as commands |
+
+Navigation is predictable by construction and enforced by test: the index lists every `.md`
+file exactly once (no orphans); every page links to at least one other page and every page but
+*Start here* is linked from another; links may target help pages only (no URL, no local path);
+Previous/Next follow index order; in-page links select the target in the index. Every page ends
+with *Further reading* pointing to the book by chapter title. The command reference is generated
+from the manifest's `commands` block, so it cannot omit a documented action.
+
+**Outline coverage (task 5).** Launch routes and `--project-root` → *Installing and launching*;
+layout and write locations, `notes/agent-runs/YYYY-MM-DD/`, `.pyxcybsim/workbench_exports/` →
+*Projects and files*; STANDARD and ADVANCED → the two overviews, including detach; `.modelspec`
+validate/lower/generate/open → *Model specifications*; `.experimentspec` validate, bind/lower,
+execute, runner, notebook → *Experiment specifications*; internal runs → *Internal simulations*;
+datasets and metrics → *Results in the Monitor*; OpenModelica/FMU and R/PKNCA with the three R
+states and the rpy2 component → *External runtimes*; notebook and script routes → *Notebooks and
+scripts*; diagnostics and logs → *Diagnostics and logs*; GUI action → command → *GUI actions as
+commands* (17 actions).
+
+**Contracts preserved.** `WorkbenchAboutInfo`, `build_about_info()`, `build_environment_info()`
+and `WorkbenchMode` unchanged; `HelpSection`, `build_help_sections()` and
+`format_help_skeleton()` retained for the appendix. No GUI action added, removed or renamed —
+`actions.py` untouched. Help loading reads package files (and, for the appendix only, the local
+book) and nothing else: no probe, simulation, generation or LLM call; `workbench_info_service`
+imports no Qt, generation or runtime module. The dialog sets `setOpenLinks(False)` and
+`setOpenExternalLinks(False)`.
+
+**Truthfulness grounded in measured behaviour.** A read-only inventory of the wired GUI, then
+direct verification, found three pre-existing behaviours the roadmap text assumed otherwise. They
+were **not** changed (out of Phase 5 scope; `main_window.py` is editable for dialog rendering
+only); the help states each plainly:
+
+1. **Detach is not mode-gated in code.** `WorkbenchMode.can_detach_generated_artifacts`
+   (`modes.py:27-31`) has no caller; **Detach Copy** follows `ArtifactActionPolicy.can_detach`
+   alone (`main_window.py:1873`) in both modes. The help documents detaching as the ADVANCED-only
+   workflow the mode policy and the Advanced banner define, and discloses that Standard mode does
+   not yet hide the entry.
+2. **The window does not surface D3 detection.** `probe_external_runtimes()` has no GUI caller;
+   the External menu's *Preflight Modelica/FMU* stays a disabled placeholder.
+   `INSTALL-TOOLCHAINS.md` says the Workbench reports availability on demand — true of the
+   service, not of the window. The help says so and gives a per-route check command, verified
+   in the accepted D1 artifact (OpenModelica available, FMPy 0.3.20, R state
+   `r_runtime_without_rpy2`).
+3. **Generation needs a repository checkout.** Model, runner and notebook generation import or
+   load `scripts/*.py`, which the wheel and both artifacts do not contain (`packages.find`
+   includes `core*`, `gui*`, `models*` only). Measured in D1:
+   `ModuleNotFoundError: No module named 'scripts'` for the model and notebook generation
+   services. Validation, lowering, binding and execution services import cleanly in D1.
+
+**Reproducible commands verified.** Every command published in the manifest was executed with
+its placeholders filled, from the repository root in `om_env`, by a temporary scratchpad driver
+under `run_monitored.py` (log `notes/agent-runs/2026-09-23/monitored_command_000211.log`): 15 of
+16 exit 0 and produce their artifacts (drafts, runner, notebook, export with `manifest.json`,
+detached copy, rename, delete, notebook execution, preflight). *Generate Python Model* exits 1
+by design — it refuses to overwrite `two_comp_depot.py`, as the help states — and a renamed copy
+proved the write path (`models/models_py/help_check_depot.py`, exit 0). *Open Externally*
+(`code "<file>"`) was not executed because it launches an editor. The portable-route one-liners
+were executed in the D1 artifact with `-B`. Verification found and fixed a real defect in the
+first draft: Windows paths inside plain `'...'` Python literals fail on `\U` escapes, so every
+path literal is now a raw string.
+
+**Packaging verification (task 9).** A wheel built from this tree
+(`pip wheel --no-deps --no-build-isolation`, log
+`notes/agent-runs/2026-09-23/monitored_command_000311.log`) contains `index.json` and all 14
+topics under `gui/pyxcybsim_workbench/resources/help/`. Installed non-editably with
+`pip install --target` — the exact mechanism `build_portable.py` uses for D1's `app/` — and loaded
+from an empty directory with no repository and no `book/`, help resolved through
+`importlib.resources` inside the target and loaded all 14 topics with no diagnostics. D2's payload
+is the D1 directory unchanged (`pyxcybsim_workbench.iss` `[Files]`), so inclusion in both
+artifacts follows from the wheel by construction. **D1 and D2 were not rebuilt**, per the phase
+boundary; the next artifact rebuild carries the help automatically.
+
+**Validation commands and exit codes.**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_info_service.py tests/gui/test_workbench_import_smoke.py
+# exit 0; 49 passed (19 info-service, 30 import-smoke)
+# log: notes/agent-runs/2026-09-23/pytest_sandbox_tests_gui_test_workbench_info_service.py_tests_gui_test_workbench_import_smoke.py_000509.log
+
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+# exit 0
+
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+# exit 0; PASS: notes lifecycle policy satisfied
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+# exit 0; 2263 passed, 1 skipped, 35 deselected (60 s)
+# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_000543.log
+```
+
+`ruff check` on the changed Python files: all checks passed.
+
+**Truthfulness test demonstrated to fail (acceptance criterion).** A temporary local edit added
+`menu:open_time_machine` to the *Internal simulations* topic's `actions` in `index.json`. With
+`--maxfail 50`, `test_help_names_only_actions_that_exist_in_the_real_action_surface` failed with
+`assert ['menu:open_time_machine'] == []` (and the command-map test also rejected it); log
+`notes/agent-runs/2026-09-23/pytest_sandbox_tests_gui_test_workbench_info_service.py_000004.log`.
+The edit was reverted from a backup copy and the suite re-run green. The Qt cross-check also
+earned its place during development: it caught the static scan missing the Edit-menu keys
+iterated from the `edit_specs` tuple, fixed before closure.
+
+**Acceptance criteria.**
+
+| Criterion | Result |
+|---|---|
+| Renders as formatted text, not raw Markdown | **PASS** — `setMarkdown`; test asserts no leading `#`, no `](` and no table syntax in the rendered text; offscreen captures inspected |
+| Complete and correct with no local `book/` | **PASS** — test with `project_root=None` and a book-less root; wheel install loaded from an empty directory |
+| Ships in the wheel and both artifacts | **PASS** — wheel inspected; `pip --target` install verified; D1/D2 inclusion by construction, not rebuilt |
+| Every outline topic present | **PASS** — 14 required topic ids pinned in order |
+| STANDARD and ADVANCED documented, including ADVANCED-only detach | **PASS**, with the enforcement gap (finding 1) disclosed in the help |
+| External topics: not shipped, availability reporting, instructions referenced not duplicated | **PASS** — test asserts `INSTALL-TOOLCHAINS.md` referenced, no URL, no `install.packages`, no `pip install --target` in help |
+| Every documented GUI action maps to a reproducible command | **PASS** — 17 actions, bijection with the command map tested; commands executed |
+| No architecture rationale, design internals or mathematics; outward pointer to the book | **PASS** — tested: no `$`, no LaTeX, no `book/` path; last section *Further reading* names a book chapter |
+| Truthfulness test passes and demonstrably fails on a non-existent action | **PASS** — above |
+| `test_workbench_info_service.py` updated, not weakened | **PASS** — About/Environment tests unchanged; 2 tests became 19 |
+| Focused sandbox tests exit 0; `check_notes_lifecycle.py` exits 0 | **PASS** |
+
+**Remaining risks and deferred work.**
+
+- The three findings above are real product gaps, each needing a phase that may change GUI
+  behaviour or packaging: gate **Detach Copy** on the mode; surface
+  `probe_external_runtimes()` lazily in the window (then correct the help and
+  `INSTALL-TOOLCHAINS.md` together); and ship or relocate the generator code so generation works
+  in D1/D2. When any is fixed, the corresponding help page must change in the same commit.
+- The accepted D1/D2 artifacts predate this help; they carry the old book-derived dialog until
+  the next rebuild.
+- Several menu entries are visible but inert (Monitor menu, External menu, Builder validation);
+  the help says so rather than documenting them as working.
+- Verification left two local by-products; the agent's removal command was declined at the
+  permission prompt, so they are left for the author: `models/models_py/help_check_depot.py`
+  (untracked) and the gitignored `.pyxcybsim/workbench_exports/phase5_help_cmdcheck/`. Neither is
+  committed.
+
+**Documentation lifecycle closure.** Promoted: the §12.1 implementation record. Retained as
+operational evidence: the `notes/agent-runs/2026-09-23/` logs. Archived: nothing. The help tree is
+product content, not documentation. `BOOK_CANDIDATE`: none new — the user-guide narrative
+recorded as a candidate by Phase 1 remains the book's.
+
+**Recommended next phase.** Phase 6 — Synchronize the book-extension roadmap. Its ready-to-use
+prompt is in §8.
+
 ---
 
 ### Phase 6 — Synchronize the book-extension roadmap
@@ -4366,9 +4569,18 @@ acceptance); the **D2 installer** is built and passes both **D2-P0** Sandbox acc
 failures on a clean Windows 11 Pro 25H2 guest); the D4a route was fixed by shipping pip, both
 artifacts were rebuilt and re-accepted, and **D4a passes on each including PKNCA**.
 
-**The recommended next implementation phase is Phase 5 — Functional in-product help owned by
-the PyxCybSim repository.** Its definition is in §6 and its ready-to-use prompt in §8. Phase 5
-depends on Phases 1 and 4, both of which are now complete.
+**Phase 5 is completed** (§6, Phase 5 Execution Results, 2026-09-23): 14 repository-owned
+Markdown help topics plus an ordered `index.json` ship as package data, load through
+`importlib.resources` with no `book/` checkout, render as formatted Markdown in the help
+dialog, and are guarded by a truthfulness test against the real action surface;
+`build_help_sections()` is retained only as a labelled, optional book-outline appendix. Every
+acceptance criterion passed. Three pre-existing product gaps found while grounding the help —
+detach not mode-gated, D3 detection not surfaced in the window, generation needing `scripts/` —
+are documented truthfully in the help and recorded there as deferred work.
+
+**The recommended next phase is Phase 6 — Synchronize the book-extension roadmap.** Its
+definition is in §6 and its ready-to-use prompt in §8. Phase 6 depends on Phases 1-5, all of
+which are now completed and validated.
 
 Implemented and validated: the licence and notices, packaging metadata, distribution
 documentation, and the whole D3 detection refactor (291 sandbox tests pass). The table below
@@ -4397,68 +4609,91 @@ are recorded in §0 and §10 of `doc/pyxcybsim_licensing_and_distribution.md`.
 
 ---
 
-## 8. Ready-to-use prompt for Phase 5
+## 8. Ready-to-use prompt for Phase 6
 
-> **Unblocked 2026-09-22.** Phase 5 depends on Phases 1 and 4; both are completed and
-> validated (§6, §7). Phase 4 in particular verified the shipping mechanism for package data
-> in the wheel, the D1 portable artifact and the D2 installed artifact, which is what makes a
-> repository-owned help tree loadable by `importlib.resources` in a distributed build.
+> **Unblocked 2026-09-23.** Phase 6 depends on Phases 1-5 completed **and validated**; all five
+> are (§6, §7). Its entire content is a claim about delivered evidence, so it may run only now.
 
 ```text
-Execute Phase 5 of doc/pyxcybsim_operational_readiness_roadmap.md — Functional in-product
-help owned by the PyxCybSim repository.
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- doc/documentation_lifecycle.md
+- doc/pyxcybsim_operational_readiness_roadmap.md (Phase 6 definition in §6; Phases 1-5
+  Execution Results are the evidence to record)
 
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
+Task:
+Execute Phase 6 only from doc/pyxcybsim_operational_readiness_roadmap.md:
+Synchronize the book-extension roadmap.
+
 Authority and contract:
 - .github/copilot-instructions.md is the binding execution authority.
-- Read the Phase 5 definition in §6 and follow it exactly: objective, rationale, scope,
-  editable files, read-only context files, implementation tasks 1-9, public/internal
-  contracts, validation commands, and acceptance criteria.
-- Do not restate or duplicate any prompt file; read .github/prompts/*.prompt.md by path when
-  a workflow is named.
+- Follow the Phase 6 definition in §6 exactly: objective, rationale, scope, the single
+  editable file, read-only context files, implementation tasks 1-4, validation commands and
+  acceptance criteria. Do not restate or duplicate any prompt file.
 
-Objective:
-Replace the book-derived help skeleton with functional, operational help that ships with
-every distribution, renders as formatted text rather than raw Markdown, covers the standard
-and advanced workflows, tells the user how to obtain the external toolchains D3 excludes,
-and cannot silently drift from the real GUI action surface.
+Editable files (exactly one):
+- doc/docsource_extension_external_layer.md
+The Phase 6 execution record is written into that same maintenance note, NOT into this
+roadmap, so the single-file constraint holds.
+
+Read-only context files:
+- doc/pyxcybsim_operational_readiness_roadmap.md      (Phases 1-5 execution records)
+- doc/pyxcybsim_workbench_operational_layer.md        (§9.6.1, §12.1 implementation records)
+- doc/pyxcybsim_licensing_and_distribution.md
+- doc/pyxcybsim_gui_workbench_meta_roadmap.md         (status block only)
+- doc/pyxcybsim_workbench_ux_stabilization_backlog.md (status header + closure only)
+- pyproject.toml, LICENSE
+- gui/pyxcybsim_workbench/resources/help/
+- packaging/
+- book/build.ps1                                      (read-only; confirm the release guard)
+
+Required first step:
+- Re-read the current "Current Roadmap Status" text of
+  doc/docsource_extension_external_layer.md before editing and update it from whatever it
+  actually says. If it differs from what the Phase 6 definition expects, report the drift
+  rather than forcing the expected text.
+
+Content the dated maintenance note must record (established style: "## Roadmap Maintenance
+Update: <title>", then Date:, Status:, Changes made:, Validation:):
+- the native Windows GUI/Workbench layer exists (meta-roadmap phases 1-17 completed; UX
+  stabilization backlog closed 2026-07-03);
+- the launch routes delivered: developer route, D1 portable artifact with no Conda
+  dependency, D2 Windows installer; plus configuration ownership (Phase 2) and functional
+  in-product help (Phase 5);
+- the project now carries an express BSD-3-Clause licence and third-party notices, so the
+  Workbench is distributable;
+- what still blocks Phase 7: the screenshot production route, and the unified LaTeX
+  validation command (the Phase 7 prompt still validates with direct MiKTeX pdflatex while
+  book/build.ps1 provides a release guard on \pendingfigure, \placeholderbox and unresolved
+  citations or cross-references).
+- Also state, factually and without overstating readiness, the three Phase 5 findings a user
+  guide chapter must not contradict: detach is not yet mode-gated in code; the window does
+  not yet surface D3 toolchain detection; model/runner/notebook generation needs a
+  repository checkout (scripts/ is not shipped).
 
 Hard boundaries:
-- No GUI action may be added, removed, or renamed.
-- WorkbenchAboutInfo, build_about_info() and build_environment_info() stay unchanged.
-- Help is documentation, never an execution surface: it performs filesystem and package
-  reads only, triggers no runtime probe, and imports no generation or GUI package at CLI
-  import time.
-- Help must be complete and correct with NO local book/ checkout. Reference the book by
-  chapter subject, never by a local path: /book is gitignored and ships with nothing.
-- Do not edit the protected paths (AGENTS.md, .github/copilot-instructions.md,
+- Do not write the Phase 7 chapters; do not mark Phase 7 started, in progress or complete;
+  do not change any phase definition, acceptance criterion or ready-to-use prompt already
+  recorded in that roadmap.
+- No .tex file, no other roadmap, no prompt file, no code, no test, no notebook, no spec.
+- Do not edit protected paths (AGENTS.md, .github/copilot-instructions.md,
   .github/prompts/**, doc/guia_operativa_agentes_pyxcybsim.md,
-  doc/guia_prompt_files_copilot_codex.md, tools/agent/**) without explicit authorization in
-  the session at hand. Task 7 adds a test, not a tools/agent change.
-- Do not reopen Phase 4: D1, D2, D3, D4a and D4b are settled and their artifacts accepted.
-  Reuse Phase 4's packaging verification for task 9 rather than rebuilding candidates.
-
-Required decision to surface before editing:
-- Task 4 asks for an explicit disposition of build_help_sections(). Confirm against the
-  Phase 1 freeze whether it is demoted to an optional, clearly labelled book appendix or
-  removed outright with its test. State the choice and its justification; do not leave a
-  dead code path.
+  doc/guia_prompt_files_copilot_codex.md, tools/agent/**).
 
 Validation:
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_info_service.py tests/gui/test_workbench_import_smoke.py
-conda run --no-capture-output -n om_env pyxcybsim-workbench --help
-conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
-Then the broad regression before closure:
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
-Run install_editable.py only if packaging patterns changed.
+  conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+  git status --short
+git status --short must show only doc/docsource_extension_external_layer.md (plus any
+untracked local by-products that pre-date the phase, which must be reported, not committed).
 
 Completion:
-- Record Phase 5 Execution Results in §6 of the roadmap with the evidence.
-- Advance §7/§8/§9 to Phase 6 only if every acceptance criterion is met.
-- Phase 6 must never run inside an automatic continuation that has not completed and
-  validated Phases 1-5, because its entire content is a claim about delivered evidence.
-- Do not create a PR, merge to main, or publish a release.
+- Stop after Phase 6. This is the last phase of this roadmap: report the closeout, and state
+  that no further phase of this roadmap exists.
+- Do not create a PR, merge to main, or publish a release unless separately authorized.
 ```
 
 ---
@@ -4720,6 +4955,76 @@ advance sections 7, 8 and 9 to Phase 5.
 
 ---
 
+## 8d. Superseded — ready-to-use prompt for Phase 5 (executed 2026-09-23)
+
+Retained verbatim below for provenance: this is the prompt Phase 5 actually executed on
+2026-09-23. Its outcome is recorded in the Phase 5 Execution Results in §6. It is superseded
+as the *next* phase prompt by §8 above and must not be re-run.
+
+> **Unblocked 2026-09-22.** Phase 5 depends on Phases 1 and 4; both are completed and
+> validated (§6, §7). Phase 4 in particular verified the shipping mechanism for package data
+> in the wheel, the D1 portable artifact and the D2 installed artifact, which is what makes a
+> repository-owned help tree loadable by `importlib.resources` in a distributed build.
+
+```text
+Execute Phase 5 of doc/pyxcybsim_operational_readiness_roadmap.md — Functional in-product
+help owned by the PyxCybSim repository.
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Authority and contract:
+- .github/copilot-instructions.md is the binding execution authority.
+- Read the Phase 5 definition in §6 and follow it exactly: objective, rationale, scope,
+  editable files, read-only context files, implementation tasks 1-9, public/internal
+  contracts, validation commands, and acceptance criteria.
+- Do not restate or duplicate any prompt file; read .github/prompts/*.prompt.md by path when
+  a workflow is named.
+
+Objective:
+Replace the book-derived help skeleton with functional, operational help that ships with
+every distribution, renders as formatted text rather than raw Markdown, covers the standard
+and advanced workflows, tells the user how to obtain the external toolchains D3 excludes,
+and cannot silently drift from the real GUI action surface.
+
+Hard boundaries:
+- No GUI action may be added, removed, or renamed.
+- WorkbenchAboutInfo, build_about_info() and build_environment_info() stay unchanged.
+- Help is documentation, never an execution surface: it performs filesystem and package
+  reads only, triggers no runtime probe, and imports no generation or GUI package at CLI
+  import time.
+- Help must be complete and correct with NO local book/ checkout. Reference the book by
+  chapter subject, never by a local path: /book is gitignored and ships with nothing.
+- Do not edit the protected paths (AGENTS.md, .github/copilot-instructions.md,
+  .github/prompts/**, doc/guia_operativa_agentes_pyxcybsim.md,
+  doc/guia_prompt_files_copilot_codex.md, tools/agent/**) without explicit authorization in
+  the session at hand. Task 7 adds a test, not a tools/agent change.
+- Do not reopen Phase 4: D1, D2, D3, D4a and D4b are settled and their artifacts accepted.
+  Reuse Phase 4's packaging verification for task 9 rather than rebuilding candidates.
+
+Required decision to surface before editing:
+- Task 4 asks for an explicit disposition of build_help_sections(). Confirm against the
+  Phase 1 freeze whether it is demoted to an optional, clearly labelled book appendix or
+  removed outright with its test. State the choice and its justification; do not leave a
+  dead code path.
+
+Validation:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_info_service.py tests/gui/test_workbench_import_smoke.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+Then the broad regression before closure:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+Run install_editable.py only if packaging patterns changed.
+
+Completion:
+- Record Phase 5 Execution Results in §6 of the roadmap with the evidence.
+- Advance §7/§8/§9 to Phase 6 only if every acceptance criterion is met.
+- Phase 6 must never run inside an automatic continuation that has not completed and
+  validated Phases 1-5, because its entire content is a claim about delivered evidence.
+- Do not create a PR, merge to main, or publish a release.
+```
+
+---
+
 ## 9. Roadmap execution handoff
 
 Recommended executor prompt file:
@@ -4734,11 +5039,12 @@ Default execution mode:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-Next implementation phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 5*.
-Phases 1-4 are **all completed and validated** — Phase 4 closed on 2026-09-22 with
-D1 **ACCEPTED**, **D2-P0 PASS**, **D2-P1 PASS**, D3 validated and **D4a PASS**; see §6's Phase 4
-Execution Results and the dated continuation entries for the evidence. §8b and §8c retain the
-executed Phase 3 and Phase 4 prompts for provenance only; neither must be re-run.
+Next phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 6* — the last phase of
+this roadmap. Phases 1-5 are **all completed and validated**. Phase 4 closed on 2026-09-22 with
+D1 **ACCEPTED**, **D2-P0 PASS**, **D2-P1 PASS**, D3 validated and **D4a PASS**. Phase 5 closed on
+2026-09-23 with every acceptance criterion passing. See §6's Execution Results and the dated
+continuation entries for the evidence. §8b, §8c and §8d retain the executed Phase 3, 4 and 5
+prompts for provenance only; none must be re-run.
 
 Phase order and dependencies:
 

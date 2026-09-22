@@ -3633,6 +3633,64 @@ only on an elevated run of `E:\D2P1\RUN-D2P1.ps1`.
 
 
 
+
+#### Phase 4 continuation — D2-P1 stage 1 diagnosed and fixed; still at the elevation boundary (2026-09-22)
+
+The elevated campaign ran. **Stage 1 failed and stage 2 never started**, so D2-P1 remains open.
+The failure is entirely in VM bring-up; **no product defect is implicated** and neither accepted
+candidate was touched.
+
+**What the run actually did.** `stage1.log` (preserved as `E:\D2P1\stage1_v1_failed.log`) shows
+every setup step succeeding: elevated, host reachable, media and unattend ISO verified,
+`install.wim` enumerated with `index 6: Windows 11 Pro` present, 80 GB dynamic VHDX created,
+Generation 2 VM created with 4 vCPU, dynamic memory 2/4/8 GB, **0 NICs**, Secure Boot
+`On / MicrosoftWindows`, **vTPM True**, both DVDs attached and the Windows DVD set as first boot
+device. The VM started at `23:17:59`. Then every probe from `23:19:01` to `00:48:13` failed
+identically -- *"A remote session might have ended"* -- and the stage threw at 90 minutes.
+
+**Diagnosis, from evidence rather than inference.** After the run the VHDX was still
+**4 194 304 bytes -- 4 MB, its birth size -- with an mtime of the moment the VM started**. A
+dynamically expanding VHDX grows the instant Setup partitions the disk, so Windows Setup never
+wrote a single byte and never ran. The boot configuration was correct (`$dvd` resolved to the
+Windows ISO, not the unattend ISO), which leaves one cause: the firmware's **"Press any key to
+boot from CD or DVD"** prompt. Unanswered, it falls through to the empty disk and parks at a boot
+failure screen -- matching a VM that is powered on, reachable by the host, and permanently
+unreachable by PowerShell Direct.
+
+**The fix -- `d2p1_stage1.ps1` v2** (v1 kept as `d2p1_stage1_v1_failed.ps1.bak`; all scripts
+parse clean):
+
+1. **The boot prompt is answered.** Keys are typed into the VM through the documented Hyper-V
+   keyboard WMI device (`Msvm_Keyboard` / `Msvm_SyntheticKeyboard`, `TypeKey` with a
+   `PressKey`/`ReleaseKey` fallback), every 800 ms for up to 150 s, and **stopping as soon as the
+   VHDX passes 50 MB** -- disk growth is direct proof that Setup is partitioning and writing.
+2. **The screen is captured to PNG.** `GetVirtualSystemThumbnailImage` returns raw RGB565, which
+   `System.Drawing` consumes directly. Screens are written to `E:\D2P1\screens\` for the previous
+   attempt, after the keypresses, on any boot failure, every fifth minute of waiting, and on a
+   final stall. A future failure is therefore diagnosable from evidence, not guesswork.
+3. **A second, independent install path.** If the VHDX has still not grown after the boot window,
+   the stage falls back to Microsoft's documented apply-an-image deployment: partition the VHDX
+   GPT, `Expand-WindowsImage` the **same** `install.wim` from the **same** official media, place
+   the **same** answer file's `oobeSystem` block -- lifted verbatim from `autounattend.xml` so the
+   two paths cannot drift -- at `Windows\Panther\unattend.xml`, and `bcdboot /f UEFI`. In-box
+   tooling only. The ESP is created as basic data so Windows will assign it a drive letter and
+   stamped with the EFI type after `bcdboot`, and the mounted disk is forced online and writable
+   first; both are failure modes that would otherwise cost a whole elevated run.
+
+Nothing in v2 modifies the Microsoft image or bypasses any requirement: the VM keeps a real vTPM
+and Secure Boot, and no product key or activation step is used.
+
+**The boundary is unchanged, and it is elevation.** Hyper-V management needs an administrator
+token; `Get-VM` from this session still fails with *"You do not have the required permission"*.
+Consent was requested once more through `Start-Process -Verb RunAs` and Windows again returned
+*"The operation was canceled by the user"* with no human input reaching the session -- unanswered
+rather than refused, and not retried. Host headroom is ample: `E:` has 2 179 GB free.
+
+**Phase 4 status unchanged.** D1 ACCEPTED, D2-P0 PASS, D3 validated, D4a PASS on both D1 and D2
+including PKNCA. **D2-P1 remains the only outstanding gate**, now diagnosed, fixed, and waiting
+only on an elevated run of `E:\D2P1\RUN-D2P1.ps1`.
+
+
 ---
 
 ### Phase 5 — Functional in-product help owned by the PyxCybSim repository

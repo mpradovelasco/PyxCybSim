@@ -1,7 +1,7 @@
 # Roadmap: PyxCybSim Operational Readiness
 
-**Status:** **execution in progress.** Phases 1, 2 and 3 completed and validated. Phase 4 is
-**in progress, not complete**: author decisions A1-A5 (2026-09-19) discharged its original
+**Status:** **execution in progress.** Phases 1, 2, 3 **and 4** completed and validated.
+Phase 4 closed on 2026-09-22: author decisions A1-A5 (2026-09-19) discharged its original
 preconditions; the licence, notices, packaging metadata and D3 detection refactor are done;
 the FMU payload was regenerated licence-clean from CybSim `4955da5`; the PyFMI/conda-forge
 portability spike passed; the D1 portable candidate was built, frozen and **D1 ACCEPTED** via
@@ -11,8 +11,11 @@ instruction defect was resolved by shipping **pip 26.2.1** as a distribution uti
 still not shipped); a further, narrower doc gap — R detection vs. the in-process bridge's
 native-DLL requirement — was found and corrected the same day. D1 and D2 were rebuilt and
 **re-accepted** against the final documentation, and **D4a passes on both, including PKNCA**.
-The only remaining Phase 4 gate is **D2-P1 persistent Hyper-V acceptance**. See §7 and the
-Phase 4 Execution Results in §6.
+The last gate, **D2-P1 persistent Hyper-V acceptance**, **PASSED on 2026-09-22** — 58 checks,
+zero failures, on a clean Windows 11 Pro 25H2 guest installed from official Microsoft media in
+a bounded Hyper-V VM, covering fresh install, reboot persistence, reinstall, upgrade and
+uninstall with user state preserved byte-identical throughout. **Phase 4 is complete**; the
+next phase is **Phase 5**. See §7 and the Phase 4 Execution Results in §6.
 **Created:** 2026-09-14. **Amended:** 2026-09-15 (author decisions D1-D3; open-source
 distribution and licensing goal; phase re-sequencing). **Amended:** 2026-09-15 (author
 decisions D4a and D4b; unresolved items U1-U7 assigned and closed; licence enumeration
@@ -37,6 +40,10 @@ including PKNCA through the bridge**; only D2-P1 Hyper-V remains).
 installed on the host and enabling it needs UAC consent this unelevated session could not
 obtain, so D2-P1 is blocked on host elevation and Windows 11 media — no product change,
 candidates re-verified intact).
+**Amended:** 2026-09-22 (Phase 4 closed: Hyper-V enabled and official Windows 11 media
+obtained; **D2-P1 PASS** on a clean Windows 11 Pro 25H2 Hyper-V guest, 58 checks and zero
+failures; final canonical regression `env_check` 0 required failures and 2238 sandbox tests
+passing; **Phase 4 marked completed** and §7/§8/§9 advanced to Phase 5).
 **Planning prompt:** `.github/prompts/action-plan-roadmap.prompt.md`.
 **Execution authority:** `.github/copilot-instructions.md`.
 
@@ -2097,9 +2104,8 @@ Phase 4 is **blocked on author decisions** — see §7 and the Phase 4 status li
 
 ### Phase 4 — Distribution: packaging, portable artifact, installer, and D3 runtime detection
 
-**Status:** `in progress — D1 and D2 accepted on the corrected payload; only D2-P1 remains`
-(2026-09-21). D4a passes on both artifacts. See the Phase 4 Execution Results below and the
-dated continuation entries.
+**Status:** `completed — D1 ACCEPTED, D2-P0 PASS, D2-P1 PASS, D3 validated, D4a PASS`
+(2026-09-22). See the Phase 4 Execution Results below and the dated continuation entries.
 Its original preconditions were discharged by author decisions
 A1-A5 on 2026-09-19, recorded in §0 and §10 of
 `doc/pyxcybsim_licensing_and_distribution.md`: BSD-3-Clause for PyxCybSim; BSD-3-Clause for
@@ -2407,17 +2413,20 @@ bundling or installing of the OpenModelica toolchain or the R runtime. No `.tex`
 (`.pyxcybsim/` established as runtime-created user state), Phase 3 (licence recommendation
 approved, O2/O3/O4/O5/O8/O9 resolved).
 
-#### Phase 4 Execution Results — partial
+#### Phase 4 Execution Results — completed
 
-**Status:** `in progress — D1 and D2 accepted on the corrected payload; only D2-P1 remains`
-(updated 2026-09-21; see the dated continuation entries below for the evidence)
-**Date:** `2026-09-19` / `2026-09-20`
+**Status:** `completed — D1 ACCEPTED, D2-P0 PASS, D2-P1 PASS, D3 validated, D4a PASS`
+(closed 2026-09-22; see the dated continuation entries below for the evidence)
+**Date:** `2026-09-19` to `2026-09-22`
 **Execution mode:** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`
 
-Phase 4 is **not complete.** The licence, notices, packaging metadata, distribution
-documentation and the whole D3 detection refactor are implemented and validated. Three task
-groups are blocked, each on an **external toolchain or environment gap, not on project code**.
-§7/§8/§9 therefore remain on Phase 4 rather than advancing to Phase 5.
+Phase 4 is **complete.** The licence, notices, packaging metadata, distribution documentation
+and the whole D3 detection refactor are implemented and validated. The D1 portable artifact is
+**ACCEPTED**, the D2 installer passes both **D2-P0** (Windows Sandbox) and **D2-P1**
+(persistent Hyper-V), and **D4a passes on both artifacts including PKNCA**. Of the task groups
+originally blocked on external toolchain or environment gaps, items 1-3 are resolved; only the
+`requirements.txt` regeneration remains **deferred by design** on an upstream `pyfmi`
+packaging defect, which is recorded rather than blocking. §7/§8/§9 advance to Phase 5.
 
 **Pre-step: author decisions recorded, preconditions discharged.**
 A1-A5 (2026-09-19) are recorded in §0 and §10 of
@@ -3826,6 +3835,84 @@ including PKNCA. **D2-P1 remains the only outstanding gate.** The lifecycle now 
 re-run from the restored baseline before D2-P1 can be classified either way.
 
 
+
+#### Phase 4 continuation — D2-P1 PASS; Phase 4 closed (2026-09-22)
+
+**D2-P1 persistent Hyper-V acceptance PASSED: 58 checks, zero failures.** With it, the last
+Phase 4 gate closes and **Phase 4 is complete**. No product change was required at any point in
+the D2-P1 campaign; every failure seen along the way was in the acceptance harness, and both
+accepted candidates are byte-identical to the ones accepted on 2026-09-21.
+
+**The guest.** A clean **Windows 11 Pro 25H2, 10.0.26200 build 26200, 64-bit**, installed
+unattended from the official Microsoft media in a bounded Generation 2 Hyper-V VM —
+4 vCPU, dynamic memory 2/4/8 GB, 80 GB dynamic VHDX, **Secure Boot on with the
+`MicrosoftWindows` template, a real vTPM, and no network adapter**. No product key, no
+activation step, no requirement bypassed. Its clean baseline records `conda`, `python`, `pip`,
+`omc` and `Rscript` all absent, no Conda or Python directories, no R, no OpenModelica, no rpy2
+and no PyxCybSim.
+
+**What D2-P1 establishes that D2-P0 could not.** The D2 installer's SHA-256 was recomputed
+**inside the guest** as `D741C9CE…0A103B58` and matched. Then, across a **persistent** machine
+that is rebooted twice:
+
+- **fresh install** — exit 0; 16 111 files at `%LOCALAPPDATA%\Programs\PyxCybSim Workbench`;
+  exactly one registration (`PyxCybSim Workbench 1.2.0`); Start Menu shortcut targeting the
+  installed launcher; no rpy2 shipped; no machine PATH mutation; no `.pyxcybsim` inside the
+  installation;
+- **product behaviour, repeated identically at all four lifecycle stages** — `--version`
+  → `pyxcybsim-workbench 1.2.0`, `--help`, shipped `pip 26.2.1 (python 3.12)`, rpy2 absent,
+  **PyFMI 15 points**, **FMPy 15 rows** simulating the shipped FMU, D3 detection correctly
+  reporting the absent toolchains, and the **Qt Workbench opening on the real `windows`
+  platform** (`platform=windows visible=True closed=True`) — not offscreen;
+- **reboot persistence** — the installation survives at the same path and AppId across a clean
+  guest shutdown and cold boot;
+- **reinstall** — exactly one installation, no duplicate Start Menu entries;
+- **upgrade** — the labelled `1.1.99` fixture installs, upgrades to `1.2.0`, and leaves one
+  registration and a correct shortcut. Recorded plainly in the log: this is **synthetic upgrade
+  mechanics, not historical migration from a prior public release**;
+- **uninstall** — directory, registration, shortcut, group, processes, services and all PATH
+  entries gone, no rpy2 anywhere, verified **after a second reboot** to expose delayed cleanup;
+- **user state** — a project at `C:\MyProjects\pbpk-study` with `.pyxcybsim/config.json` and
+  `my_experiment.txt` stays **byte-identical** (`BC17383E…`, `FFEB8D6D…`) through reboot,
+  reinstall, upgrade **and uninstall**.
+
+**Two harness defects were found and fixed along the way; neither implicated the product.**
+
+1. **The VM never booted.** The first run waited 90 minutes for a guest that did not exist: the
+   VHDX was still 4 MB, its birth size. The captured screen of that VM shows Hyper-V UEFI's
+   *"Virtual Machine Boot Summary — No operating system was loaded"*. The firmware's **"Press
+   any key to boot from CD or DVD"** prompt had gone unanswered and the VM fell through to an
+   empty disk. Fixed by typing keys through the documented Hyper-V keyboard WMI device; Setup
+   began writing **24 seconds** after start.
+2. **The harness reset the VM instead of rebooting it.** `Restart-VM -Force` resets rather than
+   shutting the guest down, and the persistence reboot fired about **six seconds** after the
+   sentinel files were written, so they never reached disk. The same mechanism lost the
+   uninstaller's `HKCU` key deletion, which lives in the lazily-flushed `NTUSER.DAT` — and that
+   had looked like a genuine D2 uninstall defect. Both reboots became a real clean shutdown
+   (`Write-VolumeCache`, then `Stop-VM -Force` through integration services — **not**
+   `-TurnOff`), and `RegGone` then returned **True**, confirming the product was never at fault.
+
+A third, narrower correction: the assertion that no Python is on PATH was failing on
+`%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe`, the **stock Windows 11 app execution alias**
+— a zero-byte reparse point that opens the Microsoft Store, present in the guest's own clean
+baseline **before the installer ever ran**. It is now classified as `<store-alias>` only after
+positively confirming zero length and the reparse-point attribute, so a real Python in that
+folder would still fail the check.
+
+**Final canonical regression.** `env_check.py` → `REQUIRED_FAILURES=0`, `core` importable from
+the repository root. `run_tests.py --scope sandbox` → **2238 passed, 1 skipped, 35 deselected,
+0 failed**, exit code 0, in 65 s.
+
+**Evidence preserved** at `E:\D2P1`: the VM itself with its `D2-clean-windows` checkpoint (base
+VHDX 17.44 GB plus a 3.51 GB differencing disk), eight logs spanning all four campaign runs
+including the three that failed, and seven VM screen captures. Consistent with the standing
+constraint, **no VM disk or Windows media is committed to Git**.
+
+**Phase 4 is complete.** D1 ACCEPTED, D2-P0 PASS, **D2-P1 PASS**, D3 validated, D4a PASS on both
+artifacts including PKNCA. §7/§8/§9 advance to **Phase 5**. No PR was created, nothing was
+merged to `main`, no release was published, and Phase 5 was not started.
+
+
 ---
 
 ### Phase 5 — Functional in-product help owned by the PyxCybSim repository
@@ -4119,12 +4206,16 @@ entire content is a claim about delivered evidence.
 **Phase 2 is completed** (§6, Phase 2 Execution Results, 2026-09-19).
 **Phase 3 is completed** (§6, Phase 3 Execution Results, 2026-09-19).
 
-**Phase 4 — Distribution: packaging, portable artifact, installer, and D3 runtime detection**
-is **in progress**: the D1 portable candidate is built, frozen and **D1 ACCEPTED**
-(2026-09-20, Windows Sandbox clean-host acceptance), and the **D2 installer** is built and
-**D2-P0 Sandbox-accepted** (2026-09-21). The D4a route was fixed by shipping pip, both
-artifacts were rebuilt and re-accepted, and D4a passes on each. The only remaining gate is
-**D2-P1 persistent Hyper-V acceptance**. See its Execution Results in §6.
+**Phase 4 is completed** (§6, Phase 4 Execution Results, 2026-09-22): the D1 portable
+candidate is built, frozen and **D1 ACCEPTED** (2026-09-20, Windows Sandbox clean-host
+acceptance); the **D2 installer** is built and passes both **D2-P0** Sandbox acceptance
+(2026-09-21) and **D2-P1** persistent Hyper-V acceptance (2026-09-22, 58 checks and zero
+failures on a clean Windows 11 Pro 25H2 guest); the D4a route was fixed by shipping pip, both
+artifacts were rebuilt and re-accepted, and **D4a passes on each including PKNCA**.
+
+**The recommended next implementation phase is Phase 5 — Functional in-product help owned by
+the PyxCybSim repository.** Its definition is in §6 and its ready-to-use prompt in §8. Phase 5
+depends on Phases 1 and 4, both of which are now complete.
 
 Implemented and validated: the licence and notices, packaging metadata, distribution
 documentation, and the whole D3 detection refactor (291 sandbox tests pass). The table below
@@ -4153,130 +4244,68 @@ are recorded in §0 and §10 of `doc/pyxcybsim_licensing_and_distribution.md`.
 
 ---
 
-## 8. Ready-to-use prompt for Phase 4
+## 8. Ready-to-use prompt for Phase 5
 
-> **Unblocked 2026-09-19.** The four author decisions and the tooling authorization are
-> recorded in §7 and in §0/§10 of `doc/pyxcybsim_licensing_and_distribution.md`. The
-> BLOCKING PRECONDITIONS block below is retained as the confirmation checklist a run must
-> still tick off against those records before editing.
+> **Unblocked 2026-09-22.** Phase 5 depends on Phases 1 and 4; both are completed and
+> validated (§6, §7). Phase 4 in particular verified the shipping mechanism for package data
+> in the wheel, the D1 portable artifact and the D2 installed artifact, which is what makes a
+> repository-owned help tree loadable by `importlib.resources` in a distributed build.
 
 ```text
-Read and follow:
-- .github/copilot-instructions.md
-- .github/prompts/action-execute-roadmap-phases.prompt.md
-- AGENTS.md
-- doc/guia_operativa_agentes_pyxcybsim.md
-- doc/documentation_lifecycle.md
-- doc/pyxcybsim_operational_readiness_roadmap.md
-- doc/pyxcybsim_workbench_operational_layer.md   (frozen route forms, sections 8.2/8.3)
-- doc/pyxcybsim_licensing_and_distribution.md    (Phase 3 determinations; section 10 lists
-  the author decisions this phase depends on)
+Execute Phase 5 of doc/pyxcybsim_operational_readiness_roadmap.md — Functional in-product
+help owned by the PyxCybSim repository.
 
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
-Task:
-Execute Phase 4 only from doc/pyxcybsim_operational_readiness_roadmap.md:
-Distribution: packaging, portable artifact, installer, and D3 runtime detection.
+Authority and contract:
+- .github/copilot-instructions.md is the binding execution authority.
+- Read the Phase 5 definition in §6 and follow it exactly: objective, rationale, scope,
+  editable files, read-only context files, implementation tasks 1-9, public/internal
+  contracts, validation commands, and acceptance criteria.
+- Do not restate or duplicate any prompt file; read .github/prompts/*.prompt.md by path when
+  a workflow is named.
 
-BLOCKING PRECONDITIONS -- confirm all four are recorded before any edit, and
-stop and ask if any is missing:
-1. The adopted project licence (BSD-3-Clause recommended; MIT equally
-   acceptable). Phase 4 writes LICENSE; it does not choose it.
-2. The CybSim Modelica source licence, OR an explicit acceptance of the D4b
-   fallback. Phase 3 established that the OpenModelica runtime (BSD New option)
-   and the bundled libwinpthread-1.dll (MIT + BSD-3-Clause) are NOT obstacles;
-   the CybSim sources alone are. Without this, the FMU payload cannot ship.
-3. The origin and licence of each asset under
-   gui/pyxcybsim_workbench/resources/, or approval to replace or omit the
-   unestablished ones.
-4. Whether PyFMI continues to ship. It has zero import sites and is LGPL-3.0;
-   D3 currently ships it, and changing that needs approval.
+Objective:
+Replace the book-derived help skeleton with functional, operational help that ships with
+every distribution, renders as formatted text rather than raw Markdown, covers the standard
+and advanced workflows, tells the user how to obtain the external toolchains D3 excludes,
+and cannot silently drift from the real GUI action surface.
 
-A fifth, non-licensing precondition also applies: tools/agent/** is protected,
-and D3 detection requires the preflight_runtime check semantics to be
-importable from a distributed artifact. Obtain explicit authorization either to
-refactor tools/agent/preflight_runtime.py into a thin CLI over an importable
-module, or to ship it as package data. Do NOT re-implement the checks inside
-the GUI -- that parallel path is forbidden.
+Hard boundaries:
+- No GUI action may be added, removed, or renamed.
+- WorkbenchAboutInfo, build_about_info() and build_environment_info() stay unchanged.
+- Help is documentation, never an execution surface: it performs filesystem and package
+  reads only, triggers no runtime probe, and imports no generation or GUI package at CLI
+  import time.
+- Help must be complete and correct with NO local book/ checkout. Reference the book by
+  chapter subject, never by a local path: /book is gitignored and ships with nothing.
+- Do not edit the protected paths (AGENTS.md, .github/copilot-instructions.md,
+  .github/prompts/**, doc/guia_operativa_agentes_pyxcybsim.md,
+  doc/guia_prompt_files_copilot_codex.md, tools/agent/**) without explicit authorization in
+  the session at hand. Task 7 adds a test, not a tools/agent change.
+- Do not reopen Phase 4: D1, D2, D3, D4a and D4b are settled and their artifacts accepted.
+  Reuse Phase 4's packaging verification for task 9 rather than rebuilding candidates.
 
-Tool selection: Phase 4 may only select a tool Phase 3 cleared. Cleared are:
-"no freeze tool" (embedded runtime + pip --target + a .cmd launcher) and
-Briefcase (BSD-3-Clause) on the freeze side; Inno Setup (custom permissive,
-commercial use express) on the installer side. cx_Freeze, NSIS and MSIX are
-NOT established and may not be selected without first establishing their terms.
-
-Binding constraint on packaging FORM, from Phase 3 section 4: PySide6/Qt is
-elected under LGPL-3.0-only across PySide6, PySide6-Essentials (76.9 MB),
-PySide6-Addons (168.2 MB) and shiboken6. They must ship as discrete,
-user-replaceable files; directory-based only; --onedir semantics if a freeze
-tool is used at all; never a fused single-file binary. Ship REPLACING-QT.md.
-Consider whether PySide6-Essentials alone suffices, which would shrink both the
-artifact and the obligation surface.
-
-Editable files:
-- LICENSE                                            (new, adopted licence text)
-- THIRD_PARTY_NOTICES.md                             (new, aggregated notices)
-- pyproject.toml                    (licence metadata + package-data + approved extras)
-- packaging/                        (new: freeze spec, installer script, layout)
-- gui/pyxcybsim_workbench/services/external_runtime_service.py   (D3 detection)
-- gui/pyxcybsim_workbench/main_window.py             (surface detection; lazy probe only)
-- tests/gui/test_workbench_import_smoke.py           (packaging assertions)
-- tests/gui/test_workbench_external_runtime_service.py (detection contract)
-- doc/pyxcybsim_workbench_operational_layer.md       (record verified routes)
-- doc/pyxcybsim_licensing_and_distribution.md        (record as-shipped determinations)
-- doc/pyxcybsim_operational_readiness_roadmap.md     (Phase 4 execution record)
-- requirements.txt, om_env.yml       (ONLY if an approved dependency change requires it;
-                                      also the home of the Phase 1 remedies: the stale
-                                      requirements.txt lock and the om_ml.yml name collision)
-
-Read-only context files:
-- gui/pyxcybsim_workbench/app.py
-- gui/pyxcybsim_workbench/resources/                 (inventory only)
-- tools/agent/preflight_runtime.py                   (check semantics to reuse)
-- core/models_r/utils_r_system.py
-- om_env.yml, om_run.yml
-- doc/pyxcybsim_workbench_operational_layer.md
-- doc/pyxcybsim_licensing_and_distribution.md
-
-Follow the full Phase 4 implementation-task list in section 6 of the roadmap.
-Do not reinterpret or summarize it. It covers licence and notices, empirical
-package-content verification (build a wheel and list its contents BEFORE and
-AFTER adding an explicit gui* package-data entry), the D1 portable route with
-no Conda dependency, the D2 installer, the D3 detection refactor and its three
-R states, and the test updates.
-
-Do not reverse D1, D2, D3, D4a, or D4b. Do not change scientific semantics,
-public APIs, execution policy, the configuration schema, or any default value.
-Do not edit any .tex file. Do not begin Phase 5.
-
-For a command with no specialized canonical wrapper -- notably the wheel and
-artifact builds -- use tools/agent/run_monitored.py with an explicit review
-interval and hard timeout. conda run rejects multi-line python -c.
+Required decision to surface before editing:
+- Task 4 asks for an explicit disposition of build_help_sections(). Confirm against the
+  Phase 1 freeze whether it is demoted to an optional, clearly labelled book appendix or
+  removed outright with its test. State the choice and its justification; do not leave a
+  dead code path.
 
 Validation:
-  conda run --no-capture-output -n om_env python tools/agent/env_check.py
-  conda run --no-capture-output -n om_env python tools/agent/install_editable.py
-  conda run --no-capture-output -n om_env pyxcybsim-workbench --help
-  conda run --no-capture-output -n om_env pyxcybsim-workbench --version
-  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_external_runtime_service.py tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_settings.py
-  conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
-  conda run --no-capture-output -n om_env python tools/agent/license_audit.py --report notes/agent-runs/YYYY-MM-DD/license_audit_report.md
-  conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_info_service.py tests/gui/test_workbench_import_smoke.py
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+Then the broad regression before closure:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+Run install_editable.py only if packaging patterns changed.
 
-The full install_editable.py (not --no-deps) is required because this phase
-changes packaging metadata. The preflight_runtime.py call is a regression check
-on the refactored CLI, not an external-runtime campaign. Re-run license_audit.py
-so the shipped artifact's notices are generated from current evidence.
-
-Apply doc/documentation_lifecycle.md at closure: promote, archive, or
-explicitly retain each durable note, and mark book-destined material as
-BOOK_CANDIDATE rather than writing it into repository documentation.
-
-Stop after Phase 4 and update doc/pyxcybsim_operational_readiness_roadmap.md
-with: files inspected; files modified; validation commands and exit status;
-validation outcome; the author decisions relied on and their date; any evidence
-claim that could not be confirmed; remaining risks; recommended next phase; and
-advance sections 7, 8 and 9 to Phase 5.
+Completion:
+- Record Phase 5 Execution Results in §6 of the roadmap with the evidence.
+- Advance §7/§8/§9 to Phase 6 only if every acceptance criterion is met.
+- Phase 6 must never run inside an automatic continuation that has not completed and
+  validated Phases 1-5, because its entire content is a claim about delivered evidence.
+- Do not create a PR, merge to main, or publish a release.
 ```
 
 ---
@@ -4405,6 +4434,139 @@ with:
 
 ---
 
+## 8c. Superseded — ready-to-use prompt for Phase 4 (executed 2026-09-19 to 2026-09-22)
+
+Retained verbatim below for provenance: this is the prompt Phase 4 actually executed,
+from 2026-09-19 to its closure on 2026-09-22. Its outcome is recorded in the Phase 4
+Execution Results in §6 and in the dated continuation entries. It is superseded as the
+*next* phase prompt by §8 above and must not be re-run.
+
+> **Unblocked 2026-09-19.** The four author decisions and the tooling authorization are
+> recorded in §7 and in §0/§10 of `doc/pyxcybsim_licensing_and_distribution.md`. The
+> BLOCKING PRECONDITIONS block below is retained as the confirmation checklist a run must
+> still tick off against those records before editing.
+
+```text
+Read and follow:
+- .github/copilot-instructions.md
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- AGENTS.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/documentation_lifecycle.md
+- doc/pyxcybsim_operational_readiness_roadmap.md
+- doc/pyxcybsim_workbench_operational_layer.md   (frozen route forms, sections 8.2/8.3)
+- doc/pyxcybsim_licensing_and_distribution.md    (Phase 3 determinations; section 10 lists
+  the author decisions this phase depends on)
+
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Task:
+Execute Phase 4 only from doc/pyxcybsim_operational_readiness_roadmap.md:
+Distribution: packaging, portable artifact, installer, and D3 runtime detection.
+
+BLOCKING PRECONDITIONS -- confirm all four are recorded before any edit, and
+stop and ask if any is missing:
+1. The adopted project licence (BSD-3-Clause recommended; MIT equally
+   acceptable). Phase 4 writes LICENSE; it does not choose it.
+2. The CybSim Modelica source licence, OR an explicit acceptance of the D4b
+   fallback. Phase 3 established that the OpenModelica runtime (BSD New option)
+   and the bundled libwinpthread-1.dll (MIT + BSD-3-Clause) are NOT obstacles;
+   the CybSim sources alone are. Without this, the FMU payload cannot ship.
+3. The origin and licence of each asset under
+   gui/pyxcybsim_workbench/resources/, or approval to replace or omit the
+   unestablished ones.
+4. Whether PyFMI continues to ship. It has zero import sites and is LGPL-3.0;
+   D3 currently ships it, and changing that needs approval.
+
+A fifth, non-licensing precondition also applies: tools/agent/** is protected,
+and D3 detection requires the preflight_runtime check semantics to be
+importable from a distributed artifact. Obtain explicit authorization either to
+refactor tools/agent/preflight_runtime.py into a thin CLI over an importable
+module, or to ship it as package data. Do NOT re-implement the checks inside
+the GUI -- that parallel path is forbidden.
+
+Tool selection: Phase 4 may only select a tool Phase 3 cleared. Cleared are:
+"no freeze tool" (embedded runtime + pip --target + a .cmd launcher) and
+Briefcase (BSD-3-Clause) on the freeze side; Inno Setup (custom permissive,
+commercial use express) on the installer side. cx_Freeze, NSIS and MSIX are
+NOT established and may not be selected without first establishing their terms.
+
+Binding constraint on packaging FORM, from Phase 3 section 4: PySide6/Qt is
+elected under LGPL-3.0-only across PySide6, PySide6-Essentials (76.9 MB),
+PySide6-Addons (168.2 MB) and shiboken6. They must ship as discrete,
+user-replaceable files; directory-based only; --onedir semantics if a freeze
+tool is used at all; never a fused single-file binary. Ship REPLACING-QT.md.
+Consider whether PySide6-Essentials alone suffices, which would shrink both the
+artifact and the obligation surface.
+
+Editable files:
+- LICENSE                                            (new, adopted licence text)
+- THIRD_PARTY_NOTICES.md                             (new, aggregated notices)
+- pyproject.toml                    (licence metadata + package-data + approved extras)
+- packaging/                        (new: freeze spec, installer script, layout)
+- gui/pyxcybsim_workbench/services/external_runtime_service.py   (D3 detection)
+- gui/pyxcybsim_workbench/main_window.py             (surface detection; lazy probe only)
+- tests/gui/test_workbench_import_smoke.py           (packaging assertions)
+- tests/gui/test_workbench_external_runtime_service.py (detection contract)
+- doc/pyxcybsim_workbench_operational_layer.md       (record verified routes)
+- doc/pyxcybsim_licensing_and_distribution.md        (record as-shipped determinations)
+- doc/pyxcybsim_operational_readiness_roadmap.md     (Phase 4 execution record)
+- requirements.txt, om_env.yml       (ONLY if an approved dependency change requires it;
+                                      also the home of the Phase 1 remedies: the stale
+                                      requirements.txt lock and the om_ml.yml name collision)
+
+Read-only context files:
+- gui/pyxcybsim_workbench/app.py
+- gui/pyxcybsim_workbench/resources/                 (inventory only)
+- tools/agent/preflight_runtime.py                   (check semantics to reuse)
+- core/models_r/utils_r_system.py
+- om_env.yml, om_run.yml
+- doc/pyxcybsim_workbench_operational_layer.md
+- doc/pyxcybsim_licensing_and_distribution.md
+
+Follow the full Phase 4 implementation-task list in section 6 of the roadmap.
+Do not reinterpret or summarize it. It covers licence and notices, empirical
+package-content verification (build a wheel and list its contents BEFORE and
+AFTER adding an explicit gui* package-data entry), the D1 portable route with
+no Conda dependency, the D2 installer, the D3 detection refactor and its three
+R states, and the test updates.
+
+Do not reverse D1, D2, D3, D4a, or D4b. Do not change scientific semantics,
+public APIs, execution policy, the configuration schema, or any default value.
+Do not edit any .tex file. Do not begin Phase 5.
+
+For a command with no specialized canonical wrapper -- notably the wheel and
+artifact builds -- use tools/agent/run_monitored.py with an explicit review
+interval and hard timeout. conda run rejects multi-line python -c.
+
+Validation:
+  conda run --no-capture-output -n om_env python tools/agent/env_check.py
+  conda run --no-capture-output -n om_env python tools/agent/install_editable.py
+  conda run --no-capture-output -n om_env pyxcybsim-workbench --help
+  conda run --no-capture-output -n om_env pyxcybsim-workbench --version
+  conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_external_runtime_service.py tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_settings.py
+  conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+  conda run --no-capture-output -n om_env python tools/agent/license_audit.py --report notes/agent-runs/YYYY-MM-DD/license_audit_report.md
+  conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+
+The full install_editable.py (not --no-deps) is required because this phase
+changes packaging metadata. The preflight_runtime.py call is a regression check
+on the refactored CLI, not an external-runtime campaign. Re-run license_audit.py
+so the shipped artifact's notices are generated from current evidence.
+
+Apply doc/documentation_lifecycle.md at closure: promote, archive, or
+explicitly retain each durable note, and mark book-destined material as
+BOOK_CANDIDATE rather than writing it into repository documentation.
+
+Stop after Phase 4 and update doc/pyxcybsim_operational_readiness_roadmap.md
+with: files inspected; files modified; validation commands and exit status;
+validation outcome; the author decisions relied on and their date; any evidence
+claim that could not be confirmed; remaining risks; recommended next phase; and
+advance sections 7, 8 and 9 to Phase 5.
+```
+
+---
+
 ## 9. Roadmap execution handoff
 
 Recommended executor prompt file:
@@ -4419,11 +4581,11 @@ Default execution mode:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 ```
 
-First implementation phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 4*, was
-unblocked by author decisions A1-A5 (2026-09-19, §7) and Phase 4 has been executing since —
-see §6's Phase 4 Execution Results and the dated continuation entries for the current state
-(D1 **ACCEPTED**, D2 not started). §8b retains the executed Phase 3 prompt for provenance
-only; it must not be re-run.
+Next implementation phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 5*.
+Phases 1-4 are **all completed and validated** — Phase 4 closed on 2026-09-22 with
+D1 **ACCEPTED**, **D2-P0 PASS**, **D2-P1 PASS**, D3 validated and **D4a PASS**; see §6's Phase 4
+Execution Results and the dated continuation entries for the evidence. §8b and §8c retain the
+executed Phase 3 and Phase 4 prompts for provenance only; neither must be re-run.
 
 Phase order and dependencies:
 

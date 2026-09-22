@@ -106,6 +106,21 @@ def test_builder_verifies_the_pip_checksum_before_shipping_it() -> None:
     )
 
 
+def test_builder_verifies_the_cpython_runtime_checksum_before_shipping_it() -> None:
+    """The embedded CPython runtime is a shipped component like the pip wheel.
+
+    A recorded checksum with no enforcement is provenance, not a control: an
+    unverified download would let a compromised or corrupted mirror get vendored
+    straight into the artifact.
+    """
+    source = BUILDER.read_text(encoding="utf-8")
+    assert "CPYTHON_ZIP_SHA256" in source
+    assert re.search(r"if\s+checksum\s*!=\s*CPYTHON_ZIP_SHA256", source), (
+        "the builder must refuse to vendor a CPython runtime archive whose hash "
+        "does not match the recorded CPYTHON_ZIP_SHA256"
+    )
+
+
 def test_builder_ships_pip_into_the_existing_app_import_tree() -> None:
     """No second site-packages mechanism: app/ is already on the artifact path."""
     source = BUILDER.read_text(encoding="utf-8")

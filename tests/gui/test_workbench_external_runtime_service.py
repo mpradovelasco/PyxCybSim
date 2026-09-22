@@ -74,7 +74,8 @@ def test_detection_module_does_not_depend_on_the_tools_tree() -> None:
 
     source = (runtime_detection.__file__ or "")
     assert source
-    text = open(source, encoding="utf-8").read()
+    with open(source, encoding="utf-8") as handle:
+        text = handle.read()
     assert "tools.agent" not in text
     assert "from tools" not in text
 

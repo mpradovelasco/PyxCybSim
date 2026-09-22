@@ -35,12 +35,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 # Official python.org Windows embeddable package. Pinned deliberately: the
-# runtime is a shipped component, so its identity belongs in provenance.
+# runtime is a shipped component, so its identity belongs in provenance -- and,
+# like the pip wheel below, its download is checksum-enforced rather than
+# merely recorded, so a compromised or corrupted mirror fails the build instead
+# of being vendored into the artifact.
 CPYTHON_VERSION = "3.12.7"
 CPYTHON_URL = (
     f"https://www.python.org/ftp/python/{CPYTHON_VERSION}/"
     f"python-{CPYTHON_VERSION}-embed-amd64.zip"
 )
+CPYTHON_ZIP_SHA256 = "0d57bb6cb078b74d23dbfe91f77d6780d45bed328911609f1f7ee2ba1606bf44"
 
 SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "REPLACING-QT.md")
 
@@ -124,8 +128,14 @@ def fetch_runtime(cache: Path) -> tuple[Path, str]:
     if not archive.exists():
         print(f"[portable] downloading {CPYTHON_URL}")
         urllib.request.urlretrieve(CPYTHON_URL, archive)
+
     checksum = sha256(archive)
-    print(f"[portable] runtime archive {archive.name} sha256={checksum}")
+    if checksum != CPYTHON_ZIP_SHA256:
+        raise SystemExit(
+            f"[portable] REFUSING: {archive.name} sha256 {checksum} does not match the "
+            f"recorded {CPYTHON_ZIP_SHA256}"
+        )
+    print(f"[portable] runtime archive {archive.name} sha256={checksum} (verified)")
     return archive, checksum
 
 

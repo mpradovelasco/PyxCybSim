@@ -5202,7 +5202,8 @@ committed modules are LF (`.gitattributes eol=lf`) and the runner/notebook write
   - `pre-uninstall` runs the **installed** interpreter to generate a model, runner and notebook
     into `<user-project>/generated_by_installed_workbench/`, with `scripts`/`tools` blocked. It
     proves the installation gained no file and records sha256 hashes in
-    `GENERATED-MANIFEST.json`.
+    `<user-project>/GENERATED-MANIFEST.json`, beside the folder (placement hardened in review
+    round 4). The probe runs with a hard 300 s timeout.
   - `post-uninstall` requires every recorded file to survive the uninstaller unchanged, as user
     state.
 - `tests/test_distributed_generation_acceptance.py` (new, 8 tests) covers:
@@ -5250,6 +5251,7 @@ Opened as *Make Workbench generation distribution-safe* (`followup-3-distributed
 | 1 | `bb8d9aa` | 3 inline: the thin CLIs import `core` before any checkout-root bootstrap | **1 genuine regression, fixed in `7378cd7`.** `experimentspec_py_to_notebook.py` ran standalone on `main` (it imported nothing from `core`) and failed after 3.1. It now has `modelspec_generate.py`'s script-only bootstrap, and a regression test runs both historical standalone routes under `python -S`. **2 pre-existing.** `experimentspec_generate.py` and `..._real_driver.py` already imported `core` at module level on `main` and fail identically there, so nothing was changed, consistent with the import-origin policy. All three threads were answered and resolved. |
 | 2 | `7378cd7` | 1 "previously missed" point in the review body: the *Open Generated Module* command-map entry dereferenced `result.plan.generated_path` | **Fixed in `f841036`.** Reproduced as an `AttributeError` for a missing `.modelspec`. The entry dates from Phase 5, but it is in the command map this PR revises. It now prints status, message and a guarded path, like its neighbours. A regression test runs all four generation commands against a missing source. |
 | 3 | `f841036` | **None**: no inline comment, no open thread. The summary line names "source classification, acceptance isolation, and cache handling" without a location | Each theme was checked. The only substantive item is a pre-existing pairing rule, recorded below; the others show no defect. |
+| 4 | `41b8a2d` | **None**. The summary suggests hardening the D2 preservation check with an external manifest and a subprocess timeout, and mentions a "bundled-module discovery issue" without a location | **Hardened.** The D2 generation probe now has a hard 300 s timeout, as the watchdog policy requires for a command that reports no progress. `GENERATED-MANIFEST.json` now sits beside, not inside, the folder it protects, so a destroyed folder is reported as destroyed user state. Two tests pin this. The discovery remark names no code; the only discovery concern in scope is G1, which stays deferred. |
 
 **Observation recorded for follow-up #4 (not changed here).** `source_status.py:102-135` pairs a
 generated model module with its source only under `<root>/models/models_py/`, and only when the
@@ -5259,8 +5261,8 @@ Standard mode, editable in Advanced. This rule predates #3; A1 only makes such l
 likely. It belongs with the project-context work of #4, not with a read-only-policy change in
 #3.
 
-Validation after the review fixes: the full sandbox passes with **2369 passed, 1 skipped**
-(`notes/agent-runs/2026-09-24/pytest_sandbox_all_testpaths_003929.log`), and golden CLI parity
+Validation after the review fixes: the full sandbox passes with **2371 passed, 1 skipped**
+(`notes/agent-runs/2026-09-24/pytest_sandbox_all_testpaths_005358.log`), and golden CLI parity
 stays at **1290 of 1290**.
 
 **Status.**

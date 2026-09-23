@@ -209,7 +209,11 @@ def make_user_state(user_project: Path) -> str:
 
 #: Folder under the user project that receives the D2 generation check's output.
 GENERATED_DIR = "generated_by_installed_workbench"
+#: Kept beside GENERATED_DIR, not inside it, so that a removed folder is reported
+#: as destroyed user state rather than as a missing pre-uninstall phase.
 GENERATED_MANIFEST = "GENERATED-MANIFEST.json"
+#: Hard limit for the generation probe; it reports no progress while it runs.
+GENERATION_PROBE_TIMEOUT_SECONDS = 300
 
 # Runs in the *installed* interpreter (follow-up #3): generates a model module,
 # a runner and a notebook through the Workbench services into the user project,
@@ -328,8 +332,14 @@ def pre_generation_into_user_project(
     exe = python or install_dir / "python" / "python.exe"
     project = user_project / GENERATED_DIR
     before = _install_files(install_dir)
-    proc = subprocess.run([str(exe), "-c", _GENERATION_PROBE, str(project), _GENERATION_SPEC],
-                          capture_output=True, text=True, cwd=str(user_project))
+    try:
+        proc = subprocess.run([str(exe), "-c", _GENERATION_PROBE, str(project), _GENERATION_SPEC],
+                              capture_output=True, text=True, cwd=str(user_project),
+                              timeout=GENERATION_PROBE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired as exc:
+        raise AssertionError(
+            f"generation probe did not finish within {GENERATION_PROBE_TIMEOUT_SECONDS} s"
+        ) from exc
     if proc.returncode != 0:
         raise AssertionError(f"generation probe exited {proc.returncode}: {proc.stderr.strip()[-400:]}")
     report = json.loads(proc.stdout.strip().splitlines()[-1])
@@ -347,15 +357,18 @@ def pre_generation_into_user_project(
     if added:
         raise AssertionError(f"files generated inside the installation: {added[:10]}")
     manifest = {p.relative_to(project.resolve()).as_posix(): _sha256(p) for p in written}
-    (project / GENERATED_MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (user_project / GENERATED_MANIFEST).write_text(json.dumps(manifest, indent=2),
+                                                   encoding="utf-8")
     return f"{len(written)} files generated into {project}; installation unchanged: {sorted(manifest)}"
 
 
 def post_generated_files_preserved(user_project: Path) -> str:
     project = user_project / GENERATED_DIR
-    manifest_path = project / GENERATED_MANIFEST
+    manifest_path = user_project / GENERATED_MANIFEST
     if not manifest_path.is_file():
         raise AssertionError(f"{manifest_path} missing: run the pre-uninstall phase first")
+    if not project.is_dir():
+        raise AssertionError(f"UNINSTALLER DESTROYED THE GENERATED PROJECT FOLDER: {project}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     for relative, digest in manifest.items():
         path = project / relative

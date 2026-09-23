@@ -169,7 +169,9 @@ def test_d2_generation_check_writes_into_the_user_project_and_survives(
 
     assert "3 files generated" in detail
     generated = user_project / d2_checks.GENERATED_DIR
-    manifest = json.loads((generated / d2_checks.GENERATED_MANIFEST).read_text(encoding="utf-8"))
+    manifest = json.loads(
+        (user_project / d2_checks.GENERATED_MANIFEST).read_text(encoding="utf-8")
+    )
     assert sorted(manifest) == [
         "experiments/case.ipynb",
         "experiments/case.py",
@@ -191,6 +193,28 @@ def test_d2_generation_check_writes_into_the_user_project_and_survives(
 def test_d2_post_uninstall_requires_the_pre_uninstall_manifest(d2_checks, tmp_path: Path) -> None:
     with pytest.raises(AssertionError, match="run the pre-uninstall phase first"):
         d2_checks.post_generated_files_preserved(tmp_path)
+
+
+def test_d2_post_uninstall_reports_a_destroyed_generated_folder(d2_checks, tmp_path: Path) -> None:
+    # The manifest lives outside the folder it protects, so losing the folder is
+    # reported as destroyed user state, not as a missing pre-uninstall phase.
+    (tmp_path / d2_checks.GENERATED_MANIFEST).write_text('{"a.py": "0"}', encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="DESTROYED THE GENERATED PROJECT FOLDER"):
+        d2_checks.post_generated_files_preserved(tmp_path)
+
+
+def test_d2_generation_probe_has_a_hard_timeout(
+    d2_checks, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(d2_checks, "_GENERATION_PROBE", "import time; time.sleep(30)")
+    monkeypatch.setattr(d2_checks, "GENERATION_PROBE_TIMEOUT_SECONDS", 1)
+    (tmp_path / "install").mkdir()
+
+    with pytest.raises(AssertionError, match="did not finish within 1 s"):
+        d2_checks.pre_generation_into_user_project(
+            tmp_path / "install", tmp_path, python=Path(sys.executable)
+        )
 
 
 def test_d2_phases_register_the_generation_checks() -> None:

@@ -167,3 +167,64 @@ def test_new_field_defaults_keep_existing_constructors_working() -> None:
 
     assert check.probe_error is False
     assert status.probe_error is False
+
+
+def _real_r_discovery(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    *,
+    candidates: bool,
+    subprocess_run,
+) -> None:
+    """Drive the real Windows discovery chain, faking only candidates and subprocess.
+
+    `detect_r_paths` -> `detect_rscript` -> `detect_system_rscript` ->
+    `_validate_rscript` -> `_run_rscript_expr` -> `subprocess.run`.
+    """
+
+    from core.models_r import utils_r_system as urs
+
+    rscript = tmp_path / "R-4.6.1" / "bin" / "x64" / "Rscript.exe"
+    rscript.parent.mkdir(parents=True)
+    rscript.write_text("", encoding="utf-8")
+    listed = [((4, 6, 1), rscript)] if candidates else []
+    monkeypatch.setattr(urs, "_collect_system_r_candidates", lambda: listed)
+    monkeypatch.setattr(urs.subprocess, "run", subprocess_run)
+    monkeypatch.delenv("RSCRIPT", raising=False)
+    monkeypatch.setattr(rd.shutil, "which", lambda name: None)
+
+
+def _timing_out(cmd, **kwargs):
+    import subprocess
+
+    raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+
+
+def test_system_r_timing_out_through_the_real_discovery_chain_is_check_failed(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    """Copilot review, PR #4: the timeout must survive candidate discovery."""
+
+    _real_r_discovery(monkeypatch, tmp_path, candidates=True, subprocess_run=_timing_out)
+
+    state, status = rd.detect_r_state()
+
+    assert state == rd.R_STATE_NO_RUNTIME
+    assert status.available is False
+    assert status.probe_error is True  # "! Could not be checked", not "R absent"
+
+
+def test_no_system_r_through_the_real_discovery_chain_is_plain_absence(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    def _must_not_run(*_args, **_kwargs):  # pragma: no cover - no candidate to validate
+        raise AssertionError("no Rscript should have been executed")
+
+    _real_r_discovery(monkeypatch, tmp_path, candidates=False, subprocess_run=_must_not_run)
+
+    state, status = rd.detect_r_state()
+
+    assert state == rd.R_STATE_NO_RUNTIME
+    assert status.probe_error is False

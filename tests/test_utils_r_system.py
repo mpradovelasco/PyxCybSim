@@ -327,3 +327,49 @@ def test_run_rscript_expr_is_bounded_and_times_out_as_detection_error(
     assert seen["timeout"] == urs.RSCRIPT_EXPR_TIMEOUT_SECONDS == 30
     # Still on the existing error path for every current caller.
     assert isinstance(excinfo.value, urs.RPathDetectionError)
+
+
+def _fake_system_candidate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    rscript = tmp_path / "R-4.6.1" / "bin" / "x64" / "Rscript.exe"
+    rscript.parent.mkdir(parents=True)
+    rscript.write_text("", encoding="utf-8")
+    monkeypatch.setattr(urs, "_collect_system_r_candidates", lambda: [((4, 6, 1), rscript)])
+    monkeypatch.delenv("RSCRIPT", raising=False)
+    monkeypatch.setattr(urs.shutil, "which", lambda name: None)
+    return rscript
+
+
+def test_timeout_subtype_survives_system_candidate_discovery(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import subprocess
+
+    def fake_run(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+
+    _fake_system_candidate(monkeypatch, tmp_path)
+    monkeypatch.setattr(urs.subprocess, "run", fake_run)
+
+    with pytest.raises(urs.RscriptTimeoutError):
+        urs.detect_system_rscript()
+    with pytest.raises(urs.RscriptTimeoutError) as excinfo:
+        urs.detect_rscript(prefer_system=True)
+    assert isinstance(excinfo.value, urs.RPathDetectionError)  # existing callers unaffected
+
+
+def test_non_timeout_candidate_failure_stays_a_plain_detection_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    class Failed:
+        returncode = 1
+        stdout = ""
+        stderr = "broken R"
+
+    _fake_system_candidate(monkeypatch, tmp_path)
+    monkeypatch.setattr(urs.subprocess, "run", lambda *_a, **_k: Failed())
+
+    with pytest.raises(urs.RPathDetectionError) as excinfo:
+        urs.detect_rscript(prefer_system=True)
+    assert not isinstance(excinfo.value, urs.RscriptTimeoutError)

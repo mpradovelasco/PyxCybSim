@@ -4619,15 +4619,29 @@ is a failed check, not absence; the PKNCA view) and `tests/test_utils_r_system.p
 bound). With PySide6 blocked at import, the dialog and service files give 28 passed, 8 skipped,
 no errors.
 
+**Copilot review round 1 (PR #4), both findings genuine and fixed.** (a) The timeout did not
+survive candidate discovery. On the common Windows route, `detect_system_rscript()` caught each
+candidate's `RscriptTimeoutError` with `except Exception` and re-raised a plain
+`RPathDetectionError`, which `detect_rscript()` then swallowed, so an installed but unresponsive R
+still read as "R absent", contrary to decision 2. Both functions now keep the subtype
+(`RscriptTimeoutError` is an `RPathDetectionError`, so every existing caller is unaffected). The
+earlier core test had mocked `detect_r_paths` directly; new tests drive the real chain
+(`detect_r_paths` → `detect_rscript` → `detect_system_rscript` → `_validate_rscript` →
+`_run_rscript_expr`), faking only the candidate list and `subprocess.run`. They fail on the
+previous code and pass now, with a no-candidate control that stays plain absence. (b) The R help
+page promised four command results; PKNCA only appears once R is found, so it now says four or
+three.
+
 **Validation.**
 
 ```powershell
 # import-origin check: exit 0
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_external_runtime_dialog.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_external_runtime_service.py tests/test_runtime_detection.py tests/test_utils_r_system.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_plugin_registry.py tests/gui/test_workbench_detach_mode_policy.py
-# exit 0; 140 passed (after the async-lifecycle fix and its tests)
+# exit 0; 144 passed (after the async-lifecycle fix and Copilot round 1)
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
-# exit 0; 2312 passed, 1 skipped, 35 deselected (63 s)
-# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_123920.log
+# exit 0; 2316 passed, 1 skipped, 35 deselected (61 s)
+# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_125016.log
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py r pknca        # exit 0; real R discovery intact
 conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu   # exit 0; FAILURES=0
 conda run --no-capture-output -n om_env pyxcybsim-workbench --help                             # exit 0
 conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py            # exit 0

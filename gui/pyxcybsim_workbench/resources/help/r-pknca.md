@@ -50,7 +50,8 @@ Advanced to check.
 From a command prompt:
 
 - **Portable or installed Workbench**: the command for *Preflight Modelica/FMU* in
-  [GUI actions as commands](command-reference.md) prints the same four results.
+  [GUI actions as commands](command-reference.md) prints the same results as the window: four
+  when R is found, three when it is not, because PKNCA is only checked once R is detected.
 - **Repository checkout**: `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py r pknca`
   checks R and PKNCA together.
 

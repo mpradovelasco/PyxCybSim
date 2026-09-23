@@ -162,19 +162,34 @@ def test_external_toolchain_topics_reference_the_shipped_instructions() -> None:
     document = build_help_document(None)
     install_doc = (ROOT / "INSTALL-TOOLCHAINS.md").read_text(encoding="utf-8")
 
+    def flat(value: str) -> str:
+        """Collapse Markdown line wrapping so phrases can be matched."""
+
+        return " ".join(value.split())
+
     for topic_id in ("external-modelica-fmu", "r-pknca"):
-        text = document.topic(topic_id).markdown
+        text = flat(document.topic(topic_id).markdown)
         assert "INSTALL-TOOLCHAINS.md" in text
         assert "not shipped" in text
-        # How availability is reported: never at startup, not in the window, by command.
-        assert "does not currently display" in text
-        assert "core.runtime_detection" in text
-        assert "preflight_runtime.py" in text or "command-reference.md" in text
+        # How availability is reported: on request, in the window, never at startup.
+        assert "External › Preflight Modelica/FMU" in text
+        assert "Advanced" in text
+        assert "never at startup" in text
+        assert "Refresh" in text
+        assert "! Could not be checked" in text
+        assert "does not currently display" not in text
+        assert "command-reference.md" in text
         # Reference, never duplicate: no install command or download URL is copied.
         assert "https://" not in text
         assert "install.packages" not in text
         assert "pip install --target" not in text
-    r_text = document.topic("r-pknca").markdown
+    assert "External › Preflight Modelica/FMU" in flat(install_doc)
+    fmu_text = flat(document.topic("external-modelica-fmu").markdown)
+    assert "not active in this release" in fmu_text  # still true of the other two entries
+    assert "*Preflight Modelica/FMU*, described above" in fmu_text
+    r_text = flat(document.topic("r-pknca").markdown)
+    assert "○ Optional component not installed" in r_text
+    assert "PKNCA R package" in r_text
     assert "rpy2" in r_text
     for state in ("No R runtime", "R present, rpy2 absent", "R and rpy2 present"):
         assert state in r_text
@@ -370,7 +385,9 @@ def test_help_does_not_overstate_monitor_export_or_pknca_readiness() -> None:
 
     assert "no single-command equivalent" in reference
     assert "plot images" in reference
-    assert "check_pknca" in r_text
+    # PKNCA readiness is checked on its own, never inferred from R + rpy2.
+    assert "R with rpy2 does not mean PKNCA is installed" in r_text
+    assert "PKNCA R package" in r_text
     assert "once the PKNCA package is also installed in R" in r_text
 
 

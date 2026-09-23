@@ -67,3 +67,164 @@ def test_full_state_also_confirms_r_was_detected(monkeypatch: pytest.MonkeyPatch
     assert status.name == rd.R_TOOLCHAIN
     assert "Rscript at C:/R/Rscript.exe" in status.detail
     assert "rpy2 3.5.16" in status.detail
+
+
+# --------------------------------------------------------------------------
+# probe_error: a probe that could not complete is not an absent capability
+# --------------------------------------------------------------------------
+
+
+def test_omc_found_but_timing_out_is_a_probe_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rd.shutil, "which", lambda name: "C:/OM/bin/omc.exe")
+    monkeypatch.setattr(
+        rd,
+        "_run_capture",
+        lambda *_a, **_k: (rd.PROBE_EXCEPTION_CODE, "", "TimeoutExpired: omc"),
+    )
+
+    status = rd.detect_modelica_toolchain()
+
+    assert status.available is False
+    assert status.probe_error is True
+
+
+def test_omc_absent_is_not_a_probe_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rd.shutil, "which", lambda name: None)
+
+    status = rd.detect_modelica_toolchain()
+
+    assert status.available is False
+    assert status.probe_error is False
+    assert "not found" in status.detail
+
+
+def test_omc_failing_normally_is_not_a_probe_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rd.shutil, "which", lambda name: "C:/OM/bin/omc.exe")
+    monkeypatch.setattr(rd, "_run_capture", lambda *_a, **_k: (1, "", "broken install"))
+
+    assert rd.detect_modelica_toolchain().probe_error is False
+
+
+def test_r_detection_timeout_is_check_failed_not_absence(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Decision 2: an Rscript that does not answer must not read as "R absent"."""
+
+    from core.models_r import utils_r_system as urs
+
+    def _timeout(*_args: object, **_kwargs: object):
+        raise urs.RscriptTimeoutError("Timed out after 30 s running Rscript")
+
+    monkeypatch.setattr(urs, "detect_r_paths", _timeout)
+    monkeypatch.delenv("RSCRIPT", raising=False)
+    monkeypatch.setattr(rd.shutil, "which", lambda name: None)
+
+    state, status = rd.detect_r_state()
+
+    assert state == rd.R_STATE_NO_RUNTIME
+    assert status.available is False
+    assert status.probe_error is True
+    assert "RscriptTimeoutError" in status.detail
+
+
+def test_r_absent_is_not_a_probe_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    from core.models_r import utils_r_system as urs
+
+    def _absent(*_args: object, **_kwargs: object):
+        raise urs.RPathDetectionError("Rscript not found")
+
+    monkeypatch.setattr(urs, "detect_r_paths", _absent)
+    monkeypatch.delenv("RSCRIPT", raising=False)
+    monkeypatch.setattr(rd.shutil, "which", lambda name: None)
+
+    state, status = rd.detect_r_state()
+
+    assert state == rd.R_STATE_NO_RUNTIME
+    assert status.probe_error is False
+
+
+def test_pknca_package_view_reuses_check_pknca(monkeypatch: pytest.MonkeyPatch) -> None:
+    checks = [
+        rd.RuntimeCheck(name="r:detect", ok=True, detail="rscript=C:/R/Rscript.exe"),
+        rd.RuntimeCheck(
+            name="r:package:PKNCA",
+            ok=False,
+            detail="PKNCA not installed",
+            remediation="Install PKNCA into the R library used by the selected Rscript.",
+        ),
+    ]
+    monkeypatch.setattr(rd, "check_pknca", lambda: checks)
+
+    status = rd.detect_pknca_package()
+
+    assert status.name == "pknca"
+    assert status.available is False
+    assert status.probe_error is False
+    assert "Install PKNCA" in status.remediation
+
+
+def test_new_field_defaults_keep_existing_constructors_working() -> None:
+    check = rd.RuntimeCheck(name="x", ok=False, detail="d")
+    status = rd.ToolchainStatus(name="x", available=False, detail="d")
+
+    assert check.probe_error is False
+    assert status.probe_error is False
+
+
+def _real_r_discovery(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    *,
+    candidates: bool,
+    subprocess_run,
+) -> None:
+    """Drive the real Windows discovery chain, faking only candidates and subprocess.
+
+    `detect_r_paths` -> `detect_rscript` -> `detect_system_rscript` ->
+    `_validate_rscript` -> `_run_rscript_expr` -> `subprocess.run`.
+    """
+
+    from core.models_r import utils_r_system as urs
+
+    rscript = tmp_path / "R-4.6.1" / "bin" / "x64" / "Rscript.exe"
+    rscript.parent.mkdir(parents=True)
+    rscript.write_text("", encoding="utf-8")
+    listed = [((4, 6, 1), rscript)] if candidates else []
+    monkeypatch.setattr(urs, "_collect_system_r_candidates", lambda: listed)
+    monkeypatch.setattr(urs.subprocess, "run", subprocess_run)
+    monkeypatch.delenv("RSCRIPT", raising=False)
+    monkeypatch.setattr(rd.shutil, "which", lambda name: None)
+
+
+def _timing_out(cmd, **kwargs):
+    import subprocess
+
+    raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+
+
+def test_system_r_timing_out_through_the_real_discovery_chain_is_check_failed(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    """Copilot review, PR #4: the timeout must survive candidate discovery."""
+
+    _real_r_discovery(monkeypatch, tmp_path, candidates=True, subprocess_run=_timing_out)
+
+    state, status = rd.detect_r_state()
+
+    assert state == rd.R_STATE_NO_RUNTIME
+    assert status.available is False
+    assert status.probe_error is True  # "! Could not be checked", not "R absent"
+
+
+def test_no_system_r_through_the_real_discovery_chain_is_plain_absence(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    def _must_not_run(*_args, **_kwargs):  # pragma: no cover - no candidate to validate
+        raise AssertionError("no Rscript should have been executed")
+
+    _real_r_discovery(monkeypatch, tmp_path, candidates=False, subprocess_run=_must_not_run)
+
+    state, status = rd.detect_r_state()
+
+    assert state == rd.R_STATE_NO_RUNTIME
+    assert status.probe_error is False

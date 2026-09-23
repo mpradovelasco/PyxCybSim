@@ -4344,12 +4344,11 @@ only); the help states each plainly:
    resolved before promotion (see the promotion addendum below): both detach affordances now
    require the conjunction of the two policies, and the help states the enforced
    Advanced-only behaviour as fact.
-2. **The window does not surface D3 detection.** `probe_external_runtimes()` has no GUI caller;
-   the External menu's *Preflight Modelica/FMU* stays a disabled placeholder.
-   `INSTALL-TOOLCHAINS.md` says the Workbench reports availability on demand — true of the
-   service, not of the window. The help says so and gives a per-route check command, verified
-   in the accepted D1 artifact (OpenModelica available, FMPy 0.3.20, R state
-   `r_runtime_without_rpy2`).
+2. **The window did not surface D3 detection — now resolved** (see *Follow-up #2* below). As
+   found, `probe_external_runtimes()` had no GUI caller, *Preflight Modelica/FMU* was a disabled
+   placeholder, and `INSTALL-TOOLCHAINS.md` claimed on-demand reporting that only the service
+   provided. The Preflight action now opens an on-demand availability window, and the help and
+   `INSTALL-TOOLCHAINS.md` describe it.
 3. **Generation needs a repository checkout.** Model, runner and notebook generation import or
    load `scripts/*.py`, which the wheel and both artifacts do not contain (`packages.find`
    includes `core*`, `gui*`, `models*` only). Measured in D1:
@@ -4426,12 +4425,10 @@ iterated from the `edit_specs` tuple, fixed before closure.
 
 **Remaining risks and deferred work.**
 
-- Of the three findings above, **#1 is resolved** (promotion addendum). Two remain open, each
-  needing work that changes GUI behaviour or packaging: **#2** surface
-  `probe_external_runtimes()` lazily in the window (then correct the help and
-  `INSTALL-TOOLCHAINS.md` together); **#3** ship or relocate the generator code so generation
-  works in D1/D2. When either is fixed, the corresponding help page must change in the same
-  commit.
+- Of the three findings above, **#1 is resolved** (promotion addendum) and **#2 is
+  implemented** (*Follow-up #2* below, pending merge). **#3** remains open: ship or relocate the
+  generator code so generation works in D1/D2, changing the corresponding help pages in the
+  same commit.
 - The accepted D1/D2 artifacts predate this help; they carry the old book-derived dialog until
   the next rebuild.
 - Several menu entries are visible but inert (Monitor menu, External menu, Builder validation);
@@ -4525,9 +4522,141 @@ conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle
 |---|---|
 | Phase 5 functional help | **completed** |
 | Follow-up #1 — Advanced-only detach | **resolved** |
-| Follow-up #2 — surface toolchain availability in the window | **open**; help still says the window does not display it |
+| Follow-up #2 — surface toolchain availability in the window | **open** at that point; resolved below |
 | Follow-up #3 — generation in the portable and installed routes | **open**; help still says generation needs a repository checkout |
 | D1 / D2 | **not rebuilt**; they carry neither the new help nor this fix. One rebuild is planned once follow-ups #1-#3 are all closed |
+| Phase 6 | **not started** |
+
+#### Follow-up #2 — external toolchain availability in the window (2026-09-23)
+
+Planned read-only first, then implemented on branch `followup-2-runtime-availability` from
+`main` `75a7862`. Author decisions, 2026-09-23: **(1)** PKNCA is a fourth row, probed only once
+R is detected and kept separate from `R_STATE_FULL`, reusing `check_pknca()` unchanged;
+**(2)** `_run_rscript_expr()` gets a 30 s timeout, surfaced as a failed check rather than as
+toolchain absence.
+
+**Behaviour.** In Advanced mode, the existing **External › Preflight Modelica/FMU** action (same
+key and label, still Advanced-only) opens a modal *External runtime availability* window:
+*OpenModelica and FMI* (the `omc` toolchain; the shipped FMPy runtime, as separate rows) and
+*R* (the three R states; PKNCA). Each row reads ✓ Available, ○ Optional component not
+installed (R without rpy2 only), ✗ Not available with the existing remediation, or ! Could not
+be checked. The first open runs one check; the result is cached on the window for the session;
+**Refresh** re-checks, and is disabled while a check runs.
+
+**Architecture — one detection path.** `core.runtime_detection` → `external_runtime_service`
+→ window. Detection logic lives only in the core; `main_window` schedules the probe and renders
+rows the service builds.
+
+- `core/runtime_detection.py`: additive `RuntimeCheck.probe_error` and
+  `ToolchainStatus.probe_error` (both default `False`), set when `_run_capture` returns
+  `PROBE_EXCEPTION_CODE` (999: the command raised, e.g. timed out) or when the primary R path
+  raised `RscriptTimeoutError`; plus `detect_pknca_package()` over the existing `check_pknca()`.
+  The three R states are unchanged: a probe error is not a fourth state.
+- `core/models_r/utils_r_system.py`: `_run_rscript_expr()` is bounded by
+  `RSCRIPT_EXPR_TIMEOUT_SECONDS = 30` and raises `RscriptTimeoutError`, a subclass of the
+  existing `RPathDetectionError`, so every current caller is unaffected.
+- `services/external_runtime_service.py`: `probe_error` pass-through; PKNCA item after R; Qt-free
+  presentation — `RuntimeStatusKind` (four kinds), `present_external_runtime_report()`,
+  `present_probe_failure()`, `format_external_runtime_markdown()`. It reuses the existing
+  remediation strings; no new detection.
+- `actions.py`: the Preflight action changes from a disabled planned action to an enabled one,
+  with an explanatory tooltip.
+- `main_window.py`: the action binding; `_create_external_runtime_dialog()`; a session cache in
+  `window._external_runtime_state`; and the async lifecycle below.
+
+**Async lifecycle.** The probe runs on a Python **daemon thread**, each run with its own
+unparented emitter `QObject` kept alive by the thread; results reach the window only through a
+**receiver `QObject` that is a child of the window**, with real `@Slot` methods. Dialogs register
+render callbacks and unregister on `finished`/`destroyed`. Two consequences, both measured:
+
+- *Dialog closed mid-check:* the dialog is no longer notified; the result still fills the
+  session cache; a dialog opened later reuses it. No slot or thread error.
+- *Main window destroyed, or the Workbench quit, mid-check:* Qt drops the receiver's connection
+  with the window, so the late result reaches no slot and touches no deleted object; and a daemon
+  thread never holds the process open. An in-progress `omc`/`Rscript` child is left to finish on
+  its own; its bounded timeouts still apply.
+
+This replaces the first implementation, a `QRunnable` on `QThreadPool.globalInstance()` with
+completion signals parented to the window, which the author asked to verify before pushing. It
+had two defects, both reproduced by the new tests when run against it: destroying the window
+mid-check raised `RuntimeError('Signal source has been deleted')` in the worker, and quitting
+mid-check waited for the probe (process exit 21.9 s with a 20 s fake probe; 9.91 s against an
+8 s probe in a standalone measurement, versus 2.11 s after the fix), because Qt waits for pool
+workers at teardown.
+
+**Laziness.** No probe on import, window creation, action installation, mode switch or tree
+refresh — only the explicit action or Refresh. Measured probe time with every toolchain present:
+1.4–2.3 s in `om_env`, 2.0 s in D1, plus about 1.6 s for PKNCA; hence background execution,
+so the Workbench remains responsive while the modal dialog shows *Checking…*. A
+mutation that started a probe from window creation failed 2 of the new tests; it was reverted.
+The unchanged startup test `test_main_window_startup_runs_no_external_runtime_probe` still passes
+under that mutation, because a probe on the worker has its patched exception caught and reported
+as a failed check: it guards synchronous probes only, and the new counter-based test guards the
+background route.
+
+**Documentation, same change.** Help `external-modelica-fmu.md` and `r-pknca.md` describe the
+window, the four row kinds, PKNCA, the Advanced requirement and Refresh; the old "the window does
+not currently display availability" and "Preflight … not active" claims are removed. The
+`index.json` Preflight entry drops "not yet active" and "repository checkout only", and its
+command is now the exact code path, which works on every route:
+`python -c "from gui.pyxcybsim_workbench.services.external_runtime_service import probe_external_runtimes as p; print(*p().items, sep='\n')"`
+— executed verbatim in `om_env` (4 items) and in the accepted D1 artifact (3 items, since D1
+predates this change). `INSTALL-TOOLCHAINS.md` names the menu path. The follow-up #3 disclosures
+are untouched.
+
+**Tests.** New `tests/gui/test_workbench_external_runtime_dialog.py` (10 tests with fake
+probes): no probe on startup, mode switch or tree refresh; the action is Advanced-only and no
+longer a placeholder; triggering it probes once; background execution with a live event loop and
+no second worker; session cache and Refresh; a raising probe shows ! Could not be checked and can
+be retried; R+rpy2 never claims PKNCA; and the async lifecycle — the dialog destroyed mid-check
+(cache still filled, zero errors recorded through `sys.excepthook` and `threading.excepthook`,
+object verified destroyed with `shiboken6.isValid`), the main window destroyed mid-check (zero
+errors), and a real shutdown in a subprocess with a 20 s probe in flight (exits well before the
+probe, no traceback, no "already deleted"). Extended
+`test_workbench_external_runtime_service.py` (PKNCA gating, `probe_error` pass-through, every
+presentation state), `tests/test_runtime_detection.py` (`probe_error` set and not set; R timeout
+is a failed check, not absence; the PKNCA view) and `tests/test_utils_r_system.py` (the 30 s
+bound). With PySide6 blocked at import, the dialog and service files give 28 passed, 8 skipped,
+no errors.
+
+**Copilot review round 1 (PR #4), both findings genuine and fixed.** (a) The timeout did not
+survive candidate discovery. On the common Windows route, `detect_system_rscript()` caught each
+candidate's `RscriptTimeoutError` with `except Exception` and re-raised a plain
+`RPathDetectionError`, which `detect_rscript()` then swallowed, so an installed but unresponsive R
+still read as "R absent", contrary to decision 2. Both functions now keep the subtype
+(`RscriptTimeoutError` is an `RPathDetectionError`, so every existing caller is unaffected). The
+earlier core test had mocked `detect_r_paths` directly; new tests drive the real chain
+(`detect_r_paths` → `detect_rscript` → `detect_system_rscript` → `_validate_rscript` →
+`_run_rscript_expr`), faking only the candidate list and `subprocess.run`. They fail on the
+previous code and pass now, with a no-candidate control that stays plain absence. (b) The R help
+page promised four command results; PKNCA only appears once R is found, so it now says four or
+three.
+
+**Validation.**
+
+```powershell
+# import-origin check: exit 0
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_external_runtime_dialog.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_external_runtime_service.py tests/test_runtime_detection.py tests/test_utils_r_system.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_plugin_registry.py tests/gui/test_workbench_detach_mode_policy.py
+# exit 0; 144 passed (after the async-lifecycle fix and Copilot round 1)
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+# exit 0; 2316 passed, 1 skipped, 35 deselected (61 s)
+# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_125016.log
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py r pknca        # exit 0; real R discovery intact
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu   # exit 0; FAILURES=0
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help                             # exit 0
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py            # exit 0
+# ruff: changed Python files clean; utils_r_system.py and test_utils_r_system.py keep only their
+# pre-existing findings (identical on main), none introduced
+```
+
+**Status after follow-up #2.**
+
+| Item | Status |
+|---|---|
+| Follow-up #1 — Advanced-only detach | **resolved** (merged, PR #3) |
+| Follow-up #2 — toolchain availability in the window | **implemented and validated** on its branch; awaiting author review, not yet merged |
+| Follow-up #3 — generation in the portable and installed routes | **open** |
+| D1 / D2 | **not rebuilt**; one combined rebuild after #3 |
 | Phase 6 | **not started** |
 
 **Recommended next phase.** Phase 6 — Synchronize the book-extension roadmap. Its ready-to-use
@@ -4662,9 +4791,10 @@ dialog, and are guarded by a truthfulness test against the real action surface;
 `build_help_sections()` is retained only as a labelled, optional book-outline appendix. Every
 acceptance criterion passed. Three pre-existing product gaps were found while grounding the
 help. **Follow-up #1** (detach not mode-gated) was **resolved** before promotion (Phase 5
-promotion addendum). **Follow-ups #2** (D3 detection not surfaced in the window) and **#3**
-(generation needing `scripts/`) **remain open** and are documented truthfully in the help. D1/D2
-have not been rebuilt since.
+promotion addendum). **Follow-up #2** (D3 detection not surfaced in the window) is
+**implemented and validated** on its branch, pending author review and merge (*Follow-up #2*
+record in §6). **Follow-up #3** (generation needing `scripts/`) **remains open** and is
+documented truthfully in the help. D1/D2 have not been rebuilt since.
 
 **The recommended next phase is Phase 6 — Synchronize the book-extension roadmap.** Its
 definition is in §6 and its ready-to-use prompt in §8. Phase 6 depends on Phases 1-5, all of
@@ -4760,10 +4890,11 @@ Update: <title>", then Date:, Status:, Changes made:, Validation:):
   citations or cross-references).
 - Also state, factually and without overstating readiness, the Phase 5 follow-ups a user
   guide chapter must not contradict. Re-read their status in the Phase 5 Execution Results
-  and its promotion addendum at execution time; as of 2026-09-23: #1 detach is
-  Advanced-only (resolved); #2 the window does not yet surface D3 toolchain detection
-  (open); #3 model/runner/notebook generation needs a repository checkout because scripts/
-  is not shipped (open).
+  and its promotion addendum and follow-up records at execution time; as of 2026-09-23: #1
+  detach is Advanced-only (resolved); #2 External > Preflight Modelica/FMU reports
+  OpenModelica, FMI, R and PKNCA availability on demand (implemented; confirm it was merged);
+  #3 model/runner/notebook generation needs a repository checkout because scripts/ is not
+  shipped (open).
 
 Hard boundaries:
 - Do not write the Phase 7 chapters; do not mark Phase 7 started, in progress or complete;

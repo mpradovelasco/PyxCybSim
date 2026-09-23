@@ -5194,8 +5194,9 @@ committed modules are LF (`.gitattributes eol=lf`) and the runner/notebook write
 
 **Acceptance-harness extensions** (modified and unit-tested only, not run against an artifact):
 - `packaging/clean_host_acceptance.py` **step 11** ("Workbench generation writes into a user
-  project, never the artifact") and a new `--user-project DIR` option (default: a fresh
-  temporary folder). It is self-contained, so the single file still runs standalone under the
+  project, never the artifact") and a new `--user-project DIR` option. The check always runs in
+  a new, uniquely named subfolder of that folder, or of a fresh temporary folder by default,
+  and never touches existing files (review round 5). It is self-contained, so the single file still runs standalone under the
   artifact's embedded interpreter. It covers D1-P0 and, through its installed-tree run,
   D2-P1. It does not depend on G1/G2.
 - `packaging/d2_installer_checks.py`, installer-level additions:
@@ -5252,6 +5253,7 @@ Opened as *Make Workbench generation distribution-safe* (`followup-3-distributed
 | 2 | `7378cd7` | 1 "previously missed" point in the review body: the *Open Generated Module* command-map entry dereferenced `result.plan.generated_path` | **Fixed in `f841036`.** Reproduced as an `AttributeError` for a missing `.modelspec`. The entry dates from Phase 5, but it is in the command map this PR revises. It now prints status, message and a guarded path, like its neighbours. A regression test runs all four generation commands against a missing source. |
 | 3 | `f841036` | **None**: no inline comment, no open thread. The summary line names "source classification, acceptance isolation, and cache handling" without a location | Each theme was checked. The only substantive item is a pre-existing pairing rule, recorded below; the others show no defect. |
 | 4 | `41b8a2d` | **None**. The summary suggests hardening the D2 preservation check with an external manifest and a subprocess timeout, and mentions a "bundled-module discovery issue" without a location | **Hardened.** The D2 generation probe now has a hard 300 s timeout, as the watchdog policy requires for a command that reports no progress. `GENERATED-MANIFEST.json` now sits beside, not inside, the folder it protects, so a destroyed folder is reported as destroyed user state. Two tests pin this. The discovery remark names no code; the only discovery concern in scope is G1, which stays deferred. |
+| 5 | `a49cf02` | 1 inline: step 11 could overwrite user-owned sources when `--user-project` names a real project | **Genuine, fixed.** `run_generation_checks` now refuses a non-empty project. Step 11 always runs in a new, uniquely named subfolder of `--user-project` (`fresh_generation_project`), so existing files are never touched. Two regression tests cover this, and the non-editable smoke was re-run against a fresh target with the final harness (`followup3_r5_installed_smoke_010158.log`). The summary's mention of "help wording" names no page or line; the help was re-read and nothing inaccurate was found. |
 
 **Observation recorded for follow-up #4 (not changed here).** `source_status.py:102-135` pairs a
 generated model module with its source only under `<root>/models/models_py/`, and only when the
@@ -5261,8 +5263,8 @@ Standard mode, editable in Advanced. This rule predates #3; A1 only makes such l
 likely. It belongs with the project-context work of #4, not with a read-only-policy change in
 #3.
 
-Validation after the review fixes: the full sandbox passes with **2371 passed, 1 skipped**
-(`notes/agent-runs/2026-09-24/pytest_sandbox_all_testpaths_005358.log`), and golden CLI parity
+Validation after the review fixes: the full sandbox passes with **2373 passed, 1 skipped**
+(`notes/agent-runs/2026-09-24/pytest_sandbox_all_testpaths_010215.log`), and golden CLI parity
 stays at **1290 of 1290**.
 
 **Status.**

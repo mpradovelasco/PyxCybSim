@@ -25,7 +25,8 @@ operator to close it; pass `--auto-close SECONDS` for an unattended run.
 
 Step 11 (follow-up #3) generates a model module, runners, a real-runtime driver
 and notebooks through the Workbench services into a user project outside the
-artifact -- a fresh temporary folder, or `--user-project DIR` -- with the
+artifact -- a fresh temporary folder, or a new subfolder of `--user-project DIR`
+that leaves the folder's existing files untouched -- with the
 `scripts`/`tools` trees blocked, and proves nothing lands in the artifact. It
 checks generation only: binding a project-generated model from an experiment
 and running a real driver are separate, deferred concerns.
@@ -451,6 +452,9 @@ def run_generation_checks(
     project = project.resolve()
     if project.is_relative_to(install_root):
         raise AssertionError(f"the user project {project} must be outside {install_root}")
+    # The check writes its own fixture sources; it must never overwrite a user's.
+    if project.exists() and any(project.iterdir()):
+        raise AssertionError(f"the generation-check project {project} must be new or empty")
 
     import models.models_py
     from core.config.paths import installation_root
@@ -600,10 +604,22 @@ def run_generation_checks(
             f"sys.path and models.models_py.__path__ unchanged")
 
 
-def s11_distributed_generation(user_project: Path | None) -> str:
+def fresh_generation_project(user_project: Path | None) -> Path:
+    """Return a new, empty folder for step 11: never an existing user folder itself.
+
+    With ``--user-project`` the check runs in a uniquely named subfolder created
+    inside it, so no file the user already has can be overwritten.
+    """
     import tempfile
-    project = user_project or Path(tempfile.mkdtemp(prefix="pyxcybsim_generation_check_"))
-    return run_generation_checks(package_root=ROOT / "app", install_root=ROOT, project=project)
+    if user_project is None:
+        return Path(tempfile.mkdtemp(prefix="pyxcybsim_generation_check_"))
+    user_project.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix="pyxcybsim_generation_check_", dir=user_project))
+
+
+def s11_distributed_generation(user_project: Path | None) -> str:
+    return run_generation_checks(package_root=ROOT / "app", install_root=ROOT,
+                                 project=fresh_generation_project(user_project))
 
 
 def main() -> int:
@@ -613,8 +629,9 @@ def main() -> int:
                         help="close the Workbench window automatically after N seconds "
                              "instead of waiting for the operator")
     parser.add_argument("--user-project", type=Path, default=None,
-                        help="user project for the generation check (step 11); must be "
-                             "outside the artifact. Defaults to a fresh temporary folder.")
+                        help="folder, outside the artifact, in which step 11 creates a new "
+                             "uniquely named subfolder for the generation check; existing "
+                             "files are never touched. Defaults to a fresh temporary folder.")
     args = parser.parse_args()
 
     print("PyxCybSim D1 clean-Windows acceptance")

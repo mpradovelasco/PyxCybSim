@@ -136,6 +136,50 @@ def test_generation_check_rejects_code_loaded_from_elsewhere(tmp_path: Path) -> 
     assert "REJECTED models.models_py loaded from" in completed.stdout
 
 
+def test_generation_check_refuses_a_non_empty_project_and_overwrites_nothing(
+    tmp_path: Path,
+) -> None:
+    # PR #5 review: pointed at a real project, the check must not replace user sources.
+    project = tmp_path / "project"
+    user_spec = project / "models" / "models_py" / "two_comp_depot.modelspec"
+    user_spec.parent.mkdir(parents=True)
+    user_spec.write_text("user-owned source\n", encoding="utf-8")
+    (tmp_path / "install").mkdir()
+    code = _harness_prelude() + (
+        "try:\n"
+        f"    cha.run_generation_checks(package_root=Path({str(ROOT)!r}), "
+        f"install_root=Path({str(tmp_path / 'install')!r}), project=Path({str(project)!r}), "
+        "expect_installation_guard=False)\n"
+        "except AssertionError as exc:\n"
+        "    print('REJECTED', exc)\n"
+    )
+
+    completed = _run_child(code, tmp_path)
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "must be new or empty" in completed.stdout
+    assert user_spec.read_text(encoding="utf-8") == "user-owned source\n"
+    assert [p.name for p in project.rglob("*") if p.is_file()] == ["two_comp_depot.modelspec"]
+
+
+def test_step_11_runs_in_a_new_subfolder_of_the_user_project(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location("cha_fresh_project", CLEAN_HOST)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    user_project = tmp_path / "my_project"
+    user_project.mkdir()
+    (user_project / "case.experimentspec").write_text("mine\n", encoding="utf-8")
+
+    first = module.fresh_generation_project(user_project)
+    second = module.fresh_generation_project(user_project)
+
+    assert first.parent == user_project and second.parent == user_project
+    assert first != second
+    assert list(first.iterdir()) == [] and list(second.iterdir()) == []
+    assert (user_project / "case.experimentspec").read_text(encoding="utf-8") == "mine\n"
+
+
 def test_clean_host_main_registers_the_generation_step() -> None:
     source = CLEAN_HOST.read_text(encoding="utf-8")
 

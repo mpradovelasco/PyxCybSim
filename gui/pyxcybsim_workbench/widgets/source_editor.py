@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ..app import require_qt_runtime
+from ..services.action_policy import DETACH_REQUIRES_ADVANCED_MESSAGE, effective_detach_allowed
 from ..services.artifact_registry import ArtifactKind, classify_artifact
 from ..services.declarative_language_service import detect_declarative_source_kind
 from ..services.simulation_builder_schema import (
@@ -399,7 +400,9 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     if plan.path.suffix.lower() == ".ipynb" and plan.generated_from_path is not None:
         detach_button = QPushButton("Detach")
         detach_button.setObjectName("source_editor_detach_notebook")
-        detach_button.setToolTip("Create a user-owned notebook copy before editing.")
+        widget.setProperty("generated_artifact_detachable", True)
+        # Standard-safe until the window applies the active mode.
+        set_generated_detach_enabled(widget, "standard", button=detach_button)
         header.addWidget(detach_button, 0)
 
         def detach_notebook() -> None:
@@ -573,6 +576,34 @@ def confirm_close_source_widget(widget: Any, *, parent: Any | None = None) -> bo
     widget.setProperty("close_discarded_unsaved", True)
     _close_notebook_session_for_widget(widget)
     return True
+
+
+def set_generated_detach_enabled(widget: Any, mode: Any, *, button: Any = None) -> None:
+    """Apply the mode to a generated notebook's Detach button; a no-op for other documents.
+
+    Only availability changes. The detach operation itself is untouched, and the
+    generated notebook stays read-only in every mode.
+    """
+
+    require_qt_runtime()
+    from PySide6.QtWidgets import QPushButton
+
+    buttons = (
+        [button]
+        if button is not None
+        else widget.findChildren(QPushButton, "source_editor_detach_notebook")
+    )
+    if not buttons:
+        return
+    allowed = effective_detach_allowed(bool(widget.property("generated_artifact_detachable")), mode)
+    for item in buttons:
+        item.setEnabled(allowed)
+        item.setToolTip(
+            "Create a user-owned notebook copy before editing."
+            if allowed
+            else DETACH_REQUIRES_ADVANCED_MESSAGE
+        )
+    widget.setProperty("generated_artifact_detach_enabled", allowed)
 
 
 def set_source_execution_controls_enabled(widget: Any, enabled: bool) -> None:

@@ -1,0 +1,51 @@
+# Projects and where files go
+
+## What the project tree shows
+
+The project tree lists the source folders of the project root. What it shows depends on the
+mode:
+
+| Mode | Folders shown |
+|---|---|
+| Standard | `experiments`, `models/models_py`, `.pyxcybsim` |
+| Advanced | `core`, `experiments`, `models`, `scripts`, `tools`, `.pyxcybsim` |
+
+Right-click the project node and choose **Show All Project Files** to see everything, or
+**Use Standard Filter** to return. **File › Refresh Visible Project** re-reads the tree;
+**File › Full Project Rescan** is a slower, complete re-read for when a file seems missing.
+**Auto-refresh Project Tree** (off by default) watches the folders for changes.
+
+Selecting a file shows its path, type and status in the information panel below the tree.
+
+## Where the Workbench writes
+
+| What | Where |
+|---|---|
+| Appearance and panel settings | `.pyxcybsim\config.json` in the project root |
+| Tree and style settings | `.pyxcybsim\workbench_ui.json` in the project root |
+| Saved results from the Monitor | `.pyxcybsim\workbench_exports\` in the project root, one folder per save |
+| Generated experiment runner | next to its `.experimentspec`, as `<name>.py` |
+| Generated notebook | next to its runner, as `<name>.ipynb` |
+| Generated Python model module | `models\models_py\` of the PyxCybSim checkout the Workbench runs from |
+| Detached copy | next to the original, as `<name>__detached<suffix>` |
+
+`.pyxcybsim\config.json` is created automatically at first launch, but only when the project
+root is a recognised project (it contains `pyproject.toml` or already has
+`.pyxcybsim\config.json`). All three `.pyxcybsim` entries are your local state: they are not
+meant to be shared, and upgrading or uninstalling the Workbench never touches them.
+
+The window position, the current mode and the visibility of the Tools panel are remembered
+per Windows user, not per project.
+
+## Where commands write
+
+The Workbench window writes no log files. The canonical developer commands of a repository
+checkout — the `tools/agent` commands listed in [GUI actions as commands](command-reference.md)
+— write their logs to `notes/agent-runs/YYYY-MM-DD/` in the checkout. That folder is hidden
+from the project tree. See [diagnostics and logs](diagnostics-logs.md).
+
+## Further reading
+
+For the layout of the PyxCybSim source tree and what each package contains, see the PyxCybSim
+book, chapter *Software Architecture*. To learn what each mode shows and why, continue with
+[the Standard workflow](standard-workflow.md).

@@ -1,0 +1,74 @@
+# Installing and launching
+
+There are three ways to run the Workbench. All three open the same window; they differ in what
+you install and in which Python runs it.
+
+## Portable folder
+
+A self-contained folder with its own Python. Nothing else needs to be installed, and Conda is
+not used.
+
+1. Copy or extract the folder anywhere you can write, for example your Documents folder.
+2. Run `PyxCybSim-Workbench.cmd` from inside it.
+
+The folder also contains `INSTALL-TOOLCHAINS.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md` and
+`REPLACING-QT.md`.
+
+## Installed with the Windows installer
+
+The installer copies the same portable folder to
+`%LOCALAPPDATA%\Programs\PyxCybSim Workbench` by default and adds a Start Menu shortcut. It
+needs no administrator rights for a per-user install.
+
+- **Upgrade** by running a newer installer over the old one.
+- **Uninstall** from Windows Settings. Only the installation folder is removed; your projects
+  and their `.pyxcybsim` folders are never touched.
+
+## From a repository checkout (developer route)
+
+Use this when you work on PyxCybSim itself, or need the generation actions and canonical
+commands that only a checkout provides.
+
+1. Create the `om_env` Conda environment from `om_env.yml`.
+2. From the repository root, install PyxCybSim into it:
+   `conda run --no-capture-output -n om_env python tools/agent/install_editable.py`
+3. Launch: `conda run --no-capture-output -n om_env pyxcybsim-workbench`
+
+## Choosing the project: --project-root
+
+The Workbench opens **one project folder**, the *project root*. It is the folder shown at the
+top of the project tree and the place where the Workbench keeps its settings and exports.
+
+- By default the project root is the folder you launch from.
+- Pass `--project-root` to choose it explicitly, for example
+  `PyxCybSim-Workbench.cmd --project-root "D:\work\my_project"`.
+- **The Start Menu shortcut starts in the installation folder**, which is not a project. To work
+  on a project, launch from a command prompt with `--project-root`, or create a shortcut of
+  your own that passes it.
+- File › Open Project is not available yet; `--project-root` is the way to choose a project.
+
+A folder is recognised as a project when it contains `pyproject.toml` or
+`.pyxcybsim\config.json`. Only then does the Workbench create its settings file there; see
+[projects and where files go](project-layout.md).
+
+## Other launch options
+
+- `--no-splash` starts without the splash screen.
+- `--version` prints the version and exits.
+- `--help` lists the options and exits.
+
+`--help` and `--version` work even where the window itself cannot start.
+
+## If the window does not open
+
+If the Qt libraries (PySide6) are missing, the Workbench prints *PySide6 is required to launch
+the PyxCybSim Workbench GUI* and exits with code 2. The portable and installed routes always
+include Qt; on the developer route, reinstall the environment from `om_env.yml`. See
+[diagnostics and logs](diagnostics-logs.md) for other checks.
+
+## Further reading
+
+The PyxCybSim book, chapter *Using PyxCybSim: System Guide*, covers installing PyxCybSim for
+library and notebook use outside the Workbench. External toolchains are not installed by any
+route — see [OpenModelica and FMU workflows](external-modelica-fmu.md) and
+[R and PKNCA workflows](r-pknca.md).

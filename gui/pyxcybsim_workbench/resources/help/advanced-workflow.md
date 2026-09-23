@@ -34,10 +34,12 @@ are therefore read-only. When you want to change one by hand, detach it:
    that name is taken) and opens it. The copy is yours and editable; the original stays as
    generated.
 
-Detaching is an **Advanced-mode workflow**: Standard mode is the one that protects generated
-files, and the mode policy reserves detaching for Advanced. In this release the Workbench does
-not yet hide **Detach Copy** in Standard mode, so the separation is a convention rather than a
-lock — switch to Advanced before you detach.
+Detaching is an **Advanced-mode workflow**. Standard mode protects generated files from
+detachment: there, **Detach Copy** and the notebook **Detach** button are disabled, and their
+tooltip says that detaching generated artifacts requires Advanced mode. Switch to Advanced and
+both become available at once, on files that can be detached — no need to reopen anything.
+Switching back to Standard disables them again. Files that are not generated, such as your
+specifications, cannot be detached in either mode.
 
 A detached copy no longer follows its specification. If you regenerate from the specification,
 the regenerated file and your copy diverge.

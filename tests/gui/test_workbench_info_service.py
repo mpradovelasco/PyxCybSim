@@ -140,6 +140,11 @@ def test_help_covers_standard_and_advanced_workflows_including_advanced_only_det
     assert "policy:can_detach" in advanced.actions
     assert "policy:can_detach" not in standard.actions
     assert "Detach" in advanced.markdown and "Advanced" in advanced.markdown
+    # Detach is enforced per mode, so the help states it as fact, not as a workaround.
+    assert "requires Advanced mode" in advanced.markdown
+    assert "convention rather than a" not in advanced.markdown
+    assert "not yet hide" not in advanced.markdown
+    assert "disabled until you switch to Advanced mode" in standard.markdown
     assert WorkbenchMode.ADVANCED.can_detach_generated_artifacts
     assert not WorkbenchMode.STANDARD.can_detach_generated_artifacts
 

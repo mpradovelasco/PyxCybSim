@@ -11,7 +11,12 @@ from typing import Any
 from .actions import install_default_actions
 from .app import require_qt_runtime
 from .docking import create_dock_widget
-from .services.action_policy import action_enabled_tooltip, plan_artifact_action_policy
+from .services.action_policy import (
+    action_enabled_tooltip,
+    detach_action_tooltip,
+    effective_can_detach,
+    plan_artifact_action_policy,
+)
 from .services.external_editor_service import (
     create_detached_copy,
     launch_external_editor_artifact,
@@ -1870,10 +1875,13 @@ def _connect_project_tree_selection(
                 )
             detach_action = menu.addAction("Detach Copy")
             added_labels.add("Detach Copy")
-            detach_action.setEnabled(policy.can_detach)
-            detach_action.setToolTip(
-                action_enabled_tooltip("Detach Copy", enabled=policy.can_detach, policy=policy)
-            )
+            active_mode = str(window.property("active_workbench_mode") or "standard")
+            detach_enabled = effective_can_detach(policy, active_mode)
+            detach_action.setEnabled(detach_enabled)
+            detach_action.setToolTip(detach_action_tooltip(policy, active_mode))
+            detach_action.setStatusTip(detach_action.toolTip())
+            window.setProperty("last_context_menu_detach_enabled", detach_enabled)
+            window.setProperty("last_context_menu_detach_tooltip", detach_action.toolTip())
             detach_action.triggered.connect(
                 lambda _checked=False, target_path=path, source=source_plan.authoritative_source_path: on_detach_copy(
                     target_path,
@@ -2277,14 +2285,19 @@ def _apply_mode_action_visibility(
 
 
 def _set_source_execution_controls_for_mode(window: Any, *, advanced: bool) -> None:
-    """Toggle Advanced-only Python/notebook execution controls on open documents."""
+    """Toggle Advanced-only controls on open documents: execution and generated detach."""
 
     from PySide6.QtWidgets import QWidget
 
-    from .widgets.source_editor import set_source_execution_controls_enabled
+    from .widgets.source_editor import (
+        set_generated_detach_enabled,
+        set_source_execution_controls_enabled,
+    )
 
+    mode = str(window.property("active_workbench_mode") or "standard")
     for widget in window.findChildren(QWidget, "source_editor"):
         set_source_execution_controls_enabled(widget, advanced)
+        set_generated_detach_enabled(widget, mode)
 
 
 def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) -> None:

@@ -187,7 +187,7 @@
     {
       "action": "policy:can_detach",
       "label": "Detach Copy",
-      "where": "Tree menu on a generated file; Detach button on a generated notebook",
+      "where": "Tree menu on a generated file; Detach button on a generated notebook (Advanced mode)",
       "command": "copy \"<folder>\\<stem><suffix>\" \"<folder>\\<stem>__detached<suffix>\""
     },
     {

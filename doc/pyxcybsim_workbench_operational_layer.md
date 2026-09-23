@@ -604,7 +604,10 @@ Every frozen decision above was implemented as frozen; none was revised.
 Three observations recorded while grounding the help in the code. Each is a pre-existing
 behaviour outside Phase 5's scope; the help describes it truthfully instead of changing it:
 
-- **Detach is not mode-gated.** `WorkbenchMode.can_detach_generated_artifacts` exists but no
+- **Detach is not mode-gated** — *resolved 2026-09-23 before promotion: both detach
+  affordances now require `ArtifactActionPolicy.can_detach` and
+  `WorkbenchMode.can_detach_generated_artifacts`, composed once in
+  `action_policy.effective_detach_allowed()`.* As found: `WorkbenchMode.can_detach_generated_artifacts` exists but no
   caller consults it; **Detach Copy** is enabled from `ArtifactActionPolicy.can_detach` in both
   modes. The help documents detaching as the Advanced workflow the mode policy defines and
   states that Standard mode does not yet hide it.

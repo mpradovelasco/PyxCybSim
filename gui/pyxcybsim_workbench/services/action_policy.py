@@ -9,6 +9,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..modes import WorkbenchMode
+
+#: Shown wherever a detach affordance is unavailable only because of the mode.
+DETACH_REQUIRES_ADVANCED_MESSAGE = (
+    "Detaching generated artifacts requires Advanced mode; Standard mode protects them."
+)
 
 GENERATED_ARTIFACT_KINDS = frozenset(
     {
@@ -174,6 +180,35 @@ def plan_artifact_action_policy(
             target=target,
             generated_or_protected=generated_or_protected,
         ),
+    )
+
+
+def effective_detach_allowed(artifact_detachable: bool, mode: WorkbenchMode | str) -> bool:
+    """Whether a detach affordance is actionable: the artifact allows it AND the mode does.
+
+    The two halves keep their own owners: artifact detachability comes from the
+    artifact policy, and "detach is Advanced-only" from
+    `WorkbenchMode.can_detach_generated_artifacts`. This is the only place they meet.
+    """
+
+    return bool(artifact_detachable) and WorkbenchMode.parse(mode).can_detach_generated_artifacts
+
+
+def effective_can_detach(policy: ArtifactActionPolicy, mode: WorkbenchMode | str) -> bool:
+    """Effective availability of the project-tree Detach Copy action."""
+
+    return effective_detach_allowed(policy.can_detach, mode)
+
+
+def detach_action_tooltip(policy: ArtifactActionPolicy, mode: WorkbenchMode | str) -> str:
+    """Tooltip for Detach Copy, naming the mode when the mode is the only obstacle."""
+
+    if policy.can_detach and not effective_can_detach(policy, mode):
+        return DETACH_REQUIRES_ADVANCED_MESSAGE
+    return action_enabled_tooltip(
+        "Detach Copy",
+        enabled=effective_can_detach(policy, mode),
+        policy=policy,
     )
 
 

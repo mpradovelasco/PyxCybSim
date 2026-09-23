@@ -4338,7 +4338,8 @@ direct verification, found three pre-existing behaviours the roadmap text assume
 were **not** changed (out of Phase 5 scope; `main_window.py` is editable for dialog rendering
 only); the help states each plainly:
 
-1. **Detach is not mode-gated in code.** `WorkbenchMode.can_detach_generated_artifacts`
+1. **Detach is not mode-gated in code** — *resolved before promotion; see the promotion
+   addendum below.* `WorkbenchMode.can_detach_generated_artifacts`
    (`modes.py:27-31`) has no caller; **Detach Copy** follows `ArtifactActionPolicy.can_detach`
    alone (`main_window.py:1873`) in both modes. The help documents detaching as the ADVANCED-only
    workflow the mode policy and the Advanced banner define, and discloses that Standard mode does
@@ -4443,6 +4444,79 @@ iterated from the `edit_specs` tuple, fixed before closure.
 operational evidence: the `notes/agent-runs/2026-09-23/` logs. Archived: nothing. The help tree is
 product content, not documentation. `BOOK_CANDIDATE`: none new — the user-guide narrative
 recorded as a candidate by Phase 1 remains the book's.
+
+#### Phase 5 promotion addendum — follow-up #1 resolved (2026-09-23)
+
+Author-directed, in the same bounded change that promotes Phase 5 to `main`. Phase 5 remains
+**completed**; this closes follow-up #1 only.
+
+**Follow-up #1 — detach is Advanced-only: resolved.** The effective permission is now the
+conjunction of the two existing authorities, composed in exactly one place:
+
+```text
+effective_detach_allowed(artifact_detachable, mode)
+    = artifact_detachable AND WorkbenchMode.parse(mode).can_detach_generated_artifacts
+```
+
+- `services/action_policy.py` (Qt-free) adds `effective_detach_allowed()`,
+  `effective_can_detach(policy, mode)` (= `policy.can_detach` composed with the mode),
+  `detach_action_tooltip()` and `DETACH_REQUIRES_ADVANCED_MESSAGE`.
+  `ArtifactActionPolicy.can_detach` is unchanged and still says only whether the artifact is
+  detachable; `WorkbenchMode.can_detach_generated_artifacts` remains the sole definition of
+  "detach is Advanced-only".
+- **Project-tree Detach Copy** (`main_window.py`): enabled from `effective_can_detach(policy,
+  active mode)`, with the mode message as tooltip and status tip when the mode is the only
+  obstacle. The menu is rebuilt on every right-click, so a mode switch applies to the next
+  menu immediately.
+- **Generated-notebook Detach** (`widgets/source_editor.py`): created disabled (the
+  Standard-safe state) and set by the new `set_generated_detach_enabled(widget, mode)`, called
+  from the existing `_set_source_execution_controls_for_mode`, which already runs on every
+  document open and every mode change. No parallel mode-state path was introduced.
+- The detach operations themselves, artifact classification and read-only protection are
+  unchanged. No GUI action was added, removed or renamed.
+
+**Help.** `advanced-workflow.md` now states the enforced behaviour as fact and the Phase 5
+disclosure is gone; `standard-workflow.md` gains one protection bullet; the command map's
+Detach Copy location notes *(Advanced mode)*. `test_workbench_info_service.py` pins the new
+wording and the absence of the old one. The follow-up #2 and #3 disclosures are deliberately
+untouched.
+
+**Tests.** New `tests/gui/test_workbench_detach_mode_policy.py`, 11 `sandbox` tests: 4 Qt-free
+composition tests, and 7 Qt tests of both affordances — Standard disabled, Advanced enabled,
+Standard → Advanced → Standard applied in place without reopening, `can_detach=False` still
+blocking in Advanced, the existing copy still performed, and generated notebook and runner
+read-only in both modes. A temporary mutation that dropped the mode term made 5 of them fail,
+including both GUI affordance tests; it was reverted. The harness pins the window's session
+store to a temporary INI file: `QSettings("PyxCybSim", "PyxCybSim Workbench")` ignores
+`setDefaultFormat`, so without this the tests read the real per-user store, where an earlier run
+had left `session/mode=advanced`. The existing tests in
+`test_workbench_import_smoke.py` still use the real per-user store; that pre-existing isolation
+gap is out of scope here.
+
+**Validation.**
+
+```powershell
+# import-origin check: exit 0, core resolves to this checkout
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_settings.py tests/gui/test_workbench_external_editor_service.py
+# exit 0; 81 passed
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+# exit 0; 2274 passed, 1 skipped, 35 deselected (64 s) -- the Phase 5 baseline 2263 plus the 11 new tests
+# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_092714.log
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help          # exit 0
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py   # exit 0
+# ruff check on every changed Python file: all checks passed
+```
+
+**Status after this addendum.**
+
+| Item | Status |
+|---|---|
+| Phase 5 functional help | **completed** |
+| Follow-up #1 — Advanced-only detach | **resolved** |
+| Follow-up #2 — surface toolchain availability in the window | **open**; help still says the window does not display it |
+| Follow-up #3 — generation in the portable and installed routes | **open**; help still says generation needs a repository checkout |
+| D1 / D2 | **not rebuilt**; they carry neither the new help nor this fix. One rebuild is planned once follow-ups #1-#3 are all closed |
+| Phase 6 | **not started** |
 
 **Recommended next phase.** Phase 6 — Synchronize the book-extension roadmap. Its ready-to-use
 prompt is in §8.
@@ -4574,9 +4648,11 @@ Markdown help topics plus an ordered `index.json` ship as package data, load thr
 `importlib.resources` with no `book/` checkout, render as formatted Markdown in the help
 dialog, and are guarded by a truthfulness test against the real action surface;
 `build_help_sections()` is retained only as a labelled, optional book-outline appendix. Every
-acceptance criterion passed. Three pre-existing product gaps found while grounding the help —
-detach not mode-gated, D3 detection not surfaced in the window, generation needing `scripts/` —
-are documented truthfully in the help and recorded there as deferred work.
+acceptance criterion passed. Three pre-existing product gaps were found while grounding the
+help. **Follow-up #1** (detach not mode-gated) was **resolved** before promotion (Phase 5
+promotion addendum). **Follow-ups #2** (D3 detection not surfaced in the window) and **#3**
+(generation needing `scripts/`) **remain open** and are documented truthfully in the help. D1/D2
+have not been rebuilt since.
 
 **The recommended next phase is Phase 6 — Synchronize the book-extension roadmap.** Its
 definition is in §6 and its ready-to-use prompt in §8. Phase 6 depends on Phases 1-5, all of
@@ -4670,10 +4746,12 @@ Update: <title>", then Date:, Status:, Changes made:, Validation:):
   validation command (the Phase 7 prompt still validates with direct MiKTeX pdflatex while
   book/build.ps1 provides a release guard on \pendingfigure, \placeholderbox and unresolved
   citations or cross-references).
-- Also state, factually and without overstating readiness, the three Phase 5 findings a user
-  guide chapter must not contradict: detach is not yet mode-gated in code; the window does
-  not yet surface D3 toolchain detection; model/runner/notebook generation needs a
-  repository checkout (scripts/ is not shipped).
+- Also state, factually and without overstating readiness, the Phase 5 follow-ups a user
+  guide chapter must not contradict. Re-read their status in the Phase 5 Execution Results
+  and its promotion addendum at execution time; as of 2026-09-23: #1 detach is
+  Advanced-only (resolved); #2 the window does not yet surface D3 toolchain detection
+  (open); #3 model/runner/notebook generation needs a repository checkout because scripts/
+  is not shipped (open).
 
 Hard boundaries:
 - Do not write the Phase 7 chapters; do not mark Phase 7 started, in progress or complete;

@@ -34,6 +34,8 @@ Every open file shows its status at the right of the status bar: *Editable sourc
 - Specifications you write are editable.
 - Generated files — model modules, runners, notebooks — open read-only. Change the
   specification they came from and generate again, rather than editing the output.
+- Generated files cannot be detached into editable copies: **Detach Copy** and the notebook
+  **Detach** button are disabled until you switch to Advanced mode.
 - Python files the Workbench cannot classify open read-only; Advanced mode makes them
   editable.
 - Python and notebook execution are switched off; notebook run buttons explain that execution

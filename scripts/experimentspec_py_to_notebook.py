@@ -28,7 +28,20 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from core.scenarios.experiment_specs.scaffolds.notebook import (
+
+def _ensure_project_on_syspath() -> None:
+    root = str(Path(__file__).resolve().parents[1])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+
+
+# Before follow-up #3 this CLI imported nothing from `core`, so
+# `python scripts/experimentspec_py_to_notebook.py` ran from a checkout without an
+# editable install. It now uses the shipped implementation; the checkout root
+# must be importable first to keep that route working, as in modelspec_generate.
+_ensure_project_on_syspath()
+
+from core.scenarios.experiment_specs.scaffolds.notebook import (  # noqa: E402 - after sys.path setup
     ExperimentSpecNotebookError,
     NotebookMode,
     generate_notebook_document,

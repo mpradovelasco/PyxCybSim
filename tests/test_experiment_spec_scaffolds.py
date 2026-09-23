@@ -258,6 +258,32 @@ def test_scripts_reexport_the_core_implementation() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "script", ["modelspec_generate.py", "experimentspec_py_to_notebook.py"]
+)
+def test_cli_with_a_historical_standalone_route_runs_without_editable_install(
+    script: str, tmp_path: Path
+) -> None:
+    # On main both ran as `python scripts/<cli>.py` from a checkout with no
+    # editable install. `-S` skips the editable-install .pth; PYTHONPATH still
+    # provides the third-party dependencies.
+    import os
+    import sysconfig
+
+    env = {**os.environ, "PYTHONPATH": sysconfig.get_paths()["purelib"]}
+    completed = subprocess.run(
+        [sys.executable, "-S", str(ROOT / "scripts" / script), "--help"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+
+
 def test_scaffold_modules_import_without_developer_tooling(tmp_path: Path) -> None:
     code = (
         "import sys\n"

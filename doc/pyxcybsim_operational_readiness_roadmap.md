@@ -5105,12 +5105,145 @@ noise; the same 12 lines appear in the Phase 3.1 full-suite log.
 > --hard-timeout 900`); `run_tests.py --scope sandbox --paths` for any packaging static tests
 > touched; `run_tests.py --scope sandbox`; `check_notes_lifecycle.py`.
 
+Phase 3.2 checkpoint commit: `05c2dae81ced83d36126196e54b77d63d1aa8918`.
+
+##### Phase 3.3 Execution Results (2026-09-24) — completed
+
+The prompt above was executed as authorized on 2026-09-24. The branch was first pushed to
+`origin` at `05c2dae` as a backup, with no PR opened at that point. **No D1/D2 artifact was
+built, no acceptance harness was run against an artifact, and neither Windows Sandbox nor the
+Hyper-V VM was used.**
+
+**Wheel.**
+- Built from a pristine `git archive` export of `05c2dae`, so a stale `build/` in the checkout
+  cannot leak in. Phase 3.3 changes nothing under `core`/`gui`/`models`/`pyproject.toml`.
+- Command: `run_monitored.py -- python -m pip wheel --no-deps --no-build-isolation`
+  (`followup3_p33_wheel_001758.log`).
+- Result: `pyxcybsim-1.2.0-py3-none-any.whl`, 6 260 824 bytes, sha256
+  `02db879d3349c5b8a00cbe612554af15dc440db1c516413a43ad46524961ccdf`, kept in the session
+  scratchpad as evidence only.
+
+**Wheel inspection** (`followup3_p33_wheel_inspect_001849.log`):
+- 241 members under exactly `core`, `gui`, `models` and `pyxcybsim-1.2.0.dist-info`.
+- All 21 required members are present: `generation.py`, `codegen.py`, `config/paths.py`, the
+  five `scaffolds/` modules, `external_real_driver.py`, the three generation services, the
+  model-generation viewmodel, the Phase 3.2 help (`index.json`, `modelspec.md`,
+  `experimentspec.md`, `project-layout.md`), and the two shipped `.modelspec`/`.py` pairs.
+- **Zero** `scripts/` or `tools/` members.
+- An AST scan of the 9 shipped generation modules finds no `scripts`/`tools` import, no
+  `spec_from_file_location(...)` call and no `.parents[...]`.
+  - A first regex-based scan flagged `scaffolds/notebook.py`. The hit was inside the *text* of
+    the generated notebook's `load_runner` cell — a string template the user's kernel runs —
+    not generator code.
+- No change to `pyproject.toml` package discovery was needed.
+
+**Non-editable install.** `pip install --no-deps --no-compile --target` into a fresh scratch
+target produced no editable markers, no `pyproject.toml`, and `direct_url.json` with
+`editable: false`.
+
+**The smoke** (`followup3_p33_installed_smoke_002028.log`, exit 0) ran `python -I` from an empty
+directory outside the repository. Before any product import, it removed the setuptools editable
+finder (`__editable___pyxcybsim_1_2_0_finder`) from `sys.meta_path`, dropped every checkout
+path, prepended the target, and installed a finder that rejects any spec originating in the
+checkout.
+- The first run's report missed the finder: it is appended as a *class*, so
+  `type(finder).__module__` is `builtins`. Standard path resolution already preferred the
+  target, and no module came from the checkout. The filter was corrected and the smoke rerun
+  against a **fresh** target.
+- A second run against the reused first target failed, as it should: its explicit-override
+  module already existed and overwrite was refused.
+
+It then ran `run_generation_checks` — the same function `clean_host_acceptance.py` step 11 runs
+on an artifact, copied in standalone as the acceptance procedure does. Results:
+- **Import origins:** `core`, `gui`, `generation`, the three `scaffolds` modules and the three
+  services all resolve inside the target. 94 product modules are loaded, 0 outside the target,
+  0 from the checkout. `installation_root()` equals the target.
+- **Models:**
+  - `two_comp_depot` (linear) and `simple_tmdd_hybrid` (nonlinear with HYBRID) are written
+    beside their `.modelspec` in the user project. Their content equals the shipped modules,
+    compared with line endings normalized (see the CRLF observation below).
+  - An explicit `output_dir` is honoured.
+- **Runners:** the internal runner (`Path("case.experimentspec")`), the external scaffold (uses
+  `run_external_experiment_spec_file`) and the real-runtime driver (`import external as
+  scaffold`, beside its scaffold). Nothing executes: no `__pycache__` appears in the project and
+  no project module is imported.
+- **Notebooks:** the internal notebook beside its runner (`RUNNER_PATH = Path("case.py")`), and
+  the external-real notebook (`Path("external_real_demo.py")`).
+- **Installation protection:**
+  - Nothing is added to the target by default (snapshot diff excluding `__pycache__`).
+  - The **real, unpatched** guard refused a default output beside the shipped
+    `two_comp_depot.modelspec` (blocked/protected_output).
+  - An explicit output inside the target was honoured.
+- **G1 untouched:** `sys.path` and `models.models_py.__path__` are unchanged.
+
+**Byte-level cross-checks:**
+- The 12 project files from the non-editable run are **byte-identical** to the same check run
+  from the checkout (`followup3_p33_checkout_twin_002051.log`).
+- Golden parity rerun: CLI route **1290 of 1290** identical to the `94c8bef` baseline
+  (`followup3_p33_golden_cli_*.log`); Workbench route **68 of 68** identical to the untouched
+  `94c8bef` services (`followup3_p33_golden_workbench_*.log`).
+
+**Observation, recorded and not fixed (outside #3's parity contract).** The core codegen writers
+(`write_linear_model_module`, `write_nonlinear_model_module`) call `write_text(...)` without
+`newline=`. On Windows, generated model modules therefore get CRLF line endings, while the
+committed modules are LF (`.gitattributes eol=lf`) and the runner/notebook writers already force
+`newline="\n"`.
+- This behaviour is present on `main` and identical in the golden baseline.
+- Changing it would change generated bytes, so it is left for a separate small change and not
+  taken into #3.
+
+**Acceptance-harness extensions** (modified and unit-tested only, not run against an artifact):
+- `packaging/clean_host_acceptance.py` **step 11** ("Workbench generation writes into a user
+  project, never the artifact") and a new `--user-project DIR` option (default: a fresh
+  temporary folder). It is self-contained, so the single file still runs standalone under the
+  artifact's embedded interpreter. It covers D1-P0 and, through its installed-tree run,
+  D2-P1. It does not depend on G1/G2.
+- `packaging/d2_installer_checks.py`, installer-level additions:
+  - `pre-uninstall` runs the **installed** interpreter to generate a model, runner and notebook
+    into `<user-project>/generated_by_installed_workbench/`, with `scripts`/`tools` blocked. It
+    proves the installation gained no file and records sha256 hashes in
+    `GENERATED-MANIFEST.json`.
+  - `post-uninstall` requires every recorded file to survive the uninstaller unchanged, as user
+    state.
+- `tests/test_distributed_generation_acceptance.py` (new, 8 tests) covers:
+  - step 11 from the checkout with the developer trees blocked;
+  - the guard path with a simulated installation;
+  - rejection of a project inside the installation;
+  - rejection of product code loaded from somewhere other than the stated package root;
+  - step registration;
+  - the D2 generation check writing into the user project with the installation untouched;
+  - the post-uninstall check detecting a modified and a deleted file;
+  - the post-uninstall check refusing to run without the pre-uninstall manifest.
+
+**Validation.**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_distributed_generation_acceptance.py tests/test_d1_dependency_contract.py tests/test_d1_portable_pth_ordering.py tests/test_d2_installer_contract.py tests/test_d4a_shipped_pip_contract.py tests/test_runtime_detection.py tests/test_model_spec_generation_api.py tests/test_experiment_spec_scaffolds.py tests/gui/test_workbench_model_generation_service.py tests/gui/test_workbench_experiment_generation_service.py tests/gui/test_workbench_notebook_generation_service.py tests/gui/test_workbench_generation_installed_layout.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_info_service.py
+# exit 0; 164 passed
+# log: notes/agent-runs/2026-09-24/pytest_sandbox_tests_test_distributed_generation_acceptance.py_tests_test_d1_dependency_contract.py_tests_test_002134.log
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+# exit 0; 2363 passed, 1 skipped, 35 deselected (74 s) -- 2355 + 8 new
+# log: notes/agent-runs/2026-09-24/pytest_sandbox_all_testpaths_002203.log
+
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py   # exit 0; PASS
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help                    # exit 0
+# import-origin check: exit 0; git diff --check: clean
+# ruff: clean on clean_host_acceptance.py and the new test; d2_installer_checks.py keeps only
+# its two findings already present on main (F401 unused `sys`, SIM114), none introduced
+```
+
+**Still open after #3.**
+- **G1** (project-local model binding in D1/D2) and **G2** (`external_real_driver` relative
+  paths against the installed root) remain open, unchanged, and are not claimed fixed.
+- D1/D2 were not rebuilt. Hyper-V was not used. Phase 6 was not started.
+
 **Status.**
 
 | Item | Status |
 |---|---|
 | Follow-up #2 | **merged** (PR #4, `94c8bef`) |
-| Follow-up #3 | Phase 3.1 **completed** (`b9f74f6`); Phase 3.2 **completed** (checkpoint commit on its branch); Phase 3.3 next, awaiting author authorization |
+| Follow-up #3 | Phases 3.1 (`b9f74f6`), 3.2 (`05c2dae`) and 3.3 (checkpoint commit on its branch) **completed**; PR review and merge next |
 | G1, G2 | **recorded**, for the distributed project-context follow-up |
 | D1 / D2 | **not rebuilt**; deferred until the project-context follow-up closes |
 | Phase 6 | **not started** |
@@ -5246,8 +5379,11 @@ acceptance criterion passed. Three pre-existing product gaps were found while gr
 help. **Follow-up #1** (detach not mode-gated) was **resolved** before promotion (Phase 5
 promotion addendum). **Follow-up #2** (D3 detection not surfaced in the window) is
 **implemented and validated** on its branch, pending author review and merge (*Follow-up #2*
-record in §6). **Follow-up #3** (generation needing `scripts/`) **remains open** and is
-documented truthfully in the help. D1/D2 have not been rebuilt since.
+record in §6). **Follow-up #2** was later merged (PR #4). **Follow-up #3** (generation needing
+`scripts/`) is **completed** (*Follow-up #3* record in §6): generation runs on shipped `core`
+APIs in every route. Its two deferred project-context gaps, G1 and G2, are recorded for a
+distributed project-context follow-up (#4). D1/D2 have not been rebuilt since; the definitive
+rebuild waits for #4.
 
 **The recommended next phase is Phase 6 — Synchronize the book-extension roadmap.** Its
 definition is in §6 and its ready-to-use prompt in §8. Phase 6 depends on Phases 1-5, all of

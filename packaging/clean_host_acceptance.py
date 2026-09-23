@@ -22,6 +22,13 @@ Nothing here installs, removes or hides a toolchain to shape the result.
 Nothing is installed, downloaded or rebuilt. Step 4 opens a real window on the
 Windows platform plugin rather than `offscreen`, so by default it waits for the
 operator to close it; pass `--auto-close SECONDS` for an unattended run.
+
+Step 11 (follow-up #3) generates a model module, runners, a real-runtime driver
+and notebooks through the Workbench services into a user project outside the
+artifact -- a fresh temporary folder, or `--user-project DIR` -- with the
+`scripts`/`tools` trees blocked, and proves nothing lands in the artifact. It
+checks generation only: binding a project-generated model from an experiment
+and running a real driver are separate, deferred concerns.
 """
 
 from __future__ import annotations
@@ -312,12 +319,302 @@ def s10_runtime_paths() -> str:
     return detail
 
 
+#: Developer-only trees a distributed artifact does not ship (follow-up #3).
+DEVELOPER_TREES = ("scripts", "tools")
+
+GENERATION_INTERNAL_SPEC = """\
+EXPERIMENT: AcceptanceRunner
+VERSION: 1.0
+
+MODEL:
+module: models.models_py.two_comp_depot
+factory: make_model
+variant: extended
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+Adep = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=10 mg, tag=iv)
+
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+"""
+
+GENERATION_EXTERNAL_SPEC = """\
+EXPERIMENT: AcceptanceExternal
+VERSION: 1.1
+
+EXTERNAL_MODEL:
+  backend = fmu
+  model_id = ryu2022
+  fmu_path = models/ryu2022.fmu
+
+EXTERNAL_RUNTIME:
+  start_time = 0
+  stop_time = 24
+  number_of_intervals = 24
+  time_unit = h
+
+EXTERNAL_VARIABLES:
+variable central:
+  source = central.c
+  alias = central_concentration
+  role = observable
+  required = true
+"""
+
+
+class _DeveloperTreeBlocker:
+    """Reject any import of a tree the artifact does not ship."""
+
+    def find_spec(self, name, path=None, target=None):
+        if name.split(".")[0] in DEVELOPER_TREES:
+            raise ImportError(f"developer-only tree imported by the product: {name}")
+        return None
+
+
+def _install_snapshot(install_root: Path) -> set[str]:
+    # Bytecode caches are written by any import from a writable install and say
+    # nothing about generation, so they are left out of the comparison.
+    return {
+        p.relative_to(install_root).as_posix()
+        for p in install_root.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+
+
+def _write_text(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return path
+
+
+def run_generation_checks(
+    *,
+    package_root: Path,
+    install_root: Path,
+    project: Path,
+    expect_installation_guard: bool = True,
+    explicit_install_write: bool = False,
+) -> str:
+    """Prove Workbench generation works from a distributed install alone.
+
+    ``package_root`` is the directory holding the installed ``core``/``gui``/
+    ``models`` packages (the artifact's ``app/``); ``install_root`` is the tree
+    that must receive no generated file by default; ``project`` is a user
+    project outside it. ``expect_installation_guard`` requires the real
+    installation guard to refuse a default output next to a shipped
+    ``.modelspec``; ``explicit_install_write`` additionally proves an explicit
+    output inside the installation is still honoured -- only for disposable
+    installs, never an artifact under acceptance.
+
+    Model binding of project models (G1) and external real-driver path
+    resolution (G2) are deliberately not exercised: generation is what is
+    verified, not binding or execution.
+    """
+
+    import shutil as _shutil
+    from importlib.resources import files
+
+    if not any(isinstance(f, _DeveloperTreeBlocker) for f in sys.meta_path):
+        sys.meta_path.insert(0, _DeveloperTreeBlocker())
+    package_root = package_root.resolve()
+    install_root = install_root.resolve()
+    project = project.resolve()
+    if project.is_relative_to(install_root):
+        raise AssertionError(f"the user project {project} must be outside {install_root}")
+
+    import models.models_py
+    from core.config.paths import installation_root
+    from core.models_py.specs import generation as model_generation_api
+    from core.scenarios.experiment_specs.scaffolds import notebook as notebook_api
+    from core.scenarios.experiment_specs.scaffolds import runner as runner_api
+    from gui.pyxcybsim_workbench.services import experiment_generation_service as exp_service
+    from gui.pyxcybsim_workbench.services import model_generation_service as model_service
+    from gui.pyxcybsim_workbench.services import notebook_generation_service as nb_service
+    from gui.pyxcybsim_workbench.viewmodels.experiment_generation import (
+        ExperimentGenerationRequest,
+        ExperimentNotebookGenerationRequest,
+        ExperimentNotebookMode,
+        ExperimentRunnerKind,
+    )
+    from gui.pyxcybsim_workbench.viewmodels.model_generation import ModelGenerationRequest
+
+    for module in (models.models_py, model_generation_api, runner_api, notebook_api,
+                   model_service, exp_service, nb_service):
+        origin = Path(module.__file__).resolve()
+        if not origin.is_relative_to(package_root):
+            raise AssertionError(f"{module.__name__} loaded from {origin}, not {package_root}")
+
+    sys_path_before = list(sys.path)
+    models_path_before = list(models.models_py.__path__)
+    snapshot_before = _install_snapshot(install_root)
+    shipped = Path(str(files("models.models_py")))
+
+    def written(label: str, result) -> Path:
+        path = None if result.plan is None else result.plan.generated_path
+        if result.status.value != "written" or path is None:
+            raise AssertionError(f"{label}: {result.status.value} -- {result.message}")
+        path = Path(path).resolve()
+        if not path.is_relative_to(project):
+            raise AssertionError(f"{label} written outside the user project: {path}")
+        return path
+
+    # Models: default beside the .modelspec, content equal to the shipped module.
+    model_dir = project / "models" / "models_py"
+    model_dir.mkdir(parents=True, exist_ok=True)
+    produced = []
+    for stem in ("two_comp_depot", "simple_tmdd_hybrid"):
+        spec = model_dir / f"{stem}.modelspec"
+        _shutil.copyfile(shipped / f"{stem}.modelspec", spec)
+        module = written(stem, model_service.generate_model_from_spec(
+            ModelGenerationRequest(path=spec, project_root=project)))
+        if module != spec.with_suffix(".py").resolve():
+            raise AssertionError(f"{stem}: expected {spec.with_suffix('.py')}, got {module}")
+        expected = (shipped / f"{stem}.py").read_bytes().replace(b"\r\n", b"\n")
+        if module.read_bytes().replace(b"\r\n", b"\n") != expected:
+            raise AssertionError(f"{stem}: generated module differs from the shipped one")
+        produced.append(module)
+    explicit_dir = project / "explicit_models"
+    explicit = written("explicit model", model_service.generate_model_from_spec(
+        ModelGenerationRequest(path=model_dir / "two_comp_depot.modelspec",
+                               output_dir=explicit_dir, project_root=project)))
+    # Same module, different destination: only the header's destination line differs.
+    if explicit != (explicit_dir / "two_comp_depot.py").resolve():
+        raise AssertionError(f"explicit output_dir not honoured: {explicit}")
+    if "Destination module: explicit_models/two_comp_depot.py" not in explicit.read_text(
+        encoding="utf-8"
+    ):
+        raise AssertionError("explicit-output model header does not name its destination")
+
+    # Runners, external scaffold, real driver: generation reads, never runs.
+    experiments = project / "experiments"
+    internal = _write_text(experiments / "case.experimentspec", GENERATION_INTERNAL_SPEC)
+    external = _write_text(experiments / "external.experimentspec", GENERATION_EXTERNAL_SPEC)
+    runner = written("runner", exp_service.generate_experiment_runner(
+        ExperimentGenerationRequest(path=internal)))
+    scaffold = written("external scaffold", exp_service.generate_experiment_runner(
+        ExperimentGenerationRequest(path=external)))
+    driver = written("real driver", exp_service.generate_experiment_runner(
+        ExperimentGenerationRequest(path=external,
+                                    runner_kind=ExperimentRunnerKind.EXTERNAL_REAL_DRIVER)))
+    checks = {
+        runner: ('Path("case.experimentspec")', "run_experiment_spec_file"),
+        scaffold: ('Path("external.experimentspec")', "run_external_experiment_spec_file"),
+        driver: ("import external as scaffold", "run_report_from_scaffold"),
+    }
+    for path, needles in checks.items():
+        text = path.read_text(encoding="utf-8")
+        for needle in needles:
+            if needle not in text:
+                raise AssertionError(f"{path.name} lacks {needle!r}")
+    if driver != (experiments / "external_real_demo.py").resolve():
+        raise AssertionError(f"real driver not beside its scaffold: {driver}")
+
+    # Notebooks: beside the runner by default, relative runner reference.
+    notebook = written("internal notebook", nb_service.generate_experiment_notebook(
+        ExperimentNotebookGenerationRequest(runner_path=runner)))
+    external_notebook = written("external-real notebook", nb_service.generate_experiment_notebook(
+        ExperimentNotebookGenerationRequest(runner_path=driver,
+                                            mode=ExperimentNotebookMode.EXTERNAL_REAL)))
+    if notebook != runner.with_suffix(".ipynb"):
+        raise AssertionError(f"notebook not beside its runner: {notebook}")
+    if 'RUNNER_PATH = Path(\\"case.py\\")' not in notebook.read_text(encoding="utf-8"):
+        raise AssertionError("internal notebook lacks the relative runner reference")
+    if 'Path(\\"external_real_demo.py\\")' not in external_notebook.read_text(encoding="utf-8"):
+        raise AssertionError("external-real notebook lacks the relative driver reference")
+
+    # Nothing generated was imported or executed.
+    imported = [name for name, mod in sys.modules.copy().items()
+                if getattr(mod, "__file__", None)
+                and Path(mod.__file__).resolve().is_relative_to(project)]
+    if imported or list(project.rglob("__pycache__")):
+        raise AssertionError(f"generation imported project code: {imported}")
+
+    # The installation guard is real here, not simulated.
+    guard = "not applicable (source checkout)"
+    if expect_installation_guard:
+        if installation_root() is None:
+            raise AssertionError("installation_root() is None: this is not a distributed install")
+        refused = model_service.plan_model_generation(
+            ModelGenerationRequest(path=shipped / "two_comp_depot.modelspec"))
+        if refused.status.value != "blocked" or refused.failure_kind.value != "protected_output":
+            raise AssertionError(f"default output in the installation was not refused: "
+                                 f"{refused.status.value} -- {refused.message}")
+        guard = "default output beside a shipped .modelspec refused (blocked/protected_output)"
+
+    snapshot_after = _install_snapshot(install_root)
+    added = sorted(snapshot_after - snapshot_before)
+    if added:
+        raise AssertionError(f"files generated inside the installation: {added[:10]}")
+
+    override = "not attempted"
+    if explicit_install_write:
+        target_dir = shipped / "acceptance_explicit_override"
+        forced = model_service.generate_model_from_spec(
+            ModelGenerationRequest(path=shipped / "two_comp_depot.modelspec",
+                                   output_dir=target_dir))
+        if forced.status.value != "written":
+            raise AssertionError(f"explicit output in the installation refused: {forced.message}")
+        override = f"explicit output honoured at {target_dir}"
+
+    loaded = sorted(name for name in sys.modules if name.split(".")[0] in DEVELOPER_TREES)
+    if loaded:
+        raise AssertionError(f"developer-only modules loaded: {loaded}")
+    if sys.path != sys_path_before or list(models.models_py.__path__) != models_path_before:
+        raise AssertionError("generation mutated sys.path or models.models_py.__path__")
+
+    artifacts = produced + [explicit, runner, scaffold, driver, notebook, external_notebook]
+    return (f"{len(artifacts)} artifacts generated into {project} "
+            f"(2 models, explicit-output model, runner, external scaffold, real driver, "
+            f"internal and external-real notebooks); nothing added to {install_root}; "
+            f"guard: {guard}; override: {override}; no scripts/tools import; "
+            f"sys.path and models.models_py.__path__ unchanged")
+
+
+def s11_distributed_generation(user_project: Path | None) -> str:
+    import tempfile
+    project = user_project or Path(tempfile.mkdtemp(prefix="pyxcybsim_generation_check_"))
+    return run_generation_checks(package_root=ROOT / "app", install_root=ROOT, project=project)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--auto-close", type=float, default=None,
                         help="close the Workbench window automatically after N seconds "
                              "instead of waiting for the operator")
+    parser.add_argument("--user-project", type=Path, default=None,
+                        help="user project for the generation check (step 11); must be "
+                             "outside the artifact. Defaults to a fresh temporary folder.")
     args = parser.parse_args()
 
     print("PyxCybSim D1 clean-Windows acceptance")
@@ -335,6 +632,8 @@ def main() -> int:
     step(8, "OpenModelica external-toolchain state detected correctly", s8_openmodelica_state)
     step(9, "R external-toolchain state detected correctly, rpy2 not shipped", s9_r_state)
     step(10, "No runtime path resolves outside the artifact", s10_runtime_paths)
+    step(11, "Workbench generation writes into a user project, never the artifact",
+         lambda: s11_distributed_generation(args.user_project))
 
     print()
     print("=" * 74)

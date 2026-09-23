@@ -207,6 +207,165 @@ def make_user_state(user_project: Path) -> str:
     return f"created {state} and {user_project / 'my_experiment.txt'}"
 
 
+#: Folder under the user project that receives the D2 generation check's output.
+GENERATED_DIR = "generated_by_installed_workbench"
+GENERATED_MANIFEST = "GENERATED-MANIFEST.json"
+
+# Runs in the *installed* interpreter (follow-up #3): generates a model module,
+# a runner and a notebook through the Workbench services into the user project,
+# with the developer-only trees blocked, and prints what it wrote as JSON.
+_GENERATION_PROBE = r'''
+import json, shutil, sys
+from pathlib import Path
+
+class Block:
+    def find_spec(self, name, path=None, target=None):
+        if name.split(".")[0] in ("scripts", "tools"):
+            raise ImportError(f"developer-only tree imported: {name}")
+        return None
+
+sys.meta_path.insert(0, Block())
+project = Path(sys.argv[1])
+spec_text = sys.argv[2]
+from importlib.resources import files
+from gui.pyxcybsim_workbench.services.experiment_generation_service import generate_experiment_runner
+from gui.pyxcybsim_workbench.services.model_generation_service import generate_model_from_spec
+from gui.pyxcybsim_workbench.services.notebook_generation_service import generate_experiment_notebook
+from gui.pyxcybsim_workbench.viewmodels.experiment_generation import (
+    ExperimentGenerationRequest, ExperimentNotebookGenerationRequest)
+from gui.pyxcybsim_workbench.viewmodels.model_generation import ModelGenerationRequest
+
+models = project / "models" / "models_py"
+models.mkdir(parents=True, exist_ok=True)
+modelspec = models / "two_comp_depot.modelspec"
+shutil.copyfile(Path(str(files("models.models_py"))) / "two_comp_depot.modelspec", modelspec)
+experiment = project / "experiments" / "case.experimentspec"
+experiment.parent.mkdir(parents=True, exist_ok=True)
+experiment.write_text(spec_text, encoding="utf-8", newline="\n")
+results = [
+    generate_model_from_spec(ModelGenerationRequest(path=modelspec, project_root=project)),
+    generate_experiment_runner(ExperimentGenerationRequest(path=experiment)),
+]
+results.append(generate_experiment_notebook(
+    ExperimentNotebookGenerationRequest(runner_path=experiment.with_suffix(".py"))))
+print(json.dumps({
+    "results": [[r.status.value, r.message,
+                 None if r.plan is None else str(r.plan.generated_path)] for r in results],
+    "developer_modules": sorted(n for n in sys.modules if n.split(".")[0] in ("scripts", "tools")),
+}))
+'''
+
+_GENERATION_SPEC = """\
+EXPERIMENT: D2GenerationCheck
+VERSION: 1.0
+
+MODEL:
+module: models.models_py.two_comp_depot
+factory: make_model
+variant: extended
+
+UNITS:
+time: h
+amount: mg
+input: mg/h
+concentration: mg/L
+
+TIME:
+start = 0 h
+end = 1 h
+dt = 1 h
+
+INITIAL:
+Ac = 0 mg
+Ap = 0 mg
+Adep = 0 mg
+
+INPUT_OPTIONS:
+bolus_mode = state_jump
+
+REGIMENS:
+REGIMEN iv:
+  bolus(time=0 h, cmt=Ac, amt=10 mg, tag=iv)
+
+STUDY:
+cohort nominal:
+  arms:
+    arm IV:
+      regimen = iv
+
+EXECUTION:
+engine = lin
+backend = serial
+group_by = regimen
+compile_inputs_from = dose_events
+return_params = true
+"""
+
+
+def _install_files(install_dir: Path) -> set[str]:
+    # Bytecode caches come from imports, not generation, so they are excluded.
+    return {p.relative_to(install_dir).as_posix() for p in install_dir.rglob("*")
+            if p.is_file() and "__pycache__" not in p.parts}
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def pre_generation_into_user_project(
+    install_dir: Path,
+    user_project: Path,
+    *,
+    python: Path | None = None,
+) -> str:
+    """The installed Workbench generates into the user project, never its own folder.
+
+    Follow-up #3. The generated files are recorded with their hashes so that
+    ``post-uninstall`` can prove the uninstaller treats them as user state.
+    """
+    import subprocess
+    exe = python or install_dir / "python" / "python.exe"
+    project = user_project / GENERATED_DIR
+    before = _install_files(install_dir)
+    proc = subprocess.run([str(exe), "-c", _GENERATION_PROBE, str(project), _GENERATION_SPEC],
+                          capture_output=True, text=True, cwd=str(user_project))
+    if proc.returncode != 0:
+        raise AssertionError(f"generation probe exited {proc.returncode}: {proc.stderr.strip()[-400:]}")
+    report = json.loads(proc.stdout.strip().splitlines()[-1])
+    if report["developer_modules"]:
+        raise AssertionError(f"developer-only modules loaded: {report['developer_modules']}")
+    written = []
+    for status, message, path in report["results"]:
+        if status != "written" or path is None:
+            raise AssertionError(f"generation {status}: {message}")
+        resolved = Path(path).resolve()
+        if not resolved.is_relative_to(project.resolve()):
+            raise AssertionError(f"generated outside the user project: {resolved}")
+        written.append(resolved)
+    added = sorted(_install_files(install_dir) - before)
+    if added:
+        raise AssertionError(f"files generated inside the installation: {added[:10]}")
+    manifest = {p.relative_to(project.resolve()).as_posix(): _sha256(p) for p in written}
+    (project / GENERATED_MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return f"{len(written)} files generated into {project}; installation unchanged: {sorted(manifest)}"
+
+
+def post_generated_files_preserved(user_project: Path) -> str:
+    project = user_project / GENERATED_DIR
+    manifest_path = project / GENERATED_MANIFEST
+    if not manifest_path.is_file():
+        raise AssertionError(f"{manifest_path} missing: run the pre-uninstall phase first")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for relative, digest in manifest.items():
+        path = project / relative
+        if not path.is_file():
+            raise AssertionError(f"UNINSTALLER DESTROYED A GENERATED PROJECT FILE: {path}")
+        if _sha256(path) != digest:
+            raise AssertionError(f"generated project file was modified: {path}")
+    return f"{len(manifest)} generated project files untouched: {sorted(manifest)}"
+
+
 # --------------------------------------------------------------- post-uninstall
 
 
@@ -354,6 +513,8 @@ def main() -> int:
         check("No .pyxcybsim/ inside the installation",
               lambda: pre_no_user_state_in_install(install_dir))
         check("User state created outside the installation", lambda: make_user_state(user_project))
+        check("Installed Workbench generates into the user project, not the installation",
+              lambda: pre_generation_into_user_project(install_dir, user_project))
     else:
         check("Installation directory removed", lambda: post_install_dir_removed(install_dir))
         check("Start Menu shortcut removed", post_start_menu_removed)
@@ -361,6 +522,8 @@ def main() -> int:
         check("Installer left no environment mutation behind", pre_no_env_mutation)
         check("User project and .pyxcybsim/ preserved",
               lambda: post_user_state_preserved(user_project))
+        check("Generated project files preserved",
+              lambda: post_generated_files_preserved(user_project))
 
     print()
     print("=" * 74)

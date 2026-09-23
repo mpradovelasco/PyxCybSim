@@ -1,0 +1,200 @@
+"""Logic of the D1/D2 acceptance generation checks (follow-up #3, phase 3.3).
+
+`packaging/clean_host_acceptance.py` step 11 and the D2 installer's generation
+check run against real artifacts only in a clean-host campaign. These tests run
+the same functions against this checkout and simulated installation trees, so
+the harness logic is proven before the next campaign uses it. Nothing here
+builds, installs, or launches an artifact.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.sandbox
+
+ROOT = Path(__file__).resolve().parents[1]
+CLEAN_HOST = ROOT / "packaging" / "clean_host_acceptance.py"
+D2_CHECKS = ROOT / "packaging" / "d2_installer_checks.py"
+
+
+def _run_child(code: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+    # The harness installs an import blocker, so it runs in its own interpreter.
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=300,
+    )
+
+
+def _harness_prelude() -> str:
+    return (
+        "import importlib.util, sys\n"
+        "from pathlib import Path\n"
+        f"spec = importlib.util.spec_from_file_location('cha', {str(CLEAN_HOST)!r})\n"
+        "cha = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(cha)\n"
+    )
+
+
+def test_generation_check_passes_from_the_checkout_without_developer_trees(tmp_path: Path) -> None:
+    install = tmp_path / "fake_install"
+    install.mkdir()
+    (install / "payload.txt").write_text("shipped\n", encoding="utf-8")
+    code = _harness_prelude() + (
+        f"print(cha.run_generation_checks(package_root=Path({str(ROOT)!r}), "
+        f"install_root=Path({str(install)!r}), project=Path({str(tmp_path / 'project')!r}), "
+        "expect_installation_guard=False))\n"
+        "try:\n"
+        "    import scripts.modelspec_generate\n"
+        "except ImportError as exc:\n"
+        "    print('BLOCKED', exc)\n"
+    )
+
+    completed = _run_child(code, tmp_path)
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "8 artifacts generated" in completed.stdout
+    assert "BLOCKED developer-only tree imported by the product" in completed.stdout
+    project = tmp_path / "project"
+    for relative in (
+        "models/models_py/two_comp_depot.py",
+        "models/models_py/simple_tmdd_hybrid.py",
+        "explicit_models/two_comp_depot.py",
+        "experiments/case.py",
+        "experiments/external.py",
+        "experiments/external_real_demo.py",
+        "experiments/case.ipynb",
+        "experiments/external_real_demo.ipynb",
+    ):
+        assert (project / relative).is_file(), relative
+    assert sorted(p.name for p in install.iterdir()) == ["payload.txt"]
+
+
+def test_generation_check_exercises_the_installation_guard(tmp_path: Path) -> None:
+    # The shipped `models/` tree stands in for an installation: the guard must
+    # refuse a default output beside its .modelspec, and nothing may be added.
+    shipped = ROOT / "models"
+    before = sorted(p.as_posix() for p in shipped.rglob("*") if "__pycache__" not in p.parts)
+    code = _harness_prelude() + (
+        "import core.config.paths as config_paths\n"
+        f"config_paths.installation_root = lambda: Path({str(shipped)!r})\n"
+        f"print(cha.run_generation_checks(package_root=Path({str(ROOT)!r}), "
+        f"install_root=Path({str(shipped)!r}), project=Path({str(tmp_path / 'project')!r})))\n"
+    )
+
+    completed = _run_child(code, tmp_path)
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "refused (blocked/protected_output)" in completed.stdout
+    after = sorted(p.as_posix() for p in shipped.rglob("*") if "__pycache__" not in p.parts)
+    assert after == before
+
+
+def test_generation_check_rejects_a_project_inside_the_installation(tmp_path: Path) -> None:
+    install = tmp_path / "install"
+    install.mkdir()
+    code = _harness_prelude() + (
+        "try:\n"
+        f"    cha.run_generation_checks(package_root=Path({str(ROOT)!r}), "
+        f"install_root=Path({str(install)!r}), project=Path({str(install / 'project')!r}), "
+        "expect_installation_guard=False)\n"
+        "except AssertionError as exc:\n"
+        "    print('REJECTED', exc)\n"
+    )
+
+    completed = _run_child(code, tmp_path)
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "REJECTED the user project" in completed.stdout
+
+
+def test_generation_check_rejects_code_loaded_from_elsewhere(tmp_path: Path) -> None:
+    # package_root names a directory the product was NOT loaded from.
+    code = _harness_prelude() + (
+        "try:\n"
+        f"    cha.run_generation_checks(package_root=Path({str(tmp_path / 'elsewhere')!r}), "
+        f"install_root=Path({str(tmp_path / 'install')!r}), "
+        f"project=Path({str(tmp_path / 'project')!r}), expect_installation_guard=False)\n"
+        "except AssertionError as exc:\n"
+        "    print('REJECTED', exc)\n"
+    )
+    (tmp_path / "install").mkdir()
+
+    completed = _run_child(code, tmp_path)
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "REJECTED models.models_py loaded from" in completed.stdout
+
+
+def test_clean_host_main_registers_the_generation_step() -> None:
+    source = CLEAN_HOST.read_text(encoding="utf-8")
+
+    assert 'step(11, "Workbench generation writes into a user project, never the artifact"' in source
+    assert '"--user-project"' in source
+
+
+@pytest.fixture
+def d2_checks():
+    if sys.platform != "win32":
+        pytest.skip("the D2 installer checks use winreg")
+    spec = importlib.util.spec_from_file_location("d2_installer_checks_under_test", D2_CHECKS)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_d2_generation_check_writes_into_the_user_project_and_survives(
+    d2_checks, tmp_path: Path
+) -> None:
+    install = tmp_path / "install"
+    install.mkdir()
+    (install / "payload.txt").write_text("shipped\n", encoding="utf-8")
+    user_project = tmp_path / "user_project"
+    user_project.mkdir()
+
+    detail = d2_checks.pre_generation_into_user_project(
+        install, user_project, python=Path(sys.executable)
+    )
+
+    assert "3 files generated" in detail
+    generated = user_project / d2_checks.GENERATED_DIR
+    manifest = json.loads((generated / d2_checks.GENERATED_MANIFEST).read_text(encoding="utf-8"))
+    assert sorted(manifest) == [
+        "experiments/case.ipynb",
+        "experiments/case.py",
+        "models/models_py/two_comp_depot.py",
+    ]
+    assert sorted(p.name for p in install.iterdir()) == ["payload.txt"]
+    assert "3 generated project files untouched" in d2_checks.post_generated_files_preserved(
+        user_project
+    )
+
+    (generated / "experiments" / "case.py").write_text("# edited\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match="was modified"):
+        d2_checks.post_generated_files_preserved(user_project)
+    (generated / "experiments" / "case.py").unlink()
+    with pytest.raises(AssertionError, match="DESTROYED A GENERATED PROJECT FILE"):
+        d2_checks.post_generated_files_preserved(user_project)
+
+
+def test_d2_post_uninstall_requires_the_pre_uninstall_manifest(d2_checks, tmp_path: Path) -> None:
+    with pytest.raises(AssertionError, match="run the pre-uninstall phase first"):
+        d2_checks.post_generated_files_preserved(tmp_path)
+
+
+def test_d2_phases_register_the_generation_checks() -> None:
+    source = D2_CHECKS.read_text(encoding="utf-8")
+
+    assert "pre_generation_into_user_project(install_dir, user_project)" in source
+    assert "post_generated_files_preserved(user_project)" in source

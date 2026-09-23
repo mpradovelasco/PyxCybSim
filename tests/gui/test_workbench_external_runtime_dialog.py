@@ -4,6 +4,7 @@ Every probe here is a fake: these tests assert when the Workbench probes and how
 it presents the answer, never whether this machine has OpenModelica or R.
 """
 
+import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -295,32 +296,153 @@ def test_results_are_cached_for_the_session_and_refresh_probes_again(
         window.close()
 
 
+def _record_async_errors(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Collect exceptions from Qt slots (sys.excepthook) and from worker threads."""
+
+    errors: list[str] = []
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(repr(exc[1])))
+    monkeypatch.setattr(threading, "excepthook", lambda args: errors.append(repr(args.exc_value)))
+    return errors
+
+
+def _delete_now(obj: object) -> None:
+    import shiboken6
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    obj.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    assert not shiboken6.isValid(obj), "object was not actually destroyed"
+
+
+def _join_probe_threads(timeout: float = 10.0) -> None:
+    for thread in threading.enumerate():
+        if thread.name == "pyxcybsim-external-runtime-probe":
+            thread.join(timeout)
+            assert not thread.is_alive(), "probe thread did not finish"
+
+
 def test_closing_the_dialog_mid_check_still_fills_the_window_cache(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    """Case 1: the dialog is destroyed while the probe runs."""
+
+    probe = FakeProbe(hold=True)
+    window = _window(monkeypatch, tmp_path, probe)  # skips first when Qt is absent
     from gui.pyxcybsim_workbench.main_window import (
         _create_external_runtime_dialog,
         _external_runtime_state,
     )
 
-    probe = FakeProbe(hold=True)
-    window = _window(monkeypatch, tmp_path, probe)
+    errors = _record_async_errors(monkeypatch)
     try:
         dialog = _create_external_runtime_dialog(window)
         assert _process_qt_until(lambda: probe.calls == 1)
         dialog.reject()
-        dialog.deleteLater()
-        _process_qt_until(lambda: False, timeout_ms=50)
+        _delete_now(dialog)
+        state = _external_runtime_state(window)
+        assert state["listeners"] == []  # the destroyed dialog is no longer notified
 
         probe.release()
+        _join_probe_threads()
         assert _idle(window)
-        state = _external_runtime_state(window)
-        assert state["report"] is probe.report
-        assert state["listeners"] == []
+        assert state["report"] is probe.report  # the session cache still updated
+        assert state["running"] is False
+        assert errors == []  # no deleted-QObject error, from any thread
+
+        # A dialog opened afterwards reuses the cache and probes nothing.
+        reopened = _create_external_runtime_dialog(window)
+        assert probe.calls == 1
+        assert "Checked at" in _dialog_text(reopened)
+        reopened.reject()
     finally:
         probe.release()
         window.close()
+
+
+def test_destroying_the_main_window_mid_check_is_safe(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Case 2, in process: the window (and the dialog) die while the probe runs.
+
+    The late result must reach no slot: the receiver is a child of the window,
+    so Qt drops the connection when the window is destroyed.
+    """
+
+    probe = FakeProbe(hold=True)
+    window = _window(monkeypatch, tmp_path, probe)  # skips first when Qt is absent
+    from gui.pyxcybsim_workbench.main_window import _create_external_runtime_dialog
+
+    errors = _record_async_errors(monkeypatch)
+    dialog = _create_external_runtime_dialog(window)
+    assert _process_qt_until(lambda: probe.calls == 1)
+    dialog.reject()
+    window.close()
+    _delete_now(window)
+
+    probe.release()
+    _join_probe_threads()
+    _process_qt_until(lambda: False, timeout_ms=200)  # deliver any queued emission
+
+    assert errors == []
+
+
+_SHUTDOWN_SCRIPT = r"""
+import os, sys, tempfile, time
+from pathlib import Path
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+from PySide6.QtCore import QCoreApplication, QEvent, QSettings
+from gui.pyxcybsim_workbench import WorkbenchSettings, app, main_window
+from gui.pyxcybsim_workbench.services import external_runtime_service as service
+
+root = Path(tempfile.mkdtemp())
+ini = str(root / "session.ini")
+main_window._layout_settings = lambda: QSettings(ini, QSettings.Format.IniFormat)
+
+def slow_probe():
+    time.sleep(float(sys.argv[1]))
+    return service.ExternalRuntimeReport(probed=True, items=())
+
+service.probe_external_runtimes = slow_probe
+qapp = app.create_application(["shutdown-test"])
+(root / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+window = app.create_workbench_window(settings=WorkbenchSettings.create(), project_root=root)
+dialog = main_window._create_external_runtime_dialog(window)
+time.sleep(0.2)
+assert window.property("external_runtime_probe_running") is True
+window.close()
+window.deleteLater()
+QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+qapp.quit()
+print("MAIN_DONE", flush=True)
+"""
+
+
+def test_quitting_the_workbench_mid_check_does_not_wait_for_the_probe(tmp_path: Path) -> None:
+    """Case 2, real shutdown: a slow probe must not hold the process open or error."""
+
+    import subprocess
+    import time
+
+    if not app.is_qt_available():
+        pytest.skip("PySide6 is not available in this environment")
+    probe_seconds = 20
+    started = time.perf_counter()
+    run = subprocess.run(
+        [sys.executable, "-c", _SHUTDOWN_SCRIPT, str(probe_seconds)],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    elapsed = time.perf_counter() - started
+
+    assert run.returncode == 0, run.stderr[-2000:]
+    assert "MAIN_DONE" in run.stdout
+    assert elapsed < probe_seconds - 5, f"shutdown waited for the probe ({elapsed:.1f} s)"
+    assert "Traceback" not in run.stderr
+    assert "already deleted" not in run.stderr
 
 
 # --- Failure presentation ------------------------------------------------------------------

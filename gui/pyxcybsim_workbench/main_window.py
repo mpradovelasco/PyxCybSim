@@ -654,8 +654,7 @@ def _external_runtime_state(window: Any) -> dict[str, Any]:
             "checked_at": None,
             "running": False,
             "listeners": [],
-            "workers": [],
-            "signals": None,
+            "receiver": None,
         }
         window._external_runtime_state = state
     return state
@@ -668,73 +667,86 @@ def _notify_external_runtime_listeners(window: Any) -> None:
         listener()
 
 
-def _external_runtime_signals(window: Any) -> Any:
-    """Window-owned completion signals, so a closed dialog can never be signalled."""
+def _external_runtime_receiver(window: Any) -> Any:
+    """The window-owned receiver of probe results.
+
+    A child of the window with real slot methods, so Qt drops its connections
+    when the window is destroyed: a probe finishing after that reaches no slot
+    and touches no deleted object.
+    """
 
     from datetime import datetime
 
-    from PySide6.QtCore import QObject, Signal
+    from PySide6.QtCore import QObject, Slot
 
     state = _external_runtime_state(window)
-    if state["signals"] is not None:
-        return state["signals"]
+    if state["receiver"] is not None:
+        return state["receiver"]
 
-    class ExternalRuntimeProbeSignals(QObject):
-        completed = Signal(object)
-        failed = Signal(str)
+    class ExternalRuntimeProbeReceiver(QObject):
+        @Slot(object)
+        def on_completed(self, report: Any) -> None:
+            state.update(report=report, failure="", checked_at=datetime.now(), running=False)
+            window.statusBar().showMessage("External runtime check complete.")
+            _notify_external_runtime_listeners(window)
 
-    signals = ExternalRuntimeProbeSignals(window)
-    signals.setObjectName("external_runtime_probe_signals")
+        @Slot(str)
+        def on_failed(self, message: str) -> None:
+            state.update(report=None, failure=message, checked_at=datetime.now(), running=False)
+            window.statusBar().showMessage("External runtime check failed; see the dialog.")
+            _notify_external_runtime_listeners(window)
 
-    def on_completed(report: Any) -> None:
-        state.update(report=report, failure="", checked_at=datetime.now(), running=False)
-        state["workers"].clear()
-        window.statusBar().showMessage("External runtime check complete.")
-        _notify_external_runtime_listeners(window)
-
-    def on_failed(message: str) -> None:
-        state.update(report=None, failure=message, checked_at=datetime.now(), running=False)
-        state["workers"].clear()
-        window.statusBar().showMessage("External runtime check failed; see the dialog.")
-        _notify_external_runtime_listeners(window)
-
-    signals.completed.connect(on_completed)
-    signals.failed.connect(on_failed)
-    state["signals"] = signals
-    return signals
+    receiver = ExternalRuntimeProbeReceiver(window)
+    receiver.setObjectName("external_runtime_probe_receiver")
+    state["receiver"] = receiver
+    return receiver
 
 
 def _start_external_runtime_probe(window: Any) -> bool:
-    """Run the external-runtime probe once, off the GUI thread. No-op while one runs."""
+    """Run the external-runtime probe once, off the GUI thread. No-op while one runs.
 
-    from PySide6.QtCore import QRunnable, QThreadPool
+    The probe runs on a daemon thread rather than a `QThreadPool`: Qt waits for
+    pool workers at shutdown, which would hold the Workbench open until a slow
+    `omc` or `Rscript` answered. A daemon thread never delays process exit. Each
+    run gets its own unparented emitter, kept alive by the thread, and results
+    reach the window only through the window-owned receiver.
+    """
+
+    import threading
+
+    from PySide6.QtCore import QObject, Signal
 
     from .services import external_runtime_service
 
     state = _external_runtime_state(window)
     if state["running"]:
         return False
-    signals = _external_runtime_signals(window)
+    receiver = _external_runtime_receiver(window)
     probe = external_runtime_service.probe_external_runtimes
 
-    class ExternalRuntimeProbeRunnable(QRunnable):
-        def run(self) -> None:
-            try:
-                report = probe()
-            except Exception as exc:  # reported, never raised into the event loop
-                signals.failed.emit(f"{type(exc).__name__}: {exc}")
-                return
-            signals.completed.emit(report)
+    class ExternalRuntimeProbeEmitter(QObject):
+        completed = Signal(object)
+        failed = Signal(str)
 
-    worker = ExternalRuntimeProbeRunnable()
+    emitter = ExternalRuntimeProbeEmitter()
+    emitter.completed.connect(receiver.on_completed)
+    emitter.failed.connect(receiver.on_failed)
+
+    def run() -> None:
+        try:
+            report = probe()
+        except Exception as exc:  # reported, never raised into the event loop
+            emitter.failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        emitter.completed.emit(report)
+
     state["running"] = True
-    state["workers"].append(worker)
     window.setProperty(
         "external_runtime_probe_count",
         int(window.property("external_runtime_probe_count") or 0) + 1,
     )
     _notify_external_runtime_listeners(window)
-    QThreadPool.globalInstance().start(worker)
+    threading.Thread(target=run, name="pyxcybsim-external-runtime-probe", daemon=True).start()
     return True
 
 
@@ -786,7 +798,7 @@ def _create_external_runtime_dialog(window: Any) -> Any:
     def render() -> None:
         refresh.setEnabled(not state["running"])
         if state["running"]:
-            status.setText("Checking external runtimes… the Workbench stays usable meanwhile.")
+            status.setText("Checking external runtimes… the Workbench remains responsive meanwhile.")
             if state["report"] is None and not state["failure"]:
                 text.setMarkdown("# External runtime availability\n\nChecking…")
             return

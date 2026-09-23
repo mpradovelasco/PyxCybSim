@@ -30,7 +30,7 @@ Each row reads **✓ Available**, **✗ Not available** with what to do, or
 toolchain is missing: use **Refresh** to try again.
 
 The check runs only when you ask: never at startup, and never when you switch mode. It runs in
-the background, so the Workbench stays usable meanwhile. The result is kept until you close the
+the background, so the Workbench remains responsive meanwhile. The result is kept until you close the
 Workbench; **Refresh** checks again, for example after installing OpenModelica. In Standard
 mode the External menu is hidden, so switch to Advanced to check.
 

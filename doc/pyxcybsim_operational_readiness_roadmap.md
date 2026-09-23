@@ -4561,14 +4561,33 @@ rows the service builds.
   remediation strings; no new detection.
 - `actions.py`: the Preflight action changes from a disabled planned action to an enabled one,
   with an explanatory tooltip.
-- `main_window.py`: the action binding; `_create_external_runtime_dialog()`; a `QRunnable` on
-  `QThreadPool.globalInstance()` reusing the project-tree refresh pattern; completion signals
-  owned by the **window**, so a dialog closed mid-check is never signalled; a session cache in
-  `window._external_runtime_state`.
+- `main_window.py`: the action binding; `_create_external_runtime_dialog()`; a session cache in
+  `window._external_runtime_state`; and the async lifecycle below.
+
+**Async lifecycle.** The probe runs on a Python **daemon thread**, each run with its own
+unparented emitter `QObject` kept alive by the thread; results reach the window only through a
+**receiver `QObject` that is a child of the window**, with real `@Slot` methods. Dialogs register
+render callbacks and unregister on `finished`/`destroyed`. Two consequences, both measured:
+
+- *Dialog closed mid-check:* the dialog is no longer notified; the result still fills the
+  session cache; a dialog opened later reuses it. No slot or thread error.
+- *Main window destroyed, or the Workbench quit, mid-check:* Qt drops the receiver's connection
+  with the window, so the late result reaches no slot and touches no deleted object; and a daemon
+  thread never holds the process open. An in-progress `omc`/`Rscript` child is left to finish on
+  its own; its bounded timeouts still apply.
+
+This replaces the first implementation, a `QRunnable` on `QThreadPool.globalInstance()` with
+completion signals parented to the window, which the author asked to verify before pushing. It
+had two defects, both reproduced by the new tests when run against it: destroying the window
+mid-check raised `RuntimeError('Signal source has been deleted')` in the worker, and quitting
+mid-check waited for the probe (process exit 21.9 s with a 20 s fake probe; 9.91 s against an
+8 s probe in a standalone measurement, versus 2.11 s after the fix), because Qt waits for pool
+workers at teardown.
 
 **Laziness.** No probe on import, window creation, action installation, mode switch or tree
 refresh — only the explicit action or Refresh. Measured probe time with every toolchain present:
-1.4–2.3 s in `om_env`, 2.0 s in D1, plus about 1.6 s for PKNCA; hence background execution. A
+1.4–2.3 s in `om_env`, 2.0 s in D1, plus about 1.6 s for PKNCA; hence background execution,
+so the Workbench remains responsive while the modal dialog shows *Checking…*. A
 mutation that started a probe from window creation failed 2 of the new tests; it was reverted.
 The unchanged startup test `test_main_window_startup_runs_no_external_runtime_probe` still passes
 under that mutation, because a probe on the worker has its patched exception caught and reported
@@ -4585,11 +4604,15 @@ command is now the exact code path, which works on every route:
 predates this change). `INSTALL-TOOLCHAINS.md` names the menu path. The follow-up #3 disclosures
 are untouched.
 
-**Tests.** New `tests/gui/test_workbench_external_runtime_dialog.py` (8 Qt tests with fake
+**Tests.** New `tests/gui/test_workbench_external_runtime_dialog.py` (10 tests with fake
 probes): no probe on startup, mode switch or tree refresh; the action is Advanced-only and no
 longer a placeholder; triggering it probes once; background execution with a live event loop and
-no second worker; session cache and Refresh; closing mid-check still fills the cache; a raising
-probe shows ! Could not be checked and can be retried; R+rpy2 never claims PKNCA. Extended
+no second worker; session cache and Refresh; a raising probe shows ! Could not be checked and can
+be retried; R+rpy2 never claims PKNCA; and the async lifecycle — the dialog destroyed mid-check
+(cache still filled, zero errors recorded through `sys.excepthook` and `threading.excepthook`,
+object verified destroyed with `shiboken6.isValid`), the main window destroyed mid-check (zero
+errors), and a real shutdown in a subprocess with a 20 s probe in flight (exits well before the
+probe, no traceback, no "already deleted"). Extended
 `test_workbench_external_runtime_service.py` (PKNCA gating, `probe_error` pass-through, every
 presentation state), `tests/test_runtime_detection.py` (`probe_error` set and not set; R timeout
 is a failed check, not absence; the PKNCA view) and `tests/test_utils_r_system.py` (the 30 s
@@ -4601,10 +4624,10 @@ no errors.
 ```powershell
 # import-origin check: exit 0
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_external_runtime_dialog.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_external_runtime_service.py tests/test_runtime_detection.py tests/test_utils_r_system.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_plugin_registry.py tests/gui/test_workbench_detach_mode_policy.py
-# exit 0; 138 passed
+# exit 0; 140 passed (after the async-lifecycle fix and its tests)
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
-# exit 0; 2310 passed, 1 skipped, 35 deselected (62 s)
-# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_115715.log
+# exit 0; 2312 passed, 1 skipped, 35 deselected (63 s)
+# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_123920.log
 conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu   # exit 0; FAILURES=0
 conda run --no-capture-output -n om_env pyxcybsim-workbench --help                             # exit 0
 conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py            # exit 0

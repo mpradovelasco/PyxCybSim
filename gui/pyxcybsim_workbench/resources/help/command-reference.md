@@ -1,9 +1,17 @@
 # GUI actions as commands
 
-Every Workbench action that reads or writes project files has a command that does the same
-work. Use them to repeat a result without the window, to script it, or to see an action's full
-output when something goes wrong. Actions that only change the window — views, layout, theme,
-Copy Path, the help itself — have no command.
+Each Workbench action listed on this page has a command that does the same work. Use them to
+repeat a result without the window, to script it, or to see an action's full output when
+something goes wrong. Actions that only change the window — views, layout, theme, Copy Path,
+the help itself — have no command.
+
+Two Monitor actions that write files have **no single-command equivalent**:
+
+- **Save Artifacts** after an experiment: the *Execute Experiment* command below writes the
+  same tables and `manifest.json`, but plot images (`png`/`svg`) are exported only from the
+  Monitor.
+- **Capture** / **Capture All** of notebook outputs, and saving those captures: they exist only
+  inside the Workbench window. To keep notebook results outside it, save the notebook itself.
 
 ## How to run these commands
 

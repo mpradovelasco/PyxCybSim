@@ -601,16 +601,16 @@ Every frozen decision above was implemented as frozen; none was revised.
 | Truthfulness check | `tests/gui/test_workbench_info_service.py`: every declared action must be an `ArtifactActionPolicy` `can_*` field or a menu key registered by `install_default_actions`, read statically from `actions.py`; a Qt cross-check proves the static scan equals the installed action map |
 | Degradation | A missing or malformed index yields one explanatory *Help unavailable* page plus diagnostics, never an exception |
 
-Three observations recorded while grounding the help in the code. Each is a pre-existing
-behaviour outside Phase 5's scope; the help describes it truthfully instead of changing it:
+Three observations recorded while grounding the help in the code, each a pre-existing
+behaviour. The first has since been fixed; the help describes the other two truthfully instead
+of changing them:
 
-- **Detach is not mode-gated** — *resolved 2026-09-23 before promotion: both detach
-  affordances now require `ArtifactActionPolicy.can_detach` and
-  `WorkbenchMode.can_detach_generated_artifacts`, composed once in
-  `action_policy.effective_detach_allowed()`.* As found: `WorkbenchMode.can_detach_generated_artifacts` exists but no
-  caller consults it; **Detach Copy** is enabled from `ArtifactActionPolicy.can_detach` in both
-  modes. The help documents detaching as the Advanced workflow the mode policy defines and
-  states that Standard mode does not yet hide it.
+- **Detach is Advanced-only — resolved 2026-09-23, before promotion.** Both detach
+  affordances (project-tree **Detach Copy** and the generated-notebook **Detach** button) now
+  require `ArtifactActionPolicy.can_detach` *and* `WorkbenchMode.can_detach_generated_artifacts`,
+  composed once in `action_policy.effective_detach_allowed()`, and the help states this as fact.
+  As originally found, the mode property had no caller and Detach Copy was enabled in both
+  modes.
 - **The window does not surface D3 detection.** `probe_external_runtimes()` has no GUI caller,
   so no panel shows toolchain availability (`INSTALL-TOOLCHAINS.md` says the Workbench reports
   it on demand). The help gives a verified command for each route instead.

@@ -29,8 +29,8 @@ Two reproducible routes produce the same result:
 - **Generate Runner**, then run the runner script with Python. This is the route to keep for
   a record of how a result was produced.
 - The one-line command for *Execute Experiment* in
-  [GUI actions as commands](command-reference.md), which also saves the results the way Save
-  Artifacts does.
+  [GUI actions as commands](command-reference.md), which also writes the result tables and
+  their `manifest.json` as Save Artifacts does. Plot images are exported only from the Monitor.
 
 ## Further reading
 

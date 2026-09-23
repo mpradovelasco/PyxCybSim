@@ -200,9 +200,22 @@ def load_help_index(resource_root: Traversable | Path | None = None) -> dict:
     if not isinstance(groups, list) or not groups:
         raise HelpContentError("Help index declares no topic groups.")
     for group in groups:
-        if not isinstance(group, dict) or not isinstance(group.get("topics"), list):
+        if (
+            not isinstance(group, dict)
+            or not _is_nonblank_text(group.get("title"))
+            or not isinstance(group.get("topics"), list)
+        ):
             raise HelpContentError("Every help index group needs a title and a topic list.")
+        for entry in group["topics"]:
+            if not isinstance(entry, dict) or not all(
+                _is_nonblank_text(entry.get(key)) for key in ("id", "title", "file")
+            ):
+                raise HelpContentError("Every help topic needs an id, a title and a file.")
     return data
+
+
+def _is_nonblank_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 def build_help_document(
@@ -316,7 +329,7 @@ def _load_packaged_help(resource_root: Traversable | Path | None) -> HelpDocumen
     commands = tuple(_parse_command(item) for item in data.get("commands", ()))
     topics: list[HelpTopic] = []
     for group in data["groups"]:
-        group_title = str(group.get("title") or "Help")
+        group_title = group["title"].strip()
         for entry in group["topics"]:
             topics.append(_load_topic(root, entry, group_title, commands))
     if not topics:
@@ -345,7 +358,7 @@ def _load_topic(
         markdown = _insert_before_further_reading(markdown, format_command_table(commands))
     return HelpTopic(
         topic_id=str(entry["id"]),
-        title=str(entry.get("title") or entry["id"]),
+        title=str(entry["title"]).strip(),
         group=group_title,
         file_name=file_name,
         markdown=markdown,

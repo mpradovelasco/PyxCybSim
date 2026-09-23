@@ -156,7 +156,7 @@
     },
     {
       "action": "menu:execute_experiment",
-      "label": "Execute Experiment, then Monitor Save Artifacts",
+      "label": "Execute Experiment, then Save Artifacts (tables and manifest; plot images are Monitor-only)",
       "where": "Experiment workspace, Experiment menu, tree menu",
       "command": "python -c \"from core.scenarios.experiment_specs import run_experiment_spec_file as run; from gui.pyxcybsim_workbench.services.result_artifact_service import write_experiment_result_artifacts as save; print(save(run(r'<spec>.experimentspec'), output_dir=r'.pyxcybsim/workbench_exports/<name>'))\""
     },

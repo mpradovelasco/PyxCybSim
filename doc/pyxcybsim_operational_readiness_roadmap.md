@@ -4338,12 +4338,12 @@ direct verification, found three pre-existing behaviours the roadmap text assume
 were **not** changed (out of Phase 5 scope; `main_window.py` is editable for dialog rendering
 only); the help states each plainly:
 
-1. **Detach is not mode-gated in code** — *resolved before promotion; see the promotion
-   addendum below.* `WorkbenchMode.can_detach_generated_artifacts`
-   (`modes.py:27-31`) has no caller; **Detach Copy** follows `ArtifactActionPolicy.can_detach`
-   alone (`main_window.py:1873`) in both modes. The help documents detaching as the ADVANCED-only
-   workflow the mode policy and the Advanced banner define, and discloses that Standard mode does
-   not yet hide the entry.
+1. **Detach was not mode-gated in code — now resolved.** As found at checkpoint `ab6df4f`,
+   `WorkbenchMode.can_detach_generated_artifacts` (`modes.py:27-31`) had no caller, and
+   **Detach Copy** followed `ArtifactActionPolicy.can_detach` alone in both modes. It was
+   resolved before promotion (see the promotion addendum below): both detach affordances now
+   require the conjunction of the two policies, and the help states the enforced
+   Advanced-only behaviour as fact.
 2. **The window does not surface D3 detection.** `probe_external_runtimes()` has no GUI caller;
    the External menu's *Preflight Modelica/FMU* stays a disabled placeholder.
    `INSTALL-TOOLCHAINS.md` says the Workbench reports availability on demand — true of the
@@ -4416,7 +4416,7 @@ iterated from the `edit_specs` tuple, fixed before closure.
 | Complete and correct with no local `book/` | **PASS** — test with `project_root=None` and a book-less root; wheel install loaded from an empty directory |
 | Ships in the wheel and both artifacts | **PASS** — wheel inspected; `pip --target` install verified; D1/D2 inclusion by construction, not rebuilt |
 | Every outline topic present | **PASS** — 14 required topic ids pinned in order |
-| STANDARD and ADVANCED documented, including ADVANCED-only detach | **PASS**, with the enforcement gap (finding 1) disclosed in the help |
+| STANDARD and ADVANCED documented, including ADVANCED-only detach | **PASS** — and since the promotion addendum the behaviour is enforced in code, not only documented |
 | External topics: not shipped, availability reporting, instructions referenced not duplicated | **PASS** — test asserts `INSTALL-TOOLCHAINS.md` referenced, no URL, no `install.packages`, no `pip install --target` in help |
 | Every documented GUI action maps to a reproducible command | **PASS** — 17 actions, bijection with the command map tested; commands executed |
 | No architecture rationale, design internals or mathematics; outward pointer to the book | **PASS** — tested: no `$`, no LaTeX, no `book/` path; last section *Further reading* names a book chapter |
@@ -4426,11 +4426,12 @@ iterated from the `edit_specs` tuple, fixed before closure.
 
 **Remaining risks and deferred work.**
 
-- The three findings above are real product gaps, each needing a phase that may change GUI
-  behaviour or packaging: gate **Detach Copy** on the mode; surface
+- Of the three findings above, **#1 is resolved** (promotion addendum). Two remain open, each
+  needing work that changes GUI behaviour or packaging: **#2** surface
   `probe_external_runtimes()` lazily in the window (then correct the help and
-  `INSTALL-TOOLCHAINS.md` together); and ship or relocate the generator code so generation works
-  in D1/D2. When any is fixed, the corresponding help page must change in the same commit.
+  `INSTALL-TOOLCHAINS.md` together); **#3** ship or relocate the generator code so generation
+  works in D1/D2. When either is fixed, the corresponding help page must change in the same
+  commit.
 - The accepted D1/D2 artifacts predate this help; they carry the old book-derived dialog until
   the next rebuild.
 - Several menu entries are visible but inert (Monitor menu, External menu, Builder validation);
@@ -4475,6 +4476,17 @@ effective_detach_allowed(artifact_detachable, mode)
 - The detach operations themselves, artifact classification and read-only protection are
   unchanged. No GUI action was added, removed or renamed.
 
+**Copilot review round 1 (PR #3), all in scope and fixed.** (a) The *Execute Experiment*
+command writes tables and `manifest.json` but not the plot images Save Artifacts also exports:
+the label and help now say so. (b) The command reference claimed a command for every
+file-writing action: it now names Save Artifacts plots and notebook captures as having no
+single-command equivalent. (c) `detect_r_state()` does not check the PKNCA package: the R page
+now makes PKNCA an explicit prerequisite and gives a `check_pknca` command, verified in D1
+(`r:package:PKNCA ok=True 0.12.1`). (d) `load_help_index()` accepted a missing or blank group or
+topic title and rendered a silent default: it now degrades to the fallback page, with 5
+parametrized tests. (e, f) The as-found finding #1 text in this record and in
+operational-layer §12.1 was rewritten as found-then-resolved.
+
 **Help.** `advanced-workflow.md` now states the enforced behaviour as fact and the Phase 5
 disclosure is gone; `standard-workflow.md` gains one protection bullet; the command map's
 Detach Copy location notes *(Advanced mode)*. `test_workbench_info_service.py` pins the new
@@ -4498,10 +4510,10 @@ gap is out of scope here.
 ```powershell
 # import-origin check: exit 0, core resolves to this checkout
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_settings.py tests/gui/test_workbench_external_editor_service.py
-# exit 0; 81 passed
+# exit 0; 87 passed (81 before Copilot round 1; +6 tests for its fixes)
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
-# exit 0; 2274 passed, 1 skipped, 35 deselected (64 s) -- the Phase 5 baseline 2263 plus the 11 new tests
-# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_092714.log
+# exit 0; 2280 passed, 1 skipped, 35 deselected (61 s) -- Phase 5 baseline 2263 + 11 detach tests + 6 review-fix tests
+# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_093922.log
 conda run --no-capture-output -n om_env pyxcybsim-workbench --help          # exit 0
 conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py   # exit 0
 # ruff check on every changed Python file: all checks passed

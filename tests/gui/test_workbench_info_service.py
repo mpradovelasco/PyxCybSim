@@ -1,5 +1,6 @@
 import ast
 import dataclasses
+import json
 import re
 from pathlib import Path
 
@@ -333,6 +334,44 @@ def test_help_degrades_when_the_index_is_malformed(tmp_path: Path) -> None:
 
     assert [topic.topic_id for topic in document.topics] == ["help-unavailable"]
     assert "schema" in document.diagnostics[0]
+
+
+@pytest.mark.parametrize(
+    ("group", "reason"),
+    [
+        ({"topics": []}, "group needs a title"),
+        ({"title": "   ", "topics": []}, "group needs a title"),
+        ({"title": 7, "topics": []}, "group needs a title"),
+        ({"title": "G", "topics": [{"id": "a", "file": "a.md"}]}, "topic needs an id, a title"),
+        ({"title": "G", "topics": [{"id": "a", "title": "", "file": "a.md"}]}, "topic needs an id"),
+    ],
+)
+def test_help_degrades_when_a_group_or_topic_title_is_missing(
+    tmp_path: Path,
+    group: dict,
+    reason: str,
+) -> None:
+    """A damaged title must degrade to the fallback page, never render as a silent default."""
+
+    (tmp_path / "a.md").write_text("# A\n", encoding="utf-8")
+    index = {"schema": "pyxcybsim-help-index-v1", "groups": [group]}
+    (tmp_path / HELP_INDEX_FILE).write_text(json.dumps(index), encoding="utf-8")
+
+    document = build_help_document(None, resource_root=tmp_path)
+
+    assert [topic.topic_id for topic in document.topics] == ["help-unavailable"]
+    assert reason in document.diagnostics[0]
+
+
+def test_help_does_not_overstate_monitor_export_or_pknca_readiness() -> None:
+    document = build_help_document(None)
+    reference = document.topic("command-reference").markdown
+    r_text = document.topic("r-pknca").markdown
+
+    assert "no single-command equivalent" in reference
+    assert "plot images" in reference
+    assert "check_pknca" in r_text
+    assert "once the PKNCA package is also installed in R" in r_text
 
 
 def test_book_outline_is_an_optional_labelled_appendix_after_the_usage_help(

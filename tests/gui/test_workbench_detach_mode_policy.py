@@ -220,7 +220,7 @@ def _tree_index_for(window: object, relative_path: str):
     return tree, found
 
 
-def _open_tree_context_menu(monkeypatch: pytest.MonkeyPatch, window: object, relative: str) -> None:
+def _open_tree_context_menu(window: object, relative: str) -> None:
     """Right-click a tree item, closing the modal menu as soon as it is shown.
 
     Patching `QMenu.exec` does not reach the PySide6 binding, so the menu really
@@ -267,16 +267,16 @@ def test_tree_detach_copy_follows_the_mode_and_updates_without_reopening(
     relative = "experiments/tutorial/case.ipynb"
     try:
         assert window.property("active_workbench_mode") == "standard"
-        _open_tree_context_menu(monkeypatch, window, relative)
+        _open_tree_context_menu(window, relative)
         assert window.property("last_context_menu_detach_enabled") is False
         assert window.property("last_context_menu_detach_tooltip") == DETACH_REQUIRES_ADVANCED_MESSAGE
 
         _set_mode(window, "advanced")
-        _open_tree_context_menu(monkeypatch, window, relative)
+        _open_tree_context_menu(window, relative)
         assert window.property("last_context_menu_detach_enabled") is True
 
         _set_mode(window, "standard")
-        _open_tree_context_menu(monkeypatch, window, relative)
+        _open_tree_context_menu(window, relative)
         assert window.property("last_context_menu_detach_enabled") is False
     finally:
         window.close()
@@ -289,7 +289,7 @@ def test_tree_detach_copy_stays_disabled_in_advanced_for_non_detachable_artifact
     window, _paths = _create_window(monkeypatch, tmp_path)
     try:
         _set_mode(window, "advanced")
-        _open_tree_context_menu(monkeypatch, window, "experiments/tutorial/case.experimentspec")
+        _open_tree_context_menu(window, "experiments/tutorial/case.experimentspec")
         assert window.property("last_context_menu_detach_enabled") is False
         assert window.property("last_context_menu_detach_tooltip") != DETACH_REQUIRES_ADVANCED_MESSAGE
     finally:

@@ -5238,12 +5238,37 @@ conda run --no-capture-output -n om_env pyxcybsim-workbench --help              
   paths against the installed root) remain open, unchanged, and are not claimed fixed.
 - D1/D2 were not rebuilt. Hyper-V was not used. Phase 6 was not started.
 
+Phase 3.3 checkpoint commit: `bb8d9aaba8afce54f01e3e597f7dd1c2261a0647`.
+
+##### PR #5 — Copilot review (2026-09-24)
+
+Opened as *Make Workbench generation distribution-safe* (`followup-3-distributed-generation` →
+`main`). Each finding was reproduced before it was classified.
+
+| Round | Reviewed | Findings | Outcome |
+|---|---|---|---|
+| 1 | `bb8d9aa` | 3 inline: the thin CLIs import `core` before any checkout-root bootstrap | **1 genuine regression, fixed in `7378cd7`.** `experimentspec_py_to_notebook.py` ran standalone on `main` (it imported nothing from `core`) and failed after 3.1. It now has `modelspec_generate.py`'s script-only bootstrap, and a regression test runs both historical standalone routes under `python -S`. **2 pre-existing.** `experimentspec_generate.py` and `..._real_driver.py` already imported `core` at module level on `main` and fail identically there, so nothing was changed, consistent with the import-origin policy. All three threads were answered and resolved. |
+| 2 | `7378cd7` | 1 "previously missed" point in the review body: the *Open Generated Module* command-map entry dereferenced `result.plan.generated_path` | **Fixed in `f841036`.** Reproduced as an `AttributeError` for a missing `.modelspec`. The entry dates from Phase 5, but it is in the command map this PR revises. It now prints status, message and a guarded path, like its neighbours. A regression test runs all four generation commands against a missing source. |
+| 3 | `f841036` | **None**: no inline comment, no open thread. The summary line names "source classification, acceptance isolation, and cache handling" without a location | Each theme was checked. The only substantive item is a pre-existing pairing rule, recorded below; the others show no defect. |
+
+**Observation recorded for follow-up #4 (not changed here).** `source_status.py:102-135` pairs a
+generated model module with its source only under `<root>/models/models_py/`, and only when the
+module name equals the `.modelspec` stem. A module generated beside a `.modelspec` elsewhere,
+or named differently by `MODEL`, is classified UNKNOWN instead of GENERATED: read-only in
+Standard mode, editable in Advanced. This rule predates #3; A1 only makes such locations more
+likely. It belongs with the project-context work of #4, not with a read-only-policy change in
+#3.
+
+Validation after the review fixes: the full sandbox passes with **2369 passed, 1 skipped**
+(`notes/agent-runs/2026-09-24/pytest_sandbox_all_testpaths_003929.log`), and golden CLI parity
+stays at **1290 of 1290**.
+
 **Status.**
 
 | Item | Status |
 |---|---|
 | Follow-up #2 | **merged** (PR #4, `94c8bef`) |
-| Follow-up #3 | Phases 3.1 (`b9f74f6`), 3.2 (`05c2dae`) and 3.3 (checkpoint commit on its branch) **completed**; PR review and merge next |
+| Follow-up #3 | Phases 3.1 (`b9f74f6`), 3.2 (`05c2dae`) and 3.3 (`bb8d9aa`) **completed**; review fixes `7378cd7`, `f841036`; PR #5 review converged, merge next |
 | G1, G2 | **recorded**, for the distributed project-context follow-up |
 | D1 / D2 | **not rebuilt**; deferred until the project-context follow-up closes |
 | Phase 6 | **not started** |

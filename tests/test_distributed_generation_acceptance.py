@@ -322,6 +322,28 @@ def test_d2_generation_check_refuses_layouts_that_could_overwrite_anything(
     assert sorted(p.name for p in install.iterdir()) == ["payload.txt"]
 
 
+def test_d2_generation_check_accepts_relative_paths(
+    d2_checks, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # PR #5 review: the probe runs with cwd=user_project, so a relative
+    # --user-project must not be resolved a second time by the child.
+    (tmp_path / "install").mkdir()
+    (tmp_path / "user_project").mkdir()
+    monkeypatch.chdir(tmp_path)
+
+    detail = d2_checks.pre_generation_into_user_project(
+        Path("install"), Path("user_project"), python=Path(sys.executable)
+    )
+
+    assert "3 files generated" in detail
+    generated = tmp_path / "user_project" / d2_checks.GENERATED_DIR
+    assert (generated / "models" / "models_py" / "two_comp_depot.py").is_file()
+    assert not (tmp_path / "user_project" / "user_project").exists()
+    assert "3 generated project files untouched" in d2_checks.post_generated_files_preserved(
+        Path("user_project")
+    )
+
+
 def test_d2_install_snapshot_reports_modified_and_removed_files(d2_checks, tmp_path: Path) -> None:
     (tmp_path / "edit.py").write_text("b\n", encoding="utf-8")
     (tmp_path / "gone.py").write_text("c\n", encoding="utf-8")

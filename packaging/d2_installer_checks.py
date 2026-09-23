@@ -345,6 +345,10 @@ def pre_generation_into_user_project(
     ``post-uninstall`` can prove the uninstaller treats them as user state.
     """
     import subprocess
+    # Absolute from here on: the probe runs with cwd=user_project, so a relative
+    # path would otherwise be resolved twice by the child.
+    install_dir = install_dir.resolve()
+    user_project = user_project.resolve()
     exe = python or install_dir / "python" / "python.exe"
     project = user_project / GENERATED_DIR
     manifest_path = user_project / GENERATED_MANIFEST

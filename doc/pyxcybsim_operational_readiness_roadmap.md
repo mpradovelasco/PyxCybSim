@@ -4662,6 +4662,297 @@ conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle
 **Recommended next phase.** Phase 6 — Synchronize the book-extension roadmap. Its ready-to-use
 prompt is in §8.
 
+#### Follow-up #3 — generation in the portable and installed routes (2026-09-23)
+
+Planned read-only first from `main` `94c8bef` (follow-up #2 merged as PR #4), then executed
+phase by phase on branch `followup-3-distributed-generation`.
+
+**Problem, as verified on `94c8bef`.** All three Workbench generation actions depend on a
+repository checkout:
+
+- `model_generation_service.py:11` imports `scripts.modelspec_generate` when the module loads.
+  That script then writes by running `tools/agent/generate_model_from_spec.py` through
+  `runpy` (`scripts/modelspec_generate.py:191-216`).
+- `experiment_generation_service.py:326-349` loads `<parents[3]>/scripts/experimentspec_generate{,_real_driver}.py`
+  by file path.
+- `notebook_generation_service.py:9` imports `scripts.experimentspec_py_to_notebook` when the
+  module loads.
+
+The wheel and both artifacts ship `core*`, `gui*` and `models*` only. The default model output
+folder (`model_generation_service.py:368`, `codegen.py:850`, `:1730`) resolves to the
+installation's `app/models/models_py`. D2 installs per user and is writable, so a write there
+would succeed silently, then be overwritten by an upgrade and deleted by uninstall (`.iss:126`).
+
+**Author decisions, 2026-09-23.**
+
+| # | Decision |
+|---|---|
+| **A1** | Generated model modules default to the directory of their `.modelspec` |
+| **A2** | The model-binding/import contract is **not** changed by #3; the distributed project-local binding limitation is recorded (gap G1 below) |
+| **A3** | Generated runner/driver header bytes stay identical (they name the stable developer CLI); Workbench service provenance names the core API plus a `cli_equivalent` pair |
+| **A4** | `scripts/modelspec_generate.py` without `--output-dir` follows the same source-adjacent policy as A1 |
+
+Additional author requirements:
+- Golden parity compares the generated artifacts byte for byte, as well as stdout, stderr and
+  exit codes, between the baseline and the refactored code.
+- #3 must not grow into model binding or external-execution path resolution.
+- D1/D2 are **not** rebuilt after #3. The definitive rebuild and acceptance campaign waits until
+  the project-context follow-up below is also closed.
+- A new material architectural choice stops execution and goes back to the author.
+
+**Architecture.**
+- The generator implementation moves into packages that already ship, following the Phase 4
+  precedent (`core.runtime_detection` plus a thin CLI):
+  - `core/models_py/specs/generation.py` for the model layer;
+  - `core/scenarios/experiment_specs/scaffolds/` (`_paths.py`, `runner.py`, `real_driver.py`,
+    `notebook.py`) for the runner/notebook scaffold stage.
+- Templates move verbatim.
+- `scripts/*.py` become thin CLIs that re-export the moved names.
+- The Workbench services call the core APIs directly.
+- Dependency direction: `core API ← gui services ← GUI`, and `core API ← scripts`. It is
+  never `core → scripts/tools` and never `gui → scripts/tools`.
+- `tools/agent/generate_model_from_spec.py` is untouched and drops off the product path.
+- The codegen `_default_output_dir` is kept for direct callers. The new API never relies on it.
+- Install-tree guard: a *default* output that would fall under `installation_root()` is refused
+  with a diagnostic. `installation_root()` returns `None` in a source checkout. An explicit
+  output is always honoured.
+
+**Output policy.**
+
+| Artifact | Default location |
+|---|---|
+| Model module | `<.modelspec dir>/<generated module name>.py` |
+| Runner / external scaffold | `<spec dir>/<spec stem>.py` (unchanged) |
+| Real-runtime driver | `<spec dir>/<spec stem>_real_demo.py` (unchanged; it must stay next to the scaffold it imports) |
+| Notebook | `<runner>.ipynb` (unchanged) |
+
+All of them keep explicit overrides and refuse to overwrite unless asked.
+
+**Distributed project-context gaps — recorded, not fixed by #3.** These are for a dedicated
+follow-up after #3:
+
+- **G1 — project-local generated model binding in D1/D2.** An `.experimentspec` binds its model
+  only by dotted name: `parser.py:962-982` accepts `module`, `factory`, `variant` and `kind`,
+  and resolution is `import_module` at `model_binding.py:504`, `lowering.py:491` and
+  `population.py:396`. The D1 `._pth` puts only `..\app` on `sys.path`
+  (`packaging/build_portable.py:125-139`). So a model module generated inside a user project is
+  written correctly but cannot be bound as `models.models_py.<name>` in D1/D2.
+- **G2 — `external_real_driver` relative paths.** Relative `working_directory`, package and FMU
+  paths, and the default output root, resolve against `project_root()`
+  (`core/models_mo/external_real_driver.py:280-315`). In a distributed artifact that is the
+  installed PyxCybSim root (`core/config/paths.py` fallback), not the user project.
+
+**Phases.**
+
+- **Phase 3.1 — core generation APIs and thin CLIs.** No GUI change.
+  - Scope: the new core modules above; `generated_module_name()` and a keyword-only
+    `display_root=None` in `codegen.py`; `installation_root()` in `core/config/paths.py`; the
+    four thin `scripts/*.py`; new tests `tests/test_model_spec_generation_api.py` and
+    `tests/test_experiment_spec_scaffolds.py`; `.vscode/tasks.json` description wording.
+  - Validation: the focused suite in the prompt below, plus byte-for-byte golden parity against
+    `94c8bef`.
+- **Phase 3.2 — Workbench services on the core APIs; help and docs in the same commit.**
+  - Scope: the three generation services; `ModelGenerationRequest.project_root`;
+    `widgets/model_workspace.py`; the help topics `modelspec.md`, `experimentspec.md`,
+    `command-reference.md`, `diagnostics-logs.md`, `project-layout.md`, `launch.md` and
+    `index.json` (stating G1 truthfully); `doc/pyxcybsim_workbench_operational_layer.md` §2
+    and §5; an installed-layout test that blocks `scripts`/`tools` imports.
+- **Phase 3.3 — packaging verification.**
+  - Build a wheel, install it with `pip install --target`, and run a generation smoke from an
+    empty directory with `scripts`/`tools` blocked.
+  - Extend the D1-P0/D2-P1 acceptance harnesses with generation assertions, without running them.
+  - Record closure. No rebuild.
+
+**Ready-to-use prompt for Phase 3.1.**
+
+> ROADMAP_EXECUTION_MODE = stop_after_each_phase. Apply
+> `.github/prompts/action-execute-roadmap-phases.prompt.md` and `.github/copilot-instructions.md`
+> to roadmap `doc/pyxcybsim_operational_readiness_roadmap.md`, *Follow-up #3*, Phase 3.1, on
+> branch `followup-3-distributed-generation`.
+>
+> **Editable files:** the new `core/models_py/specs/generation.py` and
+> `core/scenarios/experiment_specs/scaffolds/{__init__,_paths,runner,real_driver,notebook}.py`;
+> `core/models_py/specs/codegen.py` (additive only); `core/config/paths.py`;
+> `scripts/modelspec_generate.py`, `scripts/experimentspec_generate.py`,
+> `scripts/experimentspec_generate_real_driver.py`, `scripts/experimentspec_py_to_notebook.py`;
+> the new `tests/test_model_spec_generation_api.py` and `tests/test_experiment_spec_scaffolds.py`;
+> `.vscode/tasks.json` (description wording); this roadmap section.
+>
+> **Read-only context:** the three `gui/.../services/*generation_service.py`,
+> `tools/agent/generate_model_from_spec.py` (protected), and the existing script tests.
+>
+> **Task:**
+> - Move the generator functions verbatim into the core modules.
+> - Make the model write path call the core writers directly, without `runpy` and without
+>   `tools/agent`.
+> - Apply the A1/A4 source-adjacent model default and the install-tree guard.
+> - Keep CLI flags, exit codes and stdout/stderr lines unchanged, except the documented A4
+>   default.
+>
+> **Exclusions:** `gui/`, `tools/agent/**`, `pyproject.toml`, committed generated artifacts,
+> model binding, external execution paths, D1/D2, Phase 6.
+>
+> **Validation:**
+> `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_model_spec_generation_api.py tests/test_experiment_spec_scaffolds.py tests/test_modelspec_generate_cli.py tests/test_experimentspec_generate_script.py tests/test_experimentspec_generate_real_driver_script.py tests/test_experimentspec_py_to_notebook_script.py tests/test_experimentspec_tooling_external.py tests/test_experimentspec_tutorial_examples.py tests/test_model_spec_codegen.py tests/test_model_spec_codegen_nonlinear.py tests/test_model_spec_codegen_hybrid.py tests/test_model_spec_codegen_contract.py`.
+> Then run the byte-for-byte golden parity between the `94c8bef` baseline and the refactored
+> CLIs and core APIs, using a temporary harness outside the repository.
+
+##### Phase 3.1 Execution Results (2026-09-23) — completed
+
+The prompt above was executed as written, in `stop_after_each_phase` mode.
+
+**New modules.**
+
+| Module | Contents |
+|---|---|
+| `core/models_py/specs/generation.py` | `generate_model_module(spec_path, *, output_dir, overwrite, dry_run, display_root) -> GeneratedModelModule(info, output_path, written)`; `parse_model_spec_source`, `preflight_model_codegen`, `model_output_path`, `write_model_module`, `classify_model_generation_exception`; `ModelSpecGenerationError` (was `CLIModelSpecError`, kept as an alias in the script); `ParsedModelInfo` |
+| `core/scenarios/experiment_specs/scaffolds/runner.py` | the runner functions and templates, moved verbatim, plus public `validate_experiment_spec_path` and `runner_output_path` |
+| `core/scenarios/experiment_specs/scaffolds/real_driver.py` | the driver functions and template, plus public `validate_real_driver_spec_path` and `real_driver_output_path` |
+| `core/scenarios/experiment_specs/scaffolds/notebook.py` | the notebook functions and cell builders, plus public `validate_runner_path` and `notebook_output_path` |
+| `core/scenarios/experiment_specs/scaffolds/_paths.py` | the relative-reference helpers, previously duplicated byte-for-byte in three scripts |
+
+The model write path now calls `write_{linear,nonlinear}_model_module` directly. The `runpy`
+call into `tools/agent/generate_model_from_spec.py` is gone. That helper is untouched and no
+longer on the product path.
+
+**Other changes.**
+- Additive only:
+  - `codegen.generated_module_name(spec)`;
+  - a keyword-only `display_root=None` on `generate_*`/`write_*`, passed through to header
+    paths (`None` keeps the current-directory behaviour);
+  - `core.config.paths.installation_root()` and `is_inside_installation()`. A checkout is
+    detected by `pyproject.toml` beside `core/`.
+- Every *default* output (model, runner, driver, notebook) inside a non-checkout installation
+  is refused with an explanatory error. Explicit outputs are honoured.
+- The four `scripts/*.py` are now thin CLIs. Each keeps argparse, printing and exit codes, and
+  re-exports the moved names.
+- `modelspec_generate.py` keeps `_ensure_project_on_syspath()` (script only), so it still runs
+  without an editable install.
+- The one intentional behaviour change is A4: with no `--output-dir` the module is written
+  beside the `.modelspec`. The `--output-dir` help text and the `.vscode/tasks.json` input
+  description say so.
+- Dependency check: nothing in `core/` imports `scripts` or `tools`.
+
+**Golden parity.** The temporary harness lived in the session scratchpad, outside the
+repository; logs are in `notes/agent-runs/2026-09-23/`.
+- **Baseline:** the unmodified `94c8bef` implementation (`followup3_golden_baseline_165209.log`).
+  It produced 146 artifacts: 2 model modules, 44 internal/didactic/external runners, 9 real
+  drivers and 91 notebooks. These cover every tracked `.modelspec` and `.experimentspec`, in the
+  default and `--include-lowering` variants, plus explicit notebook outputs, driver
+  `--driver-name`/`--build-*`/`--output` variants and external-real notebooks.
+- It also recorded 1142 stdout/stderr/exit records: dry runs, overwrite refusals, explicit
+  overwrite, `--quiet`, conflicting options, backend mismatch, internal specs rejected by the
+  driver, and missing-file, wrong-suffix and bad-boolean inputs for all four CLIs.
+- **Refactored CLI route** (`followup3_golden_refactor_165923.log`): **1290 of 1290 files
+  byte-identical** — every artifact and every stdout, stderr and exit record.
+- **Direct core-API route**, with a `meta_path` finder blocking `scripts`/`tools`
+  (`followup3_golden_core_api_170015.log`): **146 of 146 artifacts byte-identical**, and zero
+  developer modules loaded.
+- Generated header bytes are unchanged (A3).
+
+**Validation.**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_model_spec_generation_api.py tests/test_experiment_spec_scaffolds.py tests/test_modelspec_generate_cli.py tests/test_experimentspec_generate_script.py tests/test_experimentspec_generate_real_driver_script.py tests/test_experimentspec_py_to_notebook_script.py tests/test_experimentspec_tooling_external.py tests/test_experimentspec_tutorial_examples.py tests/test_model_spec_codegen.py tests/test_model_spec_codegen_nonlinear.py tests/test_model_spec_codegen_hybrid.py tests/test_model_spec_codegen_contract.py
+# exit 0; 208 passed, 10 deselected
+# log: notes/agent-runs/2026-09-23/pytest_sandbox_tests_test_model_spec_generation_api.py_tests_test_experiment_spec_scaffolds.py_tests_test_mode_170240.log
+
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+# exit 0; 2344 passed, 1 skipped, 35 deselected (75 s) -- 2316 + 28 new tests
+# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_170302.log
+
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+# exit 0; PASS
+```
+
+Ruff results:
+- clean on every new module, the four scripts and the new tests;
+- two findings remain, both present unchanged on `94c8bef` and not introduced here: I001 (import
+  block) in `core/config/paths.py`, and UP035 (`typing.Mapping`) in `codegen.py`.
+
+The first run of the focused suite failed one new test, whose assertion was wrong: the external
+scaffold deliberately names `run_experiment_spec_file(...)` in its warnings. The test now
+asserts on the call and the import instead.
+
+**Ready-to-use prompt for Phase 3.2.**
+
+> ROADMAP_EXECUTION_MODE = stop_after_each_phase. Apply
+> `.github/prompts/action-execute-roadmap-phases.prompt.md` and `.github/copilot-instructions.md`
+> to roadmap `doc/pyxcybsim_operational_readiness_roadmap.md`, *Follow-up #3*, Phase 3.2, on
+> branch `followup-3-distributed-generation`. Author decisions A1-A4 above apply. The G1/G2
+> exclusions apply.
+>
+> **Editable files:**
+> - `gui/pyxcybsim_workbench/services/model_generation_service.py`,
+>   `experiment_generation_service.py`, `notebook_generation_service.py`
+> - `gui/pyxcybsim_workbench/viewmodels/model_generation.py` (additive
+>   `ModelGenerationRequest.project_root: Path | str | None = None`)
+> - `gui/pyxcybsim_workbench/widgets/model_workspace.py` and `gui/pyxcybsim_workbench/main_window.py`
+>   (only to pass the window's project root into `create_model_workspace`, following the
+>   `project_tree` factory pattern)
+> - help under `gui/pyxcybsim_workbench/resources/help/`: `modelspec.md`, `experimentspec.md`,
+>   `command-reference.md`, `diagnostics-logs.md`, `project-layout.md`, `launch.md`, `index.json`
+> - `doc/pyxcybsim_workbench_operational_layer.md`: §2 generation owner row, §5 output-placement
+>   rows, and the stale `-m` launcher text at §8.2
+> - tests: `tests/gui/test_workbench_model_generation_service.py`,
+>   `test_workbench_experiment_generation_service.py`, `test_workbench_notebook_generation_service.py`,
+>   `test_workbench_import_smoke.py`, `test_workbench_info_service.py`, and the new
+>   `tests/gui/test_workbench_generation_installed_layout.py`
+> - this roadmap section
+>
+> **Read-only context:** the Phase 3.1 core modules, `scripts/*.py`,
+> `gui/.../services/source_status.py`, `artifact_registry.py`, `action_policy.py`.
+>
+> **Task:**
+> 1. Replace every script call with direct calls to the core APIs. Use `generate_model_module`
+>    for models (`display_root=request.project_root`). For runners, drivers and notebooks use the
+>    corresponding `validate_*` / `*_output_path` / `generate_*` / `write_*` functions.
+> 2. Delete `_run_modelspec_cli`, `_load_runner_generator_main`, `_load_repo_script_module`,
+>    `_GENERATOR_MODULE_CACHE`, `_run_script_main`, the `_extract_*_path` helpers,
+>    `_first_error_message`, `_to_snake_case` and `_default_model_output_dir`. After this there is
+>    no `scripts` import and no `parents[3]` in the gui generation services.
+> 3. Map exceptions to the existing failure kinds and stages: CODEGEN when planning, WRITE when
+>    writing, PROTECTED_OUTPUT for overwrite refusal and for the installation guard (BLOCKED).
+>    Keep public functions, dataclasses and enums unchanged.
+> 4. Keep `result.stdout` carrying the CLI-equivalent summary line(s), without calling any CLI
+>    `main`.
+> 5. Set provenance `tool` to the core API qualname and add a `cli_equivalent` pair (A3).
+> 6. Rewrite the help so it:
+>    - separates developer CLI commands from Workbench generation, which now works in every
+>      route;
+>    - states the default output locations, overwrite refusal, generated/read-only status and
+>      Advanced-only detach;
+>    - states G1 plainly: in the portable/installed Workbench a model module generated inside a
+>      project is written but cannot yet be bound by an `.experimentspec`, and experiments bind
+>      shipped models by dotted name.
+>    Search the whole help tree and `gui/` for stale "repository checkout" generation wording.
+> 7. The installed-layout test runs the three services in a subprocess from `tmp_path`, with a
+>    `meta_path` finder blocking `scripts`/`tools` and `core.config.paths.installation_root`
+>    patched to a fake install directory. It asserts every artifact is written into the temporary
+>    project and nothing into the fake install tree, that defaults inside the install tree are
+>    BLOCKED, and that CURRENT/STALE/MISSING classification still holds.
+>
+> **Exclusions:** `tools/agent/**`, `pyproject.toml`, core generation modules (except a bug found
+> by these tests, which stops and reports), model binding, external execution paths (G1/G2),
+> new GUI actions, output choosers, overwrite UI, detach/read-only policy, D1/D2 rebuild,
+> Phase 6.
+>
+> **Validation:**
+> - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_model_generation_service.py tests/gui/test_workbench_experiment_generation_service.py tests/gui/test_workbench_notebook_generation_service.py tests/gui/test_workbench_generation_installed_layout.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_project_service.py`
+> - `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox`
+> - `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`
+> - Re-run the golden core-API parity check to confirm generated bytes are still unchanged.
+
+**Status.**
+
+| Item | Status |
+|---|---|
+| Follow-up #2 | **merged** (PR #4, `94c8bef`) |
+| Follow-up #3 | Phase 3.1 **completed** (uncommitted on its branch); Phase 3.2 next, awaiting author confirmation |
+| G1, G2 | **recorded**, for the distributed project-context follow-up |
+| D1 / D2 | **not rebuilt**; deferred until the project-context follow-up closes |
+| Phase 6 | **not started** |
+
 ---
 
 ### Phase 6 — Synchronize the book-extension roadmap

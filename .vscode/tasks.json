@@ -64,7 +64,7 @@
     {
       "id": "generatedModelOutputDir",
       "type": "promptString",
-      "description": "Optional output directory for generated Python model module; empty uses codegen default",
+      "description": "Optional output directory for generated Python model module; empty writes beside the .modelspec",
       "default": ""
     },
     {

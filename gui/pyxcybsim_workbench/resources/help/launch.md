@@ -26,8 +26,8 @@ needs no administrator rights for a per-user install.
 
 ## From a repository checkout (developer route)
 
-Use this when you work on PyxCybSim itself, or need the generation actions and canonical
-commands that only a checkout provides.
+Use this when you work on PyxCybSim itself, or need the canonical developer commands that only
+a checkout provides. The Workbench's own actions, generation included, work on every route.
 
 1. Create the `om_env` Conda environment from `om_env.yml`.
 2. From the repository root, install PyxCybSim into it:

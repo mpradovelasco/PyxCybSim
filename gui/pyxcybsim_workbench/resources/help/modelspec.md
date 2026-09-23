@@ -29,20 +29,40 @@ right-click menu as *Validate*, *Lower*, *Generate Model Module* and *Open Gener
 
 - A clean validation reports no errors in the Diagnostics tab. Otherwise each error describes
   the problem; fix the file, save, and validate again.
-- **Generate Python Model** writes a module named after the specification's `MODEL` into `models\models_py\` of the PyxCybSim
-  checkout the Workbench runs from. It **never overwrites** an existing module: if one exists,
-  it reports so and stops. Delete or rename the old module first if you mean to replace it.
+- **Generate Python Model** writes a module named after the specification's `MODEL` into the
+  folder of the `.modelspec`: for `models\models_py\two_comp_depot.modelspec` that is
+  `models\models_py\two_comp_depot.py`. It **never overwrites** an existing module: if one
+  exists, it reports so and stops. Delete or rename the old module first if you mean to
+  replace it.
+- Nothing is ever generated inside the Workbench's own installation folder. If the
+  `.modelspec` is stored there — for example one of the bundled models — generation stops and
+  says so; copy the file into your project and generate from the copy.
 - **Open Generated Module** reports the path; open the file itself from the project tree.
 - Generated modules open read-only. Change the `.modelspec` and generate again instead of
-  editing the module.
+  editing the module. In Advanced mode you can detach an editable copy — see
+  [the Advanced workflow](advanced-workflow.md).
 
-## Generation needs a repository checkout
+## Generation works in every route
 
-*Generate Python Model* and *Open Generated Module* use the generator scripts of a PyxCybSim
-repository checkout. The portable and installed Workbench do not include those scripts, so in
-those two routes the actions cannot complete. Validation and lowering work in every route.
+*Generate Python Model* and *Open Generated Module* work the same from a repository checkout,
+the portable folder and the installed Workbench, and write the same file. They do not need the
+`scripts` or `tools` folders of a checkout. The developer command
+`scripts/modelspec_generate.py` of a checkout uses the same generator.
 
 The command-line form of every button is in [GUI actions as commands](command-reference.md).
+
+## Using a generated model in an experiment
+
+An `.experimentspec` names its model by module, for example
+`module: models.models_py.two_comp_depot`.
+
+- In a repository checkout, a module generated next to a `.modelspec` in the checkout's own
+  `models\models_py\` folder is found by that name.
+- **In the portable and installed Workbench, a model module generated inside your project is
+  written correctly, but an experiment cannot find it yet**: `models.models_py.<name>` refers
+  only to the models shipped with the Workbench, such as `two_comp_depot`. A successful
+  generation therefore does not yet make the model usable from an experiment there. Support for
+  project models in those routes is planned.
 
 ## Next
 

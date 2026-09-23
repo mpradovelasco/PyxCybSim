@@ -1,12 +1,25 @@
-"""Non-Qt services for safe experiment notebook scaffold generation."""
+"""Non-Qt services for safe experiment notebook scaffold generation.
+
+Generation runs through `core.scenarios.experiment_specs.scaffolds.notebook`, the
+shipped single implementation also used by
+`scripts/experimentspec_py_to_notebook.py`, so it works in the repository,
+portable, and installed routes alike. The runner is never imported or run. The
+`stdout`/`stderr` fields carry the text the equivalent CLI command would print.
+"""
 
 from __future__ import annotations
 
-import contextlib
-import io
 from pathlib import Path
+from typing import Any
 
-from scripts import experimentspec_py_to_notebook
+from core.config.paths import is_inside_installation
+from core.scenarios.experiment_specs.scaffolds.notebook import (
+    ExperimentSpecNotebookError,
+    generate_notebook_document,
+    notebook_output_path,
+    validate_runner_path,
+    write_notebook_from_runner,
+)
 
 from ..viewmodels.diagnostics import DiagnosticStage, WorkbenchDiagnostic, diagnostic_from_exception
 from ..viewmodels.experiment_generation import (
@@ -18,9 +31,13 @@ from ..viewmodels.experiment_generation import (
     GeneratedExperimentArtifactStatus,
 )
 from .experiment_generation_service import (
+    blocked_by_installation,
     classify_generated_experiment_artifact_status,
     summarize_experiment_generation_result,
 )
+
+NOTEBOOK_TOOL = "core.scenarios.experiment_specs.scaffolds.notebook.write_notebook_from_runner"
+NOTEBOOK_CLI_EQUIVALENT = "scripts/experimentspec_py_to_notebook.py"
 
 
 def plan_experiment_notebook_generation(
@@ -37,7 +54,9 @@ def plan_experiment_notebook_generation(
     if dry_run.diagnostics:
         return dry_run
 
-    notebook_path = _extract_notebook_path(dry_run.stdout) or _planned_notebook_path(request)
+    notebook_path = None if dry_run.plan is None else dry_run.plan.generated_path
+    if notebook_path is None:  # pragma: no cover - a successful dry run resolves the output
+        return dry_run
     output_status = classify_generated_experiment_artifact_status(runner_path, notebook_path)
     overwrite_required = notebook_path.exists() and not request.overwrite
     plan_status = (
@@ -58,13 +77,7 @@ def plan_experiment_notebook_generation(
         output_status=plan_status,
         overwrite_required=overwrite_required,
         message=message,
-        provenance=(
-            ("source_path", str(runner_path)),
-            ("generated_path", str(notebook_path)),
-            ("artifact_kind", "notebook"),
-            ("tool", "scripts.experimentspec_py_to_notebook"),
-            ("dry_run", "true"),
-        ),
+        provenance=_provenance(runner_path, notebook_path, dry_run=True),
     )
     return ExperimentGenerationResult(
         requested_path=runner_path,
@@ -120,7 +133,11 @@ def generate_experiment_notebook(
     if written.diagnostics:
         return written
 
-    written_path = _extract_notebook_path(written.stdout) or plan.generated_path
+    written_path = (
+        written.plan.generated_path
+        if written.plan is not None and written.plan.generated_path is not None
+        else plan.generated_path
+    )
     written_plan = ExperimentGenerationPlan(
         source_path=plan.source_path,
         generated_path=written_path,
@@ -131,13 +148,7 @@ def generate_experiment_notebook(
             written_path,
         ),
         message="Generated experiment notebook written.",
-        provenance=(
-            ("source_path", str(plan.source_path)),
-            ("generated_path", str(written_path)),
-            ("artifact_kind", "notebook"),
-            ("tool", "scripts.experimentspec_py_to_notebook"),
-            ("dry_run", "false"),
-        ),
+        provenance=_provenance(plan.source_path, written_path, dry_run=False),
     )
     return ExperimentGenerationResult(
         requested_path=Path(request.runner_path),
@@ -186,23 +197,52 @@ def _run_notebook_generator(
     *,
     dry_run: bool,
 ) -> ExperimentGenerationResult:
-    runner_path = Path(request.runner_path)
-    args = [str(runner_path), "--mode", request.mode.value]
-    if dry_run:
-        args.append("--dry-run")
-    if request.overwrite:
-        args.append("--overwrite")
-    if request.output_path is not None:
-        args.extend(["--output", str(request.output_path)])
+    """Run the core notebook generator; errors come back as diagnostics."""
 
-    stdout_buffer = io.StringIO()
-    stderr_buffer = io.StringIO()
+    runner_path = Path(request.runner_path)
+    output_path = None if request.output_path is None else Path(request.output_path)
+    # Same condition the core generator refuses: the default output sits beside
+    # the runner, so a runner inside an installation has no safe default.
+    if output_path is None and is_inside_installation(runner_path.parent):
+        return blocked_by_installation(runner_path)
     try:
-        with (
-            contextlib.redirect_stdout(stdout_buffer),
-            contextlib.redirect_stderr(stderr_buffer),
-        ):
-            exit_code = experimentspec_py_to_notebook.main(args)
+        runner = validate_runner_path(runner_path)
+        if dry_run:
+            notebook_path = notebook_output_path(runner, output_path=output_path)
+            document = generate_notebook_document(
+                runner,
+                output_path=notebook_path,
+                mode=request.mode.value,
+            )
+            stdout = _dry_run_outline(notebook_path, document, mode=request.mode.value)
+        else:
+            notebook_path = write_notebook_from_runner(
+                runner,
+                output_path=output_path,
+                overwrite=request.overwrite,
+                mode=request.mode.value,
+            )
+            stdout = f"Generated tutorial notebook: {notebook_path}\n"
+    except ExperimentSpecNotebookError as exc:
+        stderr = f"error: {exc}\n"
+        diagnostic = WorkbenchDiagnostic(
+            severity="error",
+            message=_first_error_message(stderr),
+            stage=DiagnosticStage.CODEGEN if dry_run else DiagnosticStage.WRITE,
+            source_name=str(runner_path),
+        )
+        return ExperimentGenerationResult(
+            requested_path=runner_path,
+            status=ExperimentGenerationActionStatus.FAILED,
+            failure_kind=(
+                ExperimentGenerationFailureKind.CODEGEN
+                if dry_run
+                else ExperimentGenerationFailureKind.WRITE
+            ),
+            message=diagnostic.message,
+            diagnostics=(diagnostic,),
+            stderr=stderr,
+        )
     except Exception as exc:  # pragma: no cover - defensive boundary
         diagnostic = diagnostic_from_exception(
             exc,
@@ -217,28 +257,6 @@ def _run_notebook_generator(
             diagnostics=(diagnostic,),
         )
 
-    stdout = stdout_buffer.getvalue()
-    stderr = stderr_buffer.getvalue()
-    if exit_code != 0:
-        diagnostic = WorkbenchDiagnostic(
-            severity="error",
-            message=_first_error_message(stderr) or f"notebook generator failed with exit code {exit_code}",
-            stage=DiagnosticStage.CODEGEN if dry_run else DiagnosticStage.WRITE,
-            source_name=str(runner_path),
-        )
-        return ExperimentGenerationResult(
-            requested_path=runner_path,
-            status=ExperimentGenerationActionStatus.FAILED,
-            failure_kind=(
-                ExperimentGenerationFailureKind.CODEGEN
-                if dry_run
-                else ExperimentGenerationFailureKind.WRITE
-            ),
-            message=diagnostic.message,
-            diagnostics=(diagnostic,),
-            stdout=stdout,
-            stderr=stderr,
-        )
     return ExperimentGenerationResult(
         requested_path=runner_path,
         status=(
@@ -246,25 +264,29 @@ def _run_notebook_generator(
             if dry_run
             else ExperimentGenerationActionStatus.WRITTEN
         ),
+        plan=ExperimentGenerationPlan(
+            source_path=runner_path,
+            generated_path=notebook_path,
+            artifact_kind="notebook",
+            output_status=GeneratedExperimentArtifactStatus.UNKNOWN,
+        ),
         message="notebook generator completed",
         stdout=stdout,
-        stderr=stderr,
     )
 
 
-def _planned_notebook_path(request: ExperimentNotebookGenerationRequest) -> Path:
-    if request.output_path is not None:
-        return Path(request.output_path)
-    return Path(request.runner_path).with_suffix(".ipynb")
+def _dry_run_outline(notebook_path: Path, document: dict[str, Any], *, mode: str) -> str:
+    """Return the outline `scripts/experimentspec_py_to_notebook.py --dry-run` prints."""
 
-
-def _extract_notebook_path(stdout: str) -> Path | None:
-    for line in stdout.splitlines():
-        stripped = line.strip()
-        for prefix in ("Would generate tutorial notebook:", "Generated tutorial notebook:"):
-            if stripped.startswith(prefix):
-                return Path(stripped.split(":", 1)[1].strip())
-    return None
+    lines = [
+        f"Would generate tutorial notebook: {notebook_path}",
+        f"Notebook mode: {mode}",
+        "Notebook outline:",
+    ]
+    for index, cell in enumerate(document["cells"], start=1):
+        first_line = str(cell["source"]).splitlines()[0]
+        lines.append(f"{index}. {cell['cell_type']}: {first_line}")
+    return "\n".join(lines) + "\n"
 
 
 def _first_error_message(stderr: str) -> str:
@@ -277,6 +299,22 @@ def _first_error_message(stderr: str) -> str:
         if stripped:
             return stripped
     return ""
+
+
+def _provenance(
+    runner_path: Path,
+    notebook_path: Path,
+    *,
+    dry_run: bool,
+) -> tuple[tuple[str, str], ...]:
+    return (
+        ("source_path", str(runner_path)),
+        ("generated_path", str(notebook_path)),
+        ("artifact_kind", "notebook"),
+        ("tool", NOTEBOOK_TOOL),
+        ("cli_equivalent", NOTEBOOK_CLI_EQUIVALENT),
+        ("dry_run", str(dry_run).lower()),
+    )
 
 
 __all__ = [

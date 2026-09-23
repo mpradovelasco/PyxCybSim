@@ -166,6 +166,19 @@ def test_generate_model_from_spec_overwrite_is_explicit(tmp_path: Path) -> None:
     assert "Generated LINEAR model module" in generated.read_text(encoding="utf-8")
 
 
+def test_default_output_is_beside_the_modelspec(tmp_path: Path) -> None:
+    spec_path = _write_model_spec(tmp_path)
+
+    planned = plan_model_generation(ModelGenerationRequest(path=spec_path))
+    written = generate_model_from_spec(ModelGenerationRequest(path=spec_path))
+
+    expected = tmp_path / "workbench_two_comp_depot.py"
+    assert planned.plan is not None and planned.plan.generated_path == expected
+    assert written.status is ModelGenerationActionStatus.WRITTEN
+    assert written.plan is not None and written.plan.generated_path == expected
+    assert expected.is_file()
+
+
 def test_invalid_model_spec_returns_diagnostics_without_writing(tmp_path: Path) -> None:
     spec_path = _write_model_spec(tmp_path, "MODEL: Broken\nTYPE: linear\nVERSION: 0.1\n")
     output_dir = tmp_path / "generated_models"

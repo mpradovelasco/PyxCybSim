@@ -127,13 +127,13 @@
     {
       "action": "menu:generate_python_model",
       "label": "Generate Python Model",
-      "where": "Model workspace, Model menu, tree menu (repository checkout only)",
-      "command": "python scripts/modelspec_generate.py <spec>.modelspec"
+      "where": "Model workspace, Model menu, tree menu",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.model_generation_service import generate_model_from_spec as g; from gui.pyxcybsim_workbench.viewmodels.model_generation import ModelGenerationRequest as R; r = g(R(r'<spec>.modelspec')); print(r.status.value, r.message, r.plan and r.plan.generated_path)\""
     },
     {
       "action": "menu:open_generated_model_module",
       "label": "Open Generated Module",
-      "where": "Model workspace, Model menu, tree menu (repository checkout only)",
+      "where": "Model workspace, Model menu, tree menu",
       "command": "python -c \"from gui.pyxcybsim_workbench.services.model_generation_service import plan_model_generation as p; from gui.pyxcybsim_workbench.viewmodels.model_generation import ModelGenerationRequest as R; print(p(R(r'<spec>.modelspec')).plan.generated_path)\""
     },
     {
@@ -163,14 +163,14 @@
     {
       "action": "menu:generate_runner",
       "label": "Generate Runner",
-      "where": "Experiment workspace, Experiment menu, tree menu (repository checkout only)",
-      "command": "python scripts/experimentspec_generate.py <spec>.experimentspec"
+      "where": "Experiment workspace, Experiment menu, tree menu",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.experiment_generation_service import generate_experiment_runner as g; from gui.pyxcybsim_workbench.viewmodels.experiment_generation import ExperimentGenerationRequest as R; r = g(R(r'<spec>.experimentspec')); print(r.status.value, r.message, r.plan and r.plan.generated_path)\""
     },
     {
       "action": "menu:generate_notebook",
       "label": "Generate Notebook",
-      "where": "Experiment workspace, Experiment menu, tree menu on a runner (repository checkout only)",
-      "command": "python scripts/experimentspec_py_to_notebook.py <runner>.py"
+      "where": "Experiment workspace, Experiment menu, tree menu on a runner",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.notebook_generation_service import generate_experiment_notebook as g; from gui.pyxcybsim_workbench.viewmodels.experiment_generation import ExperimentNotebookGenerationRequest as R; r = g(R(r'<runner>.py')); print(r.status.value, r.message, r.plan and r.plan.generated_path)\""
     },
     {
       "action": "menu:notebook_menu_run_all",

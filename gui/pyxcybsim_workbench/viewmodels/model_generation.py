@@ -43,11 +43,17 @@ class ModelGenerationFailureKind(StrEnum):
 
 @dataclass(frozen=True)
 class ModelGenerationRequest:
-    """Request to plan or write a generated model module from `.modelspec`."""
+    """Request to plan or write a generated model module from `.modelspec`.
+
+    ``output_dir`` defaults to the directory of the `.modelspec`. ``project_root``
+    is the active Workbench project; when given, the source and destination paths
+    recorded in the generated header are relative to it.
+    """
 
     path: Path | str
     output_dir: Path | str | None = None
     overwrite: bool = False
+    project_root: Path | str | None = None
 
 
 @dataclass(frozen=True)

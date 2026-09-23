@@ -354,8 +354,14 @@ def pre_generation_into_user_project(
     manifest_path = user_project / GENERATED_MANIFEST
     # Refuse, before anything is written, every layout in which the probe could
     # touch the installation or overwrite a file the user already has.
-    if user_project.resolve().is_relative_to(install_dir.resolve()):
+    if user_project.is_relative_to(install_dir):
         raise AssertionError(f"user project {user_project} is inside the installation {install_dir}")
+    # The probe folder and the manifest must be exactly where they appear: a
+    # symlink or junction there could redirect writes into the installation (or
+    # anywhere else) before the snapshot comparison could notice.
+    for target in (project, manifest_path):
+        if target.is_symlink() or target.resolve() != target:
+            raise AssertionError(f"{target} is a link; refusing to write through it")
     if manifest_path.exists():
         raise AssertionError(f"{manifest_path} already exists; refusing to overwrite it")
     if project.exists() and any(project.iterdir()):

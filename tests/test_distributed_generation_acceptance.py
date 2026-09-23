@@ -344,6 +344,25 @@ def test_d2_generation_check_accepts_relative_paths(
     )
 
 
+def test_d2_generation_check_refuses_a_linked_probe_folder(d2_checks, tmp_path: Path) -> None:
+    # PR #5 review: a junction (no privilege needed, unlike a symlink) from the
+    # probe folder into an empty folder of the installation must be refused
+    # before anything is written through it.
+    _winapi = pytest.importorskip("_winapi")
+    install = tmp_path / "install"
+    (install / "empty").mkdir(parents=True)
+    user_project = tmp_path / "user_project"
+    user_project.mkdir()
+    _winapi.CreateJunction(str(install / "empty"), str(user_project / d2_checks.GENERATED_DIR))
+
+    with pytest.raises(AssertionError, match="is a link; refusing to write through it"):
+        d2_checks.pre_generation_into_user_project(
+            install, user_project, python=tmp_path / "no_such_python.exe"
+        )
+
+    assert list((install / "empty").iterdir()) == []
+
+
 def test_d2_install_snapshot_reports_modified_and_removed_files(d2_checks, tmp_path: Path) -> None:
     (tmp_path / "edit.py").write_text("b\n", encoding="utf-8")
     (tmp_path / "gone.py").write_text("c\n", encoding="utf-8")

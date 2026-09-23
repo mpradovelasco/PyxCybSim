@@ -32,6 +32,10 @@ class RuntimeCheck:
     ok: bool
     detail: str
     remediation: str = ""
+    #: True when the probe itself could not complete -- a timeout, or an OS error
+    #: while running a tool that was found -- as opposed to the capability being
+    #: genuinely absent. Only meaningful when ``ok`` is False.
+    probe_error: bool = False
 
 
 @dataclass(frozen=True)
@@ -61,8 +65,18 @@ def _ok(name: str, detail: str) -> RuntimeCheck:
     return RuntimeCheck(name=name, ok=True, detail=detail)
 
 
-def _fail(name: str, detail: str, remediation: str) -> RuntimeCheck:
-    return RuntimeCheck(name=name, ok=False, detail=detail, remediation=remediation)
+def _fail(name: str, detail: str, remediation: str, *, probe_error: bool = False) -> RuntimeCheck:
+    return RuntimeCheck(
+        name=name,
+        ok=False,
+        detail=detail,
+        remediation=remediation,
+        probe_error=probe_error,
+    )
+
+
+#: `_run_capture` return code meaning the command raised instead of exiting.
+PROBE_EXCEPTION_CODE = 999
 
 
 def _import_check(module: str, *, name: str | None = None, remediation: str = "") -> RuntimeCheck:
@@ -90,7 +104,15 @@ def _run_capture(
         )
         return result.returncode, result.stdout.strip(), result.stderr.strip()
     except Exception as exc:  # pragma: no cover - env dependent
-        return 999, "", f"{type(exc).__name__}: {exc}"
+        return PROBE_EXCEPTION_CODE, "", f"{type(exc).__name__}: {exc}"
+
+
+def _is_rscript_timeout(exc: BaseException) -> bool:
+    try:
+        from core.models_r.utils_r_system import RscriptTimeoutError
+    except Exception:  # pragma: no cover - R utilities unavailable
+        return False
+    return isinstance(exc, RscriptTimeoutError)
 
 
 def _detect_r_context() -> tuple[RuntimeCheck, RContext | None]:
@@ -114,6 +136,8 @@ def _detect_r_context() -> tuple[RuntimeCheck, RContext | None]:
         return _ok("r:detect", detail), RContext(rscript=rpaths.rscript, env=env, detail=detail)
     except Exception as exc:
         first_error = f"PyxCybSim clean R detection failed: {type(exc).__name__}: {exc}"
+        # R was found but did not answer in time: a failed probe, not an absent R.
+        primary_timed_out = _is_rscript_timeout(exc)
 
     candidate = os.environ.get("RSCRIPT") or shutil.which("Rscript")
     if not candidate:
@@ -122,6 +146,7 @@ def _detect_r_context() -> tuple[RuntimeCheck, RContext | None]:
                 "r:detect",
                 first_error + "; no RSCRIPT env var or Rscript on PATH",
                 "Install system R/Rscript or set RSCRIPT to the intended executable.",
+                probe_error=primary_timed_out,
             ),
             None,
         )
@@ -134,6 +159,7 @@ def _detect_r_context() -> tuple[RuntimeCheck, RContext | None]:
                 "r:detect",
                 first_error + f"; fallback Rscript failed: {err or out}",
                 "Check that RSCRIPT/PATH points to a working Rscript.",
+                probe_error=primary_timed_out or code == PROBE_EXCEPTION_CODE,
             ),
             None,
         )
@@ -153,7 +179,14 @@ def check_r() -> list[RuntimeCheck]:
     if code == 0:
         checks.append(_ok("r:version", out))
     else:
-        checks.append(_fail("r:version", err or out, "Repair the selected Rscript/R_HOME environment."))
+        checks.append(
+            _fail(
+                "r:version",
+                err or out,
+                "Repair the selected Rscript/R_HOME environment.",
+                probe_error=code == PROBE_EXCEPTION_CODE,
+            )
+        )
     return checks
 
 
@@ -200,6 +233,7 @@ def check_pknca() -> list[RuntimeCheck]:
                 "r:package:PKNCA",
                 err or out or f"Rscript exit code {code}",
                 "Install PKNCA into the R library used by the selected Rscript.",
+                probe_error=code == PROBE_EXCEPTION_CODE,
             )
         )
     return checks
@@ -235,7 +269,14 @@ def check_omc() -> list[RuntimeCheck]:
     code, out, err = _run_capture([omc, "--version"], timeout=20)
     if code == 0:
         return [_ok("modelica:omc", out or omc)]
-    return [_fail("modelica:omc", err or out, "Check the OpenModelica installation.")]
+    return [
+        _fail(
+            "modelica:omc",
+            err or out,
+            "Check the OpenModelica installation.",
+            probe_error=code == PROBE_EXCEPTION_CODE,
+        )
+    ]
 
 
 def check_modelica() -> list[RuntimeCheck]:
@@ -321,6 +362,8 @@ class ToolchainStatus:
     detail: str
     remediation: str = ""
     checks: tuple[RuntimeCheck, ...] = ()
+    #: True when unavailability comes from a probe that could not complete.
+    probe_error: bool = False
 
 
 def _summarize(name: str, checks: list[RuntimeCheck]) -> ToolchainStatus:
@@ -338,6 +381,7 @@ def _summarize(name: str, checks: list[RuntimeCheck]) -> ToolchainStatus:
         detail="; ".join(f"{c.name}: {c.detail}" for c in failed),
         remediation=next((c.remediation for c in failed if c.remediation), ""),
         checks=tuple(checks),
+        probe_error=any(c.probe_error for c in failed),
     )
 
 
@@ -394,7 +438,19 @@ def detect_r_state() -> tuple[str, ToolchainStatus]:
         detail=f"{r_status.detail}; rpy2: {bridge.detail}",
         remediation=bridge.remediation,
         checks=r_status.checks + bridge.checks,
+        probe_error=bridge.probe_error,
     )
     if not bridge.available:
         return R_STATE_RUNTIME_WITHOUT_BRIDGE, combined
     return R_STATE_FULL, combined
+
+
+def detect_pknca_package() -> ToolchainStatus:
+    """Report whether the PKNCA R package is installed for the detected R.
+
+    Separate from `detect_r_state` on purpose: R and rpy2 being present says
+    nothing about whether the user installed PKNCA. Reuses `check_pknca`, which
+    repeats R detection; callers should only ask once R has been detected.
+    """
+
+    return _summarize("pknca", check_pknca())

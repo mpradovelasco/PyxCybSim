@@ -126,6 +126,7 @@ from typing import Mapping, Sequence
 __all__ = [
     "RPathDetectionError",
     "RPaths",
+    "RscriptTimeoutError",
     "build_clean_r_env",
     "build_expected_windows_r_user_lib",
     "detect_r_lib_paths",
@@ -141,6 +142,18 @@ __all__ = [
 
 class RPathDetectionError(RuntimeError):
     """Raised when R system paths cannot be detected or validated."""
+
+
+class RscriptTimeoutError(RPathDetectionError):
+    """Raised when an `Rscript -e` detection call does not finish in time.
+
+    A subclass, so callers catching `RPathDetectionError` keep working, while a
+    caller that must tell "R did not answer" apart from "R is absent" can.
+    """
+
+
+#: Upper bound for one `Rscript -e` detection call, in seconds.
+RSCRIPT_EXPR_TIMEOUT_SECONDS = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,15 +203,25 @@ def _run_rscript_expr(
 ) -> str:
     """
     Execute `Rscript -e <expr>` and return stdout stripped.
+
+    Bounded by `RSCRIPT_EXPR_TIMEOUT_SECONDS`; a timeout raises
+    `RscriptTimeoutError`, which is an `RPathDetectionError`.
     """
     resolved_env = dict(env) if env is not None else None
-    result = subprocess.run(
-        [str(rscript), "-e", expr],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        env=resolved_env,
-    )
+    try:
+        result = subprocess.run(
+            [str(rscript), "-e", expr],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=resolved_env,
+            timeout=RSCRIPT_EXPR_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RscriptTimeoutError(
+            f"Timed out after {RSCRIPT_EXPR_TIMEOUT_SECONDS} s running {rscript}\n"
+            f"Expression:\n{expr}"
+        ) from exc
     if result.returncode != 0:
         raise RPathDetectionError(
             f"Failed running {rscript}\n"

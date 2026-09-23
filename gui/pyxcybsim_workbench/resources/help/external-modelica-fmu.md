@@ -17,19 +17,25 @@ repository checkout. This help does not repeat those instructions.
 
 ## How availability is reported
 
-The Workbench never probes for toolchains at startup, so launching stays fast even when
-OpenModelica is absent. The Workbench window does not currently display toolchain
-availability: nothing on the Tools menu, status bar or External menu shows it. Check it
-yourself from a command prompt instead:
+In **Advanced** mode, choose **External › Preflight Modelica/FMU**. A window titled
+*External runtime availability* checks this machine and lists, under *OpenModelica and FMI*:
 
-- **Portable or installed Workbench** — with `<installation>` being the portable folder or the
-  installation folder:
-  `"<installation>\python\python.exe" -c "from core.runtime_detection import detect_modelica_toolchain, detect_fmu_runtime; print(detect_modelica_toolchain()); print(detect_fmu_runtime())"`
-- **Repository checkout** — the preflight command in
-  [GUI actions as commands](command-reference.md).
+- **OpenModelica toolchain (omc)** — the external toolchain you install yourself;
+- **FMI runtime (FMPy, ships with PyxCybSim)** — the shipped runtime for running existing FMUs.
 
-Each result reads `available=True` or `available=False`; when OpenModelica is missing, its
-`remediation` text says what to do and points to `INSTALL-TOOLCHAINS.md`.
+It also reports R and the PKNCA R package; see [R and PKNCA workflows](r-pknca.md).
+
+Each row reads **✓ Available**, **✗ Not available** with what to do, or
+**! Could not be checked** when a tool did not answer in time. The last is a failed check, not proof that the
+toolchain is missing: use **Refresh** to try again.
+
+The check runs only when you ask: never at startup, and never when you switch mode. It runs in
+the background, so the Workbench stays usable meanwhile. The result is kept until you close the
+Workbench; **Refresh** checks again, for example after installing OpenModelica. In Standard
+mode the External menu is hidden, so switch to Advanced to check.
+
+The same check from a command prompt is listed in
+[GUI actions as commands](command-reference.md).
 
 ## What the Workbench does with external artifacts
 
@@ -38,9 +44,9 @@ Each result reads `available=True` or `available=False`; when OpenModelica is mi
   runner and notebook generated for it, as described in
   [experiment specifications](experimentspec.md). **Execute Experiment** does not run it; it
   reports external execution as out of scope.
-- The **External** menu (Advanced mode) holds *Open Modelica/FMU Artifact*, *Open in OMEdit if
-  Supported* and *Preflight Modelica/FMU*. They are not active in this release; the preflight's
-  command equivalent is in [GUI actions as commands](command-reference.md).
+- The **External** menu (Advanced mode) holds *Preflight Modelica/FMU*, described above, and
+  *Open Modelica/FMU Artifact* and *Open in OMEdit if Supported*, which are not active in this
+  release.
 
 ## Running an external experiment
 

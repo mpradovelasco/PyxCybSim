@@ -276,13 +276,16 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     external_menu.menuAction().setObjectName("menu_external")
     _add_action(actions, external_menu, window, key="open_modelica_fmu_artifact", text="Open Modelica/FMU Artifact", enabled=False)
     _add_action(actions, external_menu, window, key="open_in_omedit", text="Open in OMEdit if Supported", enabled=False)
-    _add_planned_action(
+    _add_action(
         actions,
         external_menu,
         window,
         key="preflight_modelica_fmu",
         text="Preflight Modelica/FMU",
-        tooltip="Deferred here: external runtime preflight remains outside this stabilization shell.",
+        tooltip=(
+            "Check which external runtimes this machine provides: OpenModelica, the FMI "
+            "runtime, R and the PKNCA R package. Runs only when you ask."
+        ),
     )
 
     view_menu = window.menuBar().addMenu("&View")

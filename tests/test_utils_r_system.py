@@ -304,3 +304,26 @@ def test_detect_rscript_uses_path_fallback(monkeypatch: pytest.MonkeyPatch) -> N
 
     got = urs.detect_rscript(prefer_system=True)
     assert got == path_rscript.resolve(strict=False)
+
+
+def test_run_rscript_expr_is_bounded_and_times_out_as_detection_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Decision 2: an Rscript that never answers cannot hang detection."""
+
+    import subprocess
+
+    seen: dict[str, object] = {}
+
+    def fake_run(cmd, **kwargs):
+        seen["timeout"] = kwargs.get("timeout")
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+
+    monkeypatch.setattr(urs.subprocess, "run", fake_run)
+
+    with pytest.raises(urs.RscriptTimeoutError) as excinfo:
+        urs._run_rscript_expr(Path("C:/R/bin/Rscript.exe"), "cat(1)")
+
+    assert seen["timeout"] == urs.RSCRIPT_EXPR_TIMEOUT_SECONDS == 30
+    # Still on the existing error path for every current caller.
+    assert isinstance(excinfo.value, urs.RPathDetectionError)

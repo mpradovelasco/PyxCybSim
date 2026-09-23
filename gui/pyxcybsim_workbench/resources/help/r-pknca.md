@@ -30,15 +30,27 @@ tell you whether PKNCA itself is installed — that is a separate check, below.
 
 ## How availability is reported
 
-As for OpenModelica, the Workbench window does not currently display R availability, and it
-never probes at startup. Check it from a command prompt:
+In **Advanced** mode, choose **External › Preflight Modelica/FMU**. Besides OpenModelica and
+the FMI runtime, the *External runtime availability* window lists, under *R*:
 
-- **Portable or installed Workbench**:
-  `"<installation>\python\python.exe" -c "from core.runtime_detection import detect_r_state; print(detect_r_state())"`
-  The first word of the answer is the state: `no_r_runtime`, `r_runtime_without_rpy2` or
-  `r_runtime_with_rpy2`. It covers R and rpy2 only. To check the PKNCA package:
-  `"<installation>\python\python.exe" -c "from core.runtime_detection import check_pknca; print(*check_pknca(), sep='\n')"`
-  The `r:package:PKNCA` line reads `ok=True` with the installed version, or `ok=False`.
+- **R runtime and in-process bridge (rpy2)** — which of the three states above you are in:
+  **✗ Not available** for no R runtime; **○ Optional component not installed** for R present
+  without rpy2, which is the normal state and not an error; **✓ Available** for R with rpy2.
+- **PKNCA R package** — checked separately, and only once R has been found: **✓ Available**
+  with its version, or **✗ Not available**. R with rpy2 does not mean PKNCA is installed; this
+  row is what tells you.
+
+A row reading **! Could not be checked** means R did not answer in time, which is not the same
+as R being absent; use **Refresh** to try again. The check runs only when you ask — never at
+startup, and never when you switch mode — in the background, and is kept until you close the
+Workbench; **Refresh** checks again, for example
+after installing R, rpy2 or PKNCA. In Standard mode the External menu is hidden, so switch to
+Advanced to check.
+
+From a command prompt:
+
+- **Portable or installed Workbench**: the command for *Preflight Modelica/FMU* in
+  [GUI actions as commands](command-reference.md) prints the same four results.
 - **Repository checkout**: `conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py r pknca`
   checks R and PKNCA together.
 

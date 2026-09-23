@@ -354,6 +354,8 @@ def _connect_workbench_info_actions(
         "about_workbench": lambda: _show_about_dialog(window, project_root),
         "environment_info": lambda: _show_environment_dialog(window, project_root),
         "help_contents": lambda: _show_help_dialog(window, project_root),
+        # Probes run only from this explicit request, never at startup.
+        "preflight_modelica_fmu": lambda: _show_external_runtime_dialog(window),
     }
     for key, callback in bindings.items():
         action = actions.get(key)
@@ -638,6 +640,179 @@ def _create_help_dialog(window: Any, project_root: Path) -> Any:
     dialog._help_show_topic = show_topic
     show_topic(document.topics[0].topic_id)
     dialog.resize(760, 520)
+    return dialog
+
+
+def _external_runtime_state(window: Any) -> dict[str, Any]:
+    """Session cache for the on-demand external-runtime check, owned by the window."""
+
+    state = getattr(window, "_external_runtime_state", None)
+    if state is None:
+        state = {
+            "report": None,
+            "failure": "",
+            "checked_at": None,
+            "running": False,
+            "listeners": [],
+            "workers": [],
+            "signals": None,
+        }
+        window._external_runtime_state = state
+    return state
+
+
+def _notify_external_runtime_listeners(window: Any) -> None:
+    state = _external_runtime_state(window)
+    window.setProperty("external_runtime_probe_running", state["running"])
+    for listener in tuple(state["listeners"]):
+        listener()
+
+
+def _external_runtime_signals(window: Any) -> Any:
+    """Window-owned completion signals, so a closed dialog can never be signalled."""
+
+    from datetime import datetime
+
+    from PySide6.QtCore import QObject, Signal
+
+    state = _external_runtime_state(window)
+    if state["signals"] is not None:
+        return state["signals"]
+
+    class ExternalRuntimeProbeSignals(QObject):
+        completed = Signal(object)
+        failed = Signal(str)
+
+    signals = ExternalRuntimeProbeSignals(window)
+    signals.setObjectName("external_runtime_probe_signals")
+
+    def on_completed(report: Any) -> None:
+        state.update(report=report, failure="", checked_at=datetime.now(), running=False)
+        state["workers"].clear()
+        window.statusBar().showMessage("External runtime check complete.")
+        _notify_external_runtime_listeners(window)
+
+    def on_failed(message: str) -> None:
+        state.update(report=None, failure=message, checked_at=datetime.now(), running=False)
+        state["workers"].clear()
+        window.statusBar().showMessage("External runtime check failed; see the dialog.")
+        _notify_external_runtime_listeners(window)
+
+    signals.completed.connect(on_completed)
+    signals.failed.connect(on_failed)
+    state["signals"] = signals
+    return signals
+
+
+def _start_external_runtime_probe(window: Any) -> bool:
+    """Run the external-runtime probe once, off the GUI thread. No-op while one runs."""
+
+    from PySide6.QtCore import QRunnable, QThreadPool
+
+    from .services import external_runtime_service
+
+    state = _external_runtime_state(window)
+    if state["running"]:
+        return False
+    signals = _external_runtime_signals(window)
+    probe = external_runtime_service.probe_external_runtimes
+
+    class ExternalRuntimeProbeRunnable(QRunnable):
+        def run(self) -> None:
+            try:
+                report = probe()
+            except Exception as exc:  # reported, never raised into the event loop
+                signals.failed.emit(f"{type(exc).__name__}: {exc}")
+                return
+            signals.completed.emit(report)
+
+    worker = ExternalRuntimeProbeRunnable()
+    state["running"] = True
+    state["workers"].append(worker)
+    window.setProperty(
+        "external_runtime_probe_count",
+        int(window.property("external_runtime_probe_count") or 0) + 1,
+    )
+    _notify_external_runtime_listeners(window)
+    QThreadPool.globalInstance().start(worker)
+    return True
+
+
+def _show_external_runtime_dialog(window: Any) -> None:
+    dialog = _create_external_runtime_dialog(window)
+    dialog.exec()
+
+
+def _create_external_runtime_dialog(window: Any) -> Any:
+    """Build the on-demand availability dialog; checks on first open, then on Refresh."""
+
+    from PySide6.QtWidgets import (
+        QDialog,
+        QDialogButtonBox,
+        QLabel,
+        QPushButton,
+        QTextBrowser,
+        QVBoxLayout,
+    )
+
+    from .services.external_runtime_service import (
+        format_external_runtime_markdown,
+        present_external_runtime_report,
+        present_probe_failure,
+    )
+
+    state = _external_runtime_state(window)
+    dialog = QDialog(window)
+    dialog.setObjectName("workbench_external_runtime_dialog")
+    dialog.setWindowTitle("External runtime availability")
+    layout = QVBoxLayout(dialog)
+    status = QLabel()
+    status.setObjectName("external_runtime_status")
+    layout.addWidget(status)
+    text = QTextBrowser()
+    text.setObjectName("external_runtime_text")
+    text.setAccessibleName("External runtime availability")
+    text.setOpenLinks(False)
+    text.setOpenExternalLinks(False)
+    layout.addWidget(text, 1)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+    refresh = QPushButton("Refresh")
+    refresh.setObjectName("external_runtime_refresh")
+    refresh.setToolTip("Check the external runtimes again.")
+    buttons.addButton(refresh, QDialogButtonBox.ButtonRole.ActionRole)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
+
+    def render() -> None:
+        refresh.setEnabled(not state["running"])
+        if state["running"]:
+            status.setText("Checking external runtimes… the Workbench stays usable meanwhile.")
+            if state["report"] is None and not state["failure"]:
+                text.setMarkdown("# External runtime availability\n\nChecking…")
+            return
+        if state["failure"]:
+            rows = present_probe_failure(state["failure"])
+            status.setText("The last check failed.")
+        elif state["report"] is not None:
+            rows = present_external_runtime_report(state["report"])
+            status.setText("Results are kept for this session. Refresh checks again.")
+        else:
+            rows = ()
+            status.setText("Not checked yet.")
+        text.setMarkdown(format_external_runtime_markdown(rows, checked_at=state["checked_at"]))
+
+    def unregister(*_args: Any) -> None:
+        if render in state["listeners"]:
+            state["listeners"].remove(render)
+
+    state["listeners"].append(render)
+    dialog.finished.connect(unregister)
+    dialog.destroyed.connect(unregister)
+    refresh.clicked.connect(lambda _checked=False: _start_external_runtime_probe(window))
+    if state["report"] is None and not state["failure"] and not state["running"]:
+        _start_external_runtime_probe(window)
+    render()
+    dialog.resize(720, 520)
     return dialog
 
 

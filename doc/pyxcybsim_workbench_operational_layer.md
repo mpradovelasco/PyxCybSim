@@ -602,8 +602,8 @@ Every frozen decision above was implemented as frozen; none was revised.
 | Degradation | A missing or malformed index yields one explanatory *Help unavailable* page plus diagnostics, never an exception |
 
 Three observations recorded while grounding the help in the code, each a pre-existing
-behaviour. The first has since been fixed; the help describes the other two truthfully instead
-of changing them:
+behaviour. The first two have since been fixed; the help describes the third truthfully
+instead of changing it:
 
 - **Detach is Advanced-only — resolved 2026-09-23, before promotion.** Both detach
   affordances (project-tree **Detach Copy** and the generated-notebook **Detach** button) now
@@ -611,9 +611,13 @@ of changing them:
   composed once in `action_policy.effective_detach_allowed()`, and the help states this as fact.
   As originally found, the mode property had no caller and Detach Copy was enabled in both
   modes.
-- **The window does not surface D3 detection.** `probe_external_runtimes()` has no GUI caller,
-  so no panel shows toolchain availability (`INSTALL-TOOLCHAINS.md` says the Workbench reports
-  it on demand). The help gives a verified command for each route instead.
+- **D3 detection is surfaced on demand — resolved 2026-09-23 (follow-up #2).** The existing
+  Advanced-mode **External › Preflight Modelica/FMU** action opens an *External runtime
+  availability* window (OpenModelica, FMPy, the three R states, and the PKNCA package once R is
+  found). Probing runs only on that request, on a background worker, cached for the session and
+  re-run by **Refresh**; this is the lazy-probe amendment of §3, now implemented. A probe that
+  cannot complete (timeout, OS error) shows *Could not be checked*, not absence. As originally
+  found, `probe_external_runtimes()` had no GUI caller.
 - **Generation needs `scripts/`.** Model, runner and notebook generation import or load
   `scripts/*.py`, which is not a package and is absent from the wheel and both artifacts —
   measured in the accepted D1 artifact (`ModuleNotFoundError: No module named 'scripts'`). The

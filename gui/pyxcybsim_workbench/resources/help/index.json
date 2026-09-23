@@ -204,9 +204,9 @@
     },
     {
       "action": "menu:preflight_modelica_fmu",
-      "label": "Preflight Modelica/FMU (not yet active in the menu)",
-      "where": "External menu, Advanced mode (repository checkout only)",
-      "command": "python tools/agent/preflight_runtime.py modelica fmu"
+      "label": "Preflight Modelica/FMU (also reports R and the PKNCA R package)",
+      "where": "External menu, Advanced mode",
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.external_runtime_service import probe_external_runtimes as p; print(*p().items, sep='\\n')\""
     }
   ]
 }

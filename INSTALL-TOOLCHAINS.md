@@ -97,7 +97,11 @@ installation directory**.
 ## Checking what PyxCybSim can see
 
 The Workbench reports toolchain availability on demand rather than at startup, so launching
-stays fast and never blocks on a probe. From a development checkout you can also ask directly:
+stays fast and never blocks on a probe. In **Advanced** mode, choose **External › Preflight
+Modelica/FMU**: it checks OpenModelica, the FMI runtime, R (and whether the optional rpy2
+bridge is installed) and the PKNCA R package, and shows what to do for anything missing.
+**Refresh** checks again after you install something. From a development checkout you can
+also ask directly:
 
 ```
 conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu

@@ -5254,6 +5254,7 @@ Opened as *Make Workbench generation distribution-safe* (`followup-3-distributed
 | 3 | `f841036` | **None**: no inline comment, no open thread. The summary line names "source classification, acceptance isolation, and cache handling" without a location | Each theme was checked. The only substantive item is a pre-existing pairing rule, recorded below; the others show no defect. |
 | 4 | `41b8a2d` | **None**. The summary suggests hardening the D2 preservation check with an external manifest and a subprocess timeout, and mentions a "bundled-module discovery issue" without a location | **Hardened.** The D2 generation probe now has a hard 300 s timeout, as the watchdog policy requires for a command that reports no progress. `GENERATED-MANIFEST.json` now sits beside, not inside, the folder it protects, so a destroyed folder is reported as destroyed user state. Two tests pin this. The discovery remark names no code; the only discovery concern in scope is G1, which stays deferred. |
 | 5 | `a49cf02` | 1 inline: step 11 could overwrite user-owned sources when `--user-project` names a real project | **Genuine, fixed.** `run_generation_checks` now refuses a non-empty project. Step 11 always runs in a new, uniquely named subfolder of `--user-project` (`fresh_generation_project`), so existing files are never touched. Two regression tests cover this, and the non-editable smoke was re-run against a fresh target with the final harness (`followup3_r5_installed_smoke_010158.log`). The summary's mention of "help wording" names no page or line; the help was re-read and nothing inaccurate was found. |
+| 6 | `30bfc9b` | 6 inline, all in the harness code added by 3.3 | **All genuine, all fixed.** Both harnesses now snapshot the install as path → (size, mtime_ns) and report added, removed **and modified** files; before, only additions were caught. Step 11 refuses a `--user-project` inside the artifact **before** creating anything (resolved, following symlinks). Before starting its probe, the D2 check refuses: a user project inside the install directory; an existing `GENERATED-MANIFEST.json`; a non-empty probe folder. So neither harness can modify the artifact or overwrite a user file, even on a failing run. Four regression tests cover this; the non-editable smoke was re-run with the final harness (`followup3_r6_installed_smoke_011142.log`). |
 
 **Observation recorded for follow-up #4 (not changed here).** `source_status.py:102-135` pairs a
 generated model module with its source only under `<root>/models/models_py/`, and only when the
@@ -5263,8 +5264,8 @@ Standard mode, editable in Advanced. This rule predates #3; A1 only makes such l
 likely. It belongs with the project-context work of #4, not with a read-only-policy change in
 #3.
 
-Validation after the review fixes: the full sandbox passes with **2373 passed, 1 skipped**
-(`notes/agent-runs/2026-09-24/pytest_sandbox_all_testpaths_010215.log`), and golden CLI parity
+Validation after the review fixes: the full sandbox passes with **2377 passed, 1 skipped**
+(`notes/agent-runs/2026-09-24/pytest_sandbox_all_testpaths_011146.log`), and golden CLI parity
 stays at **1290 of 1290**.
 
 **Status.**

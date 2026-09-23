@@ -162,22 +162,65 @@ def test_generation_check_refuses_a_non_empty_project_and_overwrites_nothing(
     assert [p.name for p in project.rglob("*") if p.is_file()] == ["two_comp_depot.modelspec"]
 
 
-def test_step_11_runs_in_a_new_subfolder_of_the_user_project(tmp_path: Path) -> None:
-    spec = importlib.util.spec_from_file_location("cha_fresh_project", CLEAN_HOST)
+def _load_clean_host():
+    spec = importlib.util.spec_from_file_location("cha_under_test", CLEAN_HOST)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
+    return module
+
+
+def test_step_11_runs_in_a_new_subfolder_of_the_user_project(tmp_path: Path) -> None:
+    module = _load_clean_host()
+    install = tmp_path / "install"
+    install.mkdir()
     user_project = tmp_path / "my_project"
     user_project.mkdir()
     (user_project / "case.experimentspec").write_text("mine\n", encoding="utf-8")
 
-    first = module.fresh_generation_project(user_project)
-    second = module.fresh_generation_project(user_project)
+    first = module.fresh_generation_project(user_project, install_root=install)
+    second = module.fresh_generation_project(user_project, install_root=install)
 
     assert first.parent == user_project and second.parent == user_project
     assert first != second
     assert list(first.iterdir()) == [] and list(second.iterdir()) == []
     assert (user_project / "case.experimentspec").read_text(encoding="utf-8") == "mine\n"
+
+
+def test_step_11_refuses_a_user_project_inside_the_artifact_before_creating_anything(
+    tmp_path: Path,
+) -> None:
+    # PR #5 review: a rejected run must not have created a folder in the artifact.
+    module = _load_clean_host()
+    install = tmp_path / "artifact"
+    (install / "app").mkdir(parents=True)
+    before = sorted(p.as_posix() for p in install.rglob("*"))
+
+    with pytest.raises(AssertionError, match="is inside the installation"):
+        module.fresh_generation_project(install / "app" / "project", install_root=install)
+
+    assert sorted(p.as_posix() for p in install.rglob("*")) == before
+
+
+def test_install_snapshot_reports_added_removed_and_modified_files(tmp_path: Path) -> None:
+    # PR #5 review: an in-place overwrite or a deletion must fail the check too.
+    module = _load_clean_host()
+    (tmp_path / "keep.py").write_text("a\n", encoding="utf-8")
+    (tmp_path / "edit.py").write_text("b\n", encoding="utf-8")
+    (tmp_path / "gone.py").write_text("c\n", encoding="utf-8")
+    before = module._install_snapshot(tmp_path)
+
+    (tmp_path / "edit.py").write_text("b-changed\n", encoding="utf-8")
+    (tmp_path / "gone.py").unlink()
+    (tmp_path / "new.py").write_text("d\n", encoding="utf-8")
+    (tmp_path / "__pycache__").mkdir()
+    (tmp_path / "__pycache__" / "x.pyc").write_bytes(b"\0")
+
+    assert module._snapshot_changes(before, module._install_snapshot(tmp_path)) == [
+        "added new.py",
+        "removed gone.py",
+        "modified edit.py",
+    ]
 
 
 def test_clean_host_main_registers_the_generation_step() -> None:
@@ -246,6 +289,51 @@ def test_d2_post_uninstall_reports_a_destroyed_generated_folder(d2_checks, tmp_p
 
     with pytest.raises(AssertionError, match="DESTROYED THE GENERATED PROJECT FOLDER"):
         d2_checks.post_generated_files_preserved(tmp_path)
+
+
+def test_d2_generation_check_refuses_layouts_that_could_overwrite_anything(
+    d2_checks, tmp_path: Path
+) -> None:
+    # PR #5 review: every refusal happens before the probe starts. The bogus
+    # interpreter path would make any launch fail with a different message.
+    install = tmp_path / "install"
+    install.mkdir()
+    (install / "payload.txt").write_text("shipped\n", encoding="utf-8")
+    bogus = tmp_path / "no_such_python.exe"
+
+    with pytest.raises(AssertionError, match="is inside the installation"):
+        d2_checks.pre_generation_into_user_project(install, install / "project", python=bogus)
+
+    user_project = tmp_path / "user_project"
+    user_project.mkdir()
+    manifest = user_project / d2_checks.GENERATED_MANIFEST
+    manifest.write_text("user-owned\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match="already exists; refusing to overwrite it"):
+        d2_checks.pre_generation_into_user_project(install, user_project, python=bogus)
+    assert manifest.read_text(encoding="utf-8") == "user-owned\n"
+
+    manifest.unlink()
+    existing = user_project / d2_checks.GENERATED_DIR / "models" / "models_py" / "two_comp_depot.modelspec"
+    existing.parent.mkdir(parents=True)
+    existing.write_text("user-owned spec\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match="already has content; refusing to overwrite it"):
+        d2_checks.pre_generation_into_user_project(install, user_project, python=bogus)
+    assert existing.read_text(encoding="utf-8") == "user-owned spec\n"
+    assert sorted(p.name for p in install.iterdir()) == ["payload.txt"]
+
+
+def test_d2_install_snapshot_reports_modified_and_removed_files(d2_checks, tmp_path: Path) -> None:
+    (tmp_path / "edit.py").write_text("b\n", encoding="utf-8")
+    (tmp_path / "gone.py").write_text("c\n", encoding="utf-8")
+    before = d2_checks._install_files(tmp_path)
+
+    (tmp_path / "edit.py").write_text("b-changed\n", encoding="utf-8")
+    (tmp_path / "gone.py").unlink()
+
+    assert d2_checks._install_changes(before, d2_checks._install_files(tmp_path)) == [
+        "removed gone.py",
+        "modified edit.py",
+    ]
 
 
 def test_d2_generation_probe_has_a_hard_timeout(

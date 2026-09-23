@@ -402,14 +402,32 @@ class _DeveloperTreeBlocker:
         return None
 
 
-def _install_snapshot(install_root: Path) -> set[str]:
-    # Bytecode caches are written by any import from a writable install and say
-    # nothing about generation, so they are left out of the comparison.
-    return {
-        p.relative_to(install_root).as_posix()
-        for p in install_root.rglob("*")
-        if p.is_file() and "__pycache__" not in p.parts
-    }
+def _install_snapshot(install_root: Path) -> dict[str, tuple[int, int]]:
+    """Map every installed file to (size, mtime_ns), so writes of any kind show.
+
+    Bytecode caches are written by any import from a writable install and say
+    nothing about generation, so they are left out. Size and modification time
+    rather than a content hash: the artifact holds ~15k files, and any write,
+    even one restoring the same size, updates the modification time.
+    """
+    snapshot = {}
+    for path in install_root.rglob("*"):
+        if path.is_file() and "__pycache__" not in path.parts:
+            stat = path.stat()
+            snapshot[path.relative_to(install_root).as_posix()] = (stat.st_size, stat.st_mtime_ns)
+    return snapshot
+
+
+def _snapshot_changes(
+    before: dict[str, tuple[int, int]],
+    after: dict[str, tuple[int, int]],
+) -> list[str]:
+    """Return every added, removed, or modified path between two snapshots."""
+    changes = [f"added {p}" for p in sorted(after.keys() - before.keys())]
+    changes += [f"removed {p}" for p in sorted(before.keys() - after.keys())]
+    changes += [f"modified {p}" for p in sorted(before.keys() & after.keys())
+                if before[p] != after[p]]
+    return changes
 
 
 def _write_text(path: Path, text: str) -> Path:
@@ -575,10 +593,9 @@ def run_generation_checks(
                                  f"{refused.status.value} -- {refused.message}")
         guard = "default output beside a shipped .modelspec refused (blocked/protected_output)"
 
-    snapshot_after = _install_snapshot(install_root)
-    added = sorted(snapshot_after - snapshot_before)
-    if added:
-        raise AssertionError(f"files generated inside the installation: {added[:10]}")
+    changes = _snapshot_changes(snapshot_before, _install_snapshot(install_root))
+    if changes:
+        raise AssertionError(f"generation changed the installation: {changes[:10]}")
 
     override = "not attempted"
     if explicit_install_write:
@@ -604,22 +621,28 @@ def run_generation_checks(
             f"sys.path and models.models_py.__path__ unchanged")
 
 
-def fresh_generation_project(user_project: Path | None) -> Path:
+def fresh_generation_project(user_project: Path | None, *, install_root: Path) -> Path:
     """Return a new, empty folder for step 11: never an existing user folder itself.
 
     With ``--user-project`` the check runs in a uniquely named subfolder created
-    inside it, so no file the user already has can be overwritten.
+    inside it, so no file the user already has can be overwritten. A folder
+    inside the installation is refused before anything is created, following
+    symlinks, so a rejected run cannot modify the artifact.
     """
     import tempfile
     if user_project is None:
         return Path(tempfile.mkdtemp(prefix="pyxcybsim_generation_check_"))
+    if user_project.resolve().is_relative_to(install_root.resolve()):
+        raise AssertionError(
+            f"--user-project {user_project} is inside the installation {install_root}"
+        )
     user_project.mkdir(parents=True, exist_ok=True)
     return Path(tempfile.mkdtemp(prefix="pyxcybsim_generation_check_", dir=user_project))
 
 
 def s11_distributed_generation(user_project: Path | None) -> str:
-    return run_generation_checks(package_root=ROOT / "app", install_root=ROOT,
-                                 project=fresh_generation_project(user_project))
+    project = fresh_generation_project(user_project, install_root=ROOT)
+    return run_generation_checks(package_root=ROOT / "app", install_root=ROOT, project=project)
 
 
 def main() -> int:

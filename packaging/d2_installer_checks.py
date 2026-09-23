@@ -306,10 +306,26 @@ return_params = true
 """
 
 
-def _install_files(install_dir: Path) -> set[str]:
-    # Bytecode caches come from imports, not generation, so they are excluded.
-    return {p.relative_to(install_dir).as_posix() for p in install_dir.rglob("*")
-            if p.is_file() and "__pycache__" not in p.parts}
+def _install_files(install_dir: Path) -> dict[str, tuple[int, int]]:
+    """Map installed files to (size, mtime_ns), so additions, deletions and writes show.
+
+    Bytecode caches come from imports, not generation, so they are excluded.
+    """
+    snapshot = {}
+    for path in install_dir.rglob("*"):
+        if path.is_file() and "__pycache__" not in path.parts:
+            stat = path.stat()
+            snapshot[path.relative_to(install_dir).as_posix()] = (stat.st_size, stat.st_mtime_ns)
+    return snapshot
+
+
+def _install_changes(before: dict[str, tuple[int, int]],
+                     after: dict[str, tuple[int, int]]) -> list[str]:
+    changes = [f"added {p}" for p in sorted(after.keys() - before.keys())]
+    changes += [f"removed {p}" for p in sorted(before.keys() - after.keys())]
+    changes += [f"modified {p}" for p in sorted(before.keys() & after.keys())
+                if before[p] != after[p]]
+    return changes
 
 
 def _sha256(path: Path) -> str:
@@ -331,6 +347,15 @@ def pre_generation_into_user_project(
     import subprocess
     exe = python or install_dir / "python" / "python.exe"
     project = user_project / GENERATED_DIR
+    manifest_path = user_project / GENERATED_MANIFEST
+    # Refuse, before anything is written, every layout in which the probe could
+    # touch the installation or overwrite a file the user already has.
+    if user_project.resolve().is_relative_to(install_dir.resolve()):
+        raise AssertionError(f"user project {user_project} is inside the installation {install_dir}")
+    if manifest_path.exists():
+        raise AssertionError(f"{manifest_path} already exists; refusing to overwrite it")
+    if project.exists() and any(project.iterdir()):
+        raise AssertionError(f"{project} already has content; refusing to overwrite it")
     before = _install_files(install_dir)
     try:
         proc = subprocess.run([str(exe), "-c", _GENERATION_PROBE, str(project), _GENERATION_SPEC],
@@ -353,12 +378,11 @@ def pre_generation_into_user_project(
         if not resolved.is_relative_to(project.resolve()):
             raise AssertionError(f"generated outside the user project: {resolved}")
         written.append(resolved)
-    added = sorted(_install_files(install_dir) - before)
-    if added:
-        raise AssertionError(f"files generated inside the installation: {added[:10]}")
+    changes = _install_changes(before, _install_files(install_dir))
+    if changes:
+        raise AssertionError(f"generation changed the installation: {changes[:10]}")
     manifest = {p.relative_to(project.resolve()).as_posix(): _sha256(p) for p in written}
-    (user_project / GENERATED_MANIFEST).write_text(json.dumps(manifest, indent=2),
-                                                   encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return f"{len(written)} files generated into {project}; installation unchanged: {sorted(manifest)}"
 
 

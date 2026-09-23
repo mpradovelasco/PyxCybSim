@@ -421,6 +421,41 @@ def test_help_states_generation_works_on_every_route_and_the_binding_limit() -> 
             assert "scripts/" not in item.command and "tools/" not in item.command, item.action
 
 
+@pytest.mark.parametrize(
+    ("action", "placeholder", "missing"),
+    [
+        ("menu:generate_python_model", "<spec>", "missing"),
+        ("menu:open_generated_model_module", "<spec>", "missing"),
+        ("menu:generate_runner", "<spec>", "missing"),
+        ("menu:generate_notebook", "<runner>", "missing"),
+    ],
+)
+def test_generation_commands_report_a_missing_source_instead_of_crashing(
+    action: str, placeholder: str, missing: str, tmp_path: Path
+) -> None:
+    """A documented command must show the service diagnostic, not raise (PR #5 review)."""
+
+    import subprocess
+    import sys
+
+    command = {item.action: item.command for item in build_help_document(None).commands}[action]
+    assert command.startswith('python -c "') and command.endswith('"')
+    snippet = command[len('python -c "'):-1].replace('\\"', '"').replace(placeholder, missing)
+
+    completed = subprocess.run(
+        [sys.executable, "-c", snippet],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.startswith("failed "), completed.stdout
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_book_outline_is_an_optional_labelled_appendix_after_the_usage_help(
     tmp_path: Path,
 ) -> None:

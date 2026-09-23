@@ -134,7 +134,7 @@
       "action": "menu:open_generated_model_module",
       "label": "Open Generated Module",
       "where": "Model workspace, Model menu, tree menu",
-      "command": "python -c \"from gui.pyxcybsim_workbench.services.model_generation_service import plan_model_generation as p; from gui.pyxcybsim_workbench.viewmodels.model_generation import ModelGenerationRequest as R; print(p(R(r'<spec>.modelspec')).plan.generated_path)\""
+      "command": "python -c \"from gui.pyxcybsim_workbench.services.model_generation_service import plan_model_generation as p; from gui.pyxcybsim_workbench.viewmodels.model_generation import ModelGenerationRequest as R; r = p(R(r'<spec>.modelspec')); print(r.status.value, r.message, r.plan and r.plan.generated_path)\""
     },
     {
       "action": "menu:new_experiment_spec",

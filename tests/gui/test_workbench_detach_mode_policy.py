@@ -379,9 +379,9 @@ def test_generated_artifacts_stay_read_only_in_both_modes(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    window, paths = _create_window(monkeypatch, tmp_path)  # skips first when Qt is absent
     from PySide6.QtWidgets import QPushButton
 
-    window, paths = _create_window(monkeypatch, tmp_path)
     try:
         for mode in ("standard", "advanced", "standard"):
             _set_mode(window, mode)

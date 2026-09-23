@@ -4485,7 +4485,7 @@ now makes PKNCA an explicit prerequisite and gives a `check_pknca` command, veri
 (`r:package:PKNCA ok=True 0.12.1`). (d) `load_help_index()` accepted a missing or blank group or
 topic title and rendered a silent default: it now degrades to the fallback page, with 5
 parametrized tests. (e, f) The as-found finding #1 text in this record and in
-operational-layer §12.1 was rewritten as found-then-resolved.
+operational-layer §12.1 was rewritten as found-then-resolved. Round 2 raised two more, both fixed: one GUI test imported PySide6 before its Qt-availability skip (now after it; verified with PySide6 blocked: 27 passed, 9 skipped, no errors), and the PR description validation numbers were reconciled with this record.
 
 **Help.** `advanced-workflow.md` now states the enforced behaviour as fact and the Phase 5
 disclosure is gone; `standard-workflow.md` gains one protection bullet; the command map's
@@ -4513,7 +4513,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 # exit 0; 87 passed (81 before Copilot round 1; +6 tests for its fixes)
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
 # exit 0; 2280 passed, 1 skipped, 35 deselected (61 s) -- Phase 5 baseline 2263 + 11 detach tests + 6 review-fix tests
-# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_093922.log
+# log: notes/agent-runs/2026-09-23/pytest_sandbox_all_testpaths_095204.log (final tree, after Copilot round 2)
 conda run --no-capture-output -n om_env pyxcybsim-workbench --help          # exit 0
 conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py   # exit 0
 # ruff check on every changed Python file: all checks passed

@@ -1,14 +1,23 @@
-"""Non-Qt service for safe `.modelspec` model generation."""
+"""Non-Qt service for safe `.modelspec` model generation.
+
+Generation runs through `core.models_py.specs.generation`, the shipped single
+implementation also used by `scripts/modelspec_generate.py`, so it works in the
+repository, portable, and installed routes alike. The `stdout`/`stderr` fields
+carry the text the equivalent CLI command would print.
+"""
 
 from __future__ import annotations
 
-import contextlib
-import io
-import keyword
-import re
 from pathlib import Path
 
-from scripts import modelspec_generate
+from core.config.paths import is_inside_installation
+from core.models_py.specs.generation import (
+    GeneratedModelModule,
+    ModelSpecGenerationError,
+    generate_model_module,
+    model_output_path,
+    parse_model_spec_source,
+)
 
 from ..viewmodels.diagnostics import (
     DiagnosticStage,
@@ -24,6 +33,9 @@ from ..viewmodels.model_generation import (
     ModelGenerationResult,
 )
 from .modelspec_service import analyze_model_spec_file
+
+GENERATION_TOOL = "core.models_py.specs.generation.generate_model_module"
+CLI_EQUIVALENT = "scripts/modelspec_generate.py"
 
 
 def plan_model_generation(request: ModelGenerationRequest) -> ModelGenerationResult:
@@ -53,35 +65,32 @@ def plan_model_generation(request: ModelGenerationRequest) -> ModelGenerationRes
             ),
         )
 
-    generated_path = _generated_model_path(
-        analysis.summary.model_name,
-        output_dir=None if request.output_dir is None else Path(request.output_dir),
-    )
-    output_status = classify_generated_model_status(path, generated_path)
-    overwrite_required = generated_path.exists() and not request.overwrite
-
-    codegen = _run_modelspec_cli(
-        path=path,
-        output_dir=None if request.output_dir is None else Path(request.output_dir),
-        overwrite=request.overwrite,
-        dry_run=True,
-    )
-    diagnostics = codegen.diagnostics
-    if diagnostics:
+    output_dir = _output_dir(request)
+    codegen = _run_generation(request, dry_run=True)
+    if codegen.diagnostics:
+        if codegen.status is ModelGenerationActionStatus.BLOCKED:
+            return codegen
+        generated_path = _planned_model_path(path, output_dir=output_dir)
         plan = ModelGenerationPlan(
             source_path=path,
             generated_path=generated_path,
             model_name=analysis.summary.model_name,
             model_kind=analysis.summary.model_kind,
             output_status=GeneratedModelOutputStatus.UNKNOWN,
-            overwrite_required=overwrite_required,
-            diagnostics=diagnostics,
+            overwrite_required=generated_path is not None
+            and generated_path.exists()
+            and not request.overwrite,
+            diagnostics=codegen.diagnostics,
             message=codegen.message,
-            provenance=_provenance(
-                source_path=path,
-                generated_path=generated_path,
-                model_kind=analysis.summary.model_kind,
-                dry_run=True,
+            provenance=(
+                ()
+                if generated_path is None
+                else _provenance(
+                    source_path=path,
+                    generated_path=generated_path,
+                    model_kind=analysis.summary.model_kind,
+                    dry_run=True,
+                )
             ),
         )
         return ModelGenerationResult(
@@ -89,11 +98,17 @@ def plan_model_generation(request: ModelGenerationRequest) -> ModelGenerationRes
             status=ModelGenerationActionStatus.FAILED,
             failure_kind=ModelGenerationFailureKind.CODEGEN,
             message=codegen.message,
-            diagnostics=diagnostics,
+            diagnostics=codegen.diagnostics,
             plan=plan,
             stdout=codegen.stdout,
             stderr=codegen.stderr,
         )
+
+    generated_path = None if codegen.plan is None else codegen.plan.generated_path
+    if generated_path is None:  # pragma: no cover - a successful dry run resolves the output
+        return codegen
+    output_status = classify_generated_model_status(path, generated_path)
+    overwrite_required = generated_path.exists() and not request.overwrite
 
     if overwrite_required:
         plan_status = GeneratedModelOutputStatus.OVERWRITE_REQUIRED
@@ -165,12 +180,7 @@ def generate_model_from_spec(request: ModelGenerationRequest) -> ModelGeneration
             stderr=planned.stderr,
         )
 
-    write = _run_modelspec_cli(
-        path=plan.source_path,
-        output_dir=None if request.output_dir is None else Path(request.output_dir),
-        overwrite=request.overwrite,
-        dry_run=False,
-    )
+    write = _run_generation(request, dry_run=False)
     if write.diagnostics:
         return ModelGenerationResult(
             requested_path=Path(request.path),
@@ -183,7 +193,11 @@ def generate_model_from_spec(request: ModelGenerationRequest) -> ModelGeneration
             stderr=write.stderr,
         )
 
-    written_path = _extract_output_path(write.stdout) or plan.generated_path
+    written_path = (
+        write.plan.generated_path
+        if write.plan is not None and write.plan.generated_path is not None
+        else plan.generated_path
+    )
     written_plan = ModelGenerationPlan(
         source_path=plan.source_path,
         generated_path=written_path,
@@ -287,31 +301,58 @@ def _preflight_source_path(path: Path) -> ModelGenerationResult | None:
     return None
 
 
-def _run_modelspec_cli(
+def _output_dir(request: ModelGenerationRequest) -> Path | None:
+    return None if request.output_dir is None else Path(request.output_dir)
+
+
+def _display_root(request: ModelGenerationRequest) -> Path | None:
+    return None if request.project_root is None else Path(request.project_root)
+
+
+def _run_generation(
+    request: ModelGenerationRequest,
     *,
-    path: Path,
-    output_dir: Path | None,
-    overwrite: bool,
     dry_run: bool,
 ) -> ModelGenerationResult:
-    args = [
-        str(path),
-        "--overwrite",
-        "true" if overwrite else "false",
-        "--dry-run",
-        "true" if dry_run else "false",
-    ]
-    if output_dir is not None:
-        args.extend(["--output-dir", str(output_dir)])
+    """Run the core generator; errors come back as diagnostics, not exceptions."""
 
-    stdout_buffer = io.StringIO()
-    stderr_buffer = io.StringIO()
+    path = Path(request.path)
+    output_dir = _output_dir(request)
     try:
-        with (
-            contextlib.redirect_stdout(stdout_buffer),
-            contextlib.redirect_stderr(stderr_buffer),
+        generated = generate_model_module(
+            path,
+            output_dir=output_dir,
+            overwrite=request.overwrite,
+            dry_run=dry_run,
+            display_root=_display_root(request),
+        )
+    except ModelSpecGenerationError as err:
+        stderr = _format_error(err)
+        # The installation guard is the only "write"-stage refusal that can reach a
+        # plan: overwrite refusal and OS errors need a real write, which the plan
+        # never attempts, and the write step only runs after a successful plan.
+        if (
+            output_dir is None
+            and err.stage == "write"
+            and is_inside_installation(path.parent)
         ):
-            exit_code = modelspec_generate.main(args)
+            return _installation_refusal(path, err, stderr=stderr)
+        diagnostic = WorkbenchDiagnostic(
+            severity="error",
+            message=_first_error_message(stderr),
+            stage=DiagnosticStage.CODEGEN if dry_run else DiagnosticStage.WRITE,
+            source_name=str(path),
+        )
+        return ModelGenerationResult(
+            requested_path=path,
+            status=ModelGenerationActionStatus.FAILED,
+            failure_kind=(
+                ModelGenerationFailureKind.CODEGEN if dry_run else ModelGenerationFailureKind.WRITE
+            ),
+            message=diagnostic.message,
+            diagnostics=(diagnostic,),
+            stderr=stderr,
+        )
     except Exception as exc:  # pragma: no cover - defensive boundary
         diagnostic = diagnostic_from_exception(
             exc,
@@ -326,27 +367,6 @@ def _run_modelspec_cli(
             diagnostics=(diagnostic,),
         )
 
-    stdout = stdout_buffer.getvalue()
-    stderr = stderr_buffer.getvalue()
-    if exit_code != 0:
-        diagnostic = WorkbenchDiagnostic(
-            severity="error",
-            message=(
-                _first_error_message(stderr)
-                or f"modelspec generator failed with exit code {exit_code}"
-            ),
-            stage=DiagnosticStage.CODEGEN if dry_run else DiagnosticStage.WRITE,
-            source_name=str(path),
-        )
-        return ModelGenerationResult(
-            requested_path=path,
-            status=ModelGenerationActionStatus.FAILED,
-            failure_kind=ModelGenerationFailureKind.CODEGEN if dry_run else ModelGenerationFailureKind.WRITE,
-            message=diagnostic.message,
-            diagnostics=(diagnostic,),
-            stdout=stdout,
-            stderr=stderr,
-        )
     return ModelGenerationResult(
         requested_path=path,
         status=(
@@ -354,41 +374,90 @@ def _run_modelspec_cli(
             if dry_run
             else ModelGenerationActionStatus.WRITTEN
         ),
+        plan=ModelGenerationPlan(
+            source_path=path,
+            generated_path=generated.output_path,
+            model_name=generated.info.model_name,
+            model_kind=generated.info.kind,
+            output_status=GeneratedModelOutputStatus.UNKNOWN,
+        ),
         message="modelspec generator completed",
-        stdout=stdout,
+        stdout=_format_success(path, generated, dry_run=dry_run),
+    )
+
+
+def _installation_refusal(
+    path: Path,
+    err: ModelSpecGenerationError,
+    *,
+    stderr: str,
+) -> ModelGenerationResult:
+    message = err.messages[0] if err.messages else err.headline
+    diagnostic = WorkbenchDiagnostic(
+        severity="error",
+        message=message,
+        stage=DiagnosticStage.WRITE,
+        source_name=str(path),
+    )
+    return ModelGenerationResult(
+        requested_path=path,
+        status=ModelGenerationActionStatus.BLOCKED,
+        failure_kind=ModelGenerationFailureKind.PROTECTED_OUTPUT,
+        message=message,
+        diagnostics=(diagnostic,),
+        plan=ModelGenerationPlan(
+            source_path=path,
+            generated_path=None,
+            model_name=err.model_name,
+            model_kind=err.kind,
+            output_status=GeneratedModelOutputStatus.UNKNOWN,
+            diagnostics=(diagnostic,),
+            message=message,
+        ),
         stderr=stderr,
     )
 
 
-def _generated_model_path(model_name: str, *, output_dir: Path | None) -> Path:
-    directory = _default_model_output_dir() if output_dir is None else output_dir
-    return directory / f"{_to_snake_case(model_name)}.py"
+def _planned_model_path(path: Path, *, output_dir: Path | None) -> Path | None:
+    """Best-effort destination for a plan whose code generation failed."""
+
+    try:
+        info = parse_model_spec_source(path)
+        return model_output_path(info, spec_path=path, output_dir=output_dir)
+    except Exception:
+        return None
 
 
-def _default_model_output_dir() -> Path:
-    return Path(__file__).resolve().parents[3] / "models" / "models_py"
+def _format_success(path: Path, generated: GeneratedModelModule, *, dry_run: bool) -> str:
+    """Return the text `scripts/modelspec_generate.py` prints on success."""
+
+    lines = [
+        (
+            "OK: dry run completed; model module was not written"
+            if dry_run
+            else "OK: generated model module"
+        ),
+        f"  spec: {path}",
+        f"  type: {generated.info.kind}",
+        f"  model: {generated.info.model_name}",
+        "  output: <dry-run: not written>" if dry_run else f"  output: {generated.output_path}",
+    ]
+    return "\n".join(lines) + "\n"
 
 
-def _to_snake_case(name: str) -> str:
-    first = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
-    second = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", first)
-    candidate = re.sub(r"_+", "_", second).strip("_").lower()
-    if not candidate or not candidate.isidentifier() or keyword.iskeyword(candidate):
-        raise ValueError(f"cannot derive generated module name from {name!r}")
-    return candidate
+def _format_error(err: ModelSpecGenerationError) -> str:
+    """Return the text `scripts/modelspec_generate.py` prints for ``err``."""
 
-
-def _extract_output_path(stdout: str) -> Path | None:
-    for line in stdout.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("output:"):
-            value = stripped.split(":", 1)[1].strip()
-            if value and not value.startswith("<"):
-                return Path(value)
-        marker = "Python model module:"
-        if marker in stripped:
-            return Path(stripped.split(marker, 1)[1].strip())
-    return None
+    lines = [f"ERROR: {err.headline}", f"  stage: {err.stage}"]
+    if err.spec_path is not None:
+        lines.append(f"  spec: {err.spec_path}")
+    if err.kind is not None:
+        lines.append(f"  type: {err.kind}")
+    if err.model_name is not None:
+        lines.append(f"  model: {err.model_name}")
+    for message in err.messages:
+        lines.extend(["", str(message)])
+    return "\n".join(lines) + "\n"
 
 
 def _first_error_message(stderr: str) -> str:
@@ -414,6 +483,7 @@ def _provenance(
         ("source_path", str(source_path)),
         ("generated_path", str(generated_path)),
         ("model_kind", "" if model_kind is None else model_kind),
-        ("tool", "scripts.modelspec_generate"),
+        ("tool", GENERATION_TOOL),
+        ("cli_equivalent", CLI_EQUIVALENT),
         ("dry_run", str(dry_run).lower()),
     )

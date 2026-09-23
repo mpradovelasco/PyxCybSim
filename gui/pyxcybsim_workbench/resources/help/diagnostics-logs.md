@@ -43,8 +43,12 @@ Elsewhere:
    [R and PKNCA workflows](r-pknca.md).
 4. **On the developer route**, verify the environment:
    `conda run --no-capture-output -n om_env python tools/agent/env_check.py`
-5. **A generation action does nothing** in the portable or installed Workbench? Generation needs
-   a repository checkout — see [model specifications](modelspec.md).
+5. **A generation action was refused?** The Messages tab says why: an existing file is never
+   overwritten, and nothing is generated inside the Workbench's installation folder — see
+   [model specifications](modelspec.md).
+6. **An experiment cannot find a model you generated** in the portable or installed Workbench?
+   Experiments there can use only the shipped models for now — see
+   [model specifications](modelspec.md).
 
 ## Further reading
 

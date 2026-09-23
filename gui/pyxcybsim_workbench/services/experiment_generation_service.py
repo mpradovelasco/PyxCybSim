@@ -1,13 +1,32 @@
-"""Non-Qt services for safe `.experimentspec` runner generation."""
+"""Non-Qt services for safe `.experimentspec` runner generation.
+
+Generation runs through `core.scenarios.experiment_specs.scaffolds`, the shipped
+single implementation also used by `scripts/experimentspec_generate.py` and
+`scripts/experimentspec_generate_real_driver.py`, so it works in the
+repository, portable, and installed routes alike. The `stdout`/`stderr` fields
+carry the text the equivalent CLI command would print.
+"""
 
 from __future__ import annotations
 
-import contextlib
-import importlib.util
-import io
-import sys
 from pathlib import Path
-from types import ModuleType
+
+from core.config.paths import is_inside_installation
+from core.scenarios.experiment_specs.scaffolds.real_driver import (
+    RealDriverGeneratorError,
+    generate_real_driver_source,
+    real_driver_output_path,
+    validate_real_driver_spec_path,
+    write_real_driver,
+)
+from core.scenarios.experiment_specs.scaffolds.runner import (
+    ExperimentSpecGeneratorError,
+    generate_experiment_runner_source,
+    installation_default_message,
+    runner_output_path,
+    validate_experiment_spec_path,
+    write_experiment_runner,
+)
 
 from ..viewmodels.diagnostics import (
     DiagnosticStage,
@@ -25,7 +44,10 @@ from ..viewmodels.experiment_generation import (
 )
 from .experimentspec_service import analyze_experiment_spec_file
 
-_GENERATOR_MODULE_CACHE: dict[str, ModuleType] = {}
+RUNNER_TOOL = "core.scenarios.experiment_specs.scaffolds.runner.write_experiment_runner"
+RUNNER_CLI_EQUIVALENT = "scripts/experimentspec_generate.py"
+REAL_DRIVER_TOOL = "core.scenarios.experiment_specs.scaffolds.real_driver.write_real_driver"
+REAL_DRIVER_CLI_EQUIVALENT = "scripts/experimentspec_generate_real_driver.py"
 
 
 def plan_experiment_runner_generation(
@@ -64,7 +86,9 @@ def plan_experiment_runner_generation(
     if dry_run.diagnostics:
         return dry_run
 
-    generated_path = _extract_generated_path(dry_run.stdout) or _planned_runner_path(request)
+    generated_path = dry_run.plan.generated_path if dry_run.plan is not None else None
+    if generated_path is None:  # pragma: no cover - a successful dry run resolves the output
+        return dry_run
     output_status = classify_generated_experiment_artifact_status(path, generated_path)
     overwrite_required = generated_path.exists() and not request.overwrite
     plan_status = (
@@ -96,7 +120,7 @@ def plan_experiment_runner_generation(
             source_path=path,
             generated_path=generated_path,
             artifact_kind=artifact_kind,
-            tool=_runner_tool_name(request.runner_kind),
+            runner_kind=request.runner_kind,
             dry_run=True,
         ),
     )
@@ -148,7 +172,11 @@ def generate_experiment_runner(
     if written.diagnostics:
         return written
 
-    written_path = _extract_generated_path(written.stdout) or plan.generated_path
+    written_path = (
+        written.plan.generated_path
+        if written.plan is not None and written.plan.generated_path is not None
+        else plan.generated_path
+    )
     written_plan = ExperimentGenerationPlan(
         source_path=plan.source_path,
         generated_path=written_path,
@@ -165,7 +193,7 @@ def generate_experiment_runner(
             source_path=plan.source_path,
             generated_path=written_path,
             artifact_kind=plan.artifact_kind,
-            tool=_runner_tool_name(request.runner_kind),
+            runner_kind=request.runner_kind,
             dry_run=False,
         ),
     )
@@ -285,11 +313,37 @@ def _run_runner_generator(
     *,
     dry_run: bool,
 ) -> ExperimentGenerationResult:
+    """Run the core scaffold generator; errors come back as diagnostics."""
+
     path = Path(request.path)
-    args = _runner_args(request, dry_run=dry_run)
+    if _default_output_refused(request):
+        return blocked_by_installation(path)
     try:
-        main_func = _load_runner_generator_main(request.runner_kind)
-    except Exception as exc:  # pragma: no cover - defensive import boundary
+        if request.runner_kind is ExperimentRunnerKind.EXTERNAL_REAL_DRIVER:
+            output_path, stdout = _real_driver(request, dry_run=dry_run)
+        else:
+            output_path, stdout = _runner(request, dry_run=dry_run)
+    except (ExperimentSpecGeneratorError, RealDriverGeneratorError) as exc:
+        stderr = f"error: {exc}\n"
+        diagnostic = WorkbenchDiagnostic(
+            severity="error",
+            message=_first_error_message(stderr),
+            stage=DiagnosticStage.CODEGEN if dry_run else DiagnosticStage.WRITE,
+            source_name=str(path),
+        )
+        return ExperimentGenerationResult(
+            requested_path=path,
+            status=ExperimentGenerationActionStatus.FAILED,
+            failure_kind=(
+                ExperimentGenerationFailureKind.CODEGEN
+                if dry_run
+                else ExperimentGenerationFailureKind.WRITE
+            ),
+            message=diagnostic.message,
+            diagnostics=(diagnostic,),
+            stderr=stderr,
+        )
+    except Exception as exc:  # pragma: no cover - defensive boundary
         diagnostic = diagnostic_from_exception(
             exc,
             stage=DiagnosticStage.INTERNAL,
@@ -302,170 +356,107 @@ def _run_runner_generator(
             message=str(exc),
             diagnostics=(diagnostic,),
         )
-    return _run_script_main(
-        main_func,
-        args=args,
-        requested_path=path,
-        dry_run=dry_run,
-    )
 
-
-def _load_runner_generator_main(kind: ExperimentRunnerKind):
-    module_stem = (
-        "experimentspec_generate_real_driver"
-        if kind is ExperimentRunnerKind.EXTERNAL_REAL_DRIVER
-        else "experimentspec_generate"
-    )
-    module = _load_repo_script_module(module_stem)
-    main_func = getattr(module, "main", None)
-    if main_func is None:
-        raise ImportError(f"script module {module_stem!r} does not define main()")
-    return main_func
-
-
-def _load_repo_script_module(module_stem: str) -> ModuleType:
-    cached = _GENERATOR_MODULE_CACHE.get(module_stem)
-    if cached is not None:
-        return cached
-
-    repo_root = Path(__file__).resolve().parents[3]
-    script_path = repo_root / "scripts" / f"{module_stem}.py"
-    if not script_path.exists():
-        raise ImportError(f"could not locate generator script: {script_path}")
-
-    module_name = f"_pyxcybsim_workbench_scripts.{module_stem}"
-    spec = importlib.util.spec_from_file_location(module_name, script_path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"could not load generator script: {script_path}")
-
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    try:
-        spec.loader.exec_module(module)
-    except Exception:
-        sys.modules.pop(module_name, None)
-        raise
-    _GENERATOR_MODULE_CACHE[module_stem] = module
-    return module
-
-
-def _runner_args(request: ExperimentGenerationRequest, *, dry_run: bool) -> list[str]:
-    args = [str(request.path)]
-    if dry_run:
-        args.append("--dry-run")
-    if request.overwrite:
-        args.append("--overwrite")
-
-    if request.runner_kind is ExperimentRunnerKind.EXTERNAL_REAL_DRIVER:
-        if request.output_path is not None:
-            args.extend(["--output", str(request.output_path)])
-        if request.output_dir is not None:
-            args.extend(["--output-dir", str(request.output_dir)])
-        if request.driver_name:
-            args.extend(["--driver-name", request.driver_name])
-        args.extend(["--backend", request.backend])
-        args.extend(["--build-dataset", _bool_text(request.build_dataset)])
-        args.extend(["--build-exports", _bool_text(request.build_exports)])
-        return args
-
-    if request.output_dir is not None:
-        args.extend(["--output-dir", str(request.output_dir)])
-    if request.include_lowering:
-        args.append("--include-lowering")
-    return args
-
-
-def _run_script_main(
-    main_func,
-    *,
-    args: list[str],
-    requested_path: Path,
-    dry_run: bool,
-) -> ExperimentGenerationResult:
-    stdout_buffer = io.StringIO()
-    stderr_buffer = io.StringIO()
-    try:
-        with (
-            contextlib.redirect_stdout(stdout_buffer),
-            contextlib.redirect_stderr(stderr_buffer),
-        ):
-            exit_code = main_func(args)
-    except Exception as exc:  # pragma: no cover - defensive boundary
-        diagnostic = diagnostic_from_exception(
-            exc,
-            stage=DiagnosticStage.INTERNAL,
-            source_name=str(requested_path),
-        )
-        return ExperimentGenerationResult(
-            requested_path=requested_path,
-            status=ExperimentGenerationActionStatus.FAILED,
-            failure_kind=ExperimentGenerationFailureKind.INTERNAL,
-            message=str(exc),
-            diagnostics=(diagnostic,),
-        )
-
-    stdout = stdout_buffer.getvalue()
-    stderr = stderr_buffer.getvalue()
-    if exit_code != 0:
-        diagnostic = WorkbenchDiagnostic(
-            severity="error",
-            message=_first_error_message(stderr) or f"generator failed with exit code {exit_code}",
-            stage=DiagnosticStage.CODEGEN if dry_run else DiagnosticStage.WRITE,
-            source_name=str(requested_path),
-        )
-        return ExperimentGenerationResult(
-            requested_path=requested_path,
-            status=ExperimentGenerationActionStatus.FAILED,
-            failure_kind=(
-                ExperimentGenerationFailureKind.CODEGEN
-                if dry_run
-                else ExperimentGenerationFailureKind.WRITE
-            ),
-            message=diagnostic.message,
-            diagnostics=(diagnostic,),
-            stdout=stdout,
-            stderr=stderr,
-        )
     return ExperimentGenerationResult(
-        requested_path=requested_path,
+        requested_path=path,
         status=(
             ExperimentGenerationActionStatus.PLANNED
             if dry_run
             else ExperimentGenerationActionStatus.WRITTEN
         ),
+        plan=ExperimentGenerationPlan(
+            source_path=path,
+            generated_path=output_path,
+            artifact_kind="runner",
+            output_status=GeneratedExperimentArtifactStatus.UNKNOWN,
+        ),
         message="experiment generator completed",
         stdout=stdout,
-        stderr=stderr,
     )
 
 
-def _planned_runner_path(request: ExperimentGenerationRequest) -> Path:
-    source = Path(request.path)
-    if request.runner_kind is ExperimentRunnerKind.EXTERNAL_REAL_DRIVER:
-        if request.output_path is not None:
-            return Path(request.output_path)
-        directory = source.parent if request.output_dir is None else Path(request.output_dir)
-        filename = request.driver_name or f"{source.stem}_real_demo.py"
-        return directory / filename
-    directory = source.parent if request.output_dir is None else Path(request.output_dir)
-    return directory / f"{source.stem}.py"
-
-
-def _extract_generated_path(stdout: str) -> Path | None:
-    prefixes = (
-        "Would generate experiment runner:",
-        "Generated experiment runner:",
-        "Would generate real-runtime driver:",
-        "Generated real-runtime driver:",
-        "Would generate tutorial notebook:",
-        "Generated tutorial notebook:",
+def _runner(request: ExperimentGenerationRequest, *, dry_run: bool) -> tuple[Path, str]:
+    output_dir = None if request.output_dir is None else Path(request.output_dir)
+    spec_path = validate_experiment_spec_path(Path(request.path))
+    if dry_run:
+        output_path = runner_output_path(spec_path, output_dir=output_dir)
+        source = generate_experiment_runner_source(
+            spec_path,
+            output_path=output_path,
+            include_lowering=request.include_lowering,
+        )
+        return output_path, f"Would generate experiment runner: {output_path}\n{source}"
+    written = write_experiment_runner(
+        spec_path,
+        output_dir=output_dir,
+        overwrite=request.overwrite,
+        include_lowering=request.include_lowering,
     )
-    for line in stdout.splitlines():
-        stripped = line.strip()
-        for prefix in prefixes:
-            if stripped.startswith(prefix):
-                return Path(stripped.split(":", 1)[1].strip())
-    return None
+    return written, f"Generated experiment runner: {written}\n"
+
+
+def _real_driver(request: ExperimentGenerationRequest, *, dry_run: bool) -> tuple[Path, str]:
+    output_path_arg = None if request.output_path is None else Path(request.output_path)
+    output_dir = None if request.output_dir is None else Path(request.output_dir)
+    driver_name = request.driver_name or None
+    spec_path = validate_real_driver_spec_path(Path(request.path))
+    if dry_run:
+        output_path = real_driver_output_path(
+            spec_path,
+            output_path=output_path_arg,
+            output_dir=output_dir,
+            driver_name=driver_name,
+        )
+        source = generate_real_driver_source(
+            spec_path,
+            output_path=output_path,
+            backend=request.backend,
+            build_dataset=request.build_dataset,
+            build_exports=request.build_exports,
+        )
+        return output_path, f"Would generate real-runtime driver: {output_path}\n{source}"
+    written = write_real_driver(
+        spec_path,
+        output_path=output_path_arg,
+        output_dir=output_dir,
+        driver_name=driver_name,
+        backend=request.backend,
+        build_dataset=request.build_dataset,
+        build_exports=request.build_exports,
+        overwrite=request.overwrite,
+    )
+    return written, f"Generated real-runtime driver: {written}\n"
+
+
+def _default_output_refused(request: ExperimentGenerationRequest) -> bool:
+    """Whether the default output directory -- the source's -- is inside an installation.
+
+    This is the same condition the core generators refuse; checking it first
+    keeps the refusal distinct from any other generator error.
+    """
+
+    explicit = request.output_dir is not None or request.output_path is not None
+    return not explicit and is_inside_installation(Path(request.path).parent)
+
+
+def blocked_by_installation(path: Path) -> ExperimentGenerationResult:
+    """Return the BLOCKED result for a default output inside the installation."""
+
+    message = installation_default_message(path.parent)
+    diagnostic = WorkbenchDiagnostic(
+        severity="error",
+        message=message,
+        stage=DiagnosticStage.WRITE,
+        source_name=str(path),
+    )
+    return ExperimentGenerationResult(
+        requested_path=path,
+        status=ExperimentGenerationActionStatus.BLOCKED,
+        failure_kind=ExperimentGenerationFailureKind.PROTECTED_OUTPUT,
+        message=message,
+        diagnostics=(diagnostic,),
+        stderr=f"error: {message}\n",
+    )
 
 
 def _first_error_message(stderr: str) -> str:
@@ -501,28 +492,20 @@ def _replace_plan_failure(
     )
 
 
-def _runner_tool_name(kind: ExperimentRunnerKind) -> str:
-    if kind is ExperimentRunnerKind.EXTERNAL_REAL_DRIVER:
-        return "scripts.experimentspec_generate_real_driver"
-    return "scripts.experimentspec_generate"
-
-
-def _bool_text(value: bool) -> str:
-    return "true" if value else "false"
-
-
 def _provenance(
     *,
     source_path: Path,
     generated_path: Path,
     artifact_kind: str,
-    tool: str,
+    runner_kind: ExperimentRunnerKind,
     dry_run: bool,
 ) -> tuple[tuple[str, str], ...]:
+    real = runner_kind is ExperimentRunnerKind.EXTERNAL_REAL_DRIVER
     return (
         ("source_path", str(source_path)),
         ("generated_path", str(generated_path)),
         ("artifact_kind", artifact_kind),
-        ("tool", tool),
+        ("tool", REAL_DRIVER_TOOL if real else RUNNER_TOOL),
+        ("cli_equivalent", REAL_DRIVER_CLI_EQUIVALENT if real else RUNNER_CLI_EQUIVALENT),
         ("dry_run", str(dry_run).lower()),
     )

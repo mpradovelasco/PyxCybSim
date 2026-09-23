@@ -26,8 +26,13 @@ Selecting a file shows its path, type and status in the information panel below 
 | Saved results from the Monitor | `.pyxcybsim\workbench_exports\` in the project root, one folder per save |
 | Generated experiment runner | next to its `.experimentspec`, as `<name>.py` |
 | Generated notebook | next to its runner, as `<name>.ipynb` |
-| Generated Python model module | `models\models_py\` of the PyxCybSim checkout the Workbench runs from |
+| Generated Python model module | next to its `.modelspec`, named after its `MODEL` |
 | Detached copy | next to the original, as `<name>__detached<suffix>` |
+
+Generated files belong to your project: the Workbench never generates into its own
+installation folder, which an upgrade replaces and an uninstall removes. Keep your
+`.modelspec` and `.experimentspec` files in your project so their generated files land there
+too.
 
 `.pyxcybsim\config.json` is created automatically at first launch, but only when the project
 root is a recognised project (it contains `pyproject.toml` or already has

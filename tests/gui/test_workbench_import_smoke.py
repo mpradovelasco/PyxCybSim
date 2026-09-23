@@ -332,6 +332,37 @@ def test_experiment_generation_service_import_does_not_import_scripts_package() 
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.parametrize("blocked_tree", ["scripts", "tools"])
+def test_generation_services_import_without_developer_tree(blocked_tree: str) -> None:
+    # The portable and installed Workbench ship neither tree (follow-up #3); the
+    # generation services must import and resolve their generators from `core`.
+    result = _run_import_boundary_probe(
+        "\n".join(
+            [
+                "import importlib",
+                "import sys",
+                "class Block:",
+                "    def find_spec(self, name, path=None, target=None):",
+                f"        if name.split('.')[0] == {blocked_tree!r}:",
+                "            raise ImportError(name)",
+                "        return None",
+                "sys.meta_path.insert(0, Block())",
+                "for name in (",
+                "    'gui.pyxcybsim_workbench.services.model_generation_service',",
+                "    'gui.pyxcybsim_workbench.services.experiment_generation_service',",
+                "    'gui.pyxcybsim_workbench.services.notebook_generation_service',",
+                "):",
+                "    importlib.import_module(name)",
+                f"loaded = [m for m in sys.modules if m.split('.')[0] == {blocked_tree!r}]",
+                "print('loaded=', loaded)",
+                "raise SystemExit(0 if not loaded else 1)",
+            ]
+        )
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_settings_remain_non_qt() -> None:
     settings = WorkbenchSettings.create(mode="standard")
 

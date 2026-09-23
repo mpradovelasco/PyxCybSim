@@ -76,6 +76,7 @@ new operation adds a row rather than overloading an existing owner.
 | Project-root resolution | `app.py --project-root` (default cwd) + `find_project_root_for_config()` |
 | Agent/validation logs | `notes/agent-runs/YYYY-MM-DD/` |
 | Workbench exports | `.pyxcybsim/workbench_exports/` |
+| Model / runner / driver / notebook generation (all routes) | `core/models_py/specs/generation.py`, `core/scenarios/experiment_specs/scaffolds/` (shipped); `scripts/*.py` are thin developer CLIs over them — follow-up #3 |
 | Functional usage help | `gui/pyxcybsim_workbench/resources/help/` (after Phase 5) |
 | Project licence and third-party notices | `LICENSE`, `THIRD_PARTY_NOTICES.md` (after Phase 4) |
 | Toolchain install instructions | distribution docs (primary, Phase 4); help references them (Phase 5) |
@@ -134,6 +135,10 @@ packaging *form*, and it is why licensing (Phase 3) precedes packaging (Phase 4)
 | Workbench tree/style configuration | `.pyxcybsim/workbench_ui.json` | no (untracked, currently unignored) |
 | Workbench exports | `.pyxcybsim/workbench_exports/` | no (untracked, currently unignored) |
 | Generated experiment outputs | `experiments/generated_outputs` | no — `.gitignore:33` |
+| Generated model module | next to its `.modelspec`, named from `MODEL` (unless an explicit output directory is given) | project-owned, versionable |
+| Generated runner / external scaffold | next to its `.experimentspec`, as `<stem>.py` | project-owned, versionable |
+| Generated real-runtime driver | next to its `.experimentspec` and scaffold, as `<stem>_real_demo.py` | project-owned, user-editable |
+| Generated notebook | next to its runner, as `<stem>.ipynb` | project-owned, versionable |
 | Source bundles | `artifacts/txt`, `artifacts/sources_bundles`, `artifacts/cybsim_sources_bundles` | no — `.gitignore:34-36` |
 | FMU payloads | `models/models_mo/fmu/` | **yes** — shipped as package data; see §7.3 |
 | LaTeX book | `book/` | no — `.gitignore:87`; absent from every clone and distribution |
@@ -248,7 +253,7 @@ PyxCybSim-Workbench-<version>-win64/
   python/                       embedded CPython runtime
   app/                          PyxCybSim packages + site-packages
     PySide6/  shiboken6/        discrete, replaceable Qt libraries
-  PyxCybSim-Workbench.cmd       entry point -> python\python.exe -m gui.pyxcybsim_workbench.app
+  PyxCybSim-Workbench.cmd       entry point -> python\python.exe -c "from gui.pyxcybsim_workbench.app import main; ..."
   LICENSE
   THIRD_PARTY_NOTICES.md
   INSTALL-TOOLCHAINS.md         OpenModelica and R instructions (D3)
@@ -618,10 +623,16 @@ instead of changing it:
   re-run by **Refresh**; this is the lazy-probe amendment of §3, now implemented. A probe that
   cannot complete (timeout, OS error) shows *Could not be checked*, not absence. As originally
   found, `probe_external_runtimes()` had no GUI caller.
-- **Generation needs `scripts/`.** Model, runner and notebook generation import or load
-  `scripts/*.py`, which is not a package and is absent from the wheel and both artifacts —
-  measured in the accepted D1 artifact (`ModuleNotFoundError: No module named 'scripts'`). The
-  help says these three actions need a repository checkout.
+- **Generation works without `scripts/` — resolved 2026-09-23 (follow-up #3).** The
+  generators now live in shipped packages (`core/models_py/specs/generation.py` and
+  `core/scenarios/experiment_specs/scaffolds/`). The Workbench services call them directly, and
+  `scripts/*.py` are thin developer CLIs over the same code. Default outputs are next to the
+  source (§5), and a default inside a distributed installation is refused. The help now states
+  generation works on every route, and states the deferred binding limitation (G1 in the
+  readiness roadmap): in D1/D2 a model module generated inside a project cannot yet be bound by
+  an `.experimentspec`. As originally found, the three services imported or loaded
+  `scripts/*.py`, absent from the wheel and both artifacts — measured in the accepted D1 artifact
+  (`ModuleNotFoundError: No module named 'scripts'`).
 
 ---
 

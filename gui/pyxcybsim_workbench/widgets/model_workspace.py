@@ -299,7 +299,13 @@ def _generate_active_model(workspace: Any) -> None:
         _set_model_diagnostics(workspace, "Last model generation: cancelled.")
         _report_to_main_window_tab(workspace, "Messages", "Model generation cancelled.")
         return
-    result = generate_model_from_spec(ModelGenerationRequest(path=path_text, overwrite=False))
+    result = generate_model_from_spec(
+        ModelGenerationRequest(
+            path=path_text,
+            overwrite=False,
+            project_root=_main_window_project_root(workspace),
+        )
+    )
     workspace.setProperty("last_model_generation_status", result.status.value)
     workspace.setProperty(
         "last_model_generation_path",
@@ -328,7 +334,13 @@ def _plan_open_generated_model(workspace: Any) -> None:
     path_text = workspace.property("active_artifact_path") or ""
     if not path_text:
         return
-    result = plan_model_generation(ModelGenerationRequest(path=path_text, overwrite=False))
+    result = plan_model_generation(
+        ModelGenerationRequest(
+            path=path_text,
+            overwrite=False,
+            project_root=_main_window_project_root(workspace),
+        )
+    )
     generated_path = "" if result.plan is None or result.plan.generated_path is None else str(result.plan.generated_path)
     workspace.setProperty("last_open_generated_model_status", result.status.value)
     workspace.setProperty("last_open_generated_model_path", generated_path)
@@ -384,6 +396,19 @@ def _report_to_main_window_tab(workspace: Any, tab_name: str, text: str) -> None
             widget.setText(text)
         tabs.setCurrentIndex(index)
         return
+
+
+def _main_window_project_root(workspace: Any) -> str | None:
+    """Return the main window's ``project_root`` property, if the workspace has one."""
+
+    from PySide6.QtWidgets import QMainWindow
+
+    parent = workspace.parent()
+    while parent is not None and not isinstance(parent, QMainWindow):
+        parent = parent.parent()
+    if parent is None:
+        return None
+    return str(parent.property("project_root") or "") or None
 
 
 def _request_project_refresh(workspace: Any, *, reason: str) -> None:

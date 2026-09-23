@@ -21,9 +21,13 @@ Two Monitor actions that write files have **no single-command equivalent**:
     `conda run --no-capture-output -n om_env`;
   - **portable or installed Workbench**: `"<installation>\python\python.exe"`, where
     `<installation>` is the portable folder or the installation folder.
-- Entries marked *repository checkout only* use the `scripts` or `tools/agent` folders of a
-  PyxCybSim checkout. Those folders are not part of the portable or installed Workbench, which
-  is also why the corresponding GUI actions cannot complete there.
+- Entries marked *repository checkout only* use the `tools/agent` folder of a PyxCybSim
+  checkout, which the portable and installed Workbench do not include. Every other command
+  works on all three routes.
+- A checkout also has developer commands for generation — `scripts/modelspec_generate.py`,
+  `scripts/experimentspec_generate.py`, `scripts/experimentspec_generate_real_driver.py` and
+  `scripts/experimentspec_py_to_notebook.py`. They use the same generators as the buttons and
+  write the same files, but the Workbench does not need them.
 - `copy`, `ren` and `del` work in both Command Prompt and PowerShell.
 
 The commands call exactly what the buttons call, so they give the same diagnostics and write

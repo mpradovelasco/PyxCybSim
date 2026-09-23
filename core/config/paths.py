@@ -22,6 +22,28 @@ def _installed_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def installation_root() -> Path | None:
+    """Return the directory PyxCybSim is installed into, or None in a source checkout.
+
+    A checkout keeps `pyproject.toml` beside `core/`; a wheel installed into
+    site-packages or into a distributed artifact's `app/` does not. Generators
+    use this to refuse a *default* output location inside the installation,
+    which upgrades overwrite and uninstall deletes.
+    """
+    root = _installed_root()
+    if (root / "pyproject.toml").is_file():
+        return None
+    return root
+
+
+def is_inside_installation(path: str | Path) -> bool:
+    """Return True when ``path`` lies inside a non-checkout PyxCybSim installation."""
+    root = installation_root()
+    if root is None:
+        return False
+    return Path(path).resolve().is_relative_to(root)
+
+
 try:
     PROJECT_ROOT = find_project_root()
 except RuntimeError:

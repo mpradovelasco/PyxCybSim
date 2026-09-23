@@ -38,14 +38,20 @@ on a runner).
 ## Runners and notebooks
 
 - **Generate Runner** writes `<name>.py` next to the specification. Running that script
-  reproduces the experiment outside the Workbench.
+  reproduces the experiment outside the Workbench. Generating it only reads the specification;
+  nothing is run.
 - **Generate Notebook** writes `<name>.ipynb` next to the runner: an editable starting point
   with cells that load the runner, execute it and inspect the result. Generating it runs
   nothing.
 - Neither overwrites an existing file. Both open read-only; to edit a generated notebook,
-  detach a copy — see [the Advanced workflow](advanced-workflow.md).
-- Like model generation, these two actions need a PyxCybSim repository checkout; they cannot
-  complete in the portable or installed Workbench.
+  detach a copy in Advanced mode — see [the Advanced workflow](advanced-workflow.md).
+- Both work the same from a repository checkout, the portable folder and the installed
+  Workbench, without the `scripts` or `tools` folders of a checkout. Nothing is generated
+  inside the Workbench's own installation folder: copy a specification or runner stored there
+  into your project first.
+- An experiment still finds its model by module name. In the portable and installed Workbench
+  that means the models shipped with the Workbench — see
+  [model specifications](modelspec.md).
 
 ## Internal and external experiments
 

@@ -391,6 +391,71 @@ def test_help_does_not_overstate_monitor_export_or_pknca_readiness() -> None:
     assert "once the PKNCA package is also installed in R" in r_text
 
 
+def test_help_states_generation_works_on_every_route_and_the_binding_limit() -> None:
+    """Follow-up #3: generation ships in every route; project-model binding (G1) is deferred."""
+
+    document = build_help_document(None)
+    all_text = "\n".join(topic.markdown for topic in document.topics)
+    modelspec = document.topic("modelspec").markdown
+    layout = document.topic("project-layout").markdown
+
+    assert "Generation needs a repository checkout" not in all_text
+    assert "cannot complete in the portable or installed Workbench" not in all_text
+    assert "of the PyxCybSim checkout the Workbench runs from" not in all_text
+    assert "Generation works in every route" in modelspec
+    assert "next to its `.modelspec`" in layout
+    assert "never generates into its own" in layout
+    # G1: generation succeeding must not read as the model being bindable.
+    assert "an experiment cannot find it yet" in modelspec
+    assert "does not yet make the model usable from an experiment" in modelspec
+
+    generation_actions = {
+        "menu:generate_python_model",
+        "menu:open_generated_model_module",
+        "menu:generate_runner",
+        "menu:generate_notebook",
+    }
+    for item in document.commands:
+        if item.action in generation_actions:
+            assert "repository checkout only" not in item.where, item.action
+            assert "scripts/" not in item.command and "tools/" not in item.command, item.action
+
+
+@pytest.mark.parametrize(
+    ("action", "placeholder", "missing"),
+    [
+        ("menu:generate_python_model", "<spec>", "missing"),
+        ("menu:open_generated_model_module", "<spec>", "missing"),
+        ("menu:generate_runner", "<spec>", "missing"),
+        ("menu:generate_notebook", "<runner>", "missing"),
+    ],
+)
+def test_generation_commands_report_a_missing_source_instead_of_crashing(
+    action: str, placeholder: str, missing: str, tmp_path: Path
+) -> None:
+    """A documented command must show the service diagnostic, not raise (PR #5 review)."""
+
+    import subprocess
+    import sys
+
+    command = {item.action: item.command for item in build_help_document(None).commands}[action]
+    assert command.startswith('python -c "') and command.endswith('"')
+    snippet = command[len('python -c "'):-1].replace('\\"', '"').replace(placeholder, missing)
+
+    completed = subprocess.run(
+        [sys.executable, "-c", snippet],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.startswith("failed "), completed.stdout
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_book_outline_is_an_optional_labelled_appendix_after_the_usage_help(
     tmp_path: Path,
 ) -> None:

@@ -48,8 +48,16 @@ top of the project tree and the place where the Workbench keeps its settings and
 - File › Open Project is not available yet; `--project-root` is the way to choose a project.
 
 A folder is recognised as a project when it contains `pyproject.toml` or
-`.pyxcybsim\config.json`. Only then does the Workbench create its settings file there; see
-[projects and where files go](project-layout.md).
+`.pyxcybsim\config.json`.
+- **Naming a folder with `--project-root` makes it a project.** At startup the Workbench
+  creates `.pyxcybsim\config.json` there if it is missing, including for `--project-root .`.
+- It never overwrites an existing one, never creates the folder itself, and never marks a
+  folder inside the Workbench installation.
+- Launched without `--project-root`, from a shortcut or a command prompt, the Workbench
+  never marks the folder it starts in; it creates its settings file there only if that folder
+  is already recognised.
+
+See [projects and where files go](project-layout.md).
 
 ## Other launch options
 

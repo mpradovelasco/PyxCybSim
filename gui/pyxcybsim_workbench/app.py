@@ -56,12 +56,17 @@ def create_workbench_window(
     *,
     settings: WorkbenchSettings | None = None,
     project_root: str | Path | None = None,
+    explicit_project_root: bool = False,
 ) -> Any:
     """Build the main Workbench window without showing it."""
 
     from .main_window import create_main_window
 
-    return create_main_window(settings=settings, project_root=project_root)
+    return create_main_window(
+        settings=settings,
+        project_root=project_root,
+        explicit_project_root=explicit_project_root,
+    )
 
 
 def run(
@@ -69,6 +74,7 @@ def run(
     *,
     settings: WorkbenchSettings | None = None,
     project_root: str | Path | None = None,
+    explicit_project_root: bool = False,
     no_splash: bool = False,
 ) -> int:
     """Launch the Workbench shell and enter the Qt event loop."""
@@ -83,7 +89,11 @@ def run(
         splash.show()
         app.processEvents()
 
-    window = create_workbench_window(settings=settings, project_root=project_root)
+    window = create_workbench_window(
+        settings=settings,
+        project_root=project_root,
+        explicit_project_root=explicit_project_root,
+    )
     window.show()
     if splash is not None:
         splash.finish(window)
@@ -104,6 +114,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run(
             ["pyxcybsim-workbench", *args],
             project_root=parsed.project_root,
+            # Explicitness comes from the parser (the option has no default),
+            # never from comparing the resolved path with the cwd.
+            explicit_project_root=parsed.project_root is not None,
             no_splash=parsed.no_splash,
         )
     except MissingGuiRuntimeError as exc:
@@ -119,8 +132,13 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--project-root",
         type=Path,
-        default=Path.cwd(),
-        help="Project root to open. Defaults to the current working directory.",
+        default=None,
+        help=(
+            "Project folder to open. Defaults to the current working directory. A "
+            "folder named here is marked as a PyxCybSim project: "
+            ".pyxcybsim/config.json is created if absent (never overwritten, never "
+            "inside the installation)."
+        ),
     )
     parser.add_argument(
         "--no-splash",

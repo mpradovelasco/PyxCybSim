@@ -5640,12 +5640,55 @@ classified.
 | 7 | `025336b` | 1 inline | **Genuine, fixed.** An importable module with no file (built-in, frozen or namespace package) did not count as a collision, so a project `sys.py` would have been loaded for `module = sys`. It is now refused as ambiguous. The regression test fails on the reviewed code and passes now. The summary's mention of "two project-context diagnostics" names no location. Both no-context messages were checked: they still said only "no source file", although a label-only `source_name` and a project inside the installation also give no context (since round 1). They now share one accurate reason, `NO_PROJECT_REASON`. Full sandbox: 2431 passed, 1 skipped (`pytest_sandbox_all_testpaths_111241.log`). |
 | 8 | `3b84998` | **None**, and no "previously missed" point; the round-7 thread shown resolved. The summary line names four themes without a location | **Clean round.** Each theme was checked against the code, and none shows a defect: (a) installation boundary — a project inside the installation gives no context, and a project that contains the installation still has distinct shipped and project candidates; (b) provenance anchoring — the comparison is case-insensitive on Windows; (c) import-error classification — `find_spec` does not execute the leaf module, and a parent that fails on a missing dependency is IMPORT_FAILED, not missing; (d) text-parse context — the text route relies on an absolute or existing `source_name`, which the Workbench supplies from the document path. 6 threads, 0 unresolved. |
 
-**Review status.** Converged at round 8. A confirming round on this record-only commit precedes
-the merge, so that the merged head is a reviewed head. After the merge, the merge SHA is recorded
-at the start of the next campaign, as was done for #3.
+**Review status.** Converged at round 8. The confirming **round 9** on the record-only commit
+`b6577c9` was **clean**: no findings and no previously missed points. PR #6 was **merged**
+2026-09-24 with a normal merge commit, **`c70238e551afce3b46a2b29942723ebee0622258`**. That used
+the authorized admin bypass for the missing independent approval, and the branch is preserved.
+The merged tree is identical to the reviewed head. Post-merge validation on `main`: full sandbox
+2431 passed, 1 skipped (`pytest_sandbox_all_testpaths_112908.log`); `check_notes_lifecycle` and
+`pyxcybsim-workbench --help` exit 0; the import-origin check passes.
+
+##### G4 — explicit `--project-root` marks its folder (author decision, 2026-09-24)
+
+**Decision.** Automatic project marking is approved **only** for an explicitly supplied
+`--project-root`. This refines Phase 2 rather than replacing it; see the operational layer
+§9.6.2.
+- Omitted: the implicit cwd is never marked.
+- Supplied (including `.`): `.pyxcybsim/config.json` is created in that existing folder if it is
+  absent.
+- It is never overwritten, never created inside the installation, and never created for a
+  missing folder.
+- Startup stays the single creation trigger.
+- Explicitness comes from the parser (no default), never from comparing the resolved path with
+  the cwd.
+
+**Implemented** on branch `followup-4-g4-explicit-project-root` from `main` `c70238e`:
+- `app.py`: `--project-root` has no default, and `explicit_project_root` is threaded through
+  `run` and `create_workbench_window`.
+- `main_window.create_main_window(explicit_project_root=...)`.
+- `workbench_config_service.ensure_workbench_config(..., explicit_project_root=False)`: explicit
+  creation, plus an installation rejection on every creation path.
+- Help: `launch.md`, `project-layout.md`, `modelspec.md`.
+- Operational layer §9.6.2.
+- Tests: new `tests/gui/test_workbench_explicit_project_root.py`. It covers an explicit path,
+  explicit `.`, the omitted argument, a Start Menu-like cwd inside a simulated installation, an
+  existing config left byte-identical, installation rejection at the root and in two subfolders,
+  an explicit missing folder, programmatic callers kept guarded, and the window passing the flag
+  to startup creation.
+
+**Validation.**
+- Focused: `run_tests.py --scope sandbox --paths tests/gui/test_workbench_explicit_project_root.py tests/gui/test_workbench_theme_service.py tests/gui/test_workbench_import_smoke.py`
+  → exit 0; 52 passed.
+- Full sandbox → exit 0; 2442 passed, 1 skipped (`pytest_sandbox_all_testpaths_183010.log`).
+- `check_notes_lifecycle` → exit 0. `pyxcybsim-workbench --help` → exit 0, and it states the
+  marking rule. ruff and `git diff --check` are clean.
+
+Out of G4, and assessed separately, before the artifact campaign: whether the input-trajectory
+wrapper `.mo` should ship.
 
 **Residuals recorded by #4, none of them blocking:**
-- **G4:** unmarked D1/D2 folders; an author decision on Phase 2's marker policy.
+- **G4:** unmarked D1/D2 folders; an author decision on Phase 2's marker policy. *Decided and
+  implemented afterwards; see "G4 — explicit `--project-root` marks its folder" below.*
 - The input-trajectory wrapper `.mo` is not package data, so that route cannot run from a wheel,
   D1 or D2.
 - A model module generated through the CLI from an unrelated cwd, with an explicit output

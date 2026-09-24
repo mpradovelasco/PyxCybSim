@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.config import paths as config_paths
 from core.config.project_context import PROJECT_CONFIG_MARKER, is_project_root, owning_project_root
 
 CONFIG_RELATIVE_PATH = PROJECT_CONFIG_MARKER
@@ -206,18 +207,30 @@ def _is_project_root_candidate(candidate: Path) -> bool:
     return is_project_root(candidate)
 
 
-def ensure_workbench_config(project_root: str | Path | None) -> WorkbenchConfig:
+def ensure_workbench_config(
+    project_root: str | Path | None,
+    *,
+    explicit_project_root: bool = False,
+) -> WorkbenchConfig:
     """Create the project-local default config when the root is identifiable.
 
-    Creation is guarded: the file is written only when `project_root` itself
-    satisfies the project-root criterion (an existing `.pyxcybsim/config.json`
-    or `pyproject.toml` at that exact directory). This prevents scattering
-    `.pyxcybsim/` into an arbitrary directory when the Workbench is launched
-    from a shortcut or an unrelated working directory. The check is not an
-    ancestor walk: it applies to the given root only, so `--project-root`
-    never creates configuration somewhere other than the directory named. When
-    the root is not identifiable, this falls back to `load_workbench_config`
-    and starts on built-in defaults with a diagnostic.
+    Creation is guarded: by default the file is written only when
+    `project_root` itself satisfies the project-root criterion (an existing
+    `.pyxcybsim/config.json` or `pyproject.toml` at that exact directory). This
+    prevents scattering `.pyxcybsim/` into an arbitrary directory when the
+    Workbench is launched from a shortcut or an unrelated working directory.
+    The check is not an ancestor walk: it applies to the given root only, so
+    `--project-root` never creates configuration somewhere other than the
+    directory named.
+
+    `explicit_project_root` is true only when the user supplied
+    `--project-root` on the command line (follow-up #4, G4). That is explicit
+    intent to make that existing directory a PyxCybSim project, so the config
+    is created there even without a marker. An existing config is never
+    overwritten, a missing directory is never created, and a directory inside
+    the PyxCybSim installation is never marked, whichever way it was chosen.
+    Otherwise this falls back to `load_workbench_config` and starts on
+    built-in defaults with a diagnostic.
     """
 
     if project_root is None:
@@ -225,13 +238,26 @@ def ensure_workbench_config(project_root: str | Path | None) -> WorkbenchConfig:
     root = Path(project_root)
     path = root / CONFIG_RELATIVE_PATH
     if not path.exists():
-        if not _is_project_root_candidate(root):
+        if config_paths.is_inside_installation(root):
             return WorkbenchConfig(
                 config_path=path,
                 diagnostics=(
-                    f"Workbench config not created: {root} is not identifiable as a "
-                    "project root (no .pyxcybsim/config.json or pyproject.toml there).",
+                    f"Workbench config not created: {root} is inside the PyxCybSim "
+                    "installation, which an upgrade replaces and an uninstall removes; "
+                    "open a project folder outside it.",
                 ),
+            )
+        explicit_directory = explicit_project_root and root.is_dir()
+        if not explicit_directory and not _is_project_root_candidate(root):
+            reason = (
+                f"{root} does not exist"
+                if explicit_project_root
+                else f"{root} is not identifiable as a project root (no "
+                ".pyxcybsim/config.json or pyproject.toml there)"
+            )
+            return WorkbenchConfig(
+                config_path=path,
+                diagnostics=(f"Workbench config not created: {reason}.",),
             )
         try:
             path.parent.mkdir(parents=True, exist_ok=True)

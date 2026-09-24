@@ -50,8 +50,13 @@ def create_main_window(
     *,
     settings: WorkbenchSettings | None = None,
     project_root: str | Path | None = None,
+    explicit_project_root: bool = False,
 ) -> Any:
-    """Create the Workbench shell with a stable splitter-first layout."""
+    """Create the Workbench shell with a stable splitter-first layout.
+
+    ``explicit_project_root`` is true only when the user supplied
+    ``--project-root``; startup then marks that folder as a project.
+    """
 
     active_settings = settings or WorkbenchSettings()
     require_qt_runtime()
@@ -76,7 +81,9 @@ def create_main_window(
             super().closeEvent(event)
 
     resolved_project_root = Path(project_root or Path.cwd()).resolve()
-    workbench_config = ensure_workbench_config(resolved_project_root)
+    workbench_config = ensure_workbench_config(
+        resolved_project_root, explicit_project_root=explicit_project_root
+    )
 
     window = WorkbenchMainWindow()
     window.setObjectName("pyxcybsim_workbench_main_window")

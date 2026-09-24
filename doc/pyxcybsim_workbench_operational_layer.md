@@ -484,6 +484,31 @@ migration would be more machinery than a UI-preference reset justifies. This is 
 the Phase 2 commit message and recorded here as the durable explanation for why the file
 reappears with different content after an upgrade.
 
+### 9.6.2 Refinement: an explicit `--project-root` marks its folder (follow-up #4, G4, 2026-09-24)
+
+Author decision. This refines the frozen decision above; it does not replace it.
+
+- **`--project-root` omitted.** Unchanged. The implicit cwd (a shortcut's working directory,
+  or an unrelated prompt) is never marked. The config is created only at an already
+  identifiable root.
+- **`--project-root` supplied** (including `.`). That is explicit intent to make the existing
+  folder a project, so startup creates `.pyxcybsim/config.json` there if it is absent.
+- In every case:
+  - an existing config is never overwritten;
+  - a missing folder is never created;
+  - a folder inside the PyxCybSim installation (`is_inside_installation`) is never marked,
+    whichever way it was chosen.
+- Startup remains the single creation trigger: `ensure_workbench_config(..., explicit_project_root=...)`
+  from `create_main_window`.
+- Explicitness is carried from the parser. `--project-root` now has no default, and
+  `app.main` passes `explicit_project_root=parsed.project_root is not None`; it is never inferred
+  by comparing the resolved path with the cwd. Programmatic callers of
+  `create_workbench_window` (for example the acceptance harnesses) are not explicit and keep the
+  guarded policy.
+- The shipped shortcuts pass no arguments, so they are unaffected.
+- **Why.** A plain D1/D2 folder had no reliable way to become a project. The owning-project rule
+  of §12.1 (follow-up #4) therefore found it only where the `.experimentspec` itself sat.
+
 ---
 
 ## 10. Distribution content boundary (frozen input to Phases 3 and 4)

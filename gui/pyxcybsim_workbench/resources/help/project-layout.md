@@ -41,10 +41,14 @@ that header names its own location and its `.modelspec`. Such a module opens rea
 a copy in Advanced mode to edit it. A copied or moved module no longer matches its header, and
 counts as an ordinary Python file.
 
-`.pyxcybsim\config.json` is created automatically at first launch, but only when the project
-root is a recognised project (it contains `pyproject.toml` or already has
-`.pyxcybsim\config.json`). **Tools › Appearance Settings…** › **OK** also creates it in the
-project root.
+`.pyxcybsim\config.json` is created automatically at first launch in two cases, and it is never
+overwritten:
+- when you name the folder with `--project-root`, which marks it as a project;
+- or, without `--project-root`, when the folder you start in is already a recognised project
+  (it contains `pyproject.toml` or `.pyxcybsim\config.json`).
+
+A folder inside the Workbench installation is never marked. **Tools › Appearance Settings…**
+› **OK** also writes it in the project root.
 - The same two marker files decide which project an experiment belongs to. That project is
   where its model module and its relative paths are looked up, whether it runs in the Workbench,
   from a runner, or from a notebook — see [model specifications](modelspec.md).

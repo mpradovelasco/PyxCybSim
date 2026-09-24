@@ -72,8 +72,8 @@ with an *ambiguous* error naming both files. Give your model its own `MODEL` nam
 `.modelspec`, generate again, and use the new module name.
 
 A project folder without either marker file is not recognised above the experiment's own
-folder. To mark it, open the Workbench on it (`--project-root`), then choose
-**Tools › Appearance Settings…** and **OK**: this writes `.pyxcybsim\config.json` there.
+folder. To mark it, open the Workbench on it once with `--project-root` (see
+[installing and launching](launch.md)): startup writes `.pyxcybsim\config.json` there.
 
 In a runner or notebook, `result.lowered.provenance["model_resolution"]` records where the
 model came from: `project` or `importable`, the file used, and the project folder.

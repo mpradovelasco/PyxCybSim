@@ -5715,6 +5715,26 @@ Accepted as recorded nits, not changed:
   write access to the project folder, and the final path component stays protected by the
   exclusive create.
 
+**Confirming review of the fix commit (`536f893..7b5b2d5`): CLEAN.** The same independent
+reviewer:
+- confirmed that F1–F4 are fixed in the code rather than masked by the tests;
+- found that the F3 tightening does not regress the follow-up #3/#4 callers (a project that
+  *contains* a portable folder keeps its context, and the packaging harnesses already assumed the
+  whole tree root);
+- exported `536f893` and ran the new tests there: 7 of 26 fail on it, and all pass on the fix;
+- ran the #3/#4 caller suites green.
+
+Nits accepted, not changed:
+- A contrived `pip --target <dir>\app` with an unrelated `<dir>\python\python.exe` is treated as
+  a D1 tree.
+- A half-written config left by a failed best-effort cleanup is reported as invalid until the user
+  removes it.
+- `--project-root ""` counts as explicit, which is consistent with "including `.`".
+- Pre-existing: a spec inside an install tree that is itself inside a marked user project takes
+  that user project as its context. Output inside the installation is still refused.
+
+**G4 — PASS — AUTHOR APPROVED.**
+
 Out of G4, and assessed separately, before the artifact campaign: whether the input-trajectory
 wrapper `.mo` should ship.
 

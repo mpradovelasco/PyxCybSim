@@ -546,6 +546,13 @@ This is the boundary defined in §5.6 of the roadmap, which is authoritative. It
 | **FMU binary payloads** | **ships (D4b default)**; fallback to on-demand generation only if O5 obligations cannot be satisfied | same | — |
 | LLM providers, JupyterLab | not shipped | not shipped | out of scope |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, toolchain install instructions | ships | ships | — |
+| PyxCybSim OpenModelica smoke wrapper `core/models_mo/wrappers/CombiTimeTableSmoke/package.mo` | **not shipped** — checkout/developer test fixture in v1 | **not shipped** | — |
+
+The input-trajectory boundary this row implies is recorded in the roadmap's §5.6. The
+declarative/table-first layer and the fake-first/injected-runner workflows are distributed. Real
+OpenModelica execution through the PyxCybSim smoke wrapper is checkout-only in v1. Real execution
+with a user-supplied wrapper package, through an explicit `package_path`, remains allowed. The
+Workbench help states the same in *OpenModelica and FMU workflows*.
 
 ### 10.1 The three R states the GUI must not collapse
 

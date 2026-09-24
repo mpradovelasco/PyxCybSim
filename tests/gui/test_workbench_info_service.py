@@ -391,6 +391,41 @@ def test_help_does_not_overstate_monitor_export_or_pknca_readiness() -> None:
     assert "once the PKNCA package is also installed in R" in r_text
 
 
+def test_help_states_the_input_trajectory_distribution_boundary_truthfully() -> None:
+    """Option A (2026-09-24): table-first and fake-first input trajectories are distributed;
+    the PyxCybSim OpenModelica smoke wrapper is a checkout-only fixture in v1.
+
+    Tied to reality: the wrapper the help names is the registered one, and no package-data
+    pattern ships it, so the help cannot quietly drift from the packaging.
+    """
+
+    import fnmatch
+    import tomllib
+
+    from core.models_mo.om_wrapper_registry import COMBITIMETABLE_SMOKE_WRAPPER_SOURCE
+
+    external = build_help_document(None).topic("external-modelica-fmu").markdown
+    wrapper = COMBITIMETABLE_SMOKE_WRAPPER_SOURCE.as_posix()
+    assert wrapper == "core/models_mo/wrappers/CombiTimeTableSmoke/package.mo"
+    assert f"`{wrapper}`" in external
+    assert "EXTERNAL_INPUT_TRAJECTORIES" in external
+    assert "So input trajectories are supported" in external
+    assert "fake-first workflow" in external
+    assert "not built in" in external and "development test fixture" in external
+    assert "Real OpenModelica runs with a wrapper package **you supply**" in external
+    assert "`package_path`" in external
+
+    root = Path(__file__).resolve().parents[2]
+    package_data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))[
+        "tool"]["setuptools"]["package-data"]
+    shipped = [
+        f"{package.replace('.', '/')}/{pattern}"
+        for package, patterns in package_data.items()
+        for pattern in patterns
+    ]
+    assert not any(fnmatch.fnmatch(wrapper, pattern) for pattern in shipped), shipped
+
+
 def test_help_states_generation_and_project_model_binding_work_on_every_route() -> None:
     """Follow-ups #3 and #4: generation and project-model binding work in every route."""
 

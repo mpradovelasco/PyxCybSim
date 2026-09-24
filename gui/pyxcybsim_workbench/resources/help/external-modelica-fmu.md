@@ -55,6 +55,25 @@ can reach the toolchain it needs. A runner for an external experiment refuses to
 backend and any required dose tables are supplied; the generated notebook has the cells for
 that. See [notebooks and scripts](notebooks-scripts.md).
 
+## Input trajectories (VERSION 1.2 EXTERNAL_INPUT_TRAJECTORIES)
+
+An external `.experimentspec` can declare time-varying inputs in an
+`EXTERNAL_INPUT_TRAJECTORIES` block. What is available depends on how far the experiment
+goes:
+
+| What | Portable and installed Workbench |
+|---|---|
+| Parsing, validation and lowering of the block | available |
+| Turning expressions into input tables, and binding them to the model case | available |
+| Running with a fake or your own injected runner (the fake-first workflow) | available |
+| Real OpenModelica runs through PyxCybSim's own smoke wrapper `core/models_mo/wrappers/CombiTimeTableSmoke/package.mo` | **not built in**: that wrapper is a development test fixture and is not shipped with the portable or installed Workbench; it is available only in a repository checkout |
+| Real OpenModelica runs with a wrapper package **you supply** | possible once OpenModelica itself is installed: declare its `package_path` (absolute, or relative to the project) and run through the generated real-runtime driver, which loads that package. The package must provide the wrapper class that the experiment's `wrapper_spec_id` names |
+
+So input trajectories are supported. The only thing not shipped is the built-in smoke wrapper
+for real OpenModelica runs, so a real run in the portable or installed Workbench needs a
+package you provide. A relative `package_path` is resolved in the experiment's project
+folder, as described in [experiment specifications](experimentspec.md).
+
 ## Further reading
 
 The PyxCybSim book, chapter *External Model Integration with OpenModelica and FMUs*, explains

@@ -914,6 +914,22 @@ content boundary.
 | **FMU binary payloads** | **ships (D4b default)**; fallback to on-demand generation only if O5 obligations cannot be satisfied | same | — |
 | LLM providers, JupyterLab | not shipped | not shipped | out of scope |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md`, toolchain install instructions | ships | ships | — |
+| **PyxCybSim OpenModelica smoke wrapper** `core/models_mo/wrappers/CombiTimeTableSmoke/package.mo` | **not shipped** (not package data): a checkout/developer test fixture in v1 | **not shipped** | — |
+
+**External input trajectories in the first distributed version (decision, 2026-09-24).** The
+author adopted Option A: document the boundary, and change no runtime or package-data content.
+
+| Layer of `VERSION 1.2 EXTERNAL_INPUT_TRAJECTORIES` | D1/D2 |
+|---|---|
+| Declarative/table-first: parsing, validation, lowering/preparation, expression-to-table materialization, binding | distributed |
+| Fake-first / injected-runner execution | distributed |
+| Real OpenModelica execution through the PyxCybSim-owned smoke wrapper | checkout/developer-only in v1 |
+| Real OpenModelica execution with a user-supplied wrapper package, through an explicit absolute or project-relative `package_path` (the generated real-runtime driver loads the declared package) | allowed, subject to the normal external-runtime requirements (D3) |
+
+Input trajectories are therefore **not** unsupported; only the built-in smoke wrapper is
+unshipped. The default runner resolves the registered wrapper under the running distribution,
+where D1/D2 do not carry it. No solver, wrapper-resolution, generated-driver, package-data or
+scientific behaviour changed.
 
 **Runtime detection reuses the existing contract; it does not duplicate it.** The check
 semantics are already defined once, in `tools/agent/preflight_runtime.py`: the `RuntimeCheck`

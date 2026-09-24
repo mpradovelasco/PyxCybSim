@@ -5683,6 +5683,12 @@ The merged tree is identical to the reviewed head. Post-merge validation on `mai
 - `check_notes_lifecycle` → exit 0. `pyxcybsim-workbench --help` → exit 0, and it states the
   marking rule. ruff and `git diff --check` are clean.
 
+**PR #7 — Copilot review.**
+
+| Round | Reviewed | Findings | Outcome |
+|---|---|---|---|
+| 1 | `12dec82` | 3 inline | **All genuine, all reproduced, all fixed.** (1) Exists-then-write was not atomic, so two starting Workbenches could truncate a config. Creation now opens the file exclusively (`x`), and a config written meanwhile is loaded. (2) A symlink or junction at `.pyxcybsim`, or a dangling config link, could redirect the write. Both are refused before any write, and re-checked after `mkdir`. (3) An existing non-directory was reported as missing; it is now "is not a directory". The Phase 2 write-failure test now injects the refusal at the exclusive create rather than at `write_text`, with its intent unchanged. The overview's unlocated "installation save paths / policy documentation" was checked. The help sentence "never marked" overstated the rule: the Phase 2 appearance save still writes to the window root and is deliberately unchanged. The help and §9.6.2 now say "startup never marks". Full sandbox: 2445 passed, 1 skipped (`pytest_sandbox_all_testpaths_183822.log`). |
+
 Out of G4, and assessed separately, before the artifact campaign: whether the input-trajectory
 wrapper `.mo` should ship.
 

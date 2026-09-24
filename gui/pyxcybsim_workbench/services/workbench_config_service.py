@@ -249,28 +249,64 @@ def ensure_workbench_config(
             )
         explicit_directory = explicit_project_root and root.is_dir()
         if not explicit_directory and not _is_project_root_candidate(root):
-            reason = (
-                f"{root} does not exist"
-                if explicit_project_root
-                else f"{root} is not identifiable as a project root (no "
-                ".pyxcybsim/config.json or pyproject.toml there)"
-            )
+            if not explicit_project_root:
+                reason = (
+                    f"{root} is not identifiable as a project root (no "
+                    ".pyxcybsim/config.json or pyproject.toml there)"
+                )
+            elif root.exists():
+                reason = f"{root} is not a directory"
+            else:
+                reason = f"{root} does not exist"
             return WorkbenchConfig(
                 config_path=path,
                 diagnostics=(f"Workbench config not created: {reason}.",),
             )
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(
-                json.dumps(DEFAULT_CONFIG_DATA, indent=2) + "\n",
-                encoding="utf-8",
-            )
-        except OSError as exc:
-            return WorkbenchConfig(
-                config_path=path,
-                diagnostics=(f"Unable to create Workbench config {path}: {exc}",),
-            )
+        refusal = _create_default_config(root, path)
+        if refusal is not None:
+            return WorkbenchConfig(config_path=path, diagnostics=(refusal,))
     return load_workbench_config(project_root)
+
+
+def _linked_config_location(root: Path, path: Path) -> bool:
+    """Whether `.pyxcybsim` or its config is a link (symlink or junction) out of `root`."""
+
+    config_dir = path.parent
+    if config_dir.is_symlink() or path.is_symlink():
+        return True
+    # A Windows junction is not a symlink, but resolves elsewhere.
+    return config_dir.exists() and config_dir.resolve() != root.resolve() / config_dir.name
+
+
+def _create_default_config(root: Path, path: Path) -> str | None:
+    """Create the default config exclusively; return a diagnostic when refused.
+
+    The file is opened in exclusive mode, so a config written meanwhile by
+    another starting Workbench is kept and loaded, never truncated. A link at
+    `.pyxcybsim` or at the config file is refused before anything is written,
+    so the write cannot be redirected out of the chosen folder.
+    """
+
+    if _linked_config_location(root, path):
+        return (
+            f"Workbench config not created: {path.parent} or {path.name} is a link out of "
+            f"{root}; remove the link or create the config yourself."
+        )
+    created = False
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if _linked_config_location(root, path):
+            return f"Workbench config not created: {path.parent} is a link out of {root}."
+        with path.open("x", encoding="utf-8") as handle:
+            created = True
+            handle.write(json.dumps(DEFAULT_CONFIG_DATA, indent=2) + "\n")
+    except FileExistsError:
+        return None  # another starter created it first: keep and load theirs
+    except OSError as exc:
+        if created:
+            path.unlink(missing_ok=True)  # only the file this call created
+        return f"Unable to create Workbench config {path}: {exc}"
+    return None
 
 
 def save_workbench_theme_name(

@@ -493,11 +493,15 @@ Author decision. This refines the frozen decision above; it does not replace it.
   identifiable root.
 - **`--project-root` supplied** (including `.`). That is explicit intent to make the existing
   folder a project, so startup creates `.pyxcybsim/config.json` there if it is absent.
-- In every case:
-  - an existing config is never overwritten;
-  - a missing folder is never created;
+- In every startup case:
+  - an existing config is never overwritten; creation is exclusive (`open(mode="x")`), so a
+    config written by a concurrently starting Workbench is loaded, not truncated;
+  - a missing folder is never created, and an existing non-directory is reported as such;
+  - a link (symlink or junction) at `.pyxcybsim` or at the config is refused before any write;
   - a folder inside the PyxCybSim installation (`is_inside_installation`) is never marked,
     whichever way it was chosen.
+- The explicit save-path creation of §9.6 (saving appearance settings writes the window
+  root's config) is unchanged.
 - Startup remains the single creation trigger: `ensure_workbench_config(..., explicit_project_root=...)`
   from `create_main_window`.
 - Explicitness is carried from the parser. `--project-root` now has no default, and

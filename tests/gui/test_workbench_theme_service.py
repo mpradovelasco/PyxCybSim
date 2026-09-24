@@ -62,11 +62,15 @@ def test_workbench_config_creation_reports_diagnostic_when_write_fails(
     """A refused write must yield defaults plus a diagnostic, never a startup failure."""
 
     (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    real_open = Path.open
 
-    def _raise(*_args: object, **_kwargs: object) -> None:
-        raise OSError("permission denied")
+    def _refuse_exclusive_create(self: Path, mode: str = "r", *args: object, **kwargs: object):
+        # Creation is exclusive (mode "x", follow-up #4 G4 review); refuse exactly that write.
+        if "x" in mode:
+            raise OSError("permission denied")
+        return real_open(self, mode, *args, **kwargs)
 
-    monkeypatch.setattr(Path, "write_text", _raise)
+    monkeypatch.setattr(Path, "open", _refuse_exclusive_create)
 
     config = ensure_workbench_config(tmp_path)
 

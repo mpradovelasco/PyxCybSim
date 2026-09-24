@@ -144,6 +144,74 @@ def test_explicit_missing_folder_is_not_created(launched, tmp_path: Path) -> Non
     assert "does not exist" in config.diagnostics[0]
 
 
+def test_explicit_path_that_is_a_file_is_reported_as_not_a_directory(launched, tmp_path) -> None:
+    """Review round 1: an existing non-directory is not reported as missing."""
+
+    not_a_folder = tmp_path / "notes.txt"
+    not_a_folder.write_text("x", encoding="utf-8")
+
+    _root, config = _startup(launched("--project-root", str(not_a_folder)))
+
+    assert not_a_folder.read_text(encoding="utf-8") == "x"
+    assert "is not a directory" in config.diagnostics[0]
+    assert "does not exist" not in config.diagnostics[0]
+
+
+def test_creation_never_overwrites_a_config_written_concurrently(
+    launched, tmp_path: Path, monkeypatch
+) -> None:
+    """Review round 1: creation is exclusive; a racing starter's config is kept."""
+
+    project = tmp_path / "raced"
+    project.mkdir()
+    config_file = project / CONFIG_RELATIVE_PATH
+    racer = '{"workbench": {"theme": {"name": "dark"}}}\n'
+    real_exists = Path.exists
+
+    def exists_then_race(self: Path, *args, **kwargs) -> bool:
+        # The first look sees no config; another starter writes it right after.
+        result = real_exists(self, *args, **kwargs)
+        if self == config_file and not result and not real_exists(config_file.parent):
+            config_file.parent.mkdir(parents=True)
+            config_file.write_text(racer, encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(Path, "exists", exists_then_race)
+    _root, config = _startup(launched("--project-root", str(project)))
+    monkeypatch.undo()
+
+    assert config_file.read_text(encoding="utf-8") == racer
+    assert config.theme.name == "dark"
+
+
+def _link_dir(link: Path, target: Path) -> None:
+    import subprocess
+    import sys
+
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError:
+        if sys.platform != "win32":
+            raise
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True,
+                       capture_output=True)
+
+
+def test_a_linked_pyxcybsim_folder_is_never_written_through(launched, tmp_path: Path) -> None:
+    """Review round 1: a symlink or junction at .pyxcybsim cannot redirect the write."""
+
+    project = tmp_path / "linked_project"
+    project.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    _link_dir(project / ".pyxcybsim", elsewhere)
+
+    _root, config = _startup(launched("--project-root", str(project)))
+
+    assert list(elsewhere.iterdir()) == []
+    assert "link" in config.diagnostics[0]
+
+
 def test_programmatic_callers_keep_the_guarded_policy(tmp_path: Path) -> None:
     """Only the CLI supplies explicitness; a caller passing a root is not explicit."""
 

@@ -311,11 +311,30 @@ the same layout, so the same applies there. `sitecustomize.py` does two things:
 1. It registers `native/` as a DLL directory.
 2. It applies the product's thread policy, `core/config/runtime_threads.py`.
    - `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS` are
-     set to `1` unless the user set them. A blank value counts as unset; `0` is kept.
-   - The policy runs before NumPy can load OpenBLAS, so the pool is sized once, bounded.
-   - Child processes inherit the result.
-   - The module is loaded by file path from `app/`, so a user folder named `core` cannot shadow
-     it.
+     the controls the repository already recognises. Each is set to `1` unless the user chose a
+     thread count, meaning a positive whole number.
+   - A user's choice must take effect in the library, not merely survive in the environment.
+     So the policy follows each library's own fallback order. OpenBLAS reads
+     `OPENBLAS_NUM_THREADS`, then `GOTO_NUM_THREADS`, then `OMP_NUM_THREADS`; MKL and NumExpr
+     fall back to `OMP_NUM_THREADS`. A library's own control is left unset when the user set one
+     of its fallbacks.
+   - A blank value, `0` or text counts as unset and is replaced by `1`. OpenBLAS reads all of
+     them as "not set" and would start one thread per CPU.
+   - The policy runs before NumPy can load OpenBLAS, and before assimulo, PyFMI or FMPy load the
+     shipped OpenMP runtime (`vcomp140.dll`). Each pool is sized once, bounded.
+   - The module is loaded by file path, so startup runs that one standard-library file and never
+     imports the product's `core` package. The embedded runtime is isolated: the script folder
+     and the cwd are not on `sys.path`, so a user's `sitecustomize.py` cannot replace it.
+   - If the policy cannot be applied, startup prints a plain message and carries on unbounded.
+     `packaging/build_portable.py` refuses an artifact whose built interpreter does not apply it
+     (`check_thread_policy`) and records the result in `BUILD-PROVENANCE.json`.
+
+**Reach.** Every child process inherits the resulting environment, not only interpreters of the
+artifact. That includes spawned multiprocessing and joblib workers (joblib 1.6 keeps the values
+it finds), OpenModelica's `omc` and the compiled simulations (the shipped OMPython starts both
+with a copy of `os.environ`), and external editors and their terminals. `Rscript` is the
+exception: `core/models_r/utils_r_system.build_clean_r_env` deliberately passes only a fixed set
+of system variables, so R keeps its own threading.
 
 Without the policy, the shipped OpenBLAS (conda-forge 0.3.34, `MAX_THREADS=128`) starts one
 thread per logical CPU in every process and commits about 123 MiB per thread at `import numpy`.
@@ -323,9 +342,21 @@ On a 24-thread machine that is about 2970 MiB per process, against 17 MiB with o
 such processes exhausted a clean 4 GB, 24-CPU guest in D2-P0 (2026-09-24).
 
 PyxCybSim parallelises by process, so one BLAS thread per process is the conservative default.
-The developer route is deliberately unchanged. Acceptance step 13 of
-`packaging/clean_host_acceptance.py` proves the default, the memory bound, a spawned worker, and
-that explicit settings are kept.
+The developer route is deliberately unchanged.
+
+**Numerics.** The thread count can change the order of floating-point sums inside multithreaded
+BLAS/LAPACK kernels.
+- Measured on the shipped OpenBLAS: matrix products, `solve` and `expm` on 10×10 and 40×40
+  matrices are bitwise identical with 1 and 24 threads.
+- Large dense problems (n ≥ 200, long dot products) differ in the last bits.
+- PK-scale problems are unaffected. For large dense problems, the distributed route (1 thread)
+  and the developer route (unbounded) may differ at that level.
+
+Acceptance step 13 of `packaging/clean_host_acceptance.py` proves:
+- the default, and the committed-memory bound;
+- a spawned worker, bounded the same way;
+- that a user's choice takes effect in the live OpenBLAS and OpenMP pools: every control set,
+  only `OMP_NUM_THREADS`, and only `GOTO_NUM_THREADS`.
 
 ### 8.3 Installed route (D2) — Windows installer
 

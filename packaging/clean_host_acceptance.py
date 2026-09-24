@@ -38,11 +38,12 @@ Running a real external driver is not part of this check.
 
 Step 13 checks the runtime thread policy (`core/config/runtime_threads.py`,
 applied by the artifact's generated `sitecustomize.py`). A fresh interpreter
-with no thread control set must bound every BLAS/OpenMP pool to one thread
-before NumPy loads, keep its committed memory small, and pass the same bound
-to a spawned worker. With explicit values set, they must be kept unchanged.
-Before this policy, each interpreter committed about 123 MiB per logical CPU
-at `import numpy`, and two of them exhausted a 4 GB guest (D2-P0, 2026-09-24).
+with no thread control set must bound the live OpenBLAS and OpenMP pools to
+one thread, keep its committed memory small, and pass the same bound to a
+spawned worker. A user's thread choice must take effect in those pools: every
+control set, only `OMP_NUM_THREADS`, or only `GOTO_NUM_THREADS`. Before this
+policy, each interpreter committed about 123 MiB per logical CPU at
+`import numpy`, and two of them exhausted a 4 GB guest (D2-P0, 2026-09-24).
 """
 
 from __future__ import annotations
@@ -948,9 +949,10 @@ def s12_project_model_binding(user_project: Path | None) -> str:
 
 
 # Runs in a fresh interpreter. It reads the thread controls before anything
-# imports NumPy (so it sees exactly what startup left), then loads NumPy and
-# reports the live BLAS/OpenMP pools, the process's committed memory, and the
-# same for one spawned multiprocessing worker.
+# imports NumPy (so it sees exactly what startup left), then loads NumPy (the
+# OpenBLAS pool) and assimulo's solvers (the OpenMP runtime the PyFMI closure
+# ships), and reports the live pools, the committed memory right after
+# `import numpy`, and the same for one spawned multiprocessing worker.
 THREAD_PROBE = r'''
 import ctypes
 import ctypes.wintypes as wintypes
@@ -959,7 +961,7 @@ import multiprocessing
 import os
 import sys
 
-CONTROLS = json.loads(sys.argv[1])
+NAMES = json.loads(sys.argv[1])
 
 
 class _Counters(ctypes.Structure):
@@ -981,13 +983,19 @@ def committed_mib():
 
 
 def report():
-    env = {name: os.environ.get(name) for name in CONTROLS}
-    import numpy  # noqa: F401 -- initialises the BLAS pool
+    env = {name: os.environ.get(name) for name in NAMES}
+    import numpy  # noqa: F401 -- initialises the OpenBLAS pool
+    committed = committed_mib()
+    try:
+        import assimulo.solvers  # noqa: F401 -- loads the OpenMP runtime
+        openmp_loader = "assimulo.solvers"
+    except Exception as exc:
+        openmp_loader = f"assimulo.solvers not importable: {type(exc).__name__}: {exc}"
     import threadpoolctl
     pools = [{"api": info.get("internal_api"), "threads": info.get("num_threads"),
               "path": info.get("filepath")} for info in threadpoolctl.threadpool_info()]
-    return {"env": env, "pools": pools, "committed_mib": committed_mib(),
-            "executable": sys.executable}
+    return {"env": env, "pools": pools, "committed_mib": committed,
+            "openmp_loader": openmp_loader, "executable": sys.executable}
 
 
 def worker(_):
@@ -1002,6 +1010,14 @@ if __name__ == "__main__":
     print("THREADS=" + json.dumps(main))
 '''
 
+# The controls the policy must own, written out here rather than read from the
+# policy, so a control silently dropped from the policy fails this step.
+THREAD_CONTROLS_REQUIRED = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
+                            "NUMEXPR_NUM_THREADS")
+# Fallbacks the libraries read, which a user may set instead (OpenBLAS reads
+# GOTO_NUM_THREADS before OMP_NUM_THREADS). Stripped for the default run.
+THREAD_FALLBACK_CONTROLS = ("GOTO_NUM_THREADS",)
+
 # One BLAS thread commits well under this; the unbounded default measured
 # 2970 MiB on a 24-thread machine, for `import numpy` alone.
 THREAD_COMMIT_LIMIT_MIB = 512
@@ -1011,20 +1027,20 @@ def _load_thread_policy(package_root: Path):
     """The product's thread policy, by file path: the module sitecustomize loads."""
     path = package_root / "core" / "config" / "runtime_threads.py"
     spec = importlib.util.spec_from_file_location("_acceptance_runtime_threads", path)
-    if spec is None or spec.loader is None:
+    if spec is None or spec.loader is None or not path.is_file():
         raise AssertionError(f"no thread policy module at {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def _thread_probe(python: str | Path, controls: tuple[str, ...], env: dict[str, str],
+def _thread_probe(python: str | Path, names: tuple[str, ...], env: dict[str, str],
                   scratch: Path) -> dict:
     import json
     import subprocess
     probe = _write_text(scratch / "thread_probe.py", THREAD_PROBE)
     completed = subprocess.run(
-        [str(python), "-B", str(probe), json.dumps(list(controls))],
+        [str(python), "-B", str(probe), json.dumps(list(names))],
         cwd=scratch, env=env, capture_output=True, text=True, timeout=300, check=False,
     )
     if completed.returncode != 0:
@@ -1036,60 +1052,85 @@ def _thread_probe(python: str | Path, controls: tuple[str, ...], env: dict[str, 
     raise AssertionError("thread probe printed no report")
 
 
+def _pools(seen: dict, api: str) -> list[int]:
+    return [pool["threads"] for pool in seen["pools"] if pool["api"] == api]
+
+
+def _expect_pools(label: str, seen: dict, *, openblas: int, openmp: int) -> None:
+    got_blas, got_omp = _pools(seen, "openblas"), _pools(seen, "openmp")
+    if not got_blas:
+        raise AssertionError(f"{label}: no OpenBLAS pool found: {seen['pools']}")
+    if not got_omp:
+        raise AssertionError(f"{label}: no OpenMP pool found ({seen['openmp_loader']}): "
+                             f"{seen['pools']}")
+    if set(got_blas) != {openblas} or set(got_omp) != {openmp}:
+        raise AssertionError(f"{label}: expected OpenBLAS {openblas} / OpenMP {openmp} threads, "
+                             f"got OpenBLAS {got_blas} / OpenMP {got_omp}")
+
+
 def run_thread_policy_checks(*, python: str | Path, package_root: Path,
                              base_env: dict[str, str] | None = None) -> str:
-    """Prove a fresh interpreter bounds its native thread pools, and keeps overrides.
+    """Prove a fresh interpreter bounds its native thread pools, and keeps choices.
 
     Default: with no thread control in the environment, startup must set every
-    one the product recognises to one thread before NumPy loads, every live
-    BLAS/OpenMP pool must have one thread, the committed memory after
-    `import numpy` must stay under THREAD_COMMIT_LIMIT_MIB, and a spawned
-    multiprocessing worker must be bounded the same way. Override: distinct
-    explicit values must reach the process unchanged, and OpenBLAS must honour
-    its own.
+    control the product must own to one thread before NumPy loads; the live
+    OpenBLAS and OpenMP pools must each have one thread; the memory committed
+    by `import numpy` must stay under THREAD_COMMIT_LIMIT_MIB; and a spawned
+    multiprocessing worker must be bounded the same way. Then three user
+    choices, each of which must take effect in the libraries, not merely
+    survive in the environment: distinct values for every control; only
+    OMP_NUM_THREADS, which OpenBLAS falls back to; and only GOTO_NUM_THREADS.
     """
 
     import tempfile
 
     policy = _load_thread_policy(package_root)
-    controls = tuple(policy.THREAD_CONTROLS)
-    if "OPENBLAS_NUM_THREADS" not in controls:
-        raise AssertionError(f"the thread policy does not cover OPENBLAS_NUM_THREADS: {controls}")
+    if set(policy.THREAD_CONTROLS) != set(THREAD_CONTROLS_REQUIRED):
+        raise AssertionError(f"the thread policy owns {policy.THREAD_CONTROLS}, "
+                             f"not {THREAD_CONTROLS_REQUIRED}")
+    names = THREAD_CONTROLS_REQUIRED + THREAD_FALLBACK_CONTROLS
     base = {k: v for k, v in (os.environ if base_env is None else base_env).items()
-            if k not in controls}
+            if k not in names}
     scratch = Path(tempfile.mkdtemp(prefix="pyxcybsim_thread_probe_"))
 
-    default = _thread_probe(python, controls, dict(base), scratch)
-    for label, seen in (("process", default), ("spawned worker", default["worker"])):
-        if seen["env"] != {name: policy.DEFAULT_THREADS for name in controls}:
-            raise AssertionError(f"{label}: startup left the thread controls at {seen['env']}")
-        blas = [pool for pool in seen["pools"] if pool["api"] == "openblas"]
-        if not blas:
-            raise AssertionError(f"{label}: no OpenBLAS pool found: {seen['pools']}")
-        wide = [pool for pool in seen["pools"] if pool["threads"] != 1]
-        if wide:
-            raise AssertionError(f"{label}: unbounded native pools {wide}")
+    def check(label: str, env: dict[str, str], *, want_env: dict, openblas: int,
+              openmp: int) -> dict:
+        report = _thread_probe(python, names, {**base, **env}, scratch)
+        cpus = report["cpus"] or 1
+        for where, seen in (("process", report), ("spawned worker", report["worker"])):
+            if seen["env"] != want_env:
+                raise AssertionError(f"{label}, {where}: thread controls {seen['env']}, "
+                                     f"expected {want_env}")
+            _expect_pools(f"{label}, {where}", seen, openblas=min(openblas, cpus),
+                          openmp=openmp)
+        return report
+
+    unset = {name: None for name in names}
+    default = check("default", {}, openblas=1, openmp=1,
+                    want_env={**unset, **{n: policy.DEFAULT_THREADS
+                                          for n in THREAD_CONTROLS_REQUIRED}})
+    for where, seen in (("process", default), ("spawned worker", default["worker"])):
         committed = seen["committed_mib"]
         if committed is None or committed >= THREAD_COMMIT_LIMIT_MIB:
-            raise AssertionError(f"{label}: {committed} MiB committed after import numpy "
-                                 f"(limit {THREAD_COMMIT_LIMIT_MIB} MiB)")
+            raise AssertionError(f"default, {where}: {committed} MiB committed after "
+                                 f"import numpy (limit {THREAD_COMMIT_LIMIT_MIB} MiB)")
 
-    explicit = {name: str(index + 2) for index, name in enumerate(controls)}
-    override = _thread_probe(python, controls, {**base, **explicit}, scratch)
-    for label, seen in (("process", override), ("spawned worker", override["worker"])):
-        if seen["env"] != explicit:
-            raise AssertionError(f"{label}: explicit settings {explicit} became {seen['env']}")
-        want = min(int(explicit["OPENBLAS_NUM_THREADS"]), override["cpus"] or 1)
-        got = [pool["threads"] for pool in seen["pools"] if pool["api"] == "openblas"]
-        if got != [want] * len(got) or not got:
-            raise AssertionError(f"{label}: OPENBLAS_NUM_THREADS="
-                                 f"{explicit['OPENBLAS_NUM_THREADS']} gave OpenBLAS pools {got}")
+    every = {name: str(index + 2) for index, name in enumerate(THREAD_CONTROLS_REQUIRED)}
+    check("every control set", every, want_env={**unset, **every},
+          openblas=int(every["OPENBLAS_NUM_THREADS"]), openmp=int(every["OMP_NUM_THREADS"]))
+    check("only OMP_NUM_THREADS=3", {"OMP_NUM_THREADS": "3"},
+          want_env={**unset, "OMP_NUM_THREADS": "3"}, openblas=3, openmp=3)
+    report = check("only GOTO_NUM_THREADS=3", {"GOTO_NUM_THREADS": "3"},
+                   want_env={**unset, "GOTO_NUM_THREADS": "3", "OMP_NUM_THREADS": "1",
+                             "MKL_NUM_THREADS": "1", "NUMEXPR_NUM_THREADS": "1"},
+                   openblas=3, openmp=1)
 
-    return (f"{', '.join(controls)} default to {policy.DEFAULT_THREADS} before NumPy loads; "
-            f"OpenBLAS pool 1 thread, {default['committed_mib']} MiB committed after "
-            f"import numpy (limit {THREAD_COMMIT_LIMIT_MIB}), same in a spawned worker; "
-            f"explicit values kept and honoured (OpenBLAS "
-            f"{explicit['OPENBLAS_NUM_THREADS']} threads) on {override['cpus']} logical CPUs")
+    return (f"{', '.join(THREAD_CONTROLS_REQUIRED)} default to {policy.DEFAULT_THREADS} "
+            f"before NumPy loads; OpenBLAS and OpenMP pools 1 thread, "
+            f"{default['committed_mib']} MiB committed after import numpy "
+            f"(limit {THREAD_COMMIT_LIMIT_MIB}), same in a spawned worker; user choices "
+            f"take effect (every control set; only OMP_NUM_THREADS; only GOTO_NUM_THREADS) "
+            f"on {report['cpus']} logical CPUs")
 
 
 def s13_thread_policy() -> str:
@@ -1127,7 +1168,7 @@ def main() -> int:
          lambda: s11_distributed_generation(args.user_project))
     step(12, "A project-generated model binds to the same file on every route",
          lambda: s12_project_model_binding(args.user_project))
-    step(13, "Native thread pools are bounded before NumPy loads; explicit settings are kept",
+    step(13, "Native thread pools are bounded before NumPy loads; a user's choice takes effect",
          s13_thread_policy)
 
     print()

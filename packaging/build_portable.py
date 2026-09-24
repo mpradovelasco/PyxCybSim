@@ -155,8 +155,14 @@ def sitecustomize_source() -> str:
     the lookup relative to the artifact. Second, the product's thread policy
     (`core/config/runtime_threads.py`) is applied, because a BLAS/OpenMP pool
     is sized when NumPy first loads it. The policy module is loaded by file
-    path from the artifact's own app/, not imported as `core.config...`, so a
-    user's folder named `core` next to a script cannot shadow it.
+    path, so startup runs exactly that one standard-library file and never
+    imports the product's `core` package.
+
+    If the policy cannot be applied, startup says so plainly on stderr and the
+    process carries on unbounded; `site`'s own generic message would point at
+    PYTHONVERBOSE, which the isolated embedded runtime ignores. The build
+    refuses an artifact in which the policy does not take effect
+    (`check_thread_policy`).
     """
 
     return (
@@ -164,6 +170,7 @@ def sitecustomize_source() -> str:
         'packaging/build_portable.py)."""\n\n'
         "import importlib.util\n"
         "import os\n"
+        "import sys\n"
         "from pathlib import Path\n\n"
         "_app = Path(__file__).resolve().parent\n"
         "_native = _app.parent / \"native\"\n"
@@ -172,15 +179,49 @@ def sitecustomize_source() -> str:
         "        os.add_dll_directory(str(_native))\n"
         "    except OSError:  # pragma: no cover - defensive\n"
         "        pass\n\n"
-        "# Bounded BLAS/OpenMP thread pools, before anything can import NumPy. An\n"
-        "# explicit user setting is kept (core/config/runtime_threads.py).\n"
-        "_spec = importlib.util.spec_from_file_location(\n"
-        "    \"_pyxcybsim_runtime_threads\", _app / \"core\" / \"config\" / \"runtime_threads.py\"\n"
-        ")\n"
-        "_threads = importlib.util.module_from_spec(_spec)\n"
-        "_spec.loader.exec_module(_threads)\n"
-        "_threads.apply_thread_policy()\n"
+        "# Bounded BLAS/OpenMP thread pools, before anything can import NumPy. A\n"
+        "# user's thread count is kept (core/config/runtime_threads.py).\n"
+        "_policy = _app / \"core\" / \"config\" / \"runtime_threads.py\"\n"
+        "try:\n"
+        "    _spec = importlib.util.spec_from_file_location(\"_pyxcybsim_runtime_threads\", _policy)\n"
+        "    _threads = importlib.util.module_from_spec(_spec)\n"
+        "    _spec.loader.exec_module(_threads)\n"
+        "    _threads.apply_thread_policy()\n"
+        "except Exception as _exc:  # startup must not die, but must not be silent\n"
+        "    sys.stderr.write(\n"
+        "        f\"PyxCybSim: the runtime thread policy was not applied ({_policy}: \"\n"
+        "        f\"{type(_exc).__name__}: {_exc}); BLAS/OpenMP thread pools are unbounded.\\n\"\n"
+        "    )\n"
     )
+
+
+def check_thread_policy(out_dir: Path) -> str:
+    """Run the built interpreter with no thread control set, and require the policy's default.
+
+    The build fails rather than ship an artifact whose startup does not bound
+    its thread pools -- for example if `core/config/runtime_threads.py` did
+    not reach app/.
+    """
+
+    policy_file = out_dir / "app" / "core" / "config" / "runtime_threads.py"
+    if not policy_file.is_file():
+        raise SystemExit(f"[portable] the thread policy {policy_file} is missing from the artifact")
+    names = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
+             "NUMEXPR_NUM_THREADS", "GOTO_NUM_THREADS")
+    env = {k: v for k, v in os.environ.items() if k not in names}
+    completed = subprocess.run(
+        [str(out_dir / "python" / "python.exe"), "-c",
+         "import json, os; print(json.dumps({n: os.environ.get(n) for n in "
+         f"{list(names[:4])!r}}}))"],
+        env=env, capture_output=True, text=True, timeout=120, check=False,
+    )
+    expected = {name: "1" for name in names[:4]}
+    seen = json.loads(completed.stdout.strip() or "null") if completed.returncode == 0 else None
+    if seen != expected or completed.stderr.strip():
+        raise SystemExit(f"[portable] the built runtime does not apply the thread policy: "
+                         f"exit {completed.returncode}, controls {seen}, "
+                         f"stderr {completed.stderr.strip()!r}")
+    return "thread policy applied at startup: " + ", ".join(f"{k}=1" for k in expected)
 
 
 def fetch_runtime(cache: Path) -> tuple[Path, str]:
@@ -464,6 +505,11 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
     print("[portable] vendoring pip as a shipped distribution utility")
     pip_provenance = vendor_pip(cache, app_dir)
 
+    # Everything startup needs is now in place: prove the built interpreter
+    # bounds its native thread pools before this tree can become an artifact.
+    thread_policy = check_thread_policy(out_dir)
+    print(f"[portable] {thread_policy}")
+
     for name in SHIPPED_DOCS:
         source = repo_root / name
         if source.is_file():
@@ -498,6 +544,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
         },
         "shipped_bridges": list(BRIDGES),
         "shipped_pip": pip_provenance,
+        "runtime_thread_policy": thread_policy,
         "conda_forge_vendored": {
             "role": "build-time binary source only; Conda is not a runtime prerequisite",
             "source_prefix": str(conda_prefix),

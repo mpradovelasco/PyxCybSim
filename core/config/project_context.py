@@ -18,6 +18,12 @@ from core.config import paths as _paths
 PROJECT_CONFIG_MARKER = Path(".pyxcybsim") / "config.json"
 PROJECT_MARKERS = (PROJECT_CONFIG_MARKER, Path("pyproject.toml"))
 
+#: Why a specification can have no project context, for diagnostics.
+NO_PROJECT_REASON = (
+    "it was not read from a file, its source name is not an existing file, or its "
+    "project would be inside the PyxCybSim installation"
+)
+
 
 class ProjectContextError(ValueError):
     """Raised when a declared relative path has no project to resolve against."""
@@ -153,9 +159,9 @@ def resolve_declared_path(
     if base is None:
         raise ProjectContextError(
             f"Relative {what} {str(value)!r} cannot be resolved: the experiment "
-            "specification has no source file, so it has no project, and the "
-            "PyxCybSim installation is never used as one. Declare an absolute path "
-            "or run the specification from its file."
+            f"specification has no project ({NO_PROJECT_REASON}), and the PyxCybSim "
+            "installation is never used as one. Declare an absolute path or run the "
+            "specification from its file in a project outside the installation."
         )
     return (base / path).resolve()
 
@@ -169,13 +175,14 @@ def project_base(context: ProjectContext | None, *, what: str) -> Path:
     if base is None:
         raise ProjectContextError(
             f"The default {what} cannot be chosen: the experiment specification has "
-            "no source file, so it has no project, and the PyxCybSim installation is "
+            f"no project ({NO_PROJECT_REASON}), and the PyxCybSim installation is "
             "never used as one."
         )
     return base
 
 
 __all__ = [
+    "NO_PROJECT_REASON",
     "PROJECT_CONFIG_MARKER",
     "PROJECT_MARKERS",
     "ProjectContext",

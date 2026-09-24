@@ -29,7 +29,11 @@ from types import ModuleType
 from typing import Any
 
 from core.config import paths as _paths
-from core.config.project_context import ProjectContext, project_context_for_spec
+from core.config.project_context import (
+    NO_PROJECT_REASON,
+    ProjectContext,
+    project_context_for_spec,
+)
 
 from .diagnostics import ExperimentSpecError
 from .ir import ExperimentSpec
@@ -144,6 +148,17 @@ def resolve_model_module(
             return _import_declared(declared_module, context)
         if importable.error is not None:
             raise _import_failed(declared_module, importable.error)
+        if importable.found and importable.origin is None:
+            # A built-in, frozen or namespace module is importable too; a
+            # project file must not replace it silently either.
+            raise ModelResolutionError(
+                f"Model module {declared_module!r} is ambiguous: the project file "
+                f"{project_file} would replace an importable module that has no file "
+                "(built-in, frozen or namespace package). Rename the MODEL in the "
+                "project .modelspec, or remove the project copy.",
+                failure=ModelResolutionFailure.AMBIGUOUS,
+                declared_module=declared_module,
+            )
         return ResolvedModelModule(
             module=_load_project_module(project_file),
             resolution=ModelResolution(
@@ -287,9 +302,8 @@ def _missing_message(
     not_importable = "it is not an importable module" + (f" ({reason})" if reason else "")
     if context is None:
         where = (
-            "the specification has no project context (it has no source file, or its "
-            "project would be inside the PyxCybSim installation), so no project file "
-            "was searched"
+            f"the specification has no project context ({NO_PROJECT_REASON}), so no "
+            "project file was searched"
         )
     else:
         where = (

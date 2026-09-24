@@ -319,6 +319,18 @@ def test_project_file_colliding_with_any_importable_module_is_rejected(
     assert str((library / "labmodels_f4" / "depot.py").resolve()) in str(caught.value)
 
 
+def test_project_file_colliding_with_a_module_without_a_file_is_rejected(tmp_path: Path) -> None:
+    """Review round 7: a built-in, frozen or namespace module is importable too."""
+
+    project = _make_project(tmp_path / "proj")
+    _write_model(project / "sys.py", clearance=1.0)
+    context = project_context_for_source(_write_spec(project, "sys"))
+    with pytest.raises(ModelResolutionError) as caught:
+        resolve_model_module("sys", context=context)
+    assert caught.value.failure is ModelResolutionFailure.AMBIGUOUS
+    assert "has no file" in str(caught.value)
+
+
 def test_shipped_model_hidden_on_the_import_path_is_rejected(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

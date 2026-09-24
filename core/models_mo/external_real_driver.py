@@ -14,6 +14,7 @@ from core.config.project_context import (
     ProjectContextError,
     project_base,
     project_context_for_source,
+    project_context_for_spec,
     resolve_declared_path,
 )
 from core.models_mo.config import cybsim_package_for_project
@@ -101,8 +102,9 @@ def run_real_from_scaffold(
 def _scaffold_context(scaffold: Any, spec: Any) -> ProjectContext | None:
     """Owning project of the scaffold's specification, from its source path."""
 
-    source = getattr(spec, "source_name", None) or getattr(scaffold, "SPEC_PATH", None)
-    return project_context_for_source(source)
+    return project_context_for_spec(spec) or project_context_for_source(
+        getattr(scaffold, "SPEC_PATH", None)
+    )
 
 
 def _run_real_om_from_scaffold(

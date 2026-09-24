@@ -428,6 +428,27 @@ def test_project_context_is_the_nearest_marked_ancestor_and_ignores_cwd(
     assert first == second == ProjectContext(project.resolve(), spec.resolve(), ".pyxcybsim/config.json")
 
 
+def test_a_spec_parsed_by_relative_path_keeps_its_project_after_cwd_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review round 4: the project is fixed when the file is read, not when it is used."""
+
+    project = _make_project(tmp_path / "proj")
+    model_file = _write_model(project / "models" / "models_py" / "proj_depot.py", clearance=7.5)
+    _write_spec(project, "models.models_py.proj_depot")
+    monkeypatch.chdir(project)
+    spec = parse_experiment_spec_file(Path("experiments") / "case.experimentspec")
+    assert spec.source_name == str(Path("experiments") / "case.experimentspec")  # unchanged
+
+    monkeypatch.chdir(tmp_path)
+    resolved = resolve_experiment_model_module(spec)
+    assert resolved.resolution.kind is ModelResolutionKind.PROJECT
+    assert resolved.resolution.path == str(model_file.resolve())
+    assert lower_experiment_spec(spec).provenance["model_resolution"]["path"] == str(
+        model_file.resolve()
+    )
+
+
 def test_unmarked_folder_is_its_own_project() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         folder = Path(scratch).resolve() / "plain"

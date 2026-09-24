@@ -874,6 +874,10 @@ class ExperimentSpec:
     covariates: tuple[CovariateDecl, ...] = ()
     population: PopulationDecl | None = None
     external: ExternalExperimentDecl | None = None
+    #: Absolute path of the file this declaration was read from, fixed when it
+    #: was read (``source_name`` keeps the path exactly as given). ``None`` for
+    #: text parsed without a file.
+    source_path: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "regimens", tuple(self.regimens))

@@ -29,7 +29,7 @@ from types import ModuleType
 from typing import Any
 
 from core.config import paths as _paths
-from core.config.project_context import ProjectContext, project_context_for_source
+from core.config.project_context import ProjectContext, project_context_for_spec
 
 from .diagnostics import ExperimentSpecError
 from .ir import ExperimentSpec
@@ -97,7 +97,7 @@ def resolve_experiment_model_module(spec: ExperimentSpec) -> ResolvedModelModule
         raise ExperimentSpecError("The experiment specification declares no MODEL.")
     return resolve_model_module(
         spec.model.module,
-        context=project_context_for_source(spec.source_name),
+        context=project_context_for_spec(spec),
     )
 
 

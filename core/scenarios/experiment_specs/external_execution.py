@@ -17,7 +17,7 @@ from typing import Any, Literal
 import pandas as pd
 
 from core.config.paths import distribution_root
-from core.config.project_context import project_context_for_source, resolve_declared_path
+from core.config.project_context import project_context_for_spec, resolve_declared_path
 from core.models_mo.config import cybsim_package_for_project
 from core.models_mo.external_adapter import ExternalSimulationOutcome, ExternalVariableRef
 from core.models_mo.external_dataset_bridge import (
@@ -714,7 +714,7 @@ def _run_single_external(
 
 
 def _project_fmu_runner(lowered: LoweredExternalExperiment) -> FMURunner:
-    context = project_context_for_source(lowered.spec.source_name)
+    context = project_context_for_spec(lowered.spec)
 
     def _runner(fmu_path: str | Path, **kwargs: Any) -> ExternalSimulationOutcome:
         return run_fmu_external(
@@ -731,7 +731,7 @@ def _project_om_runner(
 ) -> OMRunner:
     """Default OM runner; ``registered_wrapper`` comes only from an input-trajectory binding."""
 
-    context = project_context_for_source(lowered.spec.source_name)
+    context = project_context_for_spec(lowered.spec)
 
     def _runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
         working_directory = request.working_directory
@@ -856,7 +856,7 @@ def _external_input_output_root(
         return (
             resolve_declared_path(
                 lowered.runtime.working_directory,
-                context=project_context_for_source(lowered.spec.source_name),
+                context=project_context_for_spec(lowered.spec),
                 what="EXTERNAL_RUNTIME working_directory",
             )
             / "external_input_trajectories"

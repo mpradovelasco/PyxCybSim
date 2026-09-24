@@ -109,6 +109,18 @@ def project_context_for_source(source: str | Path | None) -> ProjectContext | No
     return ProjectContext(root=root, source_path=source_path, marker=marker)
 
 
+def project_context_for_spec(spec: object) -> ProjectContext | None:
+    """Derive the owning project of a parsed specification.
+
+    The absolute ``source_path`` recorded when the file was read wins, so a
+    specification read through a relative path keeps its project when the
+    working directory changes later; ``source_name`` is the fallback.
+    """
+
+    source = getattr(spec, "source_path", None) or getattr(spec, "source_name", None)
+    return project_context_for_source(source)
+
+
 def fallback_project_root() -> Path | None:
     """Base for declared relative paths of a source-less specification.
 
@@ -173,6 +185,7 @@ __all__ = [
     "owning_project_root",
     "project_base",
     "project_context_for_source",
+    "project_context_for_spec",
     "project_marker",
     "resolve_declared_path",
 ]

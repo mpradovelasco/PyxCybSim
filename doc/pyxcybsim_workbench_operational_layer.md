@@ -311,15 +311,22 @@ the same layout, so the same applies there. `sitecustomize.py` does two things:
 1. It registers `native/` as a DLL directory.
 2. It applies the product's thread policy, `core/config/runtime_threads.py`.
    - `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS` are
-     the controls the repository already recognises. Each is set to `1` unless the user chose a
-     thread count, meaning a positive whole number.
+     the controls the repository already recognises. All four are **always set**. A control the
+     user set to a thread count keeps its value.
+   - A thread count is read as OpenBLAS reads it (`atoi`): a leading positive ASCII whole
+     number. `4`, `+4` and `4,1` all mean 4. A blank value, `0`, a negative number, or text
+     without a leading number counts as unset; OpenBLAS reads each as "not set" and would start
+     one thread per CPU.
    - A user's choice must take effect in the library, not merely survive in the environment.
-     So the policy follows each library's own fallback order. OpenBLAS reads
-     `OPENBLAS_NUM_THREADS`, then `GOTO_NUM_THREADS`, then `OMP_NUM_THREADS`; MKL and NumExpr
-     fall back to `OMP_NUM_THREADS`. A library's own control is left unset when the user set one
-     of its fallbacks.
-   - A blank value, `0` or text counts as unset and is replaced by `1`. OpenBLAS reads all of
-     them as "not set" and would start one thread per CPU.
+     So a control without a count gets the count its library would have taken from a fallback
+     the user set, in the library's own order: OpenBLAS reads `OPENBLAS_NUM_THREADS`, then
+     `GOTO_NUM_THREADS`, then `OMP_NUM_THREADS`; MKL and NumExpr fall back to `OMP_NUM_THREADS`.
+     Otherwise the control gets `1`.
+   - A control is never left unset. joblib fills every thread variable it finds unset in its
+     workers with `cpu_count() // n_jobs`, and OpenBLAS reads its own variable first. With
+     `OMP_NUM_THREADS=1` alone (the Simulation Manager guidance), an unset
+     `OPENBLAS_NUM_THREADS` gave a joblib worker a 12-thread pool and 1438 MiB committed on a
+     24-thread host. That was measured during the fix review.
    - The policy runs before NumPy can load OpenBLAS, and before assimulo, PyFMI or FMPy load the
      shipped OpenMP runtime (`vcomp140.dll`). Each pool is sized once, bounded.
    - The module is loaded by file path, so startup runs that one standard-library file and never
@@ -330,11 +337,16 @@ the same layout, so the same applies there. `sitecustomize.py` does two things:
      (`check_thread_policy`) and records the result in `BUILD-PROVENANCE.json`.
 
 **Reach.** Every child process inherits the resulting environment, not only interpreters of the
-artifact. That includes spawned multiprocessing and joblib workers (joblib 1.6 keeps the values
-it finds), OpenModelica's `omc` and the compiled simulations (the shipped OMPython starts both
-with a copy of `os.environ`), and external editors and their terminals. `Rscript` is the
-exception: `core/models_r/utils_r_system.build_clean_r_env` deliberately passes only a fixed set
-of system variables, so R keeps its own threading.
+artifact. That includes:
+- spawned multiprocessing and joblib workers. joblib 1.6 keeps the values it finds set; it fills
+  only unset ones.
+- OpenModelica's `omc` and the compiled simulations. The shipped OMPython starts both with a copy
+  of `os.environ`.
+- external editors and their terminals.
+- R reached through rpy2 in the same process, and the R detection probes.
+
+The exception is an `Rscript` launched through `core/models_r/utils_r_system.build_clean_r_env`.
+It deliberately passes only a fixed set of system variables, so that R keeps its own threading.
 
 Without the policy, the shipped OpenBLAS (conda-forge 0.3.34, `MAX_THREADS=128`) starts one
 thread per logical CPU in every process and commits about 123 MiB per thread at `import numpy`.
@@ -354,9 +366,10 @@ BLAS/LAPACK kernels.
 
 Acceptance step 13 of `packaging/clean_host_acceptance.py` proves:
 - the default, and the committed-memory bound;
-- a spawned worker, bounded the same way;
-- that a user's choice takes effect in the live OpenBLAS and OpenMP pools: every control set,
-  only `OMP_NUM_THREADS`, and only `GOTO_NUM_THREADS`.
+- a spawned worker and two joblib workers, bounded the same way;
+- that a user's setting takes effect in the live OpenBLAS and OpenMP pools of every worker:
+  every control set, only `OMP_NUM_THREADS`, only `GOTO_NUM_THREADS`, and the Simulation Manager
+  guidance.
 
 ### 8.3 Installed route (D2) — Windows installer
 

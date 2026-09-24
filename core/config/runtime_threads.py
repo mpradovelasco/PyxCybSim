@@ -11,15 +11,21 @@ with one thread. Two such processes exhausted the commit limit of a clean
 4 GB, 24-CPU Windows guest during D2-P0 (2026-09-24), and OpenBLAS aborted the
 second.
 
-:func:`apply_thread_policy` bounds each recognised thread control to one
-thread unless the user has chosen a thread count. A pool is sized once, when
-its library initialises, so the policy must run before NumPy (and with it
-OpenBLAS) is first imported. The distributed runtime calls it from its
-generated ``sitecustomize.py`` (``packaging/build_portable.py``), which every
-D1/D2 interpreter imports at startup, before any product or user code: the
-Workbench, generated runners and notebooks run with that interpreter,
+:func:`apply_thread_policy` sets every recognised thread control: to the
+user's own thread count where there is one, to the count the library would
+have inherited from a fallback the user set, and to one thread otherwise. A
+pool is sized once, when its library initialises, so the policy must run before
+NumPy (and with it OpenBLAS) is first imported. The distributed runtime calls it
+from its generated ``sitecustomize.py`` (``packaging/build_portable.py``),
+which every D1/D2 interpreter imports at startup, before any product or user
+code: the Workbench, generated runners and notebooks run with that interpreter,
 ``python -m pip``, and spawned multiprocessing or joblib workers. Every child
 process inherits the resulting environment.
+
+Every control is always set, never left for a library to resolve. joblib fills
+any thread variable it finds unset in its workers with ``cpu_count() //
+n_jobs``, and OpenBLAS reads ``OPENBLAS_NUM_THREADS`` before its fallbacks, so an
+unset control would reopen the unbounded pool in every joblib worker.
 
 This module is loaded at interpreter startup, so it imports nothing beyond the
 standard library.
@@ -28,6 +34,7 @@ standard library.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import MutableMapping
 
 #: The thread controls PyxCybSim already recognises: the Simulation Manager
@@ -44,9 +51,9 @@ DEFAULT_THREADS = "1"
 #: Where each library looks when its own control is not a thread count, in the
 #: libraries' own order. OpenBLAS reads OPENBLAS_NUM_THREADS, then
 #: GOTO_NUM_THREADS, then OMP_NUM_THREADS; MKL and NumExpr fall back to
-#: OMP_NUM_THREADS. Defaulting a library's own control while the user has set
-#: one of its fallbacks would silently override the user's choice, so the
-#: library is left to read that fallback instead.
+#: OMP_NUM_THREADS. When the user chose one of these fallbacks, the library's own
+#: control is set to that count, so the choice takes effect exactly as the
+#: library would have applied it.
 FALLBACKS: dict[str, tuple[str, ...]] = {
     "OPENBLAS_NUM_THREADS": ("GOTO_NUM_THREADS", "OMP_NUM_THREADS"),
     "MKL_NUM_THREADS": ("OMP_NUM_THREADS",),
@@ -54,41 +61,58 @@ FALLBACKS: dict[str, tuple[str, ...]] = {
     "OMP_NUM_THREADS": (),
 }
 
+# OpenBLAS parses these variables with atoi(): optional leading whitespace and
+# sign, then decimal digits, and anything after them is ignored ("4,1" reads as
+# 4). ASCII digits only -- str.isdigit() also accepts characters int() rejects.
+_LEADING_COUNT = re.compile(r"\s*\+?([0-9]+)")
 
-def is_thread_count(value: str | None) -> bool:
-    """True when ``value`` is a positive whole number, the only setting the
-    libraries honour as a thread count.
 
-    OpenBLAS reads a blank value, ``0`` or text as "not set" and falls back to
-    one thread per logical CPU (measured), so such a value is not a choice the
-    policy can keep: it would keep the unbounded pool.
+def thread_count(value: str | None) -> int | None:
+    """The thread count ``value`` asks for, read as OpenBLAS reads it, or None.
+
+    A value is a thread count when it starts with a positive whole number:
+    ``"4"``, ``" 4 "``, ``"+4"`` and ``"4,1"`` (OpenMP nesting syntax) all ask for
+    4. A blank value, ``0``, a negative number, or text that does not start with a
+    number is not a count: OpenBLAS reads each as "not set" and falls back to one
+    thread per logical CPU (measured for a blank value and ``0``).
     """
 
-    text = (value or "").strip()
-    return text.isdigit() and int(text) > 0
+    match = _LEADING_COUNT.match(value or "")
+    if match is None:
+        return None
+    count = int(match.group(1))
+    return count if count > 0 else None
+
+
+def is_thread_count(value: str | None) -> bool:
+    """True when ``value`` asks for a positive thread count (see :func:`thread_count`)."""
+
+    return thread_count(value) is not None
 
 
 def apply_thread_policy(environ: MutableMapping[str, str] | None = None) -> dict[str, str]:
-    """Bound every recognised thread control to one thread; never override the user.
+    """Set every recognised thread control; never override the user's choice.
 
-    A control the user set to a thread count is left exactly as it is, and so
-    is a library whose fallback control the user set (see :data:`FALLBACKS`),
-    so the user's choice takes effect in the library. Every other recognised
-    control -- unset, blank, ``0`` or text -- is set to one thread. Returns the
-    controls this call set, so a caller can report them.
+    A control the user set to a thread count is left exactly as it is. A
+    control without one is set to the count its library would have taken from
+    a fallback the user set (see :data:`FALLBACKS`), and to one thread when
+    there is none. Decisions are made from the user's settings before this call
+    changes anything. Returns the controls this call set, so a caller can report
+    them.
     """
 
     env = os.environ if environ is None else environ
-    # Decide from what the user set, before this call changes anything, so a
-    # default written for one control is never mistaken for a user's fallback.
-    chosen = {name for name in {*THREAD_CONTROLS, *(f for fs in FALLBACKS.values() for f in fs)}
-              if is_thread_count(env.get(name))}
+    names = {*THREAD_CONTROLS, *(name for chain in FALLBACKS.values() for name in chain)}
+    chosen = {name: thread_count(env.get(name)) for name in names}
     applied: dict[str, str] = {}
     for name in THREAD_CONTROLS:
-        if name in chosen or chosen.intersection(FALLBACKS[name]):
+        if chosen[name] is not None:
             continue
-        env[name] = DEFAULT_THREADS
-        applied[name] = DEFAULT_THREADS
+        inherited = next((chosen[fallback] for fallback in FALLBACKS[name]
+                          if chosen[fallback] is not None), None)
+        value = str(inherited) if inherited is not None else DEFAULT_THREADS
+        env[name] = value
+        applied[name] = value
     return applied
 
 
@@ -98,4 +122,5 @@ __all__ = [
     "THREAD_CONTROLS",
     "apply_thread_policy",
     "is_thread_count",
+    "thread_count",
 ]

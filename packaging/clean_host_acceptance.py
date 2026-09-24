@@ -40,8 +40,9 @@ Step 13 checks the runtime thread policy (`core/config/runtime_threads.py`,
 applied by the artifact's generated `sitecustomize.py`). A fresh interpreter
 with no thread control set must bound the live OpenBLAS and OpenMP pools to
 one thread, keep its committed memory small, and pass the same bound to a
-spawned worker. A user's thread choice must take effect in those pools: every
-control set, only `OMP_NUM_THREADS`, or only `GOTO_NUM_THREADS`. Before this
+spawned worker and to joblib workers. A user's thread setting must take effect
+in those pools, in every worker: every control set, only `OMP_NUM_THREADS`,
+only `GOTO_NUM_THREADS`, or the Simulation Manager guidance. Before this
 policy, each interpreter committed about 123 MiB per logical CPU at
 `import numpy`, and two of them exhausted a 4 GB guest (D2-P0, 2026-09-24).
 """
@@ -954,8 +955,6 @@ def s12_project_model_binding(user_project: Path | None) -> str:
 # ships), and reports the live pools, the committed memory right after
 # `import numpy`, and the same for one spawned multiprocessing worker.
 THREAD_PROBE = r'''
-import ctypes
-import ctypes.wintypes as wintypes
 import json
 import multiprocessing
 import os
@@ -964,15 +963,19 @@ import sys
 NAMES = json.loads(sys.argv[1])
 
 
-class _Counters(ctypes.Structure):
-    _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
-        (name, ctypes.c_size_t) for name in (
-            "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
-            "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage",
-            "PagefileUsage", "PeakPagefileUsage")]
-
-
 def committed_mib():
+    # Self-contained on purpose: joblib pickles this function by value for its
+    # workers, and a module-level ctypes class cannot be pickled.
+    import ctypes
+    import ctypes.wintypes as wintypes
+
+    class _Counters(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+            (name, ctypes.c_size_t) for name in (
+                "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+                "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage",
+                "PagefileUsage", "PeakPagefileUsage")]
+
     counters = _Counters()
     counters.cb = ctypes.sizeof(_Counters)
     handle = ctypes.c_void_p(-1)  # GetCurrentProcess()
@@ -1006,6 +1009,10 @@ if __name__ == "__main__":
     main = report()
     with multiprocessing.get_context("spawn").Pool(1) as pool:
         main["worker"] = pool.map(worker, [0])[0]
+    # joblib (loky), the route the Simulation Manager uses, fills any thread
+    # variable it finds unset in its workers with cpu_count() // n_jobs.
+    import joblib
+    main["joblib"] = joblib.Parallel(n_jobs=2)(joblib.delayed(worker)(i) for i in range(2))
     main["cpus"] = os.cpu_count()
     print("THREADS=" + json.dumps(main))
 '''
@@ -1076,10 +1083,13 @@ def run_thread_policy_checks(*, python: str | Path, package_root: Path,
     control the product must own to one thread before NumPy loads; the live
     OpenBLAS and OpenMP pools must each have one thread; the memory committed
     by `import numpy` must stay under THREAD_COMMIT_LIMIT_MIB; and a spawned
-    multiprocessing worker must be bounded the same way. Then three user
-    choices, each of which must take effect in the libraries, not merely
-    survive in the environment: distinct values for every control; only
-    OMP_NUM_THREADS, which OpenBLAS falls back to; and only GOTO_NUM_THREADS.
+    multiprocessing worker and two joblib workers must be bounded the same way.
+    joblib fills any thread variable it finds unset with cpu_count() // n_jobs,
+    so every control must arrive set. Then four user settings, each of which
+    must take effect in the libraries, in every worker, not merely survive in
+    the environment: distinct values for every control; only OMP_NUM_THREADS,
+    which OpenBLAS falls back to; only GOTO_NUM_THREADS; and the Simulation
+    Manager guidance (MKL, OMP and NUMEXPR at 1, OpenBLAS not named).
     """
 
     import tempfile
@@ -1093,11 +1103,15 @@ def run_thread_policy_checks(*, python: str | Path, package_root: Path,
             if k not in names}
     scratch = Path(tempfile.mkdtemp(prefix="pyxcybsim_thread_probe_"))
 
+    def processes(report: dict) -> list[tuple[str, dict]]:
+        return ([("process", report), ("spawned worker", report["worker"])]
+                + [(f"joblib worker {i}", seen) for i, seen in enumerate(report["joblib"])])
+
     def check(label: str, env: dict[str, str], *, want_env: dict, openblas: int,
               openmp: int) -> dict:
         report = _thread_probe(python, names, {**base, **env}, scratch)
         cpus = report["cpus"] or 1
-        for where, seen in (("process", report), ("spawned worker", report["worker"])):
+        for where, seen in processes(report):
             if seen["env"] != want_env:
                 raise AssertionError(f"{label}, {where}: thread controls {seen['env']}, "
                                      f"expected {want_env}")
@@ -1106,10 +1120,9 @@ def run_thread_policy_checks(*, python: str | Path, package_root: Path,
         return report
 
     unset = {name: None for name in names}
-    default = check("default", {}, openblas=1, openmp=1,
-                    want_env={**unset, **{n: policy.DEFAULT_THREADS
-                                          for n in THREAD_CONTROLS_REQUIRED}})
-    for where, seen in (("process", default), ("spawned worker", default["worker"])):
+    ones = {name: policy.DEFAULT_THREADS for name in THREAD_CONTROLS_REQUIRED}
+    default = check("default", {}, openblas=1, openmp=1, want_env={**unset, **ones})
+    for where, seen in processes(default):
         committed = seen["committed_mib"]
         if committed is None or committed >= THREAD_COMMIT_LIMIT_MIB:
             raise AssertionError(f"default, {where}: {committed} MiB committed after "
@@ -1119,18 +1132,22 @@ def run_thread_policy_checks(*, python: str | Path, package_root: Path,
     check("every control set", every, want_env={**unset, **every},
           openblas=int(every["OPENBLAS_NUM_THREADS"]), openmp=int(every["OMP_NUM_THREADS"]))
     check("only OMP_NUM_THREADS=3", {"OMP_NUM_THREADS": "3"},
-          want_env={**unset, "OMP_NUM_THREADS": "3"}, openblas=3, openmp=3)
-    report = check("only GOTO_NUM_THREADS=3", {"GOTO_NUM_THREADS": "3"},
-                   want_env={**unset, "GOTO_NUM_THREADS": "3", "OMP_NUM_THREADS": "1",
-                             "MKL_NUM_THREADS": "1", "NUMEXPR_NUM_THREADS": "1"},
-                   openblas=3, openmp=1)
+          want_env={**unset, **{name: "3" for name in THREAD_CONTROLS_REQUIRED}},
+          openblas=3, openmp=3)
+    check("only GOTO_NUM_THREADS=3", {"GOTO_NUM_THREADS": "3"},
+          want_env={**unset, **ones, "GOTO_NUM_THREADS": "3", "OPENBLAS_NUM_THREADS": "3"},
+          openblas=3, openmp=1)
+    guidance = {"MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "NUMEXPR_NUM_THREADS": "1"}
+    report = check("Simulation Manager guidance", guidance, want_env={**unset, **ones},
+                   openblas=1, openmp=1)
 
     return (f"{', '.join(THREAD_CONTROLS_REQUIRED)} default to {policy.DEFAULT_THREADS} "
             f"before NumPy loads; OpenBLAS and OpenMP pools 1 thread, "
             f"{default['committed_mib']} MiB committed after import numpy "
-            f"(limit {THREAD_COMMIT_LIMIT_MIB}), same in a spawned worker; user choices "
-            f"take effect (every control set; only OMP_NUM_THREADS; only GOTO_NUM_THREADS) "
-            f"on {report['cpus']} logical CPUs")
+            f"(limit {THREAD_COMMIT_LIMIT_MIB}), same in a spawned worker and two joblib "
+            f"workers; user settings take effect in every worker (every control set; only "
+            f"OMP_NUM_THREADS; only GOTO_NUM_THREADS; the Simulation Manager guidance) on "
+            f"{report['cpus']} logical CPUs")
 
 
 def s13_thread_policy() -> str:

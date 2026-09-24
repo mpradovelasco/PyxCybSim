@@ -64,12 +64,15 @@ def test_the_recognised_thread_controls_are_covered() -> None:
 
 
 @pytest.mark.parametrize(("value", "expected"), [
-    ("1", True), ("8", True), (" 4 ", True),
-    (None, False), ("", False), (" ", False), ("0", False), ("-2", False), ("abc", False),
-    ("2.5", False),
+    # Read as OpenBLAS reads it (atoi): a leading positive whole number.
+    ("1", 1), ("8", 8), (" 4 ", 4), ("+4", 4), ("4,1", 4), ("2.5", 2), ("007", 7),
+    (None, None), ("", None), (" ", None), ("0", None), ("-2", None), ("abc", None),
+    # ASCII digits only: these pass str.isdigit() but are not counts.
+    ("²", None), ("４", None),
 ])
-def test_only_a_positive_whole_number_is_a_thread_count(value, expected) -> None:
-    assert runtime_threads.is_thread_count(value) is expected
+def test_a_thread_count_is_a_leading_positive_whole_number(value, expected) -> None:
+    assert runtime_threads.thread_count(value) == expected
+    assert runtime_threads.is_thread_count(value) is (expected is not None)
 
 
 def test_every_unset_control_defaults_to_one_thread() -> None:
@@ -92,23 +95,71 @@ def test_a_users_thread_count_is_never_overwritten(name: str) -> None:
     assert name not in applied
 
 
-def test_a_users_omp_setting_is_left_to_the_libraries_that_fall_back_to_it() -> None:
+def test_a_users_omp_setting_reaches_the_libraries_that_fall_back_to_it() -> None:
     env = {"OMP_NUM_THREADS": "3"}
 
     applied = runtime_threads.apply_thread_policy(env)
 
-    # OpenBLAS, MKL and NumExpr read OMP_NUM_THREADS when their own control is unset.
-    assert applied == {}
-    assert env == {"OMP_NUM_THREADS": "3"}
+    # OpenBLAS, MKL and NumExpr would read OMP_NUM_THREADS; their own controls are
+    # set to that count rather than left unset, because joblib fills unset thread
+    # variables in its workers with cpu_count() // n_jobs.
+    assert applied == {"OPENBLAS_NUM_THREADS": "3", "MKL_NUM_THREADS": "3",
+                       "NUMEXPR_NUM_THREADS": "3"}
+    assert env == {name: "3" for name in CONTROLS}
 
 
-def test_a_users_goto_setting_is_left_to_openblas() -> None:
+def test_a_users_goto_setting_reaches_openblas() -> None:
     env = {"GOTO_NUM_THREADS": "3"}
 
     applied = runtime_threads.apply_thread_policy(env)
 
-    assert "OPENBLAS_NUM_THREADS" not in env
-    assert applied == {"OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "NUMEXPR_NUM_THREADS": "1"}
+    assert applied == {"OPENBLAS_NUM_THREADS": "3", "OMP_NUM_THREADS": "1",
+                       "MKL_NUM_THREADS": "1", "NUMEXPR_NUM_THREADS": "1"}
+    assert env["GOTO_NUM_THREADS"] == "3"
+
+
+def test_goto_takes_precedence_over_omp_for_openblas_as_in_openblas() -> None:
+    env = {"GOTO_NUM_THREADS": "2", "OMP_NUM_THREADS": "5"}
+
+    runtime_threads.apply_thread_policy(env)
+
+    assert env["OPENBLAS_NUM_THREADS"] == "2"
+    assert env["MKL_NUM_THREADS"] == env["NUMEXPR_NUM_THREADS"] == "5"
+
+
+def test_the_simulation_manager_guidance_leaves_openblas_bounded() -> None:
+    # The guidance names MKL, OMP and NUMEXPR, not OpenBLAS.
+    env = {"MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "NUMEXPR_NUM_THREADS": "1"}
+
+    applied = runtime_threads.apply_thread_policy(env)
+
+    assert applied == {"OPENBLAS_NUM_THREADS": "1"}
+
+
+def test_every_control_is_set_whatever_the_user_chose() -> None:
+    for chosen in ({}, {"OMP_NUM_THREADS": "3"}, {"GOTO_NUM_THREADS": "3"},
+                   {"OPENBLAS_NUM_THREADS": "4"}, {"OMP_NUM_THREADS": "4,1"}):
+        env = dict(chosen)
+        runtime_threads.apply_thread_policy(env)
+        assert all(runtime_threads.is_thread_count(env.get(name)) for name in CONTROLS), chosen
+
+
+def test_an_openmp_nesting_value_is_kept_and_its_first_level_inherited() -> None:
+    env = {"OMP_NUM_THREADS": "4,1"}
+
+    runtime_threads.apply_thread_policy(env)
+
+    assert env["OMP_NUM_THREADS"] == "4,1"
+    assert env["OPENBLAS_NUM_THREADS"] == env["MKL_NUM_THREADS"] == "4"
+
+
+@pytest.mark.parametrize("value", ["²", "４"])
+def test_a_non_ascii_digit_does_not_abort_the_policy(value: str) -> None:
+    env = {"OMP_NUM_THREADS": value}
+
+    runtime_threads.apply_thread_policy(env)
+
+    assert env == {name: "1" for name in CONTROLS}
 
 
 @pytest.mark.parametrize("value", ["", " ", "\t", "0", "-1", "abc"])
@@ -263,6 +314,41 @@ def test_the_live_pools_follow_the_policy_and_the_users_choice(
         assert set(pools["openmp"]) == {openmp}
 
 
+def _joblib_worker_pools(app: Path | None, tmp_path: Path, **chosen: str) -> list[dict]:
+    return _child(
+        "import json, os, joblib\n"
+        "def pools(_):\n"
+        "    import numpy, threadpoolctl\n"
+        "    return {'env': os.environ.get('OPENBLAS_NUM_THREADS'), 'openblas': "
+        "[p['num_threads'] for p in threadpoolctl.threadpool_info() "
+        "if p.get('internal_api') == 'openblas']}\n"
+        "print(json.dumps(joblib.Parallel(n_jobs=2)(joblib.delayed(pools)(i) for i in range(2))))",
+        _env(app, **chosen), tmp_path,
+    )
+
+
+@pytest.mark.parametrize(("chosen", "openblas"), [
+    ({}, 1),
+    ({"MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "NUMEXPR_NUM_THREADS": "1"}, 1),
+    ({"OMP_NUM_THREADS": "3"}, 3),
+    ({"GOTO_NUM_THREADS": "3"}, 3),
+], ids=["default", "simulation-manager-guidance", "omp-only", "goto-only"])
+def test_joblib_workers_keep_the_bound_and_the_users_choice(
+    tmp_path: Path, chosen: dict[str, str], openblas: int,
+) -> None:
+    # joblib (loky) fills any thread variable it finds unset with cpu_count() // n_jobs;
+    # every control must therefore arrive set, or the unbounded pool returns (review N1).
+    app = _stage_app(tmp_path)
+    want = min(openblas, os.cpu_count() or 1)
+
+    workers = _joblib_worker_pools(app, tmp_path, **chosen)
+
+    assert len(workers) == 2
+    for worker in workers:
+        assert worker["env"] == str(openblas)
+        assert set(worker["openblas"]) == {want}
+
+
 def test_without_the_policy_the_pool_is_unbounded(tmp_path: Path) -> None:
     # The defect this guards against. Not "== cpu_count": processor groups and
     # MAX_THREADS can cap it on very large hosts.
@@ -328,8 +414,8 @@ def test_the_acceptance_check_passes_with_the_policy(tmp_path: Path) -> None:
 
     assert "default to 1 before NumPy loads" in detail
     assert "OpenBLAS and OpenMP pools 1 thread" in detail
-    assert "same in a spawned worker" in detail
-    assert "only OMP_NUM_THREADS; only GOTO_NUM_THREADS" in detail
+    assert "same in a spawned worker and two joblib workers" in detail
+    assert "only OMP_NUM_THREADS; only GOTO_NUM_THREADS; the Simulation Manager guidance" in detail
 
 
 @windows_only

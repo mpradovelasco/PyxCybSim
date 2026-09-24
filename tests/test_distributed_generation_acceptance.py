@@ -271,6 +271,40 @@ def test_binding_check_refuses_a_non_empty_project(tmp_path: Path) -> None:
     assert sorted(p.name for p in project.iterdir()) == ["mine.txt"]
 
 
+def _load_clean_host():
+    spec = importlib.util.spec_from_file_location("cha_under_test", CLEAN_HOST)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_store_alias_is_recognised_only_as_the_real_windows_alias(d2_checks, tmp_path: Path) -> None:
+    """Harness-only (D2-P1 guest): the stock WindowsApps alias is not an external Python.
+
+    A plain zero-length file in a WindowsApps folder is not a reparse point, and a real
+    interpreter is not zero-length, so neither is excused.
+    """
+
+    cha = _load_clean_host()
+    fake = tmp_path / "Microsoft" / "WindowsApps" / "python.exe"
+    fake.parent.mkdir(parents=True)
+    fake.write_bytes(b"")
+    elsewhere = tmp_path / "python.exe"
+    elsewhere.write_bytes(b"")
+    for module in (cha, d2_checks):
+        assert not module.is_store_alias(fake)
+        assert not module.is_store_alias(elsewhere)
+        assert not module.is_store_alias(sys.executable)
+        assert not module.is_store_alias(tmp_path / "Microsoft" / "WindowsApps" / "missing.exe")
+
+    aliases = sorted((Path.home() / "AppData" / "Local" / "Microsoft" / "WindowsApps").glob("*.exe"))
+    real = [p for p in aliases if p.stat(follow_symlinks=False).st_size == 0]
+    if not real:
+        pytest.skip("no Windows app-execution alias on this host")
+    assert cha.is_store_alias(real[0]) and d2_checks.is_store_alias(real[0])
+
+
 def test_clean_host_main_registers_the_binding_step() -> None:
     source = CLEAN_HOST.read_text(encoding="utf-8")
 

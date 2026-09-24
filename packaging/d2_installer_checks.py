@@ -161,6 +161,30 @@ def pre_uninstall_registration(install_dir: Path) -> str:
             f"uninstaller {Path(uninstaller).name}")
 
 
+#: FILE_ATTRIBUTE_REPARSE_POINT, from the Win32 API.
+_REPARSE_POINT = 0x400
+
+
+def is_store_alias(path: str | Path) -> bool:
+    """Whether ``path`` is the stock Windows Store app-execution alias, not a program.
+
+    Same rule as ``clean_host_acceptance.is_store_alias`` (each harness runs standalone
+    in the guest, so the few lines are repeated rather than imported): the file must be
+    in ``Microsoft\\WindowsApps``, zero-length, and a reparse point. A full Windows 11
+    guest has it on the user PATH before any installer runs.
+    """
+    candidate = Path(path)
+    parts = [part.lower() for part in candidate.parts]
+    if len(parts) < 3 or parts[-3:-1] != ["microsoft", "windowsapps"]:
+        return False
+    try:
+        info = os.lstat(candidate)
+    except OSError:
+        return False
+    attributes = getattr(info, "st_file_attributes", 0)
+    return info.st_size == 0 and bool(attributes & _REPARSE_POINT)
+
+
 def pre_no_foreign_runtime(install_dir: Path) -> str:
     """The installer must not have added a Conda, Python, R, OpenModelica or rpy2 runtime."""
     problems = []
@@ -169,7 +193,8 @@ def pre_no_foreign_runtime(install_dir: Path) -> str:
         if found:
             problems.append(f"conda appeared on PATH: {found}")
     found = shutil.which("python")
-    if found and not Path(found).resolve().is_relative_to(install_dir.resolve()):
+    if (found and not Path(found).resolve().is_relative_to(install_dir.resolve())
+            and not is_store_alias(found)):
         problems.append(f"external python appeared on PATH: {found}")
     for exe in ("omc", "R.exe", "Rscript.exe"):
         if shutil.which(exe):

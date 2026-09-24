@@ -88,6 +88,32 @@ def s1_artifact_present() -> str:
     return f"extracted directory only, {files} files at {ROOT}"
 
 
+#: FILE_ATTRIBUTE_REPARSE_POINT, from the Win32 API.
+_REPARSE_POINT = 0x400
+
+
+def is_store_alias(path: str | Path) -> bool:
+    """Whether ``path`` is the stock Windows Store app-execution alias, not a program.
+
+    A full Windows 11 installation puts ``%LOCALAPPDATA%\\Microsoft\\WindowsApps`` on
+    the user PATH, with a ``python.exe`` there that only opens the Microsoft Store:
+    a zero-length reparse point. The Phase 4 D2-P1 run met it in the guest's own
+    clean baseline, before any installer ran. It is recognised only when all
+    three hold (that folder, zero length, reparse point), so a real Python placed
+    there is still reported.
+    """
+    candidate = Path(path)
+    parts = [part.lower() for part in candidate.parts]
+    if len(parts) < 3 or parts[-3:-1] != ["microsoft", "windowsapps"]:
+        return False
+    try:
+        info = os.lstat(candidate)
+    except OSError:
+        return False
+    attributes = getattr(info, "st_file_attributes", 0)
+    return info.st_size == 0 and bool(attributes & _REPARSE_POINT)
+
+
 def s2_no_conda_no_user_python() -> str:
     """The gate is "not installed", not "not on PATH".
 
@@ -104,10 +130,11 @@ def s2_no_conda_no_user_python() -> str:
         if found:
             problems.append(f"conda on PATH: {found}")
     # A user Python installation would leave "no Python required" untested
-    # rather than disproved, so it fails the gate either way.
+    # rather than disproved, so it fails the gate either way. The one exception
+    # is the stock Windows 11 Store app-execution alias, which is no Python.
     for exe in ("python", "python.exe", "py", "py.exe"):
         found = shutil.which(exe)
-        if found and not Path(found).resolve().is_relative_to(ROOT):
+        if found and not Path(found).resolve().is_relative_to(ROOT) and not is_store_alias(found):
             problems.append(f"external Python on PATH: {found}")
 
     home = Path(os.environ.get("USERPROFILE", r"C:\Users\Default"))

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
@@ -265,7 +265,7 @@ def _run_real_om_request(
 
     working_directory = _resolve_working_directory(request.working_directory, options=options)
     working_directory.mkdir(parents=True, exist_ok=True)
-    resolved_request = replace(
+    resolved_request = replace_om_request(
         request,
         cybsim_package=package_mo,
         working_directory=working_directory,
@@ -275,7 +275,6 @@ def _run_real_om_request(
             if options.query_variable_metadata is None
             else options.query_variable_metadata
         ),
-        **_single_grid_fields(request),
     )
 
     config = OMSessionConfig(cybsim_package=package_mo)
@@ -349,14 +348,6 @@ def _resolve_working_directory(
         / options.output_dir_name
     )
     return output_root / "om_work"
-
-
-def _single_grid_fields(request: OMSimulationRequest) -> dict[str, Any]:
-    if request.number_of_intervals is not None:
-        return {"output_times": None, "output_interval": None}
-    if request.output_interval is not None:
-        return {"output_times": None, "number_of_intervals": None}
-    return {"number_of_intervals": None, "output_interval": None}
 
 
 def _result_prefix_from_request(request: OMSimulationRequest) -> str:

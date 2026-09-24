@@ -331,6 +331,106 @@ def test_a_source_label_that_is_not_a_file_has_no_project(distributed, monkeypat
     assert context is not None and context.root == distributed.project
 
 
+def test_replacing_request_fields_keeps_a_non_uniform_output_grid() -> None:
+    """Review round 2: replacing a path must never change the simulation time grid."""
+
+    from core.models_mo.om_runtime import replace_om_request
+
+    grid = (0.0, 0.1, 0.5, 2.0)
+    request = OMSimulationRequest(
+        model_class="Demo.Model", variables=("x",), start_time=0.0, stop_time=2.0,
+        output_times=grid, label="demo",
+    )
+    replaced = replace_om_request(request, working_directory="elsewhere")
+    assert tuple(replaced.output_times) == grid
+    assert replaced.working_directory == Path("elsewhere")
+
+    uniform = OMSimulationRequest(
+        model_class="Demo.Model", variables=("x",), start_time=0.0, stop_time=2.0,
+        number_of_intervals=4, label="demo",
+    )
+    kept = replace_om_request(uniform, working_directory="elsewhere")
+    assert tuple(kept.output_times) == tuple(uniform.output_times)
+    assert kept.number_of_intervals == uniform.number_of_intervals == 4
+
+
+TRAJECTORY_SPEC = """\
+EXPERIMENT: ExternalExpressionInput
+VERSION: 1.2
+
+EXTERNAL_MODEL:
+  backend = openmodelica
+  model_class = CombiTimeTableSmoke.TableSignal
+  package_path = core/models_mo/wrappers/CombiTimeTableSmoke/package.mo
+
+EXTERNAL_RUNTIME:
+  start_time = 0 h
+  stop_time = 24 h
+  number_of_intervals = 24
+  time_unit = h
+
+EXTERNAL_VARIABLES:
+variable y:
+  source = y
+  alias = y
+  role = observable
+  required = true
+
+EXTERNAL_INPUT_TRAJECTORIES:
+kind = expression
+sample = simulation_grid
+interpolation = piecewise_constant
+extrapolation = hold
+wrapper_spec_id = combitimetable_smoke.table_signal
+unit = mg/h
+values:
+  u_in = 10 mg/h * (1 + 0.5 * sin(time / 1 h))
+"""
+
+
+def test_input_trajectory_default_runner_loads_the_shipped_wrapper(
+    distributed, monkeypatch, tmp_path
+) -> None:
+    """Review round 2: the input-trajectory default route resolves its package too.
+
+    The registered wrapper is a shipped source, named relative to the running
+    distribution; it must not be resolved against the process cwd.
+    """
+
+    from core.models_mo import om_external_runner
+
+    spec = distributed.spec.with_name("trajectory.experimentspec")
+    spec.write_text(TRAJECTORY_SPEC, encoding="utf-8")
+    seen = {}
+
+    def fake_run_om_external(request, **_kwargs):
+        seen["package"] = Path(request.cybsim_package)
+        variables = [
+            ExternalVariableRef(external_name=v.name, name=v.output_name, role="output")
+            for v in request.variables
+        ]
+        return ExternalSimulationOutcome(
+            t=request.output_times,
+            values={v.name: tuple(0.0 for _ in request.output_times) for v in variables},
+            variables=tuple(variables),
+            model=ExternalModelRef(name=request.model_class, backend_family="openmodelica"),
+            backend_name="fake",
+            provenance={},
+        )
+
+    # Both default entry points are faked, so no real OpenModelica can start.
+    monkeypatch.setattr(external_execution, "run_om_external", fake_run_om_external)
+    monkeypatch.setattr(om_external_runner, "run_om_external", fake_run_om_external)
+    monkeypatch.chdir(tmp_path)
+    external_execution.run_external_experiment_spec_file(
+        spec, external_input_output_dir=tmp_path / "trajectories",
+        build_dataset=False, build_exports=False,
+    )
+    wrapper = config_paths.distribution_root() / "core" / "models_mo" / "wrappers" \
+        / "CombiTimeTableSmoke" / "package.mo"
+    assert seen["package"] == wrapper.resolve()
+
+
 def test_input_trajectory_root_uses_the_same_project_base(distributed) -> None:
     lowered = SimpleNamespace(
         spec=SimpleNamespace(source_name=str(distributed.spec)),

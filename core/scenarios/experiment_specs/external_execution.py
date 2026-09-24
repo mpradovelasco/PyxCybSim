@@ -16,6 +16,7 @@ from typing import Any, Literal
 
 import pandas as pd
 
+from core.config.paths import distribution_root
 from core.config.project_context import project_context_for_source, resolve_declared_path
 from core.models_mo.config import cybsim_package_for_project
 from core.models_mo.external_adapter import ExternalSimulationOutcome, ExternalVariableRef
@@ -62,6 +63,11 @@ from .parser import parse_experiment_spec, parse_experiment_spec_file
 from .validator import try_parse_leading_float
 
 ExternalExperimentDiagnosticSeverity = Literal["info", "warning", "error"]
+
+
+#: Registered input-trajectory wrappers are shipped sources under this folder
+#: (enforced by `core.models_mo.om_wrapper_registry`).
+_SHIPPED_WRAPPER_PREFIX = "core/models_mo/wrappers/"
 
 
 class ExperimentSpecExternalExecutionError(ExperimentSpecError):
@@ -735,12 +741,28 @@ def _project_om_runner(lowered: LoweredExternalExperiment) -> OMRunner:
         return run_om_external(
             replace_om_request(
                 request,
-                cybsim_package=cybsim_package_for_project(request.cybsim_package, context=context),
+                cybsim_package=_om_package(request.cybsim_package, context=context),
                 working_directory=working_directory,
             )
         )
 
     return _runner
+
+
+def _om_package(package: str | Path | None, *, context: Any) -> Path:
+    """The Modelica package a default OM run loads.
+
+    A registered input-trajectory wrapper is a shipped PyxCybSim source, always
+    named relative to the distribution (`core/models_mo/wrappers/...`), so it
+    resolves there. Anything else is the specification's own declaration and
+    resolves in the owning project.
+    """
+
+    if package is not None:
+        path = Path(package)
+        if not path.is_absolute() and path.as_posix().startswith(_SHIPPED_WRAPPER_PREFIX):
+            return (distribution_root() / path).resolve()
+    return cybsim_package_for_project(package, context=context)
 
 
 def _run_om_with_materialized_input_trajectories(
@@ -774,7 +796,7 @@ def _run_om_with_materialized_input_trajectories(
         case_id=lowered.spec.name,
         working_directory=runtime_dir,
     )
-    outcome = run_om_external_case_spec(bound.case, runner=runner)
+    outcome = run_om_external_case_spec(bound.case, runner=runner or _project_om_runner(lowered))
     provenance = {
         "external_input_trajectory_integration_phase": "External Layer vNext Phase W6",
         "external_input_trajectory_materialization_phase": "External Layer vNext Phase X5",

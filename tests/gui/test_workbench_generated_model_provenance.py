@@ -203,6 +203,22 @@ def test_a_copied_generated_module_beside_a_same_stem_spec_is_not_generated(
     assert classify_artifact(copy, project_root=project) is ArtifactKind.PYTHON
 
 
+def test_model_header_wins_over_a_same_stem_experimentspec_or_builder(tmp_path: Path) -> None:
+    """Review round 6: a codegen model header is classified before generic script rules."""
+
+    project = tmp_path / "project"
+    folder = project / "lab"
+    spec = _renamed_spec(folder)
+    module = _generate(spec, display_root=project)
+    module.with_suffix(".experimentspec").write_text("EXPERIMENT: X\nVERSION: 1.0\n", encoding="utf-8")
+    module.with_name(f"{module.stem}.simulationbuilder.json").write_text("{}", encoding="utf-8")
+
+    info = classify_source_status(module, project_root=project)
+    assert info.status is SourceStatus.GENERATED
+    assert info.source_path == spec.resolve()
+    assert classify_artifact(module, project_root=project) is ArtifactKind.GENERATED_MODEL_MODULE
+
+
 def test_historical_models_models_py_pairing_is_unchanged(tmp_path: Path) -> None:
     project = tmp_path / "project"
     folder = project / "models" / "models_py"

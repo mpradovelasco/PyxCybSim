@@ -931,6 +931,39 @@ unshipped. The default runner resolves the registered wrapper under the running 
 where D1/D2 do not carry it. No solver, wrapper-resolution, generated-driver, package-data or
 scientific behaviour changed.
 
+**Review gate for this follow-up and the pre-freeze harness correction (2026-09-24, temporary
+direct-integration policy).**
+
+Commits:
+- `457978a`: the documentation above.
+- `528f478`: harness only; the Store python stub.
+- `9a4ec1d`: the review fixes.
+- The commit recording this entry.
+
+An independent reviewer agent reviewed `5366139..528f478` and returned **FINDINGS**, all
+reproduced by the reviewer and fixed in `9a4ec1d`:
+
+| Severity | Finding | Fix |
+|---|---|---|
+| major (docs) | "a wrapper package you supply" hid that the only registered wrapper spec is `combitimetable_smoke.table_signal` | The help names every condition: a drop-in `CombiTimeTableSmoke.TableSignal`, `package_path`, `EXTERNAL_RUNTIME working_directory`, the generated real-runtime driver, and that an injected runner receives the registered path. The truthfulness test checks them against the registry |
+| major (harness) | `shutil.which` saw only the first PATH match, so an excused entry could hide a real Python | Both harnesses scan every PATH entry |
+| major (harness) | Every app-execution alias, including a Python genuinely installed from the Store, was excused | Excused only when it is `python`/`python3` in `Microsoft\WindowsApps` with reparse tag `IO_REPARSE_TAG_APPEXECLINK`, and the alias data names App Installer (`Microsoft.DesktopAppInstaller_8wekyb3d8bbwe`) targeting `AppInstallerPythonRedirector.exe`. The data is read with the standard library |
+| minor (harness) | A symlink in `WindowsApps` was excused | Closed by the reparse-tag check |
+| minor (docs) | The `working_directory` prerequisite was unstated | Stated |
+
+**The confirming re-review of `528f478..9a4ec1d` was CLEAN.**
+- The reviewer confirmed the rule against the genuine App Installer stub present on this host, in
+  `WindowsApps\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\`. A copy of its reparse data is
+  excused, and every real-Python route still fails: a later PATH entry, a Store-installed Python,
+  `py`, a symlink, truncated data, and the Install Manager and Store locations.
+- One reviewer nit was taken: a test ties the constants to that genuine stub when present.
+- Nits accepted and not changed:
+  - a forged redirector alias is excused, but Windows refuses to run it (error 1920);
+  - the `MANIFEST.in` guard is literal;
+  - the help could say that only `y` is observable.
+
+Full sandbox on `9a4ec1d`: 2465 passed, 1 skipped (`pytest_sandbox_all_testpaths_204720.log`).
+
 **Runtime detection reuses the existing contract; it does not duplicate it.** The check
 semantics are already defined once, in `tools/agent/preflight_runtime.py`: the `RuntimeCheck`
 dataclass `(name, ok, detail, remediation)` and the `check_modelica` / `check_fmu` / `check_r`

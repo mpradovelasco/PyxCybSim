@@ -319,6 +319,22 @@ def test_only_the_verified_store_python_stub_is_excused(d2_checks, tmp_path: Pat
         monkeypatch.undo()
 
 
+def test_the_stub_constants_match_the_genuine_app_installer_stub(d2_checks) -> None:
+    """Ties the rule to the real stub: App Installer keeps it in its per-package alias folder."""
+
+    folder = (Path.home() / "AppData" / "Local" / "Microsoft" / "WindowsApps"
+              / "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe")
+    stubs = [folder / name for name in ("python.exe", "python3.exe") if (folder / name).exists()]
+    if not stubs:
+        pytest.skip("App Installer's python stub is not present on this host")
+    cha = _load_clean_host()
+    for stub in stubs:
+        for module in (cha, d2_checks):
+            package, target = module.app_exec_link(stub)
+            assert package.lower() == module._STORE_STUB_PACKAGE
+            assert Path(target).name.lower() == module._STORE_STUB_TARGET
+
+
 def test_the_stub_rule_rejects_real_links_and_other_app_aliases(d2_checks, tmp_path: Path) -> None:
     cha = _load_clean_host()
     apps = tmp_path / "Microsoft" / "WindowsApps"

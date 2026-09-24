@@ -5256,7 +5256,8 @@ Opened as *Make Workbench generation distribution-safe* (`followup-3-distributed
 | 5 | `a49cf02` | 1 inline: step 11 could overwrite user-owned sources when `--user-project` names a real project | **Genuine, fixed.** `run_generation_checks` now refuses a non-empty project. Step 11 always runs in a new, uniquely named subfolder of `--user-project` (`fresh_generation_project`), so existing files are never touched. Two regression tests cover this, and the non-editable smoke was re-run against a fresh target with the final harness (`followup3_r5_installed_smoke_010158.log`). The summary's mention of "help wording" names no page or line; the help was re-read and nothing inaccurate was found. |
 | 6 | `30bfc9b` | 6 inline, all in the harness code added by 3.3 | **All genuine, all fixed.** Both harnesses now snapshot the install as path → (size, mtime_ns) and report added, removed **and modified** files; before, only additions were caught. Step 11 refuses a `--user-project` inside the artifact **before** creating anything (resolved, following symlinks). Before starting its probe, the D2 check refuses: a user project inside the install directory; an existing `GENERATED-MANIFEST.json`; a non-empty probe folder. So neither harness can modify the artifact or overwrite a user file, even on a failing run. Four regression tests cover this; the non-editable smoke was re-run with the final harness (`followup3_r6_installed_smoke_011142.log`). |
 | 7 | `728b1a9` | **None**; all six round-6 threads shown as resolved. One "previously missed" point in the body: a relative D2 `--user-project` is resolved twice, because the probe runs with `cwd=user_project` | **Genuine, fixed.** `pre_generation_into_user_project` resolves `install_dir` and `user_project` before building the probe command. A regression test, which failed without the fix and passes with it, runs the check with relative paths. The summary's other remarks name no location. |
-| 8 | `34b203d` | 1 inline: an existing link at the D2 probe folder (or manifest) could redirect writes into the installation | **Genuine, fixed.** Both paths must resolve to exactly their lexical location under the resolved user project, so any symlink or junction is refused before the probe starts. A regression test uses a real Windows junction into an empty install folder; it failed without the fix and passes with it. |
+| 8 | `34b203d` | 1 inline: an existing link at the D2 probe folder (or manifest) could redirect writes into the installation | **Genuine, fixed in `44dcaec`.** Both paths must resolve to exactly their lexical location under the resolved user project, so any symlink or junction is refused before the probe starts. A regression test uses a real Windows junction into an empty install folder; it failed without the fix and passes with it. |
+| 9 | `44dcaec` | **None**. The overview lists the round-8 thread as resolved and reports no finding | **Clean round.** No open thread remained. PR #5 was merged with a normal merge commit. |
 
 **Observation recorded for follow-up #4 (not changed here).** `source_status.py:102-135` pairs a
 generated model module with its source only under `<root>/models/models_py/`, and only when the
@@ -5275,8 +5276,8 @@ stays at **1290 of 1290**.
 | Item | Status |
 |---|---|
 | Follow-up #2 | **merged** (PR #4, `94c8bef`) |
-| Follow-up #3 | Phases 3.1 (`b9f74f6`), 3.2 (`05c2dae`) and 3.3 (`bb8d9aa`) **completed**; review fixes `7378cd7`, `f841036`; PR #5 review converged, merge next |
-| G1, G2 | **recorded**, for the distributed project-context follow-up |
+| Follow-up #3 | **closed.** Phases 3.1 (`b9f74f6`), 3.2 (`05c2dae`) and 3.3 (`bb8d9aa`) completed; review fixes through `44dcaec`; Copilot round 9 clean; PR #5 **merged** 2026-09-23 as merge commit `1c43d325ae3abca7d0db5d40be60787481353cf4` |
+| G1, G2 | **recorded**; taken up by follow-up #4, now current (*Follow-up #4* record below) |
 | D1 / D2 | **not rebuilt**; deferred until the project-context follow-up closes |
 | Phase 6 | **not started** |
 
@@ -5412,10 +5413,11 @@ help. **Follow-up #1** (detach not mode-gated) was **resolved** before promotion
 promotion addendum). **Follow-up #2** (D3 detection not surfaced in the window) is
 **implemented and validated** on its branch, pending author review and merge (*Follow-up #2*
 record in §6). **Follow-up #2** was later merged (PR #4). **Follow-up #3** (generation needing
-`scripts/`) is **completed** (*Follow-up #3* record in §6): generation runs on shipped `core`
-APIs in every route. Its two deferred project-context gaps, G1 and G2, are recorded for a
-distributed project-context follow-up (#4). D1/D2 have not been rebuilt since; the definitive
-rebuild waits for #4.
+`scripts/`) is **closed** and merged (PR #5, `1c43d32`; *Follow-up #3* record in §6):
+generation runs on shipped `core` APIs in every route. Its two deferred project-context gaps,
+G1 and G2, plus the source-classification observation G3, are the scope of **follow-up #4**,
+which is now current (*Follow-up #4* record in §6). D1/D2 have not been rebuilt since; the
+definitive rebuild waits for #4.
 
 **The recommended next phase is Phase 6 — Synchronize the book-extension roadmap.** Its
 definition is in §6 and its ready-to-use prompt in §8. Phase 6 depends on Phases 1-5, all of

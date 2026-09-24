@@ -65,11 +65,6 @@ from .validator import try_parse_leading_float
 ExternalExperimentDiagnosticSeverity = Literal["info", "warning", "error"]
 
 
-#: Registered input-trajectory wrappers are shipped sources under this folder
-#: (enforced by `core.models_mo.om_wrapper_registry`).
-_SHIPPED_WRAPPER_PREFIX = "core/models_mo/wrappers/"
-
-
 class ExperimentSpecExternalExecutionError(ExperimentSpecError):
     """Raised when an external .experimentspec cannot be prepared or executed."""
 
@@ -729,7 +724,13 @@ def _project_fmu_runner(lowered: LoweredExternalExperiment) -> FMURunner:
     return _runner
 
 
-def _project_om_runner(lowered: LoweredExternalExperiment) -> OMRunner:
+def _project_om_runner(
+    lowered: LoweredExternalExperiment,
+    *,
+    registered_wrapper: str | Path | None = None,
+) -> OMRunner:
+    """Default OM runner; ``registered_wrapper`` comes only from an input-trajectory binding."""
+
     context = project_context_for_source(lowered.spec.source_name)
 
     def _runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
@@ -741,7 +742,9 @@ def _project_om_runner(lowered: LoweredExternalExperiment) -> OMRunner:
         return run_om_external(
             replace_om_request(
                 request,
-                cybsim_package=_om_package(request.cybsim_package, context=context),
+                cybsim_package=_om_package(
+                    request.cybsim_package, context=context, registered_wrapper=registered_wrapper
+                ),
                 working_directory=working_directory,
             )
         )
@@ -749,19 +752,33 @@ def _project_om_runner(lowered: LoweredExternalExperiment) -> OMRunner:
     return _runner
 
 
-def _om_package(package: str | Path | None, *, context: Any) -> Path:
+def _om_package(
+    package: str | Path | None,
+    *,
+    context: Any,
+    registered_wrapper: str | Path | None,
+) -> Path:
     """The Modelica package a default OM run loads.
 
-    A registered input-trajectory wrapper is a shipped PyxCybSim source, always
-    named relative to the distribution (`core/models_mo/wrappers/...`), so it
-    resolves there. Anything else is the specification's own declaration and
-    resolves in the owning project.
+    Only a wrapper that an input-trajectory binding reports as registered
+    (validated by `core.models_mo.om_wrapper_registry` as a shipped source under
+    `core/models_mo/wrappers/`, without `..`) resolves under the running
+    distribution. Every declared ``package_path`` resolves in the owning
+    project, whatever its spelling.
     """
 
-    if package is not None:
-        path = Path(package)
-        if not path.is_absolute() and path.as_posix().startswith(_SHIPPED_WRAPPER_PREFIX):
-            return (distribution_root() / path).resolve()
+    if (
+        registered_wrapper is not None
+        and package is not None
+        and Path(package).as_posix() == Path(registered_wrapper).as_posix()
+    ):
+        root = distribution_root().resolve()
+        shipped = (root / Path(registered_wrapper)).resolve()
+        if not shipped.is_relative_to(root):
+            raise ExperimentSpecExternalExecutionError(
+                f"Registered wrapper {registered_wrapper!s} resolves outside the distribution."
+            )
+        return shipped
     return cybsim_package_for_project(package, context=context)
 
 
@@ -796,7 +813,12 @@ def _run_om_with_materialized_input_trajectories(
         case_id=lowered.spec.name,
         working_directory=runtime_dir,
     )
-    outcome = run_om_external_case_spec(bound.case, runner=runner or _project_om_runner(lowered))
+    outcome = run_om_external_case_spec(
+        bound.case,
+        runner=runner or _project_om_runner(
+            lowered, registered_wrapper=bound.provenance.get("wrapper_source_path")
+        ),
+    )
     provenance = {
         "external_input_trajectory_integration_phase": "External Layer vNext Phase W6",
         "external_input_trajectory_materialization_phase": "External Layer vNext Phase X5",

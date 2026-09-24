@@ -431,6 +431,39 @@ def test_input_trajectory_default_runner_loads_the_shipped_wrapper(
     assert seen["package"] == wrapper.resolve()
 
 
+def test_a_declared_package_with_the_wrapper_spelling_stays_in_the_project(
+    distributed, monkeypatch, tmp_path
+) -> None:
+    """Review round 3: only a registered wrapper binding may point at the distribution."""
+
+    spec = distributed.spec.with_name("om_custom.experimentspec")
+    spec.write_text(
+        _om_spec_text().replace(
+            "package_path = CybSim/package.mo",
+            "package_path = core/models_mo/wrappers/custom/package.mo",
+        ),
+        encoding="utf-8",
+    )
+    seen = {}
+
+    def fake_run_om_external(request):
+        seen["package"] = Path(request.cybsim_package)
+        variables = [
+            ExternalVariableRef(external_name=v.name, name=v.output_name, role="output")
+            for v in request.variables
+        ]
+        return _fake_outcome(variables)
+
+    monkeypatch.setattr(external_execution, "run_om_external", fake_run_om_external)
+    monkeypatch.chdir(tmp_path)
+    external_execution.run_external_experiment_spec_file(
+        spec, build_dataset=False, build_exports=False
+    )
+    assert seen["package"] == (
+        distributed.project / "core" / "models_mo" / "wrappers" / "custom" / "package.mo"
+    )
+
+
 def test_input_trajectory_root_uses_the_same_project_base(distributed) -> None:
     lowered = SimpleNamespace(
         spec=SimpleNamespace(source_name=str(distributed.spec)),

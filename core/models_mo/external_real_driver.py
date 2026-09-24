@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
 
-from core.models_mo.config import cybsim_package_mo, project_root
+from core.config.project_context import (
+    ProjectContext,
+    ProjectContextError,
+    project_base,
+    project_context_for_source,
+    resolve_declared_path,
+)
+from core.models_mo.config import CYBSIM_LIB_ENV, cybsim_package_mo
 from core.models_mo.external_runner import run_fmu_external
 from core.models_mo.om_runtime import OMDirectRuntimeBackend, OMSimulationRequest, run_om_external
 from core.models_mo.om_session import OMSessionConfig, OMSessionController
@@ -65,16 +73,32 @@ def run_real_from_scaffold(
     *,
     options: RealExternalDriverOptions,
 ) -> Any:
-    """Run a generated external scaffold through its declared real backend."""
+    """Run a generated external scaffold through its declared real backend.
 
-    _spec, lowered = scaffold.prepare()
-    evidence = _base_evidence(scaffold, lowered)
+    Relative paths declared by the specification resolve against the project
+    that owns the scaffold's `.experimentspec`, never the PyxCybSim installation.
+    """
+
+    spec, lowered = scaffold.prepare()
+    context = _scaffold_context(scaffold, spec)
+    evidence = _base_evidence(scaffold, lowered, context=context)
     backend = _backend_value(lowered)
     if backend == "fmu":
-        return _run_real_fmu_from_scaffold(scaffold, lowered, options=options, evidence=evidence)
+        return _run_real_fmu_from_scaffold(
+            scaffold, lowered, options=options, evidence=evidence, context=context
+        )
     if backend != "openmodelica":
         raise ValueError(f"Unsupported external backend for real driver: {backend!r}")
-    return _run_real_om_from_scaffold(scaffold, lowered, options=options, evidence=evidence)
+    return _run_real_om_from_scaffold(
+        scaffold, lowered, options=options, evidence=evidence, context=context
+    )
+
+
+def _scaffold_context(scaffold: Any, spec: Any) -> ProjectContext | None:
+    """Owning project of the scaffold's specification, from its source path."""
+
+    source = getattr(spec, "source_name", None) or getattr(scaffold, "SPEC_PATH", None)
+    return project_context_for_source(source)
 
 
 def _run_real_om_from_scaffold(
@@ -83,18 +107,19 @@ def _run_real_om_from_scaffold(
     *,
     options: RealExternalDriverOptions,
     evidence: Mapping[str, Any],
+    context: ProjectContext | None = None,
 ) -> Any:
     if not _module_available("OMPython"):
         _missing_runtime("OMPython is not importable in this environment.", options, evidence)
 
-    package_mo = _resolve_declared_package_path(lowered)
+    package_mo = _resolve_declared_package_path(lowered, context=context)
     evidence = {**evidence, "PACKAGE": str(package_mo)}
     if not package_mo.is_file():
         _missing_runtime(f"CybSim package.mo was not found: {package_mo}", options, evidence)
 
     try:
         return scaffold.run(
-            om_runner=_make_real_om_runner(package_mo=package_mo, options=options),
+            om_runner=_make_real_om_runner(package_mo=package_mo, options=options, context=context),
             build_dataset=options.build_dataset,
             build_exports=options.build_exports,
         )
@@ -108,18 +133,19 @@ def _run_real_fmu_from_scaffold(
     *,
     options: RealExternalDriverOptions,
     evidence: Mapping[str, Any],
+    context: ProjectContext | None = None,
 ) -> Any:
     if not _module_available("fmpy"):
         _missing_runtime("FMPy is not importable in this environment.", options, evidence)
 
-    fmu_path = _resolve_declared_fmu_path(lowered)
+    fmu_path = _resolve_declared_fmu_path(lowered, context=context)
     evidence = {**evidence, "FMU": str(fmu_path)}
     if not fmu_path.is_file():
         _missing_runtime(f"FMU file not found: {fmu_path}", options, evidence)
 
     try:
         return scaffold.run(
-            fmu_runner=_make_real_fmu_runner(options=options),
+            fmu_runner=_make_real_fmu_runner(options=options, context=context),
             build_dataset=options.build_dataset,
             build_exports=options.build_exports,
         )
@@ -197,8 +223,18 @@ def _make_real_om_runner(
     *,
     package_mo: Path,
     options: RealExternalDriverOptions,
+    context: ProjectContext | None = None,
 ):
     def _real_om_runner(request: OMSimulationRequest) -> Any:
+        # The working directory is fixed here, against the owning project, so
+        # the request that runs names an absolute directory.
+        request = replace(
+            request,
+            working_directory=_resolve_working_directory(
+                request.working_directory, options=options, context=context
+            ),
+            **_single_grid_fields(request),
+        )
         return _run_real_om_request(request, package_mo=package_mo, options=options)
 
     return _real_om_runner
@@ -207,9 +243,10 @@ def _make_real_om_runner(
 def _make_real_fmu_runner(
     *,
     options: RealExternalDriverOptions,
+    context: ProjectContext | None = None,
 ):
     def _real_fmu_runner(fmu_path: str | Path, **kwargs: Any) -> Any:
-        return _run_real_fmu_request(fmu_path, options=options, **kwargs)
+        return _run_real_fmu_request(_resolve_fmu_path(fmu_path, context=context), options=options, **kwargs)
 
     return _real_fmu_runner
 
@@ -266,47 +303,47 @@ def _run_real_fmu_request(
     return run_fmu_external(resolved_fmu_path, **kwargs)
 
 
-def _resolve_declared_package_path(lowered: Any) -> Path:
+def _resolve_declared_package_path(lowered: Any, *, context: ProjectContext | None = None) -> Path:
     model = getattr(lowered, "model", None)
-    return _resolve_package_path(getattr(model, "package_path", None))
+    return _resolve_package_path(getattr(model, "package_path", None), context=context)
 
 
-def _resolve_declared_fmu_path(lowered: Any) -> Path:
+def _resolve_declared_fmu_path(lowered: Any, *, context: ProjectContext | None = None) -> Path:
     model = getattr(lowered, "model", None)
     fmu_path = getattr(model, "fmu_path", None)
     if fmu_path is None:
         raise RealExternalDriverSkip("FMU path is not declared by the external descriptor.")
-    return _resolve_fmu_path(fmu_path)
+    return _resolve_fmu_path(fmu_path, context=context)
 
 
-def _resolve_package_path(package_path: str | Path | None) -> Path:
+def _resolve_package_path(
+    package_path: str | Path | None,
+    *,
+    context: ProjectContext | None = None,
+) -> Path:
     if package_path is None:
-        return cybsim_package_mo().resolve()
-    path = Path(package_path).expanduser()
-    if path.is_absolute():
-        return path.resolve()
-    return (project_root() / path).resolve()
+        if os.environ.get(CYBSIM_LIB_ENV):
+            return cybsim_package_mo().resolve()
+        return (project_base(context, what="CybSim package") / "CybSim" / "package.mo").resolve()
+    return resolve_declared_path(package_path, context=context, what="Modelica package_path")
 
 
-def _resolve_fmu_path(fmu_path: str | Path) -> Path:
-    path = Path(fmu_path).expanduser()
-    if path.is_absolute():
-        return path.resolve()
-    return (project_root() / path).resolve()
+def _resolve_fmu_path(fmu_path: str | Path, *, context: ProjectContext | None = None) -> Path:
+    return resolve_declared_path(fmu_path, context=context, what="fmu_path")
 
 
 def _resolve_working_directory(
     working_directory: str | Path | None,
     *,
     options: RealExternalDriverOptions,
+    context: ProjectContext | None = None,
 ) -> Path:
     if working_directory is not None:
-        path = Path(working_directory).expanduser()
-        return path.resolve() if path.is_absolute() else (project_root() / path).resolve()
+        return resolve_declared_path(working_directory, context=context, what="working_directory")
     output_root = (
         Path(options.output_dir).expanduser().resolve()
         if options.output_dir is not None
-        else project_root()
+        else project_base(context, what="real-driver output directory")
         / "experiments"
         / "generated_outputs"
         / "direct_om"
@@ -353,10 +390,12 @@ def _missing_runtime(
 
 def _best_effort_evidence(scaffold: Any, *, result: Any | None = None) -> Mapping[str, Any]:
     try:
-        _spec, lowered = scaffold.prepare()
+        spec, lowered = scaffold.prepare()
     except Exception:
         return {"SPEC": str(getattr(scaffold, "SPEC_PATH", "<unknown>"))}
-    return _base_evidence(scaffold, lowered, result=result)
+    return _base_evidence(
+        scaffold, lowered, result=result, context=_scaffold_context(scaffold, spec)
+    )
 
 
 def _base_evidence(
@@ -364,6 +403,7 @@ def _base_evidence(
     lowered: Any,
     *,
     result: Any | None = None,
+    context: ProjectContext | None = None,
 ) -> Mapping[str, Any]:
     model = getattr(lowered, "model", None)
     runtime = getattr(lowered, "runtime", None)
@@ -377,16 +417,24 @@ def _base_evidence(
         "VARIABLE": getattr(variable, "source", None),
         "ALIAS": getattr(variable, "output_name", None),
         "PARAMETER_OVERRIDE": _parameter_override_text(getattr(runtime, "parameter_overrides", {})),
+        "PROJECT_ROOT": None if context is None else str(context.root),
     }
     package_path = getattr(model, "package_path", None)
     if package_path is not None:
-        evidence["PACKAGE"] = str(_resolve_package_path(package_path))
+        evidence["PACKAGE"] = _evidence_path(_resolve_package_path, package_path, context)
     fmu_path = getattr(model, "fmu_path", None)
     if fmu_path is not None:
-        evidence["FMU"] = str(_resolve_fmu_path(fmu_path))
+        evidence["FMU"] = _evidence_path(_resolve_fmu_path, fmu_path, context)
     if result is not None:
         evidence.update(_result_evidence(result, variable=variable))
     return {key: value for key, value in evidence.items() if value is not None}
+
+
+def _evidence_path(resolve: Any, value: Any, context: ProjectContext | None) -> str:
+    try:
+        return str(resolve(value, context=context))
+    except ProjectContextError:
+        return str(value)
 
 
 def _backend_value(lowered: Any) -> str | None:

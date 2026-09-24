@@ -16,6 +16,7 @@ from typing import Any, Literal
 
 import pandas as pd
 
+from core.config.project_context import project_context_for_source, resolve_declared_path
 from core.models_mo.external_adapter import ExternalSimulationOutcome, ExternalVariableRef
 from core.models_mo.external_dataset_bridge import (
     ExternalBridgedDatasetArtifact,
@@ -765,8 +766,14 @@ def _external_input_output_root(
     if output_dir is not None:
         return Path(output_dir).expanduser().resolve()
     if lowered.runtime.working_directory is not None:
+        # A declared working directory means the same folder on every route:
+        # relative to the project that owns the specification.
         return (
-            Path(lowered.runtime.working_directory).expanduser().resolve()
+            resolve_declared_path(
+                lowered.runtime.working_directory,
+                context=project_context_for_source(lowered.spec.source_name),
+                what="EXTERNAL_RUNTIME working_directory",
+            )
             / "external_input_trajectories"
         )
     raise ExperimentSpecExternalExecutionError(

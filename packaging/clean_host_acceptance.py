@@ -35,6 +35,14 @@ folder: Workbench validation, lowering and execution, a generated runner and a
 generated notebook (each in a fresh interpreter) must resolve the same project
 file, and a project copy of a shipped model must be refused as ambiguous.
 Running a real external driver is not part of this check.
+
+Step 13 checks the runtime thread policy (`core/config/runtime_threads.py`,
+applied by the artifact's generated `sitecustomize.py`). A fresh interpreter
+with no thread control set must bound every BLAS/OpenMP pool to one thread
+before NumPy loads, keep its committed memory small, and pass the same bound
+to a spawned worker. With explicit values set, they must be kept unchanged.
+Before this policy, each interpreter committed about 123 MiB per logical CPU
+at `import numpy`, and two of them exhausted a 4 GB guest (D2-P0, 2026-09-24).
 """
 
 from __future__ import annotations
@@ -939,6 +947,155 @@ def s12_project_model_binding(user_project: Path | None) -> str:
                                       project=project)
 
 
+# Runs in a fresh interpreter. It reads the thread controls before anything
+# imports NumPy (so it sees exactly what startup left), then loads NumPy and
+# reports the live BLAS/OpenMP pools, the process's committed memory, and the
+# same for one spawned multiprocessing worker.
+THREAD_PROBE = r'''
+import ctypes
+import ctypes.wintypes as wintypes
+import json
+import multiprocessing
+import os
+import sys
+
+CONTROLS = json.loads(sys.argv[1])
+
+
+class _Counters(ctypes.Structure):
+    _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+        (name, ctypes.c_size_t) for name in (
+            "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+            "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage",
+            "PagefileUsage", "PeakPagefileUsage")]
+
+
+def committed_mib():
+    counters = _Counters()
+    counters.cb = ctypes.sizeof(_Counters)
+    handle = ctypes.c_void_p(-1)  # GetCurrentProcess()
+    if not ctypes.WinDLL("psapi").GetProcessMemoryInfo(handle, ctypes.byref(counters),
+                                                       counters.cb):
+        return None
+    return round(counters.PagefileUsage / 2**20, 1)
+
+
+def report():
+    env = {name: os.environ.get(name) for name in CONTROLS}
+    import numpy  # noqa: F401 -- initialises the BLAS pool
+    import threadpoolctl
+    pools = [{"api": info.get("internal_api"), "threads": info.get("num_threads"),
+              "path": info.get("filepath")} for info in threadpoolctl.threadpool_info()]
+    return {"env": env, "pools": pools, "committed_mib": committed_mib(),
+            "executable": sys.executable}
+
+
+def worker(_):
+    return report()
+
+
+if __name__ == "__main__":
+    main = report()
+    with multiprocessing.get_context("spawn").Pool(1) as pool:
+        main["worker"] = pool.map(worker, [0])[0]
+    main["cpus"] = os.cpu_count()
+    print("THREADS=" + json.dumps(main))
+'''
+
+# One BLAS thread commits well under this; the unbounded default measured
+# 2970 MiB on a 24-thread machine, for `import numpy` alone.
+THREAD_COMMIT_LIMIT_MIB = 512
+
+
+def _load_thread_policy(package_root: Path):
+    """The product's thread policy, by file path: the module sitecustomize loads."""
+    path = package_root / "core" / "config" / "runtime_threads.py"
+    spec = importlib.util.spec_from_file_location("_acceptance_runtime_threads", path)
+    if spec is None or spec.loader is None:
+        raise AssertionError(f"no thread policy module at {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _thread_probe(python: str | Path, controls: tuple[str, ...], env: dict[str, str],
+                  scratch: Path) -> dict:
+    import json
+    import subprocess
+    probe = _write_text(scratch / "thread_probe.py", THREAD_PROBE)
+    completed = subprocess.run(
+        [str(python), "-B", str(probe), json.dumps(list(controls))],
+        cwd=scratch, env=env, capture_output=True, text=True, timeout=300, check=False,
+    )
+    if completed.returncode != 0:
+        raise AssertionError(f"thread probe failed ({completed.returncode}): "
+                             f"{(completed.stdout + completed.stderr)[-2000:]}")
+    for line in completed.stdout.splitlines():
+        if line.startswith("THREADS="):
+            return json.loads(line.split("=", 1)[1])
+    raise AssertionError("thread probe printed no report")
+
+
+def run_thread_policy_checks(*, python: str | Path, package_root: Path,
+                             base_env: dict[str, str] | None = None) -> str:
+    """Prove a fresh interpreter bounds its native thread pools, and keeps overrides.
+
+    Default: with no thread control in the environment, startup must set every
+    one the product recognises to one thread before NumPy loads, every live
+    BLAS/OpenMP pool must have one thread, the committed memory after
+    `import numpy` must stay under THREAD_COMMIT_LIMIT_MIB, and a spawned
+    multiprocessing worker must be bounded the same way. Override: distinct
+    explicit values must reach the process unchanged, and OpenBLAS must honour
+    its own.
+    """
+
+    import tempfile
+
+    policy = _load_thread_policy(package_root)
+    controls = tuple(policy.THREAD_CONTROLS)
+    if "OPENBLAS_NUM_THREADS" not in controls:
+        raise AssertionError(f"the thread policy does not cover OPENBLAS_NUM_THREADS: {controls}")
+    base = {k: v for k, v in (os.environ if base_env is None else base_env).items()
+            if k not in controls}
+    scratch = Path(tempfile.mkdtemp(prefix="pyxcybsim_thread_probe_"))
+
+    default = _thread_probe(python, controls, dict(base), scratch)
+    for label, seen in (("process", default), ("spawned worker", default["worker"])):
+        if seen["env"] != {name: policy.DEFAULT_THREADS for name in controls}:
+            raise AssertionError(f"{label}: startup left the thread controls at {seen['env']}")
+        blas = [pool for pool in seen["pools"] if pool["api"] == "openblas"]
+        if not blas:
+            raise AssertionError(f"{label}: no OpenBLAS pool found: {seen['pools']}")
+        wide = [pool for pool in seen["pools"] if pool["threads"] != 1]
+        if wide:
+            raise AssertionError(f"{label}: unbounded native pools {wide}")
+        committed = seen["committed_mib"]
+        if committed is None or committed >= THREAD_COMMIT_LIMIT_MIB:
+            raise AssertionError(f"{label}: {committed} MiB committed after import numpy "
+                                 f"(limit {THREAD_COMMIT_LIMIT_MIB} MiB)")
+
+    explicit = {name: str(index + 2) for index, name in enumerate(controls)}
+    override = _thread_probe(python, controls, {**base, **explicit}, scratch)
+    for label, seen in (("process", override), ("spawned worker", override["worker"])):
+        if seen["env"] != explicit:
+            raise AssertionError(f"{label}: explicit settings {explicit} became {seen['env']}")
+        want = min(int(explicit["OPENBLAS_NUM_THREADS"]), override["cpus"] or 1)
+        got = [pool["threads"] for pool in seen["pools"] if pool["api"] == "openblas"]
+        if got != [want] * len(got) or not got:
+            raise AssertionError(f"{label}: OPENBLAS_NUM_THREADS="
+                                 f"{explicit['OPENBLAS_NUM_THREADS']} gave OpenBLAS pools {got}")
+
+    return (f"{', '.join(controls)} default to {policy.DEFAULT_THREADS} before NumPy loads; "
+            f"OpenBLAS pool 1 thread, {default['committed_mib']} MiB committed after "
+            f"import numpy (limit {THREAD_COMMIT_LIMIT_MIB}), same in a spawned worker; "
+            f"explicit values kept and honoured (OpenBLAS "
+            f"{explicit['OPENBLAS_NUM_THREADS']} threads) on {override['cpus']} logical CPUs")
+
+
+def s13_thread_policy() -> str:
+    return run_thread_policy_checks(python=sys.executable, package_root=ROOT / "app")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -970,6 +1127,8 @@ def main() -> int:
          lambda: s11_distributed_generation(args.user_project))
     step(12, "A project-generated model binds to the same file on every route",
          lambda: s12_project_model_binding(args.user_project))
+    step(13, "Native thread pools are bounded before NumPy loads; explicit settings are kept",
+         s13_thread_policy)
 
     print()
     print("=" * 74)

@@ -301,6 +301,32 @@ Candidate 1 is noted as **licence-minimising**: it introduces no additional tool
 must be cleared, and it satisfies the LGPL replaceability constraint by construction. Phase 3
 establishes the terms; Phase 4 selects. No selection is made here.
 
+**Runtime startup and the native thread policy (implemented, 2026-09-25).** The embedded
+runtime's `._pth` puts `app/` on `sys.path` and then enables `site`. `site` imports the generated
+`app/sitecustomize.py` at the start of **every** interpreter of the artifact, before any product
+or user code runs. That covers the Workbench launcher, generated runners and notebooks run with
+the artifact's Python, `python -m pip`, and spawned multiprocessing or joblib workers. D2 installs
+the same layout, so the same applies there. `sitecustomize.py` does two things:
+
+1. It registers `native/` as a DLL directory.
+2. It applies the product's thread policy, `core/config/runtime_threads.py`.
+   - `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS` are
+     set to `1` unless the user set them. A blank value counts as unset; `0` is kept.
+   - The policy runs before NumPy can load OpenBLAS, so the pool is sized once, bounded.
+   - Child processes inherit the result.
+   - The module is loaded by file path from `app/`, so a user folder named `core` cannot shadow
+     it.
+
+Without the policy, the shipped OpenBLAS (conda-forge 0.3.34, `MAX_THREADS=128`) starts one
+thread per logical CPU in every process and commits about 123 MiB per thread at `import numpy`.
+On a 24-thread machine that is about 2970 MiB per process, against 17 MiB with one thread. Two
+such processes exhausted a clean 4 GB, 24-CPU guest in D2-P0 (2026-09-24).
+
+PyxCybSim parallelises by process, so one BLAS thread per process is the conservative default.
+The developer route is deliberately unchanged. Acceptance step 13 of
+`packaging/clean_host_acceptance.py` proves the default, the memory bound, a spawned worker, and
+that explicit settings are kept.
+
 ### 8.3 Installed route (D2) — Windows installer
 
 **Frozen behavior.**

@@ -59,6 +59,22 @@ A folder is recognised as a project when it contains `pyproject.toml` or
 
 See [projects and where files go](project-layout.md).
 
+## Native thread pools (portable and installed routes)
+
+Every process that runs on the folder's own Python starts with **one** BLAS/OpenMP thread. That
+covers the Workbench and every runner, notebook or worker started with that Python.
+`OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `NUMEXPR_NUM_THREADS` default
+to `1`.
+
+PyxCybSim parallelises by running several processes. A pool of one thread per CPU in each of
+them would only oversubscribe the machine. On a computer with many cores, each such pool also
+reserves a large amount of memory as soon as NumPy loads.
+
+- **A value you set yourself is kept.** To allow more threads, set the variable before
+  launching, for example `set OPENBLAS_NUM_THREADS=4` in the command prompt before running
+  `PyxCybSim-Workbench.cmd`.
+- The developer route leaves these variables as your environment sets them.
+
 ## Other launch options
 
 - `--no-splash` starts without the splash screen.

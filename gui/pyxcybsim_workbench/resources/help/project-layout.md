@@ -47,9 +47,10 @@ overwritten:
 - or, without `--project-root`, when the folder you start in is already a recognised project
   (it contains `pyproject.toml` or `.pyxcybsim\config.json`).
 
-Startup never marks a folder inside the Workbench installation. Saving **Tools › Appearance
-Settings…** › **OK** is a separate, explicit action: it writes the file in the window's project
-root, whatever that folder is.
+Startup never marks a folder inside the Workbench installation, including the installation
+folder itself. Saving your settings is a separate, explicit action: **Tools › Appearance
+Settings…** › **OK** and **Tools › Theme** both write the file in the window's project root,
+whatever that folder is.
 - The same two marker files decide which project an experiment belongs to. That project is
   where its model module and its relative paths are looked up, whether it runs in the Workbench,
   from a runner, or from a notebook — see [model specifications](modelspec.md).

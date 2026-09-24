@@ -46,12 +46,35 @@ def installation_root() -> Path | None:
     return root
 
 
-def is_inside_installation(path: str | Path) -> bool:
-    """Return True when ``path`` lies inside a non-checkout PyxCybSim installation."""
+def installation_tree_root() -> Path | None:
+    """Return the whole installed tree that upgrades replace and uninstall removes.
+
+    For the distributed artifacts (D1 portable, D2 installer) the packages live
+    in ``<root>/app`` beside the embedded runtime ``<root>/python/python.exe``,
+    the ``native/`` libraries and the launcher, so the installation is
+    ``<root>``, not only ``app/``. Any other non-checkout install (a wheel in
+    site-packages or a ``pip --target`` folder) is just ``installation_root()``.
+    None in a source checkout.
+    """
     root = installation_root()
     if root is None:
+        return None
+    parent = root.parent
+    if root.name.lower() == "app" and (parent / "python" / "python.exe").is_file():
+        return parent
+    return root
+
+
+def is_inside_installation(path: str | Path) -> bool:
+    """Return True when ``path`` lies inside a non-checkout PyxCybSim installation.
+
+    The boundary is the whole installed tree (:func:`installation_tree_root`),
+    including the embedded runtime and the install folder itself.
+    """
+    root = installation_tree_root()
+    if root is None:
         return False
-    return Path(path).resolve().is_relative_to(root)
+    return Path(path).resolve().is_relative_to(root.resolve())
 
 
 try:

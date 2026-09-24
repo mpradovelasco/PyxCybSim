@@ -7,6 +7,7 @@ simulation behavior.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -292,11 +293,15 @@ def _create_default_config(root: Path, path: Path) -> str | None:
             f"Workbench config not created: {path.parent} or {path.name} is a link out of "
             f"{root}; remove the link or create the config yourself."
         )
-    created = False
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        if _linked_config_location(root, path):
-            return f"Workbench config not created: {path.parent} is a link out of {root}."
+    except OSError as exc:
+        # Includes FileExistsError: `.pyxcybsim` exists but is not a directory.
+        return f"Unable to create Workbench config {path}: {exc}"
+    if _linked_config_location(root, path):
+        return f"Workbench config not created: {path.parent} is a link out of {root}."
+    created = False
+    try:
         with path.open("x", encoding="utf-8") as handle:
             created = True
             handle.write(json.dumps(DEFAULT_CONFIG_DATA, indent=2) + "\n")
@@ -304,7 +309,10 @@ def _create_default_config(root: Path, path: Path) -> str | None:
         return None  # another starter created it first: keep and load theirs
     except OSError as exc:
         if created:
-            path.unlink(missing_ok=True)  # only the file this call created
+            # Only the file this call created; if it is held open elsewhere the
+            # removal fails quietly and the diagnostic below still applies.
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
         return f"Unable to create Workbench config {path}: {exc}"
     return None
 

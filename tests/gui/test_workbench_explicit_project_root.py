@@ -74,6 +74,8 @@ def test_explicit_dot_is_explicit_too(launched, tmp_path: Path, monkeypatch) -> 
     kwargs = launched("--project-root", ".")
     # Explicit because it was typed, although it resolves to the cwd.
     assert kwargs["explicit_project_root"] is True
+    # The window receives the resolved folder, so the tree is labelled with its name.
+    assert kwargs["project_root"] == project.resolve()
     _startup(kwargs)
     assert (project / CONFIG_RELATIVE_PATH).is_file()
 
@@ -84,7 +86,9 @@ def test_omitted_project_root_never_marks_the_cwd(launched, tmp_path: Path, monk
     monkeypatch.chdir(cwd)
 
     kwargs = launched()
-    assert kwargs["project_root"] is None
+    # Review F1: the window still receives the concrete cwd, as before G4, so the
+    # project tree, workbench_ui.json and workspace routing see a real root.
+    assert kwargs["project_root"] == Path.cwd()
     assert kwargs["explicit_project_root"] is False
     root, config = _startup(kwargs)
 
@@ -118,6 +122,59 @@ def test_existing_config_is_never_overwritten(launched, tmp_path: Path) -> None:
 
     assert config_file.read_text(encoding="utf-8") == original
     assert config.theme.name == "dark"
+
+
+@pytest.fixture
+def distributed_tree(tmp_path: Path, monkeypatch):
+    """The real D1/D2 layout: packages in <root>/app beside <root>/python/python.exe.
+
+    `installation_root()` is patched to exactly what it returns there (`<root>/app`,
+    the directory holding `core/`), not to the tree root.
+    """
+
+    root = (tmp_path / "PyxCybSim Workbench").resolve()
+    for folder in ("app/core", "app/models", "python", "native"):
+        (root / folder).mkdir(parents=True)
+    (root / "python" / "python.exe").write_bytes(b"")
+    (root / "PyxCybSim-Workbench.cmd").write_text("@echo off\n", encoding="utf-8")
+    monkeypatch.setattr(config_paths, "installation_root", lambda: root / "app")
+    return root
+
+
+@pytest.mark.parametrize("inside", [".", "python", "native", "app", "app/models"])
+def test_explicit_folder_anywhere_in_the_installed_tree_is_not_marked(
+    launched, distributed_tree: Path, inside: str
+) -> None:
+    """Review F3: the boundary is the whole installed tree, not only `app/`."""
+
+    target = distributed_tree / inside
+
+    _root, config = _startup(launched("--project-root", str(target)))
+
+    assert not list(distributed_tree.rglob(".pyxcybsim"))
+    assert "inside the PyxCybSim installation" in config.diagnostics[0]
+
+
+def test_a_project_beside_the_installation_is_still_marked(
+    launched, distributed_tree: Path
+) -> None:
+    beside = distributed_tree.parent / "my_project"
+    beside.mkdir()
+
+    _startup(launched("--project-root", str(beside)))
+
+    assert (beside / CONFIG_RELATIVE_PATH).is_file()
+
+
+def test_start_menu_cwd_in_the_real_install_layout_is_never_marked(
+    launched, distributed_tree: Path, monkeypatch
+) -> None:
+    monkeypatch.chdir(distributed_tree)  # Inno's shortcut: WorkingDir {app}, no arguments
+
+    kwargs = launched()
+    assert kwargs["explicit_project_root"] is False
+    _startup(kwargs)
+    assert not list(distributed_tree.rglob(".pyxcybsim"))
 
 
 @pytest.mark.parametrize("inside", [".", "app", "app/models"])
@@ -210,6 +267,112 @@ def test_a_linked_pyxcybsim_folder_is_never_written_through(launched, tmp_path: 
 
     assert list(elsewhere.iterdir()) == []
     assert "link" in config.diagnostics[0]
+
+
+def test_a_junction_at_pyxcybsim_is_refused(launched, tmp_path: Path) -> None:
+    """Review F5: a Windows junction specifically (not a symlink)."""
+
+    import subprocess
+    import sys
+
+    if sys.platform != "win32":
+        pytest.skip("junctions are a Windows construct")
+    project = tmp_path / "junction_project"
+    project.mkdir()
+    elsewhere = tmp_path / "junction_target"
+    elsewhere.mkdir()
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(project / ".pyxcybsim"), str(elsewhere)],
+                   check=True, capture_output=True)
+    assert not (project / ".pyxcybsim").is_symlink()  # the case a symlink test cannot cover
+
+    _root, config = _startup(launched("--project-root", str(project)))
+
+    assert list(elsewhere.iterdir()) == []
+    assert "link" in config.diagnostics[0]
+
+
+def _symlink_or_skip(link: Path, target: Path, *, directory: bool) -> None:
+    try:
+        link.symlink_to(target, target_is_directory=directory)
+    except OSError as exc:
+        pytest.skip(f"symlinks need privilege on this host: {exc}")
+
+
+def test_a_directory_symlink_at_pyxcybsim_is_refused(launched, tmp_path: Path) -> None:
+    project = tmp_path / "symlink_project"
+    project.mkdir()
+    elsewhere = tmp_path / "symlink_target"
+    elsewhere.mkdir()
+    _symlink_or_skip(project / ".pyxcybsim", elsewhere, directory=True)
+
+    _root, config = _startup(launched("--project-root", str(project)))
+
+    assert list(elsewhere.iterdir()) == []
+    assert "link" in config.diagnostics[0]
+
+
+def test_a_dangling_config_symlink_is_refused(launched, tmp_path: Path) -> None:
+    project = tmp_path / "dangling_project"
+    (project / ".pyxcybsim").mkdir(parents=True)
+    target = tmp_path / "outside" / "config.json"  # does not exist
+    _symlink_or_skip(project / CONFIG_RELATIVE_PATH, target, directory=False)
+
+    _root, config = _startup(launched("--project-root", str(project)))
+
+    assert not target.exists()
+    assert "link" in config.diagnostics[0]
+
+
+def test_pyxcybsim_existing_as_a_file_is_reported(launched, tmp_path: Path) -> None:
+    """Review F2: a failing mkdir is diagnosed, not mistaken for a racing starter."""
+
+    project = tmp_path / "file_marker"
+    project.mkdir()
+    (project / ".pyxcybsim").write_text("not a folder", encoding="utf-8")
+
+    _root, config = _startup(launched("--project-root", str(project)))
+
+    assert (project / ".pyxcybsim").read_text(encoding="utf-8") == "not a folder"
+    assert config.diagnostics and "Unable to create Workbench config" in config.diagnostics[0]
+
+
+def test_a_failed_write_whose_cleanup_also_fails_never_crashes_startup(
+    launched, tmp_path: Path, monkeypatch
+) -> None:
+    """Review F4: the cleanup of a half-created file is best effort."""
+
+    project = tmp_path / "failing_write"
+    project.mkdir()
+    real_open = Path.open
+
+    class _FailingHandle:
+        def __init__(self, handle):
+            self._handle = handle
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self._handle.close()
+            return False
+
+        def write(self, _text):
+            raise OSError("disk full")
+
+    def open_then_fail(self: Path, mode: str = "r", *args, **kwargs):
+        handle = real_open(self, mode, *args, **kwargs)
+        return _FailingHandle(handle) if "x" in mode else handle
+
+    def unlink_refused(self: Path, missing_ok: bool = False):
+        raise PermissionError("[WinError 32] held open by another process")
+
+    monkeypatch.setattr(Path, "open", open_then_fail)
+    monkeypatch.setattr(Path, "unlink", unlink_refused)
+    root, config = _startup(launched("--project-root", str(project)))
+    monkeypatch.undo()
+
+    assert "Unable to create Workbench config" in config.diagnostics[0]
+    assert "disk full" in config.diagnostics[0]
 
 
 def test_programmatic_callers_keep_the_guarded_policy(tmp_path: Path) -> None:

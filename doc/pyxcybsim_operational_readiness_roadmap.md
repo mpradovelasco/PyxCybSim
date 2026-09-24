@@ -5689,6 +5689,32 @@ The merged tree is identical to the reviewed head. Post-merge validation on `mai
 |---|---|---|---|
 | 1 | `12dec82` | 3 inline | **All genuine, all reproduced, all fixed.** (1) Exists-then-write was not atomic, so two starting Workbenches could truncate a config. Creation now opens the file exclusively (`x`), and a config written meanwhile is loaded. (2) A symlink or junction at `.pyxcybsim`, or a dangling config link, could redirect the write. Both are refused before any write, and re-checked after `mkdir`. (3) An existing non-directory was reported as missing; it is now "is not a directory". The Phase 2 write-failure test now injects the refusal at the exclusive create rather than at `write_text`, with its intent unchanged. The overview's unlocated "installation save paths / policy documentation" was checked. The help sentence "never marked" overstated the rule: the Phase 2 appearance save still writes to the window root and is deliberately unchanged. The help and §9.6.2 now say "startup never marks". Full sandbox: 2445 passed, 1 skipped (`pytest_sandbox_all_testpaths_183822.log`). |
 
+| 2 | `536f893` | — | **Not run**: the Copilot quota was exhausted. PR #7 was later closed as superseded by direct integration under the author's temporary review policy (below). |
+
+**Final G4 review gate (2026-09-24), under the temporary review policy.** Copilot quota was
+unavailable, so the author authorized direct integration into `main` after an explicit review of
+the exact delta `c70238e..536f893`. An **independent reviewer agent** (read-only, separate
+context) reviewed it area by area. It judged the marking logic itself (explicitness propagation,
+never overwriting, never creating folders, link refusal, launcher behaviour, the appearance-save
+path) to PASS, and returned **FINDINGS**. Each was reproduced by a test that fails on `536f893`
+and passes on the fix:
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| F1 | major | Changing `--project-root`'s default to `None` sent a raw `None` into the project tree and workspace routing on a plain launch: `workbench_ui.json` was not loaded, the tree was labelled "Project", and model modules were routed to the Source Inspector | `app.main` passes `Path.cwd()` when the option is omitted, as the old default did, and an explicit path resolved; explicitness is unchanged (`parsed.project_root is not None`) |
+| F2 | minor | `.pyxcybsim` existing as a file made `mkdir` raise `FileExistsError`, which was caught as a racing starter: no config and no diagnostic | `mkdir` failures now return the diagnostic; only the exclusive create's `FileExistsError` means "another starter won" |
+| F3 | minor | `installation_root()` is `<root>/app` in D1/D2, so an explicit `--project-root` naming the install folder, `python\` or `native\` was marked. The same gap reached the follow-up #3/#4 guards. Found independently by the agent and by this session while writing the Sandbox G4 cases | `installation_tree_root()`; `is_inside_installation` tests the whole installed tree (operational layer §9.6.2) |
+| F4 | minor | An unguarded `unlink` after a failed write could raise `PermissionError` and crash startup | Best-effort cleanup; the diagnostic is returned |
+| F5 | minor | Test gaps | New tests for the real D1/D2 layout (tree root, `python`, `native`, `app`, a project beside the tree, a Start Menu cwd), a junction and a directory symlink tested separately, a dangling `config.json` symlink, `.pyxcybsim` as a file, a failed write whose cleanup also fails, and the concrete root the window receives for an omitted argument and for `.`; plus `tests/test_installation_tree_boundary.py` |
+| N3 | nit | The help named only Appearance Settings as a saving action | **Tools › Theme** named too |
+
+Accepted as recorded nits, not changed:
+- **N1:** a concurrent starter may read the config while the winner is still writing it. It gets
+  a diagnostic and defaults; no data is lost, and nothing is overwritten.
+- **N2:** a narrow check-then-use gap between the link re-check and the exclusive create. It needs
+  write access to the project folder, and the final path component stays protected by the
+  exclusive create.
+
 Out of G4, and assessed separately, before the artifact campaign: whether the input-trajectory
 wrapper `.mo` should ship.
 

@@ -502,6 +502,17 @@ Author decision. This refines the frozen decision above; it does not replace it.
     whichever way it was chosen.
 - The explicit save-path creation of §9.6 (saving appearance settings writes the window
   root's config) is unchanged.
+- **The installation boundary is the whole installed tree** (`core.config.paths.installation_tree_root`).
+  In D1/D2, `installation_root()` is `<root>/app` (the directory holding `core/`), but upgrades
+  replace and uninstall removes all of `<root>`: the embedded `python/`, `native/`, the
+  launcher and the install folder itself. `is_inside_installation` therefore tests against
+  `<root>` when `<root>/python/python.exe` sits beside `app/`, and against `installation_root()`
+  otherwise (a wheel in site-packages, a `pip --target` folder). This one definition serves
+  every guard that uses it: G4 marking, the follow-up #3 default-output refusal and the
+  follow-up #4 owning-project rule.
+- **The window always receives a concrete folder.** With `--project-root` omitted, `app.main`
+  passes `Path.cwd()`, as the pre-G4 default did. An explicit path is passed resolved.
+  Explicitness is still only `parsed.project_root is not None`.
 - Startup remains the single creation trigger: `ensure_workbench_config(..., explicit_project_root=...)`
   from `create_main_window`.
 - Explicitness is carried from the parser. `--project-root` now has no default, and

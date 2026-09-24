@@ -110,13 +110,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SystemExit as exc:
         return int(exc.code or 0)
 
+    # Explicitness comes from the parser (the option has no default), never
+    # from comparing the resolved path with the cwd. The window always gets a
+    # concrete folder, as it did when the option defaulted to the cwd.
+    explicit_project_root = parsed.project_root is not None
+    project_root = parsed.project_root.resolve() if explicit_project_root else Path.cwd()
     try:
         return run(
             ["pyxcybsim-workbench", *args],
-            project_root=parsed.project_root,
-            # Explicitness comes from the parser (the option has no default),
-            # never from comparing the resolved path with the cwd.
-            explicit_project_root=parsed.project_root is not None,
+            project_root=project_root,
+            explicit_project_root=explicit_project_root,
             no_splash=parsed.no_splash,
         )
     except MissingGuiRuntimeError as exc:

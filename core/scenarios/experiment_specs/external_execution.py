@@ -17,6 +17,7 @@ from typing import Any, Literal
 import pandas as pd
 
 from core.config.project_context import project_context_for_source, resolve_declared_path
+from core.models_mo.config import cybsim_package_for_project
 from core.models_mo.external_adapter import ExternalSimulationOutcome, ExternalVariableRef
 from core.models_mo.external_dataset_bridge import (
     ExternalBridgedDatasetArtifact,
@@ -37,7 +38,12 @@ from core.models_mo.external_pk_exports import (
 )
 from core.models_mo.external_runner import run_fmu_external
 from core.models_mo.om_external_runner import run_om_external_case_spec
-from core.models_mo.om_runtime import OMSimulationRequest, OMVariableRequest, run_om_external
+from core.models_mo.om_runtime import (
+    OMSimulationRequest,
+    OMVariableRequest,
+    replace_om_request,
+    run_om_external,
+)
 
 from .diagnostics import ExperimentSpecError, ExperimentSpecValidationError
 from .ir import (
@@ -693,13 +699,48 @@ def _run_single_external(
     fmu_runner: FMURunner | None,
     om_runner: OMRunner | None,
 ) -> ExternalSimulationOutcome:
+    # An injected runner receives the declarations as written and owns their
+    # resolution (the real-runtime driver resolves them against the project).
+    # The default runners are given paths already resolved against the
+    # project that owns the specification, never the process cwd.
     if lowered.model.backend is ExternalBackendKind.FMU:
-        return _run_fmu(lowered, runner=fmu_runner or run_fmu_external)
+        return _run_fmu(lowered, runner=fmu_runner or _project_fmu_runner(lowered))
     if lowered.model.backend is ExternalBackendKind.OPENMODELICA:
-        return _run_om(lowered, runner=om_runner or run_om_external)
+        return _run_om(lowered, runner=om_runner or _project_om_runner(lowered))
     raise ExperimentSpecExternalExecutionError(
         f"Unsupported external backend {lowered.model.backend!r}."
     )
+
+
+def _project_fmu_runner(lowered: LoweredExternalExperiment) -> FMURunner:
+    context = project_context_for_source(lowered.spec.source_name)
+
+    def _runner(fmu_path: str | Path, **kwargs: Any) -> ExternalSimulationOutcome:
+        return run_fmu_external(
+            resolve_declared_path(fmu_path, context=context, what="fmu_path"), **kwargs
+        )
+
+    return _runner
+
+
+def _project_om_runner(lowered: LoweredExternalExperiment) -> OMRunner:
+    context = project_context_for_source(lowered.spec.source_name)
+
+    def _runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+        working_directory = request.working_directory
+        if working_directory is not None:
+            working_directory = resolve_declared_path(
+                working_directory, context=context, what="working_directory"
+            )
+        return run_om_external(
+            replace_om_request(
+                request,
+                cybsim_package=cybsim_package_for_project(request.cybsim_package, context=context),
+                working_directory=working_directory,
+            )
+        )
+
+    return _runner
 
 
 def _run_om_with_materialized_input_trajectories(

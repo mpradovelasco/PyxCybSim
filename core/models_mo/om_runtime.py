@@ -987,6 +987,22 @@ def _require_model_class(model_class: str | None) -> str:
     return model_class
 
 
+def replace_om_request(request: OMSimulationRequest, **changes: Any) -> OMSimulationRequest:
+    """Return ``request`` with ``changes`` applied, keeping its single time grid.
+
+    ``OMSimulationRequest`` normalizes its time grid when constructed, so a plain
+    ``dataclasses.replace`` would present more than one grid field and fail.
+    """
+
+    if request.number_of_intervals is not None:
+        grid = {"output_times": None, "output_interval": None}
+    elif request.output_interval is not None:
+        grid = {"output_times": None, "number_of_intervals": None}
+    else:
+        grid = {"number_of_intervals": None, "output_interval": None}
+    return replace(request, **{**grid, **changes})
+
+
 __all__ = [
     "OMDirectRuntimeBackend",
     "OMRuntimeCapabilities",
@@ -996,6 +1012,7 @@ __all__ = [
     "OMSimulationResult",
     "OMVariableRequest",
     "om_result_to_external_outcome",
+    "replace_om_request",
     "run_om_external",
     "run_om_external_case",
 ]

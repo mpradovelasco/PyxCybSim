@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -17,9 +16,14 @@ from core.config.project_context import (
     project_context_for_source,
     resolve_declared_path,
 )
-from core.models_mo.config import CYBSIM_LIB_ENV, cybsim_package_mo
+from core.models_mo.config import cybsim_package_for_project
 from core.models_mo.external_runner import run_fmu_external
-from core.models_mo.om_runtime import OMDirectRuntimeBackend, OMSimulationRequest, run_om_external
+from core.models_mo.om_runtime import (
+    OMDirectRuntimeBackend,
+    OMSimulationRequest,
+    replace_om_request,
+    run_om_external,
+)
 from core.models_mo.om_session import OMSessionConfig, OMSessionController
 
 
@@ -228,12 +232,11 @@ def _make_real_om_runner(
     def _real_om_runner(request: OMSimulationRequest) -> Any:
         # The working directory is fixed here, against the owning project, so
         # the request that runs names an absolute directory.
-        request = replace(
+        request = replace_om_request(
             request,
             working_directory=_resolve_working_directory(
                 request.working_directory, options=options, context=context
             ),
-            **_single_grid_fields(request),
         )
         return _run_real_om_request(request, package_mo=package_mo, options=options)
 
@@ -321,11 +324,7 @@ def _resolve_package_path(
     *,
     context: ProjectContext | None = None,
 ) -> Path:
-    if package_path is None:
-        if os.environ.get(CYBSIM_LIB_ENV):
-            return cybsim_package_mo().resolve()
-        return (project_base(context, what="CybSim package") / "CybSim" / "package.mo").resolve()
-    return resolve_declared_path(package_path, context=context, what="Modelica package_path")
+    return cybsim_package_for_project(package_path, context=context)
 
 
 def _resolve_fmu_path(fmu_path: str | Path, *, context: ProjectContext | None = None) -> Path:

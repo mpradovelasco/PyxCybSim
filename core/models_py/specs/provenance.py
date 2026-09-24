@@ -52,12 +52,12 @@ def read_generated_model_provenance(path: str | Path) -> GeneratedModelProvenanc
 
     try:
         with Path(path).open(encoding="utf-8", errors="strict") as handle:
-            lines = [handle.readline() for _ in range(_HEADER_LINE_LIMIT)]
+            # Most Python files fail on the first line; read no further for them.
+            match = _FIRST_LINE.match(handle.readline().rstrip("\r\n"))
+            if match is None:
+                return None
+            lines = [""] + [handle.readline().rstrip("\r\n") for _ in range(_HEADER_LINE_LIMIT)]
     except (OSError, UnicodeError):
-        return None
-    lines = [line.rstrip("\r\n") for line in lines]
-    match = _FIRST_LINE.match(lines[0]) if lines else None
-    if match is None:
         return None
 
     values: dict[str, list[str]] = {}

@@ -387,6 +387,24 @@ def test_missing_model_names_declaration_project_and_searched_path(tmp_path: Pat
     assert "nearest folder containing .pyxcybsim/config.json" in message
 
 
+@pytest.mark.parametrize("declared", ["..\\outside", "a..b", "models/models_py/x", "", "{escape}"])
+def test_a_malformed_declaration_never_becomes_a_path(tmp_path: Path, declared: str) -> None:
+    """Review round 1: a non-dotted name must not escape the project (validation may be bypassed)."""
+
+    # An absolute, dot-free path outside the project, so the name is one "component".
+    scratch = Path(tempfile.mkdtemp(prefix="pyxcybsimevil"))
+    outside = _write_model(scratch / "evil.py", clearance=6.6)
+    if "." in str(outside.with_suffix("")):
+        pytest.skip("the system temporary folder path contains a dot")
+    declared = declared.format(escape=str(outside.with_suffix("")))
+    project = _make_project(tmp_path / "proj")
+    context = project_context_for_source(project / "experiments" / "case.experimentspec")
+    with pytest.raises(ModelResolutionError) as caught:
+        resolve_model_module(declared, context=context)
+    assert caught.value.failure is ModelResolutionFailure.IMPORT_FAILED
+    assert "not a valid dotted Python module path" in str(caught.value)
+
+
 def test_missing_model_without_source_says_there_is_no_project_context() -> None:
     spec = parse_experiment_spec(SPEC_TEMPLATE.format(module="models.models_py.not_there"))
     with pytest.raises(ModelResolutionError) as caught:

@@ -116,6 +116,14 @@ def resolve_model_module(
     """Resolve a dotted model module name, applying the collision policy."""
 
     parts = tuple(declared_module.split("."))
+    if not all(part.isidentifier() for part in parts):
+        # Never turn a malformed name into a filesystem path (validation may be bypassed).
+        raise ModelResolutionError(
+            f"Could not import model module {declared_module!r}: it is not a valid dotted "
+            "Python module path.",
+            failure=ModelResolutionFailure.IMPORT_FAILED,
+            declared_module=declared_module,
+        )
     project_file = _project_candidate(parts, context)
     shipped_file = _shipped_candidate(parts)
     importable = _importable_origin(declared_module)

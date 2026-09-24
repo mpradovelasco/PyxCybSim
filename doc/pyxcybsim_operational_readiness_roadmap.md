@@ -5623,6 +5623,16 @@ conda run --no-capture-output -n om_env pyxcybsim-workbench --help              
 D1/D2 were not rebuilt, Hyper-V was not used, and Phase 6 was not started. Next on this
 branch: PR, Copilot review until clean, merge.
 
+##### PR #6 — Copilot review (2026-09-24)
+
+Opened as *Resolve project models and declared paths in the experiment's own project*
+(`followup-4-distributed-project-context` → `main`). Each finding was reproduced before it was
+classified.
+
+| Round | Reviewed | Findings | Outcome |
+|---|---|---|---|
+| 1 | `34f3e45` | 2 inline, plus 1 in the overview | **All genuine, all fixed.** (1) A non-dotted `module` (reachable when validation is bypassed) became a filesystem path. On the reviewed code, an absolute dot-free name made both the project and the shipped candidate the out-of-tree file. Every part must now be an identifier before any path is built. (2) With no injected runner, `run_external_experiment_spec_file` handed the declared relative `fmu_path`, `package_path` and `working_directory` to the real default runners, which resolved them against cwd. The default runners now receive paths resolved in the owning project; `cybsim_package_for_project` (`core.models_mo.config`) is now the one package rule, shared with the real driver. Injected runners still receive the declarations as written, as existing tests pin, and own their resolution. (3) A relative `source_name` that is only a label (`"inline"`) derived a project from cwd; a relative source now counts only when it names an existing file. `om_runtime.replace_om_request` replaces a request's fields while keeping its single time grid. Regression tests: the escape and both default-runner routes fail on the reviewed code and pass now; the label case and the injected-runner contract are pinned. The first-line-only header read in `provenance.py` came from self-review. Full sandbox: 2423 passed, 1 skipped (`pytest_sandbox_all_testpaths_094434.log`). |
+
 ---
 
 ### Phase 6 — Synchronize the book-extension roadmap

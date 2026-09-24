@@ -211,6 +211,126 @@ def test_real_driver_fmu_route_uses_the_project_for_the_fmu(distributed, monkeyp
     assert report.evidence["FMU"] == str(fmu.resolve())
 
 
+FMU_SPEC = """\
+EXPERIMENT: DefaultRunnerFmu
+VERSION: 1.1
+
+EXTERNAL_MODEL:
+  backend = fmu
+  model_id = ryu2022
+  fmu_path = models/ryu2022.fmu
+
+EXTERNAL_RUNTIME:
+  start_time = 0
+  stop_time = 24
+  number_of_intervals = 24
+  time_unit = h
+
+EXTERNAL_VARIABLES:
+variable central:
+  source = central.c
+  alias = central_concentration
+  role = observable
+  required = true
+"""
+
+
+def _om_spec_text() -> str:
+    text = (REPO_ROOT / "experiments" / "tutorial" / "bicmpk"
+            / "external_om_bicmpk_single_run.experimentspec").read_text(encoding="utf-8")
+    assert "  package_path = CybSim/package.mo\n" in text
+    return text.replace(
+        "  query_variable_metadata = false\n",
+        "  query_variable_metadata = false\n  working_directory = om_runs/demo\n",
+    )
+
+
+def _fake_outcome(variables) -> ExternalSimulationOutcome:
+    return ExternalSimulationOutcome(
+        t=(0.0, 1.0),
+        values={variable.name: (1.0, 2.0) for variable in variables},
+        variables=tuple(variables),
+        model=ExternalModelRef(name="Demo", backend_family="external"),
+        backend_name="fake",
+        provenance={},
+    )
+
+
+def test_default_fmu_runner_gets_the_project_path_not_the_cwd(
+    distributed, monkeypatch, tmp_path
+) -> None:
+    """Review round 1: the default (non-injected) runner route resolves in the project too."""
+
+    spec = distributed.spec.with_name("fmu.experimentspec")
+    spec.write_text(FMU_SPEC, encoding="utf-8")
+    seen = {}
+
+    def fake_run_fmu_external(fmu_path, **kwargs):
+        seen["fmu"] = Path(fmu_path)
+        return _fake_outcome(kwargs["requested_outputs"])
+
+    monkeypatch.setattr(external_execution, "run_fmu_external", fake_run_fmu_external)
+    monkeypatch.chdir(tmp_path)
+    external_execution.run_external_experiment_spec_file(
+        spec, build_dataset=False, build_exports=False
+    )
+    assert seen["fmu"] == distributed.project / "models" / "ryu2022.fmu"
+    _outside(seen["fmu"], distributed.install)
+
+
+def test_default_om_runner_gets_project_package_and_working_directory(
+    distributed, monkeypatch, tmp_path
+) -> None:
+    spec = distributed.spec.with_name("om.experimentspec")
+    spec.write_text(_om_spec_text(), encoding="utf-8")
+    seen = {}
+
+    def fake_run_om_external(request):
+        seen["package"] = Path(request.cybsim_package)
+        seen["working_directory"] = Path(request.working_directory)
+        variables = [
+            ExternalVariableRef(external_name=v.name, name=v.output_name, role="output")
+            for v in request.variables
+        ]
+        return _fake_outcome(variables)
+
+    monkeypatch.setattr(external_execution, "run_om_external", fake_run_om_external)
+    monkeypatch.chdir(tmp_path)
+    external_execution.run_external_experiment_spec_file(
+        spec, build_dataset=False, build_exports=False
+    )
+    assert seen == {
+        "package": distributed.project / "CybSim" / "package.mo",
+        "working_directory": distributed.project / "om_runs" / "demo",
+    }
+
+
+def test_an_injected_runner_still_receives_the_declaration_as_written(distributed) -> None:
+    spec = distributed.spec.with_name("fmu.experimentspec")
+    spec.write_text(FMU_SPEC, encoding="utf-8")
+    seen = {}
+
+    def injected(fmu_path, **kwargs):
+        seen["fmu"] = fmu_path
+        return _fake_outcome(kwargs["requested_outputs"])
+
+    external_execution.run_external_experiment_spec_file(
+        spec, fmu_runner=injected, build_dataset=False, build_exports=False
+    )
+    assert seen["fmu"] == "models/ryu2022.fmu"
+
+
+def test_a_source_label_that_is_not_a_file_has_no_project(distributed, monkeypatch) -> None:
+    """Review round 1: a bare label never derives a project from the cwd."""
+
+    monkeypatch.chdir(distributed.project)
+    assert project_context_for_source("inline") is None
+    assert project_context_for_source("<buffer>") is None
+    relative = Path("experiments") / distributed.spec.name
+    context = project_context_for_source(relative)
+    assert context is not None and context.root == distributed.project
+
+
 def test_input_trajectory_root_uses_the_same_project_base(distributed) -> None:
     lowered = SimpleNamespace(
         spec=SimpleNamespace(source_name=str(distributed.spec)),

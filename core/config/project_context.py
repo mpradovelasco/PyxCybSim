@@ -87,13 +87,18 @@ def project_context_for_source(source: str | Path | None) -> ProjectContext | No
 
     Returns ``None`` when there is no source path, when its folder does not
     exist, or when the owning project would be inside a distributed
-    installation.
+    installation. A relative source counts only when it names an existing file
+    (as when a file was just read through that path): a bare label such as
+    ``"inline"`` never derives a project from the process working directory.
     """
 
     if source is None or str(source).strip() == "":
         return None
     try:
-        source_path = Path(source).expanduser().resolve()
+        declared = Path(source).expanduser()
+        if not declared.is_absolute() and not declared.is_file():
+            return None
+        source_path = declared.resolve()
     except (OSError, RuntimeError, ValueError):
         return None
     if not source_path.parent.is_dir():

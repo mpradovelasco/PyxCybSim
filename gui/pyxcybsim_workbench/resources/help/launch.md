@@ -77,7 +77,7 @@ reserves a large amount of memory as soon as NumPy loads.
   PyxCybSim sets their own variables to the same number. OpenBLAS also honours
   `GOTO_NUM_THREADS`, and `OPENBLAS_NUM_THREADS` is then set to match.
 - **Use a plain whole number**, such as `4`. The OpenMP runtime used by the solvers honours
-  nothing else; forms like `4,1`, `2.5` or a leading space make it use every CPU.
+  only a whole number; forms like `4,1`, `2.5` or a leading space make it use every CPU.
 - A blank value, `0`, or text without a leading number counts as unset and becomes `1`,
   because the libraries would otherwise use every CPU.
 - Programs the Workbench starts inherit these settings, for example OpenModelica's `omc`, the

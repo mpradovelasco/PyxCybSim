@@ -5798,6 +5798,139 @@ wrapper `.mo` should ship.
   project modules, and a user who hands `lowered.model` to a multi-process joblib runner will
   fail loudly. `.experimentspec` execution itself is always serial.
 
+#### Definitive D1/D2 distribution acceptance campaign (2026-09-24 to 2026-09-25)
+
+The campaign runs G4 closure, then the Option A docs follow-up, then a final source regression
+and freeze, then the chain D1, D1-P0, D2, D2-P0, D2-P1. Integration is direct to `main`, under
+the author's temporary review policy.
+
+##### Freeze 1: `c87298863798bfe5f124ba602e47f150deff142b`, invalidated
+
+`c872988` recorded the docs/harness review gate. Its source regression:
+- full sandbox: 2466 passed, 1 skipped (`pytest_sandbox_all_testpaths_205517.log`);
+- `env_check`: `REQUIRED_FAILURES=0`;
+- lifecycle PASS, `preflight modelica fmu` 0 failures, installed-wheel smoke PASS.
+
+Its campaign reached D2-P0:
+
+| Gate | Result |
+|---|---|
+| D1 `1d3b432e…3825e` (15 330 files) | built. Content audit PASS; NumPy/SciPy coherent |
+| D1-P0 attempt 1 | FAIL, **harness** (see below) |
+| D1-P0 attempt 2 | PASS: canonical steps 1–12 plus all five G4 cases |
+| D4a against that D1 | PASS |
+| D2 `dcfff17f…cbcdb`, fixture `3af8fa80…488a` | built. Input payload equivalence 15 330/15 330 |
+| D2-P0 attempt 1 | **FAIL, product defect** (below) |
+
+**D1-P0 attempt 1 was a harness defect**, in the kit's G4 driver, outside the repository. Both
+causes were reproduced on the host:
+- `cmd /c "<launcher>" --project-root "<path>"` contains four quote characters. cmd strips the
+  first and the last, so the launcher never ran.
+- The driver took the Workbench's frameless splash for the main window. The splash appears
+  before `create_main_window` creates `.pyxcybsim/config.json`. Timed with the real D1: splash
+  at 1342 ms, config at 2393 ms, main window at 2769 ms.
+
+The fix launches through `cmd /s /c` and waits for a window with a caption. No expectation
+changed. An independent read-only review found no weakening and two minor evidence gaps, both
+applied to the D2 scripts.
+
+**D2-P0 attempt 1 found a genuine product defect.** Installed-product acceptance step 12 failed:
+the generated-runner probe aborted with *OpenBLAS error: Memory allocation still failed after 10
+retries*. The cause was measured with the real D1 runtime on a 24-thread host.
+- The shipped conda-forge OpenBLAS 0.3.34 (`MAX_THREADS=128`) starts one pool thread per
+  logical CPU in every process, and commits about 123 MiB for each thread.
+- `import numpy` alone committed 2970 MiB; with `OPENBLAS_NUM_THREADS=1`, 17 MiB.
+- The runner probe peaked at 3169 MiB committed with a 115 MiB working set; with one thread,
+  216 MiB.
+- Two such processes, the Workbench-hosting harness and the runner, exceeded the guest's
+  5.8 GB commit limit (4 GB RAM, 24 logical CPUs).
+
+**Author decision (2026-09-25):**
+- Treat it as a product defect and invalidate the freeze.
+- Fix it in the runtime architecture for every distributed route: one BLAS thread per process by
+  default, never overriding a user's choice, in effect before NumPy initialises.
+- Not a fix in the harness, the launcher, or Sandbox memory.
+- Then review, run the full regression, set a new freeze, discard the `c872988` artifacts and
+  restart the chain.
+
+The `c872988` candidates are kept as `SUPERSEDED-…-c87298863798.*` in `dist/candidates/`. The
+campaign folder `campaign-c872988` holds all evidence and carries `INVALIDATED.md`.
+
+##### The fix: runtime thread policy (`91825d0`, `96fcbad`, `215320f`, `7c32a1d`)
+
+- **`core/config/runtime_threads.py`** is product-owned and imports only the standard library.
+  - It owns the four thread controls the repository already recognises (the Simulation Manager
+    guidance and the tutorials): `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS`,
+    `NUMEXPR_NUM_THREADS`.
+  - **All four are always set.** A user's thread count is kept. A thread count means a leading
+    positive ASCII whole number, read as OpenBLAS reads it (`atoi`): `4`, `+4` and `4,1` count;
+    blank, `0` and text do not. The shipped OpenMP runtime (`vcomp140`) is stricter. It honours
+    only an optionally signed whole number, and reads other forms as "every CPU"; that predates
+    the policy.
+    The help recommends a plain number.
+  - A control without a count gets the count its library would take from a fallback the user
+    set: OpenBLAS reads `OPENBLAS` → `GOTO` → `OMP`; MKL and NumExpr fall back to `OMP`. Otherwise
+    it gets `1`.
+  - Never leaving a control unset matters because joblib fills unset thread variables in its
+    workers with `cpu_count() // n_jobs`.
+- **The D1/D2 layout's generated `app/sitecustomize.py`** (`build_portable.sitecustomize_source`).
+  Every artifact interpreter imports it at startup.
+  - It registers `native/`, then loads the policy by file path and applies it. If that fails, it
+    says so plainly on stderr.
+  - `build_portable.check_thread_policy` refuses an artifact whose built interpreter does not
+    apply the default, and records the result in `BUILD-PROVENANCE.json`.
+  - This covers the Workbench, generated runners and notebooks, `python -m pip`, and spawned
+    multiprocessing and joblib workers. Children inherit the environment, including OMPython's
+    `omc` and compiled simulations. An `Rscript` launched through `build_clean_r_env` does not,
+    because that clean environment is a fixed list.
+- **Acceptance step 13** (`clean_host_acceptance.py`) runs a fresh interpreter, a spawned
+  worker and two joblib workers. It requires one-thread OpenBLAS and OpenMP pools, and under
+  512 MiB committed after `import numpy`. It then checks that four user settings take effect in
+  every worker: every control set, only `OMP_NUM_THREADS`, only `GOTO_NUM_THREADS`, and the
+  Simulation Manager guidance.
+- 59 new tests (`tests/test_runtime_thread_policy.py`) check the live pools in om_env, which
+  loads the same OpenBLAS and vcomp. They include the step-13 check failing without the policy.
+  Help `launch.md` and operational layer §8.2 are updated; the developer route is unchanged.
+
+**Review gate (temporary policy): an independent reviewer agent, read-only, reproducing on the
+real embedded runtime.**
+
+| Round | Range | Verdict | Findings → resolution |
+|---|---|---|---|
+| 1 | `c872988..91825d0` | FINDINGS | **major**: a user's `OMP_NUM_THREADS`/`GOTO_NUM_THREADS` stayed in the environment but OpenBLAS ignored it (OMP-only=3 gave 1 thread), and `0` did not mean "library default" → fallback-aware policy, positive-integer rule, docs corrected. **minor**: step 13 never saw an OpenMP pool → assimulo/vcomp probe, literal control list, OMP-only and GOTO-only runs. **minor**: the policy failed open → plain stderr message plus the build-time check. **nits**: wrong shadowing rationale (the runtime is isolated) → test retargeted; host-dependent assertion; reach and numerics undocumented → documented |
+| 2 | `91825d0..96fcbad` | FINDINGS | Round-1 findings all confirmed resolved on the real runtime. **New blocker**: leaving `OPENBLAS_NUM_THREADS` unset under a user's OMP/GOTO let joblib fill it with `cpu_count() // n_jobs`. Under the Simulation Manager guidance a joblib worker got a 12-thread pool and 1438 MiB committed → every control always set, inheriting the fallback's count; joblib-worker checks added to step 13 and the tests. **minor**: counts now read like `atoi` (`+4`, `4,1`). **nits**: ASCII digits only (`²` had aborted the policy); the Rscript statement narrowed to `build_clean_r_env` |
+| 3 | `96fcbad..215320f` | FINDINGS | Every earlier finding confirmed resolved on the real runtime. A guidance-case joblib worker went from 12 threads and 1438 MiB to 1 thread and 25.6 MiB; OMP-only and GOTO-only workers get 3. **minor (docs)**: `4,1` means 4 to OpenBLAS but not to vcomp → documented, and the help recommends a plain number. **nit**: joblib "workers" could have run in-process → pid check plus a test |
+| 4 | `215320f..7c32a1d` | **CLEAN** | Both fixes confirmed on the real runtime. Step 13 passes end to end (8.4 s, 17.8 MiB committed) and fails as intended with `JOBLIB_MULTIPROCESSING=0`. The wording matches the vcomp measurements. One optional nit was applied, wording only: vcomp honours an optionally signed whole number (`+4`, `007`), not strictly a "plain" one |
+
+**Numerics (recorded, not a defect).** On the shipped OpenBLAS, 1 thread and 24 threads give
+bitwise-identical matrix products, `solve` and `expm` at n = 10 and 40. Large dense problems
+(n ≥ 200, long dot products) differ in the last bits. PK-scale results are unaffected.
+
+**Validation.**
+- Focused run: 117 passed.
+- Full sandbox: 2525 passed, 1 skipped (`pytest_sandbox_all_testpaths_010353.log`).
+- `env_check`: `REQUIRED_FAILURES=0`; notes lifecycle PASS; ruff clean on new code. The one
+  pre-existing `UP017` in `build_portable.py` is untouched.
+
+##### FINAL SOURCE FREEZE FOR DEFINITIVE D1/D2 CAMPAIGN
+
+**The commit recording this entry is the new FINAL SOURCE FREEZE FOR DEFINITIVE D1/D2
+CAMPAIGN.** It supersedes `c872988`. The artifact reconciliation below records its SHA and
+source regression.
+
+From here on, no source or distribution-content change is made unless a genuine blocker occurs.
+If one does, the procedure is invalidate, fix, review, regression, new freeze, discard the
+artifacts, and restart. Artifacts from two source freezes are never mixed.
+
+The chain restarts from D1 in a new campaign folder: D1, D1-P0, D4a, D2, D2-P0, D2-P1. The kit
+changes made after the `c872988` gates are harness-only, outside the repository, and recorded
+with the evidence:
+- the G4 driver's launch and detection;
+- a retried `wsb connect`, used when the Sandbox boots without a logged-on session;
+- the review-driven G4 cases for D2-P1;
+- campaign-folder arguments for the candidate scripts;
+- two content-audit checks for the policy.
+
 ---
 
 ### Phase 6 — Synchronize the book-extension roadmap

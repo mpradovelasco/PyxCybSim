@@ -78,10 +78,11 @@ def thread_count(value: str | None) -> int | None:
     ``0``).
 
     The user's own value is kept verbatim, and the shipped MSVC OpenMP runtime
-    (``vcomp140``) is stricter than OpenBLAS: it honours only a plain whole
-    number and reads any other form (``"4,1"``, ``"2.5"``, ``" 4"``) as "use every
-    CPU" (measured). That was its behaviour before this policy too; the user
-    documentation therefore recommends a plain whole number.
+    (``vcomp140``) is stricter than OpenBLAS: it honours only an optionally
+    signed whole number (``"4"``, ``"+4"``, ``"007"``) and reads other forms
+    (``"4,1"``, ``"2.5"``, ``" 4"``) as "use every CPU" (measured). That was its
+    behaviour before this policy too; the user documentation therefore
+    recommends a plain whole number.
     """
 
     match = _LEADING_COUNT.match(value or "")

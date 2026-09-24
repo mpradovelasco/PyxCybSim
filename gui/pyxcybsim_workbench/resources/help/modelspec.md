@@ -54,15 +54,29 @@ The command-line form of every button is in [GUI actions as commands](command-re
 ## Using a generated model in an experiment
 
 An `.experimentspec` names its model by module, for example
-`module: models.models_py.two_comp_depot`.
+`module: models.models_py.lab_depot`. The same rule finds that module everywhere: in the
+Workbench, in a generated runner or notebook, and with the portable or installed Python.
 
-- In a repository checkout, a module generated next to a `.modelspec` in the checkout's own
-  `models\models_py\` folder is found by that name.
-- **In the portable and installed Workbench, a model module generated inside your project is
-  written correctly, but an experiment cannot find it yet**: `models.models_py.<name>` refers
-  only to the models shipped with the Workbench, such as `two_comp_depot`. A successful
-  generation therefore does not yet make the model usable from an experiment there. Support for
-  project models in those routes is planned.
+1. The experiment belongs to a **project**: the nearest folder at or above the
+   `.experimentspec` that contains `.pyxcybsim\config.json` or `pyproject.toml`. If there is
+   none, the experiment's own folder is its project.
+2. The module name is read as a path inside that project: `models.models_py.lab_depot` means
+   `models\models_py\lab_depot.py` under the project folder. Generate your model there, from a
+   `.modelspec` in that folder, and the experiment finds it.
+3. If the project has no such file, the name refers to a model shipped with PyxCybSim, such as
+   `two_comp_depot`, or to another installed Python module.
+
+A project model **never silently replaces** another module. If your project contains
+`models\models_py\two_comp_depot.py` and PyxCybSim also ships `two_comp_depot`, binding stops
+with an *ambiguous* error naming both files. Give your model its own `MODEL` name in the
+`.modelspec`, generate again, and use the new module name.
+
+A project folder without either marker file is not recognised above the experiment's own
+folder. To mark it, open the Workbench on it (`--project-root`), then choose
+**Tools › Appearance Settings…** and **OK**: this writes `.pyxcybsim\config.json` there.
+
+In a runner or notebook, `result.lowered.provenance["model_resolution"]` records where the
+model came from: `project` or `importable`, the file used, and the project folder.
 
 ## Next
 

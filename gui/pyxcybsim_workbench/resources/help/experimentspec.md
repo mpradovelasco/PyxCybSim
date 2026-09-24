@@ -49,9 +49,22 @@ on a runner).
   Workbench, without the `scripts` or `tools` folders of a checkout. Nothing is generated
   inside the Workbench's own installation folder: copy a specification or runner stored there
   into your project first.
-- An experiment still finds its model by module name. In the portable and installed Workbench
-  that means the models shipped with the Workbench — see
-  [model specifications](modelspec.md).
+- A runner, its notebook and the Workbench find the same model for an experiment: a model
+  module generated in the experiment's project, or else a shipped one. How the module name is
+  looked up, and why a clash is refused, is in [model specifications](modelspec.md).
+
+## Paths declared in an experiment
+
+Relative paths in an `.experimentspec` are relative to the experiment's **project folder**
+(defined in [model specifications](modelspec.md)), not to the Workbench installation. This
+applies to an external model's `package_path` and `fmu_path`, and to `working_directory`.
+Absolute paths are used as written.
+
+- The real-runtime driver writes its default output under the project, in
+  `experiments\generated_outputs\direct_om\<driver name>\`.
+- With no `package_path`, it uses `CybSim\package.mo` in the project, or the `CYBSIM_LIB`
+  library folder when that environment variable is set.
+- It prints the project folder it used as `PROJECT_ROOT=`.
 
 ## Internal and external experiments
 

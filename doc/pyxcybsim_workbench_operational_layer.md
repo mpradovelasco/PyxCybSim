@@ -74,6 +74,7 @@ new operation adds a row rather than overloading an existing owner.
 | Workbench UI configuration | `.pyxcybsim/config.json` + `workbench_config_service.py` |
 | Workbench tree/style configuration | `.pyxcybsim/workbench_ui.json` + `workbench_ui_config_service.py` |
 | Project-root resolution | `app.py --project-root` (default cwd) + `find_project_root_for_config()` |
+| Project that owns an `.experimentspec`; model-module and declared-path resolution (all routes) | `core/config/project_context.py` (the shared project-root criterion) + `core/scenarios/experiment_specs/model_resolution.py` — follow-up #4 |
 | Agent/validation logs | `notes/agent-runs/YYYY-MM-DD/` |
 | Workbench exports | `.pyxcybsim/workbench_exports/` |
 | Model / runner / driver / notebook generation (all routes) | `core/models_py/specs/generation.py`, `core/scenarios/experiment_specs/scaffolds/` (shipped); `scripts/*.py` are thin developer CLIs over them — follow-up #3 |
@@ -135,6 +136,7 @@ packaging *form*, and it is why licensing (Phase 3) precedes packaging (Phase 4)
 | Workbench tree/style configuration | `.pyxcybsim/workbench_ui.json` | no (untracked, currently unignored) |
 | Workbench exports | `.pyxcybsim/workbench_exports/` | no (untracked, currently unignored) |
 | Generated experiment outputs | `experiments/generated_outputs` | no — `.gitignore:33` |
+| Real-runtime driver default output | `<owning project>/experiments/generated_outputs/direct_om/<driver>/`; never under the installation (follow-up #4) | project-owned |
 | Generated model module | next to its `.modelspec`, named from `MODEL` (unless an explicit output directory is given) | project-owned, versionable |
 | Generated runner / external scaffold | next to its `.experimentspec`, as `<stem>.py` | project-owned, versionable |
 | Generated real-runtime driver | next to its `.experimentspec` and scaffold, as `<stem>_real_demo.py` | project-owned, user-editable |
@@ -628,11 +630,26 @@ instead of changing it:
   `core/scenarios/experiment_specs/scaffolds/`). The Workbench services call them directly, and
   `scripts/*.py` are thin developer CLIs over the same code. Default outputs are next to the
   source (§5), and a default inside a distributed installation is refused. The help now states
-  generation works on every route, and states the deferred binding limitation (G1 in the
-  readiness roadmap): in D1/D2 a model module generated inside a project cannot yet be bound by
-  an `.experimentspec`. As originally found, the three services imported or loaded
+  generation works on every route. As originally found, the three services imported or loaded
   `scripts/*.py`, absent from the wheel and both artifacts — measured in the accepted D1 artifact
   (`ModuleNotFoundError: No module named 'scripts'`).
+- **Project-local models bind, and declared paths resolve in the project, on every route —
+  resolved 2026-09-24 (follow-up #4; G1, G2 and G3 in the readiness roadmap).**
+  - An `.experimentspec` belongs to its *owning project*: the nearest folder at or above it with
+    `.pyxcybsim/config.json` or `pyproject.toml`, otherwise its own folder. A distributed
+    installation never counts. This is derived from the specification's path alone, so the
+    Workbench, runners, notebooks and the shipped Python agree.
+  - The dotted `MODEL module` is resolved in that project first (`<root>/<a>/<b>/<c>.py`, loaded
+    by path under a unique module name), and otherwise by import.
+  - When two different files could provide one declaration (project and shipped, or project and
+    importable), binding is refused as *ambiguous*. A shipped model hidden on `sys.path` is
+    refused as *shadowed*.
+  - Relative `package_path`, `fmu_path`, `working_directory` and the real-driver default output
+    resolve against the same project root.
+  - Generated model modules are recognised as GENERATED/STALE_GENERATED anywhere in a project,
+    by their codegen provenance header anchored to their own location.
+  - Previously, a module generated in a D1/D2 project could not be bound (dotted import reached
+    only the installed `app/`), and relative external paths resolved under the installation.
 
 ---
 

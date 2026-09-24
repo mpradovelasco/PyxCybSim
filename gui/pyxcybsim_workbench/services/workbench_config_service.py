@@ -13,7 +13,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-CONFIG_RELATIVE_PATH = Path(".pyxcybsim") / "config.json"
+from core.config.project_context import PROJECT_CONFIG_MARKER, is_project_root, owning_project_root
+
+CONFIG_RELATIVE_PATH = PROJECT_CONFIG_MARKER
 DEFAULT_NOTEBOOK_CELL_WIDTH_CHARS = 88
 MIN_NOTEBOOK_CELL_WIDTH_CHARS = 40
 MAX_NOTEBOOK_CELL_WIDTH_CHARS = 160
@@ -197,9 +199,11 @@ def _is_project_root_candidate(candidate: Path) -> bool:
     This is the exact per-candidate test `find_project_root_for_config` applies
     while walking ancestors, exposed standalone so a caller can check one
     resolved directory without walking and without duplicating the criterion.
+    The criterion itself lives in `core.config.project_context`, which also
+    decides the project that owns an `.experimentspec`.
     """
 
-    return (candidate / CONFIG_RELATIVE_PATH).exists() or (candidate / "pyproject.toml").exists()
+    return is_project_root(candidate)
 
 
 def ensure_workbench_config(project_root: str | Path | None) -> WorkbenchConfig:
@@ -377,12 +381,7 @@ def save_workbench_appearance(
 def find_project_root_for_config(path: str | Path) -> Path:
     """Return the nearest ancestor that owns Workbench config or `pyproject.toml`."""
 
-    start = Path(path).resolve()
-    current = start if start.is_dir() else start.parent
-    for candidate in (current, *current.parents):
-        if _is_project_root_candidate(candidate):
-            return candidate
-    return current
+    return owning_project_root(path)[0]
 
 
 def _load_notebook_config(data: dict[str, Any], diagnostics: list[str]) -> NotebookUiConfig:

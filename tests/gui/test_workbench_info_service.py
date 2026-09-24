@@ -391,12 +391,13 @@ def test_help_does_not_overstate_monitor_export_or_pknca_readiness() -> None:
     assert "once the PKNCA package is also installed in R" in r_text
 
 
-def test_help_states_generation_works_on_every_route_and_the_binding_limit() -> None:
-    """Follow-up #3: generation ships in every route; project-model binding (G1) is deferred."""
+def test_help_states_generation_and_project_model_binding_work_on_every_route() -> None:
+    """Follow-ups #3 and #4: generation and project-model binding work in every route."""
 
     document = build_help_document(None)
     all_text = "\n".join(topic.markdown for topic in document.topics)
     modelspec = document.topic("modelspec").markdown
+    experimentspec = document.topic("experimentspec").markdown
     layout = document.topic("project-layout").markdown
 
     assert "Generation needs a repository checkout" not in all_text
@@ -405,9 +406,19 @@ def test_help_states_generation_works_on_every_route_and_the_binding_limit() -> 
     assert "Generation works in every route" in modelspec
     assert "next to its `.modelspec`" in layout
     assert "never generates into its own" in layout
-    # G1: generation succeeding must not read as the model being bindable.
-    assert "an experiment cannot find it yet" in modelspec
-    assert "does not yet make the model usable from an experiment" in modelspec
+    # Follow-up #4 closed G1/G2: the temporary limitation text is gone ...
+    assert "an experiment cannot find it yet" not in all_text
+    assert "does not yet make the model usable" not in all_text
+    assert "can use only the shipped models for now" not in all_text
+    assert "that means the models shipped with the Workbench" not in all_text
+    # ... and the resolution rule, collision policy and path base are stated.
+    assert "The same rule finds that module everywhere" in modelspec
+    assert "`models\\models_py\\lab_depot.py` under the project folder" in modelspec
+    assert "**never silently replaces**" in modelspec
+    assert "*ambiguous* error naming both files" in modelspec
+    assert "relative to the experiment's **project folder**" in experimentspec
+    assert "not to the Workbench installation" in experimentspec
+    assert "recognised by the header the generator writes" in layout
 
     generation_actions = {
         "menu:generate_python_model",

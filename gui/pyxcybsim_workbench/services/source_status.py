@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from core.models_py.specs.provenance import resolve_generated_model_source
+
 DETACHED_SUFFIX = "__detached"
 
 
@@ -61,6 +63,12 @@ def infer_generated_source(path: Path, *, project_root: Path | None = None) -> P
             return builder_source
         model_spec = _model_spec_for_module(path, project_root=project_root)
         if model_spec is not None and model_spec.exists() and _has_generated_python_header(path):
+            return model_spec
+        # A module generated anywhere in a project (beside its .modelspec by
+        # default) is recognised by the codegen provenance header it carries,
+        # anchored to its own location, not by folder convention.
+        model_spec = resolve_generated_model_source(path)
+        if model_spec is not None:
             return model_spec
     if path.suffix.lower() == ".ipynb":
         script = path.with_suffix(".py")

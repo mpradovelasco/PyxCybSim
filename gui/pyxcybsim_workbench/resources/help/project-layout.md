@@ -27,6 +27,7 @@ Selecting a file shows its path, type and status in the information panel below 
 | Generated experiment runner | next to its `.experimentspec`, as `<name>.py` |
 | Generated notebook | next to its runner, as `<name>.ipynb` |
 | Generated Python model module | next to its `.modelspec`, named after its `MODEL` |
+| Real-runtime driver output (default) | `experiments\generated_outputs\direct_om\<driver name>\` in the experiment's project |
 | Detached copy | next to the original, as `<name>__detached<suffix>` |
 
 Generated files belong to your project: the Workbench never generates into its own
@@ -34,10 +35,21 @@ installation folder, which an upgrade replaces and an uninstall removes. Keep yo
 `.modelspec` and `.experimentspec` files in your project so their generated files land there
 too.
 
+A generated model module shows as *generated* (or *stale* when its `.modelspec` is newer)
+wherever it sits in the project. The module is recognised by the header the generator writes:
+that header names its own location and its `.modelspec`. Such a module opens read-only; detach
+a copy in Advanced mode to edit it. A copied or moved module no longer matches its header, and
+counts as an ordinary Python file.
+
 `.pyxcybsim\config.json` is created automatically at first launch, but only when the project
 root is a recognised project (it contains `pyproject.toml` or already has
-`.pyxcybsim\config.json`). All three `.pyxcybsim` entries are your local state: they are not
-meant to be shared, and upgrading or uninstalling the Workbench never touches them.
+`.pyxcybsim\config.json`). **Tools › Appearance Settings…** › **OK** also creates it in the
+project root.
+- The same two marker files decide which project an experiment belongs to. That project is
+  where its model module and its relative paths are looked up, whether it runs in the Workbench,
+  from a runner, or from a notebook — see [model specifications](modelspec.md).
+- All three `.pyxcybsim` entries are your local state: they are not meant to be shared, and
+  upgrading or uninstalling the Workbench never touches them.
 
 The window position, the current mode and the visibility of the Tools panel are remembered
 per Windows user, not per project.

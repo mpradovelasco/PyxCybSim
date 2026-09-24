@@ -22,6 +22,16 @@ def _installed_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def distribution_root() -> Path:
+    """Return the directory holding the running `core`, `gui` and `models` packages.
+
+    It is derived from this file's location, never from `sys.path`, so it names
+    the PyxCybSim tree that is actually running: the repository root in a
+    checkout, the installation directory otherwise.
+    """
+    return _installed_root()
+
+
 def installation_root() -> Path | None:
     """Return the directory PyxCybSim is installed into, or None in a source checkout.
 

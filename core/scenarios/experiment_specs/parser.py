@@ -6,7 +6,7 @@ import ast
 import re
 import shlex
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .diagnostics import (
@@ -368,7 +368,8 @@ def parse_experiment_spec_file(path: str | Path) -> ExperimentSpec:
     except (OSError, UnicodeError) as exc:
         message = f"Could not read experiment specification: {exc}"
         raise ExperimentSpecParseError(message) from exc
-    return parse_experiment_spec(text, source_name=str(source_path))
+    spec = parse_experiment_spec(text, source_name=str(source_path))
+    return replace(spec, source_path=str(source_path.resolve()))
 
 
 def _prepare_lines(text: str, context: _Context) -> tuple[_Line, ...]:

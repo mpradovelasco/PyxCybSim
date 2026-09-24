@@ -230,6 +230,54 @@ def test_clean_host_main_registers_the_generation_step() -> None:
     assert '"--user-project"' in source
 
 
+def test_binding_check_passes_from_the_checkout(tmp_path: Path) -> None:
+    """Follow-up #4: step 12 binds one project file on every route, and refuses a clash."""
+
+    install = tmp_path / "fake_install"
+    install.mkdir()
+    (install / "payload.txt").write_text("shipped\n", encoding="utf-8")
+    project = tmp_path / "project"
+    code = _harness_prelude() + (
+        f"print(cha.run_project_binding_checks(package_root=Path({str(ROOT)!r}), "
+        f"install_root=Path({str(install)!r}), project=Path({str(project)!r})))\n"
+    )
+
+    completed = _run_child(code, tmp_path)
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "project model models/models_py/acceptance_depot.py bound by the Workbench" in (
+        completed.stdout
+    )
+    assert "refused as ambiguous" in completed.stdout
+    for relative in ("models/models_py/acceptance_depot.py", "experiments/case.py",
+                     "experiments/case.ipynb", ".pyxcybsim/config.json"):
+        assert (project / relative).is_file(), relative
+    assert sorted(p.name for p in install.iterdir()) == ["payload.txt"]
+
+
+def test_binding_check_refuses_a_non_empty_project(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "mine.txt").write_text("user file\n", encoding="utf-8")
+    code = _harness_prelude() + (
+        f"cha.run_project_binding_checks(package_root=Path({str(ROOT)!r}), "
+        f"install_root=Path({str(tmp_path / 'install')!r}), project=Path({str(project)!r}))\n"
+    )
+
+    completed = _run_child(code, tmp_path)
+
+    assert completed.returncode != 0
+    assert "must be new or empty" in completed.stderr
+    assert sorted(p.name for p in project.iterdir()) == ["mine.txt"]
+
+
+def test_clean_host_main_registers_the_binding_step() -> None:
+    source = CLEAN_HOST.read_text(encoding="utf-8")
+
+    assert 'step(12, "A project-generated model binds to the same file on every route"' in source
+    assert "s12_project_model_binding(args.user_project)" in source
+
+
 @pytest.fixture
 def d2_checks():
     if sys.platform != "win32":

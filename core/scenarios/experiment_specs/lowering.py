@@ -40,6 +40,7 @@ from .model_binding import (
     resolve_model_contract,
     validate_experiment_spec_model_bound,
 )
+from .model_resolution import ModelResolution, resolve_experiment_model_factory
 from .population import PopulationMaterialization, materialize_population
 
 _ABSOLUTE_DOSE_VERSIONS = {"1.0"}
@@ -418,7 +419,7 @@ def lower_experiment_spec(
             if spec.population is not None or spec.covariates
             else None
         )
-        model = _instantiate_model(spec)
+        model, model_resolution = _instantiate_model(spec)
         input_options = _lower_input_options(spec)
         regimens = _lower_regimens(spec, contract, input_options)
         execution_policy = _lower_execution_policy(spec)
@@ -468,7 +469,7 @@ def lower_experiment_spec(
         residual_error_specs=residual_error_specs,
         occasion_specs=occasion_specs,
         iov_effect_specs=iov_effect_specs,
-        provenance=_provenance(spec),
+        provenance=_provenance(spec, model_resolution),
         population_materialization=population_materialization,
         dynamic_runtime=dynamic_runtime,
     )
@@ -488,10 +489,9 @@ def _require_lowerable_study(spec: ExperimentSpec) -> None:
         )
 
 
-def _instantiate_model(spec: ExperimentSpec) -> Any:
-    module = importlib.import_module(spec.model.module)
-    factory = getattr(module, spec.model.factory)
-    return factory()
+def _instantiate_model(spec: ExperimentSpec) -> tuple[Any, ModelResolution]:
+    factory, resolution = resolve_experiment_model_factory(spec)
+    return factory(), resolution
 
 
 def _lower_time_grid(spec: ExperimentSpec) -> Any:
@@ -1907,7 +1907,7 @@ def _lower_dataset_variable(
     )
 
 
-def _provenance(spec: ExperimentSpec) -> Mapping[str, Any]:
+def _provenance(spec: ExperimentSpec, model_resolution: ModelResolution) -> Mapping[str, Any]:
     synthetic_root_used = len(spec.study.cohorts) > 1
     assignment_arms = tuple(
         f"{cohort.name}/{arm.name}"
@@ -1922,6 +1922,7 @@ def _provenance(spec: ExperimentSpec) -> Mapping[str, Any]:
         "model_module": spec.model.module,
         "model_factory": spec.model.factory,
         "model_variant": spec.model.variant,
+        "model_resolution": model_resolution.as_provenance(),
         "engine": spec.execution.engine.value,
         "execution_mode": spec.execution.mode.value,
         "compile_inputs_from": spec.execution.compile_inputs_from,

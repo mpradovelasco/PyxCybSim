@@ -7,6 +7,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from core.models_py.specs.provenance import (
+    read_generated_model_provenance,
+    resolve_generated_model_source,
+)
+
 DETACHED_SUFFIX = "__detached"
 
 
@@ -48,6 +53,15 @@ def infer_generated_source(path: Path, *, project_root: Path | None = None) -> P
 
     path = Path(path)
     if path.suffix.lower() == ".py":
+        if read_generated_model_provenance(path) is not None:
+            # A module carrying the model codegen provenance header is a model
+            # module: it is generated only when that header, anchored to this
+            # very file, names an existing .modelspec -- wherever it sits in the
+            # project -- and never a runner or builder script. A copy or move is
+            # not generated, even beside a same-stem .modelspec.
+            return resolve_generated_model_source(
+                path, display_roots=() if project_root is None else (project_root,)
+            )
         for candidate in (
             path.with_suffix(".experimentspec"),
         ):
@@ -59,6 +73,7 @@ def infer_generated_source(path: Path, *, project_root: Path | None = None) -> P
         builder_source = _builder_source_for_generated_script(path, project_root=project_root)
         if builder_source is not None:
             return builder_source
+        # Modules without that header keep the historical models/models_py pairing.
         model_spec = _model_spec_for_module(path, project_root=project_root)
         if model_spec is not None and model_spec.exists() and _has_generated_python_header(path):
             return model_spec

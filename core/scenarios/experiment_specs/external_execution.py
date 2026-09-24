@@ -16,6 +16,9 @@ from typing import Any, Literal
 
 import pandas as pd
 
+from core.config.paths import distribution_root
+from core.config.project_context import project_context_for_spec, resolve_declared_path
+from core.models_mo.config import cybsim_package_for_project
 from core.models_mo.external_adapter import ExternalSimulationOutcome, ExternalVariableRef
 from core.models_mo.external_dataset_bridge import (
     ExternalBridgedDatasetArtifact,
@@ -36,7 +39,12 @@ from core.models_mo.external_pk_exports import (
 )
 from core.models_mo.external_runner import run_fmu_external
 from core.models_mo.om_external_runner import run_om_external_case_spec
-from core.models_mo.om_runtime import OMSimulationRequest, OMVariableRequest, run_om_external
+from core.models_mo.om_runtime import (
+    OMSimulationRequest,
+    OMVariableRequest,
+    replace_om_request,
+    run_om_external,
+)
 
 from .diagnostics import ExperimentSpecError, ExperimentSpecValidationError
 from .ir import (
@@ -692,13 +700,86 @@ def _run_single_external(
     fmu_runner: FMURunner | None,
     om_runner: OMRunner | None,
 ) -> ExternalSimulationOutcome:
+    # An injected runner receives the declarations as written and owns their
+    # resolution (the real-runtime driver resolves them against the project).
+    # The default runners are given paths already resolved against the
+    # project that owns the specification, never the process cwd.
     if lowered.model.backend is ExternalBackendKind.FMU:
-        return _run_fmu(lowered, runner=fmu_runner or run_fmu_external)
+        return _run_fmu(lowered, runner=fmu_runner or _project_fmu_runner(lowered))
     if lowered.model.backend is ExternalBackendKind.OPENMODELICA:
-        return _run_om(lowered, runner=om_runner or run_om_external)
+        return _run_om(lowered, runner=om_runner or _project_om_runner(lowered))
     raise ExperimentSpecExternalExecutionError(
         f"Unsupported external backend {lowered.model.backend!r}."
     )
+
+
+def _project_fmu_runner(lowered: LoweredExternalExperiment) -> FMURunner:
+    context = project_context_for_spec(lowered.spec)
+
+    def _runner(fmu_path: str | Path, **kwargs: Any) -> ExternalSimulationOutcome:
+        return run_fmu_external(
+            resolve_declared_path(fmu_path, context=context, what="fmu_path"), **kwargs
+        )
+
+    return _runner
+
+
+def _project_om_runner(
+    lowered: LoweredExternalExperiment,
+    *,
+    registered_wrapper: str | Path | None = None,
+) -> OMRunner:
+    """Default OM runner; ``registered_wrapper`` comes only from an input-trajectory binding."""
+
+    context = project_context_for_spec(lowered.spec)
+
+    def _runner(request: OMSimulationRequest) -> ExternalSimulationOutcome:
+        working_directory = request.working_directory
+        if working_directory is not None:
+            working_directory = resolve_declared_path(
+                working_directory, context=context, what="working_directory"
+            )
+        return run_om_external(
+            replace_om_request(
+                request,
+                cybsim_package=_om_package(
+                    request.cybsim_package, context=context, registered_wrapper=registered_wrapper
+                ),
+                working_directory=working_directory,
+            )
+        )
+
+    return _runner
+
+
+def _om_package(
+    package: str | Path | None,
+    *,
+    context: Any,
+    registered_wrapper: str | Path | None,
+) -> Path:
+    """The Modelica package a default OM run loads.
+
+    Only a wrapper that an input-trajectory binding reports as registered
+    (validated by `core.models_mo.om_wrapper_registry` as a shipped source under
+    `core/models_mo/wrappers/`, without `..`) resolves under the running
+    distribution. Every declared ``package_path`` resolves in the owning
+    project, whatever its spelling.
+    """
+
+    if (
+        registered_wrapper is not None
+        and package is not None
+        and Path(package).as_posix() == Path(registered_wrapper).as_posix()
+    ):
+        root = distribution_root().resolve()
+        shipped = (root / Path(registered_wrapper)).resolve()
+        if not shipped.is_relative_to(root):
+            raise ExperimentSpecExternalExecutionError(
+                f"Registered wrapper {registered_wrapper!s} resolves outside the distribution."
+            )
+        return shipped
+    return cybsim_package_for_project(package, context=context)
 
 
 def _run_om_with_materialized_input_trajectories(
@@ -732,7 +813,12 @@ def _run_om_with_materialized_input_trajectories(
         case_id=lowered.spec.name,
         working_directory=runtime_dir,
     )
-    outcome = run_om_external_case_spec(bound.case, runner=runner)
+    outcome = run_om_external_case_spec(
+        bound.case,
+        runner=runner or _project_om_runner(
+            lowered, registered_wrapper=bound.provenance.get("wrapper_source_path")
+        ),
+    )
     provenance = {
         "external_input_trajectory_integration_phase": "External Layer vNext Phase W6",
         "external_input_trajectory_materialization_phase": "External Layer vNext Phase X5",
@@ -765,8 +851,14 @@ def _external_input_output_root(
     if output_dir is not None:
         return Path(output_dir).expanduser().resolve()
     if lowered.runtime.working_directory is not None:
+        # A declared working directory means the same folder on every route:
+        # relative to the project that owns the specification.
         return (
-            Path(lowered.runtime.working_directory).expanduser().resolve()
+            resolve_declared_path(
+                lowered.runtime.working_directory,
+                context=project_context_for_spec(lowered.spec),
+                what="EXTERNAL_RUNTIME working_directory",
+            )
             / "external_input_trajectories"
         )
     raise ExperimentSpecExternalExecutionError(

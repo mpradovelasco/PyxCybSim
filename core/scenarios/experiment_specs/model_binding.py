@@ -32,6 +32,11 @@ from .ir import (
     SummarySourceKind,
     TimeGridKind,
 )
+from .model_resolution import (
+    ModelResolution,
+    ModelResolutionError,
+    resolve_experiment_model_module,
+)
 from .validator import ValidationReport, validate_experiment_spec
 
 _DATASET_METRIC_KINDS = {
@@ -83,6 +88,7 @@ class ResolvedModelContract:
     observable_names: tuple[str, ...]
     parameter_names: tuple[str, ...]
     meta: Mapping[str, Any]
+    resolution: ModelResolution | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "state_names", tuple(self.state_names))
@@ -501,13 +507,17 @@ def _try_resolve_model_contract(
     spec: ExperimentSpec, issues: _Issues
 ) -> ResolvedModelContract | None:
     try:
-        module = importlib.import_module(spec.model.module)
+        resolved = resolve_experiment_model_module(spec)
+    except ModelResolutionError as exc:
+        issues.error(str(exc), section="MODEL")
+        return None
     except Exception as exc:
         issues.error(
             f"Could not import model module {spec.model.module!r}: {exc}",
             section="MODEL",
         )
         return None
+    module = resolved.module
 
     if not hasattr(module, spec.model.factory):
         issues.error(
@@ -631,6 +641,7 @@ def _try_resolve_model_contract(
         observable_names=observable_names,
         parameter_names=parameter_names,
         meta=_metadata_snapshot(selected_meta),
+        resolution=resolved.resolution,
     )
 
 

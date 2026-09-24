@@ -1,0 +1,230 @@
+"""Follow-up #4 (G3): generated model modules are recognised by their provenance header.
+
+A module generated beside its `.modelspec` anywhere in a project stays GENERATED
+(or STALE_GENERATED), read-only, and detachable in Advanced mode only, without
+depending on the historical `models/models_py/<stem>` pairing. Arbitrary Python
+is never classified as generated.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+from core.models_py.specs.generation import generate_model_module
+from core.models_py.specs.provenance import (
+    read_generated_model_provenance,
+    resolve_generated_model_source,
+)
+from gui.pyxcybsim_workbench.modes import WorkbenchMode
+from gui.pyxcybsim_workbench.services.action_policy import (
+    effective_can_detach,
+    plan_artifact_action_policy,
+)
+from gui.pyxcybsim_workbench.services.artifact_registry import ArtifactKind, classify_artifact
+from gui.pyxcybsim_workbench.services.source_status import SourceStatus, classify_source_status
+
+pytestmark = pytest.mark.sandbox
+
+SHIPPED_SPEC = Path(__file__).resolve().parents[2] / "models" / "models_py" / "two_comp_depot.modelspec"
+
+
+def _renamed_spec(folder: Path, *, stem: str = "depot_source", model: str = "LabDepot") -> Path:
+    """A `.modelspec` whose MODEL name differs from its file stem."""
+
+    folder.mkdir(parents=True, exist_ok=True)
+    text = SHIPPED_SPEC.read_text(encoding="utf-8").replace("MODEL: TwoCompDepot", f"MODEL: {model}", 1)
+    spec = folder / f"{stem}.modelspec"
+    spec.write_text(text, encoding="utf-8", newline="\n")
+    return spec
+
+
+def _generate(spec: Path, *, display_root: Path, output_dir: Path | None = None) -> Path:
+    generated = generate_model_module(spec, output_dir=output_dir, display_root=display_root)
+    assert generated.written
+    return generated.output_path
+
+
+def _set_mtime(path: Path, seconds: float) -> None:
+    os.utime(path, (seconds, seconds))
+
+
+def test_module_beside_its_spec_outside_models_models_py_is_generated(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    spec = _renamed_spec(project / "lab" / "pk")
+    module = _generate(spec, display_root=project)
+    assert module == spec.parent / "lab_depot.py"  # named by MODEL, not by the file stem
+
+    assert resolve_generated_model_source(module) == spec.resolve()
+    info = classify_source_status(module, project_root=project)
+    assert info.status is SourceStatus.GENERATED
+    assert info.source_path == spec.resolve()
+    assert not info.is_editable_source
+    assert classify_artifact(module, project_root=project) is ArtifactKind.GENERATED_MODEL_MODULE
+    assert not [name for name in sys.modules if "lab_depot" in name]  # never imported
+
+
+def test_generated_module_detaches_in_advanced_mode_only(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    module = _generate(_renamed_spec(project / "lab"), display_root=project)
+    policy = plan_artifact_action_policy(
+        node_kind="artifact",
+        artifact_kind=classify_artifact(module, project_root=project).value,
+        source_status=classify_source_status(module, project_root=project).status.value,
+        path=module,
+    )
+    assert not policy.can_rename
+    assert effective_can_detach(policy, WorkbenchMode.ADVANCED)
+    assert not effective_can_detach(policy, WorkbenchMode.STANDARD)
+
+
+def test_newer_source_makes_the_module_stale(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    spec = _renamed_spec(project / "lab")
+    module = _generate(spec, display_root=project)
+    _set_mtime(module, 1_000_000_000)
+    _set_mtime(spec, 1_000_000_500)
+    info = classify_source_status(module, project_root=project)
+    assert info.status is SourceStatus.STALE_GENERATED
+    assert info.source_path == spec.resolve()
+
+
+def test_explicit_output_folder_and_absolute_wrapped_header_are_recognised(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    spec = _renamed_spec(project / "specs")
+    # A display root that is not an ancestor makes codegen write absolute, wrapped paths.
+    module = _generate(spec, display_root=tmp_path / "unrelated", output_dir=project / "generated")
+    provenance = read_generated_model_provenance(module)
+    assert provenance is not None and Path(provenance.destination_module[0]).is_absolute()
+    header = module.read_text(encoding="utf-8").split('"""', 2)[1]
+    assert "Source spec:\n" in header  # the value wrapped onto continuation lines
+
+    info = classify_source_status(module, project_root=project)
+    assert info.status is SourceStatus.GENERATED
+    assert info.source_path == spec.resolve()
+
+
+def test_arbitrary_python_beside_an_unrelated_modelspec_is_not_generated(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    folder = project / "lab"
+    _renamed_spec(folder)
+    helper = folder / "helper.py"
+    helper.write_text(
+        '"""Helpers generated by hand; regenerate nothing. Do not edit lightly."""\n',
+        encoding="utf-8",
+    )
+    assert read_generated_model_provenance(helper) is None
+    info = classify_source_status(helper, project_root=project)
+    assert info.status is SourceStatus.UNKNOWN
+    assert classify_artifact(helper, project_root=project) is ArtifactKind.PYTHON
+
+
+def test_a_copied_module_whose_header_names_another_file_is_not_generated(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    module = _generate(_renamed_spec(project / "lab"), display_root=project)
+    copy = project / "lab" / "my_variant.py"
+    shutil.copyfile(module, copy)
+    moved = project / "elsewhere" / "lab_depot.py"
+    moved.parent.mkdir()
+    shutil.copyfile(module, moved)
+
+    assert resolve_generated_model_source(copy) is None
+    assert resolve_generated_model_source(moved) is None
+    assert classify_source_status(copy, project_root=project).status is SourceStatus.UNKNOWN
+
+
+def test_header_without_an_existing_source_is_not_generated(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    spec = _renamed_spec(project / "lab")
+    module = _generate(spec, display_root=project)
+    spec.unlink()
+    assert resolve_generated_model_source(module) is None
+    assert classify_source_status(module, project_root=project).status is SourceStatus.UNKNOWN
+
+
+def test_detached_copy_of_a_generated_module_is_user_owned(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    module = _generate(_renamed_spec(project / "lab"), display_root=project)
+    detached = module.with_name(f"{module.stem}__detached.py")
+    shutil.copyfile(module, detached)
+    info = classify_source_status(detached, project_root=project)
+    assert info.status is SourceStatus.DETACHED
+    assert info.is_editable_source
+    assert classify_artifact(detached, project_root=project) is ArtifactKind.DETACHED_PYTHON
+
+
+def test_explicit_output_outside_the_project_is_recognised_through_the_project_root(
+    tmp_path: Path,
+) -> None:
+    """Review round 5: a relative source plus an absolute destination.
+
+    Workbench generation records header paths relative to the project root, so
+    an explicit output outside the project gets an absolute destination and a
+    project-relative source; the classifier is given that same project root.
+    """
+
+    project = tmp_path / "project"
+    spec = _renamed_spec(project / "lab")
+    module = _generate(spec, display_root=project, output_dir=tmp_path / "outside")
+    provenance = read_generated_model_provenance(module)
+    assert provenance is not None
+    assert Path(provenance.destination_module[0]).is_absolute()
+    assert not Path(provenance.source_spec[0]).is_absolute()
+
+    assert resolve_generated_model_source(module) is None  # no root without the project
+    info = classify_source_status(module, project_root=project)
+    assert info.status is SourceStatus.GENERATED
+    assert info.source_path == spec.resolve()
+
+
+def test_a_copied_generated_module_beside_a_same_stem_spec_is_not_generated(
+    tmp_path: Path,
+) -> None:
+    """Review round 5: a module with a codegen header must satisfy the strict rule.
+
+    The historical `models/models_py/<stem>` pairing applies only to modules
+    without a recognisable header.
+    """
+
+    project = tmp_path / "project"
+    folder = project / "models" / "models_py"
+    original = _generate(_renamed_spec(folder, stem="lab_depot"), display_root=project)
+    shutil.copyfile(SHIPPED_SPEC, folder / "variant.modelspec")
+    copy = folder / "variant.py"
+    shutil.copyfile(original, copy)
+
+    assert classify_source_status(original, project_root=project).status is SourceStatus.GENERATED
+    info = classify_source_status(copy, project_root=project)
+    assert info.status is SourceStatus.UNKNOWN
+    assert classify_artifact(copy, project_root=project) is ArtifactKind.PYTHON
+
+
+def test_model_header_wins_over_a_same_stem_experimentspec_or_builder(tmp_path: Path) -> None:
+    """Review round 6: a codegen model header is classified before generic script rules."""
+
+    project = tmp_path / "project"
+    folder = project / "lab"
+    spec = _renamed_spec(folder)
+    module = _generate(spec, display_root=project)
+    module.with_suffix(".experimentspec").write_text("EXPERIMENT: X\nVERSION: 1.0\n", encoding="utf-8")
+    module.with_name(f"{module.stem}.simulationbuilder.json").write_text("{}", encoding="utf-8")
+
+    info = classify_source_status(module, project_root=project)
+    assert info.status is SourceStatus.GENERATED
+    assert info.source_path == spec.resolve()
+    assert classify_artifact(module, project_root=project) is ArtifactKind.GENERATED_MODEL_MODULE
+
+
+def test_historical_models_models_py_pairing_is_unchanged(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    folder = project / "models" / "models_py"
+    folder.mkdir(parents=True)
+    shutil.copyfile(SHIPPED_SPEC, folder / "two_comp_depot.modelspec")
+    shutil.copyfile(SHIPPED_SPEC.with_suffix(".py"), folder / "two_comp_depot.py")
+    info = classify_source_status(folder / "two_comp_depot.py", project_root=project)
+    assert info.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}
+    assert info.source_path == folder / "two_comp_depot.modelspec"

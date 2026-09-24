@@ -28,8 +28,13 @@ and notebooks through the Workbench services into a user project outside the
 artifact -- a fresh temporary folder, or a new subfolder of `--user-project DIR`
 that leaves the folder's existing files untouched -- with the
 `scripts`/`tools` trees blocked, and proves nothing lands in the artifact. It
-checks generation only: binding a project-generated model from an experiment
-and running a real driver are separate, deferred concerns.
+checks generation only.
+
+Step 12 (follow-up #4) binds a project-generated model, in another new project
+folder: Workbench validation, lowering and execution, a generated runner and a
+generated notebook (each in a fresh interpreter) must resolve the same project
+file, and a project copy of a shipped model must be refused as ambiguous.
+Running a real external driver is not part of this check.
 """
 
 from __future__ import annotations
@@ -455,9 +460,8 @@ def run_generation_checks(
     output inside the installation is still honoured -- only for disposable
     installs, never an artifact under acceptance.
 
-    Model binding of project models (G1) and external real-driver path
-    resolution (G2) are deliberately not exercised: generation is what is
-    verified, not binding or execution.
+    Generation is what is verified here, not binding or execution; binding
+    project models is step 12, :func:`run_project_binding_checks`.
     """
 
     import shutil as _shutil
@@ -645,6 +649,187 @@ def s11_distributed_generation(user_project: Path | None) -> str:
     return run_generation_checks(package_root=ROOT / "app", install_root=ROOT, project=project)
 
 
+#: Runs a generated runner, or a generated notebook's cells as a kernel would,
+#: in a fresh interpreter, and prints the model resolution the run recorded.
+BINDING_PROBE = """\
+import json, sys
+from pathlib import Path
+package_root, mode, target = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+sys.path.insert(0, str(package_root))
+import core
+if not Path(core.__file__).resolve().is_relative_to(package_root.resolve()):
+    raise SystemExit(f"core loaded from {core.__file__}, not {package_root}")
+if mode == "runner":
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("acceptance_runner", target)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    result = runner.run()
+else:
+    namespace = {"__name__": "__main__"}
+    for cell in json.loads(target.read_text(encoding="utf-8"))["cells"]:
+        if cell["cell_type"] == "code":
+            exec(compile("".join(cell["source"]), "<cell>", "exec"), namespace)
+            if "result" in namespace:
+                break
+    result = namespace["result"]
+print("MODEL_RESOLUTION=" + json.dumps(result.lowered.provenance["model_resolution"]))
+"""
+
+
+def _probe_resolution(package_root: Path, mode: str, target: Path, *, cwd: Path,
+                      scratch: Path) -> dict:
+    import json
+    import subprocess
+    probe = _write_text(scratch / "binding_probe.py", BINDING_PROBE)
+    completed = subprocess.run(
+        [sys.executable, "-B", str(probe), str(package_root), mode, str(target)],
+        cwd=cwd, capture_output=True, text=True, timeout=300, check=False,
+    )
+    if completed.returncode != 0:
+        raise AssertionError(f"{mode} probe failed ({completed.returncode}): "
+                             f"{(completed.stdout + completed.stderr)[-2000:]}")
+    for line in completed.stdout.splitlines():
+        if line.startswith("MODEL_RESOLUTION="):
+            return json.loads(line.split("=", 1)[1])
+    raise AssertionError(f"{mode} probe printed no model resolution")
+
+
+def run_project_binding_checks(
+    *,
+    package_root: Path,
+    install_root: Path,
+    project: Path,
+) -> str:
+    """Prove a project-generated model binds identically on every route (follow-up #4).
+
+    In a new, marked user project: a model generated from a renamed copy of a
+    shipped `.modelspec` binds through Workbench validation/lowering and
+    execution, and a generated runner and notebook, each in a fresh
+    interpreter, resolve the very same file. A project copy of a shipped model
+    is refused as ambiguous. Nothing lands in the installation, and the import
+    state (`sys.path`, `models.models_py.__path__`) is unchanged.
+    """
+
+    import shutil as _shutil
+    import tempfile
+    from importlib.resources import files
+
+    package_root = package_root.resolve()
+    install_root = install_root.resolve()
+    project = project.resolve()
+    if project.is_relative_to(install_root):
+        raise AssertionError(f"the user project {project} must be outside {install_root}")
+    if project.exists() and any(project.iterdir()):
+        raise AssertionError(f"the binding-check project {project} must be new or empty")
+
+    import models.models_py
+    from gui.pyxcybsim_workbench.services import experiment_generation_service as exp_service
+    from gui.pyxcybsim_workbench.services import model_generation_service as model_service
+    from gui.pyxcybsim_workbench.services import notebook_generation_service as nb_service
+    from gui.pyxcybsim_workbench.services.experiment_execution_service import (
+        run_internal_experiment_spec,
+    )
+    from gui.pyxcybsim_workbench.services.experimentspec_service import (
+        analyze_experiment_spec_file,
+    )
+    from gui.pyxcybsim_workbench.viewmodels.execution import ExperimentExecutionRequest
+    from gui.pyxcybsim_workbench.viewmodels.experiment_generation import (
+        ExperimentGenerationRequest,
+        ExperimentNotebookGenerationRequest,
+    )
+    from gui.pyxcybsim_workbench.viewmodels.model_generation import ModelGenerationRequest
+
+    sys_path_before = list(sys.path)
+    models_path_before = list(models.models_py.__path__)
+    snapshot_before = _install_snapshot(install_root)
+    shipped = Path(str(files("models.models_py")))
+
+    # A marked project, so its experiments/ and models/ belong to one project.
+    _write_text(project / ".pyxcybsim" / "config.json", "{}\n")
+    model_dir = project / "models" / "models_py"
+    spec_text = (shipped / "two_comp_depot.modelspec").read_text(encoding="utf-8")
+    renamed = _write_text(model_dir / "acceptance_depot.modelspec",
+                          spec_text.replace("MODEL: TwoCompDepot", "MODEL: AcceptanceDepot", 1))
+    clash = model_dir / "two_comp_depot.modelspec"
+    _shutil.copyfile(shipped / "two_comp_depot.modelspec", clash)
+    for source in (renamed, clash):
+        result = model_service.generate_model_from_spec(
+            ModelGenerationRequest(path=source, project_root=project))
+        if result.status.value != "written":
+            raise AssertionError(f"{source.name}: {result.status.value} -- {result.message}")
+    project_model = (model_dir / "acceptance_depot.py").resolve()
+    if not project_model.is_file():
+        raise AssertionError(f"expected the generated module {project_model}")
+
+    experiments = project / "experiments"
+    case = _write_text(experiments / "case.experimentspec", GENERATION_INTERNAL_SPEC.replace(
+        "module: models.models_py.two_comp_depot", "module: models.models_py.acceptance_depot"))
+    clashing = _write_text(experiments / "clash.experimentspec", GENERATION_INTERNAL_SPEC)
+
+    # Workbench validation/lowering and execution, in this process.
+    analysis = analyze_experiment_spec_file(case, model_bound=True, lower=True)
+    if not analysis.ok:
+        raise AssertionError(f"project model did not bind: "
+                             f"{[item.message for item in analysis.diagnostics]}")
+    resolution = analysis.model_binding_report.contract.resolution
+    if resolution is None or resolution.kind.value != "project" or \
+            Path(resolution.path) != project_model:
+        raise AssertionError(f"Workbench binding resolved {resolution}, not {project_model}")
+    expected = dict(analysis.lowered.provenance["model_resolution"])
+    execution = run_internal_experiment_spec(ExperimentExecutionRequest(path=case))
+    if not execution.ok:
+        raise AssertionError(f"Workbench execution failed: {execution.message}")
+    executed = dict(execution.raw_result.lowered.provenance["model_resolution"])
+    if executed != expected:
+        raise AssertionError(f"Workbench execution resolved {executed}, validation {expected}")
+
+    # Generated runner and notebook, each in a fresh interpreter.
+    runner = exp_service.generate_experiment_runner(ExperimentGenerationRequest(path=case))
+    if runner.status.value != "written":
+        raise AssertionError(f"runner: {runner.status.value} -- {runner.message}")
+    runner_path = Path(runner.plan.generated_path)
+    notebook = nb_service.generate_experiment_notebook(
+        ExperimentNotebookGenerationRequest(runner_path=runner_path))
+    if notebook.status.value != "written":
+        raise AssertionError(f"notebook: {notebook.status.value} -- {notebook.message}")
+    notebook_path = Path(notebook.plan.generated_path)
+    scratch = Path(tempfile.mkdtemp(prefix="pyxcybsim_binding_probe_"))
+    from_runner = _probe_resolution(package_root, "runner", runner_path, cwd=scratch,
+                                    scratch=scratch)
+    from_notebook = _probe_resolution(package_root, "notebook", notebook_path,
+                                      cwd=notebook_path.parent, scratch=scratch)
+    for route, seen in (("runner", from_runner), ("notebook", from_notebook)):
+        if seen != expected:
+            raise AssertionError(f"{route} resolved {seen}, the Workbench {expected}")
+
+    # A project copy of a shipped model is refused, never silently preferred.
+    refused = analyze_experiment_spec_file(clashing, model_bound=True)
+    if refused.ok or not any("ambiguous" in item.message for item in refused.diagnostics):
+        raise AssertionError("a project copy of the shipped two_comp_depot was not refused "
+                             "as ambiguous")
+
+    changes = _snapshot_changes(snapshot_before, _install_snapshot(install_root))
+    if changes:
+        raise AssertionError(f"binding changed the installation: {changes[:10]}")
+    if sys.path != sys_path_before or list(models.models_py.__path__) != models_path_before:
+        raise AssertionError("binding mutated sys.path or models.models_py.__path__")
+    leaked = [name for name in ("models.models_py.acceptance_depot",) if name in sys.modules]
+    if leaked or list(project.rglob("__pycache__")):
+        raise AssertionError(f"binding registered {leaked} or wrote bytecode into the project")
+
+    return (f"project model {project_model.relative_to(project).as_posix()} bound by the "
+            f"Workbench (validation, lowering, execution), a generated runner and a generated "
+            f"notebook, all to the same file; the shipped-name copy refused as ambiguous; "
+            f"nothing added to {install_root}; import state unchanged")
+
+
+def s12_project_model_binding(user_project: Path | None) -> str:
+    project = fresh_generation_project(user_project, install_root=ROOT)
+    return run_project_binding_checks(package_root=ROOT / "app", install_root=ROOT,
+                                      project=project)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -674,6 +859,8 @@ def main() -> int:
     step(10, "No runtime path resolves outside the artifact", s10_runtime_paths)
     step(11, "Workbench generation writes into a user project, never the artifact",
          lambda: s11_distributed_generation(args.user_project))
+    step(12, "A project-generated model binds to the same file on every route",
+         lambda: s12_project_model_binding(args.user_project))
 
     print()
     print("=" * 74)

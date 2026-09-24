@@ -22,6 +22,7 @@ from .expressions import (
 )
 from .ir import DistributionDecl, DistributionKind, ExperimentSpec, ExpressionDecl
 from .model_binding import validate_experiment_spec_model_bound
+from .model_resolution import resolve_experiment_model_factory
 
 
 class PopulationMaterializationError(ExperimentSpecError):
@@ -393,8 +394,7 @@ def _population_target_base_values(spec: ExperimentSpec) -> Mapping[str, Any]:
     if population is None:
         return MappingProxyType({})
     try:
-        module = importlib.import_module(spec.model.module)
-        factory = getattr(module, spec.model.factory)
+        factory, _resolution = resolve_experiment_model_factory(spec)
         model = factory()
         params = getattr(model, "params", None)
     except Exception as exc:

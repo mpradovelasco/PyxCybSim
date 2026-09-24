@@ -5256,7 +5256,8 @@ Opened as *Make Workbench generation distribution-safe* (`followup-3-distributed
 | 5 | `a49cf02` | 1 inline: step 11 could overwrite user-owned sources when `--user-project` names a real project | **Genuine, fixed.** `run_generation_checks` now refuses a non-empty project. Step 11 always runs in a new, uniquely named subfolder of `--user-project` (`fresh_generation_project`), so existing files are never touched. Two regression tests cover this, and the non-editable smoke was re-run against a fresh target with the final harness (`followup3_r5_installed_smoke_010158.log`). The summary's mention of "help wording" names no page or line; the help was re-read and nothing inaccurate was found. |
 | 6 | `30bfc9b` | 6 inline, all in the harness code added by 3.3 | **All genuine, all fixed.** Both harnesses now snapshot the install as path → (size, mtime_ns) and report added, removed **and modified** files; before, only additions were caught. Step 11 refuses a `--user-project` inside the artifact **before** creating anything (resolved, following symlinks). Before starting its probe, the D2 check refuses: a user project inside the install directory; an existing `GENERATED-MANIFEST.json`; a non-empty probe folder. So neither harness can modify the artifact or overwrite a user file, even on a failing run. Four regression tests cover this; the non-editable smoke was re-run with the final harness (`followup3_r6_installed_smoke_011142.log`). |
 | 7 | `728b1a9` | **None**; all six round-6 threads shown as resolved. One "previously missed" point in the body: a relative D2 `--user-project` is resolved twice, because the probe runs with `cwd=user_project` | **Genuine, fixed.** `pre_generation_into_user_project` resolves `install_dir` and `user_project` before building the probe command. A regression test, which failed without the fix and passes with it, runs the check with relative paths. The summary's other remarks name no location. |
-| 8 | `34b203d` | 1 inline: an existing link at the D2 probe folder (or manifest) could redirect writes into the installation | **Genuine, fixed.** Both paths must resolve to exactly their lexical location under the resolved user project, so any symlink or junction is refused before the probe starts. A regression test uses a real Windows junction into an empty install folder; it failed without the fix and passes with it. |
+| 8 | `34b203d` | 1 inline: an existing link at the D2 probe folder (or manifest) could redirect writes into the installation | **Genuine, fixed in `44dcaec`.** Both paths must resolve to exactly their lexical location under the resolved user project, so any symlink or junction is refused before the probe starts. A regression test uses a real Windows junction into an empty install folder; it failed without the fix and passes with it. |
+| 9 | `44dcaec` | **None**. The overview lists the round-8 thread as resolved and reports no finding | **Clean round.** No open thread remained. PR #5 was merged with a normal merge commit. |
 
 **Observation recorded for follow-up #4 (not changed here).** `source_status.py:102-135` pairs a
 generated model module with its source only under `<root>/models/models_py/`, and only when the
@@ -5275,10 +5276,383 @@ stays at **1290 of 1290**.
 | Item | Status |
 |---|---|
 | Follow-up #2 | **merged** (PR #4, `94c8bef`) |
-| Follow-up #3 | Phases 3.1 (`b9f74f6`), 3.2 (`05c2dae`) and 3.3 (`bb8d9aa`) **completed**; review fixes `7378cd7`, `f841036`; PR #5 review converged, merge next |
-| G1, G2 | **recorded**, for the distributed project-context follow-up |
+| Follow-up #3 | **closed.** Phases 3.1 (`b9f74f6`), 3.2 (`05c2dae`) and 3.3 (`bb8d9aa`) completed; review fixes through `44dcaec`; Copilot round 9 clean; PR #5 **merged** 2026-09-23 as merge commit `1c43d325ae3abca7d0db5d40be60787481353cf4` |
+| G1, G2 | **recorded**; taken up by follow-up #4, now current (*Follow-up #4* record below) |
 | D1 / D2 | **not rebuilt**; deferred until the project-context follow-up closes |
 | Phase 6 | **not started** |
+
+#### Follow-up #4 — distributed project-context resolution (2026-09-24)
+
+Planned from verified `main` `1c43d32` (clean, equal to `origin/main`), then executed on branch
+`followup-4-distributed-project-context` under `ROADMAP_EXECUTION_MODE =
+auto_continue_until_blocked`. Scope: G1, G2 and the G3 observation above, treated as one
+missing project/source-context problem. Exclusions: DSL grammar, generated templates, D1/D2
+rebuild, Hyper-V, Phase 6.
+
+**Context graph, as verified on `1c43d32`.**
+- *Model binding.* The parser only builds `ModelRefDecl(module, factory, variant, kind)`
+  (`parser.py:962-982`). Three independent `importlib.import_module(spec.model.module)` sites
+  resolve it: `model_binding._try_resolve_model_contract` (`:504`),
+  `lowering._instantiate_model` (`:492`) and `population._population_target_base_values`
+  (`:396`).
+- *The context carrier already exists.* `parse_experiment_spec_file` stores the path in
+  `spec.source_name`, and every route parses a file:
+  - generated runners call `run_experiment_spec_file(SPEC_PATH)` with
+    `SPEC_PATH = (_HERE / ...).resolve()`, and notebooks load the runner;
+  - Workbench validation uses `analyze_experiment_spec_file`, or `analyze_experiment_spec_text`
+    with the document path as `source_name`;
+  - Workbench execution calls `run_experiment_spec_file(path)` in process;
+  - the external scaffold's `prepare()` parses `SPEC_PATH`, and the real driver receives that
+    scaffold.
+- *Execution is serial and in process.* `n_workers` cannot be declared, `RunnerSpec.n_workers`
+  defaults to 1, and the dynamic runtimes force `serial`. No worker process ever re-imports a
+  model module by name.
+- *Project identity already has a criterion.* `find_project_root_for_config(path)` locates "the
+  project that owns a given document": the nearest ancestor holding `.pyxcybsim/config.json` or
+  `pyproject.toml`, else the document's own folder (operational layer §9.6.1). The Workbench
+  `--project-root` is window state that a runner cannot see.
+- *G2.* `external_real_driver._resolve_{package,fmu}_path` and `_resolve_working_directory`
+  join relative paths to `core.models_mo.config.project_root()`. That is the checkout root, or
+  the installation in D1/D2. Tracked specs under `experiments/tutorial/**` declare
+  `CybSim/package.mo` and `models/models_mo/fmu/...`, so the existing semantics is
+  **project-root-relative**, not spec-relative. Separately,
+  `external_execution._external_input_output_root` resolves the same declared
+  `working_directory` against the process cwd.
+- *G3.* `source_status` pairs only `models/models_py/<stem>.py` with `<stem>.modelspec`, using a
+  weak token test ("generated", "regenerate", ...). Both codegen paths write one structured
+  header (`codegen._provenance_lines`): `Generated by: core.models_py.specs.codegen.generate_{linear,nonlinear}_model_source`,
+  `Source spec: <p>` and `Destination module: <q>`. Both values are relative to one display
+  root (never with `..`), or absolute.
+
+**Selected architecture: A, plus a small derived `ProjectContext`.** The dotted declaration
+stays. One canonical resolver receives the declaration plus a context derived from the
+specification's own source path.
+
+*Project context: one rule for every route* (`core/config/project_context.py`).
+- `is_project_root(dir)` is the existing criterion, moved into `core`. The Workbench's
+  `_is_project_root_candidate` and `find_project_root_for_config` delegate to it, so there is
+  one authority.
+- `project_context_for_source(source)`:
+  - The project root is the nearest ancestor of the source's folder, inclusive, that meets the
+    criterion, and the marker found is recorded. If none meets it, the root is the source's own
+    folder — the same fallback as `find_project_root_for_config`.
+  - A root inside a distributed installation gives **no** context: the installation is never a
+    project.
+  - A spec with no source path has no context.
+- The result depends only on the source path and the filesystem: not on cwd, `sys.path` or
+  Workbench state. Each route supplies that path:
+
+  | Route | Source path used |
+  |---|---|
+  | Workbench validation, lowering, execution | the document path |
+  | Runner | `SPEC_PATH` |
+  | Notebook | through the runner |
+  | Portable or installed Python | the runner's own code |
+  | Real driver | the spec returned by `scaffold.prepare()`, or `SPEC_PATH` |
+
+*Model-resolution algorithm* (`core/scenarios/experiment_specs/model_resolution.py`). This is
+the single authority, used by model-bound validation, lowering and population. For
+`module = a.b.c`:
+1. **P**, the project candidate: `<root>/a/b/c.py`, when there is a context and the file exists.
+2. **S**, the shipped candidate: the same relative path, as a module or package, under the
+   directory holding the running `core` package. It is computed from that location, not from
+   `sys.path`.
+3. **O**, the importable origin, from `importlib.util.find_spec`. A `ModuleNotFoundError`
+   naming the module or a parent means "not importable"; any other exception is reported.
+4. Decision:
+
+   | Case | Result |
+   |---|---|
+   | P exists, and S exists with S ≠ P, or O exists with O ≠ P | **ambiguous**: rejected, naming both files |
+   | P exists and S = P (a checkout, whose project is the repository) | ordinary `import_module`; kind `importable` |
+   | P exists, any other case | **project** module, loaded from P |
+   | no P, S exists, O ≠ S | **shadowed**: rejected; the shipped model is hidden on `sys.path` |
+   | no P, O exists | ordinary `import_module`; kind `importable`, exactly the pre-#4 behaviour |
+   | none | **missing**: names the declaration, the import failure, the project root and how it was derived (or "no project context"), and the path searched |
+5. **Project load.**
+   - The file's bytes are read once and run with `compile` + `exec` in a fresh module named
+     `_pyxcybsim_project_model_<sha256(path, bytes)[:16]>`.
+   - The module is registered in `sys.modules` under that unique name only. Dataclasses require
+     the registration: on Python 3.12, an unregistered generated model fails at `@dataclass`
+     with `AttributeError`.
+   - The same file with the same bytes gives the same module object; edited bytes give a new
+     one. Two projects never share a name.
+   - No `.pyc` is written into the project.
+   - The declared dotted name is never registered. `sys.path` and `models.models_py.__path__`
+     are never touched.
+   - Project modules are loaded standalone. They may import installed packages (`core`, numpy),
+     as generated modules do; sibling project imports are not provided.
+6. **Provenance.** A `ModelResolution` records the declared module, kind, resolved path,
+   project root and marker. It is carried on the new trailing field
+   `ResolvedModelContract.resolution` (default `None`) and as `model_resolution` in the
+   lowered provenance.
+
+*Collision and shadowing policy.* A declared module has exactly one implementation. When two
+different files could satisfy it (project vs. shipped, or project vs. any importable module),
+that is an error, never a silent choice. The only accepted overlap is one file seen both ways,
+which is the repository checkout. The diagnostic gives the remedy: rename the `MODEL` in the
+project `.modelspec`, which renames its module, or remove the project copy.
+
+*External-path semantics (G2).* Paths declared in an `.experimentspec` are relative to the
+experiment's **owning project root**. This keeps the existing implicit semantics, because in a
+checkout that root is the repository root `project_root()` returns today.
+
+| Path | Absolute | Relative | Not declared |
+|---|---|---|---|
+| `package_path` | kept | `<project>/<path>` | `$CYBSIM_LIB/package.mo` when set, else `<project>/CybSim/package.mo` |
+| `fmu_path` | kept | `<project>/<path>` | required |
+| `working_directory` | kept | `<project>/<path>`, in both the real-driver and the input-trajectory routes | — |
+| default real-driver output | — | — | `<project>/experiments/generated_outputs/direct_om/<driver>/om_work` |
+| `RealExternalDriverOptions.output_dir` (an API argument, not a declaration) | kept | cwd-relative, unchanged | — |
+
+Without a context (an in-memory spec, a fake scaffold), a checkout keeps `project_root()`, and a
+distributed installation refuses the relative path with a diagnostic rather than resolve it
+inside itself. The real driver adds `PROJECT_ROOT=` to its evidence. Solver, FMU, Modelica,
+dose-table and backend semantics are untouched.
+
+*G3 rule.* A new core reader, `core/models_py/specs/provenance.py`, parses the codegen header
+strictly:
+- the first line is `"""Generated LINEAR|NONLINEAR model module from PyxCybSim model spec v…`;
+- a `Generated by: core.models_py.specs.codegen.generate_{linear,nonlinear}_model_source` line;
+- `Source spec` and `Destination module` values, with wrapped continuations joined.
+
+Anchoring: the destination must name this very file, either as the file's trailing path parts
+or as an equal absolute path. That anchor recovers the display root, and the source must be an
+existing `.modelspec`.
+
+`source_status.infer_generated_source` applies this rule after the historical pairing, which is
+kept unchanged. Consequences:
+- a detached copy keeps its suffix rule;
+- a copied or moved module whose header names another destination is not generated;
+- a file containing only the word "generated" is not generated.
+
+GENERATED vs. STALE_GENERATED keeps the existing mtime rule. Read-only status and
+Advanced-only detach follow from the status, unchanged.
+
+**Alternatives rejected.**
+
+| Alternative | Why rejected |
+|---|---|
+| **B**, an explicit path reference in the DSL | Needs a grammar change, and G2 would still have no project base. The dotted name already denotes a project-root-relative path in the documented project layout (`models/models_py/`) |
+| **C**, a formal project package namespace (project on `sys.path`, or an extended `__path__`) | Global import mutation, and cross-project collisions inside one Workbench process. Violates §4.4 |
+| **β**, the Workbench passes its `--project-root` and runners embed it | Two sources of truth. A direct `run_experiment_spec_file` caller would diverge from the Workbench, and runner bytes would change |
+| Declaration-directed ancestor search | Heuristic, and cannot provide a base for G2 output directories |
+
+**APIs.**
+- New:
+  - `core.config.project_context`
+  - `core.config.paths.distribution_root()`
+  - `core.scenarios.experiment_specs.model_resolution`, re-exported from the package
+  - `core.models_py.specs.provenance`
+- Additive: `ResolvedModelContract.resolution`, and the `model_resolution` provenance key.
+- Unchanged: the parser, `run_experiment_spec_file`, `lower_experiment_spec`,
+  `validate_experiment_spec_model_bound`, and all generated templates. Runner, driver and
+  notebook bytes must stay golden-identical.
+
+**Compatibility and migration.**
+- In a checkout (editable `om_env`), every tracked spec resolves to kind `importable`, with the
+  same module object and path as before.
+- Behaviour changes only where the old behaviour was silently wrong:
+  - a project file colliding with a shipped or importable module is now rejected;
+  - a shipped model hidden via `sys.path` is now rejected;
+  - relative external paths in D1/D2 now resolve to the project, not the installation;
+  - a relative input-trajectory `working_directory` is now project-relative, not cwd-relative.
+    The result is identical when run from the project root.
+- Running a checkout spec with a non-editable install of another tree is now ambiguous. The
+  import-origin policy already forbids that setup.
+- No user migration is needed.
+
+**Test matrix.**
+- Shipped model, checkout vs. non-editable install: all tracked specs are regression-checked.
+- Project model, same resolution in every route: model-bound validation, lowering, in-process
+  execution, the generated runner in a subprocess, and the notebook route through the runner.
+- Collision.
+- Two projects resolving in sequence.
+- Edited bytes give a fresh module.
+- Missing-model diagnostic.
+- No `sys.path` / `__path__` / declared-name leak.
+- G2, for each path class under a simulated installation: nothing resolves under the
+  installation.
+- G3: source-adjacent → GENERATED; source newer → STALE; arbitrary Python beside an unrelated
+  `.modelspec` → not generated; detached copy → user-owned.
+- Wheel `pip --target` smoke from outside the checkout.
+
+**Risk, recorded as G4 for the author.**
+- A plain D1/D2 folder with no `.pyxcybsim\config.json` or `pyproject.toml` is its own project
+  only where the spec sits. The documented `experiments/` + `models/models_py/` layout therefore
+  resolves only once the root carries a marker:
+  - the Workbench writes one at a recognised root, or when appearance is saved;
+  - Phase 2 deliberately does not write one for an unrecognised `--project-root`.
+- The result is deterministic and identical in every route, but it is a usability gap.
+- Changing it is a Phase 2 policy decision, and is not taken here.
+
+**Decision gate: PASS, continue automatically.**
+- One architecture meets every §4 property.
+- Every route derives the same context from the same source path.
+- Collisions are rejected deterministically.
+- There is no DSL change, and no change to runner bytes.
+- G2 keeps the existing project-root-relative semantics.
+- Nothing depends on the Workbench.
+- The alternatives above are each weaker on a mandatory property, so none is similarly
+  defensible.
+
+**Execution plan** (one PR):
+- **4.1:** core context, resolver and G2, with tests.
+- **4.2:** G3, the Workbench criterion delegation, help and docs.
+- **4.3:** acceptance-harness binding assertions, the wheel smoke, and the record.
+
+##### Follow-up #4 Execution Results (2026-09-24) — implemented, pending review
+
+Checkpoints on `followup-4-distributed-project-context`:
+
+| Commit | Content |
+|---|---|
+| `29caa5e` | Follow-up #3 bookkeeping |
+| `79128ca` | This plan |
+| `ed94b05` | 4.1: context, resolver, G2 |
+| `d5b5408` | 4.2: G3, help, docs |
+| `342d0fd` | 4.3: acceptance step 12 |
+
+**What was implemented, and where it deviates from the plan.** The plan above was implemented
+as written, with two scope notes:
+- The resolver stays a module (`core.scenarios.experiment_specs.model_resolution`). It is not
+  re-exported from the package, because `test_experiment_spec_*` freezes that package's
+  `__all__`; the public surface is unchanged.
+- The D2 installer probe (`d2_installer_checks.py`) needed no change. It generates, but never
+  binds. D2-P1 exercises binding through `clean_host_acceptance.py` step 12 on the installed
+  tree, as it already does for step 11.
+
+**Changed files.**
+- *core*:
+  - `config/paths.py` (`distribution_root()`)
+  - new `config/project_context.py`
+  - new `scenarios/experiment_specs/model_resolution.py`
+  - `model_binding.py`, `lowering.py`, `population.py` (the three `import_module` sites removed)
+  - `external_execution.py` (input-trajectory `working_directory`)
+  - `models_mo/external_real_driver.py`
+  - new `models_py/specs/provenance.py`
+- *gui*:
+  - `services/source_status.py`
+  - `services/workbench_config_service.py` (delegates the criterion)
+  - help: `modelspec.md`, `experimentspec.md`, `diagnostics-logs.md`, `project-layout.md`
+- *packaging*: `clean_host_acceptance.py` (step 12).
+- *docs*: operational layer §2, §5, §12.1; this roadmap.
+- *tests*:
+  - new `test_experiment_spec_model_resolution.py` (16)
+  - new `test_external_real_driver_project_context.py` (7)
+  - new `gui/test_workbench_generated_model_provenance.py` (9)
+  - `test_distributed_generation_acceptance.py` (+3)
+  - `gui/test_workbench_info_service.py` (the G1 assertions inverted)
+
+**Generated bytes.** `git diff 1c43d32 -- core/scenarios/experiment_specs/scaffolds
+core/models_py/specs/codegen.py core/models_py/specs/generation.py scripts` is empty, and the
+runner/notebook/model generation paths call nothing that changed. Generated runner, driver,
+notebook and model bytes are therefore unchanged by construction, and no golden delta exists.
+
+**Test matrix, as executed.**
+
+| Check | Evidence |
+|---|---|
+| Every tracked internal spec the parser accepts resolves kind `importable`, to the same module object and file as `import_module`, in project `REPO_ROOT` | `test_every_tracked_spec_resolves_the_shipped_module_it_resolved_before` |
+| Project model: validation, lowering and execution | `test_validation_lowering_and_execution_bind_the_same_project_model` |
+| Project model: the generated runner (subprocess, unrelated cwd) and notebook (cells run from the notebook folder) record the in-process resolution exactly | `test_generated_runner_and_notebook_resolve_the_same_project_model` |
+| Collision with a shipped model → ambiguous; with any importable module → ambiguous; shipped model hidden → shadowed | three collision tests |
+| Two projects with one identity stay separate; edited bytes run again; import state unchanged | isolation tests |
+| Missing: names the declaration, the import reason, the project root and derivation, and the path searched | missing-model tests |
+| Context ignores cwd; an unmarked folder is its own project; the installation is never a project | context tests |
+| G2, all path classes under a simulated installation, plus the checkout base and the sourceless refusal | 7 G2 tests |
+| G3: generated beside its spec outside `models/models_py`, named by MODEL; stale; absolute wrapped header; Advanced-only detach; negative cases (arbitrary Python, copied/moved module, missing source); detached copy user-owned; historical pairing unchanged | 9 G3 tests |
+
+**Distribution-level smoke** (package-level, not the D1/D2 rebuild).
+- **Wheel:** built from a pristine `git archive` of `342d0fd` (`followup4_wheel_092928.log`).
+  - `pyxcybsim-1.2.0-py3-none-any.whl`, sha256 `96182fdf7e4fabe3ca186279a7aa24a80258b07879ca027dfec4d4061617b160`.
+  - It contains the three new modules and 0 `scripts/` or `tools/` members.
+- **Install:** `pip install --no-deps --no-compile --target` (`followup4_target_install_092946.log`).
+- **Smoke:** `followup4_installed_smoke_093053.log`, exit 0, **SMOKE PASS**.
+  - Run with `python -I -B` from an empty directory outside the checkout.
+  - Before any product import: the editable finder was removed, checkout paths were dropped, and
+    a finder rejecting checkout origins was installed.
+  - `core` and `installation_root()` are the target.
+  - The standalone copy of `clean_host_acceptance.py` ran against the real installation guard:
+    - **step 11** passed: 8 artifacts, and the guard refused a default output inside the
+      installation;
+    - **step 12** passed: `models/models_py/acceptance_depot.py` bound through Workbench
+      validation, lowering and execution, through a generated runner and through a generated
+      notebook, each resolving the same file; the shipped-name copy was refused as ambiguous.
+  - G2, through the generated scaffolds:
+    - the FMU real driver reached FMPy with the project FMU (FMPy then rejected the stand-in
+      file), and reported `PROJECT_ROOT` = the project;
+    - the Direct OM package and the default output resolve to `<project>/CybSim/package.mo` and
+      `<project>/experiments/generated_outputs/direct_om/external_om_real_demo/om_work`;
+    - none is under the target.
+  - The target snapshot is unchanged. `sys.path` and `models.models_py.__path__` are unchanged,
+    and no declared project name is in `sys.modules`. 103 product modules were loaded, 0 from
+    outside the target.
+
+**Validation.**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_*.py tests/test_external_real_driver.py tests/test_om_input_trajectories.py tests/test_experimentspec_tutorial_examples.py tests/test_experimentspec_tooling_external.py tests/test_experimentspec_generate_real_driver_script.py
+# exit 0; 979 passed (before the new tests)
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_model_resolution.py tests/test_external_real_driver_project_context.py
+# exit 0; 16 + 7 passed
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_info_service.py tests/gui/test_workbench_generated_model_provenance.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_generation_installed_layout.py tests/gui/test_workbench_model_generation_service.py tests/gui/test_workbench_experiment_generation_service.py tests/gui/test_workbench_notebook_generation_service.py tests/gui/test_workbench_project_service.py
+# exit 0; 118 passed
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_distributed_generation_acceptance.py
+# exit 0; 21 passed
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+# exit 0; 2414 passed, 1 skipped, 35 deselected (95 s) -- 2379 + 35 new; the 25 warnings are the
+# pre-existing test_cybsim_validate_package.py ones, identical in the 2379 baseline
+# log: notes/agent-runs/2026-09-24/pytest_sandbox_all_testpaths_092638.log
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py   # exit 0; PASS
+conda run --no-capture-output -n om_env pyxcybsim-workbench --help                    # exit 0
+# import-origin check: exit 0; git diff --check: clean
+# ruff: clean on every new file; the changed paths.py, external_real_driver.py and
+# experiment_specs/__init__.py keep only their I001 findings already present on 1c43d32
+```
+
+**Status after implementation.**
+
+| Gap | Status |
+|---|---|
+| **G1** | Resolved on this branch, with evidence above: one resolver on every route, and no silent shadowing |
+| **G2** | Resolved on this branch: declared relative paths and the default output use the owning project, never the installation |
+| **G3** | Resolved on this branch: provenance-anchored recognition, with negative tests |
+| **G4** (new, recorded above) | **Open, for the author.** An unmarked D1/D2 folder is recognised only where its `.experimentspec` sits. The mitigation is documented in the help: **Tools › Appearance Settings… › OK** marks the folder. Changing Phase 2's guarded-creation policy is an author decision |
+
+D1/D2 were not rebuilt, Hyper-V was not used, and Phase 6 was not started. Next on this
+branch: PR, Copilot review until clean, merge.
+
+##### PR #6 — Copilot review (2026-09-24)
+
+Opened as *Resolve project models and declared paths in the experiment's own project*
+(`followup-4-distributed-project-context` → `main`). Each finding was reproduced before it was
+classified.
+
+| Round | Reviewed | Findings | Outcome |
+|---|---|---|---|
+| 1 | `34f3e45` | 2 inline, plus 1 in the overview | **All genuine, all fixed.** (1) A non-dotted `module` (reachable when validation is bypassed) became a filesystem path. On the reviewed code, an absolute dot-free name made both the project and the shipped candidate the out-of-tree file. Every part must now be an identifier before any path is built. (2) With no injected runner, `run_external_experiment_spec_file` handed the declared relative `fmu_path`, `package_path` and `working_directory` to the real default runners, which resolved them against cwd. The default runners now receive paths resolved in the owning project; `cybsim_package_for_project` (`core.models_mo.config`) is now the one package rule, shared with the real driver. Injected runners still receive the declarations as written, as existing tests pin, and own their resolution. (3) A relative `source_name` that is only a label (`"inline"`) derived a project from cwd; a relative source now counts only when it names an existing file. `om_runtime.replace_om_request` replaces a request's fields while keeping its single time grid. Regression tests: the escape and both default-runner routes fail on the reviewed code and pass now; the label case and the injected-runner contract are pinned. The first-line-only header read in `provenance.py` came from self-review. Full sandbox: 2423 passed, 1 skipped (`pytest_sandbox_all_testpaths_094434.log`). |
+| 2 | `eb70691` (re-requested; the push did not start a review) | 2 inline; both round-1 threads shown resolved | **Both genuine, both fixed.** (1) `replace_om_request` cleared `output_times` whenever `number_of_intervals` was set. But `OMSimulationRequest` normalizes every request to both, so an explicit non-uniform grid would have become uniform. It now keeps the normalized `output_times` and clears the other two, exactly as `run_om_external_case` does. The real driver's own request rebuild (`_single_grid_fields`, the same pattern, present on `main`) now uses the same helper, and its private copy is gone. (2) The input-trajectory route still ran with the old default runner, so the bound case's relative package reached the default runtime and resolved against cwd. It now uses the same default OM runner. A registered wrapper (`core/models_mo/wrappers/...`, enforced by `om_wrapper_registry`) is a shipped source and resolves under `distribution_root()`; a declared `package_path` resolves in the project. Both regression tests fail on the reviewed code and pass now; the trajectory test fakes both default entry points, so no real OpenModelica can start. Full sandbox: 2425 passed, 1 skipped (`pytest_sandbox_all_testpaths_102307.log`). **Observed, not changed:** the wrapper `.mo` is tracked but is not package data, so the input-trajectory route cannot run from a wheel, D1 or D2 whatever the path base. That is a packaging question outside #4 (recorded as a residual). |
+| 3 | `46de0a5` | 1 inline; both round-2 threads shown resolved | **Genuine, fixed.** The round-2 wrapper rule was a spelling test, so it also applied on the ordinary route. A project's own declared `core/models_mo/wrappers/custom/package.mo` would have been redirected to the distribution. The distribution base now applies only when the input-trajectory binding reports the case package *is* its registry-validated wrapper (`bound.provenance["wrapper_source_path"]`), and the result must stay inside the distribution. Every declared `package_path` resolves in the project. The regression test fails on the reviewed code and passes now. Full sandbox: 2426 passed, 1 skipped (`pytest_sandbox_all_testpaths_103255.log`). |
+| 4 | `2a28857` | **None**; the round-3 thread shown resolved. One "previously missed" point in the body | **Genuine, fixed.** `parse_experiment_spec_file` keeps a relative path in `source_name` (tests pin that value), and the context was derived at use time. So a spec read as `experiments/case.experimentspec` lost its project after a cwd change. Reproduced. The parser now also records the parse-time absolute path in a new trailing IR field, `ExperimentSpec.source_path` (default `None`; `source_name`, diagnostics and provenance unchanged). Every derivation goes through `project_context_for_spec`, which prefers it. The regression test fails on the reviewed code and passes now. Full sandbox: 2427 passed, 1 skipped (`pytest_sandbox_all_testpaths_104222.log`). |
+| 5 | `a964ddc` | **None**. Two "previously missed" points in the body | **Both reproduced, both fixed without changing generated bytes (decision A3).** (1) An explicit output outside the display root gives an absolute `Destination module` and a relative `Source spec`, so the anchor recovered no root and the module read as ordinary Python. This predates #4: it was UNKNOWN before too. The resolver now accepts the caller's known display roots, and the Workbench passes its project root, which is the root it generates with. A CLI run whose cwd was neither remains unrecognisable, deliberately, because that root cannot be known. (2) The historical `models/models_py/<stem>` pairing ran before the strict rule. A copied generated module beside a same-stem `.modelspec` read as GENERATED, contradicting the help. A module carrying the codegen header is now classified only by the strict rule; the historical pairing applies only to modules without it. Both regression tests fail on the reviewed code and pass now. The shipped modules, and the historical-pairing test, stay GENERATED. Full sandbox: 2429 passed, 1 skipped (`pytest_sandbox_all_testpaths_105201.log`). |
+| 6 | `1d83c1c` | **None**. One "previously missed" point in the body | **Genuine, fixed.** The generic same-stem `.experimentspec` and builder inference ran before the model-header rule, so a generated model module beside a same-stem `.experimentspec` or builder was exposed as a runner or builder script. The model-header rule now runs first in the `.py` branch; the other rules are unchanged for modules without that header. The regression test fails on the reviewed code and passes now. Full sandbox: 2430 passed, 1 skipped (`pytest_sandbox_all_testpaths_110121.log`). |
+| 7 | `025336b` | 1 inline | **Genuine, fixed.** An importable module with no file (built-in, frozen or namespace package) did not count as a collision, so a project `sys.py` would have been loaded for `module = sys`. It is now refused as ambiguous. The regression test fails on the reviewed code and passes now. The summary's mention of "two project-context diagnostics" names no location. Both no-context messages were checked: they still said only "no source file", although a label-only `source_name` and a project inside the installation also give no context (since round 1). They now share one accurate reason, `NO_PROJECT_REASON`. Full sandbox: 2431 passed, 1 skipped (`pytest_sandbox_all_testpaths_111241.log`). |
+| 8 | `3b84998` | **None**, and no "previously missed" point; the round-7 thread shown resolved. The summary line names four themes without a location | **Clean round.** Each theme was checked against the code, and none shows a defect: (a) installation boundary — a project inside the installation gives no context, and a project that contains the installation still has distinct shipped and project candidates; (b) provenance anchoring — the comparison is case-insensitive on Windows; (c) import-error classification — `find_spec` does not execute the leaf module, and a parent that fails on a missing dependency is IMPORT_FAILED, not missing; (d) text-parse context — the text route relies on an absolute or existing `source_name`, which the Workbench supplies from the document path. 6 threads, 0 unresolved. |
+
+**Review status.** Converged at round 8. A confirming round on this record-only commit precedes
+the merge, so that the merged head is a reviewed head. After the merge, the merge SHA is recorded
+at the start of the next campaign, as was done for #3.
+
+**Residuals recorded by #4, none of them blocking:**
+- **G4:** unmarked D1/D2 folders; an author decision on Phase 2's marker policy.
+- The input-trajectory wrapper `.mo` is not package data, so that route cannot run from a wheel,
+  D1 or D2.
+- A model module generated through the CLI from an unrelated cwd, with an explicit output
+  outside that cwd, cannot be recognised as generated without a header change (decision A3).
+- Project model modules are loaded standalone, under a unique name. They cannot import sibling
+  project modules, and a user who hands `lowered.model` to a multi-process joblib runner will
+  fail loudly. `.experimentspec` execution itself is always serial.
 
 ---
 
@@ -5412,10 +5786,11 @@ help. **Follow-up #1** (detach not mode-gated) was **resolved** before promotion
 promotion addendum). **Follow-up #2** (D3 detection not surfaced in the window) is
 **implemented and validated** on its branch, pending author review and merge (*Follow-up #2*
 record in §6). **Follow-up #2** was later merged (PR #4). **Follow-up #3** (generation needing
-`scripts/`) is **completed** (*Follow-up #3* record in §6): generation runs on shipped `core`
-APIs in every route. Its two deferred project-context gaps, G1 and G2, are recorded for a
-distributed project-context follow-up (#4). D1/D2 have not been rebuilt since; the definitive
-rebuild waits for #4.
+`scripts/`) is **closed** and merged (PR #5, `1c43d32`; *Follow-up #3* record in §6):
+generation runs on shipped `core` APIs in every route. Its two deferred project-context gaps,
+G1 and G2, plus the source-classification observation G3, are the scope of **follow-up #4**,
+which is now current (*Follow-up #4* record in §6). D1/D2 have not been rebuilt since; the
+definitive rebuild waits for #4.
 
 **The recommended next phase is Phase 6 — Synchronize the book-extension roadmap.** Its
 definition is in §6 and its ready-to-use prompt in §8. Phase 6 depends on Phases 1-5, all of

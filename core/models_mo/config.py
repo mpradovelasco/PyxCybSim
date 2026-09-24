@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from core.config.paths import CYBSIM_DIR, PROJECT_ROOT
+from core.config.project_context import ProjectContext, project_base, resolve_declared_path
 
 
 CYBSIM_LIB_ENV = "CYBSIM_LIB"
@@ -50,6 +51,25 @@ def cybsim_root(override: str | Path | None = None) -> Path:
 def cybsim_package_mo(override: str | Path | None = None) -> Path:
     """Return the expected CybSim ``package.mo`` path."""
     return cybsim_root(override) / "package.mo"
+
+
+def cybsim_package_for_project(
+    package_path: str | Path | None,
+    *,
+    context: ProjectContext | None,
+) -> Path:
+    """Return the CybSim ``package.mo`` an `.experimentspec` means, in its own project.
+
+    A declared ``package_path`` is kept when absolute and joined to the owning
+    project root when relative. With none declared, ``CYBSIM_LIB`` wins when set,
+    otherwise ``CybSim/package.mo`` in the project. In a source checkout the
+    project root is the repository root, so this is the historical default.
+    """
+    if package_path is not None:
+        return resolve_declared_path(package_path, context=context, what="Modelica package_path")
+    if os.environ.get(CYBSIM_LIB_ENV):
+        return cybsim_package_mo().resolve()
+    return (project_base(context, what="CybSim package") / "CybSim" / "package.mo").resolve()
 
 
 def default_fmu_models_root() -> Path:

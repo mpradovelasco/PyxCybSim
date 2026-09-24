@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -271,38 +272,88 @@ def test_binding_check_refuses_a_non_empty_project(tmp_path: Path) -> None:
     assert sorted(p.name for p in project.iterdir()) == ["mine.txt"]
 
 
-def _load_clean_host():
-    spec = importlib.util.spec_from_file_location("cha_under_test", CLEAN_HOST)
-    module = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(module)
-    return module
+APPEXECLINK = 0x8000001B
+STUB = ("Microsoft.DesktopAppInstaller_8wekyb3d8bbwe",
+        r"C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.0_x64__8wekyb3d8bbwe"
+        r"\AppInstallerPythonRedirector.exe")
+STORE_PYTHON = ("PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0",
+                r"C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.12_x64__qbz5n2kfra8p0"
+                r"\python3.12.exe")
 
 
-def test_store_alias_is_recognised_only_as_the_real_windows_alias(d2_checks, tmp_path: Path) -> None:
-    """Harness-only (D2-P1 guest): the stock WindowsApps alias is not an external Python.
+def test_only_the_verified_store_python_stub_is_excused(d2_checks, tmp_path: Path, monkeypatch) -> None:
+    """Harness-only (D2-P1 guest, review of 528f478): what the stub rule excuses.
 
-    A plain zero-length file in a WindowsApps folder is not a reparse point, and a real
-    interpreter is not zero-length, so neither is excused.
+    It excuses only an app-execution alias named python/python3 in WindowsApps that belongs
+    to App Installer and targets its Python redirector. It does not excuse a Python really
+    installed from the Store, a plain or symlinked file, another app's alias, or ``py``.
     """
 
     cha = _load_clean_host()
-    fake = tmp_path / "Microsoft" / "WindowsApps" / "python.exe"
-    fake.parent.mkdir(parents=True)
-    fake.write_bytes(b"")
-    elsewhere = tmp_path / "python.exe"
-    elsewhere.write_bytes(b"")
-    for module in (cha, d2_checks):
-        assert not module.is_store_alias(fake)
-        assert not module.is_store_alias(elsewhere)
-        assert not module.is_store_alias(sys.executable)
-        assert not module.is_store_alias(tmp_path / "Microsoft" / "WindowsApps" / "missing.exe")
+    apps = tmp_path / "Microsoft" / "WindowsApps"
+    apps.mkdir(parents=True)
+    stub = apps / "python.exe"
+    stub.write_bytes(b"")
+    launcher = apps / "py.exe"
+    launcher.write_bytes(b"")
+    real_lstat = os.lstat
 
-    aliases = sorted((Path.home() / "AppData" / "Local" / "Microsoft" / "WindowsApps").glob("*.exe"))
-    real = [p for p in aliases if p.stat(follow_symlinks=False).st_size == 0]
-    if not real:
-        pytest.skip("no Windows app-execution alias on this host")
-    assert cha.is_store_alias(real[0]) and d2_checks.is_store_alias(real[0])
+    def lstat_as_alias(path, *args, **kwargs):
+        info = real_lstat(path, *args, **kwargs)
+        if Path(path).parent == apps:
+            return type("Alias", (), {"st_reparse_tag": APPEXECLINK, "st_size": 0})()
+        return info
+
+    for module in (cha, d2_checks):
+        # A plain zero-length file: not a reparse point, not excused.
+        assert not module.is_store_alias(stub)
+        assert not module.is_store_alias(sys.executable)
+        monkeypatch.setattr(module.os, "lstat", lstat_as_alias)
+        monkeypatch.setattr(module, "app_exec_link", lambda _p: STUB)
+        assert module.is_store_alias(stub)  # the verified stub
+        assert not module.is_store_alias(launcher)  # py has no stock stub
+        monkeypatch.setattr(module, "app_exec_link", lambda _p: STORE_PYTHON)
+        assert not module.is_store_alias(stub)  # a Python really installed from the Store
+        monkeypatch.setattr(module, "app_exec_link", lambda _p: None)
+        assert not module.is_store_alias(stub)  # unreadable reparse data fails closed
+        monkeypatch.undo()
+
+
+def test_the_stub_rule_rejects_real_links_and_other_app_aliases(d2_checks, tmp_path: Path) -> None:
+    cha = _load_clean_host()
+    apps = tmp_path / "Microsoft" / "WindowsApps"
+    apps.mkdir(parents=True)
+    link = apps / "python.exe"
+    try:
+        link.symlink_to(sys.executable)
+    except OSError as exc:
+        pytest.skip(f"symlinks need privilege on this host: {exc}")
+    host_aliases = sorted((Path.home() / "AppData" / "Local" / "Microsoft" / "WindowsApps").glob("*.exe"))
+    for module in (cha, d2_checks):
+        assert not module.is_store_alias(link)  # a symlink to a real Python
+        for alias in host_aliases[:5]:  # real aliases of other apps (winget, GetHelp, ...)
+            if alias.name.lower() not in {"python.exe", "python3.exe"}:
+                assert not module.is_store_alias(alias)
+
+
+def test_an_excused_entry_never_hides_a_later_python_on_path(
+    d2_checks, tmp_path: Path, monkeypatch
+) -> None:
+    """Review of 528f478: every PATH entry is inspected, not only the first match."""
+
+    first, second = tmp_path / "first", tmp_path / "second"
+    for folder in (first, second):
+        folder.mkdir()
+        (folder / "python.exe").write_bytes(b"MZ")
+    install = tmp_path / "install"
+    install.mkdir()
+    monkeypatch.setenv("PATH", os.pathsep.join([str(first), str(second)]))
+    cha = _load_clean_host()
+    found = [p.lower() for p in cha.on_path(("python",))]
+    assert found == [str(first / "python.exe").lower(), str(second / "python.exe").lower()]
+    monkeypatch.setattr(d2_checks, "is_store_alias", lambda p: Path(p).parent == first)
+    with pytest.raises(AssertionError, match="second"):
+        d2_checks.pre_no_foreign_runtime(install)
 
 
 def test_clean_host_main_registers_the_binding_step() -> None:

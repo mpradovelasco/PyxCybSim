@@ -67,12 +67,23 @@ goes:
 | Turning expressions into input tables, and binding them to the model case | available |
 | Running with a fake or your own injected runner (the fake-first workflow) | available |
 | Real OpenModelica runs through PyxCybSim's own smoke wrapper `core/models_mo/wrappers/CombiTimeTableSmoke/package.mo` | **not built in**: that wrapper is a development test fixture and is not shipped with the portable or installed Workbench; it is available only in a repository checkout |
-| Real OpenModelica runs with a wrapper package **you supply** | possible once OpenModelica itself is installed: declare its `package_path` (absolute, or relative to the project) and run through the generated real-runtime driver, which loads that package. The package must provide the wrapper class that the experiment's `wrapper_spec_id` names |
+| Real OpenModelica runs with a wrapper package **you supply** | possible once OpenModelica itself is installed, with the conditions below |
 
-So input trajectories are supported. The only thing not shipped is the built-in smoke wrapper
-for real OpenModelica runs, so a real run in the portable or installed Workbench needs a
-package you provide. A relative `package_path` is resolved in the experiment's project
-folder, as described in [experiment specifications](experimentspec.md).
+So input trajectories are supported; the only thing not shipped is the built-in smoke wrapper
+for real OpenModelica runs. To run one for real in the portable or installed Workbench:
+
+- **Provide a drop-in copy of that wrapper.** The only registered wrapper is
+  `combitimetable_smoke.table_signal`, and an experiment can name no other `wrapper_spec_id`.
+  Your package must therefore be a `package CombiTimeTableSmoke` containing
+  `model TableSignal`, with the same interface: the `inputFileName` and `inputTableName`
+  parameters and the output `y`. The experiment's `EXTERNAL_MODEL` class must be
+  `CombiTimeTableSmoke.TableSignal`.
+- **Declare it with `package_path`**, absolute or relative to the experiment's project folder
+  (see [experiment specifications](experimentspec.md)).
+- **Declare `working_directory` in `EXTERNAL_RUNTIME`.** The input tables are written there.
+- **Run it through the generated real-runtime driver.** The driver loads the package your
+  `package_path` names. A runner you inject yourself receives the smoke wrapper's repository
+  path instead, and must point OpenModelica at your package itself.
 
 ## Further reading
 

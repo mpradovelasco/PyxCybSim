@@ -414,8 +414,25 @@ def test_help_states_the_input_trajectory_distribution_boundary_truthfully() -> 
     assert "not built in" in external and "development test fixture" in external
     assert "Real OpenModelica runs with a wrapper package **you supply**" in external
     assert "`package_path`" in external
+    assert "`working_directory` in `EXTERNAL_RUNTIME`" in external
+    assert "generated real-runtime driver" in external
+
+    # The "drop-in copy" conditions are exactly what the registry allows today.
+    from core.models_mo.om_wrapper_registry import default_om_wrapper_registry
+
+    specs = default_om_wrapper_registry().specs
+    assert list(specs) == ["combitimetable_smoke.table_signal"]
+    (spec,) = specs.values()
+    assert f"`{spec.spec_id}`" in external
+    assert spec.simulated_modelica_class == "CombiTimeTableSmoke.TableSignal"
+    assert f"`{spec.simulated_modelica_class}`" in external
+    for parameter in (spec.file_parameter_name, spec.table_name_parameter_name):
+        assert f"`{parameter}`" in external, parameter
 
     root = Path(__file__).resolve().parents[2]
+    manifest_in = root / "MANIFEST.in"
+    if manifest_in.exists():  # include-package-data = true would honour it
+        assert "wrappers" not in manifest_in.read_text(encoding="utf-8")
     package_data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))[
         "tool"]["setuptools"]["package-data"]
     shipped = [

@@ -88,30 +88,104 @@ def s1_artifact_present() -> str:
     return f"extracted directory only, {files} files at {ROOT}"
 
 
-#: FILE_ATTRIBUTE_REPARSE_POINT, from the Win32 API.
-_REPARSE_POINT = 0x400
+#: IO_REPARSE_TAG_APPEXECLINK: a Windows app-execution alias.
+_APPEXECLINK = 0x8000001B
+#: The stock "python.exe opens the Microsoft Store" stub belongs to App Installer and
+#: targets its Python redirector. The alias of a Python genuinely installed from the
+#: Store (or by the Python Install Manager) names a different package, so it is not
+#: excused.
+_STORE_STUB_PACKAGE = "microsoft.desktopappinstaller_8wekyb3d8bbwe"
+_STORE_STUB_TARGET = "appinstallerpythonredirector.exe"
+_STORE_STUB_NAMES = {"python.exe", "python3.exe"}
+
+
+def app_exec_link(path: str | Path) -> tuple[str, str] | None:
+    """(package family, target exe) of a Windows app-execution alias, or None.
+
+    Reads the alias's own reparse data (``FSCTL_GET_REPARSE_POINT``) with the
+    standard library only, since the harness runs under the artifact's
+    interpreter on a clean host.
+    """
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.HANDLE]
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID,
+                                         wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                                         ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+    kernel32.DeviceIoControl.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    # No access rights needed; open the reparse point itself, not its target.
+    handle = kernel32.CreateFileW(str(path), 0, 7, None, 3, 0x00200000 | 0x02000000, None)
+    if handle in (None, wintypes.HANDLE(-1).value):
+        return None
+    try:
+        buffer = ctypes.create_string_buffer(16 * 1024)
+        returned = wintypes.DWORD()
+        if not kernel32.DeviceIoControl(handle, 0x000900A8, None, 0, buffer, len(buffer),
+                                        ctypes.byref(returned), None):
+            return None
+        data = buffer.raw[:returned.value]
+    finally:
+        kernel32.CloseHandle(handle)
+    if len(data) < 12 or int.from_bytes(data[0:4], "little") != _APPEXECLINK:
+        return None
+    # Tag, length, reserved, version; then NUL-separated UTF-16 strings:
+    # package family, app user model id, target path, ...
+    strings = data[12:].decode("utf-16-le", errors="replace").split("\x00")
+    if len(strings) < 3:
+        return None
+    return strings[0], strings[2]
 
 
 def is_store_alias(path: str | Path) -> bool:
-    """Whether ``path`` is the stock Windows Store app-execution alias, not a program.
+    """Whether ``path`` is the stock Windows Store *python stub*, which is no Python.
 
-    A full Windows 11 installation puts ``%LOCALAPPDATA%\\Microsoft\\WindowsApps`` on
-    the user PATH, with a ``python.exe`` there that only opens the Microsoft Store:
-    a zero-length reparse point. The Phase 4 D2-P1 run met it in the guest's own
-    clean baseline, before any installer ran. It is recognised only when all
-    three hold (that folder, zero length, reparse point), so a real Python placed
-    there is still reported.
+    A full Windows 11 installation has ``%LOCALAPPDATA%\\Microsoft\\WindowsApps`` on
+    the user PATH, with a ``python.exe`` that only opens the Microsoft Store. The
+    Phase 4 D2-P1 run met it in the guest's own clean baseline, before any
+    installer ran. Excused only when every property holds: the name is
+    ``python``/``python3``, the folder is ``Microsoft\\WindowsApps``, the file is an
+    app-execution alias (not a symlink, hard link or copy), and the alias belongs
+    to App Installer and targets its Python redirector. A really installed Store
+    Python has an alias of another package, and is still reported.
     """
     candidate = Path(path)
     parts = [part.lower() for part in candidate.parts]
+    if candidate.name.lower() not in _STORE_STUB_NAMES:
+        return False
     if len(parts) < 3 or parts[-3:-1] != ["microsoft", "windowsapps"]:
         return False
     try:
         info = os.lstat(candidate)
     except OSError:
         return False
-    attributes = getattr(info, "st_file_attributes", 0)
-    return info.st_size == 0 and bool(attributes & _REPARSE_POINT)
+    if getattr(info, "st_reparse_tag", 0) != _APPEXECLINK:
+        return False
+    link = app_exec_link(candidate)
+    if link is None:
+        return False
+    package, target = link
+    return package.lower() == _STORE_STUB_PACKAGE and Path(target).name.lower() == _STORE_STUB_TARGET
+
+
+def on_path(names: tuple[str, ...]) -> list[str]:
+    """Every match for ``names`` in every PATH entry, not only the first one."""
+    found: list[str] = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if not entry.strip():
+            continue
+        for name in names:
+            hit = shutil.which(name, path=entry)
+            if hit and hit not in found:
+                found.append(hit)
+    return found
 
 
 def s2_no_conda_no_user_python() -> str:
@@ -125,17 +199,22 @@ def s2_no_conda_no_user_python() -> str:
     for var in ("CONDA_PREFIX", "CONDA_DEFAULT_ENV", "CONDA_SHLVL"):
         if os.environ.get(var):
             problems.append(f"{var}={os.environ[var]!r}")
-    for exe in ("conda", "conda.exe", "conda.bat"):
-        found = shutil.which(exe)
-        if found:
-            problems.append(f"conda on PATH: {found}")
+    for found in on_path(("conda", "conda.exe", "conda.bat")):
+        problems.append(f"conda on PATH: {found}")
     # A user Python installation would leave "no Python required" untested
-    # rather than disproved, so it fails the gate either way. The one exception
-    # is the stock Windows 11 Store app-execution alias, which is no Python.
-    for exe in ("python", "python.exe", "py", "py.exe"):
-        found = shutil.which(exe)
-        if found and not Path(found).resolve().is_relative_to(ROOT) and not is_store_alias(found):
-            problems.append(f"external Python on PATH: {found}")
+    # rather than disproved, so it fails the gate either way. Every PATH entry is
+    # inspected, so an excused entry can never hide a later one. The one
+    # exception is the stock Windows 11 Store python stub, which is no Python.
+    excused = []
+    for found in on_path(("python", "python3", "py")):
+        if Path(found).resolve().is_relative_to(ROOT):
+            continue
+        if is_store_alias(found):
+            excused.append(found)
+            continue
+        link = app_exec_link(found)
+        detail = f" (app-execution alias of {link[0]} -> {link[1]})" if link else ""
+        problems.append(f"external Python on PATH: {found}{detail}")
 
     home = Path(os.environ.get("USERPROFILE", r"C:\Users\Default"))
     programdata = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
@@ -154,7 +233,8 @@ def s2_no_conda_no_user_python() -> str:
         if path.exists():
             problems.append(f"Conda installed at {path}")
 
-    python_locations = [localapp / "Programs" / "Python"]
+    python_locations = [localapp / "Programs" / "Python", localapp / "Python"]
+    python_locations += list((localapp / "Packages").glob("PythonSoftwareFoundation.*"))
     python_locations += list(programfiles.glob("Python3*"))
     python_locations += [Path(r"C:\Python3"), Path(r"C:\Python312"), Path(r"C:\Python313")]
     for path in python_locations:
@@ -165,7 +245,9 @@ def s2_no_conda_no_user_python() -> str:
 
     if problems:
         raise AssertionError("; ".join(problems))
-    return "no Conda and no user Python: absent from PATH, from CONDA_* and from the usual install locations"
+    stub = f"; excused the stock Store python stub {excused}" if excused else ""
+    return ("no Conda and no user Python: absent from every PATH entry, from CONDA_* and "
+            f"from the usual install locations{stub}")
 
 
 def s3_launcher() -> str:

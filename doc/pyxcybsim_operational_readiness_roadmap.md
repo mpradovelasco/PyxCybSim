@@ -924,7 +924,7 @@ author adopted Option A: document the boundary, and change no runtime or package
 | Declarative/table-first: parsing, validation, lowering/preparation, expression-to-table materialization, binding | distributed |
 | Fake-first / injected-runner execution | distributed |
 | Real OpenModelica execution through the PyxCybSim-owned smoke wrapper | checkout/developer-only in v1 |
-| Real OpenModelica execution with a user-supplied wrapper package, through an explicit absolute or project-relative `package_path` (the generated real-runtime driver loads the declared package) | allowed, subject to the normal external-runtime requirements (D3) |
+| Real OpenModelica execution with a user-supplied wrapper package, through an explicit absolute or project-relative `package_path` | allowed, subject to the normal external-runtime requirements (D3). The generated real-runtime driver loads the declared package. Because the only registered wrapper spec is `combitimetable_smoke.table_signal` (model-bound validation requires it and its class), the package must be a drop-in `CombiTimeTableSmoke.TableSignal` with the same interface. The run needs `EXTERNAL_RUNTIME working_directory`. An injected runner receives the registered wrapper path and must substitute the user's package itself |
 
 Input trajectories are therefore **not** unsupported; only the built-in smoke wrapper is
 unshipped. The default runner resolves the registered wrapper under the running distribution,

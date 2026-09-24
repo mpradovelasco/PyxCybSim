@@ -161,44 +161,100 @@ def pre_uninstall_registration(install_dir: Path) -> str:
             f"uninstaller {Path(uninstaller).name}")
 
 
-#: FILE_ATTRIBUTE_REPARSE_POINT, from the Win32 API.
-_REPARSE_POINT = 0x400
+# The stock Windows Store python stub rule. It is the same as in
+# clean_host_acceptance.py; each harness runs standalone in the guest, so the lines
+# are repeated rather than imported. See that module for the reasoning.
+_APPEXECLINK = 0x8000001B
+_STORE_STUB_PACKAGE = "microsoft.desktopappinstaller_8wekyb3d8bbwe"
+_STORE_STUB_TARGET = "appinstallerpythonredirector.exe"
+_STORE_STUB_NAMES = {"python.exe", "python3.exe"}
+
+
+def app_exec_link(path: str | Path) -> tuple[str, str] | None:
+    """(package family, target exe) of a Windows app-execution alias, or None."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.HANDLE]
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID,
+                                         wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                                         ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+    kernel32.DeviceIoControl.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel32.CreateFileW(str(path), 0, 7, None, 3, 0x00200000 | 0x02000000, None)
+    if handle in (None, wintypes.HANDLE(-1).value):
+        return None
+    try:
+        buffer = ctypes.create_string_buffer(16 * 1024)
+        returned = wintypes.DWORD()
+        if not kernel32.DeviceIoControl(handle, 0x000900A8, None, 0, buffer, len(buffer),
+                                        ctypes.byref(returned), None):
+            return None
+        data = buffer.raw[:returned.value]
+    finally:
+        kernel32.CloseHandle(handle)
+    if len(data) < 12 or int.from_bytes(data[0:4], "little") != _APPEXECLINK:
+        return None
+    strings = data[12:].decode("utf-16-le", errors="replace").split("\x00")
+    if len(strings) < 3:
+        return None
+    return strings[0], strings[2]
 
 
 def is_store_alias(path: str | Path) -> bool:
-    """Whether ``path`` is the stock Windows Store app-execution alias, not a program.
-
-    Same rule as ``clean_host_acceptance.is_store_alias`` (each harness runs standalone
-    in the guest, so the few lines are repeated rather than imported): the file must be
-    in ``Microsoft\\WindowsApps``, zero-length, and a reparse point. A full Windows 11
-    guest has it on the user PATH before any installer runs.
-    """
+    """Whether ``path`` is the stock Windows Store python stub (App Installer's redirector)."""
     candidate = Path(path)
     parts = [part.lower() for part in candidate.parts]
+    if candidate.name.lower() not in _STORE_STUB_NAMES:
+        return False
     if len(parts) < 3 or parts[-3:-1] != ["microsoft", "windowsapps"]:
         return False
     try:
         info = os.lstat(candidate)
     except OSError:
         return False
-    attributes = getattr(info, "st_file_attributes", 0)
-    return info.st_size == 0 and bool(attributes & _REPARSE_POINT)
+    if getattr(info, "st_reparse_tag", 0) != _APPEXECLINK:
+        return False
+    link = app_exec_link(candidate)
+    if link is None:
+        return False
+    package, target = link
+    return package.lower() == _STORE_STUB_PACKAGE and Path(target).name.lower() == _STORE_STUB_TARGET
+
+
+def on_path(names: tuple[str, ...]) -> list[str]:
+    """Every match for ``names`` in every PATH entry, not only the first one."""
+    found: list[str] = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if not entry.strip():
+            continue
+        for name in names:
+            hit = shutil.which(name, path=entry)
+            if hit and hit not in found:
+                found.append(hit)
+    return found
 
 
 def pre_no_foreign_runtime(install_dir: Path) -> str:
     """The installer must not have added a Conda, Python, R, OpenModelica or rpy2 runtime."""
     problems = []
-    for exe in ("conda", "conda.exe"):
-        found = shutil.which(exe)
-        if found:
-            problems.append(f"conda appeared on PATH: {found}")
-    found = shutil.which("python")
-    if (found and not Path(found).resolve().is_relative_to(install_dir.resolve())
-            and not is_store_alias(found)):
-        problems.append(f"external python appeared on PATH: {found}")
-    for exe in ("omc", "R.exe", "Rscript.exe"):
-        if shutil.which(exe):
-            problems.append(f"{exe} appeared on PATH (the installer must install no toolchain)")
+    # Every PATH entry, so an excused Store python stub can never hide a later Python.
+    for found in on_path(("conda", "conda.exe")):
+        problems.append(f"conda appeared on PATH: {found}")
+    for found in on_path(("python", "python3")):
+        if Path(found).resolve().is_relative_to(install_dir.resolve()) or is_store_alias(found):
+            continue
+        link = app_exec_link(found)
+        detail = f" (app-execution alias of {link[0]} -> {link[1]})" if link else ""
+        problems.append(f"external python appeared on PATH: {found}{detail}")
+    for found in on_path(("omc", "R.exe", "Rscript.exe")):
+        problems.append(f"{found} appeared on PATH (the installer must install no toolchain)")
     if list(install_dir.rglob("rpy2")):
         problems.append("rpy2 is present inside the installation (D4a forbids shipping it)")
     if list(install_dir.rglob("conda-meta")) or list(install_dir.rglob("conda.exe")):

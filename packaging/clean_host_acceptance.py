@@ -998,7 +998,7 @@ def report():
     pools = [{"api": info.get("internal_api"), "threads": info.get("num_threads"),
               "path": info.get("filepath")} for info in threadpoolctl.threadpool_info()]
     return {"env": env, "pools": pools, "committed_mib": committed,
-            "openmp_loader": openmp_loader, "executable": sys.executable}
+            "openmp_loader": openmp_loader, "executable": sys.executable, "pid": os.getpid()}
 
 
 def worker(_):
@@ -1111,6 +1111,12 @@ def run_thread_policy_checks(*, python: str | Path, package_root: Path,
               openmp: int) -> dict:
         report = _thread_probe(python, names, {**base, **env}, scratch)
         cpus = report["cpus"] or 1
+        # A worker report from the probe process itself (e.g. joblib falling back to
+        # in-process execution) would prove nothing about workers.
+        in_process = [where for where, seen in processes(report)[1:] if seen["pid"] == report["pid"]]
+        if in_process:
+            raise AssertionError(f"{label}: {in_process} ran in the probe process itself, "
+                                 f"not in a worker process")
         for where, seen in processes(report):
             if seen["env"] != want_env:
                 raise AssertionError(f"{label}, {where}: thread controls {seen['env']}, "

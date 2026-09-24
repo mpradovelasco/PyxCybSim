@@ -314,9 +314,13 @@ the same layout, so the same applies there. `sitecustomize.py` does two things:
      the controls the repository already recognises. All four are **always set**. A control the
      user set to a thread count keeps its value.
    - A thread count is read as OpenBLAS reads it (`atoi`): a leading positive ASCII whole
-     number. `4`, `+4` and `4,1` all mean 4. A blank value, `0`, a negative number, or text
-     without a leading number counts as unset; OpenBLAS reads each as "not set" and would start
-     one thread per CPU.
+     number. To OpenBLAS, `4`, `+4` and `4,1` all mean 4. A blank value, `0`, a negative number,
+     or text without a leading number counts as unset; OpenBLAS reads each as "not set" and would
+     start one thread per CPU.
+   - The user's own value is kept verbatim. The shipped MSVC OpenMP runtime (`vcomp140.dll`) is
+     stricter than OpenBLAS: it honours only a plain whole number and reads `4,1`, `2.5` or
+     `" 4"` as "use every CPU". That was measured, and it predates the policy. The help
+     therefore recommends a plain whole number.
    - A user's choice must take effect in the library, not merely survive in the environment.
      So a control without a count gets the count its library would have taken from a fallback
      the user set, in the library's own order: OpenBLAS reads `OPENBLAS_NUM_THREADS`, then

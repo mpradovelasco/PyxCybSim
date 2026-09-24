@@ -76,9 +76,10 @@ reserves a large amount of memory as soon as NumPy loads.
 - `OMP_NUM_THREADS` on its own also works. OpenBLAS, MKL and NumExpr fall back to it, so
   PyxCybSim sets their own variables to the same number. OpenBLAS also honours
   `GOTO_NUM_THREADS`, and `OPENBLAS_NUM_THREADS` is then set to match.
-- A value counts when it starts with a positive number, for example `4` or `4,1`. A blank
-  value, `0`, or text without a leading number counts as unset and becomes `1`, because the
-  libraries would otherwise use every CPU.
+- **Use a plain whole number**, such as `4`. The OpenMP runtime used by the solvers honours
+  nothing else; forms like `4,1`, `2.5` or a leading space make it use every CPU.
+- A blank value, `0`, or text without a leading number counts as unset and becomes `1`,
+  because the libraries would otherwise use every CPU.
 - Programs the Workbench starts inherit these settings, for example OpenModelica's `omc`, the
   simulations it builds, and an external editor.
 - The developer route leaves these variables as your environment sets them.

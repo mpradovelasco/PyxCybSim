@@ -425,6 +425,18 @@ def test_the_acceptance_check_fails_without_the_policy(tmp_path: Path) -> None:
                                                base_env=_env(None))
 
 
+@windows_only
+def test_the_acceptance_check_refuses_worker_reports_from_the_probe_process(tmp_path: Path) -> None:
+    # With multiprocessing disabled, joblib runs the tasks in the probe process itself;
+    # such "worker" reports would prove nothing about workers (review round 3, R2).
+    app = _stage_app(tmp_path)
+
+    with pytest.raises(AssertionError, match="ran in the probe process itself"):
+        _clean_host().run_thread_policy_checks(
+            python=sys.executable, package_root=ROOT,
+            base_env={**_env(app), "JOBLIB_MULTIPROCESSING": "0"})
+
+
 def test_the_acceptance_check_refuses_a_policy_that_drops_a_control(tmp_path: Path) -> None:
     app = _stage_app(tmp_path)
     policy = app / "core" / "config" / "runtime_threads.py"

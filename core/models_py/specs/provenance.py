@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -89,14 +90,21 @@ def read_generated_model_provenance(path: str | Path) -> GeneratedModelProvenanc
     )
 
 
-def resolve_generated_model_source(path: str | Path) -> Path | None:
+def resolve_generated_model_source(
+    path: str | Path,
+    *,
+    display_roots: Sequence[str | Path] = (),
+) -> Path | None:
     """Return the `.modelspec` a generated module at ``path`` was generated from.
 
     The header's destination must name this very file: as its trailing path
-    parts, or as an equal absolute path. That anchor recovers the root the
-    header paths are relative to. The source must be an existing `.modelspec`.
-    A module moved or copied elsewhere (its destination names another file)
-    is not recognised.
+    parts, or as an equal absolute path. A relative destination recovers the
+    root the header paths are relative to. An absolute destination (an explicit
+    output outside that root) does not, so a relative source is then looked up
+    only under the known ``display_roots`` the caller generated with, such as
+    the Workbench project root. The source must be an existing `.modelspec`.
+    A module moved or copied elsewhere (its destination names another file) is
+    not recognised.
     """
 
     provenance = read_generated_model_provenance(path)
@@ -107,15 +115,15 @@ def resolve_generated_model_source(path: str | Path) -> Path | None:
         anchored, root = _anchor(module, destination)
         if not anchored:
             continue
+        roots = (root,) if root is not None else tuple(Path(item) for item in display_roots)
         for source in provenance.source_spec:
             if Path(source).is_absolute():
-                candidate = Path(source)
-            elif root is not None:
-                candidate = root / source
+                candidates = (Path(source),)
             else:
-                continue  # an absolute destination leaves the display root unknown
-            if candidate.suffix.lower() == ".modelspec" and candidate.is_file():
-                return candidate.resolve()
+                candidates = tuple(base / source for base in roots)
+            for candidate in candidates:
+                if candidate.suffix.lower() == ".modelspec" and candidate.is_file():
+                    return candidate.resolve()
     return None
 
 

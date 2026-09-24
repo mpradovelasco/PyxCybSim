@@ -157,6 +157,52 @@ def test_detached_copy_of_a_generated_module_is_user_owned(tmp_path: Path) -> No
     assert classify_artifact(detached, project_root=project) is ArtifactKind.DETACHED_PYTHON
 
 
+def test_explicit_output_outside_the_project_is_recognised_through_the_project_root(
+    tmp_path: Path,
+) -> None:
+    """Review round 5: a relative source plus an absolute destination.
+
+    Workbench generation records header paths relative to the project root, so
+    an explicit output outside the project gets an absolute destination and a
+    project-relative source; the classifier is given that same project root.
+    """
+
+    project = tmp_path / "project"
+    spec = _renamed_spec(project / "lab")
+    module = _generate(spec, display_root=project, output_dir=tmp_path / "outside")
+    provenance = read_generated_model_provenance(module)
+    assert provenance is not None
+    assert Path(provenance.destination_module[0]).is_absolute()
+    assert not Path(provenance.source_spec[0]).is_absolute()
+
+    assert resolve_generated_model_source(module) is None  # no root without the project
+    info = classify_source_status(module, project_root=project)
+    assert info.status is SourceStatus.GENERATED
+    assert info.source_path == spec.resolve()
+
+
+def test_a_copied_generated_module_beside_a_same_stem_spec_is_not_generated(
+    tmp_path: Path,
+) -> None:
+    """Review round 5: a module with a codegen header must satisfy the strict rule.
+
+    The historical `models/models_py/<stem>` pairing applies only to modules
+    without a recognisable header.
+    """
+
+    project = tmp_path / "project"
+    folder = project / "models" / "models_py"
+    original = _generate(_renamed_spec(folder, stem="lab_depot"), display_root=project)
+    shutil.copyfile(SHIPPED_SPEC, folder / "variant.modelspec")
+    copy = folder / "variant.py"
+    shutil.copyfile(original, copy)
+
+    assert classify_source_status(original, project_root=project).status is SourceStatus.GENERATED
+    info = classify_source_status(copy, project_root=project)
+    assert info.status is SourceStatus.UNKNOWN
+    assert classify_artifact(copy, project_root=project) is ArtifactKind.PYTHON
+
+
 def test_historical_models_models_py_pairing_is_unchanged(tmp_path: Path) -> None:
     project = tmp_path / "project"
     folder = project / "models" / "models_py"

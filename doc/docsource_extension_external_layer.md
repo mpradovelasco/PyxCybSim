@@ -2257,6 +2257,150 @@ Static inspection only, per this roadmap's own validation policy: only this
 planning document changed.
 ```
 
+## Roadmap Maintenance Update: Operational Readiness Phase 6 Synchronization
+
+Date:
+
+```text
+2026-09-25
+```
+
+Status:
+
+```text
+Operational Readiness Phase 6 completed (documentation-only synchronization).
+Operational Readiness is closed; no further phase exists in that roadmap.
+Book-extension Phase 7 remains deferred / not ready to implement; not started.
+```
+
+Changes made:
+
+- Re-read the live repository after fetching `origin`: `main == origin/main`
+  at `b07d23d3fccfe0b1a7c899383326ffe2a67cc4a3`, with a clean working tree.
+  Applied §6 Phase 6 and §8 of
+  [the Operational Readiness roadmap](pyxcybsim_operational_readiness_roadmap.md).
+  Its dated 2026-09-23 prompt context is historical; the later execution
+  records govern the follow-up and distribution status recorded here.
+- Corrected the actual drift in **Current Roadmap Status**: it already
+  acknowledged the GUI, but still said commands, validation flows and example
+  outputs were unavailable. Launch, configuration, functional-help and
+  operational-evidence gaps have now been discharged. The 2026-09-14
+  maintenance note above remains historical. The Workbench meta-roadmap
+  still records Phases 1-17 completed, with Phase 18 next; the UX stabilization
+  backlog remains closed since 2026-07-03. Neither is reopened here.
+- Recorded the three delivered launch routes, as documented in packaged
+  `resources/help/launch.md`: the developer checkout uses
+  `conda run --no-capture-output -n om_env pyxcybsim-workbench` after the
+  canonical editable install; D1 runs `PyxCybSim-Workbench.cmd` with its own
+  Python and no Conda dependency; D2 installs the same payload per user and
+  supplies a Start Menu shortcut. Choose a user project with `--project-root`;
+  the shipped shortcut starts in the installation and passes no project
+  argument. **File > Open Project is not yet available.** Separate developer
+  convenience launchers were deliberately not retained, not left unfinished.
+- Recorded local configuration ownership from the
+  [operational-layer contract](pyxcybsim_workbench_operational_layer.md)
+  §9.6.1-§9.6.2: `.pyxcybsim/config.json` is user/project-owned and untracked,
+  with built-in defaults and diagnostics/fallback on invalid configuration.
+  **G4 — PASS — AUTHOR APPROVED:** explicit `--project-root` (including `.`)
+  marks an existing user folder at startup if its config is absent. Startup
+  never overwrites an existing config, creates a missing project folder, or
+  marks the installation tree; omitting the argument never marks an unknown
+  cwd. Explicit appearance/theme saves are a separate, unchanged action.
+- Recorded functional in-product help: packaged Markdown topics, an ordered
+  index and GUI-action command mappings work without a `book/` checkout.
+  §12.1 of the operational-layer contract and the current packaged help are
+  the behavior references; the optional book-outline appendix is not usage
+  help. `tools/agent/` commands remain developer-checkout validation routes;
+  portable/installed commands use the shipped Python and APIs.
+- Recorded the express **BSD-3-Clause** project licence in `LICENSE` and
+  `pyproject.toml`, plus `THIRD_PARTY_NOTICES.md`, `REPLACING-QT.md` and
+  `INSTALL-TOOLCHAINS.md` shipped by the packaging layer. The Workbench is now
+  a distributable product, with the component obligations documented in
+  [licensing and distribution](pyxcybsim_licensing_and_distribution.md).
+- Reconciled all Phase 5 follow-ups against the merged repository and the
+  definitive campaign, rather than repeating the dated prompt:
+  **#1 resolved** — generated-artifact detach requires Advanced mode;
+  **#2 merged** (PR #4) — Advanced > External > Preflight Modelica/FMU reports
+  OpenModelica, FMPy, the R/rpy2 state and, when R is found, PKNCA availability,
+  on demand with Refresh; **#3 resolved and merged** (PR #5) — model, runner
+  and notebook generation uses shipped `core` APIs on D1/D2, without
+  repository-only `scripts/`; **#4 resolved and merged** (PR #6) — the
+  specification's owning project supplies model/path context on every route.
+  That root is the nearest ancestor (including the spec's folder) marked by
+  `.pyxcybsim/config.json` or `pyproject.toml`, otherwise the spec's folder;
+  a distributed installation is not a project. Project-local model modules
+  bind consistently, ambiguous/shadowed models are refused, and relative
+  external paths/default driver outputs use that project context.
+- Recorded the definitive distribution acceptance from the Operational
+  Readiness §6 campaign record: **DISTRIBUTION ACCEPTANCE COMPLETE / READY
+  FOR PHASE 6** at this phase's start. Final accepted source freeze:
+  `8b8286d002956a05f3fc7ae5750eaf80b7b53edd`.
+  **D1-P0 PASS / D1 ACCEPTED**, **D4a PASS**, **D2-P0 PASS**, and
+  **D2-P1 PASS** (persistent Hyper-V, 26 PASS / 0 FAIL). The accepted D1 archive
+  SHA-256 is `373e9785df8e7fdfe1e1c6b7e6deade80d0b6b73f7e49791cbb617e3966a7f17`;
+  D2 is `b685d499bb9597999e5374543ac8152f22d9cfbeda43684ccdba7f43ec50dc18`.
+  This is recorded real-runtime/clean-host evidence, not a new campaign run
+  by Phase 6. The later NumPy/SciPy active-Conda harness fix did not rebuild
+  or alter those accepted artifacts; its full harness was not re-run.
+  PyFMI's hard-coded check-5 version remains only a non-blocking future
+  harness-maintenance item, not an acceptance or book-production blocker.
+- Preserved these accepted D1/D2 boundaries for future book work: generation
+  writes into user projects and refuses installation defaults; generated
+  artifacts remain read-only until detached. Notebook generation does not
+  imply notebook execution: D1/D2 do not ship Jupyter. External specifications
+  validate and generate, but **Execute Experiment** does not execute them in
+  the GUI. OMPython, FMPy, PyFMI and the licence-clean FMU payload ship;
+  OpenModelica, R and R packages do not. rpy2 is an optional post-install
+  component: R/PKNCA detection is distinct from in-process computation.
+  The accepted runtime bounds native BLAS/OpenMP pools by default while
+  retaining supported user thread settings, as described in launch help.
+- Preserved the accepted input-trajectory boundary (Option A): parsing,
+  validation, lowering and fake/injected execution are available in D1/D2;
+  the development `CombiTimeTableSmoke/package.mo` fixture is not shipped.
+  Real OpenModelica use requires the separate toolchain and a user-supplied
+  compatible package for the registered `combitimetable_smoke.table_signal`
+  wrapper, explicit `package_path` and `working_directory`, and the generated
+  real-runtime driver. A custom injected runner must select the package
+  itself. See packaged `external-modelica-fmu.md` for the exact interface.
+- Confirmed the two remaining **book-production gates** by static inspection:
+  **screenshot production** still needs a confirmed route for real PyxCybSim
+  Workbench captures, provenance and author acceptance. The generic campaign
+  support in `doc/cybsim_book_figure_operations.md` provides CybSim/OMEdit and
+  book-native figure machinery; it does not establish this book's Workbench
+  screenshot contract or supply its final captures. **Unified LaTeX
+  validation** still needs reconciliation: the unchanged Phase 7 prompt
+  invokes direct MiKTeX `pdflatex`, while `book/README.md` documents
+  `build.ps1 -Clean -Release`. The script uses the no-install
+  pdfLaTeX/Biber/pdfLaTeX/pdfLaTeX sequence; `-Release` rejects reader-facing
+  `\pendingfigure`/`\placeholderbox` calls, and post-build checks reject
+  unresolved citations/cross-references. An agreed Phase 7 validation and
+  release-build contract remains necessary; no build was run here.
+- Wrote this Operational Readiness Phase 6 execution record only in this
+  file, as required by its single-file contract. The readiness roadmap
+  remains read-only, so its historical "READY FOR PHASE 6" handoff is closed
+  by this note. No further Operational Readiness phase exists. No book phase
+  definition, acceptance criterion or ready-to-use prompt changed; no
+  scientific, runtime, generated-artifact or public API contract changed.
+  Phase 7 was not started and requires both gates above to be discharged
+  and separate user authorization before execution.
+
+Validation:
+
+```text
+Static inspection and explicit read-only self-review of the complete Phase 6
+diff: PASS, no findings. All phase definitions/acceptance criteria and all
+ready-to-use prompts were compared with the starting revision and are unchanged.
+Only doc/docsource_extension_external_layer.md changed (documentation layer).
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+Exit 0: PASS: notes lifecycle policy satisfied. Output captured in the task;
+the command emitted no log path.
+git status --short
+Exit 0: only M doc/docsource_extension_external_layer.md; no pre-existing
+untracked local by-products were present or included.
+No tests, notebooks, external-runtime campaign, screenshots or LaTeX build
+were run in this documentation-only phase.
+```
+
 ## Requested / Next Phase
 
 Requested next execution phase:
@@ -2265,13 +2409,14 @@ Requested next execution phase:
 Phase 7: User Guide and Workbench Chapters After GUI
 ```
 
-All pre-GUI phases are now complete.  The next phase is intentionally deferred
-until the native Windows PyxCybSim GUI/Workbench layer exists and stable
-screenshots, commands, and example outputs are available.
+All pre-GUI phases are complete. The GUI and operational routes now exist;
+Operational Readiness Phase 6 is closed by the 2026-09-25 maintenance note
+above. The next book phase remains deferred pending the confirmed screenshot
+production route and the unified LaTeX validation / release-build contract.
 
 Phase 7 should use the prompt in `Ready-to-Use Prompt for Phase 7 (Deferred
-Until GUI Exists)`.  If the GUI is not implemented yet, the correct action is
-to stop and keep this roadmap in waiting-for-GUI state.
+Until GUI Exists)` after those gates are discharged and the user authorizes
+that separate phase. Its definition and prompt remain unchanged here.
 
 ## Ready-to-Use Prompt for Phase 1
 
@@ -3031,11 +3176,18 @@ GUI/Workbench layer now exists (Workbench implementation Phases 1-17 completed
 per doc/pyxcybsim_gui_workbench_meta_roadmap.md, Phase 18 next there; UX
 stabilization backlog in doc/pyxcybsim_workbench_ux_stabilization_backlog.md
 completed on 2026-07-03 with all recorded phases through its Phase 7
-implemented, validated, and manually accepted). The Phase 7 execution gate
-defined in this roadmap is only partially satisfied: the required stable
-behavior is met, but the required screenshots, commands, validation flows,
-and example outputs for this book are not yet in place. Phase 7 remains
-not ready to implement.
+implemented, validated, and manually accepted). Operational Readiness Phases
+1-6 are complete; the 2026-09-25 maintenance note above is the Phase 6 closure
+record. Developer, Conda-free D1 and installed D2 launch routes, local
+configuration, functional help, reproducible commands and operational
+validation/example evidence are delivered. The definitive D1/D2 campaign
+passed D1-P0, D4a, D2-P0 and D2-P1 on accepted freeze
+8b8286d002956a05f3fc7ae5750eaf80b7b53edd. Follow-ups #1-#4 are resolved and
+merged; G4 is PASS — AUTHOR APPROVED.
+The Phase 7 gate remains partially satisfied: the book's screenshot
+production route and unified LaTeX validation / release-build contract are
+still unresolved. Phase 7 remains deferred / not ready to implement, and
+has not started. Distribution acceptance does not discharge these two gates.
 ```
 
 Completed phases:
@@ -3054,7 +3206,8 @@ Next phase:
 
 ```text
 Phase 7: User Guide and Workbench Chapters After GUI
-Deferred until the native Windows GUI/Workbench layer exists.
+Deferred pending the screenshot production route and unified LaTeX validation
+/ release-build contract; separate user authorization is required to begin.
 ```
 
 Files modified to create this roadmap:

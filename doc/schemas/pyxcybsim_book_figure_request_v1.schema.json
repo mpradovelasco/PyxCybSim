@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pyxcybsim-book-figure-request-v1.schema.json",
+  "title": "PyxCybSim native Workbench figure request v1 (single native raster)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "campaign_id", "id", "target", "objective", "width_inches", "minimum_pixels", "source_paths", "fixture_sources", "state", "recipe"],
+  "properties": {
+    "schema_version": {"const": "pyxcybsim-book-figure-request-v1"},
+    "campaign_id": {"$ref": "#/$defs/slug"},
+    "id": {"$ref": "#/$defs/slug"},
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["chapter", "section", "label"],
+      "properties": {
+        "chapter": {"$ref": "#/$defs/relativePath"},
+        "section": {"$ref": "#/$defs/text"},
+        "label": {"type": "string", "pattern": "^fig:[a-z0-9-]+$"}
+      }
+    },
+    "objective": {"$ref": "#/$defs/text"},
+    "acquisition_format": {"enum": ["png", "jpeg"], "default": "png"},
+    "width_inches": {"type": "number", "exclusiveMinimum": 0, "maximum": 20},
+    "minimum_pixels": {"$ref": "#/$defs/pixels"},
+    "source_paths": {"$ref": "#/$defs/paths"},
+    "fixture_sources": {"$ref": "#/$defs/paths"},
+    "state": {
+      "type": "object", "additionalProperties": false,
+      "required": ["mode", "fixture", "open_document", "visible_panels", "selection", "runtime_state", "must_show", "must_hide"],
+      "properties": {
+        "mode": {"enum": ["Standard", "Advanced"]},
+        "fixture": {"$ref": "#/$defs/relativePath"},
+        "open_document": {"$ref": "#/$defs/relativePath"},
+        "visible_panels": {"$ref": "#/$defs/texts"},
+        "selection": {"$ref": "#/$defs/text"},
+        "runtime_state": {"$ref": "#/$defs/text"},
+        "must_show": {"$ref": "#/$defs/texts"},
+        "must_hide": {"$ref": "#/$defs/texts"}
+      }
+    },
+    "recipe": {
+      "type": "object", "additionalProperties": false,
+      "required": ["operation"],
+      "properties": {"operation": {"enum": ["exact_copy", "lossless_png"]}}
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "relativePath": {"type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"},
+    "paths": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/relativePath"}},
+    "texts": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+    "pixels": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1}},
+    "provenance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["acquisition_route", "source_commit", "runtime_route", "workbench_version", "mode", "fixture", "open_document", "visible_panels", "selection", "runtime_state", "windows_version", "display_scaling_percent", "capture_pixels", "timestamp", "capture_tool", "source_identity_evidence"],
+      "properties": {
+        "acquisition_route": {"enum": ["COMPUTER_USE", "AUTHOR_MANUAL"]},
+        "source_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "runtime_route": {"enum": ["developer_checkout", "D1_portable", "D2_installed"]},
+        "workbench_version": {"$ref": "#/$defs/text"},
+        "mode": {"enum": ["Standard", "Advanced"]},
+        "fixture": {"$ref": "#/$defs/relativePath"},
+        "open_document": {"$ref": "#/$defs/relativePath"},
+        "visible_panels": {"$ref": "#/$defs/texts"},
+        "selection": {"$ref": "#/$defs/text"},
+        "runtime_state": {"$ref": "#/$defs/text"},
+        "windows_version": {"$ref": "#/$defs/text"},
+        "display_scaling_percent": {"type": "number", "minimum": 50, "maximum": 500},
+        "capture_pixels": {"$ref": "#/$defs/pixels"},
+        "timestamp": {"type": "string", "format": "date-time"},
+        "capture_tool": {"$ref": "#/$defs/text"},
+        "source_identity_evidence": {"$ref": "#/$defs/text"}
+      }
+    },
+    "review": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "campaign_id", "id", "content_fingerprint", "decision", "author", "timestamp", "decision_evidence"],
+      "properties": {
+        "schema_version": {"const": "pyxcybsim-book-figure-review-v1"},
+        "campaign_id": {"$ref": "#/$defs/slug"},
+        "id": {"$ref": "#/$defs/slug"},
+        "content_fingerprint": {"$ref": "#/$defs/hash"},
+        "decision": {"enum": ["AUTHOR_APPROVED", "CONTRACT_APPROVED_PUBLICATION_DEFERRED", "AUTHOR_REJECTED"]},
+        "author": {"$ref": "#/$defs/text"},
+        "timestamp": {"type": "string", "format": "date-time"},
+        "decision_evidence": {"$ref": "#/$defs/text"}
+      }
+    }
+  }
+}

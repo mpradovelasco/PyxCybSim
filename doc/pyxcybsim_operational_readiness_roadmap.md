@@ -6905,6 +6905,13 @@ vendor (§1.4.7).
   check rather than a new wrapper.
 - **macOS and Linux distribution.** D1 and D2 are Windows-first, consistent with the project's
   Windows-first tooling policy. Other platforms are out of scope here.
+- **Active-Conda check 5's PyFMI constant (non-blocking, harness only).** Recorded 2026-09-25
+  with the check-4 follow-up (§6, *Definitive D1/D2 distribution acceptance campaign*).
+  `packaging/active_conda_compatibility.py` check 5 still hard-codes PyFMI 2.22.0. The builder
+  vendors PyFMI from whatever conda-forge build `om_env` holds (`CONDA_VENDOR_ROOTS`), so the
+  constant goes stale the same way SciPy 1.18.0 did. It is correct for the accepted D1 today.
+  FMPy's 0.3.20 is not affected: the builder pins `fmpy==0.3.20`. The fix, when wanted, is the
+  check-4 approach: read the version from the artifact's single conda `pyfmi-*.dist-info`.
 
 ### 11.3 Open questions
 

@@ -5931,6 +5931,221 @@ with the evidence:
 - campaign-folder arguments for the candidate scripts;
 - two content-audit checks for the policy.
 
+##### Freeze 2: `8b8286d002956a05f3fc7ae5750eaf80b7b53edd` — artifact reconciliation
+
+**Source regression on the freeze.** Pushed to `main` as a fast-forward, `c872988..8b8286d`;
+no history was rewritten.
+- Full sandbox: 2525 passed, 1 skipped (`pytest_sandbox_all_testpaths_010907.log`). The skip
+  is the LLM smoke test, which needs a local model endpoint.
+- `env_check`: `REQUIRED_FAILURES=0`.
+- Import origins `core`, `gui` and `models` resolve in the checkout.
+- Notes lifecycle PASS; `pyxcybsim-workbench --version` 1.2.0; `--help` OK;
+  `preflight_runtime.py modelica fmu` 0 failures.
+- Installed-wheel smoke from a `git archive` of the freeze, `pip --target`, run isolated from
+  the checkout: SMOKE PASS. The wheel carries `core/config/runtime_threads.py`.
+
+**D1 — built.** Canonical `packaging/build_portable.py`, 46.6 s, exit 0
+(`d1_definitive_build_011143.log`).
+- Embedded CPython 3.12.7 x64, pip 26.2.1. `python312._pth` has `..\app` before `import site`.
+- The build's own `check_thread_policy` passed: all four controls at `1` in the built
+  interpreter. It is recorded in `BUILD-PROVENANCE.json`.
+
+| | |
+|---|---|
+| Archive | `PyxCybSim-1.2.0-portable-win64-d1-candidate-8b8286d00295.zip` |
+| SHA-256 | `373e9785df8e7fdfe1e1c6b7e6deade80d0b6b73f7e49791cbb617e3966a7f17` |
+| Size | 383 451 111 bytes, 15 333 files |
+| Source | `8b8286d`, tree clean |
+| Round trip | PASS: 15 333 of 15 333 byte-identical; 657 runtime `__pycache__` left out |
+
+Difference from the invalidated `c872988` archive (15 330 files):
+- Added: `app/core/config/runtime_threads.py`, plus the `sitecustomize` and `runtime_threads`
+  bytecode caches written when the build-time check ran the built interpreter.
+- Changed: `app/sitecustomize.py`, help `launch.md` and `BUILD-PROVENANCE.json`, and nine pip
+  `RECORD` files. The `RECORD` files differ only in console-script wrapper hashes; the wrappers
+  are deleted by the build and differ on every install.
+
+**Host validation of D1.**
+- Canonical harness with the artifact's interpreter: 12 of 13. Step 2 fails only because this
+  development host has Conda and a user Python, which is expected; the clean-host gate is the
+  Sandbox.
+- **Step 13 PASS on the real artifact.** 17.8 MiB committed after `import numpy`, against
+  2970 MiB before the fix. Live pools: OpenBLAS 1, OpenMP 1.
+- Active-Conda coexistence: 12 of 13, with the documented Lingoes acknowledgement. Check 4 is
+  the same stale harness constant as before: SciPy 1.18.0 hard-coded against the shipped
+  conda-forge 1.18.1. Path provenance passes, and the coherence check below verifies SciPy
+  independently.
+- Content audit PASS, including two new checks: the policy module is byte-identical to the
+  freeze, and `sitecustomize` registers `native/` and then applies the policy by file path.
+- NumPy 2.5.3 / SciPy 1.18.1 coherent.
+
+**D1-P0 (Windows Sandbox, clean host): PASS.** The guest verified the archive hash; `conda`,
+`python`, `pip`, `omc` and `Rscript` were absent.
+- Canonical steps 1–13 PASS. Step 13 in the guest: 17.4 MiB committed; the process, a spawned
+  worker and two joblib workers all bounded; the four user-setting cases take effect; 24 logical
+  CPUs.
+- G4 PASS: explicit path, explicit `.`, omitted, installation root, and an existing config that
+  stays byte-identical.
+- **`PORTABLE-P0 — PASS`. `D1 ACCEPTED`.**
+
+**D4a (networked Sandbox, this gate only): PASS.**
+
+| Stage | Result |
+|---|---|
+| Before R | `no_r_runtime` |
+| R 4.6.1 from CRAN | 91 749 976 bytes, sha256 `C5424C40…3C2DF`; Authenticode Valid, CN=Martyn Plummer |
+| After R | `r_runtime_without_rpy2` |
+| Documented `pip install --target <app> rpy2` | exit 0 |
+| After rpy2 | `r_runtime_with_rpy2`; smoke: rpy2 evaluated `1+1 = 2.0` in R 4.6.1 |
+| rpy2 outside the artifact | none |
+
+**D2 — built from the exact accepted D1.**
+- Staging: the archive hash was checked first, then extracted to a fresh `C:\d2s`. Longest path
+  187 characters.
+- Input payload equivalence: 15 333 of 15 333 byte-identical, 0 extra.
+- Inno Setup 6.7.3, stable AppId `{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}`.
+
+| | SHA-256 | Bytes |
+|---|---|---|
+| `PyxCybSim-1.2.0-installer-win64.exe` | `b685d499bb9597999e5374543ac8152f22d9cfbeda43684ccdba7f43ec50dc18` | 265 201 954 |
+| `PyxCybSim-1.1.99-TEST-FIXTURE-DO-NOT-DISTRIBUTE.exe` (upgrade mechanics only) | `c1c6cbfc16961aee9668240c9f6818cdaea1d866d83453e25409954d3a2492c2` | 265 201 899 |
+
+A shell quoting slip sent ISCC's `/DOutDir` to `C:\dist\candidates`. Both binaries were moved
+into `dist\candidates` unchanged: the hashes were identical before and after, and neither was
+rebuilt.
+
+**D2-P0 (Windows Sandbox): PASS.** All three identities were verified in the guest.
+
+| Phase | Result |
+|---|---|
+| Install fixture 1.1.99 | installed state PASS |
+| Upgrade to 1.2.0 | installed state PASS |
+| Reinstall 1.2.0 | installed state PASS |
+| Installed-product acceptance | steps 1–13 PASS. Step 12, which failed on freeze 1, now passes; step 13 shows 17.6 MiB committed |
+| G4 on the installed route | explicit path, `.`, omitted, Start Menu cwd, install dir and `install\app` all PASS |
+| Installed payload equivalence | PASS: 0 real differences, 335 regenerable caches, 786 allowed extras (`unins000.*` and runtime `__pycache__`) |
+| Pre-uninstall | PASS, including installed generation into the user project |
+| Uninstall | PASS: full removal |
+| Post-uninstall | PASS: user state and generated files intact; PATH unchanged |
+
+**D2-P1 (persistent Hyper-V): PASS — 26 PASS, 0 FAIL.**
+
+Run `d2p1-20260925-085807`; evidence in `campaign-8b8286d/evidence/d2p1-PASS/`.
+
+**VM and checkpoint.**
+- The VM is `PyxCybSim-D2-P1` (id `21F5790A-…`): Generation 2, no network adapter, located at
+  `E:\VMs\Hyper-V-Windows11`. It was reused, not moved or recreated.
+- The checkpoint is `D2-clean-windows`, id `7382bb40-92b1-4719-8e05-7f80f18948da`, Standard.
+  It was restored and never re-checkpointed, and was verified unchanged at the end.
+
+**Checkpoint metadata, diagnosed.** Hyper-V reports `CreationTime` 2026-09-23 11:24:40; the
+historical record is 2026-09-22 08:45:28.
+- The checkpoint's saved state (`.VMRS`) and the frozen base disk still carry 2026-09-22 08:45:28
+  and 08:45:26.
+- The VM folder was created on 2026-09-23 at 11:13. The checkpoint's configuration files
+  (`.vmcx`, `.vmgs`) were rewritten at 11:24:40.
+- So the VM was relocated from the deleted `E:\D2P1`, which re-registered the checkpoint
+  configuration. It has the same GUID, frozen disk and saved state; it is not a new environment.
+
+**Two harness-only obstacles, each diagnosed before any change.** Both attempts' logs are kept in
+`evidence/d2p1-attempts/`.
+1. **Missing media in the saved state.** The Standard checkpoint's saved memory state still had
+   `E:\D2P1\Win11_25H2_English_x64_v2.iso` and `E:\D2P1\unattend.iso` mounted. That folder no
+   longer exists, so resuming failed with 0xC03A0014; the ISO was found nowhere on the host.
+   - **Author decision (option A):** `RUN-D2P1.ps1 -DiscardSavedState`.
+   - After the restore, the restored copy of the memory state is discarded and the missing media
+     are ejected from the restored VM. The guest then cold-boots from the checkpoint's disk.
+   - The checkpoint itself is untouched. Without the switch, the script now aborts with a clear
+     message instead of failing at `Start-VM`.
+2. **A defect in the reconstructed baseline check.** It read two empty folder lists as
+   non-empty: an empty pipeline result serialises over PowerShell Direct as an empty
+   `PSCustomObject`, which `-not` reads as true. The guest was clean. The check was fixed with
+   `@()` and explicit counts, and reproduced both ways on the host (clean guest passes, a guest
+   with a Conda folder fails).
+
+**Clean baseline.**
+- `conda`, `pip`, `omc` and `Rscript` absent; `python` is only the Store App Installer alias.
+- 0 Conda or Python folders, no R, no OpenModelica, PyxCybSim absent, rpy2 0.
+- The `d2p1` interactive desktop was present.
+
+| Phase | Result |
+|---|---|
+| Identities | D2, fixture and D1 hashes verified inside the guest |
+| Fresh install 1.2.0 | installed state PASS: one registration, one directory, shortcut, launches |
+| Pre-uninstall phase | PASS: no foreign runtime, no PATH mutation, user state outside the install, installed generation into the user project |
+| Interactive, fresh | canonical steps 1–13 on the real `windows` platform, plus 8 G4 cases |
+| Clean reboot | `Write-VolumeCache`, graceful `Stop-VM`, cold `Start-VM`; installed state PASS; user state byte-identical; interactive PASS |
+| Reinstall 1.2.0 | installed state PASS; interactive PASS |
+| Fixture 1.1.99, then upgrade 1.2.0 | synthetic upgrade mechanics; installed state PASS for each; interactive PASS; user state byte-identical |
+| Installed payload equivalence | PASS |
+| Uninstall, then second clean reboot | PASS |
+| Post-uninstall | directory, shortcut and registration gone; environment clean; user state and generated files preserved |
+| Removal sweep | no processes, services, PATH entries, Start Menu group, rpy2 or foreign runtimes |
+| User state, whole lifecycle | byte-identical: `cfg=C9DA1FDA…`, `exp=8547E2C7…` |
+| Preserved checkpoint | unchanged |
+
+**G4 on the VM desktop.**
+- Marked: explicit path, a path containing a space, explicit `.`, and an existing config, which
+  stays byte-identical.
+- Not marked: omitted, Start Menu cwd, the install directory, and `install\app`.
+- The command line each Workbench process received is logged.
+
+**Step 13 in the VM:** 17.4 MiB committed; pools bounded in the process, a spawned worker and
+joblib workers.
+
+The sentinel hashes differ from the Phase 4 record (`BC17383E…`, `FFEB8D6D…`). The sentinels are
+now created by the canonical `d2_installer_checks.py` (`make_user_state`), not by the lost
+Phase 4 kit. What the check asserts is byte-identity within the run.
+
+At the author's request, the VM is left powered off with empty DVD drives, so it boots without
+any ISO. `kit/hyperv/d2p1_leave_bootable.ps1`, optionally with `-AtCleanBaseline`, re-verifies
+this and can return it to the clean baseline disk.
+
+**Harness-only notes.** None of these touched a product file or an acceptance expectation.
+- D1-P0 attempt 1 on freeze 1: the kit's G4 driver quoting and splash detection were fixed; the
+  independent review found no weakening.
+- Windows Sandbox sometimes boots without a logged-on session. The gate launcher now retries
+  `wsb connect` every 3 minutes, at most 5 times, records each attempt, and shuts the Sandbox
+  down with `wsb stop`.
+- The D2-P1 G4 cases gained a path with a space, `install\app`, an existing config, and
+  command-line logging.
+- The candidate scripts take the campaign folder as an argument. The content audit checks the
+  policy.
+- The active-Conda check-4 constant is stale, as recorded above.
+- The host FMU result files written into the cwd by PyFMI were moved into the campaign evidence.
+- The guest script's heading still says "steps 1-12"; the harness runs all 13.
+- D2-P1 needed two changes, both in the kit and outside the repository. The first is
+  `-DiscardSavedState`, because the checkpoint's saved state holds media from the deleted
+  `E:\D2P1`; it is an author decision (option A). The second fixes the empty-collection
+  baseline check. Both are described above.
+
+Kit hashes: `campaign-8b8286d/evidence/KIT-SHA256SUMS.txt`.
+
+**Provenance chain.**
+
+```
+main @ 8b8286d002956a05f3fc7ae5750eaf80b7b53edd        FINAL SOURCE FREEZE (supersedes c872988)
+  -> D1  sha256 373e9785df8e7fdfe1e1c6b7e6deade80d0b6b73f7e49791cbb617e3966a7f17   D1 ACCEPTED (D1-P0)
+  -> D4a PASS against that D1
+  -> D2  sha256 b685d499bb9597999e5374543ac8152f22d9cfbeda43684ccdba7f43ec50dc18   D2-P0 PASS
+  -> D2-P1 PASS (persistent Hyper-V, 26/26, checkpoint D2-clean-windows unchanged)
+```
+
+**Superseded, kept as history.** Freeze 1, `c872988`:
+- D1 `1d3b432e…3825e`, D2 `dcfff17f…cbcdb`, fixture `3af8fa80…488a`;
+- kept as `SUPERSEDED-…-c87298863798.*`, with evidence in `campaign-c872988` (`INVALIDATED.md`).
+
+**Operational Readiness — DISTRIBUTION ACCEPTANCE COMPLETE.** Every gate of the definitive
+campaign has passed on the FINAL SOURCE FREEZE `8b8286d`:
+- D1 ACCEPTED (PORTABLE-P0 PASS);
+- D4a PASS;
+- D2-P0 PASS;
+- D2-P1 PASS.
+
+The artifact lineage is unbroken and recorded above.
+
+**READY FOR PHASE 6.** Phase 6 was not started by this campaign.
+
 ---
 
 ### Phase 6 — Synchronize the book-extension roadmap
@@ -6068,6 +6283,19 @@ generation runs on shipped `core` APIs in every route. Its two deferred project-
 G1 and G2, plus the source-classification observation G3, are the scope of **follow-up #4**,
 which is now current (*Follow-up #4* record in §6). D1/D2 have not been rebuilt since; the
 definitive rebuild waits for #4.
+
+**Follow-up #4 closed** (PR #6, `c70238e`), then **G4 — PASS — AUTHOR APPROVED**. The
+input-trajectory wrapper scope is documented (Option A).
+
+**The definitive D1/D2 distribution acceptance campaign is complete** on the FINAL SOURCE
+FREEZE `8b8286d` (*Definitive D1/D2 distribution acceptance campaign* record in §6):
+- D1 `373e9785…` ACCEPTED;
+- D4a PASS;
+- D2 `b685d499…` D2-P0 PASS and D2-P1 PASS.
+
+A D2-P0 product defect on the first freeze (unbounded OpenBLAS pools) was fixed by the
+runtime thread policy before the final freeze. **Operational Readiness — DISTRIBUTION
+ACCEPTANCE COMPLETE. READY FOR PHASE 6.**
 
 **The recommended next phase is Phase 6 — Synchronize the book-extension roadmap.** Its
 definition is in §6 and its ready-to-use prompt in §8. Phase 6 depends on Phases 1-5, all of
@@ -6536,7 +6764,9 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 Next phase prompt: the prompt in §8, *Ready-to-use prompt for Phase 6* — the last phase of
 this roadmap. Phases 1-5 are **all completed and validated**. Phase 4 closed on 2026-09-22 with
 D1 **ACCEPTED**, **D2-P0 PASS**, **D2-P1 PASS**, D3 validated and **D4a PASS**. Phase 5 closed on
-2026-09-23 with every acceptance criterion passing. See §6's Execution Results and the dated
+2026-09-23 with every acceptance criterion passing. The definitive D1/D2 distribution
+acceptance campaign closed on 2026-09-25 on the FINAL SOURCE FREEZE `8b8286d`: D1 ACCEPTED,
+D4a PASS, D2-P0 PASS and D2-P1 PASS. See §6's Execution Results and the dated
 continuation entries for the evidence. §8b, §8c and §8d retain the executed Phase 3, 4 and 5
 prompts for provenance only; none must be re-run.
 

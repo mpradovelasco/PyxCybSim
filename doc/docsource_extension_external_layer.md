@@ -23,6 +23,16 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
+The opening inventory and external-layer targets below record the original
+planning baseline, before completed Phases 1–6. They are historical context,
+not a description of today's Chapter 10 or of an absent GUI. The live
+2026-09-25 editorial continuation is Phases 7–12 below. Operational Readiness
+is closed; P7R is PASS. The author explicitly approved the detailed Phase 7
+plan and subsequently F2–F5 on 2026-09-25. **Phase 7 — PASS / COMPLETE.**
+All five integrated Workbench figures are PASS / CURRENT / AUTHOR_APPROVED.
+See the final closeout below. Phase 8 has not started and requires a later
+explicit author instruction; whole-book release remains NOT READY.
+
 The LaTeX book lives in `book/`. The main entry point is:
 
 ```text
@@ -2072,10 +2082,17 @@ Phase 7: User Guide and Workbench Chapters After GUI
 
 ### Phase 7: User Guide and Workbench Chapters After GUI
 
+**Status: PASS — COMPLETE (2026-09-25).** Both chapters, selected examples and
+approved figures are integrated and validated. The author explicitly approved
+F2–F5 in their reviewed form and authorized closeout, commit and push. F1 remains
+unchanged and approved. P7R and Operational Readiness remain closed. See the
+final closeout for evidence and the separate Phase 8 global release blocker.
+
 Objective:
 
-Write the two newly reserved GUI-facing chapters once the graphical layer exists:
-the early system user guide and the final native Windows workbench chapter.
+Complete the early system user guide and detailed native Windows Workbench
+chapter against the implemented GUI. Teach Standard as the normal guided,
+DSL-first route and Advanced as access to the layered Python framework.
 
 Rationale:
 
@@ -2084,6 +2101,37 @@ guide first, then start working with PyxCybSim through the environment and GUI.
 The detailed workbench chapter should appear near the end of the book and
 describe the workbench architecture, functional areas, tooling access, and
 artifact/provenance behavior after implementation evidence exists.
+
+The author has explicitly selected the following teaching model:
+
+```text
+Standard: GUI -> .modelspec / .experimentspec
+             -> creation, validation, lowering/generation
+             -> internal execution -> artifact inspection
+
+Standard external: GUI -> external .experimentspec
+                      -> explicit external execution contract
+                      -> separately invoked runner/runtime
+
+Advanced: GUI/notebook/script -> explicit Python layers
+Advanced external: GUI/notebook/script -> explicit Python FMU or Direct OM API
+                                     -> ExternalSimulationOutcome
+                                     -> datasets / metrics / exports
+```
+
+These are teaching routes, not claims that every step executes in the GUI.
+The current GUI blocks external Execute Experiment; Advanced Run Selection
+has a five-second limit, and D1/D2 do not ship Jupyter. Explain those boundaries
+at the point of use. Neither DSL is mandatory for direct Python work.
+
+Use several concise, source-grounded examples: a native Python model with a
+simulation manager; a Python study/runner workflow; CybSim through FMU;
+CybSim through Direct OpenModelica; and an outcome-to-dataset-to-metric/plot
+chain. The detailed plan selects exact existing tutorials and APIs. Distinguish
+the stable `core.api` facade from specialized modules such as
+`core.scenarios.engines` and `core.models_mo`; not every layer is re-exported.
+Crystallize earlier architecture through examples and cross-references, without
+repeating Chapters 2–11 or expanding this into another architecture chapter.
 
 Current structural files:
 
@@ -2116,6 +2164,8 @@ Book-owned figure assets and acquisition evidence:
 
 ```text
 book/figures/campaigns/
+book/figures/fixtures/
+book/figures/capture-sheets/
 book/figures/manual-input/
 book/figures/generated/
 book/figures/provenance/
@@ -2160,23 +2210,217 @@ Acceptance criteria:
 - new chapters are useful to a first-time user and consistent with the GUI
   actually implemented;
 - screenshots and examples match the real workbench behavior;
+- Standard/Advanced distinctions and all five representative direct-Python
+  example purposes are explicit; both CybSim external routes are represented;
+- Chapters 10 and 11 retain direct-runtime and experiment-DSL ownership;
+- every included Workbench figure is technically current and explicitly author
+  approved, with RAW/provenance preserved and publication-size visual QA;
 - GUI descriptions preserve reproducibility and explicit contracts;
 - LaTeX compiles without package installation.
 
+Phase 7 acceptance requires development-build PASS, validated included examples
+and figures, and a recorded release-build attempt. A blocker confined to a
+later phase may yield **Phase 7 correct; whole-book release not ready**. It must
+be named and assigned, never suppressed or counted as a release PASS.
+
 Risks and mitigations:
 
-Writing these chapters before GUI implementation would invent behavior.  Keep
-them as skeletons until the GUI layer is ready and validated.
+Historical design documents contain future or superseded GUI claims. Resolve
+them through current actions, services, packaged help and tests. Do not infer
+functionality from a visible disabled control or a successful runtime probe.
 
 Explicit exclusions:
 
-No GUI implementation in this documentation phase.
+No GUI implementation, scientific/runtime changes, broad tutorial rewrite,
+metrics completion, LLM completion, whole-book figure repair or Preface work.
 
 Dependencies:
 
 Implemented GUI/workbench behavior and stable screenshots/examples. The P7R
 closure below discharges the screenshot-production and unified-build readiness
-gates; the chapter-writing scope above remains unchanged.
+gates. The 2026-09-25 author editorial decision expands the teaching scope as
+recorded above; it does not reopen the completed phases or authorize execution.
+
+### Phase 8: Tutorial Outputs, Scientific Plots and Tables
+
+**Status: PLANNED — NOT STARTED.** Depends on accepted Phase 7 and separate
+phase authorization. Objective: choose and integrate the most explanatory
+results from the tutorials/examples associated with the chapters. Rationale:
+readers need interpreted evidence, not a quota of plots.
+
+Scope and tasks:
+
+1. Inventory each relevant example and its chapter, source, saved outputs,
+   runtime class, environment and reproducible validation command.
+2. Inspect executable/saved outputs; decide whether a reader-facing result adds
+   value; record **plot / table / compact textual result / none**, with rationale.
+3. Regenerate selected results reproducibly; explain their meaning and limits;
+   integrate and inspect the compiled pages at publication size.
+4. Cover candidate LTI/nonlinear/hybrid SimulationManager trajectories,
+   population/subject trajectories, Study API comparisons, FMU/Direct OM,
+   dataset/result plots and multiprocessing/backend measurements.
+5. Resolve the confirmed `chapters/04_simulation_engines.tex:895`
+   `fig:pending_linear_batch_execution` reader-facing `\pendingfigure`.
+   Select the actual batch output and explain it; do not merely hide the marker.
+
+Editable: affected physical book chapters, book-owned figure/table sources,
+   generators and provenance, and this roadmap. Existing Pyx tutorials and
+   scientific implementation are read-only by default; report any necessary
+   correction as a separately bounded task before expanding scope. Derived
+   assets must be regenerated from their authoritative source.
+
+Contracts/exclusions: no mandatory plot per chapter/example; no new scientific
+   claims from stale outputs; no changed solver, units, metrics or runtime
+   semantics. A performance table may be preferable to a plot. Record elapsed
+   time, cases/s and speedup with hardware, OS, versions, backend, worker/thread
+   counts, workload, seeds and timing/warm-up method; never universalize one
+   machine's measurements. Keep fake-first and real-runtime evidence distinct.
+
+Validation: canonical `inspect_notebook.py` and `check_notebook_portability.py`,
+   then selected `run_notebook.py --clear-first --no-inplace` executions;
+   relevant preflight and `run_external_tutorials.py` modes; canonical book
+   `build.ps1 -Clean` and release attempt; compiled-PDF visual QA. Exact commands
+   and output locations follow the chosen examples, not a blanket runtime run.
+
+Acceptance: a complete decision ledger for relevant examples, reproducible
+   selected outputs with interpretation/provenance, resolved linear-batch
+   placeholder, readable integrated results and explicit remaining blockers.
+Risk mitigation: inspect before regenerating; preserve useful tables/text and
+   reject redundant figures rather than manufacturing illustrative output.
+
+### Phase 9: Metrics Chapter v1 Completion
+
+**Status: PLANNED — NOT STARTED — AUTHOR CODE-READINESS CONFIRMATION REQUIRED.**
+Depends on Phase 8 and an explicit future author statement that the relevant
+metrics code is complete enough. Phase approval or elapsed time cannot imply it.
+
+Objective/rationale: finish `chapters/08_pk_metrics.tex` against the then-current
+`core/metrics`, focused tests and scientific contracts, with examples/results
+needed for v1. Its current mixture of implemented and planned material needs a
+code-grounded closure, not speculative API implementation.
+
+Tasks/scope: audit the metric-by-metric API/status table; reconcile definitions,
+units, observables, exact versus sampled/semi-NCA quantities and assumptions;
+select validated examples and results; resolve reader-facing provisional prose.
+Editable: that chapter, its book-owned example/figure/table assets, narrowly
+necessary cross-references and this roadmap. Read-only: `core/metrics`,
+`core/api.py`, relevant datasets, R bridge, tests, tutorials and scientific
+contract sources. No production APIs or metrics are implemented to match prose.
+
+Validation: discovered metric tests via `run_tests.py --scope sandbox --paths
+<focused-metric-tests>`; chosen notebooks through `run_notebook.py`; R/PKNCA
+preflight only when used; both canonical book build forms and visual PDF QA.
+Acceptance: every v1 implementation claim maps to current API/test evidence,
+worked results retain units/assumptions, and the author accepts the chapter.
+Risks: unfinished code or unavailable scientific sources block dependent text;
+record them, do not approximate. Excludes LLM completion and runtime redesign.
+
+### Phase 10: LLM-Assisted Workflows v1 Completion
+
+**Status: PLANNED — NOT STARTED — AUTHOR CODE-READINESS CONFIRMATION REQUIRED.**
+Depends on Phase 9 and explicit future author confirmation that relevant
+LLM/tooling code is ready; this roadmap is not that confirmation.
+
+Objective/rationale: finish `chapters/13_llm_support.tex` against then-current
+`core/llm`, Workbench assistance, prompt system and operational layer, so readers
+can distinguish usable assistance from seed infrastructure and future ideas.
+
+Tasks/scope: audit provider/tool availability and assistance entry points;
+document artifact/validation boundaries; validate concise workflows; clearly
+label **implemented assistance / experimental or seed functionality / future
+AI-model integration**. Editable: the chapter, its book-owned evidence/assets,
+narrow cross-references and this roadmap. Read-only: `core/llm`, GUI assistance
+services/widgets/tests, `.github/prompts/` and operational documentation.
+
+Contracts/exclusions: assistance does not supply scientific truth, silently
+execute code or become a simulation model; no speculative APIs, provider
+integration, prompt-system rewrite or new AI component implementation.
+Validation: static action/prompt/API audit; focused assistance tests through
+`run_tests.py`; `preflight_runtime.py llm` before any relevant real-provider
+scope, with skips explicit; both book build forms and visual PDF QA.
+Acceptance: all current claims have implementation evidence, experimental and
+future statements remain unambiguous, workflows reproducible, author accepted.
+Risk mitigation: record unavailable providers separately from product defects;
+never infer provider maturity from a successful smoke test.
+
+### Phase 11: Whole-Book Editorial and Visual Review
+
+**Status: PLANNED — NOT STARTED.** Depends on accepted Phases 7–10.
+Objective/rationale: a genuine whole-book review of all reader-facing material,
+broader than completed Phase 5's limited cross-chapter polish.
+
+Scope/tasks: terminology, repetition, inconsistencies, references/citations,
+captions, tables, equations/layout, screenshots, generated scientific plots,
+imported figures, TikZ, floats and actual publication-size readability. Inspect
+the compiled PDF page by page; source-only inspection is insufficient. Review
+every figure for technical correctness, source/provenance correctness,
+publication-size readability and editorial necessity.
+
+Mandatory baseline repairs (verify fresh numbering and source identity first):
+
+| Author identifier | Current saved-build mapping; source candidate | Required repair |
+|---|---|---|
+| Figure 1.1 | `fig:pkmetrics_workflow`, introduction; `figures/pkmetrics_workflow.png`, with SVG and `pkmetrics_workflow_figure.tex` candidates | Remove multiple overlaps; establish which editable source produces the intended asset before regenerating. |
+| Figure 3.1 | `f:cmpConnStability`, mathematical foundations; `figures/cmp_conn_stability.svg` -> PNG | Increase font size. |
+| Figure 4.1 | `f:pkmetricsArchitecture`, software architecture; `figures/pkmetrics_architecture.svg` -> PNG | Substantially improve font size and publication-size legibility. |
+| Figure 7.2 | `fig:generate_cases_flow`, `chapters/05_parametric_and_mc_studies.tex`, inline TikZ using `\scriptsize` | Moderately increase fonts; rebalance geometry as needed. |
+
+These identities come from current sources and existing `build/book/pyxcybsim-book.aux`,
+not a fresh visual approval. Recheck the compiled PDF before editing; added text
+and figures can change numbering. Search all other figures for comparable defects.
+
+Editable: physical book chapters and canonical editable figure sources,
+necessary layout/macros/preamble and this roadmap. Read-only: technical source
+contracts, immutable RAWs, accepted evidence. Regenerate derived PNG/PDF assets;
+never manually patch them when TikZ/SVG/generator/notebook sources exist.
+
+Validation: both canonical book build forms, current figure verify/author review
+for Workbench images, checks of references and labels, and compiled-PDF visual
+QA at intended print size. Acceptance: all four baseline repairs verified,
+every figure audited against the four criteria, no reader-facing placeholders,
+and whole-book editorial review explicitly accepted. Excludes new scientific
+features and Preface creation. Risks: source ambiguity requires provenance
+resolution; figure changes invalidate affected evidence/approvals as applicable.
+
+### Phase 12: Version 1 Release Closure
+
+**Status: PLANNED — NOT STARTED.** Depends on accepted whole-book Phase 11,
+resolved prior gates and separate release-closure authorization.
+
+Objective/rationale: establish a reproducible final v1 artifact and acceptance
+record, distinct from readiness to start chapter work.
+
+Scope/tasks: freeze repository heads and source/figure identities; check every
+reader-facing placeholder and reference/citation; verify every used Phase 7
+Workbench figure has current technical validation and explicit author approval;
+confirm accepted final editorial review; run from physical
+`simulation_books/pyxcybsim/`:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
+```
+
+Perform final visual PDF QA after these builds. Retain command/exit/log/tool
+versions and final PDF provenance. Editable: release/closure records, this
+roadmap and builder-generated outputs; reopen a source defect only as an
+explicit bounded correction with relevant revalidation. Source chapters,
+figure authorities and `build.ps1` are otherwise read-only closure inputs.
+
+Acceptance: both commands exit 0; no placeholders or unresolved references or
+citations; all required figures readable/current; all used Phase 7 Workbench
+images technically current and author approved; final editorial acceptance and
+visual QA recorded. No silent weakening of `build.ps1`, bypassed guards or
+false PASS for a skipped runtime/build. Excludes distribution publication,
+software feature work and Preface. Risk mitigation: any failed gate keeps v1
+open and names its owning source/phase; never redefine success to close it.
+
+### Deferred, Non-Blocking Preface
+
+The Preface is intentionally deferred and is not a blocker for this first
+version. Do not create an empty or placeholder Preface to reserve a slot.
+When the author adds it later, place it naturally in frontmatter, outside the
+numbered mainmatter. It is not a thirteenth mandatory release phase.
 
 ## Roadmap Maintenance Update: Phase 4b Insertion and New Chapter Slots
 
@@ -2530,14 +2774,16 @@ the current task stops after P7R-C. Operational Readiness remains fully closed.
 Requested next execution phase:
 
 ```text
-Phase 7: User Guide and Workbench Chapters After GUI
+Phase 8: Tutorial Outputs, Scientific Plots and Tables — awaiting author authorization
 ```
 
 All pre-GUI phases and Operational Readiness are complete. P7R-A, P7R-B and
 P7R-C are PASS: the author approved the validated screenshot pilot/contract,
-and the canonical build/release interface is established. **Phase 7 — READY**;
-not started. Use `Ready-to-Use Prompt for Phase 7 (Ready; Not Started)` only
-when the author separately requests execution of that phase.
+and the canonical build/release interface is established. The detailed Phase 7
+plan and F2–F5 images are AUTHOR APPROVED; Phase 7 is PASS / COMPLETE. The
+historically named Phase 7 prompt below is retained as its execution record,
+not a request to repeat completed work. The roadmap continues through Phases
+8–12; the full Phase 8 prompt is saved below, but execution is not authorized.
 
 ## Ready-to-Use Prompt for Phase 1
 
@@ -3138,6 +3384,11 @@ Stop after Phase 6 and update doc/docsource_extension_external_layer.md with:
 
 ## Ready-to-Use Prompt for Phase 7 (Ready; Not Started)
 
+The heading preserves the identifier cited by the author. Its plan-review gate
+was satisfied by explicit author approval on 2026-09-25. This is now an archived
+execution prompt: Phase 7 and the separate image-approval gate are complete.
+Do not repeat planning, P7R or completed validation without a fresh reason.
+
 ````text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
@@ -3146,6 +3397,7 @@ Read and follow:
 - .github/copilot-instructions.md
 - .github/prompts/action-execute-roadmap-phases.prompt.md
 - .github/prompts/latex-operational-local.prompt.md
+- .github/prompts/flow-sim-modelica.prompt.md
 - doc/docsource_extension_external_layer.md
 - doc/pyxcybsim_book_figure_operations.md
 - The live simulation_books/pyxcybsim/README.md and build.ps1
@@ -3155,8 +3407,13 @@ Execute Phase 7 only from doc/docsource_extension_external_layer.md:
 User Guide and Workbench Chapters After GUI.
 
 Execution gate:
-P7R-A/B/C are PASS and Book Phase 7 is READY, not started. Execute only on a
-separate author request. Re-read live repository evidence and figure freshness;
+P7R-A/B/C are PASS; the detailed Phase 7 implementation plan is AUTHOR APPROVED.
+Implementation and final closeout completed on 2026-09-25. This retained prompt
+records the approved scope; it does not reopen Phase 7. Approval of an
+implementation plan does not approve new screenshot derivatives; the separate
+F2–F5 approval was obtained and recorded for this completed campaign.
+Execute the approved detailed plan recorded below; do not expand to Phase 8.
+Re-read live repository evidence and figure freshness;
 do not treat historical waiting-for-GUI statements as the current gate.
 PyxCybSim owns product behavior, accepted D1/D2 boundaries and orchestration.
 The physical simulation_books/pyxcybsim/ tree owns manuscript, figures, evidence
@@ -3192,6 +3449,17 @@ Read-only context:
 Content requirements:
 - Write the early system guide as the practical entry point for new users after
   the introduction.
+- Teach Standard as the normal guided DSL-first workflow and Advanced as an
+  explicit Python-layer workflow. Use the selected native-model/manager,
+  study/runner, CybSim FMU, CybSim Direct OM and downstream dataset/metric/plot
+  examples in the detailed plan. DSLs are optional for direct Python usage.
+  Distinguish core.api exports from specialized imports; never suggest every
+  layer is re-exported. Use concise examples and cross-references, not a second
+  architecture chapter.
+- State current GUI limits: external Execute Experiment is blocked; longer
+  Python work goes outside the five-second Run Selection action; D1/D2 do not
+  ship Jupyter. Standard external declarations lead to an explicit external
+  runner contract; they do not execute external simulations inside the GUI.
 - Use real screenshots and examples from the implemented GUI/workbench under
   doc/pyxcybsim_book_figure_operations.md. Preserve genuine RAWs and structured
   provenance, generate deterministic derivatives, verify technical freshness,
@@ -3252,8 +3520,784 @@ Stop after Phase 7 and update doc/docsource_extension_external_layer.md with:
 - validation outcome;
 - screenshots/examples used;
 - remaining risks;
-- whether the roadmap is complete.
+- Phase 7 acceptance separately from whole-book release readiness;
+- Phase 8 as the next phase, with its complete next execution prompt written
+  into this roadmap; Phases 9/10 retain author code-readiness gates.
+STOP. Do not automatically continue to Phase 8 or close the roadmap at Phase 7.
 ````
+
+## Detailed Phase 7 Implementation Plan — Author Approved
+
+Date: 2026-09-25. The following P7.1–P7.8 text preserves the approved planning
+baseline, including its original prospective wording and stop record. The
+author subsequently authorized execution; current results are recorded below.
+This baseline itself is a planning deliverable, not execution evidence.
+Classification: Stage A documentation/roadmap maintenance; Stage B read-only
+implementation planning. Primary layer: book/operational documentation.
+Scientific layers supply read-only evidence. `action-plan-roadmap` governs
+planning; `flow-sim-modelica` narrows external examples; the phase executor is
+reserved for the later approved implementation. No knowledge bundles were used.
+
+### P7.1 Live Baseline and Current-State Audit
+
+Both repositories were clean on `main`, fetched from origin and matched
+`origin/main`; no pull/merge was necessary:
+
+| Repository | Head used | Physical location |
+|---|---|---|
+| `mpradovelasco/PyxCybSim` | `22829f07df99ccfe8f2094874f306d8d59498332` | `C:/DesarrolloyDatos/Areas/ProyectosNoFinanciados/SciSimulationIDE/PyxCybSim` |
+| `mpradovelasco/simulation_books` | `5fd86c2fddc3b9d1718a237fa0057d426f84c815` | `C:/DESARROLLOYDATOS/Areas/PublicacionesYCharlas/Libros/Simulation` |
+
+The latter's physical `pyxcybsim/` is the manuscript/build/figure authority.
+Pyx's `book/` is a symlink to it. Fetch again before approved execution; inspect
+relevant changes without repeating closed readiness campaigns absent regression.
+
+**Manuscript audit.** `main.tex` already includes both target chapters. Preserve
+their positions and existing chapter/section labels where the concept survives.
+File stems are stable ownership identifiers, not current printed chapter numbers:
+the early guide is numbered 2, Metrics 10, external integration 12, the experiment
+DSL 13, Workbench 14 and LLM 15 in the current include sequence. Use `\ref`,
+not new hard-coded chapter numbers, in manuscript cross-references.
+
+| File | Current content and consequence |
+|---|---|
+| `00a_pyxcybsim_user_guide.tex` | Explicit future-GUI skeleton; seven sections: Purpose and Reader Path; Planned Environment Walkthrough; First Internal Simulation Workflow; Datasets, Metrics, and Reports; External Model Workflows; Workbench Preview; Completion Checklist. No worked GUI instructions, code listings or integrated Workbench figures. Replace prospective prose/checklist with usable reader guidance. |
+| `12_pyxcybsim_workbench.tex` | Explicit future-GUI skeleton; five sections: Purpose and Scope; Planned User Workflows; Relationship to Command-Line Tooling; Relationship to External Model Integration; Future Architecture Notes. No implemented mode/action reference or captures. Replace future claims, retaining operational ownership. |
+| `08_pk_metrics.tex` | Substantial definitions, exact structural and sampled/semi-NCA metrics, worked API snippets and summary table. MRT standalone, accumulation and bioavailability completion are explicitly deferred in its prose. Audit against future code in Phase 9; do not infer those APIs are ready today. |
+| `13_llm_support.tex` | Substantial operational boundaries, seed `core.llm`, model/spec/notebook assistance, maintenance and future AI-model sections. Phase 10 reconciles it with then-current code and Workbench assistance. |
+| `10_modelica_integration.tex`, `11_experimentspec_dsl.tex` | Already substantial direct-runtime/wrapper and external-DSL chapters, including real and fake-first tutorial routes. Reuse references rather than copying their contracts or grammar. |
+| `04_simulation_engines.tex` | Line 895 still calls `\pendingfigure{fig:pending_linear_batch_execution}`. Phase 8 owns its resolution. Existing build metadata numbers it 6.3; the author's “Chapter 4” identifies the source file, not today's printed number. |
+
+**Implemented GUI behavior.** Authority is the current `modes.py`,
+`actions.py`, `main_window.py`, `services/action_policy.py`, execution,
+generation, source-status and notebook services, plus their focused tests.
+
+| Concern | Standard | Advanced / shared boundary |
+|---|---|---|
+| Entry | Default on a fresh configuration; declarative focus | Status-bar mode selector; saved per Windows user; no mode CLI flag |
+| Tree | `experiments`, `models/models_py`, `.pyxcybsim` | Adds `core`, `models`, `scripts`, `tools`; Show All is a separate filter action |
+| Model | New Model Spec; Validate; Lower; Generate Python Model | Same contracts; Open Generated Module reports the path, it does not itself open the module |
+| Experiment | New Experiment Spec; Validate; Bind/Lower; internal Execute; Generate Runner/Notebook | Same saved-source operations; active workspace document, not arbitrary tree selection, supplies the action target |
+| Generation | No overwrite; writes next to source; installation output refused | Calls shipped generation packages in every route; checkout scripts are thin CLIs |
+| Source ownership | Specifications editable; generated/protected outputs read-only | Generated originals remain read-only; Detach creates an independently owned `__detached` copy |
+| Python | Execution disabled; unclassified Python inspect-only | Editable Python, Run Selection (selection or whole file) in a subprocess using `sys.executable`; five-second timeout |
+| Notebooks | Inspection/saved-output reading; execution controls disabled | Editable notebooks use Jupyter cell execution, preferred kernels `om_env`, then `python3`; Run All/Below/Above, cell/selected, restart/interrupt/clear/capture/split. Generated notebooks require a detached copy for editing/execution. |
+| Results | Monitor Overview/Datasets/Metrics/Summaries/Plots/Provenance; in memory until Save Artifacts | Notebook captures add Notebook Outputs/Plots; tables display at most 500 rows; Save Artifacts writes tables/images/manifest |
+| External | External specifications can be checked and scaffolded; Execute is blocked | External preflight dialog is implemented, on demand/background/cached; Refresh reprobes. Other External artifact/OMEdit menu actions are disabled. A probe is not a simulation. |
+| Deferred UI | No Open Project dialog; launch with `--project-root` | Builder exposes Open Builder JSON, other menu entries inactive; Tools panel is a placeholder. Do not describe roadmap targets as available UI. |
+
+`tests/gui/test_workbench_execution_service.py` explicitly rejects external
+sources before internal execution. `test_workbench_detach_mode_policy.py`
+pins mode switching and generated-file protection; `test_workbench_info_service.py`
+pins help/action truthfulness and distribution limits. Historical future wording
+in the GUI/operational roadmaps does not override these implementation records.
+
+**Help inventory.** All 14 topics in
+`gui/pyxcybsim_workbench/resources/help/index.json` matter: `start-here`,
+`launch`, `project-layout`, `standard-workflow`, `modelspec`, `experimentspec`,
+`internal-simulation`, `monitor`, `advanced-workflow`, `notebooks-scripts`,
+`external-modelica-fmu`, `r-pknca`, `diagnostics-logs`, `command-reference`.
+Use their action identifiers and actual labels. Packaged help is primary usage
+help; the optional local book outline is only an appendix. The help command
+table maps operations to equivalent services; it does not imply the GUI invokes
+each CLI. In particular, interactive notebook execution uses a live kernel;
+`run_notebook.py` is the separate saved-file reproducibility check.
+
+**Launch/distribution.** Developer: `om_env`, editable install and
+`pyxcybsim-workbench --project-root <existing-folder>`. D1: portable
+`PyxCybSim-Workbench.cmd`; D2: installer/Start Menu or launcher with explicit
+project root. The Start Menu working directory is the installation, not a user
+project; no GUI project picker exists. Explicit `--project-root` marks an
+existing external project without overwriting config. Generation and model
+binding work on all routes; owning-project lookup uses the nearest config or
+`pyproject.toml`, with collisions rejected rather than shadowed.
+
+D1/D2 ship Python, Qt, OMPython/FMPy and FMU payloads; they do not ship Jupyter,
+OpenModelica itself, R/PKNCA, rpy2 or LLM providers. A Python bridge's presence
+does not establish toolchain availability. Existing FMU execution does not
+require OpenModelica. R detection does not establish PKNCA computation readiness.
+The built-in CombiTimeTable smoke wrapper is checkout-only; a distributed
+real input-trajectory route needs the documented explicit package/working
+directory/driver contract. Do not generalize that single registered wrapper.
+
+**API surfaces.** `core/api.py` explicitly calls itself the first stable facade.
+It exports model/system types; SimSpec/Job/Result families; RunnerSpec,
+run_cases/run_plan; StudyPlan/RegimenSpec/ArmSpec/ExecutionPolicy/run_study;
+selected events, dataset/export helpers and metrics. It does **not** export
+SimulationManager or any `core.models_mo` symbols. Demonstrate
+`core.scenarios.engines.simulation_manager.SimulationManager` explicitly
+(the engines package also exposes it), and `models.models_py.straubeLTI.make_model`
+as a concrete hand-written model factory. External request/backend/adapter,
+case/batch, bridge and generic-metric APIs come from their exact specialized
+modules. Do not promote underscore helpers copied from advanced notebook cells
+into a recommended API or claim all module-local names have facade stability.
+
+**Tutorial inventory.** The live tree contains native model-building notebooks
+(`BuildingLTIStraube`, `BuildingNonLinStraube`), the three SimulationManager
+notebooks, `Sweep_Runners`, `Hybrid_studyAPI`, `Hybrid_dataset`, two baseline
+notebooks; `specchap/01`–`06` DSL examples; FMU inspection/control/workflow and
+roundtrip examples; Direct OM scalar, table and analytic/reviewed wrapper demos;
+`ryu2022/` and `bicmpk/` declarative real drivers; and two explicitly named
+`fake_first/` tutorials. The Phase 7 selection below is deliberately small.
+Serial/joblib timing, throughput and speedup code exists in
+`SimulationManager_LinModel` and `Hybrid_studyAPI`; evaluating its book results
+belongs to Phase 8. No saved timing is treated as a universal performance fact.
+
+### P7.2 Proposed Chapter Structure
+
+**Early User Guide — perform a first session, then choose a route.**
+
+1. **Purpose and reader path** (`sec:userGuidePurpose`). Subsections: one
+   framework/two workflows; a compact Standard/Advanced choice table and
+   references to the technical chapters. State immediately that DSLs are optional.
+2. **Environment and first project** (`sec:userGuideEnvironment`). Subsections:
+   developer/D1/D2 route table; explicit project-root launch; window orientation,
+   saved source and help. Integrate the approved P7R validation pilot here.
+3. **First Standard internal experiment** (`sec:userGuideFirstSimulation`).
+   Subsections: model create/open/validate/lower/generate; experiment
+   validate/bind/execute; inspect the result. Use the two-compartment tutorial
+   source below, not a new scientific model.
+4. **Datasets, metrics and saved artifacts**
+   (`sec:userGuideDatasetsMetricsReports`). Subsections: table/plot/provenance;
+   explicit Save Artifacts and manifest. A small real Monitor capture supports
+   navigation; explanations of metric mathematics stay in the metrics chapter.
+5. **First direct-Python alternative** (new section/label).
+   Subsections: E1 native model + manager, short complete code; open an editable
+   notebook/script in Advanced or run outside the GUI. Link the four further
+   direct-Python examples to the detailed Workbench chapter.
+6. **External models: choose FMU or Direct OM** (`sec:userGuideExternalModels`).
+   Subsections: Standard declaration/scaffold/handoff; Advanced direct APIs and
+   optional runtime availability. Show the two explicit pipeline diagrams as
+   text; refer to the external integration and experiment-DSL chapters.
+7. **Continue and diagnose** (`sec:userGuideWorkbenchPreview`). Subsections:
+   where diagnostics/logs live; help and canonical developer validation;
+   references to the detailed Workbench chapter. Replace the development
+   “Completion Checklist” with a short reader checkpoint, retaining its label
+   only if useful for existing references.
+
+**Detailed Workbench chapter — actions, ownership and Python access.**
+
+1. **Purpose and scope** (`sec:workbenchPurpose`): UI/viewmodels/services over
+   existing scientific APIs; source of truth versus runtime state.
+2. **Projects, window and modes**: explicit project-root/config resolution;
+   Model/Experiment/Monitor and feedback areas; Standard/Advanced action matrix;
+   help navigation and genuinely unavailable controls.
+3. **Standard model and experiment workflow** (`sec:workbenchUserWorkflows`):
+   saved-file/active-document targeting; validation versus lowering versus
+   generation versus execution; no-overwrite, stale generation and source links.
+   Reference the User Guide walkthrough instead of repeating it.
+4. **Advanced: direct Python layers**: E1 manager recap/link; E2 Study API and
+   runner policy; E3 CybSim FMU; E4 CybSim Direct OM; E5 downstream bridge and
+   metrics/plot. Each box states purpose, imports, authoritative source,
+   invocation, result type and technical-chapter reference.
+5. **Scripts, notebooks and artifact ownership**: five-second snippets versus
+   longer terminal/kernel work; external editor; generated/detached lifecycle;
+   kernel availability, save and saved-file validation; capture versus evidence.
+6. **Monitor and reproducible outputs**: tables/plots/provenance, display limits,
+   explicit export, notebooks' captured outputs and manifests.
+7. **External runtimes and distributions** (`sec:workbenchExternalIntegration`):
+   D1/D2 capability table; real preflight states; external execution boundary;
+   Chapter 10/11 references and wrapper limitations.
+8. **GUI actions as reproducible operations** (`sec:workbenchTooling`): compact
+   GUI -> service/API -> developer wrapper/CLI -> result table. Explicitly mark
+   UI-only actions and unequal export coverage.
+9. **Architecture, diagnostics and limits** (`sec:workbenchArchitectureNotes`):
+   one short ownership map, failure categories and log locations; distinguish
+   current behavior from future Builder/Tools/LLM/database ambitions. Link LLM
+   assistance context without attempting Phase 10 completion.
+
+No derivation, DSL grammar, solver algorithm, full API catalogue, external
+wrapper tutorial or repeated architecture chapter is added to these outlines.
+
+### P7.3 Teaching Model and Selected Examples
+
+For the Standard worked path, use
+`models/models_py/two_comp_depot.modelspec` for model inspection/generation,
+and `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`
+for the first executable experiment (IV/DEPOT, two dose values, datasets and
+AUC/Cmax/Tmax). The initial run binds its existing shipped model. For a separate
+generation demonstration, use a project-owned copy with a unique MODEL/module
+name such as `p7_lab_depot`, changing identifiers only, and update the matching
+MODEL reference explicitly. Do not put a same-named project model in front of
+the shipped `two_comp_depot`; current binding correctly rejects that ambiguity.
+
+| Reader operation | Standard / declaration route | Related Advanced / Python route |
+|---|---|---|
+| Model definition | `.modelspec` -> GUI validate/lower/generate | Native `make_model()` factory; direct model objects need no model DSL |
+| One simulation | Internal `.experimentspec` -> Execute | E1 `SimulationManager` + `SimSpec` -> `SimResult` |
+| Study | `.experimentspec` study/regimens/execution -> lowering | E2 Python `StudyPlan` + `RunnerSpec` -> `run_study`; same layered architecture, not a claim of identical example parameters |
+| External run | External `.experimentspec` -> scaffold + explicit injected/real driver outside GUI | E3/E4 direct external APIs, with no experiment DSL |
+| Results | Declared datasets/metrics -> Monitor -> Save Artifacts | E5 explicit bridge/metric objects and plot/export calls |
+| Notebook/script | Generated runner/notebook is a protected derivative | User-owned direct notebook/script, or a deliberately detached copy; saving validates neither |
+
+Proposed examples (all source paths below are Pyx-relative; no example executed
+in this planning task):
+
+| ID / purpose | Exact existing source and API | Layer / location / presentation | Validation after approval |
+|---|---|---|---|
+| **E1 Native model, no DSL** | `SimulationManager_LinModel.ipynb`, cells 3, 6, 8–9; `models.models_py.straubeLTI.make_model`; `core.api.SimSpec`, `ureg`; specialized `SimulationManager.run_one` | Hand-written native model -> manager -> result. User Guide short complete listing, Workbench cross-reference and Advanced notebook capture. Preserve extended state order, 150 mg depot, 0–30 day grid, ZOH and 0.05 day step from source; use a manager context for cleanup. Do not copy private helper imports. | Full saved tutorial via V2; short book-owned excerpt also executed via V3. Check shape, finite outputs and returned units; no invented numeric target. |
+| **E2 Python study and runner** | `Hybrid_studyAPI.ipynb`, basic hierarchy setup and cells 8/13; `models.models_py.straubeNL.make_model_hybrid`; facade `StudyPlan`, `RegimenSpec`, `ArmSpec`, `ExecutionPolicy`, `RunnerSpec`, `cohort`, `subjects`, `arms`, `run_study`, `SplitSpec` | Explicit Python orchestration, not `.experimentspec`. Workbench concise invocation/outcome inspection box; full setup stays in existing notebook. Clearly name omitted setup and notebook helpers; do not present a context fragment as standalone code. Refer to Study/sweep chapters for compilation/grouping. | V2 on the complete saved notebook; inspect success/failure cases and seed/regimen metadata. No Phase 7 benchmark figure. |
+| **E3 CybSim through FMU** | `external_openmodelica_fmu_control_tutorial.ipynb`, section 7/cell 18; `core.models_mo.fmu_runtime.FMUSimulationRequest`, `FMPyRuntimeBackend`; `external_adapter.DefaultExternalResultAdapter.from_fmu_result`, `ExternalSimulationSpec` | Workbench direct-Python FMU box; User Guide route pointer. Pin `models/models_mo/fmu/Ryu2022/CybSim_UseCases_Papers_PBPK_frmRyu2022_fullMod.fmu`, never “first available FMU”. XML inspected in planning identifies FMI 2.0 and `CybSim.UseCases.Papers.PBPK.frmRyu2022.fullMod`; `Arterial.m[lvchems.ALFNIL]` exists. Native adapter -> `ExternalSimulationOutcome`; no `.experimentspec`. | V4 FMPy preflight, source notebook run and explicit short book-owned script with assertion of real backend success. Record FMU hash/interface/output metadata. The `ryu2022/` declarative real driver is a related Standard comparison, not the evidence of DSL-free execution. |
+| **E4 CybSim through Direct OM** | `direct_om_bicmpk_dose_override_demo.py`/`.ipynb`; `build_cases`, `run_demo`; `core.models_mo.om_external_runner.OMExternalCaseSpec`, `OMExternalExecutionPolicy`, `run_om_external_batch`; `om_runtime.OMDirectRuntimeBackend`, `OMVariableRequest` | Workbench short case/batch excerpt and script/notebook invocation. `CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK`, explicit CybSim path and per-case work directories. `desk.Dose.m` scalar overrides 1.0/0.5, not assignment to input `desk.Dose.miV`; not a table-input demo. Outputs are `ExternalSimulationOutcome` objects. | V4 direct demo under monitored runner and focused real-smoke test; inspect RESULT and runtime evidence, not exit 0 alone. Preserve requested `central.c[chemicals.MD]` versus legacy `central.c[lvchems.MD]` fallback provenance. |
+| **E5 Outcome -> dataset -> metric/plot** | `external_fmu_workflow_dataset_metrics_tutorial.ipynb`, bridge section and cells 19/21; `core.models_mo.external_dataset_bridge.ExternalDatasetBridgeSpec`, `ExternalVariableBridgeSpec`, `external_batch_to_bridged_dataset_artifact`; `external_timeseries_metrics.ExternalTimeSeriesAnalysisSpec`, `compute_external_timeseries_metrics` | Workbench short downstream chain over the tutorial's explicitly synthetic outcome; show `long_dataframe`, selected variable and generic metric result/plot. Explain how E3/E4 real outcomes enter the corresponding `external_outcomes_to_bridged_dataset_artifact` route. Never label synthetic data a CybSim result or generic trapezoidal AUC a completed PK analysis. | V2 saved notebook plus V1 bridge/metric tests. Preserve declared variable/time units. For E3/E4 show a value-only summary/plot until time-unit evidence is established; do not copy the control tutorial's `time_unit="h"` into an unverified FMU clock. |
+
+E1 is a concise complete early example; E2–E5 are operational boxes backed by
+full sources. E3/E4 each show explicit runtime construction, rather than only
+calling a high-level demo helper. A short standalone E3 script and E1 notebook
+excerpt may be authored as book-owned fixtures after approval, with source
+cell references and unchanged scientific values. Other tutorials remain read-only.
+Scientific plots selected for general chapter enrichment remain Phase 8 work.
+
+### P7.4 Screenshot Plan — No Campaign Started
+
+Five figures are proposed, including the existing pilot. Produce them only after
+the prose/state is settled, one figure at a time. New identifiers below are
+proposals, not existing requests. All are genuine Workbench captures, primarily
+from the verified developer route; captions must name the route and cannot
+serve as D1/D2 binary-execution evidence.
+
+| Figure / manuscript purpose | Exact proposed UI state, mode and dependencies | Visible / not implied / pilot reuse |
+|---|---|---|
+| **F1 `workbench-model-validation`**, User Guide environment | Existing P7R Standard state: fixture `figures/fixtures/p7r-workbench`; `models/models_py/two_comp_depot.modelspec` active in Model Workspace, selected tree node, Diagnostics tab after saved-file validation, Monitor Overview empty. | Show title, STANDARD, units/source and successful validation. No simulation/result/runtime probe implied. **Reuse legitimate** only unchanged at its existing target `sec:userGuideEnvironment`, `fig:workbench-model-validation`, 154-mm width, with fresh verify of fingerprint and existing approval. Do not revise pilot intent/RAW to fit another state. |
+| **F2 `standard-internal-results`**, User Guide first result / artifacts | Proposed `figures/fixtures/p7-standard`; exact copy of `specchap/01_lti_fixed_dose_datasets.experimentspec` at `experiments/first_run.experimentspec`, shipped model binding. Standard; that experiment active, Execution feedback visible, Monitor Datasets selected on `observations` after successful Execute, before Save Artifacts. | Show source name, successful execution, dataset identity/column names, Monitor counters and Save Artifacts control. Caption says results are still in memory. Do not imply automatic persistence, all 500+ rows displayed, external execution or a newly implemented metric. P7R cannot represent this state. |
+| **F3 `advanced-native-python`**, Workbench direct layers / User Guide cross-reference | Proposed `figures/fixtures/p7-python/experiments/native_lti.ipynb`, a user-owned concise E1 excerpt. Advanced; notebook active in Experiment workspace, kernel available on developer route; direct imports/model/SimSpec/run visible with a compact actual shape/units output; no DSL document required. | Show ADVANCED, editable source, kernel identity, direct manager call and actual saved output. Do not imply five-second snippets run long work, a captured output proves file-based validation, or Jupyter is packaged with D1/D2. No pilot reuse. |
+| **F4 `advanced-generated-ownership`**, Workbench artifact ownership | Same Standard fixture, after Generate Runner/Notebook; Advanced with `experiments/first_run.ipynb` active as generated read-only, source link/status and enabled Detach visible, kernel execution not started. | Show generated original and Detach affordance; explain future detached filename and divergence in text. Do not show edits/runs of the protected original or claim Advanced removes protection. No pilot reuse. |
+| **F5 `advanced-runtime-availability`**, Workbench external boundaries | Developer route on `p7-python`, Advanced; External > Preflight Modelica/FMU dialog settled after on-demand probe; all reported Modelica/FMPy/R/PKNCA rows and Refresh visible. Actual results determine caption. | Show Available/Not available/Could not be checked faithfully. No simulated success or external Execute action implied. Do not manufacture a missing-runtime row to illustrate a preferred lesson. No pilot reuse. |
+
+New requests will declare relevant GUI/service/core/config/schema dependencies;
+F2 also pins model/spec/execution/dataset/metric sources, F3 pins E1 model/engine
+and notebook/kernel sources, F4 pins generation/provenance policies, F5 pins
+runtime-check/probe/dialog sources. Freeze all fixture bytes before preparing
+their final capture sheets; notebook outputs used by a fixture must first come
+from canonical saved-file execution. Keep acquisition/session scratch writes
+separate from pinned fixture dependencies, or explicitly include/reprepare them
+before acquisition, so no silent state change invalidates evidence.
+
+Use `doc/pyxcybsim_book_figure_operations.md` unchanged: request -> prepare ->
+genuine immutable RAW -> observed provenance -> deterministic derivative ->
+verify -> explicit fingerprint-bound author decision -> manuscript integration.
+Probe actual desktop access only when implementation begins. If unavailable,
+use AUTHOR_MANUAL with the exact prepared sheet. The present tool availability
+does not establish future desktop capture capability.
+
+Default inclusion width is 154 mm (6.062992125984252 in), requiring at least
+1819 native horizontal pixels at 300 effective DPI and sufficient height for
+the stated content. Readability must still pass at final book size. v1 recipes
+are only `exact_copy` and `lossless_png`; no cropped composite, annotation,
+upscale or manufactured UI is planned. If a whole-window view is illegible,
+adjust the real layout/native acquisition or omit/replan the image; do not add
+unsupported image-processing tooling in this phase. New capture revisions get
+new identities; original RAWs and superseded evidence remain intact.
+
+### P7.5 Files and Ownership
+
+**Editable after approval:** physical book
+`chapters/00a_pyxcybsim_user_guide.tex` and
+`chapters/12_pyxcybsim_workbench.tex`; this roadmap. Only necessary navigation
+or cross-reference corrections may touch `chapters/00_introduction.tex`,
+`chapters/02_software_architecture.tex` or `main.tex`; the includes already exist,
+so none is currently required. Report the exact need before expanding beyond
+that bounded allowance. Preserve all earlier completed phase records.
+
+Book-owned figure source/evidence: `figures/campaigns/<request>.json`,
+`figures/fixtures/<fixture>/`, `figures/capture-sheets/`, `manual-input/`,
+`provenance/`, `generated/`, `manifests/`, `reviews/`, `reports/` under `figures/`.
+Requests and fixture source express intent; sheets/derivatives/manifests are
+tool-generated; RAWs are immutable acquisitions; review files record only actual
+author decisions. They are not all freely hand-editable. Keep P7R assets unchanged
+for F1 reuse. Book-owned examples go in the corresponding fixture, not `core/`.
+
+**Read-only context:** both repositories' instructions and named prompts;
+book README/build/preamble/macros/references, all other chapters and existing
+figure sources; Pyx `core/api.py`, native models/engines/study/runners/datasets,
+`core/models_mo`, relevant metric APIs, experiment DSL and generation packages;
+GUI actions/widgets/viewmodels/services and all packaged help; operational,
+GUI and readiness roadmaps; tutorials and focused tests; figure tool/schema and
+canonical `tools/agent/` wrappers. The book builder, scientific source, generated
+models/scaffolds, FMUs, CybSim source and distribution payloads are not edited.
+
+### P7.6 Validation Matrix and Execution Order
+
+The commands in this subsection are **proposed for later approved execution**,
+not results of the present planning task. Run Pyx wrappers from its root in
+`om_env`; record exact command, source head/hash, exit, runtime status and durable
+log. Verify interpreter/import origin first; use `install_editable.py --no-deps`
+only if the checkout/import-origin rule requires it. Builds run from the
+physical book root. Long commands use monitored wrappers, 300-second reviews
+and appropriate hard limits; inspect progress rather than silently waiting.
+
+**V0 — static documentation.** `git diff --check` in both repositories;
+`conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`.
+Audit every new action/import/path/label against live source; search the two
+chapters for future-GUI prose, placeholders and hard-coded chapter numbers.
+Check the full diff preserves scientific values, time/units, ZOH/state-jump
+semantics, observable mappings, dataset/export/metric and runtime contracts.
+
+**V1 — focused contract verification, no new tests required:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_info_service.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_execution_service.py tests/gui/test_workbench_python_execution_service.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_external_adapter.py tests/test_external_dataset_bridge.py tests/test_external_timeseries_metrics.py tests/test_external_runner.py tests/test_om_external_runner.py
+```
+
+These guard selected documentation claims; no broad readiness/D1/D2 campaign is
+repeated. Report skipped Qt/runtime tests by category rather than treating them
+as GUI evidence. Add a focused generation test only if the chosen example path
+or live changes introduce a new unresolved concern.
+
+**V2 — source notebooks.** For each used notebook (`SimulationManager_LinModel`,
+`Hybrid_studyAPI`, `external_openmodelica_fmu_control_tutorial`,
+`external_fmu_workflow_dataset_metrics_tutorial`, and the E4 companion if cited
+as an executable reader route), run:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py <exact-notebook.ipynb> --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py <exact-notebook.ipynb>
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py jupyter
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py <exact-notebook.ipynb> --clear-first --no-inplace --timeout 600 --command-timeout 3600
+```
+
+`--no-inplace` is supported and preserves tutorial source files; output defaults
+to `notes/agent-runs/.../<stem>_executed.ipynb`. Inspect that saved output too.
+Use Modelica/FMU preflight before external notebooks. Optional cells may catch
+exceptions or fall back synthetically: notebook exit 0 is not proof that those
+real-runtime cells succeeded. Record which route actually ran. If only a source
+fragment is used, distinguish excerpt validation from a full tutorial run.
+
+**V3 — book excerpts and Standard fixture.** Run the short saved E1/E3 fixtures
+and a Standard fixture validation/execution script through:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --review-after 300 --hard-timeout 600 --label p7_book_example -- python <absolute-book-owned-example.py>
+```
+
+The Standard script uses `core.scenarios.experiment_specs.run_experiment_spec_file`
+on the exact saved fixture and checks success, expected cases/dataset/metric
+identities and source provenance. The E1 notebook fixture must also execute
+top-to-bottom: `run_notebook.py` restricts paths to the repository, so stage an
+exact-byte validation copy under Pyx `notes/agent-runs/<date>/p7/`, verify its
+source hash, run the canonical notebook wrapper with `--no-inplace`, then retain
+the executed derivative/provenance under the book-owned evidence. Do not change
+the wrapper or treat the external `book/` symlink as an escape from its path rule.
+Use the same approach for any new external book-owned notebook. These are
+validation copies, not alternate manuscript authorities or module import hacks.
+
+**V4 — external evidence:**
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py modelica fmu
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode fake-first
+conda run --no-capture-output -n om_env python tools/agent/run_external_tutorials.py --mode real-runtime --only external_fmu_ryu2022_real_demo --only external_om_bicmpk_real_demo --only external_fmu_roundtrip_demo
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --review-after 300 --hard-timeout 3600 --label p7_direct_om -- python experiments/tutorial/direct_om_bicmpk_dose_override_demo.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_direct_om_bicmpk_real_smoke.py
+```
+
+The selected helper runs cover related declarative/roundtrip routes, not the
+entire E3/E4 direct-Python claim: V3's pinned FMU script and the direct OM demo
+provide that evidence. The Direct OM demo is not in the helper's current list.
+Inspect summaries and `RESULT=PASSED/SKIPPED`, `RUNTIME_EVIDENCE_STATUS`, requested
+versus fallback variables, FMU hash and runtime versions. A passing smoke test
+that allowed a skip is still skipped scientific evidence. If only FMU capability
+is available, use a separate `preflight_runtime.py fmu` for independent FMU
+work and mark OM blocked/skipped. No real-result figure is accepted without its
+real-runtime evidence; a static optional route must be labelled as such.
+
+**V5 — figures.** For each approved-plan request, from Pyx:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/pyxcybsim_book_figures.py prepare --request <absolute-request.json> --book-root <physical-book-root> --pyx-root .
+conda run --no-capture-output -n om_env python tools/agent/pyxcybsim_book_figures.py build --request <absolute-request.json> --book-root <physical-book-root> --pyx-root .
+conda run --no-capture-output -n om_env python tools/agent/pyxcybsim_book_figures.py verify --request <absolute-request.json> --book-root <physical-book-root> --pyx-root .
+```
+
+Capture occurs between prepare and build; record observed provenance before
+build. Repeat build to demonstrate deterministic bytes, obtain explicit author
+review, then verify PASS/CURRENT/AUTHOR_APPROVED before use. F1 reuse needs
+verify, not regeneration/acquisition of the approved pilot. Check each actual
+LaTeX path/label/width and compiled page, not just the request target.
+
+**V6 — build and visual acceptance.** From physical book root:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
+```
+
+Use monitored execution and retain native transcript/PDF/log evidence outside
+the cleanable output before the release attempt. Configure only documented
+process-local tool overrides if needed; install nothing and do not weaken the
+builder. Visually inspect every new/changed chapter page plus affected contents,
+cross-references and adjacent floats from the compiled PDF at publication size.
+Record pages, clipping/overflow, code/table legibility, figure captions and
+image readability. No current PDF QA is claimed by this source-only plan.
+
+**Execution sequence and gates:**
+
+1. Receive explicit author approval of this plan; recheck live heads/diffs.
+2. Freeze chapter outline, selected excerpt sources and source/action ledger;
+   create only necessary book-owned fixtures; run V0–V4 as applicable. Stop
+   dependent work on a defect, preserving independent documentation progress.
+3. Draft the two chapters and their concise action/API mapping; remove the
+   obsolete “GUI not yet available” skeleton text. Run a development build to
+   settle layout before preparing final figure requests.
+4. Reuse F1 if current; acquire F2–F5 individually under V5. Request image
+   decisions only after concrete technical validation and visual inspection.
+5. Integrate approved images; run V0, V5, V6 and inspect rendered pages. No
+   duplicate tests unless edits/failures create a new concern.
+6. Record Phase 7 acceptance, exact evidence and any later-phase release
+   blockers; write the full next Phase 8 prompt in this roadmap; STOP.
+
+Phase 7 is acceptable when its chapters, examples and included figures meet
+their scoped contracts and the development build/visual QA pass. The release
+attempt must be reported truthfully. The known simulation-engines placeholder
+can keep global release not ready pending Phase 8. Any new Phase 7 placeholder,
+unapproved image, failed included example or unresolved reference is a Phase 7
+failure and cannot be deferred as an unrelated release problem.
+
+### P7.7 Risks, Conflicts and Explicit Exclusions
+
+- **Scope/duplication:** operational instructions and five concise examples only;
+  technical chapters retain derivations, grammar and runtime contracts. Phase 8
+  owns systematic result enrichment; Phases 9/10 wait for code-readiness signals.
+- **Invented GUI:** visible disabled menu items, historical builder ambitions
+  and callable backend services do not prove a GUI path. No project picker,
+  generic OMEdit launch or external Execute walkthrough is invented.
+- **API status:** prefer verified facade exports where available; name specialized
+  imports and exclude private helpers. Advanced is not synonymous with every
+  lower-level API being stable or re-exported.
+- **Two-route balance:** Standard is the guided default, not mandatory DSL use;
+  Advanced adds explicit Python access without making Standard expose every
+  low-level layer. “Declarative Study API” means Python objects, not necessarily
+  an `.experimentspec` file.
+- **Runtime evidence:** notebook catch-and-fallback cells and smoke tests can
+  return success with skipped real execution. Separate static, fake-first,
+  skipped and real-runtime evidence. Do not infer units from variable names or
+  transplant the control tutorial's hour label onto an unverified FMU clock.
+- **Deferred manuscript mismatch:** the current Metrics chapter imports
+  `core.models_py.straubeLTI`, which is absent at this head; the live hand-written
+  model is `models.models_py.straubeLTI`. Record this concrete import audit item
+  for Phase 9 rather than copying it into Phase 7 or editing Chapter 8 now.
+- **Distribution:** no Jupyter in D1/D2, no mandatory Conda for packaged users,
+  no `tools/agent` in their payload, no bundled OM toolchain/R runtime; generation
+  is shipped. Do not confuse direct notebook capability on the developer route
+  with packaged notebook execution. Keep project outputs outside installation.
+- **Capture authority:** no screenshot production in this task. P7R approval
+  covers only its exact current image; future captures need their own decisions.
+  No alteration of genuine RAWs or false acquisition/runtime metadata.
+- **Sources/build:** generated modules/scaffolds/outputs are read-only sources;
+  no handwritten manifest repair, FMU mutation or scientific/runtime change.
+  Physical book README/build supersede the older local prompt's raw-MiKTeX
+  suggestions. No local prompt rewrite or pointer change in another document is
+  needed. The final v1 gate remains Phase 12, not Phase 7.
+- **Figure-source ambiguity:** Figure 1.1 has SVG and standalone TikZ candidates;
+  neither is assumed to be the current PNG's generator without checking. This
+  is Phase 11 work, along with the other three known figure defects and a full
+  compiled-PDF review.
+- **Preface:** deferred, non-blocking, no visible empty slot; later frontmatter.
+
+### P7.8 Planning Validation and Stop Record
+
+Stage A passed `git diff --check` and
+`conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`
+(exit 0) before the detailed plan was added. Read-only canonical
+`inspect_notebook.py <path> --errors --large-outputs` returned exit 0 for all
+four selected source notebooks E1, E2, E3 and E5: no saved error cells or large
+outputs. E2 currently has zero saved output bytes, which is not execution proof.
+No tutorial, simulation, external runtime, GUI, figure production or LaTeX build
+was executed; closed readiness work was not repeated.
+
+Final static closeout: `git diff --check` in both repositories and the canonical
+lifecycle check passed (exit 0). A PowerShell comparison against `git show HEAD`
+confirmed unchanged completed Phase 1–6 definitions/execution records and
+historical Phase 1–6 prompts, and exactly one definition of each Phase 7–12.
+The inspected physical book remained clean. Static validation transcript:
+`notes/agent-runs/2026-09-25/book_roadmap_phase7_plan_static.log` (operational
+evidence only). Notebook-inspection output summaries are recorded above; those
+commands produce no separate log by default.
+
+Only `doc/docsource_extension_external_layer.md` is edited. The physical book
+repository remains unchanged. Current instructions/prompts, roadmap and figure
+contract, GUI operational/architecture records, packaged help/actions/services/
+tests, public/specialized API surfaces, tutorial sources, book chapters/build
+and existing figure evidence were inspected as identified above. Validation is
+static planning evidence, not implementation or fresh publication acceptance.
+
+**STOP — await explicit author approval of this Phase 7 plan in a later message.**
+No chapter or screenshot campaign may start from this planning record alone.
+
+## Phase 7 Execution Record — 2026-09-25
+
+**Authority:** explicit author approval of P7.1–P7.8 and the additional external
+execution-handoff clarification. `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+No new planning phase, P7R campaign or completed phase was reopened.
+
+**Heads fetched and inspected:** PyxCybSim/origin main
+`22829f07df99ccfe8f2094874f306d8d59498332`; simulation_books/origin main
+`5fd86c2fddc3b9d1718a237fa0057d426f84c815`. The existing local roadmap plan
+was preserved. Physical book authority:
+`C:/DESARROLLOYDATOS/Areas/PublicacionesYCharlas/Libros/Simulation/pyxcybsim`.
+
+**Delivered text:** the early User Guide now provides seven practical sections:
+reader routes; environment/project/orientation; Standard specifications and
+internal execution; inspection/persistence; a complete native Python example;
+external preparation/execution; diagnostics/continuation. The Workbench chapter
+has nine sections covering its role and state/ownership distinctions, project
+and modes, Standard actions, E1–E5, scripts/notebooks, Monitor, external runtime
+handoff, reproducible actions and diagnostics, and unavailable controls.
+
+**Examples:** E1 Straube LTI nominal `SimSpec -> SimulationManager -> SimResult`;
+E2 the existing hybrid Study API's cohort/regimen/arms and serial runner;
+E3 the explicitly selected Ryu2022 FMU with FMPy and external adapter;
+E4 the explicit guarded biCmpPK Direct OM case/batch route;
+E5 a labelled synthetic outcome through identity/unit-aware long/wide bridge
+and generic trapezoidal metric (3.75 nmol h). Specialized modules are named;
+neither DSL is presented as mandatory and `core.api` is not a universal facade.
+
+**Live reconciliation:** external GUI Bind/Lower performs binding checks then
+reaches an internal lowering function that refuses external declarations.
+Execute Experiment also intentionally blocks external runs. Generate Runner
+creates the external scaffold; Generate Notebook's normal GUI call uses its
+default template and does not inject an external backend. Both chapters explain
+the supported next step: generate the separate `*_real_demo.py` through the
+shipped real-driver API/developer wrapper, execute it with the appropriate Python
+and backend outside the GUI execution service, inspect its report and explicit
+datasets/exports. An `external-real` notebook is a separately requested generation
+mode. The scaffold's `prepare()`/`lower()` and explicit injected-runner route,
+direct Advanced APIs, D1/D2 absence of Jupyter/OpenModelica and runtime versus
+preflight distinction are all preserved.
+
+**Figures:** F1 remains PASS / CURRENT / AUTHOR_APPROVED, fingerprint
+`e22b249dd212af5ccdcc569a94667fa2a2400363e558664170e2626d0b7b903d`;
+integrated unchanged at its approved User Guide target and 154-mm width.
+F2–F5 have book-owned requests, prepared sheets and fixture dependencies. F2's
+genuine native RAW was acquired at 1536x864; technical build exited 2 because
+the contract requires at least 1819x900 at the requested width. The immutable
+RAW and observed provenance are retained, with no publication derivative or
+approval. F3–F5 remain prepared, not acquired. No unapproved images were inserted.
+The author was asked about native-resolution/manual capture. A later read-only
+display check reports 1920x1080 on the remote adapter (2560x1440 on the NVIDIA
+adapter), while the acquisition API still supplies 1536x864. Changing display
+resolution alone is therefore not an established remedy; use a compliant native
+capture route. Acquisition resolution is not a P7R regression.
+
+**Validation:** V0 source checks and Python syntax/label checks pass. V1 focused
+GUI tests: 46 passed, 2 deselected; external contracts: 67 passed; generation
+handoff: 17 passed (all command exits 0). E1/E2/E3/E5 and the Standard saved-source
+fixture pass, including source provenance checks; E1/E2 saved notebook excerpts
+pass. Full Study and two external tutorial notebooks exit 0; the full LTI
+notebook exits 1 in a later, excluded state-jump units conversion. The native
+book excerpt passes independently. Fake-first helper: 2 passed, exit 0. Selected
+real helper: 2 FMU passes and 1 Direct OM failure, helper exit 1. Direct OM demo
+exits 0 with SKIPPED, because the installed package lacks the selected class;
+its smoke test passes the guarded-skip contract, not a real simulation. The
+external control notebook uses a synthetic Direct OM fallback and skips FMU
+generation; its existing-FMU cells run. These limits are explicit in the text.
+
+**Build/QA:** canonical development build exits 0; target chapters, affected
+contents and adjacent pages visually reviewed from the PDF. Canonical release
+attempt exits 1 at `chapters/04_simulation_engines.tex:895`, the Phase 8
+linear-batch placeholder. No builder or scientific/runtime source was changed.
+The physical book report `figures/reports/p7-execution-report.md` and
+`figures/reports/p7-qa/validation-ledger.json` retain exact commands, exits,
+log hashes, PDF evidence, source and capture limitations.
+
+**Initial checkpoint acceptance: PENDING, not PASS (superseded below).** Text/examples and development-build work are
+delivered. The original acquisition gap is resolved by the continuation below;
+F2–F5 image-specific author review and final integration remain.
+Whole-book release is independently NOT READY. No Phase 8
+work, Metrics/LLM completion, whole-book repair or Preface work was performed.
+
+### Phase 7 TeamViewer Capture Continuation — 2026-09-25
+
+Resumed the existing dirty workspace without restarting Phase 7. Both HEADs and
+local origin/main refs remain the execution-record values above. The book-owned
+`figures/reports/p7-teamviewer-review/workspace-before.json` records the complete
+modified/untracked inventory and preserved chapter/rejected-RAW hashes. Existing
+work and diffs were inspected before new capture work. No commit or push occurred.
+
+Fresh probe in the TeamViewer session found primary DISPLAY1 2560×1440 and
+secondary DISPLAY2 1920×1080 at Windows 100% scaling. The primary monitor supplied
+genuine 1894×1084 native window captures, with process-local Qt rendering at 1.5
+scale for legibility, clear of the remote-session overlay. No screenshot pixels
+were upscaled, cropped, composed, annotated or reconstructed. F2's new identity
+is `standard-internal-results-r2`; its earlier rejected RAW/provenance remain
+unchanged. F3–F5 used their existing prepared requests and fixtures. All four
+derivatives provide 312.387 effective DPI at the requested 154 mm width.
+
+F2 shows actual four-case internal results before Save Artifacts. F3 shows the
+user-owned native E1 notebook and fresh successful GUI Run All output with idle
+`om_env` kernel, `SimResult (301, 4)` and day/milligram units. The complete cell
+does not fit simultaneously in the native editor: visible imports/model call
+and actual output supplement the full User Guide listing. F4 preserves the
+generated notebook read-only, with Save disabled and Detach visible; it was not
+edited, executed or detached. F5 shows the settled availability probe: actual
+OpenModelica, FMPy, R/rpy2 and PKNCA Available statuses. This is no evidence of
+real E4 execution; the selected missing-class skip remains truthful.
+
+F2-r2 prepare, each initial/repeat build and each verify exited 0. Repeat output
+hashes are identical; F2–F5 are **PASS / CURRENT / author_review_required**.
+F1 read-only verify exited 0, still **PASS / CURRENT / AUTHOR_APPROVED** at its
+unchanged fingerprint. The new canonical physical-book `build.ps1 -Clean` exited
+0, 350 pages with references/citations resolved. Both chapter sources retain
+their continuation-baseline hashes. No runtime/API changes or unrelated tests
+were needed. The 130 previously passing focused tests remain the applicable
+contract evidence; readiness and D1/D2 campaigns were not repeated. A new release
+attempt is deferred until after image approval; the known Chapter 4 Phase 8
+placeholder remains the recorded global blocker.
+
+Publication-width proofs plus unchanged compiled context are in
+`figures/reports/p7-teamviewer-review/author-review.pdf`; the complete canonical
+PDF, rendered chapter pages, logs, fingerprints and detailed limitations are
+beside it. This is a clearly marked review artifact, not manuscript integration.
+Review found the main controls/outcomes discernible, with small secondary GUI
+text, some clipped source-action labels and limited notebook cell viewport.
+Author judgment on readability and necessity remains mandatory. Existing short
+closing-page and listing-frame continuation refinements await final pagination.
+The E4 wording already distinguishes implemented route/static evidence from
+skipped real execution. The validated E1 excerpt remains independent of the
+later excluded full-tutorial exercise failure, a separate maintenance item.
+
+**Historical review checkpoint — subsequently closed below.** At this checkpoint,
+F2–F5 had no author approval records and
+are not integrated into the authoritative chapters. After explicit later
+approval, bind decisions to the exact fingerprints, verify, integrate accepted
+figures, build and perform final PDF QA/release attempt, and determine Phase 7
+acceptance. Commit/push only after all Phase 7 acceptance conditions are met.
+Do not execute Phase 8.
+
+### Phase 7 Final Closeout — 2026-09-25
+
+**Acceptance: PASS / COMPLETE. Whole-book release: NOT READY.** The author
+explicitly approved F2, F3, F4 and F5 in their current reviewed form and
+authorized final validation, roadmap update, commit and push. This closes the
+separate figure-approval gate; it does not authorize Phase 8.
+
+Both repositories were fetched and their dirty work inspected and preserved.
+The live baseline remained PyxCybSim
+`22829f07df99ccfe8f2094874f306d8d59498332` and simulation_books
+`5fd86c2fddc3b9d1718a237fa0057d426f84c815`. No product source, API, scientific
+semantics, runtime, build gate or immutable capture was changed. Only the two
+target chapters, physical book figure/evidence tree, canonical development PDF
+and this roadmap changed across Phase 7. The existing figure evidence Git
+attributes additionally preserve archived log bytes on checkout.
+
+The User Guide now covers reader routes, environments/project selection,
+Standard model/specification execution, results and explicit persistence,
+complete native E1 Python, external preparation/handoff and diagnostics.
+The Workbench chapter covers layer/state boundaries, configuration and modes,
+Standard workflows, E1–E5, scripts/notebooks, generated/detached ownership,
+Monitor and exports, runtime preparation/handoff, reproducible commands and
+unavailable controls. Chapter 10 retains external runtime ownership; Chapter 11
+retains the DSL reference. Source chapter names and compiled chapter numbers
+are distinct: the User Guide is printed Chapter 2; Workbench is Chapter 14.
+
+External GUI execution remains intentionally blocked. Both chapters describe
+the external scaffold, separate real driver, default versus external-real
+notebooks, explicit backend outside the GUI execution service, and the direct
+Advanced APIs. Neither an unchanged scaffold/default notebook nor runtime
+preflight is represented as a real simulation. D1/D2 and OpenModelica/Jupyter
+boundaries remain explicit. E4 has implemented/static API evidence but no
+successful real biCmpPK execution in this campaign; the missing-class failure
+and guarded skip remain recorded. E1's book-used excerpt passed independently
+of a later, excluded full-LTI exercise failure, retained as maintenance work.
+
+F1 was verified unchanged. F2-r2 and F3–F5 approvals bind to the exact reviewed
+content fingerprints. All five verify **PASS / CURRENT / AUTHOR_APPROVED**,
+and all are included at 154 mm. F2–F5 retain native 1894×1084 pixels (312.387 DPI);
+the rejected 1536×864 F2 acquisition is preserved as historical evidence.
+Final printed figure/page pairs: F1 2.1/9; F2 2.2/11; F3 14.1/323;
+F4 14.2/327; F5 14.3/328. The separate integration audit records actual LaTeX
+inclusion; v1 manifests' hardcoded `NOT_INTEGRATED_PILOT` field was not edited.
+
+Validation retained the existing 130 passing focused tests and saved example/
+notebook evidence; no unchanged runtime or readiness campaigns were repeated.
+Fresh figure verification and book integration audit exited 0; lifecycle,
+working-tree whitespace and staged authored-text checks passed. Unrestricted
+staged whitespace checks exit 2 on preserved evidence CRLF and raw logs' trailing
+spaces; those diagnostics are retained, without reformatting immutable evidence
+or disabling whitespace rules. Canonical final `build.ps1 -Clean` exited 0:
+352 pages, resolved references/citations. Compiled chapter/adjacent pages and
+all five figures were visually reviewed at publication width. Two local
+pagination fixes keep the short study listing and external handoff block
+together; longer listings remain readable across normal page breaks.
+Canonical `build.ps1 -Clean -Release` exited 1 solely at
+`chapters/04_simulation_engines.tex:895`, the known Phase 8 linear-batch
+placeholder. It was not repaired and the release gate was not weakened.
+
+Exact commands, exits, approval records, integration results, final PDF and
+rendered pages are in physical
+`simulation_books/pyxcybsim/figures/reports/p7-closeout/README.md` and its sibling
+evidence. The original execution and TeamViewer review reports remain historical
+checkpoints with links to this final state. Minor secondary GUI text and finite
+editor viewports are the approved capture limitations, not claims that complete
+listings fit in a screenshot. Whole-book layout/figure refinement remains later
+work. The full next-phase prompt follows; **STOP before Phase 8**.
+
+Book publication commit: `06ddb23766a69c0a82cb3de752e65262ffc6a486`
+(`Complete Phase 7 User Guide and Workbench with approved figures`). The
+PyxCybSim closeout commit contains this roadmap and the book publication
+pointer; final remote-head verification is reported with both commit IDs.
+
+## Ready-to-Use Prompt for Phase 8 — Held for Later Author Authorization
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Read live AGENTS.md, .github/copilot-instructions.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+.github/prompts/latex-operational-local.prompt.md,
+doc/docsource_extension_external_layer.md and the physical
+simulation_books/pyxcybsim/README.md and build.ps1. Use relevant scientific
+flow prompts for the examples selected. Use live repositories, not bundles.
+
+Gate: execute Phase 8 only after Phase 7 acceptance is recorded and the author
+explicitly authorizes Phase 8 in a later instruction. If either is absent,
+STOP before edits. This saved prompt is not authorization. Do not repeat P7R
+or completed phases. Reconcile current heads/diffs and preserve user changes.
+
+Implement Phase 8 — Tutorial Outputs, Scientific Plots and Tables only.
+Inventory relevant chapter-associated tutorials and their executable/saved
+outputs. For each, record: example, source/API, evidence status, explanatory
+question, chosen representation (plot/table/compact text/none), regeneration
+command/environment, provenance, target chapter and validation result.
+Do not require a plot per chapter/example. Prioritize explanatory value.
+
+Consider SimulationManager LTI/nonlinear/hybrid trajectories, subject/population
+trajectories, Study comparisons, FMU/Direct OM outputs, datasets/results and
+multiprocessing/backend performance. Inspect current saved source before
+execution. Reconcile the Phase 7 full-LTI state-jump failure and unavailable
+biCmpPK class before using those results; do not label skips/fallbacks as real
+simulation. Stop dependent work on a scientific/runtime defect and preserve
+independent documentation progress. Product/runtime fixes require their own scope.
+
+Resolve the reader-facing linear-batch pendingfigure in physical
+chapters/04_simulation_engines.tex (verify its current location). Choose the
+representation that best explains validated results. For performance, consider
+a table of elapsed time, throughput and speedup; retain workload, environment,
+backend/worker count, measurement method and provenance. Never universalize
+machine-specific measurements. Avoid speculative Metrics/LLM APIs.
+
+Use canonical editable sources/generators. Save reproducible figure/table
+sources and evidence in the physical book tree. Explain results in prose,
+caption units/identity/conditions, cross-reference deeper contracts and inspect
+publication-size output. Any new Workbench screenshots still require the full
+figure-operations contract, including native RAW and explicit author approval.
+Do not patch derived assets when editable sources exist.
+
+Validate selected saved examples/notebooks through tools/agent wrappers in
+om_env; distinguish static, fake-first, skipped and real-runtime evidence.
+Run focused checks only. From the physical book directory run:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
+Perform compiled-PDF visual QA on changed/adjacent pages, tables and figures.
+Do not weaken build gates or silently fix out-of-scope chapters.
+
+Report both repository heads, inspected/changed files, output decisions,
+regeneration/evidence, exact commands/exits/logs, development/release and visual
+results, remaining blockers and Phase 8 acceptance. Update this roadmap and
+STOP. Do not start Phase 9: it requires future author confirmation that metrics
+code is ready, as well as phase authorization. Preface remains deferred.
+```
 
 ## Roadmap Execution Handoff
 
@@ -3271,8 +4315,11 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Next implementation phase prompt:
 
-Use the prompt in `Ready-to-Use Prompt for Phase 7 (Ready; Not Started)` on a
-separate author execution request. P7R does not itself authorize chapter writing.
+Phase 7 is PASS / COMPLETE. Use `Ready-to-Use Prompt for Phase 8 — Held for
+Later Author Authorization` only after a later explicit author instruction.
+The closeout authorization does not authorize Phase 8. The remaining
+sequence is 8 -> 9 -> 10 -> 11 -> 12, with author code-readiness gates at
+9 and 10, and the Preface deferred/non-blocking.
 
 This planning prompt and this roadmap document must not implement runtime behavior by themselves.
 
@@ -3335,10 +4382,16 @@ P7R-A — PASS — AUTHOR APPROVED (genuine pilot and figure-production contract
 P7R-B — PASS (canonical simulation_books/pyxcybsim/build.ps1 contract).
 P7R-C — PASS (roadmap/prompt synchronization; no chapter writing).
 PHASE 7 READINESS CLOSURE — PASS.
-Phase 7 — READY; not started.
-BOOK PHASE 7 — READY TO EXECUTE, on separate author instruction.
-Current manuscript release readiness remains subject to the canonical release
-build and editorial gates; it is distinct from readiness to begin Phase 7.
+Phase 7 — PASS / COMPLETE; chapters, examples and approved figures integrated.
+BOOK PHASE 7 — F1–F5 PASS / CURRENT / AUTHOR_APPROVED; final development build PASS.
+Phase 8 — Tutorial Outputs, Scientific Plots and Tables: PLANNED — NOT STARTED.
+Phase 9 — Metrics Chapter v1 Completion: PLANNED; author code-readiness gate.
+Phase 10 — LLM-Assisted Workflows v1 Completion: PLANNED; author code-readiness gate.
+Phase 11 — Whole-Book Editorial and Visual Review: PLANNED — NOT STARTED.
+Phase 12 — Version 1 Release Closure: PLANNED — NOT STARTED.
+Preface — DEFERRED; non-blocking for v1; no visible placeholder.
+Whole-book release — NOT READY: canonical release attempt blocked by the known
+Phase 8 Chapter 4 linear-batch placeholder; later editorial gates remain.
 ```
 
 Completed phases:
@@ -3351,14 +4404,16 @@ Phase 4: Update Chapter 11 for External `.experimentspec`
 Phase 4b: Chapter 10 Editorial Deepening and Wrapper Guidance
 Phase 5: Cross-Chapter Polish and Future GUI Hook
 Phase 6: Optional Helper Tooling
+Phase 7: User Guide and Workbench Chapters After GUI
 ```
 
 Next phase:
 
 ```text
-Phase 7: User Guide and Workbench Chapters After GUI
-READY — no remaining P7R blockers; separate user authorization is required
-to begin. Phase 7 has not started.
+Phase 8: Tutorial Outputs, Scientific Plots and Tables
+PLANNED — NOT STARTED; awaiting later explicit author authorization.
+Phase 7 is complete. Do not repeat its captures or validations without cause.
+Do not start Phase 8 automatically. Use the full saved Phase 8 prompt above.
 ```
 
 Files modified to create this roadmap:

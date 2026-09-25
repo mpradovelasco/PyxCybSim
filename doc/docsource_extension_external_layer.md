@@ -2,7 +2,12 @@
 
 ## Purpose
 
-This document records the planned roadmap for extending the PyxCybSim LaTeX book under `book/`.
+This document records the planned roadmap for extending the PyxCybSim LaTeX book.
+The authoritative source is `mpradovelasco/simulation_books/pyxcybsim/`;
+`book/` paths in this roadmap denote the local link to that physical book tree.
+PyxCybSim owns orchestration and readiness; the book repository owns manuscript,
+figures, acquisition evidence and `build.ps1`. Verify both live repositories
+before execution; a copied or junctioned tree is not an independent authority.
 
 The main documentation target is the new external model layer: OpenModelica direct execution, FMU execution, explicit wrappers for CybSim/OpenModelica models, external datasets, metrics, exports, and the current external `.experimentspec` route.
 
@@ -61,7 +66,11 @@ pkmTextListing
 
 No preamble change is expected unless implementation later proves that an existing style is insufficient.
 
-The local LaTeX route is direct MiKTeX CLI. The book uses `minted`, so full compilation requires `-shell-escape`. `latexmk` is not selected on this machine because Perl is unavailable.
+The canonical LaTeX interface is now the physical book's `build.ps1`: development
+uses `-Clean`; final editorial acceptance uses `-Clean -Release`. It owns the
+no-install pdfLaTeX/Biber sequence and shell escape for `minted`. Older direct
+MiKTeX commands retained in completed-phase records are historical evidence,
+not an independent Phase 7 acceptance route. See the P7R closure below.
 
 ## Target Capability
 
@@ -2103,12 +2112,22 @@ book/chapters/02_software_architecture.tex
 book/main.tex
 ```
 
-Likely future assets:
+Book-owned figure assets and acquisition evidence:
 
 ```text
-book/figures/workbench_*.png
-book/figures/user_guide_*.png
+book/figures/campaigns/
+book/figures/manual-input/
+book/figures/generated/
+book/figures/provenance/
+book/figures/manifests/
+book/figures/reviews/
 ```
+
+Use `doc/pyxcybsim_book_figure_operations.md` for real captures, exact state,
+book-owned fixtures/capture sheets, immutable RAWs, deterministic derivatives,
+freshness/technical validation and explicit author approval. The approved P7R
+pilot proves the route; each additional figure requires its own current evidence
+and author decision. No screenshots may be fabricated or reconstructed.
 
 Implementation tasks:
 
@@ -2124,12 +2143,17 @@ Implementation tasks:
 - keep scientific semantics in the existing PyxCybSim layers rather than in the
   GUI narrative.
 
-Validation commands:
+Validation commands from physical `simulation_books/pyxcybsim/`:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
-& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
 ```
+
+The first command validates development; the second is the final editorial
+release gate. Also verify figure hashes, freshness, approval and rendered
+LaTeX path/label/width through the figure contract. Report an out-of-scope
+manuscript release blocker rather than silently expanding Phase 7's editable set.
 
 Acceptance criteria:
 
@@ -2150,7 +2174,9 @@ No GUI implementation in this documentation phase.
 
 Dependencies:
 
-Future GUI/workbench implementation and stable screenshots/examples.
+Implemented GUI/workbench behavior and stable screenshots/examples. The P7R
+closure below discharges the screenshot-production and unified-build readiness
+gates; the chapter-writing scope above remains unchanged.
 
 ## Roadmap Maintenance Update: Phase 4b Insertion and New Chapter Slots
 
@@ -2401,6 +2427,104 @@ No tests, notebooks, external-runtime campaign, screenshots or LaTeX build
 were run in this documentation-only phase.
 ```
 
+## Roadmap Maintenance Update: Phase 7 Readiness Closure (P7R)
+
+Date: 2026-09-25.
+
+**PHASE 7 READINESS CLOSURE — PASS**
+
+**BOOK PHASE 7 — READY TO EXECUTE**
+
+This separate coordination phase closes the two book-production gates retained
+by Operational Readiness Phase 6. It does not reopen Operational Readiness and
+does not execute book Phase 7. The dated deferred states above are historical.
+
+Authority and baseline:
+
+- PyxCybSim owns actual Workbench/D1/D2 behavior, operational contracts and
+  this readiness state. P7R implementation started at
+  `27bbf24deaec63a8aef57e4978b427d34010fe00`; the approval/P7R-C continuation
+  started at `236700b020d762fc1fe030780faf474bee697747`.
+- Physical `mpradovelasco/simulation_books/pyxcybsim/` owns manuscript,
+  figures, capture evidence and `build.ps1`. P7R started at
+  `2ed1c9b17e0c035fc370b92679c8c894e4b9bbe9`; P7R-C started at
+  `1af6dd324aed1ff1f687431fa32eb00127492c7f`. Both continuation baselines
+  were clean and verified equal to live `origin/main` before editing.
+- CybSim `workingMPV` at `4955da55448b6703d80d4014e7b0afa7ff4ee936` was
+  read-only precedent; its Modelica semantics and figure contract are unchanged.
+
+Gate disposition:
+
+- **P7R-A — PASS — AUTHOR APPROVED.**
+  `doc/pyxcybsim_book_figure_operations.md` defines the Workbench-specific
+  contract: figure intent, exact application state, genuine immutable RAW,
+  structured provenance, deterministic publication derivative, technical
+  validation, then separately bound author approval. Actual Computer Use
+  probing succeeded; author-manual capture remains a first-class alternative.
+  The book-owned `p7r-workbench-pilot / workbench-model-validation` captures
+  Workbench 1.2.0 in Standard mode from developer source
+  `27bbf24deaec63a8aef57e4978b427d34010fe00`. It shows saved model source,
+  successful model validation and empty Monitor, not simulation results.
+  Native RAW and PNG derivative are 1920 by 1080, with identical decoded
+  pixels and 316.6753 DPI at the 154-mm intended book width.
+  RAW SHA-256: `19a3832c07da1d0788d4d5f8e9e81ee1b7064fa4af4273b49e83046f14e84a11`.
+  Output SHA-256: `70d93d9b228f744e51f3d0f7710482cc63fc35f806014a129ca8c4be76d0460d`.
+  On 2026-09-25 the author explicitly approved both the pilot and contract.
+  Book `figures/reviews/p7r-workbench-pilot__workbench-model-validation.json`
+  binds AUTHOR_APPROVED to manifest fingerprint
+  `e22b249dd212af5ccdcc569a94667fa2a2400363e558664170e2626d0b7b903d`.
+  Canonical verify returned PASS / CURRENT / AUTHOR_APPROVED, exit 0.
+  RAW, derivative, provenance and generated manifest were not changed to
+  record approval. Integration into a chapter remains Phase 7 work; future
+  figures are not approved by this pilot decision.
+- **P7R-B — PASS, preserved.** The sole canonical book build interface is
+  physical `simulation_books/pyxcybsim/build.ps1`. Development uses
+  `build.ps1 -Clean`; final editorial acceptance uses `build.ps1 -Clean -Release`.
+  The builder owns pdfLaTeX/Biber/pdfLaTeX/pdfLaTeX, `--disable-installer`,
+  shell escape, isolated output, transcript/tool versions and unresolved
+  reference/citation blocking. P7R development validation passed (exit 0,
+  337 pages); release validation correctly stopped (exit 1) at the existing
+  `chapters/04_simulation_engines.tex:895` pending linear-batch figure.
+  **Build contract VALID; current manuscript EXPECTEDLY NOT RELEASE-READY.**
+  That existing editorial placeholder does not reopen P7R-B. No package was
+  installed and no manuscript or builder semantics were changed.
+- **P7R-C — PASS.** This roadmap's current state, Phase 7 validation route
+  and ready-to-use prompt now reference the approved screenshot contract and
+  authoritative builder. Phase 7 content scope, chapter division, scientific
+  boundaries and acceptance intent are preserved. No Phase 7 text is written.
+
+The book-owned report `figures/reports/p7r-workbench-pilot/README.md` retains
+acquisition history, exact evidence, build results and review decisions.
+Initial tooling passed 35 focused tests; independent review's capture-sheet
+binding finding was fixed before approval. Scoped Git attributes preserve
+hashed fixture/evidence bytes. P7R-C changes only roadmap/contract status and
+book-owned approval/report/fixture documentation, not code or bound captures.
+
+P7R-C validation (2026-09-25):
+
+- `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`:
+  exit 0, PASS.
+- Canonical `pyxcybsim_book_figures.py verify` with the book-owned pilot request,
+  physical book root and `--pyx-root .`: exit 0, PASS / CURRENT / AUTHOR_APPROVED,
+  with the original fingerprint above.
+- `git diff --check` and `git status --short` in both repositories: no whitespace
+  errors or unrelated changes; only the five approval/coordination documents.
+- Fresh canonical `build.ps1 -Clean`: exit 0, 337 pages. Fresh
+  `build.ps1 -Clean -Release`: expected exit 1 at the unchanged placeholder
+  above. Monitored logs in Pyx `notes/agent-runs/2026-09-25/`:
+  `p7rc_book_nonrelease_182208.log`, `p7rc_book_release_guard_182323.log`.
+  PDF/transcript/log evidence is retained in `p7rc-book-build/` beneath that
+  directory; the tracked book PDF was restored to its original bytes.
+- No code/tool/schema changed, so the prior 35 focused tests remain applicable;
+  no tests, notebooks or external-runtime campaigns were rerun for P7R-C.
+- Complete-diff adversarial self-review and a second independent read-only
+  agent review passed with no findings; independent figure verify also returned
+  PASS / CURRENT / AUTHOR_APPROVED. No bound evidence or Phase 7 content changed.
+
+There are no remaining P7R gates before Phase 7 may begin. This is readiness,
+not manuscript release acceptance. Execution requires a separate author request;
+the current task stops after P7R-C. Operational Readiness remains fully closed.
+
 ## Requested / Next Phase
 
 Requested next execution phase:
@@ -2409,14 +2533,11 @@ Requested next execution phase:
 Phase 7: User Guide and Workbench Chapters After GUI
 ```
 
-All pre-GUI phases are complete. The GUI and operational routes now exist;
-Operational Readiness Phase 6 is closed by the 2026-09-25 maintenance note
-above. The next book phase remains deferred pending the confirmed screenshot
-production route and the unified LaTeX validation / release-build contract.
-
-Phase 7 should use the prompt in `Ready-to-Use Prompt for Phase 7 (Deferred
-Until GUI Exists)` after those gates are discharged and the user authorizes
-that separate phase. Its definition and prompt remain unchanged here.
+All pre-GUI phases and Operational Readiness are complete. P7R-A, P7R-B and
+P7R-C are PASS: the author approved the validated screenshot pilot/contract,
+and the canonical build/release interface is established. **Phase 7 — READY**;
+not started. Use `Ready-to-Use Prompt for Phase 7 (Ready; Not Started)` only
+when the author separately requests execution of that phase.
 
 ## Ready-to-Use Prompt for Phase 1
 
@@ -3015,40 +3136,47 @@ Stop after Phase 6 and update doc/docsource_extension_external_layer.md with:
 - whether the roadmap can be closed or what follow-up remains.
 ```
 
-## Ready-to-Use Prompt for Phase 7 (Deferred Until GUI Exists)
+## Ready-to-Use Prompt for Phase 7 (Ready; Not Started)
 
-```text
+````text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
 Read and follow:
 - AGENTS.md
 - .github/copilot-instructions.md
 - .github/prompts/action-execute-roadmap-phases.prompt.md
 - .github/prompts/latex-operational-local.prompt.md
 - doc/docsource_extension_external_layer.md
-
-ROADMAP_EXECUTION_MODE = stop_after_each_phase
+- doc/pyxcybsim_book_figure_operations.md
+- The live simulation_books/pyxcybsim/README.md and build.ps1
 
 Task:
 Execute Phase 7 only from doc/docsource_extension_external_layer.md:
 User Guide and Workbench Chapters After GUI.
 
 Execution gate:
-Do not execute this phase until the native Windows PyxCybSim GUI/Workbench layer
-has been implemented enough to provide stable behavior, screenshots, commands,
-validation flows, and example outputs.  If the GUI is not implemented yet, stop,
-report that all pre-GUI phases are complete, and leave the roadmap in
-waiting-for-GUI state.
+P7R-A/B/C are PASS and Book Phase 7 is READY, not started. Execute only on a
+separate author request. Re-read live repository evidence and figure freshness;
+do not treat historical waiting-for-GUI statements as the current gate.
+PyxCybSim owns product behavior, accepted D1/D2 boundaries and orchestration.
+The physical simulation_books/pyxcybsim/ tree owns manuscript, figures, evidence
+and build.ps1; resolve book/ below to that live authority, not a copied tree.
+Preserve the accepted D1/D2 behavior summarized in the Operational Readiness
+Phase 6 synchronization above; developer-only wrappers are not packaged launch
+or generation dependencies. Operational Readiness remains closed.
 
-Primary editable files after the GUI exists:
+Primary editable files:
 - book/chapters/00a_pyxcybsim_user_guide.tex
 - book/chapters/12_pyxcybsim_workbench.tex
 - book/chapters/00_introduction.tex
 - book/chapters/02_software_architecture.tex
 - book/main.tex
-- book/figures/workbench_*.png
-- book/figures/user_guide_*.png
+- Book-owned Phase 7 figure requests, fixtures, capture sheets, RAWs, generated
+  derivatives, provenance, manifests and reviews under book/figures/, following
+  doc/pyxcybsim_book_figure_operations.md
 - doc/docsource_extension_external_layer.md
 
-Read-only context after the GUI exists:
+Read-only context:
 - book/preamble.tex
 - book/macros.tex
 - book/chapters/10_modelica_integration.tex
@@ -3057,14 +3185,19 @@ Read-only context after the GUI exists:
 - tools/agent/run_tests.py
 - tools/agent/run_notebook.py
 - tools/agent/preflight_runtime.py
-- GUI/workbench source files and user-facing screenshots once they exist
-- Any official GUI usage notes, commands, or release notes added with the GUI
+- GUI/workbench source, packaged help, operational contracts and release notes
+- book/README.md and book/build.ps1
+- Book-owned P7R pilot manifest, author decision and report under book/figures/
 
 Content requirements:
 - Write the early system guide as the practical entry point for new users after
   the introduction.
-- Use real screenshots and examples from the implemented GUI/workbench.  Do not
-  invent screens, actions, menus, commands, or behavior.
+- Use real screenshots and examples from the implemented GUI/workbench under
+  doc/pyxcybsim_book_figure_operations.md. Preserve genuine RAWs and structured
+  provenance, generate deterministic derivatives, verify technical freshness,
+  and obtain explicit author approval bound to each final image. The approved
+  P7R pilot may be reused only while its evidence remains current. Do not invent
+  screens, actions, menus, commands, or behavior; never fabricate screenshots.
 - Explain basic and intermediate workflows: opening the environment, selecting
   projects, running internal simulations, inspecting datasets/metrics, using
   external OpenModelica/FMU workflows, validating tutorials, and locating
@@ -3091,14 +3224,22 @@ Explicit exclusions:
 - Do not use placeholder screenshots as if they were final behavior.
 
 Validation:
-- Run a no-install LaTeX check from `book/` using direct MiKTeX CLI with
-  `--disable-installer` and `-shell-escape`:
+- Use the live book builder from physical simulation_books/pyxcybsim/:
 
 ```powershell
-Set-Location -LiteralPath "C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim\book"
-& "C:\Users\SILEX PRO\AppData\Local\Programs\MiKTeX\miktex\bin\x64\pdflatex.exe" --disable-installer -interaction=nonstopmode -halt-on-error -shell-escape main.tex
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
 ```
 
+- Development uses the first command; final editorial acceptance requires the
+  second plus visual QA. Do not substitute an independent raw-pdflatex sequence.
+  The builder owns Biber, no-install flags, shell escape, isolated output,
+  transcripts, unresolved-reference checks and the release placeholder guard.
+  Report an existing out-of-scope manuscript release blocker; do not silently
+  broaden the editable chapter set or weaken build.ps1 to obtain a pass.
+- Run canonical figure verify for each included request through om_env and
+  tools/agent/pyxcybsim_book_figures.py; require PASS/CURRENT/AUTHOR_APPROVED.
+  Check actual LaTeX paths, labels, inclusion width and rendered legibility.
 - If screenshots or GUI-driven examples are generated by helper commands, also
   validate the corresponding command-line route or `tools/agent/` wrapper.
 - If MiKTeX requests package installation, stop and ask the user before package
@@ -3112,7 +3253,7 @@ Stop after Phase 7 and update doc/docsource_extension_external_layer.md with:
 - screenshots/examples used;
 - remaining risks;
 - whether the roadmap is complete.
-```
+````
 
 ## Roadmap Execution Handoff
 
@@ -3130,7 +3271,8 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Next implementation phase prompt:
 
-Use the prompt in `Ready-to-Use Prompt for Phase 7 (Deferred Until GUI Exists)`.
+Use the prompt in `Ready-to-Use Prompt for Phase 7 (Ready; Not Started)` on a
+separate author execution request. P7R does not itself authorize chapter writing.
 
 This planning prompt and this roadmap document must not implement runtime behavior by themselves.
 
@@ -3149,13 +3291,17 @@ Because this document is a planning artifact, static inspection is sufficient wh
 
 When implementation begins, use the validation commands listed under each phase.
 
-For LaTeX validation, use the direct MiKTeX CLI route from `book/` and include `-shell-escape` because the book uses `minted`.
-
-For no-install LaTeX checks, add:
+For current book validation, use the authoritative builder from physical
+`simulation_books/pyxcybsim/`; `book/` is only a local link. The builder owns
+MiKTeX/Biber invocation and no-install/shell-escape flags:
 
 ```powershell
---disable-installer
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
 ```
+
+The release command is the final editorial gate. Direct MiKTeX commands in
+earlier completed-phase records are historical, not Phase 7's normative route.
 
 If MiKTeX requests package installation, stop and ask the user. Do not install packages without explicit approval.
 
@@ -3184,10 +3330,15 @@ validation/example evidence are delivered. The definitive D1/D2 campaign
 passed D1-P0, D4a, D2-P0 and D2-P1 on accepted freeze
 8b8286d002956a05f3fc7ae5750eaf80b7b53edd. Follow-ups #1-#4 are resolved and
 merged; G4 is PASS — AUTHOR APPROVED.
-The Phase 7 gate remains partially satisfied: the book's screenshot
-production route and unified LaTeX validation / release-build contract are
-still unresolved. Phase 7 remains deferred / not ready to implement, and
-has not started. Distribution acceptance does not discharge these two gates.
+The two separate book-production gates are now closed by P7R:
+P7R-A — PASS — AUTHOR APPROVED (genuine pilot and figure-production contract).
+P7R-B — PASS (canonical simulation_books/pyxcybsim/build.ps1 contract).
+P7R-C — PASS (roadmap/prompt synchronization; no chapter writing).
+PHASE 7 READINESS CLOSURE — PASS.
+Phase 7 — READY; not started.
+BOOK PHASE 7 — READY TO EXECUTE, on separate author instruction.
+Current manuscript release readiness remains subject to the canonical release
+build and editorial gates; it is distinct from readiness to begin Phase 7.
 ```
 
 Completed phases:
@@ -3206,8 +3357,8 @@ Next phase:
 
 ```text
 Phase 7: User Guide and Workbench Chapters After GUI
-Deferred pending the screenshot production route and unified LaTeX validation
-/ release-build contract; separate user authorization is required to begin.
+READY — no remaining P7R blockers; separate user authorization is required
+to begin. Phase 7 has not started.
 ```
 
 Files modified to create this roadmap:

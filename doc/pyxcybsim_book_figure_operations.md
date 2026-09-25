@@ -1,7 +1,8 @@
 # PyxCybSim Workbench book figure operations
 
-Status: implemented P7R contract; pilot author decision pending.
-Date: 2026-09-25. This document does not authorize book Phase 7.
+Status: P7R-A — PASS — AUTHOR APPROVED; P7R-B — PASS.
+Date: 2026-09-25. Book Phase 7 is READY, not started; execution requires a
+separate author instruction.
 
 ## Authority and scope
 
@@ -209,10 +210,16 @@ Operational Readiness remains closed. P7R is a separate bounded coordination
 task and does not write either Phase 7 chapter. The book-owned pilot request is
 `figures/campaigns/p7r-workbench-pilot.json`, artifact
 `workbench-model-validation`. Its report records the live build results and
-pilot provenance. P7R-B is validated; P7R-A awaits the explicit author decision.
+pilot provenance. On 2026-09-25 the author explicitly approved both this contract
+and the exact pilot. The book-owned decision at
+`figures/reviews/p7r-workbench-pilot__workbench-model-validation.json` binds
+`AUTHOR_APPROVED` to manifest fingerprint
+`e22b249dd212af5ccdcc569a94667fa2a2400363e558664170e2626d0b7b903d`.
+RAW, derivative and generated manifest remain unchanged; verification reports
+PASS / CURRENT / AUTHOR_APPROVED. This does not approve future or changed images.
 
-Only after both gates pass may `doc/docsource_extension_external_layer.md`
-record **Phase 7 — READY** and its current Phase 7 prompt adopt this screenshot
-contract and the canonical builder. Until then, its deferred state and prompt
-remain unchanged. Read the book-owned P7R report alongside that historical
-handoff; do not reopen Operational Readiness or execute Phase 7.
+Both gates are closed. P7R-C updates `doc/docsource_extension_external_layer.md`
+to **Phase 7 — READY** and its existing Phase 7 prompt references this screenshot
+contract and the canonical builder. **PHASE 7 READINESS CLOSURE — PASS**;
+**BOOK PHASE 7 — READY TO EXECUTE**. Read the book-owned P7R report for evidence.
+Operational Readiness remains closed and Phase 7 has not been executed.

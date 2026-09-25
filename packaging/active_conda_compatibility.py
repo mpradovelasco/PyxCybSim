@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import email
 import importlib.util
 import os
 import re
@@ -128,20 +129,61 @@ def c3_project_modules_are_portable() -> str:
     return "; ".join(out)
 
 
-def c4_numpy_scipy_are_portable() -> str:
+def _shipped_distribution(app_dir: Path, name: str) -> tuple[str, str]:
+    """The version of the one `name` distribution the artifact ships, from its metadata.
+
+    The expectation comes from the artifact, not from a constant here: the builder
+    vendors whatever conda-forge build the build environment holds, so a hard-coded
+    number goes stale on the first rebuild against a newer one. Exactly one metadata
+    directory is required, since two would leave the version ambiguous, and it must be
+    conda's, because PyFMI's binaries are built against the conda-forge NumPy/SciPy ABI.
+    """
+    found = sorted(app_dir.glob(f"{name}-*.dist-info"))
+    if len(found) != 1:
+        raise AssertionError(f"expected exactly one {name}-*.dist-info in {app_dir}, "
+                             f"found {len(found)}: {[p.name for p in found]}")
+    dist = found[0]
+    installer_file = dist / "INSTALLER"
+    installer = (installer_file.read_text(encoding="utf-8").strip()
+                 if installer_file.is_file() else None)
+    if installer != "conda":
+        raise AssertionError(f"{dist.name} was installed by {installer!r}, not conda: "
+                             f"PyFMI needs the conda-forge {name} build")
+    metadata_file = dist / "METADATA"
+    if not metadata_file.is_file():
+        raise AssertionError(f"{dist.name} has no METADATA")
+    metadata = email.message_from_string(metadata_file.read_text(encoding="utf-8"))
+    version = metadata.get("Version")
+    if (metadata.get("Name") or "").lower() != name or not version:
+        raise AssertionError(f"{dist.name} METADATA names {metadata.get('Name')!r} "
+                             f"version {version!r}, not {name}")
+    if dist.name != f"{name}-{version}.dist-info":
+        raise AssertionError(f"{dist.name} disagrees with its METADATA version {version}")
+    return version, dist.name
+
+
+def _require_shipped_distribution(module, app_dir: Path) -> str:
+    """The imported `module` must be the artifact's own tree, at the version it ships."""
+    name = module.__name__
+    if not getattr(module, "__file__", None):
+        raise AssertionError(f"{name} has no __file__")
+    path = Path(module.__file__).resolve()
+    if _is_environment_path(path):
+        raise AssertionError(f"{name} resolves into a Conda environment: {path}")
+    expected = (app_dir / name / "__init__.py").resolve()
+    if path != expected:
+        raise AssertionError(f"{name} was imported from {path}, not the artifact's {expected}")
+    version, dist = _shipped_distribution(app_dir, name)
+    if module.__version__ != version:
+        raise AssertionError(f"{name} reports {module.__version__}, "
+                             f"but the artifact's {dist} says {version}")
+    return f"{name} {version} (conda, {dist}) from {path}"
+
+
+def c4_numpy_scipy_are_portable(app_dir: Path = ROOT / "app") -> str:
     import numpy
     import scipy
-    detail = []
-    for module, expected in ((numpy, "2.5.3"), (scipy, "1.18.0")):
-        path = Path(module.__file__).resolve()
-        if _is_environment_path(path) or not path.is_relative_to(ROOT):
-            raise AssertionError(f"{module.__name__} resolves outside the artifact: {path}")
-        if module.__version__ != expected:
-            raise AssertionError(
-                f"{module.__name__} is {module.__version__}, expected the portable {expected}"
-            )
-        detail.append(f"{module.__name__} {module.__version__} from {path}")
-    return "; ".join(detail)
+    return "; ".join(_require_shipped_distribution(module, app_dir) for module in (numpy, scipy))
 
 
 def c5_bridges_are_portable() -> str:

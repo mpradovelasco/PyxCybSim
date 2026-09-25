@@ -6146,6 +6146,48 @@ The artifact lineage is unbroken and recorded above.
 
 **READY FOR PHASE 6.** Phase 6 was not started by this campaign.
 
+##### Follow-up (post-campaign, harness only): active-Conda check 4 reads its versions from the artifact
+
+2026-09-25. This closes the stale check-4 constant recorded in the host validation of D1 and in
+the harness-only notes above. No product file or distribution content changed, and the freeze
+is not reopened: D1 and D2 were not rebuilt, and the accepted lineage stands.
+
+**Change.** Check 4 of `packaging/active_conda_compatibility.py` no longer hard-codes NumPy
+2.5.3 and SciPy 1.18.0. The builder vendors whatever conda-forge build `om_env` holds, so any
+constant goes stale on the next rebuild; at `8b8286d` SciPy was already 1.18.1. For each of the
+two, check 4 now requires, under `<artifact>/app/`:
+- exactly one `numpy-*.dist-info` or `scipy-*.dist-info`; none fails, and so do two, because the
+  shipped version would be ambiguous;
+- `INSTALLER` = `conda`, because PyFMI's binaries are built against the conda-forge ABI;
+- `METADATA` naming the distribution, with a `Version` that matches the directory name;
+- the imported module at `<artifact>/app/<name>/__init__.py`, and never under a Conda path;
+- the runtime `__version__` equal to that metadata `Version`.
+
+The intent is unchanged: under an active Conda environment, the NumPy and SciPy that load are
+the artifact's own. The check is stricter than before. The old one accepted a module anywhere
+inside the artifact and compared it with a constant; the new one ties the module to the metadata
+the builder vendored.
+
+**Evidence.**
+- 17 new tests, `tests/test_active_conda_compatibility.py`, on artifact layouts built in a
+  temporary folder.
+  - Pass: a matching layout, at the accepted versions and at arbitrary ones. One test runs a
+    child interpreter that really imports both packages from the simulated `app/`.
+  - Fail: a module from a Conda environment, from outside the artifact, or from elsewhere
+    inside it; a `__version__` that disagrees with the metadata; missing or duplicated
+    metadata; a `pip` or missing `INSTALLER`; unusable `METADATA`.
+- The real D1 runtime, under active `om_env`, running check 4 alone. The runtime is the
+  `C:\d2s` staging extraction the D2 was built from, run with `-B` so nothing was written to it.
+  - The pre-change harness reproduces *scipy is 1.18.1, expected the portable 1.18.0*.
+  - The new harness passes: NumPy 2.5.3 and SciPy 1.18.1 from `app\`, both with conda metadata.
+- Focused run: 17 passed. Full sandbox: 2542 passed, 1 skipped
+  (`pytest_sandbox_all_testpaths_120851.log`), the freeze's 2525 plus the 17 new tests.
+- Ruff is clean on the new code. The one pre-existing `SIM112` in check 10 is untouched.
+
+**Effect on the record.** The 12-of-13 active-Conda result recorded for `8b8286d` stands as
+recorded; the full harness was not re-run. The campaign evidence keeps the harness copy that
+campaign ran. The next active-Conda run uses this version.
+
 ---
 
 ### Phase 6 — Synchronize the book-extension roadmap

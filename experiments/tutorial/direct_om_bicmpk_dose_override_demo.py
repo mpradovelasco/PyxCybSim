@@ -41,7 +41,7 @@ from core.models_mo.om_runtime import (
 from core.models_mo.om_session import OMSessionConfig, OMSessionController
 
 
-MODEL_CLASS = "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
+MODEL_CLASS = "CybSim.Test.PKmetricsOne.biCmpPK"
 DOSE_INPUT_VARIABLE = "desk.Dose.miV"
 DOSE_OVERRIDE_PARAMETER = "desk.Dose.m"
 REQUESTED_OUTPUT_VARIABLE = "central.c[chemicals.MD]"

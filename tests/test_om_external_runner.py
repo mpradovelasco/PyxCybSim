@@ -217,11 +217,11 @@ def test_bicmpk_scalar_override_demo_main_skips_without_ompython(monkeypatch, ca
     assert "TUTORIAL_PATH=scalar parameter override" in out
     assert (
         "ORIGINAL_MODELICA_CLASS="
-        "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
+        "CybSim.Test.PKmetricsOne.biCmpPK"
     ) in out
     assert (
         "SIMULATED_MODELICA_CLASS="
-        "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
+        "CybSim.Test.PKmetricsOne.biCmpPK"
     ) in out
     assert "WRAPPER_CLASS=none" in out
     assert "WRAPPER_SOURCE_PATH=none" in out

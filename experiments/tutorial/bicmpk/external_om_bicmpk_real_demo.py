@@ -22,7 +22,7 @@ except ImportError:  # pragma: no cover - used when this file is executed as a s
     import external_om_bicmpk_single_run as scaffold  # type: ignore[no-redef]
 
 
-MODEL_CLASS = "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
+MODEL_CLASS = "CybSim.Test.PKmetricsOne.biCmpPK"
 MODEL_KNOWLEDGE_ID = "cybsim.pkmetricsone.bicmpk"
 SELECTED_OM_VARIABLE = "central.c[lvchems.MD]"
 SELECTED_ALIAS = "central_MD"

@@ -132,7 +132,7 @@ VERSION: 1.1
 
 EXTERNAL_MODEL:
   backend = direct_om
-  model_class = CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK
+  model_class = CybSim.Test.PKmetricsOne.biCmpPK
   package_path = CybSim/package.mo
   library_paths = [CybSim, Modelica]
 

@@ -4,6 +4,7 @@ import builtins
 import hashlib
 import importlib
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -76,16 +77,53 @@ def test_default_catalog_registers_initial_fixture_descriptors():
     assert table.metadata["runtime_execution"] == "not performed by model knowledge"
 
 
-def test_source_hashes_match_checked_in_fixtures_when_sources_are_present():
-    if BICMPK_SOURCE_PATH.exists():
-        digest = hashlib.sha256(BICMPK_SOURCE_PATH.read_bytes()).hexdigest()
-        assert digest == BICMPK_SOURCE_SHA256
+def _assert_bicmpk_source(root: Path, *, explicitly_configured: bool = False):
+    if not root.exists() and not explicitly_configured:
+        pytest.skip(f"Optional CybSim checkout absent: {root}")
+    assert (root / "package.mo").is_file(), f"Invalid CybSim checkout: {root}"
+    source = root / BICMPK_SOURCE_PATH.relative_to("CybSim")
+    assert source.is_file(), f"CybSim model knowledge is stale: missing {source}"
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == BICMPK_SOURCE_SHA256
 
-    if COMBITIMETABLE_SMOKE_WRAPPER_SOURCE.exists():
-        digest = _canonical_repository_text_sha256(
-            COMBITIMETABLE_SMOKE_WRAPPER_SOURCE
-        )
-        assert digest == COMBITIMETABLE_SMOKE_SOURCE_SHA256
+
+def test_bicmpk_source_matches_configured_checkout():
+    from core.models_mo.config import cybsim_root
+
+    _assert_bicmpk_source(
+        cybsim_root(), explicitly_configured=bool(os.environ.get("CYBSIM_LIB"))
+    )
+
+
+def test_repository_wrapper_source_is_required():
+    root = Path(__file__).resolve().parents[1]
+    source = root / COMBITIMETABLE_SMOKE_WRAPPER_SOURCE
+    assert source.is_file(), f"Missing repository-owned wrapper: {source}"
+    assert _canonical_repository_text_sha256(source) == COMBITIMETABLE_SMOKE_SOURCE_SHA256
+
+
+def test_missing_optional_checkout_is_an_explicit_skip(tmp_path):
+    with pytest.raises(pytest.skip.Exception, match="Optional CybSim checkout absent"):
+        _assert_bicmpk_source(tmp_path / "absent")
+
+
+def test_missing_explicit_checkout_is_a_failure(tmp_path):
+    with pytest.raises(AssertionError, match="Invalid CybSim checkout"):
+        _assert_bicmpk_source(tmp_path / "absent", explicitly_configured=True)
+
+
+def test_present_checkout_with_missing_model_is_a_failure(tmp_path):
+    (tmp_path / "package.mo").write_text("package CybSim end CybSim;")
+    with pytest.raises(AssertionError, match="model knowledge is stale"):
+        _assert_bicmpk_source(tmp_path)
+
+
+def test_present_checkout_with_changed_model_is_a_failure(tmp_path):
+    (tmp_path / "package.mo").write_text("package CybSim end CybSim;")
+    source = tmp_path / BICMPK_SOURCE_PATH.relative_to("CybSim")
+    source.parent.mkdir(parents=True)
+    source.write_text("// changed external source", encoding="utf-8")
+    with pytest.raises(AssertionError):
+        _assert_bicmpk_source(tmp_path)
 
 
 def test_bicmpk_descriptor_records_source_backed_dose_knowledge():

@@ -14,6 +14,14 @@ traceability, implementation boundaries, deferred work, and source history.
 
 ## Consolidation map
 
+Current-source correction (2026-09-26): the active biCmpPK identity is now
+`CybSim.Test.PKmetricsOne.biCmpPK`, from `CybSim/Test/PKmetricsOne.mo`.
+Occurrences of the former `UseCases.Papers.PBPK` location below are retained
+as consolidated historical evidence, not current executable configuration.
+See [the bounded synchronization and compiler investigation](../bicmpk_direct_om_maintenance_2026-09-26.md)
+for source hashes, historical failures and the successful post-promotion
+validation against CybSim `3e67bbb3` without evaluation workaround flags.
+
 | Original document | Archived source | Top-level title |
 |---|---|---|
 | `pyxcybsim_cybsim_openmodelica_access_roadmap.md` | `doc/archive/consolidated_design_sources/2026-06-28/pyxcybsim_cybsim_openmodelica_access_roadmap.md` | Roadmap for CybSim/OpenModelica Access in PyxCybSim |

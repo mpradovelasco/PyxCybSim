@@ -182,10 +182,10 @@ _MODELICA_VARIABLE_REFERENCE = re.compile(
 )
 
 BICMPK_DESCRIPTOR_ID = "cybsim.pkmetricsone.bicmpk"
-BICMPK_MODELICA_CLASS = "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
-BICMPK_SOURCE_PATH = Path("CybSim/UseCases/Papers/PBPK/PKmetricsOne.mo")
+BICMPK_MODELICA_CLASS = "CybSim.Test.PKmetricsOne.biCmpPK"
+BICMPK_SOURCE_PATH = Path("CybSim/Test/PKmetricsOne.mo")
 BICMPK_SOURCE_SHA256 = (
-    "ba4cf9b55f10e8e94d1ad101b1840397e3e37552232edbecd1caeb02aad8fe06"
+    "9dd9e7eef281bc3385db0a259358b44389c570be33954525da5b53db32aa6297"
 )
 BICMPK_SCALAR_DOSE_TARGET = "desk.Dose.m"
 BICMPK_SOURCE_DOSE_VALUE = "desk.Dose.oV"

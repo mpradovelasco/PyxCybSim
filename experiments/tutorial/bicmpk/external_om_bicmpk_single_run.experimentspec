@@ -5,7 +5,7 @@ EXTERNAL_MODEL:
   backend = direct_om
   model_id = bicmpk_direct_om
   model_knowledge_id = cybsim.pkmetricsone.bicmpk
-  model_class = CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK
+  model_class = CybSim.Test.PKmetricsOne.biCmpPK
   package_path = CybSim/package.mo
 
 EXTERNAL_RUNTIME:

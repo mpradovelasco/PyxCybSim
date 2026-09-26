@@ -91,7 +91,7 @@ def test_scalar_override_spec_simulates_original_class_without_wrapper():
 
     spec = scalar_parameter_override_spec(
         spec_id="bicmpk.dose_m_scalar_override",
-        modelica_class="CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK",
+        modelica_class="CybSim.Test.PKmetricsOne.biCmpPK",
         parameter_name="desk.Dose.m",
         result_mappings=(mapping,),
         provenance={"classification": "real direct OM scalar override smoke"},
@@ -99,7 +99,7 @@ def test_scalar_override_spec_simulates_original_class_without_wrapper():
 
     assert spec.binding_kind == "scalar_parameter_override"
     assert spec.original_modelica_class == (
-        "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
+        "CybSim.Test.PKmetricsOne.biCmpPK"
     )
     assert spec.simulated_modelica_class == spec.original_modelica_class
     assert spec.wrapper_class is None
@@ -115,7 +115,7 @@ def test_scalar_override_spec_simulates_original_class_without_wrapper():
 def test_unsupported_dynamic_target_spec_records_clear_diagnostic():
     spec = unsupported_dynamic_target_spec(
         spec_id="bicmpk.miV_dynamic_unsupported",
-        modelica_class="CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK",
+        modelica_class="CybSim.Test.PKmetricsOne.biCmpPK",
         target_input="desk.Dose.miV",
         diagnostic=(
             "desk.Dose.miV is an input/equation value in the original class; "
@@ -125,7 +125,7 @@ def test_unsupported_dynamic_target_spec_records_clear_diagnostic():
 
     assert spec.binding_kind == "unsupported"
     assert spec.original_modelica_class == (
-        "CybSim.UseCases.Papers.PBPK.PKmetricsOne.biCmpPK"
+        "CybSim.Test.PKmetricsOne.biCmpPK"
     )
     assert spec.simulated_modelica_class is None
     assert spec.wrapper_class is None

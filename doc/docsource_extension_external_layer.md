@@ -32,8 +32,11 @@ plan and subsequently F2–F5 on 2026-09-25. **Phase 7 — PASS / COMPLETE.**
 All five integrated Workbench figures are PASS / CURRENT / AUTHOR_APPROVED.
 See the final closeout below. The author subsequently authorized **Phase 7L —
 Publication Format and Layout Harmonization**, before Phase 8. Phase 7L is
-PASS / COMPLETE / AUTHOR APPROVED, including F1–F5 and the requested placement refinement. Phase 8 requires a later explicit author
-instruction. Whole-book release remains NOT READY.
+PASS / COMPLETE / AUTHOR APPROVED, including F1–F5 and the requested placement
+refinement. Phase 8 was subsequently authorized, consolidated after bounded
+maintenance and completed: **PASS / COMPLETE**. Both canonical book builders
+pass; whole-book v1 acceptance still requires Phases 9–12. Phase 9 remains
+NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED.
 
 The LaTeX book lives in `book/`. The main entry point is:
 
@@ -2428,8 +2431,10 @@ tracked later-phase work, including the known Phase 11 original figure issues.
 
 ### Phase 8: Tutorial Outputs, Scientific Plots and Tables
 
-**Status: PLANNED — NOT STARTED.** Depends on accepted Phases 7 and 7L and
-separate phase authorization. Figures/tables must use the final Phase 7L
+**Status: PASS / COMPLETE — 2026-09-26.** Author execution/resume authorization
+and accepted Phases 7 and 7L are recorded. See the Phase 8 execution record
+below and the physical book's `figures/phase8/VALIDATION.md`.
+Figures/tables use the final Phase 7L
 publication geometry. Objective: choose and integrate the most explanatory
 results from the tutorials/examples associated with the chapters. Rationale:
 readers need interpreted evidence, not a quota of plots.
@@ -2957,10 +2962,11 @@ the current task stops after P7R-C. Operational Readiness remains fully closed.
 
 ## Requested / Next Phase
 
-Requested next execution phase:
+Next gated execution phase (not authorized by Phase 8 completion):
 
 ```text
-Phase 7L: Publication Format and Layout Harmonization — PASS / COMPLETE / AUTHOR APPROVED
+Phase 9: Metrics Chapter v1 Completion — NOT STARTED
+AUTHOR CODE-READINESS CONFIRMATION REQUIRED
 ```
 
 All pre-GUI phases and Operational Readiness are complete. P7R-A, P7R-B and
@@ -2969,9 +2975,10 @@ and the canonical build/release interface is established. The detailed Phase 7
 plan and original F2–F5 images are AUTHOR APPROVED; Phase 7 is PASS / COMPLETE. The
 historically named Phase 7 prompt below is retained as its execution record,
 not a request to repeat completed work. The roadmap continues through Phases
-7L then 8–12. Phase 7L and its revised publication targets are now accepted.
-The full Phase 8 prompt is saved below; execution requires a later explicit
-author authorization. Do not repeat the completed layout or image-review work.
+7L then 8–12. Phase 7L and its revised publication targets are accepted;
+Phase 8 is now PASS / COMPLETE. Its full prompt is retained below as the
+executed definition. Do not repeat completed phases or begin Phase 9 without
+the author's code-readiness confirmation and execution authorization.
 
 ## Ready-to-Use Prompt for Phase 1
 
@@ -4428,6 +4435,10 @@ pointer; final remote-head verification is reported with both commit IDs.
 
 ## Ready-to-Use Prompt for Phase 8 — Held for Later Author Authorization
 
+Historical normative definition: subsequently authorized, paused for bounded
+maintenance, resumed and completed on 2026-09-26. This prompt is retained for
+traceability; it is no longer the next executable phase.
+
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
@@ -4506,10 +4517,10 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Next implementation phase prompt:
 
-Phases 7 and 7L are PASS / COMPLETE / AUTHOR APPROVED. Use
-`Ready-to-Use Prompt for Phase 8 — Held for Later Author Authorization` only
-after a later explicit author instruction.
-The remaining sequence is 8 -> 9 -> 10 -> 11 -> 12, with author code-readiness gates at
+Phases 7 and 7L are PASS / COMPLETE / AUTHOR APPROVED; Phase 8 is PASS / COMPLETE.
+Phase 9 is NOT STARTED and requires explicit author metrics code-readiness
+confirmation and execution authorization. Do not infer that gate from Phase 8.
+The remaining sequence is 9 -> 10 -> 11 -> 12, with author code-readiness gates at
 9 and 10, and the Preface deferred/non-blocking.
 
 This planning prompt and this roadmap document must not implement runtime behavior by themselves.
@@ -4577,14 +4588,15 @@ Phase 7 — PASS / COMPLETE; chapters, examples and approved figures integrated.
 BOOK PHASE 7 — F1–F5 PASS / CURRENT / AUTHOR_APPROVED; final development build PASS.
 Phase 7L — Publication Format and Layout Harmonization: PASS / COMPLETE / AUTHOR APPROVED.
 Original Phase 7 approvals remain historical; changed publication targets need new review.
-Phase 8 — Tutorial Outputs, Scientific Plots and Tables: PLANNED — NOT STARTED.
-Phase 9 — Metrics Chapter v1 Completion: PLANNED; author code-readiness gate.
+Phase 8 — Tutorial Outputs, Scientific Plots and Tables: PASS / COMPLETE.
+Phase 9 — Metrics Chapter v1 Completion: NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED.
 Phase 10 — LLM-Assisted Workflows v1 Completion: PLANNED; author code-readiness gate.
 Phase 11 — Whole-Book Editorial and Visual Review: PLANNED — NOT STARTED.
 Phase 12 — Version 1 Release Closure: PLANNED — NOT STARTED.
 Preface — DEFERRED; non-blocking for v1; no visible placeholder.
-Whole-book release — NOT READY: canonical release attempt blocked by the known
-Phase 8 Chapter 4 linear-batch placeholder; later editorial gates remain.
+Canonical development and release builders — PASS, 449 pages; Chapter 4
+linear-batch placeholder resolved. Whole-book v1 acceptance remains pending
+Phases 9–12; builder success does not close their editorial/code-readiness gates.
 ```
 
 Completed phases:
@@ -4599,14 +4611,16 @@ Phase 5: Cross-Chapter Polish and Future GUI Hook
 Phase 6: Optional Helper Tooling
 Phase 7: User Guide and Workbench Chapters After GUI
 Phase 7L: Publication Format and Layout Harmonization
+Phase 8: Tutorial Outputs, Scientific Plots and Tables
 ```
 
 Next phase:
 
 ```text
-Phase 8: Tutorial Outputs, Scientific Plots and Tables
-PLANNED — NOT STARTED; requires a later explicit author execution instruction.
-Phases 7 and 7L are complete; use the accepted 6 × 9 publication geometry.
+Phase 9: Metrics Chapter v1 Completion
+NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED.
+Requires a future explicit author readiness statement and execution instruction.
+Phases 7, 7L and 8 are complete; preserve the accepted 6 × 9 publication geometry.
 ```
 
 Files modified to create this roadmap:
@@ -4627,4 +4641,165 @@ Validation performed for this roadmap:
 
 ```text
 Phase 1 static inspection; Phase 2 notebook and focused runtime validation passed; Phase 3 no-install LaTeX validation passed; Phase 4 focused external experiment-spec tests and no-install LaTeX validation passed; Phase 4b notebook inspection passed and no-install LaTeX validation passed after a table-level minted-inline fix; Phase 5 no-install LaTeX validation passed after a second pdflatex pass for changed cross-references; Phase 6 helper tests passed, fake-first external tutorial helper passed, Modelica/FMU preflight passed, and optional real-runtime helper mode passed
+```
+
+## Author pause and bounded maintenance — 2026-09-26
+
+Historical pause record. Superseded by the author resume and successful
+Phase 8 execution record below; failure evidence is retained, not rewritten.
+
+Phase 8 was authorized and its output audit began, then the author explicitly
+paused execution. **Current status: PAUSED — NOT COMPLETE.** Do not resume book
+output generation, manuscript integration or Phase 9 without author direction.
+Phases 7 and 7L remain complete and approved.
+
+The author authorized bounded LTI and Direct OM maintenance while paused.
+The LTI unit-conversion fix and its evidence remain in the working tree.
+For the biCmpPK source relocation, strengthened source checks, compiler failure,
+rejected parameter-evaluation workaround and planned author OM update, see
+[the maintenance record](bicmpk_direct_om_maintenance_2026-09-26.md).
+This does not constitute Phase 8 acceptance or real Direct OM plot approval.
+
+After the author's September 26 OM update, dev.955 is confirmed active. The
+unflagged biCmpPK case/batch and declarative routes still fail in generated C;
+direct `omc.exe` independently reproduces five missing record-array types.
+See the revalidation section in the maintenance record for commands and logs.
+Direct OM publication outputs remain pending; **Phase 8 stays PAUSED**.
+
+## Phase 8 execution record — consolidated and completed 2026-09-26
+
+**Phase 8 — PASS / COMPLETE.** `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
+The author explicitly resumed the paused workspace after publication of the
+CybSim repair. No restart, reset, clean, stash, branch switch or discarded
+evidence. Phase 9 remains NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED.
+
+### Baseline and bounded maintenance
+
+Fetched heads: PyxCybSim/main `85726c924ca85d4632ed6b1e5b1a81300569d683`,
+simulation_books/main `9298526e7b3b104755ee0def32455e3cb2aeab90`, and
+CybSim/workingMPV `3e67bbb3e67e18481764071c54ce62681668c39b`.
+Both local book/product branches were already `main`. CybSim was clean and
+already synchronized. The author's README change is preserved.
+
+Paused work was classified before edits: A — book ledger/collector/four partial
+CSVs, no chapter integration; B — LTI unit fix/tests; C — active OM identity
+synchronization and maintenance probes/report; D — logs, executed notebooks,
+temporary helpers and exports; E — no unrelated user changes. Complete initial
+Git snapshots and archived partial outputs remain under
+`notes/agent-runs/2026-09-26/phase8-resume/`; generated exports/helpers were
+retained with hashes, not deleted. The physical book's evidence manifest
+records those relocations.
+
+- LTI state-jump unit-conversion bug: **resolved and validated in PyxCybSim**,
+  separate commit `d510234306b01b0c932ee7a2af1a64d3b31b53ae`. Quantity `dt`
+  normalization matches the split manager. Four regression tests and two
+  input/state-jump tests pass; the complete LTI notebook now passes.
+- CybSim/OpenModelica record-array blocker: **resolved in published CybSim**
+  `3e67bbb3e67e18481764071c54ce62681668c39b`. No CybSim edit, generated-C patch
+  or broad evaluation flags were introduced by Phase 8.
+- Active biCmpPK catalog/tutorial/spec/test references use
+  `CybSim.Test.PKmetricsOne.biCmpPK` and current source hash. Presence checks
+  no longer silently pass a stale path in an installed checkout. Separate
+  maintenance commit `309f41b99ac6d4cd17bf9a1785ddfd37bed4838b`;94 focused tests pass.
+- Direct OM: **revalidated after promotion**. Exact direct-Python demo prints
+  `RESULT=PASSED`; two scalar cases return complete101-point finite grids with
+  a nonzero trajectory difference. The independently exercised declarative
+  real driver passes (one passed, zero skipped). Model metadata confirms
+  `desk.Dose.m` is changeable and central output has unit kg/m3. Requested-name
+  fallback to `central.c[lvchems.MD]` remains explicit. Result-file/work-directory
+  provenance is retained; no synthetic output is promoted.
+- Upstream OpenModelica issues remain separate compiler matters, not Phase 8
+  implementation. Full investigation history remains in
+  [the maintenance report](bicmpk_direct_om_maintenance_2026-09-26.md).
+
+### Decision ledger and delivery
+
+The complete ledger, including rejected examples and freshness classifications,
+is authoritative in physical
+`simulation_books/pyxcybsim/figures/phase8/DECISION_LEDGER.md`.
+Detailed commands, hashes, scientific assumptions, files and QA:
+`figures/phase8/VALIDATION.md`, `evidence/` and `data/` in the same tree.
+
+Selected: seven vector plots (one-state batch; LTI volume sweep; LTI depot
+jump; matched NL/split; dataset samples; Study regimen arms; real Direct OM)
+and two tables (measured serial/joblib throughput; pinned Ryu2022 FMU samples).
+Compact text reports independent analytical errors, hybrid discrepancies,
+120 dataset rows and terminal Study concentrations, without claiming NCA.
+No plot quota: duplicate nominal/sweep/population illustrations and synthetic
+external curves were rejected; LiverGut remains unselected and independently
+blocked. Full selected native notebook hashes are unchanged since the audit.
+LTI event evidence was refreshed after its fix; pre-fix OM failures superseded;
+pinned FMU bytes were not invalidated by a separate source-tree repair.
+
+The book collector's invalid `ResultCase.status` assumption was corrected
+against the real result type. Selected source cells are run separately from
+full notebook validation; output CSVs feed a deterministic publication renderer.
+Every plot targets120.396mm portrait width, with embedded fonts and300-DPI
+previews. Scientific units come from model/API or actual XML metadata. No
+Workbench captures, approval records or publication targets changed.
+
+Manuscript files changed: `04_simulation_engines.tex`,
+`06_dosing_events_and_datasets.tex`, `07_study_api_standard_studies.tex`,
+`10_modelica_integration.tex`, and only current E4 identity/evidence in
+`12_pyxcybsim_workbench.tex`. The Chapter4 pendingfigure at former line895
+is replaced by the real three-case infusion batch and analytical interpretation.
+No metrics/LLM/runtime redesign, Preface or Phase11 repair.
+
+### Validation and acceptance
+
+Canonical wrappers in `om_env`: **100 focused tests passed**; five full
+native notebooks passed (LTI freshly rerun; four independent successful runs
+retained after source-hash verification); notebook inspection/portability pass.
+Real OM demo and separately real declarative driver pass. FMU collection uses
+FMPy with pinned bytes and a successful real outcome. Analytical/native,
+serial/parallel equivalence, output finiteness, grids, units and hashes pass.
+Exact commands/exits/logs are in the physical book validation record; no exit0
+after a skip is counted as real simulation.
+
+From the physical book directory:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
+```
+
+Both exit0, `BUILD_STATUS=PASS`, **449 pages** versus441 at baseline.
+No builder change. Final log:0 overfull hboxes/vboxes,0 undefined references
+or citations;101 underfull notices. Compiled-PDF visual QA covers all seven
+plots, both tables, changed passages and adjacent floats/pages. Final release
+renders match the reviewed development renders; publication axes/legends and
+captions are readable. Both repositories pass `git diff --check`.
+
+Residual Phase11 items include existing figure defects, old citation-token
+debris in the LTI appendix, inline-identifier/table polish and split listings.
+The decimal-grid question from LTI investigation, LiverGut modeling issue and
+upstream compiler reports remain separate maintenance, not hidden Phase8 defects.
+The canonical release gate now passes; whole-book v1 acceptance still requires
+Phases9–12. **STOP before Phase9.**
+
+Publication: physical book commit
+`197ee17730d7758d41c3ac71091624a470282311` contains the manuscript, seven plots,
+two tables, raw numerical data, generators, validation evidence and final PDF.
+The PyxCybSim orchestration commit records this closeout after the two separate
+maintenance commits above. Remote heads and clean working trees must be
+verified after push; resulting orchestration SHA is reported in the task handoff.
+
+## Ready-to-Use Prompt for Phase 9 — Held for Author Code-Readiness Confirmation
+
+```text
+Read AGENTS.md, .github/copilot-instructions.md, the roadmap execution and
+LaTeX operational prompts, and doc/docsource_extension_external_layer.md.
+Use ROADMAP_EXECUTION_MODE = stop_after_each_phase.
+Gate: require the author's explicit confirmation that the metrics code is
+ready for v1 chapter completion, plus authorization to execute Phase 9.
+Phase 8 completion is not that confirmation. If absent, do not begin.
+Fetch both repositories and inspect their live heads/diffs; preserve user work.
+Execute only Phase 9 as defined in this roadmap against then-current
+core/metrics, tests and scientific contracts. The physical
+simulation_books/pyxcybsim/ tree owns manuscript and publication assets.
+Do not implement speculative APIs to satisfy prose or infer complete NCA from
+generic time-series metrics. Preserve the accepted 6 x 9 format and provenance.
+Validate selected examples with canonical wrappers, run both canonical book
+builds and compiled-PDF QA, record evidence and unresolved dependencies.
+Stop after Phase 9; do not start Phase 10 without its separate readiness gate.
 ```

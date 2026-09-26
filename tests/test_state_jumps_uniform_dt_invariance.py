@@ -195,3 +195,34 @@ def test_split_state_jump_does_not_change_prejump_trajectory_when_uniform_dt_is_
         jump_time=jump_time,
     )
 
+
+@pytest.mark.parametrize("dt", [0.125 * ureg.day, 3.0 * ureg.hour])
+def test_linear_uniform_jump_step_converts_quantity_to_canonical_time(dt):
+    """A unitful explicit step must preserve the dimensionless canonical route."""
+    from dataclasses import replace
+    from scipy.linalg import expm
+
+    p = _Params()
+    model = LinModel(name="lin-unitful-step", params=p, builder=_build_linear_mats)
+    # Binary-exact grid isolates unit conversion from reporting-grid rounding.
+    t = np.linspace(0.0, 4.0, 17) * ureg.day
+    a0 = np.array([12.0, 1.0]) * ureg.mg
+    jump_time = 2.0 * ureg.day
+    jump = _make_jump_vec(p)
+    spec = SimSpec(t=t, A0=a0, u=0.0, method="zoh", dt=dt,
+                   state_jumps=[(jump_time, jump)])
+    with SimulationManager(model, backend="serial", n_workers=1) as mgr:
+        actual = mgr.run_one(spec)
+        canonical = mgr.run_one(replace(spec, dt=0.125))
+        baseline = mgr.run_one(replace(spec, state_jumps=None))
+    np.testing.assert_allclose(_mag(actual.A), _mag(canonical.A), rtol=0, atol=1e-11)
+    k = _build_linear_mats(p).K
+    exact = np.array([
+        expm(k * ti) @ a0.magnitude
+        + (expm(k * (ti - 2.0)) @ jump.magnitude if ti >= 2.0 else 0)
+        for ti in t.magnitude
+    ])
+    np.testing.assert_allclose(_mag(actual.A), exact, rtol=0, atol=1e-11)
+    np.testing.assert_allclose(_mag(actual.A)[:8], _mag(baseline.A)[:8], rtol=0, atol=1e-11)
+    np.testing.assert_allclose(_mag(actual.A)[8] - _mag(baseline.A)[8], jump.magnitude,
+                               rtol=0, atol=1e-11)

@@ -1,8 +1,9 @@
 # PyxCybSim Workbench book figure operations
 
 Status: P7R-A — PASS — AUTHOR APPROVED; P7R-B — PASS.
-Date: 2026-09-25. Book Phase 7 is READY, not started; execution requires a
-separate author instruction.
+Date: 2026-09-26. Book Phases 7 and 7L are PASS / COMPLETE. Phase 7L
+publication geometry and all five revised targets are AUTHOR APPROVED.
+Figures 14.1 and 14.3 include the author's validated upward-placement refinement.
 
 ## Authority and scope
 
@@ -120,11 +121,30 @@ as an application control or change its meaning.
 
 Require at least **300 effective DPI** at the intended inclusion width, using
 actual decoded pixels, not embedded DPI metadata. Do not upscale to meet the
-threshold. Current Pyx layout is A4 with 28-mm margins: text width 154 mm,
-438.17245 TeX pt, or 6.062992125984252 inches. A full-width capture therefore
-needs at least 1819 native pixels horizontally. Declare sufficient height to
-retain the required UI state. DPI is necessary but does not prove readability;
-the author reviews legibility at intended book size.
+threshold. The Phase 7L publication layout follows the live CybSim monograph:
+6 × 9 inches, 10 pt, twoside; inner 0.62 in plus binding offset 0.12 in,
+outer 0.52 in, top 0.58 in, bottom 0.62 in; head/foot included, headheight
+14 pt, headsep 9 pt, footskip 18 pt, heightrounded. TrimBox is [0 0 432 648].
+The portrait text width is **4.74 in = 120.396 mm** (342.56021 TeX pt);
+a full-width portrait raster needs **1422 native horizontal pixels** at 300 DPI.
+The compiled body height is 526 TeX pt with the current font/rounding settings;
+use the actual compiled geometry when later typography changes.
+
+Wide whole-Workbench screenshots may use a normal book page with content
+rotated 90 degrees through `pdflscape`. Compare compiled portrait and landscape
+readability before choosing. The Phase 7L F1–F5 landscape image target is capped
+at **6.25 in = 158.75 mm**, within the rotated body measure, requiring **1875
+native horizontal pixels**. The macro uses the smaller of the available
+linewidth and that cap; if a later layout changes the actual size, recertify
+the target. The cap preserves >=300 DPI without upscaling: F1's 1920 pixels
+give 307.2 DPI; F2–F5's 1894 pixels give 303.04 DPI. Portrait would give
+405.063 and 399.578 DPI respectively but smaller UI text.
+
+The historical Phase 7 A4 target was 154 mm (6.062992125984252 in), requiring
+1819 pixels. Its requests, capture sheets, manifests and approvals remain
+unchanged as historical evidence; they are not the new publication target.
+Declare enough native height for the required UI state. DPI alone does not
+prove readability: author review uses the final printed size and page context.
 
 Generated manifests bind the current prepared capture sheet, request/provenance, source dependencies, fixture
 bytes, tool/schema identity, RAW and output paths, file SHA-256, decoded pixel
@@ -133,6 +153,36 @@ commit remains provenance; later documentation-only commits do not invalidate
 unchanged product source. Changed relevant source/fixture bytes, recipe,
 provenance, output or tool/schema requires renewed verification and review.
 Never hand-fill a generated manifest or declare evidence valid from filenames.
+
+### Publication-layout revisions of an existing acquisition
+
+The v1 adapter's `capture_sheet()` binds the exact request SHA and intended
+width. `evidence()` includes that sheet, request SHA, paths, width and effective
+DPI in `content_fingerprint`; `review_state()` requires exact fingerprint,
+campaign and artifact matches. A changed width therefore invalidates approval
+for the changed target even when image bytes are identical. Chapter source and
+PDF rotation are not directly hashed by v1; record orientation in the request
+objective (which is hashed) and actual inclusion geometry in a separate
+integration report. Do not claim that the hardcoded `NOT_INTEGRATED_PILOT`
+manifest field verifies manuscript integration.
+
+For a layout-only revision, create a new campaign/artifact identity and request;
+prepare it through the unchanged canonical tool. Reuse the original RAW and
+provenance as byte-identical copies at the new identity's derived paths, retaining
+the original acquisition timestamp, runtime source and observed UI state. This
+is **reuse of a recorded acquisition**, never a fresh capture. Record old/new
+paths, hashes and fingerprints in a book-owned reuse report. Build and verify
+through the tool; confirm the regenerated derivative is byte-identical to the
+original. Leave all original evidence and reviews intact and create no copied
+approval. The new target must receive its own explicit fingerprint-bound author
+decision after publication-size PDF review. The Phase 7L campaign follows this
+route; approval of the phase is not approval of its new publication targets.
+
+During this bounded migration the manuscript may contain technically verified
+new targets solely to produce a clearly identified development review PDF.
+That is not approved publication integration or phase acceptance: stop for the
+author decision, then verify the bound decision and final integration before
+closeout/commit/push. No runtime, schema or tool changes are needed for reuse.
 
 Before any author decision, a demonstrated tooling defect may require metadata
 recertification without a new capture. Preserve the superseded manifest unchanged
@@ -204,7 +254,7 @@ P7R. Final release requires their resolution under separately authorized book
 work and a successful release build plus visual QA; technical build PASS alone
 is not editorial approval.
 
-## P7R coordination state
+## Historical P7R coordination state (superseded by completed Phase 7)
 
 Operational Readiness remains closed. P7R is a separate bounded coordination
 task and does not write either Phase 7 chapter. The book-owned pilot request is

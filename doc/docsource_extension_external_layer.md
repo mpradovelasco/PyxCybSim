@@ -30,8 +30,10 @@ not a description of today's Chapter 10 or of an absent GUI. The live
 is closed; P7R is PASS. The author explicitly approved the detailed Phase 7
 plan and subsequently F2–F5 on 2026-09-25. **Phase 7 — PASS / COMPLETE.**
 All five integrated Workbench figures are PASS / CURRENT / AUTHOR_APPROVED.
-See the final closeout below. Phase 8 has not started and requires a later
-explicit author instruction; whole-book release remains NOT READY.
+See the final closeout below. The author subsequently authorized **Phase 7L —
+Publication Format and Layout Harmonization**, before Phase 8. Phase 7L is
+PASS / COMPLETE / AUTHOR APPROVED, including F1–F5 and the requested placement refinement. Phase 8 requires a later explicit author
+instruction. Whole-book release remains NOT READY.
 
 The LaTeX book lives in `book/`. The main entry point is:
 
@@ -2241,10 +2243,194 @@ closure below discharges the screenshot-production and unified-build readiness
 gates. The 2026-09-25 author editorial decision expands the teaching scope as
 recorded above; it does not reopen the completed phases or authorize execution.
 
+### Phase 7L: Publication Format and Layout Harmonization
+
+**Status: PASS / COMPLETE / AUTHOR APPROVED (2026-09-26).** Bounded editorial
+implementation after completed Phase 7, using `stop_after_each_phase`.
+Phase 7 remains PASS / COMPLETE; it is not reopened.
+
+Objective and rationale: adopt the live CybSim 6 × 9 inch, 10 pt, binding-aware
+twoside publication geometry and core typography before Phase 8 produces plots
+and tables. Preserve PyxCybSim content, scientific notation, environments,
+identity, immutable figures and historical approvals.
+
+Scope: compare the two live preambles; migrate physical geometry, TrimBox,
+running heads, line/table/code typography and URL breaking; audit the entire
+compiled book's reflow; make local layout-only corrections. Compare each F1–F5
+at portrait text width and in a rotated full-page presentation. Recalculate
+publication widths/DPI and inspect the actual schema/fingerprint rules.
+
+Editable authority: physical book main/preamble, macros and chapter/figure/table
+integration only as required for layout; new book-owned layout evidence and
+figure requests/manifests; this roadmap and the Workbench figure contract.
+CybSim sources are read-only precedent. No runtime, GUI, scientific semantics,
+tutorial-result enrichment, Metrics/LLM completion, Preface or Phase 11 review.
+
+Validation: canonical physical `build.ps1 -Clean` must exit 0; inspect whole-book
+PDF layout including frontmatter, code, equations, tables, figures, headers,
+binding geometry and bibliography. Audit box/reference/citation warnings.
+Attempt canonical `-Clean -Release`; only the known Phase 8 placeholder may
+remain a global release blocker. No gate weakening or image upscaling.
+
+Acceptance: correct publication geometry, acceptable reflow, readable F1–F5,
+current width/DPI policy and valid approval bindings, successful development
+build and visual QA, execution report and published commits. If new target
+fingerprints require approval, prepare the rendered review package and STOP
+before acceptance/publication until the author decides. Phase 8 remains closed.
+
+Ready-to-use execution instruction: execute only this author-approved Phase 7L
+from preserved live heads/diffs and the author's detailed scope. Retain original
+capture evidence, use new identities for changed publication targets, and do
+not transfer approvals. Report exact geometry, before/after pagination, local
+reflow fixes, screenshot orientation/DPI/fingerprints, commands/exits, QA and
+any review gate. Stop before Phase 8.
+
+#### Phase 7L execution record — 2026-09-26 review gate (historical)
+
+Fetched live baselines before editing: physical simulation_books HEAD and
+origin/main `06ddb23766a69c0a82cb3de752e65262ffc6a486`; PyxCybSim HEAD and
+origin/main `2673ddb8550a0ce38fe707e08abf2c344290ae3f`. Both were initially
+clean. Phase 7 stays PASS / COMPLETE. No runtime, GUI, scientific semantics,
+builder or figure-tool/schema changes were made.
+
+Implemented the live CybSim physical model: 6 × 9 in, 10 pt, openany/twoside,
+inner 0.62 in + binding 0.12 in, outer 0.52 in, top/bottom 0.58/0.62 in,
+includehead/includefoot, headheight 14 pt, headsep 9 pt, footskip 18 pt,
+heightrounded; TrimBox `[0 0 432 648]`. Compiled body is 342.56021 × 526 TeX pt
+(120.396 × approximately 184.865 mm). PyxCybSim running heads, 1.02 line spread,
+compact tables, xurl and 8 pt code with preserved four-space Python tabs.
+Pagination changed from 352 A4 pages to 441 review pages.
+
+Local reflow edits addressed fixed-width tables, API/path wrapping, long
+equation chains, TikZ spacing/connectors, notation floats, technical headings
+and TOC numbering. The 413 existing code blocks in all 15 chapters are
+unchanged. Mathematical macros, bibliography and canonical builder are
+unchanged. Whole-book reflow screening plus detailed final PDF checks found
+no serious new clipping/overflow; existing Phase 11 figure defects are
+explicitly retained as follow-ups, not represented as publication-ready.
+
+F1–F5 were each compared at portrait width 4.74 in and landscape width 6.25 in.
+Selected landscape for all five, with consistently rotated caption/page number
+and normal 6 × 9 page trim. The 31.9% width gain materially improves full-IDE
+legibility. Native RAW/derivative/provenance bytes are unchanged. New campaign
+`p7l-workbench` binds 6.25 in and landscape intent; canonical prepare/build/
+verify passed, including repeat deterministic derivation and equality with
+the originals. New targets are PASS / CURRENT / author_review_required.
+Original approvals remain unchanged and do not transfer: width/request changes
+alter `content_fingerprint`, and `review_state()` requires an exact match.
+Chapter/rotation integration is separately measured because v1 does not hash
+the LaTeX and its legacy `NOT_INTEGRATED_PILOT` field is not an integration audit.
+
+| ID | Printed page / PDF page | Pixels | Width × height (mm) | DPI |
+|---|---|---|---|---|
+| F1 | 12 / 32 | 1920 × 1080 | 158.75 × 89.297 | 307.20 |
+| F2 | 15 / 35 | 1894 × 1084 | 158.75 × 90.858 | 303.04 |
+| F3 | 403 / 423 | 1894 × 1084 | 158.75 × 90.858 | 303.04 |
+| F4 | 409 / 429 | 1894 × 1084 | 158.75 × 90.858 | 303.04 |
+| F5 | 411 / 431 | 1894 × 1084 | 158.75 × 90.858 | 303.04 |
+
+Book-owned report: `pyxcybsim/figures/reports/p7l-layout/README.md`, with exact
+file inventory, geometry delta, commands, review fingerprints and residual
+Phase 11 items. `workbench-layout-review.pdf` provides five actual compiled
+portrait/landscape page pairs; `final.pdf` is the complete development review
+book. `integration-audit.json` binds final PDF SHA, original/new image hashes,
+measured integration and new content fingerprints. No new author review records
+have been created. The development integration exists solely for author review.
+
+Validation from the physical book directory:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+# exit 0; 441 pages; final-build-console.log, final-tex.log
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
+# exit 1: only chapters/04_simulation_engines.tex:895 pendingfigure
+```
+
+Final log: zero overfull hboxes/vboxes, zero undefined references/citations;
+102 underfull warnings reviewed as narrow technical text/TOC/table spacing.
+All PDF page boxes are correct; no text escapes trim. Both `git diff --check`
+commands pass. Figure recertification and book-owned static/PDF audits exit 0.
+No unrelated runtime/notebook/scientific tests were repeated for layout-only
+changes. The release preflight stops at the known Phase 8 placeholder before
+release compilation, so whole-book release remains NOT READY independently.
+
+**STOP: Phase 7L acceptance, commit and push await explicit author approval of
+the five new landscape publication targets.** Existing image-content approvals
+are preserved; approval of this editorial phase is not the required new image
+target decision. After that decision, record fingerprint-bound reviews using
+the canonical tool, verify PASS/CURRENT/AUTHOR_APPROVED and final integration,
+perform proportionate closeout checks, mark accepted, commit/push and record
+resulting SHAs. No commit/push has occurred at this gate. Phase 8 is NOT STARTED
+and requires accepted Phase 7L plus separate author execution authorization.
+
+#### Phase 7L final acceptance — 2026-09-26
+
+**PASS / COMPLETE / AUTHOR APPROVED.** The author reviewed and approved the
+figures and PDF, requesting only that Figures 14.1 and 14.3 move upward to
+reduce the blank space above, then authorized phase acceptance/publication.
+Both image/caption blocks now sit **8 mm higher**; the page numbers remain
+fixed. Top gaps are approximately 16.774 mm and 18.746 mm respectively.
+An optional `workbenchLandscape[8mm]` adjustment is used only for those two
+figures; default placement and all other pages remain unchanged.
+
+The canonical development build exits 0 with 441 pages. The final PDF has
+identical text, page boxes and rotation to the reviewed PDF on all 441 pages;
+only page content streams 423 and 431 differ. Measured widths/pixels/DPI and
+the five manifest fingerprints remain unchanged. Corrected pages were rendered
+and visually checked. Existing whole-book QA therefore remains applicable.
+No new figure identity or recapture is needed for this authorized positional
+refinement; v1 does not bind LaTeX coordinates, which are independently audited.
+
+All five `p7l-workbench` targets now verify **PASS / CURRENT / AUTHOR_APPROVED**.
+The new immutable review records quote the author's decision, document its
+fulfilled placement condition, and bind the exact Phase 7L fingerprints and
+final PDF SHA. Original acquisition/publication bytes and historical approvals
+remain preserved. No approval was transferred or fabricated.
+
+Closeout evidence in physical `simulation_books/pyxcybsim/`:
+
+```text
+figures/reports/p7l-layout/CLOSEOUT.md
+figures/reports/p7l-layout/closeout-integration.json
+figures/reports/p7l-layout/closeout-approved-figures.json
+figures/reports/p7l-layout/closeout-build-console.log
+figures/reports/p7l-layout/closeout-release-console.log
+figures/reports/p7l-layout/closeout.pdf
+build/book/pyxcybsim-book.pdf
+```
+
+Final PDF SHA-256:
+`8f96f7b0afd6f3622f42fd1da31c84e14af0415e2842eeff1f6a207833bb7aeb`.
+Development `build.ps1 -Clean`: exit 0. Release `build.ps1 -Clean -Release`:
+exit 1 only at the known Phase 8 `04_simulation_engines.tex:895` placeholder.
+Zero overfull boxes or unresolved references/citations; 102 previously reviewed
+underfull warnings. PDF comparison and canonical figure verification exit 0;
+both working-tree and staged authored-text diff checks pass. The unrestricted
+book staged check exits 2 on preserved evidence CRLF/log trailing spaces, as
+in Phase 7; immutable evidence was not reformatted and no rule was disabled.
+No runtime/notebook tests were repeated.
+
+Files changed by the overall phase: physical main/preamble/notation, local
+layout edits in chapter sources 00/00a/03/04/05/06/08/09/10/11/12, current PDF,
+new figure campaign/evidence/approval records, and this roadmap plus the figure
+operations contract. The final author refinement touches only the shared
+optional positioning control and the two Workbench integrations. The complete
+file and validation record is in `CLOSEOUT.md`; intermediate QA renders remain
+local in the book's ignored build tree. No scientific/runtime behavior changed.
+
+The author authorized publication following Phase 7's main-branch policy.
+The book publication commit is `9298526e7b3b104755ee0def32455e3cb2aeab90`,
+pushed to `simulation_books/origin/main`. The orchestrator
+publication carries this acceptance record and the full existing Phase 8
+ready-to-use prompt. Whole-book release remains NOT READY for the separately
+tracked later-phase work, including the known Phase 11 original figure issues.
+**STOP before Phase 8; its execution requires a later explicit instruction.**
+
 ### Phase 8: Tutorial Outputs, Scientific Plots and Tables
 
-**Status: PLANNED — NOT STARTED.** Depends on accepted Phase 7 and separate
-phase authorization. Objective: choose and integrate the most explanatory
+**Status: PLANNED — NOT STARTED.** Depends on accepted Phases 7 and 7L and
+separate phase authorization. Figures/tables must use the final Phase 7L
+publication geometry. Objective: choose and integrate the most explanatory
 results from the tutorials/examples associated with the chapters. Rationale:
 readers need interpreted evidence, not a quota of plots.
 
@@ -2774,16 +2960,18 @@ the current task stops after P7R-C. Operational Readiness remains fully closed.
 Requested next execution phase:
 
 ```text
-Phase 8: Tutorial Outputs, Scientific Plots and Tables — awaiting author authorization
+Phase 7L: Publication Format and Layout Harmonization — PASS / COMPLETE / AUTHOR APPROVED
 ```
 
 All pre-GUI phases and Operational Readiness are complete. P7R-A, P7R-B and
 P7R-C are PASS: the author approved the validated screenshot pilot/contract,
 and the canonical build/release interface is established. The detailed Phase 7
-plan and F2–F5 images are AUTHOR APPROVED; Phase 7 is PASS / COMPLETE. The
+plan and original F2–F5 images are AUTHOR APPROVED; Phase 7 is PASS / COMPLETE. The
 historically named Phase 7 prompt below is retained as its execution record,
 not a request to repeat completed work. The roadmap continues through Phases
-8–12; the full Phase 8 prompt is saved below, but execution is not authorized.
+7L then 8–12. Phase 7L and its revised publication targets are now accepted.
+The full Phase 8 prompt is saved below; execution requires a later explicit
+author authorization. Do not repeat the completed layout or image-review work.
 
 ## Ready-to-Use Prompt for Phase 1
 
@@ -4250,7 +4438,7 @@ doc/docsource_extension_external_layer.md and the physical
 simulation_books/pyxcybsim/README.md and build.ps1. Use relevant scientific
 flow prompts for the examples selected. Use live repositories, not bundles.
 
-Gate: execute Phase 8 only after Phase 7 acceptance is recorded and the author
+Gate: execute Phase 8 only after Phase 7 and Phase 7L acceptance is recorded and the author
 explicitly authorizes Phase 8 in a later instruction. If either is absent,
 STOP before edits. This saved prompt is not authorization. Do not repeat P7R
 or completed phases. Reconcile current heads/diffs and preserve user changes.
@@ -4280,7 +4468,10 @@ machine-specific measurements. Avoid speculative Metrics/LLM APIs.
 Use canonical editable sources/generators. Save reproducible figure/table
 sources and evidence in the physical book tree. Explain results in prose,
 caption units/identity/conditions, cross-reference deeper contracts and inspect
-publication-size output. Any new Workbench screenshots still require the full
+publication-size output. Use the accepted Phase 7L 6 x 9 inch geometry:
+portrait linewidth 120.396 mm; use relative LaTeX widths and current DPI targets
+from doc/pyxcybsim_book_figure_operations.md, not the historical 154 mm A4 width.
+Any new Workbench screenshots still require the full
 figure-operations contract, including native RAW and explicit author approval.
 Do not patch derived assets when editable sources exist.
 
@@ -4315,10 +4506,10 @@ ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 Next implementation phase prompt:
 
-Phase 7 is PASS / COMPLETE. Use `Ready-to-Use Prompt for Phase 8 — Held for
-Later Author Authorization` only after a later explicit author instruction.
-The closeout authorization does not authorize Phase 8. The remaining
-sequence is 8 -> 9 -> 10 -> 11 -> 12, with author code-readiness gates at
+Phases 7 and 7L are PASS / COMPLETE / AUTHOR APPROVED. Use
+`Ready-to-Use Prompt for Phase 8 — Held for Later Author Authorization` only
+after a later explicit author instruction.
+The remaining sequence is 8 -> 9 -> 10 -> 11 -> 12, with author code-readiness gates at
 9 and 10, and the Preface deferred/non-blocking.
 
 This planning prompt and this roadmap document must not implement runtime behavior by themselves.
@@ -4384,6 +4575,8 @@ P7R-C — PASS (roadmap/prompt synchronization; no chapter writing).
 PHASE 7 READINESS CLOSURE — PASS.
 Phase 7 — PASS / COMPLETE; chapters, examples and approved figures integrated.
 BOOK PHASE 7 — F1–F5 PASS / CURRENT / AUTHOR_APPROVED; final development build PASS.
+Phase 7L — Publication Format and Layout Harmonization: PASS / COMPLETE / AUTHOR APPROVED.
+Original Phase 7 approvals remain historical; changed publication targets need new review.
 Phase 8 — Tutorial Outputs, Scientific Plots and Tables: PLANNED — NOT STARTED.
 Phase 9 — Metrics Chapter v1 Completion: PLANNED; author code-readiness gate.
 Phase 10 — LLM-Assisted Workflows v1 Completion: PLANNED; author code-readiness gate.
@@ -4405,15 +4598,15 @@ Phase 4b: Chapter 10 Editorial Deepening and Wrapper Guidance
 Phase 5: Cross-Chapter Polish and Future GUI Hook
 Phase 6: Optional Helper Tooling
 Phase 7: User Guide and Workbench Chapters After GUI
+Phase 7L: Publication Format and Layout Harmonization
 ```
 
 Next phase:
 
 ```text
 Phase 8: Tutorial Outputs, Scientific Plots and Tables
-PLANNED — NOT STARTED; awaiting later explicit author authorization.
-Phase 7 is complete. Do not repeat its captures or validations without cause.
-Do not start Phase 8 automatically. Use the full saved Phase 8 prompt above.
+PLANNED — NOT STARTED; requires a later explicit author execution instruction.
+Phases 7 and 7L are complete; use the accepted 6 × 9 publication geometry.
 ```
 
 Files modified to create this roadmap:

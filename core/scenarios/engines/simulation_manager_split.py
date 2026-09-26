@@ -27,6 +27,9 @@ import copy
 import hashlib
 
 import numpy as np
+from core.models_py._time_grid import (
+    _matching_time_indices, _segment_output_mask, _segment_grid, _uniform_output_indices,
+)
 
 from core.models_py.hybridmodels import HybridLinNLModel, HybridSystem, NonlinearTerm
 from core.models_py.linmodels import (
@@ -1138,7 +1141,7 @@ class SimulationManagerSplit:
         sj_raw: list[tuple[float, np.ndarray]] = []
         for tj, dv in jumps:
             tj_f = _time_to_float(tj)
-            if tj_f < t0_f - 1e-12 or tj_f > tf_f + 1e-12:
+            if (tj_f < t0_f or tj_f > tf_f) and _matching_time_indices(ts_f, np.array([tj_f]))[0] < 0:
                 continue
             dv_arr = _state_to_float_array_in_unit(dv, canonical_A_unit, name="state jump")
             if dv_arr.size != n_state:
@@ -1148,7 +1151,7 @@ class SimulationManagerSplit:
 
         sj: list[tuple[float, np.ndarray]] = []
         for tj_f, dv_arr in sj_raw:
-            if sj and abs(sj[-1][0] - tj_f) <= 1e-12:
+            if sj and sj[-1][0] == tj_f:
                 sj[-1] = (sj[-1][0], sj[-1][1] + dv_arr)
             else:
                 sj.append((tj_f, dv_arr))
@@ -1191,7 +1194,6 @@ class SimulationManagerSplit:
                 split_scheme=spec.split_scheme,
             )
 
-        idx_by_time = {float(t): i for i, t in enumerate(ts_f)}
         A_store_f = np.empty((len(ts_f), n_state), dtype=float)
         A_store_f[:] = np.nan
 
@@ -1199,20 +1201,16 @@ class SimulationManagerSplit:
         cur_t_f = t0_f
 
         def _run_segment(t_start_f: float, t_end_f: float, A0_seg_f: Any):
-            if abs(float(t_end_f) - float(t_start_f)) <= 1e-12:
+            if t_end_f <= t_start_f:
                 return np.asarray(A0_seg_f, dtype=float).reshape(-1)
 
-            mask = (ts_f >= t_start_f - 1e-12) & (ts_f <= t_end_f + 1e-12)
-            t_seg = spec.t[mask]
+            mask = _segment_output_mask(ts_f, t_start_f, t_end_f)
             ts_seg_f = ts_f[mask]
 
             if spec.zoh_policy != "uniform":
-                if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
-                    if _is_qty(spec.t):
-                        mag = np.append(np.asarray(t_seg.to(t_unit).magnitude, dtype=float), float(t_end_f))
-                        t_seg = mag * t_unit
-                    else:
-                        t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
+                t_seg = _segment_grid(ts_f, t_start_f, t_end_f)
+                if _is_qty(spec.t):
+                    t_seg = t_seg * t_unit
                 t_out_s, A_out_s = simulate_split_zoh(
                     sys,
                     t=t_seg,
@@ -1242,9 +1240,8 @@ class SimulationManagerSplit:
                     split_scheme=spec.split_scheme,
                 )
                 t_out_f = _to_float_array_time(t_out_s, t_unit)
-                for i, tf_ in enumerate(t_out_f):
-                    j = idx_by_time.get(float(tf_))
-                    if j is not None:
+                for i, j in enumerate(_matching_time_indices(ts_f, t_out_f)):
+                    if j >= 0:
                         A_store_f[j, :] = _state_to_float_array_in_unit(A_out_s[i], canonical_A_unit, name="segment output")
                 return _state_to_float_array_in_unit(A_out_s[-1], canonical_A_unit, name="segment output")
 
@@ -1260,12 +1257,12 @@ class SimulationManagerSplit:
                 raise ValueError(f"A0 must have length n={n}")
 
             if ts_seg_f.size:
-                j0 = idx_by_time.get(float(ts_seg_f[0]))
-                if j0 is not None and abs(float(ts_seg_f[0]) - float(t_start_f)) <= 1e-12:
+                j0 = int(_matching_time_indices(ts_f, np.array([t_start_f]))[0])
+                if j0 >= 0:
                     A_store_f[j0, :] = A
 
             local_idx = np.where(mask)[0]
-            i_filled = 0 if (ts_seg_f.size and abs(float(ts_seg_f[0]) - float(t_start_f)) <= 1e-12) else -1
+            i_filled = 0 if (ts_seg_f.size and j0 >= 0) else -1
 
             effective_u_unit = (
                 _resolve_input_rate_unit(
@@ -1299,11 +1296,12 @@ class SimulationManagerSplit:
             grid = np.arange(float(t_start_f), float(t_end_f), dt0, dtype=float)
             if grid.size == 0:
                 grid = np.array([float(t_start_f)], dtype=float)
-            if grid[-1] < float(t_end_f) - 1e-12:
+            if grid.size == 1 or _matching_time_indices(grid, np.array([t_end_f]))[0] < 0:
                 grid = np.append(grid, float(t_end_f))
             else:
                 grid[-1] = float(t_end_f)
 
+            output_indices = _uniform_output_indices(grid, ts_seg_f, time_scale=max(abs(t0_f), abs(tf_f)))
             t_curr = float(grid[0])
             for k in range(grid.size - 1):
                 t_next = float(grid[k + 1])
@@ -1358,8 +1356,7 @@ class SimulationManagerSplit:
 
                 t_curr = t_next
                 if ts_seg_f.size:
-                    t_reach = float(np.nextafter(t_curr, np.inf))
-                    j_reach = np.searchsorted(ts_seg_f, t_reach, side="right") - 1
+                    j_reach = np.searchsorted(output_indices, k + 1, side="right") - 1
                     if j_reach > i_filled:
                         for jloc in range(i_filled + 1, j_reach + 1):
                             A_store_f[local_idx[jloc], :] = A
@@ -1372,19 +1369,21 @@ class SimulationManagerSplit:
             return A
 
         for tj_f, dv_arr in sj:
-            if tj_f > cur_t_f + 1e-12:
+            if tj_f > cur_t_f:
                 A_pre_f = _run_segment(cur_t_f, tj_f, A0_local_f)
             else:
                 A_pre_f = A0_local_f
             A0_local_f = np.asarray(A_pre_f, dtype=float).reshape(-1) + dv_arr
 
-            j_out = idx_by_time.get(float(tj_f))
-            if j_out is not None:
+            j_out = int(_matching_time_indices(ts_f, np.array([tj_f]))[0])
+            if j_out >= 0:
                 A_store_f[j_out, :] = A0_local_f
 
             cur_t_f = tj_f
 
-        if tf_f > cur_t_f + 1e-12:
+        # Preserve the post-jump sample when the event matches the final node.
+        final_match = int(_matching_time_indices(ts_f, np.array([cur_t_f]))[0])
+        if tf_f > cur_t_f and final_match != ts_f.size - 1:
             _run_segment(cur_t_f, tf_f, A0_local_f)
 
         if np.isnan(A_store_f).any():

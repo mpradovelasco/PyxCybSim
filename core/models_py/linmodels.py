@@ -37,6 +37,7 @@ from typing import Any, Callable, Dict, Iterable, Mapping, Optional, Protocol, T
 import numpy as np
 from scipy.integrate import odeint
 from scipy.linalg import expm
+from core.models_py._time_grid import _uniform_output_indices
 
 from core.ownSetting.units import (
     strip_units_array,
@@ -710,6 +711,7 @@ def simulate_zoh(
     A = A0_f.copy()
     As[0, :] = A
     i = 0  # last filled output index
+    output_indices = _uniform_output_indices(grid, ts_f)
     
     t_curr = float(grid[0])
     for k in range(grid.size - 1):
@@ -731,8 +733,7 @@ def simulate_zoh(
         A = Ad @ A + Bd @ u_k
         t_curr = t_next
         # Fill all output samples reached by this internal step
-        t_reach = float(np.nextafter(t_curr, np.inf))
-        j_reach = np.searchsorted(ts_f, t_reach, side="right") - 1
+        j_reach = np.searchsorted(output_indices, k + 1, side="right") - 1
         if j_reach > i:
             As[i + 1 : j_reach + 1, :] = A
             i = j_reach
@@ -860,7 +861,7 @@ def _build_internal_grid_zoh_hybrid(
     for a, b in zip(bps[:-1], bps[1:]):
         a = float(a)
         b = float(b)
-        if b <= a + eps:
+        if b <= a:
             continue
         dt = b - a
         if policy == "exact_pwconst":
@@ -891,7 +892,7 @@ def _build_internal_grid_zoh_hybrid(
             tk = a + k * dt_base_f
             if tk < b - eps:
                 grid_list.append(tk)
-        if grid_list[-1] < b - eps:
+        if grid_list[-1] < b:
             grid_list.append(b)
 
     grid = np.asarray(grid_list, dtype=float)

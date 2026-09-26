@@ -11,7 +11,7 @@ PyxCybSim itself is **not included in the YAML files** and must be installed **a
 This project uses also the CybSim Modelica package, which must be included under the PyxCybSim root with
 
 ```powershell
-New-Item -ItemType Junction -Path ".\CybSim" -Target "C:PathtoCybSim"
+New-Item -ItemType Junction -Path ".\CybSim" -Target "C:\Path\to\CybSim"
 ```
 It is included in .gitignore, and therefore it is not versioned from PyxCybSim repository.
 
@@ -60,30 +60,6 @@ cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PyxCybSim
 python -m pip install -e ".[all]"
 ```
 
-### Config nbstripout 
-
-This app. avoids the tracking of output modifications in Notebooks. Execute in PowerShell and from root of PyxCybSim:
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
-```
-
-If nbdime is required (to develop new notebooks) execute:
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1 -CondaEnv om_env
-```
-**Or better:** 
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1 -CondaEnvPath "C:\DesarrolloyDatos\Areas\Working\Python\om_env"
-````
-substituting the last path by the absolute path of the equipment to find even from base environment.
-
-And to disable:
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\disable_nbdime.ps1
-```
-
 ### Configure `nbstripout` and optional `nbdime`
 
 `nbstripout` is used to avoid tracking notebook output changes. It should be configured from PowerShell, inside the PyxCybSim repository (**preferred default)**:
@@ -115,7 +91,7 @@ git-nbmergedriver merge %O %A %B %L %P
 
 If those commands are not visible in `PATH`, the script falls back to the Python executable already configured by `setup_nbstripout_windows.ps1` in `filter.nbstripout.clean` and registers absolute driver paths from that environment. This keeps the no-argument command useful from ordinary PowerShell sessions and GUI-launched Git tools.
 
-If Git is invoked from a tool or base environment that does not inherit the Conda environment `PATH`, enable `nbdime` using absolute driver paths:
+If Git is invoked from a tool or base environment that does not inherit the Conda environment `PATH`, enable `nbdime` using absolute driver paths (**PREFERRED OPTION**):
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1 -UseAbsoluteDriverPaths -CondaEnvPath "C:\DesarrolloyDatos\Areas\Working\Python\om_env"
@@ -178,7 +154,122 @@ Unfortunately, VS Code architecture prevents us from disabling this feature auto
 
 ------
 
-## 3. Installation of ai-shell (Optional)
+## 3. Inno Setup compiler for the Windows installer
+
+PyxCybSim uses **Inno Setup 6** to build the D2 Windows installer from the accepted D1 portable payload. The canonical installer source is:
+
+```text
+packaging\pyxcybsim_workbench.iss
+```
+
+The project currently targets and validates the D2 packaging route with **Inno Setup 6**. Inno Setup 7 can be installed side by side for evaluation, but it should not replace version 6 in the canonical PyxCybSim D2 build without an explicit compatibility-validation step.
+
+### Install Inno Setup 6 for the current user
+
+Run the following from a **non-elevated PowerShell** session:
+
+```powershell
+winget install --id JRSoftware.InnoSetup -e -s winget --scope user
+```
+
+The WinGet manifest supports user-scoped installation and selects Inno Setup's current-user mode. The expected compiler location is:
+
+```text
+%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe
+```
+
+PyxCybSim does **not** require this directory to be added to `PATH`. For an interactive PowerShell session, define a short alias instead:
+
+```powershell
+Set-Alias iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+```
+
+Check that the compiler is available and inspect its version:
+
+```powershell
+Get-Item "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" |
+    Select-Object FullName, @{Name="ProductVersion";Expression={$_.VersionInfo.ProductVersion}}
+```
+
+or, after defining the alias:
+
+```powershell
+iscc
+```
+
+The graphical compiler/IDE is installed alongside the command-line compiler. It can normally be opened with:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\Compil32.exe"
+```
+
+The GUI is optional for PyxCybSim packaging; reproducible builds should use `ISCC.exe`.
+
+The current D2 source documents the build form:
+
+```powershell
+iscc /DPayloadDir="<extracted accepted D1 directory>" `
+     /DOutDir="<output directory>" `
+     packaging\pyxcybsim_workbench.iss
+```
+
+The D2 installer packages the accepted D1 payload; it does not rebuild Python dependencies, resolve Conda environments, or regenerate the portable layout.
+
+### Optional: install Inno Setup 7 side by side
+
+Inno Setup 7 has a separate WinGet package and can coexist with Inno Setup 6. For a current-user installation of the 64-bit edition:
+
+```powershell
+winget install --id JRSoftware.InnoSetup.7 -e -s winget --scope user --architecture x64
+```
+
+The expected compiler location is:
+
+```text
+%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe
+```
+
+To use it explicitly without changing `PATH` or replacing the canonical version-6 alias:
+
+```powershell
+Set-Alias iscc7 "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+```
+
+Check the installed version with:
+
+```powershell
+Get-Item "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe" |
+    Select-Object FullName, @{Name="ProductVersion";Expression={$_.VersionInfo.ProductVersion}}
+```
+
+The corresponding GUI can normally be opened with:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Inno Setup 7\Compil32.exe"
+```
+
+**Important:** Inno Setup 7 is useful for compatibility evaluation, but the current PyxCybSim D2 packaging contract names Inno Setup 6. Do not silently switch the release build to version 7; validate the `.iss` source and installer acceptance route first.
+
+### Optional persistent aliases
+
+`Set-Alias` affects only the current PowerShell session. If persistent aliases are useful on a developer machine, add them to the user's PowerShell profile rather than changing the system or user `PATH`:
+
+```powershell
+notepad $PROFILE
+```
+
+For example:
+
+```powershell
+Set-Alias iscc  "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+Set-Alias iscc7 "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+```
+
+This keeps the toolchain explicit and allows versions 6 and 7 to coexist without ambiguity.
+
+------
+
+## 4. Installation of ai-shell (Optional)
 
 This project includes a lightweight AI-enabled terminal interface (`ai-shell`) for PowerShell, built on top of Aider.
 
@@ -217,7 +308,7 @@ Finally:
 
 
 
-## xx. IDE environment (Spyder) - Obsolete
+## Appendix: IDE environment (Spyder) — obsolete
 
 ### Create spyder_env and install Spyder (use 6.0.x due to compatibility issues of 6.1.x) 
 

@@ -2,9 +2,46 @@
 
 Date: 2026-09-28. Bounded authorities: PM1 in
 `pyxcybsim_next_product_stage_roadmap.md` and P9-pre in
-`docsource_extension_external_layer.md`. **PM1 PASS / COMPLETE; P9-pre PASS /
-COMPLETE.** Both bounded phases are closed on the actual acceptance evidence
-below. Publication is to feature branches for author review only.
+`docsource_extension_external_layer.md`. **PM1 PASS / COMPLETE / AUTHOR APPROVED;
+P9-pre PASS / COMPLETE / AUTHOR APPROVED.** Both bounded phases are closed on
+the actual acceptance evidence below and the author decision recorded here.
+
+## Author decision — 2026-09-28
+
+The author formally approved the application, help and final book, including
+the 122 tracked experiment files in portable/installed products; installation,
+shipped examples and external-project separation; modeler/developer and
+Standard/Advanced distinctions; the installation/project diagram; removal of
+reader-facing D1/D2 terminology; all five wide figures without PDF page rotation;
+the corrected nearly empty pages; and the visually reviewed final PDF.
+The bounded removal of the nonexistent `acc.py` reference from the metrics
+chapter is approved, with accumulation remaining future work.
+
+| Repository | Approved feature commit | Approved main base |
+|---|---|---|
+| PyxCybSim | `11c4c07d3bb041e6530ebf569219332057eb5e91` | `55274ecb26fd014d613247626991a2a9f339ac55` |
+| simulation_books | `2a6f532d4e134d8d520b5ee2fedba0e6346213a0` | `2ef59687dcd9659049fcc7bfafd726a084f4e5dc` |
+
+Approved release PDF SHA-256:
+`09c0196df7bb80bd173a8d98ca031dab36248ee0684090d2e3417679b1f3e0cc`.
+Both fetched repositories matched these identities and were clean before this
+approval record; the PDF was verified without regeneration.
+
+The existing oversized architecture-table warning and historical architecture
+`acc.py` / `vdis.py` inventory are accepted as deferred, nonblocking work.
+They are not corrected by this approval.
+
+The author now authorizes documentation-only approval commits on the existing
+feature branches and fast-forward-only promotion to main, physical book first,
+orchestration second. This supersedes the original review-only publication
+boundary; earlier execution evidence and no-promotion statements below describe
+the original phase closeout. No product or manuscript rebuild is required.
+
+Metrics development remains **PLANNED / DEFINITION PENDING / NOT STARTED** and
+requires a fresh consolidation/action-plan-roadmap. Book Phase 9 remains
+**NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED**. The inherited
+LLM, database, Workbench Phase 18 and other future tracks retain their existing
+status, authority and gates. This decision authorizes no later software or book phase.
 
 ## Repository and planning audit
 

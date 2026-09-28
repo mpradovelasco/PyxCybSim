@@ -2481,7 +2481,23 @@ Risk mitigation: inspect before regenerating; preserve useful tables/text and
 
 ### P9-pre: User Guide and Distribution Synchronization
 
-**Status: PASS / COMPLETE — 2026-09-28, after software PM1 PASS.**
+**Status: PASS / COMPLETE / AUTHOR APPROVED — 2026-09-28, after software PM1 PASS.**
+
+Author decision — 2026-09-28: both P9-pre and PM1 are formally AUTHOR APPROVED.
+Reviewed book commit: `2a6f532d4e134d8d520b5ee2fedba0e6346213a0`;
+reviewed software commit: `11c4c07d3bb041e6530ebf569219332057eb5e91`.
+The unchanged approved PDF SHA-256 is
+`09c0196df7bb80bd173a8d98ca031dab36248ee0684090d2e3417679b1f3e0cc`.
+Approval covers the guide, diagram, terminology, five wide figures, page-layout
+corrections and bounded metrics-chapter `acc.py` correction. The architecture
+table warning and architecture `acc.py` / `vdis.py` inventory remain accepted,
+deferred and nonblocking. Full provenance is in
+`doc/pre_metrics_distribution_book_closeout.md` and the physical book's
+`pyxcybsim/figures/reports/pre-phase9/closeout.md`.
+Status-only approval commits and fast-forward-only promotion (book first) are
+now authorized, superseding this phase's original review-only publication
+boundary. No manuscript, figure or PDF change is part of that approval record;
+no later phase is authorized.
 Software authority: `doc/pyxcybsim_next_product_stage_roadmap.md`. This bounded
 insertion does not renumber Phases 9–12 or satisfy their readiness gates.
 
@@ -2606,8 +2622,9 @@ implementation claim. These do not alter the bounded Workbench layout gate.
 
 NEXT BOOK PHASE: **Phase 9 — Metrics Chapter v1 Completion — NOT STARTED**,
 still subject to its author code-readiness gate below. No renumbering of 9–12.
-NEXT SOFTWARE CAMPAIGN: Metrics development — PLANNED / DEFINITION PENDING,
-requiring fresh consolidation/action-plan-roadmap. No promotion to main.
+NEXT SOFTWARE CAMPAIGN: Metrics development — PLANNED / DEFINITION PENDING — NOT STARTED,
+requiring fresh consolidation/action-plan-roadmap. The original closeout did not
+promote to main; the subsequent author decision above authorizes promotion only.
 
 ### Phase 9: Metrics Chapter v1 Completion
 

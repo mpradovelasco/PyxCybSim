@@ -1,6 +1,6 @@
 # PyxCybSim: pre-Metrics transition and next product stage
 
-Status: canonical transition roadmap; PM1 PASS / COMPLETE, future campaigns not executable.
+Status: canonical transition roadmap; PM1 PASS / COMPLETE / AUTHOR APPROVED, future campaigns not executable.
 Created: 2026-09-28. Authority: current code/tests, canonical design documents,
 `.github/copilot-instructions.md` and `action-plan-roadmap.prompt.md`.
 Executor: `.github/prompts/action-execute-roadmap-phases.prompt.md`.
@@ -93,7 +93,16 @@ Archived designs and ignored handoffs remain subordinate to current code/tests.
 
 ## PM1 — Pre-Metrics distribution/help synchronization
 
-Status: PASS / COMPLETE (2026-09-28). This is the only newly executed software phase.
+Status: PASS / COMPLETE / AUTHOR APPROVED (2026-09-28). This is the only newly executed software phase.
+
+Author decision — 2026-09-28: PM1 and P9-pre are PASS / COMPLETE / AUTHOR APPROVED.
+The reviewed software commit is `11c4c07d3bb041e6530ebf569219332057eb5e91`;
+the reviewed book commit is `2a6f532d4e134d8d520b5ee2fedba0e6346213a0`.
+The author authorizes status/provenance-only approval commits followed by
+fast-forward-only promotion, physical book first and orchestration second.
+This supersedes the original feature-branch-only publication boundary below,
+without authorizing any later phase. Detailed approval scope and the unchanged
+approved PDF identity are recorded in `pre_metrics_distribution_book_closeout.md`.
 
 Objective: ship tracked experiments with the portable and installed product and
 teach installation, shipped reference material and external user projects accurately.
@@ -236,7 +245,7 @@ by this transition phase; the next handoff below requires fresh planning.
 
 ## Next-stage handoff
 
-NEXT SOFTWARE CAMPAIGN: **Metrics development — PLANNED / DEFINITION PENDING**.
+NEXT SOFTWARE CAMPAIGN: **Metrics development — PLANNED / DEFINITION PENDING — NOT STARTED**.
 After PM1, use `action-plan-roadmap.prompt.md` with `flow-metrics-lti.prompt.md`
 and/or `flow-pknca.prompt.md` as the selected scope requires. Read this inheritance
 map, current code/tests, scientific sources and book Phase 9 gate. Consolidate

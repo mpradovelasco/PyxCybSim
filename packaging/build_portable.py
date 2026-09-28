@@ -429,6 +429,40 @@ def vendor_pip(cache: Path, app_dir: Path) -> dict:
     }
 
 
+def copy_tracked_experiments(repo_root: Path, app_dir: Path) -> dict:
+    """Ship reference material from the Git inventory, never developer outputs.
+
+    This belongs to the portable distribution, not the generic Python wheel.
+    Copy working-tree bytes so the same saved sources validated before a build
+    are shipped. Missing or linked tracked files fail instead of being omitted.
+    """
+    repo_root = repo_root.resolve()
+    listing = subprocess.run(
+        ["git", "-C", str(repo_root), "ls-files", "-z", "--", "experiments/"],
+        check=True, capture_output=True,
+    ).stdout.decode("utf-8")
+    paths = sorted(set(filter(None, listing.split("\0"))))
+    if not paths:
+        raise ValueError("No tracked experiments found; build from the repository checkout")
+    destination = app_dir / "experiments"
+    if destination.exists():
+        raise ValueError(f"Experiment payload must start empty: {destination}")
+    files = []
+    for relative in paths:
+        source = repo_root / relative
+        if (not source.is_file() or source.is_symlink()
+                or not source.resolve().is_relative_to(repo_root / "experiments")):
+            raise ValueError(f"Missing or linked tracked experiment: {relative}")
+        target = app_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        files.append({"path": relative, "bytes": target.stat().st_size,
+                      "sha256": sha256(target)})
+    return {"policy": "all Git-tracked experiments; no exclusions",
+            "file_count": len(files), "bytes": sum(item["bytes"] for item in files),
+            "files": files}
+
+
 def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> dict:
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -505,6 +539,10 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
     print("[portable] vendoring pip as a shipped distribution utility")
     pip_provenance = vendor_pip(cache, app_dir)
 
+    experiments = copy_tracked_experiments(repo_root, app_dir)
+    print(f"[portable] experiments: {experiments['file_count']} tracked files, "
+          f"{experiments['bytes']} bytes")
+
     # Everything startup needs is now in place: prove the built interpreter
     # bounds its native thread pools before this tree can become an artifact.
     thread_policy = check_thread_policy(out_dir)
@@ -544,6 +582,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
         },
         "shipped_bridges": list(BRIDGES),
         "shipped_pip": pip_provenance,
+        "shipped_experiments": experiments,
         "runtime_thread_policy": thread_policy,
         "conda_forge_vendored": {
             "role": "build-time binary source only; Conda is not a runtime prerequisite",

@@ -5,6 +5,12 @@ FMUs (Functional Mock-up Units).
 
 ## What is shipped and what is not
 
+Reference sources from `experiments/tutorial/ryu2022/` and
+`experiments/tutorial/bicmpk/` ship under `app/experiments/`. Copy the chosen
+tutorial and its companion files to your external project and review its paths
+and runtime requirements. The project tree does not merge these shipped sources
+into your project; see [projects and where files go](project-layout.md).
+
 - **FMU execution works out of the box.** The FMPy backend ships with every route, so running an
   existing FMU needs nothing extra.
 - **The OpenModelica toolchain is not shipped.** Compiling Modelica models, exporting FMUs, and

@@ -2479,6 +2479,136 @@ Acceptance: a complete decision ledger for relevant examples, reproducible
 Risk mitigation: inspect before regenerating; preserve useful tables/text and
    reject redundant figures rather than manufacturing illustrative output.
 
+### P9-pre: User Guide and Distribution Synchronization
+
+**Status: PASS / COMPLETE — 2026-09-28, after software PM1 PASS.**
+Software authority: `doc/pyxcybsim_next_product_stage_roadmap.md`. This bounded
+insertion does not renumber Phases 9–12 or satisfy their readiness gates.
+
+Objective: align the User Guide with the validated portable/installed payload
+and external-project contract, and correct shared wide-figure layout.
+Rationale: readers must obtain and use the product without assuming a developer
+checkout, Conda or om_env; figure handling must preserve portrait PDF navigation.
+
+Scope/tasks: user/modeler route first, developer route second; explain independent
+Standard/Advanced modes; shipped reference models/experiments versus external
+user sources/results; add an editable book-native installation/project diagram;
+remove internal distribution labels in all reader-facing TeX; audit every shared
+landscape/rotation use; rotate content without PDF page rotation or resampling
+screenshots; remove only unintended figure-transition blank pages. The author
+additionally requested removal of the stale `acc.py` reference in the metrics
+chapter; retain its pending-implementation statement, without beginning Phase 9.
+
+Editable: physical `simulation_books/pyxcybsim/chapters/00a_pyxcybsim_user_guide.tex`,
+`chapters/12_pyxcybsim_workbench.tex`, `preamble.tex`, source-native diagram and
+narrow cross-references; `chapters/08_pk_metrics.tex` for the named stale reference
+only; other TeX only where the terminology/rotation audit proves it necessary;
+this roadmap and book validation evidence. Read-only: `main.tex` and build policy
+unless a demonstrated layout cause requires a minimal change; approved screenshots,
+scientific chapters/examples and software implementation/contracts.
+Derived: PDFs, auxiliary files and QA renders, regenerated through canonical tools.
+
+Invariants: scientific values/algorithms/units/events/order/solvers/DSLs unchanged;
+no new metric claim; existing captions/labels/references preserved; no global
+chapter-opening/parity change; no image resampling; no PDF `/Rotate 90` on affected
+pages; no book editing through the software symlink as a separate authority.
+
+Validation: first read `.github/prompts/latex-operational-local.prompt.md`.
+From the physical book directory attempt BOTH:
+`powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean` and
+`powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release`.
+Use monitored execution with 300-second review intervals. Inspect development
+and release output/logs; page-by-page PDF text/image/rotation inventory plus
+visual inspection of the guide, diagram, every wide figure and adjacent pages;
+check blank-page classification, continuity, captions/references and materially
+harmful overfull content. Search all reader-facing TeX for D1/D2 and `acc.py`.
+Run `git diff --check` in each repo and record exact commands/exits/logs/PDF
+hash/page count/rotation and blank-page evidence. Never claim PASS from source
+inspection or build invocation alone.
+
+Acceptance: both builds pass; modeler-first introduction and diagram are readable;
+no stale user-facing internal labels; all five current shared wide figures and
+their neighbors pass visual/orientation QA; unintended layout blanks removed
+without changing intentional structural pages; scientific contracts preserved.
+Risks: changed pagination/caption fit and multi-page landscape transitions;
+mitigate through one reusable macro and iterative compiled visual QA.
+Dependencies: PM1 accepted distribution contract and existing Phase 8 PASS.
+Exclusions: Book Phase 9/10 execution, metrics/LLM/DB implementation, whole-book
+editorial rewrite, screenshot changes and main promotion.
+
+Ready-to-use execution prompt: Read AGENTS/copilot instructions,
+action-execute-roadmap-phases, latex-operational-local, this current roadmap and
+the PM1 closeout in pyxcybsim_next_product_stage_roadmap. Confirm PM1 PASS, then
+execute only P9-pre using the scope and validation above. Record closeout and
+leave Phase 9 NOT STARTED with its existing full prompt and code-readiness gate.
+Commit/push only the two current feature branches for author review. STOP before
+future software campaigns or Book Phase 9.
+
+#### P9-pre execution closeout — 2026-09-28
+
+Files changed in the physical book repository: User Guide chapter 00a,
+Workbench chapter 12, `preamble.tex`, new TikZ
+`figures/installation-project.tex`, the author-requested stale-module sentence
+in chapter 08, regenerated tracked `build/book/pyxcybsim-book.pdf` and curated
+`figures/reports/pre-phase9/` evidence. `main.tex` and all screenshot bytes
+unchanged. The complete report is `doc/pre_metrics_distribution_book_closeout.md`
+in PyxCybSim and `figures/reports/pre-phase9/closeout.md` in the physical book.
+
+Section 2.2.1 is modeler-first: obtain portable/installed products, select an
+external project, copy shipped examples before edits/output, and use either
+Workbench mode. Optional tools are separate; development/om_env follows.
+Figure 2.1 (PDF page 31) distinguishes runtime/reference resources, editable
+project material and generated results. Removed internal distribution labels
+throughout reader-facing chapter TeX and `acc.py` from the metrics chapter.
+No metric functionality or Phase 9 editorial campaign was started.
+
+The shared macro rotates the five wide figures inside ordinary portrait pages
+using `sidewaysfigure[p]`, preserving the native-image width cap and captions.
+Removed pdflscape transitions, manual page numbering and obsolete 8-mm lifts.
+No global chapter/parity change or image resampling. The baseline's nearly
+empty pre-screenshot page flows normally; a three-line guide ending caught
+in first-pass visual QA was condensed before final builds.
+
+Exact required commands, from the physical book directory:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
+```
+
+Both exit **0**, through canonical monitored execution. Software log root:
+`notes/agent-runs/2026-09-28/`. Final development:
+`pre_metrics_book_development_refined_134426.log`; release:
+`pre_metrics_book_release_134601.log`. Read-only PDF inventories/renders:
+`pre_metrics_book_development_final_qa_134601.log` and
+`pre_metrics_book_release_qa_134733.log`, both exit 0. Integrated source/payload,
+terminology, screenshot, diff and PDF checks:
+`pre_metrics_integrated_static_135030.log`, exit 0. Curated copies of build/TeX
+logs and both complete page inventories are committed with the book report.
+
+Final development PDF: **450 pages**, SHA-256
+`f6beb30c7a21f0203dbd7daee16f7b3adab5bc54a81462a3729daba65afe6f8d`.
+Final release PDF: **450 pages**, SHA-256
+`09c0196df7bb80bd173a8d98ca031dab36248ee0684090d2e3417679b1f3e0cc`.
+Every MediaBox is 432 × 648 points; every page rotation is 0, replacing the
+baseline's five `/Rotate 90` pages. Wide figures: physical pages 33, 36, 432,
+438, 440; printed pages 13, 16, 412, 418, 420. All 450 development/release page
+renders match. All pages reviewed in contact sheets; introduction, diagram,
+five wide figures and neighbors inspected at higher resolution. No fully empty
+pages or unintended blank figure transitions; captions/references resolve.
+No final overfull boxes or unresolved citations/references.
+
+Remaining editorial risks: the unchanged architecture table at source line 234
+still produces the pre-existing 36.67894-pt float-height warning (also in Phase 8
+logs), with a sparse lead-in/table at PDF 77–78. Older proposed metric-module
+inventory in the architecture chapter remains future review context, not a new
+implementation claim. These do not alter the bounded Workbench layout gate.
+
+NEXT BOOK PHASE: **Phase 9 — Metrics Chapter v1 Completion — NOT STARTED**,
+still subject to its author code-readiness gate below. No renumbering of 9–12.
+NEXT SOFTWARE CAMPAIGN: Metrics development — PLANNED / DEFINITION PENDING,
+requiring fresh consolidation/action-plan-roadmap. No promotion to main.
+
 ### Phase 9: Metrics Chapter v1 Completion
 
 **Status: PLANNED — NOT STARTED — AUTHOR CODE-READINESS CONFIRMATION REQUIRED.**

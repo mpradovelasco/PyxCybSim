@@ -3,6 +3,11 @@
 There are three ways to run the Workbench. All three open the same window; they differ in what
 you install and in which Python runs it.
 
+As a modeler, obtain the portable distribution or Windows installed distribution.
+You do not build either product and do not need Conda or `om_env` to use them.
+Both support Standard and Advanced mode. Optional external tools depend on your
+workflow, not on whether you are a developer.
+
 ## Portable folder
 
 A self-contained folder with its own Python. Nothing else needs to be installed, and Conda is
@@ -13,6 +18,11 @@ not used.
 
 The folder also contains `INSTALL-TOOLCHAINS.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md` and
 `REPLACING-QT.md`.
+
+Shipped models are under `app/models/` and reference experiments/tutorials under
+`app/experiments/`. Copy the examples you want to adapt into an external project;
+see [projects and where files go](project-layout.md). Upgrades can replace the
+shipped copies. The installation is not your project.
 
 ## Installed with the Windows installer
 

@@ -3,6 +3,12 @@
 Notebooks and Python scripts are how you go beyond what a specification declares. Running them
 inside the Workbench needs [Advanced mode](advanced-workflow.md).
 
+Advanced is available in both distributed products; it does not imply a developer
+checkout. Copy shipped scripts/notebooks from `app/experiments/` into your external
+project before adapting or running them with output. Keep their companion files
+and relative layout. Notebook execution needs a separately available Jupyter
+environment; it is not enabled merely by shipping notebook sources.
+
 ## Notebooks in the Workbench
 
 Editable notebooks (`.ipynb`) open in the Experiment workspace. The notebook toolbar has

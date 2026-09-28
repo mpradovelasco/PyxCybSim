@@ -150,6 +150,20 @@ def test_help_covers_standard_and_advanced_workflows_including_advanced_only_det
     assert not WorkbenchMode.STANDARD.can_detach_generated_artifacts
 
 
+def test_help_separates_distribution_reference_material_and_user_projects() -> None:
+    document = build_help_document(None)
+    for topic in document.topics:
+        assert not re.search(r"\bD[12]\b", topic.markdown), topic.file_name
+    layout = document.topic("project-layout").markdown
+    for contract in ("app/experiments/", "app/models/", "--project-root",
+                     "not a merged view", "read-only reference", "Upgrades may replace"):
+        assert contract in layout
+    launch = " ".join(document.topic("launch").markdown.split())
+    assert "do not need Conda or `om_env`" in launch
+    assert "do not build either product" in launch
+    assert "Advanced does not mean developer" in layout
+
+
 def test_help_modes_name_real_workbench_modes() -> None:
     valid = {mode.value for mode in WorkbenchMode}
     for topic in build_help_document(None).topics:

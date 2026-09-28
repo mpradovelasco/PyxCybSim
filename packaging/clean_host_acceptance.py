@@ -50,7 +50,9 @@ policy, each interpreter committed about 123 MiB per logical CPU at
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -1160,6 +1162,35 @@ def s13_thread_policy() -> str:
     return run_thread_policy_checks(python=sys.executable, package_root=ROOT / "app")
 
 
+def s14_shipped_experiments() -> str:
+    """Verify the same complete reference payload on portable and installed routes."""
+    inventory = json.loads((ROOT / "BUILD-PROVENANCE.json").read_text(
+        encoding="utf-8"))["shipped_experiments"]
+    entries = inventory["files"]
+    expected = {item["path"] for item in entries}
+    assert len(entries) == len(expected) == inventory["file_count"] > 0
+    assert sum(item["bytes"] for item in entries) == inventory["bytes"]
+    for family in ("specchap", "ryu2022", "bicmpk"):
+        assert any(path.startswith(f"experiments/tutorial/{family}/") for path in expected)
+    for item in entries:
+        path = ROOT / "app" / item["path"]
+        assert path.is_file(), path
+        assert path.stat().st_size == item["bytes"], path
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == item["sha256"], path
+    actual = {path.relative_to(ROOT / "app").as_posix()
+              for path in (ROOT / "app" / "experiments").rglob("*")
+              if path.is_file() and "__pycache__" not in path.parts}
+    assert actual == expected, (actual - expected, expected - actual)
+    assert (ROOT / "app" / "models" / "models_py").is_dir()
+    assert not list(ROOT.rglob(".pyxcybsim")), "User state inside installation"
+    from gui.pyxcybsim_workbench.services.workbench_info_service import build_help_document
+    help_doc = build_help_document(None)
+    assert "app/experiments" in help_doc.topic("project-layout").markdown
+    assert "not a merged view" in help_doc.topic("project-layout").markdown
+    assert all(not re.search(r"\bD[12]\b", topic.markdown) for topic in help_doc.topics)
+    return f"{len(entries)} experiment files, {inventory['bytes']} bytes; help and state PASS"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1193,6 +1224,8 @@ def main() -> int:
          lambda: s12_project_model_binding(args.user_project))
     step(13, "Native thread pools are bounded before NumPy loads; a user's choice takes effect",
          s13_thread_policy)
+    step(14, "Tracked experiment payload, packaged help and external-project boundary",
+         s14_shipped_experiments)
 
     print()
     print("=" * 74)

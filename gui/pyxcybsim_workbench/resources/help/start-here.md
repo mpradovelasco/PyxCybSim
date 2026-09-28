@@ -33,6 +33,11 @@ page. Pages are grouped in the order most people need them:
 
 Switch between them with the mode selector at the right-hand end of the status bar.
 
+Both modes are available to modelers using the portable or Windows installed
+distribution. Advanced mode does not require a developer checkout or `om_env`.
+Start with an external project; copy shipped tutorials from `app/experiments/`
+before adapting them, as explained in [projects and where files go](project-layout.md).
+
 ## A first session
 
 1. Launch the Workbench on your project folder — see [installing and launching](launch.md).

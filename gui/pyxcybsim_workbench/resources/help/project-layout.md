@@ -1,5 +1,38 @@
 # Projects and where files go
 
+## Installation, examples and your project
+
+The portable distribution and Windows installed distribution contain the same
+application and reference material. They are separate from your writable project:
+
+```text
+PyxCybSim distribution / installation
+  python/                  supplied runtime
+  app/core/                framework
+  app/gui/                 Workbench
+  app/models/              shipped models
+  app/experiments/          shipped experiments/tutorials
+              | copy selected sources and required companion files
+              v
+External user project (--project-root)
+  .pyxcybsim/              project settings and exports
+  models/models_py/        user model sources and generated modules
+  experiments/             user sources and copied/adapted tutorials
+    generated_outputs/     generated results where the workflow uses this path
+```
+
+Treat shipped material as read-only reference/tutorial material. Preserve the
+relative structure and required companion files when copying, for example
+`experiments/tutorial/specchap/`, `experiments/tutorial/ryu2022/` or
+`experiments/tutorial/bicmpk/`. Review each tutorial's runtime and path requirements:
+shipping its source does not install OpenModelica, Jupyter or R.
+
+Use an existing external folder with `--project-root`; user edits and generated
+artifacts belong there. Upgrades may replace shipped examples and uninstall removes
+them. Neither operation owns your external project. The project tree is **not a merged view**
+of the installation and your project: it shows only the selected project's files.
+Shipped model resolution remains available without copying every shipped model.
+
 ## What the project tree shows
 
 The project tree lists the source folders of the project root. What it shows depends on the
@@ -9,6 +42,9 @@ mode:
 |---|---|
 | Standard | `experiments`, `models/models_py`, `.pyxcybsim` |
 | Advanced | `core`, `experiments`, `models`, `scripts`, `tools`, `.pyxcybsim` |
+
+These are filters on folders that exist in your project, not folders imported from
+the installation. A modeler can use either mode; Advanced does not mean developer.
 
 Right-click the project node and choose **Show All Project Files** to see everything, or
 **Use Standard Filter** to return. **File › Refresh Visible Project** re-reads the tree;

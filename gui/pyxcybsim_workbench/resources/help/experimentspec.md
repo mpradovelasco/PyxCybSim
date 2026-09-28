@@ -6,6 +6,11 @@ it, and can turn it into a runner script and a notebook.
 
 ## Create or open
 
+Shipped examples are in `app/experiments/tutorial/` of the portable or installed
+distribution. Copy the chosen example and its required companion files to your
+external project's `experiments/` tree before editing, generating or executing
+work that writes output. See [projects and where files go](project-layout.md).
+
 - **Experiment › New Experiment Spec** opens a dialog with a starter experiment and a preview.
   **Save As** writes it; an existing file is never overwritten.
 - To open an existing file, double-click it in the project tree. It opens in the **Experiment

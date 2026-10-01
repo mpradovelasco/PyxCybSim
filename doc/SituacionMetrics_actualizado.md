@@ -21,14 +21,14 @@ Los nombres de funciones nuevas y las fases de software indicados a continuació
 | --- | --- | --- |
 | Código, interfaces, tests y orquestación | `mpradovelasco/PyxCybSim`, `main` en `55274ecb26fd014d613247626991a2a9f339ac55` | Comportamiento implementado y rutas actuales. |
 | Manuscrito del libro y figuras | `mpradovelasco/simulation_books`, `main` en `2ef59687dcd9659049fcc7bfafd726a084f4e5dc` | Fuentes físicas bajo `pyxcybsim/`; no confundirlas con el enlace local `book/`. |
-| Marco científico de las métricas | `CybSimPKMetrics.pdf`, 116 páginas, aportado al proyecto | Definiciones, derivaciones, casos particulares, NCA y la parte MLMA que queda excluida de esta implementación. |
-| Desarrollo científico ya utilizado | `MainRevisitingVd.pdf`, 38 páginas, aportado por el autor | Manuscrito *A new insight in PK distribution volume metrics, Vss and Vz: theory and in-silico study*. En revisión por pares según el autor. |
+| Marco científico de las métricas | `doc/CybSimPKMetrics.pdf`, 116 páginas, aportado al proyecto | Definiciones, derivaciones, casos particulares, NCA y la parte MLMA que queda excluida de esta implementación. |
+| Desarrollo científico ya utilizado | `doc/MainRevisitingVd.pdf`, 38 páginas, aportado por el autor | Manuscrito *A new insight in PK distribution volume metrics, Vss and Vz: theory and in-silico study*. En revisión por pares según el autor. |
 | Documento que se actualiza | `SituacionMetrics.md` | Situación inicial de Metrics/LLM y propuesta de secuencia hasta publicación. |
 | Decisiones de alcance | Aclaraciones del autor en esta conversación | Dos módulos de métricas, exclusión de MLMA, prioridad MRT y R, y DB/optimización después de la primera versión del libro. |
 
 Los dos HEAD anteriores se han vuelto a consultar al preparar esta actualización. El agente deberá consultar los HEAD vigentes al iniciar su tarea y registrar cualquier diferencia. Los enlaces de referencia del final están fijados a las revisiones de esta actualización.
 
-Las referencias `[SW…]`, `[EXP…]`, `[DOC…]` y `[LL…]` remiten a archivos del repositorio. Las referencias **F1** y **F2** remiten a los PDF anteriores, identificados también por SHA-256 al final. No se ha establecido una ruta canónica de esos PDF dentro del repositorio: el agente no debe inventarla ni presuponer que dispone de ellos.
+Las referencias `[SW…]`, `[EXP…]`, `[DOC…]` y `[LL…]` remiten a archivos del repositorio. Las referencias **F1** y **F2** remiten a los PDF anteriores, identificados también por SHA-256 al final. Sus rutas canónicas dentro del repositorio son `doc/CybSimPKMetrics.pdf` (F1) y `doc/MainRevisitingVd.pdf` (F2).
 
 **Nivel de evidencia:** revisión estática de fuentes, contratos y notebooks; contraste con los documentos científicos y con la revisión previa. No se han reejecutado las simulaciones de VdStudy, la suite de tests, R/PKNCA, proveedores LLM ni los builds del libro para producir este archivo. Los estados PASS de roadmaps son estados registrados, no nuevas ejecuciones de esta actualización.
 

@@ -1,15 +1,18 @@
 # PyxCybSim: pre-Metrics transition and next product stage
 
 Status: canonical transition/control roadmap; PM1 and P9-pre PASS / COMPLETE /
-AUTHOR APPROVED. Metrics: **ROADMAP DEFINED / IMPLEMENTATION NOT STARTED /
-AUTHOR APPROVAL REQUIRED**. This consolidation authorizes neither M0 nor implementation.
+AUTHOR APPROVED. Metrics: **ROADMAP DEFINED / IMPLEMENTATION NOT STARTED**.
+M0: **PASS / COMPLETE / AUTHOR APPROVED** (2026-10-03).
+M0C: **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**.
+The approved static M0 audit does not authorize implementation.
 Created: 2026-09-28. Authority: current code/tests, canonical design documents,
 `.github/copilot-instructions.md` and `action-plan-roadmap.prompt.md`.
 Executor: `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 Historical authorized mode (2026-09-28):
 `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`, bounded to PM1 and book
 P9-pre only; that authorization is exhausted. The current handoff defaults to
-`stop_after_each_phase` and requires a new author instruction to execute M0.
+`stop_after_each_phase`. M0C requires approval of M0 and an explicit instruction
+to execute M0C; no automatic continuation is authorized.
 
 Metrics consolidation: 2026-10-01, planning/documentation only, dominant layer
 `flow-metrics-lti`; `flow-pknca` is secondary only for sampled/NCA/bioavailability
@@ -256,10 +259,11 @@ by this transition phase; the next handoff below requires fresh planning.
 
 ## Next-stage handoff
 
-NEXT SOFTWARE CAMPAIGN: **Metrics — ROADMAP DEFINED / IMPLEMENTATION NOT STARTED /
-AUTHOR APPROVAL REQUIRED**. Phase contracts are defined; scientific/API decisions
-assigned to M0 are deliberately not decided by this consolidation. Every Metrics
-phase, including M0, is NOT STARTED. PM1 and P9-pre remain accepted history.
+NEXT SOFTWARE CAMPAIGN: **Metrics — ROADMAP DEFINED / IMPLEMENTATION NOT STARTED**.
+M0 is **PASS / COMPLETE / AUTHOR APPROVED**, following static verification of
+the author-corrected F1 on 2026-10-03. M0C is **READY FOR SEPARATE AUTHOR
+AUTHORIZATION / NOT STARTED**; M1–M4 remain NOT STARTED.
+PM1 and P9-pre remain accepted history.
 
 ### Authority, baseline and scientific sources
 
@@ -395,8 +399,9 @@ wrappers were checked for validation selection and output behavior.
 
 ### M0 scientific decision register
 
-All seven entries remain **UNRESOLVED — OWNER M0**. The locators below are
-evidence to audit, not formula approval or expected numerical test values.
+At consolidation all seven entries were **UNRESOLVED — OWNER M0**. The register
+below preserves that audit assignment. Current dispositions, derivations and
+remaining approval/validation gates are in the M0 execution decision record.
 
 | ID | Decision required | Source/acceptance evidence to establish in M0 | Downstream gate |
 |---|---|---|---|
@@ -459,9 +464,9 @@ bioavailability contracts. M0C is not part of M0 and is not Book Phase 9.
 
 | Phase | Objective | Entry/exit control | Current status |
 |---|---|---|---|
-| M0 | Scientific/API contract audit | Fresh execution authorization; complete decision/traceability record and author approval before M0C | NOT STARTED |
-| M0C | Backward-compatible explicit scalar C | Approved M0 signatures/scope; central and general-observable regression acceptance | NOT STARTED |
-| M1 | MRT | Approved terminology/input contracts and M0C; structural/sample/declarative semantics accepted | NOT STARTED |
+| M0 | Scientific/API contract audit | Approved contracts and source-verification closeout below | PASS / COMPLETE / AUTHOR APPROVED |
+| M0C | Backward-compatible explicit scalar C | Approved M0 signatures/scope; central and general-observable regression acceptance | READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED |
+| M1 | MRT, including MTTi/MRNi partition mathematics | Approved terminology/input contracts and M0C; structural/sample/declarative semantics accepted | NOT STARTED |
 | M2 | Accumulation Rbar / R(t) | M1 and disposition of Q-01/02/05/06/07 as applicable; exact and sampled paths distinguished | NOT STARTED |
 | M3 | Bioavailability and approved auxiliaries | M2; Q-03/04/07 disposition as applicable; identifiable scope only | NOT STARTED |
 | M4 | Integration/regression/code-readiness closure | Accepted prior phases; evidence package ready for author's Metrics code-readiness decision | NOT STARTED |
@@ -563,6 +568,943 @@ to validate this document.
 - **Dependencies:** explicit later M0 authorization and live baseline audit;
   author acceptance of decisions, then separate M0C execution authorization.
 
+### M0 execution decision record — 2026-10-01
+
+**Ratification — 2026-10-03:** the author has approved M0 as a whole, including
+the scientific/API, compatibility, traceability and oracle contracts in
+M0.B–G. Audit-time wording such as proposed/pending below records the
+2026-10-01 decision history; it is superseded by this ratification, M0.G and
+the dated approval closeout. It does not describe implemented APIs. F1 page
+and equation locators in the original audit refer to the 116-page M0 input;
+the correction ledger's section 9 maps the current 123-page canonical F1.
+M0.A and the original documentation closeout remain historical evidence.
+
+#### M0.A — Authority, provenance and evidence limits
+
+This is the deliverable of the author's separate M0-only instruction with
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`, using
+`.github/prompts/action-execute-roadmap-phases.prompt.md`. Classification:
+review/audit with an authorized documentation update. Scientific, runtime and
+study artifacts remain read-only. Only this roadmap is edited. No second
+contract document or scope conflict was required.
+
+Status: **AUDIT DELIVERED / AUTHOR REVIEW REQUIRED**. The contracts below are
+specific proposals for approval, not implemented APIs or an author acceptance.
+Existing behavior, binding author decisions, analytic derivations, future tests
+and proposed deferrals are distinguished explicitly. No scientific tests,
+simulations, notebooks, R/PKNCA, OM/FMU, providers or book builds ran in M0.
+
+Author scope clarification during M0: include the mathematical MTTi/MRNi
+expressions in F1 S1.4.2 in the Metrics implementation campaign. Their position
+inside the MLMA chapter does not exclude their mathematics. M1 therefore
+includes the structural partition API specified below. The MLMA components,
+Modelica mechanisms and regional tracking infrastructure remain excluded.
+This clarification expands the planned M1 mathematics, not M0's editable or
+execution scope, and supersedes any earlier blanket treatment of S1.4 as only
+excluded context. The detailed API remains subject to M0 author approval.
+
+**2026-10-01 documentary follow-up — AUTHOR APPROVED M0 scope decision:**
+MTTi, MRNi and MRTi are mandatory M1 capabilities. This approval covers their
+mathematical/regional LTI residence-time scope within the existing Metrics
+architecture; it does not approve the complete M0 contract or authorize M0C/M1.
+CybSim MLMA infrastructure, regional tracking components, Modelica mechanisms
+and multi-layer execution machinery remain excluded from the PyxCybSim port.
+
+The author separately expanded this follow-up's editable set to this roadmap
+and [the M0 manual scientific-source correction ledger](CybSimPKMetrics_M0_corrections.md).
+The ledger is advisory evidence for the author's manual revision of
+`doc/CybSimPKMetrics.pdf`, not a replacement scientific source; no PDF has been
+altered. It records Q-01–Q-07 and the additional source issues established by
+M0, separating analytic corrections from numerical holds and author choices.
+Both tracked PDF hashes in the source table below remain the published identities. This
+follow-up began on `main`, HEAD = fetched `origin/main` =
+`2a9921cd540d34037697bfbbc0a11241266aea80`, with only the existing M0 roadmap
+edit present. The original M0 sole-file account above is historical provenance.
+M0 remains **AUDIT DELIVERED / AUTHOR REVIEW REQUIRED**; D1–D7 remain
+**PROPOSED DEFERRAL — PENDING AUTHOR APPROVAL**, unchanged by this scope approval.
+
+After `git fetch origin` (exit 0): branch `main`; HEAD and `origin/main` both
+`2a9921cd540d34037697bfbbc0a11241266aea80`; starting
+`git status --short --untracked-files=all` empty. Neither reference advanced
+beyond the accepted publication commit. The earlier consolidation's statements
+about untracked PDFs are historical provenance, not their present status.
+
+| Current tracked scientific source | Size / pages | Reverified SHA-256 |
+|---|---|---|
+| `doc/CybSimPKMetrics.pdf` (F1) | 1,461,578 bytes / 116 pages | `746bc50dc11b8b249ce5e88e814b4eb39312795db364c63931f90b1ae279dfb1` |
+| `doc/MainRevisitingVd.pdf` (F2) | 1,450,626 bytes / 38 pages | `409dc0a2e7c2c8d51e207951e5c8f401ce561e26cc59ebcacdde655d11ad7435` |
+
+Both exact paths are tracked regular files in HEAD and fetched origin/main,
+with no working changes. Their absolute paths are those recorded under
+Authority, baseline and scientific sources above. F1/F2 below always mean
+these identities, using their printed PDF page/equation numbers. Source
+extraction was read-only; no corrected PDF or manuscript was produced.
+
+Inspected sources for this execution:
+
+- All eight required instruction layers: AGENTS, copilot instructions,
+  action-plan-roadmap, action-execute-roadmap-phases, flow-metrics-lti,
+  flow-pknca, operational guide and prompt guide at their canonical paths.
+- This roadmap; `doc/SituacionMetrics_actualizado.md`;
+  `doc/docsource_extension_external_layer.md` for editorial gates; both PDFs.
+- `core/metrics/ltimetrics.py`, `core/metrics/moments.py`,
+  `core/metrics/__init__.py`, `core/api.py`, and
+  `core/scenarios/experiment_specs/metrics.py`.
+- `tests/test_ltimetrics_terminal_mode.py`, `tests/test_moments_extended.py`,
+  `tests/test_moments_adaptive_tail.py`, `tests/test_moments_iv_bolus.py`,
+  `tests/test_experiment_spec_metrics.py`; directly relevant dynamic-MRT cases
+  in `tests/test_experiment_spec_nonlinear_hybrid.py`.
+- VdStudy directory inventory, its two readme files and saved source cells of
+  `Vdis_LTIStraubeFull.ipynb`, `Vdis_LTIStraubeLymphFull.ipynb`,
+  `Vdis_BjornssonFull.ipynb`, `Vdis_LTIStraubeLymphStrVal.ipynb`.
+  Accepted spreadsheets, figures and copied result notebooks were inventoried,
+  not recalculated or treated as fresh runtime evidence.
+- `tools/agent/run_tests.py`, `tools/agent/check_notes_lifecycle.py` and the
+  pytest markers in `pyproject.toml`, solely to define/perform allowed checks.
+
+The situation document's central findings are confirmed, with these execution
+refinements: the public-general C interface is still absent; `_sanitize_KBC`
+does not by itself enforce a single output row; matrix MRT is an observable
+impulse ratio; dynamic declarative MRT is a finite trapezoidal ratio. The
+non-dynamic CL/Vss adapter has no executable `mrt_moments` branch despite its
+membership in the supported-kind set. This is not an implemented universal
+sampled MRT API. `iv_bolus=True` drops the origin sample and its first interval;
+it does not reconstruct exposure from zero. Its existing test explicitly
+expects the truncated monoexponential ratio `t_first + 1/k`. No PKNCA-equivalence
+claim follows from this behavior or from comments in the implementation.
+
+Two additional static compatibility findings are retained, not repaired here.
+The clearance-pair wrapper strips K units before delegating CLz; a quantity ka
+therefore still needs an explicit rate_unit at that wrapper boundary. Do not
+claim that the direct CLz unit-inference behavior is already identical there.
+For moments, F1 p.61 (332) prints a final tail term with one power of lambda;
+direct integration gives `c_last*(t_last/lambda + 1/lambda^2)`, consistent with
+the current `_exp_tail`. Also, the implementation integrates `t^m*c(t)` on
+linear/log-linear c segments; that is not generally LULD applied to the sampled
+values of t*c as the surrounding PDF prose suggests. Preserve the implemented
+method and state it in comparisons rather than assert identical NCA estimators.
+
+#### M0.B — Shared scientific domain and compatibility decisions
+
+For the new physical LTI contracts, K is a stable (Hurwitz), finite amount-based
+compartmental generator, in the existing destination/origin convention. States
+represent the same conserved drug-amount basis, without synthesis, trapping,
+or double-counting complexes. The analyzed subsystem and excluded depots must
+be stated. Zero predose state and a causal single administration are assumed
+unless the contract explicitly consumes an observed steady-state cycle.
+
+Let `d = B @ _u_direction(B, u, j, eps=eps)`, `s = 1^T d > 0`,
+`b = d/s`, `G = -K^-1`, and `ell^T = -1^T K`. New physical paths require
+nonnegative d; this is a domain check, not a replacement normalization.
+Existing `B`, one-based `j`, `u`, and `_u_direction(...)` remain intact.
+Supplying u still requires `j=None`; its Euclidean normalization is preserved.
+The existing channel impulse has amplitude d, not b: AUC/AUMC must retain that
+scale. For a scalar amount multiplier D, effective administered amount is D*s.
+Neither that amount nor the temporal shape is the direction argument u.
+
+For a nonnegative scalar observation row C, write `h(t)=C exp(Kt)d`,
+`H0=CGd` and `H1=CG^2d`. AUC/AUMC have units output*time and
+output*time^2 for this channel impulse. A concentration C has units 1/volume;
+then Vss has volume and CL/CLz volume/time. A quantity/flow observation can
+define a time-moment ratio, but cannot be advertised as a concentration-derived
+volume/clearance. An arbitrary signed signal is outside these new PK APIs.
+
+Proposed explicit-C selection rules (M0C):
+
+1. `C=None`: require positive finite V1/Vc; `central_idx=None` means the legacy
+   default index 1. An explicit index remains one-based. All valid legacy calls
+   retain their numerical and return-shape behavior.
+2. Explicit C: accept a numeric `(n,)` or `(1,n)` row, finite, nonnegative and
+   not all zero. Reject `(n,1)` for n>1, multiple rows, wrong length, NaN/Inf
+   and signed/zero rows. Require V1/Vc and central_idx both None. Even an
+   equivalent explicitly supplied central selector plus C is ambiguous and
+   raises ValueError; no silent precedence or second volume scaling.
+3. The default token of central_idx changes from 1 to None to make omission
+   distinguishable from an explicit central selection. Omitted behavior stays
+   index 1. This deliberate signature/introspection change requires M0 approval;
+   no private sentinel becomes public API. Omitted volume without C is an error.
+4. The explicit C row uses numerical coefficients in the caller's coherent
+   amount/output coordinates, as current model `Cs` rows do. Quantity-valued
+   C or mixed-unit rows are rejected in this bounded V1 extension; callers must
+   convert to coherent numerical coordinates explicitly. Existing K/B/V1/Vc
+   quantity handling, numeric returns and CLz `rate_unit` behavior are preserved.
+   This does not claim general dimension inference from a numeric row.
+5. For `Vz_flipflop_matrix`, C has the full K_ext width and zero coefficients
+   on every detected parallel depot; project it with exactly the existing core
+   mask. Reject a core-width shorthand or depot-observing C. Keep depot selection
+   and exclusion from systemic amount. Other functions use their supplied K
+   subsystem width. No depot relabeling or new input-direction mechanism.
+6. A zero/nonpositive relevant exposure or mode projection is not repaired by
+   epsilon division. Preserve legacy central error behavior; new explicit-C
+   paths raise ValueError for an undefined metric. Terminal C support uses the
+   selected existing mode, never silently a faster visible mode. The physically
+   supported terminal case is a simple real dominant mode with nonzero C
+   projection; reject an unobservable/degenerate case on the new C path. With
+   no input/initial state in the intrinsic Vz signature, excitation is a stated
+   caller assumption, not a computed guarantee. Existing optional real-mode
+   projection and near-resonance legacy behavior are not newly certified.
+
+No legacy function is removed or deprecated in V1. Mammillary reductions and
+`detect_flipflop_matrix` keep their present specialized signatures. New C
+validation must not become an unrelated rewrite of legacy K/B admissibility.
+For exact new MRT/R paths, reject unstable/singular systems and invalid domains;
+do not use a pseudoinverse to manufacture finite residence or accumulation.
+
+#### M0.C — Q-01 through Q-07: analytic dispositions for author review
+
+All analytic resolutions in this subsection are **PROPOSED CONTRACT RESOLVED —
+AUTHOR REVIEW REQUIRED**. They are not numerical validation or author approval.
+Where capabilities are excluded pending approval, the explicit deferral status
+below applies. The source PDFs themselves remain unchanged.
+
+**Q-01 — Geometric-series sign.** F1 p.39 (220)–(222), p.40 (223), (225),
+(227), p.41 (228). For E=exp(K*tau), stability gives spectral radius(E)<1 and
+`sum_{k>=0} E^k = (I-E)^-1`. Thus for repeated boluses
+`y_ss(t)=C exp(Kt)(I-exp(K*tau))^-1 d` and
+`R(t)=y_ss(t)/(C exp(Kt)d)`. The negative-K exponent printed in the matrix
+parts of (223)/(225) conflicts with (221), the spectral side of (225), (227)
+and the positive scalar limit `1/(1-exp(-k*tau))`. It is rejected for the new
+contract. A causal single-dose response is zero before its input starts;
+infinite-support input cannot use (222) as though all input ended before tau.
+Downstream: exact M2 uses the positive K exponent and causal propagation.
+Oracle: scalar closed form plus an independently bounded sum of past causal
+dose responses; do not test one resolvent wrapper against another.
+
+**Q-02 — Asymptotic regimes.** F1 pp.34–37 (199)–(214), especially p.36
+(208)–(210) and the opening statement on p.37. For a monoexponential bolus,
+let x=k*tau=tau/MRT_y. Series division gives
+`1/(1-exp(-x)) = 1/x + 1/2 + x/12 - x^3/720 + O(x^5)` as x tends to zero.
+The leading MRT/tau approximation therefore needs tau much smaller than MRT,
+not the reverse printed after (210). For large x the limit is 1; for x of
+order one use the exact expression. Terminal dominance does not invalidate
+the monoexponential exact formula at x of order one; a Taylor truncation has
+its own small-x restriction. Downstream: no regime-switching approximation
+is the M2 default. Oracle: independently evaluate scalar limits and a remainder
+bound on any subsequently approved approximation range. A public approximation
+API is **AUTHOR APPROVED DEFERRAL** (see Q-06).
+
+**Q-03 — Fabs dimensions and identifiability.** F1 pp.41–44 (229)–(240),
+especially p.44 (239)/(240); p.45 (243)/(244); F2 pp.35–36 (C32)–(C41).
+With C selecting amount and normalized amount direction b, `CGb` has units
+time; with concentration C it has time/volume. Neither is an absorbed fraction.
+At steady state, mean stock divided by dose has a residence/period factor;
+stock is not cumulative first-pass entry. Replacing C by a loss-rate row can
+give a dimensionless integrated loss, but only for that specified loss boundary;
+it is not general first-pass tissue bioavailability. Recirculating entry flows
+can count the same material repeatedly, as (230)–(234) themselves acknowledge.
+
+Approved-for-review V1 inference is conventional dose-normalized exposure
+comparison with a justified common disposition/clearance and the same
+observable. `Frel = (AUC_test/D_test)/(AUC_ref/D_ref)`; absolute F additionally
+needs independently known `F_ref`, giving `Fabs = F_ref*Frel`. The IV label
+alone does not prove that reference fraction for every chosen boundary.
+An isolated AUC/dose identifies F/CL, not F and CL separately. Deriving CL
+from that same unknown-F exposure and feeding it back is circular. Existing
+known-F scaling in CL/Vss and mandatory external CLz in VCLz remain unchanged.
+Downstream: M3 implements only the paired-exposure contract below; no matrix
+Fabs from (240). General structural/regional Fabs and a separate known-CL
+inference API are **AUTHOR APPROVED DEFERRAL**. Oracle:
+independent one-compartment reference/test profiles with known disposition
+and known input fractions, plus a pair of different F/CL combinations yielding
+the same exposure to establish non-identifiability. No MLMA implementation.
+
+**Q-04 — Four MRT objects and the volume identity.** F1 pp.25–28 (142)–(159),
+pp.30–31 (171)–(182), p.67 S1.3.2; F2 p.8 (8)/(9), p.35 (C32)/(C33).
+For fixed direction d and normalized temporal input q of integral one,
+the following definitions are separate:
+
+| Object | Definition / derivation | Interpretation |
+|---|---|---|
+| MRT_system | `1^T Gd/s = integral A_total(t) dt / D_effective` | Time actually spent in the declared amount subsystem; zero initial amount, no synthesis, complete elimination, same fixed direction |
+| MRT_y | `integral t*y(t)dt / integral y(t)dt` | Time centroid of the observable after administration, relative to the stated origin |
+| MRT_y,system | `H1/H0 = CG^2d/CGd` | Impulse observable centroid; for complete scalar convolution also `MRT_y - MRT_u` |
+| MRT_u | `integral t*q(t)dt / integral q(t)dt` | Effective temporal input centroid; bolus 0, rectangle T/2, first-order input 1/ka |
+
+The convolution derivation is `AUC=H0*Q0`,
+`AUMC=H1*Q0+H0*Q1`, hence the additive centroid rule. It requires finite
+moments, the same fixed direction at every input time and complete integration.
+Independently varying channel shapes have channel/observable-dependent weights;
+they are not described by the current direction u or one scalar MRT_u.
+For elimination observation use the scalar row `ell^T=-1^T K`, not the matrix
+`-K` abbreviated in F1 (147)/(159) and p.67. Then `ell^T Gd=s` and
+`ell^T G^2d=1^T Gd`, establishing the systemic centroid for an impulse.
+
+For concentration C, `CL=s/(CGd)` and `Vss=(1^T Gd)/(CGd)` give
+`Vss^(C)(b)=CL^(C)(b)*MRT_system(b)` without requiring only central
+elimination. Replacing MRT_system with H1/H0 additionally requires proportional
+total elimination and observation (or a separately demonstrated restricted
+identity). Peripheral elimination alone does not invalidate the former identity.
+Downstream: distinct M1 names below, no relabeling of Vss_moments tuple position
+4 or declarative MRT as true systemic MRT. Oracle: analytic diagonal and
+two-state balance examples with non-central input/C, proportional-elimination
+equality and a counterexample where observable and amount centroids differ.
+
+**Q-04 extension — Regional transit and visit decomposition (required M1).**
+F1 S1.4.2 pp.73–74 (359)–(364), pp.78–81 (382)–(397) establishes mathematical
+objects independent of MLMA. For a disjoint exhaustive partition of the amount
+states into regions i, define regional amount area `a_i=integral A_i,total`,
+positive boundary-entry amount `E_i=integral r_i,in`, and total external input
+amount D_eff. Then `MTTi=a_i/E_i` (mean time per visit),
+`MRNi=E_i/D_eff` (mean number of visits),
+`MRTi=a_i/D_eff=MTTi*MRNi`, and `MRT_system=sum_i MRTi`.
+MRNi can exceed one through recirculation and is not a probability or Fabs.
+The per-visit time MTTi is not the centroid AUMC_i/AUC_i of regional stock.
+
+For the existing amount-based LTI convention and channel impulse d, let
+`g=Gd`. If S indexes region i and T its complement, integrate (383)/(384):
+`J_i=d_S+K[S,T]g_T`, `E_i=1_S^T J_i`, `a_i=1_S^T g_S`.
+Block balance gives `K[S,S]g_S+J_i=0`, so
+`MTTi=1_S^T(-K[S,S]^-1)(J_i/E_i)` when E_i>0, recovering (385)–(389).
+This counts only boundary crossings into the region; internal transfers within
+S must not be counted as new regional visits. Regional true exit includes
+elimination and outward transfer, with integrated amount
+`-1_S^T K[S,S]g_S=E_i`. The external bolus is an entry atom at 0; use zero
+predose state and count d in J_i, rather than assume the post-bolus state is
+zero in (386). Arbitrary pre-existing amount is not an unrecorded source.
+For one state, MTTi is `1/(-K_ii)` when visited, as in (390)/(391).
+
+The general integral decomposition is broader than LTI, but V1 implements its
+exact structural LTI form: nonnegative conserved amounts, finite external input,
+stable K, no synthesis/traps and positive true flow rates. Fixed temporal shape
+and amount scale cancel as shown in (387)/(388); entry distribution and input
+direction can still change a multi-state region's MTT. Endogenous synthesis or
+nonlinear regional inference requires an additional source/balance contract,
+not a silent extension of B/j/u. The author-required MTT/MRN capabilities are
+included, not deferred with optional sampled regional instrumentation.
+
+The circulation-specific expressions on pp.75–78 (365)–(381) are supporting
+reductions, not a second algorithm or a new network representation. Their
+branch/arterial-pass assumptions must be explicit before use as an oracle:
+(367) reverses the inlet/outlet ratio relative to its following positive-loss
+balance; (380)'s first-hit probability is not generally the expected visit count
+if repeated visits occur within a pass. The general K/block-flow calculation
+avoids relying on those unqualified reductions. No first-pass F inference is
+deduced from MRN, and no MLMA tracking machinery is needed.
+
+Independent M1 oracle: for two communicating states with total exit rates
+`r1=a+e1`, `r2=b+e2`, transfer probabilities `p=a/r1`, `q=b/r2`, external
+entry into state 1 and pq<1, the embedded jump-chain series gives
+`MRN1=1/(1-pq)`, `MRN2=p/(1-pq)`, `MTT1=1/r1`, `MTT2=1/r2`.
+Compare regional residence to these independently derived visit/holding-time
+products and to independently integrated amount/positive boundary flows.
+Also test a nonvisited region, changing input direction, a multi-state region,
+and merging the full system into one region (MRN=1, MTT=MRT_system). Merely
+checking that the helper's own products sum to its own MRT is insufficient.
+
+**Q-05 — Phase and extrema.** F1 pp.38–41 (215), (219)–(228). V1 R(t) is
+the ratio at the same phase of two aligned cycles. `max(y_ss)/max(y_sd)`
+allows different maximizing times and is not `max(R(t))` or R evaluated at
+either peak in general; likewise for minima. The pre-dose trough is specifically
+tau-minus, not an assertion that this is the global cycle minimum. For bolus,
+0-plus and tau-minus are distinct one-sided observations. With no observable
+first-dose signal at a selected phase the ratio is undefined, even when the
+steady-state signal is positive. Downstream: explicit phase/side arguments,
+ValueError for zero denominator; no peak/trough aliases. Oracle: analytic
+two-exponential or absorption profiles with different peak phases, independently
+located extrema and direct ratios. Public extrema search APIs are
+**AUTHOR APPROVED DEFERRAL**; phase/trough evaluation remains
+in V1, while extrema comparisons are validation/diagnostic objects only.
+
+**Q-06 — Limits of MRT approximations.** F1 pp.34–37 (199)–(214), and
+pp.51–53 (279)–(289). For an impulse with h(0)>0,
+`integral_0^tau h = h(0)*tau + h'(0)*tau^2/2 + ...`, so
+`Rbar ~ H0/(h(0)*tau)`, not generally `(H1/H0)/tau` or MRT_system/tau.
+If h(0)=0 (possible for Lymph input and central observation), even that leading
+form changes order. For example, the analytic positive response
+`h(t)=exp(-t)+exp(-2*t)` has `H0/h(0)=3/4` and `H1/H0=5/6` in the
+chosen time unit. It disproves a universal observable-MRT coefficient without
+any simulation. Fast administration, Vc approximately Vss, matching observation
+and elimination, and modal-area dominance are extra assumptions, not consequences
+of a long terminal half-life. In F1 (280)–(283), beta_z tending to one requires
+the terminal area to dominate the other areas; the printed reversed inequality
+in (283) cannot be adopted. Nonnegative modal-weight bounds also require
+nonnegative residues, which a positive compartmental realization alone does not
+guarantee for every input/output transfer.
+
+Downstream: exact structural and explicitly sampled R only; public MRT/terminal
+accumulation shortcuts are **AUTHOR APPROVED DEFERRAL**.
+Oracle: the analytic counterexample, h(0)=0 case, and independent full-response
+integration against any later justified approximation/error estimate. No universal
+range or error tolerance is inferred from MRT alone.
+
+**Q-07 — Infusion examples.** F1 p.47 (251)–(255), p.50 (270)–(274),
+pp.51–52 (279)–(284), pp.67–68 S1.3.2/S1.3.3, especially (353)/(354).
+For a single rate k, dose D, volume V and constant infusion of duration T>0,
+integration of the input gives
+`c(t)=D/(V*k*T)*(1-exp(-k*t))` for 0<=t<=T and
+`c(t)=D/(V*k*T)*(1-exp(-k*T))*exp(-k*(t-T))` thereafter.
+Thus `AUC_inf=D/(V*k)`, `MRT_y=1/k+T/2`; the input mean is T/2,
+not the inverted intermediate fraction printed in (270). Convolution with a
+normalized first-order input adds 1/ka; rectangle into that depot has input
+mean T/2+1/ka, provided the subsystem excludes the depot.
+
+For 0<T<=tau, integrating this single-dose response yields
+`Rbar = 1/[1-F_inf*exp(-k*(tau-T))]`,
+`F_inf=(1-exp(-k*T))/(k*T)`. The end-infusion coefficient is
+`D/(V*k*T)`, not the actual c(0)=0. The geometric factor for fixed-phase R
+after infusion is a different object. The page-68 examples use
+`k=ln(2)/(8 hours)`, `tau=12 hours`, `T=2 or 4 hours`. Retain these as
+source parameters only. Its printed numerical comparisons/percentages are not
+accepted expected values: in particular Rbar must increase with T at fixed
+k and tau because the mean surviving fraction increases; the listed Rbar values
+decrease. No replacement decimal result was calculated or frozen in M0.
+
+Disposition: **ANALYTIC CONTRACT PROPOSED / NUMERICAL VALIDATION OPEN IN M1/M2**.
+Later independent piecewise quadrature and an independently integrated linear
+ODE with explicit stop times must agree with the analytic expressions before
+any infusion example becomes a test oracle. Validate dose balance, T->0,
+T=tau, and absorption/disposition rate coincidence by a continuous limit;
+the resonant response is proportional to `t*exp(-k*t)`, not growing `t*exp(k*t)`
+as the second branch of (255) prints. This is a required future test gate,
+not a runtime test silently waived by M0. Overlapping infusions T>tau and
+rectangle-into-depot accumulation are proposed deferrals below.
+
+#### M0.D — Exact proposed API and return contracts
+
+These are proposed signatures frozen for M0 author review, not current saved
+Python signatures. Optional type annotations may express the stated domain;
+parameter names, positional/keyword boundaries, defaults and return contracts
+below are normative once approved. Internal helpers stay in the two owned
+modules. No production `mrt.py`, `acc.py` or `accumulation.py` is proposed.
+
+**API-C (M0C): existing general functions in ltimetrics.py.** The eight
+signatures below add only the explicit-C selection boundary described in M0.B.
+Do not add a C argument to specialized mammillary formulas or to sampled
+profiles that already represent a measured observable.
+
+```python
+AUC_AUMC_impulse_matrix(K, B, V1=None, *, C=None, central_idx=None,
+                       u=None, j=1, eps=1e-12)
+Vss_general_matrix(K, B, V1=None, *, C=None, central_idx=None,
+                   u=None, j=1, eps=1e-12)
+Vss_channel_matrix(K, B, V1=None, j=1, *, C=None, central_idx=None,
+                   eps=1e-12)
+Vz_no_flipflop_matrix(K, Vc=None, *, C=None, central_idx=None,
+                     eps=1e-12, imag_tol=1e-10, require_real_terminal=True)
+Vz_flipflop_matrix(K_ext, Vc=None, *, C=None, central_idx=None,
+                  depot_idx=None, eps=1e-12, rcond=1e-12, check_structure=True)
+CL_general_matrix(K, B, V1=None, *, C=None, central_idx=None,
+                  u=None, j=1, eps=1e-12)
+CLz_general_matrix(K, V1=None, *, C=None, central_idx=None, ka=None,
+                   B=None, u=None, j=1, eps=1e-12, imag_tol=1e-10,
+                   check_convention=True, require_real_terminal=True,
+                   rate_unit=None)
+clearances_general_matrix(K, B, V1=None, *, C=None, central_idx=None,
+                          u=None, j=1, ka=None, eps=1e-12, imag_tol=1e-10,
+                          check_convention=True, require_real_terminal=True,
+                          rate_unit=None)
+```
+
+Returns remain two floats `(AUC, AUMC)`, scalar floats for volumes/clearances,
+and `(CL, CLz)` for the pair. New C changes the denominator/projection, not
+the quantity counted in the numerator. Intrinsic terminal ratios are
+`sum(v)/Cv` and `ell^T v/Cv`; forced core ratios use
+`w=-(K+ka*I)^-1 d`, `sum(w)/Cw`,
+`CLz=(s+ka*sum(w))/Cw=ell^T w/Cw` where the admissible nonresonant
+forced balance holds. Do not replace the forced expression by ka*Vz.
+The existing flip-flop helper obtains its direction from depot coupling in K_ext.
+
+Internal boundary: `_resolve_scalar_observable(n, volume, central_idx, C,
+*, volume_name)` returns the single numeric row; it is not exported. Preserve
+the existing numerical central route and `_u_direction`. M0C requires no new
+export: its functions are already public at their existing import locations.
+
+**API-M (M1): minimum MRT surface.** Matrix functions live in ltimetrics.py;
+the sampled function lives in moments.py.
+
+```python
+MRT_system_matrix(K, B, *, u=None, j=1, eps=1e-12)
+MRT_observable_matrix(K, B, V1=None, *, C=None, central_idx=None,
+                      u=None, j=1, eps=1e-12)
+MRT_partition_matrix(K, B, regions, *, u=None, j=1, eps=1e-12)
+MRT_moments(t, c, *, method="luld", tail=True, tail_method="fraction",
+            tail_fraction=0.75, tail_fraction_grid=None, min_tail_points=3,
+            max_auc_extrap_fraction=None, max_aumc_extrap_fraction=None,
+            input_mrt=None, assume_lti=False, return_info=False)
+```
+
+The matrix returns are respectively `sum(Gd)/s` and `H1/H0`, numeric times
+in K's time coordinate. MRT_observable_matrix is explicitly an impulse
+observable centroid, equal to MRT_y,system; it does not add an input delay.
+Concentration, amount or loss-rate numerical C may be used for this time ratio
+if the chosen scalar signal is nonnegative and has positive finite exposure.
+
+MRT_partition_matrix computes MTTi, MRNi and MRTi together from the Q-04
+regional balance; it is a public M1 capability mandated by the author's scope
+clarification. `regions` is an ordered sequence of nonempty sequences of
+one-based state indices, disjoint and covering every state of the supplied K
+exactly once. Reject duplicates, missing states, booleans/noninteger indices
+and out-of-range indices. A caller analyzes a subsystem by supplying its
+explicit K/B, not by silently dropping amount states from the partition.
+No C is accepted: these are amount/boundary metrics, not observable centroids.
+
+Return a dictionary with keys `regions` (tuple of index tuples), `mtt`, `mrn`,
+`mrt`, `entry_amount`, `amount_area`, `visited` (one-dimensional arrays in
+region order), and `mrt_system` (scalar). MTT/MRT arrays and mrt_system are
+numeric times in K's time coordinate; MRN is dimensionless; entry_amount and
+amount_area retain the d impulse scale and its time integral. `mrt_system`
+is sum(g)/s, while each regional `mrt` is computed as a_i/s, not by
+multiplying an undefined MTT. For a structurally unvisited region E_i=a_i=0,
+return mrn=0, mrt=0, mtt=NaN and visited=False. Do not assign zero per-visit
+time or force division by eps. Determine unvisited regions from the positive
+K/d connectivity, not by rounding a small physically reachable entry to zero;
+a reachable region with numerically nonpositive entry is a conditioning/error
+case. Report no probability/Fabs interpretation for mrn>1.
+
+One internal helper in ltimetrics.py may share the block algebra:
+`_region_residence_balance(K, d, g, region, *, eps)` returns
+`(entry_vector, entry_amount, amount_area)` for a validated region; it is not
+exported. There are no separate MTT/MRN formula forks or new production modules.
+
+MRT_moments returns the observed ratio when input_mrt is None, and the
+observable ratio minus the supplied input centroid otherwise. The corrected
+result is named MRT_y,system, never automatically MRT_system. With
+`return_info=True` return `(value, info)` including uncorrected/corrected/input
+centroids, method, actual integration start/end, tail policy and diagnostics,
+units and the asserted LTI assumption. Input correction requires
+`assume_lti=True`, a complete origin at t=0 and an infinite-horizon estimate
+(`tail=True`); reject correction of a finite/truncated window. No dose/route
+label infers input_mrt. A nonpositive corrected centroid is an error.
+
+Numeric sampled times are in a declared common coordinate; quantity inputs use
+the existing moments unit convention (including documented hour and mg/L
+defaults when only one profile array carries units). A quantity input_mrt must
+convert to that time unit; a numeric value uses the profile's time coordinate.
+Reject a dimensional correction against an entirely unitless profile. AUC/AUMC
+share the same selected tail and filtered data; no two independent tail fits.
+New MRT does not expose iv_bolus filtering: it integrates the supplied samples.
+For t_first>0, report a truncated-start centroid even if a right tail is added;
+do not imply an integral from zero. Time origin is never silently shifted.
+New PK profiles must be finite, nonnegative and strictly time ordered with at
+least two samples. These stricter new-API checks do not change legacy helpers.
+
+`method="trapezoid"` is supported only with `tail=False`: AUC trapezoids use c,
+AUMC trapezoids use t*c, exactly the existing declarative dynamic method.
+This differs from integrating t times a linearly interpolated c exactly.
+`method="luld"` preserves the existing linear-up/log-down moments and supports
+fraction/adaptive tails. Adaptive quality and extrapolation fractions are
+diagnostics, not structural truth or guaranteed PKNCA agreement.
+
+Keep CL_moments, Vss_moments and VCLz_moments signatures/tuple orders intact.
+Vss_moments position 4 remains its legacy observable centroid minus t_inf/2,
+including existing finite-window and origin-filter behavior. Explain that
+interpretation in its documentation; do not relabel stored study outputs or
+silently recompute the tuple by applying the stricter new MRT validation.
+Any extraction of shared internals must preserve the legacy numerical path.
+
+Internal helpers proposed in the existing modules:
+
+```python
+# ltimetrics.py: temporal mean only; u remains the channel direction
+_input_mean(input_kind, *, t_inf=0.0, ka=None)
+# moments.py: values plus one shared diagnostics record
+_profile_moment_pair(t, c, *, method, tail, tail_method, tail_fraction,
+                     tail_fraction_grid, min_tail_points,
+                     max_auc_extrap_fraction, max_aumc_extrap_fraction)
+_legacy_dynamic_moments(t, c, dose)
+```
+
+_input_mean returns 0, T/2 or 1/ka for the three approved shapes below.
+_profile_moment_pair returns `(AUC, AUMC, info)` using existing integration
+and tail primitives. _legacy_dynamic_moments returns `(CL, MRT, Vss)` from
+the exact finite trapezoids of the current dynamic adapter, with its established
+validation behavior. It is a compatibility helper, not a new systemic inference
+API. A dedicated public sampled amount-residence or sampled-input function is
+not necessary for V1; their proposed deferral is recorded in M0.G.
+
+For the new MRT/R infinite-horizon APIs, require a positive final sample and
+an admissible declining fit with at least min_tail_points (minimum three).
+Reject a missing/invalid tail instead of inheriting `_exp_tail`'s legacy silent
+zero-tail fallback. This also prevents extending a tail from the last positive
+sample while counting later zero-valued intervals again. Legacy moment/CL/Vss
+handling of short suffixes, nonpositive samples and origin filtering is preserved;
+do not route it through stricter checks as a side effect of extracting helpers.
+
+**API-R (M2): separate accumulation objects.**
+
+```python
+# ltimetrics.py
+Rbar_matrix(K, B, V1=None, *, tau, C=None, central_idx=None,
+            input_kind="bolus", t_inf=0.0, ka=None,
+            u=None, j=1, eps=1e-12)
+R_matrix(K, B, V1=None, *, tau, phase, C=None, central_idx=None,
+         input_kind="bolus", t_inf=0.0, ka=None, side="right",
+         u=None, j=1, eps=1e-12)
+# moments.py
+Rbar_moments(t, c, tau, *, mode="single_dose", t_ss=None, c_ss=None,
+             method="luld", tail=True, tail_method="fraction",
+             tail_fraction=0.75, tail_fraction_grid=None, min_tail_points=3,
+             max_auc_extrap_fraction=None, max_aumc_extrap_fraction=None,
+             assume_lti=False, steady_state=False, return_info=False)
+R_from_profiles(t, c, t_ss, c_ss, tau, phase, *, method="luld",
+                side="right", steady_state=False, return_info=False)
+```
+
+All return dimensionless floats; profile functions return `(value, info)` when
+requested. The matrix parameters tau, phase, t_inf and ka are finite numerical
+values in the supplied K time coordinate; reject quantity-valued temporal
+parameters in these new low-level functions rather than strip mismatched units.
+This leaves existing CLz/detection unit conversion unchanged. Sampled functions
+accept compatible quantities, convert both profiles to the same time/output
+units, and reject partial/mismatched units across a pair. Numeric tau/phase
+uses that common time coordinate. Source units and actual windows enter info.
+
+Rbar_matrix is `AUC_single(0,infinity)/AUC_single(0,tau)` for one normalized
+administration repeated every tau. R_matrix is `y_ss(phase)/y_single(phase)`.
+The scientific definitions accept a general nonnegative scalar observable;
+the C/central selection rules are API-C, with a stated output interpretation.
+No implicit finite number of doses stands in for steady state.
+
+The approved-for-review temporal shapes share one fixed d and unit total input:
+
+| input_kind | Shape q(t) and allowed parameters | M1 input mean / M2 handling |
+|---|---|---|
+| bolus | delta at zero; t_inf=0 and ka=None | 0; geometric-series solution |
+| infusion | 1/T on [0,T]; 0<T<=tau for accumulation; ka=None | T/2; causal piecewise forcing, including T=tau |
+| first_order | ka*exp(-ka*t) for t>=0; ka>0, t_inf=0 | 1/ka; retain infinite input support, using an auxiliary filter/augmented linear calculation internally |
+
+For MRT_input alone, an infusion duration need not be bounded by tau, since
+there is no dosing period in that calculation. The first-order filter is a
+mathematical input representation, not a new model, MLMA component or addition
+to the amount counted in the PK subsystem. Incompatible extra shape parameters
+raise ValueError. Arbitrary trajectories, independent multichannel time shapes,
+overlapping rectangles T>tau and rectangle-into-depot accumulation are not V1
+matrix API options (M0.G). Known F scales input amplitude and cancels in an
+accumulation ratio; accumulation does not estimate it.
+
+For bolus, phase=0 with side=right means 0-plus; phase=tau with side=left means
+tau-minus. Reject other endpoint/side combinations, phase outside [0,tau],
+tau<=0 and a zero denominator. Within the open cycle the approved responses
+are continuous; either side has the same value. Do not wrap tau to zero or
+infer a peak from the word trough. R_from_profiles uses the same conventions;
+its caller must supply correctly aligned post-dose/start and pre-dose/end data,
+with no unresolved interior jumps. No automatic baseline subtraction.
+
+Rbar_moments has two deliberately different provenance modes:
+
+- `single_dose`: require assume_lti=True, t starting at zero, coverage through
+  tau, method=luld, tail=True and no second profile. Integrate the complete
+  supplied single-dose profile plus an admissible right-tail estimate for the
+  numerator; integrate only [0,tau] without a tail for the denominator.
+  Insufficient coverage/failed tail blocks estimation; no silent finite-AUC
+  substitute. The asserted assumption includes repeatability of dose, direction
+  and temporal shape. This path predicts steady state through superposition.
+- `observed_cycles`: require both t_ss/c_ss, steady_state=True and tail=False.
+  Both aligned profiles must cover [0,tau]; integrate precisely that interval
+  with the same selected method. No LTI assumption is needed for this descriptive
+  ratio, but steady state and matched administration are caller assertions,
+  not diagnosed from one cycle. Do not infer an infinite single-dose AUC.
+
+R_from_profiles likewise requires steady_state=True and matched cycle coverage.
+Its result is a descriptive phase ratio, not a prediction from a single sampled
+dose. Info identifies mode, selected phase/side, numerator/denominator, methods,
+coverage, tail diagnostics where applicable, units and asserted assumptions.
+
+Interval/evaluation helpers are internal, not another public family:
+
+```python
+# moments.py
+_moment_interval(t, c, a, b, *, moment_order=0, method="luld")
+_profile_at_phase(t, c, phase, *, method="luld")
+# ltimetrics.py (numeric, already validated subsystem/direction/observation)
+_single_dose_response(K, d, C, t, *, input_kind, t_inf, ka)
+_periodic_response(K, d, C, tau, phase, *, input_kind, t_inf, ka, side)
+_first_dose_auc(K, d, C, tau, *, input_kind, t_inf, ka)
+```
+
+At off-grid boundaries use the enclosing segment's interpolation: linear for
+trapezoid; exponential interpolation on a positive falling LULD segment, linear
+otherwise. Then integrate the clipped segment with that same rule. No nearest
+sample rounding, discarded partial interval, left extrapolation or invented
+post-coverage data. The pair/interval/phase functions must use this same policy.
+Trapezoidal AUMC retains the legacy endpoint rule stated under API-M.
+Matrix helpers use stable solves/exponentials or equivalent augmented algebra;
+rate coincidence must use a continuous limit, not divide by a vanishing
+eigenvalue difference. No public eigen-decomposition or peak-search helper.
+
+**API-F (M3): identifiable comparison using already established exposures.**
+Both functions live in moments.py, the owner of NCA/semi-NCA estimators. They
+consume scalar AUCs rather than hiding a second profile/tail selection API.
+Matrix-derived AUCs can be supplied with their actual administered dose scale;
+an impulse-normalized AUC cannot silently be paired with an unrelated dose.
+
+```python
+Frel_from_auc(auc_test, dose_test, auc_reference, dose_reference, *,
+              same_disposition=False, return_info=False)
+Fabs_from_auc(auc_test, dose_test, auc_reference, dose_reference, *,
+              reference_fraction, same_disposition=False, return_info=False)
+```
+
+Require same_disposition=True as an explicit assertion of the common-clearance,
+same-observable, comparable full-exposure contract. The function cannot prove
+those scientific assumptions from four scalars. Both AUCs must be complete
+single-dose exposures or appropriately matched per-dose stationary-cycle
+exposures; partial-window ratios are relative exposure, not claimed Frel/Fabs.
+Allow zero test exposure, require positive finite reference exposure and doses,
+and reject negative/nonfinite/incompatible-unit inputs. Either all four inputs
+are numeric in coherent coordinates or all carry compatible quantity units;
+convert before division. Return a dimensionless float (or value/info pair).
+Frel may exceed one. Independently known reference_fraction is required and
+must be in (0,1]; it is not inferred from an IV label. Fabs outside [0,1]
+raises ValueError with the computed ratio, since the assumptions/data do not
+identify a physical fraction under this contract; never clamp it. Frel remains
+available for reporting the exposure comparison. Info states the reference
+fraction, normalized exposures, units and unverified scientific assertions.
+
+**Public exports:** add the ten new public functions in API-M/API-R/API-F to
+`core.metrics` and `core.api` during their respective authorized phases. Keep
+every existing import location working; do not opportunistically reexport all
+older helpers. API-C requires no facade edit in M0C. All underscore functions
+above are internal. Tail fits, confidence flags, extrapolated fractions, input
+centroids and phase/extrema comparisons are diagnostics, not new public
+estimator functions. General structural Fabs, state metrics, new terminal
+estimator exports and approximation APIs remain deferred under M0.G.
+
+#### M0.E — Declarative migration and protected regression evidence
+
+Scientific definitions stay in core.metrics. The adapter binds model matrices,
+observable/input selections, profile rows, dose units and provenance; it must
+not retain or add an independent MRT, R or F formula. Preserve existing dataset
+column names and established dose/binding validation. No .experimentspec source
+is rewritten to accommodate these changes.
+
+| Current declarative path | Estimand/method/horizon to preserve | Proposed M1 migration |
+|---|---|---|
+| `mrt_matrix`, source=model | Central Cp impulse H1/H0, selected input channel, infinite structural horizon, positive-value checks | Delegate to MRT_observable_matrix using the same reconstructed K/B, central volume/index and j; retain the name and central-only observable restriction |
+| Dynamic `mrt_moments` | Trapezoids of c and t*c on the actual available window, no tail and no input correction; explicit dose validation although the ratio cancels dose | Delegate to _legacy_dynamic_moments; keep the old validation, output, units and group handling; add provenance identifying finite observable centroid |
+| Non-dynamic `mrt_moments` | Kind recognized but no executing branch in _moment_metric_value | Preserve the explicit unsupported error; do not silently enable it with different LULD/infinite-horizon semantics |
+| Dynamic CL/Vss moment paths sharing _profile_auc_aumc | Dose/AUC and Dose*AUMC/AUC^2 using the same finite trapezoids, including amount-observation examples | Move those compatibility calculations to _legacy_dynamic_moments; do not substitute CL_moments/Vss_moments defaults or call them systemic volume/clearance without the required dimensions |
+| Existing non-dynamic CL/Vss and paired VCLz | Current delegated LULD tail=False, known F, t_inf/origin policy and mandatory CLz dependencies | Preserve existing delegation, tuple selection, dose/route restrictions and error behavior |
+
+Add metadata where a metric artifact is already constructed: estimand,
+integration method, actual horizon, input correction (none for the legacy MRT
+names), observable/input identity and compatibility-path identity. Preserve
+existing metadata keys and values. Do not rename the legacy declarative kinds,
+change the time origin or introduce automatic deprecation warnings in V1.
+Delegation assertions alone are not the scientific oracle: use independently
+calculated expected matrices/areas in addition to call-binding checks.
+
+New declarative MRT_system/R/F kinds and general-C model binding are
+**AUTHOR APPROVED DEFERRAL**. V1 would expose the new science
+through Python and preserve/delegate the existing DSL surface. This is an
+explicit bounded proposal, not a claim that the DSL exposes every new API.
+No parser/validator/lowering file change is needed for the proposed scope.
+If the author requires those new DSL capabilities for V1, M0 must be revised
+with their schema/unit/reference contracts before the affected phase starts;
+M4 cannot invent that migration retrospectively.
+
+VdStudy preservation is binding, independent of proposed API approval:
+
+- Keep its model/state order, free-drug central observables, doses, routes,
+  matrices, cohorts, datasets, figures and article results unchanged. The results
+  readme describes manual consolidated copies, not regenerable scratch outputs.
+- In the lymphatic study, simulation input direction equals metric input
+  direction Lymph while the observation remains central free D_c. Bcore remains
+  model-central; the notebook's local Bcore_lymph_input/B_override is intentional.
+  A0 administers that bolus with zero continuous input; dose-event metadata
+  must not administer it again.
+- The notebook's _standard_vss_nca_formula_from_matrix is an observable-moment
+  formula; _vss_all_amount_exact_from_matrix is the amount/observation ratio.
+  _vss_all_amount_sampled_with_tail uses states and structural tail information,
+  so is not purely observational NCA. All are useful characterization evidence,
+  but must not be their own acceptance oracle for the proposed public functions.
+- Future M0C/M1 tests should construct the same saved model/direction/central C
+  read-only and compare old central calls with explicit equivalent C. Separate
+  small analytic fixtures supply independent expected results. Record hashes
+  of protected source/result artifacts before/after any later regression run.
+  Do not refit or change the study to make an arbitrary-C API pass.
+- M4's reproducible examples should be small isolated tests/examples, with static
+  VdStudy source/hash preservation. No accepted VdStudy notebook needs execution
+  or output overwriting for the proposed V1 gate. A request for full reruns
+  requires a separately approved isolated output plan under the canonical wrapper.
+
+#### M0.F — Traceability matrix and independent acceptance design
+
+The following three joined tables form one traceability matrix: the same T-ID
+joins definition, delivery and evidence fields. Signature references mean the
+exact complete declarations in M0.D, not names still to be invented. Scientific
+assumptions in M0.B apply unless a row explicitly describes a finite descriptive
+or compatibility calculation. A deferred row has no approved public signature.
+
+| ID / metric or object | Definition | Scientific assumptions | Units / dimensions | Matrix or sampled formulation |
+|---|---|---|---|---|
+| T01 direction / scalar C | Fixed spatial direction and one observation | B/j/u preserved; C admissibility in M0.B | d carries effective impulse scale; C output/amount | d=B*uhat, s=sum(d), b=d/s; y=C*A |
+| T02 impulse moments | Areas H0 and H1 of observable response | Stable K, zero predose, causal channel impulse | output*time; output*time^2 | H0=CGd; H1=CG^2d |
+| T03 structural Vss / CL | Mean amount/observation and dose/exposure | Same conserved subsystem, d and concentration C | volume; volume/time | Vss=sum(Gd)/CGd; CL=s/CGd |
+| T04 terminal Vz / CLz | Terminal subsystem amount/elimination per observation | Simple observable mode; forced core excludes depot; no universal ordering | volume; volume/time | sum(v)/Cv, ell*v/Cv; forced w balance in API-C |
+| T05 MRT_system | Integral amount per effective administered amount | Full elimination, fixed input direction, no synthesis/trap | time | sum(Gd)/s |
+| T06 MRT_y,system | Impulse observable centroid | Positive exposure; same C/d; not necessarily elimination observation | time | CG^2d/CGd |
+| T07 sampled MRT_y / corrected MRT_y,system | Signal time centroid; optional input-centroid subtraction | Actual window reported; full fixed-direction LTI convolution required for correction | time | AUMC/AUC; minus input_mrt only when admissible |
+| T08 MRT_u | Temporal input centroid | Normalized q, fixed direction; three selected shapes | time | integral(t*q)/integral(q); 0, T/2, 1/ka |
+| T09 interval moments / phase evaluation | Integral or signal at covered endpoints | No missing-interval extrapolation; same interpolant as chosen method | output*time^(m+1); output | Clip segments and integrate/evaluate under API-R rules |
+| T10 exact Rbar | Stationary-cycle area / first-cycle area | Stable LTI, repeated identical administration; complete q | dimensionless | H0/AUC_single(0,tau) for normalized q |
+| T11 exact R(phase) | Same-phase stationary / first-dose response | Same q,d,C, origin and side; positive denominator | dimensionless | Periodic causal response / single-dose response |
+| T12 sampled Rbar | Predicted full/first-window exposure or directly observed cycle ratio | Explicit single-dose LTI or observed-steady-state assertion | dimensionless | Shared integration on [0,tau]; only prediction uses an infinite tail |
+| T13 sampled R(phase) | Direct ratio of two aligned sampled profiles | Steady-state assertion; sufficient coverage; valid side | dimensionless | Same-phase interpolation ratio, never ratio of extrema |
+| T14 conventional Frel / Fabs | Dose-normalized exposure comparison / known-reference absolute fraction | Same observable and disposition, complete matched exposure, independent F_ref for Fabs | dimensionless | (AUC_test/D_test)/(AUC_ref/D_ref); multiply by F_ref |
+| T15 legacy declarative MRT / CL / Vss | Existing finite or impulse estimands, explicitly labeled | Preserve current validation and declared dimensions, including amount observations | Current declared units; do not infer physical volume from names | Central matrix H1/H0; dynamic trapezoids and dose formulas |
+| T16 tails / terminal diagnostics | Fit, extrapolation burden and uncertainty description | Positive declining terminal data; estimator-specific assumptions | rate, output intercept, dimensionless fit/burden indicators | Shared fit and analytic exponential tail; existing VCLz diagnostic path |
+| T17 unselected candidates | Optional amount/input estimators, state metrics, structural F and approximation APIs | Scope/identifiability not established as necessary V1 public surface | Depends on object; no blanket F or volume label | Deferred; no implicit production formula |
+| T18 MTTi / MRNi / MRTi | Time per visit; number of visits; regional amount-residence contribution | Conserved positive LTI partition; true boundary entries/exits; no synthesis/traps | time; dimensionless; time | J_i=d_S+K_ST*g_T; E_i=sum(J_i); a_i=sum(g_S); MTTi=a_i/E_i, MRNi=E_i/s, MRTi=a_i/s |
+
+| ID | Current function/helper | Proposed function/helper | Exact proposed signature | Public / internal / diagnostic / deferred | .experimentspec adapter/migration | Compatibility/deprecation implications |
+|---|---|---|---|---|---|---|
+| T01 | _u_direction; _C_central_conc_row; _sanitize_KBC | Preserve direction; _resolve_scalar_observable | API-C and its exact resolver declaration | Public C boundary; internal resolver | Existing central/input binding retained | No b redesign; deliberate central_idx default-token change; no deprecation |
+| T02 | AUC_AUMC_impulse_matrix | Same function plus C | API-C first signature | Existing public, extended | Existing matrix consumers keep normalization | Preserve channel-impulse amplitudes and tuple |
+| T03 | Vss_general_matrix, Vss_channel_matrix, CL_general_matrix | Same functions plus C | Three API-C signatures | Existing public, extended | Existing names remain delegated | No substitution of concentration MRT for amount MRT |
+| T04 | Vz_no_flipflop_matrix, Vz_flipflop_matrix, CLz_general_matrix, clearances_general_matrix | Same functions plus C | Four terminal/pair API-C signatures | Existing public, extended | Existing central restriction retained | Preserve depots/forced balance, legacy units/errors; no Vz>=Vss enforcement for arbitrary C/d |
+| T05 | Vss/CL ingredients; no dedicated public MRT | MRT_system_matrix | API-M first signature | New public | New DSL kind deferred (D6 approved) | New name; no old MRT renamed |
+| T06 | AUC_AUMC_impulse_matrix; inline adapter ratio | MRT_observable_matrix | API-M second signature | New public | Existing mrt_matrix delegates here | Impulse observable semantics preserved |
+| T07 | moment/auc/aumc; Vss_moments intermediate | MRT_moments; _profile_moment_pair | Exact API-M MRT_moments and pair-helper declarations | New public; internal pair | Dynamic MRT uses compatibility helper, not new defaults | Preserve legacy tuple/filtering; stricter new-API tail checks |
+| T08 | Vss t_inf/2; VCLz depot-shape logic (different purpose) | _input_mean | Exact internal API-M declaration | Internal; reported input mean diagnostic | No inferred correction to old kinds | No reinterpretation of u or route label |
+| T09 | _segment_moment_luld, _luld_segments; adapter trapezoids | _moment_interval, _profile_at_phase | Exact internal API-R declarations | Internal | Existing finite method preserved | No public auc_interval or altered moment default |
+| T10 | No public Rbar | Rbar_matrix; _first_dose_auc | API-R matrix signature/helper | New public; internal integration | New DSL kind deferred (D6 approved) | No terminal approximation default |
+| T11 | No public phase R | R_matrix; _single_dose_response; _periodic_response | Exact API-R declarations | New public; internal responses | New DSL kind deferred (D6 approved) | No peak/trough aliases |
+| T12 | auc/tail ingredients only | Rbar_moments | Exact API-R sampled signature | New public | New DSL kind deferred (D6 approved) | Two explicit provenance modes, no implicit steady state |
+| T13 | No public sampled R | R_from_profiles | Exact API-R sampled signature | New public | New DSL kind deferred (D6 approved) | Phase/side defined; no hidden extrapolation |
+| T14 | Known F in CL/Vss; external CLz in VCLz | Frel_from_auc, Fabs_from_auc | Exact API-F declarations | New public | New DSL kinds deferred (D6 approved) | Existing known F unchanged; no matrix Fabs alias |
+| T15 | _matrix_metric_value, _dynamic_moment_value, _profile_auc_aumc, _moment_metric_value | Core delegates; _legacy_dynamic_moments | API-M and exact compatibility-helper signature | Adapter internal / legacy public DSL | Per-path table M0.E; unsupported non-dynamic MRT stays unsupported | No silent finite-to-infinite or trapezoid-to-LULD migration |
+| T16 | _exp_tail, _select_terminal_tail_adaptive, _estimate_lambdaz, VCLz_moments | Preserve existing diagnostics; new pair info | Existing signatures unchanged; API-M info contract | Internal / diagnostic; existing VCLz public | Existing VCLz delegation unchanged | No new lambda_z/half-life public export or fallback truth claim |
+| T17 | Situation LT/NC proposals; local VdStudy helpers | None for deferred public candidates | None: not approved for implementation | Deferred, AUTHOR APPROVED DEFERRAL | No new DSL schema by implication | Existing capabilities remain available; none deleted |
+| T18 | No current MTT/MRN API; resolvent ingredients exist | MRT_partition_matrix; _region_residence_balance | Exact API-M partition signature and block-helper declaration | Required new public mathematical capability; internal balance helper | Python V1; new declarative kinds remain D6 | No observable MRT relabeling; unvisited MTT explicitly undefined; MLMA machinery excluded |
+
+Evidence codes below are future acceptance specifications, not run results.
+Tolerances A–E and test selections V-C/V-M/V-R/V-F are defined immediately
+after the table. Every implementation row also requires author-approved M0 and
+authorization of its phase; those common blockers are not repeated per cell.
+
+| ID | Tests | Independent acceptance oracle | Tolerance principle | VdStudy/example evidence | Scientific source locator | Paper relevance | Q disposition | Additional blockers |
+|---|---|---|---|---|---|---|---|---|
+| T01 | V-C shape/ambiguity, scaling, j/u | Hand-constructed one/two-state rows and effective-dose calculation | A | Lymph direction with central D_c | F2 p.8 (8)–(10) | Vd preservation; MRT/R input foundation | Q-04 | Wrong C width/depot projection; any b normalization change |
+| T02 | V-C central/general moments | Scalar exponent integrals; independently integrated two-state response | A/B | Saved matrix helper comparison is secondary only | F1 pp.27–28 (150)–(157) | MRT/R foundation | Q-04 | Unstable K, zero exposure, lost impulse scale |
+| T03 | V-C identity/counterexamples | Total-amount balance and independently derived analytic exposure | A/B | Lymph all-amount versus standard NCA helpers | F2 p.8 (9), p.35 (C33); F1 p.31 (181) | Vd/MRT | Q-04 resolved analytically | False central-elimination requirement or substituted observable MRT |
+| T04 | V-terminal plus V-C | Analytic two-state eigenvector and forced mass balance; existing fixtures retained | A/E | Central/free versus forced Lymph core, depot excluded | F2 pp.9–11 (15)–(30), p.36 (C36)–(C41) | Vd continuity | Q-04; Q-07 for new input examples only | Unobservable/tied mode; forced resonance not certified by legacy least squares |
+| T05 | V-M amount MRT and s scaling | Independent total-amount integral; elimination-flow centroid for bolus | A/B | Lymph amount helper as regression, not sole oracle | F1 p.26 (144)–(146), p.28 (159) | MRT paper core | Q-04 | Trap/synthesis/inconsistent conserved-amount coordinates |
+| T06 | V-M observable/system separation | Analytic diagonal and two-state centroids, proportional loss observation | A/B | Different observable versus all-amount values retained | F1 pp.27–31 (150)–(182) | MRT paper core | Q-04 | H0 zero, unsupported physical signal |
+| T07 | V-M finite/infinite, units, corrections | Analytic exponential/piecewise polynomial integrals and independent convolution | C/D/E | IV-origin tests and protected sampled study conventions | F1 p.26 (147), p.61 (330)–(332), p.67 | MRT/NCA paper foundation | Q-04; Q-07 future numerical gate | Invalid tail, truncated origin with correction, unknown input mean |
+| T08 | V-M three input means | Direct integral of normalized temporal density | A/B | Existing infusion test formula; no new study values | F1 p.50 (270)/(271), p.67 | MRT paper | Q-04/07 | General multi-channel shape or unmodeled lag |
+| T09 | V-R off-grid tau and phase | Hand-integrated linear/log-linear segments, independent fine quadrature | C | Saved time grids include irregular spacing | F1 p.61 (330)/(331); M0 derivation of clipped segments | Accumulation sampling | Q-05 | Insufficient coverage, duplicates or unresolved jumps |
+| T10 | V-R scalar/multimode/input limits | Independent single-dose integral and periodic-cycle integration | A/B | Small fixtures, not altered Vd study outputs | F1 pp.32–33 (183)–(194), pp.50–52 (274)/(284) | Accumulation paper core | Q-01/02/06/07 | Invalid denominator, unsupported q, missing Q-07 numerical evidence |
+| T11 | V-R series, side, phase variation | Bounded causal dose sum and analytic scalar factor; independent peak times | A/B | Lymph input can have zero phase-zero denominator | F1 pp.38–41 (215), (219)–(228) | Accumulation paper core | Q-01/05/06/07 | Phase zero signal; no extrema substitution |
+| T12 | V-R predicted/observed modes | Analytic profile areas or independently measured cycle integrals | B/C/D | New synthetic profiles, accepted study inputs unchanged | F1 p.32 (183)/(184), p.68 S1.3.3 | Accumulation/NCA | Q-02/06/07 | Missing LTI/steady-state assertion; insufficient tail/coverage |
+| T13 | V-R off-grid ratios and extrema differences | Direct analytic profile values at the same phase | C | Central observable with delayed Lymph response | F1 pp.38–41 (215)/(219) | Accumulation interpretation | Q-05 | Unknown phase side/alignment, zero denominator |
+| T14 | V-F identifiability/unit/dose cases | Independently parameterized common-CL exposure examples; F/CL confounding pair | A/C/D according to AUC source | Existing F-scaled CL and VCLz tests remain regressions | F1 pp.41–45 (229)–(244) | Supporting conventional NCA; not MLMA | Q-03; Q-04 assumptions | Unknown reference fraction/disposition or partial exposure |
+| T15 | V-adapter legacy paths and delegation | Hand-calculated finite trapezoids; analytic impulse reference, plus binding spies | A/C | Existing model/route metadata retained | F1 (147)/(157); current adapter is historical software authority | Reproducible MRT/DSL semantics | Q-04 | Renaming estimand, changing horizon, silently enabling unsupported path |
+| T16 | V-profile and tail cases in V-M/V-R | Independent log-linear least squares and analytic tail integral | D/E | Existing tail/VCLz diagnostics; no R execution evidence | F1 pp.61–67 (330)–(352); F2 Appendix C | Reliable sampled interpretation | Q-04/07 | Confidence used as proof; silent zero-tail fallback in new infinite APIs |
+| T17 | Static exclusion/export checks in M4 | Author scope decision, not an invented test value | Not applicable to deferred implementation | Keep local research helpers local | Situation LT-06–11, NC-05/07/10/12/16/19; F1/F2 locators above | Future work only | Q-02/03/05/06 plus M0.G | D1–D7 deferrals author approved; no implementation coverage claimed |
+| T18 | V-M singleton, cyclic visits, multi-state regions, partition errors, unvisited/input scaling | Embedded jump-chain geometric series and holding times; independently integrated positive boundary flows/amounts | A/B | Lymph versus central d and read-only amount-state partitions; no new article outputs | F1 S1.4.2 pp.73–74 (359)–(364), pp.78–81 (382)–(397) | MRT paper: local transit versus recirculation | Q-04 extended; mathematical scope explicitly required by author | Nonconserved state basis, incomplete/overlapping partition, traps, unmodeled source or unknown true flows |
+
+**Tolerance and oracle principles (preconditions for future test writing):**
+
+- **A — exact matrix algebra:** analytic scalar, diagonal and hand-derived
+  two-state cases first. For well-conditioned double-precision fixtures use a
+  relative budget of 1e-10 and an absolute budget of 1e-12 times the stated
+  output-unit scale; check solve residuals/conditioning separately. Scale-aware
+  budgets must be justified before running harder cases. eps is a denominator
+  guard in input coordinates, not a license to accept a scientific discrepancy.
+  Legacy equivalent-C comparisons retain any tighter existing justified bounds.
+- **B — independent numerical integration:** use piecewise quadrature of a
+  separately derived response, and where required an independent ODE solver
+  with explicit input discontinuities. Bound quadrature and finite-horizon tail
+  errors and demonstrate convergence under tighter solver/grid settings. Their
+  combined error budget determines comparison tolerance; a single solver run
+  or another wrapper over the same matrix helper is not an oracle. No bitwise
+  comparison across algorithms and no unvalidated PDF decimals.
+- **C — sampled trapezoidal/LULD integration:** first test known linear and
+  exponential segments against analytic antiderivatives, including off-grid
+  boundaries. Preserve the separate t*c trapezoid rule for legacy dynamic AUMC.
+  For smooth multiexponential profiles use grid refinement and a declared
+  discretization-error budget, separate from floating-point error; no arbitrary
+  broadening to match sparse-grid structural truth. Test missing-window failures.
+- **D — tail extrapolation:** test exact monoexponential tails with
+  `AUC_tail=c_last/lambda` and
+  `AUMC_tail=c_last*(t_last/lambda+1/lambda^2)`, independent of the production
+  helper. Separate quadrature, truncated-horizon, fit-selection and extrapolation
+  burden errors on multimodal/noisy profiles. Explicit acceptance limits and
+  diagnostic expectations precede a run; large AUMC tail uncertainty cannot be
+  concealed by agreement in AUC or by a larger all-purpose tolerance.
+- **E — terminal slope:** independently derive log-linear regression on a
+  selected window; exact noiseless slopes use floating-point budgets, noisy
+  examples use stated perturbation/fit uncertainty and window sensitivity.
+  Identifiability, mode ties, flip-flop classification and fallback provenance
+  are separate assertions. An estimated terminal slope is not proof of systemic
+  elimination. Preserve existing test tolerances unless independent evidence
+  justifies an explicitly reviewed change.
+
+**Marker-aware future selections.** V-terminal, V-profile and V-adapter are the
+canonical commands already listed in the common validation contract. The
+following test files are **planned new test files, absent at the M0 baseline**;
+they are not new production modules. Mark the new cases sandbox and use:
+
+```powershell
+# V-C, only after M0 approval and explicit M0C authorization
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_ltimetrics_observable.py
+# V-M, only in M1
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_metrics_mrt.py
+# V-R, only in M2
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_metrics_accumulation.py
+# V-F, only in M3
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_metrics_bioavailability.py
+```
+
+M0C: V-C + V-terminal + V-adapter. M1: V-M + V-profile + V-adapter, plus
+affected C regressions. M2: V-R + affected MRT/profile cases; V-adapter only
+if touched. M3: V-F + V-profile; V-adapter only if touched. M4: all four new
+files, V-terminal, V-profile, V-adapter and source/hash protection checks.
+Existing terminal tests are unmarked: use the explicit marker override in
+V-terminal, not default sandbox selection. Existing adapter/dynamic tests carry
+sandbox, not integration; do not select them only with sandbox-integration.
+No new integration-only marker is needed for this bounded scope. Check actual
+collected cases; unexplained skips/deselection block a relevant acceptance claim.
+
+All phases use static VdStudy evidence and isolated analytic/profile regression
+fixtures; no study notebook execution is required by these proposed contracts.
+R/PKNCA comparison is optional and report-only after the common R preflight and
+an explicit matching-estimand selection; none is required or authorized by M0.
+There is no OM/FMU dependency. No skipped optional test is real-runtime evidence.
+Missing source identity, changed protected study artifacts, a scientifically
+undefined estimand, an incompatible unit conversion or a failed independent
+oracle blocks its dependent phase; do not defer the ambiguity to M4.
+
+#### M0.G — Scope decisions approved by the author
+
+All ten new public functions and eight explicit-C extensions above are
+**AUTHOR APPROVED V1 API CONTRACTS — IMPLEMENTATION NOT STARTED**.
+Their concrete names supersede the situation document's working-name
+suggestions. All D1–D7 below are **AUTHOR APPROVED DEFERRAL**, exactly as
+defined in the M0 audit, without enlargement or reinterpretation. Approval
+was explicitly supplied by the author and became effective after successful
+static verification of the revised F1 on 2026-10-03. The conditional
+consequences in the preserved table describe any future scope reconsideration.
+
+| ID | Candidate capabilities / rationale | Consequence if accepted; consequence if rejected |
+|---|---|---|
+| D1 | Public lambda_z_matrix/half-life, Vd_state, Vc_general_matrix, CLinst_state, Vz_moments and public sampled terminal-fit helpers: not required for the selected MRT/R/F contracts | Existing terminal/VCLz behavior and internal diagnostics retained; new auxiliary public APIs excluded from V1. If required, revise M0 with modal/state/unit/identifiability contracts before M3 |
+| D2 | Public MRT_input_moments and MRT_system_moments: sampled input completeness and sampled total-amount ownership need separate contracts | Internal analytic input mean plus explicit input_mrt and exact structural MRT_system cover V1; no claim of purely observational systemic-MRT inference. If required, define missing-window/tail/effective-dose handling before M1 |
+| D3 | Separate Frel_matrix/Fabs_matrix, regional/first-pass F, known-CL Fabs API, automatic exposure-to-F interpretation | Only paired conventional identifiable exposure APIs in M3; general (240) is rejected, not waiting to be copied. If required, independent identification and boundary information must be established first |
+| D4 | Public MRT/terminal accumulation approximations and peak/minimum search APIs | Exact Rbar/R and observed ratios proceed; extrema remain explicitly distinct diagnostics. If required, prove regimes/error bounds and search/side semantics before M2 |
+| D5 | General temporal trajectories, independently varying multichannel shapes, T>tau rectangular accumulation and rectangle-into-depot accumulation | V1 matrix R accepts bolus, non-overlapping infusion and first_order only, including first_order support beyond tau. If required, extend causal representation/oracles before M2; never silently truncate input |
+| D6 | New declarative metric kinds and general-C DSL binding | Existing DSL meanings preserved/delegated; new capabilities public in Python. If required for V1, approve an explicit schema/units/provenance migration before its phase; M4 cannot decide it |
+| D7 | Quantity-valued C and new low-level temporal-parameter unit inference | Numeric coherent-coordinate C/R boundary; sampled Pint and existing matrix/CLz conventions retained. If required, define conversion and mixed-coordinate errors before M0C/M2 |
+
+MLMA components/regional tracking machinery and mechanistic tissue-Fabs remain **binding author
+exclusions**, not pending proposals. Dosage prescription, dynamic/regimen
+optimization, population estimation/optimization, database implementation and
+advanced later Workbench development remain the existing post-V1 decisions.
+Their design authorities are preserved; this audit does not edit those roadmaps.
+LLM is NOT STARTED. Book Phase 9 is still gated by successful Metrics M4,
+the author's separate code-readiness confirmation and its own authorization.
+PM1/P9-pre remain PASS / COMPLETE / AUTHOR APPROVED.
+
+MTTi/MRNi/MRTi mathematics is **AUTHOR APPROVED — MANDATORY M1 SCOPE**,
+represented by T18 and the approved MRT_partition_matrix contract. It is
+not part of D1/D2 or the MLMA exclusion. Whole-M0 approval accepts its
+recorded API/assumptions as well as the unchanged D1–D7 dispositions.
+
+M0 is **PASS / COMPLETE / AUTHOR APPROVED**. Q-07 remains a mandatory future
+numerical-validation obligation. M0C is ready for separate author
+authorization and NOT STARTED; whole-M0 approval is not that instruction.
+
 ### M0C — Backward-compatible explicit C
 
 - **Objective:** add the scalar observable boundary approved by M0.
@@ -602,7 +1544,10 @@ to validate this document.
 - **Rationale:** current intermediates/adapter ratios do not distinguish all four
   residence-time concepts in a coherent public boundary.
 - **Scope:** M0-approved MRT_system, MRT_y, MRT_y,system and MRT_u capabilities;
-  matrix/profile formulations and declarative delegation.
+  matrix/profile formulations and declarative delegation; mathematical MTTi,
+  MRNi and MRTi partitioning from F1 S1.4.2: **AUTHOR APPROVED — MANDATORY M1
+  SCOPE**. This scope decision does not authorize execution or approve the
+  remaining M0 API/compatibility choices.
 - **Editable files:** `core/metrics/ltimetrics.py`, `core/metrics/moments.py`,
   `core/scenarios/experiment_specs/metrics.py`, approved exports in
   `core/metrics/__init__.py` / `core/api.py`, relevant existing profile/adapter
@@ -613,13 +1558,17 @@ to validate this document.
   dose/input/observable distinction; support only approved temporal corrections;
   extract/delegate adapter science with explicit legacy method/horizon behavior;
   retain errors or introduce approved separately named extensions for previously
-  unsupported paths; document the four concepts with reproducible test examples.
+  unsupported paths; implement MRT_partition_matrix and its positive boundary
+  balances; document the four centroids and transit/visit decomposition with
+  reproducible test examples. Do not port MLMA components or tracking machinery.
 - **Public/internal contracts:** names/signatures from M0; no silent reinterpretation
   of `MRTsys`, `mrt_matrix` or `mrt_moments`; distinguish uncorrected, corrected,
   finite-window and tail-extrapolated results and required assumptions.
 - **Validation:** sandbox MRT categories for independent amount/balance and
   observable solutions, bolus/approved infusion/depot corrections, non-central
   input/C, units, singular/unstable/zero-denominator cases; V-profile and V-adapter.
+  Include independent jump-chain/holding-time oracles for MTTi/MRNi, partition
+  aggregation, changed input direction and undefined MTT for unvisited regions.
   Use sandbox-integration only for M0-selected marked end-to-end cases. Static
   VdStudy comparisons; optional R preflight/comparison only for matched NCA
   contracts, never required to establish matrix identities.
@@ -627,6 +1576,8 @@ to validate this document.
   disposition implemented; applicable Q-07 numerical checks completed before
   expected values are used; adapter delegates without estimator drift; numerical
   agreement meets M0's separate algebraic and sampling/tail tolerances.
+  MTTi/MRNi/MRTi are implemented with the T18 oracles; their mathematical
+  implementation is required, not waived by the MLMA exclusion.
 - **Risks/mitigations:** observable ratio mislabeled as system residence or changed
   IV-origin behavior blocks acceptance; test explicit counterexamples and legacy
   tuples. Unsupported convolution assumptions are rejected/deferred.
@@ -735,9 +1686,11 @@ to validate this document.
   interpretation of ambiguous science to obtain PASS.
 - **Validation:** V-terminal, V-profile, V-adapter and all M0-approved new focused
   categories, followed by selected sandbox-integration cases actually marked for
-  that scope. VdStudy static/source-hash checks and approved isolated saved-file
-  regressions through `tools/agent/run_notebook.py` with protected exports; no
-  live-kernel or historical-output evidence. Optional R preflight/real comparisons
+  that scope. VdStudy static/source-hash checks and the isolated fixtures selected
+  in M0.F keep accepted study notebooks/results protected. Full notebook reruns
+  require a separately approved isolated output plan through
+  `tools/agent/run_notebook.py`; no live-kernel or historical-output evidence.
+  Optional R preflight/real comparisons
   only for approved cases; no required OM/FMU. V-static closes documentation.
 - **Acceptance:** traceability rows closed or explicitly author-approved deferred;
   legacy and new APIs pass their justified tolerances; VdStudy directions,
@@ -804,10 +1757,11 @@ Only this roadmap is a tracked-file modification; the two untracked PDFs are
 the author's additions. No scientific suite, notebook, external preflight or
 runtime workflow was executed. No commit, push, promotion or book edit occurred.
 
-### Ready-to-use M0 execution prompt
+### Historical ready-to-use M0 execution prompt
 
-The prompt below is a future handoff only. It requires the author's explicit
-instruction to execute it; its presence is not that instruction.
+The prompt below records the original M0 handoff, subsequently authorized by
+the author and executed as the static audit above. It is retained as history;
+the current next-phase handoff is the held M0C prompt below.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -873,6 +1827,228 @@ validation commands/exits/logs and Git status. Stop for author approval
 of M0. Automatic continuation is not authorized.
 ```
 
+### Historical M0 documentation closeout — 2026-10-01
+
+Only `doc/pyxcybsim_next_product_stage_roadmap.md` changed. Added the M0.A–G
+decision/traceability record, updated current M0 status and M1's required
+MTTi/MRNi scope, and recorded a bounded M0C prompt. Historical PM1/P9-pre,
+consolidation evidence and initial untracked-PDF provenance remain retained.
+No runtime or scientific implementation was performed. Validation results are
+recorded below; no author approval is inferred from them.
+
+| Executed M0 validation / provenance command | Exit | Result / log |
+|---|---|---|
+| `git fetch origin` | 0 | Accepted publication baseline unchanged; transcript only |
+| `git diff --check` | 0 | No whitespace errors; no persistent log |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` | 0 | PASS: notes lifecycle policy satisfied; no persistent log |
+| `git status --short` | 0 | Only this roadmap modified |
+| `git diff --name-only` and `git diff --stat` | 0 | Sole changed path is this roadmap |
+| `git ls-files --stage -- doc/CybSimPKMetrics.pdf doc/MainRevisitingVd.pdf` | 0 | Both references tracked, mode 100644 |
+| `Get-FileHash -Algorithm SHA256 doc/CybSimPKMetrics.pdf,doc/MainRevisitingVd.pdf` | 0 | Both published identities unchanged |
+| `git branch --show-current` and `git rev-parse HEAD origin/main` | 0 | main; both references remain 2a9921cd540d34037697bfbbc0a11241266aea80 |
+
+Focused static PowerShell/source checks also passed: all T01–T18 rows occur in
+each of the three joined traceability tables; the four designated future test
+files do not yet exist; fenced blocks are balanced; the entire historical
+context/PM1/P9-pre block matches HEAD after newline normalization. Scope/path,
+signature and marker inspection support the future commands, not test-pass
+claims. Read-only PDF extraction initially encountered an absent bundled
+pdftotext path (exit 1); the installed `pdftotext` command successfully read
+the requested pages (exit 0), without installing tools or changing sources.
+
+Final M0 Git status:
+
+```text
+ M doc/pyxcybsim_next_product_stage_roadmap.md
+```
+
+Outcome: **STATIC VALIDATION PASS / AUDIT DELIVERED / AUTHOR REVIEW REQUIRED**.
+No scientific/runtime validation was executed, and no commit, push, promotion,
+book edit or implementation occurred. M0C–M4, Book Phase 9 and LLM remain
+unstarted; the book gate and post-V1 deferrals remain in force. Stop here under
+the requested execution mode. Author approval of M0 and separate M0C execution
+authorization are still required.
+
+### M0 author-approved closeout — 2026-10-03
+
+**M0 — PASS / COMPLETE / AUTHOR APPROVED.** Classification: documentation
+maintenance and static scientific-source verification, followed by authorized
+publication. The author's whole-M0 approval was conditional on verification
+of the manually revised F1. That condition is satisfied: Q-01–Q-06 and
+E-01–E-07 are APPLIED AND VERIFIED IN REVISED F1. Verification is static,
+not numerical/runtime validation. No Metrics implementation was executed.
+
+Baseline: branch main; HEAD and fetched origin/main both
+`2a9921cd540d34037697bfbbc0a11241266aea80`. Starting changes were this roadmap,
+the author-revised F1 and the untracked correction ledger, with no unrelated
+work. Closeout revision: the commit containing this dated record, titled
+`Close Metrics M0 and revise scientific reference`, on
+`codex/metrics-m0-closeout`; its immutable SHA is recorded by Git and the
+publication report. Promotion requires unchanged origin/main and fast-forward
+only. This record does not embed its own commit hash.
+
+| Scientific identity | SHA-256 / provenance |
+|---|---|
+| F1 M0 input / pre-correction revision | `746bc50dc11b8b249ce5e88e814b4eb39312795db364c63931f90b1ae279dfb1`; 116 pages, retained as historical audit identity |
+| F1 post-M0 author-corrected canonical revision | `3269e526ada8dbcbe99f78a7548ff072a81eb396ae7992c59d1f8d8e1d65d626`; `doc/CybSimPKMetrics.pdf`, 1,697,943 bytes, 123 pages, 2026-10-03 |
+| F2 unchanged canonical revision | `409dc0a2e7c2c8d51e207951e5c8f401ce561e26cc59ebcacdde655d11ad7435`; `doc/MainRevisitingVd.pdf`, 38 pages |
+
+The durable manual-revision evidence is
+`doc/CybSimPKMetrics_M0_corrections.md`, section 9. It preserves the original
+issues, derivations, recommendations and unsuccessful intermediate verification
+as history, and maps verified corrections to the current PDF. The ledger is
+advisory evidence, not a replacement scientific source; it did not alter either
+PDF. The author supplied the revised F1. The situation document receives F1
+provenance only; its September analysis and historical source locators remain.
+
+Q-01–Q-06 dispositions in M0.C are accepted, with the corrected source now
+explicit about the stable resolvent, small-period regime, observable gain
+versus Fabs, the four MRT objects, fixed phase versus extrema and conditional
+accumulation approximations. Both residual Q-02 passages identified in the
+intermediate ledger review are corrected (current F1 pp.35, 38).
+
+**E-07 adopts option (b): repeated visits are treated consistently.** Current
+F1 pp.80–82, (380)–(384), uses the fundamental-matrix expected count N_ji,
+an explicit arterial restart distribution and renewal across passes:
+v_i|art = m_i|art/(1-p_art), with positive absorption probability, then
+v_i|j = N_ji + B_j,art v_i|art. Initial occupancy counts when j=i.
+First-access probability is only the explicitly restricted at-most-one-visit
+special case. This resolves the previous ambiguity without adding MLMA
+infrastructure to PyxCybSim or expanding the approved public API.
+
+**MTTi, MRNi and MRTi are mandatory, AUTHOR APPROVED M1 capabilities.**
+The M0.B–G contracts are approved, including D1–D7 as **AUTHOR APPROVED
+DEFERRAL**, exactly as recorded, without enlargement. CybSim MLMA components,
+regional tracking, Modelica mechanisms and multi-layer execution remain
+excluded. Mathematical regional residence metrics are not that machinery.
+
+**Q-07 remains HOLD_FOR_NUMERICAL_VALIDATION.** Revised infusion decimals in
+F1 pp.70–71 are author source content, not validated expected test values.
+M1 must independently check input-centroid assumptions; M2 must validate the
+infusion examples with independent piecewise quadrature and ODE integration
+with explicit infusion boundaries. No replacement numbers were generated.
+N-01 remains NO_DOCUMENT_CHANGE_REQUIRED.
+
+Only the four authorized publication paths are included: this roadmap, the
+correction ledger, F1 and the provenance-only situation document. Validation
+is limited to static PDF/source inspection, SHA-256/tracking checks,
+`git diff --check`, `check_notes_lifecycle.py`, Git scope and staged-diff
+checks. Exact command results are recorded in the publication report.
+
+Closeout static results: notes lifecycle checker PASS (exit 0); Markdown
+whitespace check PASS (exit 0). The literal `git diff --check` returned 2
+solely on raw PDF bytes because the Windows Git system attributes select
+the `astextplain` driver. The command-scoped binary-aware check
+`git -c diff.astextplain.binary=true diff --check` returned 0. No PDF bytes,
+repository attributes or persistent Git settings were changed to silence
+this diagnostic. D1–D7 table definitions and the complete historical
+PM1/P9-pre block were compared with the pre-closeout roadmap and preserved.
+
+Next state: **M0C — READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**.
+M1, M2, M3 and M4 remain NOT STARTED. Book Phase 9 remains gated on Metrics
+code readiness and its separate authorization. LLM is NOT STARTED; DB,
+optimization and later Workbench deferrals remain unchanged. No scientific
+tests, notebooks, R/PKNCA, OpenModelica/FMU, providers or book builds ran.
+Automatic continuation is not authorized.
+
+### Ready-to-use M0C execution prompt — READY FOR SEPARATE AUTHOR AUTHORIZATION
+
+This is the recommended next phase, not an instruction to start it. M0 and
+D1–D7 are author approved; M0C still requires a separate explicit execution
+instruction. MTTi/MRNi/MRTi implementation belongs to M1, not M0C.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Execute ONLY M0C — Backward-compatible explicit C from
+doc/pyxcybsim_next_product_stage_roadmap.md using
+.github/prompts/action-execute-roadmap-phases.prompt.md.
+
+M0 scientific/API contracts, compatibility choices and exact D1–D7
+dispositions were AUTHOR APPROVED at the 2026-10-03 closeout.
+Prerequisite: separate explicit author authorization to execute M0C.
+This recorded prompt is not execution authorization. If that gate is absent
+or the approved record differs from this prompt, stop and report the missing
+gate/mismatch before editing implementation files.
+
+Read AGENTS.md, .github/copilot-instructions.md,
+.github/prompts/action-plan-roadmap.prompt.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+.github/prompts/flow-metrics-lti.prompt.md (dominant),
+.github/prompts/flow-pknca.prompt.md (secondary context only),
+doc/guia_operativa_agentes_pyxcybsim.md and
+doc/guia_prompt_files_copilot_codex.md.
+
+Fetch/inspect the live repository. Record branch, HEAD, origin/main and
+git status --short; inspect changes since M0 baseline
+2a9921cd540d34037697bfbbc0a11241266aea80. Understand and preserve all work.
+Stop on unrelated/unexplained modifications. Do not reset, clean, stash,
+merge, rebase, discard or overwrite user work. Follow the editable-install
+rule if the approved execution runs in a different worktree/import location.
+
+Read the roadmap's approved M0.B–G, 2026-10-03 closeout and M0C phase contract,
+doc/CybSimPKMetrics_M0_corrections.md section 9, the situation document,
+and the Book Phase 9 gate in doc/docsource_extension_external_layer.md.
+Verify the tracked scientific sources and hashes:
+doc/CybSimPKMetrics.pdf
+3269e526ada8dbcbe99f78a7548ff072a81eb396ae7992c59d1f8d8e1d65d626
+doc/MainRevisitingVd.pdf
+409dc0a2e7c2c8d51e207951e5c8f401ce561e26cc59ebcacdde655d11ad7435
+Stop on a mismatch. Use the PDFs as scientific context, not source edits.
+
+Editable files for this phase only:
+core/metrics/ltimetrics.py
+tests/test_ltimetrics_terminal_mode.py
+tests/test_ltimetrics_observable.py (the M0-designated new sandbox test file)
+doc/pyxcybsim_next_product_stage_roadmap.md (phase closeout/next prompt)
+
+Read-only context: core/metrics/moments.py, core/metrics/__init__.py,
+core/api.py, core/scenarios/experiment_specs/metrics.py,
+tests/test_moments_extended.py, tests/test_moments_adaptive_tail.py,
+tests/test_moments_iv_bolus.py, tests/test_experiment_spec_metrics.py,
+tests/test_experiment_spec_nonlinear_hybrid.py, and saved sources/results in
+experiments/VdStudy/, especially Vdis_LTIStraubeLymphFull.ipynb.
+
+Implement exactly the eight API-C signatures and scalar-observable contract
+in M0.B/M0.D. Preserve valid legacy V1/Vc/central_idx calls, return shapes,
+existing input B/j/u/_u_direction normalization and effective-dose scaling.
+Use central_idx=None as the documented omitted-selection token, mapping to
+legacy index 1 only when C=None. Explicit C forbids a simultaneous non-None
+volume or central index. Respect numeric-row shape, positivity, coordinate
+units, undefined denominator/mode rules and the full-width depot-zero C
+contract for Vz_flipflop_matrix. Preserve intrinsic/forced terminal balances
+and existing core/depot selection; do not replace forced CLz by ka*Vz.
+Do not expand this phase to unrelated legacy numerical or unit-policy repairs;
+report a concrete newly exposed defect against the approved contract first.
+
+Add independent analytic tests for central equivalence, non-central and
+compound C, incompatible/ambiguous selections, non-central input, j/u scale
+behavior, undefined projections and VdStudy-relevant Lymph/central-C evidence.
+Use M0.F tolerance categories and independent oracles. Do not validate a
+wrapper only against the helper it calls. Keep study inputs/results unchanged.
+
+Required saved-file validation using canonical wrappers:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_ltimetrics_observable.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --marker "not (r or modelica or llm or slow)" --paths tests/test_ltimetrics_terminal_mode.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py tests/test_experiment_spec_nonlinear_hybrid.py
+git diff --check
+git status --short
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+
+Verify selected/collected cases and unexplained skips. The existing terminal
+file is unmarked; adapter tests carry sandbox, not integration. No optional
+runtime is needed. Do not run VdStudy notebooks, R/PKNCA, OM/FMU, providers
+or book builds. No scientific-PDF, model/spec, dataset or generated edit.
+No new production metric module; no MRT/MTT/MRN, accumulation or F algorithms
+in M0C; no MLMA port, optimization, LLM, DB or book work. No commits/pushes.
+
+Close M0C with files inspected/changed, compatibility evidence, independent
+oracle results, commands/exits/logs, skips/risks and final Git state. Update
+this roadmap with the actual outcome and a complete M1-only prompt including
+the required MTTi/MRNi/MRTi mathematical scope. Re-read the saved roadmap. STOP.
+M1 requires explicit author authorization; automatic continuation is forbidden.
+```
+
 ### Roadmap execution handoff
 
 ```text
@@ -882,15 +2058,20 @@ recommended executor:
 default:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
-first executable phase:
-M0 — Scientific/API contract audit
+current phase closeout:
+M0 — PASS / COMPLETE / AUTHOR APPROVED
+
+next executable phase, only after separate explicit M0C authorization:
+M0C — Backward-compatible explicit C
 
 automatic continuation:
-NOT authorized by this consolidation
+NOT authorized by this consolidation or M0 execution
 ```
 
-Current execution state: no Metrics phase started. Use the M0-only prompt after
-explicit author authorization. At each later authorized phase closeout, record
-evidence and a bounded next-phase prompt; stop under the default mode. The old
+Current execution state: M0 PASS / COMPLETE / AUTHOR APPROVED.
+M0C READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED; M1–M4 NOT STARTED.
+Use the M0C prompt only after separate execution authorization. At each
+later authorized phase closeout, record evidence and a bounded next-phase
+prompt; stop under the default mode. The old
 PM1 automatic mode grants no continuation rights. M0 approval, Metrics code
 readiness and the independent book gates cannot be bypassed by an executor mode.

@@ -21,7 +21,7 @@ Los nombres de funciones nuevas y las fases de software indicados a continuació
 | --- | --- | --- |
 | Código, interfaces, tests y orquestación | `mpradovelasco/PyxCybSim`, `main` en `55274ecb26fd014d613247626991a2a9f339ac55` | Comportamiento implementado y rutas actuales. |
 | Manuscrito del libro y figuras | `mpradovelasco/simulation_books`, `main` en `2ef59687dcd9659049fcc7bfafd726a084f4e5dc` | Fuentes físicas bajo `pyxcybsim/`; no confundirlas con el enlace local `book/`. |
-| Marco científico de las métricas | `doc/CybSimPKMetrics.pdf`, 116 páginas, aportado al proyecto | Definiciones, derivaciones, casos particulares, NCA y la parte MLMA que queda excluida de esta implementación. |
+| Marco científico de las métricas | `doc/CybSimPKMetrics.pdf`, revisión de entrada de 116 páginas (identidad histórica; revisión canónica actual indicada al final) | Definiciones, derivaciones, casos particulares, NCA y la parte MLMA que queda excluida de esta implementación. |
 | Desarrollo científico ya utilizado | `doc/MainRevisitingVd.pdf`, 38 páginas, aportado por el autor | Manuscrito *A new insight in PK distribution volume metrics, Vss and Vz: theory and in-silico study*. En revisión por pares según el autor. |
 | Documento que se actualiza | `SituacionMetrics.md` | Situación inicial de Metrics/LLM y propuesta de secuencia hasta publicación. |
 | Decisiones de alcance | Aclaraciones del autor en esta conversación | Dos módulos de métricas, exclusión de MLMA, prioridad MRT y R, y DB/optimización después de la primera versión del libro. |
@@ -644,7 +644,17 @@ M0: auditoría y contratos
 ### Fuentes científicas y documento de entrada
 
 **F1 — CybSimPKMetrics.pdf.** 116 páginas. Lecturas prioritarias: S1.1.1 (Vd), S1.1.2 (MRT), S1.1.3 (R), S1.1.4–S1.1.6 (F), S1.2 (reducciones/inputs), S1.3 (NCA), S1.5 (dosificación) y apéndices A–C y F–G. S1.4 se consulta solo para delimitar lo excluido de MLMA.  
-SHA-256: `746bc50dc11b8b249ce5e88e814b4eb39312795db364c63931f90b1ae279dfb1`.
+SHA-256 de la revisión de entrada de la auditoría de septiembre/M0 (precorrección): `746bc50dc11b8b249ce5e88e814b4eb39312795db364c63931f90b1ae279dfb1`.
+
+**F1 canónica actual — revisión corregida por el autor post-M0, 2026-10-03.**
+Ruta: `doc/CybSimPKMetrics.pdf`; 123 páginas; 1.697.943 bytes.
+SHA-256: `3269e526ada8dbcbe99f78a7548ff072a81eb396ae7992c59d1f8d8e1d65d626`.
+El análisis y los localizadores históricos de este documento corresponden a
+la revisión de entrada anterior, no se han reescrito ni renumerado.
+`doc/CybSimPKMetrics_M0_corrections.md`, sección 9, registra la revisión manual,
+la verificación estática y los localizadores actuales. Esta actualización
+solo distingue procedencias; no modifica el análisis científico de septiembre
+ni la identidad de F2.
 
 **F2 — MainRevisitingVd.pdf.** 38 páginas. Secciones 3–4 y apéndices A–C para subsistema/C/b, Vss/Vz y clearances; sección 5 para los experimentos; sección 6 para alcance y limitaciones.  
 SHA-256: `409dc0a2e7c2c8d51e207951e5c8f401ce561e26cc59ebcacdde655d11ad7435`.

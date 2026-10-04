@@ -150,3 +150,25 @@ def test_CLz_general_matrix_forced_by_ka_accepts_channel_index() -> None:
 
     assert by_channel == pytest.approx(by_u, rel=1e-12, abs=1e-12)
 
+
+@pytest.mark.sandbox
+@pytest.mark.parametrize("fn", [Vz_no_flipflop_matrix, CLz_general_matrix])
+def test_explicit_c_rejects_degenerate_mode_without_changing_legacy(fn) -> None:
+    """Legacy eigenvector selection survives; explicit C cannot certify a tie."""
+    K = -np.eye(2)
+    assert fn(K, 10.0) == pytest.approx(10.0, rel=1e-12, abs=1e-12)
+    with pytest.raises(ValueError, match="simple real dominant"):
+        fn(K, C=[0.1, 0.1])
+
+
+@pytest.mark.sandbox
+@pytest.mark.parametrize("fn", [Vz_no_flipflop_matrix, CLz_general_matrix])
+def test_explicit_c_does_not_use_faster_real_or_complex_projection(fn) -> None:
+    # The slow pair is -1 +/- i; the existing selector can find the real -2.
+    # The new C contract rejects it rather than call -2 the dominant mode.
+    K = np.array([[-1., -1., 0.], [1., -1., 0.], [0., 0., -2.]])
+    kwargs = {"check_convention": False} if fn is CLz_general_matrix else {}
+    with pytest.raises(ValueError, match="simple real dominant"):
+        fn(K, C=[0., 0., 0.1], **kwargs)
+    with pytest.raises(ValueError, match="simple real dominant"):
+        fn(K[:2, :2], C=[0.1, 0.1], require_real_terminal=False, **kwargs)

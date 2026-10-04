@@ -259,10 +259,10 @@ by this transition phase; the next handoff below requires fresh planning.
 
 ## Next-stage handoff
 
-NEXT SOFTWARE CAMPAIGN: **Metrics — ROADMAP DEFINED / IMPLEMENTATION NOT STARTED**.
+NEXT SOFTWARE CAMPAIGN: **Metrics — M0C PASS / COMPLETE / AUTHOR APPROVED**.
 M0 is **PASS / COMPLETE / AUTHOR APPROVED**, following static verification of
-the author-corrected F1 on 2026-10-03. M0C is **READY FOR SEPARATE AUTHOR
-AUTHORIZATION / NOT STARTED**; M1–M4 remain NOT STARTED.
+the author-corrected F1 on 2026-10-03. M0C is **PASS / COMPLETE / AUTHOR APPROVED**.
+M1 is **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**; M2–M4 remain NOT STARTED.
 PM1 and P9-pre remain accepted history.
 
 ### Authority, baseline and scientific sources
@@ -465,8 +465,8 @@ bioavailability contracts. M0C is not part of M0 and is not Book Phase 9.
 | Phase | Objective | Entry/exit control | Current status |
 |---|---|---|---|
 | M0 | Scientific/API contract audit | Approved contracts and source-verification closeout below | PASS / COMPLETE / AUTHOR APPROVED |
-| M0C | Backward-compatible explicit scalar C | Approved M0 signatures/scope; central and general-observable regression acceptance | READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED |
-| M1 | MRT, including MTTi/MRNi partition mathematics | Approved terminology/input contracts and M0C; structural/sample/declarative semantics accepted | NOT STARTED |
+| M0C | Backward-compatible explicit scalar C | Approved M0 signatures/scope; central and general-observable regression acceptance | PASS / COMPLETE / AUTHOR APPROVED |
+| M1 | MRT, including MTTi/MRNi partition mathematics | Approved terminology/input contracts and M0C; structural/sample/declarative semantics accepted | READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED |
 | M2 | Accumulation Rbar / R(t) | M1 and disposition of Q-01/02/05/06/07 as applicable; exact and sampled paths distinguished | NOT STARTED |
 | M3 | Bioavailability and approved auxiliaries | M2; Q-03/04/07 disposition as applicable; identifiable scope only | NOT STARTED |
 | M4 | Integration/regression/code-readiness closure | Accepted prior phases; evidence package ready for author's Metrics code-readiness decision | NOT STARTED |
@@ -1951,11 +1951,11 @@ optimization and later Workbench deferrals remain unchanged. No scientific
 tests, notebooks, R/PKNCA, OpenModelica/FMU, providers or book builds ran.
 Automatic continuation is not authorized.
 
-### Ready-to-use M0C execution prompt — READY FOR SEPARATE AUTHOR AUTHORIZATION
+### Historical ready-to-use M0C execution prompt
 
-This is the recommended next phase, not an instruction to start it. M0 and
-D1–D7 are author approved; M0C still requires a separate explicit execution
-instruction. MTTi/MRNi/MRTi implementation belongs to M1, not M0C.
+This prompt records the separately authorized M0C scope. Its execution evidence
+and the current M1-only handoff follow below. MTTi/MRNi/MRTi implementation
+belongs to M1, not M0C.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -2049,6 +2049,454 @@ the required MTTi/MRNi/MRTi mathematical scope. Re-read the saved roadmap. STOP.
 M1 requires explicit author authorization; automatic continuation is forbidden.
 ```
 
+### M0C implementation closeout — 2026-10-03
+
+**PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING.** The author
+explicitly authorized M0C only with `stop_after_each_phase`. Classification:
+implementation and validation; affected layer: structural LTI Metrics, its
+focused tests and this execution record. M0.B/D/F/G are the source of truth.
+No scope adjustment, generated artifact edit, export repair or M1 work occurred.
+This technical acceptance is not a claim of subsequent author approval.
+
+**Live provenance.** Initial and final branch `main`; HEAD and fetched
+`origin/main` both `2bcbda09a57eb9a5091584acf235e06cfb5d7b24`,
+`Close Metrics M0 and revise scientific reference`. Initial status was empty.
+`git fetch origin` initially returned 1 because the sandbox denied writing
+`.git/FETCH_HEAD`; the unchanged command through managed escalation returned 0.
+There were no intervening remote commits. The difference from the historical
+M0 audit baseline `2a9921cd540d34037697bfbbc0a11241266aea80` contains only the
+four approved M0 closeout/reference documents; no code/test drift. Both tracked
+PDFs match the canonical hashes in the 2026-10-03 M0 closeout. They remain
+unmodified, as do all VdStudy sources/results and book sources.
+
+**Files inspected.** AGENTS.md; .github/copilot-instructions.md; the four
+required prompts action-plan-roadmap, action-execute-roadmap-phases,
+flow-metrics-lti (dominant) and flow-pknca (secondary); the operational and
+prompt guides; this roadmap; CybSimPKMetrics_M0_corrections.md (including
+section 9); SituacionMetrics_actualizado.md; the Book Phase 9 gate in
+docsource_extension_external_layer.md; documentation_lifecycle.md. Scientific
+read-only context: F1 pp.26–29/32 and F2 pp.8–11/35–36, extracted from the
+verified PDFs. Code: core/metrics/ltimetrics.py, moments.py, __init__.py,
+core/api.py, core/scenarios/experiment_specs/metrics.py. Tests:
+test_ltimetrics_terminal_mode.py, test_moments_extended.py,
+test_moments_adaptive_tail.py, test_moments_iv_bolus.py,
+test_experiment_spec_metrics.py, test_experiment_spec_nonlinear_hybrid.py,
+and the new test_ltimetrics_observable.py. Also inspected pyproject.toml,
+tests/conftest.py, tools/agent/run_tests.py, run_monitored.py and the PDF audit
+wrapper; VdStudy tracked inventory, both readmes and saved source cells of
+Vdis_LTIStraubeLymphFull.ipynb. The optional Metrics_Pattern.ipynb and
+PKNCA_dataset.ipynb references were not found in the tracked repository or
+experiments tree; neither is load-bearing for the approved API-C contract.
+
+**Files changed (exactly four).** core/metrics/ltimetrics.py;
+tests/test_ltimetrics_observable.py (new); tests/test_ltimetrics_terminal_mode.py;
+doc/pyxcybsim_next_product_stage_roadmap.md. Facades required no repair.
+
+**Implemented compatibility.** All eight API-C signatures are covered by
+signature assertions. The internal, unexported _resolve_scalar_observable is
+the single selector. C=None retains positive finite volume selection and the
+legacy index 1 when central_idx is omitted/None. Explicit C accepts only one
+finite nonnegative nonzero numeric row, shaped (n,) or (1,n); quantities,
+complex/text coefficients, columns, multiple rows and wrong widths are errors.
+Non-None V1/Vc or central_idx with C raises ValueError. No second volume scaling
+is applied. Numeric return types, tuple order, existing quantity handling and
+CLz rate_unit behavior are preserved. In particular, the pre-existing pair
+wrapper still strips K units before CLz; a quantity ka requires rate_unit there.
+This limitation was not silently repaired.
+
+B/j/u, the one-based channel convention, _u_direction and L2 normalization
+remain unchanged. New physical C paths check stable finite K and a finite,
+nonnegative, nonzero effective direction without renormalizing it. AUC/AUMC
+retain its amplitude; CL retains effective dose. Invalid/zero observable
+exposure raises ValueError on the new path; legacy zero-exposure behavior is
+preserved (including Vss ZeroDivisionError and zero impulse moments).
+The caller supplies coherent numeric C coordinates; concentration dimensions
+are an assumption for interpreting ratios as volumes/clearances, not inferred.
+
+Explicit terminal C checks the already selected mode, requiring a simple real
+dominant mode and nonzero observable projection; it never switches to a faster
+visible mode. Intrinsic excitation remains a caller assumption. Forced paths
+require the selected depot/routing mode to be dominant and nonresonant; ties,
+resonance and invisible forced outputs are rejected without epsilon division
+or a pseudoinverse fallback. Legacy terminal selection/fallback branches retain
+their behavior. Vz_flipflop uses full-width C, exact zeros on every detected
+depot and the unchanged core mask. Intrinsic and forced balances stay separate:
+forced CLz=(sum(d)+ka*sum(w))/(Cw), not ka*Vz. Specialized mammillary functions,
+detect_flipflop_matrix and depot detection are unchanged.
+
+**Independent evidence.** The exact two-state fixture has rates 1 and 3 and
+responses ((a+b)exp(-t) +/- (a-b)exp(-3t))/2; scalar exponential integrals give
+the AUC/AUMC oracles. Total-amount balance supplies Vss/CL numerators; the
+analytic (1,1) eigenvector supplies intrinsic terminal ratios. Two scalar
+forced-balance equations supply the forced oracle. Checks include noncentral
+and compound C, input-channel/L2 and B-scale transformations, single-state
+limits, state-permuted parallel depots, unobservable outputs and tied/defective
+modes. Algebraic tolerances are rtol=1e-10 and atol=1e-12 in the fixture output
+units; the existing tighter terminal tolerances were not widened.
+
+VdStudy evidence is **static only**: saved cells 7–9 retain input=Lymph via
+Bcore_lymph_input/B_override, central free-drug observation, route-matched
+initial bolus and zero continuous input. A separate two-state route fixture
+has Lymph=exp(-t), central=exp(-t)-exp(-2t), central C=0.1, giving AUC=0.05,
+AUMC=0.075, Vss=30 and CL=20. It verifies the direction/observation distinction;
+it does not claim to rerun or reproduce the accepted study's numerical results.
+
+**Validation against saved files.** Commands were run from this checkout in
+om_env using canonical wrappers. Conda initially returned 1/NotWritableError
+for its environment-directory probe; managed escalation of the unchanged
+import-origin command returned 0 and resolved core to this checkout. No install,
+environment workaround or project-code repair was needed. All scientific
+validation commands below completed with exit 0:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_ltimetrics_observable.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --marker "not (r or modelica or llm or slow)" --paths tests/test_ltimetrics_terminal_mode.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py tests/test_experiment_spec_nonlinear_hybrid.py
+git diff --check
+git status --short
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+```
+
+| Selection | Collected / passed | Skipped / deselected | Exit | Log under notes/agent-runs/2026-10-03/ |
+|---|---|---|---|---|
+| V-C | 242 / 242 | 0 / 0 | 0 | pytest_sandbox_tests_test_ltimetrics_observable.py_235029.log |
+| V-terminal | 10 / 10 (6 existing + 4 new) | 0 / 0 | 0 | pytest_sandbox_tests_test_ltimetrics_terminal_mode.py_235243.log |
+| V-adapter | 242 / 242 | 0 / 0 | 0 | pytest_sandbox_tests_test_experiment_spec_metrics.py_tests_test_experiment_spec_nonlinear_hybrid.py_235107.log |
+
+The initial terminal run also passed 10/10 (235059.log); it was repeated only
+after adding sandbox markers to the four new cases. The six existing cases
+remain unmarked and were selected by the required override. No warnings or
+unexplained omissions appeared. PDF read commands used run_monitored.py with
+120-second hard limits and bundled pdfplumber.cli; both exited 0, with full
+commands/text in m0c_f1_read_234126.log and m0c_f2_read_234133.log. Initial
+discovery found neither a Poppler CLI nor a usable pymupdf module; bundled
+pdfplumber supplied read-only extraction. A broad executable-path search was
+cancelled; it was not scientific validation and caused no source changes.
+
+Final static checks: git diff --check returned 0 with no diagnostics;
+git status --short returned 0 with exactly the four paths below, no staged
+changes and no unrelated work. check_notes_lifecycle.py returned 0 and
+`PASS: notes lifecycle policy satisfied` (console output; no separate log
+emitted by that wrapper). Protected-path diffs were empty, both scientific
+hashes were reverified, and HEAD/origin/main remain the baseline above.
+
+```text
+ M core/metrics/ltimetrics.py
+ M doc/pyxcybsim_next_product_stage_roadmap.md
+ M tests/test_ltimetrics_terminal_mode.py
+?? tests/test_ltimetrics_observable.py
+```
+
+Raw logs remain operational evidence under notes; this roadmap owns the
+durable closure. BOOK_CANDIDATE: scalar-observable API
+and input/observation distinction for the future Metrics chapter, still behind
+M4, author code-readiness and separate Book Phase 9 authorization.
+
+**Limits and exclusions.** No VdStudy notebook, sampled-profile suite, R/PKNCA,
+OpenModelica/FMU, LLM or book build ran. External-runtime evidence is not claimed.
+The required adapter suites exercised existing sampled/dynamic behavior; moments.py
+itself was unchanged. General unit inference and D1–D7 remain deferred. No
+MRT/MTT/MRN, accumulation or bioavailability algorithm was implemented. Q-07's
+future numerical obligations remain with M1/M2. M1–M4 are NOT STARTED. Work is
+left uncommitted and unstaged for author review, with no push or promotion.
+
+#### M0C-R1 author-review corrective iteration — 2026-10-04
+
+**PASS / CORRECTED AND VALIDATED / AUTHOR REVIEW PENDING.** This is the
+explicitly authorized bounded correction of M0C, not a new phase. The original
+closeout above records its historical validation; this R1 record supersedes its
+absolute observable-projection threshold and full-extended-system terminal
+admissibility behavior. Approved M0 scientific/API contracts are unchanged.
+Classification: implementation and validation in structural LTI Metrics.
+
+**Starting provenance and inspected scope.** Branch main, HEAD and fetched
+origin/main all remain at 2bcbda09a57eb9a5091584acf235e06cfb5d7b24,
+`Close Metrics M0 and revise scientific reference`. git fetch origin completed
+with exit 0 through managed escalation; no intervening commits required
+reconciliation. Initial status contained precisely the four uncommitted M0C
+paths listed below. That work was retained. R1 inspected AGENTS.md,
+.github/copilot-instructions.md, action-execute-roadmap-phases.prompt.md,
+flow-metrics-lti.prompt.md (dominant), the operational guide, this roadmap's
+approved contracts/closeout, core/metrics/ltimetrics.py, both focal LTI test
+files and tools/agent/run_tests.py. Both canonical PDF SHA-256 values were
+reverified against the approved values; neither PDF was modified. The om_env
+import-origin check returned 0 and resolved core to this checkout.
+
+**R1-1 cause and correction.** The explicit-C projection helper used value <= eps,
+and Vss/CL then applied additional legacy absolute AUC thresholds. Thus changing
+only C's numeric scale could reject a finite positive observable. The helper now
+requires finite value > 0, without an eps argument. Vss's historical denominator
+threshold and CL's historical AUC threshold apply only to C=None. Explicit C
+is neither normalized nor rescaled. AUC/AUMC scale linearly with C; Vss, Vz,
+CL and CLz scale inversely. Zero/nonpositive/nonfinite projections still fail.
+All central-path error thresholds, terminal spectral tolerances, C admissibility,
+input B/j/u/_u_direction, L2 normalization and effective-dose behavior remain.
+
+**R1-2 cause and correction.** Vz_flipflop validated ka against all of K_ext,
+so an unrelated slower/tied parallel depot invalidated the selected route.
+The explicit path now builds the terminal matrix from the unchanged extracted
+core K and selected coupling b_r: top-left K, top-right b_r, bottom-right -ka,
+with a zero last row otherwise. The existing simple-real-dominant validator
+checks this selected-route system. A selected depot faster than the core or
+resonant with it still fails. Depot detection, one-based depot_idx, core mask,
+full-width C, zeros on every depot and legacy solve/lstsq/pinv remain unchanged.
+Forced CLz still uses (sum(d)+ka*sum(w))/(Cw), not ka*Vz. The module formula now
+names ell^T=-1^T K; Vz_flipflop's return documentation describes an
+amount-to-observable ratio, with volume units when C represents concentration.
+
+**Independent R1 oracles.** For the two-state rates-1-and-3 fixture with input
+(1,0), direct exponential integration gives AUC=(2*c1+c2)/3 and
+AUMC=(5*c1+4*c2)/9; total amount area and dose are 1. The intrinsic terminal
+vector is (1,1). All eight APIs are checked at alpha=1e-14, 1 and 1e14 for
+central and compound C. Forced CLz and the clearance pair also cover a
+noncentral route, whose scalar balance gives w proportional to (1,2-ka).
+Assertions restore the base output scale before using rtol=1e-10/atol=1e-12,
+so small expected results cannot pass just through the absolute tolerance.
+Separate tests retain legacy small-positive-AUC errors and reject negative or
+overflowed projections from finite C; original zero/unobservable tests remain.
+
+The two-depot fixture has core decay 1, selected route 3 with ka=.5 and
+unselected route 4 with ka=.25. With C=(.1,.2,0,0), independent balance gives
+Vz(route 3)=2.5/.4 and Vz(route 4)=2.75/.375. Both routes pass. A tied unrelated
+depot also passes; this replaces the former assertion that incorrectly rejected
+that case. Unobservable core rejection remains. Both selected depots are tested
+for resonance/too-fast rates and full-width/zero-on-all-depots C requirements.
+No other original acceptance case was removed.
+
+**Changed in R1:** core/metrics/ltimetrics.py,
+tests/test_ltimetrics_observable.py and this roadmap closeout only.
+tests/test_ltimetrics_terminal_mode.py retains its pre-R1 M0C changes verbatim.
+The existing M1-only prompt below is preserved verbatim. No exports, adapters,
+models, notebooks, scientific sources or generated artifacts were edited.
+
+**Complete saved-file validation.** All commands below exited 0. The terminal
+override selects its six unmarked legacy cases and four sandbox M0C cases;
+adapter tests use sandbox, not integration. The 75 additional collected R1
+cases increase the observable suite from 242 to 317. No skips, deselections,
+warnings or unexplained omissions occurred.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_ltimetrics_observable.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --marker "not (r or modelica or llm or slow)" --paths tests/test_ltimetrics_terminal_mode.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py tests/test_experiment_spec_nonlinear_hybrid.py
+git diff --check
+git status --short
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+```
+
+| Selection | Collected / passed | Skipped / deselected | Exit | Log under notes/agent-runs/2026-10-04/ |
+|---|---|---|---|---|
+| V-C including R1 | 317 / 317 | 0 / 0 | 0 | pytest_sandbox_tests_test_ltimetrics_observable.py_003402.log |
+| V-terminal | 10 / 10 | 0 / 0 | 0 | pytest_sandbox_tests_test_ltimetrics_terminal_mode.py_003422.log |
+| V-adapter | 242 / 242 | 0 / 0 | 0 | pytest_sandbox_tests_test_experiment_spec_metrics.py_tests_test_experiment_spec_nonlinear_hybrid.py_003454.log |
+
+Static checks: git diff --check returned no diagnostics; the lifecycle wrapper
+reported `PASS: notes lifecycle policy satisfied` (console output, no separate
+log). Saved-text comparison confirms unchanged input-direction machinery,
+observable resolver, depot detector, terminal validator, specialized mammillary
+APIs and detect_flipflop_matrix. The saved roadmap was reread after updating.
+Final branch/HEAD/origin/main are unchanged; staged diff is empty. Final status:
+
+```text
+ M core/metrics/ltimetrics.py
+ M doc/pyxcybsim_next_product_stage_roadmap.md
+ M tests/test_ltimetrics_terminal_mode.py
+?? tests/test_ltimetrics_observable.py
+```
+
+No unrelated changes, residual R1 failures or widened tolerances were found.
+Ordinary finite-precision representability still applies; overflow is rejected,
+not repaired by silently rescaling C. No VdStudy execution, R/PKNCA,
+OpenModelica/FMU, LLM provider or book build ran. D1–D7, MLMA and all future
+capabilities remain excluded. **M1 remains NOT STARTED** and needs separate
+explicit author authorization. No staging, commit, push or promotion occurred.
+Execution stops here with the corrected M0C working tree for author review.
+
+#### M0C author-approved closeout — 2026-10-04
+
+**M0C — PASS / COMPLETE / AUTHOR APPROVED**, including corrective iteration
+M0C-R1. This author approval supersedes the historical review-pending and
+uncommitted-state records above. **M1 — READY FOR SEPARATE AUTHOR AUTHORIZATION /
+NOT STARTED**. The complete M1 prompt below remains unchanged, including its
+mandatory MRT/MTTi/MRNi/MRTi partition scope, MLMA exclusion and Q-07 future
+independent numerical-validation obligation.
+
+Publication review verified the complete four-file diff and the saved M0C/R1
+contracts: legacy central compatibility and exclusive C/volume/index selection;
+unchanged B/j/u/_u_direction and effective-dose scaling; finite strictly positive
+explicit projections without an absolute eps cutoff, with nonpositive/nonfinite
+projections rejected; linear AUC/AUMC and inverse Vss/Vz/CL/CLz scaling;
+selected-route core-plus-depot terminal validation, ignoring unrelated slower
+or tied depots while rejecting selected-route resonance/faster-than-core cases;
+and unchanged forced CLz balance. No MRT/MTT/MRN, accumulation, F, MLMA, DSL or
+D1–D7 deferred implementation entered M0C.
+
+The saved R1 logs confirm observable 317/317, terminal 10/10 and adapters
+242/242 collected/passed: **569 passed**, zero skipped/deselected, all exits 0.
+Publication closeout reran git diff --check, check_notes_lifecycle.py through
+the canonical om_env command and git status --short successfully. The only
+authorized publication paths are core/metrics/ltimetrics.py,
+tests/test_ltimetrics_terminal_mode.py, tests/test_ltimetrics_observable.py and
+this roadmap. The fetched origin/main baseline was
+2bcbda09a57eb9a5091584acf235e06cfb5d7b24. The author authorized publication via
+codex/metrics-m0c-closeout and fast-forward-only promotion to main, subject to
+an unchanged remote baseline; no M1 execution is authorized.
+
+### Ready-to-use M1-only execution prompt — REQUIRES SEPARATE AUTHOR AUTHORIZATION
+
+This prompt defines the next authorized boundary; saving it does not start M1.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Execute ONLY M1 — MRT from doc/pyxcybsim_next_product_stage_roadmap.md,
+using .github/prompts/action-execute-roadmap-phases.prompt.md.
+Do not execute M2 or later phases. Prerequisites: M0 PASS / COMPLETE /
+AUTHOR APPROVED; author's acceptance of the M0C implementation closeout;
+separate explicit author authorization for M1. If missing, stop before edits.
+
+Read and follow AGENTS.md, .github/copilot-instructions.md,
+.github/prompts/action-plan-roadmap.prompt.md (planning context only),
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+.github/prompts/flow-metrics-lti.prompt.md (dominant),
+.github/prompts/flow-pknca.prompt.md (secondary context only),
+doc/guia_operativa_agentes_pyxcybsim.md,
+doc/guia_prompt_files_copilot_codex.md, and the latest canonical roadmap.
+
+Fetch origin; inspect live branch, HEAD, origin/main and git status --short.
+M0C execution began and ended on main at published baseline
+2bcbda09a57eb9a5091584acf235e06cfb5d7b24, with four implementation/review files
+left uncommitted. Do not assume that is still the M1 publication state.
+Identify the reviewed/published M0C revision and inspect intervening changes.
+Reconcile Metrics, tests, scientific references and approved contracts, or
+stop on a mismatch. Unexplained/unrelated local work is a blocker. Never reset,
+clean, stash, merge, rebase, discard or overwrite user work. Check core import
+origin; use tools/agent/install_editable.py --no-deps only if required by the
+worktree/import-origin rule. Managed escalation handles sandbox permissions.
+
+Read M0.B–G in full, especially Q-04 and its regional extension, Q-07,
+API-M and its internal helpers/exports, M0.E migration, M0.F oracles/tolerances,
+M0.G approved D1–D7 deferrals, the 2026-10-03 M0 closeout, M0C closeout and M1.
+Verify the tracked canonical sources, stopping on unexplained hash mismatch:
+doc/CybSimPKMetrics.pdf
+3269e526ada8dbcbe99f78a7548ff072a81eb396ae7992c59d1f8d8e1d65d626
+doc/MainRevisitingVd.pdf
+409dc0a2e7c2c8d51e207951e5c8f401ce561e26cc59ebcacdde655d11ad7435
+Read both PDFs as scientific context, the corrected F1 locator map in
+doc/CybSimPKMetrics_M0_corrections.md section 9,
+doc/SituacionMetrics_actualizado.md and the Book Phase 9 gate in
+doc/docsource_extension_external_layer.md. Do not edit these sources.
+
+Editable M1 files only:
+core/metrics/ltimetrics.py
+core/metrics/moments.py
+core/metrics/__init__.py
+core/api.py
+core/scenarios/experiment_specs/metrics.py
+tests/test_metrics_mrt.py (M0-approved new sandbox test file)
+tests/test_moments_extended.py
+tests/test_moments_adaptive_tail.py
+tests/test_moments_iv_bolus.py
+tests/test_experiment_spec_metrics.py
+tests/test_experiment_spec_nonlinear_hybrid.py
+doc/pyxcybsim_next_product_stage_roadmap.md (M1 closeout/next prompt)
+Stop and report before editing outside this set.
+
+Read-only context: M0C tests/test_ltimetrics_observable.py and
+tests/test_ltimetrics_terminal_mode.py; relevant unit/model/spec/runtime code;
+experiments/VdStudy/ saved sources/results, especially
+Vdis_LTIStraubeLymphFull.ipynb. Do not execute or modify these notebooks.
+Preserve Lymph simulation and metric input, central free-drug observation,
+Bcore_lymph_input/B_override, state ordering, initial bolus/dose-event semantics,
+matrices, doses, datasets, figures and accepted results.
+
+Mandatory M1 scope: distinguish MRT_system, MRT_y, MRT_y,system and MRT_u;
+implement mathematical MTTi, MRNi and MRTi through MRT_partition_matrix.
+Use exactly the approved API-M names/signatures/returns in M0.D:
+MRT_system_matrix, MRT_observable_matrix, MRT_partition_matrix and MRT_moments.
+Export these four new public functions from core.metrics and core.api only.
+Keep _input_mean, _profile_moment_pair, _legacy_dynamic_moments and
+_region_residence_balance internal in the existing owned modules.
+Preserve M0C's scalar resolver and all legacy C/volume/input contracts.
+
+Let d=B@uhat, s=sum(d), G=-K^-1. Preserve B/j/u/_u_direction and its L2
+normalization; no effective-dose redesign. MRT_system=sum(Gd)/s;
+MRT_observable=C G^2 d/(C G d), the impulse observable centroid. Do not
+equate it with systemic residence without the approved elimination condition.
+Reject invalid physical domains, unstable/singular K and undefined exposure.
+The input centroid is separate from the spatial direction: bolus 0,
+rectangle T/2, first_order 1/ka under the approved fixed-direction assumptions.
+
+MRT_partition_matrix uses ordered, nonempty, disjoint, exhaustive regions of
+one-based integer indices; reject boolean/noninteger/out-of-range/duplicate
+or omitted states. For S and complement T, J=d_S+K_ST(Gd)_T,
+E=sum(J), a=sum((Gd)_S): MTT=a/E, MRN=E/s, MRT=a/s. Internal regional
+transfers are not entries. Count the external impulse at zero predose.
+Return exactly the M0.D dictionary/array schema and region order. A
+structurally unvisited region returns MTT=NaN, MRN=MRT=0, visited=False;
+use positive connectivity, not an epsilon cutoff on a reachable small entry.
+MRN may exceed one and is neither a probability nor Fabs. Preserve no-synthesis,
+conserved amount, finite-residence assumptions. Do not build MLMA machinery.
+
+MRT_moments must share its AUC/AUMC data and selected tail, expose approved
+diagnostics/units and preserve time origin. Uncorrected output is MRT_y;
+input_mrt correction requires assume_lti=True, origin t=0 and tail=True,
+and returns MRT_y,system, not automatically MRT_system. Reject nonpositive
+corrections and incompatible units. Follow exact API-M profile, tail and
+method validation, including positive final sample and at least three valid
+declining tail points. Trapezoid is finite-only and applies to c and t*c.
+Preserve CL_moments/Vss_moments/VCLz_moments signatures, tuple order, units,
+origin filtering, old tail fallback and established errors; stricter new
+checks must not alter legacy APIs. Explain Vss_moments' existing MRTsys label.
+
+Implement exactly M0.E delegation and additive provenance: mrt_matrix remains
+central Cp impulse observable MRT; dynamic MRT/CL/Vss retain actual-window
+trapezoids and dose validation via _legacy_dynamic_moments; non-dynamic
+mrt_moments remains explicitly unsupported. Preserve grouping, outputs,
+units, metadata keys, dataset semantics and validation. No new DSL kinds,
+general-C DSL binding, parser/lowering/schema edits or deprecation warnings.
+
+Independent acceptance: use M0.F T05–T08/T15/T18 and tolerance categories
+A–E. Test amount/observable counterexamples and their restricted equality,
+non-central input/C, scale and unit transforms, temporal centroids, valid/
+invalid tails, finite/truncated windows and legacy tuples/errors. Verify
+Q-07 input moments independently before adopting any example expectations;
+revised source decimals are not oracles. Include jump-chain visit counts
+and holding times, recirculation MRN>1, changed entry direction, multistate
+regions, partition aggregation and unvisited/invalid partitions. The same
+production helper must not be its own oracle. Preserve tolerances and report
+conditioning, quadrature, truncation and tail-fit error separately.
+
+Required canonical validation from the repository root in om_env:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_metrics_mrt.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_extended.py tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py tests/test_experiment_spec_nonlinear_hybrid.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_ltimetrics_observable.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --marker "not (r or modelica or llm or slow)" --paths tests/test_ltimetrics_terminal_mode.py
+git diff --check
+git status --short
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+Inspect collection counts and skips/deselections. Adapter tests are sandbox,
+not integration-only. Record exact commands, exits and log paths. Recheck
+protected source hashes and unchanged VdStudy paths. Classify environment,
+permission, API, scientific or production failures before changing code.
+
+Exclusions: M2/M3/M4 algorithms, Rbar/R(t), Frel/Fabs, all D1–D7 deferred
+capabilities, MRT/accumulation production modules, MLMA components, regional
+tracking infrastructure, Modelica mechanisms and multilayer execution.
+MTTi/MRNi/MRTi mathematics is mandatory and is not excluded by that MLMA
+boundary. No model/spec/dataset/generated/PDF/book edits; no R/PKNCA,
+OpenModelica/FMU, LLM, book build or VdStudy notebook execution. No commits,
+push, merge, rebase or promotion; leave validated work for author review.
+
+On successful M1 acceptance, update only this canonical roadmap's closeout
+and next handoff with inspected/changed files, implemented/preserved contracts,
+independent evidence, commands/exits/logs, counts/skips, residual risks and
+final Git state. Write a complete M2-only ready-to-use prompt bounded by the
+approved M0 contracts. Re-read the saved roadmap and STOP. M2 requires separate
+explicit author authorization; automatic continuation is forbidden.
+```
+
 ### Roadmap execution handoff
 
 ```text
@@ -2059,18 +2507,20 @@ default:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 current phase closeout:
-M0 — PASS / COMPLETE / AUTHOR APPROVED
+M0C — PASS / COMPLETE / AUTHOR APPROVED
 
-next executable phase, only after separate explicit M0C authorization:
-M0C — Backward-compatible explicit C
+next executable phase, only after separate M1 authorization:
+M1 — MRT, including mandatory MTTi / MRNi / MRTi / MRT_partition_matrix
+READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED
 
 automatic continuation:
-NOT authorized by this consolidation or M0 execution
+NOT authorized; stop after M0C
 ```
 
 Current execution state: M0 PASS / COMPLETE / AUTHOR APPROVED.
-M0C READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED; M1–M4 NOT STARTED.
-Use the M0C prompt only after separate execution authorization. At each
+M0C PASS / COMPLETE / AUTHOR APPROVED.
+M1 READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED; M2–M4 NOT STARTED.
+Use the M1-only prompt only after separate authorization. At each
 later authorized phase closeout, record evidence and a bounded next-phase
 prompt; stop under the default mode. The old
 PM1 automatic mode grants no continuation rights. M0 approval, Metrics code

@@ -9,21 +9,17 @@ Convenciones clave:
       k_{i->j} = K[j,i]
   (fila = destino, columna = origen).
 
-- Las funciones públicas actuales que calculan métricas a partir de una salida
-  escalar usan, salvo que se indique lo contrario, observación central:
-      c_p(t) = A_c(t) / V1
-  En esas funciones, C no se pasa explícitamente; se construye internamente como
-      C = e_c^T / V1
-  a partir de V1 y central_idx.
-
-- "general" en nombres como Vss_general_matrix o CL_general_matrix se refiere
-  al sistema LTI y a la dirección de entrada, no a un observable arbitrario C.
+- Las APIs matriciales generales aceptan C numérico de forma (n,) o (1,n),
+  finito, no negativo y no nulo, en coordenadas coherentes de cantidad/salida.
+  C explícito exige V1/Vc=None y central_idx=None; no se escala por volumen.
+  Con C=None se conserva C = e_c^T / V1 (o Vc), y central_idx=None significa 1.
+  Los cocientes son volúmenes/clearances sólo si C representa concentración.
 
 - Para un observable escalar general c_p(t) = C A(t), las fórmulas deben usar
   explícitamente C:
       Vss = 1^T(-K^-1)b / (C(-K^-1)b),
       Vz  = 1^T v_z / (C v_z),
-      CLz = e0^T v_z / (C v_z),
+      CLz = ell^T v_z / (C v_z),  ell^T = -1^T K,
   y no deben sustituirse por las formas centrales con V1 y central_idx.
 
 - Las formas cerradas mamilares implementadas aquí son fórmulas de observación
@@ -42,8 +38,7 @@ Convenciones clave:
 
 Notas:
 - Índices de compartimentos (central_idx, adm_idxs) son 1-based.
-- K, B, C y V1 pueden contener unidades pint cuando la función lo soporte; para
-  el cálculo numérico se convierten a magnitudes.
+- K, B y V1/Vc conservan su soporte de unidades; C explícito no admite Pint.
 """
 from __future__ import annotations
 import numpy as np
@@ -102,6 +97,60 @@ def _C_central_conc_row(n: int, V1: float, central_idx0: int) -> np.ndarray:
     C = np.zeros((1, n), dtype=float)
     C[0, central_idx0] = 1.0 / V1
     return C
+
+
+def _resolve_scalar_observable(n, volume, central_idx, C, *, volume_name):
+    """Resolve one scalar row; explicit C and legacy selectors are exclusive."""
+    if C is None:
+        if volume is None:
+            raise ValueError(f"{volume_name} is required when C is None.")
+        volume = float(strip_units_array(volume))
+        if not np.isfinite(volume) or volume <= 0:
+            raise ValueError(f"{volume_name} must be finite and > 0.")
+        c0 = 0 if central_idx is None else int(central_idx) - 1
+        return _C_central_conc_row(n, volume, c0)
+    if volume is not None or central_idx is not None:
+        raise ValueError(f"Explicit C requires {volume_name}=None and central_idx=None.")
+    if _has_quantity_elements(C):
+        raise ValueError("C must be numeric in coherent coordinates, without quantities.")
+    raw = np.asarray(C)
+    if raw.dtype.kind not in "iuf":
+        raise ValueError("C must contain real numeric coefficients.")
+    row = np.asarray(raw, dtype=float)
+    if row.shape not in ((n,), (1, n)):
+        raise ValueError(f"C must have shape ({n},) or (1, {n}).")
+    if not np.all(np.isfinite(row)) or np.any(row < 0) or not np.any(row > 0):
+        raise ValueError("C must be finite, nonnegative and not all zero.")
+    return row.reshape(1, n)
+
+
+def _check_explicit_impulse(K, d):
+    """Domain checks for the new physical C path; never renormalize d."""
+    if not np.all(np.isfinite(K)) or np.any(np.linalg.eigvals(K).real >= 0):
+        raise ValueError("Explicit C requires a finite stable K.")
+    if not np.all(np.isfinite(d)) or np.any(d < 0) or np.sum(d) <= 0:
+        raise ValueError("Explicit C requires a finite nonnegative, nonzero input direction.")
+
+
+def _positive_observable_projection(C, v, *, name):
+    """Explicit C retains its scale; only nonpositive/nonfinite outputs fail."""
+    value = float((C @ v).item())
+    if not np.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} has zero/nonpositive or non-finite C projection.")
+    return value
+
+
+def _check_explicit_terminal_mode(K, decay, *, eps, imag_tol=1e-10):
+    """Check the selected mode, without selecting a different observable mode."""
+    if not np.all(np.isfinite(K)):
+        raise ValueError("Explicit C requires a finite terminal system.")
+    values = np.linalg.eigvals(K)
+    tol = eps * max(1.0, float(np.linalg.norm(K, ord=np.inf)))
+    dominant = np.max(values.real)
+    tied = values[np.abs(values.real - dominant) <= tol]
+    if (dominant >= 0 or tied.size != 1 or abs(tied[0].imag) > imag_tol
+            or abs(dominant + decay) > tol):
+        raise ValueError("Explicit C requires a simple real dominant terminal mode.")
 
 
 def _u_direction(B: np.ndarray, u: np.ndarray | None, j1: int | None, *, eps: float) -> np.ndarray:
@@ -169,36 +218,42 @@ def _check_mammillary_structure_doc(K: np.ndarray, c: int, *, eps: float = 1e-12
 
 
 # -----------------------------------------------------------------------------
-# AUC/AUMC (salida central)
+# AUC/AUMC (salida escalar)
 # -----------------------------------------------------------------------------
 def AUC_AUMC_impulse_matrix(
     K: np.ndarray,
     B: np.ndarray,
-    V1: float,
+    V1: float | None = None,
     *,
-    central_idx: int = 1,   # 1-based
+    C=None,
+    central_idx: int | None = None,   # 1-based; None preserves legacy index 1
     u: np.ndarray | None = None,
     j: int | None = 1,   # 1-based canal si u es None
     eps: float = 1e-12,
 ) -> tuple[float, float]:
     """
-    (AUC, AUMC) de respuesta a impulso de 0 a infinito sobre concentración central.
+    (AUC, AUMC) del impulso de canales, observado por C o e_c^T/V1.
 
     Se introduce en este módulo porque se basa en el calculo canónico, sobre
     la estructura matricial, en vez de usar valores muestreados de la señal.
     """
     K, B = _sanitize_KBC(K, B)
     n, _ = B.shape
-    c0 = int(central_idx) - 1
-    C = _C_central_conc_row(n, V1, c0)
+    explicit_C = C is not None
+    C = _resolve_scalar_observable(n, V1, central_idx, C, volume_name="V1")
     uhat = _u_direction(B, u, j, eps=eps)
 
     Bu = B @ uhat
+    if explicit_C:
+        _check_explicit_impulse(K, Bu)
     X = solve(K, Bu)              # K^{-1} B uhat
     AUC = float((C @ (-X)).item())
 
     Y = solve(K, X)               # K^{-2} B uhat
     AUMC = float((C @ Y).item())
+    if explicit_C:
+        _positive_observable_projection(C, -X, name="Impulse exposure")
+        _positive_observable_projection(C, Y, name="Impulse first moment")
     return AUC, AUMC
 
 
@@ -208,9 +263,10 @@ def AUC_AUMC_impulse_matrix(
 def Vss_general_matrix(
     K: np.ndarray,
     B: np.ndarray,
-    V1: float,
+    V1: float | None = None,
     *,
-    central_idx: int = 1,   # 1-based (estado central)
+    C=None,
+    central_idx: int | None = None,   # 1-based (estado central)
     u: np.ndarray | None = None,
     j: int | None = 1,   # 1-based canal si u es None
     eps: float = 1e-12,
@@ -219,20 +275,24 @@ def Vss_general_matrix(
 
     Con entrada en la dirección û:
         g = -K^{-1} B û
-        Vss = (1^T g) / (C g),   C = e_c^T / V1
+        Vss = (1^T g) / (C g),   C explícito o e_c^T / V1
     """
     K, B = _sanitize_KBC(K, B)
     n, _ = B.shape
-    c0 = int(central_idx) - 1
-    C = _C_central_conc_row(n, V1, c0)
+    explicit_C = C is not None
+    C = _resolve_scalar_observable(n, V1, central_idx, C, volume_name="V1")
 
     uhat = _u_direction(B, u, j, eps=eps)
     w = B @ uhat
+    if explicit_C:
+        _check_explicit_impulse(K, w)
     g = -solve(K, w)
 
     num = float((np.ones((1, n)) @ g).item())
     den = float((C @ g).item())
-    if not np.isfinite(den) or abs(den) <= eps:
+    if explicit_C:
+        _positive_observable_projection(C, g, name="Impulse exposure")
+    elif not np.isfinite(den) or abs(den) <= eps:
         raise ZeroDivisionError("Denominator ~0 or non-finite (AUC).")
     Vss = num / den
     if not np.isfinite(Vss) or Vss <= 0:
@@ -243,14 +303,15 @@ def Vss_general_matrix(
 def Vss_channel_matrix(
     K: np.ndarray,
     B: np.ndarray,
-    V1: float,
+    V1: float | None = None,
     j: int = 1, # 1-based canal si u es None
     *,
-    central_idx: int = 1,
+    C=None,
+    central_idx: int | None = None,
     eps: float = 1e-12,
 ) -> float:
     """Wrapper: Vss del canal j (1-based)."""
-    return Vss_general_matrix(K, B, V1, central_idx=central_idx, j=j, eps=eps)
+    return Vss_general_matrix(K, B, V1, C=C, central_idx=central_idx, j=j, eps=eps)
 
 
 # -----------------------------------------------------------------------------
@@ -322,9 +383,10 @@ def _terminal_real_right_mode(
 # -----------------------------------------------------------------------------
 def Vz_no_flipflop_matrix(
     K: np.ndarray,
-    Vc: float,
+    Vc: float | None = None,
     *,
-    central_idx: int = 1,   # 1-based
+    C=None,
+    central_idx: int | None = None,   # 1-based
     eps: float = 1e-12,
     imag_tol: float = 1e-10,
     require_real_terminal: bool = True,
@@ -332,20 +394,18 @@ def Vz_no_flipflop_matrix(
     """Vz (sin flip-flop) a partir del modo terminal del sistema.
 
     Definición (modo terminal):
-        Vz = Vc * (1^T v_z) / (e_c^T v_z)
+        Vz = (1^T v_z) / (C v_z), con C explícito o e_c^T/Vc.
     donde v_z es el autovector derecho asociado al autovalor con menor tasa positiva
     (lambda = -Re(w) > 0). Para modelos PK compartimentales se espera w real.
+    La ruta C requiere un modo dominante real simple y observable. La excitación
+    de ese modo por la administración/estado inicial es un supuesto del llamante.
     """
-    Vc = float(strip_units_array(Vc))
-    if not np.isfinite(Vc) or Vc <= 0:
-        raise ValueError("Vc must be finite and > 0.")
     (K,) = _sanitize_KBC(K)
     n = K.shape[0]
-    c0 = int(central_idx) - 1
-    if c0 < 0 or c0 >= n:
-        raise ValueError(f"central_idx out of range. Must be in [1, {n}].")
+    explicit_C = C is not None
+    C = _resolve_scalar_observable(n, Vc, central_idx, C, volume_name="Vc")
 
-    _, v = _terminal_real_right_mode(
+    decay, v = _terminal_real_right_mode(
         K,
         eps=eps,
         imag_tol=imag_tol,
@@ -353,6 +413,19 @@ def Vz_no_flipflop_matrix(
         metric_name="Vz",
     )
 
+    if explicit_C:
+        _check_explicit_terminal_mode(K, decay, eps=eps, imag_tol=imag_tol)
+        # Eigenvector sign is arbitrary; orient only, never change the mode.
+        if float((C @ v).item()) < 0:
+            v = -v
+        vc = _positive_observable_projection(C, v, name="Terminal eigenvector")
+        Vz = float(np.sum(v)) / vc
+        if not np.isfinite(Vz) or Vz <= 0:
+            raise ValueError(f"Non-physical Vz: {Vz}.")
+        return Vz
+
+    Vc = float(strip_units_array(Vc))
+    c0 = int(np.flatnonzero(C)[0])
     vc = float(v[c0])
     if not np.isfinite(vc) or abs(vc) <= eps:
         raise ValueError("Terminal eigenvector has ~0 central component.")
@@ -391,9 +464,10 @@ def _detect_parallel_depot_states(
 
 def Vz_flipflop_matrix(
     K_ext: np.ndarray,
-    Vc: float,
+    Vc: float | None = None,
     *,
-    central_idx: int = 1,          # 1-based in the EXTENDED system
+    C=None,
+    central_idx: int | None = None,  # 1-based in the EXTENDED system
     depot_idx: int | None = None,  # 1-based controlling depot; default: last state
     eps: float = 1e-12,
     rcond: float = 1e-12,
@@ -422,7 +496,12 @@ def Vz_flipflop_matrix(
     ----------
     K_ext : (n_ext, n_ext) ndarray
         Matriz extendida (bloque PK + todos los depots en paralelo), en cualquier orden.
-    Vc : float
+    C : array-like, optional
+        Numeric full-width K_ext row, zero on every detected depot. Requires
+        Vc=None and central_idx=None; Vz=sum(w)/(C_core w), without rescaling.
+        Explicit C requires a simple real dominant depot mode, nonresonant
+        with the core. Legacy least-squares/pseudoinverse fallbacks are unchanged.
+    Vc : float, optional
         Volumen central (convierte A_c -> c_p = A_c / Vc).
     central_idx : int, optional
         Índice 1-based del compartimento central en la numeración de ``K_ext``.
@@ -445,15 +524,15 @@ def Vz_flipflop_matrix(
     Devuelve
     --------
     Vz : float
-        Volumen terminal del sistema PK (excluyendo todos los depots), en
-        unidades de ``Vc``.
+        Cociente cantidad/observable del sistema PK (excluyendo todos los
+        depots); tiene unidades de volumen cuando C representa concentración.
     """
-    Vc = float(strip_units_array(Vc))
-    if not np.isfinite(Vc) or Vc <= 0:
-        raise ValueError("Vc must be finite and > 0.")
-
     (Kext,) = _sanitize_KBC(K_ext)
     n_ext = Kext.shape[0]
+    explicit_C = C is not None
+    C = _resolve_scalar_observable(n_ext, Vc, central_idx, C, volume_name="Vc")
+    if not explicit_C:
+        Vc = float(strip_units_array(Vc))
     if n_ext < 2:
         raise ValueError("K_ext must have at least dimension 2 (PK + depot).")
 
@@ -461,9 +540,7 @@ def Vz_flipflop_matrix(
     if d0 < 0 or d0 >= n_ext:
         raise ValueError(f"depot_idx out of range. Must be in [1, {n_ext}].")
 
-    c0_ext = int(central_idx) - 1
-    if c0_ext < 0 or c0_ext >= n_ext:
-        raise ValueError(f"central_idx out of range. Must be in [1, {n_ext}].")
+    c0_ext = None if explicit_C else int(np.flatnonzero(C)[0])
 
     depot_states = _detect_parallel_depot_states(Kext, eps=eps)
     if len(depot_states) == 0:
@@ -478,6 +555,8 @@ def Vz_flipflop_matrix(
         )
     if c0_ext in depot_states:
         raise ValueError("central_idx cannot point to a depot state.")
+    if explicit_C and np.any(C[0, depot_states] != 0):
+        raise ValueError("C must be zero on every detected depot state.")
 
     if check_structure:
         for jj in depot_states:
@@ -493,16 +572,14 @@ def Vz_flipflop_matrix(
     n_sys = len(pk_idx)
     if n_sys <= 0:
         raise ValueError("No PK states remain after removing depot states.")
-    try:
+    C_core = C[:, pk_idx]
+    if not explicit_C:
         c0 = pk_idx.index(c0_ext)
-    except ValueError as exc:
-        raise ValueError("central_idx must refer to a PK state in K_ext.") from exc
 
     K = Kext[np.ix_(pk_idx, pk_idx)]
     ka = -float(Kext[d0, d0])
     if not np.isfinite(ka) or ka <= eps:
         raise ValueError(f"Invalid ka extracted from K_ext[{d0},{d0}]: ka={ka}")
-
     # g_r = k_{a1,r} B_r restricted to PK states; scalar k_{a1,r} cancels in Vz.
     b_r = np.asarray(Kext[np.ix_(pk_idx, [d0])], dtype=float).reshape(-1)
     if not np.all(np.isfinite(b_r)):
@@ -513,6 +590,19 @@ def Vz_flipflop_matrix(
         )
 
     A = K + ka * np.eye(n_sys)
+    if explicit_C:
+        _check_explicit_impulse(K, b_r)
+        terminal_system = np.zeros((n_sys + 1, n_sys + 1))
+        terminal_system[:n_sys, :n_sys] = K
+        terminal_system[:n_sys, n_sys] = b_r
+        terminal_system[n_sys, n_sys] = -ka
+        _check_explicit_terminal_mode(terminal_system, ka, eps=eps)
+        w = -solve(A, b_r)
+        den = _positive_observable_projection(C_core, w, name="Forced distribution")
+        Vz = float(np.sum(w)) / den
+        if not np.isfinite(Vz) or Vz <= 0:
+            raise ValueError(f"Non-physical Vz: {Vz}.")
+        return Vz
     try:
         w = np.linalg.solve(A, b_r)
     except np.linalg.LinAlgError:
@@ -846,15 +936,16 @@ def Vss_mamillary_pelim(
 def CL_general_matrix(
     K: np.ndarray,
     B: np.ndarray,
-    V1: float,
+    V1: float | None = None,
     *,
-    central_idx: int = 1,   # 1-based
+    C=None,
+    central_idx: int | None = None,   # 1-based
     u: np.ndarray | None = None,
     j: int | None = 1,   # 1-based canal si u es None
     eps: float = 1e-12,
 ) -> float:
     """
-    Systemic clearance referred to the central concentration output.
+    Systemic clearance referred to C or the legacy central concentration.
 
     For the impulse response associated with the input direction û,
     the effective dose is D_eff = 1^T B û and
@@ -867,9 +958,9 @@ def CL_general_matrix(
     Bu = B @ uhat
 
     AUC, _ = AUC_AUMC_impulse_matrix(
-        K, B, V1, central_idx=central_idx, u=uhat, j=None, eps=eps
+        K, B, V1, C=C, central_idx=central_idx, u=uhat, j=None, eps=eps
     )
-    if not np.isfinite(AUC) or abs(AUC) <= eps:
+    if C is None and (not np.isfinite(AUC) or abs(AUC) <= eps):
         raise ValueError(f"AUC non-finite or ~0 (AUC={AUC}).")
 
     dose_eff = float(np.sum(Bu))
@@ -934,9 +1025,10 @@ def _central_positive_distribution_ratio(
 
 def CLz_general_matrix(
     K: np.ndarray,
-    V1: float,
+    V1: float | None = None,
     *,
-    central_idx: int = 1,   # 1-based
+    C=None,
+    central_idx: int | None = None,   # 1-based
     ka=None,
     B: np.ndarray | None = None,
     u: np.ndarray | None = None,
@@ -947,7 +1039,12 @@ def CLz_general_matrix(
     require_real_terminal: bool = True,
     rate_unit=None,
 ) -> float:
-    r"""Terminal elimination clearance referred to the central concentration.
+    r"""Terminal elimination clearance referred to C or central concentration.
+
+    Explicit numeric C replaces e_c^T/V1 without a second volume scaling.
+    It requires a simple real dominant mode with nonzero observable projection;
+    intrinsic mode excitation remains a caller assumption. Forced C uses
+    (sum(b) + ka*sum(w_a))/(C w_a), never ka*Vz.
 
     Two modes are supported.
 
@@ -1012,16 +1109,13 @@ def CLz_general_matrix(
     :func:`CL_general_matrix` and :func:`clearances_general_matrix`.
     """
     K_raw = K
-    V1 = float(strip_units_array(V1))
-    if not np.isfinite(V1) or V1 <= 0:
-        raise ValueError("V1 must be finite and > 0.")
-
     (K,) = _sanitize_KBC(K)
     n = K.shape[0]
-
-    c0 = int(central_idx) - 1
-    if c0 < 0 or c0 >= n:
-        raise ValueError(f"central_idx out of range. Must be in [1, {n}].")
+    explicit_C = C is not None
+    C = _resolve_scalar_observable(n, V1, central_idx, C, volume_name="V1")
+    if not explicit_C:
+        V1 = float(strip_units_array(V1))
+        c0 = int(np.flatnonzero(C)[0])
 
     if ka is None:
         if check_convention:
@@ -1030,7 +1124,7 @@ def CLz_general_matrix(
             k0 = -np.sum(K, axis=0)
             k0[np.abs(k0) < eps] = 0.0
 
-        _, v = _terminal_real_right_mode(
+        decay, v = _terminal_real_right_mode(
             K,
             eps=eps,
             imag_tol=imag_tol,
@@ -1038,12 +1132,18 @@ def CLz_general_matrix(
             metric_name="CLz",
         )
 
-        terminal_distribution_ratio = _central_positive_distribution_ratio(
-            v, c0, eps=eps, name="Terminal eigenvector"
-        )
-
-        elimination_weighted_ratio = float(np.dot(k0, terminal_distribution_ratio))
-        CLz = V1 * elimination_weighted_ratio
+        if explicit_C:
+            _check_explicit_terminal_mode(K, decay, eps=eps, imag_tol=imag_tol)
+            if float((C @ v).item()) < 0:
+                v = -v
+            den = _positive_observable_projection(C, v, name="Terminal eigenvector")
+            CLz = float(np.dot(k0, v)) / den
+        else:
+            terminal_distribution_ratio = _central_positive_distribution_ratio(
+                v, c0, eps=eps, name="Terminal eigenvector"
+            )
+            elimination_weighted_ratio = float(np.dot(k0, terminal_distribution_ratio))
+            CLz = V1 * elimination_weighted_ratio
 
         if not np.isfinite(CLz) or CLz <= 0:
             raise ValueError(f"Non-physical CLz: {CLz}.")
@@ -1070,6 +1170,13 @@ def CLz_general_matrix(
 
     if not np.all(np.isfinite(b_eff)) or np.linalg.norm(b_eff, ord=1) <= eps:
         raise ValueError("The selected input direction B @ uhat must be finite and non-zero.")
+    if explicit_C:
+        _check_explicit_impulse(K, b_eff)
+        terminal_system = np.zeros((n + 1, n + 1))
+        terminal_system[:n, :n] = K
+        terminal_system[:n, n] = b_eff
+        terminal_system[n, n] = -ka_value
+        _check_explicit_terminal_mode(terminal_system, ka_value, eps=eps, imag_tol=imag_tol)
 
     A = K + ka_value * np.eye(n)
     try:
@@ -1082,6 +1189,12 @@ def CLz_general_matrix(
 
     if not np.all(np.isfinite(forced)):
         raise ValueError("Forced terminal distribution contains non-finite values.")
+    if explicit_C:
+        den = _positive_observable_projection(C, forced, name="Forced distribution")
+        CLz = float(np.sum(b_eff) + ka_value * np.sum(forced)) / den
+        if not np.isfinite(CLz) or CLz <= 0:
+            raise ValueError(f"Non-physical CLz: {CLz}.")
+        return CLz
 
     wc = float(forced[c0])
     if not np.isfinite(wc) or abs(wc) <= eps:
@@ -1108,9 +1221,10 @@ def CLz_general_matrix(
 def clearances_general_matrix(
     K: np.ndarray,
     B: np.ndarray,
-    V1: float,
+    V1: float | None = None,
     *,
-    central_idx: int = 1,
+    C=None,
+    central_idx: int | None = None,
     u: np.ndarray | None = None,
     j: int | None = 1,   # 1-based canal si u es None
     ka=None,
@@ -1120,7 +1234,7 @@ def clearances_general_matrix(
     require_real_terminal: bool = True,
     rate_unit=None,
 ) -> tuple[float, float]:
-    """Return ``(CL, CLz)`` for central concentration output.
+    """Return ``(CL, CLz)`` for C or the legacy central concentration output.
 
     ``CL`` is always computed from AUC for the selected input direction in
     ``B``. ``CLz`` is computed either from the intrinsic terminal mode
@@ -1132,10 +1246,11 @@ def clearances_general_matrix(
     K_s, B_s = _sanitize_KBC(K, B)
     uhat = _u_direction(B_s, u, j, eps=eps)
 
-    CL = CL_general_matrix(K_s, B_s, V1, central_idx=central_idx, u=uhat, j=None, eps=eps)
+    CL = CL_general_matrix(K_s, B_s, V1, C=C, central_idx=central_idx, u=uhat, j=None, eps=eps)
     CLz = CLz_general_matrix(
         K_s,
         V1,
+        C=C,
         central_idx=central_idx,
         ka=ka,
         B=B_s,

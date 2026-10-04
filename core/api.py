@@ -158,6 +158,7 @@ from .scenarios.datasets import (
 # ---------------------------------------------------------------------
 
 from .metrics.moments import (
+    MRT_moments,
     CL_moments,
     VCLz_moments,
     Vss_moments,
@@ -167,6 +168,9 @@ from .metrics.moments import (
 )
 
 from .metrics.ltimetrics import (
+    MRT_system_matrix,
+    MRT_observable_matrix,
+    MRT_partition_matrix,
     AUC_AUMC_impulse_matrix,
     Vss_channel_matrix,
     Vss_general_matrix,
@@ -276,6 +280,10 @@ __all__ = [
     "to_nonmem_events",
 
     # Metrics
+    "MRT_system_matrix",
+    "MRT_observable_matrix",
+    "MRT_partition_matrix",
+    "MRT_moments",
     "moment",
     "auc",
     "aumc",

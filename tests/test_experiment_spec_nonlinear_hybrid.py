@@ -3268,7 +3268,14 @@ metric auc_ac:
     assert result.metrics["auc_ac"]["value"].iloc[0] == pytest.approx(expected)
 
 
-def test_dynamic_explicit_dose_moment_metrics_execute_from_built_dataset() -> None:
+def test_dynamic_explicit_dose_moment_metrics_execute_from_built_dataset(monkeypatch) -> None:
+    from core.metrics import moments
+    calls = []
+    original = moments._legacy_dynamic_moments
+    def spy(t, c, dose):
+        calls.append((tuple(t), tuple(c), dose))
+        return original(t, c, dose)
+    monkeypatch.setattr(moments, "_legacy_dynamic_moments", spy)
     source = (
         _simple_tmdd_execution_spec()
         + """
@@ -3345,6 +3352,16 @@ metric vss_ac:
     assert result.metric_artifacts["cl_ac"].metadata["dose_source"] == "explicit"
     assert result.metric_artifacts["cl_ac"].metadata["dose"] == pytest.approx(10.0)
     assert result.metric_artifacts["cl_ac"].metadata["dose_unit"] == "mg"
+    assert len(calls) == 3
+    assert all(call == (tuple(times), tuple(values), 10.) for call in calls)
+    info = result.metric_artifacts["mrt_ac"].metadata
+    assert info["estimand"] == "MRT_y" and info["integration_method"] == "trapezoid"
+    assert info["input_correction"] is None and info["tail"] is False
+    assert info["compatibility_path"] == "_legacy_dynamic_moments"
+    assert len(info["actual_horizon"]) == 1
+    assert info["actual_horizon"][0]["start"] == times[0]
+    assert info["actual_horizon"][0]["end"] == times[-1]
+    assert info["observable"] == "Ac"
 
 
 def test_dynamic_vclz_moments_executes_with_explicit_profiles(

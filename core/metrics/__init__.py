@@ -2,6 +2,9 @@
 
 # API pública mínima (reexport opcional)
 from .ltimetrics import (
+    MRT_system_matrix,
+    MRT_observable_matrix,
+    MRT_partition_matrix,
     Vss_general_matrix, 
     Vss_channel_matrix, 
     Vz_no_flipflop_matrix, 
@@ -16,6 +19,10 @@ from .ltimetrics import (
     clearances_general_matrix,
 )
 __all__ = [
+    "MRT_system_matrix",
+    "MRT_observable_matrix",
+    "MRT_partition_matrix",
+    "MRT_moments",
     "Vss_general_matrix", 
     "Vss_channel_matrix", 
     "Vz_no_flipflop_matrix", 
@@ -30,5 +37,5 @@ __all__ = [
     "clearances_general_matrix",
 ]
 
-from .moments import CL_moments, VCLz_moments, Vss_moments, moment, auc, aumc
+from .moments import CL_moments, VCLz_moments, Vss_moments, moment, auc, aumc, MRT_moments
 __all__.extend(["moment", "auc", "aumc", "CL_moments", "Vss_moments", "VCLz_moments"])

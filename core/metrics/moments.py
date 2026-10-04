@@ -811,6 +811,171 @@ def _tail_info_dict(
     return info
 
 
+def _trapezoid_moment_pair(t, c):
+    """Historical endpoint trapezoids, including t*c for the first moment."""
+    points = tuple(zip(t, c, strict=True))
+    auc_value = sum(
+        0.5 * (left[1] + right[1]) * (right[0] - left[0])
+        for left, right in zip(points, points[1:], strict=False)
+    )
+    aumc_value = sum(
+        0.5 * (left[0] * left[1] + right[0] * right[1]) * (right[0] - left[0])
+        for left, right in zip(points, points[1:], strict=False)
+    )
+    return auc_value, aumc_value
+
+
+def _legacy_dynamic_moments(t, c, dose):
+    """Return (CL, observable MRT, Vss) with the dynamic adapter's exact rules.
+
+    Profile filtering/order and explicit dose validation remain in the adapter.
+    No new PK-profile, tail or LTI restrictions apply to this compatibility path.
+    Names CL/Vss do not certify concentration dimensions for amount observations.
+    """
+    auc_value, aumc_value = _trapezoid_moment_pair(t, c)
+    if not math.isfinite(auc_value) or auc_value <= 0.0:
+        raise ValueError("requires positive finite AUC.")
+    if not math.isfinite(aumc_value):
+        raise ValueError("produced non-finite AUMC.")
+    cl, mrt = dose / auc_value, aumc_value / auc_value
+    return cl, mrt, cl * mrt
+
+
+def _profile_moment_pair(t, c, *, method, tail, tail_method, tail_fraction,
+                         tail_fraction_grid, min_tail_points,
+                         max_auc_extrap_fraction, max_aumc_extrap_fraction):
+    """One AUC/AUMC integration and one tail selection for the new profile API."""
+    t_arr, c_arr = _validate_time_conc(strip_units_array(t), strip_units_array(c))
+    if np.any(t_arr < 0) or np.any(c_arr < 0):
+        raise ValueError("PK profile times and concentrations must be nonnegative.")
+    if is_quantity(t) and not t.check("[time]"):
+        raise ValueError("t must have time units.")
+    if method not in ("luld", "trapezoid"):
+        raise ValueError("method must be 'luld' or 'trapezoid'.")
+    if method == "trapezoid" and tail:
+        raise ValueError("method='trapezoid' requires tail=False.")
+    tail_method = _validate_tail_method(tail_method)
+    tail_fraction = _validate_tail_fraction(tail_fraction)
+    if (isinstance(min_tail_points, (bool, np.bool_))
+            or not isinstance(min_tail_points, (int, np.integer)) or min_tail_points < 3):
+        raise ValueError("min_tail_points must be an integer >= 3.")
+    max_auc_extrap_fraction = _validate_optional_extrap_fraction(
+        max_auc_extrap_fraction, "max_auc_extrap_fraction")
+    max_aumc_extrap_fraction = _validate_optional_extrap_fraction(
+        max_aumc_extrap_fraction, "max_aumc_extrap_fraction")
+    unitful = is_quantity(t) or is_quantity(c)
+    time_unit = t.units if is_quantity(t) else (ureg.hour if unitful else None)
+    output_unit = c.units if is_quantity(c) else (ureg.mg / ureg.L if unitful else None)
+    info = dict(method=method, integration_start=float(t_arr[0]),
+                integration_end=float(t_arr[-1]),
+                integration_horizon=(float(t_arr[0]), float("inf") if tail else float(t_arr[-1])),
+                time_origin=0.0, truncated_start=bool(t_arr[0] > 0), tail=bool(tail),
+                tail_method=tail_method, tail_fraction=tail_fraction,
+                time_unit=str(time_unit) if unitful else None,
+                output_unit=str(output_unit) if unitful else None,
+                auc_extrap_fraction=0.0, aumc_extrap_fraction=0.0)
+    if tail:
+        if c_arr[-1] <= 0:
+            raise ValueError("An infinite-horizon estimate requires a positive final sample.")
+        if tail_method == "adaptive":
+            selection = _select_terminal_tail_adaptive(
+                t_arr, c_arr, tail_fraction_grid=tail_fraction_grid,
+                min_tail_points=min_tail_points, eps=0.0,
+                max_auc_extrap_fraction=max_auc_extrap_fraction,
+                max_aumc_extrap_fraction=max_aumc_extrap_fraction)
+            selected = selection["selected"]
+            info.update(tail_candidate_count=selection["unique_candidate_count"],
+                        fallback_used=selection["fallback_used"],
+                        fallback_reason=selection["fallback_reason"])
+        else:
+            indices = _terminal_tail_indices(t_arr, c_arr, tail_fraction)
+            selected = _evaluate_terminal_tail_candidate(
+                t_arr, c_arr, indices, source_tail_fractions=(tail_fraction,),
+                auc_segments=_luld_segments(t_arr, c_arr, 0),
+                aumc_segments=_luld_segments(t_arr, c_arr, 1),
+                tmax_idx=int(np.argmax(c_arr)), min_tail_points=min_tail_points,
+                sensitivity_k=1, eps=0.0, require_post_tmax=False,
+                max_auc_extrap_fraction=max_auc_extrap_fraction,
+                max_aumc_extrap_fraction=max_aumc_extrap_fraction)
+            if not selected["valid"]:
+                raise ValueError("Invalid terminal tail: " + str(selected["rejection_reason"]))
+            info.update(fallback_used=False, fallback_reason=None)
+        if np.ptp(c_arr[selected["tail_indices"]]) == 0:
+            raise ValueError("Invalid terminal tail: constant samples do not establish decline.")
+        selected["tail_starts_after_tmax"] = bool(selected["tail_indices"][0] > np.argmax(c_arr))
+        time_profile = t_arr * time_unit if unitful else t_arr
+        info.update(_tail_info_dict(selected, time_profile, tail_method=tail_method))
+        auc_value, aumc_value = selected["auc_inf_num"], selected["aumc_inf_num"]
+    elif method == "trapezoid":
+        auc_value, aumc_value = _trapezoid_moment_pair(t_arr, c_arr)
+    else:
+        auc_value = _luld_segments(t_arr, c_arr, 0)
+        aumc_value = _luld_segments(t_arr, c_arr, 1)
+    if (not np.isfinite(auc_value) or auc_value <= 0
+            or not np.isfinite(aumc_value) or aumc_value < 0):
+        raise ValueError("Profile requires positive finite AUC and nonnegative finite AUMC.")
+    return (_moment_value_with_units(auc_value, t, c, 0),
+            _moment_value_with_units(aumc_value, t, c, 1), info)
+
+
+def MRT_moments(t, c, *, method="luld", tail=True, tail_method="fraction",
+                tail_fraction=0.75, tail_fraction_grid=None, min_tail_points=3,
+                max_auc_extrap_fraction=None, max_aumc_extrap_fraction=None,
+                input_mrt=None, assume_lti=False, return_info=False):
+    """Observable time centroid, optionally corrected for temporal input timing.
+
+    The uncorrected MRT_y uses the supplied time origin and actual window.
+    LULD integrates t*c using the concentration interpolant; finite trapezoids
+    instead apply endpoint quadrature separately to c and t*c. No IV-origin
+    sample is filtered. An infinite estimate requires one valid declining tail
+    with at least three positive points; there is no silent zero-tail fallback.
+
+    input_mrt requires assume_lti=True, t[0]=0 and tail=True. This asserts a
+    complete causal fixed-direction scalar convolution with finite moments,
+    zero predose and known administration origin. These assumptions cannot be
+    diagnosed from samples alone. The corrected MRT_y,system is not generally
+    amount MRT_system. Route labels never infer input timing.
+
+    Quantities retain the moments convention: hour for numeric t when c has
+    units, mg/L for numeric c when t has units. Numeric input_mrt uses that
+    coordinate; quantities must convert to its time unit. return_info includes
+    both centroids, correction, integration bounds, units and tail diagnostics.
+    """
+    auc_value, aumc_value, info = _profile_moment_pair(
+        t, c, method=method, tail=tail, tail_method=tail_method,
+        tail_fraction=tail_fraction, tail_fraction_grid=tail_fraction_grid,
+        min_tail_points=min_tail_points, max_auc_extrap_fraction=max_auc_extrap_fraction,
+        max_aumc_extrap_fraction=max_aumc_extrap_fraction)
+    observed = aumc_value / auc_value
+    corrected, correction = None, None
+    if input_mrt is not None:
+        if not assume_lti or not tail or info["integration_start"] != 0.0:
+            raise ValueError("Input correction requires assume_lti=True, origin t=0 and tail=True.")
+        if is_quantity(input_mrt):
+            if not is_quantity(observed):
+                raise ValueError("Dimensional input_mrt requires profile time units.")
+            try:
+                correction = input_mrt.to(observed.units)
+            except Exception as exc:
+                raise ValueError("input_mrt must have compatible time units.") from exc
+        else:
+            correction = float(input_mrt)
+            if is_quantity(observed):
+                correction *= observed.units
+        correction_num = float(strip_units_array(correction))
+        if not np.isfinite(correction_num) or correction_num < 0:
+            raise ValueError("input_mrt must be finite and nonnegative.")
+        corrected = observed - correction
+        if not np.isfinite(float(strip_units_array(corrected))) or corrected <= 0:
+            raise ValueError("Input-corrected observable centroid must be positive and finite.")
+    value = observed if corrected is None else corrected
+    info.update(estimand="MRT_y" if corrected is None else "MRT_y,system",
+                mrt_y=observed, mrt_y_system=corrected, input_mrt=correction,
+                input_correction=correction, assume_lti=bool(assume_lti),
+                auc=auc_value, aumc=aumc_value)
+    return (value, info) if return_info else value
+
+
 def moment(
     t: Any,
     c: Any,
@@ -1769,7 +1934,11 @@ def Vss_moments(
 
         MRTsys = AUMC_inf/AUC_inf - t_inf/2.
 
-    This correction follows the LTI decomposition of MRT into system and input
+    The legacy label ``MRTsys`` in tuple position 4 means the observable
+    centroid minus t_inf/2, including the selected finite window/origin filter.
+    It is not automatically the true amount-based MRT_system.
+
+    This correction follows the LTI decomposition of MRT into observable and input
     terms. The identity is valid here only for IV administration under the usual
     central plasma concentration interpretation and the assumptions discussed in
     CybSimPKMetrics Section S1.3.2.

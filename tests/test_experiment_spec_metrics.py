@@ -1061,6 +1061,51 @@ def test_matrix_metric_predicate_accepts_model_lti_metrics() -> None:
     assert all(is_executable_matrix_metric(metric) for metric in lowered.metric_specs)
 
 
+def test_m1_matrix_mrt_delegates_with_independent_exponential_oracle(monkeypatch):
+    import numpy as np
+    from core.metrics import ltimetrics
+    from core.scenarios.experiment_specs import metrics as adapter
+
+    metric = _lowered_core_matrix_spec().metric_specs[-1]
+    assert metric.kind == "mrt_matrix"
+    calls = []
+    original = ltimetrics.MRT_observable_matrix
+    def spy(k, b, volume, **kwargs):
+        calls.append((volume, kwargs))
+        return original(k, b, volume, **kwargs)
+    monkeypatch.setattr(ltimetrics, "MRT_observable_matrix", spy)
+    # Noncentral channel gives Ac=(e^-t-e^-3t)/2: H1/H0=4/3.
+    value = adapter._matrix_metric_value(
+        metric, ltimetrics, K=np.array([[-2., 1.], [1., -2.]]), B=np.eye(2),
+        central_idx=1, central_volume=10., input_index=2)
+    assert value == pytest.approx(4/3, rel=1e-10, abs=1e-12)
+    assert calls == [(10., {"central_idx": 1, "j": 2})]
+    # Historical central exposure guard is retained before delegation.
+    with pytest.raises(ExperimentSpecMetricError, match="impulse AUC"):
+        adapter._matrix_metric_value(metric, ltimetrics, K=-np.eye(2),
+            B=np.array([[1e-14], [0.]]), central_idx=1, central_volume=10., input_index=1)
+    assert len(calls) == 1
+
+
+def test_m1_nondynamic_mrt_remains_explicitly_unsupported():
+    metric = _moment_metric_spec("mrt_moments")
+    assert is_executable_moment_metric(metric)  # recognized, not silently enabled
+    with pytest.raises(ExperimentSpecMetricError, match="not executable.*CL/Vss"):
+        build_experiment_metric_artifacts((metric,), _moment_artifacts())
+
+
+def test_m1_matrix_mrt_additive_provenance():
+    result = run_experiment_spec(parse_experiment_spec(_matrix_only_spec_text()))
+    info = result.metric_artifacts["mrt_iv"].metadata
+    assert info["source_type"] == "model" and info["metric_kind"] == "mrt_matrix"
+    assert info["estimand"] == "MRT_y,system"
+    assert info["integration_method"] == "structural_impulse"
+    assert info["actual_horizon"] == (0., float("inf"))
+    assert info["input_correction"] is None
+    assert info["observable"] == "Cp" and info["input_identity"] == "u_c"
+    assert info["compatibility_path"] == "mrt_matrix:MRT_observable_matrix"
+
+
 def test_matrix_lti_metric_adapter_computes_positive_values() -> None:
     from core.scenarios.runners import ResultCase
     from core.scenarios.sweeps import Case

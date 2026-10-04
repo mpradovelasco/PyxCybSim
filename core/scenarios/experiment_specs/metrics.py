@@ -162,6 +162,15 @@ def _build_matrix_metric_artifact(
             "source_name": metric.source_name,
             "unit": metric.unit,
             "group_by": metric.group_by,
+            **({
+                "estimand": "MRT_y,system",
+                "integration_method": "structural_impulse",
+                "actual_horizon": (0.0, float("inf")),
+                "input_correction": None,
+                "observable": _metric_observable(metric, system=None),
+                "input_identity": _option_string(metric, "input"),
+                "compatibility_path": "mrt_matrix:MRT_observable_matrix",
+            } if metric.kind == "mrt_matrix" else {}),
         },
     )
 
@@ -253,6 +262,16 @@ def _build_dynamic_moment_metric_artifact(
             "dose_unit": dose.unit,
             "dose_source": "explicit",
             "tail": False,
+            "estimand": {
+                "mrt_moments": "MRT_y", "cl_moments": "dose/AUC",
+                "vss_moments": "dose*AUMC/AUC^2",
+            }[metric.kind],
+            "integration_method": "trapezoid",
+            "actual_horizon": table.attrs["actual_horizon"],
+            "input_correction": None,
+            "observable": _metric_concentration_variable(metric),
+            "input_identity": "explicit_dose",
+            "compatibility_path": "_legacy_dynamic_moments",
         },
     )
 
@@ -691,6 +710,7 @@ def _compute_dynamic_moment_metric(
     filtered = table[table["VAR"] == variable]
     groups = _iter_groups(filtered, group_by)
     rows: list[dict[str, Any]] = []
+    horizons: list[dict[str, Any]] = []
     for group_values, group_table in groups:
         points = _finite_profile_points(metric, group_table, time_col=time_col, value_col=value_col)
         if len(points) < 2:
@@ -699,18 +719,14 @@ def _compute_dynamic_moment_metric(
                 f"{metric.source_name!r} variable {variable!r} requires at least two finite "
                 "observations per profile."
             )
-        auc, aumc = _profile_auc_aumc(points)
-        if not math.isfinite(auc) or auc <= 0.0:
+        try:
+            value = _dynamic_moment_value(metric, dose.amount, points)
+        except ValueError as exc:
             raise ExperimentSpecMetricError(
                 f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} on dataset "
-                f"{metric.source_name!r} variable {variable!r} requires positive finite AUC."
-            )
-        if not math.isfinite(aumc):
-            raise ExperimentSpecMetricError(
-                f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} on dataset "
-                f"{metric.source_name!r} variable {variable!r} produced non-finite AUMC."
-            )
-        value = _dynamic_moment_value(metric, dose.amount, auc, aumc)
+                f"{metric.source_name!r} variable {variable!r} {exc}"
+            ) from exc
+        horizons.append({"group": dict(group_values), "start": points[0][0], "end": points[-1][0]})
         row = dict(group_values)
         row.update(
             {
@@ -736,7 +752,9 @@ def _compute_dynamic_moment_metric(
         "dose_source",
         "profile_variable",
     ]
-    return pandas.DataFrame.from_records(rows, columns=columns)
+    result = pandas.DataFrame.from_records(rows, columns=columns)
+    result.attrs["actual_horizon"] = tuple(horizons)
+    return result
 
 
 def _dynamic_moment_group_by(metric: LoweredMetricSpec, table: Any) -> tuple[str, ...]:
@@ -747,30 +765,16 @@ def _dynamic_moment_group_by(metric: LoweredMetricSpec, table: Any) -> tuple[str
     return tuple(groups)
 
 
-def _profile_auc_aumc(points: tuple[tuple[float, float], ...]) -> tuple[float, float]:
-    auc = sum(
-        0.5 * (left[1] + right[1]) * (right[0] - left[0])
-        for left, right in zip(points, points[1:], strict=False)
-    )
-    aumc = sum(
-        0.5 * (left[0] * left[1] + right[0] * right[1]) * (right[0] - left[0])
-        for left, right in zip(points, points[1:], strict=False)
-    )
-    return auc, aumc
-
-
 def _dynamic_moment_value(
     metric: LoweredMetricSpec,
     dose: float,
-    auc: float,
-    aumc: float,
+    points: tuple[tuple[float, float], ...],
 ) -> float:
-    if metric.kind == "cl_moments":
-        return dose / auc
-    if metric.kind == "mrt_moments":
-        return aumc / auc
-    if metric.kind == "vss_moments":
-        return (dose / auc) * (aumc / auc)
+    if metric.kind in _DYNAMIC_EXPLICIT_DOSE_MOMENT_METRICS:
+        moments = importlib.import_module("core.metrics.moments")
+        values = moments._legacy_dynamic_moments(
+            tuple(point[0] for point in points), tuple(point[1] for point in points), dose)
+        return values[("cl_moments", "mrt_moments", "vss_moments").index(metric.kind)]
     raise ExperimentSpecMetricError(
         f"Dynamic moment metric {metric.name!r} kind {metric.kind!r} is not supported "
         "in v0.7 phase 1."
@@ -1759,7 +1763,7 @@ def _matrix_metric_value(
             )
         )
     if metric.kind == "mrt_matrix":
-        auc, aumc = ltimetrics.AUC_AUMC_impulse_matrix(
+        auc, _ = ltimetrics.AUC_AUMC_impulse_matrix(
             K, B, central_volume, central_idx=central_idx, j=input_index
         )
         if not math.isfinite(auc) or abs(auc) <= 1e-12:
@@ -1767,7 +1771,9 @@ def _matrix_metric_value(
                 f"Matrix/LTI metric {metric.name!r} kind {metric.kind!r} cannot compute "
                 f"MRT because impulse AUC is non-finite or zero ({auc!r})."
             )
-        value = float(aumc / auc)
+        value = float(ltimetrics.MRT_observable_matrix(
+            K, B, central_volume, central_idx=central_idx, j=input_index
+        ))
         if not math.isfinite(value) or value <= 0.0:
             raise ExperimentSpecMetricError(
                 f"Matrix/LTI metric {metric.name!r} kind {metric.kind!r} produced "

@@ -41,6 +41,7 @@ Notas:
 - K, B y V1/Vc conservan su soporte de unidades; C explícito no admite Pint.
 """
 from __future__ import annotations
+from collections.abc import Sequence
 import numpy as np
 from numpy.linalg import eig, solve
 
@@ -255,6 +256,167 @@ def AUC_AUMC_impulse_matrix(
         _positive_observable_projection(C, -X, name="Impulse exposure")
         _positive_observable_projection(C, Y, name="Impulse first moment")
     return AUC, AUMC
+
+
+# -----------------------------------------------------------------------------
+# MRT: amount, observable and regional balances
+# -----------------------------------------------------------------------------
+def _residence_system(K, B, u, j, *, eps):
+    """Validate a conserved amount subsystem and retain its channel impulse scale."""
+    raw_k = np.asarray(K.magnitude if is_quantity(K) else K, dtype=object)
+    raw_b = np.asarray(B.magnitude if is_quantity(B) else B, dtype=object)
+    if (raw_b.ndim not in (1, 2) or any(
+            np.iscomplexobj(v.magnitude if is_quantity(v) else v)
+            for arr in (raw_k, raw_b) for v in arr.flat)):
+        raise ValueError("MRT requires real K and a vector or matrix B.")
+    K, B = _sanitize_KBC(K, B)
+    if K.size == 0 or B.ndim != 2 or B.shape[1] == 0:
+        raise ValueError("MRT requires nonempty K and a two-dimensional B.")
+    if not np.isfinite(eps) or eps < 0:
+        raise ValueError("eps must be finite and nonnegative.")
+    if not np.all(np.isfinite(K)) or not np.all(np.isfinite(B)):
+        raise ValueError("MRT requires finite K and B.")
+    off = K.copy()
+    np.fill_diagonal(off, 0.0)
+    if np.any(off < 0) or np.any(np.diag(K) >= 0):
+        raise ValueError("MRT requires a compartmental Metzler K with negative diagonal.")
+    # Permit only summation roundoff, not a physical source/synthesis term.
+    balance_tol = 8 * np.finfo(float).eps * np.sum(np.abs(K), axis=0)
+    if np.any(np.sum(K, axis=0) > balance_tol):
+        raise ValueError("MRT requires conserved amounts without synthesis.")
+    if np.any(np.linalg.eigvals(K).real >= 0):
+        raise ValueError("MRT requires a stable K without traps.")
+    d = (B @ _u_direction(B, u, j, eps=eps)).ravel()
+    s = float(np.sum(d))
+    if not np.all(np.isfinite(d)) or np.any(d < 0) or not np.isfinite(s) or s <= 0:
+        raise ValueError("MRT requires a finite nonnegative, nonzero input direction.")
+    g = solve(-K, d)
+    if not np.all(np.isfinite(g)) or np.any(g < 0):
+        raise ValueError("Nonphysical or ill-conditioned integrated amount balance.")
+    return K, d, g, s
+
+
+def MRT_system_matrix(K, B, *, u=None, j=1, eps=1e-12):
+    """Amount residence time sum(-K^-1 d)/sum(d) in K's time coordinate.
+
+    States must share a conserved amount basis, with zero predose amount,
+    no synthesis/traps and complete elimination. The supplied K defines the
+    subsystem (including any explicitly retained depots). B/j/u retain the
+    existing spatial-direction convention; temporal input delay is not added.
+    """
+    _, _, g, s = _residence_system(K, B, u, j, eps=eps)
+    value = float(np.sum(g) / s)
+    if not np.isfinite(value) or value <= 0:
+        raise ValueError("Nonpositive or non-finite MRT_system.")
+    return value
+
+
+def MRT_observable_matrix(K, B, V1=None, *, C=None, central_idx=None,
+                          u=None, j=1, eps=1e-12):
+    """Impulse observable centroid CG^2d/CGd, i.e. MRT_y,system.
+
+    This is not generally MRT_system. Equality follows, for example, when C
+    is proportional to the total loss row -1^T K. C/volume/index selection
+    follows M0C, including unscaled numeric C and positive exposure at any scale.
+    Returns numeric time in K's coordinate; no temporal input mean is added.
+    """
+    K, _, g, _ = _residence_system(K, B, u, j, eps=eps)
+    C = _resolve_scalar_observable(len(K), V1, central_idx, C, volume_name="V1")
+    h0 = _positive_observable_projection(C, g, name="Impulse exposure")
+    h1 = _positive_observable_projection(C, solve(-K, g), name="Impulse first moment")
+    value = h1 / h0
+    if not np.isfinite(value) or value <= 0:
+        raise ValueError("Nonpositive or non-finite observable MRT.")
+    return value
+
+
+def _region_residence_balance(K, d, g, region, *, eps):
+    """Integrated true boundary entries for a validated one-based region."""
+    # eps is intentionally retained for the approved internal signature; entries
+    # and reachability use strict positivity, preserving arbitrarily small flows.
+    inside = np.asarray(region, dtype=int) - 1
+    outside = np.ones(len(K), dtype=bool)
+    outside[inside] = False
+    entry = d[inside] + K[np.ix_(inside, np.flatnonzero(outside))] @ g[outside]
+    return entry, float(np.sum(entry)), float(np.sum(g[inside]))
+
+
+def MRT_partition_matrix(K, B, regions, *, u=None, j=1, eps=1e-12):
+    """Regional MTT (time/visit), MRN (expected visits) and MRT contributions.
+
+    regions is an ordered disjoint exhaustive partition of one-based indices.
+    External impulse entries count; internal transfers within a region do not.
+    MRN may exceed one through recirculation and is not a probability or Fabs.
+    Unvisited MTT is undefined (NaN); reachability uses strictly positive edges,
+    never an epsilon entry threshold. All times use K's coordinate, and entry
+    amounts/amount areas retain the channel impulse scale.
+    """
+    K, d, g, s = _residence_system(K, B, u, j, eps=eps)
+    if (not isinstance(regions, (Sequence, np.ndarray))
+            or isinstance(regions, np.ndarray) and regions.ndim == 0):
+        raise ValueError("regions must be an ordered sequence of index sequences.")
+    partition = []
+    seen = set()
+    for region in regions:
+        if not isinstance(region, (Sequence, np.ndarray)) or np.ndim(region) != 1 or len(region) == 0:
+            raise ValueError("Each region must be a nonempty ordered index sequence.")
+        indices = []
+        for index in region:
+            if isinstance(index, (bool, np.bool_)) or not isinstance(index, (int, np.integer)):
+                raise ValueError("Region indices must be one-based integers, not booleans.")
+            if not 1 <= index <= len(K) or index in seen:
+                raise ValueError("Region indices overlap, repeat or are out of range.")
+            seen.add(index)
+            indices.append(int(index))
+        partition.append(tuple(indices))
+    if seen != set(range(1, len(K) + 1)):
+        raise ValueError("regions must cover every state exactly once.")
+
+    reachable = d > 0
+    while True:
+        expanded = reachable | np.any(K[:, reachable] > 0, axis=1)
+        if np.array_equal(expanded, reachable):
+            break
+        reachable = expanded
+    size = len(partition)
+    mtt = np.full(size, np.nan)
+    entry_amount = np.zeros(size)
+    amount_area = np.zeros(size)
+    visited = np.zeros(size, dtype=bool)
+    for i, region in enumerate(partition):
+        visited[i] = np.any(reachable[np.asarray(region) - 1])
+        if not visited[i]:
+            continue
+        _, entry, area = _region_residence_balance(K, d, g, region, eps=eps)
+        if not np.isfinite(entry) or not np.isfinite(area) or entry <= 0 or area <= 0:
+            raise ValueError("Reachable region has nonpositive/non-finite balance; check conditioning.")
+        entry_amount[i], amount_area[i], mtt[i] = entry, area, area / entry
+    mrn, mrt = entry_amount / s, amount_area / s
+    mrt_system = float(np.sum(g) / s)
+    if (not np.all(np.isfinite(mtt[visited])) or not np.all(np.isfinite(mrn))
+            or not np.all(np.isfinite(mrt)) or not np.isfinite(mrt_system)):
+        raise ValueError("Non-finite regional residence metrics; check conditioning.")
+    return dict(regions=tuple(partition), mtt=mtt, mrn=mrn, mrt=mrt,
+                entry_amount=entry_amount, amount_area=amount_area,
+                visited=visited, mrt_system=mrt_system)
+
+
+def _input_mean(input_kind, *, t_inf=0.0, ka=None):
+    """Temporal centroid in coherent numeric time units, separate from spatial u."""
+    if _has_quantity_elements(t_inf) or (ka is not None and _has_quantity_elements(ka)):
+        raise ValueError("Input timing parameters must be numeric in coherent time coordinates.")
+    t_inf = float(t_inf)
+    if not np.isfinite(t_inf) or t_inf < 0:
+        raise ValueError("t_inf must be finite and nonnegative.")
+    if input_kind == "bolus" and t_inf == 0 and ka is None:
+        return 0.0
+    if input_kind == "infusion" and t_inf > 0 and ka is None:
+        return t_inf / 2.0
+    if input_kind == "first_order" and t_inf == 0 and ka is not None:
+        ka = float(ka)
+        if np.isfinite(ka) and ka > 0 and np.isfinite(1.0 / ka):
+            return 1.0 / ka
+    raise ValueError("Unsupported input_kind or incompatible t_inf/ka parameters.")
 
 
 # -----------------------------------------------------------------------------
@@ -1283,8 +1445,6 @@ def _convert_quantity_array(X, target_unit):
         out[it.multi_index] = a.item().to(target_unit)
     return out
 
-
-from typing import Sequence
 
 def detect_flipflop_matrix(
     K_core_or_ext,

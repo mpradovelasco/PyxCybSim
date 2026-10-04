@@ -1164,6 +1164,138 @@ def R_from_profiles(t, c, t_ss, c_ss, tau, phase, *, method="luld", side="right"
     return (value, info) if return_info else value
 
 
+def _exposure_scalar(value, name):
+    """Validate a real numeric scalar without accepting arrays or coercing text."""
+    raw = np.asarray(value)
+    if raw.ndim != 0 or raw.dtype.kind not in "iuf":
+        raise ValueError(f"{name} must be a finite real numeric scalar.")
+    result = float(raw)
+    if not math.isfinite(result):
+        raise ValueError(f"{name} must be finite (got {result}).")
+    return result
+
+
+def _bioavailability_exposures(auc_test, dose_test, auc_reference, dose_reference,
+                             same_disposition):
+    """Validate paired exposure coordinates; scientific matching is asserted only."""
+    if same_disposition is not True:
+        raise ValueError(
+            "Require same_disposition=True: assert common clearance, the same "
+            "observable and comparable complete exposure; these cannot be inferred."
+        )
+    inputs = (auc_test, dose_test, auc_reference, dose_reference)
+    names = ("auc_test", "dose_test", "auc_reference", "dose_reference")
+    unitful = tuple(is_quantity(x) for x in inputs)
+    if any(unitful) and not all(unitful):
+        raise ValueError("All four AUC/dose inputs must be quantities or all numeric.")
+    source_units = dict(zip(names, (str(x.units) if q else None
+                                   for x, q in zip(inputs, unitful))))
+    exposure_unit = None
+    if all(unitful):
+        try:
+            # Match both coordinates before normalizing, including hour/minute
+            # and mass/volume scaling. No default units or mass/mole inference.
+            inputs = (auc_test.magnitude, dose_test.magnitude,
+                      auc_reference.to(auc_test.units).magnitude,
+                      dose_reference.to(dose_test.units).magnitude)
+            exposure_unit = str(auc_test.units / dose_test.units)
+        except Exception as exc:
+            raise ValueError("Require compatible AUC units and compatible dose units.") from exc
+    at, dt, ar, dr = (_exposure_scalar(x, name) for x, name in zip(inputs, names))
+    if at < 0 or ar <= 0 or dt <= 0 or dr <= 0:
+        raise ValueError("Test AUC must be >= 0; reference AUC and both doses must be > 0.")
+    test, reference = at / dt, ar / dr
+    if (not math.isfinite(test) or not math.isfinite(reference) or reference <= 0
+            or (at > 0 and test == 0)):
+        raise ValueError("Dose-normalized exposures exceed finite positive floating-point range.")
+    info = {
+        "normalized_exposure_test": test,
+        "normalized_exposure_reference": reference,
+        "normalized_exposure_unit": exposure_unit,
+        "source_units": source_units,
+        "units": "dimensionless",
+        "same_disposition": True,
+        "assumptions_verified": False,
+        "assumptions": (
+            "Caller asserts common clearance and the same observable.",
+            "Caller supplies comparable complete single-dose exposures or appropriately "
+            "matched per-dose stationary-cycle exposures, not partial-window exposure.",
+            "Each AUC uses its actual administered dose/impulse scale.",
+            "Numeric coordinates are coherent; units alone do not establish scientific matching.",
+        ),
+    }
+    return test, reference, info
+
+
+def Frel_from_auc(auc_test, dose_test, auc_reference, dose_reference, *,
+                  same_disposition=False, return_info=False):
+    """Return (AUC_test / Dose_test) / (AUC_reference / Dose_reference).
+
+    ``same_disposition=True`` explicitly asserts common clearance, the same
+    observable and comparable complete single-dose or appropriately matched
+    per-dose stationary-cycle exposure. These facts cannot be inferred from
+    four scalars. Partial-window ratios are relative exposure, not claimed F.
+    Matrix AUCs require their actual administered impulse scale; do not pair
+    a normalized AUC with an unrelated dose. No profile/tail fitting is done.
+
+    Supply all four inputs as coherent real numeric scalars or all as compatible
+    quantities (AUC-to-AUC and dose-to-dose); coordinates are converted before
+    division. Test AUC may be zero; reference AUC and doses must be positive.
+    All inputs and the result must be finite. Frel may exceed one.
+    Returns a dimensionless float, or ``(value, info)`` with normalized exposures,
+    units and unverified caller assumptions when ``return_info=True``.
+
+    An isolated AUC/dose identifies F/CL, not F and CL separately. Clearance
+    derived from the same unknown-F exposure is not independent information.
+    """
+    test, reference, info = _bioavailability_exposures(
+        auc_test, dose_test, auc_reference, dose_reference, same_disposition)
+    value = test / reference
+    if not math.isfinite(value) or (test > 0 and value == 0):
+        raise ValueError(f"Frel={value} is outside representable floating-point range.")
+    info["estimand"] = "Frel"
+    return (value, info) if return_info else value
+
+
+def Fabs_from_auc(auc_test, dose_test, auc_reference, dose_reference, *,
+                  reference_fraction, same_disposition=False, return_info=False):
+    """Return independently known reference_fraction * Frel_from_auc(...).
+
+    All paired-exposure, unit and explicit ``same_disposition=True`` assertions
+    of :func:`Frel_from_auc` apply. ``reference_fraction`` must be independently
+    known for the same defined boundary, finite and in (0, 1]; numeric or
+    dimensionless quantity values are accepted. An IV label alone does not
+    establish F=1 at an arbitrary model boundary. Do not derive clearance from
+    these same unknown-F AUC/dose data and feed it back as independent evidence.
+
+    Returns a dimensionless float or ``(value, info)``. Fabs outside [0, 1]
+    raises ValueError including the computed value; it is never clamped.
+    This is not a structural, regional or first-pass bioavailability estimator.
+    """
+    if is_quantity(reference_fraction):
+        try:
+            reference_fraction = reference_fraction.to(ureg.dimensionless).magnitude
+        except Exception as exc:
+            raise ValueError("reference_fraction must be dimensionless.") from exc
+    fraction = _exposure_scalar(reference_fraction, "reference_fraction")
+    if not 0 < fraction <= 1:
+        raise ValueError(f"reference_fraction must be in (0, 1] (got {fraction}).")
+    relative, info = Frel_from_auc(
+        auc_test, dose_test, auc_reference, dose_reference,
+        same_disposition=same_disposition, return_info=True)
+    value = fraction * relative
+    if not 0 <= value <= 1:
+        raise ValueError(f"Fabs={value} is outside [0, 1]; check data and asserted assumptions.")
+    if relative > 0 and value == 0:
+        raise ValueError(f"Fabs={value} underflowed floating-point range.")
+    info.update(estimand="Fabs", reference_fraction=fraction, frel=relative)
+    info["assumptions"] += (
+        "Reference fraction is independently known for the same defined boundary; "
+        "an IV label alone does not establish F=1.",
+    )
+    return (value, info) if return_info else value
+
+
 def moment(
     t: Any,
     c: Any,

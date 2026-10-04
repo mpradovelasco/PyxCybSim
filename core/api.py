@@ -158,6 +158,8 @@ from .scenarios.datasets import (
 # ---------------------------------------------------------------------
 
 from .metrics.moments import (
+    Frel_from_auc,
+    Fabs_from_auc,
     Rbar_moments,
     R_from_profiles,
     MRT_moments,
@@ -212,6 +214,8 @@ from .models_r.pknca_wrapper import (
 )
 
 __all__ = [
+    "Frel_from_auc",
+    "Fabs_from_auc",
     "Rbar_matrix",
     "R_matrix",
     "Rbar_moments",

@@ -21,6 +21,8 @@ from .ltimetrics import (
     clearances_general_matrix,
 )
 __all__ = [
+    "Frel_from_auc",
+    "Fabs_from_auc",
     "Rbar_matrix",
     "R_matrix",
     "Rbar_moments",
@@ -45,4 +47,5 @@ __all__ = [
 
 from .moments import CL_moments, VCLz_moments, Vss_moments, moment, auc, aumc, MRT_moments
 from .moments import Rbar_moments, R_from_profiles
+from .moments import Frel_from_auc, Fabs_from_auc
 __all__.extend(["moment", "auc", "aumc", "CL_moments", "Vss_moments", "VCLz_moments"])

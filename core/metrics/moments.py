@@ -976,6 +976,194 @@ def MRT_moments(t, c, *, method="luld", tail=True, tail_method="fraction",
     return (value, info) if return_info else value
 
 
+def _accumulation_profile(t, c):
+    """Strict new-profile validation; legacy filtering/tails remain unchanged."""
+    for values in (t, c):
+        raw = np.asarray(values.magnitude if is_quantity(values) else values)
+        if raw.ndim != 1 or raw.dtype.kind not in "iuf":
+            raise ValueError("Accumulation profiles require one-dimensional real numeric arrays.")
+    if is_quantity(t) and not t.check("[time]"):
+        raise ValueError("Profile t must have time units.")
+    times, values = _validate_time_conc(strip_units_array(t), strip_units_array(c))
+    if np.any(times < 0) or np.any(values < 0):
+        raise ValueError("Accumulation profiles must be nonnegative.")
+    return times, values
+
+
+def _profile_at_phase(t, c, phase, *, method="luld"):
+    """Evaluate the enclosing segment, without rounding or extrapolation."""
+    t, c = _accumulation_profile(t, c)
+    if method not in ("luld", "trapezoid"):
+        raise ValueError("method must be 'luld' or 'trapezoid'.")
+    if not np.isfinite(phase) or not t[0] <= phase <= t[-1]:
+        raise ValueError("phase is outside actual profile coverage.")
+    i = min(int(np.searchsorted(t, phase, side="right"))-1, len(t)-2)
+    fraction = (phase-t[i])/(t[i+1]-t[i])
+    if method == "luld" and 0 < c[i+1] < c[i]:
+        return float(np.exp((1-fraction)*np.log(c[i]) + fraction*np.log(c[i+1])))
+    return float((1-fraction)*c[i] + fraction*c[i+1])
+
+
+def _moment_interval(t, c, a, b, *, moment_order=0, method="luld"):
+    """Integrate clipped enclosing segments; trapezoids retain t**m*c endpoints."""
+    t, c = _accumulation_profile(t, c)
+    if method not in ("luld", "trapezoid"):
+        raise ValueError("method must be 'luld' or 'trapezoid'.")
+    if (not np.isfinite(a) or not np.isfinite(b) or not t[0] <= a <= b <= t[-1]):
+        raise ValueError("Interval is outside actual profile coverage.")
+    if (isinstance(moment_order, (bool, np.bool_))
+            or not isinstance(moment_order, (int, np.integer)) or moment_order < 0):
+        raise ValueError("moment_order must be an integer >= 0.")
+    if a == b:
+        return 0.0
+    knots = np.r_[a, t[(t > a) & (t < b)], b]
+    values = [_profile_at_phase(t, c, x, method=method) for x in knots]
+    total = 0.0
+    for left, right, low, high in zip(knots[:-1], knots[1:], values[:-1], values[1:]):
+        if method == "trapezoid":
+            total += (right-left)*(left**moment_order*low + right**moment_order*high)/2
+        elif moment_order == 0 and 0 < high < low:
+            # Logarithmic mean, avoiding exp(k*absolute_time) and cancellation.
+            delta = math.log(high)-math.log(low)
+            total += low*(right-left)*math.expm1(delta)/delta if delta else low*(right-left)
+        else:
+            total += _segment_moment_luld(left, low, right, high, moment_order)
+    return float(total)
+
+
+def _sampled_accumulation_time(value, time_unit, name):
+    if is_quantity(value):
+        if time_unit is None:
+            raise ValueError(f"Quantity {name} requires profile time units.")
+        try:
+            value = value.to(time_unit).magnitude
+        except Exception as exc:
+            raise ValueError(f"{name} must have compatible time units.") from exc
+    raw = np.asarray(value)
+    if raw.ndim != 0 or raw.dtype.kind not in "iuf" or not np.isfinite(raw):
+        raise ValueError(f"{name} must be a finite real scalar.")
+    return float(raw)
+
+
+def _paired_accumulation_profiles(t, c, t_ss, c_ss):
+    source_units = tuple(str(x.units) if is_quantity(x) else None for x in (t, c, t_ss, c_ss))
+    unitful = [is_quantity(x) for x in (t, c, t_ss, c_ss)]
+    if any(unitful) and not all(unitful):
+        raise ValueError("Paired profiles require all time/output arrays unitful or all numeric.")
+    if all(unitful):
+        try:
+            t_ss, c_ss = t_ss.to(t.units), c_ss.to(c.units)
+        except Exception as exc:
+            raise ValueError("Paired profiles require compatible time and output units.") from exc
+    a, b = _accumulation_profile(t, c)
+    x, y = _accumulation_profile(t_ss, c_ss)
+    return a, b, x, y, source_units
+
+
+def _require_cycle_coverage(t, tau):
+    if tau <= 0 or t[0] != 0 or t[-1] < tau:
+        raise ValueError("Require tau > 0, aligned origin t=0 and coverage through tau.")
+
+
+def _sampled_accumulation_ratio(numerator, denominator):
+    if not np.isfinite(denominator) or denominator <= 0:
+        raise ValueError("Accumulation requires a strictly positive finite denominator.")
+    value = numerator / denominator
+    if not np.isfinite(numerator) or numerator < 0 or not np.isfinite(value):
+        raise ValueError("Accumulation requires finite nonnegative exposure/response.")
+    return float(value)
+
+
+def Rbar_moments(t, c, tau, *, mode="single_dose", t_ss=None, c_ss=None,
+                 method="luld", tail=True, tail_method="fraction", tail_fraction=0.75,
+                 tail_fraction_grid=None, min_tail_points=3,
+                 max_auc_extrap_fraction=None, max_aumc_extrap_fraction=None,
+                 assume_lti=False, steady_state=False, return_info=False):
+    """Predicted or descriptive interval-average accumulation, dimensionless.
+
+    single_dose requires assume_lti=True, origin zero, coverage through tau,
+    LULD and a valid infinite tail: AUC(0,inf)/AUC(0,tau). The assertion includes
+    identical repeated dose, spatial direction and temporal shape. observed_cycles
+    requires a second aligned profile, steady_state=True and tail=False; it
+    compares only the observed [0,tau] areas, without LTI or infinite inference.
+    Paired quantities must all carry compatible time/output units. Numeric
+    tau uses the common time coordinate; single-profile units follow M1.
+    Diagnostics record coverage, units, assumptions and tail selection/burden.
+    """
+    time_unit = t.units if is_quantity(t) else (ureg.hour if is_quantity(c) else None)
+    tau = _sampled_accumulation_time(tau, time_unit, "tau")
+    if mode == "single_dose":
+        if not assume_lti or method != "luld" or not tail or t_ss is not None or c_ss is not None:
+            raise ValueError("single_dose requires assume_lti=True, luld, tail=True and no second profile.")
+        times, values = _accumulation_profile(t, c)
+        _require_cycle_coverage(times, tau)
+        area, _, info = _profile_moment_pair(
+            t, c, method=method, tail=tail, tail_method=tail_method,
+            tail_fraction=tail_fraction, tail_fraction_grid=tail_fraction_grid,
+            min_tail_points=min_tail_points, max_auc_extrap_fraction=max_auc_extrap_fraction,
+            max_aumc_extrap_fraction=max_aumc_extrap_fraction)
+        numerator = float(strip_units_array(area))
+        info.update(source_units=tuple(str(x.units) if is_quantity(x) else None for x in (t, c)),
+                    coverage=((float(times[0]), float(times[-1])),))
+    elif mode == "observed_cycles":
+        if t_ss is None or c_ss is None or not steady_state or tail:
+            raise ValueError("observed_cycles requires t_ss/c_ss, steady_state=True and tail=False.")
+        times, values, ss_times, ss_values, source_units = _paired_accumulation_profiles(t, c, t_ss, c_ss)
+        _require_cycle_coverage(times, tau)
+        _require_cycle_coverage(ss_times, tau)
+        numerator = _moment_interval(ss_times, ss_values, 0, tau, method=method)
+        info = dict(source_units=source_units, tail=False,
+                    coverage=((float(times[0]), float(times[-1])),
+                              (float(ss_times[0]), float(ss_times[-1]))),
+                    integration_horizon=(0.0, tau))
+    else:
+        raise ValueError("mode must be 'single_dose' or 'observed_cycles'.")
+    denominator = _moment_interval(times, values, 0, tau, method=method)
+    value = _sampled_accumulation_ratio(numerator, denominator)
+    info.update(estimand="Rbar", mode=mode, tau=tau, numerator=numerator,
+                denominator=denominator, method=method, integration_method=method,
+                denominator_interval=(0.0, tau), time_unit=str(time_unit) if time_unit else None,
+                assume_lti=bool(assume_lti), steady_state=bool(steady_state),
+                same_dose_direction_shape=True, assumptions_verified=False)
+    return (value, info) if return_info else value
+
+
+def R_from_profiles(t, c, t_ss, c_ss, tau, phase, *, method="luld", side="right",
+                    steady_state=False, return_info=False):
+    """Descriptive y_ss/y_single at a common phase; no prediction or peak search.
+
+    Caller asserts steady state, matched administration/observable, aligned
+    post-dose starts and predose ends, with no unresolved interior jumps.
+    Both profiles must cover [0,tau]; 0/right and tau/left are the endpoint
+    conventions, never phase wrapping. No baseline subtraction is performed.
+    Off-grid evaluation uses the enclosing LULD or linear segment. Paired
+    quantities convert to common coordinates; the result is a float.
+    """
+    if not steady_state:
+        raise ValueError("R_from_profiles requires steady_state=True.")
+    times, values, ss_times, ss_values, source_units = _paired_accumulation_profiles(t, c, t_ss, c_ss)
+    time_unit = t.units if is_quantity(t) else None
+    tau = _sampled_accumulation_time(tau, time_unit, "tau")
+    phase = _sampled_accumulation_time(phase, time_unit, "phase")
+    _require_cycle_coverage(times, tau)
+    _require_cycle_coverage(ss_times, tau)
+    if (not 0 <= phase <= tau or side not in ("left", "right")
+            or (phase == 0 and side == "left") or (phase == tau and side == "right")):
+        raise ValueError("Require covered phase, valid side, and endpoints 0/right or tau/left.")
+    denominator = _profile_at_phase(times, values, phase, method=method)
+    numerator = _profile_at_phase(ss_times, ss_values, phase, method=method)
+    value = _sampled_accumulation_ratio(numerator, denominator)
+    info = dict(estimand="R(phase)", mode="observed_cycles", tau=tau, phase=phase,
+                side=side, numerator=numerator, denominator=denominator,
+                method=method, integration_method=method, source_units=source_units,
+                time_unit=str(time_unit) if time_unit else None,
+                coverage=((float(times[0]), float(times[-1])),
+                          (float(ss_times[0]), float(ss_times[-1]))),
+                steady_state=True, same_dose_direction_shape=True,
+                matched_observable_origin_side=True, assumptions_verified=False)
+    return (value, info) if return_info else value
+
+
 def moment(
     t: Any,
     c: Any,

@@ -158,6 +158,8 @@ from .scenarios.datasets import (
 # ---------------------------------------------------------------------
 
 from .metrics.moments import (
+    Rbar_moments,
+    R_from_profiles,
     MRT_moments,
     CL_moments,
     VCLz_moments,
@@ -168,6 +170,8 @@ from .metrics.moments import (
 )
 
 from .metrics.ltimetrics import (
+    Rbar_matrix,
+    R_matrix,
     MRT_system_matrix,
     MRT_observable_matrix,
     MRT_partition_matrix,
@@ -208,6 +212,10 @@ from .models_r.pknca_wrapper import (
 )
 
 __all__ = [
+    "Rbar_matrix",
+    "R_matrix",
+    "Rbar_moments",
+    "R_from_profiles",
     # Units
     "Q_",
     "as_quantity",

@@ -44,6 +44,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 import numpy as np
 from numpy.linalg import eig, solve
+from scipy.linalg import expm
 
 from core.ownSetting.units import strip_units_array, is_quantity  # is_quantity: duck-typing
 
@@ -417,6 +418,163 @@ def _input_mean(input_kind, *, t_inf=0.0, ka=None):
         if np.isfinite(ka) and ka > 0 and np.isfinite(1.0 / ka):
             return 1.0 / ka
     raise ValueError("Unsupported input_kind or incompatible t_inf/ka parameters.")
+
+
+# -----------------------------------------------------------------------------
+# Accumulation: interval-average and fixed-common-phase ratios
+# -----------------------------------------------------------------------------
+def _numeric_accumulation_time(value, name):
+    """Low-level timing has no implicit Quantity conversion (M0.G D7)."""
+    if _has_quantity_elements(value):
+        raise ValueError(f"{name} must be numeric in K's time coordinate, without quantities.")
+    raw = np.asarray(value)
+    if raw.ndim != 0 or raw.dtype.kind not in "iuf":
+        raise ValueError(f"{name} must be a finite real numeric scalar.")
+    value = float(raw)
+    if not np.isfinite(value):
+        raise ValueError(f"{name} must be finite.")
+    return value
+
+
+def _accumulation_timing(tau, input_kind, t_inf, ka):
+    tau = _numeric_accumulation_time(tau, "tau")
+    t_inf = _numeric_accumulation_time(t_inf, "t_inf")
+    ka = None if ka is None else _numeric_accumulation_time(ka, "ka")
+    _input_mean(input_kind, t_inf=t_inf, ka=ka)
+    if tau <= 0 or (input_kind == "infusion" and t_inf > tau):
+        raise ValueError("Require tau > 0 and infusion duration <= tau.")
+    return tau, t_inf, ka
+
+
+def _accumulation_phase(tau, phase, side, *, bolus):
+    phase = _numeric_accumulation_time(phase, "phase")
+    if not 0 <= phase <= tau or side not in ("left", "right"):
+        raise ValueError("Require 0 <= phase <= tau and side='left' or 'right'.")
+    if bolus and ((phase == 0 and side == "left") or (phase == tau and side == "right")):
+        raise ValueError("Bolus endpoints require 0/right or tau/left; no phase wrapping.")
+    return phase
+
+
+def _propagator_integral(K, t):
+    """Return exp(K*t), integral exp(K*s) ds without subtracting nearby matrices."""
+    n = len(K)
+    block = np.zeros((2*n, 2*n))
+    block[:n, :n], block[:n, n:] = K, np.eye(n)
+    result = expm(block * t)
+    return result[:n, :n], result[:n, n:]
+
+
+def _accumulation_realization(K, d, C, *, input_kind, ka):
+    """First-order filter is input machinery, never additional PK amount."""
+    if input_kind != "first_order":
+        return K, d, C
+    n = len(K)
+    A = np.zeros((n+1, n+1))
+    A[:n, :n], A[:n, n], A[n, n] = K, ka*d, -ka
+    impulse = np.zeros(n+1)
+    impulse[n] = 1.0
+    return A, impulse, np.append(C, 0.0).reshape(1, -1)
+
+
+def _infusion_step(K, d, C, state, duration, rate):
+    """Exact state and area on one constant-forcing segment, including its stop."""
+    n = len(K)
+    block = np.zeros((n+2, n+2))
+    block[:n, :n], block[:n, n], block[n+1, :n] = K, d*rate, C.ravel()
+    result = expm(block*duration) @ np.r_[state, 1.0, 0.0]
+    return result[:n], float(result[-1])
+
+
+def _single_dose_response(K, d, C, t, *, input_kind, t_inf, ka):
+    """Causal normalized single administration; caller validates coordinates."""
+    if t < 0:
+        return 0.0
+    if input_kind == "infusion":
+        state, _ = _infusion_step(K, d, C, np.zeros(len(K)), min(t, t_inf), 1/t_inf)
+        if t > t_inf:
+            state = expm(K*(t-t_inf)) @ state
+        return float((C @ state).item())
+    A, impulse, row = _accumulation_realization(K, d, C, input_kind=input_kind, ka=ka)
+    return float((row @ expm(A*t) @ impulse).item())
+
+
+def _periodic_response(K, d, C, tau, phase, *, input_kind, t_inf, ka, side):
+    """Exact stable geometric series, retaining infinite first-order support."""
+    if input_kind == "infusion":
+        # Predose state solves (I-exp(K*tau))*x = first-dose state at tau.
+        stop, _ = _infusion_step(K, d, C, np.zeros(len(K)), t_inf, 1/t_inf)
+        end = expm(K*(tau-t_inf)) @ stop
+        _, integral = _propagator_integral(K, tau)
+        predose = solve(-K @ integral, end)
+        state, _ = _infusion_step(K, d, C, predose, min(phase, t_inf), 1/t_inf)
+        if phase > t_inf:
+            state = expm(K*(phase-t_inf)) @ state
+        return float((C @ state).item())
+    A, impulse, row = _accumulation_realization(K, d, C, input_kind=input_kind, ka=ka)
+    _, integral = _propagator_integral(A, tau)
+    # -A*integral == I-exp(A*tau), with no small-period cancellation.
+    postdose = solve(-A @ integral, impulse)
+    return float((row @ expm(A*phase) @ postdose).item())
+
+
+def _first_dose_auc(K, d, C, tau, *, input_kind, t_inf, ka):
+    """Exact area on [0,tau], never a terminal or MRT approximation."""
+    if input_kind == "infusion":
+        stop, area_on = _infusion_step(K, d, C, np.zeros(len(K)), t_inf, 1/t_inf)
+        _, area_off = _infusion_step(K, d, C, stop, tau-t_inf, 0.0)
+        return area_on + area_off
+    A, impulse, row = _accumulation_realization(K, d, C, input_kind=input_kind, ka=ka)
+    _, integral = _propagator_integral(A, tau)
+    return float((row @ integral @ impulse).item())
+
+
+def _accumulation_ratio(numerator, denominator):
+    if not np.isfinite(denominator) or denominator <= 0:
+        raise ValueError("Accumulation requires a strictly positive finite denominator.")
+    value = numerator / denominator
+    if not np.isfinite(numerator) or numerator < 0 or not np.isfinite(value):
+        raise ValueError("Accumulation requires finite nonnegative exposure/response.")
+    return float(value)
+
+
+def Rbar_matrix(K, B, V1=None, *, tau, C=None, central_idx=None,
+                input_kind="bolus", t_inf=0.0, ka=None, u=None, j=1, eps=1e-12):
+    """Interval-average accumulation AUC_single(0,inf)/AUC_single(0,tau).
+
+    A normalized bolus, infusion (0<T<=tau), or first-order input repeats in
+    the same B/j/u direction. K is a stable conserved-amount generator; C is
+    the M0C scalar observable. Known amplitude/F cancels and is not estimated.
+    Timing is numeric in K's coordinate, with no Quantity inference. Uses
+    exact exponential/linear algebra, including coincident absorption rates.
+    """
+    tau, t_inf, ka = _accumulation_timing(tau, input_kind, t_inf, ka)
+    K, d, g, _ = _residence_system(K, B, u, j, eps=eps)
+    C = _resolve_scalar_observable(len(K), V1, central_idx, C, volume_name="V1")
+    numerator = _positive_observable_projection(C, g, name="Complete single-dose exposure")
+    denominator = _first_dose_auc(K, d, C, tau, input_kind=input_kind, t_inf=t_inf, ka=ka)
+    return _accumulation_ratio(numerator, denominator)
+
+
+def R_matrix(K, B, V1=None, *, tau, phase, C=None, central_idx=None,
+             input_kind="bolus", t_inf=0.0, ka=None, side="right",
+             u=None, j=1, eps=1e-12):
+    """Fixed-common-phase y_ss/y_single; neither peak search nor ratio of maxima.
+
+    Input shape, observable, normalization, origin and side are identical in
+    both responses. Bolus endpoints require 0/right (0+) or tau/left (tau-);
+    tau never wraps to zero. The other shapes have continuous PK output.
+    First-order support extends beyond tau via an internal filter. Undefined
+    ratios raise, with no absolute eps cutoff on positive output scale.
+    Other domain/time-coordinate assumptions are those of Rbar_matrix.
+    """
+    tau, t_inf, ka = _accumulation_timing(tau, input_kind, t_inf, ka)
+    phase = _accumulation_phase(tau, phase, side, bolus=input_kind == "bolus")
+    K, d, _, _ = _residence_system(K, B, u, j, eps=eps)
+    C = _resolve_scalar_observable(len(K), V1, central_idx, C, volume_name="V1")
+    denominator = _single_dose_response(K, d, C, phase, input_kind=input_kind, t_inf=t_inf, ka=ka)
+    numerator = _periodic_response(K, d, C, tau, phase, input_kind=input_kind,
+                                   t_inf=t_inf, ka=ka, side=side)
+    return _accumulation_ratio(numerator, denominator)
 
 
 # -----------------------------------------------------------------------------

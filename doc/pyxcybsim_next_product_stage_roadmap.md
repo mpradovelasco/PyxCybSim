@@ -1,20 +1,21 @@
 # PyxCybSim: pre-Metrics transition and next product stage
 
 Status: canonical transition/control roadmap; PM1 and P9-pre PASS / COMPLETE /
-AUTHOR APPROVED. Metrics: **M1 PASS / COMPLETE / AUTHOR APPROVED**.
+AUTHOR APPROVED. Metrics: **M2 PASS / COMPLETE / AUTHOR APPROVED**.
 M0: **PASS / COMPLETE / AUTHOR APPROVED** (2026-10-03).
 M0C: **PASS / COMPLETE / AUTHOR APPROVED**.
 M1: **PASS / COMPLETE / AUTHOR APPROVED** (2026-10-04).
-M2: **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**.
-M3–M4: **NOT STARTED**. M1 publication does not authorize M2.
+M2: **PASS / COMPLETE / AUTHOR APPROVED** (2026-10-04).
+M3: **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**.
+M4: **NOT STARTED**. M3 requires separate explicit authorization.
 Created: 2026-09-28. Authority: current code/tests, canonical design documents,
 `.github/copilot-instructions.md` and `action-plan-roadmap.prompt.md`.
 Executor: `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 Historical authorized mode (2026-09-28):
 `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`, bounded to PM1 and book
 P9-pre only; that authorization is exhausted. The current handoff defaults to
-`stop_after_each_phase`. M2 requires accepted M1 and an explicit instruction
-to execute M2; no automatic continuation is authorized.
+`stop_after_each_phase`. M2 was explicitly authorized and execution stops after
+its closeout; no automatic continuation is authorized.
 
 Metrics consolidation: 2026-10-01, planning/documentation only, dominant layer
 `flow-metrics-lti`; `flow-pknca` is secondary only for sampled/NCA/bioavailability
@@ -469,8 +470,8 @@ bioavailability contracts. M0C is not part of M0 and is not Book Phase 9.
 | M0 | Scientific/API contract audit | Approved contracts and source-verification closeout below | PASS / COMPLETE / AUTHOR APPROVED |
 | M0C | Backward-compatible explicit scalar C | Approved M0 signatures/scope; central and general-observable regression acceptance | PASS / COMPLETE / AUTHOR APPROVED |
 | M1 | MRT, including MTTi/MRNi partition mathematics | Approved terminology/input contracts and M0C; structural/sample/declarative semantics accepted | READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED |
-| M2 | Accumulation Rbar / R(t) | M1 and disposition of Q-01/02/05/06/07 as applicable; exact and sampled paths distinguished | NOT STARTED |
-| M3 | Bioavailability and approved auxiliaries | M2; Q-03/04/07 disposition as applicable; identifiable scope only | NOT STARTED |
+| M2 | Accumulation Rbar / R(t) | M1 and disposition of Q-01/02/05/06/07 as applicable; exact and sampled paths distinguished | PASS / COMPLETE / AUTHOR APPROVED |
+| M3 | Bioavailability and approved auxiliaries | M2; Q-03/04/07 disposition as applicable; identifiable scope only | READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED |
 | M4 | Integration/regression/code-readiness closure | Accepted prior phases; evidence package ready for author's Metrics code-readiness decision | NOT STARTED |
 
 Every future phase requires a fresh authorized start under the default mode and
@@ -2963,7 +2964,7 @@ SHA equality and clean status are verified after push in the execution report.
 No merge commit, squash, rebase, force push or history rewrite is authorized.
 Stop after publication; automatic continuation is forbidden.
 
-### Ready-to-use M2-only prompt — requires separate author authorization
+### Historical ready-to-use M2-only prompt — executed under separate author authorization
 
 The following is a future execution prompt, not authorization from M1. M1 is
 author approved; the author must separately request M2. It deliberately does
@@ -3185,6 +3186,531 @@ Reread the saved
 roadmap and STOP. M3 requires separate explicit author authorization.
 ```
 
+### M2 implementation closeout — 2026-10-04
+
+**PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING.** Executed M2
+only under explicit author authorization with `stop_after_each_phase`.
+M0, M0C and M1 remain PASS / COMPLETE / AUTHOR APPROVED. M3/M4 are not
+started; implementation validation is not author acceptance or publication.
+D1–D7 remain AUTHOR APPROVED DEFERRAL, including public MRT/terminal
+accumulation approximations (Q-02/Q-06), extrema search, and new DSL kinds.
+
+#### Ownership, provenance and inspected files
+
+Classification: implementation and validation. Affected layer: structural and
+sampled `core.metrics`, plus its two public facades, isolated sandbox tests
+and this canonical roadmap. Source of truth: approved M0.B–G/API-R/M0.F and
+the M2 authorization. No generated or derived artifact requires a source edit.
+
+`git fetch origin` exited 0. Actual initial state was branch `main`, HEAD and
+origin/main both `1793005789e494446ec7fa51825cd93acdc9c432`, commit
+`Complete Metrics M1 MRT and regional residence metrics`; `git status --short`
+was empty. This matches the authorization provenance, with no intervening
+changes to reconcile. Import-origin check (exit 0):
+
+```powershell
+conda run --no-capture-output -n om_env python -c "import sys, core.metrics.ltimetrics as l, core.metrics.moments as m; print(sys.executable); print(l.__file__); print(m.__file__)"
+```
+
+The interpreter is `C:/DesarrolloyDatos/Areas/Working/Python/om_env/python.exe`;
+both modules resolve to this checkout. No editable reinstall, permission
+workaround or environment repair was needed.
+
+Inspected instruction/control sources: `AGENTS.md`,
+`.github/copilot-instructions.md`, the `action-plan-roadmap`,
+`action-execute-roadmap-phases`, `flow-metrics-lti` (dominant) and `flow-pknca`
+(sampled context only) prompt files; `doc/guia_operativa_agentes_pyxcybsim.md`,
+`doc/guia_prompt_files_copilot_codex.md`, `doc/documentation_lifecycle.md`,
+and this roadmap, especially M0.B–G, API-R/API-F, M0C/M1 closeouts and SF-PK-01.
+Inspected scientific/editorial sources: both protected PDFs,
+`doc/CybSimPKMetrics_M0_corrections.md` (including final verification/remapped
+locators), `doc/SituacionMetrics_actualizado.md` and the Book Phase 9 gate in
+`doc/docsource_extension_external_layer.md`. Read-only `pdftotext` extraction
+covered corrected F1 accumulation/context pp.32–43, input/infusion pp.47–52
+and sampled context pp.67–70; F2 pp.8–9 preserves input/observable identities.
+Printed infusion decimals were not used as expected values.
+
+Inspected code: `core/metrics/ltimetrics.py`, `moments.py`, `__init__.py`,
+`core/api.py`, and `core/scenarios/experiment_specs/metrics.py` delegation
+context; all eight existing test files in the required commands below plus
+the new accumulation tests; `pyproject.toml` markers and
+`tools/agent/run_tests.py`. Static regression context: tracked VdStudy inventory,
+its readme and saved source cells of `Vdis_LTIStraubeLymphFull.ipynb`, including
+Bcore_lymph_input/B_override and local matrix/profile comparisons. No notebook
+was executed. Optional `Metrics_Pattern.ipynb` was not found; the approved
+source/API contract supplies the implementation authority.
+
+Changed files, exactly six:
+
+- `core/metrics/ltimetrics.py`: exact accumulation and internal input algebra.
+- `core/metrics/moments.py`: sampled accumulation, interval/phase helpers.
+- `core/metrics/__init__.py` and `core/api.py`: exactly four API-R additions.
+- `tests/test_metrics_accumulation.py`: new sandbox scientific/contract tests.
+- `doc/pyxcybsim_next_product_stage_roadmap.md`: status, evidence and M3 handoff.
+
+The adapter and all existing tests remain unchanged. No scientific formula
+was added to the declarative layer; no schema/parser/validator/lowering,
+general-C binding or `.experimentspec` syntax was introduced.
+
+#### Implemented contracts and independent evidence
+
+The exact signatures of `Rbar_matrix`, `R_matrix`, `Rbar_moments` and
+`R_from_profiles` match API-R and are tested through both public facades.
+All required underscore helpers remain internal; no production metric module
+was added. M1 helpers, M0C selection, B/j/u/_u_direction/L2 normalization,
+effective impulse amplitude and legacy numerical paths are unchanged.
+
+`Rbar` is complete single-administration AUC divided by first-interval AUC.
+`R(phase)` uses the same observable, input, normalization, origin and phase
+side in both responses. It never finds peaks or substitutes MRT/tau.
+The three normalized shapes are bolus, finite infusion with 0<T<=tau and
+first-order input with infinite support. Invalid combinations fail. Matrix
+timing accepts only finite numeric scalars in K's coordinate and rejects
+Quantity-valued tau/phase/t_inf/ka. Known F cancels as amplitude; it is not
+estimated. Undefined/nonfinite denominators raise, without an absolute eps
+cutoff on positive output. Tested scale range: 1e-20 through 1e20.
+
+**Q-01:** production uses exact propagators and the stable periodic solve
+with `I-exp(K*tau)`. It evaluates that matrix as
+`-K * integral_0^tau exp(K*s) ds` using an augmented exponential, avoiding
+small-period subtraction. Bolus uses the postdose geometric state; finite
+infusion solves the predose cycle balance and explicitly stops forcing at T.
+First-order uses a stable auxiliary filter with zero observable coefficient;
+the filter is input machinery, never extra PK amount. Its exact periodic
+series retains administrations' unabsorbed input beyond tau. Coincident rates
+need no division by rate differences. Scalar tests include tau=1e-9 and
+large-period limits, diagonal mixtures, noncentral/compound observations and
+well-conditioned two-state systems (condition number below 4).
+
+**Q-05:** an independent analytic counterexample has
+`h(t)=1.2*exp(-t)-exp(-3*t)`, realized with
+`K=[[-3,1],[0,-1]], d=(0.2,2.4), C=(1,0), tau=1`.
+Differentiation gives distinct single-dose/periodic peak times. Tests compare
+fixed phase, ratio of maxima, ratio of minima, predose trough and extrema of
+R(t), establishing their general nonequivalence. Searches are not production
+APIs. Bolus 0/right and tau/left are distinct endpoint observations, never
+wrapped; invalid opposite sides and zero initial observed signals fail.
+
+**Q-07 accumulation obligation is numerically closed for the approved M2
+scope.** For k=log(2)/8, tau=12 and T=0.2,2,4,12, independent scalar
+piecewise responses, quadrature and periodic-cycle integrals validate
+`AUC_inf=1/k` and
+`Rbar=1/[1-((1-exp(-k*T))/(k*T))*exp(-k*(tau-T))]`.
+The independently integrated scalar ODE accumulates response area, administered
+dose and eliminated amount. It stops/restarts exactly at T, checks unit dose
+and mass balance, and refines rtol 1e-8 to 1e-11. Single-dose horizon
+T+40/k has remaining area <=exp(-40)/k (<1e-15 for the fixture).
+The independent 40-cycle oracle has omitted area bounded by
+`tau*exp(-k*((N-1)*tau-T))/(1-exp(-k*tau)) < 1e-14`.
+Its purpose is validation only; production never uses a finite dose train.
+Quadrature uncertainty is <1e-10 and the separate refined ODE ratio budget is
+2e-8. T->0 is checked at T=1e-3,1e-5,1e-7; T=tau gives constant periodic
+output. First-order ka=0.2,1,3 for disposition k=1 includes infinite-support
+cycle-area checks and bounded 150-dose response sums. At ka=k, the oracle is
+`k*t*exp(-k*t)` and its geometric derivative sum; ka=1+/-1e-9 is continuous.
+An independent ODE integrates the actual exponential forcing, with refinement.
+No PDF decimal was an acceptance oracle and no editorial source was changed.
+
+**Sampled evidence:** single_dose explicitly requires assume_lti, origin zero,
+tau coverage, LULD and the accepted strict shared tail selection. It rejects
+missing/invalid tails, nonpositive final samples and insufficient tail points.
+observed_cycles requires supplied aligned profiles, steady_state and no tail;
+it integrates both over precisely [0,tau] without predicting infinite exposure.
+R_from_profiles evaluates the supplied signals at exactly one common phase;
+it neither predicts steady state nor subtracts baselines. Caller alignment,
+repeatability and no unresolved interior jumps remain explicit assumptions;
+duplicate-time jumps are rejected, and jumps absent from samples cannot be
+diagnosed automatically.
+
+Off-grid integration/evaluation uses enclosing exponential falling-positive
+LULD segments and linear segments otherwise; trapezoid always uses linear
+interpolation and retains the t*c endpoint AUMC convention. Independent
+antiderivatives establish clipped interval behavior. Paired profiles are all
+numeric or all unitful, with compatible time/output conversions; partial or
+mismatched units fail. Values are dimensionless floats; diagnostics identify
+estimand, provenance mode, phase/side when applicable, numerator/denominator,
+method, actual coverage, source units, assumptions and tail selection/burden.
+
+M0.F T09–T13/T16 tolerance evidence: A algebra rtol=1e-10/atol=1e-12 for
+dimensionless ratios; B separate quadrature, ODE and truncation bounds above;
+C analytic segment checks and smooth-profile step refinement .04 -> .02
+with error <2e-4; D exact exponential tail integral and extrapolated fraction;
+E independently centered suffix log regression. Fraction and adaptive tails
+both pass. Multimodal sampling error is separate from terminal contamination
+(slow-mode relative contamination <=exp(-30) at tail start). Accepted tolerances
+were not widened. Q-02/Q-06's h=exp(-t)+exp(-2t) counterexample independently
+distinguishes small-period coefficient 3/4 from observable MRT=5/6; approximation
+APIs remain deferred, as do all other D1–D7 capabilities.
+
+#### Validation commands, counts, exits and logs
+
+All commands ran from this checkout in om_env against saved files. Logs are
+under `notes/agent-runs/2026-10-04/`. Existing test sources were not edited.
+
+```powershell
+# A: accumulation
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_metrics_accumulation.py
+# B: M1
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_metrics_mrt.py
+# C: legacy profiles
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_extended.py tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py
+# D: adapter/dynamic metadata and delegation
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py tests/test_experiment_spec_nonlinear_hybrid.py
+# E: M0C
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_ltimetrics_observable.py
+# F: includes historically unmarked terminal cases
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --marker "not (r or modelica or llm or slow)" --paths tests/test_ltimetrics_terminal_mode.py
+git diff --check
+git status --short
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+```
+
+| Run | Collected | Passed | Failed | Skipped | Deselected | Exit | Log |
+|---|---:|---:|---:|---:|---:|---:|---|
+| A initial | 141 | 39 | 1 | 0 | 0 | 1 | `pytest_sandbox_tests_test_metrics_accumulation.py_115057.log` |
+| A corrected fixture | 141 | 141 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_metrics_accumulation.py_115137.log` |
+| A final added scale/coverage cases | 149 | 149 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_metrics_accumulation.py_115226.log` |
+| B | 122 | 122 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_metrics_mrt.py_115246.log` |
+| C | 52 | 52 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_moments_extended.py_tests_test_moments_adaptive_tail.py_tests_test_moments_iv_bolus._115254.log` |
+| D | 245 | 245 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_experiment_spec_metrics.py_tests_test_experiment_spec_nonlinear_hybrid.py_115316.log` |
+| E | 317 | 317 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_ltimetrics_observable.py_115332.log` |
+| F | 10 | 10 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_ltimetrics_terminal_mode.py_115339.log` |
+
+Final unique required selections: **895 passed, 0 failed, 0 skipped,
+0 deselected**. Collection counts were inspected. Initial A stopped on the
+first failure, leaving 101 cases unrun (not skipped/deselected). Classification:
+scientific/modeling error in the new test fixture, not a production regression.
+The first Q-05 realization had transfer exceeding its origin state's loss;
+the unchanged M1 conserved-amount guard correctly rejected it. Corrected K/d
+retain the intended analytic h(t); no guard, oracle value or tolerance was
+relaxed. The corrected and final expanded runs pass. No other failures occurred.
+After these runs only a section heading/comment and roadmap documentation were
+edited; executable production/tests remained as validated.
+
+#### Protected sources, residual risks and final Git state
+
+Before/after SHA-256 checks match the authorization:
+
+- `doc/CybSimPKMetrics.pdf`:
+  `3269e526ada8dbcbe99f78a7548ff072a81eb396ae7992c59d1f8d8e1d65d626`.
+- `doc/MainRevisitingVd.pdf`:
+  `409dc0a2e7c2c8d51e207951e5c8f401ce561e26cc59ebcacdde655d11ad7435`.
+
+All 42 tracked VdStudy working files match their baseline Git blob hashes.
+The principal notebook SHA-256 is unchanged:
+`c3cd00e4fb0bda7498dd76d097bdbdb25fcb9cfc651874bb6684859d872536d4`.
+Protected-path `git diff --exit-code HEAD -- ...` exited 0 for VdStudy,
+both PDFs, the three scientific/editorial Markdown sources and the read-only
+observable/terminal tests. Simulation=metric direction, central free-drug C,
+Bcore_lymph_input/B_override, state order, bolus/events, doses, matrices,
+datasets, figures and accepted results are preserved. Static source evidence
+does not claim a new VdStudy execution.
+
+Residual limits: tests certify the stated well-conditioned fixtures, not all
+extreme ill-conditioning, stiffness or floating-point underflow/overflow.
+Physical conserved-amount coordinates and matched input/observable meanings
+remain caller/model assumptions. Samples do not establish LTI, steady state,
+repeatability, hidden discontinuities or the correctness of a terminal model;
+tail selection and burden are diagnostics. Focused suites ran, not the full
+repository. No R/PKNCA, Modelica, FMU, LLM, VdStudy notebook or book runtime
+was invoked; there is no external-runtime evidence or disguised runtime skip.
+No M3/M4, Frel/Fabs, dosage/loading/optimization, MLMA or deferred work was done.
+
+`git diff --check`, `git status --short` and the canonical notes-lifecycle
+check exited 0 (console evidence; lifecycle PASS, no separate log). Final
+branch is `main`; HEAD and origin/main remain
+`1793005789e494446ec7fa51825cd93acdc9c432`. The index is unchanged. Five
+modified tracked files and one new untracked test are left unstaged:
+
+```text
+ M core/api.py
+ M core/metrics/__init__.py
+ M core/metrics/ltimetrics.py
+ M core/metrics/moments.py
+ M doc/pyxcybsim_next_product_stage_roadmap.md
+?? tests/test_metrics_accumulation.py
+```
+
+No stage, commit, push, merge, rebase, promotion, reset, clean, stash or
+user-work overwrite occurred. The roadmap is the durable execution record;
+logs remain operational evidence. The saved roadmap is reread at closeout.
+
+**Mandatory editorial carry-forward:**
+[SF-PK-01 — Scientific Foundations appendices / Scientific Foundations of PK Metrics](#sf-pk-01)
+remains **NOT YET IMPLEMENTED / future book work**. Carry its canonical record
+through M3/M4 closeouts and prompts and the Metrics-to-Book transition. The
+validated MRT/accumulation derivations and independent-oracle methodology are
+BOOK_CANDIDATE, not book edits. `doc/docsource_extension_external_layer.md`
+retains its independent Book Phase 9/code-readiness/author gates; neither it,
+`simulation_books` nor any book source was edited. Stop after M2.
+
+### M2 author approval and publication closeout — 2026-10-04
+
+**M2 — Accumulation Rbar / R(t): PASS / COMPLETE / AUTHOR APPROVED.**
+The author accepted the completed implementation after independent scientific
+and code review and explicitly authorized publication. No M2-R1 is required.
+The earlier review-pending/unstaged closeout remains historical evidence;
+this approval supersedes that pending state. M3 is **READY FOR SEPARATE AUTHOR
+AUTHORIZATION / NOT STARTED**; M4 remains NOT STARTED.
+
+Classification: validation/publication and canonical roadmap maintenance.
+Inspected the full saved six-file M2 diff, including the new untracked test,
+against the approved contracts. Initial branch was main, HEAD=origin/main=
+`1793005789e494446ec7fa51825cd93acdc9c432` after `git fetch origin` (exit 0),
+commit `Complete Metrics M1 MRT and regional residence metrics`. The index
+was empty; only the six authorized M2 paths were present. Imports resolve to
+this checkout in om_env (canonical import-origin check exit 0); no reinstall
+was needed. Only this roadmap was edited during approval/publication; reviewed
+production and test content remains unchanged. Published file scope is exactly:
+
+```text
+core/api.py
+core/metrics/__init__.py
+core/metrics/ltimetrics.py
+core/metrics/moments.py
+doc/pyxcybsim_next_product_stage_roadmap.md
+tests/test_metrics_accumulation.py
+```
+
+Exactly four API-R additions remain: Rbar_matrix, R_matrix, Rbar_moments and
+R_from_profiles. No additional public accumulation family was introduced.
+M0C explicit-C and M1 MRT/regional/adapter contracts are preserved. Q-01 uses
+Phi=exp(K*tau), I-Phi, stable augmented exponentials and linear solves.
+Finite dose trains remain independent test oracles only. Bolus, infusion
+0<T<=tau and infinite-support first_order input remain exact; the first-order
+auxiliary filter has zero observable coefficient and is input algebra, not
+PK-system amount. Coincident absorption/disposition rates are continuous,
+without production rate-difference division.
+
+Q-05's fixed-phase ratio, distinct single/steady-state peak times, ratios of
+maxima/minima, predose trough and extrema of R(t) remain separate objects.
+There is no peak/extrema API. Bolus 0/right=0+ and tau/left=tau- are preserved;
+opposite endpoint sides fail and tau never wraps to zero.
+
+**Q-07 accumulation obligation — NUMERICALLY CLOSED FOR THE APPROVED M2
+SCOPE.** Independent analytic scalar solutions, piecewise quadrature,
+periodic-cycle integration, solve_ivp ODEs with explicit infusion stopping,
+dose/mass balance, refinement and truncation bounds remain the evidence.
+T->0, T=tau, first-order infinite support and ka/disposition-rate resonance
+are covered. This does not certify surrounding source material or widen Q-07
+to other phases. PDF printed decimals are not acceptance oracles.
+Q-02/Q-06's non-universal MRT/tau counterexample remains intact; public MRT
+and terminal-half-life accumulation approximations, and all D1–D7, remain
+AUTHOR APPROVED DEFERRAL.
+
+Sampled single_dose remains the strict LTI prediction path (assume_lti=True,
+origin zero, coverage through tau, LULD, tail=True, valid strict terminal tail).
+observed_cycles remains the supplied-cycle descriptive path (t_ss/c_ss,
+steady_state=True, tail=False, matched coverage). R_from_profiles is a common
+phase descriptive ratio, without baseline subtraction, inferred steady state
+or peak search. Off-grid interpolation and clipped-segment integration retain
+the approved LULD/trapezoid rules and legacy AUMC compatibility.
+
+Accepted failure provenance is preserved in the implementation closeout:
+the initial Q-05 test realization violated the conserved-amount domain;
+the unchanged M1 guard correctly rejected it. The fixture was corrected while
+preserving its intended analytic response. No production guard was weakened,
+no oracle changed to match production, and no tolerance widened. This is
+accepted review history, not an unresolved production defect.
+
+Reran exactly commands A–F recorded in the M2 implementation closeout, with
+unchanged selectors and canonical wrappers. Collection counts were inspected.
+Logs below are relative to `notes/agent-runs/2026-10-04/`.
+
+| Selection | Collected | Passed | Failed | Skipped | Deselected | Exit | Log |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Accumulation | 149 | 149 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_metrics_accumulation.py_132736.log` |
+| MRT | 122 | 122 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_metrics_mrt.py_132743.log` |
+| Moments legacy | 52 | 52 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_moments_extended.py_tests_test_moments_adaptive_tail.py_tests_test_moments_iv_bolus._132801.log` |
+| Adapter | 245 | 245 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_experiment_spec_metrics.py_tests_test_experiment_spec_nonlinear_hybrid.py_132808.log` |
+| Observables | 317 | 317 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_ltimetrics_observable.py_132817.log` |
+| Terminal modes | 10 | 10 | 0 | 0 | 0 | 0 | `pytest_sandbox_tests_test_ltimetrics_terminal_mode.py_132824.log` |
+
+Total **895/895 passed; 0 failed, 0 skipped, 0 deselected; all exits 0**.
+`git diff --check`, `git status --short` and
+`conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`
+also exit 0 (console evidence; lifecycle PASS). Both protected PDF SHA-256
+values match the canonical values above; all 42 tracked VdStudy paths match
+their baseline blobs and the protected-path diff is empty. No scientific
+source, notebook, dataset, figure, book source or external-runtime behavior
+was changed. No VdStudy, R/PKNCA, OpenModelica/FMU, LLM or book execution ran.
+Previously recorded scientific assumptions and numerical limits remain.
+
+[SF-PK-01 — Scientific Foundations appendices / Scientific Foundations of PK Metrics](#sf-pk-01)
+remains **NOT YET IMPLEMENTED / future book work** and must survive M3/M4 and
+the Metrics-to-Book transition. Book roadmap authority and author gates remain
+independent; no book editing is authorized by this publication.
+
+Publication identity: the commit containing this dated approval record on
+`codex/metrics-m2-closeout`, message **Complete Metrics M2 accumulation metrics**,
+parent `1793005789e494446ec7fa51825cd93acdc9c432`. The saved M3 prompt resolves
+that actual commit from `origin/codex/metrics-m2-closeout^{commit}` after fetch;
+it no longer treats M2 as unstaged. This Git reference identifies the commit
+without embedding a self-referential SHA in its own content. The execution
+report records the full SHA after creation and verifies remote publication.
+Stage only the six paths, inspect cached check/names/stat, push this branch,
+then fetch immediately before main promotion. Promotion is fast-forward only
+if origin/main still equals the M1 baseline; otherwise stop. Final verification
+requires local main, origin/main and local/remote publication branch to equal
+the closeout commit and status to be empty. No merge commit, squash, rebase,
+force push or history rewrite is authorized. Stop after publication; M3 has
+not been executed and requires separate explicit authorization.
+
+### Ready-to-use M3-only prompt — REQUIRES SEPARATE AUTHOR AUTHORIZATION
+
+This is a complete future prompt, not M3 authorization. M2 is author approved;
+the author must separately authorize M3. No subsequent phase is executed by recording it.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+
+Execute M3 — Bioavailability and approved auxiliaries, and M3 only, from
+doc/pyxcybsim_next_product_stage_roadmap.md using
+.github/prompts/action-execute-roadmap-phases.prompt.md.
+Require separate explicit M3 authorization; otherwise stop.
+M0/M0C/M1/M2 are PASS / COMPLETE / AUTHOR APPROVED. Preserve all accepted
+M0C explicit-C, M1 MRT/regional/adapter and M2 API-R contracts. Do not execute
+M4. D1–D7 remain AUTHOR APPROVED DEFERRAL; no auxiliary expansion is authorized.
+
+Read AGENTS.md, .github/copilot-instructions.md,
+.github/prompts/action-plan-roadmap.prompt.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+.github/prompts/flow-metrics-lti.prompt.md (dominant),
+.github/prompts/flow-pknca.prompt.md (secondary sampled/NCA context only),
+doc/guia_operativa_agentes_pyxcybsim.md,
+doc/guia_prompt_files_copilot_codex.md and this saved roadmap.
+Read M0.B–G, especially Q-03/Q-04/Q-07, exact API-F, T14/T16 and categories
+A–E, plus M0C/M1/M2 closeouts and M3. Do not redesign approved signatures.
+
+Fetch origin and record actual branch, HEAD, origin/main, git status --short.
+The published M2 closeout is the commit on origin/codex/metrics-m2-closeout
+with message "Complete Metrics M2 accumulation metrics", containing the
+2026-10-04 M2 author approval/publication record. After fetch, resolve and
+record its full SHA with git rev-parse origin/codex/metrics-m2-closeout^{commit}.
+Verify its parent is 1793005789e494446ec7fa51825cd93acdc9c432 and main contains
+that accepted six-file M2 commit. This is published provenance, not an unstaged
+implementation or permission to reset. Inspect all intervening changes affecting
+Metrics/tests/scientific sources/contracts/roadmap. Stop on unresolved mismatch
+or unrelated local work. Never reset, clean, stash, discard, overwrite, merge
+or rebase user work. Verify imports resolve to this checkout and use the
+canonical editable-install helper in om_env only if the import-origin rule
+requires it. No staging, commit, push or promotion is authorized by M3.
+
+Read the protected scientific/editorial sources, verify hashes before/after,
+and stop on an unexplained mismatch:
+doc/CybSimPKMetrics.pdf SHA-256
+3269e526ada8dbcbe99f78a7548ff072a81eb396ae7992c59d1f8d8e1d65d626
+doc/MainRevisitingVd.pdf SHA-256
+409dc0a2e7c2c8d51e207951e5c8f401ce561e26cc59ebcacdde655d11ad7435
+doc/CybSimPKMetrics_M0_corrections.md
+doc/SituacionMetrics_actualizado.md
+doc/docsource_extension_external_layer.md
+Use corrected PDF locators from the correction ledger; no printed example
+decimal is an oracle. M2 closes the stated accumulation numerical obligation
+of Q-07; it does not validate all surrounding source material or edit the ledger.
+
+Editable files, smallest coherent set:
+core/metrics/moments.py
+core/metrics/__init__.py
+core/api.py
+tests/test_metrics_bioavailability.py (new sandbox file)
+doc/pyxcybsim_next_product_stage_roadmap.md
+Stop and report before editing outside this set.
+Read-only regression context: core/metrics/ltimetrics.py,
+core/scenarios/experiment_specs/metrics.py, tests/test_metrics_accumulation.py,
+tests/test_metrics_mrt.py, tests/test_moments_extended.py,
+tests/test_moments_adaptive_tail.py, tests/test_moments_iv_bolus.py,
+tests/test_experiment_spec_metrics.py,
+tests/test_experiment_spec_nonlinear_hybrid.py,
+tests/test_ltimetrics_observable.py, tests/test_ltimetrics_terminal_mode.py,
+experiments/VdStudy/ and especially Vdis_LTIStraubeLymphFull.ipynb.
+Preserve simulation=metric input direction, central free-drug C,
+Bcore_lymph_input/B_override, state ordering, initial bolus/dose events,
+doses, matrices, datasets, figures and accepted results. No notebook execution.
+
+Implement exactly API-F in moments.py and export exactly these two additions
+through core.metrics and core.api:
+
+Frel_from_auc(auc_test, dose_test, auc_reference, dose_reference, *,
+              same_disposition=False, return_info=False)
+Fabs_from_auc(auc_test, dose_test, auc_reference, dose_reference, *,
+              reference_fraction, same_disposition=False, return_info=False)
+
+Frel=(AUC_test/D_test)/(AUC_reference/D_reference).
+Fabs=reference_fraction*Frel, with independently known reference_fraction in
+(0,1]. An IV label does not establish that fraction for an arbitrary boundary.
+Require same_disposition=True: common clearance, same observable and comparable
+complete exposure are caller assertions, not facts identifiable from scalars.
+AUC inputs must be complete single-dose or appropriately matched per-dose
+stationary-cycle exposure. Partial-window relative exposure is not claimed F.
+Do not silently infer exposure completeness or rerun profile/tail fitting.
+Matrix AUCs may be supplied only with their actual administered impulse scale;
+never pair a normalized AUC with an unrelated dose. Preserve known-F scaling
+in existing CL/Vss and mandatory external CLz for VCLz.
+
+Allow zero test AUC; reference AUC and both doses must be finite and strictly
+positive. Reject negative/nonfinite/incompatible inputs and partial unit use.
+Either all four inputs are coherent numeric scalars or all are compatible
+quantities; convert coordinates before division. Return dimensionless floats,
+or (value, info) for return_info=True. Info states normalized exposures,
+units, reference fraction as applicable and unverified scientific assumptions.
+Frel can exceed one. Fabs outside [0,1] raises ValueError including the
+computed value; never clamp or manufacture a plausible result. Do not derive
+CL from the same unknown-F exposure and feed it back as independent information.
+No matrix Fabs from integrated stock/gain, no regional/first-pass F, no known-CL
+inference API, no public auxiliary or new profile/tail/terminal estimator.
+All production science remains in the owned metrics module.
+
+Create sandbox tests/test_metrics_bioavailability.py using M0.F T14/T16.
+Use independently parameterized common-clearance scalar exposures/profiles,
+unit/dose transformations, zero and Frel>1 cases, invalid fractions and
+out-of-range Fabs, missing assertions, incompatible/partial units and
+nonfinite/negative inputs. Establish F/CL confounding with two independent
+parameter pairs yielding the same exposure; do not claim it is identifiable.
+Test matrix impulse/dose normalization and prior API/export compatibility.
+Separate algebra/unit tolerances from any profile quadrature or tail errors;
+do not test production helpers against themselves or widen to PDF decimals.
+
+No new declarative kind/syntax/general-C binding, parser/validator/lowering/
+schema/source edit, adapter formula, model/spec/dataset/generated/PDF/book
+edit. No M4 algorithms, D1–D7, MLMA/regional tracking/Modelica mechanisms,
+multilayer execution, loading-dose/dosage prescription or optimization.
+No R/PKNCA, OpenModelica/FMU, LLM provider, VdStudy notebook or book build.
+
+Run canonical wrappers from this checkout in om_env:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_metrics_bioavailability.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_metrics_accumulation.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_metrics_mrt.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_extended.py tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py tests/test_experiment_spec_nonlinear_hybrid.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_ltimetrics_observable.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --marker "not (r or modelica or llm or slow)" --paths tests/test_ltimetrics_terminal_mode.py
+git diff --check
+git status --short
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+Record every test's collected/passed/failed/skipped/deselected counts, exit
+and log. Inspect collection; unexplained skips/deselections block acceptance.
+Classify failures before editing. Recheck protected hashes and unchanged
+VdStudy files. Preserve M0C/M1/M2 and all legacy contracts. Leave changes
+unstaged for author review; do not stage, commit, push, merge, rebase or promote.
+
+On successful M3 validation update only this roadmap with inspected/changed
+files, API-F contracts, independent identifiability/unit/dose/oracle evidence,
+commands/counts/exits/logs, protected-source checks, limitations and final Git
+state. Write a complete ready-to-use M4-only prompt bounded by approved M0.G
+and the existing M4 integration/regression scope; do not execute it.
+
+Carry SF-PK-01 — Scientific Foundations appendices / Scientific Foundations of
+PK Metrics, NOT YET IMPLEMENTED / future book work, into the M3 closeout and
+M4 prompt with its canonical link:
+doc/pyxcybsim_next_product_stage_roadmap.md#sf-pk-01
+Require it to survive M4 and the eventual Metrics-to-Book transition. Preserve
+the exact pedagogical/regional derivation requirements in that record and the
+independent book roadmap's code-readiness/author gates. No simulation_books
+or book-source edit is authorized. Re-read the saved roadmap and STOP.
+M4 requires separate explicit author authorization; no automatic continuation.
+```
+
 ### Roadmap execution handoff
 
 ```text
@@ -3195,25 +3721,26 @@ default:
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 
 current phase closeout:
-M1 — PASS / COMPLETE / AUTHOR APPROVED
+M2 — PASS / COMPLETE / AUTHOR APPROVED
 
 durable editorial carry-forward (not execution authorization):
 SF-PK-01 — Scientific Foundations appendices / Scientific Foundations of PK Metrics
 NOT YET IMPLEMENTED / future book work; retain through M2/M3/M4 and Metrics-to-Book
 
-next executable phase, only after separate M2 authorization:
-M2 — Accumulation Rbar / R(t)
-READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED
+next executable phase, only after separate M3 authorization:
+M3 — Bioavailability and approved auxiliaries
+READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED; use the M3-only prompt above
 
 automatic continuation:
-NOT authorized; stop after M1
+NOT authorized; stop after M2
 ```
 
 Current execution state: M0 PASS / COMPLETE / AUTHOR APPROVED.
 M0C PASS / COMPLETE / AUTHOR APPROVED.
 M1 PASS / COMPLETE / AUTHOR APPROVED.
-M2 READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED; M3–M4 NOT STARTED.
-Use the M2-only prompt only after separate authorization. At each
+M2 PASS / COMPLETE / AUTHOR APPROVED.
+M3 READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED; M4 NOT STARTED.
+Use the M3-only prompt only after separate explicit authorization. At each
 later authorized phase closeout, record evidence and a bounded next-phase
 prompt; stop under the default mode. The old
 PM1 automatic mode grants no continuation rights. M0 approval, Metrics code

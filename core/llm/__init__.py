@@ -1,7 +1,16 @@
 from .config import LLMConfig, ProviderName
 from .client import LLMClient, AskResult
-from .rag import Chunk, RAGIndex, build_rag_index_from_paths
-from .ai_helper import AINavigator, get_ai_instance, switch_model, chat_widget, chat_widget_resizable
+
+
+def __getattr__(name):
+    """Keep legacy exports without importing notebook or numerical frontends."""
+    from importlib import import_module
+
+    if name in {"Chunk", "RAGIndex", "build_rag_index_from_paths"}:
+        return getattr(import_module(".rag", __name__), name)
+    if name in {"AINavigator", "get_ai_instance", "switch_model", "chat_widget", "chat_widget_resizable"}:
+        return getattr(import_module(".ai_helper", __name__), name)
+    raise AttributeError(name)
 
 __all__ = [
     "LLMConfig",

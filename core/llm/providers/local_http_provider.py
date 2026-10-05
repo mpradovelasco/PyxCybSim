@@ -1,312 +1,181 @@
+"""Bounded OpenAI-compatible HTTP; endpoint fallback is explicit and observable."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Sequence
-
-import httpx
-
-from .base import LLMResponse
-
-
-_DEFAULT_STOP_TOKENS: tuple[str, ...] = (
-    # ChatML (complete + truncated variants observed in your server output)
-    "<|im_end|>", "<|im_start|>", "<|im_end", "<|im_start|",
-    # Llama 3 (sometimes appears depending on template)
-    "<|eot_id|>",
-    # Gemma-style
-    "<end_of_turn>", "<start_of_turn>",
-    # Common EOS
-    "</s>",
-    # Some servers/templates may emit these literal role markers
-    "\nuser\n", "\nassistant\n", "\nUser:\n", "\nAssistant:\n",
-)
-
-_TEMPLATE_TOKENS_TO_STRIP: tuple[str, ...] = tuple(
-    t for t in _DEFAULT_STOP_TOKENS
-    if ("\n" not in t) and (t.startswith("<") or t == "</s>")
-)
-
-_ROLE_ONLY_LINES = {"system", "user", "assistant", "system:", "user:", "assistant:"}
-
-
-
-def _extract_text_from_chat_completions(data: dict[str, Any]) -> str:
-    choices = data.get("choices")
-    if isinstance(choices, list) and choices:
-        c0 = choices[0]
-        if isinstance(c0, dict):
-            msg = c0.get("message")
-            if isinstance(msg, dict) and isinstance(msg.get("content"), str):
-                return msg["content"]
-            if isinstance(c0.get("text"), str):
-                return c0["text"]
-    raise ValueError("Unable to extract text from /chat/completions response")
-
-
-def _extract_text_from_completions(data: dict[str, Any]) -> str:
-    choices = data.get("choices")
-    if isinstance(choices, list) and choices:
-        c0 = choices[0]
-        if isinstance(c0, dict) and isinstance(c0.get("text"), str):
-            return c0["text"]
-    raise ValueError("Unable to extract text from /completions response")
-
-
-def _format_prompt(*, system: str, user: str) -> str:
-    # Minimal, broadly compatible prompt format.
-    s = (system or "").strip()
-    u = (user or "").strip()
-    if s:
-        return f"{s}\n\nUser: {u}\nAssistant:"
-    return f"User: {u}\nAssistant:"
-
-
-def _extract_text_from_responses(data: dict[str, Any]) -> str:
-    if isinstance(data.get("output_text"), str):
-        return data["output_text"]
-
-    output = data.get("output")
-    if isinstance(output, list):
-        for item in output:
-            if not isinstance(item, dict):
-                continue
-            content = item.get("content")
-            if isinstance(content, list):
-                for part in content:
-                    if isinstance(part, dict) and isinstance(part.get("text"), str):
-                        return part["text"]
-            if isinstance(item.get("text"), str):
-                return item["text"]
-
-    raise ValueError("Unable to extract text from /responses response")
-    
-
-def _clean_local_text(text: str) -> str:
-    """Conservative cleanup of local model outputs.
-
-    Removes known template tokens and standalone role marker lines.
-    Does NOT attempt to reconstruct multi-turn dialogues (avoid regressions).
-    """
-    if not text:
-        return ""
-    s = text.replace("\r\n", "\n").strip()
-
-    # Remove common template tokens (including truncated variants)
-    for tok in _TEMPLATE_TOKENS_TO_STRIP:
-        s = s.replace(tok, "")
-
-    # Drop standalone role lines
-    out_lines: list[str] = []
-    for ln in s.splitlines():
-        t = ln.strip()
-        if not t:
-            continue
-        if t.lower() in _ROLE_ONLY_LINES:
-            continue
-        out_lines.append(ln)
-
-    return "\n".join(out_lines).strip()
-
-
-def _merge_stops(user_stops: Sequence[str] | None) -> list[str]:
-    stops: list[str] = []
-    if user_stops:
-        for s in user_stops:
-            if s and s not in stops:
-                stops.append(s)
-    for s in _DEFAULT_STOP_TOKENS:
-        if s not in stops:
-            stops.append(s)
-    return stops
+from dataclasses import dataclass, field
+import time
+from urllib.parse import urlsplit, unquote
+from .base import LLMResponse, ProviderDiagnostic, capabilities, indexed_vectors, usage_metadata, validate_parameters
+from ..profiles import reject_secrets
 
 
 @dataclass(frozen=True)
 class LocalHTTPConfig:
-    """Connection settings for an OpenAI-compatible local HTTP server."""
-
     base_url: str
-    api_key: str | None
-    use_responses: bool
-    chat_completions_path: str
-    completions_path: str
-    responses_path: str
-    embeddings_path: str
+    api_key: str | None = field(default=None, repr=False)
+    use_responses: bool = False
+    chat_completions_path: str = "/v1/chat/completions"
+    completions_path: str = "/v1/completions"
+    responses_path: str = "/v1/responses"
+    embeddings_path: str = "/v1/embeddings"
+    endpoint_fallbacks: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        url = urlsplit(self.base_url)
+        if (url.scheme not in {"http", "https"} or not url.hostname or url.username
+                or url.password or url.query or url.fragment):
+            raise ValueError("sanitized HTTP(S) endpoint required")
+        reject_secrets(self.base_url)
+        if url.scheme != "https" and url.hostname not in {"localhost", "127.0.0.1", "::1"}:
+            raise ValueError("non-loopback HTTP requires HTTPS")
+        for path in (self.chat_completions_path, self.completions_path, self.responses_path, self.embeddings_path):
+            reject_secrets(path)
+            decoded = unquote(path)
+            if (not path.startswith("/") or path.startswith("//") or ".." in path
+                    or ".." in decoded or decoded.startswith("//")
+                    or any(ch in decoded for ch in ("?", "#", "\\", "\r", "\n")) or urlsplit(path).netloc):
+                raise ValueError("endpoint path must remain inside configured origin")
+        primary = "responses" if self.use_responses else "chat"
+        if (any(x not in {"responses", "chat", "completions"} for x in self.endpoint_fallbacks)
+                or primary in self.endpoint_fallbacks or len(set(self.endpoint_fallbacks)) != len(self.endpoint_fallbacks)):
+            raise ValueError("invalid explicit endpoint fallback list")
+        object.__setattr__(self, "endpoint_fallbacks", tuple(self.endpoint_fallbacks))
+
 
 class LocalHTTPProvider:
-    """OpenAI-compatible provider over raw HTTP (no SDK).
-
-    Supports three OpenAI-compatible API flavors:
-      - /v1/chat/completions (widely supported)
-      - /v1/completions (legacy prompt API; useful for models expecting a single prompt)
-      - /v1/responses (OpenAI Responses API; not always implemented by local servers)
-
-    Embeddings are attempted via /v1/embeddings. If the server does not expose that
-    endpoint (or returns a 404/501), embed() raises NotImplementedError.
-    """
-
     name = "local"
+    capabilities = capabilities(name)
 
-    def __init__(self, cfg: LocalHTTPConfig) -> None:
+    def __init__(self, cfg: LocalHTTPConfig, *, client=None):
         self._cfg = cfg
-        headers: dict[str, str] = {"Content-Type": "application/json"}
+        if client is not None:
+            self._client = client
+            return
+        import httpx
+        headers = {"Content-Type": "application/json"}
         if cfg.api_key:
             headers["Authorization"] = f"Bearer {cfg.api_key}"
-        # Keep a single client for connection pooling.
-        self._client = httpx.Client(base_url=cfg.base_url.rstrip("/"), headers=headers)
+        self._client = httpx.Client(headers=headers, trust_env=False, follow_redirects=False)
 
-    def default_embedding_model(self) -> str:
-        """Return a best-effort default embedding model id.
-    
-        Local OpenAI-compatible servers often expose model ids that differ from
-        OpenAI-hosted defaults (sometimes even full filesystem paths). To avoid
-        hard-coding a value that is wrong for most setups, this method performs a
-        lightweight discovery:
-    
-        1) GET /v1/models and look for a likely embeddings-capable model id
-           (preferring "nomic-embed*" when present).
-        2) If discovery fails, fall back to a conservative placeholder.
-        """
+    def close(self):
+        self._client.close()
+
+    def default_embedding_model(self):
+        raise ValueError("explicit local embedding model required; discovery is not implicit")
+
+    def _url(self, path):
+        base = self._cfg.base_url.rstrip("/")
+        # Accept configured API roots both with and without /v1.
+        if base.endswith("/v1") and path.startswith("/v1/"):
+            path = path[3:]
+        return base + path
+
+    def _post_json(self, path, payload, *, timeout_s):
+        response = self._client.post(self._url(path), json=payload, timeout=timeout_s)
+        response.raise_for_status()
         try:
-            r = self._client.get("/v1/models", timeout=5.0)
-            r.raise_for_status()
-            data = r.json()
-            models = data.get("data", [])
-            if isinstance(models, list):
-                ids: list[str] = []
-                for m in models:
-                    if isinstance(m, dict) and isinstance(m.get("id"), str):
-                        ids.append(m["id"])
-                # Prefer Nomic embedding models if present.
-                for pat in ("nomic-embed", "nomic", "embed-text", "embedding"):
-                    for mid in ids:
-                        if pat.lower() in mid.lower():
-                            return mid
-        except Exception:
-            # Any failure: keep going with placeholder.
-            pass
-    
-        # Placeholder (won't be used if caller provides embedding_model explicitly).
-        return "text-embedding-3-small"
-
-    def _post_json(self, path: str, payload: dict[str, Any], *, timeout_s: float) -> dict[str, Any]:
-        r = self._client.post(path, json=payload, timeout=timeout_s)
-        r.raise_for_status()
-        data = r.json()
-        if not isinstance(data, dict):
-            raise TypeError(f"Expected JSON object from local server, got {type(data)!r}")
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError("JSON object required")
+        except ValueError as exc:
+            raise ProviderDiagnostic("provider_invalid_response") from exc
         return data
 
-    def generate(
-        self,
-        *,
-        model: str,
-        system: str | None,
-        user: str,
-        max_output_tokens: int,
-        temperature: float,
-        top_p: float,
-        stop_sequences: Sequence[str] | None,
-        timeout_s: float,
-    ) -> LLMResponse:
-        """Generate text via an OpenAI-compatible local server.
-    
-        Notes
-        -----
-        - Do not include a system message when system is None/empty (some servers 500).
-        - Add default stop tokens to prevent template spill (ChatML/Gemma/Llama3).
-        - Prefer /v1/chat/completions; only fall back to /v1/completions if chat endpoint
-          is not implemented (404/501). Some local servers return 500 for /v1/completions.
-        """
-        # Build messages safely (avoid content=None)
-        messages: list[dict[str, str]] = []
-        if system is not None and str(system).strip():
-            messages.append({"role": "system", "content": str(system)})
-        messages.append({"role": "user", "content": str(user)})
-    
-        merged_stops = _merge_stops(stop_sequences)
-        timeout = float(timeout_s)
-    
-        # ---- 1) /v1/responses (optional) ----
-        if getattr(self._cfg, "use_responses", False):
+    @staticmethod
+    def _responses_text(data):
+        """Accept completed message output; empty/refusal conditions stay explicit."""
+        if (data.get("error") is not None or data.get("status") != "completed"
+                or data.get("object", "response") != "response" or not isinstance(data.get("output"), list)):
+            raise ValueError("invalid Responses success envelope")
+        texts, refusals = [], []
+        for item in data["output"]:
+            if (not isinstance(item, dict) or item.get("type") != "message"
+                    or item.get("role") != "assistant" or not isinstance(item.get("content"), list)):
+                raise ValueError("invalid Responses output item")
+            for part in item["content"]:
+                if not isinstance(part, dict):
+                    raise ValueError("invalid Responses content")
+                kind = part.get("type")
+                if kind == "output_text" and isinstance(part.get("text"), str):
+                    texts.append(part["text"])
+                elif kind == "refusal" and isinstance(part.get("refusal"), str):
+                    refusals.append(part["refusal"])
+                else:
+                    raise ValueError("invalid Responses content type")
+        text = "".join(texts)
+        if "output_text" in data and data["output_text"] != text:
+            raise ValueError("inconsistent Responses output_text")
+        return text, "refusal" if refusals else "text" if text else "empty"
+
+    def generate(self, *, model, system, user, max_output_tokens, temperature,
+                 top_p, stop_sequences, timeout_s):
+        validate_parameters(max_output_tokens=max_output_tokens, temperature=temperature,
+                            top_p=top_p, stop_sequences=stop_sequences, timeout_s=timeout_s)
+        flavors = ("responses" if self._cfg.use_responses else "chat",) + self._cfg.endpoint_fallbacks
+        if "responses" in flavors and stop_sequences is not None:
+            raise ValueError("Responses stop_sequences unsupported")
+        messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]
+        deadline = time.monotonic() + timeout_s
+        attempts = []
+        for flavor in flavors:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                error = TimeoutError("endpoint fallback deadline exhausted")
+                error.endpoint_attempts = tuple(attempts)
+                raise error
+            path = {"responses": self._cfg.responses_path, "chat": self._cfg.chat_completions_path,
+                    "completions": self._cfg.completions_path}[flavor]
+            payload = {"model": model}
+            if flavor == "responses":
+                payload.update(input=messages, max_output_tokens=max_output_tokens, store=False)
+            elif flavor == "chat":
+                payload.update(messages=messages, max_tokens=max_output_tokens, stream=False)
+            else:
+                payload.update(prompt=(system + "\n\n" if system else "") + user,
+                               max_tokens=max_output_tokens, echo=False, stream=False)
+            for key, value in (("temperature", temperature), ("top_p", top_p), ("stop", stop_sequences)):
+                if value is not None:
+                    payload[key] = list(value) if key == "stop" else value
+            attempts.append(flavor)
             try:
-                resp_payload: dict[str, Any] = {
-                    "model": model,
-                    "input": messages,
-                    "max_output_tokens": max_output_tokens,
-                    "temperature": temperature,
-                    "top_p": top_p,
-                    "stop": merged_stops,
-                }
-                data = self._post_json(self._cfg.responses_path, resp_payload, timeout_s=timeout)
-                text = _clean_local_text(_extract_text_from_responses(data))
-                return LLMResponse(model = model, text=text, meta={"raw_provider": "responses", "id": data.get("id")})
-            except Exception:
-                pass
-    
-        # ---- 2) /v1/chat/completions ----
-        try:
-            chat_payload: dict[str, Any] = {
-                "model": model,
-                "messages": messages,
-                "max_tokens": max_output_tokens,
-                "temperature": temperature,
-                "top_p": top_p,
-                "stop": merged_stops,
-            }
-            data = self._post_json(self._cfg.chat_completions_path, chat_payload, timeout_s=timeout)
-            text = _clean_local_text(_extract_text_from_chat_completions(data))
-            return LLMResponse(model = model, text=text, meta={"raw_provider": "chat_completions", "id": data.get("id")})
-        except httpx.HTTPStatusError as e:
-            # Only fall back if endpoint is not implemented
-            if e.response.status_code not in {404, 501}:
+                data = self._post_json(path, payload, timeout_s=left)
+            except Exception as exc:
+                exc.endpoint_attempts = tuple(attempts)
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                if status in {404, 501} and flavor != flavors[-1]:
+                    continue
                 raise
-        except Exception as e:
-            # Non-HTTP errors: propagate (no reliable fallback decision)
-            raise
-    
-        # ---- 3) /v1/completions fallback (only for 404/501) ----
-        prompt_parts: list[str] = []
-        if system is not None and str(system).strip():
-            prompt_parts.append(str(system).strip())
-        prompt_parts.append(str(user).strip())
-        prompt = "\n\n".join(prompt_parts)
-    
-        comp_payload: dict[str, Any] = {
-            "model": model,
-            "prompt": prompt,
-            "max_tokens": max_output_tokens,
-            "temperature": temperature,
-            "top_p": top_p,
-            "stop": merged_stops,
-            "echo": False,
-            "stream": False,
-        }
-        data = self._post_json(self._cfg.completions_path, comp_payload, timeout_s=timeout)
-        text = _clean_local_text(_extract_text_from_completions(data))
-        return LLMResponse(model=model, text=text, meta={"raw_provider": "completions", "id": data.get("id")})
+            try:
+                condition = "text"
+                if flavor == "responses":
+                    text, condition = self._responses_text(data)
+                else:
+                    choices = data.get("choices")
+                    if not isinstance(choices, list) or not choices:
+                        raise ValueError("missing generation choices")
+                    if choices[0].get("finish_reason") not in (None, "stop"):
+                        raise ValueError("incomplete generation")
+                    text = choices[0].get("message", {}).get("content") if flavor == "chat" else choices[0].get("text")
+                if not isinstance(text, str):
+                    raise ValueError("malformed generation text")
+            except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                error = ProviderDiagnostic("provider_invalid_response")
+                error.endpoint_attempts = tuple(attempts)
+                raise error from exc
+            meta = usage_metadata(data.get("usage"))
+            meta.update(endpoint_attempts=attempts, actual_endpoint=flavor, response_condition=condition)
+            return LLMResponse(text, data.get("model") or model, meta)
+        raise RuntimeError("no configured endpoint")
 
-    
-
-    def embed(self, *, model: str, texts: Sequence[str], timeout_s: float) -> list[list[float]]:
-        payload: dict[str, Any] = {"model": model, "input": list(texts)}
+    def embed(self, *, model, texts, timeout_s, task_type=None):
+        if task_type is not None:
+            raise ValueError("generic embeddings task_type unsupported; use explicit prefix")
         try:
-            data = self._post_json(self._cfg.embeddings_path, payload, timeout_s=timeout_s)
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code in {404, 501}:
-                raise NotImplementedError("Local server does not implement /v1/embeddings") from e
+            data = self._post_json(self._cfg.embeddings_path, {"model": model, "input": list(texts)},
+                                   timeout_s=timeout_s)
+        except Exception as exc:
+            if getattr(getattr(exc, "response", None), "status_code", None) in {404, 501}:
+                raise NotImplementedError("configured endpoint does not support embeddings") from exc
             raise
-
-        d = data.get("data")
-        if not isinstance(d, list):
-            raise TypeError("Invalid embeddings response: missing 'data' list")
-        out: list[list[float]] = []
-        for item in d:
-            if not isinstance(item, dict) or "embedding" not in item:
-                raise TypeError("Invalid embeddings response: expected objects with 'embedding'")
-            emb = item["embedding"]
-            if not isinstance(emb, list):
-                raise TypeError("Invalid embedding: expected list")
-            out.append([float(x) for x in emb])
-        return out
-
-
+        if data.get("model", model) != model:
+            raise ValueError("embedding model identity mismatch")
+        return indexed_vectors(data.get("data"), len(texts))

@@ -1,83 +1,55 @@
 from __future__ import annotations
 
 import os
-from typing import Sequence
-
-from .base import LLMResponse
+from .base import LLMResponse, ProviderDiagnostic, capabilities, usage_metadata, validate_parameters
 
 
 class GroqProvider:
-    """
-    Groq Cloud provider.
-    - Supports text generation (chat)
-    - DOES NOT support embeddings
-    """
-
     name = "groq"
+    capabilities = capabilities(name)
 
-    def __init__(self, api_key: str | None = None) -> None:
-        if api_key is None:
-            api_key = os.getenv("GROQ_API_KEY")
-        if not api_key:
-            raise RuntimeError("Missing GROQ_API_KEY for GroqProvider.")
-
+    def __init__(self, api_key=None, *, client=None):
+        if client is not None:
+            self._client = client
+            return
+        key = api_key if api_key is not None else os.getenv("GROQ_API_KEY")
+        if not key:
+            raise ProviderDiagnostic("credential_missing")
         try:
-            from groq import Groq  # type: ignore
-        except Exception as e:
-            raise RuntimeError(
-                "GroqProvider requires `groq`.\n"
-                "Install: pip install groq"
-            ) from e
+            from groq import Groq
+            import httpx
+        except ImportError as exc:
+            raise ProviderDiagnostic("provider_sdk_unavailable") from exc
+        try:
+            self._client = Groq(api_key=key, base_url="https://api.groq.com/openai/v1",
+                                max_retries=0, http_client=httpx.Client(trust_env=False, follow_redirects=False))
+        except (TypeError, ValueError) as exc:
+            raise ProviderDiagnostic("provider_configuration_invalid") from exc
 
-        self._client = Groq(api_key=api_key)
+    def close(self):
+        self._client.close()
 
-    # ---- Embeddings ----
-    def default_embedding_model(self) -> str:
-        raise NotImplementedError(
-            "Groq does not provide embeddings. "
-            "Use OpenAI or Gemini for embedding_model."
-        )
+    def default_embedding_model(self):
+        raise NotImplementedError("Groq does not support embeddings")
 
-    def embed(self, *, model: str, texts: Sequence[str], timeout_s: float):
-        raise NotImplementedError(
-            "Groq does not support embeddings."
-        )
+    def embed(self, **kwargs):
+        raise NotImplementedError("Groq does not support embeddings")
 
-    # ---- Generation ----
-    def generate(
-        self,
-        *,
-        model: str,
-        system: str,
-        user: str,
-        max_output_tokens: int,
-        temperature: float | None,
-        top_p: float | None,
-        stop_sequences: Sequence[str] | None,
-        timeout_s: float,
-    ) -> LLMResponse:
-        messages = [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ]
-
-        kwargs = {
-            "model": model,
-            "messages": messages,
-            "max_tokens": max_output_tokens,
-        }
-        if temperature is not None:
-            kwargs["temperature"] = temperature
-        if top_p is not None:
-            kwargs["top_p"] = top_p
-        if stop_sequences is not None:
-            kwargs["stop"] = list(stop_sequences)
-
-        chat = self._client.chat.completions.create(**kwargs)
-        text = chat.choices[0].message.content or ""
-
-        meta = {
-            "id": getattr(chat, "id", None),
-            "model": model,
-        }
-        return LLMResponse(text=text, model=model, meta=meta)
+    def generate(self, *, model, system, user, max_output_tokens, temperature,
+                 top_p, stop_sequences, timeout_s):
+        validate_parameters(max_output_tokens=max_output_tokens, temperature=temperature,
+                            top_p=top_p, stop_sequences=stop_sequences, timeout_s=timeout_s)
+        kwargs = dict(model=model, messages=[{"role": "system", "content": system},
+                                            {"role": "user", "content": user}],
+                      max_tokens=max_output_tokens)
+        for key, value in (("temperature", temperature), ("top_p", top_p), ("stop", stop_sequences)):
+            if value is not None:
+                kwargs[key] = list(value) if key == "stop" else value
+        response = self._client.chat.completions.create(**kwargs, timeout=timeout_s)
+        if not response.choices or response.choices[0].finish_reason not in ("stop", None):
+            raise ValueError("provider returned incomplete generation")
+        text = response.choices[0].message.content
+        if not isinstance(text, str):
+            raise ValueError("provider returned malformed generation")
+        return LLMResponse(text, getattr(response, "model", None) or model,
+                           usage_metadata(getattr(response, "usage", None)))

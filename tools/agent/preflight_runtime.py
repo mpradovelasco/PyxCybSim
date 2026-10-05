@@ -111,6 +111,9 @@ def main(argv: list[str] | None = None) -> int:
         help="Runtime checks to execute, e.g. 'jupyter', 'r pknca', 'modelica fmu'.",
     )
     parser.add_argument("--warn-only", action="store_true", help="Always exit 0 after reporting failures.")
+    parser.add_argument("--llm-profile", help="Explicit saved LLM profile ID; otherwise project/user selection.")
+    parser.add_argument("--llm-user-root", type=Path, help="Explicit absolute LLM user-state root.")
+    parser.add_argument("--llm-project-root", type=Path, help="Explicit existing project; never inferred from CWD.")
     parser.add_argument(
         "--skip-import-origin-check",
         action="store_true",
@@ -136,7 +139,19 @@ def main(argv: list[str] | None = None) -> int:
         results.append(import_origin_result)
 
     for target in targets:
-        results.extend(CHECKS[target]())
+        if target == "llm":
+            from core.llm.state import StateLocations, StateStore
+            try:
+                locations = StateLocations.resolve(user_root=args.llm_user_root,
+                                                   project_root=args.llm_project_root)
+                profile, _scope = StateStore(locations).selected_profile(args.llm_profile)
+            except (ValueError, TypeError, RuntimeError):
+                results.append(RuntimeCheck("llm:profile", False, "No valid selected LLM profile; no probe performed.",
+                                            "Configure shared LLM user/project state or select --llm-profile."))
+            else:
+                results.extend(check_llm(profile))
+        else:
+            results.extend(CHECKS[target]())
 
     failures = [r for r in results if not r.ok]
     for r in results:

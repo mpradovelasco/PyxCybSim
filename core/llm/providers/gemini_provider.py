@@ -1,77 +1,67 @@
 from __future__ import annotations
 
 import os
-from typing import Sequence
-
-from .base import LLMResponse
+from .base import LLMResponse, ProviderDiagnostic, capabilities, usage_metadata, validate_parameters, validate_vectors
 
 
 class GeminiProvider:
     name = "gemini"
+    capabilities = capabilities(name)
 
-    def __init__(self, api_key: str | None = None) -> None:
-        if api_key is None:
-            api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise RuntimeError("Missing GEMINI_API_KEY for GeminiProvider.")
-
+    def __init__(self, api_key=None, *, client=None):
+        if client is not None:
+            self._client = client
+            return
+        key = api_key if api_key is not None else os.getenv("GEMINI_API_KEY")
+        if not key:
+            raise ProviderDiagnostic("credential_missing")
         try:
-            import google.generativeai as genai  # type: ignore
-        except Exception as e:
-            raise RuntimeError(
-                "GeminiProvider requires `google-generativeai`.\n"
-                "Install: pip install google-generativeai"
-            ) from e
+            from google import genai
+        except ImportError as exc:
+            raise ProviderDiagnostic("provider_sdk_unavailable") from exc
+        try:
+            self._client = genai.Client(api_key=key, vertexai=False, http_options={
+                "base_url": "https://generativelanguage.googleapis.com", "api_version": "v1beta",
+                "retry_options": {"attempts": 1},
+                "client_args": {"trust_env": False, "follow_redirects": False},
+                "async_client_args": {"trust_env": False, "follow_redirects": False}})
+        except (TypeError, ValueError) as exc:
+            raise ProviderDiagnostic("provider_configuration_invalid") from exc
 
-        genai.configure(api_key=api_key)
-        self._genai = genai
+    def close(self):
+        self._client.close()
 
-    def default_embedding_model(self) -> str:
-        return "text-embedding-004"
+    def default_embedding_model(self):
+        return "gemini-embedding-001"
 
-    def generate(
-        self,
-        *,
-        model: str,
-        system: str,
-        user: str,
-        max_output_tokens: int,
-        temperature: float | None,
-        top_p: float | None,
-        stop_sequences: Sequence[str] | None,
-        timeout_s: float,
-    ) -> LLMResponse:
-        genai = self._genai
-        cfg = {"max_output_tokens": max_output_tokens}
-        if temperature is not None:
-            cfg["temperature"] = temperature
-        if top_p is not None:
-            cfg["top_p"] = top_p
-        if stop_sequences is not None:
-            # google-generativeai uses stop_sequences
-            cfg["stop_sequences"] = list(stop_sequences)
+    @staticmethod
+    def _http(timeout_s):
+        return {"timeout": max(1, int(timeout_s * 1000)), "retry_options": {"attempts": 1}}
 
-        m = genai.GenerativeModel(model_name=model, system_instruction=system)
-        r = m.generate_content(user, generation_config=cfg)
-        text = getattr(r, "text", "") or ""
-        meta = {
-            "finish_reason": getattr(getattr(r, "candidates", [None])[0], "finish_reason", None)
-        }
-        return LLMResponse(text=text, model=model, meta=meta)
+    def generate(self, *, model, system, user, max_output_tokens, temperature,
+                 top_p, stop_sequences, timeout_s):
+        validate_parameters(max_output_tokens=max_output_tokens, temperature=temperature,
+                            top_p=top_p, stop_sequences=stop_sequences, timeout_s=timeout_s)
+        config = {"system_instruction": system, "max_output_tokens": max_output_tokens,
+                  "http_options": self._http(timeout_s),
+                  "automatic_function_calling": {"disable": True}}
+        for key, value in (("temperature", temperature), ("top_p", top_p), ("stop_sequences", stop_sequences)):
+            if value is not None:
+                config[key] = list(value) if key == "stop_sequences" else value
+        response = self._client.models.generate_content(model=model, contents=user, config=config)
+        candidates = getattr(response, "candidates", None)
+        if candidates and str(getattr(candidates[0], "finish_reason", "STOP")).split(".")[-1] != "STOP":
+            raise ValueError("provider returned incomplete generation")
+        if not isinstance(response.text, str):
+            raise ValueError("provider returned malformed generation")
+        return LLMResponse(response.text, getattr(response, "model_version", None) or model,
+                           usage_metadata(getattr(response, "usage_metadata", None)))
 
-    def embed(
-        self,
-        *,
-        model: str,
-        texts: Sequence[str],
-        timeout_s: float,
-    ) -> list[list[float]]:
-        genai = self._genai
-        out: list[list[float]] = []
-        for t in texts:
-            r = genai.embed_content(model=model, content=t)
-            emb = r.get("embedding") if isinstance(r, dict) else getattr(r, "embedding", None)
-            if emb is None:
-                raise RuntimeError("Gemini embed response missing embedding.")
-            out.append(list(emb))
-        return out
+    def embed(self, *, model, texts, timeout_s, task_type=None):
+        config = {"http_options": self._http(timeout_s)}
+        if task_type is not None:
+            if task_type not in {"RETRIEVAL_QUERY", "RETRIEVAL_DOCUMENT", "SEMANTIC_SIMILARITY", "CLASSIFICATION", "CLUSTERING"}:
+                raise ValueError("unsupported embedding task")
+            config["task_type"] = task_type
+        response = self._client.models.embed_content(model=model, contents=list(texts), config=config)
+        return validate_vectors([item.values for item in response.embeddings or []], len(texts))

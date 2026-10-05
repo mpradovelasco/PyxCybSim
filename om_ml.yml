@@ -26,6 +26,10 @@ dependencies:
   - pydantic
   - pytest
 
+  # --- Direct transport/native frontend for specialized ML/LLM development ---
+  - httpx>=0.28.1,<0.29
+  - ipython>=9.17.1,<10
+
   # --- Jupyter ---
   - jupyterlab
   - ipykernel
@@ -44,9 +48,9 @@ dependencies:
   # --- LLM ecosystem (pip-only) ---
   - pip:
       # Provider SDKs
-      - openai
-      - google-genai
-      - groq
+      - openai>=2.44,<3
+      - google-genai>=2.10,<3
+      - groq>=1.5,<2
 
       # Jupyter AI
       - "jupyter-ai[all]==3.0.0b9"

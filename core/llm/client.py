@@ -1,22 +1,26 @@
+"""Lazy dual routing with bounded execution and preview-bound product requests."""
 from __future__ import annotations
 
-import random
-import time
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import hashlib
 import json
-from dataclasses import dataclass
+import math
+import os
+import queue
+import threading
+import time
+import uuid
 from typing import Any, Sequence
 
-from .cache import DiskCache, CacheRecord
-from .config import LLMConfig, ProviderName
-from .providers import (
-    OpenAIProvider,
-    GeminiProvider,
-    GroqProvider,
-    LocalHTTPProvider,
-    LocalHTTPConfig,
-    Provider,
-)
+from . import contracts as c
+from .cache import CacheRecord, DiskCache
+from .config import LLMConfig
+from .profiles import (bind_settings, digest, execution_settings, reject_secrets,
+                       route_from_config, validate_profile_routes)
+from .providers.base import (Provider, ProviderDiagnostic, endpoint_history, structured_error_code,
+                             validate_parameters, validate_vectors)
 
 
 @dataclass(frozen=True)
@@ -26,270 +30,581 @@ class AskResult:
     model: str
     cached: bool
     meta: dict[str, Any]
+    provenance: c.RouteProvenance = c.RouteProvenance()
+    usage: c.Usage = c.Usage()
 
 
-def _is_retryable_error(e: Exception) -> bool:
-    """Best-effort classification of transient errors across providers."""
-    # Common fields used by several SDKs
-    status = getattr(e, "status_code", None) or getattr(e, "status", None)
-    if isinstance(status, int):
-        return status in {408, 409, 429, 500, 502, 503, 504}
-    msg = str(e).lower()
-    if "insufficient_quota" in msg or "invalid_request" in msg:
-        return False
-    if "rate limit" in msg or "timeout" in msg or "temporarily" in msg or "overloaded" in msg:
-        return True
-    return False
+class CancellationToken:
+    def __init__(self):
+        self._event = threading.Event()
+
+    def cancel(self):
+        self._event.set()
+
+    @property
+    def cancelled(self):
+        return self._event.is_set()
+
+
+class LLMExecutionError(RuntimeError):
+    """Safe public diagnostic. Original exception retained as cause, never logged."""
+    def __init__(self, code, provenance=c.RouteProvenance()):
+        super().__init__(code)
+        self.code, self.provenance = code, provenance
+        self.meta = {}
+
+
+def _error_code(exc):
+    if isinstance(exc, ProviderDiagnostic):
+        return exc.code
+    structured = structured_error_code(exc)
+    if structured is not None:
+        return structured
+    status = (getattr(exc, "status_code", None) or getattr(exc, "status", None)
+              or getattr(exc, "code", None)
+              or getattr(getattr(exc, "response", None), "status_code", None))
+    # Inspect vendor error codes, but never expose messages or response bodies.
+    message = str(exc).lower()
+    if any(x in message for x in ("insufficient_quota", "quota exhausted", "billing", "resource quota")):
+        return "quota_exhausted"
+    if status in {401, 403}:
+        return "authentication_or_permission"
+    if status == 429:
+        return "rate_limit"
+    if status in {408, 409, 500, 502, 503, 504}:
+        return "transient_http"
+    if isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower():
+        return "timeout"
+    if "connect" in type(exc).__name__.lower():
+        return "connection_unavailable"
+    if isinstance(exc, NotImplementedError):
+        return "unsupported_capability"
+    if isinstance(exc, (TypeError, ValueError)):
+        return "invalid_request_or_response"
+    return "provider_failure"
+
+
+def _is_retryable_error(exc):
+    return _error_code(exc) in {"rate_limit", "transient_http", "timeout", "connection_unavailable"}
+
+
+def _retry_after(exc):
+    headers = getattr(getattr(exc, "response", None), "headers", {})
+    value = headers.get("retry-after") if headers else None
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        try:
+            seconds = (parsedate_to_datetime(value) - datetime.now(timezone.utc)).total_seconds()
+        except (TypeError, ValueError, OverflowError):
+            return None
+    return max(0.0, seconds) if math.isfinite(seconds) else None
+
+
+def serialized_payload(operation, payload):
+    """Canonical transport input for the L0 preview, without prompt assembly."""
+    return json.dumps({"operation": operation.value, **payload}, sort_keys=True,
+                      separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
 class LLMClient:
-    """
-    Multi-provider client (OpenAI / Gemini / Groq), notebook + pipeline friendly.
-
-    Supports *routing*:
-      - ask(): uses `generate_provider` (or cfg.generate_provider / cfg.provider)
-      - embed(): uses `embed_provider` (or cfg.embed_provider / cfg.provider)
-
-    Features:
-      - Disk cache for ask() keyed by (provider, model, system, user, decoding params)
-      - Optional disk cache for embed() keyed by (provider, embedding model, text hash)
-      - Retries with exponential backoff for transient failures
-      - Provider-specific default embedding model (configurable)
-      - Local provider can use separate base URLs for generation vs embeddings
-    """
-
-    def __init__(
-        self,
-        cfg: LLMConfig,
-        *,
-        provider: Provider | None = None,
-        generate_provider: Provider | None = None,
-        embed_provider: Provider | None = None,
-    ) -> None:
+    def __init__(self, cfg: LLMConfig, *, provider: Provider | None = None,
+                 generate_provider: Provider | None = None, embed_provider: Provider | None = None,
+                 route_factory=None, credential_resolver=None, state_locations=None):
         self.cfg = cfg
-        self.cache = DiskCache(cfg.cache_dir)
+        self._generation = provider if provider is not None else generate_provider
+        self._embedding = provider if provider is not None else embed_provider
+        self._route_providers = {}
+        self._injected_routes = {}
+        self._injection_ids = {id(p): uuid.uuid4().hex for p in (self._generation, self._embedding) if p is not None}
+        self._route_factory = route_factory
+        self._credential_resolver = credential_resolver
+        self._state_locations = state_locations
+        self._cache = self._embed_cache = None
+        self._lock = threading.Lock()
+        self._closed = False
+        self.last_embed_meta = {}
+        if cfg.profile is not None:
+            if not c.profile_policy(cfg.profile).allowed:
+                raise ValueError("invalid product profile")
+            validate_profile_routes(cfg.profile)
+            if bind_settings(cfg.profile, cfg) != cfg.profile:
+                raise ValueError("profile execution/retention settings must be bound before preview")
 
-        # Backward compatibility:
-        # - if `provider` is provided, use it for both generation and embeddings
-        # - otherwise route via cfg.generate_provider / cfg.embed_provider, falling back to cfg.provider
-        if provider is not None:
-            self.generate_provider = provider
-            self.embed_provider = provider
+    def _primary(self, operation):
+        if self.cfg.profile:
+            route = self.cfg.profile.generation if operation is c.Operation.GENERATION else self.cfg.profile.embedding
+            if route is None:
+                raise ValueError("operation route not selected")
+            return route
+        injected = self._generation if operation is c.Operation.GENERATION else self._embedding
+        if injected is None:
+            return route_from_config(self.cfg, operation)
+        if operation not in self._injected_routes:
+            self._injected_routes[operation] = route_from_config(self.cfg, operation,
+                injected=injected, injection_id=self._injection_ids[id(injected)])
+        return self._injected_routes[operation]
+
+    @property
+    def generate_provider(self):
+        return self._provider(self._primary(c.Operation.GENERATION))
+
+    @property
+    def embed_provider(self):
+        return self._provider(self._primary(c.Operation.EMBEDDING))
+
+    @property
+    def cache(self):
+        if self._cache is None:
+            self._cache = self._new_cache(c.Operation.GENERATION)
+        return self._cache
+
+    def _new_cache(self, operation):
+        if self.cfg.profile:
+            from .state import StateLocations, StateStore
+            locations = self._state_locations or StateLocations.resolve()
+            owner = c.StateOwner.PROJECT if locations.project is not None else c.StateOwner.USER
+            root = StateStore(locations).cache_root(owner)
         else:
-            gen_name = cfg.generate_provider or cfg.provider
-            emb_name = cfg.embed_provider or cfg.provider
+            root = (self.cfg.embedding_cache_dir or self.cfg.cache_dir / "embeddings"
+                    if operation is c.Operation.EMBEDDING else self.cfg.cache_dir)
+        return DiskCache(root, scope=operation.value, ttl_s=self.cfg.cache_ttl_s,
+                         quota_bytes=self.cfg.cache_quota_bytes)
 
-            # For the local HTTP provider, allow separate base URLs for generation vs embeddings.
-            if gen_name == "local":
-                gen_local_url = cfg.local_generate_base_url or cfg.local_base_url
-                self.generate_provider = generate_provider or self._make_provider(gen_name, local_base_url=gen_local_url)
+    def cache_plan(self, operation, enabled):
+        """Pure retention-plan identity for an L0 preview; creates no directory."""
+        enabled = bool(enabled and (self.cfg.profile is None or self.cfg.profile.persistent_payloads))
+        location = str(self._new_cache(operation).cache_dir) if enabled else None
+        return digest({"enabled": enabled, "location": location, "plaintext": True,
+                       "scope": operation.value, "schema": DiskCache.SCHEMA,
+                       "ttl": self.cfg.cache_ttl_s, "quota": self.cfg.cache_quota_bytes})
+
+    def _provider(self, route):
+        key = c.contract_hash(route)
+        if key in self._route_providers:
+            return self._route_providers[key]
+        primary = self._primary(route.operation)
+        injected = self._generation if route.operation is c.Operation.GENERATION else self._embedding
+        if injected is not None and (route == primary or self.cfg.profile is None):
+            result = injected
+        elif self._route_factory:
+            result = self._route_factory(route)
+        else:
+            result = self._make_provider(route)
+        if self.cfg.profile and (injected is not None and route == primary or self._route_factory):
+            declared = getattr(result, "route_identity", None)
+            declared = declared(route.operation) if callable(declared) else declared
+            if declared != route:
+                raise ProviderDiagnostic("provider_configuration_invalid")
+        self._route_providers[key] = result
+        return result
+
+    def _make_provider(self, route):
+        from . import providers
+        key = None
+        ref = route.credential
+        if ref is not None:
+            if self._credential_resolver:
+                key = self._credential_resolver(ref)
+            elif ref.store is c.CredentialStore.ENVIRONMENT:
+                key = os.environ.get(ref.name)
             else:
-                self.generate_provider = generate_provider or self._make_provider(gen_name)
-
-            if emb_name == "local":
-                emb_local_url = cfg.local_embed_base_url or cfg.local_base_url
-                self.embed_provider = embed_provider or self._make_provider(emb_name, local_base_url=emb_local_url)
-            else:
-                self.embed_provider = embed_provider or self._make_provider(emb_name)
-
-        emb_dir = cfg.embedding_cache_dir or (cfg.cache_dir / "embeddings")
-        self._embed_cache = DiskCache(emb_dir)
-
-    def _make_provider(self, name: ProviderName, *, local_base_url: str | None = None) -> Provider:
-        if name == "openai":
-            return OpenAIProvider()
-        if name == "gemini":
-            return GeminiProvider()
-        if name == "groq":
-            return GroqProvider()
+                raise ProviderDiagnostic("provider_configuration_invalid")
+            if not key:
+                raise ProviderDiagnostic("credential_missing")
+        name = route.provider.adapter
+        if self.cfg.profile and name != "local" and ref is None:
+            raise ProviderDiagnostic("credential_missing")
         if name == "local":
-            lcfg = LocalHTTPConfig(
-                base_url=(local_base_url or self.cfg.local_base_url),
-                api_key=self.cfg.local_api_key,
+            config = providers.LocalHTTPConfig(
+                base_url=route.runtime.endpoint,
+                api_key=key if self.cfg.profile else self.cfg.local_api_key,
                 use_responses=self.cfg.local_use_responses,
                 chat_completions_path=self.cfg.local_chat_completions_path,
                 completions_path=self.cfg.local_completions_path,
                 responses_path=self.cfg.local_responses_path,
                 embeddings_path=self.cfg.local_embeddings_path,
-            )
-            return LocalHTTPProvider(lcfg)
-        raise ValueError(f"Unknown provider: {name}")
+                endpoint_fallbacks=self.cfg.local_endpoint_fallbacks)
+            return providers.LocalHTTPProvider(config)
+        classes = {"openai": providers.OpenAIProvider, "gemini": providers.GeminiProvider, "groq": providers.GroqProvider}
+        return classes[name](api_key=key)
 
-    def _retry_sleep(self, attempt: int) -> None:
-        base = self.cfg.backoff_base_s * (2**attempt)
-        time.sleep(base + random.uniform(0.0, 0.25))
+    def _guard(self, operation, payload, preview, authorization, token):
+        if self._closed:
+            raise LLMExecutionError("client_closed")
+        if token.cancelled:
+            raise LLMExecutionError("cancelled")
+        if self.cfg.profile is None:
+            if preview is not None or authorization is not None:
+                raise LLMExecutionError("product_profile_required")
+            return (replace(self._primary(operation), model=c.ModelIdentity(payload["model"])),)
+        if preview is None or preview.request.profile != self.cfg.profile:
+            raise LLMExecutionError("stale_or_missing_preview")
+        try:
+            reject_secrets(payload)
+        except ValueError:
+            raise LLMExecutionError("possible_secret_in_payload") from None
+        if bind_settings(self.cfg.profile, self.cfg) != self.cfg.profile:
+            raise LLMExecutionError("stale_execution_settings")
+        if preview.serialized_messages != serialized_payload(operation, payload):
+            raise LLMExecutionError("preview_payload_mismatch")
+        if preview.cache_plan_hash != self.cache_plan(operation, payload["cache"]):
+            raise LLMExecutionError("stale_cache_plan")
+        decision = c.authorization_policy(preview, authorization)
+        if not decision.allowed:
+            raise LLMExecutionError("authorization_rejected:" + ",".join(decision.diagnostics))
+        expected = c.Operation.GENERATION if preview.action is c.Action.SEND else c.Operation.EMBEDDING
+        if operation is not expected:
+            raise LLMExecutionError("authorization_operation_mismatch")
+        return preview.routes
+
+    def _bounded(self, route, call, timeout, token, guard):
+        results = queue.Queue(maxsize=1)
+        abandoned = threading.Event()
+        def worker():
+            provider = None
+            try:
+                guard()
+                provider = self._provider(route)
+                if abandoned.is_set() or token.cancelled:
+                    return
+                value = call(provider, timeout)
+                if not abandoned.is_set():
+                    results.put((True, value))
+            except Exception as exc:
+                if not abandoned.is_set():
+                    results.put((False, exc))
+            finally:
+                if abandoned.is_set() and provider is not None:
+                    close = getattr(provider, "close", None)
+                    if close:
+                        try:
+                            close()
+                        except Exception:
+                            pass
+        thread = threading.Thread(target=worker, daemon=True, name="pyx-llm-attempt")
+        thread.start()
+        stop = time.monotonic() + timeout
+        while True:
+            try:
+                guard()
+                remaining = stop - time.monotonic()
+                if remaining <= 0:
+                    raise LLMExecutionError("attempt_deadline_exceeded")
+                ok, value = results.get(timeout=min(0.02, remaining))
+            except queue.Empty:
+                continue
+            except BaseException:
+                abandoned.set()
+                self._closed = True
+                # Close supported transports asynchronously; no UI wait on a stuck SDK.
+                provider = self._route_providers.get(c.contract_hash(route))
+                close = getattr(provider, "close", None)
+                if close:
+                    def close_safely():
+                        try:
+                            close()
+                        except Exception:
+                            pass
+                    threading.Thread(target=close_safely, daemon=True).start()
+                raise
+            try:
+                guard()
+            except BaseException:
+                abandoned.set()
+                self._closed = True
+                raise
+            if time.monotonic() >= stop:
+                abandoned.set()
+                self._closed = True
+                raise LLMExecutionError("late_result_discarded")
+            if ok:
+                return value
+            raise value
+
+    def _execute(self, operation, payload, call, *, use_cache, preview, authorization, token,
+                 dimension=None, task=None, preprocessing=None, normalization=None):
+        token = token or CancellationToken()
+        start = time.monotonic()
+        deadline = start + self.cfg.deadline_s
+        def guard():
+            routes = self._guard(operation, payload, preview, authorization, token)
+            if time.monotonic() >= deadline:
+                raise LLMExecutionError("total_deadline_exceeded")
+            return routes
+        routes = guard()
+        if not self._lock.acquire(blocking=False):
+            raise LLMExecutionError("client_busy")
+        attempted, attempt_times, endpoints = [], [], []
+        lookup_s = 0.0
+        actual = None
+        cache_store = None
+        try:
+            if self.cfg.profile:
+                use_cache = bool(use_cache and self.cfg.profile.persistent_payloads)
+            if use_cache:
+                if operation is c.Operation.GENERATION:
+                    cache_store = self.cache
+                else:
+                    if self._embed_cache is None:
+                        self._embed_cache = self._new_cache(operation)
+                    cache_store = self._embed_cache
+            settings = digest(execution_settings(self.cfg))
+            identities = [c.SemanticCacheIdentity(
+                operation, route, digest(payload), settings,
+                "" if preview is None else c.contract_hash(preview.request.persona),
+                () if preview is None else preview.prompt_hashes,
+                "legacy" if preview is None else preview.config_hash,
+                "" if preview is None else preview.context_hash,
+                "" if preview is None else c.contract_hash(preview.request),
+                None if preview is None else preview.context.retrieval_manifest_hash,
+                task, preprocessing, dimension, normalization) for route in routes]
+            key = digest([c.contract_hash(i) for i in identities])
+            lookup_start = time.monotonic()
+            hit = None if cache_store is None else cache_store.get(key)
+            lookup_s = time.monotonic() - lookup_start
+            guard()
+            if time.monotonic() >= deadline:
+                raise LLMExecutionError("total_deadline_exceeded")
+            if hit is not None:
+                try:
+                    actual_hash = hit.meta["actual_route"]
+                    actual = next(r for r in routes if c.contract_hash(r) == actual_hash)
+                    if hit.provider != actual.provider.adapter or hit.meta["semantic_key"] != key:
+                        raise ValueError("cache identity mismatch")
+                    reject_secrets(hit.meta)
+                    reject_secrets(hit.model)
+                    if set(hit.meta) - {"input_tokens", "output_tokens", "cost", "currency", "pricing_source_and_date",
+                        "endpoint_attempts", "actual_endpoint", "response_condition", "cached", "wall_seconds", "attempt_seconds",
+                        "attempt_count", "attempt_timings", "lookup_seconds", "actual_route", "attempted_routes",
+                        "semantic_key", "created_at", "pre_store_seconds"}:
+                        raise ValueError("unknown cache metadata")
+                    if operation is c.Operation.EMBEDDING:
+                        validate_vectors(json.loads(hit.text), len(payload["texts"]), dimension)
+                    origin = hit.meta["created_at"]
+                    if not isinstance(origin, (float, int)):
+                        raise ValueError("invalid origin")
+                    meta = {"cached": True, "cache_origin": origin, "origin_meta": hit.meta,
+                            "lookup_seconds": lookup_s, "wall_seconds": time.monotonic() - start,
+                            "attempt_seconds": 0.0, "attempt_count": 0,
+                            "input_tokens": None, "output_tokens": None, "cost": None,
+                            "currency": None, "pricing_source_and_date": None}
+                    return hit.text, hit.model, meta, c.RouteProvenance((), actual, str(origin))
+                except (ValueError, TypeError, KeyError, StopIteration):
+                    cache_store.diagnostics.append("cache_identity_or_payload_corrupt")
+            last_error = None
+            for route_index, route in enumerate(routes):
+                support = route.capabilities.generation if operation is c.Operation.GENERATION else route.capabilities.embeddings
+                if support is not c.Support.SUPPORTED:
+                    raise LLMExecutionError("unsupported_or_unknown_capability")
+                if route.provider.adapter == "groq" and operation is c.Operation.EMBEDDING:
+                    raise LLMExecutionError("unsupported_capability")
+                for attempt in range(self.cfg.max_retries + 1):
+                    guard()
+                    if len(attempted) >= self.cfg.max_retries + 1:
+                        raise LLMExecutionError(_error_code(last_error), c.RouteProvenance(tuple(attempted))) from last_error
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise LLMExecutionError("total_deadline_exceeded")
+                    attempted.append(route)
+                    t0 = time.monotonic()
+                    try:
+                        result = self._bounded(route, lambda provider, timeout: call(provider, route, timeout),
+                                               min(self.cfg.timeout_s, remaining), token, guard)
+                        attempt_times.append(time.monotonic() - t0)
+                        guard()
+                        if time.monotonic() >= deadline:
+                            raise LLMExecutionError("late_result_discarded")
+                        text, model, provider_meta = result
+                        actual = route
+                        endpoints.extend(endpoint_history(provider_meta.get("endpoint_attempts")))
+                        # All metadata is allowlisted; raw vendor bodies/messages are excluded.
+                        allowed = {"input_tokens", "output_tokens", "cost", "currency", "pricing_source_and_date",
+                                   "endpoint_attempts", "actual_endpoint", "response_condition"}
+                        meta = {k: v for k, v in provider_meta.items() if k in allowed}
+                        meta["endpoint_attempts"] = list(endpoints)
+                        reject_secrets(meta)
+                        reject_secrets(model)
+                        for name in ("input_tokens", "output_tokens"):
+                            value = meta.get(name)
+                            if value is not None and (type(value) is not int or value < 0):
+                                raise ValueError("invalid usage metadata")
+                        # None unless an adapter supplies complete price evidence.
+                        cost = meta.get("cost")
+                        if not (type(cost) is float and math.isfinite(cost) and cost >= 0
+                                and isinstance(meta.get("currency"), str)
+                                and isinstance(meta.get("pricing_source_and_date"), str)):
+                            meta.update(cost=None, currency=None, pricing_source_and_date=None)
+                        for name in ("input_tokens", "output_tokens", "cost", "currency", "pricing_source_and_date"):
+                            meta.setdefault(name, None)
+                        meta.update(cached=False, wall_seconds=time.monotonic() - start,
+                                    attempt_seconds=sum(attempt_times), attempt_count=len(attempted),
+                                    attempt_timings=attempt_times, lookup_seconds=lookup_s,
+                                    actual_route=c.contract_hash(route),
+                                    attempted_routes=[c.contract_hash(r) for r in attempted],
+                                    semantic_key=key, created_at=time.time())
+                        if cache_store is not None:
+                            guard()
+                            # A saved record cannot know its own full persistence
+                            # latency. Label that snapshot instead of claiming a terminal wall time.
+                            stored_meta = dict(meta)
+                            stored_meta["pre_store_seconds"] = stored_meta.pop("wall_seconds")
+                            record = CacheRecord(route.provider.adapter, model, text, stored_meta)
+                            stored = False
+                            try:
+                                stored = cache_store.set(key, record,
+                                                before_commit=guard, remaining_s=lambda: deadline - time.monotonic(),
+                                                defer_completion=True)
+                            finally:
+                                try:
+                                    guard()
+                                except LLMExecutionError:
+                                    if stored:
+                                        cache_store.discard_write(stored, remaining_s=lambda: deadline - time.monotonic())
+                                    raise
+                            # Terminal SUCCESS is decided by the guard above.
+                            # Publication is optional and cannot revoke that decision.
+                            if stored:
+                                cache_store.complete_write(stored, remaining_s=lambda: deadline - time.monotonic())
+                        else:
+                            guard()  # disabled persistence still has a terminal check
+                        meta["wall_seconds"] = time.monotonic() - start
+                        return text, model, meta, c.RouteProvenance(tuple(attempted), route)
+                    except LLMExecutionError:
+                        # An in-flight timeout/cancel never starts a duplicate attempt.
+                        if len(attempt_times) < len(attempted):
+                            attempt_times.append(time.monotonic() - t0)
+                        raise
+                    except Exception as exc:
+                        if len(attempt_times) < len(attempted):
+                            attempt_times.append(time.monotonic() - t0)
+                        endpoints.extend(endpoint_history(getattr(exc, "endpoint_attempts", ())))
+                        last_error = exc
+                        if not _is_retryable_error(exc):
+                            raise LLMExecutionError(_error_code(exc), c.RouteProvenance(tuple(attempted))) from exc
+                        if route_index < len(routes) - 1:
+                            break
+                        if attempt == self.cfg.max_retries:
+                            break
+                        wait = max(self.cfg.backoff_base_s * 2 ** attempt, _retry_after(exc) or 0)
+                        if wait >= deadline - time.monotonic():
+                            raise LLMExecutionError("retry_budget_exhausted", c.RouteProvenance(tuple(attempted))) from exc
+                        until = time.monotonic() + wait
+                        while time.monotonic() < until:
+                            guard()
+                            token._event.wait(min(0.02, until - time.monotonic()))
+                # Only explicitly previewed/configured routes may be attempted here.
+            raise LLMExecutionError(_error_code(last_error), c.RouteProvenance(tuple(attempted))) from last_error
+        except LLMExecutionError as exc:
+            if attempted and not exc.provenance.attempted:
+                exc.provenance = c.RouteProvenance(tuple(attempted), actual)
+            exc.meta = {"endpoint_attempts": list(endpoints), "wall_seconds": time.monotonic() - start,
+                        "attempt_seconds": sum(attempt_times), "attempt_count": len(attempted),
+                        "lookup_seconds": lookup_s, "terminal_code": exc.code}
+            if cache_store is not None:
+                exc.meta["cache_diagnostics"] = list(cache_store.diagnostics)
+            raise
+        finally:
+            self._lock.release()
 
     @staticmethod
-    def _validate_user_prompt(user: str) -> None:
+    def _validate_user_prompt(user):
         if not isinstance(user, str):
             raise TypeError("user prompt must be a str")
         if not user.strip():
-            raise ValueError("user prompt must be non-empty")
+            raise ValueError("user prompt must be nonempty")
 
     @staticmethod
-    def _validate_texts(texts: Sequence[str]) -> list[str]:
-        out: list[str] = []
-        for t in texts:
-            if not isinstance(t, str):
-                raise TypeError("embed texts must be a sequence of str")
-            s = t.replace("\x00", "").strip()
-            if not s:
-                continue
-            out.append(s)
-        if not out:
-            raise ValueError("embed texts must contain at least one non-empty string")
-        return out
+    def _validate_texts(texts):
+        if isinstance(texts, (str, bytes)) or not isinstance(texts, Sequence) or not texts:
+            raise TypeError("embedding input must be a nonempty sequence of strings")
+        if any(not isinstance(t, str) or not t.strip() or "\x00" in t for t in texts):
+            raise ValueError("embedding entries must be nonempty NUL-free strings")
+        return list(texts)  # identity preprocessing; preserve whitespace and cardinality
 
-    def clear_cache(self) -> None:
-        if self.cache is not None:
-            self.cache.clear()
-    
-    def clear_embed_cache(self) -> None:
-        if self._embed_cache is not None:
-            self._embed_cache.clear()
-    
-    def ask(
-        self,
-        user: str,
-        *,
-        system: str | None = None,
-        model: str | None = None,
-        cache: bool | None = None,
-        max_output_tokens: int | None = None,
-        temperature: float | None = None,
-        top_p: float | None = None,
-        stop_sequences: Sequence[str] | None = None,
-    ) -> AskResult:
+    def ask(self, user, *, system=None, model=None, cache=None, max_output_tokens=None,
+            temperature=None, top_p=None, stop_sequences=None, preview=None, authorization=None,
+            cancellation=None):
         self._validate_user_prompt(user)
-
+        primary = self._primary(c.Operation.GENERATION)
+        model_ = model or primary.model.requested
+        if self.cfg.profile and model_ != primary.model.requested:
+            raise LLMExecutionError("model_override_requires_new_profile")
+        params = dict(max_output_tokens=self.cfg.max_output_tokens if max_output_tokens is None else max_output_tokens,
+                      temperature=self.cfg.temperature if temperature is None else temperature,
+                      top_p=self.cfg.top_p if top_p is None else top_p,
+                      stop_sequences=self.cfg.stop_sequences if stop_sequences is None else stop_sequences)
+        validate_parameters(**params, timeout_s=self.cfg.timeout_s)
         system_ = self.cfg.system if system is None else system
-        model_ = self.cfg.model if model is None else model
-        use_cache = self.cfg.use_cache if cache is None else cache
-        mot = self.cfg.max_output_tokens if max_output_tokens is None else max_output_tokens
-        temp = self.cfg.temperature if temperature is None else temperature
-        tp = self.cfg.top_p if top_p is None else top_p
-        stop = self.cfg.stop_sequences if stop_sequences is None else stop_sequences
+        if not isinstance(system_, str):
+            raise TypeError("system must be a string")
+        caching = self.cfg.use_cache if cache is None else cache
+        caching = bool(caching and (self.cfg.profile is None or self.cfg.profile.persistent_payloads))
+        payload = {"system": system_, "user": user, "model": model_, "parameters": params, "cache": caching}
+        def call(provider, route, timeout):
+            for name in params:
+                if params[name] is not None and f"{name}:unsupported" in route.capabilities.parameter_constraints:
+                    raise ValueError("unsupported model parameter")
+            response = provider.generate(model=route.model.requested if self.cfg.profile else model_,
+                system=system_, user=user, **params, timeout_s=timeout)
+            if not isinstance(response.text, str) or not isinstance(response.model, str):
+                raise ValueError("invalid generation response")
+            return response.text, response.model, response.meta or {}
+        text, resolved, meta, provenance = self._execute(c.Operation.GENERATION, payload, call,
+            use_cache=caching, preview=preview,
+            authorization=authorization, token=cancellation)
+        usage = c.Usage(**{key: meta.get(key) for key in
+            ("wall_seconds", "attempt_seconds", "lookup_seconds", "input_tokens", "output_tokens", "cost", "currency", "pricing_source_and_date")})
+        return AskResult(text, provenance.actual.provider.adapter, resolved, meta["cached"], meta, provenance, usage)
 
-        key_payload = {
-            "cache_schema": 2,  # bump this when provider/parsing logic changes
-            "provider_schema": 1, # bump when provider changes
-            "provider": self.generate_provider.name,
-            "model": model_,
-            "system": system_,
-            "user": user,
-            "gen_params": {
-                "max_output_tokens": mot,
-                "temperature": temp,
-                "top_p": tp,
-                "stop_sequences": list(stop) if stop is not None else None,
-            },
-        }
-        key = self.cache.make_key(key_payload)
+    def embed(self, texts, *, model=None, cache=None, task_type=None, prefix="", dimension=None,
+              normalization="none", preview=None, authorization=None, cancellation=None):
+        originals = self._validate_texts(texts)
+        if not isinstance(prefix, str) or normalization != "none" or (dimension is not None and (type(dimension) is not int or dimension <= 0)):
+            raise ValueError("unsupported embedding preprocessing/dimension")
+        primary = self._primary(c.Operation.EMBEDDING)
+        model_ = model or primary.model.requested
+        if not model_:
+            raise ValueError("explicit embedding model required")
+        if self.cfg.profile and model_ != primary.model.requested:
+            raise LLMExecutionError("model_override_requires_new_profile")
+        transformed = [prefix + text for text in originals]
+        caching = self.cfg.use_embed_cache if cache is None else cache
+        caching = bool(caching and (self.cfg.profile is None or self.cfg.profile.persistent_payloads))
+        payload = {"texts": transformed, "model": model_, "task_type": task_type, "prefix": prefix,
+                   "dimension": dimension, "normalization": normalization, "preprocessing": "identity-v1", "cache": caching}
+        def call(provider, route, timeout):
+            kwargs = dict(model=route.model.requested if self.cfg.profile else model_, texts=transformed, timeout_s=timeout)
+            if task_type is not None:
+                kwargs["task_type"] = task_type
+            vectors = validate_vectors(provider.embed(**kwargs), len(originals), dimension)
+            return json.dumps(vectors, allow_nan=False), kwargs["model"], {}
+        text, resolved, meta, provenance = self._execute(c.Operation.EMBEDDING, payload, call,
+            use_cache=caching, preview=preview,
+            authorization=authorization, token=cancellation, dimension=dimension,
+            task=task_type or "default", preprocessing="identity-v1:" + digest(prefix), normalization=normalization)
+        self.last_embed_meta = {**meta, "provenance": provenance, "model": resolved, "task_type": task_type}
+        return validate_vectors(json.loads(text), len(originals), dimension)
 
-        if use_cache:
-            hit = self.cache.get(key)
-            if hit is not None:
-                return AskResult(
-                    text=hit.text,
-                    provider=hit.provider,
-                    model=hit.model,
-                    cached=True,
-                    meta=hit.meta,
-                )
+    def clear_cache(self):
+        self.cache.clear()
 
-        last_err: Exception | None = None
-        for attempt in range(self.cfg.max_retries + 1):
-            try:
-                t0 = time.perf_counter()
-                r = self.generate_provider.generate(
-                    model=model_,
-                    system=system_,
-                    user=user,
-                    max_output_tokens=mot,
-                    temperature=temp,
-                    top_p=tp,
-                    stop_sequences=stop,
-                    timeout_s=self.cfg.timeout_s,
-                )
-                latency_s = time.perf_counter() - t0
+    def clear_embed_cache(self):
+        if self._embed_cache is None:
+            self._embed_cache = self._new_cache(c.Operation.EMBEDDING)
+        self._embed_cache.clear()
 
-                meta = dict(r.meta or {})
-                meta.setdefault("latency_s", latency_s)
-                meta.setdefault("provider", self.generate_provider.name)
+    def close(self):
+        self._closed = True
+        for provider in {id(p): p for p in self._route_providers.values()}.values():
+            close = getattr(provider, "close", None)
+            if close:
+                close()
 
-                rec = CacheRecord(provider=self.generate_provider.name, model=r.model, text=r.text, meta=meta)
-                if use_cache:
-                    self.cache.set(key, rec)
-                return AskResult(
-                    text=r.text,
-                    provider=self.generate_provider.name,
-                    model=r.model,
-                    cached=False,
-                    meta=meta,
-                )
-            except Exception as e:
-                last_err = e
-                if attempt >= self.cfg.max_retries or not _is_retryable_error(e):
-                    break
-                self._retry_sleep(attempt)
+    def __enter__(self):
+        return self
 
-        assert last_err is not None
-        raise last_err
-
-    def embed(self, texts: Sequence[str], *, model: str | None = None, cache: bool | None = None) -> list[list[float]]:
-        texts_s = self._validate_texts(texts)
-        use_cache = self.cfg.use_embed_cache if cache is None else cache
-
-        emb_model = model or self.cfg.embedding_model or self.embed_provider.default_embedding_model()
-
-        # Per-text caching (important for RAG): store vectors keyed by (provider, emb_model, sha256(text))
-        out: list[list[float]] = []
-        to_embed: list[str] = []
-        to_embed_idx: list[int] = []
-        for i, t in enumerate(texts_s):
-            # Fast path: when embedding cache is disabled, directly call provider.
-# Avoid placeholder/index bookkeeping used only for per-text caching.
-            if not use_cache:
-                return self.embed_provider.embed(model=emb_model, texts=texts_s, timeout_s=self.cfg.timeout_s)
-            payload = {
-                "kind": "embed",
-                "provider": self.embed_provider.name,
-                "model": emb_model,
-                "text_sha256": hashlib.sha256(t.encode("utf-8")).hexdigest(),
-            }
-            k = self._embed_cache.make_key(payload)
-            hit = self._embed_cache.get(k)
-            if hit is not None:
-                try:
-                    vec = json.loads(hit.text)  # stored as JSON list
-                    if isinstance(vec, list) and vec:
-                        out.append([float(x) for x in vec])
-                        continue
-                except Exception:
-                    pass
-            # miss
-            out.append([])  # placeholder
-            to_embed.append(t)
-            to_embed_idx.append(i)
-
-        if to_embed:
-            vecs = self.embed_provider.embed(model=emb_model, texts=to_embed, timeout_s=self.cfg.timeout_s)
-            # fill outputs and cache
-            vi = 0
-            for i in to_embed_idx:
-                v = vecs[vi]
-                vi += 1
-                out[i] = v
-                if use_cache:
-                    payload = {
-                        "kind": "embed",
-                        "provider": self.embed_provider.name,
-                        "model": emb_model,
-                        "text_sha256": hashlib.sha256(texts_s[i].encode("utf-8")).hexdigest(),
-                    }
-                    k = self._embed_cache.make_key(payload)
-                    rec = CacheRecord(provider=self.embed_provider.name, model=emb_model, text=json.dumps(v), meta={})
-                    self._embed_cache.set(k, rec)
-
-        # remove placeholders (should be none)
-        return out
+    def __exit__(self, *args):
+        self.close()

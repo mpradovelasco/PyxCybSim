@@ -283,27 +283,79 @@ def check_modelica() -> list[RuntimeCheck]:
     return [*check_ompython(), *check_omc()]
 
 
-def check_llm() -> list[RuntimeCheck]:
-    checks = [_import_check("openai", remediation="Install openai in om_env.")]
-    local_base = os.environ.get("LOCAL_CHAT_BASE_URL") or os.environ.get("LOCAL_BASE_URL")
-    remote_key = (
-        os.environ.get("OPENAI_API_KEY")
-        or os.environ.get("OPENROUTER_API_KEY")
-        or os.environ.get("ANTHROPIC_API_KEY")
-        or os.environ.get("GEMINI_API_KEY")
-    )
-    if local_base or remote_key:
-        detail = f"LOCAL_BASE={local_base or '<unset>'}; REMOTE_API_KEY_PRESENT={bool(remote_key)}"
-        checks.append(_ok("llm:endpoint-config", detail))
-    else:
-        checks.append(
-            _fail(
-                "llm:endpoint-config",
-                "No LOCAL_CHAT_BASE_URL/LOCAL_BASE_URL and no known remote API key found.",
-                "Configure a local LLM endpoint or provider API key before running llm-marked tests.",
-            )
-        )
+def check_llm(profile=None, *, package_version=None, credential_present=None) -> list[RuntimeCheck]:
+    """Offline configuration preview. Never a server/model availability claim.
+
+    A selected L0 snapshot is required for route-specific results. Real probes
+    use the ordinary preview-authorized client with public synthetic input;
+    this inspection function never constructs a provider or opens a socket.
+    """
+    from importlib.metadata import version, PackageNotFoundError
+    from core.llm import contracts as c
+    from core.llm.profiles import SDK_PACKAGES, validate_profile_routes
+
+    if profile is None:
+        return [_fail("llm:profile", "No explicit LLM profile selected; no probe performed.",
+                      "Select a generation/embedding profile in the installed service.")]
+    decision = c.profile_policy(profile)
+    if not decision.allowed:
+        return [_fail("llm:policy", ",".join(decision.diagnostics), "Review the selected profile.")]
+    try:
+        validate_profile_routes(profile)
+    except (ValueError, TypeError):
+        return [_fail("llm:routes", "Invalid adapter, endpoint or model identity.", "Review the selected routes.")]
+    checks = []
+    for route in (profile.generation, profile.embedding, *profile.fallback_routes):
+        if route is None:
+            continue
+        name = "llm:" + route.operation.value
+        try:
+            (package_version or version)(SDK_PACKAGES[route.provider.adapter])
+            present = True
+        except PackageNotFoundError:
+            present = False
+        checks.append(RuntimeCheck(name + ":adapter", present,
+            "Adapter package present; runtime/model unprobed." if present else "Optional adapter package missing.",
+            "" if present else "Install the selected optional SDK into the product runtime."))
+        reference = route.credential
+        if reference is not None:
+            has_key = (bool(credential_present(reference)) if credential_present else
+                       bool(os.environ.get(reference.name)) if reference.store is c.CredentialStore.ENVIRONMENT else False)
+            checks.append(RuntimeCheck(name + ":credential", has_key,
+                                       "Credential present." if has_key else "Credential unavailable."))
+        elif route.provider.adapter != "local":
+            checks.append(RuntimeCheck(name + ":credential", False, "Explicit credential reference required."))
+        checks.append(_ok(name + ":model", "Explicit model selected; capability evidence is configuration-only, not a live probe."))
     return checks
+
+
+def probe_llm(client, preview, authorization) -> RuntimeCheck:
+    """Explicit opt-in capability probe with fixed public text and normal consent.
+
+    Configure a fresh client with system='Return OK.', output <=16 and caches
+    disabled. The caller prepares/authorizes the exact payload using L1 helpers.
+    No selected project/context is allowed; probe evidence is capability-specific.
+    """
+    from core.llm import contracts as c
+    if (client.cfg.system != "Return OK." or client.cfg.max_output_tokens > 16
+            or client.cfg.use_cache or client.cfg.use_embed_cache
+            or preview.context.items or preview.request.project is not None):
+        return _fail("llm:probe", "Synthetic probe configuration required.", "Prepare a fresh bounded public-text preview.")
+    try:
+        if preview.action is c.Action.SEND:
+            client.ask("PyxCybSim capability probe", cache=False,
+                       preview=preview, authorization=authorization)
+            operation = "generation"
+        elif preview.action in {c.Action.QUERY_EMBEDDING, c.Action.BUILD_INDEX}:
+            client.embed(["PyxCybSim capability probe"], cache=False,
+                         preview=preview, authorization=authorization)
+            operation = "embedding"
+        else:
+            return _fail("llm:probe", "Probe operation not allowed.", "Select generation or embeddings.")
+    except Exception:
+        return _fail("llm:probe", "Authorized capability probe failed; payload/error body omitted.",
+                     "Review the selected route and sanitized client diagnostic.", probe_error=True)
+    return _ok("llm:probe:" + operation, "Explicit synthetic probe completed for this capability only.")
 
 
 CHECKS: dict[str, Callable[[], list[RuntimeCheck]]] = {

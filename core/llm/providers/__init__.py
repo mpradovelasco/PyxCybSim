@@ -1,8 +1,15 @@
 from .base import Provider, LLMResponse
-from .openai_provider import OpenAIProvider
-from .gemini_provider import GeminiProvider
-from .groq_provider import GroqProvider
-from .local_http_provider import LocalHTTPProvider, LocalHTTPConfig
+
+
+def __getattr__(name):
+    from importlib import import_module
+
+    modules = {"OpenAIProvider": "openai_provider", "GeminiProvider": "gemini_provider",
+               "GroqProvider": "groq_provider", "LocalHTTPProvider": "local_http_provider",
+               "LocalHTTPConfig": "local_http_provider"}
+    if name not in modules:
+        raise AttributeError(name)
+    return getattr(import_module("." + modules[name], __name__), name)
 
 __all__ = [
     "Provider",
@@ -13,4 +20,3 @@ __all__ = [
     "LocalHTTPProvider",
     "LocalHTTPConfig",
 ]
-

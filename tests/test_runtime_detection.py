@@ -15,6 +15,49 @@ from core import runtime_detection as rd
 pytestmark = pytest.mark.sandbox
 
 
+def test_llm_preview_is_route_specific_without_import_or_network(monkeypatch):
+    from test_llm_profiles import profile
+    def denied(*a, **k):
+        raise AssertionError("unexpected runtime import")
+    monkeypatch.setattr(rd, "import_module_version", denied)
+    checks = rd.check_llm(profile(), package_version=lambda name: "fixture")
+    assert all(check.ok for check in checks)
+    assert any("unprobed" in check.detail for check in checks)
+    assert not rd.check_llm()[0].ok
+
+
+def test_llm_preview_reports_missing_sdk_credential_without_values():
+    from dataclasses import replace
+    from importlib.metadata import PackageNotFoundError
+    from test_llm_profiles import profile
+    from core.llm import contracts as c
+    value = profile(True, True)
+    value = replace(value, generation=replace(value.generation,
+        credential=c.CredentialReference(c.CredentialStore.ENVIRONMENT,"SYNTHETIC_KEY")))
+    def missing(name):
+        raise PackageNotFoundError(name)
+    checks = rd.check_llm(value, package_version=missing, credential_present=lambda ref: False)
+    assert any(not check.ok and "credential" in check.name for check in checks)
+    assert all("SYNTHETIC_KEY" not in check.detail for check in checks)
+
+
+def test_llm_cli_only_adapts_shared_state_selection(tmp_path, monkeypatch):
+    from test_llm_profiles import profile
+    from core.llm.state import StateLocations, StateStore
+    from tools.agent import preflight_runtime as cli
+    locations = StateLocations.resolve(user_root=tmp_path / "user", installation_root=tmp_path / "installation")
+    store = StateStore(locations)
+    store.put(profile())
+    seen = []
+    def check(value):
+        seen.append(value)
+        return [rd.RuntimeCheck("llm:fixture",True,"Offline fixture")]
+    monkeypatch.setattr(cli,"check_llm",check)
+    assert cli.main(["llm","--skip-import-origin-check","--llm-user-root",str(locations.user),
+                     "--llm-profile","fixture"]) == 0
+    assert seen == [profile()]
+
+
 def test_runtime_without_bridge_status_confirms_r_was_detected(monkeypatch: pytest.MonkeyPatch) -> None:
     r_checks = [rd.RuntimeCheck(name="r:rscript", ok=True, detail="Rscript at C:/R/Rscript.exe")]
     rpy2_checks = [

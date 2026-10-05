@@ -35,6 +35,10 @@ dependencies:
   - nbdime
   - black
   - nbqa
+
+  # --- Direct L1 transport/native frontend dependencies (llm-native extra) ---
+  - httpx>=0.28.1,<0.29
+  - ipython>=9.17.1,<10
   
     # --- GUI / desktop workbench ---
   - pyside6
@@ -56,9 +60,9 @@ dependencies:
   # --- LLM ecosystem (pip-only) ---
   - pip:
       # Provider SDKs
-      - openai
-      - google-genai
-      - groq
+      - openai>=2.44,<3
+      - google-genai>=2.10,<3
+      - groq>=1.5,<2
 
       # Jupyter AI
       - "jupyter-ai[all]==3.0.0b9"

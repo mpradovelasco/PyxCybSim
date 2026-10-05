@@ -2,8 +2,9 @@
 
 Status: **LLM V1 CONSOLIDATION / PLANNING — PASS / COMPLETE / AUTHOR APPROVED**.
 Corrective revision: **PLANNING-R1 — PASS / COMPLETE / AUTHOR APPROVED**.
-Implementation: **L0–L7 PLANNED / NOT STARTED / NOT AUTHORIZED**.
-L0: **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**.
+Implementation: **L0 — PASS / COMPLETE / AUTHOR APPROVED**.
+L1: **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED** (not authorized).
+L1–L7 remain **NOT STARTED**. L0 evidence and the complete L1 prompt are in §§15–16.
 LLM CODE-READINESS: **NOT SATISFIED / NOT AUTHOR APPROVED**.
 Book Phase 10: **PLANNED / NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED**;
 execution remains **BLOCKED / NOT STARTED**.
@@ -844,8 +845,8 @@ only section 11's eventual evidence ledger can close product readiness.
 
 ## 10. Canonical implementation phases
 
-All phases below are **PLANNED / NOT STARTED**, and each needs separate author
-authorization. This document's planning edits do not execute L0. Proposed new
+L0 has the technical closeout in §15; L1–L7 remain **PLANNED / NOT STARTED**,
+and each needs separate author authorization. Planning approval did not execute L0. Proposed new
 paths are marked “new”; confirm current paths before execution. Every phase
 reads this roadmap, `AGENTS.md`, `.github/copilot-instructions.md`, operational
 guide and the relevant existing code/tests. Every phase preserves the
@@ -862,6 +863,8 @@ and optional Jupyter AI. Deferring all security/cache/tests to original L7
 would let L4 cross the provider boundary before its prerequisites exist.
 
 ### L0 — Executable product, persona and policy contracts
+
+Current status: **PASS / COMPLETE / AUTHOR APPROVED** (§15; technical closeout retained).
 
 - **Objective/rationale:** encode pure assistance boundaries before wiring any
   provider. The product has requests/results today, but no common mode/persona/
@@ -1710,15 +1713,480 @@ STOP after L0. LLM CODE-READINESS remains unsatisfied; Book Phase 10 blocked.
 
 - Recommended executor: `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 - Default and authorized mode: `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
-- First implementation phase: L0; complete prompt is section 13.
-- Current campaign executes consolidation/planning only; L0–L7 remain unstarted.
+- Run cap: `MAX_PHASES_PER_RUN = 1`. This run executed L0 only under the separate
+  explicit author authorization of 2026-10-05. The published Planning-R1 prompt
+  in §13 is preserved verbatim as execution provenance, including its historical
+  pre-authorization wording. It is not a new instruction to rerun L0.
+- L0 technical closeout, independent review and author approval: §15. Next phase:
+  L1, complete saved prompt in §16; separate explicit L1 authorization is still required.
 - No automatic continuation. Any later automatic mode would require a new
   explicit author decision plus the executor's gates; it cannot bypass author
   acceptance or Book Phase 10's independent authorization.
-- Accepted closeout: `PLANNING-R1 — PASS / COMPLETE / AUTHOR APPROVED` and
+- Accepted planning: `PLANNING-R1 — PASS / COMPLETE / AUTHOR APPROVED` and
   `LLM V1 CONSOLIDATION / PLANNING — PASS / COMPLETE / AUTHOR APPROVED`, by the
   explicit author decision in section 12 after independent focal review PASS.
-  L0 is `READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED`;
+- L0 is author approved; publication of exactly its three-file candidate is
+  separately authorized under §15. No L1 or book execution is authorized.
   `LLM CODE-READINESS — NOT SATISFIED`; `BOOK PHASE 10 — BLOCKED / NOT STARTED`.
-  The separate publication authorization covers exactly the three planning
-  documents. STOP after publication; do not execute the saved L0 prompt.
+  STOP after L0 publication.
+
+## 15. L0 technical implementation and decision register — 2026-10-05
+
+Historical technical closeout (superseded only in approval/publication status
+by the subsequent review and author decision below):
+
+```text
+L0 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING
+L1 — READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
+```
+
+The author separately authorized exactly §13 at published baseline
+`edd51738c7f6097ac2b530406ddbb36fa799265f` (Establish LLM V1 canonical roadmap).
+`git fetch origin` exited 0; `git rev-parse HEAD main origin/main` returned that
+same revision three times, current branch was `main`, and `git status --short`
+was empty. The saved roadmap was read from `main`; §12 records the independent
+focal-review PASS and Planning-R1 author approval, and §13 was the complete
+published corrected prompt. No older planning prompt was substituted.
+
+Classification: implementation. Layer: optional shared LLM assistance/tooling.
+Sources of truth: §§5/7, existing Workbench source/mode ownership and the new
+pure contract module/tests. Editable set remained exactly
+`core/llm/contracts.py`, `tests/test_llm_contracts.py` and this roadmap.
+No generated product artifacts were edited. Wrapper logs are derived evidence.
+
+### Implemented interfaces and policy decisions
+
+The module uses standard-library imports only, frozen slotted dataclasses,
+typed enums and tuple members. Construction rejects mutable containers and
+mistyped enum/scalar inputs. It introduces no package-level exports. Existing
+`LLMClient`, `LLMConfig`, `AskResult`, Workbench and legacy imports are unchanged.
+No consumer is wired to the new contracts yet; service integration belongs to L1/L2.
+
+| Area | Exact types / functions | Delivered contract |
+|---|---|---|
+| Request and ownership | `Mode`, `Intent`, `ArtifactKind`, `ArtifactOwnership`, `Action`, `ArtifactTarget`, `AssistanceRequest`, `PolicyDecision`, `request_policy` | Standard creates/refines declarative sources; Advanced additionally permits user-owned Python/notebook proposals. Generated targets redirect to source in both modes; datasets/metrics retain their owners. Review/explain remains possible. No mutation or execution permission. |
+| Persona and context | `Provenance`, `Persona`, `ContextItem`, `ContextManifest` | ID/version/display/system text, scope/context/output/action policy and source/author/hash; custom text affects preview identity but cannot grant authority. Structured widening requests are rejected. Context/retrieval handles and omissions are explicit. |
+| Separate identities | `ProfileKind`, `Locality`, `Operation`, `Support`, `ProviderIdentity`, `RuntimeIdentity`, `ModelIdentity`, `ProviderCapabilities`, `RouteIdentity`, `ResolvedProfile`, `profile_policy` | Vendor-independent LOCAL/HYBRID/CLOUD, separate generation/embedding routes/models and persona identity. Trust/locality is explicit; loopback alone proves nothing. Unknown locality/capability fails closed. Remote transport/processing requires TLS evidence; loopback forwarding still requires remote consent. |
+| Preview/consent | `PreparedAssistance`, `ExecutionAuthorization`, `contract_hash`, `authorization_policy` | Hash of the complete serialized snapshot plus independently checked context/config hashes, explicit action, epoch and exact destination/capability manifest. Relevant changes invalidate consent. Embedding and generation are separate authorized stages. Fallback must be explicitly configured and previewed; no routing is implemented. |
+| Output/evidence | `CompletionStatus`, `ValidationStatus`, `ValidationKind`, `FindingKind`, `Finding`, `ValidationEvidence`, `Candidate`, `RouteProvenance`, `Usage`, `AssistanceResult` | Candidate/diff, separate technical/scientific/assumption/question findings, independent artifact-bound validator evidence, completion/cancellation/failure/partial states, attempted/actual route and cache origin. Unknown usage/cost stays null. No confidence field or LLM scientific PASS; result actions are always empty. |
+| Cache identity | `SemanticCacheIdentity` | Explicit route/runtime/model/settings/persona/prompt/policy/context/retrieval and request identity; embedding task/preprocessing/dimension/normalization. Hashing only; no cache lookup, persistence or authorization replay. |
+| User state | `StateOwner`, `SelectionScope`, `ResolvedSelection`, `StateCategory`, `StateContract`, `DeletionScope`, `resolve_selection`, `state_write_policy`, `migration_policy`, `deletion_policy` | Request > explicit project > user > shipped; absent project ignores project selection. Installation defaults are immutable to configuration writes. User/project state survives upgrade/uninstall. Older schema needs a known recoverable migration; unknown/newer schema blocks. Scoped deletion requires matching confirmation and cannot imply source or external-secret deletion. |
+| Secrets/export | `CredentialStore`, `CredentialReference`, `export_policy` | Credential lookup references only; endpoint credentials/query/fragment are rejected. Export/Git policy rejects secret values and retained payloads. No environment enumeration or credential resolution. |
+| Distribution | `DistributionCategory`, `Disposition`, `GateStatus`, `RedistributionApproval`, `ComponentDecision`, `InstalledProductContract`, `component_commitment_policy` | A–E decisions, early commitment blockers, exact separate redistribution identity/rights/author decision, and mandatory installed interfaces/final evidence requirements. No audit result or installed qualification is fabricated. |
+
+Assumptions and limits: trusted callers establish source ownership, selected
+context, locality/forwarding/TLS evidence, sanitized identity, secret classification
+and independent validation evidence. L0 does not discover or verify those facts.
+Hashes are deterministic snapshot identities, not signatures or authenticated
+user gestures. Future adapters must own issuance/revocation and refresh the
+authorization epoch after restart/upgrade; caches cannot supply authorization.
+The preview holds the exact caller-serialized text; L2 must establish equality
+with sent bytes. Text containing an instruction cannot change the structured
+action policy. This is not a natural-language contradiction/secret detector.
+
+No unit, dimension, time, solver, ZOH/state-jump, observable, dataset/export,
+metric, model binding or external-runtime semantics changed. Deterministic
+scientific validation remains owned by existing APIs and separately authorized
+execution; a stored validation record reports external evidence, not an LLM verdict.
+
+### A–E installed-product decision register
+
+These are L0 contract dispositions, not new package selections or clearance.
+Every concrete later selection must supply all `ComponentDecision` fields:
+component/version or bounded candidate, category/disposition, shipped?, optional?,
+external?, licence/distribution consequence, closure/size, evidence/unresolved
+decision, owner and release claim. Unknown means unselected until the early gate
+passes; it must not become an implicit mandatory dependency.
+
+| Component/subset | A–E | Shipped? / optional? / external? | Decision and consequence | Owner / acceptance |
+|---|---|---|---|---|
+| Profiles/configuration, route/capability infrastructure, cache/state policy | A | intended yes / no / no | Product services; no checkout, Conda or repository-only operational tools | L1; exact payload/acceptance L7 |
+| Persona/system/prompt composition, reviewed runtime resources, common assistance | A | intended yes / no / no | `.github/prompts` authoring remains authoritative; resource projection is derived | L2; payload L7 |
+| Context/provenance/RAG and source-aware workflows | A | intended yes / no / no | Bounded evidence services; no scientific authority or automatic actions | L3/L5; L7 acceptance |
+| Workbench UI, Python API, native IPython integration, deterministic product acceptance support | A | intended yes / no / no | Native interfaces mandatory; minimum IPython dependency path individually gated | L4/L6; L7 acceptance |
+| OpenAI SDK | B | unresolved / integration optional / package decision pending | Existing adapter candidate only; licence/closure/version/size gate before selection | L1, exact audit L7 |
+| Google SDK | B | unresolved / integration optional / package decision pending | Existing `google.generativeai` import vs `google-genai` declaration mismatch must be resolved after the early gate | L1, exact audit L7 |
+| Groq SDK | B | unresolved / integration optional / package decision pending | Generation candidate; no presumed embedding support or redistribution clearance | L1, exact audit L7 |
+| HTTP transport dependencies | B | unresolved / dependency path pending / package decision pending | Existing generic local transport candidate; inspect its separate dependency closure | L1, exact audit L7 |
+| Minimum IPython runtime dependency path | B | unresolved / dependency disposition pending / setup pending | Must support mandatory installed native IPython; cannot be deferred with optional frontend | L1 boundary, L6 proof, L7 artifact |
+| Jupyter AI | B | unresolved / yes / setup pending | Optional thin adapter or explicit deferral; no core dependency and no inherited beta-version decision | L6 decision, L7 exact audit |
+| Other Jupyter/widget extras | B | unresolved individually / yes / setup pending | No implicit full `[llm]`/`[all]` graph in base; select one allowed §5.2 disposition per integration | L6; L7 closure |
+| Ollama, Anaconda and other local model servers | C | no by default / configured when needed / yes | API support is not runtime redistribution; separate explicit decision required before any bundling | L1 config, L6 qualification, L7 guidance |
+| Hosted generation/embedding services | D | no / configured when needed / yes | Service terms/privacy/credentials separate from B SDK redistribution | L1 policy; L6 real route evidence |
+| All generation and embedding weights, including Nomic-family | E | no by default / external model choice / yes when used | Exact model/version/licence/redistribution terms/runtime/artifact and separate author approval before any future bundle | L1/L3 identities, L6 qualification, L7 absence/artifact check |
+
+No new concrete dependency, runtime or weight is selected or installed by L0.
+L1 must pass the early concrete-subset/licence-blocker gate **before** committing
+provider/dependency architecture; L3/L6 and any later choice repeat it. A historical
+non-distributed `llm` environment audit supplies no V1 clearance. Missing engineering
+evidence blocks selection; obligations needing qualified interpretation are
+**LEGAL REVIEW REQUIRED**. These contracts do not provide legal advice.
+
+L7 must prove exact shipped direct/transitive/native versions/artifacts, licence
+texts and file obligations, notices/source availability/replaceability, provenance,
+hashes and size, D1 acceptance, D2 byte-for-byte base payload correspondence and
+installed acceptance. Optional installer payloads need separate identity/audit.
+No dependency resolution at install time. Missing required evidence blocks
+LLM CODE-READINESS independently of L0 unit-test PASS.
+
+### State lifecycle decision register
+
+| State | Owner / L0 decision | Future acceptance owner |
+|---|---|---|
+| Code/default personas/profile templates/prompts | Installation; versioned read-only resources; replacement/removal only as product payload | L1/L2 design, L7 actual upgrade/uninstall |
+| Custom profiles/personas/system instructions/privacy/credential references | User; outside replaceable payload, preserve custom defaults across upgrade/uninstall | L1 locations/schema/services, L2 consumption, L7 proof |
+| Explicit project selection/context/RAG index metadata | Project; no ambient CWD-derived ownership; sources separate from derived indices | L1 resolver, L3 integration, L7 proof |
+| Response/embedding/index caches | Explicit user/project owner; payload retention opt-in; invalidation must preserve source | L1 services, L3 index, L4 deletion controls, L7 proof |
+| History/draft persistence | Not selected in L0; L1 must explicitly include or exclude each category | L1 decision, L2/L6 consumers if selected |
+
+Physical directories are intentionally unresolved. L1 inspects existing product
+conventions (including `.pyxcybsim/`) and resolves roots independently of CWD.
+At no-project launch only shipped/user defaults apply; project context/index is
+unselected and project writes require an explicit project. Unavailable user
+storage/read-only projects produce diagnostics, never writes into the payload.
+Migrations need explicit versions/recoverable prior data; unknown/newer schema
+blocks. Upgrade preserves configuration/privacy but cannot replay consent.
+Uninstall preserves user/project state; explicit deletion has category/scope
+preview and confirmation. Deleting a credential reference cannot remove an
+external secret. Credentials remain in approved external stores; export/import
+and Git carry references only. Free text still needs L1/L2 boundary checking.
+
+### Validation, inspection and residual work
+
+Inspected saved files (some larger context files inspected by relevant sections):
+
+- `AGENTS.md`, `.github/copilot-instructions.md`, `doc/guia_operativa_agentes_pyxcybsim.md`,
+  `doc/documentation_lifecycle.md`, `doc/pyxcybsim_licensing_and_distribution.md`;
+  this roadmap, `doc/pyxcybsim_next_product_stage_roadmap.md` and
+  `doc/docsource_extension_external_layer.md` (authority/Book Phase 10 gate).
+- `.github/prompts/action-execute-roadmap-phases.prompt.md`,
+  `module-extend-python.prompt.md`, `module-create-python.prompt.md`, `README.md`,
+  `create-model-linear-spec.prompt.md`, `flow-study.prompt.md` (last two context only).
+- `core/llm/config.py`, `client.py`, `__init__.py`, `providers/base.py`;
+  `cache.py`, `providers/gemini_provider.py`, `ai_helper.py` and
+  `core/runtime_detection.py` for current L1 handoff facts.
+- `gui/pyxcybsim_workbench/viewmodels/llm_assist.py`,
+  `services/llm_assist_service.py`, `services/source_status.py`, `modes.py`,
+  `settings.py`; `tests/gui/test_workbench_llm_prompt_assembly.py` and
+  `tests/test_runtime_detection.py`.
+- `pyproject.toml`, `om_env.yml`, `om_ml.yml`, `requirements.txt` header,
+  `packaging/build_portable.py`, `packaging/pyxcybsim_workbench.iss`,
+  `THIRD_PARTY_NOTICES.md`, `INSTALL-TOOLCHAINS.md`, `tools/agent/license_audit.py`,
+  `tools/agent/run_tests.py`; the new contract/test files and saved test logs.
+
+Exact required validation commands from the repository root:
+
+```powershell
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_contracts.py tests/gui/test_workbench_llm_prompt_assembly.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+```
+
+| Command/check | Exit / result | Evidence |
+|---|---|---|
+| Import-origin command, ordinary sandbox | 1; Conda `NotWritableError` at its user env-directory test path | Tool transcript; permissions/environment failure, no code repair |
+| Identical import-origin command, managed escalation | 0; `core/__init__.py` resolves inside this checkout | Tool transcript; no editable reinstall needed |
+| Canonical focal wrapper, initial implementation | 0; 150 passed | `notes/agent-runs/2026-10-05/pytest_sandbox_tests_test_llm_contracts.py_tests_gui_test_workbench_llm_prompt_assembly.py_144943.log` |
+| Canonical focal wrapper, tightened CLOUD/redistribution contracts | 0; 152 passed | `notes/agent-runs/2026-10-05/pytest_sandbox_tests_test_llm_contracts.py_tests_gui_test_workbench_llm_prompt_assembly.py_145117.log` |
+| Canonical focal wrapper, final saved Python files | 0; 152 passed | `notes/agent-runs/2026-10-05/pytest_sandbox_tests_test_llm_contracts.py_tests_gui_test_workbench_llm_prompt_assembly.py_145701.log` |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` | 0; PASS | Tool transcript (wrapper emits no log path) |
+| `git diff --check`; `git diff --cached --exit-code` | 0 for each; no whitespace errors or staged changes | Tool transcript |
+| Saved-file PowerShell checks | 0; §13 byte text unchanged after line-ending normalization against `main`, balanced Markdown fences, no trailing whitespace in all three files including untracked modules | Tool transcript |
+
+The test wrapper ran through managed escalation following the observed Conda
+permission failure, with the command otherwise unchanged. New tests use only
+synthetic values: 146 pure contract cases and six unchanged Workbench regression
+cases (the existing GUI tests use temporary fixture files). No provider was
+constructed/called by the contract tests. Evidence is **offline deterministic
+contract validation**, not fake-provider transport or real-runtime qualification.
+Git state at the technical closeout: branch `main`; HEAD/main/origin/main still
+`edd51738c7f6097ac2b530406ddbb36fa799265f`; exactly the following unstaged changes:
+
+```text
+ M doc/pyxcybsim_llm_v1_roadmap.md
+?? core/llm/contracts.py
+?? tests/test_llm_contracts.py
+```
+
+`rg.exe` could not launch because its Windows application association was
+unavailable; native PowerShell reads/search and `git ls-files` supplied the same
+inspection. This tooling issue required no project change.
+
+Skipped: broad sandbox (no connected service changed), provider/preflight calls,
+network/SDK qualification, notebooks/magics/Jupyter AI, scientific validators,
+Modelica/FMU/R/PKNCA, licence-audit execution, packaging/builds/installers and all
+book work. They are outside L0 and cannot be inferred from these tests.
+Residual work: package eager optional imports, real secret/context sanitization,
+trusted evidence production, live state/migration/deletion and cache/routing
+behavior, concrete dependency decisions, real routes and exact D1/D2 proof
+remain phase-owned. No current runtime or installed-product PASS is claimed.
+
+Durable decisions are here; ignored wrapper logs remain operational evidence.
+The existing `BOOK_CANDIDATE` remains deferred to separately authorized Phase 10.
+At the technical closeout, no scope expansion, staging, commit, push or author
+approval had occurred.
+
+### Independent technical review, author approval and publication authorization — 2026-10-05
+
+After the implementation and saved-file validation above, the author supplied
+the independent technical review conclusion:
+
+```text
+L0 TECHNICAL / CONTRACT REVIEW PASS
+L1 READY FOR SEPARATE AUTHOR AUTHORIZATION
+L0-R1 NOT REQUIRED
+```
+
+The author explicitly accepted L0. No L0-R1 is required. This supersedes the
+historical AUTHOR REVIEW PENDING state without replacing its implementation
+record or validation evidence. Current accepted state:
+
+```text
+L0 — PASS / COMPLETE / AUTHOR APPROVED
+L1 — READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
+```
+
+The separate publication authorization covers exactly `core/llm/contracts.py`,
+`tests/test_llm_contracts.py` and this roadmap. Production/test content remains
+the reviewed candidate; only this document's approval/provenance wording changes.
+The 152-test PASS (146 L0 cases and six unchanged Workbench regressions), lifecycle
+PASS and Git checks remain accepted evidence. No provider, notebook, scientific
+runtime, installer or licence-audit execution is required merely for publication.
+
+Publication starts from verified `HEAD = main = origin/main =
+edd51738c7f6097ac2b530406ddbb36fa799265f`, after fetching origin, on
+`codex/llm-v1-l0-closeout`. Stage only those three paths, verify the exact staged
+set and whitespace, and create one commit: `Implement LLM V1 L0 contracts`.
+Push the branch, fetch again and stop if `origin/main` moved from the baseline.
+Otherwise fast-forward `main` to that commit, push without force, fetch, and
+verify local/remote main and closeout branch equality, live GitHub contents and
+a clean worktree. No merge commit, rebase, squash or cherry-pick is authorized.
+The publication SHA and command evidence belong in the publication report.
+
+The complete §16 prompt remains canonical with only its L0 approval provenance
+updated. L1 scope is unchanged and execution is not authorized. STOP after
+publication; neither approval nor publication satisfies LLM CODE-READINESS or
+authorizes Book Phase 10.
+
+## 16. Complete next implementation prompt — L1 (NOT AUTHORIZED)
+
+This prompt is saved for a later run. L0 author acceptance is recorded in §15;
+separate explicit L1 execution authorization is still required. Its presence
+does not supply that authorization.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Execute only L1 — Routing, capabilities, profiles, cache and execution safety —
+from doc/pyxcybsim_llm_v1_roadmap.md, using this complete section 16 prompt.
+Before work, verify explicit author acceptance of L0 and separate authorization
+for L1. L0 is PASS / COMPLETE / AUTHOR APPROVED as recorded in section 15;
+L1 READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED is not permission.
+Do not execute L2 or Book Phase 10. Do not reopen the accepted architecture.
+
+Read and follow:
+- AGENTS.md
+- .github/copilot-instructions.md
+- doc/guia_operativa_agentes_pyxcybsim.md
+- doc/documentation_lifecycle.md
+- doc/pyxcybsim_licensing_and_distribution.md
+- this roadmap, especially sections 3, 5.1–5.4, 5 cache/error/usage contracts,
+  7–11, 15 and 16
+- .github/prompts/action-execute-roadmap-phases.prompt.md
+- .github/prompts/module-extend-python.prompt.md
+- .github/prompts/module-create-python.prompt.md for new modules/tests
+
+Classify as implementation in shared optional assistance/tooling. Identify
+source/configuration authority and derived caches/resources. Fetch origin,
+inspect HEAD/main/origin/main, branch and working-tree state. The L0 starting
+revision was edd51738c7f6097ac2b530406ddbb36fa799265f; it is provenance, not a
+future expected HEAD. Verify the then-current author-accepted L0 code/roadmap.
+Stop on unexplained divergence or unrelated changes. Never reset, clean, stash,
+discard, overwrite, merge or rebase user work. Preserve separately authorized
+existing book changes; do not inspect or edit live book work unnecessarily.
+
+Editable set (only where required by L1):
+- core/llm/config.py, client.py, cache.py, __init__.py
+- core/llm/providers/base.py, __init__.py, openai_provider.py,
+  gemini_provider.py, groq_provider.py, local_http_provider.py
+- core/llm/profiles.py (new)
+- core/llm/state.py (new only if shared state location/schema services need it)
+- core/llm/contracts.py and tests/test_llm_contracts.py for compatible refinements
+- core/runtime_detection.py
+- tools/agent/preflight_runtime.py only if a thin CLI adaptation is necessary
+- tests/test_llm_client.py, tests/test_llm_providers.py,
+  tests/test_llm_profiles.py, tests/test_llm_cache.py (new)
+- tests/test_runtime_detection.py for focused LLM detection regressions
+- bounded LLM SDK/minimum-native-IPython declarations in pyproject.toml,
+  om_env.yml and om_ml.yml only after the early gate and only if necessary
+- doc/pyxcybsim_llm_v1_roadmap.md: component/state decisions, L1 evidence/status
+  and complete next L2 prompt
+No hand editing requirements.txt or generated locks. No broad dependency update.
+
+Read-only context before editing:
+- all editable existing files and the L0 tests
+- core/llm/ai_helper.py, rag.py, core/llm/tests/test_local_provider_smoke.py
+- Workbench services/llm_assist_service.py, viewmodels/llm_assist.py,
+  modes.py, settings.py, services/source_status.py and source-editor policy
+- tests/gui/test_workbench_llm_prompt_assembly.py,
+  tests/gui/test_workbench_import_smoke.py and source/detach policy tests
+- existing product state conventions under gui/pyxcybsim_workbench/services/
+  and project .pyxcybsim/ configuration; inspect actual resolvers before reuse
+- pyproject.toml, om_env.yml, om_ml.yml and requirements.txt status/header
+- packaging/build_portable.py, packaging/pyxcybsim_workbench.iss,
+  THIRD_PARTY_NOTICES.md, INSTALL-TOOLCHAINS.md, tools/agent/license_audit.py
+- tools/agent/run_tests.py, preflight_runtime.py and relevant current helpers
+- model/experiment/dataset/metrics authority as needed for boundary verification;
+  no scientific implementation changes
+- current official SDK/protocol/model documentation for each claimed adapter;
+  record dated links and separate external facts from repository/test evidence
+
+MANDATORY EARLY GATE — before dependency/provider architecture commitment:
+1. Identify the concrete proposed shipped A subset and each required B package,
+   including HTTP transport and minimum native-IPython path. Review existing
+   OpenAI/Groq/Gemini/generic HTTP adapters as candidates, not precleared choices.
+2. Add a concrete decision row for EACH proposed component to this roadmap:
+   component/version or bounded candidate; A–E category; chosen disposition;
+   shipped? optional? external?; licence/distribution consequence; direct,
+   transitive/native closure and size implications; evidence/unresolved blocker;
+   owner; release claim; early gate status and any separate redistribution approval.
+3. Inspect available licence texts/terms/provenance and closure information.
+   Use existing read-only audit tooling where useful, but an environment metadata
+   verdict is neither exact-artifact proof nor historical llm distribution clearance.
+   Unresolved selections stay unselected and cannot become implicit A requirements.
+   Obvious blockers must constrain design now. Mark qualified-interpretation
+   obligations LEGAL REVIEW REQUIRED; do not give legal clearance by assumption.
+4. Keep C runtimes/D services external and E generation/embedding weights absent
+   by default. API support does not grant redistribution rights. Any proposed
+   bundling requires separate exact identity/rights/author approval before commitment.
+   This L1 run does not install/download runtimes or models.
+5. Record native Python/IPython as mandatory, Jupyter AI optional with its actual
+   distribution decision owned by L6. Do not inherit the complete llm/all graph.
+   Repeat the early gate for every new later selection; carry obligations to L7.
+   If no compliant concrete subset can support mandatory A, stop L1 as blocked
+   before dependency or provider-architecture edits, with evidence and alternatives.
+
+Implementation tasks after the early gate:
+1. Preserve LLMClient, LLMConfig, AskResult and documented legacy imports; retain
+   independent generation/embedding routing, injection and per-call overrides.
+   Make unused routes, provider SDK imports and disabled caches lazy. Importing
+   core.llm/contracts or core services must not need Qt/IPython/optional SDKs.
+   Do not redesign or delete ai_helper.py; isolate its eager exports compatibly.
+2. Consume L0 contracts rather than invent parallel GUI/notebook policies. Resolve
+   LOCAL/HYBRID/CLOUD profiles into immutable snapshots; separate persona,
+   provider/adapter, runtime/server, generation model and embedding model.
+   LOCAL rejects remote/unknown forwarding. Keep explicit destination/capability
+   manifests and per-stage egress; configured-only fallback is off by default.
+   Record attempted and actual routes; a changed route/config/context needs consent.
+3. Add supported/unsupported/unknown capability evidence and parameter constraints.
+   Qualify adapters with fake SDK/HTTP fixtures. Reconcile google.generativeai
+   imports against google-genai declarations using current official APIs and the
+   selected early-gated SDK. Respect actual timeout/parameter/model support.
+   Groq unsupported embeddings must fail clearly. Preserve original error causality;
+   endpoint fallback must be explicit, bounded and provenance-visible.
+   Do not add a dedicated Ollama adapter absent an evidenced generic-protocol gap;
+   such a gap requires a bounded roadmap scope decision before adding a new file.
+4. Enforce per-attempt timeout plus total deadline/retry budget. Distinguish transient
+   rate limit from exhausted quota/auth failures, include response.status_code
+   errors, honor cancellation and discard late results/partial cache writes.
+   Keep honest optional usage/cost and separate attempt/wall/cache lookup timing.
+   Validate embedding input, cardinality, response index/order, finite vectors,
+   dimensions and task/model identity; never silently drop texts or fabricate vectors.
+5. Implement a safe versioned cache namespace, default persistent payloads off for
+   new user-facing profiles; preserve/document low-level legacy compatibility.
+   Bind semantic identity to L0 fields, endpoints/revisions/policy/source/retrieval.
+   Current policy must authorize cache use; cache records cannot replay consent.
+   Add TTL/quota, atomic/concurrent write and corruption handling, scoped clearing,
+   metadata-only logging and explicit plaintext retention. Do not destroy or
+   auto-migrate .pkmetrics_llm_cache or its embedding directory.
+6. Resolve exact user/project locations independent of CWD, portable vs installed
+   launch and Start Menu. Shipped defaults/resources remain installation-owned;
+   profiles/personas/privacy/references and selected project state stay outside
+   replaceable payload. Implement explicit request > project > user > shipped
+   resolution with sanitized provenance and policy intersection, no permission widening.
+   No-project uses user/shipped defaults and leaves project context/index unselected.
+   Read-only/unavailable storage must diagnose without falling back into installation.
+7. Implement versioned profile/custom-persona configuration and cache state services,
+   recoverable migrations, unknown/newer-schema diagnostics, retained custom defaults,
+   upgrade preservation and explicit scoped deletion. Decide each supported retained
+   category, including explicit inclusion/exclusion of optional history/drafts.
+   No installer changes: L7 proves real upgrade/uninstall preservation. Deleting a
+   reference must not delete external credentials; scoped cache deletion preserves source.
+8. Keep secrets in approved stores, use references only in export/import/project files,
+   sanitize endpoints/errors/provenance/logs and never dump environment values.
+   Test export redaction with synthetic credentials and malicious field values.
+   A reference type alone is not a secret scanner. Do not log prompt/response payloads
+   by default or treat user/project instructions as tool authority.
+9. Strengthen route/model-specific detection through shipped shared services.
+   Configuration/capability preview performs no network call; opt-in probes need
+   authorized destinations and synthetic/public context. CLI stays a thin adapter.
+   Detection reports credential presence only. Do not run real probes in this phase
+   without separate authorization. Never require repository tools for installed use.
+
+Constraints:
+- No Workbench send implementation, common prompt/assistance assembly (L2), RAG
+  algorithms (L3), source workflows/validators, native magic implementation,
+  Jupyter AI integration, notebook edits, package builds or installer changes.
+- No changes to packaging scripts, notices, toolchain/licensing documents or audit
+  tooling; L7 owns final exact-artifact integration. Record decisions in this roadmap.
+- No runtime/model downloads/installations, paid calls or secret reads for tests.
+- No autonomous file application, model imports, kernel/shell/tool/simulation actions.
+- Preserve Standard declarative authority and Advanced review-first user-source
+  behavior. Generated artifacts remain protected; no scientific meaning changes.
+- Preserve units/time/solver/ZOH/state jumps/observables/datasets/metrics and external
+  runtime boundaries. No LLM result or confidence constitutes scientific validation.
+- No simulation_books edits, Book Phase 10, staging, commit or push. STOP after L1.
+
+Validation from repository root in om_env:
+First verify import origin with the exact project command:
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+If wrong, follow the canonical editable-install rule, never import hacks.
+
+Create the four named new test files before executing this concrete focal set:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_contracts.py tests/test_llm_client.py tests/test_llm_providers.py tests/test_llm_profiles.py tests/test_llm_cache.py tests/test_runtime_detection.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_import_smoke.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+
+Fake tests must fail on unexpected sockets/provider construction/secret access;
+cover four independent route combinations, unused-route laziness, optional-import
+boundaries, unsupported/null parameters, auth/quota/HTTP errors, deadlines/retries/
+cancel/late results, embedding integrity/order/task identity, endpoint fallback,
+stale consent, cache collisions/corruption/concurrency/TTL/quota/scoped clearing,
+attempted/actual/cached provenance and accurate unknown usage/cost. Cover installed
+state resolution via synthetic roots, no-project/different CWD/read-only storage,
+precedence, versioned recoverable migration, upgrade preservation, secret-free
+export and explicit deletion without source/external-secret loss. These are service
+tests, not D1/D2 installed acceptance. No real-provider PASS from fake evidence.
+
+Classify any failure before edits: environment/import origin, Windows permission,
+stale test/API mismatch, missing source, external runtime, production regression
+or scientific issue. Use managed escalation after permission symptoms and keep
+the canonical command unchanged. Follow the monitored five-minute assessment
+contract; never leave silent unbounded commands. Do not patch science for tooling.
+
+Acceptance:
+- early concrete-subset gate and per-component records complete before selection;
+  no unresolved implicit dependency or false historical distribution clearance;
+- focused tests pass from saved files; existing review-first/import contracts preserved;
+- LOCAL cannot egress remotely; no silent fallback or hidden call; secrets/payloads
+  absent from default logs/exports; safe state/cache lifecycle and legacy preservation;
+- shared installed services/resource boundary explicit; native IPython requirement
+  retained without Jupyter AI; exact D1/D2/licence obligations carried to L7;
+- only authorized files changed, no scientific or book action.
+
+Closeout: record files inspected/changed, preserved interfaces/contracts, component
+decisions/evidence/blockers, state locations/categories/migration/deletion decisions,
+exact commands/exits/logs, fake vs real evidence, skips, risks and final Git status.
+Write the complete next L2 prompt into the current roadmap from saved L1 code,
+including installed-resource/user-state consumption and inherited distribution gates.
+Report L1 PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING only after
+required validation; never declare author approval. L2 requires separate acceptance
+and authorization. LLM CODE-READINESS remains NOT SATISFIED; Book Phase 10 remains
+BLOCKED / NOT STARTED. Leave changes unstaged, do not commit or push. STOP.
+```

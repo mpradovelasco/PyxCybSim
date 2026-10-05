@@ -2824,6 +2824,18 @@ Stop here pending final author approval; M2 requires separate authorization.
 
 ### AUTHOR EDITORIAL REQUIREMENT — PyxCybSim Scientific Foundations appendices
 
+**Current fulfillment (2026-10-05): SF-PK-01 — IMPLEMENTED / COMPLETE / AUTHOR
+APPROVED.** Book Phase 9 and its bounded P9-R1 revision fulfill this requirement
+through Appendix A, **Scientific Foundations of PK Metrics**, in
+[simulation_books commit cad0f20f7825455d9ce9c659abf77ec6ca3a34f7](https://github.com/mpradovelasco/simulation_books/commit/cad0f20f7825455d9ce9c659abf77ec6ca3a34f7).
+Accepted PDF: 452 pages, 6,835,977 bytes; SHA-256
+`3a437498b5362575e6653a8594ad25f4019d873cb34951fa54d5b69ef6157238`.
+The [book roadmap](docsource_extension_external_layer.md) records the initial
+failed review, resolved P9-R1 blockers, successful independent focal re-review,
+author acceptance and publication. The following origin and later M1–M4
+carry-forward statements are preserved as historical evidence, superseded by
+this fulfillment record; no Metrics scientific decision is reopened.
+
 **SF-PK-01 — NOT YET IMPLEMENTED / future book work.** Recorded at the
 author's explicit request on 2026-10-04 during bounded M1 review cleanup.
 This is a durable editorial requirement, not authorization to edit the book
@@ -4693,3 +4705,26 @@ No Book Phase 9 execution or Metrics-to-Book editing is authorized. At each late
 closeout, record evidence and a bounded handoff; stop under the default mode. The old
 PM1 automatic mode grants no continuation rights. M0 approval, Metrics code
 readiness and the independent book gates cannot be bypassed by an executor mode.
+
+### SF-PK-01 fulfillment and book publication closeout — 2026-10-05
+
+The author subsequently authorized, reviewed and accepted Book Phase 9 +
+P9-R1 + SF-PK-01. This supersedes the historical future-book and unauthorized
+Book Phase 9 states above. The [canonical SF-PK-01 record](#sf-pk-01) binds
+fulfillment to the published physical book commit and accepted PDF identity.
+Book Phase 9 and P9-R1 are **PASS / COMPLETE / AUTHOR APPROVED**;
+SF-PK-01 is **IMPLEMENTED / COMPLETE / AUTHOR APPROVED**. Independent focal
+re-review passed; **P9-R2 NOT REQUIRED**.
+
+M0, M0C, M1, M2, M3 and M4 remain **PASS / COMPLETE / AUTHOR APPROVED**;
+**METRICS CODE-READINESS — AUTHOR APPROVED**, with accepted software authority
+`354560ec4c3a25c8880db324c6267d2063b1b5a8`. This publication changes only the
+two roadmaps; production code, tests, models/specifications and scientific
+contracts remain unchanged. Historical validation is retained, not rerun or
+represented as fresh publication evidence.
+
+The next book gate is **Phase 10 — LLM-Assisted Workflows v1 Completion —
+PLANNED / NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED**.
+Phase 9 fulfillment does not satisfy the separate LLM/tooling gate.
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`; no Phase 10 authorization
+or execution, no LLM implementation. **STOP after closeout/publication.**

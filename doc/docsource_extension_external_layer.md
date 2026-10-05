@@ -35,8 +35,18 @@ Publication Format and Layout Harmonization**, before Phase 8. Phase 7L is
 PASS / COMPLETE / AUTHOR APPROVED, including F1–F5 and the requested placement
 refinement. Phase 8 was subsequently authorized, consolidated after bounded
 maintenance and completed: **PASS / COMPLETE**. Both canonical book builders
-pass; whole-book v1 acceptance still requires Phases 9–12. Phase 9 remains
-NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED.
+pass; whole-book v1 acceptance still requires the remaining author reviews and
+Phases 10–12. **BOOK PHASE 9 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING**
+(2026-10-05). **SF-PK-01 — IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING**.
+Neither status declares author acceptance. Phase 10 has not started.
+The independent Phase 9/SF-PK-01 review subsequently failed on exactly three
+documentation defects. The bounded P9-R1 correction is now PASS / IMPLEMENTED
+AND VALIDATED / AUTHOR REVIEW PENDING; see the R1 closeout below. Earlier
+Phase 9 evidence remains historical and its 1018-test run was not repeated.
+The Metrics code-readiness gate is satisfied by the author's explicit approval
+of PyxCybSim main `354560ec4c3a25c8880db324c6267d2063b1b5a8`,
+Complete Metrics M4 code-readiness closure: METRICS CODE-READINESS — AUTHOR APPROVED.
+Earlier pending-gate statements below are historical execution evidence.
 
 The LaTeX book lives in `book/`. The main entry point is:
 
@@ -2628,9 +2638,24 @@ promote to main; the subsequent author decision above authorizes promotion only.
 
 ### Phase 9: Metrics Chapter v1 Completion
 
-**Status: PLANNED — NOT STARTED — AUTHOR CODE-READINESS CONFIRMATION REQUIRED.**
-Depends on Phase 8 and an explicit future author statement that the relevant
-metrics code is complete enough. Phase approval or elapsed time cannot imply it.
+**Status: PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING — 2026-10-05.**
+Phase 8 is complete and the author explicitly approved Metrics code readiness
+at PyxCybSim main `354560ec4c3a25c8880db324c6267d2063b1b5a8`
+(Complete Metrics M4 code-readiness closure). M0, M0C and M1–M4 are
+PASS / COMPLETE / AUTHOR APPROVED. METRICS CODE-READINESS — AUTHOR APPROVED.
+SF-PK-01 was activated as book work within Phase 9, not a new software phase.
+It is now IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING; it is not marked
+accepted/completed on the author's behalf. The execution closeout is below.
+Execution mode: `stop_after_each_phase`; no Phase 10–12 execution, staging,
+commit, push or publication is authorized. Author acceptance remains pending.
+
+The author additionally authorizes `main.tex`, the new Scientific Foundations
+appendix, required bibliography and narrow scientific cross-references.
+Preserve the inherited `simulation_books/cybsim/latex/cybsim_book.prj` change
+under the explicit exception: initial SHA-256
+`f7676e703096cb769b1af27e323347f7e96fb1fbc50455982d22a2ac4c1ba4f5`.
+Book main/origin/main baseline: `a5a5924734336e8bb4d9b159e30525ccfcdb00a3`.
+Both repositories were fetched and synchronized; no other initial changes.
 
 Objective/rationale: finish `chapters/08_pk_metrics.tex` against the then-current
 `core/metrics`, focused tests and scientific contracts, with examples/results
@@ -4933,6 +4958,10 @@ verified after push; resulting orchestration SHA is reported in the task handoff
 
 ## Ready-to-Use Prompt for Phase 9 — Held for Author Code-Readiness Confirmation
 
+Historical prompt preserved below. Its gate was satisfied by the explicit
+2026-10-05 author authorization at Metrics M4 commit `354560ec`; the resulting
+Phase 9 candidate is recorded in the closeout that follows.
+
 ```text
 Read AGENTS.md, .github/copilot-instructions.md, the roadmap execution and
 LaTeX operational prompts, and doc/docsource_extension_external_layer.md.
@@ -4950,3 +4979,220 @@ Validate selected examples with canonical wrappers, run both canonical book
 builds and compiled-PDF QA, record evidence and unresolved dependencies.
 Stop after Phase 9; do not start Phase 10 without its separate readiness gate.
 ```
+
+## Book Phase 9 + SF-PK-01 execution closeout — 2026-10-05
+
+**BOOK PHASE 9 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING**
+
+**SF-PK-01 — IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING**
+
+The author authorized the integrated editorial phase and separately permitted
+the sole inherited unrelated `simulation_books/cybsim/latex/cybsim_book.prj`
+modification. Both origins were fetched before editing. Software main and
+origin/main remained at `354560ec4c3a25c8880db324c6267d2063b1b5a8`,
+Complete Metrics M4 code-readiness closure, METRICS CODE-READINESS — AUTHOR
+APPROVED. Book main and origin/main remained at
+`a5a5924734336e8bb4d9b159e30525ccfcdb00a3`. No software production, tests,
+model/experiment declarations or VdStudy evidence were modified.
+
+Canonical detailed evidence:
+[Phase 9 validation report](../book/figures/phase9/VALIDATION.md),
+[machine-readable summary](../book/figures/phase9/evidence/validation-summary.json),
+and [final derived PDF](../book/build/book/pyxcybsim-book.pdf).
+The report lists exact inspected/changed files, commands, exits, copied logs,
+independent oracles, warning classifications and all visually inspected pages.
+
+Manuscript: reconciled `08_pk_metrics.tex` against current code/tests, preserving
+exact versus sampled/semi-NCA semantics, distinct MRT quantities, regional
+MTT/MRN/MRT, fixed-phase accumulation and conditional exposure bioavailability.
+The new `appendix_pk_metrics_foundations.tex` owns the continuous-time and
+column-oriented embedded-chain derivations, recirculation/first-hit distinction,
+multistate boundary accounting and separation of computation, interpretation
+and validation. `main.tex` adds a final Scientific Foundations appendix block
+using native book conventions. Two actual scientific sources are cited in
+`references.bib`. Introduction/architecture edits are limited to metric/MLMA
+corrections, module descriptions and necessary references. No preamble or
+reusable macro changes were required.
+
+Validation: canonical `tools/agent/run_tests.py` over 12 focused current test
+files passed **1018 tests**, exit 0. Book-owned `verify_examples.py` executed
+all five saved chapter listings and independent algebra/geometric-count,
+holding-time, refined ODE and quadrature checks through `run_monitored.py`,
+exit 0. Notebook source was inspected; no notebook execution or external
+R/PKNCA, OpenModelica/FMU or LLM runtime was used as evidence.
+
+From the physical book directory both required commands passed, exit 0:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
+```
+
+Raw final logs are `book/figures/phase9/evidence/development-transcript.log`,
+`development-tex.log`, `release-transcript.log`, `release-tex.log` and
+`release-biber.log`. Monitored command logs, superseded failed iterations and
+tool versions are preserved alongside them. Release guards remain unchanged.
+Final PDF: **451 pages, 6,832,502 bytes**, SHA-256
+`96568974aad9a85ffbed757efa18106931c317c64fbce5144cbfb3fdc1849bfd`.
+All pages are native 6 x 9 inches. Visual QA inspected 47 full publication-size
+page renders, including every Metrics and appendix page, TOC, transitions,
+cross-reference edits, Table 10.1, the revised architecture table row and
+bibliography. Metrics prints as Chapter 10 (274–284); Scientific Foundations
+starts at 419 and Appendix A occupies 420–429. Zero unresolved references or
+citations, zero overfull boxes, and zero underfull warnings in Chapter 10 or
+Appendix A.
+
+Inherited whole-book underfull warnings, the unchanged architecture table
+height warning (36.67894 pt, also in the accepted pre-Phase-9 log), historical
+diagram crowding/module labels and unrelated typography are recorded for
+Phase 11. No whole-book editorial campaign was undertaken. Biber's Windows
+locale fallback was nonfatal; all citations resolved. No production defect
+requiring a software phase was found.
+
+Inherited project preservation is recorded before and after in
+`book/figures/phase9/inherited-before.json` and `inherited-after.json`.
+File SHA-256 remained
+`f7676e703096cb769b1af27e323347f7e96fb1fbc50455982d22a2ac4c1ba4f5`;
+full-index binary diff SHA-256 remained
+`a6a2feac4575b4d2f1877cbf2e20aba2ec125f554ccef7d79daa4f212eed6261`.
+The inherited change is not Phase 9 work. Both indexes remain empty. All
+authorized changes are unstaged; there was no commit, push or publication.
+
+This is an implemented and validated candidate awaiting author review, not
+author acceptance of the phase or SF-PK-01. `ROADMAP_EXECUTION_MODE =
+stop_after_each_phase`. **STOP. Phase 10 was not started.**
+
+## P9-R1 — bounded review corrections — 2026-10-05
+
+**P9-R1 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING**
+
+**BOOK PHASE 9 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING**
+
+**SF-PK-01 — IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING**
+
+The author reported **BOOK PHASE 9 SCIENTIFIC / EDITORIAL REVIEW FAIL** and
+**SF-PK-01 REVIEW FAIL**, with exactly three documentation blockers, and
+authorized only P9-R1. This supersedes the earlier candidate's claims about
+those passages; it does not rewrite historical validation or declare acceptance.
+
+Corrections are confined to `book/chapters/08_pk_metrics.tex` and
+`book/chapters/appendix_pk_metrics_foundations.tex`:
+
+1. Survival and exit density are distinguished: `S=1^T A/s`,
+   `S'=-ell^T A/s<=0`, `f_exit=-S'=ell^T A/s>=0`. Dimensions, normalization
+   and the survival integral giving mean residence are explicit. The remaining
+   appendix equations have correct signs and required no changes.
+2. `detect_flipflop_matrix` documents all four returns: `is_flipflop`, `ka_num`,
+   `lambda_min_num`, `depot_idx_out`. Classical mode returns None for the depot;
+   extended mode returns its selected/forced 1-based index. Structural activity
+   is distinguished from regimen information supplied by `active_depot_idxs`
+   or `depot_idx`.
+3. `core.metrics` is the wider public metrics namespace; `core.api` is a curated
+   subset and does not export `CL_general_matrix`, `CLz_general_matrix` or
+   `clearances_general_matrix`. No production export was changed.
+
+Both repositories were fetched and remained synchronized at the original
+approved main/origin/main baselines: PyxCybSim `354560ec4c3a25c8880db324c6267d2063b1b5a8`
+and simulation_books `a5a5924734336e8bb4d9b159e30525ccfcdb00a3`.
+All otherwise-reviewed manuscript/evidence content, the five examples and
+the Phase 9 evidence architecture were preserved. No other reader-facing
+source was edited by R1.
+
+Fresh evidence: bounded static/API and numerical checks passed for classical,
+extended structural, regimen-subset and forced-depot modes; independent
+survival/density algebra and quadrature passed. All five unchanged saved
+examples were re-executed through their existing verifier, exit 0. The original
+1018/1018 tests (0 failed/skipped/deselected) remain retained historical evidence,
+not a new R1 suite. No notebook or external runtime was executed.
+
+Both exact canonical commands ran from the physical book directory and exited 0:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
+```
+
+Final release: **452 pages, 6,835,977 bytes**, SHA-256
+`3a437498b5362575e6653a8594ad25f4019d873cb34951fa54d5b69ef6157238`.
+There are zero unresolved references/citations or overfull boxes, and zero
+underfull warnings in the Metrics chapter and appendix. The whole-book 87
+underfull warnings and inherited 36.67894 pt architecture-table warning remain.
+Release guards were unchanged. Visual QA inspected all 32 selected full pages:
+physical 10–12, 14–16, 293–305 and 440–452, including all three corrected
+passages, every reflowed page, TOC and bibliography transition. No new layout
+defect was found. Appendix A now spans printed 420–430; its placement is unchanged.
+
+Current detailed authority:
+[R1 validation report](../book/figures/phase9/r1/VALIDATION.md),
+[R1 integrity/QA record](../book/figures/phase9/r1/after.json), and
+[R1 evidence manifest](../book/figures/phase9/r1/files.json).
+The report gives exact R1 files, commands, exits and raw logs. Earlier Phase 9
+raw evidence remains unchanged under `book/figures/phase9/evidence/`.
+
+Inherited `cybsim/latex/cybsim_book.prj` remains byte-identical, SHA-256
+`f7676e703096cb769b1af27e323347f7e96fb1fbc50455982d22a2ac4c1ba4f5`, with unchanged
+Git blob transition `1b11ec682461d853027e5340037d5ca75cce75b5` to
+`3481d1ad381f8a44b8c4cdab66a8615164041af6`. Software production, tests,
+models/specifications, experiments, VdStudy and CybSim scientific source were
+not modified. Both indexes are empty; all Phase 9/R1 changes remain unstaged.
+No commit, push or publication occurred. Author review remains pending.
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`. **STOP. Do not start Phase 10.**
+
+### Book Phase 9 / P9-R1 author approval and publication — 2026-10-05
+
+This author-approved closeout supersedes the preceding pending-review states;
+the original evidence and initial failed review remain historical records.
+
+```text
+Book Phase 9 — PASS / COMPLETE / AUTHOR APPROVED
+P9-R1 — PASS / COMPLETE / AUTHOR APPROVED
+SF-PK-01 — IMPLEMENTED / COMPLETE / AUTHOR APPROVED
+METRICS CODE-READINESS — AUTHOR APPROVED
+```
+
+The independent scientific/editorial review initially reported Book Phase 9
+and SF-PK-01 FAIL / P9-R1 REQUIRED. The bounded revision resolved all three
+blockers: survival derivative versus positive exit density; the four-value
+`detect_flipflop_matrix` return contract; and the wider `core.metrics`
+namespace versus the curated `core.api` facade. Independent focal re-review
+then reported P9-R1 SCIENTIFIC / EDITORIAL REVIEW PASS, BOOK PHASE 9 REVIEW
+PASS, SF-PK-01 REVIEW PASS and P9-R2 NOT REQUIRED. The author explicitly
+accepted these outcomes and authorized closeout/publication only.
+
+Physical book publication completed first in
+[simulation_books commit cad0f20f7825455d9ce9c659abf77ec6ca3a34f7](https://github.com/mpradovelasco/simulation_books/commit/cad0f20f7825455d9ce9c659abf77ec6ca3a34f7),
+`Complete PyxCybSim Book Phase 9 metrics foundations`. Local and origin
+`main` and `codex/pyxcybsim-book-phase9-closeout` all resolve to that commit,
+fast-forwarded from `a5a5924734336e8bb4d9b159e30525ccfcdb00a3`.
+The committed reviewed source/evidence bytes were preserved, including raw
+log whitespace and existing source whitespace; no editorial cleanup or build
+was performed during publication. The complete evidence manifests remain
+`pyxcybsim/figures/phase9/evidence/files.json` and `r1/files.json`.
+
+The author subsequently accepted the checkout-only CRLF materialization of
+12 Phase 9 evidence text files on Windows. Git reports no modification for
+those files; the published blobs match the accepted manifests and no semantic
+content differs. Publication provenance uses the committed blobs at
+`cad0f20f7825455d9ce9c659abf77ec6ca3a34f7`, not checkout byte hashes.
+No normalization, repair or further book commit is required or performed.
+
+Accepted PDF: **452 pages, 6,835,977 bytes**, SHA-256
+`3a437498b5362575e6653a8594ad25f4019d873cb34951fa54d5b69ef6157238`.
+Accepted historical evidence comprises 1018/1018 Metrics tests, five independent
+examples with 32 numerical comparisons, bounded R1 API/scientific checks, both
+canonical development/release builds exiting 0, and final visual QA of physical
+pages 10–12, 14–16, 293–305 and 440–452. Final references/citations and overfull
+boxes are clear; inherited whole-book warnings remain as recorded above.
+These are retained Phase 9/R1 runs, not fresh publication tests or builds.
+
+Publication verification checks manifests, exact staged scope, Git refs and PDF
+identity. The inherited `cybsim/latex/cybsim_book.prj` is excluded from the
+commit and retains its previously recorded SHA-256 and blob transition.
+Software production code, tests, models, model/experiment specifications,
+VdStudy and CybSim scientific source remain unchanged. The only software
+publication paths are this roadmap and `pyxcybsim_next_product_stage_roadmap.md`.
+
+Next gate: **Phase 10 — LLM-Assisted Workflows v1 Completion — PLANNED / NOT
+STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED**. Phase 9 completion
+does not satisfy that LLM/tooling gate or authorize Phase 10 execution.
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`. **STOP after publication.**

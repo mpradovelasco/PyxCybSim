@@ -2684,6 +2684,21 @@ record them, do not approximate. Excludes LLM completion and runtime redesign.
 Depends on Phase 9 and explicit future author confirmation that relevant
 LLM/tooling code is ready; this roadmap is not that confirmation.
 
+Software prerequisite authority (2026-10-05):
+[PyxCybSim LLM V1 roadmap, exact code-readiness gate](pyxcybsim_llm_v1_roadmap.md#11-validation-strategy-and-exact-llm-code-readiness-gate).
+That document solely owns LLM software phases, contracts and qualification.
+Its consolidation and **PLANNING-R1 are PASS / COMPLETE / AUTHOR APPROVED**
+(2026-10-05), following independent focal review PASS; **PLANNING-R2 NOT REQUIRED**.
+L0 is **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**;
+L0–L7 remain **PLANNED / NOT STARTED / NOT AUTHORIZED**, and
+**LLM CODE-READINESS is NOT SATISFIED**. That gate now requires exact-artifact
+licensing/distribution closure, D1 portable and D2 installed LLM acceptance,
+payload equivalence and user-state lifecycle evidence; checkout tests alone
+cannot satisfy it. Book Phase 10 remains **BLOCKED / NOT STARTED**.
+Planning acceptance is not code readiness. This book roadmap retains sole
+editorial authority and requires separate author authorization after
+`LLM CODE-READINESS — AUTHOR APPROVED`. No book work is started by that plan.
+
 Objective/rationale: finish `chapters/13_llm_support.tex` against then-current
 `core/llm`, Workbench assistance, prompt system and operational layer, so readers
 can distinguish usable assistance from seed infrastructure and future ideas.

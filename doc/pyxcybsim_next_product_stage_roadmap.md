@@ -1,5 +1,33 @@
 # PyxCybSim: pre-Metrics transition and next product stage
 
+## Current LLM planning authority — 2026-10-05
+
+The separately authorized LLM V1 consolidation is recorded in
+[PyxCybSim LLM V1 — canonical software roadmap](pyxcybsim_llm_v1_roadmap.md).
+That document is the sole executable LLM phase/contract/code-readiness authority;
+this roadmap remains the cross-campaign coordinator. A dedicated document avoids
+overloading the accepted Metrics history with the LLM inventory, architecture,
+eight implementation phases and first implementation prompt.
+
+LLM consolidation and corrective **PLANNING-R1: PASS / COMPLETE /
+AUTHOR APPROVED** (2026-10-05), following independent focal review PASS;
+**PLANNING-R2 NOT REQUIRED**. L0: **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**;
+L0–L7 remain **PLANNED / NOT STARTED / NOT AUTHORIZED**.
+The canonical roadmap now binds installed-product, A–E distribution and
+user-state contracts from L0, an early dependency/licensing gate before
+implementation commitment, and an exact-artifact licensing audit plus D1/D2
+functional/lifecycle acceptance before code readiness.
+LLM CODE-READINESS: **NOT SATISFIED**. The historical LLM
+handoff below is retained as provenance, not a competing executable plan.
+Book Phase 9/P9-R1/SF-PK-01 author approval remains as recorded in the latest
+closeout below. Book Phase 10 remains **BLOCKED / NOT STARTED**, pending author
+code-readiness approval and separate authorization under its editorial roadmap.
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`; planning does not execute L0
+or authorize Book Phase 10. The author separately authorized publication of the
+three planning documents only; no implementation phase is authorized.
+
+## Inherited transition and Metrics record
+
 Status: canonical transition/control roadmap; PM1 and P9-pre PASS / COMPLETE /
 AUTHOR APPROVED. Metrics: **M4 PASS / COMPLETE / AUTHOR APPROVED**.
 M0: **PASS / COMPLETE / AUTHOR APPROVED** (2026-10-03).

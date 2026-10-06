@@ -9,7 +9,7 @@ from types import MappingProxyType
 from typing import Any
 
 from core.llm.context import ModelBudget
-from core.llm.contracts import ArtifactOwnership, Mode
+from core.llm.contracts import ArtifactOwnership, Intent, Mode
 from core.llm.rag import EmbeddingRecipe
 
 
@@ -40,6 +40,9 @@ class LlmQuestionInput:
     rag_requested: bool = False
     recipe: EmbeddingRecipe | None = None
     model_budget: ModelBudget | None = None
+    intent: Intent = Intent.QUESTION
+    user_owned: bool = False
+    model_windows: tuple[tuple[str, int], ...] = ()
 
 
 class LlmProviderPlanStatus(StrEnum):

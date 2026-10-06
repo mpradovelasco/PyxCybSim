@@ -53,6 +53,7 @@ class PreparedQuestion:
     evidence: RetrievalResult | None = None
     model_budget: ModelBudget | None = None
     bounded_evidence: BoundedEvidence | None = None
+    response_contract: str = ""
 
 
 @dataclass(frozen=True)
@@ -123,7 +124,7 @@ class AssistanceService:
         return replace(cfg, profile=profile), replace(request, profile=profile)
 
     def prepare(self, request: c.AssistanceRequest, *, family=None, context=(),
-                evidence=None, model_budget=None) -> PreparedQuestion:
+                evidence=None, model_budget=None, response_contract="") -> PreparedQuestion:
         try:
             context = tuple(context)
             if request.rag_requested != (evidence is not None):
@@ -146,6 +147,8 @@ class AssistanceService:
                     target=None if request.target is None else dict(handle=request.target.handle,
                         kind=request.target.kind.value, ownership=request.target.ownership.value,
                         source=request.target.source_handle))
+            if response_contract:
+                task_metadata["response_contract"] = response_contract
             bounded = None
             if request.rag_requested:
                 composition, bounded = bound_evidence(effective, evidence, model_budget=model_budget,
@@ -169,7 +172,8 @@ class AssistanceService:
                 digest(self._state_snapshot()), client.cache_plan(c.Operation.GENERATION, caching),
                 token_estimate=None if bounded is None else bounded.estimated_input_tokens,
                 diagnostics=tuple(diagnostics))
-            return PreparedQuestion(preview, composition, context, family, evidence, model_budget, bounded)
+            return PreparedQuestion(preview, composition, context, family, evidence, model_budget,
+                                    bounded, response_contract)
         except AssistanceError:
             raise
         except PromptError as exc:
@@ -218,7 +222,8 @@ class AssistanceService:
             if not c.authorization_policy(p, authorization).allowed:
                 raise AssistanceError("authorization_rejected")
             current = self.prepare(p.request, family=prepared.family, context=prepared.supplied_context,
-                                   evidence=prepared.evidence, model_budget=prepared.model_budget)
+                                   evidence=prepared.evidence, model_budget=prepared.model_budget,
+                                   response_contract=prepared.response_contract)
             if current != prepared:
                 raise AssistanceError("stale_preparation")
             cfg, _ = self._config(p.request)

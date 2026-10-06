@@ -7,10 +7,14 @@ Changing a source hash/section selection requires review and regeneration.
 """
 from __future__ import annotations
 
-VERSION = "l2-1"
-SOURCE_REVISION = "710bcd580cb93794e0705d5001d97353383e60ff"
+VERSION = "l5-1"
+SOURCE_REVISION = "f71e29cfaf6f75c363ed35e1f083ecbe2f135b20"
 # label: (authoring path, normalized source SHA256, complete section headings)
 SOURCES = {
+    "notebook_content": (".github/prompts/notebook-edit.prompt.md", "bd9b934017a3532c0aaa5f0e50da1c0a8ab3fbd92ebdeb419b46331e751e9ef1", (
+        "Notebook content policy", "Layer discipline")),
+    "notebook_edit": (".github/prompts/notebook-edit.prompt.md", "bd9b934017a3532c0aaa5f0e50da1c0a8ab3fbd92ebdeb419b46331e751e9ef1", (
+        "Editing policy",)),
     "project_contract": (".github/copilot-instructions.md", "6b8b52121cb2e21b905a07f6205c7407dda90e2c7a7ddec803562629f07311a1", (
         "Project style", "Python guidelines", "Scientific/modeling guidelines",
         "PyxCybSim architectural layer policy", "Declarative specification policy",
@@ -40,6 +44,7 @@ SOURCES = {
 # An absent model family is an error, not a guess from source text or filenames.
 FAMILIES = {
     "question": (),
+    "notebook": ("notebook_content",),
     "python": ("module_review_python",),
     "modelspec_linear": ("create_model_linear",),
     "modelspec_nonlinear": ("create_model_hybrid",),

@@ -179,6 +179,7 @@ def test_workbench_uses_installed_shared_bodies_outside_checkout(tmp_path, monke
 ])
 def test_create_new_destination_has_no_source_or_provider_side_effects(tmp_path, monkeypatch, suffix, family):
     import socket
+
     from core.llm.client import LLMClient
     from core.llm.state import StateStore
     calls = []
@@ -270,7 +271,10 @@ def test_path_selector_uses_same_explicit_family_and_ownership_contract():
         select_llm_prompt_paths_for_artifact("model.modelspec", prompt_family="python")
     with pytest.raises(PromptError, match="target_prompt_intent_mismatch"):
         select_llm_prompt_paths_for_artifact("new.ipynb", mode="create",
-            assistance_mode=c.Mode.ADVANCED, target_ownership=c.ArtifactOwnership.USER)
+            prompt_family="question", assistance_mode=c.Mode.ADVANCED, target_ownership=c.ArtifactOwnership.USER)
+    notebook = select_llm_prompt_paths_for_artifact("new.ipynb", mode="create",
+        assistance_mode=c.Mode.ADVANCED, target_ownership=c.ArtifactOwnership.USER)
+    assert [name for name, _ in notebook] == ["project_contract", "notebook_content"]
     selected = select_llm_prompt_paths_for_artifact("new.py", mode="create",
         assistance_mode=c.Mode.ADVANCED, target_ownership=c.ArtifactOwnership.USER)
     assert [name for name, _ in selected] == ["project_contract", "module_create_python"]

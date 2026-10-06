@@ -323,7 +323,7 @@ def test_source_policy_unchanged(tmp_path, kind, ownership, mode, allowed, famil
     (".experimentspec", c.ArtifactKind.EXPERIMENTSPEC, c.Intent.TECHNICAL_REVIEW, "review", "python", "target_prompt_family_mismatch"),
     (".ipynb", c.ArtifactKind.NOTEBOOK, c.Intent.CREATE, "create", "python", "target_prompt_family_mismatch"),
     (".ipynb", c.ArtifactKind.NOTEBOOK, c.Intent.REFINE, "modify", "python", "target_prompt_family_mismatch"),
-    (".ipynb", c.ArtifactKind.NOTEBOOK, c.Intent.CREATE, "create", None, "target_prompt_intent_mismatch"),
+    (".ipynb", c.ArtifactKind.NOTEBOOK, c.Intent.CREATE, "create", "question", "target_prompt_intent_mismatch"),
     (".ipynb", c.ArtifactKind.NOTEBOOK, c.Intent.REFINE, "modify", "question", "target_prompt_intent_mismatch"),
     (".modelspec", c.ArtifactKind.MODELSPEC, c.Intent.TECHNICAL_REVIEW, "review", None, "explicit_model_family_required"),
     (".ipynb", c.ArtifactKind.NOTEBOOK, c.Intent.EXPLAIN, "explain", "python", "target_prompt_family_mismatch"),

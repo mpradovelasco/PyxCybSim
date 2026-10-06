@@ -66,6 +66,18 @@
       "path": ".github/prompts/module-review-python.prompt.md",
       "source_hash": "efc252b09118596bc14995ef6cfb0889fee2c0dd3d029e9c58bfaa06babc8d8e"
     },
+    "notebook_content": {
+      "body": "## Notebook content policy\n\nWhen adding cells:\n\n- Add a concise markdown heading.\n- Explain the local purpose of the new section.\n- Keep code cells short and readable.\n- Use project-native APIs.\n- Use explicit units.\n- Use existing variables when they are still correct.\n- Prefer one figure per conceptual group.\n- Avoid large outputs.\n- Avoid hidden state dependencies.\n- Keep export paths explicit and reproducible.\n\nWhen updating markdown:\n\n- Keep it tied to actual notebook outputs.\n- Do not introduce conclusions unsupported by current results.\n- Mention assumptions explicitly.\n- Do not overstate validation.\n\nWhen adding plots:\n\n- Use `matplotlib`.\n- Use separate figures for conceptually distinct outputs.\n- Label axes with units when known.\n- Avoid overplotting unrelated quantities.\n\n## Layer discipline\n\nRespect PyxCybSim layer boundaries:\n\n```text\nmodel definition -> scenario/input construction -> execution -> datasets/export -> metrics -> interpretation\n```\n\nDo not move logic across layers without explicit justification.\n\nExamples:\n- Do not encode dose regimens inside structural model builders.\n- Do not change `K` or `B` to simulate a dose event that belongs to the scenario/input layer.\n- Do not compute metrics from the wrong realization when the notebook distinguishes core vs extended.\n- Do not replace an observable general `C A` with central concentration unless that assumption is explicit.\n",
+      "body_hash": "47a9f8fdcc62e7be3f9279100a115d200619e78b7cb3f8fa82afe2958036450e",
+      "path": ".github/prompts/notebook-edit.prompt.md",
+      "source_hash": "bd9b934017a3532c0aaa5f0e50da1c0a8ab3fbd92ebdeb419b46331e751e9ef1"
+    },
+    "notebook_edit": {
+      "body": "## Editing policy\n\n- Modify only the notebook unless the user explicitly allows additional files.\n- Use notebook-aware editing. Do not use generic text patches that may corrupt notebook JSON.\n- Keep changes localized.\n- Preserve existing variable names when practical.\n- Preserve execution order.\n- Avoid duplicated imports and duplicated helper functions.\n- Reuse established notebook patterns and project APIs.\n- If a similar notebook exists in the repository, inspect it and follow the established pattern rather than inventing a new one.\n- Remove temporary diagnostic scripts or cells unless intentionally retained and documented.\n- Do not silently alter scientific semantics to make the notebook pass.\n",
+      "body_hash": "739107620f83cf992efe8753aa45f593bea0da16150cbfc2a3aeb106273349b0",
+      "path": ".github/prompts/notebook-edit.prompt.md",
+      "source_hash": "bd9b934017a3532c0aaa5f0e50da1c0a8ab3fbd92ebdeb419b46331e751e9ef1"
+    },
     "overlay_results": {
       "body": "Overlay rules:\n- Do not change the scientific layer or computation layer already chosen.\n- Reuse existing outputs.\n- Prefer compact, technical, and comparison-oriented presentation.\n- Avoid decorative or verbose notebook content.\n",
       "body_hash": "c8c4fcba89aa3950d49542fbd7451b3a2d12f065534c5811fb619c0a8ccf4395",
@@ -79,6 +91,6 @@
       "source_hash": "6b8b52121cb2e21b905a07f6205c7407dda90e2c7a7ddec803562629f07311a1"
     }
   },
-  "source_revision": "710bcd580cb93794e0705d5001d97353383e60ff",
-  "version": "l2-1"
+  "source_revision": "f71e29cfaf6f75c363ed35e1f083ecbe2f135b20",
+  "version": "l5-1"
 }

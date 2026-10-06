@@ -77,8 +77,8 @@ def create_main_window(
             if not _confirm_close_all_documents(self):
                 event.ignore()
                 return
-            if getattr(self, "_llm_assist_dialog", None) is not None:
-                self._llm_assist_dialog.close()
+            if getattr(self, "_llm_assist_panel", None) is not None:
+                self._llm_assist_panel.shutdown()
             _save_window_layout(self)
             super().closeEvent(event)
 
@@ -159,7 +159,21 @@ def create_main_window(
     root_splitter.setStretchFactor(0, 0)
     root_splitter.setStretchFactor(1, 1)
     root_splitter.setStretchFactor(2, 0)
-    shell_layout.addWidget(root_splitter, 1)
+    assistant_splitter = QSplitter(Qt.Orientation.Horizontal)
+    assistant_splitter.setObjectName("workbench_assistant_splitter")
+    assistant_splitter.setChildrenCollapsible(False)
+    assistant_splitter.addWidget(root_splitter)
+    assistant_host = QWidget()
+    assistant_host.setObjectName("workbench_assistant_host")
+    assistant_host.setMinimumWidth(360)
+    assistant_host_layout = QVBoxLayout(assistant_host)
+    assistant_host_layout.setContentsMargins(0, 0, 0, 0)
+    assistant_splitter.addWidget(assistant_host)
+    assistant_splitter.setStretchFactor(0, 1)
+    assistant_splitter.setStretchFactor(1, 0)
+    assistant_host.hide()
+    window._assistant_host = assistant_host
+    shell_layout.addWidget(assistant_splitter, 1)
     window.setCentralWidget(shell)
 
     tools_dock = create_dock_widget(
@@ -241,46 +255,71 @@ def create_main_window(
     _connect_workspace_menu_actions(window=window, actions=actions)
     _connect_workspace_diagnostic_forwarding(window=window, lower_tabs=lower_tabs)
     _restore_window_layout(window)
+    _restore_assistant_layout(window)
     window.statusBar().showMessage(f"{active_settings.mode.value} mode")
     return window
 
 
 def _connect_llm_assistance(window: Any, mode_selector: Any, project_root) -> None:
     """Lazy explicit entry point; no CWD-derived LLM project or startup service."""
-    from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import QDialog, QVBoxLayout
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAction, QKeySequence, QShortcut
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSplitter
 
-    action = QAction("LLM Assist", window)
+    action = QAction("Assistant", window)
     action.setObjectName("action_llm_assist")
+    action.setCheckable(True)
     window.menuBar().addAction(action)
+    host = window._assistant_host
 
-    class AssistanceDialog(QDialog):
-        def done(self, result):
-            self.panel.execution.cancel()
-            super().done(result)
+    def current_artifact():
+        return window.property("selected_artifact_path") or window.property("active_artifact_path") or None
 
-        def closeEvent(self, event):  # noqa: N802
-            self.panel.execution.cancel()
-            super().closeEvent(event)
-
-    def open_assistance():
-        dialog = getattr(window, "_llm_assist_dialog", None)
-        if dialog is None:
+    def show_assistance(visible):
+        panel = getattr(window, "_llm_assist_panel", None)
+        if visible and panel is None:
             from .widgets.llm_assist import create_llm_assist_widget
-            dialog = AssistanceDialog(window)
-            dialog.setWindowTitle("LLM Assist — explicit provider execution")
-            dialog.resize(960, 760)
-            layout = QVBoxLayout(dialog)
-            dialog.panel = create_llm_assist_widget(
+            header = QHBoxLayout()
+            header.addWidget(QLabel("PyxCybSim Assistant"), 1)
+            hide = QPushButton("Hide")
+            hide.setObjectName("llm_hide_panel")
+            hide.clicked.connect(lambda: action.setChecked(False))
+            header.addWidget(hide)
+            host.layout().addLayout(header)
+            panel = create_llm_assist_widget(
                 project_root=None if project_root is None else Path(project_root).resolve(),
-                mode=mode_selector.currentText(), parent=dialog)
-            layout.addWidget(dialog.panel)
-            mode_selector.currentTextChanged.connect(dialog.panel.set_mode)
-            window._llm_assist_dialog = dialog
-        dialog.show()
-        dialog.raise_()
+                mode=mode_selector.currentText(), parent=host, current_artifact=current_artifact)
+            host.layout().addWidget(panel, 1)
+            mode_selector.currentTextChanged.connect(panel.set_mode)
+            window._llm_assist_panel = panel
+        if not visible and panel is not None:
+            panel.shutdown()
+        host.setVisible(visible)
+        if visible:
+            splitter = window.findChild(QSplitter, "workbench_assistant_splitter")
+            if splitter.sizes()[1] < 360:
+                splitter.setSizes([max(870, window.width() - 440), 440])
+        action.blockSignals(True)
+        action.setChecked(visible)
+        action.blockSignals(False)
 
-    action.triggered.connect(open_assistance)
+    escape = QShortcut(QKeySequence("Escape"), host)
+    escape.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+    escape.activated.connect(lambda: action.setChecked(False))
+    action.toggled.connect(show_assistance)
+    window._toggle_assistant = show_assistance
+
+
+def _restore_assistant_layout(window):
+    """Only splitter geometry/visibility persists; no LLM settings or history."""
+    from PySide6.QtWidgets import QSplitter
+    settings = _layout_settings()
+    splitter = window.findChild(QSplitter, "workbench_assistant_splitter")
+    state = settings.value("main_window/workbench_assistant_splitter")
+    if state is not None:
+        splitter.restoreState(state)
+        _ensure_splitter_sane(splitter, [1000, 440])
+    window._toggle_assistant(settings.value("main_window/assistant_visible", False, type=bool))
 
 
 def _create_tools_placeholder() -> Any:
@@ -1445,6 +1484,7 @@ def _connect_project_tree_selection(
 
     def show_non_artifact_status(item: Any) -> None:
         apply_non_artifact_action_policy(item)
+        window.setProperty("selected_artifact_path", "")
         window.setProperty("active_workspace_target", "")
         window.setProperty("active_artifact_kind", "")
         window.setProperty("active_artifact_path", "")
@@ -3115,6 +3155,7 @@ def _save_window_layout(window: Any) -> None:
     settings.setValue("main_window/layout_version", _LAYOUT_VERSION)
     settings.setValue("main_window/geometry", window.saveGeometry())
     for object_name in (
+        "workbench_assistant_splitter",
         "workbench_root_splitter",
         "center_workspace_splitter",
         "experiment_model_splitter",
@@ -3123,6 +3164,7 @@ def _save_window_layout(window: Any) -> None:
         splitter = window.findChild(QSplitter, object_name)
         if splitter is not None and hasattr(splitter, "saveState"):
             settings.setValue(f"main_window/{object_name}", splitter.saveState())
+    settings.setValue("main_window/assistant_visible", not window._assistant_host.isHidden())
     tree = window.findChild(QTreeView, "project_tree")
     if tree is not None:
         settings.setValue("main_window/project_tree_header", tree.header().saveState())

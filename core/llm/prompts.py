@@ -1,13 +1,13 @@
 """Installed, verified prompt selection and pure deterministic composition."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 import hashlib
-from importlib.resources import files
 import json
+from dataclasses import dataclass
+from importlib.resources import files
 
 from . import contracts as c
-from .prompt_manifest import FAMILIES, FLOW_SOURCES, SOURCES, VERSION, SOURCE_REVISION
+from .prompt_manifest import FAMILIES, FLOW_SOURCES, SOURCE_REVISION, SOURCES, VERSION
 
 
 def text_hash(text: str) -> str:
@@ -25,13 +25,13 @@ class PromptSelection:
 
 
 # Reviewed artifact families, in default-selection order. Model recipes always
-# require an explicit choice. Notebook-only work cannot use module prompts;
-# L2 permits only generic read-only questions/reviews about supplied notebook text.
+# require an explicit choice. Notebook-only work uses notebook policy, never
+# module prompts; the generic question family remains a read-only L4 option.
 _ARTIFACT_FAMILIES = {
     c.ArtifactKind.MODELSPEC: ("modelspec_linear", "modelspec_nonlinear"),
     c.ArtifactKind.EXPERIMENTSPEC: ("experimentspec", "experimentspec_baseline"),
     c.ArtifactKind.PYTHON: ("python",),
-    c.ArtifactKind.NOTEBOOK: ("question",),
+    c.ArtifactKind.NOTEBOOK: ("question", "notebook"),
     c.ArtifactKind.DATASET: ("dataset",),
 }
 
@@ -50,12 +50,15 @@ def validate_prompt_compatibility(request: c.AssistanceRequest, *,
         if target is not None and target.kind is c.ArtifactKind.MODELSPEC:
             raise PromptError("explicit_model_family_required")
         family = permitted[0] if permitted else "question"
+        if (target is not None and target.kind is c.ArtifactKind.NOTEBOOK
+                and request.intent in {c.Intent.CREATE, c.Intent.REFINE}):
+            family = "notebook"
     if family not in FAMILIES:
         raise PromptError("explicit_supported_prompt_family_required")
     if permitted is not None and family not in permitted:
         raise PromptError("target_prompt_family_mismatch")
     if (target is not None and target.kind is c.ArtifactKind.NOTEBOOK
-            and request.intent in {c.Intent.CREATE, c.Intent.REFINE}):
+            and request.intent in {c.Intent.CREATE, c.Intent.REFINE} and family != "notebook"):
         raise PromptError("target_prompt_intent_mismatch")
     return PromptSelection(family, c.request_policy(request).diagnostics)
 
@@ -110,6 +113,8 @@ class PromptCatalog:
         if family == "python":
             labels = ({c.Intent.CREATE: "module_create_python", c.Intent.REFINE: "module_extend_python"}
                       .get(intent, "module_review_python"),)
+        if family == "notebook" and intent is c.Intent.REFINE:
+            labels = (*labels, "notebook_edit")
         return tuple(PromptResource(label=label, **entries[label]) for label in ("project_contract", *labels))
 
 
@@ -163,9 +168,12 @@ class Composition:
     prompt_hashes: tuple[str, ...]
 
 
+_DEFAULT_CONTEXT_BUDGET = ContextBudget()
+
+
 def compose(*, question: str, persona: c.Persona, custom_system: str,
             prompts: tuple[PromptResource, ...], context: tuple[SuppliedContext, ...] = (),
-            budget: ContextBudget = ContextBudget(), task_metadata=None) -> Composition:
+            budget: ContextBudget = _DEFAULT_CONTEXT_BUDGET, task_metadata=None) -> Composition:
     """Keep complete reviewed bodies; reject excess input instead of truncating it."""
     if (len(context) > budget.max_items or len({x.handle for x in context}) != len(context)
             or any(not x.handle or len(x.text) > budget.max_item_chars for x in context)

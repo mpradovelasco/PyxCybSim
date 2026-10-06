@@ -71,6 +71,8 @@ def qt(monkeypatch, tmp_path):
     from gui.pyxcybsim_workbench.app import create_application
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)
     QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path / "qt"))
+    monkeypatch.setattr("gui.pyxcybsim_workbench.main_window._layout_settings",
+        lambda: QSettings(str(tmp_path / "layout.ini"), QSettings.Format.IniFormat))
     return create_application(["l4-test"])
 
 
@@ -577,7 +579,7 @@ def test_main_window_lazy_entry_mode_and_close(qt, tmp_path, monkeypatch):
     assert not factories and not calls
     window.findChild(QAction, "action_llm_assist").trigger()
     assert factories == [None]  # never the Workbench's ambient CWD
-    panel = window._llm_assist_dialog.panel
+    panel = window._llm_assist_panel
     ui = panel.execution
     ui.question.setPlainText("Q")
     preview(qt, ui)
@@ -588,7 +590,7 @@ def test_main_window_lazy_entry_mode_and_close(qt, tmp_path, monkeypatch):
     assert ui.prepared is None and not calls
 
 
-@pytest.mark.parametrize("ending", ["window", "escape"])
+@pytest.mark.parametrize("ending", ["window", "hide"])
 def test_main_window_closure_cancels_blocked_transport(qt, tmp_path, monkeypatch, ending):
     monkeypatch.chdir(tmp_path)
     entered, release = threading.Event(), threading.Event()
@@ -601,15 +603,12 @@ def test_main_window_closure_cancels_blocked_transport(qt, tmp_path, monkeypatch
     adapter, _ = setup(tmp_path, factory=lambda r: Blocking(r, calls))
     monkeypatch.setattr("gui.pyxcybsim_workbench.services.llm_assist_service.create_assistance_service",
                         lambda root: adapter.service)
-    from PySide6.QtCore import Qt
     from PySide6.QtGui import QAction
-    from PySide6.QtTest import QTest
 
     from gui.pyxcybsim_workbench.main_window import create_main_window
     window = create_main_window(project_root=adapter.project)
     window.findChild(QAction, "action_llm_assist").trigger()
-    dialog = window._llm_assist_dialog
-    ui = dialog.panel.execution
+    ui = window._llm_assist_panel.execution
     ui.question.setPlainText("Q")
     preview(qt, ui)
     ui.send_button.click()
@@ -619,7 +618,7 @@ def test_main_window_closure_cancels_blocked_transport(qt, tmp_path, monkeypatch
         if ending == "window":
             window.close()
         else:
-            QTest.keyClick(dialog, Qt.Key.Key_Escape)
+            window.findChild(QAction, "action_llm_assist").trigger()
         assert time.monotonic() - start < 1
         assert ui.prepared is None and not ui.property("execution_active")
         release.set()

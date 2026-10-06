@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import stat
 from dataclasses import asdict, dataclass
+from enum import StrEnum
 from pathlib import Path
 from uuid import uuid4
 
@@ -13,6 +15,7 @@ from core.llm.assistance import (
     AssistanceService,
     PreparedQuestion,
 )
+from core.llm.context import ModelBudget
 from core.llm.prompts import (
     PRODUCT_POLICY,
     ContextBudget,
@@ -20,10 +23,12 @@ from core.llm.prompts import (
     PromptError,
     SuppliedContext,
     compose,
+    text_hash,
     validate_prompt_compatibility,
 )
 from core.llm.rag import PreparedEmbedding, SourceSelection, collect, retrieve
 from core.llm.state import StateLocations, StateStore
+from core.llm.workflows import PreparedWorkflow, WorkflowOutcome, WorkflowService, check_workflow
 
 from ..viewmodels.llm_assist import (
     LlmAssistMode,
@@ -201,6 +206,7 @@ class WorkbenchPreparation:
     source_context: tuple[SuppliedContext, ...]
     target: c.ArtifactTarget | None
     selection_scopes: tuple[tuple[str, str], ...]
+    workflow: PreparedWorkflow | None = None
 
     @property
     def preview(self):
@@ -235,6 +241,23 @@ class WorkbenchAssistance:
                      ".csv": c.ArtifactKind.DATASET, ".tsv": c.ArtifactKind.DATASET}
             if path.suffix.lower() not in kinds:
                 raise AssistanceError("unsupported_selected_artifact")
+            kind = kinds[path.suffix.lower()]
+            if inputs.intent is c.Intent.CREATE:
+                try:
+                    path.lstat()
+                except FileNotFoundError:
+                    if not path.parent.is_dir():
+                        raise AssistanceError("create_destination_parent_required") from None
+                    owner = (c.ArtifactOwnership.DECLARATIVE if kind in {
+                        c.ArtifactKind.MODELSPEC, c.ArtifactKind.EXPERIMENTSPEC} else
+                        c.ArtifactOwnership.USER if inputs.user_owned else c.ArtifactOwnership.UNKNOWN)
+                    target = c.ArtifactTarget(str(path), kind, owner)
+                    if inputs.context_text:
+                        context.append(SuppliedContext("explicit_context", inputs.context_text))
+                    return target, tuple(context)
+                except OSError:
+                    raise AssistanceError("create_destination_unreadable") from None
+                raise AssistanceError("create_requires_new_destination")
             try:
                 with path.open(encoding="utf-8") as stream:
                     text = stream.read(self.service.budget.max_item_chars + 1)
@@ -245,12 +268,12 @@ class WorkbenchAssistance:
                 raise AssistanceError("selected_artifact_unavailable_or_unreadable") from None
             if len(text) > self.service.budget.max_item_chars:
                 raise AssistanceError("selected_artifact_exceeds_context_budget")
-            kind = kinds[path.suffix.lower()]
             owner = (c.ArtifactOwnership.GENERATED if status.status in {
                 SourceStatus.GENERATED, SourceStatus.STALE_GENERATED} else
                 c.ArtifactOwnership.DECLARATIVE if kind in {
                     c.ArtifactKind.MODELSPEC, c.ArtifactKind.EXPERIMENTSPEC} else
-                c.ArtifactOwnership.USER if status.is_editable_source else c.ArtifactOwnership.UNKNOWN)
+                c.ArtifactOwnership.USER if status.is_editable_source or (
+                    inputs.user_owned and status.status is SourceStatus.UNKNOWN) else c.ArtifactOwnership.UNKNOWN)
             target = c.ArtifactTarget(str(path), kind, owner,
                 None if status.source_path is None else str(status.source_path))
             context.append(SuppliedContext("selected_artifact", text, str(path)))
@@ -263,16 +286,44 @@ class WorkbenchAssistance:
         if not inputs.rag_requested and inputs.evidence_paths:
             raise AssistanceError("evidence_requires_explicit_rag")
         request = self.service.request(inputs.question, request_id=request_id,
-            profile_id=inputs.profile_id, persona_id=inputs.persona_id, mode=inputs.mode,
+            profile_id=inputs.profile_id, persona_id=inputs.persona_id, mode=inputs.mode, intent=inputs.intent,
             custom_system=inputs.custom_system, target=target,
             context_handles=tuple(x.handle for x in context),
             max_output_tokens=inputs.max_output_tokens, rag_requested=inputs.rag_requested)
         return request, target, context
 
+    def _prepare_generation(self, request, context, inputs, *, evidence=None):
+        budget = inputs.model_budget
+        if inputs.rag_requested and budget is None:
+            windows = dict(inputs.model_windows)
+            models = tuple(dict.fromkeys(r.model for r in (
+                request.profile.generation, *request.profile.fallback_routes)
+                if r is not None and r.operation is c.Operation.GENERATION))
+            if not models or any(m.requested not in windows for m in models):
+                raise AssistanceError("explicit_generation_model_windows_required")
+            budgets = tuple(ModelBudget(m, windows[m.requested]) for m in models)
+            budget = ModelBudget(budgets[0].model, budgets[0].context_window,
+                                 fallback_budgets=budgets[1:])
+        if inputs.intent is c.Intent.QUESTION:
+            return self.service.prepare(request, family=inputs.family, context=context,
+                evidence=evidence, model_budget=budget), None
+        source = next((item.text for item in context if item.handle == "selected_artifact"), None)
+        explicit = tuple(item for item in context if item.handle != "selected_artifact")
+        workflow = WorkflowService(self.service).prepare(request, source=source, context=explicit,
+            family=inputs.family, evidence=evidence, model_budget=budget)
+        return workflow.shared, workflow
+
     def prepare(self, inputs: LlmQuestionInput, *, previous=None, outcome=None):
         """No provider calls. Invoke off-thread for selected evidence extraction."""
         request_id = uuid4().hex if previous is None else previous.preview.request.request_id
         request, target, context = self._request(inputs, request_id)
+        workflow = None
+        if inputs.intent is not c.Intent.QUESTION:
+            if target is not None and target.ownership is c.ArtifactOwnership.GENERATED:
+                raise AssistanceError("generated_artifact_redirect_to_source: "
+                    + (target.source_handle or "authoritative declaration required"))
+            check_workflow(request, next((x.text for x in context if x.handle == "selected_artifact"), None),
+                           family=inputs.family)
         if previous is not None:
             if inputs != previous.inputs:
                 raise AssistanceError("request_changed_prepare_again")
@@ -280,7 +331,7 @@ class WorkbenchAssistance:
             if outcome is None or outcome.status is not c.CompletionStatus.COMPLETED:
                 raise AssistanceError("evidence_stage_not_completed")
         if not inputs.rag_requested:
-            shared = self.service.prepare(request, family=inputs.family, context=context)
+            shared, workflow = self._prepare_generation(request, context, inputs)
         elif previous is None:
             if self.project is None:
                 raise AssistanceError("explicit_project_required_for_rag")
@@ -300,8 +351,7 @@ class WorkbenchAssistance:
             if outcome.query is None or previous.shared.index is None:
                 raise AssistanceError("evidence_query_missing")
             evidence = retrieve(previous.shared.index, outcome.query)
-            shared = self.service.prepare(request, family=inputs.family, context=context,
-                evidence=evidence, model_budget=inputs.model_budget)
+            shared, workflow = self._prepare_generation(request, context, inputs, evidence=evidence)
         else:
             raise AssistanceError("generation_requires_new_preparation")
         state = self.service.state
@@ -313,7 +363,7 @@ class WorkbenchAssistance:
             user=user["defaults"].get("persona"), shipped=DEFAULT_PERSONA.persona_id,
             project_selected=project is not None).scope
         return WorkbenchPreparation(inputs, shared, context, target,
-            (("profile", profile_scope.value), ("persona", persona_scope.value)))
+            (("profile", profile_scope.value), ("persona", persona_scope.value)), workflow)
 
     def ensure_source_current(self, prepared):
         """Read only the reviewed source snapshot; no prompt/provider/cache work."""
@@ -327,8 +377,10 @@ class WorkbenchAssistance:
         request, _, context = self._request(prepared.inputs, prepared.preview.request.request_id)
         shared = prepared.shared
         if isinstance(shared, PreparedQuestion):
-            current = self.service.prepare(request, family=shared.family, context=context,
-                evidence=shared.evidence, model_budget=shared.model_budget)
+            current, workflow = self._prepare_generation(request, context, prepared.inputs,
+                                                         evidence=shared.evidence)
+            if workflow != prepared.workflow:
+                raise AssistanceError("stale_workflow_preparation")
         elif shared.index is None:
             current = self.service.prepare_index(request, shared.corpus, recipe=shared.recipe,
                 persist_index_metadata=shared.persist_index_metadata)
@@ -340,7 +392,9 @@ class WorkbenchAssistance:
     def execute(self, prepared, authorization, *, cancellation):
         self.ensure_current(prepared)
         if prepared.preview.action is c.Action.SEND:
-            outcome = self.service.execute(prepared.shared, authorization, cancellation=cancellation,
+            executor = self.service if prepared.workflow is None else WorkflowService(self.service)
+            outcome = executor.execute(prepared.shared if prepared.workflow is None else prepared.workflow,
+                authorization, cancellation=cancellation,
                 consistency_check=(None if prepared.inputs.target_path is None else
                                    lambda: self.ensure_source_current(prepared)))
             if outcome.result.status is not c.CompletionStatus.COMPLETED:
@@ -352,6 +406,29 @@ class WorkbenchAssistance:
         # Disk changes during execution cannot become a current UI result.
         self.ensure_current(prepared)
         return outcome
+
+    def preview_summary(self, prepared):
+        p = prepared.preview
+        request = p.request
+        lines = [f"{p.action.value.upper()} · {request.intent.value.replace('_', ' ')}",
+            "Target: " + ("none — direct question" if request.target is None else request.target.handle),
+            f"Profile: {request.profile.profile_id} · Persona: {request.persona.display_name}",
+            f"Mode: {request.mode.value}",
+            *[f"Route: {r.provider.adapter} / {r.model.requested} / {r.runtime.locality.value} / {r.runtime.endpoint}"
+              for r in p.routes],
+            "Remote egress: " + ("YES — confirmation required" if any(
+                r.runtime.locality is c.Locality.REMOTE for r in p.routes) else "no"),
+            "Context: " + (", ".join(x.locator for x in p.context.items) or "none"),
+            "RAG: " + ("explicit staged evidence" if request.rag_requested else "disabled"),
+            "Cache: " + ("opt-in plaintext with shared TTL/quota" if json.loads(p.serialized_messages)["cache"] else "disabled"),
+            "Session: memory only; prior turns are not sent. Provider retention is external policy.",
+            "Omissions: " + ("; ".join(p.context.omissions) or "none reported"),
+            "Diagnostics: " + ("; ".join(p.diagnostics) or "none"),
+            "Candidate is not applied. Static checks do not establish scientific validity.",
+            "Preview identity: " + p.preview_hash]
+        if request.target and request.target.source_handle:
+            lines.append("Authoritative source: " + request.target.source_handle)
+        return "\n".join(lines)
 
     def preview_text(self, prepared):
         p, cfg = prepared.preview, self.service.config
@@ -381,8 +458,93 @@ class WorkbenchAssistance:
 
 def format_assistance_outcome(outcome):
     """Plain text only, including untrusted provider answers and citation locators."""
+    if isinstance(outcome, WorkflowOutcome):
+        sections = workflow_sections(outcome)
+        return "\n\n".join(title + "\n" + text for title, text in sections)
     data = asdict(outcome)
     answer = data.get("result", {}).pop("answer", "")
     return ("ANSWER (reviewable text)\n" + answer + "\n\nSTATUS / PROVENANCE\n"
             + json.dumps(data, ensure_ascii=False, indent=2)) + (
         "\nUnknown usage/cost remains null. No scientific or deterministic validation granted.")
+
+
+class SourceFreshness(StrEnum):
+    CURRENT = "CURRENT"
+    STALE_SOURCE_CHANGED = "STALE — SOURCE CHANGED"
+    STALE_SOURCE_MISSING = "STALE — SOURCE MISSING"
+    STALE_SOURCE_UNREADABLE = "STALE — SOURCE UNREADABLE"
+    STALE_DESTINATION_NOW_EXISTS = "STALE — DESTINATION NOW EXISTS"
+    STALE_DESTINATION_UNAVAILABLE = "STALE — DESTINATION UNAVAILABLE"
+
+
+def workflow_source_freshness(outcome: WorkflowOutcome) -> SourceFreshness:
+    """Observe one retained snapshot, without changing its historical evidence.
+
+    Match the preparation's UTF-8/universal-newline text identity. Read at most
+    snapshot length + 1 characters; CREATE only inspects destination existence.
+    This is presentation freshness, never execution authorization or validation.
+    """
+    path = Path(outcome.target.handle)
+    if outcome.intent is c.Intent.CREATE:
+        try:
+            path.lstat()  # Includes dangling links; never read an appeared destination.
+        except FileNotFoundError:
+            try:
+                return (SourceFreshness.CURRENT if path.parent.is_dir() else
+                        SourceFreshness.STALE_DESTINATION_UNAVAILABLE)
+            except OSError:
+                return SourceFreshness.STALE_DESTINATION_UNAVAILABLE
+        except OSError:
+            return SourceFreshness.STALE_DESTINATION_UNAVAILABLE
+        return SourceFreshness.STALE_DESTINATION_NOW_EXISTS
+    try:
+        if not stat.S_ISREG(path.stat().st_mode) or outcome.original_source is None:
+            return SourceFreshness.STALE_SOURCE_UNREADABLE
+        with path.open(encoding="utf-8") as stream:
+            current = stream.read(len(outcome.original_source) + 1)
+    except FileNotFoundError:
+        return SourceFreshness.STALE_SOURCE_MISSING
+    except (OSError, UnicodeError, ValueError):
+        return SourceFreshness.STALE_SOURCE_UNREADABLE
+    return (SourceFreshness.CURRENT if text_hash(current) == outcome.source_hash else
+            SourceFreshness.STALE_SOURCE_CHANGED)
+
+
+def workflow_freshness_text(outcome: WorkflowOutcome, freshness: SourceFreshness) -> str:
+    snapshot = outcome.source_hash or "absent destination (CREATE)"
+    lines = ["SOURCE COMPARISON: " + freshness.value,
+             "Original snapshot: " + snapshot]
+    if freshness is SourceFreshness.CURRENT:
+        lines.append("Matches the recorded source/destination at the last check.")
+    else:
+        lines.append("Original diff and source-relative findings are historical, not a current comparison. "
+                     "Prepare a new workflow, review its preview and authorize it separately.")
+    lines.append("Candidate content and its hash-bound validation remain unchanged; "
+                 "scientific findings remain unvalidated.")
+    return "\n".join(lines)
+
+
+def workflow_sections(outcome):
+    """Plain text sections; no provider HTML, links, notebook output rendering or actions."""
+    result = outcome.result
+    sections = [("Unvalidated model interpretation", result.answer)]
+    for title, kinds in (("Technical findings (unvalidated)", {c.FindingKind.TECHNICAL}),
+                         ("Scientific / assumption findings (unvalidated)", {c.FindingKind.SCIENTIFIC, c.FindingKind.ASSUMPTION}),
+                         ("Scientific questions", {c.FindingKind.QUESTION})):
+        sections.append((title, "\n".join(x.text for x in result.findings if x.kind in kinds) or "None reported."))
+    sections.append(("Unsupported claims", "\n".join(outcome.unsupported_claims)
+        or "None identified by provider; all scientific interpretation remains unvalidated."))
+    if result.candidate is not None:
+        sections.extend((("Candidate — NOT APPLIED", result.candidate.text),
+                         ("Diff — original to candidate", outcome.diff or "No source changes.")))
+    sections.append(("Deterministic validation", "\n".join(
+        f"{v.kind.value}: {v.status.value} · {v.api}\nHash: {v.candidate_hash}\n" + "; ".join(v.diagnostics)
+        for v in outcome.validation) or "Not run: report has no candidate."))
+    sections.append(("Provenance / diagnostics", json.dumps(dict(
+        request_id=result.request_id, intent=outcome.intent, target=asdict(outcome.target),
+        source_hash=outcome.source_hash, candidate_hash=outcome.candidate_hash,
+        preview_hash=result.preview_hash, status=result.status, citations=[asdict(x) for x in result.citations],
+        provenance=asdict(result.provenance), usage=asdict(result.usage),
+        cached=outcome.assistance.cached, diagnostics=(*outcome.assistance.diagnostics, *outcome.diagnostics)),
+        ensure_ascii=False, indent=2)))
+    return tuple(sections)

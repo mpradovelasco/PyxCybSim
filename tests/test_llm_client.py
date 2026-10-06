@@ -24,6 +24,57 @@ REAL_MAKE_PROVIDER = LLMClient._make_provider
 pytestmark = pytest.mark.sandbox
 
 
+def test_r1_consistency_callback_is_not_transport_polling(tmp_path, monkeypatch):
+    entered, release, polled = threading.Event(), threading.Event(), threading.Event()
+    checks, outcomes, errors = [], [], []
+    class Blocked(Fake):
+        def generate(self, **kwargs):
+            entered.set()
+            assert release.wait(5)
+            return super().generate(**kwargs)
+    client = LLMClient(cfg(tmp_path, use_cache=False), provider=Blocked())
+    original_guard = client._guard
+    polls = []
+    def guard(*args):
+        if entered.is_set() and not release.is_set():
+            polls.append(1)
+            if len(polls) >= 10:
+                polled.set()
+        return original_guard(*args)
+    monkeypatch.setattr(client, "_guard", guard)
+    def run():
+        try:
+            outcomes.append(client.ask("question", consistency_check=lambda: checks.append(1)))
+        except BaseException as exc:
+            errors.append(exc)
+    worker = threading.Thread(target=run)
+    worker.start()
+    try:
+        assert entered.wait(5)
+        before = len(checks)
+        assert polled.wait(5)
+        assert len(checks) == before
+    finally:
+        release.set()
+        worker.join(5)
+    assert not worker.is_alive() and not errors
+    assert outcomes[0].text == "answer" and len(checks) > before
+
+
+def test_r1_consistency_failure_is_terminal_sanitized_and_zero_attempt_float(tmp_path):
+    fake = Fake()
+    client = LLMClient(cfg(tmp_path, use_cache=False, max_retries=3), provider=fake)
+    def inconsistent():
+        raise ValueError("private source location and secret fixture")
+    with pytest.raises(LLMExecutionError, match="^execution_consistency_failed$") as caught:
+        client.ask("question", consistency_check=inconsistent)
+    assert not fake.calls
+    assert caught.value.meta["attempt_count"] == 0
+    assert caught.value.meta["attempt_seconds"] == 0.0
+    assert type(caught.value.meta["attempt_seconds"]) is float
+    assert "private" not in repr(caught.value.meta)
+
+
 @pytest.fixture(autouse=True)
 def no_hidden_io(monkeypatch):
     def denied(*a, **k):

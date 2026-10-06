@@ -1,86 +1,652 @@
+"""Explicit, bounded evidence ingestion and authorized L1 embedding stages.
+
+No directory discovery, source execution, implicit provider calls or independent
+configuration store. Hashes detect drift, not malicious replacement of code.
+"""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import ast
+import hashlib
+import json
+import math
+import re
+import time
+from dataclasses import dataclass, replace
+from itertools import pairwise
 from pathlib import Path
-from typing import Iterable
 
-import numpy as np
+from . import contracts as c
+from .cache import CacheRecord, DiskCache
+from .client import CancellationToken, LLMClient, LLMExecutionError, serialized_payload
+from .profiles import digest, reject_secrets
+from .providers.base import validate_vectors
 
-from .client import LLMClient
+EXTRACTOR = "utf8-structural-v2"
+CHUNKER = "whole-spans-context-v2"
+MAX_SOURCE_BYTES = 512_000
+MAX_COLLECTION_BYTES = 2_000_000
+MAX_EMBEDDING_ITEMS = 128
+MAX_CHUNKS = 2048
 
 
-@dataclass(frozen=True)
-class Chunk:
-    source: str
+class EvidenceError(ValueError):
+    """Safe diagnostic code; source/vendor/OS messages are not exposed."""
+
+
+@dataclass(frozen=True, slots=True)
+class SourceSelection(c._Value):
+    project: str
+    collection: str
+    root: str
+    logical_path: str
+    approved_document: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SourceIdentity(c._Value):
+    selection: SourceSelection
+    source_id: str
+    resolved_location: str
+    raw_hash: str
+    normalized_hash: str
+    format: str
+    extractor: str
+    losses: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ExtractedSpan(c._Value):
+    source: SourceIdentity
+    start_line: int
+    end_line: int
+    kind: str
+    section: str
     text: str
-    vector: np.ndarray  # shape (d,)
 
 
-@dataclass
-class RAGIndex:
-    chunks: list[Chunk]
-
-    def topk(self, query_vec: np.ndarray, k: int = 5) -> list[Chunk]:
-        q = query_vec.astype(np.float64)
-        qn = np.linalg.norm(q) + 1e-12
-
-        sims = np.empty(len(self.chunks), dtype=np.float64)
-        for i, ch in enumerate(self.chunks):
-            v = ch.vector.astype(np.float64)
-            sims[i] = (v @ q) / ((np.linalg.norm(v) + 1e-12) * qn)
-
-        idx = np.argsort(-sims)[:k]
-        return [self.chunks[int(i)] for i in idx]
+@dataclass(frozen=True, slots=True)
+class Omission(c._Value):
+    source_id: str
+    start_line: int
+    end_line: int
+    reason: str
 
 
-def _load_text_file(p: Path, *, max_chars: int) -> str:
-    # Read as UTF-8 and ignore errors to avoid binary/encoding issues.
-    s = p.read_text(encoding="utf-8", errors="ignore")
-    # Hard cap to avoid oversized embedding inputs.
-    return s if len(s) <= max_chars else s[:max_chars]
+@dataclass(frozen=True, slots=True)
+class Chunk(c._Value):
+    spans: tuple[ExtractedSpan, ...]
+    chunker: str
+    policy_hash: str
+
+    @property
+    def text(self):
+        return "".join(s.text for s in self.spans)
+
+    @property
+    def source(self):
+        return self.spans[0].source
+
+    @property
+    def content_hash(self):
+        return _sha(self.text.encode("utf-8"))
+
+    @property
+    def chunk_id(self):
+        return c.contract_hash(self)
+
+    @property
+    def locator(self):
+        return f"{self.source.selection.logical_path}:L{self.spans[0].start_line}-L{self.spans[-1].end_line}"
+
+    @property
+    def separated_context(self):
+        """Bounded ranges of preceding source text absent from this chunk.
+
+        Conservatively retain source-order relationships, not inferred meaning.
+        One prefix plus gaps between spans avoids copying unselected evidence.
+        """
+        ranges, cursor = [], 1
+        for span in self.spans:
+            if cursor < span.start_line:
+                ranges.append((cursor, span.start_line - 1))
+            cursor = span.end_line + 1
+        return tuple(ranges)
 
 
-def build_rag_index_from_paths(
-    llm: LLMClient,
-    paths: Iterable[Path],
-    *,
-    max_chars_per_file: int = 30_000,
-    batch_size: int = 8,
-) -> RAGIndex:
-    """
-    Build a simple RAG index by embedding each file's (truncated) text.
+@dataclass(frozen=True, slots=True)
+class ChunkPolicy(c._Value):
+    max_chars: int = 4000
+    overlap_chars: int = 256
 
-    Defensive behavior:
-    - Filters to existing regular files.
-    - Reads with UTF-8 errors ignored.
-    - Strips NUL bytes (\x00) and whitespace.
-    - Skips empty texts.
-    - Embeds in small batches to avoid request-size constraints.
-    """
-    paths = [p for p in paths if p.exists() and p.is_file()]
+    def __post_init__(self):
+        super(ChunkPolicy, self).__post_init__()
+        if not 64 <= self.max_chars <= 12_000 or not 0 <= self.overlap_chars < self.max_chars:
+            raise EvidenceError("invalid_chunk_budget")
 
-    pairs: list[tuple[str, str]] = []
-    for p in paths:
-        t = _load_text_file(p, max_chars=max_chars_per_file)
-        t = t.replace("\x00", "").strip()
-        if not t:
+
+@dataclass(frozen=True, slots=True)
+class Corpus(c._Value):
+    sources: tuple[SourceIdentity, ...]
+    chunks: tuple[Chunk, ...]
+    omissions: tuple[Omission, ...]
+    policy: ChunkPolicy
+
+    @property
+    def identity(self):
+        return c.contract_hash(self)
+
+
+_DEFAULT_CHUNK_POLICY = ChunkPolicy()
+
+
+def _sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _read(selection):
+    try:
+        if not selection.project.strip() or not selection.collection.strip():
+            raise EvidenceError("explicit_project_collection_required")
+        root, relative = Path(selection.root), Path(selection.logical_path)
+        if (not root.is_absolute() or not Path(selection.project).is_absolute()
+                or relative.is_absolute() or not relative.parts or ".." in relative.parts):
+            raise EvidenceError("explicit_source_scope_required")
+        root = root.resolve(strict=True)
+        path = (root / relative).resolve(strict=True)
+        if not root.is_dir() or not path.is_relative_to(root) or not path.is_file():
+            raise EvidenceError("source_scope_escape_or_not_file")
+        suffix = path.suffix.lower()
+        if (suffix not in {".md", ".tex", ".py", ".modelspec", ".experimentspec"}
+                and (suffix not in {".txt", ".json", ".csv", ".tsv"} or not selection.approved_document)):
+            raise EvidenceError("unsupported_extraction_format_no_pdf_ocr")
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_SOURCE_BYTES + 1)
+        if len(raw) > MAX_SOURCE_BYTES:
+            raise EvidenceError("source_size_limit")
+        text = raw.decode("utf-8-sig")
+        if any(ord(ch) < 32 and ch not in "\r\n\t" for ch in text):
+            raise EvidenceError("binary_or_control_content_unsupported")
+        losses = []
+        if raw.startswith(b"\xef\xbb\xbf"):
+            losses.append("utf8_bom_removed")
+        if "\r" in text:
+            losses.append("line_endings_normalized")
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+        if not text.strip():
+            raise EvidenceError("empty_source")
+        reject_secrets(text)
+        reject_secrets((selection.project, selection.collection, str(path), selection.logical_path))
+        source_id = digest([selection.project, selection.collection, str(root),
+                            selection.logical_path, str(path)])
+        identity = SourceIdentity(selection, source_id, str(path), _sha(raw),
+            _sha(text.encode("utf-8")), suffix, EXTRACTOR, tuple(losses))
+        return identity, text, len(raw)
+    except EvidenceError:
+        raise
+    except (OSError, UnicodeError, ValueError, RuntimeError):
+        raise EvidenceError("source_unavailable_invalid_or_sensitive") from None
+
+
+def _ranges(text, suffix):
+    """Lossless line partitions; protected structures are never split to fit."""
+    lines = text.splitlines(keepends=True)
+    if suffix == ".py":
+        try:
+            tree = ast.parse(text)  # syntax only, never compile/import/execute
+        except (SyntaxError, ValueError, RecursionError):
+            raise EvidenceError("python_structure_unavailable") from None
+        intervals = []
+        for node in tree.body:
+            start = min([node.lineno, *(d.lineno for d in getattr(node, "decorator_list", ()))]) - 1
+            intervals.append((start, node.end_lineno, getattr(node, "name", "")))
+        merged = []
+        for start, end, name in sorted(intervals):
+            if merged and start < merged[-1][1]:
+                a, b, section = merged[-1]
+                merged[-1] = (a, max(b, end), section if section == name else "")
+            else:
+                merged.append((start, end, name))
+        cursor = 0
+        for start, end, name in merged:
+            if start > cursor:
+                yield cursor, start, "python_gap", ""
+            yield start, end, "python_structure", name
+            cursor = end
+        if cursor < len(lines):
+            yield cursor, len(lines), "python_gap", ""
+        return
+    if suffix in {".modelspec", ".experimentspec"}:
+        starts = [i for i, line in enumerate(lines) if re.match(r"^[A-Z][A-Z0-9_]*\s*:", line)]
+        starts = sorted(set([0, *starts, len(lines)]))
+        for a, b in pairwise(starts):
+            yield a, b, "declaration", lines[a].strip()
+        return
+    if suffix == ".json":
+        # Preserve JSON relationships as one structural unit; oversize is omitted.
+        try:
+            json.loads(text)
+        except ValueError:
+            raise EvidenceError("inventory_json_invalid") from None
+        yield 0, len(lines), "inventory", ""
+        return
+    i, section = 0, ""
+    while i < len(lines):
+        a, line = i, lines[i]
+        if suffix == ".md" and (line.startswith("    ") or line.startswith("\t")):
+            # Indented Markdown code may contain blank lines; retain the unit.
+            i += 1
+            while i < len(lines) and (not lines[i].strip() or lines[i].startswith(("    ", "\t"))):
+                i += 1
+            yield a, i, "code", section
             continue
-        pairs.append((str(p), t))
+        heading = (re.match(r"^#{1,6}\s+", line) if suffix == ".md" else
+                   re.match(r"^\s*\\(?:sub)*section\*?\{", line) if suffix == ".tex" else None)
+        if heading:
+            section = line.strip()
+            i += 1
+            yield a, i, "heading", section
+            continue
+        fence = re.match(r"^\s*(`{3,}|~{3,})", line) if suffix == ".md" else None
+        env = re.search(r"\\begin\{([^}]+)\}", line) if suffix in {".md", ".tex"} else None
+        if env and env[1] == "document":
+            env = None  # document wrapper is not a scientific atomic block
+        delimiter = "$$" if line.lstrip().startswith("$$") else "\\[" if line.lstrip().startswith("\\[") else None
+        if fence or env or delimiter:
+            closing = (None if fence else "\\end{" + env[1] + "}" if env else
+                       "$$" if delimiter == "$$" else "\\]")
+            # A complete single-line display/environment is kept whole too.
+            same_line = not fence and (closing in line[(env.end() if env else line.index(delimiter) + len(delimiter)):])
+            i += 1
+            if not same_line:
+                while i < len(lines):
+                    candidate = lines[i]
+                    i += 1
+                    if (re.fullmatch(r"\s*" + re.escape(fence[1][0]) + "{" + str(len(fence[1])) + r",}\s*", candidate)
+                            if fence else closing in candidate):
+                        break
+                else:
+                    raise EvidenceError("unterminated_protected_structure")
+            yield a, i, "code" if fence else "equation_or_environment", section
+            continue
+        # Paragraphs include blank-line separators, preserving all source bytes
+        # after the declared newline/BOM normalization. CSV/TSV stay whole.
+        i += 1
+        if suffix in {".csv", ".tsv"}:
+            i = len(lines)
+        else:
+            while i < len(lines) and lines[i].strip():
+                if re.match(r"^\s*(?:#{1,6}\s|`{3,}|~{3,}|\$\$|\\\[|\\begin\{|\\(?:sub)*section\*?\{)", lines[i]):
+                    break
+                i += 1
+        yield a, i, "paragraph", section
 
-    if not pairs:
-        return RAGIndex(chunks=[])
 
-    sources = [s for s, _ in pairs]
-    texts = [t for _, t in pairs]
+def extract(selection: SourceSelection) -> tuple[ExtractedSpan, ...]:
+    identity, text, _ = _read(selection)
+    lines = text.splitlines(keepends=True)
+    return tuple(ExtractedSpan(identity, a + 1, b, kind, section, "".join(lines[a:b]))
+                 for a, b, kind, section in _ranges(text, identity.format))
 
-    E: list[list[float]] = []
-    bs = max(1, int(batch_size))
-    for j in range(0, len(texts), bs):
-        E.extend(llm.embed(texts[j : j + bs]))
 
-    n = min(len(texts), len(E))
-    chunks = [
-        Chunk(source=sources[i], text=texts[i], vector=np.array(E[i], dtype=np.float64))
-        for i in range(n)
-    ]
-    return RAGIndex(chunks=chunks)
+def collect(sources: tuple[SourceSelection, ...], *, policy=_DEFAULT_CHUNK_POLICY) -> Corpus:
+    """Read exactly the selected files. No globbing, recursion or provider work."""
+    if not isinstance(sources, tuple) or not 1 <= len(sources) <= 64:
+        raise EvidenceError("bounded_explicit_sources_required")
+    if any(not isinstance(s, SourceSelection) for s in sources):
+        raise EvidenceError("typed_source_selection_required")
+    if len({(s.project, s.collection) for s in sources}) != 1:
+        raise EvidenceError("single_project_collection_required")
+    identities, chunks, omissions = [], [], []
+    total = 0
+    for selection in sources:
+        identity, text, size = _read(selection)
+        total += size
+        if total > MAX_COLLECTION_BYTES:
+            raise EvidenceError("collection_size_limit")
+        if identity.source_id in {s.source_id for s in identities}:
+            raise EvidenceError("duplicate_source_selection")
+        identities.append(identity)
+        lines = text.splitlines(keepends=True)
+        spans = tuple(ExtractedSpan(identity, a + 1, b, kind, section, "".join(lines[a:b]))
+                      for a, b, kind, section in _ranges(text, identity.format))
+        current = []
+        for span in spans:
+            if len(span.text) > policy.max_chars:
+                if current:
+                    chunks.append(Chunk(tuple(current), CHUNKER, c.contract_hash(policy)))
+                    current = []
+                omissions.append(Omission(identity.source_id, span.start_line, span.end_line,
+                                          "structural_span_exceeds_chunk_budget"))
+                continue
+            if current and (span.kind == "heading" or sum(len(s.text) for s in current) + len(span.text) > policy.max_chars):
+                chunks.append(Chunk(tuple(current), CHUNKER, c.contract_hash(policy)))
+                overlap, size = [], 0
+                if span.kind != "heading":
+                    for previous in reversed(current):
+                        size += len(previous.text)
+                        if size > min(policy.overlap_chars, policy.max_chars - len(span.text)):
+                            break
+                        overlap.insert(0, previous)
+                current = overlap
+            current.append(span)
+        if current and any(s.text.strip() for s in current):
+            chunks.append(Chunk(tuple(current), CHUNKER, c.contract_hash(policy)))
+        if len(chunks) > MAX_CHUNKS:
+            raise EvidenceError("collection_chunk_limit")
+    return Corpus(tuple(identities), tuple(chunks), tuple(omissions), policy)
+
+
+def ensure_fresh(corpus):
+    if collect(tuple(s.selection for s in corpus.sources), policy=corpus.policy) != corpus:
+        raise EvidenceError("stale_evidence_rebuild_required")
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingRecipe(c._Value):
+    """Explicit paired document/query preprocessing; no model-name inference."""
+    dimension: int
+    document_prefix: str = ""
+    query_prefix: str = ""
+    document_task: str | None = None
+    query_task: str | None = None
+    preprocessing: str = "identity-v1"
+    normalization: str = "none"
+
+    def __post_init__(self):
+        super(EmbeddingRecipe, self).__post_init__()
+        if self.dimension <= 0 or self.preprocessing != "identity-v1" or self.normalization != "none":
+            raise EvidenceError("unsupported_embedding_recipe")
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingIdentity(c._Value):
+    route: c.RouteIdentity
+    recipe: EmbeddingRecipe
+    role: str
+    ordered_content_hashes: tuple[str, ...]
+    vector_hash: str
+
+
+@dataclass(frozen=True, slots=True)
+class RAGIndex(c._Value):
+    corpus: Corpus
+    embedding: EmbeddingIdentity
+    vectors: tuple[tuple[float, ...], ...]
+    created_at: float
+
+    @property
+    def identity(self):
+        # Creation time is provenance, not semantic identity.
+        return digest([self.corpus.identity, c.contract_hash(self.embedding)])
+
+    def topk(self, query: EmbeddedQuery, k=5):
+        return retrieve(self, query, k=k)
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddedQuery(c._Value):
+    index_id: str
+    question_hash: str
+    embedding: EmbeddingIdentity
+    vector: tuple[float, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RetrievalHit(c._Value):
+    rank: int
+    score: float
+    chunk: Chunk
+
+
+@dataclass(frozen=True, slots=True)
+class RetrievalResult(c._Value):
+    index: RAGIndex
+    query: EmbeddedQuery
+    hits: tuple[RetrievalHit, ...]
+    retrieved_at: float
+    method: str = "cosine-v1"
+    freshness: str = "checked"
+
+    @property
+    def identity(self):
+        return c.contract_hash(self)
+
+
+def _vector_hash(vectors):
+    return digest(vectors)
+
+
+def validate_index(index):
+    ensure_fresh(index.corpus)
+    vectors = validate_vectors(index.vectors, len(index.corpus.chunks), index.embedding.recipe.dimension)
+    if (index.embedding.role != "document" or index.embedding.route.operation is not c.Operation.EMBEDDING
+            or index.embedding.ordered_content_hashes != tuple(ch.content_hash for ch in index.corpus.chunks)
+            or index.embedding.vector_hash != _vector_hash(vectors)):
+        raise EvidenceError("index_integrity_invalid")
+    if any(math.hypot(*v) == 0 or not math.isfinite(math.hypot(*v)) for v in vectors):
+        raise EvidenceError("cosine_requires_finite_nonzero_norm")
+
+
+def _rank(index, query, k):
+    if (query.index_id != index.identity or query.embedding.route != index.embedding.route
+            or query.embedding.recipe != index.embedding.recipe or query.embedding.role != "query"
+            or query.embedding.ordered_content_hashes != (query.question_hash,)
+            or query.embedding.vector_hash != _vector_hash((query.vector,))):
+        raise EvidenceError("query_index_embedding_incompatible")
+    validate_vectors((query.vector,), 1, index.embedding.recipe.dimension)
+    norm = math.hypot(*query.vector)
+    if not math.isfinite(norm) or norm == 0:
+        raise EvidenceError("cosine_requires_finite_nonzero_norm")
+    q = tuple(x / norm for x in query.vector)
+    ranked = []
+    for chunk, vector in zip(index.corpus.chunks, index.vectors, strict=True):
+        vnorm = math.hypot(*vector)
+        score = math.fsum(a * (b / vnorm) for a, b in zip(q, vector, strict=True))
+        ranked.append((max(-1.0, min(1.0, score)), chunk))
+    ranked.sort(key=lambda x: (-x[0], x[1].chunk_id))
+    return tuple(RetrievalHit(i + 1, score, chunk) for i, (score, chunk) in enumerate(ranked[:k]))
+
+
+def retrieve(index, query, *, k=5):
+    if type(k) is not int or k <= 0:
+        raise EvidenceError("positive_retrieval_limit_required")
+    validate_index(index)
+    return RetrievalResult(index, query, _rank(index, query, k), time.time())
+
+
+def validate_retrieval(result, request):
+    validate_index(result.index)
+    if (result.method != "cosine-v1" or result.freshness != "checked" or not result.hits
+            or result.hits != _rank(result.index, result.query, len(result.hits))
+            or result.query.question_hash != _sha(request.question.encode("utf-8"))
+            or any(s.selection.project != request.project for s in result.index.corpus.sources)
+            or request.profile.embedding != result.index.embedding.route):
+        raise EvidenceError("retrieval_request_or_route_mismatch")
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedEmbedding(c._Value):
+    preview: c.PreparedAssistance
+    corpus: Corpus
+    recipe: EmbeddingRecipe
+    index: RAGIndex | None = None
+    persist_index_metadata: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingOutcome(c._Value):
+    status: c.CompletionStatus
+    index: RAGIndex | None = None
+    query: EmbeddedQuery | None = None
+    provenance: c.RouteProvenance = c.RouteProvenance()
+    usage: c.Usage = c.Usage()
+    cached: bool | None = None
+    diagnostics: tuple[str, ...] = ()
+
+
+def _texts(corpus):
+    # Share vector work only; chunks retain their distinct physical locators.
+    return tuple(dict.fromkeys(ch.text for ch in corpus.chunks))
+
+
+def prepare_embedding(service, request, *, corpus=None, index=None, recipe=None,
+                      persist_index_metadata=False):
+    if not request.rag_requested:
+        raise EvidenceError("explicit_rag_request_required")
+    project = service.state.locations.project
+    if project is None or request.project != str(project.parent.parent):
+        raise EvidenceError("explicit_project_required_for_rag")
+    if index is not None:
+        validate_index(index)
+        corpus, recipe = index.corpus, index.embedding.recipe
+    if not isinstance(corpus, Corpus) or not isinstance(recipe, EmbeddingRecipe):
+        raise EvidenceError("explicit_corpus_and_recipe_required")
+    if any(s.selection.project != request.project for s in corpus.sources):
+        raise EvidenceError("source_project_mismatch")
+    ensure_fresh(corpus)
+    cfg, effective = service._config(request)
+    route = effective.profile.embedding
+    if route is None:
+        raise EvidenceError("embedding_route_required")
+    if index is not None and route != index.embedding.route:
+        raise EvidenceError("embedding_route_changed_rebuild_required")
+    if persist_index_metadata and (index is not None or not effective.profile.persistent_payloads):
+        raise EvidenceError("index_retention_not_authorized")
+    texts = _texts(corpus) if index is None else (request.question,)
+    if not 1 <= len(texts) <= MAX_EMBEDDING_ITEMS:
+        raise EvidenceError("embedding_batch_limit_or_empty_evidence")
+    prefix = recipe.document_prefix if index is None else recipe.query_prefix
+    task = recipe.document_task if index is None else recipe.query_task
+    caching = bool(cfg.use_embed_cache and effective.profile.persistent_payloads)
+    payload = dict(texts=[prefix + t for t in texts], model=route.model.requested,
+        task_type=task, prefix=prefix, dimension=recipe.dimension, normalization=recipe.normalization,
+        preprocessing=recipe.preprocessing, cache=caching)
+    if sum(len(t.encode("utf-8")) for t in payload["texts"]) > MAX_COLLECTION_BYTES:
+        raise EvidenceError("embedding_payload_size_limit")
+    reject_secrets(payload)
+    routes = (route, *(r for r in effective.profile.fallback_routes if r.operation is c.Operation.EMBEDDING))
+    client = LLMClient(cfg, state_locations=service.state.locations)
+    index_plan = None
+    if persist_index_metadata:
+        store = _metadata_cache(service, cfg)
+        index_plan = dict(path=str(store.path), schema=DiskCache.SCHEMA, ttl=cfg.cache_ttl_s,
+                          quota=cfg.cache_quota_bytes, retention="hashes-only-no-source-text")
+    manifest = c.ContextManifest(tuple(c.ContextItem(ch.chunk_id, ch.content_hash, ch.locator,
+        "embedding_document") for ch in corpus.chunks) if index is None else
+        (c.ContextItem("query", _sha(request.question.encode("utf-8")), "explicit question", "embedding_query"),),
+        digest([corpus.identity, c.contract_hash(recipe), None if index is None else index.identity, index_plan]),
+        tuple(f"{o.source_id}:L{o.start_line}-L{o.end_line}:{o.reason}" for o in corpus.omissions))
+    preview = c.PreparedAssistance(effective, serialized_payload(c.Operation.EMBEDDING, payload), manifest,
+        (), routes, c.Action.BUILD_INDEX if index is None else c.Action.QUERY_EMBEDDING,
+        digest(service._state_snapshot()), client.cache_plan(c.Operation.EMBEDDING, caching))
+    return PreparedEmbedding(preview, corpus, recipe, index, persist_index_metadata)
+
+
+def _metadata_cache(service, cfg):
+    return DiskCache(service.state.cache_root(c.StateOwner.PROJECT), scope="index",
+                     ttl_s=cfg.cache_ttl_s, quota_bytes=cfg.cache_quota_bytes)
+
+
+def execute_embedding(service, prepared, authorization, *, cancellation=None):
+    token = cancellation or CancellationToken()
+    start = time.monotonic()
+    provenance, usage = c.RouteProvenance(), c.Usage()
+    try:
+        if not c.authorization_policy(prepared.preview, authorization).allowed:
+            raise EvidenceError("authorization_rejected")
+        current = prepare_embedding(service, prepared.preview.request, corpus=prepared.corpus,
+            index=prepared.index, recipe=prepared.recipe, persist_index_metadata=prepared.persist_index_metadata)
+        if current != prepared:
+            raise EvidenceError("stale_embedding_preparation")
+        cfg, _ = service._config(prepared.preview.request)
+        def guard():
+            if token.cancelled:
+                raise LLMExecutionError("cancelled", provenance)
+            if time.monotonic() - start >= cfg.deadline_s:
+                raise LLMExecutionError("total_deadline_exceeded", provenance)
+        guard()
+        payload = json.loads(prepared.preview.serialized_messages)
+        texts = _texts(prepared.corpus) if prepared.index is None else (prepared.preview.request.question,)
+        client = LLMClient(cfg, state_locations=service.state.locations,
+            route_factory=service._route_factory, credential_resolver=service._credential_resolver)
+        try:
+            vectors = client.embed(texts, model=payload["model"], cache=payload["cache"],
+                task_type=payload["task_type"], prefix=payload["prefix"], dimension=payload["dimension"],
+                normalization=payload["normalization"], preview=prepared.preview,
+                authorization=authorization, cancellation=token)
+        finally:
+            if not client._closed:
+                client.close()
+        meta = client.last_embed_meta
+        provenance = meta["provenance"]
+        usage = c.Usage(**{key: meta.get(key) for key in
+            ("wall_seconds", "attempt_seconds", "lookup_seconds", "input_tokens", "output_tokens", "cost")})
+        guard()
+        ensure_fresh(prepared.corpus)
+        if prepare_embedding(service, prepared.preview.request, corpus=prepared.corpus,
+                index=prepared.index, recipe=prepared.recipe,
+                persist_index_metadata=prepared.persist_index_metadata) != prepared:
+            raise EvidenceError("stale_embedding_preparation")
+        result_index, query = None, None
+        if prepared.index is None:
+            by_text = dict(zip(texts, vectors, strict=True))
+            ordered = tuple(tuple(by_text[ch.text]) for ch in prepared.corpus.chunks)
+            embedding = EmbeddingIdentity(provenance.actual, prepared.recipe, "document",
+                tuple(ch.content_hash for ch in prepared.corpus.chunks), _vector_hash(ordered))
+            result_index = RAGIndex(prepared.corpus, embedding, ordered, time.time())
+            validate_index(result_index)
+        else:
+            question_hash = _sha(texts[0].encode("utf-8"))
+            embedding = EmbeddingIdentity(provenance.actual, prepared.recipe, "query",
+                (question_hash,), _vector_hash(vectors))
+            query = EmbeddedQuery(prepared.index.identity, question_hash, embedding, tuple(vectors[0]))
+            _rank(prepared.index, query, 1)  # fallback cannot silently mix embedding spaces
+        diagnostics, store, write = (), None, None
+        if prepared.persist_index_metadata:
+            store = _metadata_cache(service, cfg)
+            def storage_guard():
+                guard()
+                ensure_fresh(prepared.corpus)
+                if digest(service._state_snapshot()) != prepared.preview.authorization_epoch:
+                    raise EvidenceError("stale_embedding_preparation")
+            record = CacheRecord("rag", "index-manifest-v1", json.dumps(dict(
+                index_id=result_index.identity, corpus_id=result_index.corpus.identity,
+                embedding_id=c.contract_hash(result_index.embedding), created_at=result_index.created_at,
+                project_hash=digest(prepared.preview.request.project),
+                source_ids=[s.source_id for s in prepared.corpus.sources],
+                chunk_ids=[ch.chunk_id for ch in prepared.corpus.chunks])), {})
+            try:
+                write = store.set(result_index.identity, record, before_commit=storage_guard,
+                    remaining_s=lambda: cfg.deadline_s - (time.monotonic() - start), defer_completion=True)
+            finally:
+                try:
+                    storage_guard()
+                except (LLMExecutionError, EvidenceError):
+                    if write:
+                        store.discard_write(write)
+                    raise
+        guard()  # terminal success; optional publication cannot revoke it
+        if write:
+            store.complete_write(write, remaining_s=lambda: cfg.deadline_s - (time.monotonic() - start))
+        if store is not None:
+            diagnostics = tuple(store.diagnostics)
+        return EmbeddingOutcome(c.CompletionStatus.COMPLETED, result_index, query, provenance,
+            replace(usage, wall_seconds=time.monotonic() - start), bool(meta["cached"]), diagnostics)
+    except LLMExecutionError as exc:
+        usage = c.Usage(**{key: exc.meta.get(key) for key in
+                          ("wall_seconds", "attempt_seconds", "lookup_seconds")})
+        return EmbeddingOutcome(c.CompletionStatus.CANCELLED if exc.code == "cancelled" else c.CompletionStatus.FAILED,
+            provenance=exc.provenance, usage=replace(usage, wall_seconds=time.monotonic() - start), diagnostics=(exc.code,))
+    except EvidenceError as exc:
+        return EmbeddingOutcome(c.CompletionStatus.FAILED, provenance=provenance, diagnostics=(str(exc),))
+    except Exception:
+        return EmbeddingOutcome(c.CompletionStatus.FAILED, provenance=provenance, diagnostics=("evidence_execution_failed",))
+
+
+def build_rag_index_from_paths(*args, **kwargs):
+    """Fail closed for the obsolete implicit-embedding API; no I/O is performed.
+
+    Use collect -> AssistanceService.prepare_index -> authorize -> execute_evidence.
+    The legacy call has no project, preprocessing or authorization contract.
+    """
+    raise EvidenceError("legacy_rag_requires_explicit_selection_preview_authorization")

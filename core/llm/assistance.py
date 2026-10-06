@@ -1,25 +1,35 @@
 """Shared assistance: explicit input -> preview -> consent -> L1 -> review.
 
-No Qt/notebook dependency, source actions, RAG or implicit model discovery.
+No Qt/notebook dependency, source actions or implicit model discovery.
 PreparedQuestion holds immutable input snapshots; execute re-prepares against
 current resources, settings and user/project state before any L1 cache access.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
 import json
+from dataclasses import dataclass, replace
 
 from . import contracts as c
 from .client import CancellationToken, LLMClient, LLMExecutionError, serialized_payload
 from .config import LLMConfig
+from .context import BoundedEvidence, ModelBudget, bound_evidence, check_citations
 from .profiles import bind_settings, decode_contract, digest, reject_secrets
-from .prompts import (Composition, ContextBudget, PromptCatalog, PromptError,
-                      SuppliedContext, compose, text_hash, validate_prompt_compatibility)
+from .prompts import (
+    Composition,
+    ContextBudget,
+    PromptCatalog,
+    PromptError,
+    SuppliedContext,
+    compose,
+    text_hash,
+    validate_prompt_compatibility,
+)
 from .providers.base import endpoint_history, validate_parameters
+from .rag import EvidenceError, RetrievalResult, ensure_fresh, execute_embedding, prepare_embedding
 from .state import StateError, StateLocations, StateStore
 
-
 _DEFAULT_PERSONA_TEXT = "Explain clearly; distinguish technical findings, assumptions and scientific questions."
+_DEFAULT_CONTEXT_BUDGET = ContextBudget()
 DEFAULT_PERSONA = c.Persona("scientific_assistant", "1", "Scientific assistant",
     _DEFAULT_PERSONA_TEXT,
     tuple(c.Intent), "Explicit supplied context only", "Reviewable text; no validation claims",
@@ -39,6 +49,9 @@ class PreparedQuestion:
     composition: Composition
     supplied_context: tuple[SuppliedContext, ...]
     family: str
+    evidence: RetrievalResult | None = None
+    model_budget: ModelBudget | None = None
+    bounded_evidence: BoundedEvidence | None = None
 
 
 @dataclass(frozen=True)
@@ -52,7 +65,7 @@ class AssistanceOutcome:
 
 class AssistanceService:
     def __init__(self, *, state: StateStore | None = None, config: LLMConfig | None = None,
-                 catalog: PromptCatalog | None = None, budget: ContextBudget = ContextBudget(),
+                 catalog: PromptCatalog | None = None, budget: ContextBudget = _DEFAULT_CONTEXT_BUDGET,
                  route_factory=None, credential_resolver=None):
         self.state = state or StateStore(StateLocations.resolve())
         self.config = config or LLMConfig(use_cache=False, use_embed_cache=False)
@@ -76,7 +89,8 @@ class AssistanceService:
 
     def request(self, question: str, *, request_id: str, profile_id=None, persona_id=None,
                 intent=c.Intent.QUESTION, mode=c.Mode.STANDARD, target=None,
-                custom_system="", context_handles=(), max_output_tokens=800) -> c.AssistanceRequest:
+                custom_system="", context_handles=(), max_output_tokens=800,
+                rag_requested=False) -> c.AssistanceRequest:
         """Resolve request > project > user > shipped through the existing L1 store."""
         try:
             profile, _ = self.state.selected_profile(profile_id)
@@ -94,7 +108,7 @@ class AssistanceService:
             project_root = self.state.locations.project
             return c.AssistanceRequest(request_id, intent, question, persona, profile, mode, target,
                 None if project_root is None else str(project_root.parent.parent), custom_system,
-                tuple(context_handles), False, max_output_tokens)
+                tuple(context_handles), rag_requested, max_output_tokens)
         except (StateError, ValueError, TypeError) as exc:
             if isinstance(exc, AssistanceError):
                 raise
@@ -107,11 +121,14 @@ class AssistanceService:
         profile = bind_settings(profile, cfg)
         return replace(cfg, profile=profile), replace(request, profile=profile)
 
-    def prepare(self, request: c.AssistanceRequest, *, family=None, context=()) -> PreparedQuestion:
+    def prepare(self, request: c.AssistanceRequest, *, family=None, context=(),
+                evidence=None, model_budget=None) -> PreparedQuestion:
         try:
             context = tuple(context)
-            if request.rag_requested:
-                raise AssistanceError("rag_not_available_in_l2")
+            if request.rag_requested != (evidence is not None):
+                raise AssistanceError("explicit_rag_evidence_required")
+            if not request.rag_requested and model_budget is not None:
+                raise AssistanceError("rag_model_budget_without_evidence")
             if tuple(x.handle for x in context) != request.context_handles:
                 raise AssistanceError("explicit_context_manifest_mismatch")
             root = self.state.locations.project
@@ -124,12 +141,18 @@ class AssistanceService:
             if effective.profile.generation is None:
                 raise AssistanceError("generation_route_required")
             selected = self.catalog.select(family, request.intent)
-            composition = compose(question=request.question, persona=request.persona,
-                custom_system=request.custom_system, prompts=selected, context=context, budget=self.budget,
-                task_metadata=dict(intent=request.intent.value, mode=request.mode.value,
+            task_metadata = dict(intent=request.intent.value, mode=request.mode.value,
                     target=None if request.target is None else dict(handle=request.target.handle,
                         kind=request.target.kind.value, ownership=request.target.ownership.value,
-                        source=request.target.source_handle)))
+                        source=request.target.source_handle))
+            bounded = None
+            if request.rag_requested:
+                composition, bounded = bound_evidence(effective, evidence, model_budget=model_budget,
+                    prompts=selected, context=context, budget=self.budget, task_metadata=task_metadata)
+            else:
+                composition = compose(question=request.question, persona=request.persona,
+                    custom_system=request.custom_system, prompts=selected, context=context, budget=self.budget,
+                    task_metadata=task_metadata)
             params = dict(max_output_tokens=cfg.max_output_tokens, temperature=cfg.temperature,
                           top_p=cfg.top_p, stop_sequences=cfg.stop_sequences)
             validate_parameters(**params, timeout_s=cfg.timeout_s)
@@ -143,14 +166,29 @@ class AssistanceService:
             preview = c.PreparedAssistance(effective, serialized_payload(c.Operation.GENERATION, payload),
                 composition.context, composition.prompt_hashes, routes, c.Action.SEND,
                 digest(self._state_snapshot()), client.cache_plan(c.Operation.GENERATION, caching),
+                token_estimate=None if bounded is None else bounded.estimated_input_tokens,
                 diagnostics=tuple(diagnostics))
-            return PreparedQuestion(preview, composition, context, family)
+            return PreparedQuestion(preview, composition, context, family, evidence, model_budget, bounded)
         except AssistanceError:
             raise
         except PromptError as exc:
             raise AssistanceError(str(exc)) from None
+        except EvidenceError as exc:
+            raise AssistanceError(str(exc)) from None
         except (StateError, ValueError, TypeError):
             raise AssistanceError("preparation_state_policy_or_input_invalid") from None
+
+    def prepare_index(self, request, corpus, *, recipe, persist_index_metadata=False):
+        """Explicit document embedding preview; does not construct providers."""
+        return prepare_embedding(self, request, corpus=corpus, recipe=recipe,
+                                 persist_index_metadata=persist_index_metadata)
+
+    def prepare_query(self, request, index):
+        """Query embeddings have a separate action, role and authorization."""
+        return prepare_embedding(self, request, index=index)
+
+    def execute_evidence(self, prepared, authorization, *, cancellation=None):
+        return execute_embedding(self, prepared, authorization, cancellation=cancellation)
 
     @staticmethod
     def authorize(prepared: PreparedQuestion, *, explicit_action: bool,
@@ -172,7 +210,8 @@ class AssistanceService:
         try:
             if not c.authorization_policy(p, authorization).allowed:
                 raise AssistanceError("authorization_rejected")
-            current = self.prepare(p.request, family=prepared.family, context=prepared.supplied_context)
+            current = self.prepare(p.request, family=prepared.family, context=prepared.supplied_context,
+                                   evidence=prepared.evidence, model_budget=prepared.model_budget)
             if current != prepared:
                 raise AssistanceError("stale_preparation")
             cfg, _ = self._config(p.request)
@@ -180,18 +219,25 @@ class AssistanceService:
             # A fresh L1 client per execution avoids reuse after cancellation.
             client = LLMClient(cfg, state_locations=self.state.locations,
                                route_factory=self._route_factory, credential_resolver=self._credential_resolver)
+            consistency_check = (None if prepared.evidence is None else
+                                 lambda: ensure_fresh(prepared.evidence.index.corpus))
             try:
                 answer = client.ask(payload["user"], system=payload["system"], model=payload["model"],
                     cache=payload["cache"], **payload["parameters"], preview=p,
-                    authorization=authorization, cancellation=cancellation)
+                    authorization=authorization, cancellation=cancellation,
+                    consistency_check=consistency_check)
             finally:
                 # In-flight cancellation is closed asynchronously by L1; do not
                 # block waiting for a provider whose transport ignores cancellation.
                 if not client._closed:
                     client.close()
+            citations, diagnostics = ((), ()) if prepared.bounded_evidence is None else check_citations(
+                answer.text, prepared.bounded_evidence)
             return AssistanceOutcome(c.AssistanceResult(p.request.request_id, p.preview_hash,
-                c.CompletionStatus.COMPLETED, answer.text, provenance=answer.provenance, usage=answer.usage),
-                answer.cached, answer.model, endpoint_attempts=endpoint_history(answer.meta.get("endpoint_attempts")))
+                c.CompletionStatus.COMPLETED, answer.text, citations=citations,
+                provenance=answer.provenance, usage=answer.usage),
+                answer.cached, answer.model, diagnostics,
+                endpoint_attempts=endpoint_history(answer.meta.get("endpoint_attempts")))
         except LLMExecutionError as exc:
             status = c.CompletionStatus.CANCELLED if exc.code == "cancelled" else c.CompletionStatus.FAILED
             usage = c.Usage(**{k: exc.meta.get(k) for k in ("wall_seconds", "attempt_seconds", "lookup_seconds")})

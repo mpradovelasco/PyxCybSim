@@ -12,7 +12,7 @@ import queue
 import threading
 import time
 import uuid
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from . import contracts as c
 from .cache import CacheRecord, DiskCache
@@ -260,7 +260,7 @@ class LLMClient:
             raise LLMExecutionError("authorization_operation_mismatch")
         return preview.routes
 
-    def _bounded(self, route, call, timeout, token, guard):
+    def _bounded(self, route, call, timeout, token, guard, checkpoint):
         results = queue.Queue(maxsize=1)
         abandoned = threading.Event()
         def worker():
@@ -270,6 +270,7 @@ class LLMClient:
                 provider = self._provider(route)
                 if abandoned.is_set() or token.cancelled:
                     return
+                checkpoint()
                 value = call(provider, timeout)
                 if not abandoned.is_set():
                     results.put((True, value))
@@ -325,7 +326,8 @@ class LLMClient:
             raise value
 
     def _execute(self, operation, payload, call, *, use_cache, preview, authorization, token,
-                 dimension=None, task=None, preprocessing=None, normalization=None):
+                 dimension=None, task=None, preprocessing=None, normalization=None,
+                 consistency_check=None):
         token = token or CancellationToken()
         start = time.monotonic()
         deadline = start + self.cfg.deadline_s
@@ -334,6 +336,25 @@ class LLMClient:
             if time.monotonic() >= deadline:
                 raise LLMExecutionError("total_deadline_exceeded")
             return routes
+        def consistent():
+            # Optional caller-owned invariant. Never run this potentially costly
+            # check in transport, retry-backoff or SQLite-lock polling loops.
+            if consistency_check is not None:
+                try:
+                    consistency_check()
+                except Exception:
+                    raise LLMExecutionError("execution_consistency_failed") from None
+        def checkpoint():
+            guard()
+            consistent()
+            guard()
+        def publication_budget():
+            # DiskCache calls this before publication and inside its transaction
+            # immediately before commit. Exceptions roll back the completed bit.
+            # This is the terminal consistency checkpoint; no post-publication
+            # cancellation check revokes L1's successful terminal decision.
+            consistent()
+            return deadline - time.monotonic()
         routes = guard()
         if not self._lock.acquire(blocking=False):
             raise LLMExecutionError("client_busy")
@@ -342,6 +363,7 @@ class LLMClient:
         actual = None
         cache_store = None
         try:
+            checkpoint()
             if self.cfg.profile:
                 use_cache = bool(use_cache and self.cfg.profile.persistent_payloads)
             if use_cache:
@@ -365,7 +387,7 @@ class LLMClient:
             lookup_start = time.monotonic()
             hit = None if cache_store is None else cache_store.get(key)
             lookup_s = time.monotonic() - lookup_start
-            guard()
+            checkpoint()
             if time.monotonic() >= deadline:
                 raise LLMExecutionError("total_deadline_exceeded")
             if hit is not None:
@@ -391,6 +413,7 @@ class LLMClient:
                             "attempt_seconds": 0.0, "attempt_count": 0,
                             "input_tokens": None, "output_tokens": None, "cost": None,
                             "currency": None, "pricing_source_and_date": None}
+                    checkpoint()
                     return hit.text, hit.model, meta, c.RouteProvenance((), actual, str(origin))
                 except (ValueError, TypeError, KeyError, StopIteration):
                     cache_store.diagnostics.append("cache_identity_or_payload_corrupt")
@@ -402,7 +425,7 @@ class LLMClient:
                 if route.provider.adapter == "groq" and operation is c.Operation.EMBEDDING:
                     raise LLMExecutionError("unsupported_capability")
                 for attempt in range(self.cfg.max_retries + 1):
-                    guard()
+                    checkpoint()
                     if len(attempted) >= self.cfg.max_retries + 1:
                         raise LLMExecutionError(_error_code(last_error), c.RouteProvenance(tuple(attempted))) from last_error
                     remaining = deadline - time.monotonic()
@@ -412,9 +435,9 @@ class LLMClient:
                     t0 = time.monotonic()
                     try:
                         result = self._bounded(route, lambda provider, timeout: call(provider, route, timeout),
-                                               min(self.cfg.timeout_s, remaining), token, guard)
+                                               min(self.cfg.timeout_s, remaining), token, guard, checkpoint)
                         attempt_times.append(time.monotonic() - t0)
-                        guard()
+                        checkpoint()
                         if time.monotonic() >= deadline:
                             raise LLMExecutionError("late_result_discarded")
                         text, model, provider_meta = result
@@ -446,7 +469,7 @@ class LLMClient:
                                     attempted_routes=[c.contract_hash(r) for r in attempted],
                                     semantic_key=key, created_at=time.time())
                         if cache_store is not None:
-                            guard()
+                            checkpoint()
                             # A saved record cannot know its own full persistence
                             # latency. Label that snapshot instead of claiming a terminal wall time.
                             stored_meta = dict(meta)
@@ -459,17 +482,23 @@ class LLMClient:
                                                 defer_completion=True)
                             finally:
                                 try:
-                                    guard()
+                                    checkpoint()
                                 except LLMExecutionError:
                                     if stored:
                                         cache_store.discard_write(stored, remaining_s=lambda: deadline - time.monotonic())
                                     raise
-                            # Terminal SUCCESS is decided by the guard above.
-                            # Publication is optional and cannot revoke that decision.
+                            # Cancellation/deadline success is decided above.
+                            # Caller consistency must also hold at publication.
                             if stored:
-                                cache_store.complete_write(stored, remaining_s=lambda: deadline - time.monotonic())
+                                try:
+                                    published = cache_store.complete_write(stored, remaining_s=publication_budget)
+                                    if not published:
+                                        consistent()  # skipped persistence still needs terminal consistency
+                                except LLMExecutionError:
+                                    cache_store.discard_write(stored, remaining_s=lambda: deadline - time.monotonic())
+                                    raise
                         else:
-                            guard()  # disabled persistence still has a terminal check
+                            checkpoint()  # disabled persistence still has a terminal check
                         meta["wall_seconds"] = time.monotonic() - start
                         return text, model, meta, c.RouteProvenance(tuple(attempted), route)
                     except LLMExecutionError:
@@ -501,7 +530,7 @@ class LLMClient:
             if attempted and not exc.provenance.attempted:
                 exc.provenance = c.RouteProvenance(tuple(attempted), actual)
             exc.meta = {"endpoint_attempts": list(endpoints), "wall_seconds": time.monotonic() - start,
-                        "attempt_seconds": sum(attempt_times), "attempt_count": len(attempted),
+                        "attempt_seconds": sum(attempt_times, 0.0), "attempt_count": len(attempted),
                         "lookup_seconds": lookup_s, "terminal_code": exc.code}
             if cache_store is not None:
                 exc.meta["cache_diagnostics"] = list(cache_store.diagnostics)
@@ -526,7 +555,13 @@ class LLMClient:
 
     def ask(self, user, *, system=None, model=None, cache=None, max_output_tokens=None,
             temperature=None, top_p=None, stop_sequences=None, preview=None, authorization=None,
-            cancellation=None):
+            cancellation=None, consistency_check: Callable[[], None] | None = None):
+        """Generate with an optional caller invariant, checked at L1 transitions.
+
+        The callback must be read-only and raise on inconsistency. L1 sanitizes
+        its failure and stops attempts/cache acceptance/publication. It receives
+        no provider data and is not a high-frequency cancellation callback.
+        """
         self._validate_user_prompt(user)
         primary = self._primary(c.Operation.GENERATION)
         model_ = model or primary.model.requested
@@ -554,7 +589,7 @@ class LLMClient:
             return response.text, response.model, response.meta or {}
         text, resolved, meta, provenance = self._execute(c.Operation.GENERATION, payload, call,
             use_cache=caching, preview=preview,
-            authorization=authorization, token=cancellation)
+            authorization=authorization, token=cancellation, consistency_check=consistency_check)
         usage = c.Usage(**{key: meta.get(key) for key in
             ("wall_seconds", "attempt_seconds", "lookup_seconds", "input_tokens", "output_tokens", "cost", "currency", "pricing_source_and_date")})
         return AskResult(text, provenance.actual.provider.adapter, resolved, meta["cached"], meta, provenance, usage)

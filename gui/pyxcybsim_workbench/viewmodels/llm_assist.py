@@ -8,7 +8,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from core.llm.context import ModelBudget
 from core.llm.contracts import ArtifactOwnership, Mode
+from core.llm.rag import EmbeddingRecipe
 
 
 class LlmAssistMode(StrEnum):
@@ -19,6 +21,25 @@ class LlmAssistMode(StrEnum):
     REVIEW = "review"
     EXPLAIN = "explain"
     ANALYZE = "analyze"
+
+
+@dataclass(frozen=True)
+class LlmQuestionInput:
+    """Explicit UI selections only; never an execution authorization."""
+
+    question: str
+    mode: Mode = Mode.STANDARD
+    profile_id: str | None = None
+    persona_id: str | None = None
+    custom_system: str = ""
+    target_path: Path | None = None
+    family: str | None = None
+    context_text: str = ""
+    max_output_tokens: int = 800
+    evidence_paths: tuple[Path, ...] = ()
+    rag_requested: bool = False
+    recipe: EmbeddingRecipe | None = None
+    model_budget: ModelBudget | None = None
 
 
 class LlmProviderPlanStatus(StrEnum):

@@ -1,16 +1,14 @@
 """Fake-first shared preparation/authorization/execution and state boundaries."""
-from dataclasses import replace
-import importlib
 import json
-from pathlib import Path
 import subprocess
 import sys
 import threading
+from dataclasses import replace
 
 import pytest
 
 from core.llm import contracts as c
-from core.llm.assistance import AssistanceService, AssistanceError, DEFAULT_PERSONA
+from core.llm.assistance import DEFAULT_PERSONA, AssistanceError, AssistanceService
 from core.llm.client import CancellationToken, serialized_payload
 from core.llm.config import LLMConfig
 from core.llm.prompts import SuppliedContext
@@ -79,6 +77,101 @@ def test_prepare_exact_payload_then_execute_no_hidden_embeddings(tmp_path):
     assert outcome.result.usage.input_tokens is outcome.result.usage.cost is None
     assert outcome.result.validation == ()
     assert outcome.result.granted_actions == () and not outcome.result.scientific_validation_granted
+
+
+@pytest.mark.parametrize("rag,caller,abort", [
+    (False, False, None), (False, True, None), (True, False, None), (True, True, None),
+    (False, True, "caller"), (True, False, "rag"),
+    (True, True, "caller"), (True, True, "rag")])
+def test_l4_r1_shared_consistency_composition(tmp_path, monkeypatch, rag, caller, abort):
+    from core.llm import assistance
+    from core.llm.client import LLMClient
+    from core.llm.context import ModelBudget
+    from core.llm.rag import EmbeddingRecipe, SourceSelection, collect, retrieve
+    generated, callbacks, checks = [], [], []
+    class Provider(FakeProvider):
+        def embed(self, **kwargs):
+            return [[1.0, 1.0] for _ in kwargs["texts"]]
+        def generate(self, **kwargs):
+            generated.append(1)
+            return super().generate(**kwargs)
+    service, _ = setup(tmp_path, project=True, factory=lambda r: Provider(r, []))
+    service.config = replace(service.config, max_retries=2)
+    request = service.request("Question", request_id="r1", rag_requested=rag)
+    evidence = None
+    if rag:
+        root = tmp_path / "project"
+        path = root / "evidence.md"
+        path.write_text("Explicit evidence", encoding="utf-8")
+        corpus = collect((SourceSelection(str(root), "r1", str(root), path.name, approved_document=True),))
+        documents = service.prepare_index(request, corpus, recipe=EmbeddingRecipe(2))
+        built = service.execute_evidence(documents, service.authorize(documents, explicit_action=True))
+        assert built.status is c.CompletionStatus.COMPLETED
+        query = service.prepare_query(request, built.index)
+        queried = service.execute_evidence(query, service.authorize(query, explicit_action=True))
+        assert queried.status is c.CompletionStatus.COMPLETED
+        evidence = retrieve(built.index, queried.query)
+    prepared = service.prepare(request, evidence=evidence,
+        model_budget=ModelBudget(request.profile.generation.model, 64000) if rag else None)
+    original_fresh, original_ask = assistance.ensure_fresh, LLMClient.ask
+    def caller_check():
+        checks.append("caller")
+        if generated and abort == "caller":
+            raise TimeoutError("private callback secret; must not retry")
+    def rag_check(corpus):
+        checks.append("rag")
+        if generated and abort == "rag":
+            raise TimeoutError("private evidence secret; must not retry")
+        original_fresh(corpus)
+    def ask(client, *args, **kwargs):
+        callbacks.append(kwargs.get("consistency_check"))
+        return original_ask(client, *args, **kwargs)
+    monkeypatch.setattr(assistance, "ensure_fresh", rag_check)
+    monkeypatch.setattr(LLMClient, "ask", ask)
+    options = {"consistency_check": caller_check} if caller else {}
+    outcome = service.execute(prepared, service.authorize(prepared, explicit_action=True), **options)
+    assert len(callbacks) == 1
+    assert (callbacks[0] is None) == (not rag and not caller)
+    assert ("caller" in checks) == caller and ("rag" in checks) == rag
+    assert len(generated) == 1
+    assert outcome.result.status is (c.CompletionStatus.FAILED if abort else c.CompletionStatus.COMPLETED)
+    if abort:
+        assert outcome.diagnostics == ("execution_consistency_failed",)
+        assert not outcome.result.answer and not outcome.result.citations
+        assert "private" not in repr(outcome) and "secret" not in repr(outcome)
+
+
+@pytest.mark.parametrize("transition", ["hit", "publication"])
+def test_l4_r1_shared_callback_rejects_cache_success(tmp_path, monkeypatch, transition):
+    from core.llm.cache import DiskCache
+    service, calls = setup(tmp_path, persistent=True)
+    service.config = replace(service.config, max_retries=2)
+    prepared = service.prepare(service.request("Question", request_id="r1-cache"))
+    auth = service.authorize(prepared, explicit_action=True)
+    if transition == "hit":
+        assert service.execute(prepared, auth).result.status is c.CompletionStatus.COMPLETED
+        calls.clear()
+    stale, seen = [], []
+    method = "get" if transition == "hit" else "set"
+    original = getattr(DiskCache, method)
+    def boundary(cache, *args, **kwargs):
+        result = original(cache, *args, **kwargs)
+        assert result is not None
+        seen.append((cache, args[0]))
+        stale.append(True)
+        return result
+    monkeypatch.setattr(DiskCache, method, boundary)
+    def check():
+        if stale:
+            raise TimeoutError("private callback failure must be sanitized")
+    outcome = service.execute(prepared, auth, consistency_check=check)
+    assert outcome.result.status is c.CompletionStatus.FAILED
+    assert outcome.diagnostics == ("execution_consistency_failed",)
+    assert not outcome.result.answer and "private" not in repr(outcome)
+    assert len(calls) == (0 if transition == "hit" else 1) and len(seen) == 1
+    if transition == "publication":
+        cache, key = seen[0]
+        assert cache.get(key) is None
 
 
 @pytest.mark.parametrize("field", ["question", "persona", "custom_system", "context", "profile", "model",
@@ -237,9 +330,10 @@ def test_source_policy_unchanged(tmp_path, kind, ownership, mode, allowed, famil
 ])
 def test_core_workbench_reject_same_incompatible_selection(
         tmp_path, monkeypatch, suffix, kind, intent, gui_mode, family, diagnostic):
+    import socket
+
     from gui.pyxcybsim_workbench.services.llm_assist_service import plan_llm_draft
     from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmAssistRequest, LlmDraftStatus
-    import socket
 
     def forbidden(*args, **kwargs):
         pytest.fail("provider, credential or network during preparation")

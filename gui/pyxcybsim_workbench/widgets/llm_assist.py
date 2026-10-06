@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 from ..app import require_qt_runtime
@@ -32,11 +34,14 @@ def create_llm_assist_widget(
     bundle: LlmPromptBundle | None = None,
     *,
     parent: Any | None = None,
+    project_root: Path | None = None,
+    mode: str = "standard",
+    service_factory=None,
 ) -> Any:
-    """Create a compact prompt-bundle preview widget."""
+    """Keep offline planning alongside separately authorized shared execution."""
 
     require_qt_runtime()
-    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QTabWidget, QVBoxLayout, QWidget
 
     if bundle is None:
         bundle = build_llm_prompt_bundle(
@@ -46,7 +51,18 @@ def create_llm_assist_widget(
             )
         )
 
-    widget = QWidget(parent)
+    class AssistancePanel(QWidget):
+        def shutdown(self):
+            self.execution.shutdown()
+
+        def closeEvent(self, event):  # noqa: N802
+            self.shutdown()
+            super().closeEvent(event)
+
+        def set_mode(self, value):
+            self.execution.mode.setCurrentText(value)
+
+    widget = AssistancePanel(parent)
     widget.setObjectName("llm_assist")
     widget.setProperty("llm_assist_available", True)
     widget.setProperty("provider_execution", False)
@@ -67,7 +83,12 @@ def create_llm_assist_widget(
     preview.setObjectName("llm_assist_prompt_preview")
     preview.setReadOnly(True)
     preview.setPlainText(_prompt_preview_text(bundle))
-    layout.addWidget(preview, 1)
+    tabs = QTabWidget()
+    tabs.addTab(preview, "Offline plan")
+    widget.execution = _create_execution_widget(project_root=project_root, mode=mode,
+                                                service_factory=service_factory)
+    tabs.addTab(widget.execution, "Question / explicit execution")
+    layout.addWidget(tabs, 1)
     return widget
 
 
@@ -77,3 +98,413 @@ def _prompt_preview_text(bundle: LlmPromptBundle) -> str:
     lines.append("")
     lines.append(bundle.prompt_text)
     return "\n".join(lines)
+
+
+def _create_execution_widget(*, project_root, mode, service_factory):
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtWidgets import (
+        QCheckBox,
+        QComboBox,
+        QFileDialog,
+        QFormLayout,
+        QHBoxLayout,
+        QLabel,
+        QLineEdit,
+        QMessageBox,
+        QPlainTextEdit,
+        QPushButton,
+        QScrollArea,
+        QSpinBox,
+        QTabWidget,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    from core.llm import contracts as c
+    from core.llm.context import ModelBudget
+    from core.llm.rag import EmbeddingRecipe
+
+    from ..services.llm_assist_service import (
+        WorkbenchAssistance,
+        create_assistance_service,
+        format_assistance_outcome,
+    )
+    from ..viewmodels.llm_assist import LlmQuestionInput
+    from .llm_execution_worker import LlmExecutionWorker
+
+    factory = service_factory or create_assistance_service
+
+    class ExecutionWidget(QWidget):
+        def __init__(self):
+            super().__init__()
+            self.setObjectName("llm_execution")
+            self.adapter = None
+            self.prepared = self.previous = self.stage_outcome = None
+            self._job = None
+            self._job_kind = ""
+            self._scope = object()
+            self._lifetime = {"job": None}
+            # The destruction callback captures no widget, including when the parent dies.
+            lifetime = self._lifetime
+            self.destroyed.connect(lambda *_: lifetime["job"].cancel() if lifetime["job"] else None)
+            layout = QVBoxLayout(self)
+            self.tabs = QTabWidget()
+            layout.addWidget(self.tabs)
+            form_widget = QWidget()
+            form = QFormLayout(form_widget)
+
+            def line(name, value=""):
+                control = QLineEdit(value)
+                control.setObjectName("llm_" + name)
+                control.textChanged.connect(self.invalidate)
+                return control
+
+            def combo(name, values):
+                control = QComboBox()
+                control.setObjectName("llm_" + name)
+                control.addItems(values)
+                control.currentTextChanged.connect(self.invalidate)
+                return control
+
+            def editor(name):
+                control = QPlainTextEdit()
+                control.setObjectName("llm_" + name)
+                control.setMaximumHeight(95)
+                control.textChanged.connect(self.invalidate)
+                return control
+
+            self.question = editor("question")
+            self.project = line("project", "" if project_root is None else str(project_root))
+            self.mode = combo("mode", ["standard", "advanced"])
+            self.mode.setCurrentText(mode)
+            self.profile = combo("profile", ["(effective default)"])
+            self.persona = combo("persona", ["(effective default)"])
+            self.custom = editor("custom_system")
+            self.target = line("target")
+            self.family = combo("family", ["(automatic)"])
+            self.context = editor("context")
+            self.output = QSpinBox()
+            self.output.setObjectName("llm_output_budget")
+            self.output.setRange(1, 100000)
+            self.output.setValue(800)
+            self.output.valueChanged.connect(self.invalidate)
+            for label, control in (("Question", self.question), ("Explicit project (optional)", self.project),
+                ("Mode", self.mode), ("Profile", self.profile), ("Persona", self.persona),
+                ("Custom system instructions", self.custom), ("Artifact (optional, absolute path)", self.target),
+                ("Prompt family (model specs require a choice)", self.family),
+                ("Explicit context text", self.context), ("Output token allowance", self.output)):
+                form.addRow(label, control)
+            choose = QPushButton("Select artifact…")
+            choose.clicked.connect(self.choose_artifact)
+            form.addRow(choose)
+            self.rag = QCheckBox("Use only the explicitly selected evidence below")
+            self.rag.setObjectName("llm_rag")
+            self.rag.toggled.connect(self.invalidate)
+            self.sources = editor("evidence_paths")
+            self.sources.setPlaceholderText("Absolute file paths, one per line; no directories or discovery")
+            self.dimension = QSpinBox()
+            self.dimension.setRange(0, 100000)
+            self.dimension.setSpecialValueText("Select embedding dimension")
+            self.dimension.valueChanged.connect(self.invalidate)
+            self.document_prefix = line("document_prefix")
+            self.query_prefix = line("query_prefix")
+            self.document_task = line("document_task")
+            self.query_task = line("query_task")
+            self.windows = line("model_windows")
+            self.windows.setPlaceholderText('Explicit model windows as JSON: {"model-id": 32768}')
+            for label, control in (("Optional RAG", self.rag), ("Evidence files", self.sources),
+                ("Embedding dimension", self.dimension), ("Document prefix", self.document_prefix),
+                ("Query prefix", self.query_prefix), ("Document task (optional)", self.document_task),
+                ("Query task (optional)", self.query_task), ("Generation model windows", self.windows)):
+                form.addRow(label, control)
+            choose_evidence = QPushButton("Select evidence files…")
+            choose_evidence.clicked.connect(self.choose_evidence)
+            form.addRow(choose_evidence)
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(form_widget)
+            self.tabs.addTab(scroll, "Inputs")
+            self.preview = QPlainTextEdit()
+            self.preview.setObjectName("llm_execution_preview")
+            self.preview.setReadOnly(True)
+            self.tabs.addTab(self.preview, "Preview")
+            self.result = QPlainTextEdit()
+            self.result.setObjectName("llm_execution_result")
+            self.result.setReadOnly(True)
+            self.tabs.addTab(self.result, "Result")
+            self._state_tab()
+            self.egress = QCheckBox("I confirm remote egress for this exact preview and its destinations")
+            self.egress.setObjectName("llm_remote_confirmation")
+            self.egress.setEnabled(False)
+            layout.addWidget(self.egress)
+            buttons = QHBoxLayout()
+            self.prepare_button = QPushButton("Prepare / Preview")
+            self.prepare_button.setObjectName("llm_prepare")
+            self.send_button = QPushButton("Send")
+            self.send_button.setObjectName("llm_send")
+            self.send_button.setEnabled(False)
+            self.cancel_button = QPushButton("Cancel")
+            self.cancel_button.setObjectName("llm_cancel")
+            for button in (self.prepare_button, self.send_button, self.cancel_button):
+                buttons.addWidget(button)
+            layout.addLayout(buttons)
+            self.status = QLabel("Offline. Prepare never contacts a provider.")
+            self.status.setTextFormat(Qt.TextFormat.PlainText)
+            self.status.setObjectName("llm_status")
+            self.status.setWordWrap(True)
+            layout.addWidget(self.status)
+            self.prepare_button.clicked.connect(self.prepare_request)
+            self.send_button.clicked.connect(self.send)
+            self.cancel_button.clicked.connect(self.cancel)
+            self.timer = QTimer(self)
+            self.timer.setInterval(20)
+            self.timer.timeout.connect(self.poll)
+            self.timer.start()
+            self.refresh_selections()
+
+        def invalidate(self, *_):
+            self.shutdown()
+            self.prepared = self.previous = self.stage_outcome = None
+            if hasattr(self, "egress"):
+                self.egress.setChecked(False)
+                self.egress.setEnabled(False)
+                self.send_button.setEnabled(False)
+                self.prepare_button.setEnabled(True)
+                self.preview.clear()
+                self.result.clear()
+                self.status.setText("Inputs changed. Prepare and review again.")
+
+        def shutdown(self):
+            if self._job is not None:
+                self._job.cancel()
+            self._job = self._lifetime["job"] = None
+            self.setProperty("execution_active", False)
+
+        def closeEvent(self, event):  # noqa: N802
+            self.shutdown()
+            super().closeEvent(event)
+
+        def cancel(self):
+            self.invalidate()
+            self.status.setText("Cancelled. Late results discarded; a new preview is required.")
+
+        def backend(self):
+            scope = self.project.text().strip() or None
+            if scope != self._scope:
+                if scope is not None and not Path(scope).is_absolute():
+                    raise ValueError("absolute project required")
+                self.adapter = WorkbenchAssistance(factory(None if scope is None else Path(scope)))
+                self._scope = scope
+            return self.adapter
+
+        def refresh_selections(self):
+            try:
+                adapter = self.backend()
+                names = adapter.service.selections()
+                for control, values in ((self.profile, names["profiles"]),
+                                        (self.persona, names["personas"]), (self.family, names["families"])):
+                    current = control.currentText()
+                    control.blockSignals(True)
+                    default = control.itemText(0)
+                    control.clear()
+                    control.addItems([default, *values])
+                    if control.findText(current) >= 0:
+                        control.setCurrentText(current)
+                    control.blockSignals(False)
+                locations = adapter.service.state.locations
+                self.state_info.setPlainText(
+                    f"User state: {locations.user}\nProject state: {locations.project}\n"
+                    "Precedence: request > explicit project > user > shipped.\n"
+                    "Privacy is intersected with user/project policy. No implicit writes.\n"
+                    "Export/import contains references only, never credential values.\n"
+                    "A missing profile/runtime is diagnosed; nothing is installed or started.")
+            except Exception:
+                self.status.setText("State/resources unavailable. Correct explicit scope or shared state.")
+
+        def inputs(self):
+            adapter = self.backend()
+            profile_id = self.profile.currentText() if self.profile.currentIndex() else None
+            recipe = budget = None
+            if self.rag.isChecked():
+                profile, _ = adapter.service.state.selected_profile(profile_id)
+                windows = json.loads(self.windows.text())
+                routes = (profile.generation, *(r for r in profile.fallback_routes
+                                               if r.operation is c.Operation.GENERATION))
+                models = tuple(dict.fromkeys(r.model for r in routes))
+                budgets = tuple(ModelBudget(m, windows[m.requested]) for m in models)
+                budget = ModelBudget(budgets[0].model, budgets[0].context_window,
+                                     fallback_budgets=budgets[1:])
+                recipe = EmbeddingRecipe(self.dimension.value(), self.document_prefix.text(),
+                    self.query_prefix.text(), self.document_task.text() or None,
+                    self.query_task.text() or None)
+            return LlmQuestionInput(self.question.toPlainText(), c.Mode(self.mode.currentText()),
+                profile_id, self.persona.currentText() if self.persona.currentIndex() else None,
+                self.custom.toPlainText(), Path(self.target.text()) if self.target.text() else None,
+                self.family.currentText() if self.family.currentIndex() else None,
+                self.context.toPlainText(), self.output.value(),
+                tuple(Path(p.strip()) for p in self.sources.toPlainText().splitlines() if p.strip())
+                if self.rag.isChecked() else (), self.rag.isChecked(), recipe, budget)
+
+        def start_job(self, kind, operation):
+            self.shutdown()
+            self._job_kind = kind
+            self._job = self._lifetime["job"] = LlmExecutionWorker(operation)
+            self.setProperty("execution_active", True)
+            self.send_button.setEnabled(False)
+            self.prepare_button.setEnabled(False)
+            self._job.start()
+
+        def prepare_request(self):
+            try:
+                inputs, adapter = self.inputs(), self.backend()
+                previous, outcome = self.previous, self.stage_outcome
+                self.prepared = None
+                self.egress.setChecked(False)
+                self.egress.setEnabled(False)
+                self.preview.clear()
+                self.start_job("prepare", lambda token: adapter.prepare(inputs, previous=previous, outcome=outcome))
+                self.status.setText("Preparing selected input; no provider activity.")
+            except Exception:
+                self.invalidate()
+                self.status.setText("Invalid question/state/RAG configuration. Review explicit inputs.")
+
+        def send(self):
+            if self.prepared is None or self._job is not None:
+                return
+            try:
+                adapter, prepared = self.backend(), self.prepared
+                if self.inputs() != prepared.inputs:
+                    raise ValueError("changed inputs")
+                authorization = adapter.service.authorize(prepared.shared, explicit_action=True,
+                    remote_egress_confirmed=self.egress.isChecked())
+                self.start_job("execute", lambda token: adapter.execute(
+                    prepared, authorization, cancellation=token))
+                self.status.setText("Executing authorized stage. Cancel remains available.")
+            except Exception:
+                self.invalidate()
+                self.status.setText("Authorization rejected. Prepare and confirm the current preview.")
+
+        def poll(self):
+            if self._job is None:
+                return
+            message = self._job.poll()
+            if message is None:
+                return
+            kind = self._job_kind
+            self.shutdown()
+            self.prepare_button.setEnabled(True)
+            ok, value = message
+            if not ok:
+                self.invalidate()
+                self.status.setText(value)
+                return
+            if kind == "prepare":
+                try:
+                    review_text = self.adapter.preview_text(value)
+                except Exception:
+                    self.invalidate()
+                    self.status.setText("Preview state unavailable. Prepare again after correcting shared state.")
+                    return
+                self.prepared = value
+                self.preview.setPlainText(review_text)
+                self.egress.setChecked(False)
+                self.egress.setEnabled(any(r.runtime.locality is c.Locality.REMOTE for r in value.preview.routes))
+                self.send_button.setText("Send: " + value.preview.action.value)
+                self.send_button.setEnabled(not value.preview.diagnostics)
+                self.tabs.setCurrentWidget(self.preview)
+                self.status.setText("Review the complete preview, then Send this stage explicitly.")
+            else:
+                self.result.setPlainText(format_assistance_outcome(value))
+                self.tabs.setCurrentWidget(self.result)
+                status = value.result.status if hasattr(value, "result") else value.status
+                if status is c.CompletionStatus.COMPLETED and self.prepared.preview.action is not c.Action.SEND:
+                    self.previous, self.stage_outcome = self.prepared, value
+                    self.status.setText("Evidence stage completed. Prepare / Preview the next stage, then authorize it.")
+                else:
+                    self.previous = self.stage_outcome = None
+                    self.status.setText(status.value + ". A new preparation is required for another request.")
+                self.prepared = None
+                self.egress.setChecked(False)
+                self.egress.setEnabled(False)
+
+        def choose_artifact(self):
+            path, _ = QFileDialog.getOpenFileName(self, "Select explicit artifact")
+            if path:
+                self.target.setText(path)
+
+        def choose_evidence(self):
+            paths, _ = QFileDialog.getOpenFileNames(self, "Select explicit evidence files")
+            if paths:
+                self.sources.setPlainText("\n".join(paths))
+
+        def _state_tab(self):
+            tab = QWidget()
+            layout = QVBoxLayout(tab)
+            self.state_info = QPlainTextEdit()
+            self.state_info.setReadOnly(True)
+            self.state_info.setMaximumHeight(125)
+            layout.addWidget(self.state_info)
+            self.state_owner = QComboBox()
+            self.state_owner.addItems(["user", "project"])
+            layout.addWidget(self.state_owner)
+            self.state_text = QPlainTextEdit()
+            self.state_text.setObjectName("llm_state_text")
+            layout.addWidget(self.state_text)
+            for text, operation in (("Refresh selections", self.refresh_selections),
+                                    ("Export shared state to view", self.export_state),
+                                    ("Import reviewed shared state", self.import_state)):
+                button = QPushButton(text)
+                button.clicked.connect(operation)
+                layout.addWidget(button)
+            self.delete_category = QComboBox()
+            self.delete_category.addItems([category.value for category in c.StateCategory
+                if category not in {c.StateCategory.DEFAULT_RESOURCES, c.StateCategory.HISTORY_DRAFTS}])
+            self.delete_selection = QLineEdit()
+            self.delete_selection.setPlaceholderText("Exact scope: profiles:name, personas:name, generation, embedding, index…")
+            layout.addWidget(self.delete_category)
+            layout.addWidget(self.delete_selection)
+            delete = QPushButton("Review and delete exact scope…")
+            delete.clicked.connect(self.delete_state)
+            layout.addWidget(delete)
+            self.tabs.addTab(tab, "Shared state")
+
+        def export_state(self):
+            try:
+                self.state_text.setPlainText(self.backend().service.state.export(c.StateOwner(self.state_owner.currentText())))
+            except Exception:
+                self.status.setText("State export unavailable for the explicit scope.")
+
+        def import_state(self):
+            self.invalidate()
+            if QMessageBox.question(self, "Import shared LLM state",
+                "Replace this owner’s shared settings with the reviewed reference-only state?") != QMessageBox.StandardButton.Yes:
+                return
+            try:
+                self.backend().service.state.import_state(c.StateOwner(self.state_owner.currentText()), self.state_text.toPlainText())
+                self.refresh_selections()
+                self.status.setText("Shared state imported.")
+            except Exception:
+                self.status.setText("State import rejected or storage unavailable. No fallback store.")
+
+        def delete_state(self):
+            self.invalidate()
+            try:
+                adapter = self.backend()
+                owner = c.StateOwner(self.state_owner.currentText())
+                scope = c.DeletionScope(c.StateContract(owner, c.StateCategory(self.delete_category.currentText())),
+                    self.delete_selection.text(), str(adapter.project) if owner is c.StateOwner.PROJECT and adapter.project else None)
+                confirmation = QMessageBox(self)
+                confirmation.setWindowTitle("Delete exact shared state scope")
+                confirmation.setTextFormat(Qt.TextFormat.PlainText)
+                confirmation.setText(str(scope) + "\nSources and external credentials are not deleted.")
+                confirmation.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                confirmation.setDefaultButton(QMessageBox.StandardButton.No)
+                if confirmation.exec() != QMessageBox.StandardButton.Yes:
+                    return
+                adapter.service.state.delete(scope, confirmed_scope_hash=c.contract_hash(scope))
+                self.refresh_selections()
+                self.status.setText("Exact shared state scope deleted.")
+            except Exception:
+                self.status.setText("Scoped deletion rejected or storage unavailable.")
+
+    return ExecutionWidget()

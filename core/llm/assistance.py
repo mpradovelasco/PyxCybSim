@@ -7,6 +7,7 @@ current resources, settings and user/project state before any L1 cache access.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from . import contracts as c
@@ -205,7 +206,13 @@ class AssistanceService:
         token.cancel()
 
     def execute(self, prepared: PreparedQuestion, authorization: c.ExecutionAuthorization | None,
-                *, cancellation: CancellationToken | None = None) -> AssistanceOutcome:
+                *, cancellation: CancellationToken | None = None,
+                consistency_check: Callable[[], None] | None = None) -> AssistanceOutcome:
+        """Compose caller and evidence invariants at existing bounded L1 checkpoints.
+
+        Callbacks must be thread-safe, read-only and independent of UI objects.
+        L1 sanitizes failures and owns terminal classification, retries and cache.
+        """
         p = prepared.preview
         try:
             if not c.authorization_policy(p, authorization).allowed:
@@ -219,13 +226,17 @@ class AssistanceService:
             # A fresh L1 client per execution avoids reuse after cancellation.
             client = LLMClient(cfg, state_locations=self.state.locations,
                                route_factory=self._route_factory, credential_resolver=self._credential_resolver)
-            consistency_check = (None if prepared.evidence is None else
-                                 lambda: ensure_fresh(prepared.evidence.index.corpus))
+            execution_check = consistency_check
+            if prepared.evidence is not None:
+                def execution_check():
+                    if consistency_check is not None:
+                        consistency_check()
+                    ensure_fresh(prepared.evidence.index.corpus)
             try:
                 answer = client.ask(payload["user"], system=payload["system"], model=payload["model"],
                     cache=payload["cache"], **payload["parameters"], preview=p,
                     authorization=authorization, cancellation=cancellation,
-                    consistency_check=consistency_check)
+                    consistency_check=execution_check)
             finally:
                 # In-flight cancellation is closed asynchronously by L1; do not
                 # block waiting for a provider whose transport ignores cancellation.

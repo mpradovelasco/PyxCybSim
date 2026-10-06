@@ -11,11 +11,15 @@ L2: **PASS / COMPLETE / AUTHOR APPROVED** (§19).
 L2-R1: **PASS / COMPLETE / AUTHOR APPROVED** (§19);
 the initial L2 PASS, independent review FAIL and final review PASS are preserved there.
 L2-R2: **NOT REQUIRED**.
-L3: **AUTHOR REVIEW PENDING** (§21); initial independent technical/architecture
-review **FAIL** is preserved below.
-L3-R1: **IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL REVIEW REQUIRED** (§21).
-L4: **NOT READY / NOT AUTHORIZED** (§22).
-L4–L7 remain **NOT STARTED**. L0/L1 evidence is in §§15–17, L2 in §19;
+L3: **PASS / COMPLETE / AUTHOR APPROVED** (§21); initial independent
+technical/architecture review **FAIL** is preserved below.
+L3-R1: **PASS / COMPLETE / AUTHOR APPROVED** (§21). L3-R2: **NOT REQUIRED**.
+L4: **PASS / COMPLETE / AUTHOR APPROVED** (§26).
+L4-R1: **PASS / COMPLETE / AUTHOR APPROVED**; L4-R2: **NOT REQUIRED** (§26).
+Initial implementation PASS, independent review FAIL/P1 and R1 evidence remain
+preserved in §§23–25; accepted independent focal PASS and author decision in §26.
+L5: **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT AUTHORIZED** (§24).
+L5–L7 remain **NOT STARTED**. L0/L1 evidence is in §§15–17, L2 in §19;
 the complete executed L1/L2/L3 prompts remain in §§16/18/20.
 LLM CODE-READINESS: **NOT SATISFIED / NOT AUTHOR APPROVED**.
 Book Phase 10: **PLANNED / NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED**;
@@ -1176,6 +1180,42 @@ Current status: **PASS / COMPLETE / AUTHOR APPROVED** (§15; technical closeout 
   all section 11 D1/D2 and user-state lifecycle cases using shipped functionality.
   Earlier phases own state services; L7 closes their artifact integration and
   evidence, not a delayed privacy or dependency design exercise.
+- **Mandatory product closure (clarified under L4 author authorization,
+  2026-10-06; future L7 work only):** both
+  `PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED` and
+  `D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED` are prerequisites to
+  `LLM CODE-READINESS — TECHNICAL PASS`. External developer documentation alone
+  cannot satisfy the help gate. Update the installed Workbench help authority
+  `gui/pyxcybsim_workbench/resources/help/`, its `index.json`, and validate through
+  `services/workbench_info_service.py`, `tests/gui/test_workbench_info_service.py`
+  and the `pyproject.toml` package-data rule `resources/help/**`.
+  Derive page organization from the final accepted L0–L6 product. Cover delivered
+  assistance entry points/direct questions; Standard/Advanced source authority;
+  profiles/personas; LOCAL/HYBRID/CLOUD; provider/runtime/model distinctions;
+  generation/embedding routes; preview/explicit consent/remote egress;
+  optional RAG/explicit source selection; context/budgets/omissions;
+  citations/provenance; cache/privacy/state ownership/scoped deletion;
+  cancellation/diagnostics; optional or missing providers/runtimes;
+  Python/Workbench/native IPython; limitations/unsupported features; and
+  LLM results versus independent scientific/deterministic validation.
+  Prove consistency from help index to packaged files to wheel/D1 portable to
+  D2 installed product to the Workbench Help UI.
+  The distribution gate requires final accepted LLM sources/resources/dependencies
+  -> accepted D1 payload -> checksummed D1 artifact -> rebuilt D2 installer from
+  that exact payload -> payload-equivalence validation -> installed LLM workflow
+  acceptance, including built-in help. Preserve D2's byte-for-byte D1 copying and
+  absence of install-time dependency resolution. Rebuild/update the installer
+  artifact for the accepted product; change versions/metadata/scripts only where
+  genuinely needed. Do not require an artificial `.iss` source edit when its
+  generic copying remains correct. Reconcile `packaging/build_portable.py`,
+  `packaging/pyxcybsim_workbench.iss`, `pyproject.toml`, portable/installer manifests
+  and acceptance tooling, `THIRD_PARTY_NOTICES.md`, `INSTALL-TOOLCHAINS.md`, and
+  `doc/pyxcybsim_licensing_and_distribution.md` with the exact accepted payload.
+  Upgrade/uninstall acceptance must prove user/project LLM state stays outside
+  the installation, upgrades preserve it, uninstall removes only the installation
+  tree, no runtime/model download or dependency resolution occurs silently at
+  installation, and exact shipped optional dependencies/notices/licences match.
+  This clarification authorizes no L7 implementation during L4.
 - **Exclusions:** new feature campaign, additional providers by convenience,
   automatic source application/execution or Book Phase 10 editing.
 - **Validation:** focal then full sandbox wrapper; canonical packaging checks
@@ -1380,6 +1420,8 @@ each **PASS** before technical code-readiness closure (all are currently
 | third-party notices/manifests PASS | L7 correspondence to shipped files |
 | D1 portable acceptance PASS | L7 product matrix |
 | D2 installer/payload-equivalence acceptance PASS | L7 product matrix |
+| PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED | L7 final L0–L6 workflows; help index/files, wheel/D1, D2 and Help UI consistency |
+| D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED | L7 rebuilt exact-artifact chain, checksums, payload equivalence, installed LLM/help and upgrade/uninstall acceptance |
 | installed LLM workflow acceptance PASS | L7 Workbench/Python/native IPython and deterministic fake paths |
 | user-state lifecycle acceptance PASS | L1–L4 contracts/services; L7 artifact lifecycle evidence |
 | documentation/toolchain guidance PASS | L7 A–E boundaries and release matrix |
@@ -4660,6 +4702,13 @@ BOOK PHASE 10 — BLOCKED / NOT STARTED
 
 ## 22. Saved next implementation prompt — L4 (NOT READY / NOT AUTHORIZED)
 
+**Historical draft notice (2026-10-06):** the heading and prerequisite wording
+below describe the earlier review state and remain as history. The accepted
+independent L3-R1 review, author approval and publication at
+`fcf8a71def80d7773fe600f5939f1c7dc7a0943e`, followed by the author's explicit
+L4-only implementation instruction, superseded that restriction. Section 23
+records the revalidated execution; section 24 is the current next-phase prompt.
+
 Retained continuation draft from the initial post-L3 APIs and disabled Workbench
 facade/widget. **Not ready:** independent focal review of L3-R1 and author
 acceptance must precede revalidation of this prompt and any separate L4
@@ -4845,4 +4894,748 @@ LLM CODE-READINESS — NOT SATISFIED
 BOOK PHASE 10 — BLOCKED / NOT STARTED
 Do not declare author approval. Leave all changes unstaged. Do not commit/push,
 execute L5 or start Book Phase 10. STOP.
+```
+
+## 23. L4 — explicit Workbench provider execution (2026-10-06)
+
+**Historical initial closeout:** the independent review subsequently failed on
+selected-source freshness reaching shared execution checkpoints. Section 25
+preserves that FAIL and records the bounded R1 correction. The initial PASS
+and next-phase readiness claim below are historical, not current authorization.
+
+**L4 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING.**
+This is implementation evidence, not independent review or author approval.
+The author authorized L4 only, with `stop_after_each_phase` and
+`MAX_PHASES_PER_RUN = 1`; no later phase was executed. Accepted L0–L3 contracts
+and all earlier FAIL/R1 records remain authoritative and preserved.
+
+### Authority and bounded implementation
+
+Before editing, `git fetch origin` exited 0. `git rev-parse HEAD main origin/main`
+returned `fcf8a71def80d7773fe600f5939f1c7dc7a0943e` for all three refs;
+`git ls-remote origin refs/heads/main` independently returned the same GitHub
+live SHA from `mpradovelasco/PyxCybSim`. `git status --short` was empty and
+`git diff --cached --exit-code` exited 0. No reset, cleanup, stash, merge or
+rebase was used. The initial §22 draft was revalidated against this published
+post-L3 code, not used as authority to reopen L0–L3.
+
+Classification: **implementation**, Workbench service/viewmodel/widget adapter
+layer. Source of truth remains `core/llm` shared services, immutable contracts,
+packaged prompt resources and shared state. No generated artifact was edited.
+The smallest coherent editable set is the eight paths below:
+
+| Changed file | Delivered behavior |
+|---|---|
+| `gui/pyxcybsim_workbench/services/llm_assist_service.py` | Preserved deterministic offline planning; added `WorkbenchAssistance`, frozen `WorkbenchPreparation`, shared-service construction, explicit source adaptation, staged RAG, freshness checks, preview/result plain-text formatting |
+| `gui/pyxcybsim_workbench/viewmodels/llm_assist.py` | Frozen `LlmQuestionInput` for direct questions and explicit context/evidence settings; old planning DTO is not execution consent |
+| `gui/pyxcybsim_workbench/widgets/llm_assist.py` | Offline and direct-question tabs; separate Prepare/Preview, Send and Cancel; current remote-egress confirmation; source/mode/profile/persona/custom context controls; three-stage RAG; shared state export/import and exact scoped deletion |
+| `gui/pyxcybsim_workbench/widgets/llm_execution_worker.py` (new) | One-shot daemon thread, shared cancellation token and result queue; no Qt/widget references, retry policy or blocking join |
+| `gui/pyxcybsim_workbench/main_window.py` | Lazy `LLM Assist` action/dialog; explicit project scope and mode wiring; cancellation on dialog rejection/close and main-window close |
+| `tests/gui/test_workbench_llm_execution.py` (new) | Deterministic fake-provider and offscreen GUI execution, authority, consent, RAG, state, rendering and lifecycle regression coverage |
+| `tests/gui/test_workbench_import_smoke.py` | Added the import-safe worker module to existing smoke inventory |
+| `doc/pyxcybsim_llm_v1_roadmap.md` | Current status/evidence, historical §22 supersession notice, mandatory future L7 help/distribution gates, complete next L5 prompt |
+
+The accepted path is `AssistanceService.request -> prepare ->
+PreparedQuestion.preview -> authorize -> execute -> AssistanceOutcome`.
+`WorkbenchPreparation` pairs UI inputs with that shared object; it is neither
+an authorization token nor a second execution contract. The exact serialized
+payload, routes/trust/locality, requested profile/persona, effective selection
+scopes, prompt/persona/configuration/context identities, privacy/cache policy,
+budgets, bounded evidence, omissions and diagnostics are reviewable before Send.
+The shared authorization is created only by Send, including for a cache hit.
+The adapter re-prepares from current explicit disk inputs before execution and
+checks again before returning a result; shared freshness/authorization checks
+remain the provider boundary. Input edits cancel/discard the current job and
+invalidate preview and remote confirmation. Shared policy rejects stale
+configuration/state/prompt/source/evidence identities. No UI permission
+supersedes that policy.
+
+Optional RAG uses only explicit files and an explicit project: `collect ->
+prepare_index -> authorize BUILD_INDEX -> execute_evidence -> prepare_query ->
+authorize QUERY_EMBEDDING -> execute_evidence -> retrieve -> prepare ->
+authorize SEND -> execute`. Each arrow requiring provider activity is a separate
+reviewed Send; status and nullable outputs are checked before advancement.
+Failure stops the chain. A no-RAG retry requires new inputs, preview and consent.
+Document/query recipes and model context windows, including configured generation
+fallback models, are explicit. No automatic directory harvesting is introduced.
+Direct questions perform zero extraction, embedding, indexing or retrieval.
+
+The worker runs preparation/extraction and provider/embedding execution off the
+GUI thread. Cancel uses `CancellationToken` / `AssistanceService.cancel`.
+The owning widget polls only its current queue; replacement, cancellation,
+widget destruction and window/dialog close detach the job. An uncooperative
+transport may finish in its daemon thread but cannot update the discarded UI
+request. There is no synchronous transport wait or Qt retry implementation.
+Results/citations use plain-text widgets only, with status, attempted/actual or
+cache provenance, timing and unknown usage/cost left unknown. No active links,
+HTML, Apply, code insertion, kernel, tool, shell or simulation action is exposed.
+
+### Preserved contracts, state and distribution boundary
+
+- `.modelspec` / `.experimentspec` remain Standard authorities. Generated Python
+  and notebooks remain derived, and Advanced remains review-first. Existing
+  offline CREATE new-destination and missing-source behavior is preserved and
+  replayed; direct-question input does not introduce a create/apply workflow.
+- All scientific units, timing, solver, ZOH/jump, observables, datasets/exports,
+  metrics and external-runtime boundaries remain unchanged. LLM output and
+  retrieval scores grant no deterministic/scientific validation.
+- `StateLocations.resolve` receives only the explicitly supplied project;
+  missing scope stays missing, independently of CWD. `StateStore` owns state,
+  shared validation, reference-only export/import and hash-confirmed scoped
+  deletion. There is no Workbench-local LLM JSON authority or fallback store.
+  Export displays the shared schema; import and deletion require separate
+  explicit confirmation. Unavailable/read-only storage reports failure.
+- Default shared configuration leaves response caching/history persistence off;
+  this adapter does not persist index metadata. Explicitly configured shared
+  cache behavior remains subject to current authorization and retention policy.
+  User/project state stays outside the installation. No credential value is
+  added to profiles/export or diagnostics; runtime/model availability is not
+  probed on import, startup, open, selection or preview.
+- A–E impact: consumes existing A/product code/resources and accepted PySide6/
+  stdlib only; no new dependency, B optional adapter component, C external
+  runtime, D hosted service or E model weights is added, installed or qualified.
+  No dependency selection, environment, notices, packaging, installer or help
+  file changed. Production optional providers retain the accepted L1 behavior.
+- The existing help content inspected did not require a factual correction for
+  this narrow UI addition. Complete final-product help remains L7 work. Section
+  10's L7 contract and section 11's release ledger now explicitly block technical
+  code-readiness until **PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED** and
+  **D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED**, including rebuilt D2
+  artifact, exact D1-copy equivalence and state lifecycle evidence. Neither gate
+  is fulfilled by this campaign; generic `.iss` source need not change merely
+  to rebuild the artifact.
+
+### Read-only sources inspected
+
+Inspection covered `AGENTS.md`, `.github/copilot-instructions.md`,
+`doc/guia_operativa_agentes_pyxcybsim.md`, `doc/documentation_lifecycle.md`,
+the current roadmap and relevant `action-execute-roadmap-phases`,
+`module-create-python` and `module-extend-python` prompts. Relevant implementation
+boundaries were read from these saved files (large files inspected by relevant
+sections, not represented as whole-file audits):
+
+| Boundary | Inspected paths |
+|---|---|
+| Shared L0–L3 | `core/llm/{contracts,assistance,rag,context,client,config,profiles,state,cache,prompts}.py`; `core/llm/providers/*.py`; `core/llm/{prompt_manifest,generate_prompt_projection,_prompt_projection_pin}.py`, `prompt_projection.json`; package exports and `runtime_detection.py` |
+| Workbench | Changed existing files above; `modes.py`, `settings.py`, `services/{source_status,workbench_config_service,workbench_info_service}.py`, `widgets/{source_editor,notebook_execution_worker,tool_registry}.py` under `gui/pyxcybsim_workbench/` |
+| Tests | Existing LLM prompt assembly, source status, detach/mode policy, import smoke and shared L0–L3 tests used below; relevant `tests/gui/test_workbench_info_service.py` help boundary |
+| Future L7 authority | `gui/pyxcybsim_workbench/resources/help/` and `index.json`; `pyproject.toml`; `packaging/build_portable.py`, `packaging/pyxcybsim_workbench.iss`; relevant distribution-policy sections |
+| Future L5 API check | `core/models_py/specs/{parser,validator}.py`, `core/scenarios/experiment_specs/{parser,validator,model_binding}.py`, `gui/pyxcybsim_workbench/services/modelspec_service.py`; actual parser/validator/model-binding test inventory |
+
+### Saved validation evidence
+
+Evidence class: **deterministic fake-first, local, offscreen Qt**. Commands ran
+from this repository in `om_env`. Logs below are operational files under
+`notes/agent-runs/2026-10-06/` (ignored, not staged); the durable result is this
+record. Exit codes are child/wrapper `EXIT_CODE`, not merely a parent shell code.
+No legacy test path substitution was required.
+
+Initial import-origin command, exit 0 (terminal evidence, no separate log):
+
+```powershell
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+```
+
+Both exited 0: `core` resolved to this checkout, Python 3.12.13 in `om_env`, zero
+required environment failures. No editable-install correction or import hack.
+
+Final required suites and Ruff commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_import_smoke.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_rag.py tests/test_llm_context.py tests/test_llm_assistance.py tests/test_llm_cache.py tests/test_llm_client.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_contracts.py tests/test_llm_client.py tests/test_llm_providers.py tests/test_llm_profiles.py tests/test_llm_prompts.py tests/test_llm_legacy.py tests/test_runtime_detection.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l4_ruff_final --hard-timeout 120 -- python -m ruff check gui/pyxcybsim_workbench/services/llm_assist_service.py gui/pyxcybsim_workbench/viewmodels/llm_assist.py gui/pyxcybsim_workbench/widgets/llm_assist.py gui/pyxcybsim_workbench/widgets/llm_execution_worker.py gui/pyxcybsim_workbench/main_window.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_import_smoke.py
+```
+
+| Final validation | Exit / result | Log filename |
+|---|---|---|
+| L4 focal, after final Python edits | 0 / 145 passed | `pytest_sandbox_tests_gui_test_workbench_llm_execution.py_tests_gui_test_workbench_llm_prompt_assembly.py_tests_103030.log` |
+| L3 integration | 0 / 254 passed | `pytest_sandbox_tests_test_llm_rag.py_tests_test_llm_context.py_tests_test_llm_assistance.py_tests_test_llm_cac_102724.log` |
+| L0–L2 foundation | 0 / 323 passed | `pytest_sandbox_tests_test_llm_contracts.py_tests_test_llm_client.py_tests_test_llm_providers.py_tests_test_llm_102836.log` |
+| Ruff, seven changed Python files | 0 / all checks passed | `l4_ruff_final_102952.log` |
+
+Failure classification and additional evidence:
+
+- Initial new-file focal run used the same wrapper with only
+  `tests/gui/test_workbench_llm_execution.py`: exit 1, 33 passed / 1 failed,
+  `pytest_sandbox_tests_gui_test_workbench_llm_execution.py_102338.log`.
+  **Test fixture/state isolation:** an existing restored QSettings mode was
+  already Advanced, so a test attempting to switch to Advanced made no change.
+  The synthetic test now uses an isolated CWD and explicitly starts in Standard;
+  production mode behavior was not altered to accommodate the fixture.
+- Initial Ruff found nine mechanical import/unused-name/style issues (exit 1,
+  `l4_ruff_102403.log`); scoped Ruff fixes exited 0
+  (`l4_ruff_fix_102504.log`). Final check above passed.
+- Earlier full focal replay also passed 145, exit 0,
+  `pytest_sandbox_tests_gui_test_workbench_llm_execution.py_tests_gui_test_workbench_llm_prompt_assembly.py_tests_102611.log`.
+- **Unrelated GUI lifecycle diagnostic, deferred:** focal logs include
+  non-failing `libshiboken ... already deleted` callbacks from unchanged
+  `widgets/source_editor.py` (`_mark_source_dirty` / notebook cell commit during
+  teardown), not the new worker/widget. Reproduction with only the existing
+  import-smoke suite, without an LLM execution flow:
+  `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --timeout 1800`
+  exited 0 / 32 passed, log
+  `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_102858.log`, with the
+  same source-editor teardown diagnostics. This establishes an independent
+  reproduction, not a claim of a clean Qt log or a separate baseline audit.
+  No unrelated editor repair is included in L4.
+
+Notes lifecycle was checked through the canonical monitored route:
+`conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l4_notes_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py`
+exited 0, log `l4_notes_lifecycle_103426.log`. After the roadmap closeout,
+the exact direct command
+`conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`
+also exited 0: `PASS: notes lifecycle policy satisfied` (terminal evidence).
+`git diff --check` and `git diff --cached --exit-code` exited 0;
+`git status --short` showed only the eight listed unstaged paths. These Git
+checks and `git rev-parse HEAD main origin/main` have terminal evidence, not
+separate log files.
+
+### Limits and handoff
+
+No real-provider qualification, manual GUI acceptance, full sandbox campaign,
+wheel build, clean-host installed-product acceptance, D1/D2 artifact acceptance,
+model/runtime download or external-service request was performed or claimed.
+Selected-source size limits fail explicitly; raw notebook context remains a
+bounded explicit document, not live kernel state. RAG requires declared model
+windows/recipes and explicit project scope. A transport ignoring cancellation
+can continue internally, but cannot deliver a stale UI result. Product help,
+release dependencies, provider qualification and installed lifecycle acceptance
+remain later gates. Existing unrelated source-editor teardown diagnostics are
+reported above for a separately scoped repair.
+
+Final Git intent/state: exactly the eight listed paths are unstaged (six tracked
+modifications and two new files); staging remains empty. HEAD/main/origin/main
+remain the published L3 baseline. No commit or push; no author approval inferred.
+
+```text
+L4 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING
+L5 — READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT AUTHORIZED
+L0 — PASS / COMPLETE / AUTHOR APPROVED
+L1 — PASS / COMPLETE / AUTHOR APPROVED
+L2 — PASS / COMPLETE / AUTHOR APPROVED
+L3 — PASS / COMPLETE / AUTHOR APPROVED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
+```
+
+## 24. Complete next L5 prompt — READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT AUTHORIZED
+
+This is a saved continuation, not an execution request. It is derived from the
+actual L4 adapter and the existing declarative validation APIs inspected above.
+The initial readiness claim was suspended by the independent L4 review FAIL
+and §25. The accepted independent focal PASS and author approval in §26 now
+close P1 and restore readiness, without authorizing L5. Verified publication
+of the approved L4 candidate must precede separate L5 authorization. Do not
+use the L3 SHA as an invented L4 publication baseline.
+
+```text
+# PyxCybSim LLM V1 — L5 only, after separate author authorization
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Execute only L5 — declarative and Advanced reviewable workflows — after the
+author explicitly approves L4, publishes it and separately authorizes L5.
+This saved prompt alone is NOT authorization. Do not execute L6, L7 or Book
+Phase 10. LLM code-readiness remains unsatisfied throughout this phase.
+
+Before editing: obtain the author-identified published L4 SHA; git fetch origin;
+verify HEAD, main, origin/main and GitHub live refs all equal that SHA. Inspect
+git status --short and require clean working tree and empty staging. STOP on
+unexpected divergence or unexplained work. Do not reset/clean/stash/rebase/merge
+to manufacture the gate. Do not assume fcf8a71 is the L4 publication: it is L3.
+
+Read saved AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+doc/pyxcybsim_licensing_and_distribution.md,
+doc/pyxcybsim_llm_v1_roadmap.md (especially accepted L0–L4, §10 L5/L7 and §11),
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+.github/prompts/module-create-python.prompt.md and
+.github/prompts/module-extend-python.prompt.md. Read the workflow-specific
+flow-* prompt selected from the actual source family before editing. Classify
+the task as implementation in shared LLM workflow orchestration plus narrow
+Workbench presentation. Identify source authority, derived artifacts, minimal
+files and focused validation. Do not reopen accepted L0–L4 architecture.
+
+Read actual post-L4 core/llm/{contracts,assistance,rag,context,client,config,
+profiles,state,cache,prompts}.py, provider interfaces and prompt manifest/
+projection/pin. Read GUI services/llm_assist_service.py, viewmodels/llm_assist.py,
+widgets/llm_assist.py, widgets/llm_execution_worker.py and the narrow main-window
+wiring. Workbench L4 now has LlmQuestionInput, WorkbenchPreparation.shared,
+WorkbenchAssistance.prepare/ensure_current/execute/preview_text,
+format_assistance_outcome and create_assistance_service.
+L4-R1 adds AssistanceService.execute(..., consistency_check=None) and
+WorkbenchAssistance.ensure_source_current(prepared). Preserve the caller source
+snapshot callback composed with RAG freshness at L1 semantic checkpoints; do
+not replace it with a GUI-only pre/post check. The widget retains explicit
+Prepare/Preview, Send, Cancel and lifecycle queue invalidation. Reuse this path;
+do not use old offline LlmDraftResult/LlmPromptBundle as consent. Preserve direct
+questions, offline CREATE planning, no-project ownership and explicit RAG.
+
+Scope: add core/llm/workflows.py for bounded reviewable workflow orchestration,
+with the narrow AssistanceService/prompt-selector integration genuinely required.
+Extend existing Workbench service/viewmodel/widget only for workflow selection,
+candidate/diff/findings and validation-evidence presentation. Main-window or
+worker changes only if lifecycle/registration actually requires them. Create
+tests/test_llm_workflows.py and tests/gui/test_workbench_llm_workflows.py. Modify
+existing directly affected LLM/GUI tests and this roadmap. Prompt manifests are
+source authority: if an authorized prompt changes, regenerate the projection
+with the canonical generator and its matching pin; never hand-patch generated
+projection bytes. Do not edit scientific parsers, validators, bindings, solver,
+simulation, metrics or export implementations to make invalid drafts pass.
+STOP before expanding accepted core behavior for a defect; classify and report
+unless an unavoidable minimal integration change is explicitly justified.
+
+Deliver the phase's accepted artifact matrix: Standard .modelspec and
+.experimentspec creation/refinement/explanation/technical and scientific review;
+Advanced user-owned Python and notebook equivalents. Every result is a candidate
+or finding for review, never automatic source application. CREATE uses an
+explicit new destination/family and does not require the destination to exist;
+review/refine require an explicit existing source. A generated Python/notebook
+is a derived artifact in both modes; preserve declarative source authority,
+source-handle diagnostics and no silent generated-source rewrite permission.
+Do not infer provider, runtime or model from artifact paths.
+
+Represent workflow intent, candidate identity/hash, selected source identity,
+findings, assumptions and validation evidence explicitly. Separate technical
+issues from scientific hypotheses and unsupported claims. Keep provider text,
+code, diff, citations and candidate notebook content untrusted plain/restricted
+display. No Apply, file write, code insertion, import of candidate code, eval,
+exec, shell/tool, kernel or simulation action from an LLM result. Preserve cell
+structure/metadata in reviewable notebook candidates; never fabricate execution
+outputs. Reviewable diffs must identify the original source and candidate hashes.
+
+Use the shared request -> prepare -> immutable preview -> authorize -> execute
+path, including all mandatory prompts and bounded context. Any changed intent,
+source/destination, mode, question, profile/persona/custom instructions, project,
+privacy/config, prompts, evidence, retrieval identity or budget invalidates
+consent. Remote egress is a current explicit confirmation; cache never bypasses
+authorization. Optional RAG keeps separate BUILD_INDEX, QUERY_EMBEDDING and SEND
+previews/authorizations, checks status/non-null outputs and stops on failure.
+A no-RAG retry is new preparation and consent. No ambient harvesting.
+
+Reuse deterministic validation APIs instead of creating an LLM validator:
+- core/models_py/specs/parser.py: parse_model_spec(text), parse_model_spec_file.
+  validator.py: dispatch to validate_linear_model_spec or
+  validate_nonlinear_model_spec according to the parsed family. At L4 inspection
+  validate_model_spec is linear-only; do not mistake its generic name for a
+  nonlinear dispatcher. Recheck current API. GUI analyze_model_spec_text(...,
+  lower=False) demonstrates dispatch, but core workflows must not import GUI.
+- core/scenarios/experiment_specs/parser.py: parse_experiment_spec(text,
+  source_name=...), and validator.py: validate_experiment_spec(spec), for static
+  evidence. validate_experiment_spec_model_bound may resolve/import a model;
+  keep model binding/runtime-dependent validation separately explicit and
+  distinguish unavailable/skipped evidence from static success. Never import
+  provider-generated code for validation.
+- Python: static syntax/structure checks such as ast.parse only by default.
+  Notebook: use the accepted notebook schema tooling with preserved cells and
+  metadata, static code-cell checks; no live kernel or execution.
+Bind every validation result to candidate content hash, validation kind, tool/API,
+status and safe diagnostics. Edits invalidate prior evidence. Static PASS is not
+scientific validity, runtime evidence or author acceptance. External-model,
+Modelica/FMU/R/PKNCA checks require separate explicit runtime authorization; no
+such real runtime is required for this phase's fake/static campaign.
+
+Keep all provider/evidence work off the GUI thread. Reuse the L4 cancellation
+token/queue lifecycle; cancellation, request replacement, widget destruction and
+window close discard late results without a synchronous transport wait. No Qt
+retry policy, second provider/prompt/cache/state/RAG/authorization implementation.
+Use StateLocations/StateStore and installed prompt resources; no CWD ownership,
+secret values in exported settings, or project index writes without scope.
+
+No new dependency is expected. Before any new package/runtime/adapter, STOP and
+report exact package/version, purpose, A–E category, disposition, licence,
+transitive/native closure, size, om_env and D1/D2 impact, and why the existing
+stack is insufficient. Request separate bounded author authorization. Do not
+change pyproject dependency selections, om_env.yml, packaging/installer, notices,
+licence policy or complete product help by implication. Preserve the mandatory
+future L7 packaged-help and rebuilt D1/D2 gates saved in §§10–11.
+
+Tests: deterministic fakes, synthetic sources, offscreen Qt, no paid provider.
+Cover every supported workflow/family/mode; new destination vs missing source;
+generated-source protection; mandatory prompt/intent selection; exact preview
+payload; consent invalidation; remote confirmation; cache and RAG authority;
+valid and invalid static candidates; nonlinear/hybrid dispatcher semantics;
+candidate-hash-bound validation and stale-evidence rejection; scientific
+assumptions separate from deterministic results; malformed model output; safe
+code/diff/notebook rendering; no source writes/imports/kernel/shell/simulation;
+cancel/timeout/replacement/destruction; direct-question/offline L4 regression.
+
+From repository root first verify import origin:
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+Only correct a genuinely wrong origin with tools/agent/install_editable.py under
+om_env; no sys.path/reload hacks. Create the two phase tests before running:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_workflows.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_import_smoke.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_contracts.py tests/test_llm_assistance.py tests/test_llm_prompts.py tests/test_llm_rag.py tests/test_llm_context.py tests/test_llm_cache.py tests/test_llm_client.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_model_spec_parser_linear.py tests/test_model_spec_parser_errors.py tests/test_model_spec_parser_nonlinear.py tests/test_model_spec_parser_nonlinear_errors.py tests/test_model_spec_parser_hybrid.py tests/test_model_spec_validator_units.py tests/test_model_spec_validator_nonlinear_units.py tests/test_model_spec_validator_hybrid_units.py tests/test_experiment_spec_parser.py tests/test_experiment_spec_validator.py tests/test_experiment_spec_model_binding.py --timeout 1800
+Resolve a renamed legacy path from the actual saved test inventory and document
+the substitution; do not invent tests just to match an obsolete path. Run Ruff
+on exact changed Python files through tools/agent/run_monitored.py. Then:
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+git diff --cached --exit-code
+git status --short
+Record exact commands/exits/logs. Classify failures before fixes: environment/
+import origin, Windows permissions, stale test/API, unavailable dependency or
+runtime, production regression, GUI lifecycle, scientific/modeling defect.
+Existing L4 source-editor teardown diagnostics are separately recorded; do not
+silently widen L5 into an unrelated editor repair or claim those logs are clean.
+
+Acceptance requires bounded reviewable workflows for the phase artifact matrix,
+shared exact current consent, preserved source/scientific authority, meaningful
+static validation tied to candidates, and passing fake/offscreen regressions.
+Update this roadmap with exact APIs/files, preserved contracts/assumptions,
+commands/exits/logs, fake/static vs real/manual evidence, A–E/state/resource
+impact, limits and final Git state. Preserve all historical review/FAIL/R1
+records. Save a complete next L6 prompt derived from actual post-L5 APIs while
+retaining L7's help/installer obligations. Do not execute that next prompt.
+
+Only if all required validation passes, report:
+L5 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING
+L6 — READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT AUTHORIZED
+L0–L4 — PASS / COMPLETE / AUTHOR APPROVED (only if their author gate was met)
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
+Do not declare L5 author approval. Leave changes unstaged; no commit or push.
+STOP after the L5 report. No L6/L7 implementation or Book Phase 10 work.
+```
+
+## 25. L4 independent FAIL and bounded L4-R1 correction (2026-10-06)
+
+**Historical corrective closeout:** its review-pending and L5-not-ready states
+below are preserved. Section 26 records the subsequent accepted independent
+focal PASS and explicit author approval; the original FAIL/P1 is not removed.
+
+### Review authority and preservation of history
+
+The independent technical/architecture review supplied by the author concluded:
+
+```text
+L4 TECHNICAL / ARCHITECTURE REVIEW FAIL
+L5 NOT READY
+L4-R1 REQUIRED
+P1 — selected-file freshness does not reach shared execution checkpoints
+```
+
+Section 23 retains the initial technical PASS claim and its evidence. It does
+not override this subsequent FAIL. Exactly one blocker was identified: Workbench
+checked an ordinary selected artifact before/after shared execution, but failed
+to propagate that invariant to L1. A changed file could therefore leave old
+payloads eligible for retries, cache acceptance or completed publication before
+the Workbench post-check suppressed the result. L3's corpus callback protected
+RAG evidence only, not an additional ordinary selected artifact.
+
+The review accepted the other examined areas as technically coherent: shared
+architecture (no second provider/prompt/cache/state/RAG system), worker/thread/
+cancellation lifecycle, staged RAG authorization, source authority, restricted
+rendering, state/privacy, offline planning and L5–L7 continuity. The packaged-help
+and rebuilt D1/D2 installer gates remain mandatory. The existing source-editor
+Qt destruction diagnostic remains pre-existing/non-blocking for this bounded
+pass; the repeated focal log still contains it. No opportunistic editor fix.
+
+The author separately authorized **L4-R1 only**, on the unpublished candidate,
+with `stop_after_each_phase` / `MAX_PHASES_PER_RUN = 1`. Classification:
+**debugging / bounded corrective implementation**, shared assistance plus its
+Workbench adapter, not scientific code. Before edits, fetch and live GitHub
+verification succeeded: HEAD, main, origin/main and `refs/heads/main` all remained
+`fcf8a71def80d7773fe600f5939f1c7dc7a0943e`. The working inventory exactly matched
+the eight §23 paths; staging was empty. That candidate was preserved without
+reset, stash, cleanup, checkout replacement, merge or rebase.
+
+### Minimal API correction
+
+`AssistanceService.execute(prepared, authorization, *, cancellation=None,
+consistency_check=None)` now accepts a generic optional read-only callback.
+Without a caller callback or RAG, L1 receives `None`, preserving direct L2
+semantics. Caller-only passes the caller check; RAG-only retains `ensure_fresh`;
+the combined case checks caller first and then RAG corpus freshness. Either
+exception reaches the existing terminal, sanitized
+`execution_consistency_failed` contract. It is never a retryable Workbench or
+provider exception and never exposes raw callback text.
+
+`WorkbenchAssistance.ensure_source_current(prepared)` reuses `_source` and the
+existing immutable target/context snapshot comparison. It does not add hashing,
+prompt construction, providers, cache operations or Qt references. The generation
+adapter supplies it only when an artifact was selected. Existing preflight and
+successful-result postflight checks remain defense-in-depth. A shared failed or
+cancelled generation outcome is returned directly so that a postflight exception
+cannot mask its sanitized terminal status.
+
+Only L1 invokes the callback during shared execution, at the already accepted
+bounded semantic checkpoints. `LLMClient`, retry/fallback scheduling, deadlines,
+cancellation and cache transactions are unchanged. No consistency work was put
+inside provider, cancellation, backoff or SQLite-lock polling. The callback is
+thread-safe in the existing read-only sense and bound to the reviewed immutable
+snapshot, not widget state. This is checkpoint consistency, not filesystem
+locking or continuous monitoring: **change -> exact restoration entirely between
+checkpoints remains unobservable**.
+
+R1 changed exactly these five files:
+
+| File | R1 change |
+|---|---|
+| `core/llm/assistance.py` | Optional generic callback and caller/RAG composition passed into existing `LLMClient.ask` |
+| `gui/pyxcybsim_workbench/services/llm_assist_service.py` | Reused source-snapshot check propagated during generation; preserve shared terminal failure |
+| `tests/test_llm_assistance.py` | Eight shared composition cases plus cache-hit/publication rejection; four pre-existing import lint findings corrected in this touched test file |
+| `tests/gui/test_workbench_llm_execution.py` | Nine controlled transition cases plus no-selected-file control; actual offscreen result rendering of terminal failures |
+| `doc/pyxcybsim_llm_v1_roadmap.md` | Review FAIL, R1 evidence, current status and factual shared-callback update to the saved L5 prompt |
+
+Read-only inspection included AGENTS/canonical instructions and operational
+guide, module-extension and roadmap-execution prompts, current roadmap §§23–24,
+`core/llm/{client,cache,rag,context}.py`, provider diagnostic classification,
+existing shared/client/RAG tests and `tools/agent/run_tests.py`. No generated
+artifact, dependency, packaging/help/installer, provider, worker, widget,
+main-window or scientific file received an R1 edit. Their existing L4 changes
+remain part of the preserved unpublished candidate. Final inventory is ten
+unstaged paths: the original eight plus shared assistance and its existing test.
+
+### Reproduction and adversarial evidence
+
+New R1 tests ran **before** production edits: child exit 1, **16 failed / 4
+passed / 128 deselected**. In particular, construction/response/staging/
+publication accepted a stale shared answer and usually a completed cache row;
+backoff made three calls with `max_retries=2`; ordinary selected context with
+fresh RAG accepted a stale answer/citation. RAG-only freshness already failed
+inside shared execution but the Workbench post-check masked its terminal result.
+Missing new API cases failed on the unexpected `consistency_check` keyword.
+These are reproductions of P1/new contract requirements, not environment failures.
+
+After the correction the identical selection passed **20 / 128 deselected**.
+Event barriers control provider construction, response return, token backoff
+wait, cache lookup return, staging return and publication entry. They mutate disk
+only after authorization and Workbench preflight, not before execution. Backoff
+uses two configured retries; no polling-loop source hook was added.
+
+The following observed counts refer to the adversarial generation execution
+only (RAG setup's separately authorized embedding calls are excluded). L1 route
+attempts count a constructed/attempted route even when generation is never called.
+
+| Case | Generation calls / L1 route attempts | Cache lookup | Completed generation rows | Pending rows | Shared / Workbench terminal | Stale answer/citation displayed |
+|---|---|---|---|---|---|---|
+| R1-A construction | 0 / 1 | Yes, miss | 0 | 0 | FAILED / FAILED | No / No |
+| R1-B backoff | 1 / 1 | Yes, miss | 0 | 0 | FAILED / FAILED | No / No |
+| R1-C successful response | 1 / 1 | Yes, miss | 0 | 0 | FAILED / FAILED | No / No |
+| R1-D cache hit | 0 / 0 | Yes, hit rejected | 1 previously valid row; no new publication | 0 | FAILED / FAILED | No / No |
+| R1-E after staging | 1 / 1 | Yes, miss | 0 | 0 | FAILED / FAILED | No / No |
+| R1-E at publication entry | 1 / 1 | Yes, miss | 0 | 0 | FAILED / FAILED | No / No |
+| R1-E staging + cleanup lock | 1 / 1 | Yes, miss | 0 | 1, non-replayable | FAILED / FAILED | No / No |
+| R1-F ordinary artifact changes, RAG fresh | 0 / 1 | Yes, miss | 0 | 0 | FAILED / FAILED | No / No |
+| R1-F RAG changes, ordinary artifact fresh | 0 / 1 | Yes, miss | 0 | 0 | FAILED / FAILED | No / No |
+| R1-G no selected artifact, no RAG | 1 / 1 | No (cache disabled) | 0 | 0 | COMPLETED / COMPLETED | No stale content; ordinary fresh answer |
+
+R1-D reuses the identical immutable preparation with **new explicit authorization**
+so the semantic cache identity is a genuine hit. The earlier valid row need not
+be erased; its stale content cannot be accepted by this execution or cause a
+provider fallback. R1-E deliberately holds a SQLite write lock during cleanup:
+the physical pending row remains, and `DiskCache.get` explicitly returns no
+record for it. Physical deletion is not the acceptance criterion. All nine
+failed shared outcomes have empty answer/citations and reach the actual
+Workbench offscreen result renderer as FAILED, with no stale answer/citation.
+
+Core-only composition tests cover neither callback, caller-only, RAG-only and
+both, including independent failure of each composed invariant after generation.
+Callback exceptions deliberately look retryable (`TimeoutError`) and include
+private fixture text: exactly one generation call occurs, failure remains
+terminal and no private exception text escapes. Additional shared tests reject
+cache hits (zero calls) and staged publication (one call) on caller failure.
+No-file control verifies that L1 receives `None`, adding no selected-source
+filesystem check. Existing L1 polling and L3 freshness/cache-v4 tests were replayed.
+
+### Exact validation campaign
+
+All evidence is local deterministic fake-first/offscreen; no real provider,
+manual GUI, installed-product or D1/D2 qualification is claimed. Import-origin
+verification used the exact §23 command and exited 0, resolving `core` to this
+checkout; no editable correction or import hack was needed.
+
+Commands, in required test order (PowerShell/Conda consumes one `--`, so the
+R1 filter uses two separators to deliver `-k` to the canonical wrapper):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_execution.py tests/test_llm_assistance.py --maxfail 0 --timeout 1800 -- -- -k l4_r1
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_import_smoke.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_rag.py tests/test_llm_context.py tests/test_llm_assistance.py tests/test_llm_cache.py tests/test_llm_client.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_contracts.py tests/test_llm_client.py tests/test_llm_providers.py tests/test_llm_profiles.py tests/test_llm_prompts.py tests/test_llm_legacy.py tests/test_runtime_detection.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l4_r1_ruff_final --hard-timeout 120 -- python -m ruff check core/llm/assistance.py gui/pyxcybsim_workbench/services/llm_assist_service.py tests/test_llm_assistance.py tests/gui/test_workbench_llm_execution.py
+```
+
+All log names below are under `notes/agent-runs/2026-10-06/` and record child
+exit codes. Raw operational logs remain ignored; this closeout is durable.
+
+| Validation | Child exit / result | Log filename |
+|---|---|---|
+| Pre-fix R1 reproductions | 1 / 16 failed, 4 controls passed | `pytest_sandbox_tests_gui_test_workbench_llm_execution.py_tests_test_llm_assistance.py_114942.log` |
+| Corrected R1 selection | 0 / 20 passed | `pytest_sandbox_tests_gui_test_workbench_llm_execution.py_tests_test_llm_assistance.py_115031.log` |
+| Complete L4 focal | 0 / 155 passed | `pytest_sandbox_tests_gui_test_workbench_llm_execution.py_tests_gui_test_workbench_llm_prompt_assembly.py_tests_115121.log` |
+| Shared L3 integration/freshness | 0 / 264 passed | `pytest_sandbox_tests_test_llm_rag.py_tests_test_llm_context.py_tests_test_llm_assistance.py_tests_test_llm_cac_115210.log` |
+| L0–L2 foundation | 0 / 323 passed | `pytest_sandbox_tests_test_llm_contracts.py_tests_test_llm_client.py_tests_test_llm_providers.py_tests_test_llm_115308.log` |
+| Ruff final, four R1 Python files | 0 / all checks passed | `l4_r1_ruff_final_115221.log` |
+
+An initial filter invocation with one separator failed argument parsing before
+pytest (argparse exit 2, terminal evidence, no test log); it was corrected as
+shown, not treated as a production failure. Initial Ruff (same file scope,
+label `l4_r1_ruff`) exited 1, log `l4_r1_ruff_115121.log`: four existing import
+ordering/unused-import issues in the newly touched shared test file. Only those
+mechanical imports were corrected; the subsequent shared suite and final Ruff
+passed. No legacy test-path substitution or scientific/environment repair.
+
+Final closure checks:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l4_r1_candidate_ruff --hard-timeout 120 -- python -m ruff check core/llm/assistance.py gui/pyxcybsim_workbench/services/llm_assist_service.py gui/pyxcybsim_workbench/viewmodels/llm_assist.py gui/pyxcybsim_workbench/widgets/llm_assist.py gui/pyxcybsim_workbench/widgets/llm_execution_worker.py gui/pyxcybsim_workbench/main_window.py tests/test_llm_assistance.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_import_smoke.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l4_r1_notes --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+git diff --cached --exit-code
+git status --short
+git rev-parse HEAD main origin/main
+```
+
+Whole-candidate Ruff exited 0, log `l4_r1_candidate_ruff_115557.log`;
+notes lifecycle exited 0, log `l4_r1_notes_115557.log`. The final direct notes
+invocation and Git checks exited 0 (terminal evidence, no separate logs).
+Staging is empty; status contains exactly eight tracked modifications and two
+untracked files, the ten-path accumulated candidate described above. All three
+refs remain `fcf8a71def80d7773fe600f5939f1c7dc7a0943e`. The five original L4
+files outside R1's edit set remain preserved; no original candidate file was
+removed or replaced.
+
+### Preserved contracts and stop boundary
+
+Preview bytes, authorization including cache hits, cache-v4 pending/completed
+semantics, generation/embedding routing, staged RAG, no-RAG behavior, source
+authority/generated protection, offline planning, Qt lifecycle, safe rendering,
+state ownership and absence of hidden provider work are unchanged. No scientific
+units, time/solver/ZOH/state jumps, observables, dataset/export or metrics behavior
+changed. No A–E dependency/distribution change; no packages/runtimes/models were
+installed or downloaded. L7 help and exact D1/D2 artifact obligations remain
+unsatisfied and binding.
+
+The complete §24 L5 prompt remains saved but **NOT READY / NOT AUTHORIZED**.
+Only the factual optional-callback API extension was added to its implementation
+context. Independent focal review must close P1 before any L5 readiness claim;
+L4 author approval/publication and separate L5 authorization are still required.
+
+```text
+L4-R1 — PASS / IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL REVIEW REQUIRED
+L4 — AUTHOR REVIEW PENDING
+L5 — NOT READY / NOT AUTHORIZED
+L0 — PASS / COMPLETE / AUTHOR APPROVED
+L1 — PASS / COMPLETE / AUTHOR APPROVED
+L2 — PASS / COMPLETE / AUTHOR APPROVED
+L3 — PASS / COMPLETE / AUTHOR APPROVED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
+```
+
+No staging, commit, push or publication. Execution stops after this R1 closeout;
+L5–L7 and Book Phase 10 were not executed.
+
+## 26. L4/L4-R1 independent focal PASS and author approval (2026-10-06)
+
+The author explicitly accepts the successful independent focal review and
+approves the existing reviewed L4/L4-R1 candidate as complete. The accepted
+review conclusion supplied with this decision is:
+
+```text
+L4-R1 FOCAL TECHNICAL REVIEW PASS
+L4 TECHNICAL / ARCHITECTURE REVIEW PASS
+L5 READY FOR SEPARATE AUTHOR AUTHORIZATION
+L4-R2 NOT REQUIRED
+```
+
+The preserved chain is **initial L4 implementation -> independent review FAIL
+-> P1 selected-source freshness blocker -> L4-R1 -> independent focal review
+PASS -> L4-R2 NOT REQUIRED -> AUTHOR APPROVED**. Initial implementation evidence
+is not retroactively characterized as an independent PASS. Section 25 retains
+the exact P1, corrective architecture, pre-fix 16 failed / 4 controls passed,
+post-fix 20 passed and all broader evidence.
+
+The focal reviewer accepted selected-source freshness at shared L1 checkpoints,
+composition with RAG, guarded provider construction, stopped retries, rejected
+stale responses/cache hits and non-replayable stale pending writes. LLMClient
+remains generic; R1 left cache/RAG/context/provider implementations unchanged;
+Workbench has no retry/fallback/cache-publication implementation. No R1-caused
+blocking regression was identified. The previously documented source-editor Qt
+destruction diagnostic remains unrelated and non-blocking, with no repair here.
+
+### Approval evidence and publication-only scope
+
+Classification: **documentation/lifecycle maintenance and authorized publication**,
+not another implementation phase. Only this roadmap is edited during publication.
+The author authorizes one commit containing the ten-path accumulated candidate,
+message `Implement LLM V1 L4 Workbench provider execution`, on `main`, with sole
+parent `fcf8a71def80d7773fe600f5939f1c7dc7a0943e`
+(`Implement LLM V1 L3 RAG and evidence context`). Initial fetch, local refs,
+`git ls-remote` and GitHub live commit API all matched this baseline; the branch
+was `main`, with eight tracked modifications, two untracked files and empty index.
+
+The exact accepted scope is:
+
+```text
+core/llm/assistance.py
+gui/pyxcybsim_workbench/main_window.py
+gui/pyxcybsim_workbench/services/llm_assist_service.py
+gui/pyxcybsim_workbench/viewmodels/llm_assist.py
+gui/pyxcybsim_workbench/widgets/llm_assist.py
+gui/pyxcybsim_workbench/widgets/llm_execution_worker.py
+tests/test_llm_assistance.py
+tests/gui/test_workbench_llm_execution.py
+tests/gui/test_workbench_import_smoke.py
+doc/pyxcybsim_llm_v1_roadmap.md
+```
+
+SHA-256 of the nine reviewed non-roadmap files, recorded before this approval
+edit (raw working-file bytes; Git's existing line-ending normalization is not
+a code change):
+
+| Path | SHA-256 |
+|---|---|
+| `core/llm/assistance.py` | `536587B06A958DC464FA3BCA8C4C06D888DBEE607637E5345FBD49841D85B0D5` |
+| `gui/pyxcybsim_workbench/main_window.py` | `ED0B1533D85AB6D8B5EABBA67DC523A087CD705C1186E74B5AAEF7744E7F1D89` |
+| `gui/pyxcybsim_workbench/services/llm_assist_service.py` | `FD7B9B288591899A7C51A4F3F7919E7BC952A98BF078EE05626925A4A0F3F1CE` |
+| `gui/pyxcybsim_workbench/viewmodels/llm_assist.py` | `7328E6F568C0645A4C35FFF3B4CC923209142D4F1DA7AE0B625FE86C71B33A18` |
+| `gui/pyxcybsim_workbench/widgets/llm_assist.py` | `155EC0C6C26F07F121478062B6D2CA58DCBC1CEF8484D8D6D4B3AF42E022C1E5` |
+| `gui/pyxcybsim_workbench/widgets/llm_execution_worker.py` | `0156410CD514C76ACF588FB3C11EDCC1979000379E5BFD30535F33E9B9C6107B` |
+| `tests/test_llm_assistance.py` | `BDADB393FDDC940D3D3DA8A190847E61C416C2EFF8EBE18D54A3481D5763CCE0` |
+| `tests/gui/test_workbench_llm_execution.py` | `A883256D21F4589228418F2A499FA360282A22700108F66E5FD9039E26B15543` |
+| `tests/gui/test_workbench_import_smoke.py` | `93257156301E83471CEC05F765B7BFC410C388B3B39551D4CB95FE578E99459D` |
+
+Evidence retained, distinguished by origin:
+
+- **Independently rerun**, per the author-accepted focal review: 20 R1 tests PASS
+  and 155 complete L4 focal tests PASS.
+- **Implementer evidence inspected by the reviewer:** 264 L3 integration tests
+  PASS, 323 foundation tests PASS, Ruff PASS and notes lifecycle PASS. Exact
+  implementation commands/logs remain in §25; no expensive campaign is repeated
+  solely for publication of unchanged code.
+- **Publication-only checks:** compare these nine hashes after the roadmap edit,
+  run `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`,
+  require whitespace PASS/empty index/exact inventory, stage precisely the ten
+  paths, inspect staged names and whitespace, create one commit, verify its sole
+  parent, re-fetch before normal push and verify GitHub live SHA/message/ten-file
+  content afterward. Publication success is recorded in the final publication
+  report; a local commit alone is not proof. No merge/rebase/force push is allowed.
+
+Evidence remains **fake/local/offscreen**: no real-provider qualification, no
+manual GUI acceptance and no D1/D2 acceptance occurred. L6/L7 remain future
+phases. L4 approval does not authorize L5. The required L7 gates
+`PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED` and
+`D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED` remain binding and unsatisfied;
+neither is executed by this publication. No scientific behavior or dependencies
+change. Book Phase 10 remains blocked.
+
+```text
+L4-R1 — PASS / COMPLETE / AUTHOR APPROVED
+L4 — PASS / COMPLETE / AUTHOR APPROVED
+L4-R2 — NOT REQUIRED
+L5 — READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT AUTHORIZED
+L0 — PASS / COMPLETE / AUTHOR APPROVED
+L1 — PASS / COMPLETE / AUTHOR APPROVED
+L2 — PASS / COMPLETE / AUTHOR APPROVED
+L3 — PASS / COMPLETE / AUTHOR APPROVED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
 ```

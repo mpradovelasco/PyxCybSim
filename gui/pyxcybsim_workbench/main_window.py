@@ -77,6 +77,8 @@ def create_main_window(
             if not _confirm_close_all_documents(self):
                 event.ignore()
                 return
+            if getattr(self, "_llm_assist_dialog", None) is not None:
+                self._llm_assist_dialog.close()
             _save_window_layout(self)
             super().closeEvent(event)
 
@@ -186,6 +188,7 @@ def create_main_window(
     window.setProperty("active_workbench_mode", active_settings.mode.value)
 
     actions = install_default_actions(window)
+    _connect_llm_assistance(window, mode_selector, project_root)
     _connect_theme_actions(
         window=window,
         actions=actions,
@@ -240,6 +243,44 @@ def create_main_window(
     _restore_window_layout(window)
     window.statusBar().showMessage(f"{active_settings.mode.value} mode")
     return window
+
+
+def _connect_llm_assistance(window: Any, mode_selector: Any, project_root) -> None:
+    """Lazy explicit entry point; no CWD-derived LLM project or startup service."""
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QDialog, QVBoxLayout
+
+    action = QAction("LLM Assist", window)
+    action.setObjectName("action_llm_assist")
+    window.menuBar().addAction(action)
+
+    class AssistanceDialog(QDialog):
+        def done(self, result):
+            self.panel.execution.cancel()
+            super().done(result)
+
+        def closeEvent(self, event):  # noqa: N802
+            self.panel.execution.cancel()
+            super().closeEvent(event)
+
+    def open_assistance():
+        dialog = getattr(window, "_llm_assist_dialog", None)
+        if dialog is None:
+            from .widgets.llm_assist import create_llm_assist_widget
+            dialog = AssistanceDialog(window)
+            dialog.setWindowTitle("LLM Assist — explicit provider execution")
+            dialog.resize(960, 760)
+            layout = QVBoxLayout(dialog)
+            dialog.panel = create_llm_assist_widget(
+                project_root=None if project_root is None else Path(project_root).resolve(),
+                mode=mode_selector.currentText(), parent=dialog)
+            layout.addWidget(dialog.panel)
+            mode_selector.currentTextChanged.connect(dialog.panel.set_mode)
+            window._llm_assist_dialog = dialog
+        dialog.show()
+        dialog.raise_()
+
+    action.triggered.connect(open_assistance)
 
 
 def _create_tools_placeholder() -> Any:

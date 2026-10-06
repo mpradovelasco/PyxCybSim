@@ -1,0 +1,455 @@
+"""L6 deterministic native/synthetic-shell evidence, never real qualification."""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import threading
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from test_llm_assistance import FakeProvider, setup
+from test_llm_workflows import MATRIX, notebook, report
+
+from core.llm import contracts as c
+from core.llm.assistance import DEFAULT_PERSONA, AssistanceError
+from core.llm.context import ModelBudget
+from core.llm.ipython import NativeAssistant, register_magics, unload_ipython_extension
+from core.llm.prompts import SuppliedContext
+from core.llm.providers.base import LLMResponse
+from core.llm.rag import EmbeddingRecipe, SourceSelection, collect, retrieve
+from core.llm.workflows import WORKFLOW_INTENTS
+
+pytestmark = pytest.mark.sandbox
+
+
+def native(tmp_path, **options):
+    service, calls = setup(tmp_path, **options)
+    return NativeAssistant(service), calls
+
+
+def send(adapter, prepared, **options):
+    return adapter.execute(prepared, adapter.authorize(prepared, explicit_action=True, **options))
+
+
+def test_python_preview_authorization_provenance_and_no_hidden_history(tmp_path):
+    adapter, calls = native(tmp_path)
+    before = {p: p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
+    prepared = adapter.prepare(adapter.request("first"))
+    assert "PREVIEW ONLY" in adapter.review()
+    assert prepared.preview.serialized_messages in json.loads(
+        adapter.review(exact=True).split("Exact serialized payload (JSON-escaped): ")[1])
+    assert not calls
+    with pytest.raises(AssistanceError, match="authorization_rejected"):
+        adapter.authorize(prepared, explicit_action=False)
+    outcome = send(adapter, prepared)
+    assert outcome.result.status is c.CompletionStatus.COMPLETED
+    assert outcome.result.provenance.actual == prepared.preview.routes[0]
+    assert adapter.result is outcome and adapter.pending is None
+    assert not outcome.result.granted_actions
+    with pytest.raises(AssistanceError, match="stale"):
+        send(adapter, prepared)
+    second = adapter.prepare(adapter.request("second"))
+    assert 'first' not in second.composition.user and 'reviewable answer' not in second.composition.user
+    assert before == {p: p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
+
+
+def test_selection_project_context_and_custom_system(tmp_path):
+    adapter, calls = native(tmp_path, project=True)
+    service = adapter.service
+    teacher = replace(DEFAULT_PERSONA, persona_id="teacher", system_text="Teach carefully")
+    service.state.put(teacher)
+    profile, _ = service.state.selected_profile()
+    service.state.put(replace(profile, profile_id="other"))
+    state = service.state.read(c.StateOwner.PROJECT)
+    state["selection"] = dict(profile="other", persona="teacher")
+    service.state.save(c.StateOwner.PROJECT, state)
+    request = adapter.request("Explain", context_handles=("chosen",), custom_system="Short sentences")
+    assert request.persona == teacher and request.profile.profile_id == "other"
+    assert request.project == str(tmp_path / "project")
+    prepared = adapter.prepare(request, context=(SuppliedContext("chosen", "Selected text"),))
+    assert 'Selected text' in prepared.composition.user
+    assert 'Short sentences' in prepared.composition.system
+    explicit = adapter.request("Explicit", profile_id="fixture", persona_id=DEFAULT_PERSONA.persona_id)
+    assert explicit.profile.profile_id == "fixture" and explicit.persona == DEFAULT_PERSONA
+    assert set(adapter.selections()["profiles"]) == {"fixture", "other"}
+    assert not calls
+
+
+@pytest.mark.parametrize("action", ["cancel", "reset", "replace", "bad-replace", "state"])
+def test_stale_preview_and_cached_authorization(tmp_path, action):
+    adapter, calls = native(tmp_path, persistent=True)
+    request = adapter.request("same")
+    send(adapter, adapter.prepare(request))
+    prepared = adapter.prepare(request)
+    authorization = adapter.authorize(prepared, explicit_action=True)
+    if action in {"cancel", "reset"}:
+        getattr(adapter, action)()
+    elif action == "replace":
+        adapter.prepare(adapter.request("new"))
+    elif action == "bad-replace":
+        with pytest.raises(AssistanceError):
+            adapter.prepare(replace(request, context_handles=("missing",)))
+    else:
+        state = adapter.service.state.read(c.StateOwner.USER)
+        state["defaults"]["persona"] = DEFAULT_PERSONA.persona_id
+        adapter.service.state.save(c.StateOwner.USER, state)
+    if action == "state":
+        assert adapter.execute(prepared, authorization).result.status is c.CompletionStatus.FAILED
+    else:
+        with pytest.raises(AssistanceError, match="stale"):
+            adapter.execute(prepared, authorization)
+    assert len(calls) == 1
+    fresh = adapter.prepare(adapter.request("same"))
+    with pytest.raises(AssistanceError, match="current_authorization"):
+        adapter.execute(fresh, None)
+    assert len(calls) == 1
+
+
+def remote_profile(adapter):
+    service = adapter.service
+    p, _ = service.state.selected_profile()
+    runtime = c.RuntimeIdentity("fixture-cloud", "1", "https://fixture.invalid", c.Locality.REMOTE,
+                                "synthetic remote trust", remote_tls_verified=True)
+    p = replace(p, kind=c.ProfileKind.CLOUD, allow_remote_egress=True,
+                generation=replace(p.generation, runtime=runtime), embedding=replace(p.embedding, runtime=runtime))
+    service.state.put(p)
+    state = service.state.read(c.StateOwner.USER)
+    state["privacy"]["allow_remote"] = True
+    service.state.save(c.StateOwner.USER, state)
+
+
+def test_remote_egress_requires_current_stage_confirmation(tmp_path):
+    adapter, calls = native(tmp_path)
+    remote_profile(adapter)
+    prepared = adapter.prepare(adapter.request("public synthetic question"))
+    assert "Remote egress: YES" in adapter.review()
+    with pytest.raises(AssistanceError, match="authorization_rejected"):
+        adapter.authorize(prepared, explicit_action=True)
+    assert not calls
+    assert send(adapter, prepared, remote_egress_confirmed=True).result.status is c.CompletionStatus.COMPLETED
+
+
+@pytest.fixture
+def shell(tmp_path):
+    from IPython.core.interactiveshell import InteractiveShell
+    from traitlets.config import Config
+    config = Config()
+    config.HistoryManager.enabled = False
+    shell = InteractiveShell(config=config, ipython_dir=str(tmp_path / "ipython"))
+    yield shell
+    unload_ipython_extension(shell)
+    shell.history_manager.end_session()
+
+
+def test_line_cell_prepare_send_and_namespace_never_expanded(tmp_path, shell, capsys):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+    class Explosive:
+        def __str__(self):
+            pytest.fail("namespace was evaluated")
+    shell.user_ns["private"] = Explosive()
+    shell.run_line_magic("pyxllm", 'prepare --profile fixture --system "Concise" --context "chosen" Explain $private {private}')
+    prepared = adapter.pending
+    assert prepared.preview.request.question == "Explain $private {private}"
+    assert prepared.preview.request.profile.profile_id == "fixture"
+    assert prepared.supplied_context[0].text == "chosen"
+    assert not calls
+    shell.run_line_magic("pyxllm", "preview --exact")
+    assert "PREVIEW ONLY" in capsys.readouterr().out
+    shell.run_line_magic("pyxllm", "send " + prepared.preview.preview_hash)
+    assert len(calls) == 1 and adapter.result.result.status is c.CompletionStatus.COMPLETED
+    body = "raise RuntimeError('must remain data')\n!echo no-shell\n{private}"
+    shell.run_cell_magic("pyxllm", "", body)
+    assert adapter.pending.preview.request.question == body
+    assert len(calls) == 1
+    shell.run_line_magic("pyxllm", "cancel")
+    assert adapter.pending is None
+    shell.run_line_magic("pyxllm", "reset")
+    assert adapter.result is None
+    assert "localai" not in shell.magics_manager.magics["line"]
+
+
+def test_collision_unload_invalid_arguments_and_explicit_remote_magic(tmp_path, shell):
+    adapter, calls = native(tmp_path)
+    remote_profile(adapter)
+    register_magics(shell, adapter)
+    with pytest.raises(AssistanceError, match="collision"):
+        register_magics(shell, adapter)
+    shell.run_line_magic("pyxllm", "prepare question")
+    hash_value = adapter.pending.preview.preview_hash
+    with pytest.raises(AssistanceError, match="authorization_rejected"):
+        shell.run_line_magic("pyxllm", "send " + hash_value)
+    with pytest.raises(AssistanceError, match="stale"):
+        shell.run_line_magic("pyxllm", "send wrong")
+    assert not calls
+    shell.run_line_magic("pyxllm", "send " + hash_value + " --confirm-remote")
+    assert len(calls) == 1
+    shell.run_line_magic("pyxllm", "prepare new")
+    with pytest.raises(AssistanceError):
+        shell.run_line_magic("pyxllm", "prepare --unknown flag")
+    assert adapter.pending is None
+    with pytest.raises(AssistanceError):
+        shell.run_cell_magic("pyxllm", "send", "not executable")
+    unload_ipython_extension(shell)
+    assert adapter.result is None and "pyxllm" not in shell.magics_manager.magics["line"]
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_rag_three_distinct_native_stages(tmp_path, remote):
+    calls = []
+    class Provider(FakeProvider):
+        def embed(self, **kwargs):
+            calls.append(("embed", kwargs))
+            return [[1.0, 1.0] for _ in kwargs["texts"]]
+    adapter, _ = native(tmp_path, project=True, factory=lambda r: Provider(r, calls))
+    if remote:
+        remote_profile(adapter)
+    root = tmp_path / "project"
+    (root / "evidence.md").write_text("Explicit selected evidence", encoding="utf-8")
+    corpus = collect((SourceSelection(str(root), "chosen", str(root), "evidence.md", approved_document=True),))
+    request = adapter.request("Question", rag_requested=True)
+    build = adapter.prepare_index(request, corpus, recipe=EmbeddingRecipe(2))
+    assert build.preview.action is c.Action.BUILD_INDEX and not calls
+    if remote:
+        with pytest.raises(AssistanceError):
+            adapter.authorize(build, explicit_action=True)
+    build_auth = adapter.authorize(build, explicit_action=True, remote_egress_confirmed=remote)
+    built = adapter.execute(build, build_auth)
+    query = adapter.prepare_query(request, built.index)
+    assert query.preview.action is c.Action.QUERY_EMBEDDING
+    with pytest.raises(AssistanceError, match="current_authorization"):
+        adapter.execute(query, build_auth)
+    query = adapter.prepare_query(request, built.index)
+    queried = send(adapter, query, remote_egress_confirmed=remote)
+    prepared = adapter.prepare(request, evidence=retrieve(built.index, queried.query),
+        model_budget=ModelBudget(request.profile.generation.model, 64000))
+    assert prepared.preview.action is c.Action.SEND
+    assert send(adapter, prepared, remote_egress_confirmed=remote).result.status is c.CompletionStatus.COMPLETED
+    assert len(calls) == 3
+
+
+@pytest.mark.parametrize("intent", WORKFLOW_INTENTS)
+@pytest.mark.parametrize("kind,family,text,mode", MATRIX)
+def test_native_reuses_l5_matrix_no_apply_or_execute(tmp_path, kind, family, text, mode, intent):
+    candidate = text if intent in {c.Intent.CREATE, c.Intent.REFINE} else None
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            return LLMResponse(report(candidate), kwargs["model"], {})
+    adapter, _ = native(tmp_path, factory=lambda r: Provider(r, []))
+    owner = c.ArtifactOwnership.DECLARATIVE if kind in {
+        c.ArtifactKind.MODELSPEC, c.ArtifactKind.EXPERIMENTSPEC} else c.ArtifactOwnership.USER
+    request = adapter.request("Review", target=c.ArtifactTarget("host-selected", kind, owner), intent=intent, mode=mode)
+    checks = []
+    before = {p: p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
+    prepared = adapter.prepare_workflow(request, source=None if intent is c.Intent.CREATE else text,
+        consistency_check=lambda: checks.append(True), family=family)
+    outcome = send(adapter, prepared)
+    assert outcome.result.status is c.CompletionStatus.COMPLETED and len(checks) >= 3
+    assert not outcome.result.granted_actions
+    if candidate:
+        assert outcome.validation[0].is_current(candidate)
+    assert before == {p: p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
+
+
+def test_workflow_ownership_freshness_and_notebook_candidate_is_data(tmp_path):
+    sentinel = tmp_path / "must-not-exist"
+    payload = notebook(f"open({str(sentinel)!r}, 'w').write('executed')")
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            return LLMResponse(report(payload), kwargs["model"], {})
+    adapter, _ = native(tmp_path, factory=lambda r: Provider(r, []))
+    request = adapter.request("Refine", intent=c.Intent.REFINE, mode=c.Mode.ADVANCED,
+        target=c.ArtifactTarget("host.ipynb", c.ArtifactKind.NOTEBOOK, c.ArtifactOwnership.USER))
+    stale = []
+    def guard():
+        if stale:
+            raise ValueError("host_source_changed")
+    prepared = adapter.prepare_workflow(request, source=notebook(), consistency_check=guard)
+    outcome = send(adapter, prepared)
+    assert outcome.result.candidate.text == payload and not sentinel.exists()
+    prepared = adapter.prepare_workflow(request, source=notebook(), consistency_check=guard)
+    auth = adapter.authorize(prepared, explicit_action=True)
+    stale.append(True)
+    assert adapter.execute(prepared, auth).result.status is c.CompletionStatus.FAILED
+    assert not sentinel.exists()
+    stale.clear()
+    for owner in (c.ArtifactOwnership.GENERATED, c.ArtifactOwnership.UNKNOWN):
+        with pytest.raises(AssistanceError):
+            adapter.prepare_workflow(replace(request, target=replace(request.target, ownership=owner)),
+                source=notebook(), consistency_check=guard)
+    with pytest.raises(AssistanceError):
+        adapter.prepare_workflow(request, source=notebook(), consistency_check=None)
+
+
+@pytest.mark.parametrize("action", ["cancel", "reset", "replace", "timeout"])
+def test_cancel_timeout_late_result(tmp_path, action):
+    started, release, finished = threading.Event(), threading.Event(), threading.Event()
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            started.set()
+            release.wait(3)
+            finished.set()
+            return LLMResponse("late result", kwargs["model"], {})
+    adapter, _ = native(tmp_path, factory=lambda r: Provider(r, []))
+    if action == "timeout":
+        adapter.service.config = replace(adapter.service.config, deadline_s=0.1, timeout_s=0.1)
+    prepared = adapter.prepare(adapter.request("wait"))
+    auth = adapter.authorize(prepared, explicit_action=True)
+    results = []
+    def work():
+        try:
+            results.append(adapter.execute(prepared, auth))
+        except AssistanceError as exc:
+            results.append(exc.code)
+    worker = threading.Thread(target=work)
+    worker.start()
+    assert started.wait(2)
+    try:
+        if action == "replace":
+            adapter.prepare(adapter.request("replacement"))
+        elif action != "timeout":
+            getattr(adapter, action)()
+        worker.join(2)
+        assert not worker.is_alive()
+        if action == "timeout":
+            assert results[0].result.status is c.CompletionStatus.FAILED
+            assert not results[0].result.answer
+        else:
+            assert results == ["native_cancelled_or_replaced"] and adapter.result is None
+    finally:
+        release.set()
+        worker.join(3)
+        assert finished.wait(2)
+    if action != "timeout":
+        assert adapter.result is None
+
+
+def test_installed_resource_state_lookup_and_lazy_optional_imports(tmp_path):
+    # Synthetic installed payload, site disabled: no editable checkout, .github,
+    # Conda activation, provider SDK or IPython needed by the plain Python API.
+    import core.llm
+    source = Path(core.llm.__file__).parent
+    installed = tmp_path / "installed"
+    shutil.copytree(source, installed / "core" / "llm", ignore=shutil.ignore_patterns("__pycache__", "tests"))
+    shutil.copyfile(source.parent / "__init__.py", installed / "core" / "__init__.py")
+    (installed / "core" / "config").mkdir()
+    shutil.copyfile(source.parent / "config" / "paths.py", installed / "core" / "config" / "paths.py")
+    script = installed / "native_import.py"
+    script.write_text('''import sys
+from pathlib import Path
+from core.llm.ipython import NativeAssistant
+adapter = NativeAssistant(user_root=Path(__file__).parent.parent / "new-state")
+assert adapter.service.state.locations.project is None
+assert adapter.service.state.locations.installation == Path(__file__).parent
+assert "question" in adapter.selections()["families"]
+assert not (Path(__file__).parent.parent / "new-state").exists()
+assert not {"IPython", "jupyter_ai", "ipywidgets", "openai", "groq", "httpx", "PySide6"} & set(sys.modules)
+print("installed resources and lazy native imports: PASS")
+''', encoding="utf-8")
+    result = subprocess.run([sys.executable, "-S", str(script)], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+
+
+def test_explicit_roots_and_no_ambient_project(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    adapter = NativeAssistant(user_root=tmp_path / "user-new")
+    assert adapter.service.state.locations.project is None
+    assert not (tmp_path / "user-new").exists()
+    explicit = NativeAssistant(user_root=tmp_path / "state", project_root=tmp_path)
+    assert explicit.service.state.locations.project == tmp_path / ".pyxcybsim" / "llm"
+    assert not explicit.service.state.locations.project.exists()
+
+
+def test_reset_invalidates_authorization_even_for_identical_payload(tmp_path):
+    adapter, calls = native(tmp_path)
+    request = adapter.request("same request")
+    previous = adapter.prepare(request)
+    old_auth = adapter.authorize(previous, explicit_action=True)
+    adapter.reset()
+    current = adapter.prepare(request)
+    assert current.preview.preview_hash == previous.preview.preview_hash
+    with pytest.raises(AssistanceError, match="current_authorization"):
+        adapter.execute(current, old_auth)
+    assert not calls
+    assert send(adapter, current).result.status is c.CompletionStatus.COMPLETED
+
+
+@pytest.mark.parametrize("transition", ["construction", "response", "cache"])
+def test_host_freshness_reaches_l1_checkpoints(tmp_path, monkeypatch, transition):
+    from core.llm.cache import DiskCache
+    stale, calls = [], []
+    armed = False
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(True)
+            if armed and transition == "response":
+                stale.append(True)
+            return LLMResponse(report("x = 2"), kwargs["model"], {})
+    def factory(route):
+        if armed and transition == "construction":
+            stale.append(True)
+        return Provider(route, [])
+    adapter, _ = native(tmp_path, persistent=True, factory=factory)
+    request = adapter.request("Refine", intent=c.Intent.REFINE, mode=c.Mode.ADVANCED,
+        target=c.ArtifactTarget("host.py", c.ArtifactKind.PYTHON, c.ArtifactOwnership.USER))
+    def check():
+        if stale:
+            raise ValueError("private host error")
+    def prepare():
+        return adapter.prepare_workflow(request, source="x = 1", consistency_check=check)
+    if transition == "cache":
+        assert send(adapter, prepare()).result.status is c.CompletionStatus.COMPLETED
+        calls.clear()
+        original = DiskCache.get
+        def get(cache, *args, **kwargs):
+            value = original(cache, *args, **kwargs)
+            if armed and value is not None:
+                stale.append(True)
+            return value
+        monkeypatch.setattr(DiskCache, "get", get)
+    prepared = prepare()
+    authorization = adapter.authorize(prepared, explicit_action=True)
+    armed = True
+    outcome = adapter.execute(prepared, authorization)
+    assert outcome.result.status is c.CompletionStatus.FAILED
+    assert "private host error" not in repr(outcome)
+    assert len(calls) == (1 if transition == "response" else 0)
+
+
+def test_native_no_kernel_shell_network_or_candidate_side_effects(tmp_path, monkeypatch, shell):
+    import os
+    import socket
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+    def forbidden(*args, **kwargs):
+        pytest.fail("unexpected side effect")
+    monkeypatch.setattr(shell, "run_cell", forbidden)
+    monkeypatch.setattr(shell, "set_next_input", forbidden)
+    monkeypatch.setattr(os, "system", forbidden)
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    monkeypatch.setattr(socket, "create_connection", forbidden)
+    shell.run_cell_magic("pyxllm", "prepare", "import os; os.system('forbidden')")
+    prepared = adapter.pending
+    send(adapter, prepared)
+    assert len(calls) == 1
+
+
+def test_saved_notebook_structure_and_no_implicit_execution():
+    import nbformat
+    root = Path(__file__).resolve().parents[1]
+    path = "experiments/tests/Using_llms.ipynb"
+    current = nbformat.read(root / path, as_version=4)
+    baseline = subprocess.run(["git", "show", "HEAD:" + path], cwd=root,
+                              capture_output=True, check=True).stdout.decode("utf-8")
+    previous = nbformat.reads(baseline, as_version=4)
+    assert len(current.cells) == len(previous.cells) == 51
+    assert current.metadata == previous.metadata
+    for old, new in zip(previous.cells, current.cells, strict=True):
+        assert {k: v for k, v in old.items() if k != "source"} == {
+            k: v for k, v in new.items() if k != "source"}
+    code = "\n".join(cell.source for cell in current.cells if cell.cell_type == "code")
+    active = "\n".join(line for line in code.splitlines() if not line.lstrip().startswith("#"))
+    assert "API_KEY" not in active and "sys.path" not in active and "llm.ask(" not in active

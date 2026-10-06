@@ -21,9 +21,12 @@ preserved in §§23–25; accepted independent focal PASS and author decision in
 L5: **PASS / COMPLETE / AUTHOR APPROVED** (§30).
 L5-R1: **PASS / COMPLETE / AUTHOR APPROVED**; L5-R2: **NOT REQUIRED** (§30).
 Initial independent FAIL/P2 and corrective evidence remain preserved in §29.
-L6: **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT AUTHORIZED** (§30);
-saved future prompt in §28.
-L6–L7 remain **NOT STARTED**. L0/L1 evidence is in §§15–17, L2 in §19;
+L6: **PASS / COMPLETE / AUTHOR APPROVED** (§33); L6-R1: **NOT REQUIRED**.
+Independent technical/architecture review **PASS**; implementation history in §31;
+canonical execution authority remains §28 plus the author's L6-only authorization.
+MANUAL GUI ACCEPTANCE — **REQUIRED BEFORE L7 AUTHORIZATION / PENDING**.
+L7: **NOT READY / NOT AUTHORIZED / NOT STARTED**; saved next prompt in §32.
+L0/L1 evidence is in §§15–17, L2 in §19;
 the complete executed L1/L2/L3 prompts remain in §§16/18/20.
 LLM CODE-READINESS: **NOT SATISFIED / NOT AUTHOR APPROVED**.
 Book Phase 10: **PLANNED / NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED**;
@@ -6458,3 +6461,701 @@ separately across the staged/committed/live trees (Git may normalize line ending
 | `tests/gui/test_workbench_llm_workflows.py` | `B4CED879C1F22958FB7942FFDBD32FBF1AE55E719293B359E97483E325221C78` |
 | `tests/test_llm_assistance.py` | `6B8001A90CF4DC24D439ADA7FE1785DB1BDEBDECAFB4B7208A163CD00AD426C0` |
 | `tests/test_llm_workflows.py` | `77D5AD2A0755CD9BFC4BBED8627723356FEC1021B37BBF358C564A178006424E` |
+
+## 31. L6 native interface execution — 2026-10-06
+
+Status: **L6 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING**;
+author authorized L6 only under §28. The architecture statement below was saved
+before production code; this status records the later validated closeout.
+The accepted L0–L5/R1 histories remain unchanged. Baseline verification before
+editing: fetch, branch, HEAD/main/origin-main, independent GitHub ls-remote,
+status and empty index all exited 0. All refs were
+`3948e61b090982802e594a29e48d2097d45d113a`, on main, sole parent
+`f71e29cfaf6f75c363ed35e1f083ecbe2f135b20`. Import-origin and env_check exited 0;
+core resolves to this checkout; Python 3.12.13. No reinstall was required.
+
+### Pre-implementation architecture and decisions
+
+Classification: implementation. Layer: optional native LLM adapter. Authority:
+`AssistanceService`, `WorkflowService`, L1 client/profile/state and packaged
+prompt resources. Smallest editable set: new `core/llm/ipython.py`, new
+`tests/test_llm_ipython.py`, intended LLM example cells of
+`experiments/tests/Using_llms.ipynb`, and this roadmap. No scientific layer,
+prompt declaration/projection, dependency declaration or GUI change is planned.
+
+Public interface: `NativeAssistant` constructed from the shared service or
+explicit user/project roots; `request`, `prepare`, `prepare_workflow`,
+`prepare_index`, `prepare_query`, `authorize`, `execute`, `cancel`, `reset`,
+`review`, `selections`. It accepts immutable shared request/context DTOs.
+Python workflow callers supply an explicit target/source and a mandatory trusted,
+read-only consistency callback that checks ownership, source snapshot or absent
+CREATE destination; it is an integration boundary, not namespace discovery or a
+new filesystem classifier. Shared WorkflowService owns compatibility, candidate
+hash/diff/validation and notebook limits. No native Apply/write/kernel API.
+
+Data flow: explicit Python/IPython request -> adapter -> shared prepare -> exact
+immutable preview and plain-text disclosure -> separate hash-bound authorization
+-> shared execute/cancel -> existing L1 provider/cache machinery -> result with
+provenance. RAG BUILD_INDEX, QUERY_EMBEDDING and SEND stay separately reviewed and
+authorized. No notebook-specific provider, cache, prompt, RAG or consent engine.
+The L4-R1 consistency callback remains at the shared execution boundary.
+
+State/resource ownership: one pending preparation and last result in memory;
+new preparation, cancel/reset invalidate the pending handle, cancel any active
+token and prevent late results entering session state. No implicit transcript
+context. Shared StateLocations/StateStore resolve user state and explicit project;
+no ambient CWD project. Installed PromptCatalog owns resources; the adapter does
+not read .github. Host-owned context snapshots and workflow callbacks are trusted
+inputs; model text remains untrusted data and never supplies callbacks.
+
+IPython line magic `%pyxllm` and cell magic `%%pyxllm` are selected after inspecting
+legacy `%localai`, `%localcode`, `%localexplain`, `%localstream`, `%localreset`
+registrations and notebook usage. `%pyxllm prepare ...` and `%%pyxllm` only prepare;
+`%pyxllm send <preview-hash> [--confirm-remote]` explicitly authorizes/executes.
+`preview`, `result`, `cancel`, `reset`, `selections` are line subcommands.
+Registration is explicit and refuses collisions; IPython variable expansion is
+disabled, and neither namespace nor local scope is read. Project/context/persona/
+profile/custom-system arguments are explicit. Native Python supports richer
+shared DTOs and staged RAG; magic does not invent namespace or evidence lookup.
+Legacy exports remain compatibility-only and are not imported/delegated to by V1.
+
+Dependency decisions: no new package/version selection or declaration change.
+A: new BSD-3-Clause project adapter intended for L7 payload audit. B: reuse accepted
+`llm-native` boundary (`ipython>=9.17.1,<10`, `httpx>=0.28.1,<0.29`); lazy IPython
+import only for registration, no Qt/widgets/Jupyter AI requirement. Existing
+closure/licence/size decisions in §17 stand; no added transitive/native payload.
+om_env is sufficient; D1/D2 artifact acceptance remains L7. Historical
+Jupyter AI beta pins are not a supported L6 target.
+**JUPYTER AI — OPTIONAL / DEFERRED**; no B adapter evaluated or selected.
+C/D: external runtimes/services unchanged; no real call inferred from credentials.
+E: no downloads or bundled weights. Scientific units/time/solver/ZOH/state-jump,
+DSL/binding/metrics/dataset/export and Modelica/FMU/R/PKNCA contracts are preserved.
+
+API evidence: official IPython 9.17.1 documentation inspected 2026-10-06:
+[custom magics](https://ipython.readthedocs.io/en/stable/config/custommagics.html)
+and [magic API](https://ipython.readthedocs.io/en/stable/api/generated/IPython.core.magic.html).
+Use explicit extension registration and no-variable-expansion behavior; validate
+against the installed synthetic shell, independently of real-provider evidence.
+
+Validation strategy: focused native tests first, then both exact mandatory §28
+sandbox regressions plus discovered legacy/profile/state coverage; synthetic
+IPython and fake providers, staged RAG/consent, stale/cancel/timeout/no-side-effect
+checks; installed resources and alternate CWD; notebook inspection/portability;
+Ruff on changed Python only, projection check, lifecycle/diff/index checks.
+No old credential-printing notebook cell will execute. Saved notebook execution
+and real local/cloud qualification are separate evidence classes, not implied by
+sandbox success. Final real-route matrix will retain unavailable/unauthorized
+routes as NOT PERFORMED. No CODE-READINESS claim in L6.
+
+### Binding transition gate
+
+MANUAL GUI ACCEPTANCE — REQUIRED BEFORE L7 AUTHORIZATION / PENDING.
+L7 — NOT READY / NOT AUTHORIZED. Before separate L7 authorization, require L6
+independent technical review PASS, author approval, verified publication, and
+manual Workbench GUI acceptance performed and accepted by the author. Automated
+Qt/offscreen tests cannot satisfy this gate. L7 and Book Phase 10 are not executed.
+
+### Delivered native API and limitations
+
+`NativeAssistant(service=None, *, user_root=None, project_root=None)` uses the
+accepted shared service. A supplied service owns all roots/configuration; mixing
+it with new root arguments fails. No-project construction reads only user state;
+project selection uses an explicit absolute existing root. `selections()` reads
+saved profile/persona names and verified installed prompt families, without SDK
+construction, credentials, model discovery, network or state writes.
+
+```python
+from core.llm.ipython import NativeAssistant
+from core.llm.prompts import SuppliedContext
+
+assistant = NativeAssistant()  # optional explicit project_root; never CWD
+context = (SuppliedContext("chosen", "Text explicitly selected by the caller"),)
+request = assistant.request("Explain this text", profile_id="configured-profile",
+    persona_id="scientific_assistant", custom_system="Be concise",
+    context_handles=("chosen",))
+prepared = assistant.prepare(request, context=context)
+print(assistant.review(prepared))
+print(assistant.review(prepared, exact=True))
+# Separate, deliberate action after human review:
+authorization = assistant.authorize(prepared, explicit_action=True,
+                                    remote_egress_confirmed=False)
+outcome = assistant.execute(prepared, authorization)
+print(outcome.result.answer, outcome.result.provenance, outcome.result.usage)
+```
+
+`remote_egress_confirmed=True` is needed for remote routes in an already permitted
+profile; it is not a way to override shared privacy. `authorize` returns the
+shared ExecutionAuthorization, retained only for the current native preparation.
+`execute` requires that exact retained authorization object. New preparation,
+reset/cancel or completed execution invalidates it, including a new request with
+identical payload/hash. This is adapter lifecycle bookkeeping, not another policy
+engine. The shared policy still rechecks identity, state, cache and egress.
+
+Execution is synchronous and bounded by existing L1 deadlines; Python hosts can
+use their own worker thread and call `cancel` from another thread. KeyboardInterrupt
+signals cancellation. The adapter owns no worker pool, widgets or event loop.
+Late completions cannot repopulate reset/replaced session state. `cancel` invalidates
+pending consent; `reset` also forgets the last result. Neither deletes user/project
+state or host-held outcome objects. Results never become implicit next-request
+context. One pending preparation and one result are retained, not a transcript.
+
+IPython 9.17.1 and httpx 0.28.1 were observed in om_env (Python 3.12.13).
+Register with `register_magics(get_ipython(), assistant)` for an explicit scoped
+assistant, or `%load_ext core.llm.ipython` for user/no-project defaults.
+`get_ipython()` supplies the shell object only; no namespace contents are read.
+Both existing line/cell registrations and lazy-name collisions are rejected.
+`unload_ipython_extension` cancels/resets its own registration without deleting a
+replacement from another extension. No native legacy aliases were retained.
+
+| Magic | Actual behavior |
+|---|---|
+| `%pyxllm prepare --profile NAME --persona NAME --system "style" --context "selected text" question` | Prepare only; each optional selection is resolved by shared state |
+| `%%pyxllm` or `%%pyxllm prepare` with those options | Cell body is the literal question; never code execution |
+| `%pyxllm preview` / `preview --exact` | Plain-text destination/context disclosure / complete JSON-escaped payload |
+| `%pyxllm send HASH [--confirm-remote]` | Separate explicit authorization and synchronous execution; HASH must be current |
+| `%pyxllm result` / `selections` | Plain-text last outcome/provenance or local selection names |
+| `%pyxllm cancel` / `reset` | Invalidate pending consent / additionally forget session result |
+
+IPython's `no_var_expand` disables both `$name` and `{name}` expansion. Line
+arguments are parsed, never evaluated; cell bodies remain literal. No locals,
+globals, Out, variables, credentials, CWD project or kernel state are harvested.
+Output uses plain printed JSON-escaped text; no Markdown/HTML display, links or
+rich provider-controlled rendering. The Python DTO retains full result/provenance.
+
+Native Python exposes all five L5 intents through `prepare_workflow(request,
+source=..., consistency_check=...)`; Standard declarative and Advanced user-owned
+Python/notebook cases reuse WorkflowService. The mandatory callback is the trusted
+host's ownership/freshness boundary, including destination nonexistence for CREATE.
+It is invoked at prepare/authorize and passed through the accepted shared L1
+checkpoints. It must be thread-safe/read-only and must never be model supplied.
+The adapter deliberately does not implement a new file classifier or assert that
+an arbitrary path is user-owned. File-oriented users can use the accepted Workbench
+classifier. No workflow shorthand is exposed in magics. A malicious Python host
+can call lower-level services directly; that is not an LLM-granted action.
+
+The exact shared candidate/source hashes, diff and deterministic validation are
+preserved. Generated/unknown ownership is rejected by shared workflows. Notebook
+identity/order/metadata/output restrictions remain exactly L5; no automatic cell
+insertion/replacement, kernel/shell/tool invocation, imports or writes. Validation
+remains static; experiment binding and scientific/runtime acceptance are separate.
+
+Optional RAG is native Python staged API: `prepare_index(request, corpus, recipe=...)`
+-> review/authorize/execute -> `prepare_query(request, index)` -> fresh consent ->
+`retrieve(index, query)` -> `prepare(request, evidence=..., model_budget=...)` ->
+fresh SEND consent. The shared RAG service owns extraction, freshness, cache,
+identity and budget. Corpus/project selection is explicit. Magics can be registered
+against the same assistant and show/send its current staged preview, but do not
+infer RAG sources or resolve Python expressions from strings.
+
+### Legacy and notebook disposition
+
+`core/llm/ai_helper.py` and lazy package exports remain unchanged: existing golden
+compatibility tests justify retaining AINavigator, get_ai_instance, switch_model,
+reload_instance, chat/widget/progress/history methods and local* magics. These
+remain explicitly unverified legacy compatibility, with existing lazy SDK and
+cancellation fixes. They supply no V1 credentials, endpoint/trust, conversation,
+consent or prompt authority. Native V1 never imports or delegates to ai_helper.
+No useful public legacy API was deleted; no new alias claims policy equivalence.
+
+Notebook-aware inspection found 51 cells (40 code/10 markdown/1 raw), zero saved
+outputs/errors. Read source without executing credential-printing cells 17/19.
+Source-only replacements address the unsafe/superseded LLM examples in cells
+1–28 and 30–50; cells 29/51 and every ID/type/order/metadata/execution-count/output
+were preserved. All replaced cells belong to this LLM tutorial; no scientific
+example or unrelated notebook was changed. Removed implicit legacy sends,
+credential printing, Jupyter AI beta usage, stale top-level llm paths, autoreload,
+ambient project inference, recursive repository capture, endpoint discovery,
+direct transport/cache calls and shell pytest cells. Prose now matches consent
+and qualification limits. Examples show preparation, explicit context/persona,
+manual consent, staged RAG and safe result inspection. Sends are commented and
+require deliberate manual execution after review; Run All does not send.
+
+The temporary nbformat source-edit helper was moved to ignored operational evidence
+`notes/agent-runs/2026-10-06/l6_notebook_source_edit.py`; it is not shipped or a new
+canonical wrapper. A saved-file regression compares all non-source cell fields
+and notebook metadata against Git baseline. Inspection/portability passed.
+**SAVED NOTEBOOK EXECUTION — NOT PERFORMED**: no separately selected kernel/runtime
+or endpoint/disclosure scope was supplied. Historical execution counts are not
+current evidence and were not hand-edited. No source notebook was executed merely
+to record output. Synthetic IPython tests are FAKE/STATIC, not notebook execution.
+
+### Qualification and distribution ledger
+
+No dependency declarations changed. Existing llm-native versions are sufficient;
+new code uses stdlib plus shared infrastructure and imports IPython only at explicit
+registration. No Jupyter AI adapter, widgets, SDK, runtime or weights selected,
+installed or downloaded. No new direct/transitive/native closure or size increase
+beyond project source. L7 must audit exact packaged bytes/notices and prove D1/D2.
+A native path is implemented independently of Jupyter AI; B remains
+**JUPYTER AI — OPTIONAL / DEFERRED**. The beta-era llm/all graph is not shipping
+policy. A = new project source; B = accepted IPython prerequisite; C/D external;
+E absent. No new A–E dependency commitment needed and no broad extra is required.
+
+| Route / interface | Status | Evidence class and limit |
+|---|---|---|
+| Native Python + IPython/shared backend | SUPPORTED AND QUALIFIED for deterministic adapter contracts | FAKE/STATIC; Python 3.12.13, IPython 9.17.1, synthetic shell and local fake providers |
+| Synthetic installed Python source/resource layout | FAKE/STATIC PASS | Separate process with site disabled, copied package resources, alternate CWD, no checkout/.github/SDK/IPython requirement; not D1/D2 acceptance |
+| Native trusted-host L5 workflow API | SUPPORTED AND QUALIFIED for deterministic contracts | All five intents across shared seven-case artifact/family matrix; no filesystem UI/native classifier claim |
+| Local generation | SUPPORTED BUT OPTIONAL; real qualification NOT PERFORMED | Preflight lacks valid selected profile; provider/runtime/endpoint/model/revision unspecified, no real call |
+| Local embedding | SUPPORTED BUT OPTIONAL; real qualification NOT PERFORMED | Same unavailable profile boundary; no model dimension/runtime asserted |
+| Cloud generation (OpenAI/Groq/Gemini adapters) | SUPPORTED BUT OPTIONAL; real qualification NOT PERFORMED | No current bounded paid/cloud/egress authorization; SDK presence is not evidence |
+| Cloud embedding (OpenAI/Gemini adapters) | SUPPORTED BUT OPTIONAL; real qualification NOT PERFORMED | No separately authorized route/model; Groq embedding remains unsupported |
+| Hybrid end-to-end | SUPPORTED BUT OPTIONAL; real qualification NOT PERFORMED | Staged consent covered synthetically; actual runtime/model identities outstanding |
+| Jupyter AI adapter | DEFERRED / NOT SHIPPED by L6 | No supported version selected; historical beta not qualified |
+| Legacy AINavigator/local* | EXPERIMENTAL compatibility, not V1 consent | Golden fake tests; no current real qualification |
+| Saved notebook | NOT PERFORMED | Static source/structure/portability only |
+| Manual Workbench interface | PENDING | Offscreen tests do not establish MANUAL INTERFACE acceptance |
+| D1/D2 installed product | NOT PERFORMED in L6 | PACKAGED PRODUCT evidence remains L7 |
+
+Canonical LLM preflight, through the monitored wrapper, exited 1 on 2026-10-06:
+`llm:profile — No valid selected LLM profile; no probe performed.` This is a
+configuration/runtime-availability gate, not a production or scientific failure.
+No runtime was weakened or environment changed to manufacture qualification.
+All five final real-route obligations in §11 remain outstanding. No real-route
+provider/adapter/runtime/model identity, command result or log is fabricated.
+The preflight log is the only runtime-gate observation, not a provider-call log.
+
+### Saved-file validation and exact inspection/change inventory
+
+Inspected: AGENTS.md; .github/copilot-instructions.md; operational guide;
+documentation lifecycle; licensing/distribution policy; roadmap architecture,
+phase/gate, canonical §28 and accepted predecessor/approval records. Prompt reads:
+action-execute-roadmap-phases, module-create-python, module-extend-python,
+notebook-edit, flow-create-model-py and flow-study. The flow rules inform preserved
+model/study boundaries; no simulation/model creation workflow is executed.
+
+Implementation reads: core/llm contracts, assistance, workflows, prompts,
+prompt_manifest, generate_prompt_projection, profiles, state, config, context,
+rag, client, provider base, ai_helper and package exports; config/paths and runtime
+detection; Workbench assistance/source-status and LLM workflow/execution tests;
+legacy, profile/state, shared assistance/workflow/prompt fixtures/tests; pyproject,
+om_env/om_ml; notebook source via nbformat and canonical inspector; notebook,
+preflight and monitored-wrapper code/help. Installed IPython no_var_expand source
+and current official documentation were checked. No credential values read out.
+
+Exact changed versionable set (four files):
+
+- `core/llm/ipython.py` (new): native Python/session and explicit line/cell extension.
+- `tests/test_llm_ipython.py` (new): deterministic API/synthetic shell, workflow,
+  staged RAG, authorization/reset, timeout/late response, source checkpoints,
+  no-side-effects, installed-resource and notebook-preservation regressions.
+- `experiments/tests/Using_llms.ipynb`: intended L6 source examples above.
+- `doc/pyxcybsim_llm_v1_roadmap.md`: architecture, API/evidence, transition gate and L7 prompt.
+
+No shared service, GUI, scientific, dependency, prompt declaration or generated
+projection/pin was changed. No migrations, source exports or model/runtime
+artifacts were generated. Preserved contracts are those listed before implementation.
+
+Commands run from this repository root in om_env (child exits are authoritative):
+
+```powershell
+git fetch origin
+git branch --show-current
+git rev-parse HEAD main origin/main
+git status --short
+git diff --cached --exit-code
+git ls-remote https://github.com/mpradovelasco/PyxCybSim.git refs/heads/main
+git show -s --format='%H%n%P%n%s' 3948e61b090982802e594a29e48d2097d45d113a
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py --help
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py --help
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py --help
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py --help
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_ipython.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_ipython.py tests/test_llm_assistance.py tests/test_llm_workflows.py tests/test_llm_contracts.py tests/test_llm_prompts.py tests/test_llm_rag.py tests/test_llm_context.py tests/test_llm_cache.py tests/test_llm_client.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_prompt_assembly.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_legacy.py tests/test_llm_profiles.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l6_preflight --hard-timeout 120 -- python tools/agent/preflight_runtime.py llm
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tests/Using_llms.ipynb --cells --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tests/Using_llms.ipynb
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l6_ruff_final --hard-timeout 120 -- python -m ruff check core/llm/ipython.py tests/test_llm_ipython.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l6_projection --hard-timeout 120 -- python -m core.llm.generate_prompt_projection --source-root . --check
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+git diff --cached --exit-code
+git status --short
+```
+
+Logs below are relative to `notes/agent-runs/2026-10-06/`:
+
+| Check | Result / child exit | Log |
+|---|---|---|
+| Baseline/ref/parent/index; import origin; env; wrapper help | PASS / 0 each | Tool console; no wrapper log |
+| Initial native run | 7 passed, 1 fixture failure / 1 | `pytest_sandbox_tests_test_llm_ipython.py_142859.log` |
+| Corrected initial native | 54 passed / 0 | `pytest_sandbox_tests_test_llm_ipython.py_142937.log` |
+| First required native/shared campaign | 563 passed / 0 | `pytest_sandbox_tests_test_llm_ipython.py_tests_test_llm_assistance.py_tests_test_llm_workflows.py_tests_test_l_143651.log` |
+| Final required native/shared campaign | 564 passed / 0 | `pytest_sandbox_tests_test_llm_ipython.py_tests_test_llm_assistance.py_tests_test_llm_workflows.py_tests_test_l_143901.log` |
+| Workbench parity | 111 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_workflows.py_tests_gui_test_workbench_llm_execution.py_tests_gui_t_143740.log` |
+| Legacy/profile-state | 32 passed / 0 | `pytest_sandbox_tests_test_llm_legacy.py_tests_test_llm_profiles.py_144004.log` |
+| LLM preflight | NOT QUALIFIED / 1; no selected profile, no probe | `l6_preflight_142948.log` |
+| Notebook inspector and portability | PASS / 0 each; 51 cells, zero errors/outputs/findings | Tool console; no wrapper log |
+| Ruff final changed Python | PASS / 0 | `l6_ruff_final_143912.log` (initial also passed: `l6_ruff_143501.log`) |
+| Projection check | PASS / 0; read-only | `l6_projection_143751.log` |
+
+Initial failure classification: test-fixture/API-contract mismatch. The synthetic
+remote RuntimeIdentity omitted required trust_evidence. Corrected only the test;
+no policy weakened. The final lifecycle self-check additionally bound the retained
+authorization object to its preparation, preventing replay after reset even when
+payload hashes match. Final mandatory native/shared tests include that regression.
+No production regression, permission or scientific failure was observed.
+Known source-editor Qt teardown diagnostic remains historical/pre-existing; this
+111-test run showed no such diagnostic. It is not claimed repaired by L6.
+
+Synthetic installed-layout evidence excludes site startup and imports the copied
+package's resources, not the editable checkout; it does not claim a complete
+wheel/D1/D2 build. All provider executions were fake. No full sandbox, kernel
+execution, real provider, manual GUI, package build or scientific-runtime campaign
+was performed or required for this bounded adapter change. Earlier FAIL/R1 records
+are preserved. Durable decisions live here; raw logs/edit helper remain operational
+evidence under notes. BOOK_CANDIDATE: native consent/staged-RAG examples for the
+future LLM chapter; no book source changed.
+
+### Author manual Workbench acceptance checklist — all PENDING
+
+Perform only after L6 review/approval/publication. Record tested revision, launch
+form, date, observations and explicit author acceptance; do not infer PASS from Qt.
+
+- [ ] Workbench launches; Assistant shows/hides from its controls/menu.
+- [ ] Right-side panel width/layout is usable at normal and narrow window sizes.
+- [ ] Layout width/visibility persist across a normal close and reopen.
+- [ ] Simple direct question prepares, clearly discloses context and sends only after consent.
+- [ ] Repeated requests show readable results without implicit history/context reuse.
+- [ ] Profile/persona selections are visible and effective; project/context is explicit.
+- [ ] Preview/consent distinction is understandable; remote-egress indication is unmistakable.
+- [ ] Cancel/hide/reset during a request prevents late result or stale consent reuse.
+- [ ] Artifact-aware create/refine/explain/technical/scientific review works in allowed modes.
+- [ ] Candidate, original comparison/diff, hash-bound static validation and limitations are readable.
+- [ ] Editing a selected source makes the retained card visibly stale without altering its candidate.
+- [ ] RAG configuration, selected sources and separate index/query/send consent are usable, if configured.
+- [ ] No automatic Apply/write/source execution/kernel/shell/simulation occurs.
+- [ ] Observe close/teardown; record any known Qt source-editor diagnostic instead of hiding it.
+
+No checklist item is PASS in this execution. Every unchecked item remains PENDING.
+
+### L6 final technical closeout and Git state
+
+Final lifecycle check PASS/0, whitespace diff check 0 and empty staging check 0
+(console evidence, no separate wrapper logs). Final versionable status is exactly
+two modified tracked files (roadmap/notebook) and two new untracked Python files
+(adapter/tests), all unstaged. HEAD/main/origin-main remain
+`3948e61b090982802e594a29e48d2097d45d113a`; no branch/history operation,
+staging, commit or push was performed. The temporary notebook helper is retained
+only in ignored operational evidence. Git's CRLF-to-LF advisory for this roadmap
+is not a whitespace error. No dependency/prompt/scientific/GUI files changed.
+
+L6 deterministic technical acceptance is satisfied. Independent technical review,
+author approval and publication are not asserted by this implementation. The new
+manual GUI transition gate is binding and still pending. The complete next prompt
+is saved in §32; separate author authorization is required only after every
+transition prerequisite passes. Execution stops after L6.
+
+```text
+L6 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING
+L0 — PASS / COMPLETE / AUTHOR APPROVED
+L1 — PASS / COMPLETE / AUTHOR APPROVED
+L2 — PASS / COMPLETE / AUTHOR APPROVED
+L3 — PASS / COMPLETE / AUTHOR APPROVED
+L4 — PASS / COMPLETE / AUTHOR APPROVED
+L5 — PASS / COMPLETE / AUTHOR APPROVED
+L5-R1 — PASS / COMPLETE / AUTHOR APPROVED
+L5-R2 — NOT REQUIRED
+MANUAL GUI ACCEPTANCE — REQUIRED BEFORE L7 AUTHORIZATION / PENDING
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
+```
+
+## 32. Complete next L7 prompt — NOT READY / NOT AUTHORIZED
+
+This is saved continuation material only. It does not authorize implementation,
+builds, cloud costs, publication, manual acceptance or Book Phase 10.
+
+```text
+# PyxCybSim LLM V1 — L7 only, after separate author authorization
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Execute L7 only after all transition gates below have actual recorded evidence
+and the author separately authorizes L7. Do not start Book Phase 10. Do not stage,
+commit or push unless separately instructed. This saved prompt is NOT READY and
+NOT AUTHORIZED at the L6 implementation closeout.
+
+1. Verify transition authority and published baseline before editing.
+Read AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+doc/pyxcybsim_licensing_and_distribution.md, and this roadmap: §§5–11, accepted
+L0–L5/R1 histories, actual §31 L6 closeout and subsequent review/publication/manual
+acceptance records. Read .github/prompts/action-execute-roadmap-phases.prompt.md,
+module-create-python.prompt.md, module-extend-python.prompt.md,
+notebook-edit.prompt.md and actual relevant flow/review/documentation prompts.
+
+Require all: L6 independent technical review PASS; L6 author approval; exact L6
+publication verified; manual Workbench GUI checklist performed and accepted by
+the author at the accepted revision. Offscreen Qt is not manual acceptance.
+Only after these and separate author authorization may L7 execute. Stop on a
+missing gate; do not fill historical PASS fields by inference.
+
+Run git fetch origin, branch, HEAD/main/origin-main, status and empty-index checks;
+independently git ls-remote https://github.com/mpradovelasco/PyxCybSim.git
+refs/heads/main. Require clean, mutually matching, author-accepted published L6
+baseline. Use its actual recorded SHA; do not invent one here. Stop on mismatch;
+no reset, clean, stash, merge, rebase or cherry-pick to manufacture it.
+
+2. Inspect actual interfaces and classify work before modifying files.
+Classification: implementation/qualification/documentation, limited to L7.
+Read core/llm/{contracts,assistance,workflows,ipython,prompts,prompt_manifest,
+generate_prompt_projection,state,profiles,config,client,rag,context,cache,
+ai_helper,__init__}.py and relevant provider adapters; actual GUI Assistant,
+source freshness, worker/presentation and shared-state control code and tests.
+Read experiments/tests/Using_llms.ipynb with notebook-aware tools, not live state.
+
+Preserve AssistanceService and WorkflowService as the shared backend. Native API:
+NativeAssistant.request/prepare/prepare_workflow/prepare_index/prepare_query,
+review, authorize, execute, cancel/reset, selections and result. Native workflows
+require trusted host ownership/source and a read-only consistency callback.
+Magics: %pyxllm prepare/preview/send/result/selections/cancel/reset and %%pyxllm
+preparation, explicit registration, no namespace expansion. RAG has three separate
+consents. Cache hits require authorization; identical payloads after reset do not
+revive old native consent. Legacy APIs are compatibility-only, not V1 policy.
+B/Jupyter AI is optional/deferred; do not silently enable the historical beta.
+
+Scientific DSL, bindings, units/time, solver/ZOH/state-jump, metrics/datasets,
+Modelica/FMU/R/PKNCA remain unchanged. No automatic Apply/write/execute, tools,
+MCP, agent, kernel/shell, source import or simulation from a result. Preserve L5
+candidate/diff/hash/validation and notebook restrictions, L4-R1 callback and
+retained-card stale-source behavior. Do not reopen accepted earlier phases absent
+a demonstrated regression. Bound corrections to actual L7 qualification defects.
+
+3. Mandatory final help and distribution gates.
+PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED
+D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED
+
+Inspect actual help index/resources and build/packaging authority before selecting
+editable files. Read packaging/build_portable.py,
+packaging/pyxcybsim_workbench.iss, packaging/clean_host_acceptance.py,
+packaging/verify_payload_equivalence.py, tools/agent/freeze_portable_candidate.py,
+tools/agent/license_audit.py, pyproject.toml, om_env.yml, om_ml.yml,
+THIRD_PARTY_NOTICES.md, INSTALL-TOOLCHAINS.md and relevant distribution docs/tests.
+Inspect current help/options; do not invent flags, artifact paths or checks.
+
+Update final product help for actual L0–L6 functionality: Assistant panel and
+layout/session behavior, direct questions, Standard/Advanced ownership/workflows,
+candidates/diff/validation/freshness limits, native Python/IPython instructions,
+profiles/personas/project/custom system/context/RAG, staged consent/egress/cache,
+credentials/state, cancellation/reset, optional integrations and runtime prerequisites.
+No source checkout, Conda or tools/agent is an installed operational prerequisite.
+Prove help index -> packaged files -> wheel/D1 -> D2 -> Help UI correspondence.
+
+Before any new dependency/version/payload selection, record exact component,
+A–E class, purpose/necessity/disposition, licence/notices, direct/transitive/native
+closure, size, om_env effect, D1/D2 consequence and why current selection is
+insufficient. Preserve existing llm-native boundary; broad llm/all extras never
+become shipping requirements implicitly. C external runtimes and D services stay
+external; E weights absent unless separately explicitly approved. No silent
+model/runtime download or installer dependency resolution.
+
+Audit exact shipped versions/files/artifact identities, licences and notices,
+transitive/native/vendored closure, applicable copyleft/source/replaceability
+obligations and size. Historical environment metadata is insufficient. Use
+LEGAL REVIEW REQUIRED only for actual interpretation obligations and name them.
+Keep installation defaults replaceable and user/project state outside installation.
+
+Build the accepted D1 payload from accepted final source/resources/dependencies;
+record exact checksums/manifests and acceptance host. Rebuild D2 from those exact
+D1 bytes and prove payload equivalence. No artificial .iss edit is needed if its
+copying contract is already correct. Test actual D1 portable and D2 installed
+Workbench, native Python/IPython, prompts/state and Help UI from alternate CWD and
+Start Menu with no checkout/Conda. Use deterministic shipped fake support for
+base acceptance independent of paid providers. Verify absent optional SDK/runtime
+behavior. Prove upgrade preserves custom state/privacy/references and uninstall
+removes only the installation; explicit scoped deletion remains separate.
+Do not treat static packaging tests as actual product acceptance.
+
+4. Preserve outstanding real-route qualification obligations.
+The L6 preflight found no selected valid profile; no real route was executed.
+Final §11 still requires real evidence for at least one local generation route,
+one local embedding route, one cloud generation route, one cloud embedding route
+and one hybrid end-to-end route. Reusing qualified adapters/models is permitted;
+all vendor combinations are not required. Fake tests/SDK imports/credential
+presence/loopback addresses cannot replace this evidence.
+
+For every real call first inspect current preflight behavior and run:
+conda run --no-capture-output -n om_env python tools/agent/preflight_runtime.py llm
+Pass is necessary, not runtime qualification. Require exact provider/model,
+purpose, bounded scope and egress authorization for paid/cloud calls; do not
+send because credentials exist. Use already available local runtimes/models
+only under documented trust and scope. Stop the affected route on unavailable
+runtime/model/authorization; no unapproved downloads or fabricated qualification.
+
+Record provider, adapter/version, runtime, endpoint/locality and trust, model/
+revision if available, generation/embedding capability, command/date/time,
+result/log, usage/cost or explicitly unknown. Use SUPPORTED AND QUALIFIED,
+SUPPORTED BUT OPTIONAL, EXPERIMENTAL, NOT SHIPPED, DEFERRED accurately.
+Distinguish FAKE/STATIC, SAVED NOTEBOOK, LOCAL RUNTIME, CLOUD RUNTIME,
+MANUAL INTERFACE and PACKAGED PRODUCT. Missing mandatory real evidence blocks
+final CODE-READINESS even when deterministic tests pass.
+
+5. Validation and failure discipline.
+Verify core import origin first and run env_check in om_env. Use install_editable
+only for genuine origin correction; no sys.path/PYTHONPATH/reload hacks.
+Use canonical monitored wrappers, progress/log review and bounded timeouts.
+Before correcting failures classify environment/import, permissions, stale test/API,
+missing dependency/runtime/model, provider/auth/quota/network, production,
+notebook portability or scientific issue. Do not patch science to fix tooling.
+
+Enumerate actual tests/test_llm_*.py and GUI/native/provider/runtime/packaging
+regressions; run narrow fixes first, then required focal sets and full sandbox:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths <actual enumerated focal paths> --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
+Include tests/test_llm_ipython.py, tests/test_llm_legacy.py,
+tests/test_llm_profiles.py, shared core/GUI LLM tests, tests/test_runtime_detection.py,
+tests/test_d2_installer_contract.py, actual portable/distribution tests and
+license-audit tests if tooling changes. Never invent paths; inspect the inventory.
+Run exact current canonical packaging/audit/installed acceptance tools discovered
+above, and record child exits/artifact hashes. Developer tests alone are insufficient.
+
+For any changed notebook, inspect and run portability checks; saved execution only
+with explicit kernel/runtime/destination/disclosure authorization, preferably a
+separate output copy. Never execute old secret-printing cells or hand-edit outputs.
+Ruff exact changed Python through run_monitored; projection --check, regenerate
+only from authoring declarations when changed; notes lifecycle; git diff --check;
+empty staging/status. Record every command/exit/log, warnings, skips and evidence
+limits. Manual acceptance requires author execution/acceptance, never inference.
+
+6. Close L7 only and stop.
+Update this roadmap with exact changed/inspected files, preserved contracts,
+help and D1/D2 artifact identity chain, dependency/licence/state decisions,
+validation/runtime matrix, failure history and every §11 ledger entry.
+Report TECHNICAL PASS only if every required gate is evidenced. Otherwise name
+outstanding requirements and retain CODE-READINESS NOT SATISFIED. Do not waive
+missing real routes, help or D1/D2 by optional skip/fake success.
+Only with complete evidence report:
+LLM CODE-READINESS — TECHNICAL PASS / AUTHOR REVIEW PENDING.
+Do not declare author approval. Book Phase 10 remains BLOCKED / NOT STARTED until
+explicit code-readiness author approval and its separate execution authorization.
+Leave changes unstaged unless separately authorized. Do not commit/push. STOP.
+```
+
+## 33. L6 independent acceptance, author approval and publication authority
+
+Date: 2026-10-06. The author explicitly accepts the independent conclusion
+**L6 TECHNICAL / ARCHITECTURE REVIEW PASS**, approves L6 as complete, and records
+**L6-R1 NOT REQUIRED**. The independent reviewer reran 564 native/shared tests
+(PASS) and inspected the accepted 111 Workbench and 32 legacy/state regressions,
+Ruff, projection, notebook inspection/portability and lifecycle evidence (PASS).
+These are accepted review evidence, not newly executed publication campaigns.
+The implementation closeout and earlier FAIL/R1 histories remain preserved;
+§31's review-pending status is historical and is superseded by this approval.
+
+Classification: documentation/lifecycle and publication only, in the LLM
+assistance/tooling layer. This roadmap owns approval and transition authority.
+Only its approval record is edited; the reviewed native module, tests and notebook
+are frozen. No generated resources or dependency declarations are changed.
+
+### Accepted implementation semantics
+
+- Native Python uses the shared backend; native IPython uses `%pyxllm` and
+  `%%pyxllm`. Preparation/immutable preview is separate from authorized execution.
+- There is no ambient namespace, CWD or history capture. Cell content is data,
+  never automatically evaluated or executed.
+- L5 workflows reuse `WorkflowService`; staged RAG authorization remains intact.
+  Cancellation/reset and late-result protection are preserved.
+- `ai_helper.py` remains compatibility-only. Intended `Using_llms.ipynb` examples
+  no longer print credentials or use stale interfaces.
+- Jupyter AI is deferred and is not required by the mandatory native interface.
+  No dependency declarations changed; scientific contracts remain unchanged.
+
+### Frozen reviewed working bytes and publication scope
+
+Before this approval edit, SHA-256 working-byte hashes were recorded:
+
+| Path | SHA-256 |
+|---|---|
+| `core/llm/ipython.py` | `94DA9372BF19BD884CC00CD8AFCD44B8B3429F6A72C0778C1745E88C4D7CF5C7` |
+| `tests/test_llm_ipython.py` | `8854AD7183344DC69867716146EAA860909BA40619395068951C1103E5697288` |
+| `experiments/tests/Using_llms.ipynb` | `FFD8E741AF398BC9E03C0258AD3CE4007F2A8BF3C34392E872ED4844F8FE731D` |
+
+The exact publication scope is those three files plus this roadmap. Initial
+`git fetch origin`, branch/ref/status/index checks and independent GitHub
+`git ls-remote` confirmed branch `main`, empty staging, exactly these four
+candidate paths, and HEAD/main/origin/main/GitHub live main all equal to
+`3948e61b090982802e594a29e48d2097d45d113a`. This is the required sole parent.
+The author authorizes one normal main publication with message
+`Implement LLM V1 L6 native Python and IPython interface`.
+
+Publication requires unchanged frozen hashes after this edit, all checks below
+passing, exact four-path staging/commit, and a fresh remote/live baseline check
+immediately before push. Any divergence stops publication without reconciliation.
+The published commit identity, GitHub content verification and final clean
+tree/index are recorded in the publication report and ignored operational
+evidence; this commit cannot embed its own resulting SHA. No additional commit
+is authorized merely to add that SHA here.
+
+### Publication-only validation
+
+The repository import-origin check passed (exit 0). Inspection and portability
+passed (exit 0 each): 51 cells, zero saved errors/outputs or portability findings.
+Projection passed (child exit 0), with log
+`notes/agent-runs/2026-10-06/l6_publication_projection_check_162448.log`.
+Inspection/portability and import-origin evidence is in the tool console.
+Post-approval lifecycle, `git diff --check` and empty-index checks passed
+(exit 0 each; console evidence). All three frozen hashes matched and status
+contained exactly the four authorized candidate paths. Git's roadmap CRLF-to-LF
+advisory is informational; no implementation bytes were changed.
+Frozen hashes are retained in ignored operational evidence
+`notes/agent-runs/2026-10-06/l6_publication_frozen_hashes.json`.
+
+Exact publication checks (lifecycle and Git gates run after this approval edit):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tests/Using_llms.ipynb --cells --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tests/Using_llms.ipynb
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l6_publication_projection_check --hard-timeout 120 -- python -m core.llm.generate_prompt_projection --source-root . --check
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+git diff --cached --exit-code
+git status --short
+```
+
+### Qualification truth and binding transition gates
+
+```text
+REAL LOCAL PROVIDER QUALIFICATION — NOT PERFORMED
+REAL CLOUD PROVIDER QUALIFICATION — NOT PERFORMED
+REAL HYBRID QUALIFICATION — NOT PERFORMED
+SAVED NOTEBOOK EXECUTION — NOT PERFORMED
+JUPYTER AI — DEFERRED
+```
+
+L6 preflight found no valid selected profile and failed closed before any provider
+probe. Deterministic/fake evidence is not real-runtime evidence. Local generation,
+local embeddings, cloud generation, cloud embeddings and hybrid end-to-end
+qualification with actual runtime/model identities remain outstanding for final
+CODE-READINESS. No provider call or saved notebook execution is performed here.
+
+**MANUAL GUI ACCEPTANCE — REQUIRED BEFORE L7 AUTHORIZATION / PENDING** is a
+binding inter-phase gate. The author will perform the §31 Workbench/Assistant
+checklist separately after publication. Every item remains PENDING; automated
+Qt tests do not constitute manual acceptance. Even after this publication,
+**L7 — NOT READY / NOT AUTHORIZED** remains binding until manual acceptance is
+performed and accepted by the author. L7 still requires separate authorization.
+Its saved §32 prompt retains **PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED**,
+**D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED**, and all unresolved real-route
+requirements. Neither L7 nor Book Phase 10 is executed by this approval.
+
+```text
+L6 — PASS / COMPLETE / AUTHOR APPROVED
+L6-R1 — NOT REQUIRED
+L0 — PASS / COMPLETE / AUTHOR APPROVED
+L1 — PASS / COMPLETE / AUTHOR APPROVED
+L2 — PASS / COMPLETE / AUTHOR APPROVED
+L3 — PASS / COMPLETE / AUTHOR APPROVED
+L4 — PASS / COMPLETE / AUTHOR APPROVED
+L5 — PASS / COMPLETE / AUTHOR APPROVED
+REAL LOCAL/CLOUD/HYBRID QUALIFICATION — PENDING
+MANUAL GUI ACCEPTANCE — REQUIRED BEFORE L7 AUTHORIZATION / PENDING
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
+```

@@ -1,6 +1,5 @@
-# ai_helper.py
+# Legacy compatibility only: unverified local runtime, not V1 product consent.
 import os
-from openai import OpenAI
 from typing import List, Dict, Optional, Generator
 import json
 import threading
@@ -201,17 +200,14 @@ NOTAS IMPORTANTES:
 - Los magic commands %local* son para tu modelo LOCAL (Gemma)
 - Jupyter AI usa %ai, %%ai para APIs en la nube (OpenAI, etc.)
 - El widget tiene botón STOP (rojo) para cancelar generaciones largas
-- Si el modelo genera "Typer", "pyjama" u otros artifacts, se limpian automáticamente
-- Para datos sensibles: SIEMPRE usar %localai, nunca %ai
+- La limpieza conserva palabras y código válidos; solo retira delimitadores finales.
+- Un endpoint loopback no demuestra ausencia de reenvío: use perfiles verificados
+  y AssistanceService para el flujo V1 con preview y autorización explícita.
 """
 
-# IPython is optional: ai_helper should import cleanly under pytest/CLI.
-try:
-    from IPython import get_ipython
-    from IPython.display import display, Markdown, Code
-except Exception:  # pragma: no cover
-    get_ipython = None  # type: ignore[assignment]
-    display = Markdown = Code = None  # type: ignore[assignment]
+def _notebook_display():
+    from IPython.display import display, Markdown
+    return display, Markdown
 
 
 class AINavigator:
@@ -221,25 +217,39 @@ class AINavigator:
     def __init__(self, port: int = 8080, model: Optional[str] = None):
         # Inicializar PRIMERO las variables básicas
         self.conversation_history: List[Dict] = []
-        self.model: Optional[str] = None
+        self._history_epoch = 0
+        self._generation_lock = threading.Lock()
+        self._port = port
+        self._client = None
+        self.model: Optional[str] = model
         self.is_gemma: bool = False
         self.is_deepseek: bool = False
         self.is_llama3: bool = False
         self.is_coder: bool = False
         self.is_chatml: bool = False
         
-        self.client = OpenAI(
-            base_url=f"http://127.0.0.1:{port}/v1",
-            api_key="not-needed"
-        )
-        
-        # Obtener modelo (puede fallar si no hay conexión)
-        try:
-            self.model = model or self._get_default_model()
-        except Exception as e:
-            raise ConnectionError(f"No se pudo conectar al servidor en puerto {port}. ¿Está AI Navigator ejecutándose?") from e
-        
-        model_lower = self.model.lower()
+        self._set_model_flags()
+
+    @property
+    def client(self):
+        """Lazy legacy SDK, only touched by explicit local execution/discovery."""
+        if self._client is None:
+            from openai import OpenAI
+            self._client = OpenAI(base_url=f"http://127.0.0.1:{self._port}/v1",
+                                  api_key="not-needed", max_retries=0, timeout=60.0)
+        return self._client
+
+    @client.setter
+    def client(self, value):
+        self._client = value
+
+    def _ensure_model(self):
+        if self.model is None:
+            self.model = self._get_default_model()
+        self._set_model_flags()
+
+    def _set_model_flags(self):
+        model_lower = (self.model or "").lower()
         # Detección de modelos
         self.is_gemma = "gemma" in model_lower
         self.is_deepseek = "deepseek" in model_lower
@@ -256,10 +266,10 @@ class AINavigator:
         
     def _get_default_model(self) -> str:
         """Obtiene el primer modelo disponible"""
-        models = self.client.models.list()
-        if not models.data:
+        models = self.list_models()
+        if not models:
             raise ConnectionError("No hay modelos disponibles en el servidor")
-        return models.data[0].id
+        return models[0]
     
     def _build_prompt(self, messages: List[Dict]) -> str:
         """
@@ -317,61 +327,25 @@ class AINavigator:
             return []
     
     def list_models(self) -> List[str]:
-        """Lista todos los modelos disponibles"""
-        return [m.id for m in self.client.models.list().data]
+        """Explicit legacy server discovery (unlike the offline product catalogs)."""
+        try:
+            return [m.id for m in self.client.models.list().data]
+        except Exception:
+            raise ConnectionError("legacy_model_discovery_failed") from None
     
     def reset_conversation(self):
         """Limpia el historial de conversación"""
+        self._history_epoch += 1
         self.conversation_history = []
         print("🗑️  Conversación reiniciada")
     
     def _clean_response(self, text: str) -> str:
-        """Limpia artifacts y tokens no deseados"""
-        import re
-        
-        # Lista de artifacts conocidos (añade más si aparecen nuevos)
-        artifacts = [
-            "<|im_end|>",
-            "<|im_start|>",
-            "<end_of_turn>",
-            "<start_of_turn>",
-            "Typer",
-            "pyjama",      # Nuevo artifact detectado
-            "Pyjama",
-            "PYJAMA",
-            "User:",
-            "Assistant:",
-            "System:",
-            "Human:",
-            "AI:",
-        ]
-        
-        for artifact in artifacts:
-            text = text.replace(artifact, "")
-        
-        # Patrón para detectar palabras sueltas al final (artifacts comunes)
-        # Elimina palabras aisladas al final que parecen tokens mal formados
-        text = re.sub(r'\s+\b\w{4,8}\b\s*$', '', text)  # Palabra de 4-8 chars al final
-        
-        # Limpiar espacios múltiples y líneas vacías
-        text = re.sub(r'\n\s*\n', '\n\n', text)
+        """Preserve valid prose/code. Remove only a terminal protocol delimiter."""
         text = text.strip()
-        
+        for token in ("<|im_end|>", "<end_of_turn>"):
+            if text.endswith(token):
+                text = text[:-len(token)].rstrip()
         return text
-    
-    def _get_stop_tokens(self) -> List[str]:
-        """Devuelve los tokens de parada según el modelo"""
-        if self.is_gemma:
-            return [
-                "<end_of_turn>",
-                "<start_of_turn>",
-                "Typer",
-                "User:",
-            ]
-        elif self.is_chatml:
-            return ["<|im_end|>", "<|im_start|>", "Typer"]
-        else:
-            return ["Typer"]
     
     def chat(self, 
          message: str, 
@@ -383,150 +357,108 @@ class AINavigator:
         Chat simple o con memoria de conversación.
         Auto-detecta el modelo y aplica el system prompt óptimo.
         """
-        # System prompts por defecto según modelo
+        # This compatibility call is unverified legacy execution, not product consent.
+        from .client import LLMClient
+        from .config import LLMConfig
+        from .providers.base import LLMResponse
+        if not self._generation_lock.acquire(blocking=False):
+            raise RuntimeError("legacy_generation_busy")
+        try:
+            self._ensure_model()
+            epoch = self._history_epoch
+            messages = self._messages(message, system, remember)
+            navigator = self
+
+            class LegacyGeneration:
+                name = "legacy-ai-navigator"
+
+                def generate(self, *, model, system, user, max_output_tokens,
+                             temperature, top_p, stop_sequences, timeout_s):
+                    kwargs = dict(model=model, temperature=temperature,
+                                  max_tokens=max_output_tokens, timeout=timeout_s)
+                    if navigator.is_gemma:
+                        response = navigator.client.completions.create(
+                            prompt=navigator._build_prompt(messages),
+                            stop=navigator._get_stop_tokens(), **kwargs)
+                        text = response.choices[0].text
+                    else:
+                        response = navigator.client.chat.completions.create(messages=messages, **kwargs)
+                        text = response.choices[0].message.content
+                    return LLMResponse(text, model, {})
+
+            cfg = LLMConfig(model=self.model, use_cache=False, use_embed_cache=False,
+                            max_retries=0, max_output_tokens=max_tokens, temperature=temperature)
+            with LLMClient(cfg, provider=LegacyGeneration()) as routing:
+                reply = routing.ask(json.dumps(messages, ensure_ascii=False), system="")
+            text = self._clean_response(reply.text)
+            if remember and epoch == self._history_epoch:
+                self.conversation_history.extend([
+                    {"role": "user", "content": message}, {"role": "assistant", "content": text}])
+            return text
+        finally:
+            self._generation_lock.release()
+
+    def _messages(self, message, system, remember):
         if system is None:
-            if self.is_deepseek and self.is_coder:
-                system = "You are an expert programming assistant. Provide clear, accurate, and efficient solutions."
-            elif self.is_llama3:
-                system = "You are a helpful, harmless, and honest assistant."
-            elif self.is_gemma:
-                system = "You are a helpful AI assistant."
-            else:
-                system = "You are a helpful assistant."
-        
-        # Construir lista de mensajes
-        messages = []
-        if remember and self.conversation_history:
-            messages.extend(self.conversation_history)
-        
-        # Para Gemma: combinar system + user en primer mensaje
+            system = ("You are an expert programming assistant. Provide clear, accurate, and efficient solutions."
+                      if self.is_deepseek and self.is_coder else
+                      "You are a helpful, harmless, and honest assistant." if self.is_llama3 else
+                      "You are a helpful AI assistant." if self.is_gemma else "You are a helpful assistant.")
+        history = [dict(item) for item in self.conversation_history] if remember else []
         if self.is_gemma and not remember:
-            combined = f"{system}\n\n{message}"
-            messages.append({"role": "user", "content": combined})
-        else:
-            messages.insert(0, {"role": "system", "content": system})
-            messages.append({"role": "user", "content": message})
-        
-        # Generar respuesta según tipo de modelo
-        if self.is_gemma:
-            # Usar completions API con formato Gemma
-            prompt = self._build_prompt(messages)
-            stop_tokens = self._get_stop_tokens()
-            
-            response = self.client.completions.create(
-                model=self.model,
-                prompt=prompt,
-                temperature=temperature,
-                max_tokens=max_tokens,
-                stop=stop_tokens
-            )
-            reply = response.choices[0].text
-            
-        elif self.is_deepseek or self.is_llama3:
-            # Usar chat completions nativo (formato estándar OpenAI)
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=temperature,
-                max_tokens=max_tokens
-            )
-            reply = response.choices[0].message.content
-            
-        else:
-            # Fallback: intentar chat completions
-            try:
-                response = self.client.chat.completions.create(
-                    model=self.model,
-                    messages=messages,
-                    temperature=temperature,
-                    max_tokens=max_tokens
-                )
-                reply = response.choices[0].message.content
-            except:
-                # Si falla, usar completions
-                prompt = self._build_prompt(messages)
-                response = self.client.completions.create(
-                    model=self.model,
-                    prompt=prompt,
-                    temperature=temperature,
-                    max_tokens=max_tokens
-                )
-                reply = response.choices[0].text
-        
-        # Limpiar artifacts
-        reply = self._clean_response(reply)
-        
-        # Guardar en historial
-        if remember:
-            self.conversation_history.append({"role": "user", "content": message})
-            self.conversation_history.append({"role": "assistant", "content": reply})
-        
-        return reply
-    
-    def chat_stream(self, 
-                    message: str, 
+            return [{"role": "user", "content": f"{system}\n\n{message}"}]
+        return [{"role": "system", "content": system}, *history, {"role": "user", "content": message}]
+
+    def chat_stream(self,
+                    message: str,
                     system: Optional[str] = None,
                     temperature: float = 0.7,
                     stop_flag: Optional[threading.Event] = None,
                     remember: bool = True) -> Generator[str, None, None]:
+        """Isolated legacy streaming; L1 does not expose streaming capability.
+
+        Explicit caller execution, UNKNOWN locality, no product authorization or
+        cache. Closing/interrupting the generator never commits partial history.
         """
-        Chat con streaming (respuesta en tiempo real)
-        
-        Args:
-            stop_flag: Evento para detener la generación
-            remember: Si True, guarda en el historial de conversación
-        """
-        # Construir lista de mensajes
-        messages = []
-        if system:
-            messages.append({"role": "system", "content": system})
-        messages.append({"role": "user", "content": message})
-        
-        full_response = ""
-        
-        # Generar según tipo de modelo
-        if self.is_gemma:
-            prompt = self._build_prompt(messages)
-            stop_tokens = self._get_stop_tokens()
-            
-            stream = self.client.completions.create(
-                model=self.model,
-                prompt=prompt,
-                temperature=temperature,
-                stream=True,
-                stop=stop_tokens
-            )
-            
+        if stop_flag and stop_flag.is_set():
+            return
+        if not self._generation_lock.acquire(blocking=False):
+            raise RuntimeError("legacy_generation_busy")
+        stream = None
+        try:
+            self._ensure_model()
+            epoch = self._history_epoch
+            messages = self._messages(message, system, remember)
+            kwargs = dict(model=self.model, temperature=temperature, stream=True, timeout=60.0)
+            if self.is_gemma:
+                stream = self.client.completions.create(prompt=self._build_prompt(messages),
+                    stop=self._get_stop_tokens(), **kwargs)
+            else:
+                stream = self.client.chat.completions.create(messages=messages, **kwargs)
+            chunks = []
             for chunk in stream:
-                if stop_flag and stop_flag.is_set():
-                    break
-                
-                text = chunk.choices[0].text
+                if (stop_flag and stop_flag.is_set()) or epoch != self._history_epoch:
+                    return
+                if not chunk.choices:
+                    continue
+                text = chunk.choices[0].text if self.is_gemma else chunk.choices[0].delta.content
                 if text:
-                    full_response += text
+                    chunks.append(text)
                     yield text
-                    
-        else:  # Llama 3, DeepSeek, etc.
-            stream = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=temperature,
-                stream=True
-            )
-            
-            for chunk in stream:
-                if stop_flag and stop_flag.is_set():
-                    break
-                
-                content = chunk.choices[0].delta.content
-                if content:
-                    full_response += content
-                    yield content
-        
-        # Guardar en historial si no se canceló y remember=True
-        if remember and not (stop_flag and stop_flag.is_set()):
-            self.conversation_history.append({"role": "user", "content": message})
-            self.conversation_history.append({"role": "assistant", "content": full_response})
+            if remember and epoch == self._history_epoch and not (stop_flag and stop_flag.is_set()):
+                self.conversation_history.extend([
+                    {"role": "user", "content": message}, {"role": "assistant", "content": "".join(chunks)}])
+        except Exception:
+            raise RuntimeError("legacy_stream_failed") from None
+        finally:
+            try:
+                if stream is not None and callable(getattr(stream, "close", None)):
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass  # never expose a vendor cleanup error or mask cancellation
+            finally:
+                self._generation_lock.release()
 
     def chat_with_progress(self, message: str, system: Optional[str] = None, remember: bool = True) -> str:
         """
@@ -548,6 +480,7 @@ class AINavigator:
         Especializado para generar código.
         Optimizado para DeepSeek-Coder, Llama 3 y otros modelos.
         """
+        self._ensure_model()
         # Construir prompt según modelo y modo
         if self.is_deepseek and self.is_coder:
             # DeepSeek-Coder: prompts directos y específicos
@@ -589,6 +522,7 @@ class AINavigator:
         """
         Igual que code() pero muestra la generación en tiempo real.
         """
+        self._ensure_model()
         # Construir prompt según modelo (igual que code())
         if self.is_deepseek and self.is_coder:
             if explain:
@@ -690,15 +624,18 @@ def _register_ipython_magics() -> None:
     This function is intentionally safe to import under pytest/CLI:
     if there is no active IPython shell, it becomes a no-op.
     """
-    if get_ipython is None:
+    import sys
+    # Preserve live-shell registration without importing an optional frontend.
+    ipython = sys.modules.get("IPython")
+    if ipython is None:
         return
-
-    ip = get_ipython()
+    ip = ipython.get_ipython()
     if ip is None:
         # IPython is installed but no active shell (pytest/CLI).
         return
 
     from IPython.core.magic import register_line_cell_magic
+    display, Markdown = _notebook_display()
 
     @register_line_cell_magic
     def localai(line, cell=None):
@@ -779,16 +716,11 @@ def switch_model(port=8080):
     """
     global _ai_instance
     
-    # Limpiar instancia global
-    _ai_instance = None
-    
-    # Limpiar caché de módulos si es necesario
-    import sys
-    if 'llm.ai_helper' in sys.modules:
-        del sys.modules['llm.ai_helper']
-    
-    # Crear nueva instancia (detectará el modelo actual)
+    # Lazy model selection; preserve history without destructive migration.
     new_ai = AINavigator(port=port)
+    if _ai_instance is not None:
+        new_ai.conversation_history = [dict(item) for item in _ai_instance.conversation_history]
+    _ai_instance = new_ai
     
     print(f"🔄 Modelo cambiado: {new_ai.model}")
     if new_ai.is_deepseek and new_ai.is_coder:
@@ -905,6 +837,8 @@ def chat_widget(ai_instance=None, port=8080,
     
     def on_send(_):
         nonlocal generation_thread
+        if generation_thread and generation_thread.is_alive():
+            return
         
         msg = input_box.value.strip()
         if not msg:
@@ -931,14 +865,13 @@ def chat_widget(ai_instance=None, port=8080,
     def on_clear(_):
         if generation_thread and generation_thread.is_alive():
             stop_flag.set()
-            generation_thread.join(timeout=1)
         
         output.clear_output()
         ai.reset_conversation()
         output.append_stdout("🗑️ Conversación reiniciada\n\n")
         
-        stop_flag.clear()
-        send_btn.disabled = False
+        # Never reuse a cancelled worker's event while it may still be running.
+        send_btn.disabled = bool(generation_thread and generation_thread.is_alive())
         stop_btn.disabled = True
         status_label.value = "✅ Listo"
     
@@ -1019,6 +952,8 @@ def chat_widget_resizable(ai_instance=None, port=8080):
         
         def on_send(_):
             nonlocal generation_thread
+            if generation_thread and generation_thread.is_alive():
+                return
             
             msg = input_box.value.strip()
             if not msg: 
@@ -1067,6 +1002,7 @@ def chat_widget_resizable(ai_instance=None, port=8080):
         def on_clear(_):
             if generation_thread and generation_thread.is_alive():
                 stop_flag.set()
+            ai.reset_conversation()
             output.clear_output()
         
         send_btn.on_click(on_send)
@@ -1080,6 +1016,9 @@ def chat_widget_resizable(ai_instance=None, port=8080):
         ])
     
     def on_apply(_):
+        if generation_thread and generation_thread.is_alive():
+            stop_flag.set()
+            return
         new_interface = build_interface(
             chat_height_slider.value, 
             input_height_slider.value

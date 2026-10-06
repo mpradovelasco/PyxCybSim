@@ -1,359 +1,165 @@
-"""Deterministic LLM prompt assembly for PyxCybSim Workbench assistance."""
-
+"""Workbench compatibility facade for shared prompt preparation; no GUI send."""
 from __future__ import annotations
 
 from pathlib import Path
 
+from core.llm import contracts as c
+from core.llm.assistance import DEFAULT_PERSONA
+from core.llm.prompts import (ContextBudget, PRODUCT_POLICY, PromptCatalog, PromptError,
+                              SuppliedContext, compose, validate_prompt_compatibility)
 from ..viewmodels.llm_assist import (
-    LlmAssistMode,
-    LlmAssistRequest,
-    LlmContextSnippet,
-    LlmDraftFailureKind,
-    LlmDraftPlan,
-    LlmDraftResult,
-    LlmDraftStatus,
-    LlmPreflightRequest,
-    LlmPromptBundle,
-    LlmPromptLayer,
-    LlmProviderPlanStatus,
+    LlmAssistMode, LlmAssistRequest, LlmContextSnippet, LlmDraftFailureKind,
+    LlmDraftPlan, LlmDraftResult, LlmDraftStatus, LlmPreflightRequest,
+    LlmPromptBundle, LlmPromptLayer, LlmProviderPlanStatus,
 )
 from .source_status import SourceStatus, classify_source_status
 
-
-PROMPT_LAYER_PATHS = {
-    "project_contract": Path(".github/copilot-instructions.md"),
-    "create_model_linear": Path(".github/prompts/create-model-linear-spec.prompt.md"),
-    "create_model_hybrid": Path(".github/prompts/create-model-nonlinear-hybrid-spec.prompt.md"),
-    "create_experiment": Path(".github/prompts/create-experiment-spec.prompt.md"),
-    "create_experiment_baseline": Path(
-        ".github/prompts/create-experiment-spec-baseline-from-module.prompt.md"
-    ),
-    "flow_study": Path(".github/prompts/flow-study.prompt.md"),
-    "flow_sim_lti": Path(".github/prompts/flow-sim-lti.prompt.md"),
-    "flow_sim_modelica": Path(".github/prompts/flow-sim-modelica.prompt.md"),
-    "flow_sweeps": Path(".github/prompts/flow-sweeps.prompt.md"),
-    "flow_datasets": Path(".github/prompts/flow-datasets.prompt.md"),
-    "module_create_python": Path(".github/prompts/module-create-python.prompt.md"),
-    "module_extend_python": Path(".github/prompts/module-extend-python.prompt.md"),
-    "module_review_python": Path(".github/prompts/module-review-python.prompt.md"),
-    "overlay_results": Path(".github/prompts/overlay-results.prompt.md"),
-}
-
-SYSTEM_PROMPT = """You are the PyxCybSim Workbench LLM assistance planner.
-
-Operate in review-first mode. Preserve PyxCybSim scientific contracts, source ownership,
-generated-artifact provenance, solver semantics, dataset/export semantics, and external-runtime
-boundaries. Do not execute generated code, run simulations, call external runtimes, mutate files,
-or call an LLM provider unless a later explicit workflow enables provider execution."""
-
-LLM_PREFLIGHT_COMMAND = (
-    "conda",
-    "run",
-    "--no-capture-output",
-    "-n",
-    "om_env",
-    "python",
-    "tools/agent/preflight_runtime.py",
-    "llm",
-)
+SYSTEM_PROMPT = PRODUCT_POLICY
+LLM_PREFLIGHT_COMMAND = ("conda", "run", "--no-capture-output", "-n", "om_env",
+                         "python", "tools/agent/preflight_runtime.py", "llm")
+_INTENTS = {LlmAssistMode.CREATE: c.Intent.CREATE, LlmAssistMode.MODIFY: c.Intent.REFINE,
+            LlmAssistMode.REVIEW: c.Intent.TECHNICAL_REVIEW, LlmAssistMode.EXPLAIN: c.Intent.EXPLAIN,
+            LlmAssistMode.ANALYZE: c.Intent.SCIENTIFIC_REVIEW}
 
 
 def build_llm_preflight_request() -> LlmPreflightRequest:
-    """Return the canonical LLM preflight command without running it."""
-
     return LlmPreflightRequest(command=LLM_PREFLIGHT_COMMAND)
 
 
-def select_llm_prompt_paths_for_artifact(
-    target_path: str | Path | None,
-    *,
-    mode: LlmAssistMode = LlmAssistMode.REVIEW,
-) -> tuple[tuple[str, Path], ...]:
-    """Select project prompt layers for a target artifact and assistance mode."""
+def _family(path, explicit=None, *, mode=LlmAssistMode.REVIEW,
+            assistance_mode=c.Mode.STANDARD, ownership=c.ArtifactOwnership.UNKNOWN,
+            source_status=None):
+    """Adapt filesystem identity to L0; shared validation owns compatibility."""
+    path = None if path is None else Path(path)
+    kind = None if path is None else {
+        ".modelspec": c.ArtifactKind.MODELSPEC, ".experimentspec": c.ArtifactKind.EXPERIMENTSPEC,
+        ".py": c.ArtifactKind.PYTHON, ".ipynb": c.ArtifactKind.NOTEBOOK,
+        ".csv": c.ArtifactKind.DATASET, ".tsv": c.ArtifactKind.DATASET,
+        ".parquet": c.ArtifactKind.DATASET,
+    }.get(path.suffix.lower())
+    if source_status in {SourceStatus.GENERATED.value, SourceStatus.STALE_GENERATED.value}:
+        ownership = c.ArtifactOwnership.GENERATED
+    elif (ownership is c.ArtifactOwnership.UNKNOWN
+          and kind in {c.ArtifactKind.MODELSPEC, c.ArtifactKind.EXPERIMENTSPEC}):
+        ownership = c.ArtifactOwnership.DECLARATIVE
+    target = None if kind is None else c.ArtifactTarget(str(path), kind, ownership)
+    if explicit is None and path is not None and path.name.endswith(".simulationbuilder.json"):
+        explicit = "study"
+    # Inert policy DTO: no profile selection, credentials, transport or execution.
+    request = c.AssistanceRequest("workbench-preview", _INTENTS[mode], "Prepare a reviewable draft.",
+        DEFAULT_PERSONA, c.ResolvedProfile("disabled", "1", c.ProfileKind.LOCAL, None, None),
+        mode=assistance_mode, target=target)
+    return validate_prompt_compatibility(request, family=explicit)
 
+
+def select_llm_prompt_paths_for_artifact(target_path: str | Path | None, *,
+        mode: LlmAssistMode = LlmAssistMode.REVIEW, prompt_family: str | None = None,
+        assistance_mode: c.Mode = c.Mode.STANDARD,
+        target_ownership: c.ArtifactOwnership = c.ArtifactOwnership.UNKNOWN) -> tuple[tuple[str, Path], ...]:
     mode = LlmAssistMode(str(mode))
-    labels: list[str] = ["project_contract"]
-    path = None if target_path is None else Path(target_path)
-    suffix = "" if path is None else path.suffix.lower()
-    name = "" if path is None else path.name.lower()
-
-    if suffix == ".modelspec":
-        labels.extend(["create_model_linear", "create_model_hybrid", "flow_sim_lti"])
-    elif suffix == ".experimentspec":
-        labels.extend(["create_experiment", "create_experiment_baseline", "flow_study"])
-    elif name.endswith(".simulationbuilder.json"):
-        labels.extend(["flow_study", "flow_sweeps", "flow_datasets"])
-    elif suffix == ".py":
-        if mode is LlmAssistMode.CREATE:
-            labels.append("module_create_python")
-        elif mode is LlmAssistMode.MODIFY:
-            labels.append("module_extend_python")
-        else:
-            labels.append("module_review_python")
-    elif suffix in {".csv", ".tsv", ".parquet"}:
-        labels.extend(["flow_datasets", "overlay_results"])
-    elif suffix in {".json", ".ipynb"}:
-        labels.extend(["flow_study", "flow_datasets"])
-    else:
-        labels.append("module_review_python")
-
-    if mode is LlmAssistMode.ANALYZE and "overlay_results" not in labels:
-        labels.append("overlay_results")
-    if mode is LlmAssistMode.EXPLAIN and "module_review_python" not in labels:
-        labels.append("module_review_python")
-
-    seen: set[str] = set()
-    selected: list[tuple[str, Path]] = []
-    for label in labels:
-        if label in seen:
-            continue
-        seen.add(label)
-        selected.append((label, PROMPT_LAYER_PATHS[label]))
-    return tuple(selected)
+    selection = _family(target_path, prompt_family, mode=mode,
+        assistance_mode=assistance_mode, ownership=target_ownership)
+    if selection.diagnostics:
+        raise PromptError(selection.diagnostics[0])
+    selected = PromptCatalog().select(selection.family, _INTENTS[mode])
+    return tuple((p.label, Path(p.path)) for p in selected)
 
 
 def build_llm_prompt_bundle(request: LlmAssistRequest) -> LlmPromptBundle:
-    """Assemble a deterministic prompt bundle without calling an LLM provider."""
+    """DTO projection of shared composition, not an executable transport preview.
 
-    project_root = _project_root(request.project_root)
+    max_prompt_chars remains for compatibility; it never truncates instructions.
+    L4 must use AssistanceService for an authorized send.
+    """
+    diagnostics, snippets = [], []
     source_status = None
-    context_snippets: list[LlmContextSnippet] = []
-    diagnostics: list[str] = []
-
-    if request.target_path is not None and request.target_path.exists():
-        info = classify_source_status(request.target_path, project_root=project_root)
-        source_status = info.status.value
-        text, truncated, read_error = _read_bounded_text(
-            request.target_path,
-            max_chars=request.max_source_chars,
-        )
-        if read_error is None:
-            context_snippets.append(
-                LlmContextSnippet(
-                    label="selected_artifact",
-                    path=request.target_path,
-                    role="source",
-                    source_status=source_status,
-                    text=text,
-                    truncated=truncated,
-                )
-            )
-        else:
-            diagnostics.append(f"selected artifact read failed: {read_error}")
-    elif request.target_path is not None:
-        source_status = SourceStatus.UNKNOWN.value
-        diagnostics.append(f"selected artifact does not exist: {request.target_path}")
-
-    prompt_layers = _build_prompt_layers(
-        project_root,
-        select_llm_prompt_paths_for_artifact(request.target_path, mode=request.mode),
-        max_chars=request.max_prompt_chars,
-        diagnostics=diagnostics,
-    )
-    user_prompt = _build_user_prompt(
-        request,
-        source_status=source_status,
-        prompt_layers=prompt_layers,
-        context_snippets=tuple(context_snippets),
-        diagnostics=tuple(diagnostics),
-    )
-    preflight = build_llm_preflight_request()
-    provenance = (
-        ("mode", request.mode.value),
-        ("target_path", "" if request.target_path is None else str(request.target_path)),
-        ("provider_execution", "false"),
-        ("provider_status", LlmProviderPlanStatus.DISABLED.value),
-        ("prompt_layer_count", str(len(prompt_layers))),
-        ("context_snippet_count", str(len(context_snippets))),
-    )
-    return LlmPromptBundle(
-        mode=request.mode,
-        target_path=request.target_path,
-        source_status=source_status,
-        system_prompt=SYSTEM_PROMPT,
-        user_prompt=user_prompt,
-        prompt_layers=prompt_layers,
-        context_snippets=tuple(context_snippets),
-        provider_status=LlmProviderPlanStatus.DISABLED,
-        preflight_command=preflight.command,
-        provenance=provenance,
-        diagnostics=tuple(diagnostics),
-    )
+    path = request.target_path
+    if path is not None:
+        if not path.is_absolute():
+            if request.project_root is None or not request.project_root.is_absolute():
+                diagnostics.append("absolute_target_or_project_required")
+                path = None
+            else:
+                path = request.project_root / path
+        if path is not None:
+            try:
+                # lstat distinguishes an absent destination from a dangling link.
+                # Errors opening an entry observed here never become CREATE permission.
+                path.lstat()
+            except FileNotFoundError:
+                if request.mode is LlmAssistMode.CREATE:
+                    source_status = "new_destination"
+                else:
+                    source_status = SourceStatus.UNKNOWN.value
+                    diagnostics.append("selected_artifact_unavailable")
+            except OSError:
+                source_status = SourceStatus.UNKNOWN.value
+                diagnostics.append("selected_artifact_read_failed")
+            else:
+                try:
+                    with path.open(encoding="utf-8") as stream:
+                        text = stream.read(request.max_source_chars + 1)
+                    if "\x00" in text:
+                        raise ValueError("binary_source")
+                    info = classify_source_status(path, project_root=request.project_root)
+                    source_status = info.status.value
+                    truncated = len(text) > request.max_source_chars
+                    snippets.append(LlmContextSnippet("selected_artifact", text[:request.max_source_chars],
+                        path, "source", source_status, truncated))
+                except (OSError, UnicodeError, ValueError):
+                    source_status = SourceStatus.UNKNOWN.value
+                    diagnostics.append("selected_artifact_read_failed")
+    prompts, layers, system, user = (), (), PRODUCT_POLICY, "Provider execution: disabled"
+    try:
+        selection = _family(request.target_path, request.prompt_family, mode=request.mode,
+            assistance_mode=request.assistance_mode, ownership=request.target_ownership,
+            source_status=source_status)
+        diagnostics.extend(selection.diagnostics)
+        prompts = PromptCatalog().select(selection.family, _INTENTS[request.mode])
+        layers = tuple(LlmPromptLayer(Path(p.path), "project_prompt", p.label, p.body) for p in prompts)
+        composition = compose(question=request.instruction or "Prepare a reviewable PyxCybSim draft.",
+            persona=DEFAULT_PERSONA, custom_system="", prompts=prompts,
+            context=tuple(SuppliedContext(s.label, s.text, str(s.path), s.role, s.truncated) for s in snippets),
+            budget=ContextBudget(max_item_chars=request.max_source_chars,
+                                 max_total_chars=request.max_source_chars),
+            task_metadata=dict(mode=request.mode.value, assistance_mode=request.assistance_mode.value,
+                               source_status=source_status,
+                               provider_execution="disabled"))
+        system, user = composition.system, user + "\n" + composition.user
+        if source_status in {SourceStatus.GENERATED.value, SourceStatus.STALE_GENERATED.value}:
+            user += "\nSource ownership warning: generated artifact; propose changes to the authoritative source."
+    except PromptError as exc:
+        diagnostics.append(str(exc))
+    provenance = (("provider_execution", "false"), ("provider_status", "disabled"),
+                  ("preview_kind", "composition_only_not_authorized_transport"),
+                  ("source_status", source_status or ""),
+                  *((f"prompt:{p.label}", f"{p.path}:{p.source_hash}:{p.body_hash}:{p.version}") for p in prompts))
+    return LlmPromptBundle(request.mode, system, user, request.target_path, source_status,
+        layers, tuple(snippets), LlmProviderPlanStatus.DISABLED, LLM_PREFLIGHT_COMMAND,
+        provenance, tuple(diagnostics))
 
 
 def plan_llm_draft(request: LlmAssistRequest) -> LlmDraftResult:
-    """Plan a reviewable draft envelope without provider execution or file mutation."""
-
-    if (
-        request.target_path is not None
-        and not request.target_path.exists()
-        and request.mode is not LlmAssistMode.CREATE
-    ):
-        message = f"Selected artifact does not exist: {request.target_path}"
-        return LlmDraftResult(
-            status=LlmDraftStatus.FAILED,
-            failure_kind=LlmDraftFailureKind.MISSING_SOURCE,
-            message=message,
-            diagnostics=(message,),
-            metadata={"provider_execution": False},
-        )
-
     bundle = build_llm_prompt_bundle(request)
-    draft_text = _build_draft_text(bundle, request)
-    plan = LlmDraftPlan(
-        prompt_bundle=bundle,
-        draft_text=draft_text,
-        status=LlmDraftStatus.PLANNED,
-        diagnostics=bundle.diagnostics,
-    )
-    return LlmDraftResult(
-        status=LlmDraftStatus.PLANNED,
-        failure_kind=LlmDraftFailureKind.NONE,
-        plan=plan,
-        diagnostics=bundle.diagnostics,
+    if bundle.diagnostics:
+        missing = "selected_artifact_unavailable" in bundle.diagnostics
+        read_failed = "selected_artifact_read_failed" in bundle.diagnostics
+        failure = (LlmDraftFailureKind.MISSING_SOURCE if missing else
+                   LlmDraftFailureKind.READ if read_failed else LlmDraftFailureKind.PROMPT_FILE)
+        return LlmDraftResult(LlmDraftStatus.FAILED if missing or read_failed else LlmDraftStatus.BLOCKED,
+            failure,
+            diagnostics=bundle.diagnostics, message="Prompt preparation blocked.",
+            metadata={"provider_execution": False})
+    text = "# PyxCybSim LLM assistance draft plan\n# Provider execution: disabled\n\n" + bundle.prompt_text
+    plan = LlmDraftPlan(bundle, text)
+    return LlmDraftResult(LlmDraftStatus.PLANNED, plan=plan,
         message="Prompt bundle planned; provider execution is disabled.",
-        metadata={
-            "provider_execution": False,
-            "provider_status": bundle.provider_status.value,
-        },
-    )
+        metadata={"provider_execution": False, "provider_status": "disabled"})
 
 
 def summarize_llm_prompt_bundle(bundle: LlmPromptBundle) -> tuple[tuple[str, str], ...]:
-    """Return stable metadata pairs for status panels and tests."""
-
-    return (
-        ("mode", bundle.mode.value),
-        ("target_path", "" if bundle.target_path is None else str(bundle.target_path)),
-        ("source_status", "" if bundle.source_status is None else bundle.source_status),
-        ("provider_status", bundle.provider_status.value),
-        ("prompt_layers", ",".join(layer.label for layer in bundle.prompt_layers)),
+    return (("mode", bundle.mode.value), ("target_path", "" if bundle.target_path is None else str(bundle.target_path)),
+        ("source_status", bundle.source_status or ""), ("provider_status", bundle.provider_status.value),
+        ("prompt_layers", ",".join(p.label for p in bundle.prompt_layers)),
         ("context_snippets", str(len(bundle.context_snippets))),
-        ("preflight_command", " ".join(bundle.preflight_command)),
-    )
-
-
-def _project_root(project_root: Path | None) -> Path:
-    return Path.cwd() if project_root is None else Path(project_root)
-
-
-def _build_prompt_layers(
-    project_root: Path,
-    selected: tuple[tuple[str, Path], ...],
-    *,
-    max_chars: int,
-    diagnostics: list[str],
-) -> tuple[LlmPromptLayer, ...]:
-    layers: list[LlmPromptLayer] = []
-    for label, relative_path in selected:
-        path = project_root / relative_path
-        snippet, truncated, read_error = _read_bounded_text(path, max_chars=max_chars)
-        included = read_error is None
-        if read_error is not None:
-            diagnostics.append(f"prompt layer not available: {relative_path}")
-        layers.append(
-            LlmPromptLayer(
-                path=relative_path,
-                role="project_prompt",
-                label=label,
-                snippet=snippet if included else "",
-                included=included,
-                truncated=truncated,
-            )
-        )
-    return tuple(layers)
-
-
-def _read_bounded_text(path: Path, *, max_chars: int) -> tuple[str, bool, str | None]:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        return "", False, str(exc)
-    truncated = len(text) > max_chars
-    if truncated:
-        text = text[:max_chars] + "\n[snippet truncated]\n"
-    return text, truncated, None
-
-
-def _build_user_prompt(
-    request: LlmAssistRequest,
-    *,
-    source_status: str | None,
-    prompt_layers: tuple[LlmPromptLayer, ...],
-    context_snippets: tuple[LlmContextSnippet, ...],
-    diagnostics: tuple[str, ...],
-) -> str:
-    instruction = request.instruction.strip() or "Prepare a reviewable PyxCybSim-specific draft."
-    lines = [
-        f"Mode: {request.mode.value}",
-        f"Target path: {_display_path(request.target_path)}",
-        f"Source status: {source_status or 'not-selected'}",
-        "Provider execution: disabled",
-        "Preflight command is planned only and must not be executed by this prompt assembly.",
-        "",
-        "User instruction:",
-        instruction,
-        "",
-        "Selected PyxCybSim prompt layers:",
-    ]
-    lines.extend(
-        f"- {layer.label}: {_display_path(layer.path)}"
-        for layer in prompt_layers
-        if layer.included
-    )
-    missing = [layer for layer in prompt_layers if not layer.included]
-    if missing:
-        lines.append("")
-        lines.append("Unavailable prompt layers:")
-        lines.extend(f"- {layer.label}: {_display_path(layer.path)}" for layer in missing)
-
-    if context_snippets:
-        lines.append("")
-        lines.append("Bounded context snippets:")
-        for snippet in context_snippets:
-            lines.append(
-                f"--- {snippet.label} [{snippet.source_status or 'unknown'}] "
-                f"{_display_path(snippet.path)} ---"
-            )
-            lines.append(snippet.text)
-            if snippet.truncated:
-                lines.append("[source snippet truncated]")
-
-    if source_status in {SourceStatus.GENERATED.value, SourceStatus.STALE_GENERATED.value}:
-        lines.append("")
-        lines.append(
-            "Source ownership warning: selected artifact is generated; propose changes to the "
-            "authoritative declaration or builder source."
-        )
-
-    if diagnostics:
-        lines.append("")
-        lines.append("Diagnostics:")
-        lines.extend(f"- {item}" for item in diagnostics)
-
-    return "\n".join(lines).rstrip()
-
-
-def _build_draft_text(bundle: LlmPromptBundle, request: LlmAssistRequest) -> str:
-    summary = summarize_llm_prompt_bundle(bundle)
-    lines = [
-        "# PyxCybSim LLM assistance draft plan",
-        "# Provider execution: disabled",
-        f"# Mode: {request.mode.value}",
-        f"# Target: {_display_path(request.target_path)}",
-        "",
-        "This deterministic draft contains the prompt bundle to review before any provider call.",
-        "",
-        "Summary:",
-    ]
-    lines.extend(f"- {key}: {value}" for key, value in summary)
-    lines.append("")
-    lines.append("User prompt preview:")
-    lines.append(bundle.user_prompt)
-    return "\n".join(lines)
-
-
-def _display_path(path: Path | None) -> str:
-    if path is None:
-        return ""
-    return path.as_posix()
+        ("preflight_command", " ".join(bundle.preflight_command)))

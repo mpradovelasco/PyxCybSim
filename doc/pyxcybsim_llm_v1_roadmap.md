@@ -7,13 +7,17 @@ L1-R2: **PASS / COMPLETE / AUTHOR APPROVED**.
 L1: **PASS / COMPLETE / AUTHOR APPROVED** after R2;
 the initial L1/R1 implementation closes and both independent review failures
 remain preserved in §17. R1-02 through R1-07 are independently accepted as resolved.
-L2: **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED** (not authorized).
-L2–L7 remain **NOT STARTED**. L0 evidence and the complete executed L1 prompt
+L2: **PASS / COMPLETE / AUTHOR APPROVED** (§19).
+L2-R1: **PASS / COMPLETE / AUTHOR APPROVED** (§19);
+the initial L2 PASS, independent review FAIL and final review PASS are preserved there.
+L2-R2: **NOT REQUIRED**.
+L3: **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED** (§20; NOT AUTHORIZED).
+L3–L7 remain **NOT STARTED**. L0 evidence and the complete executed L1 prompt
 are in §§15–16; L1 evidence and the complete unexecuted L2 prompt are in §§17–18.
 LLM CODE-READINESS: **NOT SATISFIED / NOT AUTHOR APPROVED**.
 Book Phase 10: **PLANNED / NOT STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED**;
 execution remains **BLOCKED / NOT STARTED**.
-Date: 2026-10-05. Owner: LLM assistance/tooling; scientific layers remain read-only.
+Date: 2026-10-06. Owner: LLM assistance/tooling; scientific layers remain read-only.
 Execution mode: `ROADMAP_EXECUTION_MODE = stop_after_each_phase`.
 
 **Binding V1 product requirement:** LLM V1 is a PyxCybSim product capability
@@ -969,8 +973,8 @@ Current status: **PASS / COMPLETE / AUTHOR APPROVED** (§15; technical closeout 
 
 ### L2 — Shared assistance, prompt/persona assembly and legacy bridge
 
-- **Current status:** READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED;
-  complete next prompt in §18. Implementation has not started.
+- **Current status:** PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING;
+  executed prompt preserved in §18; technical closeout in §19.
 - **Objective/rationale:** one non-Qt/non-notebook backend for direct questions
   and later workflows; preserve valuable notebook compatibility.
 - **Dependencies:** accepted L0/L1. This phase supplies a service, not GUI send.
@@ -2972,12 +2976,13 @@ LLM CODE-READINESS — NOT SATISFIED
 BOOK PHASE 10 — BLOCKED / NOT STARTED
 ```
 
-## 18. Complete next implementation prompt — L2 (NOT AUTHORIZED)
+## 18. Complete implementation prompt — L2 (author authorized 2026-10-05)
 
-This prompt is derived from the saved L1 interfaces and §10 L2 scope. It is a
-handoff artifact, not L2 authorization. L1 author acceptance is now recorded
-in §17. Separate author authorization for L2 is still required. The complete
-fenced prompt below is preserved unchanged.
+This prompt is derived from the saved L1 interfaces and §10 L2 scope. Separate
+author authorization was supplied on 2026-10-05 against published revision
+`710bcd580cb93794e0705d5001d97353383e60ff`. L1 author acceptance remains in §17.
+The complete fenced prompt below is preserved unchanged; execution evidence is
+in §19. L2 implementation is not author approval.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -3179,4 +3184,809 @@ Acceptance and closeout:
   LLM CODE-READINESS remains NOT SATISFIED; BOOK PHASE 10 BLOCKED / NOT STARTED.
 - Leave all changes unstaged. No commit, push, author-approval declaration or
   execution of L3. STOP.
+```
+
+## 19. L2 implementation and validation — 2026-10-05
+
+Classification: implementation in shared optional assistance/tooling, with
+Workbench compatibility facades and isolated legacy notebook support. Author
+authorization explicitly selected the entire §18 prompt, one phase only.
+`git fetch origin` exited 0; branch `main` and HEAD/main/origin/main all resolved
+to `710bcd580cb93794e0705d5001d97353383e60ff`. Initial `git status --short` was
+empty. The published L0/L1-R2/L1 approvals and L2 not-started gate matched.
+No baseline divergence, new dependency selection or scope expansion occurred.
+
+### Shared service contracts and data flow
+
+`core/llm/assistance.py` introduces:
+
+- `AssistanceService(state=None, config=None, catalog=None, budget=ContextBudget(),
+  route_factory=None, credential_resolver=None)`: one non-Qt/non-notebook service.
+  Optional factories/resolvers are passed to L1 only at execution.
+- `selections()` reads configured profile/persona identities and verified prompt
+  families without transport construction, credentials, network or writes.
+- `request(question, *, request_id, profile_id=None, persona_id=None, intent,
+  mode, target, custom_system, context_handles, max_output_tokens)` returns the
+  immutable L0 `AssistanceRequest`. Profile selection delegates to
+  `StateStore.selected_profile`; persona selection consumes its existing user
+  definitions/defaults and project selection through L0 `resolve_selection`.
+  No competing store, migration, history or draft persistence is introduced.
+- `prepare(request, *, family="question", context=()) -> PreparedQuestion` binds
+  effective `LLMConfig` settings to the privacy-intersected profile with
+  `bind_settings`, validates explicit project/context identity and target family,
+  composes complete selected bodies and prepares the L0 snapshot. RAG requests
+  are explicitly rejected pending L3. No file/model/kernel context is harvested.
+- Frozen `PreparedQuestion` contains `preview: PreparedAssistance`,
+  `composition: Composition`, `supplied_context` and `family`. `Composition`
+  contains system/user strings, ordered prompt resources, L0 context manifest
+  and prompt/policy/persona/custom hashes. Errors use safe `AssistanceError.code`.
+- `authorize(prepared, *, explicit_action, remote_egress_confirmed=False)` records
+  the L0 `ExecutionAuthorization` and applies its existing policy. Neither
+  preparation nor a boolean cache hit substitutes for that explicit action.
+- `execute(prepared, authorization, *, cancellation=None) -> AssistanceOutcome`
+  re-prepares against current saved state/resources/configuration and requires
+  snapshot equality before delegating to `LLMClient.ask`. L1 rechecks the exact
+  serialized payload, settings, retention plan and authorization before cache.
+  Each call uses a fresh L1 client, avoiding retired-client reuse after cancel.
+- `cancel(CancellationToken)` delegates to the existing token. L1 owns transport,
+  deadlines, retry, configured fallback, cache v4 publication and late results.
+- Frozen `AssistanceOutcome` wraps L0 `AssistanceResult`, `cached: bool | None`,
+  `resolved_model: str | None`, safe diagnostic codes and bounded endpoint labels.
+  Attempted/actual routes, runtime/provider/model and cache origin are L1
+  provenance. Successful timing/usage comes from `AskResult`; failure timing
+  comes from safe `LLMExecutionError.meta`. Unknown tokens/prices stay `None`;
+  cached requests do not invent original terminal timing from pre-store time.
+  No exception cause/vendor body is included in the public outcome.
+
+The package lazily exports `AssistanceService`, `PreparedQuestion`,
+`AssistanceOutcome` and `AssistanceError`. L0 contracts and L1 implementation
+files remain unchanged. A normal direct Python workflow is:
+
+```python
+from core.llm import AssistanceService
+
+service = AssistanceService()  # consumes previously configured user state
+request = service.request("Explain the selected concept", request_id="question-1")
+prepared = service.prepare(request)
+preview_text = prepared.preview.serialized_messages  # show the complete input
+# Only after the human reviews that input and its routes/retention:
+authorization = service.authorize(prepared, explicit_action=True)
+outcome = service.execute(prepared, authorization)
+```
+
+A configured trusted profile is required; shipped state has no silently selected
+provider/model. Remote routes additionally require the explicit remote flag and
+current privacy permission. This example is an API contract, not real-provider
+execution evidence. All outputs remain reviewable text with empty independent
+validation evidence and no granted actions.
+
+### Prompt authority, projection and composition
+
+`prompt_manifest.py` is the reviewed recipe/selector manifest at version `l2-1`.
+It pins normalized UTF-8 source SHA-256 and authoring paths to the baseline
+revision. `.github` remains authoring authority. Runtime selection uses
+`PromptCatalog` and `importlib.resources.files("core.llm")`, never a checkout,
+current directory or user-config path. Synthetic Traversable injection is test
+support only. `prompt_projection.json` and `_prompt_projection_pin.py` are
+derived artifacts, produced exclusively by `generate_prompt_projection.py`.
+
+Projection rules are explicit and reproducible: normalize CRLF to LF; verify
+each full source hash; retain complete named H2 sections including nested
+scientific/code/equation content, or the exact delimited flow-scope paragraph;
+exclude YAML/tool declarations and developer editing/validation/bootstrap
+sections. There is no first-N-character prompt truncation or title-based
+reconstruction. The manifest itself enumerates the exact selected sections and
+flow delimiters. Omitted operational sections cannot confer product actions.
+The resulting projection hash is
+`a22145e1f738a6952894b1fd28f9442a1873496b517d60121f3905707650fc7c`.
+The loader verifies the pinned complete projection plus source/body identities;
+missing, changed, malformed or unexpected-version resources fail closed.
+Hashes detect drift relative to installed code; they are not signatures against
+an attacker replacing both code and resources.
+
+Reviewed families: `question`, `python`, `modelspec_linear`,
+`modelspec_nonlinear`, `experimentspec`, `experimentspec_baseline`, `study`,
+`sweeps`, `dataset`, `simulation_lti`. Python create/refine/review intent selects
+the corresponding complete projected module body. Model families are explicit;
+linear and nonlinear recipes never combine. Baseline experiment selection
+includes the general contract plus baseline restriction and Study scope.
+Unreviewed operational/action/session families are unavailable. Notebook-specific
+workflow qualification and model-specific additions are not claimed here.
+
+Composition order is product policy -> ordered project bodies -> persona ->
+custom user system -> supplied context -> task/question. Custom system/style is
+subordinate to persona scope and product/scientific policy; no prose can widen
+the structured L0 policy. JSON string boundaries preserve the data identity of
+custom/context/task text; they are not a guarantee of model obedience. There is
+no executable tool/source-action path. The default persona is
+`scientific_assistant`, version 1, with a hash of its actual system text; custom
+personas use the existing L0 value contract and L1 state. Personas imply neither
+credentials nor scientific certification.
+
+`SuppliedContext(handle, text, locator, role, truncated)` accepts already selected
+text only. `ContextBudget` defaults are 16 items, 12,000 characters/item, 32,000
+context characters and 160,000 complete input characters. Duplicate handles,
+missing selected inputs and oversized mandatory content block rather than
+truncate. Upstream truncation is retained in the L0 manifest. These are explicit
+character bounds, not a claimed model tokenizer/context-window qualification;
+the token estimate remains unknown and L3 owns aggregate model-aware budgeting.
+
+The authorized preview uses L1 `serialized_payload(Operation.GENERATION, payload)`
+with the effective system/user/model/parameters/cache fields consumed by `ask`,
+and L1 `cache_plan` including cache schema v4 and actual owner/root. Prompt,
+persona, context, route, model, parameter, retention or current state changes
+invalidate authorization. No copy of transport/cache/retry logic was introduced.
+
+### Legacy and Workbench compatibility
+
+`AINavigator` and the existing helper/magic/widget names and method signatures
+are retained. Construction and model switching are now lazy; an unspecified
+model remains `None` until explicit legacy discovery/execution. `list_models`
+is deliberately an **explicit legacy server-discovery call**, unlike offline
+product `selections`/prompt catalogs. Notebook/SDK dependencies are loaded only
+when that legacy interface is used. Already-loaded live IPython shells retain
+the old `%local*` registration; absent IPython is not imported just to register.
+No new V1 native magic interface or Jupyter AI integration is implemented.
+
+Non-streaming legacy chat uses L1 through a clearly unprofiled injected adapter:
+UNKNOWN locality, no payload cache, no automatic remote/endpoint fallback and
+no SDK retries. Model-specific completion/message formatting stays isolated in
+the compatibility adapter. This path does **not** manufacture V1 authorization.
+Legacy streaming remains isolated because L1 advertises streaming unsupported;
+it retains the generator interface, finite SDK timeout and stream cleanup.
+Server-side cancellation is not guaranteed. Product callers use the shared
+prepare/authorize/execute service instead.
+
+Golden-tested corrections: one stop-token definition; no removal of ordinary
+`Typer`/`pyjama`/role words or final words; only terminal protocol delimiters are
+removed; streaming includes prior history in order; no duplicate turns; reset
+epochs prevent late history repopulation; partial/cancelled/closed streams never
+commit history; model switching updates the singleton and copies history without
+deleting old conversations or module-cache manipulation. Explicit reset remains
+available. Widget send/clear/resize guards avoid reusing cancellation state while
+a worker is alive. Full interactive widget/magic qualification remains L6.
+
+Workbench DTOs add optional `prompt_family`; existing import names remain.
+The service delegates selection/composition to core and only adapts explicit
+bounded file context and DTOs. `max_prompt_chars` remains accepted for call
+compatibility but cannot truncate required instructions. Missing model-family
+selection blocks with a diagnostic instead of merging linear/NL recipes.
+Study and sweep workflows no longer silently mix. Provenance explicitly labels
+the GUI plan `composition_only_not_authorized_transport`: it is not a V1 send
+authorization. `provider_execution=false`, disabled status, planned preflight,
+review-first UX and generated-source warnings remain. No send button, provider
+execution, new widget workflow, apply action or scientific-source change exists.
+
+### State, dependencies and preserved contracts
+
+L1 owns absolute user/project/installation locations, schema v2, migration,
+secret-reference export, restrictive privacy intersection and cache v4. L2
+consumes request > selected project > user > shipped selection; no-project
+operation never infers a project from CWD. Changing installation resources does
+not write or replace user definitions. State version/corruption errors block.
+No history/draft store or destructive legacy migration was added.
+
+A–E impact: new project-owned stdlib code/derived prompt resources are A, under
+the existing project licence. There is no new B dependency, C runtime, D service
+or E weight selection. The exact L1 register and LEGAL REVIEW REQUIRED items
+remain unchanged. Cloud SDKs stay optional; notebook/widget/Jupyter components
+stay behind the legacy boundary. No dependency, lock, environment, packaging,
+installer, notice or audit-tool file changed. `om_env.yml` remains canonical;
+`om_ml.yml` is not reintroduced as a mandatory environment.
+
+Scientific/model equations, declarative parsers/validators/lowering/codegen,
+units/time/ZOH/state jumps/solvers/observables/datasets/exports/metrics and
+Modelica/FMU boundaries are unchanged. Tests exercise Standard declarative
+authority, Advanced user-owned draft permission and generated-source protection.
+No LLM text constitutes deterministic or scientific validation.
+
+### Exact inspected and changed paths
+
+Targeted disk inspection (some large read-only files inspected by relevant
+sections/API/test inventory rather than a whole-file audit):
+
+```text
+AGENTS.md
+.github/copilot-instructions.md
+.github/prompts/action-execute-roadmap-phases.prompt.md
+.github/prompts/module-create-python.prompt.md
+.github/prompts/module-extend-python.prompt.md
+.github/prompts/module-review-python.prompt.md
+.github/prompts/create-model-linear-spec.prompt.md
+.github/prompts/create-model-nonlinear-hybrid-spec.prompt.md
+.github/prompts/create-experiment-spec.prompt.md
+.github/prompts/create-experiment-spec-baseline-from-module.prompt.md
+.github/prompts/flow-study.prompt.md
+.github/prompts/flow-sweeps.prompt.md
+.github/prompts/flow-datasets.prompt.md
+.github/prompts/overlay-results.prompt.md
+.github/prompts/flow-sim-lti.prompt.md
+doc/guia_operativa_agentes_pyxcybsim.md
+doc/guia_prompt_files_copilot_codex.md
+doc/documentation_lifecycle.md
+doc/pyxcybsim_licensing_and_distribution.md
+doc/pyxcybsim_llm_v1_roadmap.md
+core/config/paths.py
+core/llm/contracts.py
+core/llm/profiles.py
+core/llm/state.py
+core/llm/config.py
+core/llm/client.py
+core/llm/cache.py
+core/llm/__init__.py
+core/llm/ai_helper.py
+core/llm/rag.py
+core/llm/providers/__init__.py
+core/llm/providers/base.py
+core/llm/providers/local_http_provider.py
+core/llm/providers/openai_provider.py
+core/llm/providers/groq_provider.py
+core/llm/providers/gemini_provider.py
+core/runtime_detection.py
+core/llm/tests/test_local_provider_smoke.py
+experiments/tests/Using_llms.ipynb
+gui/pyxcybsim_workbench/services/llm_assist_service.py
+gui/pyxcybsim_workbench/viewmodels/llm_assist.py
+gui/pyxcybsim_workbench/services/source_status.py
+gui/pyxcybsim_workbench/settings.py
+gui/pyxcybsim_workbench/modes.py
+gui/pyxcybsim_workbench/widgets/source_editor.py
+tests/test_llm_contracts.py
+tests/test_llm_client.py
+tests/test_llm_providers.py
+tests/test_llm_profiles.py
+tests/test_llm_cache.py
+tests/test_runtime_detection.py
+tests/gui/test_workbench_llm_prompt_assembly.py
+tests/gui/test_workbench_import_smoke.py
+tests/gui/test_workbench_source_status.py
+tests/gui/test_workbench_detach_mode_policy.py
+tools/agent/run_monitored.py
+om_env.yml
+pyproject.toml
+packaging/build_portable.py
+packaging/clean_host_acceptance.py
+packaging/d2_installer_checks.py
+packaging/pyxcybsim_workbench.iss
+```
+
+The referenced notebook was inspected as saved JSON/source only; no kernel,
+credential-printing cells, providers or outputs were executed. All new/modified
+L2 files below were also inspected through implementation and saved-file tests.
+The exact candidate is 15 paths, all within §18:
+
+```text
+M core/llm/__init__.py
+M core/llm/ai_helper.py
+A core/llm/assistance.py
+A core/llm/prompts.py
+A core/llm/prompt_manifest.py
+A core/llm/generate_prompt_projection.py
+A core/llm/prompt_projection.json
+A core/llm/_prompt_projection_pin.py
+M gui/pyxcybsim_workbench/services/llm_assist_service.py
+M gui/pyxcybsim_workbench/viewmodels/llm_assist.py
+A tests/test_llm_assistance.py
+A tests/test_llm_prompts.py
+A tests/test_llm_legacy.py
+M tests/gui/test_workbench_llm_prompt_assembly.py
+M doc/pyxcybsim_llm_v1_roadmap.md
+```
+
+Here A means a new **untracked** candidate, not staged content. The six modified
+and nine new paths are unstaged. No `.github`, scientific, packaging, installer,
+licensing/audit, environment or `simulation_books` file was edited.
+
+### Exact saved-file validation and evidence limits
+
+Commands from repository root:
+
+```powershell
+git fetch origin
+git status --short
+git branch --show-current
+git rev-parse HEAD main origin/main
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label llm_l2_prompt_projection --hard-timeout 120 -- python -m core.llm.generate_prompt_projection --source-root .
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_assistance.py tests/test_llm_prompts.py tests/test_llm_legacy.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_import_smoke.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_contracts.py tests/test_llm_client.py tests/test_llm_providers.py tests/test_llm_profiles.py tests/test_llm_cache.py tests/test_runtime_detection.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label llm_l2_prompt_projection_check --hard-timeout 120 -- python -m core.llm.generate_prompt_projection --source-root . --check
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+git diff --cached --exit-code
+git status --short
+```
+
+The import-origin command initially exited 1 with Conda `NotWritableError` for
+its environment-directory probe, classified as Windows sandbox/environment
+permissions. The unchanged command passed through managed escalation (exit 0),
+resolving `core` inside this checkout. Subsequent Conda wrappers used the same
+managed escalation, not modified ACLs, alternate environments or import hacks.
+No editable installation was needed. `rg.exe` could not launch through its local
+Windows alias; read-only searches used PowerShell `Select-String`. An initial
+read used the wrong guessed modes path; the actual `gui/.../modes.py` was then
+located and read. These were tooling/path issues, not project defects.
+
+All log paths below are relative to `notes/agent-runs/2026-10-05/`:
+
+| Command/run | Exit | Saved evidence |
+|---|---:|---|
+| Projection generation | 0 | `llm_l2_prompt_projection_230426.log` |
+| Initial L2 focal suite | 0 | 100 passed in 17.25 s; `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_prompts.py_tests_test_llm_legacy.py_tests_gui_test__231110.log` |
+| L0/L1 regression foundation | 0 | 306 passed in 4.70 s; `pytest_sandbox_tests_test_llm_contracts.py_tests_test_llm_client.py_tests_test_llm_providers.py_tests_test_llm_231214.log` |
+| Final L2 focal suite after provenance/legacy diagnostics and additional privacy tests | 0 | 104 passed in 9.78 s; `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_prompts.py_tests_test_llm_legacy.py_tests_gui_test__231352.log` |
+| Projection reproducibility check | 0 | `llm_l2_prompt_projection_check_231407.log` |
+
+Import-origin, lifecycle and Git checks emit console evidence rather than their
+own durable wrapper logs; final check outcomes are recorded at closure below.
+No tests failed. Final focal additions were motivated by provenance and explicit
+privacy/injection-boundary review; unrelated test scopes were not expanded.
+
+Final lifecycle command: exit 0, `PASS: notes lifecycle policy satisfied`.
+Final `git diff --check` and `git diff --cached --exit-code`: exit 0, no whitespace
+errors or staged content. Final branch is `main`; HEAD/main/origin/main remain
+`710bcd580cb93794e0705d5001d97353383e60ff`. Final status is exactly the six modified
+and nine untracked paths listed above. No staging, commit or push occurred.
+
+Evidence is deterministic fake providers/SDK objects, local state/SQLite and
+synthetic resources plus static inspection. No real LLM call, paid call, Ollama
+invocation, credential read, model/runtime download, external scientific runtime,
+notebook execution or scientific qualification occurred. GUI smoke retains the
+previously observed libshiboken deleted-widget teardown traces and IPKernel
+shutdown warning despite ordinary exit 0; no unrelated GUI repair was attempted.
+
+L7 must explicitly include and verify the JSON projection in actual packaged
+artifacts; current packaging declarations are not changed or claimed sufficient.
+Synthetic resource roots prove lookup behavior, **not D1/D2 acceptance**. Token
+budget/model capability qualification, remote cancellation limits, full notebook
+and widget integration, and exact artifact licence/native/size closure remain
+owned by their later phases. No selected L2 dependency requires a new gate.
+
+```text
+L2 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING
+L3 — READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
+```
+
+### Independent review and L2-R1 corrective implementation — 2026-10-06
+
+The preceding L2 implementation PASS is the initial saved-file result, not author
+approval. Subsequent independent review concluded **L2 TECHNICAL / ARCHITECTURE
+REVIEW FAIL; L3 NOT READY; L2-R1 REQUIRED**. It accepted the remaining L2 design
+and established exactly two P2 correctness blockers. The author then authorized
+this bounded corrective implementation, with `stop_after_each_phase` and
+`MAX_PHASES_PER_RUN = 1`. This history is retained; R1 does not erase the review.
+
+Before R1 edits, `git fetch origin` exited 0 and HEAD/main/origin/main again
+matched `710bcd580cb93794e0705d5001d97353383e60ff` on `main`. The existing six
+modified/nine untracked L2 paths matched the saved candidate inventory; the
+index was empty. No reset, clean, stash, discard, reconstruction or unexplained
+new path occurred. Hashes captured before R1 distinguish its edits from L2.
+
+#### Shared compatibility and consumer consistency
+
+`core.llm.prompts.validate_prompt_compatibility(request, *, family=None)` is the
+single pure compatibility/resolution function. Frozen `PromptSelection` returns
+the resolved family and L0 request-policy diagnostic codes. It performs no
+filesystem/resource/state/credential/provider/network operations. One ordered
+artifact/family table controls explicit checks and implicit resolution; intent
+also constrains notebook selection. Ownership/persona policy remains delegated
+to unchanged L0 `request_policy`, including Standard/Advanced and generated-source
+protection. Unsupported selections raise safe `PromptError` codes, translated
+to `AssistanceError.code` by the core and bundle diagnostics by Workbench.
+
+Current core signature is `prepare(request, *, family=None, context=())`.
+With no target, omission still resolves to `question`. With a target, omission
+uses the same deterministic resolver as Workbench; no explicit incompatible
+family is substituted. L0 policy diagnostics remain visible in a core preview
+and prevent authorization; Workbench returns BLOCKED for the same policy codes.
+
+| Artifact | Approved selection | Intent and ownership disposition |
+|---|---|---|
+| `.modelspec` | Explicit `modelspec_linear` or `modelspec_nonlinear` | CREATE/MODIFY/REVIEW/EXPLAIN/ANALYZE retain declarative authority; Python family rejected; absent model recipe diagnosed |
+| `.experimentspec` | `experimentspec` (also implicit) or `experimentspec_baseline` | Same intents; declarative ownership required for CREATE/MODIFY; Python family rejected |
+| `.py` | `python` (also implicit) | CREATE uses module-create; MODIFY uses module-extend; other intents use module-review. CREATE/MODIFY require Advanced + USER and never GENERATED |
+| `.ipynb` | `question` (also implicit), project policy only | QUESTION/REVIEW/EXPLAIN/ANALYZE may discuss supplied text. CREATE/MODIFY rejected; module family rejected, including module-create's explicit notebook exclusion |
+| dataset | Existing `dataset` family | Existing L0 ownership restrictions remain; no data mutation authority |
+
+`target_prompt_family_mismatch`, `target_prompt_intent_mismatch`, and
+`explicit_model_family_required` distinguish incompatible family, unsupported
+intent and missing model recipe. Existing L0 diagnostic classes are not renamed.
+Other untargeted flow selections and catalog body ordering remain unchanged.
+
+Workbench `_family` adapts path extension to L0 artifact identity and calls the
+shared validator using an inert no-route profile DTO. It has no compatibility
+table of its own. `LlmAssistRequest` adds only `assistance_mode=Mode.STANDARD`
+and `target_ownership=ArtifactOwnership.UNKNOWN`; the path-list selector accepts
+the same optional values and `prompt_family`. These DTO additions are necessary
+to carry accepted L0 facts without inventing Advanced/user authority. Declarative
+extensions resolve unspecified ownership; explicit ownership is retained, and
+observed GENERATED/STALE_GENERATED overrides any claimed USER ownership.
+Generated modifications now block with L0's redirect diagnostic; generated
+read-only review retains its warning. No widget or send workflow was added.
+`provider_execution` remains disabled.
+
+#### CREATE destination and required-source semantics
+
+`build_llm_prompt_bundle` uses `lstat` to distinguish an absent directory entry
+from an existing target or dangling link. Only CREATE + FileNotFoundError at
+that existence check yields `source_status="new_destination"`, also recorded in
+provenance and composition metadata. It supplies zero context snippets and
+creates no file. The destination extension still passes shared compatibility.
+No placeholder source text, provider construction, credential lookup or network
+operation is introduced. Explicit core CREATE execution still requires valid
+authorization and sends the exact serialized L1 preview payload.
+
+Missing MODIFY/REVIEW/EXPLAIN/ANALYZE retains
+`FAILED / MISSING_SOURCE / selected_artifact_unavailable`. Stat errors and
+errors opening an observed entry (including a disappearance after stat),
+permission/filesystem failures, UTF-8 errors, detected NUL binary content and
+directory reads yield `FAILED / READ / selected_artifact_read_failed`.
+Underlying paths/exception bodies do not enter diagnostics. This is preparation,
+not a guarantee that a future source write would be permitted; no write exists.
+
+#### R1 self-audit and exact changed tests
+
+| Blocker | Files/symbols | Regression evidence | Result / limits |
+|---|---|---|---|
+| L2-R1-01 | `prompts.validate_prompt_compatibility`, `PromptSelection`; `AssistanceService.prepare`; Workbench `_family`, path selector, bundle builder and request DTO | Paired core/Workbench negative, positive and ownership matrices; explicit-family bypass regression; generated protection | **CLOSED**. Generic notebook read-only text discussion only; notebook creation/native integrations remain L6 |
+| L2-R1-02 | Workbench `build_llm_prompt_bundle`, `plan_llm_draft` | New destination, missing required source, real read-error classes and exact core CREATE preview/payload tests | **CLOSED**. No source writing or real-provider qualification claimed |
+
+In `tests/test_llm_assistance.py`, added:
+
+- `test_core_workbench_reject_same_incompatible_selection` (10 cases).
+- `test_core_workbench_valid_artifact_intent_matrix` (35 cases).
+- `test_core_workbench_notebook_read_only_question_family` (3 cases).
+- `test_core_workbench_share_l0_ownership_disposition` (3 cases).
+- `test_new_destination_core_preview_equals_executed_payload` (2 cases).
+
+In `tests/gui/test_workbench_llm_prompt_assembly.py`, added:
+
+- `test_create_new_destination_has_no_source_or_provider_side_effects` (5 cases).
+- `test_missing_required_source_still_fails` (4 cases).
+- `test_create_does_not_mask_existing_source_read_errors` (7 cases).
+- `test_explicit_python_family_cannot_bypass_shared_validation` (2 cases).
+- `test_path_selector_uses_same_explicit_family_and_ownership_contract` (1 case).
+- `test_explicit_ownership_is_not_overridden_by_declarative_extension` (2 cases).
+
+The existing generated-source warning test became
+`test_generated_python_bundle_preserves_source_ownership` (MODIFY blocks; REVIEW
+still plans with warning), adding one case. Net increase: **75 test cases**.
+The two optional reviewer coverage suggestions (adversarial context and failed
+legacy-call history) were not added; no speculative behavior change was made.
+
+#### R1 file boundary and preserved artifacts
+
+Exactly seven existing L2 candidate paths changed during R1:
+
+```text
+core/llm/assistance.py
+core/llm/prompts.py
+gui/pyxcybsim_workbench/services/llm_assist_service.py
+gui/pyxcybsim_workbench/viewmodels/llm_assist.py
+tests/test_llm_assistance.py
+tests/gui/test_workbench_llm_prompt_assembly.py
+doc/pyxcybsim_llm_v1_roadmap.md
+```
+
+R1 read context: `AGENTS.md`, `.github/copilot-instructions.md`,
+`doc/guia_operativa_agentes_pyxcybsim.md`, this roadmap, and prompt files
+`action-execute-roadmap-phases`, `module-create-python`, `module-extend-python`,
+`module-review-python`, `create-model-linear-spec`,
+`create-model-nonlinear-hybrid-spec`, `create-experiment-spec` under
+`.github/prompts/` (all with `.prompt.md` suffix). Code/test context also included
+`core/llm/contracts.py`, `core/llm/client.py`, `core/llm/providers/*.py`,
+`core/llm/prompt_manifest.py`, Workbench `services/source_status.py`,
+`widgets/llm_assist.py`, `tests/test_llm_prompts.py` and
+`tests/gui/test_workbench_import_smoke.py`, plus the seven changed files above.
+Read-only searches covered GUI DTO call sites; saved validation logs were read.
+A guessed `create-experiment.prompt.md` path was absent; the exact manifest path
+`create-experiment-spec.prompt.md` was then read. No behavior was reconstructed
+from the absent name.
+
+All other candidate files retain their pre-R1 hashes. Projection JSON, generator,
+manifest/pins and authoring prompts are unchanged; JSON SHA-256 remains
+`a22145e1f738a6952894b1fd28f9442a1873496b517d60121f3905707650fc7c`.
+The complete saved §20 L3 prompt is unchanged: it consumes preparation generically
+and needs no new call or interface assumption for this internal validation fix.
+It remains NOT AUTHORIZED. L0/L1, legacy bridge, transport/cache/provenance,
+scientific layers, dependencies/environment and packaging are untouched by R1.
+A–E decisions and early distribution/licensing gates are unchanged; no dependency
+was selected. D1/D2 remain L7 evidence, not a synthetic-resource test claim.
+
+#### Exact R1 validation commands and results
+
+All commands ran from the repository root. Conda used managed escalation for the
+previously established Windows sandbox permission issue, without environment,
+ACL or import-path workarounds. Import origin resolved to this checkout; no
+editable-install repair was needed.
+
+```powershell
+git fetch origin
+git status --short
+git branch --show-current
+git rev-parse HEAD main origin/main
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_assistance.py tests/test_llm_prompts.py tests/test_llm_legacy.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_import_smoke.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_contracts.py tests/test_llm_client.py tests/test_llm_providers.py tests/test_llm_profiles.py tests/test_llm_cache.py tests/test_runtime_detection.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label llm_l2_r1_prompt_projection_check --hard-timeout 120 -- python -m core.llm.generate_prompt_projection --source-root . --check
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+git diff --cached --exit-code
+git status --short
+```
+
+Every command exited 0. Logs under `notes/agent-runs/2026-10-06/`:
+
+| Run | Result | Log |
+|---|---|---|
+| Initial R1 focused suite | 164 passed in 11.55 s | `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_prompts.py_tests_test_llm_legacy.py_tests_gui_test__000114.log` |
+| Final focused suite after implicit-selection/ownership self-audit and CREATE payload checks | **179 passed in 12.05 s** | `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_prompts.py_tests_test_llm_legacy.py_tests_gui_test__000300.log` |
+| L0/L1 foundation | **306 passed in 4.33 s** | `pytest_sandbox_tests_test_llm_contracts.py_tests_test_llm_client.py_tests_test_llm_providers.py_tests_test_llm_000326.log` |
+| Projection check, no regeneration | **PASS** | `llm_l2_r1_prompt_projection_check_000326.log` |
+
+Import-origin, lifecycle and Git checks have console evidence. Lifecycle reports
+`PASS: notes lifecycle policy satisfied`; whitespace and empty-index checks pass.
+No required check was skipped. Evidence is deterministic/fake-first; no real
+provider, Ollama, credential, notebook workflow or scientific runtime was used.
+The GUI smoke suite still emits the previously documented deleted-widget
+libshiboken teardown traces and IPKernel shutdown warning after passing; no
+unrelated GUI repairs were made. These remain an existing evidence limitation.
+
+Final Git inventory remains exactly the six modified/nine untracked paths in
+the initial §19 inventory. R1 adds no new path. All changes are unstaged, index
+empty; HEAD/main/origin/main remain the required published baseline. No commit,
+push, publish, L3 execution or Book Phase 10 work occurred.
+
+```text
+L2-R1 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING
+L2 — PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING
+L3 — READY FOR INDEPENDENT FOCAL REVIEW / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
+```
+
+Execution stops here. Neither this technical closeout nor the saved next prompt
+grants author approval or authorizes another phase.
+
+### Final independent review, author approval and publication — 2026-10-06
+
+Following the R1 corrective implementation above, the author supplied the final
+independent review outcome:
+
+```text
+L2-R1 TECHNICAL REVIEW PASS
+L2 TECHNICAL / ARCHITECTURE REVIEW PASS
+L3 READY FOR SEPARATE AUTHOR AUTHORIZATION
+L2-R2 NOT REQUIRED
+```
+
+The author explicitly accepted L2-R1 and L2 as PASS / COMPLETE / AUTHOR APPROVED
+and authorized closeout/publication of exactly the 15-path candidate recorded
+above. This approval follows, and does not replace, the initial L2 PASS,
+independent L2 review FAIL, R1 requirement and corrective implementation history.
+
+Publication changes only this roadmap relative to the reviewed candidate.
+The shared compatibility validator, CREATE/new-destination behavior, L0/L1
+contracts, legacy bridge, prompt authoring/projection and disabled Workbench
+provider boundary remain unchanged. No dependency or A–E component was selected;
+`om_env.yml` remains the canonical developer/test/validation environment.
+Scientific layers, packaging, installer and distribution acceptance are unchanged.
+Evidence remains fake/fixture evidence, not real-provider or D1/D2 qualification.
+
+Publication uses one commit, `Implement LLM V1 L2 shared assistance`, on
+`codex/llm-v1-l2-closeout` from verified baseline
+`710bcd580cb93794e0705d5001d97353383e60ff`, followed by fast-forward promotion of
+`main` only if a fresh origin fetch confirms that baseline has not moved.
+The resulting commit identity and remote equality are reported in the publication
+closeout; this record does not claim a remote update before it is verified.
+
+Pre-publication validation repeated the exact R1 focal/foundation and import-origin
+commands above in `om_env`: **179 passed in 12.05 s**, **306 passed in 4.30 s**,
+and correct checkout import origin, all exit 0. Projection verification used:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label llm_l2_publication_prompt_projection_check --hard-timeout 120 -- python -m core.llm.generate_prompt_projection --source-root . --check
+```
+
+It returned PASS / exit 0 without regeneration. Publication evidence is saved
+under `notes/agent-runs/2026-10-06/`:
+
+- `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_prompts.py_tests_test_llm_legacy.py_tests_gui_test__075808.log`
+- `pytest_sandbox_tests_test_llm_contracts.py_tests_test_llm_client.py_tests_test_llm_providers.py_tests_test_llm_075849.log`
+- `llm_l2_publication_prompt_projection_check_075915.log`
+
+The existing GUI teardown trace limitation remains as recorded above. No
+implementation, scientific or dependency change was made during publication.
+
+```text
+L2-R1 — PASS / COMPLETE / AUTHOR APPROVED
+L2 — PASS / COMPLETE / AUTHOR APPROVED
+L3 — READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED
+L2-R2 — NOT REQUIRED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED / NOT STARTED
+```
+
+L3 execution still requires separate author authorization. The complete next
+prompt remains preserved below and has not been executed.
+
+## 20. Complete next implementation prompt — L3 (NOT AUTHORIZED)
+
+This prompt is derived from actual L2 service/projection APIs above, the accepted
+L0/L1 contracts and §6/§10 L3. It is saved continuation material, not authorization.
+L2 is author approved. L3 still requires separate author authorization; do not
+execute it during L2 closeout/publication.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Execute only L3 — RAG, evidence identity and bounded context — from
+doc/pyxcybsim_llm_v1_roadmap.md using this complete section 20 prompt, only after
+explicit L2 author acceptance and separate L3 author authorization. A technical
+L2 PASS or L3 READY status does not authorize execution. Do not execute L4–L7,
+Workbench send, final native magic integration or Book Phase 10.
+
+Read and follow AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+doc/pyxcybsim_licensing_and_distribution.md, roadmap sections 5–11 and 15–20,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+.github/prompts/module-extend-python.prompt.md and
+.github/prompts/module-create-python.prompt.md.
+
+Classify as implementation in optional evidence/context assistance tooling.
+Identify source artifacts versus derived vectors/index manifests/caches. Fetch
+origin and verify the then-current author-approved L2 baseline, branch and clean
+or explicitly explained Git state. L2 started at 710bcd580cb93794e0705d5001d97353383e60ff;
+that is historical provenance, not the expected future published L2 SHA. Stop on
+missing approval, missing sources, divergent published roadmap or unexplained
+changes. Never reset, clean, stash, discard, merge or rebase to manufacture a
+clean baseline. Keep all changes unstaged; no commit or push is authorized.
+
+Editable set, only where necessary for L3:
+- core/llm/rag.py
+- core/llm/context.py (new)
+- core/llm/cache.py, core/llm/contracts.py, core/llm/assistance.py only for bounded
+  evidence/manifest/cache integration; preserve all accepted L0/L1/L2 contracts
+- tests/test_llm_rag.py, tests/test_llm_context.py (new)
+- tests/test_llm_assistance.py, tests/test_llm_cache.py, tests/test_llm_contracts.py
+  only for directly affected integration regression coverage
+- small synthetic source fixtures under tests/fixtures/llm_rag/
+- doc/pyxcybsim_llm_v1_roadmap.md for L3 evidence/status and complete next L4 prompt
+Do not expand scope silently. An incompatible accepted contract or genuinely new
+dependency requires a bounded reported decision before selecting/changing it.
+
+Read-only context:
+- core/llm/client.py, config.py, profiles.py, state.py, providers/*.py;
+  all existing L0/L1/L2 tests, including prompt/legacy/Workbench tests
+- core/llm/prompts.py, prompt_manifest.py, generate_prompt_projection.py,
+  prompt_projection.json, _prompt_projection_pin.py and __init__.py
+- current core/llm/rag.py and its callers; it currently embeds whole truncated
+  files and silently pairs via min(cardinality), which L3 must replace safely
+- core/config/paths.py, core/runtime_detection.py, existing resource/installation
+  boundaries, pyproject.toml and om_env.yml (no declaration changes by default)
+- explicitly approved scientific/source examples and DSL parsers as reference,
+  never imported/executed as part of extraction; preserve source ownership
+- .github prompt authors and guide when their contexts are relevant; do not
+  rewrite prompts or edit generated installed resources by hand
+
+Consume the actual shared service:
+AssistanceService.request -> prepare -> PreparedQuestion.preview (L0
+PreparedAssistance) -> authorize -> execute -> AssistanceOutcome. Current
+prepare rejects rag_requested and accepts explicit SuppliedContext tuples with
+ContextBudget character caps. Composition/PromptCatalog is shared across core
+and Workbench; do not fork prompt/persona/provider logic. L3 may extend the
+assistance integration for explicit evidence manifests and model-aware budgets,
+preserving direct non-RAG questions and authorization on every stage/cache hit.
+
+Preserve .github as prompt authoring authority and the verified derived installed
+projection. Normal operation must not require a developer checkout. Resource
+absence/drift remains blocking. Do not patch the generator, selector or projection
+to hide an evidence-budget or input-contract error. L7 owns exact packaged
+materialization and D1/D2 acceptance, not synthetic-root tests.
+
+Implementation tasks:
+1. Define typed source, extracted-span, chunk, embedding/index, retrieval and
+   bounded-context manifests from the actual post-L2 contracts. Explicit source
+   selection and project/collection identity are required; no ambient folder,
+   home, kernel, Git, web or notebook-variable harvesting. Resolve paths/symlinks,
+   file type/size and explicit access scope without importing/executing content.
+2. Implement deterministic file-type-aware extraction for the approved bounded
+   text formats (Markdown, LaTeX, Python, .modelspec, .experimentspec and approved
+   project docs/inventories). Preserve equations, symbols, units, headings and
+   code blocks. Record extractor/version, raw/normalized hashes, locators and
+   losses. Unsupported PDF/OCR/binary extraction must diagnose, not invent text.
+3. Replace whole-file chunks with reproducible structural spans and bounded
+   overlap. Chunk identity includes source revision, parser/chunker versions,
+   span and content hash. Preserve logical source identity and all legitimate
+   locations across deduplication; do not falsify moved-file origin.
+4. Build explicit embedding-stage previews using actual L1 serialized_payload
+   and cache_plan. Bind settings before preview. Keep document/query task roles,
+   prefixes/preprocessing, embedding route/model/revision, dimensionality and
+   normalization in identities. No hidden embedding on import/list/selection/
+   generation preview. Local and remote embedding stages require their own
+   current explicit authorization and remote confirmation where applicable.
+5. Delegate execution, retries, deadline/cancellation, configured fallback and
+   cache integrity to L1. Enforce full cardinality, order, finite nonempty vectors
+   and consistent dimensions; never truncate to min or pair silently. Failure
+   must not publish a successful/usable index. Do not weaken cache v4 pending/
+   completed semantics or infer completion from physical record presence.
+6. Keep simple cosine retrieval with explicit score/method, ranked chunk IDs,
+   source locator/hash, retrieval time and freshness. Verify query/index embedding
+   compatibility. Recheck source identity before evidence-bearing generation;
+   changed/deleted/renamed sources and changed embedding/preprocessor identities
+   require explicit invalidation/rebuild or a new no-RAG request/consent.
+7. Budget mandatory system/project/persona/custom/user/history/evidence/output
+   together against an explicit model limit. Use a documented conservative
+   estimate if no approved tokenizer exists, never claim exact tokens. Preserve
+   all mandatory prompt bodies; expose omitted/truncated evidence ranges and
+   do not silently split equations/code into misleading fragments. Deduplicate
+   repeated content without losing locators or source provenance.
+8. Supply only selected retrieved chunks to shared composition and bind their
+   manifest/identity into the exact L0 preview/authorization. Post-check citations
+   against that supplied manifest; unknown/unretrieved IDs become diagnostics,
+   not evidence. LLM output and retrieval never grant scientific validation,
+   tool actions, source edits, imports, simulation or kernel execution.
+9. Reuse L1 StateLocations/StateStore ownership and request > project > user >
+   shipped restrictive policy. No CWD-based ownership or parallel configuration
+   store. Keep index metadata/cache derived and source-preserving; require an
+   explicit owner/project where appropriate, diagnose no-project requests and
+   unavailable/read-only storage, preserve user customization on upgrade, and
+   require explicit scope for deletion/invalidation. Persist secret references
+   only; no credentials, hidden payload retention or automatic history migration.
+
+Inherited A–E/early gate: stdlib and already selected components first; no new
+extraction/tokenizer/vector database dependency is assumed. Before selecting any
+new component STOP and report exact identity/version/range, purpose, A–E category,
+shipped/optional/external disposition, developer-environment consequence, licence,
+native/transitive closure and size, D1/D2 implication, blocker/owner/release gate.
+Seek bounded author authorization. API/model support is not redistribution rights;
+C runtimes/D services remain external and E weights absent by default. Carry L1
+LEGAL REVIEW REQUIRED obligations unchanged. om_env.yml remains canonical and
+om_ml.yml is not a mandatory LLM environment. No dependency/packaging/installer/
+notice/licence-audit tool edits are authorized by this prompt.
+
+Required tests: explicit selection with no hidden network/provider/credential
+operations; deterministic extraction/chunk spans/equations/code; raw/normalized
+hash distinction; same text at multiple locations; moved/changed/deleted sources;
+task-aware query/document embedding differences; cardinality/order/dimension and
+nonfinite failures; atomic incomplete-index rejection; stale/incompatible index
+rejection; source-preserving invalidation/no-project/read-only state; aggregate
+budget including mandatory prompt and output; visible omissions; current
+authorization before embedding/cache use; exact preview equality and stale
+consent after evidence changes; only retrieved citations accepted; safe unknown
+usage/provenance and sanitized failure/cancellation/late-result handling.
+Use fake providers/mock HTTP/synthetic roots. Never call real providers or
+Ollama, download runtimes/weights, execute source or assert D1/D2 acceptance.
+
+Validation from repository root in om_env, first the exact import-origin check:
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and str(Path(spec.origin).resolve()).startswith(str(root)) else 1)"
+Apply canonical editable-install correction only if needed, never import hacks.
+Create both named L3 test files before the focal command:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_rag.py tests/test_llm_context.py tests/test_llm_assistance.py tests/test_llm_cache.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_contracts.py tests/test_llm_client.py tests/test_llm_providers.py tests/test_llm_profiles.py tests/test_llm_prompts.py tests/test_llm_legacy.py tests/test_runtime_detection.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_import_smoke.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+Classify failures before fixes: environment/import origin, Windows permissions,
+stale API tests, missing source, external runtime, production regression or
+scientific issue. Use managed escalation for known permission symptoms with
+the unchanged command; never repair scientific code to hide those failures.
+
+Acceptance: locatable reproducible evidence; no stale/incompatible successful
+index or silently missing vectors; no embedding/remote egress before consent;
+mandatory complete prompts survive budgets; cited evidence matches supplied
+retrieval; direct questions and L0/L1/L2 boundaries remain intact. No L4 send/UI,
+L5 source validation integration, L6 native magic/Jupyter qualification, L7
+packaging or Book Phase 10 implementation.
+
+Close out with exact APIs/files inspected/changed, commands/exits/logs, fake
+versus real evidence, skips/risks, A–E impact, installed/state boundary and final
+Git status. Save the full next L4 prompt from actual post-L3 code in this roadmap.
+Only after validation report L3 PASS / IMPLEMENTED AND VALIDATED / AUTHOR REVIEW
+PENDING; L4 READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT AUTHORIZED; LLM
+CODE-READINESS NOT SATISFIED; BOOK PHASE 10 BLOCKED / NOT STARTED. Do not declare
+author approval. Leave changes unstaged, do not commit/push, do not execute L4.
+STOP.
 ```

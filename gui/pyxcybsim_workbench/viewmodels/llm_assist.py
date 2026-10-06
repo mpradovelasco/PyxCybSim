@@ -8,6 +8,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from core.llm.contracts import ArtifactOwnership, Mode
+
 
 class LlmAssistMode(StrEnum):
     """Supported assistance intents."""
@@ -129,9 +131,14 @@ class LlmAssistRequest:
     project_root: Path | None = None
     max_source_chars: int = 6_000
     max_prompt_chars: int = 2_000
+    prompt_family: str | None = None
+    assistance_mode: Mode = Mode.STANDARD
+    target_ownership: ArtifactOwnership = ArtifactOwnership.UNKNOWN
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "mode", LlmAssistMode(str(self.mode)))
+        object.__setattr__(self, "assistance_mode", Mode(self.assistance_mode))
+        object.__setattr__(self, "target_ownership", ArtifactOwnership(self.target_ownership))
         if self.target_path is not None:
             object.__setattr__(self, "target_path", Path(self.target_path))
         if self.project_root is not None:

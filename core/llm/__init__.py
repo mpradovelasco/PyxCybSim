@@ -10,9 +10,12 @@ def __getattr__(name):
         return getattr(import_module(".rag", __name__), name)
     if name in {"AINavigator", "get_ai_instance", "switch_model", "chat_widget", "chat_widget_resizable"}:
         return getattr(import_module(".ai_helper", __name__), name)
+    if name in {"AssistanceService", "PreparedQuestion", "AssistanceOutcome", "AssistanceError"}:
+        return getattr(import_module(".assistance", __name__), name)
     raise AttributeError(name)
 
 __all__ = [
+    "AssistanceService", "PreparedQuestion", "AssistanceOutcome", "AssistanceError",
     "LLMConfig",
     "ProviderName",
     "LLMClient",

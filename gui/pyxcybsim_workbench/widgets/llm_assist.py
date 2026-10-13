@@ -38,6 +38,7 @@ def create_llm_assist_widget(
     mode: str = "standard",
     service_factory=None,
     current_artifact=None,
+    cancel_on_hide: bool = True,
 ) -> Any:
     """Keep offline planning alongside separately authorized shared execution."""
 
@@ -57,7 +58,8 @@ def create_llm_assist_widget(
             self.execution.cancel()
 
         def hideEvent(self, event):  # noqa: N802
-            self.shutdown()
+            if cancel_on_hide:
+                self.shutdown()
             super().hideEvent(event)
 
         def closeEvent(self, event):  # noqa: N802
@@ -104,7 +106,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
     from PySide6.QtCore import Qt, QTimer
     from PySide6.QtWidgets import (
         QCheckBox,
-        QComboBox,
         QFileDialog,
         QFormLayout,
         QHBoxLayout,
@@ -115,7 +116,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         QPlainTextEdit,
         QPushButton,
         QScrollArea,
-        QSpinBox,
         QTabWidget,
         QToolButton,
         QVBoxLayout,
@@ -136,6 +136,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
     )
     from ..viewmodels.llm_assist import LlmQuestionInput
     from .llm_execution_worker import LlmExecutionWorker
+    from .safe_wheel import form_control_classes
+
+    QComboBox, QSpinBox = form_control_classes()
 
     factory = service_factory or create_assistance_service
 
@@ -316,7 +319,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.timer = QTimer(self)
             self.timer.setInterval(20)
             self.timer.timeout.connect(self.poll)
-            self.timer.start()
             # Retained-source I/O is bounded to 60 cards and is never in poll().
             # Parenting/disconnecting with this widget also protects destruction.
             self.freshness_timer = QTimer(self)
@@ -373,18 +375,25 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 toggle.setMinimumHeight(26)
                 toggle.setArrowType(Qt.ArrowType.DownArrow if index == 0 else Qt.ArrowType.RightArrow)
-                body = QPlainTextEdit()
-                body.setReadOnly(True)
-                body.setPlainText(text)
-                body.setMinimumHeight(90)
-                body.setMaximumHeight(260)
-                body.setVisible(index == 0)
-                def expand(checked, body=body, toggle=toggle):
-                    body.setVisible(checked)
+                # Collapsed sections retain plain data, not expensive text
+                # documents/viewports. Construct once on deliberate expansion.
+                container = QWidget()
+                content = QVBoxLayout(container)
+                content.setContentsMargins(0, 0, 0, 0)
+                def expand(checked, container=container, content=content, text=text, toggle=toggle):
+                    if checked and content.count() == 0:
+                        body = QPlainTextEdit()
+                        body.setReadOnly(True)
+                        body.setPlainText(text)
+                        body.setMinimumHeight(90)
+                        body.setMaximumHeight(260)
+                        content.addWidget(body)
+                    container.setVisible(checked)
                     toggle.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow)
                 toggle.toggled.connect(expand)
                 box.addWidget(toggle)
-                box.addWidget(body)
+                box.addWidget(container)
+                expand(index == 0)
             self.session_layout.addWidget(card)
             self._session_cards.append(card)
             # Bounded in-memory presentation only; no history is provider context.
@@ -437,6 +446,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.status.setText("Inputs changed. Prepare and review again.")
 
         def shutdown(self):
+            if hasattr(self, "timer"):
+                self.timer.stop()
             if self._job is not None:
                 self._job.cancel()
             self._job = self._lifetime["job"] = None
@@ -509,6 +520,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.send_button.setEnabled(False)
             self.prepare_button.setEnabled(False)
             self._job.start()
+            self.timer.start()
 
         def prepare_request(self):
             try:
@@ -544,11 +556,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.invalidate()
                 self.status.setText("Authorization rejected. Prepare and confirm the current preview.")
 
-        def poll(self):
+        def check_selection(self):
             if not self.selection_is_current():
                 self._bound_selection = None
                 self.invalidate()
                 self.status.setText("Workbench selection changed. Explicitly select context and prepare again.")
+
+        def poll(self):
+            self.check_selection()
             if self._job is None:
                 return
             message = self._job.poll()

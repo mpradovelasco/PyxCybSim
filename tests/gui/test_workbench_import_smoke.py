@@ -157,6 +157,8 @@ def test_gui_shell_modules_import_without_constructing_qapplication() -> None:
         "gui.pyxcybsim_workbench.widgets.info_panel",
         "gui.pyxcybsim_workbench.widgets.llm_assist",
         "gui.pyxcybsim_workbench.widgets.llm_execution_worker",
+        "gui.pyxcybsim_workbench.widgets.assistant_dock",
+        "gui.pyxcybsim_workbench.widgets.safe_wheel",
         "gui.pyxcybsim_workbench.widgets.simulation_builder_widgets",
         "gui.pyxcybsim_workbench.widgets.source_editor",
         "gui.pyxcybsim_workbench.widgets.splash",

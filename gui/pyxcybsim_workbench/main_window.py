@@ -73,6 +73,15 @@ def create_main_window(
     from .widgets.project_tree import create_project_tree
 
     class WorkbenchMainWindow(QMainWindow):
+        def event(self, event):
+            from PySide6.QtCore import QEvent
+            if (event.type() == QEvent.Type.DynamicPropertyChange
+                    and bytes(event.propertyName()) in {b"selected_artifact_path", b"active_artifact_path"}):
+                panel = getattr(self, "_llm_assist_panel", None)
+                if panel is not None:
+                    panel.execution.check_selection()
+            return super().event(event)
+
         def closeEvent(self, event: Any) -> None:  # noqa: N802 - Qt API
             if not _confirm_close_all_documents(self):
                 event.ignore()
@@ -80,6 +89,9 @@ def create_main_window(
             if getattr(self, "_llm_assist_panel", None) is not None:
                 self._llm_assist_panel.shutdown()
             _save_window_layout(self)
+            # Save the user's visibility before hiding the independent window.
+            if getattr(self, "_assistant_dock", None) is not None:
+                self._assistant_dock.hide()
             super().closeEvent(event)
 
     resolved_project_root = Path(project_root or Path.cwd()).resolve()
@@ -159,21 +171,7 @@ def create_main_window(
     root_splitter.setStretchFactor(0, 0)
     root_splitter.setStretchFactor(1, 1)
     root_splitter.setStretchFactor(2, 0)
-    assistant_splitter = QSplitter(Qt.Orientation.Horizontal)
-    assistant_splitter.setObjectName("workbench_assistant_splitter")
-    assistant_splitter.setChildrenCollapsible(False)
-    assistant_splitter.addWidget(root_splitter)
-    assistant_host = QWidget()
-    assistant_host.setObjectName("workbench_assistant_host")
-    assistant_host.setMinimumWidth(360)
-    assistant_host_layout = QVBoxLayout(assistant_host)
-    assistant_host_layout.setContentsMargins(0, 0, 0, 0)
-    assistant_splitter.addWidget(assistant_host)
-    assistant_splitter.setStretchFactor(0, 1)
-    assistant_splitter.setStretchFactor(1, 0)
-    assistant_host.hide()
-    window._assistant_host = assistant_host
-    shell_layout.addWidget(assistant_splitter, 1)
+    shell_layout.addWidget(root_splitter, 1)
     window.setCentralWidget(shell)
 
     tools_dock = create_dock_widget(
@@ -202,7 +200,6 @@ def create_main_window(
     window.setProperty("active_workbench_mode", active_settings.mode.value)
 
     actions = install_default_actions(window)
-    _connect_llm_assistance(window, mode_selector, project_root)
     _connect_theme_actions(
         window=window,
         actions=actions,
@@ -220,6 +217,7 @@ def create_main_window(
         panel_visibility_controls,
         Qt.Corner.TopRightCorner,
     )
+    _connect_llm_assistance(window, mode_selector, project_root)
     _connect_mode_selector(
         window=window,
         selector=mode_selector,
@@ -262,15 +260,30 @@ def create_main_window(
 
 def _connect_llm_assistance(window: Any, mode_selector: Any, project_root) -> None:
     """Lazy explicit entry point; no CWD-derived LLM project or startup service."""
-    from PySide6.QtCore import Qt
-    from PySide6.QtGui import QAction, QKeySequence, QShortcut
-    from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSplitter
+    from PySide6.QtCore import QSize, Qt
+    from PySide6.QtGui import QKeySequence, QShortcut
+    from PySide6.QtWidgets import QToolButton
 
-    action = QAction("Assistant", window)
+    from .widgets.assistant_dock import create_assistant_dock
+
+    host = create_assistant_dock(window)
+    window._assistant_dock = window._assistant_host = host
+    action = host.toggleViewAction()
     action.setObjectName("action_llm_assist")
-    action.setCheckable(True)
-    window.menuBar().addAction(action)
-    host = window._assistant_host
+    action.setText("Assistant")
+    action.setShortcut(QKeySequence("Ctrl+Alt+A"))
+    action.setToolTip("Show or hide Assistant (Ctrl+Alt+A). Hiding cancels the active request.")
+    window.addAction(action)
+    host.addAction(action)  # The same shortcut also belongs to the floating window.
+    button = QToolButton()
+    button.setObjectName("quick_toggle_assistant")
+    button.setDefaultAction(action)
+    button.setAccessibleName("Assistant")
+    button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    button.setFixedSize(22, 18)
+    button.setIconSize(QSize(16, 16))
+    window._panel_visibility_controls.layout().addWidget(button)
+    _refresh_assistant_icon(window)
 
     def current_artifact():
         return window.property("selected_artifact_path") or window.property("active_artifact_path") or None
@@ -279,47 +292,42 @@ def _connect_llm_assistance(window: Any, mode_selector: Any, project_root) -> No
         panel = getattr(window, "_llm_assist_panel", None)
         if visible and panel is None:
             from .widgets.llm_assist import create_llm_assist_widget
-            header = QHBoxLayout()
-            header.addWidget(QLabel("PyxCybSim Assistant"), 1)
-            hide = QPushButton("Hide")
-            hide.setObjectName("llm_hide_panel")
-            hide.clicked.connect(lambda: action.setChecked(False))
-            header.addWidget(hide)
-            host.layout().addLayout(header)
             panel = create_llm_assist_widget(
                 project_root=None if project_root is None else Path(project_root).resolve(),
-                mode=mode_selector.currentText(), parent=host, current_artifact=current_artifact)
-            host.layout().addWidget(panel, 1)
+                mode=mode_selector.currentText(), parent=host, current_artifact=current_artifact,
+                cancel_on_hide=False)
+            host.setWidget(panel)
             mode_selector.currentTextChanged.connect(panel.set_mode)
             window._llm_assist_panel = panel
         if not visible and panel is not None:
             panel.shutdown()
         host.setVisible(visible)
-        if visible:
-            splitter = window.findChild(QSplitter, "workbench_assistant_splitter")
-            if splitter.sizes()[1] < 360:
-                splitter.setSizes([max(870, window.width() - 440), 440])
-        action.blockSignals(True)
-        action.setChecked(visible)
-        action.blockSignals(False)
+        if visible and not host.isFloating():
+            window.resizeDocks([host], [host.docked_width], Qt.Orientation.Horizontal)
 
     escape = QShortcut(QKeySequence("Escape"), host)
     escape.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-    escape.activated.connect(lambda: action.setChecked(False))
-    action.toggled.connect(show_assistance)
+    escape.activated.connect(lambda: show_assistance(False))
+    # triggered is user intent; toggled/visibilityChanged also occur during
+    # native dock transitions and must not cancel requests or grant consent.
+    action.triggered.connect(show_assistance)
     window._toggle_assistant = show_assistance
 
 
+def _refresh_assistant_icon(window):
+    from PySide6.QtWidgets import QToolButton
+
+    from .widgets.assistant_dock import assistant_icon
+
+    button = window.findChild(QToolButton, "quick_toggle_assistant")
+    if button is not None:
+        button.ensurePolished()
+        button.defaultAction().setIcon(assistant_icon(button))
+
+
 def _restore_assistant_layout(window):
-    """Only splitter geometry/visibility persists; no LLM settings or history."""
-    from PySide6.QtWidgets import QSplitter
-    settings = _layout_settings()
-    splitter = window.findChild(QSplitter, "workbench_assistant_splitter")
-    state = settings.value("main_window/workbench_assistant_splitter")
-    if state is not None:
-        splitter.restoreState(state)
-        _ensure_splitter_sane(splitter, [1000, 440])
-    window._toggle_assistant(settings.value("main_window/assistant_visible", False, type=bool))
+    from .widgets.assistant_dock import restore_assistant_layout
+    restore_assistant_layout(window, _layout_settings())
 
 
 def _create_tools_placeholder() -> Any:
@@ -364,6 +372,7 @@ def _apply_workbench_config(
     window.setProperty("workbench_config_path", str(config.config_path or ""))
     window.setProperty("workbench_config_loaded", config.loaded)
     _apply_feedback_config(window, config)
+    _refresh_assistant_icon(window)
     if actions is not None:
         _sync_theme_actions(actions, plan.name)
 
@@ -3155,7 +3164,6 @@ def _save_window_layout(window: Any) -> None:
     settings.setValue("main_window/layout_version", _LAYOUT_VERSION)
     settings.setValue("main_window/geometry", window.saveGeometry())
     for object_name in (
-        "workbench_assistant_splitter",
         "workbench_root_splitter",
         "center_workspace_splitter",
         "experiment_model_splitter",
@@ -3164,7 +3172,8 @@ def _save_window_layout(window: Any) -> None:
         splitter = window.findChild(QSplitter, object_name)
         if splitter is not None and hasattr(splitter, "saveState"):
             settings.setValue(f"main_window/{object_name}", splitter.saveState())
-    settings.setValue("main_window/assistant_visible", not window._assistant_host.isHidden())
+    from .widgets.assistant_dock import save_assistant_layout
+    save_assistant_layout(window, settings)
     tree = window.findChild(QTreeView, "project_tree")
     if tree is not None:
         settings.setValue("main_window/project_tree_header", tree.header().saveState())

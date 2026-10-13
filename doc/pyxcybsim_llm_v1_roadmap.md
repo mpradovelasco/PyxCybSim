@@ -7159,3 +7159,1119 @@ L7 — NOT READY / NOT AUTHORIZED
 LLM CODE-READINESS — NOT SATISFIED
 BOOK PHASE 10 — BLOCKED / NOT STARTED
 ```
+
+## 34. L6-UX corrective product campaign — 2026-10-12
+
+**Current UX1 decision (2026-10-13): PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED.**
+The final author acceptance record at the end of this section closes UX1,
+including UX1-R1 and the corrected floating-window z-order. Earlier failures,
+review/smoke-pending statements and measurements below remain historical evidence.
+The L6-UX campaign remains IN PROGRESS; overall LLM V1 product acceptance is NOT
+SATISFIED. UX2, UX3 and L7 remain NOT AUTHORIZED.
+
+This appended record governs the post-publication UX campaign; accepted L0–L6
+and corrective FAIL/R1 histories above remain unchanged. Author-reported manual
+smoke after L6 publication exercised real LOCAL/CLOUD/HYBRID routes, independent
+RAG stages, L5 workflows and L6 native integration with broadly satisfactory
+functionality and bounded findings. **Functional smoke: PASS WITH FINDINGS.**
+This is author-reported evidence, not a new automated qualification of specific
+provider/runtime/model identities. UX3 must reconcile that qualification ledger.
+
+**Product/UX acceptance: NOT ACCEPTED. L6-UX: REQUIRED BEFORE L7.** The author
+finds the frontend slow, hard to navigate and poorly organized for normal use.
+Technical L0–L6 approval is not acceptance of that frontend. The historical §32
+L7 prompt is additionally gated by completion and author acceptance of L6-UX.
+L7 remains NOT READY / NOT AUTHORIZED; LLM CODE-READINESS remains NOT SATISFIED;
+Book Phase 10 remains BLOCKED. Offscreen tests cannot close manual acceptance.
+
+### Authority, boundary and phase plan
+
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`; `MAX_PHASES_PER_RUN = 1`.
+The author authorizes campaign definition and UX1 only, without staging,
+commit or push. Sources of truth are this roadmap, the Qt source and existing
+shared AssistanceService/WorkflowService. Logs and benchmark observations are
+derived evidence under `notes/agent-runs/`; no generated module/projection edit.
+Primary layer: Workbench presentation/lifecycle, with deterministic tests.
+No scientific workflow prompt dominates this GUI-only change.
+
+All increments preserve exact preview identity, stale-input rejection, staged
+RAG consent, LOCAL/CLOUD/HYBRID egress policy, model/persona/prompt provenance,
+candidate/hash-bound validation, retained-source freshness, declared source
+ownership and Standard/Advanced boundaries. No second backend/client/cache/
+profile resolver/state store, implicit history context, automatic source write,
+tool/simulation execution, repository harvesting or hidden provider calls.
+Settings/logs must contain no secrets. Scientific semantics and external-runtime
+boundaries are unchanged. UX1 adds no dependencies, environment or packaging work.
+
+| Increment / dependency | Objective and editable scope | Validation and acceptance | Risks / exclusions |
+|---|---|---|---|
+| **L6-UX1**, authorized now; accepted L6 baseline | Blocking structural usability: panel-group Assistant icon, native right dock/float/redock, Assistant-only layout persistence/migration, reusable safe wheel controls, measured bounded performance improvements. Edit `gui/pyxcybsim_workbench/main_window.py`, `widgets/llm_assist.py`, narrowly scoped Qt helper(s), worker only if needed, focal `tests/gui/` and this roadmap. | Canonical offscreen GUI/fake-provider and affected shared LLM regressions, lifecycle/cancellation/late delivery/freshness/ownership, persistence and old-state migration, intentional vs accidental control input; reproducible before/after performance; Ruff and diff/lifecycle checks. All UX1 criteria required; otherwise PARTIAL/FAIL. Independent review pending, never author-approved by executor. | Native dock transitions must not cancel/grant consent or duplicate panel/backend. Preserve other splitter settings. Timing is platform-sensitive; offscreen measurements do not establish desktop usability. No UX2 redesign, UX3 repair or L7. |
+| **L6-UX2**, NOT AUTHORIZED; depends on reviewed UX1 and separate authorization | Chat-first Assistant; normal conversation separated from configuration; policy-bound profile/model/effort selection; persistent explicitly scoped conversation history; attachments/external files; reliable automatic prompt-family preparation with accessible manual/advanced alternatives; compact provider/activity/status; safe Markdown/math; one-action Send retaining underlying preview/authorization contracts; Advanced Review/Audit; context-budget and structured-output usability. Likely same widget/service/viewmodel and focused tests; shared code read-only unless a separately bounded contract extension is justified. | Canonical GUI/shared regression and adversarial rendering/privacy/history/consent tests; explicit interaction review and author-led usability evidence. Read current source and UX1 evidence before selecting exact new paths. | Automatic UI preparation is distinct from automatic provider execution. No silent cloud egress, implicit repository harvesting/source mutation, history submission or weakened authorization. No UX3/L7 by continuation. |
+| **L6-UX3**, NOT AUTHORIZED; depends on reviewed UX2 and separate authorization | Integration/final acceptance: reproduce reported `%%pyxllm` failure through real IPython/Jupyter parser path; diagnose real-provider workflows including `phi4-mini` structured JSON limits; explicit compatibility/dependency audit of historical Jupyter AI beta before any decision; update tests/docs/guidance; final regression and renewed author-led usability acceptance; reconcile real-provider qualification. Candidate paths: `core/llm/ipython.py`, native/workflow diagnostics tests, canonical user guidance and this roadmap, after reproduction. | Actual parser execution beyond synthetic tests; scoped fake and separately authorized real-provider evidence, runtime/model identities; manual acceptance recorded independently; dependency decisions explicit. | No inferred paid API permission, dependency change or beta qualification. Preserve L7 **PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED** and **D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED** gates; no L7 execution. |
+
+Read-only context for UX1: `core/llm/{assistance,workflows,client,contracts,state}.py`,
+Workbench assistance service/viewmodel, settings/docking/layout/theme/source
+ownership helpers, existing GUI and shared LLM tests, licensing/distribution
+policy, canonical wrappers and accepted roadmap records. No shared API changes
+are planned. New Qt helpers remain lazily imported with the optional GUI runtime.
+
+Separate **Workbench UX backlog**, owned by a future Workbench shell/editor
+campaign and its maintainer, requiring separate author prioritization: global
+panel state/geometry outside Assistant; command/panel-button styling; Light/Dark
+variants and mockups; notebook width, cell insertion and editing UX. These are
+not delegated to the LLM backend or included in UX1.
+
+### UX1 implementation handoff (authorized by the present task only)
+
+Read AGENTS.md, canonical instructions/operational guide, documentation lifecycle,
+licensing/distribution policy and `.github/prompts/{action-plan-roadmap,
+action-execute-roadmap-phases,module-create-python,module-extend-python}.prompt.md`.
+Verify fetch, refs, working/index state and om_env import origin. Preserve user
+files. Implement only §34 UX1: replace the Assistant-only outer splitter with a
+native right-side QDockWidget owning one persistent panel; one icon toggle after
+existing panel controls, accessible keyboard action; distinguish explicit hiding
+and cancellation from dock transitions. Use existing QSettings with an
+Assistant-only versioned namespace and bounded legacy splitter-width migration.
+Measure hidden/idle/cards/active and available dock/float cases before optimizing;
+prefer active-job polling and event-driven selection invalidation. Preserve
+bounded source freshness and worker teardown. Add reusable safe-wheel controls
+and focal tests proving intentional interactions still work. Do not implement
+UX2/UX3/L7, change dependencies, stage, commit or push. Record exact commands,
+logs, measurements, limits and proposed UX2 continuation here, then STOP.
+
+Validation uses `conda run --no-capture-output -n om_env python
+tools/agent/run_tests.py --scope sandbox --paths <verified focal paths>
+--timeout 1800`; affected shared LLM tests use the same wrapper. Static checks
+use `tools/agent/run_monitored.py` for Ruff; run `check_notes_lifecycle.py` and
+`git diff --check`. Concrete paths/results follow in the implementation record.
+
+### UX1 implementation record — 2026-10-12
+
+**L6-UX1 — IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING.** This
+statement covers the bounded technical criteria and measurements below, not
+author approval, overall desktop responsiveness or manual product acceptance.
+This is the historical implementation submission: subsequent independent review
+failed it for the MAJOR geometry defect and two MINOR presentation findings.
+The corrective submission and current review status are recorded below.
+
+Initial repository: `main`; HEAD and fetched `origin/main` both
+`74ce238ad42e187af86afe2754576cf708b5bb00`, matching the expected baseline.
+`git fetch origin` exited 0; final `git ls-remote origin refs/heads/main` also
+returned that SHA. Tracked tree and index were initially clean. Existing
+untracked `artifacts/Doc1.txt` and `artifacts/Doc2.txt` were preserved, not read
+as substitute source bundles. No reset/clean/stash/rebase/merge/discard occurred.
+Python 3.12.13 resolves through `C:/DesarrolloyDatos/Areas/Working/Python/om_env/`
+and both `core` and the Workbench main window resolve to this checkout;
+PySide6 is 6.11.2. No editable-install correction was needed.
+
+#### Architecture, ownership and interaction
+
+- `QDockWidget` owns exactly one lazily created AssistancePanel and its existing
+  WorkbenchAssistance/AssistanceService. Qt handles floating/redocking without
+  manual reparenting or rebuilding. Only the redundant Assistant outer splitter
+  is removed; the original three-pane root and inner splitter indexes/settings
+  remain unchanged. The dock is restricted to the right area, so its persisted
+  layout needs no global `QMainWindow.saveState` or other-panel restoration.
+- The native `toggleViewAction` is the single visibility authority, exposed by
+  one speech-bubble icon after the existing three panel controls. The icon is
+  drawn using Qt and the palette, with no font, package or resource dependency.
+  Accessible name: Assistant; tooltip explains hide/cancel; `Ctrl+Alt+A` toggles;
+  the button is keyboard focusable. There is no menu-like Assistant entry.
+- Drag/title-bar float, double-click redock, or the dock's **Dock / Undock
+  Assistant** context action changes presentation only. Prepared identity,
+  current consent, job, backend and visible session data survive. Opening,
+  restoring, floating, redocking and passive selections call no provider.
+- Icon hide, Escape within Assistant and title-bar close explicitly cancel and
+  invalidate preview/egress consent, retaining cards and input text. New session
+  additionally clears cards. Main-window close cancels after the existing dirty
+  document confirmation. Standalone panels keep their prior hide-cancels default;
+  the dock-owned panel opts out of transient `hideEvent` cancellation. Native
+  presentation changes/minimization are not user cancellation or consent.
+- The unchanged one-shot worker owns a shared cancellation token and a queue,
+  never Qt widgets. The 20 ms result timer runs only for the current job and
+  stops on completion/cancel/invalidation. Destruction cancels/detaches the job;
+  uncooperative late work cannot update a dead/replaced panel. Provider deadlines
+  and cancellation responsiveness are unchanged. Main-window dynamic-property
+  events invalidate changed selected/active artifacts immediately while idle;
+  active polling and Send retain defensive selection checks.
+- Closed form combos ignore wheel events even when focused, allowing Qt to
+  scroll the enclosing form. Open popup wheel handling remains native. Spinboxes
+  also pass wheel scrolling through; typing, arrows and deliberate selection
+  remain supported. One reusable opt-in Qt helper supplies the controls.
+- Collapsed card sections retain plain immutable text until first expansion,
+  then retain that editor on subsequent collapse/expand. Content remains plain
+  text, never executable HTML. The 60-card cap and all source/candidate evidence
+  remain. Freshness is still checked on delivery/show and every 5 seconds while
+  visible, independently of execution polling, at most 60 snapshots and at most
+  original source length + 1 characters per read. CREATE inspects existence
+  only. These are count/size bounds, not a wall-time guarantee for slow storage;
+  no directory scan or unbounded file read was introduced. Network-filesystem
+  latency remains an unmeasured desktop risk, not a proven bottleneck or repair.
+
+Assistant layout keys under existing `QSettings("PyxCybSim", "PyxCybSim
+Workbench")`: `main_window/assistant_v1/{version,visible,floating,docked_width,
+floating_geometry}`. Version is `1`. Last floating geometry survives a docked
+restart, including hidden state; native restoreGeometry supplies screen handling.
+Defaults are hidden, 440 px dock width (360 px minimum) and 480 x 720 floating.
+Restored widths are bounded to a usable portion of the window. Without v1 state,
+the old `assistant_visible` and `workbench_assistant_splitter` values are read;
+a temporary empty splitter decodes its width. Legacy values remain untouched
+for rollback, with no duplicate Assistant tree; subsequent saves use v1 only.
+Other layout version, geometry, splitter and document-session keys are preserved.
+There is no transcript, provider setting, payload, credential or new LLM state
+store in these keys. This is a bounded layout migration, not global persistence.
+
+#### Inspection and exact changed files
+
+Inspected relevant sections on disk, not a whole-repository audit: AGENTS and
+canonical instructions; operational, lifecycle and licensing/distribution guides;
+four handoff prompts named above; roadmap L4–L6 accepted/corrective histories,
+manual gate and L7 qualification/distribution requirements; `pyproject.toml`;
+canonical `tools/agent/{run_tests,run_monitored}.py`; shared
+`core/llm/{assistance,workflows,client,state}.py` boundaries; Workbench
+`settings.py`, `docking.py`, `services/{llm_assist_service,workbench_config_service,
+theme_service}.py`, `viewmodels/llm_assist.py`,
+`widgets/llm_execution_worker.py`, main-window panel/layout/selection/close paths,
+Assistant card/worker/freshness paths and relevant GUI/shared test inventory.
+
+| Modified/new file | Purpose |
+|---|---|
+| `gui/pyxcybsim_workbench/main_window.py` | One icon/action, native dock integration, event-driven selection invalidation, isolated persistence wiring |
+| `gui/pyxcybsim_workbench/widgets/llm_assist.py` | Presentation-aware hide policy, safe controls, active-job timer, lazy card editors |
+| `gui/pyxcybsim_workbench/widgets/assistant_dock.py` (new) | Native dock lifecycle/size restoration, bounded legacy migration, Qt-drawn icon |
+| `gui/pyxcybsim_workbench/widgets/safe_wheel.py` (new) | Reusable opt-in combo/spinbox policy, Qt remains optional at module import |
+| `tests/gui/test_workbench_llm_ux1.py` (new) | 17 focal cases: placement, accessibility, migration/restart, one instance, active transitions, late work, consent, wheel/popup/keyboard, retained freshness, lazy text |
+| `tests/gui/test_workbench_llm_ux1_performance.py` (new) | Reproducible bounded synthetic timing/instrumentation workload |
+| `tests/gui/test_workbench_llm_workflows.py` | Existing acceptance tests follow native dock state and deliberately expand lazy details before inspecting them |
+| `tests/gui/test_workbench_import_smoke.py` | New helper modules added to optional-GUI import coverage |
+| `doc/pyxcybsim_llm_v1_roadmap.md` | Appended campaign, evidence and non-authorized continuation |
+
+No shared service/worker/scientific/DSL/generated/notebook/prompt projection,
+dependency, environment, packaging, installer or book source changed. A–E impact:
+project-owned Qt source only; accepted Qt/stdlib suffice, with no new external
+service/runtime/model qualification. Future D1/D2 compatibility is architectural;
+actual artifact acceptance still belongs to L7.
+
+#### Performance evidence and limits
+
+Windows 11 build 26300, Python 3.12.13, PySide6 6.11.2, `om_env`, Qt offscreen,
+isolated temporary project/settings and fake backend. Identical workload before
+and after: 1 second idle observation, then 80 alternating main-window
+move/resize operations with event drains; 60 cards x 8 sections x 8,050 characters.
+Floating cases resize both windows, so their costs are not directly comparable
+to the single-window docked cost. Active work waits on a controlled thread event;
+it measures dispatch/layout overhead, not real-provider throughput.
+
+Baseline log: `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_204203.log`.
+Final isolated log: `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_205027.log`.
+Both are under `notes/agent-runs/2026-10-12/`, child exit 0 / one test passed.
+The baseline was measured before production edits. The final isolated replay
+avoids concurrent shared-regression load; the broader suite's timings are not
+used as the final comparison.
+
+| Case | Idle execution ticks/s before → after | Resize median ms before → after | Resize p95 ms before → after |
+|---|---|---|---|
+| Hidden (panel already instantiated) | 50 → 0 | 5.70 → 5.29 | 6.51 → 5.83 |
+| Visible, empty, idle | 49 → 0 | 6.99 → 7.27 | 7.97 → 7.71 |
+| Visible, 60 cards | 49 → 0 | 8.42 → 8.49 | 8.87 → 9.38 |
+| Active, 60 cards | 50 → 51 | 8.38 → 8.54 | 8.88 → 9.18 |
+| Floating, 60 cards | unavailable → 0 | unavailable → 12.99 | unavailable → 13.59 |
+| Floating, active | unavailable → 49 | unavailable → 13.17 | unavailable → 14.30 |
+
+Card construction plus event drain: **399.96 → 182.37 ms**. Editors:
+**489 → 69**; QWidget descendants: **3,674 → 1,634**. The intermediate isolated
+run measured 311.51 ms card creation, showing timing variability; editor/timer
+counts are deterministic improvements. Idle process CPU samples were 0 or
+15.62 ms per second (Windows process-time resolution), insufficient for a
+precise CPU-saving claim. No provider deadline or cancellation delay was relaxed.
+
+**Unresolved:** no convincing docked movement/resize speedup is demonstrated;
+card-heavy p95 rose 0.51 ms in the final comparison. This is explicitly retained,
+not described as resolution of the author's overall responsiveness complaint.
+Nested forms, visible text layout, real compositor/DPI and slow-storage freshness
+costs need desktop profiling if the symptom remains. Synthetic cards do not
+measure the five-second file-freshness workload; its existing bounded behavior
+and correctness were replayed separately by R1 regressions. No speculative
+global layout rewrite or provider-policy change was made to improve timings.
+An actual offscreen Workbench raster was saved and inspected at
+`notes/agent-runs/2026-10-12/ux1_assistant_offscreen.png`; controls and dock are
+present, but this is not human usability acceptance.
+
+#### Exact saved-file validation
+
+All logs below are retained operational evidence in `notes/agent-runs/2026-10-12/`.
+Child/wrapper exit code is authoritative (Conda/PowerShell sometimes returns 0
+for the shell despite a reported child failure). No paid cloud API, model
+download/install, real-provider qualification or external scientific runtime ran.
+
+Preflight commands (exit 0 each, terminal evidence):
+
+```powershell
+git fetch origin
+git branch --show-current
+git rev-parse HEAD
+git rev-parse origin/main
+git remote -v
+git diff --stat
+git diff --cached --stat
+git status --porcelain=v1 --untracked-files=all
+conda run --no-capture-output -n om_env python -c "import sys, core, gui.pyxcybsim_workbench.main_window as m, PySide6; print(sys.executable); print(core.__file__); print(m.__file__); print(PySide6.__version__)"
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+```
+
+Final regression commands (exit 0 each):
+
+```powershell
+$env:PYXCYBSIM_L5_SCREENSHOT = Join-Path (Get-Location) 'notes/agent-runs/2026-10-12/ux1_assistant_offscreen.png'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux1_performance.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_settings.py --timeout 300 -- -- -k 'not notebook_session_survives_document_presentation_mode_switch'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_workflows.py tests/test_llm_assistance.py tests/test_llm_contracts.py tests/test_llm_client.py tests/test_llm_cache.py tests/test_llm_context.py tests/test_llm_rag.py tests/test_llm_ipython.py tests/test_llm_profiles.py tests/test_llm_prompts.py tests/test_llm_providers.py tests/test_llm_legacy.py --basetemp .pytest_tmp_ux1_shared --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1_performance.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_ruff_final --hard-timeout 120 -- python -m ruff check gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/llm_assist.py gui/pyxcybsim_workbench/widgets/assistant_dock.py gui/pyxcybsim_workbench/widgets/safe_wheel.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux1_performance.py tests/gui/test_workbench_import_smoke.py
+```
+
+| Final check | Result / exit | Log |
+|---|---|---|
+| GUI/ownership/layout/worker/freshness regression | 207 passed, 1 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_tests_gui_test_workbench_llm_ux1_performance.py_tests_gui_t_204928.log` |
+| Shared L0–L6 fake/static/native regression | 647 passed / 0 | `pytest_sandbox_tests_test_llm_workflows.py_tests_test_llm_assistance.py_tests_test_llm_contracts.py_tests_test_204928.log` |
+| Isolated final performance | 1 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_205027.log` |
+| Ruff, eight Python files | PASS / 0 | `ux1_ruff_final_204928.log` |
+
+Evidence-classification correction after independent review: the explicitly deselected test is
+`tests/gui/test_workbench_import_smoke.py::test_notebook_session_survives_document_presentation_mode_switch`,
+which asserts `kernel_session is None` and does **not** launch a live kernel.
+The included `test_notebook_run_cell_control_requires_advanced_mode` executes
+code through a real Jupyter kernel, checks stdout/execution counts and saves the
+temporary notebook. Thus the historical 207-test GUI run is mixed **offscreen
+Qt / fake-provider / real-kernel** evidence, not exclusively fake/static.
+Its command, counts and logs above are retained unchanged. Other existing import-smoke
+tests emit the previously recorded `source_editor.py` destroyed-QObject callbacks
+and IPKernelApp shutdown warning; suite exit is 0, not a clean-log claim. No
+source-editor repair is included. No tests skipped due to missing Qt/runtime.
+The real `%%pyxllm` parser-path investigation is deferred to UX3; passing existing
+native tests here does not close that reported finding. Full sandbox, real
+desktop usability, saved notebook execution, D1/D2 and packaged Help were not run.
+
+Earlier validation is retained, with exact commands formed by prefix
+`conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox`:
+
+| Arguments after that prefix | Child result / exit | Log |
+|---|---|---|
+| `--paths tests/gui/test_workbench_llm_ux1_performance.py --timeout 180` | Baseline: 1 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_204203.log` |
+| `--paths tests/gui/test_workbench_llm_ux1_performance.py tests/gui/test_workbench_llm_execution.py --timeout 180` | 52 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_tests_gui_test_workbench_llm_execution.py_204358.log` |
+| `--paths tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_workflows.py --maxfail 5 --timeout 240` | 3 failed, 42 passed / 1 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_tests_gui_test_workbench_llm_workflows.py_204602.log` |
+| `--paths tests/gui/test_workbench_llm_ux1.py --maxfail 3 --timeout 180` | 1 failed, 14 passed / 1 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_204654.log` |
+| `--paths tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux1_performance.py --timeout 180` | 16 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_tests_gui_test_workbench_llm_ux1_performance.py_204733.log` |
+| `--paths tests/gui/test_workbench_llm_ux1.py --timeout 180` | 17 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_204842.log` |
+
+Failure classification: new test-fixture/Qt interaction assumptions, corrected
+without weakening the behavior. Escape requires the tested window active after
+floating transitions; wait for tree refresh before installing a synthetic
+selection; reopened offscreen popups may replace their QWindow; wheel-scrolling
+assertions require an overflowing popup instead of a four-item list. Final tests
+prove actual parent scrolling, popup scrolling, mouse selection and keyboard
+editing. Initial Ruff used the final command without `test_workbench_import_smoke.py`
+and label `ux1_ruff`: exit 1, `ux1_ruff_204706.log`, one SIM105 style finding in the
+new migration helper; replaced try/except/pass with `contextlib.suppress`.
+There were no permission, missing-environment or scientific failures.
+
+#### Closure and deferred acceptance
+
+Durable decisions/evidence are merged here; raw logs/raster remain ignored under
+`notes/agent-runs/`. No separate canonical handoff document was introduced.
+BOOK_CANDIDATE: the future accepted Assistant workflow belongs to the PyxCybSim
+LLM chapter only after code-readiness and separate Book Phase 10 authorization.
+No book edit is authorized. Exact lifecycle/diff/index closure is recorded below.
+
+Closure commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_notes_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+git diff --check
+git diff --cached --exit-code
+git rev-parse HEAD main origin/main
+git ls-remote origin refs/heads/main
+git status --porcelain=v1 --untracked-files=all
+```
+
+Lifecycle PASS / child exit 0, `ux1_notes_lifecycle_205428.log`; Git checks exit
+0 (console evidence), index empty, all three refs unchanged at the verified
+baseline. Nine task files remain unstaged (five tracked modifications and four
+new files), alongside the two preserved unrelated artifacts. No commit/push.
+Cross-monitor/DPI restoration and native desktop drag/compositor behavior remain
+manual checks; no installed D1/D2 compatibility claim is inferred from offscreen.
+
+```text
+L0–L6 — PASS / COMPLETE / AUTHOR APPROVED
+L6-UX CAMPAIGN — DEFINED / AUTHOR REVIEW PENDING
+L6-UX1 — IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING
+L6-UX2 — NOT AUTHORIZED
+L6-UX3 — NOT AUTHORIZED
+MANUAL GUI PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+Execution stops at UX1. The proposed UX2 prompt below requires separate author
+authorization and is not executed by this closeout.
+
+### L6-UX1-R1 corrective submission — 2026-10-12
+
+**L6-UX1-R1 — IMPLEMENTED AND VALIDATED / INDEPENDENT RE-REVIEW PENDING.**
+Only the three author-supplied confirmed independent findings are corrected.
+The original UX1 submission failed independent review; neither this submission
+nor the previous offscreen evidence constitutes author acceptance. Independent
+re-review is required before subsequent author-led manual desktop acceptance.
+
+| Independent finding | Minimal corrective implementation |
+|---|---|
+| UX1-R1, MAJOR: persisted floating geometry `"garbage"` raises `TypeError` during startup | One `restore_floating_geometry()` method serves startup and subsequent undocking. Only nonempty `QByteArray`/`bytes`/`bytearray` data reaches Qt, normalized to `QByteArray`. Check Qt's boolean result; catch binding `TypeError`, `ValueError`, `RuntimeError`. On failure clear only the in-memory optional geometry, resize toward 480 × 720 within available screen dimensions and center the Assistant. Qt minimum sizes still apply. Valid geometry retains normal restoration. No settings deletion/reset; normal close saves actual Assistant geometry, preserving unrelated keys. |
+| UX1-R2, MINOR: 22 × 18 button inherits generic padding incompatible with its 16 × 16 icon | Add `quick_toggle_assistant` to the existing compact panel-button selector in both QSS themes (`padding: 0`), with explicit 16 × 16 icon size. No global stylesheet redesign. |
+| UX1-R3, MINOR: black raster icon does not follow Dark theme | Draw from the polished Assistant button's `ButtonText` palette rather than the main window's palette. Refresh the same action's icon at initial button creation and in the existing `_apply_workbench_config` theme path. No independent theme state/subsystem, new asset, font or dependency. |
+
+Task classification: corrective implementation, GUI/Qt presentation and
+Assistant-only persistence; canonical evidence authority remains this roadmap.
+Instructions inspected: `AGENTS.md`, `.github/copilot-instructions.md`,
+`doc/guia_operativa_agentes_pyxcybsim.md`, documentation lifecycle guidance and
+the applicable module/roadmap execution prompts. Relevant source inspected:
+Assistant dock, main-window layout/theme/control integration, Light/Dark QSS,
+theme service/palette conventions, Assistant execution/card lifecycle and
+existing UX1, execution, workflow, theme and import-smoke tests. The live-kernel
+observation was verified against the actual notebook run-cell test above.
+
+Initial state: existing local UX1 working tree on `main`, HEAD and `origin/main`
+at `74ce238ad42e187af86afe2754576cf708b5bb00`, empty index. Five tracked paths
+were modified (roadmap, main window, `llm_assist.py`, import-smoke and workflow
+tests); six paths were untracked (both protected artifacts, dock/safe-wheel
+helpers, UX1 functional/performance tests). No reset/clean/stash or publication.
+The current local working tree, including those changes, was the implementation
+source. Python 3.12.13 in `om_env`, PySide6 6.11.2; `core` and GUI imports resolve
+to this checkout. No editable install or dependency change was needed.
+
+Exactly six paths changed in this corrective run:
+
+- `gui/pyxcybsim_workbench/widgets/assistant_dock.py`
+- `gui/pyxcybsim_workbench/main_window.py`
+- `gui/pyxcybsim_workbench/resources/styles/light.qss`
+- `gui/pyxcybsim_workbench/resources/styles/dark.qss`
+- `tests/gui/test_workbench_llm_ux1.py`
+- `doc/pyxcybsim_llm_v1_roadmap.md` (section 34 only).
+
+Twenty added parametrized regression cases cover malformed setting types, empty
+and invalid bytes, startup versus later undocking, rejected/exceptional Qt
+restoration, valid byte geometry across redocking, unrelated-setting retention,
+and Light → Dark → Light icon pixels/palette and compact spacing. They assert
+visible floating fallback intersects the screen, preserve action identity,
+shortcut/tooltip/accessibility/checked state and single panel/backend identity,
+and observe no provider calls during these passive operations. Existing tests
+replay cancellation/late results/destruction, active docking transitions,
+safe-wheel intent, retained-source freshness, source ownership, authorization
+and CREATE/REFINE candidate reviewability.
+
+The dock still owns the same lazily created Assistant. Native presentation
+signals only restore dimensions; explicit hide/close cancellation semantics are
+unchanged. Theme updates mutate only the existing action's icon. No scientific,
+declarative, transport, packaging or generated-source changes. SHA-256 comparison
+against the initial snapshot confirms unchanged `llm_assist.py`, `safe_wheel.py`,
+workflow/import-smoke tests, performance test and `artifacts/Doc1.txt`/`Doc2.txt`.
+The active-job-only timer, deferred card construction and bounded freshness
+paths were not edited and their behavioral regressions pass. Geometry recovery
+and icon refresh occur on presentation/theme events, not idle polling or paint/
+resize loops. The historical benchmark values above are preserved, not claimed
+as newly measured; no complete benchmark rerun was justified by these changes.
+
+#### Corrective validation evidence
+
+Logs are in `notes/agent-runs/2026-10-12/`. Reported child/wrapper exits below
+take precedence over PowerShell's sometimes-zero outer process result.
+Final tests are **offscreen Qt / fake-provider / static shared LLM** evidence;
+no live Jupyter kernel, real provider, paid API or external scientific runtime
+was executed in this corrective run. Real desktop usability is still untested.
+
+Exact final commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_r1_environment --hard-timeout 120 -- python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_theme_service.py --basetemp .pytest_tmp_ux1_r1_gui --timeout 240
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --basetemp .pytest_tmp_ux1_r1_smoke --timeout 180 -- -- -k 'main_window_uses_stable_splitter_layout_and_floating_tools or main_window_startup_runs_no_external_runtime_probe or notebook_session_survives_document_presentation_mode_switch'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_assistance.py tests/test_llm_workflows.py --basetemp .pytest_tmp_ux1_r1_shared --timeout 240
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_r1_ruff --hard-timeout 120 -- python -m ruff check gui/pyxcybsim_workbench/main_window.py gui/pyxcybsim_workbench/widgets/assistant_dock.py tests/gui/test_workbench_llm_ux1.py
+```
+
+| Final check | Result / child exit | Log |
+|---|---|---|
+| Environment/import-origin | PASS / 0 | `ux1_r1_environment_214948.log` |
+| Focal GUI/LLM/theme regressions (37 UX1 cases included) | 199 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_tests_gui_test_workbench_llm_workflows.py_tests_gui_test_wo_214835.log` |
+| Selected startup/presentation smoke | 3 passed, 29 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_214846.log` |
+| Shared AssistanceService/WorkflowService regressions | 177 passed / 0 | `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_workflows.py_214811.log` |
+| Ruff, three changed Python files | PASS / 0 | `ux1_r1_ruff_214811.log` |
+
+Final total: 379 passed, zero failed or skipped; 29 import-smoke tests intentionally
+deselected, including the real-kernel run-cell test. The three-test smoke log
+retains an existing `source_editor.py` destroyed-`QPlainTextEdit` callback after
+passing tests (exit 0); this is not a clean-log claim or a corrective fix for
+that separate historical defect. No full suite, notebook execution, UX3 parser
+investigation, desktop/DPI/multiple-monitor, D1/D2 or packaged Help validation.
+
+Development evidence is also retained. For the table below, prefix each argument
+list with `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox`:
+
+| Arguments | Result / child exit | Log |
+|---|---|---|
+| `--paths tests/gui/test_workbench_llm_ux1.py --maxfail 0 --timeout 180 -- -- -k r1_` | Pre-fix: 19 failed, 1 passed, 17 deselected / 1 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_214313.log` |
+| `--paths tests/gui/test_workbench_llm_ux1.py --maxfail 3 --timeout 180` | 3 failed / 1 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_214610.log` |
+| Same preceding arguments | 36 passed, 1 failed / 1 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_214626.log` |
+| `--paths tests/gui/test_workbench_llm_ux1.py --timeout 180 -- -- -k r1_compact` | 1 failed, 36 deselected / 1 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_214658.log` |
+| Same preceding arguments | 1 failed, 36 deselected / 1 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_214717.log` |
+| Same preceding arguments | 1 passed, 36 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_214736.log` |
+
+Failure classifications: pre-fix production restoration/presentation defects,
+plus initial test assumptions about a 420 px height below the Assistant minimum
+and fully opaque antialiased pixels; corrected fixture height to 700 and checked
+the visible raster footprint with premultiplied-pixel rounding tolerance. The
+first implementation run exposed a misplaced `QSize` import (production
+NameError), fixed within the correct function. Later icon-only failures were
+test assumptions: rounding tolerance and Windows native size hints. Final
+assertions compare actual compact style sizing to neighboring panel controls,
+check the available content rectangle and explicit icon size, and compare theme
+pixels to the button foreground rather than assuming platform size hints fit
+the fixed height. These are not scientific/environment/permission failures.
+
+One attempted GUI invocation failed in wrapper path validation before tests
+(exit 1, no wrapper log): it used the seven focal GUI paths from the final
+command plus `tests/gui/test_workbench_import_smoke.py::` node identifiers for
+`test_main_window_uses_stable_splitter_layout_and_floating_tools`,
+`test_main_window_startup_runs_no_external_runtime_probe` and
+`test_notebook_session_survives_document_presentation_mode_switch`, with
+`--basetemp .pytest_tmp_ux1_r1_gui --timeout 240`. `--paths` accepts filesystem
+paths only. It was replaced with the two exact final commands above; no project
+code was changed to accommodate the wrapper.
+
+#### Corrective closure and remaining gates
+
+Cross-monitor/DPI restoration and small-screen native minimum-size behavior,
+actual rendered icon appearance and overall manual desktop usability remain
+acceptance checks. The separate source-editor destruction callback is retained
+as a known limitation. No optimization was reversed; no fresh desktop
+performance or author-acceptance claim is made. Earlier L0–L6 acceptance and all
+recorded benchmark/history evidence remain unchanged.
+
+Final Git state differs from the initial inventory only by the two additional
+tracked QSS modifications: seven tracked modified paths and the same six
+untracked paths. The index is empty; all changes remain unstaged. HEAD/main/
+origin/main remain at the baseline. Both protected artifacts are unchanged.
+No stage, commit, push, reset or clean. Closure checks and logs follow below.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_r1_notes_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+git diff --check
+git diff --cached --exit-code
+git rev-parse HEAD main origin/main
+git status --porcelain=v1 --untracked-files=all
+```
+
+Lifecycle PASS / exit 0, `ux1_r1_notes_lifecycle_215153.log`. Git checks exit 0
+(console evidence); diff check reports only the existing roadmap CRLF-to-LF
+normalization notice, not a whitespace error. Initial inventory/content hashes
+are retained in ignored `ux1_r1_initial_state.json`; protected/untouched paths
+were compared at closure with `Get-FileHash` (all match). No test failure remains
+in the final focal commands; intermediate failures above are preserved.
+
+```text
+L0–L6 — PASS / COMPLETE / AUTHOR APPROVED
+L6-UX CAMPAIGN — DEFINED / AUTHOR REVIEW PENDING
+L6-UX1 original submission — INDEPENDENT REVIEW FAILED
+L6-UX1-R1 — IMPLEMENTED AND VALIDATED / INDEPENDENT RE-REVIEW PENDING
+L6-UX2 — NOT AUTHORIZED / NOT EXECUTED
+L6-UX3 — NOT AUTHORIZED / NOT EXECUTED
+MANUAL GUI PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED / NOT EXECUTED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+STOP after this corrective submission. The saved UX2 continuation prompt below
+remains NOT AUTHORIZED and was not executed.
+
+### UX1 author acceptance and floating-window follow-up — 2026-10-13
+
+**L6-UX1 — PASS WITH FINDINGS / AUTHOR ACCEPTED.** The author confirms completed
+implementation, independent technical review, corrective re-review and manual
+Windows desktop smoke. Assistant functionality, docking/undocking, configuration
+persistence and Light/Dark presentation are satisfactory. Desktop performance
+and responsiveness are sufficiently fluid. This author-reported manual evidence
+closes UX1 acceptance; previous independent technical evidence, original review
+findings, corrections and measured performance limits remain unchanged above.
+It does not imply whole-campaign acceptance or authorize UX2, UX3, L7 or Book
+Phase 10. LLM CODE-READINESS remains NOT SATISFIED.
+
+One non-blocking Assistant improvement is authorized in this follow-up:
+ordinary floating-window z-order, allowing either Assistant or Workbench to
+come forward when clicked. Its implementation and native Windows verification
+are separate from the accepted UX1 baseline. Scope: existing dock/window
+integration, focused tests and this section only; no second panel/backend,
+source mutation, dependency or scientific change. Stop after this follow-up.
+
+#### Floating-window diagnosis and bounded implementation
+
+Inspected the current local dock, main-window close/action/layout integration,
+Assistant hide/worker lifecycle, UX1 tests, workflow/execution/theme/ownership
+tests and canonical wrappers. No additional GUI-specific AGENTS file was found.
+Python 3.12.13 / PySide6 6.11.2 in `om_env` imports both `core` and the GUI from
+this checkout. Repository instructions, operational/lifecycle guidance and the
+applicable licensing and module/roadmap execution instructions were read.
+
+Qt 6.11.2 creates a floating dock as `Qt.Tool` and retains its QWidget parent.
+Changing to `Qt.Window` alone still leaves a parented top-level window with a
+transient owner. On Windows, an owned HWND must remain above its owner; this
+does not require `WindowStaysOnTopHint`. Qt's Windows platform maps
+`QWindow.transientParent()` to the native owner. The diagnosis follows the
+[Qt dock source](https://github.com/qt/qtbase/blob/v6.11.2/src/widgets/widgets/qdockwidget.cpp),
+[Qt Windows source](https://github.com/qt/qtbase/blob/v6.11.2/src/plugins/platforms/windows/qwindowswindow.cpp),
+[QWindow API](https://doc.qt.io/qt-6/qwindow.html#transientParent-prop) and
+[Microsoft owned-window rules](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#owned-windows).
+These are source/API evidence, not a new desktop stacking measurement.
+
+`AssistantDock.configure_floating_window()` selects `Qt.Window`, removes the
+topmost hint and clears only `windowHandle().transientParent()` using Qt's
+public API. The Workbench remains the QWidget/QObject parent; the existing dock,
+panel and backend are retained. No widget-tree reparenting, Win32 handle patch,
+focus-stealing timer or forced foreground loop is introduced. A reentrancy guard
+preserves geometry/visibility and suspends layout capture during flag changes.
+Configuration runs on `topLevelChanged` and `showEvent`: Qt may reapply Tool
+flags after a docking drag even when floating state does not change. Redocking
+continues through Qt's normal dock layout.
+
+The existing QAction is associated with both windows so `Ctrl+Alt+A` remains
+available while the independent Assistant has focus; there is no second action
+or state authority. After accepted Workbench close, existing shutdown and
+settings save happen first, then the dock is hidden explicitly so no independent
+window survives. The saved visible/floating state remains the user's pre-close
+state. Dirty-document cancellation still precedes these operations. Independent
+window minimization/task switching may differ from the previous tool palette;
+the native checks below cover that deliberate presentation change.
+
+Only four existing working-tree paths changed in this follow-up:
+
+- `gui/pyxcybsim_workbench/widgets/assistant_dock.py`
+- `gui/pyxcybsim_workbench/main_window.py`
+- `tests/gui/test_workbench_llm_ux1.py`
+- `doc/pyxcybsim_llm_v1_roadmap.md` (section 34 only).
+
+No shared service, StateStore/profile, worker, source-editor, dependency,
+scientific or packaging implementation changed. Conditional polling, deferred
+cards, safe-wheel controls and bounded retained-source checks are preserved.
+The accepted responsiveness report and earlier benchmark remain the performance
+evidence; no new speedup or benchmark result is claimed for this event-only change.
+
+#### Follow-up validation and exclusions
+
+One new offscreen regression covers window type, absence of topmost/transient
+ownership, unchanged QObject parent/panel/backend, typing and the shortcut in
+both windows, repeated docking, hide/reopen, Qt-style flag reapplication, zero
+passive provider calls and no floating window surviving Workbench close.
+Existing restart tests additionally check the independent-window contract for
+visible and hidden restored floating docks. The focal suite replays active
+requests, cancellation/late delivery/destruction, geometry corruption handling,
+Light/Dark behavior, freshness, ownership and CREATE/REFINE reviewability.
+
+Exact commands, from the repository root:
+
+```powershell
+conda run --no-capture-output -n om_env python -c "import sys, core, gui.pyxcybsim_workbench.main_window as m, PySide6; print(sys.executable); print(core.__file__); print(m.__file__); print(PySide6.__version__)"
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py --timeout 180 -- -- -k floating_window_ownership
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py --maxfail 3 --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_theme_service.py --basetemp .pytest_tmp_ux1_float --timeout 240
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --basetemp .pytest_tmp_ux1_float_smoke --timeout 180 -- -- -k 'main_window_uses_stable_splitter_layout_and_floating_tools or main_window_startup_runs_no_external_runtime_probe'
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_float_ruff --hard-timeout 120 -- python -m ruff check gui/pyxcybsim_workbench/widgets/assistant_dock.py gui/pyxcybsim_workbench/main_window.py tests/gui/test_workbench_llm_ux1.py
+```
+
+All named logs below are under `notes/agent-runs/2026-10-13/`.
+Child/wrapper exit codes are authoritative despite PowerShell sometimes returning
+zero around a failed Conda command.
+
+| Check | Result / child exit | Log |
+|---|---|---|
+| Interpreter/import origin | PASS / 0 | Console evidence |
+| New test before implementation | 1 failed, 37 deselected / 1; expected `Tool` versus requested `Window` | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_092650.log` |
+| New test after implementation, initial fixture | 1 failed, 37 deselected / 1; cursor began before the draft, not at its end | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_092730.log` |
+| UX1 after explicit Ctrl+End in typing fixture | 38 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_092755.log` |
+| Final GUI/Assistant/lifecycle regression | 200 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_tests_gui_test_workbench_llm_execution.py_tests_gui_test_wo_093007.log` |
+| Selected Workbench startup/layout | 2 passed, 30 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_093136.log` |
+| Ruff, three changed Python files | PASS / 0 | `ux1_float_ruff_093007.log` |
+
+Final focal validation: **202 passed, zero failures/skips, 30 intentionally
+deselected**. The two earlier failures are respectively the expected baseline
+behavior and a test cursor-position assumption, not environment/scientific
+failures. Evidence is offscreen Qt, fake providers and static inspection. No
+live Jupyter kernel, real provider, external scientific runtime, full suite,
+native Windows z-order automation, packaging or new performance benchmark ran.
+The existing real-kernel classification correction above remains intact.
+
+#### Native Windows confirmation required for this improvement
+
+The floating-window follow-up is **IMPLEMENTED / OFFSCREEN VALIDATED / NATIVE
+WINDOWS AUTHOR CONFIRMATION PENDING**, independently of UX1's accepted status.
+Offscreen flags and transient-parent assertions cannot prove actual HWND
+stacking, foreground activation, taskbar behavior or native frame dragging.
+Before accepting this specific behavior, the author must confirm:
+
+1. With overlapping windows, clicking Assistant brings it forward; clicking
+   Workbench lets Workbench obscure it; clicking the exposed Assistant brings
+   it forward again, with normal focus and typing.
+2. Native drag/title-bar and context-action undock/redock remain reliable;
+   `Ctrl+Alt+A` and Escape still work after repeated transitions.
+3. Hide/reopen, restart geometry (including native frame/DPI), floating state,
+   taskbar/Alt+Tab and minimize/restore behave acceptably for an independent
+   window; no orphan Assistant remains after closing Workbench.
+
+#### WB-QT-TEARDOWN-01 — separate historical Workbench backlog
+
+- Component: `gui/pyxcybsim_workbench/widgets/source_editor.py`.
+- Symptom: a teardown callback accesses an editor after its underlying QObject
+  has been destroyed, raising `RuntimeError` (deleted `QPlainTextEdit`).
+- Evidence: the author/reviewer reports that the diagnostic predates UX1 and
+  was reproduced during independent review. It also appears in retained UX1
+  and corrective smoke logs, including
+  `notes/agent-runs/2026-10-12/pytest_sandbox_tests_gui_test_workbench_import_smoke.py_214846.log`.
+- Classification: historical pre-existing defect; no demonstrated causal
+  relationship with UX1; not a blocker for UX1 acceptance.
+- Ownership: Workbench source-editor/Qt lifecycle maintainer, in a separately
+  authorized investigation. Reproduce callback/signal lifetime ordering and
+  add a focused teardown regression before choosing a repair.
+- Status: OPEN / SEPARATE SCOPE REQUIRED. `source_editor.py` is read-only during
+  this follow-up. This backlog item is not part of UX2/UX3 implementation.
+
+#### Follow-up repository closure
+
+Initial and final state: `main`, HEAD/main/origin/main all
+`74ce238ad42e187af86afe2754576cf708b5bb00`; empty index; seven tracked modified
+paths and six untracked paths. The inventory is identical before/after:
+
+```text
+ M doc/pyxcybsim_llm_v1_roadmap.md
+ M gui/pyxcybsim_workbench/main_window.py
+ M gui/pyxcybsim_workbench/resources/styles/dark.qss
+ M gui/pyxcybsim_workbench/resources/styles/light.qss
+ M gui/pyxcybsim_workbench/widgets/llm_assist.py
+ M tests/gui/test_workbench_import_smoke.py
+ M tests/gui/test_workbench_llm_workflows.py
+?? artifacts/Doc1.txt
+?? artifacts/Doc2.txt
+?? gui/pyxcybsim_workbench/widgets/assistant_dock.py
+?? gui/pyxcybsim_workbench/widgets/safe_wheel.py
+?? tests/gui/test_workbench_llm_ux1.py
+?? tests/gui/test_workbench_llm_ux1_performance.py
+```
+
+SHA-256 comparison confirms that only the four follow-up paths listed above
+changed during this run. `source_editor.py`, both protected artifacts and all
+other pre-existing work are unchanged. Initial/final inventories and comparison
+are retained as operational evidence in
+`notes/agent-runs/2026-10-13/ux1_float_{initial,final}_state.json`.
+
+Closure commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_float_notes_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+git diff --check
+git diff --cached --exit-code
+git rev-parse HEAD main origin/main
+git status --porcelain=v1 --untracked-files=all
+```
+
+Lifecycle PASS / exit 0, `ux1_float_notes_lifecycle_093407.log` in the same log
+directory. Git checks exit 0 (console evidence); the roadmap's existing
+CRLF-to-LF notice is not a whitespace failure. No stage, commit, push, reset or
+clean occurred. Durable decisions/evidence are recorded here; raw logs remain
+operational evidence. No book edit or new execution authority was introduced.
+
+```text
+L6-UX1 — PASS WITH FINDINGS / AUTHOR ACCEPTED
+FLOATING-WINDOW FOLLOW-UP — IMPLEMENTED / OFFSCREEN VALIDATED / NATIVE WINDOWS AUTHOR CONFIRMATION PENDING
+WB-QT-TEARDOWN-01 — OPEN / HISTORICAL / NON-BLOCKING / SEPARATE SCOPE REQUIRED
+L6-UX2 — NOT AUTHORIZED / NOT EXECUTED
+L6-UX3 — NOT AUTHORIZED / NOT EXECUTED
+L7 — NOT READY / NOT AUTHORIZED / NOT EXECUTED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+STOP after this follow-up. The saved UX2 continuation remains NOT AUTHORIZED;
+any further phase needs separate explicit author authorization.
+
+### Floating z-order native failure and corrective investigation — 2026-10-13
+
+The author reports that the preceding floating-window correction **FAILED native
+Windows manual acceptance**: clicking Workbench still leaves the overlapping
+Assistant above it. The previous offscreen PASS and implementation record remain
+historical evidence, not proof of native success. **L6-UX1 — PASS WITH FINDINGS /
+AUTHOR ACCEPTED** is preserved; this non-blocking follow-up has its own acceptance.
+Classification: native-window debugging, bounded GUI implementation and roadmap
+evidence. No UX2, UX3 or L7 work is authorized or executed.
+
+#### Phase A: native reproduction and established cause
+
+Used the current local working tree on `main`, HEAD/main/origin/main
+`74ce238ad42e187af86afe2754576cf708b5bb00`, empty index; preserved the seven
+tracked modifications and six untracked files inventoried in the preceding
+closure. Read current instructions, operational/lifecycle guidance, this campaign,
+the dock and main-window integration, Assistant execution/lifecycle/persistence
+tests and canonical wrappers. No generated, scientific or service layer changes.
+
+Added `tools/agent/diagnose_assistant_windows.py`, run through `run_monitored.py`.
+It opens the actual Workbench with an isolated temporary project, QSettings and
+StateStore; its provider factory raises if called. It records imported source
+paths/SHA-256, Python executable, Qt version, QWidget parents, floating state,
+Qt/QWindow flags, transient parent, existing HWND, `GW_OWNER`, native styles,
+foreground HWND and relative front-to-back order. Observation uses
+`internalWinId()`, never the handle-creating `winId()`. Event snapshots include
+show/hide, WinIdChange, parent changes and activation/deactivation. The native
+activation stimulus is `SetForegroundWindow`, confined to this diagnostic;
+there are no native owner/style/z-order setters. Settings and providers remain
+isolated and the diagnostic closes its own windows.
+
+Environment: native Windows platform plugin, `om_env`, Python 3.12.13, PySide6
+6.11.2. The running process imports `main_window.py` and `assistant_dock.py` from
+this checkout, including the expected pre-correction helper hash
+`9656e775f8af337b28a81886f4d32c6fb47c25e62f594ef27a8edc4ec65f2b5e`.
+The initial helper snapshot and inventory are retained under the canonical log
+directory as `ux1_zorder_before_assistant_dock.py` and
+`ux1_zorder_initial_state.json`.
+
+Native observations before modifying production code:
+
+| Transition / probe | Observed result |
+|---|---|
+| Construction / first docked show | Initially neither HWND exists; showing Workbench creates its HWND, without forcing a dock HWND |
+| First detach / floating show | Qt initially constructs an owned Tool window (`exstyle=0x180`), then the existing helper changes it to `Qt.Window` (`flags=0x3001`, `exstyle=0x100`) |
+| Synchronous return / event-loop processing | Qt transient parent is `None`, but floating HWND 12519644 still has native owner 12061700 (Workbench); `WS_EX_TOPMOST=false` |
+| Activate Workbench / Assistant / Workbench | All activation requests succeed and `GetForegroundWindow` changes correctly; Assistant nevertheless stays first in native z-order |
+| Redock / second detach | Dock native handle is removed/re-established; the next floating HWND 12585180 reproduces the same stale owner and stacking failure |
+| Reset transient parent to Workbench then `None`, after events | Qt properties change but `GW_OWNER` remains Workbench; delayed/repeated setter alone does not repair it |
+| Clear transient parent while hidden, then show (diagnostic probe) | Native owner becomes 0; activating Workbench puts Workbench ahead of Assistant on both cycles |
+
+Root cause: the previous helper called `setVisible(visible)` **before** clearing
+the transient parent. Qt 6.11.2's `QWindow::setTransientParent` updates Qt state
+and emits a signal; the Windows plugin synchronizes the HWND owner in its show
+path. Clearing the property after mapping leaves a stale native owner. This
+explains why the prior final-state offscreen assertions passed. The trace does
+not show Qt changing the property back after the clear: the mismatch is already
+present on synchronous return and persists through events. Handle re-creation
+on later docking cycles repeats the faulty ordering. This is consistent with
+[QWindow source](https://github.com/qt/qtbase/blob/v6.11.2/src/gui/kernel/qwindow.cpp),
+[Windows show/owner source](https://github.com/qt/qtbase/blob/v6.11.2/src/plugins/platforms/windows/qwindowswindow.cpp)
+and the [native owned-window rule](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#owned-windows).
+The measured cause is native ownership, not `WS_EX_TOPMOST` or an import-origin
+problem.
+
+#### Phases B/C: retain QDockWidget; correct presentation ordering
+
+Selected **Option A** based on the successful pre-show Qt probe. Option B's
+independent host would add panel-transfer, geometry and lifecycle machinery
+without necessity: the existing dock demonstrably supports an unowned native
+window. No second widget tree/backend or native production API is introduced.
+
+The production correction only changes `AssistantDock.configure_floating_window`:
+remember whether flags changed, let Qt apply `Qt.Window` and preserve geometry,
+clear the transient parent, **then** restore visibility. Existing show-event and
+top-level-change hooks, reentrancy/restoration guards, QObject parent, dock
+layout, panel/backend and shutdown semantics remain intact. There is no new
+timer, focus callback, raise/lower loop or extra production hide/show cycle.
+
+Changed during this corrective task:
+
+- `gui/pyxcybsim_workbench/widgets/assistant_dock.py`: pre-show ordering and rationale.
+- `tests/gui/test_workbench_llm_ux1.py`: two parameterized first-show regressions
+  (initially visible/hidden), observing `QWindow.visibleChanged` at presentation,
+  through repeated undock/redock; hidden preparation stays hidden.
+- `tools/agent/diagnose_assistant_windows.py`: native reproducer/checker, with
+  optional visible/hidden floating-state restoration at startup.
+- `doc/pyxcybsim_llm_v1_roadmap.md`: this section only.
+
+`main_window.py`, StateStore/profiles, shared LLM services, worker/authorization
+paths, styles, `source_editor.py` and all other pre-existing modifications are
+unchanged in this corrective run. Existing tests preserve running jobs across
+transitions, cancellation/late results/destruction, keyboard access, valid and
+corrupt geometry handling, persistence/migration, themes, retained-card freshness
+and CREATE/REFINE reviewability. Conditional polling, deferred card construction
+and safe-wheel behavior are unchanged; no benchmark rerun or new performance
+claim is warranted for this ordering-only correction.
+
+#### Corrective validation ledger
+
+All logs below are under `notes/agent-runs/2026-10-13/`. Commands run from the
+repository root. Wrapper/child exit is authoritative (PowerShell can report 0
+around failed Conda commands). Native diagnostic commands, in execution order:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_native_before --hard-timeout 90 -- python tools/agent/diagnose_assistant_windows.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_qt_reset_probe --hard-timeout 90 -- python tools/agent/diagnose_assistant_windows.py --probe-reset
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_qt_reshow_probe --hard-timeout 90 -- python tools/agent/diagnose_assistant_windows.py --probe-reshow
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_native_reordered --hard-timeout 90 -- python tools/agent/diagnose_assistant_windows.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_native_check --hard-timeout 90 -- python tools/agent/diagnose_assistant_windows.py --check
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_native_restore_visible --hard-timeout 90 -- python tools/agent/diagnose_assistant_windows.py --check --start-floating visible
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_native_restore_hidden --hard-timeout 90 -- python tools/agent/diagnose_assistant_windows.py --check --start-floating hidden
+```
+
+| Native run | Result / child exit | Log |
+|---|---|---|
+| Original correction | Functional failure reproduced / diagnostic completed 0 (observational, no native acceptance assertion) | `ux1_zorder_native_before_095836.log` |
+| Reset after showing | Failure persists / diagnostic completed 0 | `ux1_zorder_qt_reset_probe_095916.log` |
+| Pre-show Qt probe | Owner 0; Workbench can lead z-order / 0 | `ux1_zorder_qt_reshow_probe_100336.log` |
+| Reordered production helper | Owner 0; activation/order alternate / 0 | `ux1_zorder_native_reordered_100434.log` |
+| Final native assertions | PASS / 0 | `ux1_zorder_native_check_100942.log` |
+| Restored floating visible | PASS / 0 | `ux1_zorder_native_restore_visible_101047.log` |
+| Restored floating hidden then opened | PASS / 0 | `ux1_zorder_native_restore_hidden_101120.log` |
+
+The three final native checks enforce owner 0, no topmost style, successful
+foreground activation **and actual relative native z-order**, repeated
+detach/redock, hide/show, Qt Tool-flag reapplication, one panel, zero provider
+calls and no visible floating window after Workbench closes. Example final run:
+main HWND 7343876, floating HWND 32834794; activating main yields `[main,
+assistant]`, activating Assistant yields `[assistant, main]`. Later HWND
+20252942 has the same independent behavior after redocking. Startup restoration
+uses temporary settings; saved geometry round trips are separately tested
+offscreen. Native checks are programmatic activation evidence, not mouse-click,
+native-drag, screen/DPI or author usability acceptance.
+
+Other exact validation commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_environment --hard-timeout 90 -- python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py --basetemp .pytest_tmp_zorder_show --timeout 120 -- -- -k unowned_at_first_native_show
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py --basetemp .pytest_tmp_zorder_negative --maxfail 0 --timeout 120 -- -- -k unowned_at_first_native_show
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_settings.py --basetemp .pytest_tmp_zorder_gui --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --basetemp .pytest_tmp_zorder_startup --timeout 120 -- -- -k 'main_window_uses_stable_splitter_layout_and_floating_tools or main_window_startup_runs_no_external_runtime_probe'
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_ruff --hard-timeout 90 -- python -m ruff check gui/pyxcybsim_workbench/widgets/assistant_dock.py tests/gui/test_workbench_llm_ux1.py tools/agent/diagnose_assistant_windows.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_ruff_final --hard-timeout 90 -- python -m ruff check gui/pyxcybsim_workbench/widgets/assistant_dock.py tests/gui/test_workbench_llm_ux1.py tools/agent/diagnose_assistant_windows.py
+```
+
+| Check | Result / child exit | Log |
+|---|---|---|
+| Environment/imports | PASS / 0 | `ux1_zorder_environment_100609.log`; running GUI source identities also in each native log |
+| New regressions, correction present | 2 passed, 38 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_100653.log` |
+| Negative control: temporarily replay only the old ordering | 1 failed, 1 passed, 38 deselected / 1 (expected regression detected); correction reapplied immediately | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_100729.log` |
+| Final focal GUI/Assistant/lifecycle/persistence | 198 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_tests_gui_test_workbench_llm_execution.py_tests_gui_test_wo_100857.log` |
+| Startup/layout | 2 passed, 30 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_101058.log` |
+| Initial Ruff | 2 import-order findings in new diagnostic / 1, corrected locally | `ux1_zorder_ruff_100857.log` |
+| Final Ruff | PASS / 0 | `ux1_zorder_ruff_final_101131.log` |
+
+An initial invocation of the new-test command with only `-- -k` instead of
+`-- -- -k` was consumed by Conda and stopped in wrapper argparse (exit 2; console
+only, no tests/log created). Classification: command invocation, not production.
+The negative-control failure is the confirmed presentation regression; the two
+Ruff findings are static import ordering in the new tooling. Final focal total:
+**200 passed, zero failures/skips, 30 intentionally deselected**. Evidence is
+offscreen Qt/fake providers, static checks and the distinct native Windows
+diagnostic. No live Jupyter kernel, real provider, scientific external runtime,
+full suite, dependency install, packaging or benchmark execution occurred. The
+earlier real-kernel evidence classification remains unchanged.
+
+#### Native acceptance and repository closure
+
+**NATIVE WINDOWS Z-ORDER ACCEPTANCE — PENDING AUTHOR SMOKE.** The corrected
+native diagnostic no longer reproduces the failure, but actual mouse activation
+and desktop docking still require the author to verify this source revision:
+
+1. Fully restart Workbench from this checkout/`om_env`. Show Assistant and detach
+   it, leaving the two windows overlapping with an exposed clickable area of each.
+2. Click Assistant and type; click Workbench's exposed area and confirm it covers
+   the overlapping Assistant; click the exposed Assistant again and confirm the
+   reverse order and keyboard focus. Repeat in both Light and Dark themes.
+3. Redock and detach using both the context action and native title-bar/drag
+   interaction. Repeat the overlap/click test; exercise `Ctrl+Alt+A` and Escape,
+   hide/reopen and normal typing without a provider request.
+4. Move/resize, close/restart with Assistant floating visible and then floating
+   hidden; confirm geometry/state, task switching/minimize/restore and DPI/multi-
+   monitor behavior as applicable. Close Workbench with Assistant floating and
+   confirm no orphan window remains. Cancel a dirty-document close if applicable
+   and confirm both presentations stay usable.
+
+Remaining limits: native activation tests require an interactive Windows session
+and may be denied foreground access by the OS; they do not synthesize physical
+clicks. Offscreen lifecycle/worker tests cannot establish desktop usability.
+Re-run the native diagnostic after a Qt/platform change. `WB-QT-TEARDOWN-01`
+remains **OPEN / DEFERRED / HISTORICAL / NON-BLOCKING / SEPARATE SCOPE REQUIRED**;
+`source_editor.py` was not modified.
+
+Initial Git inventory is the preceding follow-up's seven tracked modifications
+and six untracked files. Final inventory preserves all of them and adds only
+`?? tools/agent/diagnose_assistant_windows.py`; branch/HEAD remain unchanged and
+the index is empty. SHA-256 verification and final inventory are retained in
+`ux1_zorder_final_state.json`; only the three pre-existing paths listed above
+(helper, test, roadmap) change, alongside the new diagnostic. Doc1/Doc2 and all
+other pre-existing work remain intact. No stage, commit, push, reset or clean.
+Raw logs/snapshots remain operational evidence; this roadmap carries the durable
+decision and pending acceptance. No further phase is started.
+
+Closure commands (all exit 0):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_notes_lifecycle --hard-timeout 90 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux1_zorder_diff_check --hard-timeout 90 -- git diff --check
+git diff --check
+git diff --cached --exit-code
+git rev-parse --abbrev-ref HEAD
+git rev-parse HEAD main origin/main
+git status --porcelain=v1 --untracked-files=all
+```
+
+Lifecycle log: `ux1_zorder_notes_lifecycle_101658.log`; whitespace log:
+`ux1_zorder_diff_check_101657.log`. Final Git checks also have console evidence;
+the roadmap's existing CRLF-to-LF notice is not a whitespace failure.
+
+```text
+L6-UX1 — PASS WITH FINDINGS / AUTHOR ACCEPTED
+PREVIOUS FLOATING Z-ORDER CORRECTION — FAILED NATIVE AUTHOR SMOKE
+FLOATING Z-ORDER CORRECTION — IMPLEMENTED / OFFSCREEN AND NATIVE DIAGNOSTIC VALIDATED
+NATIVE WINDOWS Z-ORDER ACCEPTANCE — PENDING AUTHOR SMOKE
+WB-QT-TEARDOWN-01 — OPEN / DEFERRED
+L6-UX2 / L6-UX3 — NOT AUTHORIZED / NOT EXECUTED
+L7 — NOT READY / NOT AUTHORIZED / NOT EXECUTED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+STOP after this corrective task; author smoke does not automatically authorize
+another phase.
+
+### Final UX1 author acceptance and closeout — 2026-10-13
+
+**AUTHOR ACCEPTANCE: PASS. L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR
+APPROVED.** On October 13, 2026, the author reports completion of the final
+native Windows desktop smoke after the floating Assistant z-order correction.
+The Assistant behaves satisfactorily both docked and floating. Clicking
+Workbench can bring it in front of the overlapping Assistant, and clicking
+Assistant brings it back to the foreground. Overall Workbench/Assistant
+interaction is sufficiently responsive, and the previously accepted UX1
+functionality remains satisfactory. The author formally accepts the final UX1
+implementation, including the floating-window correction and the previous
+UX1-R1 corrective increment, whose independent technical review is complete.
+
+This is author-reported native desktop acceptance, distinct from the retained
+automated evidence. It closes the pending UX1/z-order author acceptance gates
+in the historical submissions above. The failed original independent review,
+corrective re-review evidence, failed first native z-order smoke, subsequent
+diagnosis/correction, validation commands/results/logs and benchmark limitations
+are preserved without rewriting their outcomes. Offscreen Qt, fake-provider,
+real-kernel and native programmatic-activation evidence retain their original
+classifications and limits; this closeout does not claim new test execution,
+benchmark measurements, provider qualification or packaged D1/D2 acceptance.
+
+`WB-QT-TEARDOWN-01 — OPEN / DEFERRED` remains the separate historical callback
+defect involving a destroyed editor QObject in
+`gui/pyxcybsim_workbench/widgets/source_editor.py`. It predates UX1, has no
+demonstrated causal relationship with UX1 and is not a blocker for this author
+acceptance. Its existing backlog evidence and separately scoped ownership remain
+unchanged; no source-editor repair is authorized by this closeout.
+
+UX1 acceptance is limited to this increment. It does not constitute acceptance
+of the overall LLM V1 product or completion of the L6-UX campaign. The existing
+UX2/UX3 scope, real-provider evidence reconciliation, L7 packaged Help and D1/D2
+distribution acceptance gates, code-readiness and Book Phase 10 gates remain.
+
+```text
+L0–L6 — COMPLETE / AUTHOR APPROVED
+
+L6-UX CAMPAIGN — IN PROGRESS
+
+L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED
+L6-UX1-R1 — COMPLETE / TECHNICALLY REVIEWED
+L6-UX1 FLOATING Z-ORDER — PASS / AUTHOR ACCEPTED
+L6-UX1 WINDOWS MANUAL SMOKE — PASS
+
+WB-QT-TEARDOWN-01 — OPEN / DEFERRED
+
+L6-UX2 — NOT AUTHORIZED / NOT STARTED
+L6-UX3 — NOT AUTHORIZED / NOT STARTED
+
+LLM V1 OVERALL PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+This task is documentation-only: section 34 is the sole editable artifact.
+Implementation, tests, benchmarks, dependencies, scientific functionality and
+the protected `artifacts/Doc1.txt` and `artifacts/Doc2.txt` are preserved. No
+stage, commit or push. The next planned increment is **L6-UX2**, still **NOT
+AUTHORIZED / NOT STARTED**; the saved continuation prompt is not authorization.
+STOP after recording this acceptance; any next phase requires explicit author
+authorization.
+
+## 35. Proposed UX2 continuation prompt — NOT AUTHORIZED
+
+This is saved continuation material, not permission to execute it. UX1 requires
+independent review; the campaign requires author review. Separate explicit author
+authorization is required before UX2, regardless of the technical test results.
+
+```text
+# PyxCybSim — L6-UX2 only, after separate author authorization
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Do not execute this saved prompt without explicit author authorization of UX2.
+Read AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+doc/pyxcybsim_licensing_and_distribution.md, and the current
+doc/pyxcybsim_llm_v1_roadmap.md, including accepted L0–L6 corrective histories,
+§34 campaign/UX1 evidence and all subsequent independent review/author decisions.
+Read .github/prompts/action-execute-roadmap-phases.prompt.md,
+.github/prompts/module-create-python.prompt.md and
+.github/prompts/module-extend-python.prompt.md. Classify as GUI implementation;
+verify fetch, branch/HEAD/origin/main, working tree/index and om_env import origin.
+Preserve local work. Do not reset/clean/stash/rebase/merge, commit or push.
+Report divergence from the recorded baseline; use current authoritative sources.
+
+First inspect actual current main_window.py, widgets/llm_assist.py,
+widgets/assistant_dock.py, widgets/safe_wheel.py, widgets/llm_execution_worker.py,
+services/llm_assist_service.py and viewmodels/llm_assist.py under
+gui/pyxcybsim_workbench, plus their focal GUI tests. Read shared
+core/llm/{assistance,workflows,contracts,state,profiles,prompts,context,rag,client}.py
+and existing shared tests as authority. Keep shared contracts read-only unless
+a demonstrated UX2 requirement needs an explicitly bounded compatible extension.
+Editable scope: those verified presentation/adapter files, narrow new GUI units,
+relevant tests and this roadmap. No generated projections, scientific code,
+notebooks, dependency/environment/packaging files or global Workbench redesign.
+
+Implement §34 UX2 only: chat-first normal conversation separated from settings;
+policy-bound profile/model/effort choices; explicitly scoped persistent history
+with understandable retention/deletion and no implicit history submission;
+explicit attachments/external files; reliable family preparation with accessible
+manual/advanced fallback; compact provider/activity/status; safe Markdown and
+math rendering; normal one-action Send while retaining immutable exact-preview,
+stale-input rejection and authorization contracts; Advanced Review/Audit;
+understandable budget and structured-output diagnostics. Design scope/storage,
+rendering and consent behavior before editing. No new dependency without a
+separate bounded dependency decision; use existing safe infrastructure first.
+
+Automatic UI preparation is not automatic provider execution. Opening, editing,
+selection and restoration grant no consent and contact no provider. A deliberate
+Send may prepare the exact current request but must visibly disclose scope and
+destinations and obtain required consent before provider execution. Remote RAG
+document embedding, query embedding and generation keep independent boundaries.
+No silent cloud egress, repository harvesting, automatic tool/simulation/source
+mutation, second backend/client/cache/profile resolver/state store, hidden
+history context or credential persistence. Preserve UX1 docking/geometry,
+single-instance lifecycle, safe wheels, cancellation, lazy retained evidence,
+freshness, Standard/Advanced and declared-source ownership policies.
+
+Use fake providers only. Run canonical tools/agent/run_tests.py in om_env,
+starting with tests/gui/test_workbench_llm_ux1.py and the verified new UX2 paths,
+then test_workbench_llm_workflows.py, test_workbench_llm_execution.py,
+test_workbench_llm_prompt_assembly.py, source/ownership/import/layout paths,
+and affected shared tests/test_llm_*.py paths explicitly enumerated after inspection.
+Retain UX1 performance workload and compare on equivalent conditions. Use
+run_monitored.py for Ruff, check_notes_lifecycle.py and git diff --check.
+Record commands, child exits, logs, skipped checks and failure classifications.
+Offscreen tests never establish author manual GUI acceptance.
+
+Do not implement UX3: real %%pyxllm parser repair, provider qualification,
+phi4-mini real diagnostics and the Jupyter AI dependency audit belong there.
+Do not implement L7, packaged Help, D1/D2 acceptance or Book Phase 10.
+Close UX2 as IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING only if all
+required evidence passes; otherwise PARTIAL/FAIL with exact corrective work.
+Update this canonical roadmap and save a proposed UX3 prompt marked NOT
+AUTHORIZED. Leave changes unstaged, without commit/push, and STOP after UX2.
+```

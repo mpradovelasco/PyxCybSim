@@ -66,6 +66,7 @@ def test_r1_completed_refine_card_marks_changed_source(qt, tmp_path):
     preview(qt, ui)
     send(qt, ui)
     card = ui._session_cards[-1]
+    _expand_sections(card)
     original = [x.toPlainText() for x in card.findChildren(type(ui.result))]
     assert any("+x = 2" in text for text in original)
     inputs.target_path.write_text("x = 99\n", encoding="utf-8")
@@ -113,6 +114,7 @@ def test_u2_u3_u4_u6_u7_u8_u9_repeated_session_and_no_hidden_history(qt, tmp_pat
     ui.question.setPlainText(inputs.question)
     prepared = preview(qt, ui)
     assert not calls
+    _expand_sections(ui.session)
     texts = [x.toPlainText() for x in ui.session.findChildren(type(ui.preview))]
     assert any("Profile:" in text and "Remote egress:" in text for text in texts)
     assert any(prepared.preview.serialized_messages in text for text in texts)
@@ -221,16 +223,16 @@ def test_u1_u5_persistent_workspace_artifact_selection_and_layout(qt, tmp_path, 
     window.setProperty("selected_artifact_path", str(adapter.project / "other.py"))
     ui.poll()
     assert ui.prepared is None and not calls
-    outer = window.findChild(QSplitter, "workbench_assistant_splitter")
-    outer.setSizes([900, 420])
+    from PySide6.QtCore import Qt
+    window.resizeDocks([window._assistant_dock], [420], Qt.Orientation.Horizontal)
     action.trigger()
     assert window._assistant_host.isHidden() and window._llm_assist_panel is panel
     action.trigger()
     assert window._llm_assist_panel is panel
     window.close()
     settings = _layout_settings()
-    assert settings.value("main_window/assistant_visible", type=bool)
-    assert settings.value("main_window/workbench_assistant_splitter") is not None
+    assert settings.value("main_window/assistant_v1/visible", type=bool)
+    assert settings.value("main_window/assistant_v1/docked_width") is not None
     other = create_main_window(project_root=adapter.project)
     other.show()
     assert other._llm_assist_panel.isVisible() and not other._llm_assist_panel.execution._session_cards
@@ -359,8 +361,8 @@ def test_generated_notebook_cannot_claim_user_ownership(tmp_path):
 
 def test_offscreen_visual_evidence(qt, tmp_path, monkeypatch):
     """Optional saved raster of an actual constructed UI; never manual acceptance."""
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import QSplitter
 
     from gui.pyxcybsim_workbench.main_window import create_main_window
     adapter, inputs, calls = workflow_setup(tmp_path)
@@ -369,14 +371,14 @@ def test_offscreen_visual_evidence(qt, tmp_path, monkeypatch):
     window = create_main_window(project_root=adapter.project)
     window.resize(1440, 900)
     window.show()
-    window.findChild(QAction, "action_llm_assist").setChecked(True)
+    window.findChild(QAction, "action_llm_assist").trigger()
     ui = window._llm_assist_panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("refine")
     ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
     ui.question.setPlainText("Explain the proposed change and provide a reviewable candidate.")
-    window.findChild(QSplitter, "workbench_assistant_splitter").setSizes([940, 480])
+    window.resizeDocks([window._assistant_dock], [480], Qt.Orientation.Horizontal)
     preview(qt, ui)
     send(qt, ui)
     qt.processEvents()
@@ -387,6 +389,13 @@ def test_offscreen_visual_evidence(qt, tmp_path, monkeypatch):
         assert path.is_absolute() and path.parent.is_dir()
         assert window.grab().save(str(path))
     window.close()
+
+
+def _expand_sections(widget):
+    from PySide6.QtWidgets import QToolButton
+    for toggle in widget.findChildren(QToolButton):
+        if toggle.isCheckable():
+            toggle.setChecked(True)
 
 
 def _r1_complete(qt, ui, inputs):

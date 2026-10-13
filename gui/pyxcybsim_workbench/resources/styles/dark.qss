@@ -366,7 +366,8 @@ QPushButton {
 
 QToolButton#quick_toggle_project_tree,
 QToolButton#quick_toggle_lower_panel,
-QToolButton#quick_toggle_monitor {
+QToolButton#quick_toggle_monitor,
+QToolButton#quick_toggle_assistant {
     background: ${toolbar_background};
     color: ${text_color};
     border: 1px solid ${border};

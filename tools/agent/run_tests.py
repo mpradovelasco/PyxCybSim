@@ -3,7 +3,9 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import tempfile
 import tomllib
+from datetime import datetime
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -95,15 +97,32 @@ def _run_preflight(repo_root: Path, targets: list[str]) -> int:
     return int(proc.returncode)
 
 
+def _allocate_basetemp(repo_root: Path) -> str:
+    """Atomically reserve a per-run directory using the canonical local-date convention."""
+    base = repo_root / "notes" / "agent-runs" / datetime.now().strftime("%Y-%m-%d") / "pytest-temp"
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        return str(Path(tempfile.mkdtemp(prefix="pytest-", dir=base)).resolve())
+    except OSError as exc:
+        raise AgentToolError(f"Could not allocate pytest basetemp under {base}: {exc}") from exc
+
+
 def build_pytest_command(args: argparse.Namespace, repo_root: Path) -> tuple[list[str], str]:
     marker = args.marker or SCOPE_MARKERS[args.scope]
     paths = _validate_paths(args.paths, repo_root) if args.paths else []
     extra = parse_extra_args(args.pytest_args)
+    basetemp = args.basetemp
+    if basetemp is None and not any(
+        arg == "--basetemp" or arg.startswith("--basetemp=") for arg in extra
+    ):
+        basetemp = _allocate_basetemp(repo_root)
 
     cmd = [sys.executable, "-m", "pytest"]
     cmd.extend(paths)
     cmd.extend(["-m", marker])
-    cmd.extend(["-vv", "--tb", args.tb, f"--maxfail={args.maxfail}", "--basetemp", args.basetemp])
+    cmd.extend(["-vv", "--tb", args.tb, f"--maxfail={args.maxfail}"])
+    if basetemp is not None:
+        cmd.extend(["--basetemp", basetemp])
     if not args.capture:
         cmd.append("-s")
     cmd.extend(extra)
@@ -124,7 +143,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--marker", help="Explicit pytest marker expression overriding --scope.")
     parser.add_argument("--maxfail", type=int, default=1)
     parser.add_argument("--tb", choices=["auto", "long", "short", "line", "native", "no"], default="short")
-    parser.add_argument("--basetemp", default=".pytest_tmp")
+    parser.add_argument(
+        "--basetemp",
+        help="Explicit pytest temporary path; omitted values allocate a unique dated agent-run directory.",
+    )
     parser.add_argument("--timeout", type=int, default=None, help="Optional subprocess timeout in seconds.")
     parser.add_argument("--capture", action="store_true", help="Do not pass -s to pytest.")
     parser.add_argument(

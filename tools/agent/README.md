@@ -89,6 +89,17 @@ conda run -n om_env python tools/agent/run_tests.py --scope r --paths tests/test
 conda run -n om_env python tools/agent/run_tests.py --scope modelica --paths tests/test_fmu_interface.py tests/test_fmu_run_smoke.py
 ```
 
+When `--basetemp` is omitted, each run atomically allocates its own directory
+under `notes/agent-runs/YYYY-MM-DD/pytest-temp/`, using the same local-date
+convention as the logs. The absolute path appears in the executed command;
+concurrent runs use distinct directories.
+
+Explicit `--basetemp <path>` overrides (including additional pytest arguments
+after `--`) retain their existing interpretation and precedence. Pytest clears
+a supplied basetemp when starting; explicit paths remain the caller's
+responsibility. Temporary data is retained after success or failure. Cleanup
+is a separately authorized maintenance operation, not part of this wrapper.
+
 Scope-to-marker mapping:
 
 | Scope | Pytest marker expression |
